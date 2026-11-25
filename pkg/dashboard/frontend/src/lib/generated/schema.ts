@@ -3229,6 +3229,8 @@ export interface components {
             page: components["schemas"]["Page"];
             /** @description With service: that service's promotion graph, from its Stages' declared upstreams */
             promotion?: components["schemas"]["PromotionGraph"];
+            /** @description The products whose promoter Pacto found in the cluster (unknown when it could not check); Pacto then only gates and creates no Stage. Absent when none or the promoter publishes no installation ladder */
+            promotionOwnedBy?: string[] | null;
             /** @description The environments of services Pacto delivers that have no Stage, over every page, after q, service, domain, environment, except and tier (state keeps none); absent when there is none or the promoter publishes no installation ladder */
             unplaced?: components["schemas"]["UnplacedRow"][] | null;
             /**

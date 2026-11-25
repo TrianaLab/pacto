@@ -515,6 +515,15 @@ func (in installation) mark(row *EnvironmentRow, st delivery.StageObject) {
 	row.Source, row.Placement = source, placementView(&p, by)
 }
 
+// promotionOwnedBy is the products the promoter's view says own promotion,
+// none without a view.
+func (in installation) promotionOwnedBy() []string {
+	if in.view == nil {
+		return nil
+	}
+	return in.view.PromotionOwnedBy
+}
+
 // unplaced is the environments with no Stage that q narrows to, as far as
 // the caller may read them, and how many it hides: every one across the
 // installation, whatever q, when the caller may not read the placement rows
@@ -680,6 +689,8 @@ type environmentsOutput struct {
 		UnplacedHidden int           `json:"unplacedHidden,omitempty" doc:"How many such environments are hidden from the caller: those in a namespace they cannot list or, with unplacedUnreadable, every environment not placed across the installation"`
 		// UnplacedUnreadable marks the hidden count installation-wide.
 		UnplacedUnreadable bool `json:"unplacedUnreadable,omitempty" doc:"The caller may not read the placement rows: unplacedHidden then counts every environment not placed across the installation, which no filter narrows, since the count names no service"`
+		// PromotionOwnedBy is the installation's, from the promoter's view.
+		PromotionOwnedBy []string `json:"promotionOwnedBy,omitempty" doc:"The products whose promoter Pacto found in the cluster (unknown when it could not check); Pacto then only gates and creates no Stage. Absent when none or the promoter publishes no installation ladder"`
 		// Members are read only with service, on a hub with members.
 		Members []delivery.MemberPlan `json:"members,omitempty" doc:"With service, on a hub with approved members: per environment of the service (its Stages' in promotion order, then those a member takes requests for), the members a promote there is placed on, where that placement came from and the newest request a person signed for each member with what the member answered; only environments placed on a member. Absent on a hub with no members"`
 	}
@@ -766,6 +777,7 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 	}
 	out.Body.Unplaced, out.Body.UnplacedHidden = inst.unplaced(in, l)
 	out.Body.UnplacedUnreadable = out.Body.UnplacedHidden > 0 && !inst.readable
+	out.Body.PromotionOwnedBy = inst.promotionOwnedBy()
 	if in.Service != "" {
 		undoOffers(ctx, api, shown, out.Body.Environments, caller)
 		out.Body.Members = api.Members(ctx, in.Service, out.Body.EnvironmentNames)

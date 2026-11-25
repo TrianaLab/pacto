@@ -213,10 +213,14 @@ func (r *StageReconciler) Reconcile(ctx context.Context, req reconcile.Request) 
 }
 
 // advance proposes the Stage's next level, raises its automatic promote
-// and, on a service's first Stage, the service-wide raise it earned.
+// and, on a service's first Stage, the service-wide raise it earned. While
+// another tool owns promotion (Cluster.GateOnly) it raises neither.
 func (r *StageReconciler) advance(ctx context.Context, stage *dv1.Stage) error {
 	if err := r.propose(ctx, stage); err != nil {
 		return err
+	}
+	if len(r.Cluster.GateOnly()) > 0 {
+		return nil
 	}
 	if err := r.autoPromote(ctx, stage); err != nil {
 		return err
@@ -584,6 +588,9 @@ func (r *StageReconciler) readyConds(ctx context.Context, stage *dv1.Stage, want
 		if unlabelled {
 			want.Reason, want.Message = delivery.ReasonObserving, "the Stage observes: GitOps owns the applyRef and Pacto plans what it would do"
 		}
+	}
+	if owners := r.Cluster.GateOnly(); len(owners) > 0 && want.Status == statusTrue {
+		want.Message = gateOnlyWhy(owners)
 	}
 	return append(conds, want), nil
 }

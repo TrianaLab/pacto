@@ -640,7 +640,10 @@ fingerprints:
   # the cluster serves, or a `label` or `annotation` key on a workload. Data
   # sources reads `promotion owned by <product>` for each one found, with the
   # entry's optional `offer` (`id`, `text`, an `https` `doc`) as the Pacto
-  # integration that row offers. These three are examples of an open list: add any IDP's promoter, public or
+  # integration that row offers. While the cluster serves a promoter's `crd`,
+  # or Pacto cannot check, delivery only gates: it creates no Stage, namespace
+  # or applier and writes no pointer. A workload a promoter's `label` or
+  # `annotation` marks reads `external: <product>`. These three are examples of an open list: add any IDP's promoter, public or
   # private, as one more entry, or set it to null for none.
   promoters:
     - product: Kargo

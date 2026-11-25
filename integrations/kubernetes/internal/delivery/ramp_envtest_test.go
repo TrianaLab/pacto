@@ -25,6 +25,7 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
@@ -404,5 +405,37 @@ func TestStepDownStaysPerStage(t *testing.T) {
 	}
 	if !slices.Equal(downs, []string{"payments-staging/payments-staging:" + string(delivery.LevelAutoNonBreaking)}) {
 		t.Fatalf("staging alone steps down one level: %v", downs)
+	}
+}
+
+// TestNoPointerBeforeAPersonConfirms: a Stage Pacto created under profile
+// idp starts autonomous and asking a person for every promote, so the
+// promoter's automatic promote of a new version waits for a person and the
+// OCIRepository keeps its digest until that first promote is approved.
+func TestNoPointerBeforeAPersonConfirms(t *testing.T) {
+	c, read := rampCluster(t, "staging", "staging")
+	w := newRampWorld(t, c, read, "staging")
+	w.reg.contracts[dB], w.reg.bundles[contractRef(c2)] = contractRef(c2), bundle("1.1.0")
+	w.editStage("staging", nil, func(s *delivery.StageStatus) { s.Published = []string{dA, dB} })
+	digest := func() string {
+		o := ociRepo("payments", "", "", false)
+		must(t, c.Get(context.Background(), types.NamespacedName{Namespace: stageNS("staging"), Name: "payments"}, o))
+		d, _, _ := unstructured.NestedString(o.Object, "spec", "ref", "digest")
+		return d
+	}
+	op := &dv1.Operation{ObjectMeta: metav1.ObjectMeta{Namespace: stageNS("staging"), Name: "payments-staging-auto-1"},
+		Spec: delivery.OperationSpec{Type: delivery.TypePromote, Stage: "payments-staging", Facet: delivery.FacetPointer,
+			Params: delivery.Params{From: dA, To: dB}, Reason: "automatic promote of the newest eligible candidate",
+			Actor: delivery.Actor{User: promoterSA}}}
+	op.Spec.IntentDigest = delivery.IntentDigest(op.Spec, w.stage("staging").Spec)
+	must(t, c.Create(context.Background(), op))
+	op = w.drive(op)
+	if op.Status.Phase != delivery.PhaseHeld || op.Status.Question == "" || digest() != dA {
+		t.Fatalf("before a person: phase=%s %s: %s question=%q digest=%s", op.Status.Phase, op.Status.Reason, op.Status.Message, op.Status.Question, digest())
+	}
+	w.approve(op, "dana@example.com")
+	op = w.drive(op)
+	if !op.Status.Applied || digest() != dB {
+		t.Fatalf("after the approval: phase=%s %s: %s digest=%s", op.Status.Phase, op.Status.Reason, op.Status.Message, digest())
 	}
 }

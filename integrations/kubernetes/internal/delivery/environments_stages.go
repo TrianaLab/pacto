@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
@@ -147,8 +148,15 @@ type placedEnv struct {
 // environment of svc whose workload an adopted applier already runs, in
 // installation ladder order, so each Stage names its upstream environment's
 // Stage, managed or hand-written. An environment it creates no Stage for says
-// why in its row.
+// why in its row. While another tool owns promotion it creates and updates
+// none, and each environment's row names that tool.
 func (r *EnvironmentReconciler) manageService(ctx context.Context, st *placementState, svc delivery.ServiceRef, envs []placedEnv) {
+	if len(st.gateOnly) > 0 {
+		for _, e := range envs {
+			e.row.Reason = cmp.Or(e.row.Reason, "promotion owned by "+strings.Join(st.gateOnly, ", ")+": Pacto gates and creates no Stage")
+		}
+		return
+	}
 	order := func(name string) int {
 		return slices.IndexFunc(st.ladder, func(l delivery.LadderRung) bool { return l.Name == name })
 	}

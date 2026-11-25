@@ -73,6 +73,15 @@ func TestEnvironmentsNoDeliveryUnchanged(t *testing.T) {
 	expect(t, !unplaced && !hidden && envs["completeness"] == "complete", "nothing new: %v", envs)
 }
 
+// TestEnvironmentsPromotionOwnedBy: the promoter's gate-only view reaches
+// the board as the products that own promotion.
+func TestEnvironmentsPromotionOwnedBy(t *testing.T) {
+	f := ladderCluster()
+	f.ladder.PromotionOwnedBy = []string{"Kargo"}
+	envs := environmentsOf(t, f, "")
+	expect(t, slices.Equal(toStrings(envs["promotionOwnedBy"]), []string{"Kargo"}), "owned by: %v", envs["promotionOwnedBy"])
+}
+
 func TestEnvironmentsLadderUnreadableIsPartial(t *testing.T) {
 	f := ladderCluster()
 	f.ladder, f.ladderErr = nil, errors.New("forbidden")

@@ -143,6 +143,17 @@ export function pausedTip(p: { message: string; asOf: string }): string {
   return `${sentence(p.message)}${p.asOf ? ` (asOf ${timeLabel(p.asOf)})` : ''}`;
 }
 
+/**
+ * promotionOwnedText is the Environments lead sentence when another tool owns
+ * promotion here (promotionOwnedBy): Pacto gates and creates no Stage.
+ * "unknown" says Pacto could not check, which it treats the same.
+ */
+export function promotionOwnedText(owners: string[] | undefined): string {
+  if (!owners?.length) return '';
+  if (owners.length === 1 && owners[0] === 'unknown') return 'Pacto could not check whether another tool owns promotion here, so it gates promotions and creates no Stage.';
+  return `Promotion is owned by ${andList(owners)}: Pacto gates their promotions and creates no Stage.`;
+}
+
 export function sentence(text: string | undefined): string {
   const t = shortDigests(text).trim();
   if (!t) return '';

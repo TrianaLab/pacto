@@ -299,6 +299,11 @@ func (r *OperationReconciler) lock(ctx context.Context, op *dv1.Operation, stage
 		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Succeeded, verification: delivery.Unverified,
 			reason: "SignerConfirmed: a person confirmed that " + op.Spec.Params.Publisher.Subject + " may publish " + stage.Spec.Service.Name})
 	}
+	if owners := r.Cluster.GateOnly(); len(owners) > 0 {
+		// Another tool owns promotion: the plan and its verdicts stand, and
+		// Pacto writes no pointer.
+		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Rejected, reason: "PromotionOwned: " + gateOnlyWhy(owners)})
+	}
 	waiting := ""
 	err := r.casStage(ctx, stage, func(s *dv1.Stage) error {
 		var err error

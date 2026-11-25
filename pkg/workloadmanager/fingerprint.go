@@ -185,3 +185,20 @@ func (d Detector) Detect(o Object) Manager {
 	}
 	return pickManager(hits, o)
 }
+
+// Split is what the delivery promoter reads from fp: the manager detector's
+// fingerprints, which are the managers plus the promoters' label and
+// annotation fingerprints (a workload a promoter marks reads external), and
+// the promoters' CRD fingerprints, which make the whole installation
+// gate-only while the cluster serves one.
+func (fp Fingerprints) Split() (detector, promoterCRDs []Fingerprint) {
+	detector = slices.Clone(fp.Managers)
+	for _, f := range fp.Promoters {
+		if f.CRD != "" {
+			promoterCRDs = append(promoterCRDs, f)
+		} else {
+			detector = append(detector, f)
+		}
+	}
+	return detector, promoterCRDs
+}

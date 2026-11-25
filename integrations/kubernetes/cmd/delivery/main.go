@@ -202,16 +202,16 @@ func runPromoter(args []string) error {
 	if err != nil {
 		return err
 	}
-	managers, err := loadManagers(*fingerprints)
+	managers, promoterCRDs, err := loadManagers(*fingerprints)
 	if err != nil {
 		return err
 	}
 	cluster := delivery.Cluster{Client: mgr.GetClient(), Cache: mgr.GetCache(), CacheApplications: *argocd,
-		NoFlux: !*flux, FluxHelm: *fluxHelm, Managers: managers,
+		NoFlux: !*flux, FluxHelm: *fluxHelm, Managers: managers, PromoterCRDs: promoterCRDs,
 		Registry: func(hosts ...string) core.Registry {
 			return oci.NewClient(keychain, oci.WithInsecureRegistries(slices.Concat(insecure, hosts)...))
 		}}
-	if cluster.Infra, err = infra(mgr); err != nil {
+	if cluster.Infra, cluster.Discovery, err = infra(mgr); err != nil {
 		return err
 	}
 	peers, err := followUpstream(&cluster, mgr, *targetsRepo, *upstreamTrust, clusterID, policy, keychain, insecure)
@@ -303,20 +303,23 @@ func addStorageMigration(mgr manager.Manager, dc discovery.DiscoveryInterface) e
 		From: "v1alpha1", To: "v1", Log: ctrl.Log.WithName("storage-migration")})
 }
 
-// infra reads the cluster's infrastructure objects. Discovery is cached for
-// the life of the process; Infra invalidates it once on a kind it does not
-// list, so a Crossplane kind served after start is read, and one still
-// missing reads Unknown, never Pass. It also adds the delivery storage
-// migration, which reads the same uncached discovery.
-func infra(mgr manager.Manager) (core.InfraFunc, error) {
+// infra reads the cluster's infrastructure objects and tells which APIs it
+// serves. Discovery is cached for the life of the process; Infra
+// invalidates it once on a kind it does not list, so a Crossplane kind
+// served after start is read, and one still missing reads Unknown, never
+// Pass. The served-API check (promoter CRDs, applier kinds) refreshes it on
+// a miss at most every minute. It also adds the delivery storage migration,
+// which reads the same uncached discovery.
+func infra(mgr manager.Manager) (core.InfraFunc, *delivery.Discovery, error) {
 	dc, err := discovery.NewDiscoveryClientForConfig(mgr.GetConfig())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := addStorageMigration(mgr, dc); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return kubecluster.Infra(memory.NewMemCacheClient(dc)), nil
+	cached := memory.NewMemCacheClient(dc)
+	return kubecluster.Infra(cached), &delivery.Discovery{Client: cached, Refresh: time.Minute, Now: time.Now}, nil
 }
 
 // followUpstream sets c.Upstream to read other clusters' Stage streams under
@@ -551,19 +554,21 @@ func kubeClusterID(mgr ctrl.Manager) (string, error) {
 	return kubecluster.ID(context.Background(), dyn)
 }
 
-// loadManagers is the manager detector of the fingerprints file, the
-// built-in one when file is empty.
-func loadManagers(file string) (workloadmanager.Detector, error) {
+// loadManagers is the manager detector of the fingerprints file, with the
+// promoters' label and annotation fingerprints, and the promoters' CRD
+// fingerprints; none without a file.
+func loadManagers(file string) (workloadmanager.Detector, []workloadmanager.Fingerprint, error) {
 	if file == "" {
-		return workloadmanager.Detector{}, nil
+		return workloadmanager.Detector{}, nil, nil
 	}
 	f, err := os.Open(file)
 	if err != nil {
-		return workloadmanager.Detector{}, err
+		return workloadmanager.Detector{}, nil, err
 	}
 	defer func() { _ = f.Close() }()
 	fp, err := workloadmanager.ParseFingerprints(f)
-	return workloadmanager.Detector{Extra: fp.Managers}, err
+	detector, crds := fp.Split()
+	return workloadmanager.Detector{Extra: detector}, crds, err
 }
 
 // publishers is the registry watch of the Stages with candidates.registry,

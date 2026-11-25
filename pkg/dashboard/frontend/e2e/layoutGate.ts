@@ -809,6 +809,8 @@ export function installScaleFixture(): void {
           placement: { namespace: longName(`namespace-${i}`), provenance: 'inferred', source: 'inferred-from' }, reason: longName(`namespace refused ${i}`) }));
         // and more hidden in namespaces the reader cannot list, counted under the list.
         doc.unplacedHidden = 1234;
+        // Gate-only (511-S7): three long product names own promotion, said once in the lead.
+        doc.promotionOwnedBy = [longName('Kargo'), longName('Argo CD Image Updater'), longName('Flux ImageUpdateAutomation')];
       }
       // The Members block at its longest (514-S6): the last environment placed on 40
       // members with long names in every state, a long reason and next command on each,

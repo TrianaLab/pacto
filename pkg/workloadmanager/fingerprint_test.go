@@ -139,3 +139,26 @@ func TestOfferOnlyOnPromoters(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// TestFingerprintsSplitPromoters: the detector gets the managers plus the
+// promoters' label and annotation fingerprints, and the promoters' CRDs are
+// apart; the managers' slice is never written through.
+func TestFingerprintsSplitPromoters(t *testing.T) {
+	kargo := Fingerprint{Product: "Kargo", CRD: "stages.kargo.akuity.io"}
+	updater := Fingerprint{Product: "Argo CD Image Updater", Annotation: "argocd-image-updater.argoproj.io/image-list"}
+	managers := make([]Fingerprint, 1, 4)
+	managers[0] = Fingerprint{Product: "Platform", Label: "platform.example.com/app"}
+	fp := Fingerprints{Managers: managers, Promoters: []Fingerprint{kargo, updater}}
+	det, crds := fp.Split()
+	if len(det) != 2 || det[0] != managers[0] || det[1] != updater || len(crds) != 1 || crds[0] != kargo {
+		t.Fatalf("detector %+v crds %+v", det, crds)
+	}
+	if managers[:2][1] == updater {
+		t.Fatal("Split wrote into the managers' backing array")
+	}
+	check(t, Detector{Extra: det}.Detect(with(nil, map[string]string{updater.Annotation: "x"})),
+		Manager{Name: External, Product: updater.Product, Evidence: "annotation " + updater.Annotation})
+	if det, crds := (Fingerprints{}).Split(); det != nil || crds != nil {
+		t.Fatalf("no fingerprints: %v %v", det, crds)
+	}
+}

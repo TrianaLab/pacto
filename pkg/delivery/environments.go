@@ -189,10 +189,14 @@ type EnvironmentsView struct {
 	// is signed on top of them.
 	LadderUnread string `json:"ladderUnread,omitempty"`
 	// Idle says why the promoter places nothing, when it does not.
-	Idle                string `json:"idle,omitempty"`
-	UnplacedCount       int    `json:"unplacedCount"`
-	NamespaceCandidates int    `json:"namespaceCandidates"`
-	AsOf                string `json:"asOf"`
+	Idle string `json:"idle,omitempty"`
+	// PromotionOwnedBy names the products whose promoter CRD the cluster
+	// serves ("unknown" when Pacto could not check): Pacto then creates no
+	// Stage, namespace or applier and only gates.
+	PromotionOwnedBy    []string `json:"promotionOwnedBy,omitempty" doc:"the products whose promoter Pacto found; Pacto then only gates"`
+	UnplacedCount       int      `json:"unplacedCount"`
+	NamespaceCandidates int      `json:"namespaceCandidates"`
+	AsOf                string   `json:"asOf"`
 	// Completeness is partial when something the view is built from could
 	// not be read; CompletenessReason says what.
 	Completeness       fleet.Completeness `json:"completeness"`

@@ -310,6 +310,20 @@ describe('environments', () => {
     destroy();
   });
 
+  it('says promotion is owned by another tool', async () => {
+    fns.environments.mockResolvedValue({ ...listing, environments: [], promotionOwnedBy: ['Kargo', 'Flux ImageUpdateAutomation'] });
+    let r = render(DeliveryEnvironmentsView);
+    await settle();
+    // One sentence in the lead, shown even with no Stage on the board.
+    expect(text(r.target.querySelector('[data-testid="page-answer"]')!)).toContain('Promotion is owned by Kargo and Flux ImageUpdateAutomation: Pacto gates their promotions and creates no Stage.');
+    r.destroy();
+    fns.environments.mockResolvedValue({ ...listing, environments: [], promotionOwnedBy: ['unknown'] });
+    r = render(DeliveryEnvironmentsView);
+    await settle();
+    expect(text(r.target.querySelector('[data-testid="page-answer"]')!)).toContain('Pacto could not check whether another tool owns promotion here');
+    r.destroy();
+  });
+
   const row = { namespace: 'prod', stage: 'pay', service: 'payments', environment: 'prod', pointer: D1, version: '1.0.0', verified: true, failed: false, frozen: true, frozenReason: 'x', autoHold: true, held: 1, candidate: D2, ready: 'False: CandidateUnverified', actions: ['promote', 'unfreeze'],
     offers: [{ action: 'promote', available: true, to: D2, reason: 'promotes the candidate' }, { action: 'unfreeze', available: true, reason: 'unfreezes the Stage' }] };
 

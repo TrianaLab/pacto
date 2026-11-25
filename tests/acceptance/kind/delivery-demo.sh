@@ -531,6 +531,10 @@ cmd_up() {
   done
   infra "install Flux" kubectl apply --server-side -f "$flux" >/dev/null
   kubectl -n flux-system scale deploy helm-controller --replicas=0 >/dev/null 2>&1 || true
+  # Flux's install manifest also serves ImageUpdateAutomation, a promoter
+  # fingerprint that leaves delivery gate-only. This run promotes through Pacto
+  # and automates no image update, so it drops that one CRD.
+  infra "drop Flux image automation" kubectl delete crd imageupdateautomations.image.toolkit.fluxcd.io --ignore-not-found >/dev/null
   # delivery.flux.enabled is auto: Helm reads the served APIs, so the Flux kinds must be served first.
   infra "serve Flux's kinds" kubectl wait --for=condition=Established --timeout=60s crd/ocirepositories.source.toolkit.fluxcd.io crd/kustomizations.kustomize.toolkit.fluxcd.io >/dev/null
   helm upgrade --install pacto-operator "$op_chart" -n "$NS" --set nodeAgent.enabled=true --set nodeAgent.publishInterval=5s \
