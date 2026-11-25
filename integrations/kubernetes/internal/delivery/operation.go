@@ -274,12 +274,14 @@ func (r *OperationReconciler) preApplyExits(ctx context.Context, op *dv1.Operati
 }
 
 // lock takes the Stage's facet lock with one compare-and-swap. An approved
-// promote or level change re-checks its gates first: every gate that passed
-// must still pass, and a floor the approval did not cover sends it back to a
-// person. A level change takes no lock: it concludes at once, and the
-// compare-and-swap that takes its seq moves the level (LevelRefusal).
+// promote, level change or service-wide raise re-checks its gates first:
+// every gate that passed must still pass, and a floor the approval did not
+// cover sends it back to a person. A level change takes no lock: it
+// concludes at once, and the compare-and-swap that takes its seq moves the
+// level (LevelRefusal). A service-wide raise concludes at once too, after it
+// lifted the Stages (applyRamp), so its record names what it lifted.
 func (r *OperationReconciler) lock(ctx context.Context, op *dv1.Operation, stage *dv1.Stage, recheck bool) (reconcile.Result, error) {
-	if recheck && (op.Spec.Type == delivery.TypePromote || op.Spec.Type == delivery.TypeAutonomy) {
+	if recheck && (op.Spec.Type == delivery.TypePromote || op.Spec.Type == delivery.TypeAutonomy || op.Spec.Type == delivery.TypeAutonomyRamp) {
 		if res, done, err := r.recheckPlan(ctx, op, stage); done {
 			return res, err
 		}
@@ -287,6 +289,9 @@ func (r *OperationReconciler) lock(ctx context.Context, op *dv1.Operation, stage
 	if op.Spec.Facet == delivery.FacetLevel {
 		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Succeeded, verification: delivery.Unverified,
 			reason: "LevelChanged: " + op.Spec.Stage + " moved from " + op.Spec.Params.From + " to " + op.Spec.Params.To})
+	}
+	if op.Spec.Facet == delivery.FacetRamp {
+		return r.concludeRamp(ctx, op, stage)
 	}
 	if op.Spec.Facet == delivery.FacetTrust {
 		// Confirming a signer moves nothing: the recorder pins it, and the

@@ -201,13 +201,22 @@ func (r *StageReconciler) Reconcile(ctx context.Context, req reconcile.Request) 
 	if err := r.shadow(ctx, stage); err != nil {
 		return reconcile.Result{}, err
 	}
-	if err := r.propose(ctx, stage); err != nil {
-		return reconcile.Result{}, err
-	}
-	if err := r.autoPromote(ctx, stage); err != nil {
+	if err := r.advance(ctx, stage); err != nil {
 		return reconcile.Result{}, err
 	}
 	return reconcile.Result{RequeueAfter: r.resync(stage)}, nil
+}
+
+// advance proposes the Stage's next level, raises its automatic promote
+// and, on a service's first Stage, the service-wide raise it earned.
+func (r *StageReconciler) advance(ctx context.Context, stage *dv1.Stage) error {
+	if err := r.propose(ctx, stage); err != nil {
+		return err
+	}
+	if err := r.autoPromote(ctx, stage); err != nil {
+		return err
+	}
+	return r.maybeRaiseRamp(ctx, stage)
 }
 
 // DefaultResync is the stage reconciler's Resync when it sets none.
