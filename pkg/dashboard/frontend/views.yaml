@@ -1,0 +1,3205 @@
+# The dashboard view inventory (#600): what every route view, sidebar item and page
+# block answers, who reads it, what it duplicates and what the redesign makes of it.
+#
+# Read by src/lib/views.test.ts (every route and sidebar item has an entry, every
+# removed or merged entry names where its capability went, every entry names its CLI
+# and MCP equivalent or a reason) and by internal/cli/surface_parity_test.go (the
+# commands and tools named here exist; every parity reason that cites a page names an
+# `aka` of an entry that is kept). e2e/inventory-numbers.spec.ts walks every route with
+# a `url` and records the counts copied under numbers.
+#
+# Keys of an entry:
+#   id          unique; route.*, nav.* or block.<page>.*
+#   kind        route, nav or block
+#   page        the page it is on today (for a new entry, the page it will be on)
+#   view, url   route entries: the Route['view'] it parses to and a demo URL (the spec
+#               fills {service}, {revision}, {target}, {owner}, {source}, {domain},
+#               {offering}, {external}, {oldRevision}, {newRevision} and {exportService});
+#               host doc is the offline
+#               `pacto doc --format html` export
+#   nav         nav entries: the sidebar item key in src/lib/nav.ts
+#   question    the one question it answers
+#   users       service-owner, approver, platform-engineer or any (the UX review personas)
+#   duplicates  entry ids that answer the same question
+#   decision    keep, merge, collapse (kept, folded under More details or a toggle) or remove
+#   destination the new page and section, or the redirect
+#   into        merge and remove: the entry that takes the capability over
+#   cli, mcp    the CLI command and MCP tool that answer the same question, or reason
+#   withPortal  keep, or collapse when a portal (Decision 19) already shows it
+#   mockup      the route of the approved mockup that draws it
+#   added       a new entry: the #600 phase (or story) that builds it
+#   pending     a block another story adds that is not on this base yet
+#   aka         the "<word> page|panel|board" phrases CLI parity reasons call it
+
+numbers:
+  before:
+    measured: '2026-11-25'
+    viewport: 1440x900
+    fleet: demo (examples/demo, default fleet)
+    navItems: 11
+    views: 26
+    # Blocks a reader scans in main (a section, fold or figure holding no other one) and
+    # the ones whose top is above 900px, from e2e/inventory-numbers.spec.ts.
+    pages:
+      overview: { blocks: 18, aboveFold: 2 }
+      services: { blocks: 4, aboveFold: 1 }
+      service: { blocks: 25, aboveFold: 7 }
+      revision: { blocks: 17, aboveFold: 4 }
+      owners: { blocks: 4, aboveFold: 2 }
+      owner: { blocks: 9, aboveFold: 3 }
+      changes: { blocks: 7, aboveFold: 1 }
+      delivery-inbox: { blocks: 1, aboveFold: 1 }
+      metrics: { blocks: 13, aboveFold: 3 }
+    routes:
+      route.fleet-overview: { blocks: 18, aboveFold: 2 }
+      route.fleet: { blocks: 1, aboveFold: 1 }
+      route.fleet-services: { blocks: 4, aboveFold: 1 }
+      route.fleet-externals: { blocks: 0, aboveFold: 0 }
+      route.fleet-owners: { blocks: 4, aboveFold: 2 }
+      route.fleet-domains: { blocks: 1, aboveFold: 1 }
+      route.fleet-offerings: { blocks: 1, aboveFold: 1 }
+      route.fleet-golden-paths: { blocks: 1, aboveFold: 1 }
+      route.fleet-sources: { blocks: 7, aboveFold: 1 }
+      route.fleet-entity-list.revisions: { blocks: 1, aboveFold: 1 }
+      route.fleet-entity-list.targets: { blocks: 1, aboveFold: 1 }
+      route.entity.service: { blocks: 25, aboveFold: 7 }
+      route.entity.revision: { blocks: 17, aboveFold: 4 }
+      route.entity.target: { blocks: 5, aboveFold: 3 }
+      route.entity.owner: { blocks: 9, aboveFold: 3 }
+      route.entity.source: { blocks: 4, aboveFold: 4 }
+      route.entity.domain: { blocks: 13, aboveFold: 3 }
+      route.entity.offering: { blocks: 8, aboveFold: 3 }
+      route.entity.external: { blocks: 8, aboveFold: 5 }
+      route.changes: { blocks: 7, aboveFold: 1 }
+      route.delivery-inbox: { blocks: 1, aboveFold: 1 }
+      route.delivery-environments: { blocks: 3, aboveFold: 1 }
+      route.delivery-autonomy: { blocks: 15, aboveFold: 1 }
+      route.delivery-change: { blocks: 18, aboveFold: 1 }
+      route.delivery-history: { blocks: 1, aboveFold: 1 }
+      route.delivery-publish: { blocks: 9, aboveFold: 2 }
+      route.metrics: { blocks: 13, aboveFold: 3 }
+      route.list: { blocks: 0, aboveFold: 0 }
+      route.detail: { blocks: 16, aboveFold: 3 }
+      route.diff: { blocks: 0, aboveFold: 0 }
+      route.graph: { blocks: 0, aboveFold: 0 }
+      route.owners: { blocks: 0, aboveFold: 0 }
+      route.readiness: { blocks: 0, aboveFold: 0 }
+
+entries:
+  # ───────────── Routes: every Route['view'] of src/lib/router.ts ─────────────
+  - id: route.fleet-overview
+    kind: route
+    view: fleet-overview
+    url: '#/fleet'
+    page: Overview
+    question: Is anything wrong in the fleet, and where?
+    users: [any]
+    decision: keep
+    destination: Overview (P14); an empty hash lands on My work when the person belongs to a team
+    cli: fleet overview
+    mcp: pacto_fleet_overview
+    withPortal: keep
+    mockup: '#/'
+  - id: route.fleet
+    kind: route
+    view: fleet
+    url: '#/fleet/graph'
+    page: Operational graph
+    question: How does every service connect, full screen or around one focus?
+    users: [platform-engineer]
+    duplicates: [block.overview.map]
+    decision: keep
+    destination: the Overview map full screen at #/fleet/graph, opened by the Overview's Full screen button (P14)
+    cli: fleet map
+    mcp: pacto_fleet_map
+    withPortal: keep
+    mockup: '#/graph'
+  - id: route.fleet-services
+    kind: route
+    view: fleet-services
+    url: '#/fleet/services'
+    page: Services
+    question: Which services exist, grouped by domain, and which need someone?
+    users: [any]
+    decision: keep
+    destination: Services (P24), domain treemap with lenses; the list moves behind the table toggle
+    cli: fleet search
+    mcp: pacto_fleet_search
+    withPortal: collapse
+    mockup: '#/services'
+    aka: [services page]
+  - id: route.fleet-externals
+    kind: route
+    view: fleet-externals
+    url: '#/fleet/externals'
+    page: External systems
+    question: Which external systems do services declare, and who claimed them?
+    users: [platform-engineer]
+    decision: keep
+    destination: Services, External systems tab (P24); the route stays
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: collapse
+    mockup: '#/services?tab=externals'
+  - id: route.fleet-owners
+    kind: route
+    view: fleet-owners
+    url: '#/fleet/owners'
+    page: Owners
+    question: Who owns what, and which team carries the most problems?
+    users: [any]
+    decision: keep
+    destination: Owners (P23), team treemap framed by domain with search
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: collapse
+    mockup: '#/owners'
+  - id: route.fleet-domains
+    kind: route
+    view: fleet-domains
+    url: '#/fleet/domains'
+    page: Domains
+    question: How do business domains depend on each other, and where are the problems?
+    users: [platform-engineer, service-owner]
+    decision: keep
+    destination: Domains (P25), dependency map between domains
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: collapse
+    mockup: '#/domains'
+  - id: route.fleet-offerings
+    kind: route
+    view: fleet-offerings
+    url: '#/fleet/offerings'
+    page: Offerings
+    question: Which platform offerings exist, what can be tuned and who uses each?
+    users: [service-owner, platform-engineer]
+    decision: keep
+    destination: Offerings (P26), catalog of shape figures with a Golden paths tab
+    cli: fleet offerings
+    mcp: pacto_fleet_entities
+    withPortal: keep
+    mockup: '#/offerings'
+  - id: route.fleet-golden-paths
+    kind: route
+    view: fleet-golden-paths
+    url: '#/fleet/golden-paths'
+    page: Golden paths
+    question: Which golden paths exist, and which services did each create?
+    users: [service-owner, platform-engineer]
+    decision: keep
+    destination: Offerings, Golden paths tab (P26); the route stays and lights Offerings
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: collapse
+    mockup: '#/offerings?tab=golden-paths'
+  - id: route.fleet-sources
+    kind: route
+    view: fleet-sources
+    url: '#/fleet/sources'
+    page: Data sources
+    question: What can Pacto see in each cluster, and which source is degraded?
+    users: [platform-engineer]
+    decision: keep
+    destination: Data sources (P31), coverage grid per cluster and evidence kind
+    cli: fleet status
+    mcp: pacto_fleet_status
+    withPortal: keep
+    mockup: '#/sources'
+    aka: [sources page]
+  - id: route.fleet-entity-list.revisions
+    kind: route
+    view: fleet-entity-list
+    url: '#/fleet/revisions?service={service}'
+    page: Revisions
+    question: Which revisions exist, for one service or the fleet?
+    users: [service-owner]
+    decision: keep
+    destination: the version history of the contract page (P21); the route stays as its table view
+    cli: fleet versions
+    mcp: pacto_fleet_versions
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: route.fleet-entity-list.targets
+    kind: route
+    view: fleet-entity-list
+    url: '#/fleet/targets?service={service}'
+    page: Operational targets
+    question: Where does a service run, and in which environments and clusters?
+    users: [platform-engineer, service-owner]
+    decision: keep
+    destination: the service page's Running in fold and the cluster page (P17, P22); the route stays as their table view
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: keep
+    mockup: '#/clusters/us-west'
+  - id: route.entity.service
+    kind: route
+    view: fleet-entity
+    url: '#/fleet/services/{service}'
+    page: Service
+    question: Is this service healthy, who calls it, what does it call and what changed?
+    users: [service-owner, any]
+    decision: keep
+    destination: service page (P16, P17)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/invoices'
+    aka: [service page, entity page]
+  - id: route.entity.revision
+    kind: route
+    view: fleet-entity
+    url: '#/fleet/revisions/{revision}'
+    page: Revision
+    question: What does this contract version declare, and is it valid and ready?
+    users: [service-owner, platform-engineer]
+    decision: keep
+    destination: contract page (P18 to P20); the service page links "Contract v<version>" to it
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: route.entity.target
+    kind: route
+    view: fleet-entity
+    url: '#/fleet/targets/{target}'
+    page: Operational target
+    question: Where does this workload run, and does it match its contract?
+    users: [platform-engineer]
+    decision: keep
+    destination: target page (P22)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/targets/production/billing/invoices'
+  - id: route.entity.owner
+    kind: route
+    view: fleet-entity
+    url: '#/fleet/owners/{owner}'
+    page: Owner
+    question: What does this team own, what needs it and how do I reach it?
+    users: [any, service-owner]
+    decision: keep
+    destination: owner page led by the Team card (P23)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/owners/payments-edge'
+  - id: route.entity.source
+    kind: route
+    view: fleet-entity
+    url: '#/fleet/sources/{source}'
+    page: Data source
+    question: What does this source report, and is it current?
+    users: [platform-engineer]
+    decision: keep
+    destination: source page (P31)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/sources/k8s-production-mesh'
+  - id: route.entity.domain
+    kind: route
+    view: fleet-entity
+    url: '#/fleet/domains/{domain}'
+    page: Domain
+    question: What lives in this domain, who owns it and what needs attention?
+    users: [platform-engineer, service-owner]
+    decision: keep
+    destination: domain page (P25)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: collapse
+    mockup: '#/domains/billing'
+  - id: route.entity.offering
+    kind: route
+    view: fleet-entity
+    url: '#/fleet/offerings/{offering}'
+    page: Offering
+    question: What does this offering guarantee, who provides it and who uses it?
+    users: [service-owner, platform-engineer]
+    decision: keep
+    destination: offering page (P26)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/offerings/postgresql'
+  - id: route.entity.external
+    kind: route
+    view: fleet-entity
+    url: '#/fleet/externals/{external}'
+    page: External system
+    question: Who calls this external system, who claimed it and what if it changes?
+    users: [platform-engineer, service-owner]
+    decision: keep
+    destination: external page (P24)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/externals/stripe'
+  - id: route.changes
+    kind: route
+    view: changes
+    url: '#/fleet/changes/{service}?old={oldRevision}&new={newRevision}'
+    page: Change analysis
+    question: What does this change break, and for whom?
+    users: [service-owner]
+    decision: keep
+    destination: Change analysis (P28)
+    cli: impact
+    mcp: pacto_impact
+    withPortal: keep
+    mockup: '#/changes'
+    aka: [impact page]
+  - id: route.delivery-inbox
+    kind: route
+    view: delivery-inbox
+    url: '#/delivery'
+    page: Delivery inbox
+    question: What waits for my decision?
+    users: [approver]
+    decision: keep
+    destination: Delivery inbox (P29), decision cards first
+    cli: delivery inbox
+    mcp: pacto_delivery_inbox
+    withPortal: keep
+    mockup: '#/delivery'
+  - id: route.delivery-environments
+    kind: route
+    view: delivery-environments
+    url: '#/delivery/environments'
+    page: Delivery environments
+    question: Which version runs in each Stage of each service, and what can move?
+    users: [approver, service-owner]
+    decision: keep
+    destination: Delivery, Stages tab (P30); the route stays
+    cli: delivery environments
+    mcp: pacto_delivery_environments
+    withPortal: keep
+    mockup: '#/delivery/stages'
+    aka: [environments board]
+  - id: route.delivery-autonomy
+    kind: route
+    view: delivery-autonomy
+    url: '#/delivery/autonomy'
+    page: Delivery autonomy
+    question: How far can each Stage promote on its own, and what stands in the way?
+    users: [platform-engineer, approver]
+    decision: keep
+    destination: Delivery, Autonomy tab (P30)
+    cli: delivery autonomy
+    mcp: pacto_delivery_autonomy
+    withPortal: keep
+    mockup: '#/delivery/autonomy'
+  - id: route.delivery-change
+    kind: route
+    view: delivery-change
+    url: '#/delivery/changes/prod/payments-promote-2'
+    page: Delivery change
+    question: What does this change rest on, what happens if I approve it and who decided?
+    users: [approver]
+    decision: keep
+    destination: decision page (P29); the route stays
+    cli: delivery explain
+    mcp: pacto_delivery_explain
+    withPortal: keep
+    mockup: '#/delivery/decisions/promote-billing'
+    aka: [operation page, decision page]
+  - id: route.delivery-history
+    kind: route
+    view: delivery-history
+    url: '#/delivery/history'
+    page: Delivery history
+    question: What was promoted, approved or undone, when and by whom?
+    users: [approver, service-owner]
+    decision: keep
+    destination: Delivery, History tab as a timeline (P30)
+    cli: delivery history
+    mcp: pacto_delivery_history
+    withPortal: keep
+    mockup: '#/delivery/history'
+  - id: route.delivery-publish
+    kind: route
+    view: delivery-publish
+    url: '#/delivery/publish'
+    page: Delivery published
+    question: Which versions are published, by whom and which publishes were refused?
+    users: [service-owner, platform-engineer]
+    decision: keep
+    destination: Delivery, Published tab (P30)
+    cli: delivery published
+    mcp: pacto_delivery_published
+    withPortal: keep
+    mockup: '#/delivery/published'
+  - id: route.metrics
+    kind: route
+    view: metrics
+    url: '#/metrics'
+    page: Metrics
+    question: What has Pacto done for us lately?
+    users: [platform-engineer]
+    decision: keep
+    destination: Metrics (P31); tables behind the table toggle, records on #/metrics/runs
+    cli: stats
+    mcp: pacto_stats
+    withPortal: keep
+    mockup: '#/metrics'
+    aka: [metrics page]
+  # The legacy views have one host, the offline export (Out of scope, open question Q3).
+  - id: route.list
+    kind: route
+    view: list
+    url: '#/services'
+    host: doc
+    page: Services (offline export)
+    question: Which services does this exported bundle hold?
+    users: [any]
+    decision: keep
+    destination: unchanged; a Fleet host redirects it to #/fleet/services
+    reason: offline export only (pacto doc --format html), out of #600's scope; it keeps its tables as the fine-search exception
+    withPortal: keep
+    mockup: '#/services'
+  - id: route.detail
+    kind: route
+    view: detail
+    url: '#/services/{exportService}'
+    host: doc
+    page: Service (offline export)
+    question: What does this exported service declare?
+    users: [any]
+    decision: keep
+    destination: unchanged; a Fleet host redirects it to the service page
+    reason: offline export only (pacto doc --format html), out of #600's scope
+    withPortal: keep
+    mockup: '#/services/invoices'
+  - id: route.diff
+    kind: route
+    view: diff
+    url: '#/diff'
+    host: doc
+    page: Compare (offline export)
+    question: How do two exported versions differ?
+    users: [service-owner]
+    decision: keep
+    destination: unchanged; a Fleet host redirects it to Change analysis
+    reason: offline export only; the CLI compares local contracts with pacto diff, outside the surface mapping
+    withPortal: keep
+    mockup: '#/changes'
+  - id: route.graph
+    kind: route
+    view: graph
+    url: '#/graph'
+    host: doc
+    page: Graph (offline export)
+    question: What does the exported service depend on?
+    users: [platform-engineer]
+    decision: keep
+    destination: unchanged; a Fleet host redirects it to #/fleet/graph
+    reason: offline export only; pacto graph resolves a bundle's tree outside any fleet
+    withPortal: keep
+    mockup: '#/graph'
+  - id: route.owners
+    kind: route
+    view: owners
+    url: '#/owners'
+    host: doc
+    page: Owners (offline export)
+    question: Who owns the exported services?
+    users: [any]
+    decision: keep
+    destination: unchanged; a Fleet host redirects it to #/fleet/owners
+    reason: offline export only, out of #600's scope
+    withPortal: keep
+    mockup: '#/owners'
+  - id: route.owner-detail
+    kind: route
+    view: owner-detail
+    host: doc
+    page: Owner (offline export)
+    question: What does this owner own in the export?
+    users: [any]
+    decision: keep
+    destination: unchanged; a Fleet host redirects it to the owner page
+    reason: offline export only, reachable by an id its owners list links to
+    withPortal: keep
+    mockup: '#/owners/payments-edge'
+  - id: route.readiness
+    kind: route
+    view: readiness
+    url: '#/readiness'
+    host: doc
+    page: Readiness (offline export)
+    question: Which exported services are ready for production?
+    users: [service-owner]
+    decision: keep
+    destination: unchanged; on a Fleet host readiness lives on the contract page and in attention (P4, P19)
+    reason: offline export only, out of #600's scope
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  # New routes (Decision 6 and the binding amendments).
+  - id: route.me
+    kind: route
+    view: me
+    added: P15
+    page: My work
+    question: Does anything need me, and what changed that I care about?
+    users: [service-owner, approver]
+    decision: keep
+    destination: '#/me, the fleet map scoped to me with Broken and why, decisions and changes behind badges'
+    cli: fleet attention
+    mcp: pacto_fleet_attention
+    withPortal: keep
+    mockup: '#/me'
+  - id: route.fleet-feed
+    kind: route
+    view: fleet-feed
+    added: P15
+    page: Change feed
+    question: What changed in the last 24 hours in my scope?
+    users: [service-owner, platform-engineer]
+    decision: keep
+    destination: '#/fleet/feed, newest first and grouped by day (reads P6)'
+    reason: the 24-hour feed is a dashboard ring (P6); MCP sends change notices over its own 1-hour ring (510-S10) and the CLI reads delivery history
+    withPortal: keep
+    mockup: '#/feed'
+  - id: route.glossary
+    kind: route
+    view: glossary
+    added: P10
+    page: Glossary
+    question: What does this word mean here?
+    users: [any]
+    decision: keep
+    destination: '#/glossary with the in-context Term popovers'
+    reason: the glossary explains dashboard words; the CLI help and pacto_schema describe the contract terms
+    withPortal: keep
+    mockup: '#/glossary'
+  - id: route.person
+    kind: route
+    view: fleet-person
+    added: P23
+    page: Person
+    question: Which teams does this person belong to, and what did they decide lately?
+    users: [any, approver]
+    decision: keep
+    destination: '#/fleet/people/<id> (reads P8)'
+    reason: a composition of contracts, owner policy and signed records that P8 adds to the dashboard API; MCP and CLI parity follows on the read P8 adds
+    withPortal: collapse
+    mockup: '#/people/ana'
+  - id: route.cluster
+    kind: route
+    view: fleet-cluster
+    added: P22
+    page: Cluster
+    question: What runs in this cluster, how does it join and what can Pacto see there?
+    users: [platform-engineer]
+    decision: keep
+    destination: '#/fleet/clusters/<name>'
+    cli: cluster list
+    mcp: pacto_cluster_list
+    withPortal: keep
+    mockup: '#/clusters/us-west'
+  - id: route.delivery-stage
+    kind: route
+    view: delivery-stage
+    added: P22
+    page: Stage
+    question: What flows in and out of this Stage, and what can move next?
+    users: [approver, service-owner]
+    decision: keep
+    destination: '#/delivery/stages/<namespace>/<name>'
+    cli: delivery status
+    mcp: pacto_delivery_status
+    withPortal: keep
+    mockup: '#/stages/billing/production'
+    aka: [stage page]
+  - id: route.metrics-runs
+    kind: route
+    view: metrics-runs
+    added: P31
+    page: Run records
+    question: Which run records stand behind a metric?
+    users: [platform-engineer]
+    decision: keep
+    destination: '#/metrics/runs'
+    cli: stats
+    mcp: pacto_stats
+    withPortal: keep
+    mockup: '#/metrics/runs'
+  - id: route.repository
+    kind: route
+    view: repository
+    added: P33
+    page: Repository
+    question: Does this repository run Pacto in CI, and which services does it hold?
+    users: [platform-engineer, service-owner]
+    decision: keep
+    destination: '#/repositories/<host>/<path>, conditional on 508-S9 P1 to P8 (R-15)'
+    reason: the repository entity and its CLI, MCP and API reads come from 508-S9; parity follows that story
+    withPortal: keep
+    mockup: '#/repositories/github.com/acme/invoices'
+  - id: route.entity.revision.compare
+    kind: route
+    view: fleet-entity-compare
+    added: P21
+    page: Revision
+    question: What changed between these two revisions, and which revision introduced each change?
+    users: [service-owner]
+    decision: keep
+    destination: '?compare=A..B on the revision page (reads P7)'
+    cli: impact
+    mcp: pacto_impact
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: route.build
+    kind: route
+    view: build
+    added: amendment 2026-11-24d
+    page: Build
+    question: Which platform blocks exist, and how do I infer, configure, preview and publish one?
+    users: [platform-engineer]
+    decision: keep
+    destination: '#/build, the platform builder; its MCP tools come from 510-S10 (pacto_platform_blocks, pacto_block_plan, pacto_block_publish)'
+    reason: the builder's CLI and MCP tools are 510-S10's and are not on this base yet
+    withPortal: keep
+    mockup: '#/build'
+  - id: route.welcome
+    kind: route
+    view: welcome
+    added: amendment 2026-11-24d
+    page: Welcome
+    question: Where do I start?
+    users: [platform-engineer, any]
+    decision: keep
+    destination: '#/welcome, first-run entry that starts the builder'
+    reason: a first-run guide of the dashboard; pacto init starts the same journey on the CLI
+    withPortal: keep
+    mockup: '#/welcome'
+  - id: route.settings
+    kind: route
+    view: settings
+    added: amendment 2026-11-24j
+    page: Settings
+    question: How is this installation configured, and what would a change do?
+    users: [platform-engineer]
+    decision: keep
+    destination: '#/settings, chart values as guided settings; backend in 511-S9'
+    reason: the settings backend and its CLI and MCP reads are 511-S9's
+    withPortal: keep
+    mockup: '#/settings'
+
+  # ───────────── Sidebar items: navGroups in src/lib/nav.ts ─────────────
+  - id: nav.overview
+    kind: nav
+    nav: overview
+    page: Overview
+    question: Is anything wrong?
+    users: [any]
+    decision: keep
+    destination: sidebar, second item after My work (P10)
+    cli: fleet overview
+    mcp: pacto_fleet_overview
+    withPortal: keep
+    mockup: '#/'
+  - id: nav.services
+    kind: nav
+    nav: services
+    page: Services
+    question: Which services and external systems exist?
+    users: [any]
+    decision: keep
+    destination: sidebar, Organization group (P10)
+    cli: fleet search
+    mcp: pacto_fleet_search
+    withPortal: keep
+    mockup: '#/services'
+  - id: nav.owners
+    kind: nav
+    nav: owners
+    page: Owners
+    question: Who owns what?
+    users: [any]
+    decision: keep
+    destination: sidebar, Organization group (P10)
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: keep
+    mockup: '#/owners'
+  - id: nav.domains
+    kind: nav
+    nav: domains
+    page: Domains
+    question: How do domains depend on each other?
+    users: [platform-engineer]
+    decision: keep
+    destination: sidebar, Organization group (P10)
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: keep
+    mockup: '#/domains'
+  - id: nav.offerings
+    kind: nav
+    nav: offerings
+    page: Offerings
+    question: Which offerings and golden paths exist?
+    users: [service-owner, platform-engineer]
+    decision: keep
+    destination: sidebar, Organization group; also lit by golden paths (P10)
+    cli: fleet offerings
+    mcp: pacto_fleet_entities
+    withPortal: keep
+    mockup: '#/offerings'
+  - id: nav.golden-paths
+    kind: nav
+    nav: golden-paths
+    page: Golden paths
+    question: Which golden paths exist?
+    users: [service-owner, platform-engineer]
+    duplicates: [nav.offerings]
+    decision: merge
+    destination: the Golden paths tab of Offerings; the item leaves the sidebar (Decision 7, P10)
+    into: nav.offerings
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: collapse
+    mockup: '#/offerings?tab=golden-paths'
+  - id: nav.changes
+    kind: nav
+    nav: changes
+    page: Change analysis
+    question: What does a change break?
+    users: [service-owner]
+    decision: keep
+    destination: sidebar, Change and delivery group (P10)
+    cli: impact
+    mcp: pacto_impact
+    withPortal: keep
+    mockup: '#/changes'
+  - id: nav.delivery
+    kind: nav
+    nav: delivery
+    page: Delivery
+    question: What waits for a decision, and where does each version run?
+    users: [approver]
+    decision: keep
+    destination: sidebar, Change and delivery group, only where delivery is installed (P10)
+    cli: delivery inbox
+    mcp: pacto_delivery_inbox
+    withPortal: keep
+    mockup: '#/delivery'
+  - id: nav.metrics
+    kind: nav
+    nav: metrics
+    page: Metrics
+    question: What has Pacto done for us lately?
+    users: [platform-engineer]
+    decision: keep
+    destination: sidebar, Change and delivery group (P10)
+    cli: stats
+    mcp: pacto_stats
+    withPortal: keep
+    mockup: '#/metrics'
+  - id: nav.graph
+    kind: nav
+    nav: graph
+    page: Operational graph
+    question: How does everything connect?
+    users: [platform-engineer]
+    duplicates: [nav.overview]
+    decision: merge
+    destination: the Overview's Full screen button opens #/fleet/graph; the item leaves the sidebar (Decision 7, P10)
+    into: nav.overview
+    cli: fleet map
+    mcp: pacto_fleet_map
+    withPortal: keep
+    mockup: '#/graph'
+  - id: nav.sources
+    kind: nav
+    nav: sources
+    page: Data sources
+    question: What can Pacto see?
+    users: [platform-engineer]
+    decision: keep
+    destination: sidebar, System group (P10)
+    cli: fleet status
+    mcp: pacto_fleet_status
+    withPortal: keep
+    mockup: '#/sources'
+  - id: nav.my-work
+    kind: nav
+    nav: my-work
+    added: P10
+    page: My work
+    question: Does anything need me?
+    users: [service-owner, approver]
+    decision: keep
+    destination: sidebar, first item (P10)
+    cli: fleet attention
+    mcp: pacto_fleet_attention
+    withPortal: keep
+    mockup: '#/me'
+  - id: nav.build
+    kind: nav
+    nav: build
+    added: amendment 2026-11-24d
+    page: Build
+    question: How do I build the platform's blocks?
+    users: [platform-engineer]
+    decision: keep
+    destination: sidebar, after Overview, as the approved mockup draws it
+    reason: the builder's MCP tools are 510-S10's and are not on this base yet
+    withPortal: keep
+    mockup: '#/build'
+  - id: nav.settings
+    kind: nav
+    nav: settings
+    added: amendment 2026-11-24j
+    page: Settings
+    question: How is this installation configured?
+    users: [platform-engineer]
+    decision: keep
+    destination: sidebar, last item, read-only without platform-admin
+    reason: the settings backend is 511-S9's
+    withPortal: keep
+    mockup: '#/settings'
+
+  # ───────────── App frame ─────────────
+  - id: block.frame.sidebar
+    kind: block
+    page: App frame
+    question: Where can I go?
+    users: [any]
+    decision: keep
+    destination: sidebar with scope switch, badges with units and Connect an agent in its footer (P10)
+    reason: navigation of the dashboard itself; pacto --help lists the CLI's commands and MCP lists its tools
+    withPortal: keep
+    mockup: '#/'
+  - id: block.frame.topbar-search
+    kind: block
+    page: App frame
+    question: Where is the entity I am thinking of?
+    users: [any]
+    duplicates: [block.frame.palette]
+    decision: merge
+    destination: the Cmd/Ctrl-K palette, which also runs actions (P12)
+    into: block.frame.palette
+    cli: fleet search
+    mcp: pacto_fleet_search
+    withPortal: keep
+    mockup: '#/'
+  - id: block.frame.palette
+    kind: block
+    page: App frame
+    question: How do I jump to an entity or run an action without the mouse?
+    users: [any]
+    decision: keep
+    destination: palette and entity index (P12)
+    cli: fleet search
+    mcp: pacto_fleet_search
+    withPortal: keep
+    mockup: '#/'
+  - id: block.frame.knowledge-banner
+    kind: block
+    page: App frame
+    question: Is this answer complete and current?
+    users: [any]
+    decision: keep
+    destination: the asOf and completeness cue of every page header (P10)
+    cli: fleet status
+    mcp: pacto_fleet_status
+    withPortal: keep
+    mockup: '#/'
+  - id: block.frame.breadcrumbs
+    kind: block
+    page: App frame
+    question: Where am I?
+    users: [any]
+    decision: keep
+    destination: page anatomy of the route registry (P10)
+    reason: dashboard navigation; the CLI and MCP name the entity in every answer
+    withPortal: keep
+    mockup: '#/services/invoices'
+  - id: block.frame.page-toc
+    kind: block
+    page: App frame
+    question: What is further down this page?
+    users: [any]
+    decision: keep
+    destination: in-page anchors of the page anatomy (P10)
+    reason: dashboard navigation inside one page
+    withPortal: keep
+    mockup: '#/services/invoices'
+  - id: block.frame.entity-page
+    kind: block
+    page: App frame
+    added: P10
+    question: Which header, strip and folds does every entity page share?
+    users: [any]
+    decision: keep
+    destination: the entity page frame and route registry (P10), read by 508-S9, 511-S9 and 515-S13
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/invoices'
+  - id: block.frame.connect-agent
+    kind: block
+    page: App frame
+    added: P10
+    question: How do I connect an agent to this installation?
+    users: [platform-engineer, any]
+    decision: keep
+    destination: Connect an agent panel in the sidebar footer, palette, drawer and glossary (amendment 2026-11-24b)
+    reason: it hands out the MCP client configuration and the CLI one-liner; it is the agent surface's own entry
+    withPortal: keep
+    mockup: '#/sources'
+  - id: block.frame.agent-prompt
+    kind: block
+    page: App frame
+    added: P11
+    question: How do I hand this action to an agent?
+    users: [any]
+    decision: keep
+    destination: Copy agent prompt beside every next command (amendment 2026-11-24); the texts come from 510-S10's template set
+    reason: it copies a task for an agent; the template set and its MCP read are 510-S10's
+    withPortal: keep
+    mockup: '#/me'
+  - id: block.frame.status-strip
+    kind: block
+    page: App frame
+    added: P12
+    question: Is this entity valid, conforming, fitting, healthy and ready, and why not?
+    users: [any]
+    decision: keep
+    destination: five-part status strip on every entity (P4 model, P12 component)
+    cli: fleet explain
+    mcp: pacto_fleet_explain
+    withPortal: keep
+    mockup: '#/services/invoices'
+  - id: block.frame.problem-drill
+    kind: block
+    page: App frame
+    added: P13
+    question: Where does this problem come from, and what does it affect?
+    users: [service-owner, platform-engineer]
+    decision: keep
+    destination: problem drill, in to the origin and out to the impact (P13)
+    cli: fleet explain
+    mcp: pacto_fleet_explain
+    withPortal: keep
+    mockup: '#/services?drill=range'
+  - id: block.frame.focus-figure
+    kind: block
+    page: App frame
+    added: P11
+    question: What sits on each side of this entity?
+    users: [any]
+    decision: keep
+    destination: the focus figure, six a side (P11)
+    cli: fleet neighborhood
+    mcp: pacto_fleet_neighborhood
+    withPortal: keep
+    mockup: '#/services/invoices'
+  - id: block.frame.card-list
+    kind: block
+    page: App frame
+    added: P11
+    question: Which items are these, grouped and paged?
+    users: [any]
+    decision: keep
+    destination: card list and segmented filter (P11)
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: keep
+    mockup: '#/owners/payments-edge'
+  - id: block.frame.table-toggle
+    kind: block
+    page: App frame
+    added: P11
+    question: How do I search these items row by row?
+    users: [any]
+    decision: keep
+    destination: Search / table view toggle, the only home of a table (P11)
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: keep
+    mockup: '#/owners/payments-edge'
+  - id: block.frame.live-queue
+    kind: block
+    page: App frame
+    added: P12
+    question: What changed since I started reading?
+    users: [any]
+    decision: keep
+    destination: n updates, Apply bar (P12)
+    reason: the dashboard's own live updates; MCP sends change notices (510-S10) and the CLI answers on every call
+    withPortal: keep
+    mockup: '#/changes'
+  - id: block.frame.confirm-action
+    kind: block
+    page: App frame
+    added: P12
+    question: What exactly will this action do, and can I undo it?
+    users: [approver, service-owner]
+    decision: keep
+    destination: ConfirmAction with plan, impact, undo window or signed notice (P12)
+    reason: the confirm step of the dashboard's own writes; the CLI plans with --dry-run and MCP with its plan tools
+    withPortal: keep
+    mockup: '#/delivery/decisions/promote-billing'
+  - id: block.frame.layout-routes
+    kind: block
+    page: App frame
+    added: P34
+    question: Does every route stay clear and fast at real volume?
+    users: [platform-engineer]
+    decision: keep
+    destination: the layout route list and the scale suite (P34)
+    reason: a browser test harness, no reader surface
+    withPortal: keep
+    mockup: '#/about-mockup'
+  - id: block.frame.field-homes
+    kind: block
+    page: App frame
+    added: P3
+    question: Where does every contract and API field render?
+    users: [platform-engineer]
+    decision: keep
+    destination: pkg/dashboard/field-homes.yaml and its tests (P3)
+    reason: a coverage record, no reader surface
+    withPortal: keep
+    mockup: '#/about-mockup'
+
+  # ───────────── Overview (views/FleetOverview.svelte) ─────────────
+  - id: block.overview.answer
+    kind: block
+    page: Overview
+    question: Is anything wrong, in one sentence?
+    users: [any]
+    decision: keep
+    destination: Overview headline "Is anything wrong? Yes. ..." from the status model (P14)
+    cli: fleet status
+    mcp: pacto_fleet_status
+    withPortal: keep
+    mockup: '#/'
+  - id: block.overview.map
+    kind: block
+    page: Overview
+    question: Where in the fleet are the problems?
+    users: [any]
+    decision: keep
+    destination: Overview map with semantic zoom, lens, focus and the attention rail (P14)
+    cli: fleet map
+    mcp: pacto_fleet_map
+    withPortal: keep
+    mockup: '#/'
+  - id: block.overview.attention-rail
+    kind: block
+    page: Overview
+    question: Which items need attention, in order?
+    users: [service-owner, platform-engineer]
+    decision: keep
+    destination: the rail beside the map, scoped to me, my teams or the fleet, with decisions too (P14)
+    cli: fleet attention
+    mcp: pacto_fleet_attention
+    withPortal: keep
+    mockup: '#/'
+  - id: block.overview.knows
+    kind: block
+    page: Overview
+    question: What does the snapshot know about the services on the map?
+    users: [platform-engineer]
+    duplicates: [block.overview.knowledge]
+    decision: collapse
+    destination: Overview match and completeness tiles, details in their tooltips (P14)
+    cli: fleet status
+    mcp: pacto_fleet_status
+    withPortal: collapse
+    mockup: '#/'
+  - id: block.overview.where
+    kind: block
+    page: Overview
+    question: Where do services run, by environment and scope?
+    users: [platform-engineer]
+    duplicates: [block.overview.domains]
+    decision: merge
+    destination: the map's group-by environment; the by-scope table moves behind the map's table toggle (P14)
+    into: block.overview.map
+    cli: fleet overview
+    mcp: pacto_fleet_overview
+    withPortal: collapse
+    mockup: '#/'
+  - id: block.overview.domains
+    kind: block
+    page: Overview
+    question: How is each business domain doing?
+    users: [platform-engineer]
+    duplicates: [route.fleet-domains]
+    decision: merge
+    destination: the map's level 0 by domain and the Domains page (P14, P25)
+    into: route.fleet-domains
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: collapse
+    mockup: '#/domains'
+  - id: block.overview.posture
+    kind: block
+    page: Overview
+    question: How many running targets are compliant, non-compliant or unknown?
+    users: [platform-engineer]
+    duplicates: [block.overview.health]
+    decision: merge
+    destination: the runtime conforms part of the status strip and the Overview pillars (P4, P14)
+    into: block.frame.status-strip
+    cli: fleet status
+    mcp: pacto_fleet_status
+    withPortal: keep
+    mockup: '#/'
+  - id: block.overview.health
+    kind: block
+    page: Overview
+    question: Are the running targets healthy?
+    users: [platform-engineer]
+    duplicates: [block.overview.posture]
+    decision: merge
+    destination: the health part of the status strip (P4, P14)
+    into: block.frame.status-strip
+    cli: fleet status
+    mcp: pacto_fleet_status
+    withPortal: keep
+    mockup: '#/'
+  - id: block.overview.org
+    kind: block
+    page: Overview
+    question: Which contracts leave ownership or readiness out, and are golden paths valid?
+    users: [platform-engineer]
+    decision: collapse
+    destination: Overview pillars below the map, ownership and readiness gaps as attention items (P4, P14)
+    cli: fleet status
+    mcp: pacto_fleet_status
+    withPortal: collapse
+    mockup: '#/'
+  - id: block.overview.knowledge
+    kind: block
+    page: Overview
+    question: How complete are the contracts, and which sections are most often left out?
+    users: [platform-engineer]
+    decision: keep
+    destination: completeness tile linking to its items and the one completeness model (Decision 4, P14)
+    cli: fleet status
+    mcp: pacto_fleet_status
+    withPortal: keep
+    mockup: '#/'
+  - id: block.overview.sources
+    kind: block
+    page: Overview
+    question: Are the data sources behind this page current?
+    users: [platform-engineer]
+    duplicates: [route.fleet-sources]
+    decision: merge
+    destination: the "11 of 12 sources current" tile that names the missing source and links to Data sources (P14)
+    into: route.fleet-sources
+    cli: fleet status
+    mcp: pacto_fleet_status
+    withPortal: keep
+    mockup: '#/sources'
+  - id: block.overview.evidence
+    kind: block
+    page: Overview
+    question: What did the sources observe most recently?
+    users: [platform-engineer]
+    duplicates: [route.fleet-feed]
+    decision: merge
+    destination: the change feed (#/fleet/feed, P15)
+    into: route.fleet-feed
+    cli: fleet overview
+    mcp: pacto_fleet_overview
+    withPortal: keep
+    mockup: '#/feed'
+
+  # ───────────── Services (views/FleetServicesView.svelte) ─────────────
+  - id: block.services.answer
+    kind: block
+    page: Services
+    question: How many services are there, and how many need someone?
+    users: [any]
+    decision: keep
+    destination: one-line purpose and verdict under the title (P24)
+    cli: fleet search
+    mcp: pacto_fleet_search
+    withPortal: keep
+    mockup: '#/services'
+  - id: block.services.inventory
+    kind: block
+    page: Services
+    question: What does the inventory look like by status, owner and domain?
+    users: [platform-engineer]
+    decision: merge
+    destination: the domain treemap with state strips and attention pills (P24)
+    into: route.fleet-services
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: collapse
+    mockup: '#/services'
+  - id: block.services.filters
+    kind: block
+    page: Services
+    question: How do I narrow the list?
+    users: [any]
+    decision: keep
+    destination: the Services lens mechanism, renamed Filter (P24), read by 508-S9
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: keep
+    mockup: '#/services?lens=problems'
+  - id: block.services.list
+    kind: block
+    page: Services
+    question: Which services match?
+    users: [any]
+    decision: collapse
+    destination: a unit chart per domain paged past 400; the list moves into the table toggle (P24)
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: collapse
+    mockup: '#/services'
+
+  # ───────────── External systems (views/FleetExternalsView.svelte) ─────────────
+  - id: block.externals.filters
+    kind: block
+    page: External systems
+    question: Which class, and only those with resources outside the contract?
+    users: [platform-engineer]
+    decision: keep
+    destination: External systems tab filters, outside-contract chip kept (517-S7, P24)
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: keep
+    mockup: '#/services?tab=externals'
+  - id: block.externals.list
+    kind: block
+    page: External systems
+    question: Which external systems exist, who consumes and who claimed them?
+    users: [platform-engineer]
+    decision: collapse
+    destination: constellation by class, disc size by consumers, unclaimed dashed; the list into the table toggle (P24)
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: collapse
+    mockup: '#/services?tab=externals'
+
+  # ───────────── Owners (views/FleetOwnersView.svelte) ─────────────
+  - id: block.owners.answer
+    kind: block
+    page: Owners
+    question: How many owners, and how many services have none?
+    users: [any]
+    decision: keep
+    destination: verdict line under the title (P23)
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: keep
+    mockup: '#/owners'
+  - id: block.owners.aggregate
+    kind: block
+    page: Owners
+    question: How is ownership spread across every service?
+    users: [platform-engineer]
+    decision: merge
+    destination: the team treemap framed by domain with load and attention (P23)
+    into: route.fleet-owners
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: collapse
+    mockup: '#/owners'
+  - id: block.owners.list
+    kind: block
+    page: Owners
+    question: Which owners match, and how many services does each have?
+    users: [any]
+    decision: collapse
+    destination: team cards with search, paged at 400 teams; the table into the toggle (P23)
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: collapse
+    mockup: '#/owners'
+
+  # ───────────── Domains (views/FleetDomainsView.svelte) ─────────────
+  - id: block.domains.list
+    kind: block
+    page: Domains
+    question: Which domains exist, and how many services and problems does each have?
+    users: [platform-engineer]
+    decision: collapse
+    destination: dependency map between domains; the table into the toggle (P25)
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: collapse
+    mockup: '#/domains'
+
+  # ───────────── Offerings (views/FleetOfferingsView.svelte) ─────────────
+  - id: block.offerings.filters
+    kind: block
+    page: Offerings
+    question: Which lifecycle, failed requests or inferred offerings?
+    users: [platform-engineer]
+    decision: keep
+    destination: Offerings filters with inferred and consumable keys (515-S4, 515-S9, P26)
+    cli: fleet offerings
+    mcp: pacto_fleet_entities
+    withPortal: keep
+    mockup: '#/offerings?tab=offerings&prov=inferred'
+  - id: block.offerings.list
+    kind: block
+    page: Offerings
+    question: What does each offering fix, what can be tuned and who uses it?
+    users: [service-owner, platform-engineer]
+    decision: keep
+    destination: catalog of shape figures, fixed parts against tunable parameters (P26)
+    cli: fleet offerings
+    mcp: pacto_fleet_entities
+    withPortal: keep
+    mockup: '#/offerings'
+  - id: block.offerings.inferred
+    kind: block
+    page: Offerings
+    question: Which offerings did Pacto infer, and which were accepted?
+    users: [platform-engineer]
+    decision: keep
+    destination: inferred offerings muted and filterable in the same catalog (515-S4, P26)
+    cli: fleet offerings --inferred
+    mcp: pacto_fleet_entities
+    withPortal: keep
+    mockup: '#/offerings?tab=offerings&prov=inferred'
+  - id: block.offerings.publishers
+    kind: block
+    page: Offerings
+    pending: 515-S8
+    question: Who may publish each offering?
+    users: [platform-engineer]
+    decision: keep
+    destination: publisher marks on the offering card and page (P26)
+    reason: 515-S8 adds the offering rows' publishers and their reads
+    withPortal: keep
+    mockup: '#/offerings'
+
+  # ───────────── Golden paths (views/FleetGoldenPathsView.svelte) ─────────────
+  - id: block.golden-paths.list
+    kind: block
+    page: Golden paths
+    question: Which golden paths exist, signed, and how many services did each create?
+    users: [service-owner, platform-engineer]
+    decision: keep
+    destination: path cards on the Golden paths tab of Offerings (P26)
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: collapse
+    mockup: '#/offerings?tab=golden-paths'
+  - id: block.golden-paths.inferred
+    kind: block
+    page: Golden paths
+    question: Which paths did Pacto infer, and can I accept one?
+    users: [platform-engineer]
+    decision: keep
+    destination: inferred path cards muted and filterable (515-S7, P26)
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: keep
+    mockup: '#/offerings?tab=golden-paths'
+  - id: block.golden-paths.accept
+    kind: block
+    page: Golden paths
+    question: How do I accept an inferred path as a golden path?
+    users: [platform-engineer]
+    decision: keep
+    destination: Declare panel through ConfirmAction on the golden path card (515-S7, P26)
+    cli: declare
+    mcp: pacto_declare
+    withPortal: keep
+    mockup: '#/offerings?tab=golden-paths'
+  - id: block.golden-paths.create-service
+    kind: block
+    page: Golden paths
+    pending: 515-S6
+    question: How do I create a service from this path, refused at the field when invalid?
+    users: [service-owner]
+    decision: keep
+    destination: create service stations with refusals at the field (P27)
+    reason: CreateServicePanel and CreateRefusal are 515-S6's and are not on this base yet
+    withPortal: keep
+    mockup: '#/golden-paths/web-service/create'
+
+  # ───────────── Data sources (views/FleetSourcesView.svelte) ─────────────
+  - id: block.sources.tally
+    kind: block
+    page: Data sources
+    question: How many sources are healthy, degraded or failing?
+    users: [platform-engineer]
+    decision: merge
+    destination: coverage grid per cluster and evidence kind (P31)
+    into: route.fleet-sources
+    cli: fleet status
+    mcp: pacto_fleet_status
+    withPortal: keep
+    mockup: '#/sources'
+  - id: block.sources.clusters
+    kind: block
+    page: Data sources
+    question: How do the clusters join, and which one waits for approval?
+    users: [platform-engineer]
+    decision: keep
+    destination: '"How do the clusters join?" hub with pending Approve through ConfirmAction (P31); cluster prefixes kept (514-S7)'
+    cli: cluster list
+    mcp: pacto_cluster_list
+    withPortal: keep
+    mockup: '#/sources'
+  - id: block.sources.cluster-candidates
+    kind: block
+    page: Data sources
+    question: Which clusters could join next?
+    users: [platform-engineer]
+    decision: collapse
+    destination: Candidate clusters collapsed under the hub (514-S5, P31)
+    cli: cluster list
+    mcp: pacto_cluster_list
+    withPortal: keep
+    mockup: '#/sources'
+  - id: block.sources.cluster-removed
+    kind: block
+    page: Data sources
+    question: Which clusters were removed?
+    users: [platform-engineer]
+    decision: collapse
+    destination: removed members folded under the hub (P31)
+    cli: cluster list
+    mcp: pacto_cluster_list
+    withPortal: keep
+    mockup: '#/sources'
+  - id: block.sources.detected-providers
+    kind: block
+    page: Data sources
+    question: What did the installation find around it?
+    users: [platform-engineer]
+    decision: keep
+    destination: Detected providers rows, generic (516-S8, 515-S10's guard row, 517-S7 rows; P31)
+    cli: fleet providers
+    mcp: pacto_fleet_status
+    withPortal: keep
+    mockup: '#/sources'
+  - id: block.sources.namespace-guard
+    kind: block
+    page: Data sources
+    pending: 515-S10
+    question: Which namespaces may Pacto provision into?
+    users: [platform-engineer]
+    decision: keep
+    destination: namespace guard row inside Detected providers (P31)
+    reason: 515-S10 adds the guard row and its read
+    withPortal: keep
+    mockup: '#/sources'
+  - id: block.sources.connect-agent
+    kind: block
+    page: Data sources
+    question: How do I connect an agent?
+    users: [platform-engineer]
+    duplicates: [block.frame.connect-agent]
+    decision: merge
+    destination: the Connect an agent panel of the app frame; Data sources keeps a link to /mcp (P10, P31)
+    into: block.frame.connect-agent
+    reason: it hands out the MCP client configuration, the agent surface's own entry
+    withPortal: keep
+    mockup: '#/sources'
+  - id: block.sources.list
+    kind: block
+    page: Data sources
+    question: Which data sources exist, and what does each report?
+    users: [platform-engineer]
+    decision: collapse
+    destination: the coverage grid's table toggle (P31)
+    cli: fleet status
+    mcp: pacto_fleet_status
+    withPortal: keep
+    mockup: '#/sources'
+  - id: block.sources.repositories
+    kind: block
+    page: Data sources
+    added: P31
+    question: Which repositories feed Pacto from CI?
+    users: [platform-engineer]
+    decision: keep
+    destination: the Data sources figure slot, only with R-15 (P31, 508-S9)
+    reason: the repository reads are 508-S9's
+    withPortal: keep
+    mockup: '#/sources'
+
+  # ───────────── Revision and target inventories (views/FleetEntityListView.svelte) ─────────────
+  - id: block.entity-list.inventory
+    kind: block
+    page: Revisions
+    question: What do these filters select, by status and readiness?
+    users: [service-owner, platform-engineer]
+    decision: merge
+    destination: the version history density bins (P21) and the cluster page (P22)
+    into: route.entity.revision
+    cli: fleet versions
+    mcp: pacto_fleet_versions
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: block.entity-list.list
+    kind: block
+    page: Revisions
+    question: Which revisions or targets match?
+    users: [service-owner, platform-engineer]
+    decision: collapse
+    destination: the table toggle of the version history and of the cluster page (P21, P22)
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+
+  # ───────────── Operational graph (views/GraphView.svelte, views/GraphPageView.svelte) ─────────────
+  - id: block.graph.full-map
+    kind: block
+    page: Operational graph
+    question: How does the whole fleet connect?
+    users: [platform-engineer]
+    duplicates: [block.overview.map]
+    decision: merge
+    destination: the Overview map full screen (P14)
+    into: block.overview.map
+    cli: fleet map
+    mcp: pacto_fleet_map
+    withPortal: keep
+    mockup: '#/graph'
+  - id: block.graph.neighborhood
+    kind: block
+    page: Operational graph
+    question: What sits around this service, revision or owner?
+    users: [platform-engineer]
+    duplicates: [block.frame.focus-figure]
+    decision: merge
+    destination: the focus figure of every entity page and the map's focus mode (P11, P14)
+    into: block.frame.focus-figure
+    cli: fleet neighborhood
+    mcp: pacto_fleet_neighborhood
+    withPortal: keep
+    mockup: '#/services/invoices'
+
+  # ───────────── Change analysis (views/ChangeAnalysisView.svelte) ─────────────
+  - id: block.changes.picker
+    kind: block
+    page: Change analysis
+    question: Which service and revisions do I compare?
+    users: [service-owner]
+    decision: keep
+    destination: picker above the Sankey (P28)
+    cli: impact
+    mcp: pacto_impact
+    withPortal: keep
+    mockup: '#/changes'
+  - id: block.changes.mode
+    kind: block
+    page: Change analysis
+    question: Do I compare revisions, a removal or an external change?
+    users: [service-owner]
+    decision: keep
+    destination: mode switch (P28)
+    cli: impact
+    mcp: pacto_impact
+    withPortal: keep
+    mockup: '#/changes?external=stripe'
+  - id: block.changes.figure
+    kind: block
+    page: Change analysis
+    question: Who does this change break?
+    users: [service-owner]
+    decision: keep
+    destination: Sankey from the change to verdicts, then verdict lanes per cluster (P28)
+    cli: impact
+    mcp: pacto_impact
+    withPortal: keep
+    mockup: '#/changes'
+  - id: block.changes.external
+    kind: block
+    page: Change analysis
+    question: What happens to its clients if this external system changes?
+    users: [platform-engineer]
+    decision: keep
+    destination: external mode of the same figure (P28)
+    cli: impact
+    mcp: pacto_impact
+    withPortal: keep
+    mockup: '#/changes?external=stripe'
+  - id: block.changes.pin
+    kind: block
+    page: Change analysis
+    question: Which exact revisions are pinned?
+    users: [service-owner]
+    decision: collapse
+    destination: More details under the picker (P28)
+    cli: impact
+    mcp: pacto_impact
+    withPortal: keep
+    mockup: '#/changes'
+  - id: block.changes.plan
+    kind: block
+    page: Change analysis
+    question: Which Stages offer this version, and what can I propose?
+    users: [service-owner, approver]
+    decision: keep
+    destination: next action under the verdict (P28)
+    cli: delivery plan
+    mcp: pacto_delivery_operation_plan
+    withPortal: keep
+    mockup: '#/changes'
+  - id: block.changes.delivery-evidence
+    kind: block
+    page: Change analysis
+    question: What did delivery record about this change?
+    users: [approver]
+    decision: collapse
+    destination: folded evidence below the lanes (P28)
+    cli: delivery history
+    mcp: pacto_delivery_history
+    withPortal: keep
+    mockup: '#/changes'
+  - id: block.changes.what-changed
+    kind: block
+    page: Change analysis
+    question: What changed in the contract?
+    users: [service-owner]
+    decision: collapse
+    destination: What changed fold with its table in the toggle (P28)
+    cli: impact
+    mcp: pacto_impact
+    withPortal: keep
+    mockup: '#/changes'
+  - id: block.changes.consumers
+    kind: block
+    page: Change analysis
+    question: Which consumers are affected, and how?
+    users: [service-owner]
+    duplicates: [block.changes.figure]
+    decision: merge
+    destination: the verdict lanes of consumers per cluster (P28)
+    into: block.changes.figure
+    cli: impact
+    mcp: pacto_impact
+    withPortal: keep
+    mockup: '#/changes'
+  - id: block.changes.owners-targets
+    kind: block
+    page: Change analysis
+    question: Who owns the affected services, and where does this run?
+    users: [service-owner]
+    decision: collapse
+    destination: More details below the lanes (P28)
+    cli: impact
+    mcp: pacto_impact
+    withPortal: collapse
+    mockup: '#/changes'
+  - id: block.changes.limitations
+    kind: block
+    page: Change analysis
+    question: What could Pacto not check?
+    users: [service-owner]
+    decision: keep
+    destination: incomplete evidence named in words under the verdict (P28)
+    cli: impact
+    mcp: pacto_impact
+    withPortal: keep
+    mockup: '#/changes'
+
+  # ───────────── Delivery inbox (views/DeliveryInboxView.svelte) ─────────────
+  - id: block.delivery-inbox.figure
+    kind: block
+    page: Delivery inbox
+    question: How many decisions wait, and where?
+    users: [approver]
+    decision: keep
+    destination: decision cards with mini Stage flows (P29)
+    cli: delivery inbox
+    mcp: pacto_delivery_inbox
+    withPortal: keep
+    mockup: '#/delivery'
+  - id: block.delivery-inbox.ladder
+    kind: block
+    page: Delivery inbox
+    question: Does the installation ladder wait on me?
+    users: [approver, platform-engineer]
+    decision: keep
+    destination: installation ladder flow after the decisions (P29; UX review moved it below)
+    reason: a person signs the installation ladder from a terminal (delivery ladder confirm); MCP has no ladder tool
+    withPortal: keep
+    mockup: '#/delivery'
+  - id: block.delivery-inbox.held
+    kind: block
+    page: Delivery inbox
+    question: Which changes wait for my decision?
+    users: [approver]
+    decision: keep
+    destination: Waiting for your decision cards, Approve through ConfirmAction (P29)
+    cli: delivery inbox
+    mcp: pacto_delivery_inbox
+    withPortal: keep
+    mockup: '#/delivery'
+  - id: block.delivery-inbox.frozen
+    kind: block
+    page: Delivery inbox
+    question: Which Stages are frozen?
+    users: [approver]
+    decision: collapse
+    destination: Paused, gate only and refused fold (P29)
+    cli: delivery inbox --frozen
+    mcp: pacto_delivery_inbox
+    withPortal: keep
+    mockup: '#/delivery'
+  - id: block.delivery-inbox.errored
+    kind: block
+    page: Delivery inbox
+    question: Which changes could not finish?
+    users: [approver]
+    decision: collapse
+    destination: Paused, gate only and refused fold (P29)
+    cli: delivery inbox --errored
+    mcp: pacto_delivery_inbox
+    withPortal: keep
+    mockup: '#/delivery'
+  - id: block.delivery-inbox.paused
+    kind: block
+    page: Delivery inbox
+    pending: 511-S7
+    question: Which Stages are paused, and which ramp waits?
+    users: [approver]
+    decision: keep
+    destination: paused mark and autonomy-ramp item in the Paused, gate only and refused fold (P29, P30)
+    reason: the DeliveryPaused condition and the autonomy-ramp Operation type are 511-S7's
+    withPortal: keep
+    mockup: '#/delivery'
+  - id: block.delivery-inbox.filter
+    kind: block
+    page: Delivery inbox
+    question: How do I narrow the inbox?
+    users: [approver]
+    decision: keep
+    destination: scope switch and filter of the Delivery area (P10, P29)
+    cli: delivery inbox
+    mcp: pacto_delivery_inbox
+    withPortal: keep
+    mockup: '#/delivery'
+
+  # ───────────── Delivery environments (views/DeliveryEnvironmentsView.svelte) ─────────────
+  - id: block.delivery-environments.figure
+    kind: block
+    page: Delivery environments
+    question: Which Stages are current, behind or held across the fleet?
+    users: [approver, service-owner]
+    decision: keep
+    destination: Stages aggregate on the org-defined ladder (P30, amendment 2026-11-25a)
+    cli: delivery environments
+    mcp: pacto_delivery_environments
+    withPortal: keep
+    mockup: '#/delivery/stages'
+  - id: block.delivery-environments.promotion
+    kind: block
+    page: Delivery environments
+    question: How does a version move through one service's Stages?
+    users: [service-owner]
+    decision: keep
+    destination: small multiples of Stage flows (P30)
+    cli: delivery environments
+    mcp: pacto_delivery_environments
+    withPortal: keep
+    mockup: '#/delivery/stages'
+  - id: block.delivery-environments.rows
+    kind: block
+    page: Delivery environments
+    question: Which version runs in each Stage, with which values file and badges?
+    users: [service-owner, approver]
+    decision: collapse
+    destination: rung chips with the Applier values line (511-S6); the rows into the table toggle (P30)
+    cli: delivery environments
+    mcp: pacto_delivery_environments
+    withPortal: keep
+    mockup: '#/delivery/stages'
+  - id: block.delivery-environments.members
+    kind: block
+    page: Delivery environments
+    question: Which member clusters hold each environment of this service?
+    users: [platform-engineer]
+    decision: keep
+    destination: Members block on the Stage and cluster pages (514-S6, P22, P30)
+    cli: delivery environments
+    mcp: pacto_delivery_environments
+    withPortal: keep
+    mockup: '#/stages/billing/production'
+  - id: block.delivery-environments.shadows
+    kind: block
+    page: Delivery environments
+    question: What would Pacto have done on the observing Stages?
+    users: [platform-engineer]
+    decision: collapse
+    destination: folded under the Stages aggregate (P30)
+    cli: delivery environments
+    mcp: pacto_delivery_environments
+    withPortal: keep
+    mockup: '#/delivery/stages'
+  - id: block.delivery-environments.propose
+    kind: block
+    page: Delivery environments
+    question: What would promoting or undoing this version do?
+    users: [approver, service-owner]
+    decision: keep
+    destination: propose and undo through ConfirmAction; the Provisioning disclosure kept (515-S5, P30)
+    cli: delivery plan
+    mcp: pacto_delivery_operation_plan
+    withPortal: keep
+    mockup: '#/delivery/stages'
+    aka: [propose panel]
+  - id: block.delivery-environments.provisioning
+    kind: block
+    page: Delivery environments
+    pending: 515-S5
+    question: Which resources would this plan provision?
+    users: [service-owner]
+    decision: collapse
+    destination: the collapsed Provisioning list of the propose panel and the decision page (P29)
+    reason: the Provision Operation type and its plan are 515-S5's
+    withPortal: keep
+    mockup: '#/delivery/decisions/raise-payments'
+
+  # ───────────── Delivery autonomy (views/DeliveryAutonomyView.svelte) ─────────────
+  - id: block.delivery-autonomy.figure
+    kind: block
+    page: Delivery autonomy
+    question: Which rung does each Stage stand on?
+    users: [platform-engineer]
+    decision: keep
+    destination: autonomy rungs (P30)
+    cli: delivery autonomy
+    mcp: pacto_delivery_autonomy
+    withPortal: keep
+    mockup: '#/delivery/autonomy'
+  - id: block.delivery-autonomy.blockers
+    kind: block
+    page: Delivery autonomy
+    question: What stands in the way of the next rung?
+    users: [platform-engineer]
+    decision: keep
+    destination: blockers grouped by kind beside the rungs (P30)
+    cli: delivery autonomy --blockers
+    mcp: pacto_delivery_autonomy
+    withPortal: keep
+    mockup: '#/delivery/autonomy'
+  - id: block.delivery-autonomy.stages
+    kind: block
+    page: Delivery autonomy
+    question: Where is each Stage on its ladder?
+    users: [platform-engineer]
+    decision: collapse
+    destination: table toggle under the rungs (P30)
+    cli: delivery autonomy
+    mcp: pacto_delivery_autonomy
+    withPortal: keep
+    mockup: '#/delivery/autonomy'
+
+  # ───────────── Delivery history (views/DeliveryHistoryView.svelte) ─────────────
+  - id: block.delivery-history.figure
+    kind: block
+    page: Delivery history
+    question: When did each promotion, approval and undo happen?
+    users: [approver, service-owner]
+    decision: keep
+    destination: promotion timeline with every history filter kept (P30)
+    cli: delivery history
+    mcp: pacto_delivery_history
+    withPortal: keep
+    mockup: '#/delivery/history'
+  - id: block.delivery-history.stages
+    kind: block
+    page: Delivery history
+    question: What happened on each Stage, entry by entry?
+    users: [approver]
+    decision: collapse
+    destination: timeline entries; rows into the table toggle (P30)
+    cli: delivery history
+    mcp: pacto_delivery_history
+    withPortal: keep
+    mockup: '#/delivery/history'
+  - id: block.delivery-history.blame
+    kind: block
+    page: Delivery history
+    question: Which change brought this digest to the Stage?
+    users: [approver, platform-engineer]
+    decision: keep
+    destination: blame from a timeline entry (P30)
+    cli: delivery blame
+    mcp: pacto_delivery_blame
+    withPortal: keep
+    mockup: '#/delivery/history'
+  - id: block.delivery-history.undo
+    kind: block
+    page: Delivery history
+    question: What would undoing this change do?
+    users: [approver]
+    decision: keep
+    destination: undo plan through ConfirmAction (P12, P30)
+    cli: delivery undo
+    mcp: pacto_delivery_undo_plan
+    withPortal: keep
+    mockup: '#/delivery/history'
+  - id: block.delivery-history.record
+    kind: block
+    page: Delivery history
+    question: Who signed this record, and does it verify?
+    users: [approver, platform-engineer]
+    decision: keep
+    destination: record drawer from a timeline entry and the decision page (P29, P30)
+    cli: delivery record get
+    mcp: pacto_delivery_record_get
+    withPortal: keep
+    mockup: '#/delivery/history'
+    aka: [record page]
+
+  # ───────────── Delivery published (views/DeliveryPublishView.svelte) ─────────────
+  - id: block.delivery-publish.refused
+    kind: block
+    page: Delivery published
+    question: Which publishes and promotes were refused, and why?
+    users: [service-owner, platform-engineer]
+    decision: keep
+    destination: refusals with code, closest valid value and CLI and MCP equivalent (512-S7 fields, P30)
+    cli: delivery refusals
+    mcp: pacto_delivery_refusals
+    withPortal: keep
+    mockup: '#/delivery/published'
+  - id: block.delivery-publish.figure
+    kind: block
+    page: Delivery published
+    question: How many versions are published per service, signed or not?
+    users: [service-owner]
+    decision: keep
+    destination: provenance chain figure (P30)
+    cli: delivery published
+    mcp: pacto_delivery_published
+    withPortal: keep
+    mockup: '#/delivery/published'
+  - id: block.delivery-publish.services
+    kind: block
+    page: Delivery published
+    question: Which versions of each service are published?
+    users: [service-owner]
+    decision: collapse
+    destination: table toggle under the figure (P30)
+    cli: delivery published
+    mcp: pacto_delivery_published
+    withPortal: keep
+    mockup: '#/delivery/published'
+
+  # ───────────── Delivery change (views/DeliveryChangeView.svelte) ─────────────
+  - id: block.delivery-change.decision
+    kind: block
+    page: Delivery change
+    question: Can I approve this, and why may I act?
+    users: [approver]
+    decision: keep
+    destination: decision card with ConfirmAction, undo window or signed notice (P12, P29)
+    cli: delivery approve
+    mcp: pacto_delivery_get
+    withPortal: keep
+    mockup: '#/delivery/decisions/promote-billing'
+  - id: block.delivery-change.rollback
+    kind: block
+    page: Delivery change
+    question: How do I roll this change back?
+    users: [approver]
+    decision: keep
+    destination: rollback through ConfirmAction on the decision page (P29)
+    cli: delivery propose
+    mcp: pacto_delivery_operation_propose
+    withPortal: keep
+    mockup: '#/delivery/decisions/promote-billing'
+  - id: block.delivery-change.affected
+    kind: block
+    page: Delivery change
+    question: Which services does this change affect?
+    users: [approver]
+    decision: keep
+    destination: affected services as cards (P29)
+    cli: delivery explain
+    mcp: pacto_delivery_explain
+    withPortal: keep
+    mockup: '#/delivery/decisions/promote-billing'
+  - id: block.delivery-change.checks
+    kind: block
+    page: Delivery change
+    question: What did the gates predict, and what happened?
+    users: [approver]
+    decision: keep
+    destination: what it rests on, predicted against actual verdicts (P29)
+    cli: delivery explain
+    mcp: pacto_delivery_explain
+    withPortal: keep
+    mockup: '#/delivery/decisions/promote-billing'
+  - id: block.delivery-change.details
+    kind: block
+    page: Delivery change
+    question: Which environment, versions, decisions and timeline?
+    users: [approver]
+    decision: collapse
+    destination: More details on the decision page (P29)
+    cli: delivery get
+    mcp: pacto_delivery_get
+    withPortal: keep
+    mockup: '#/delivery/decisions/promote-billing'
+  - id: block.delivery-change.refusal
+    kind: block
+    page: Delivery change
+    question: Why was this refused, and what is the closest valid value?
+    users: [service-owner, approver]
+    decision: keep
+    destination: RefusalNotice at the field it concerns, 512-S7's fields kept (P27, P29)
+    cli: delivery refusals
+    mcp: pacto_delivery_refusals
+    withPortal: keep
+    mockup: '#/delivery/decisions/held'
+
+  # ───────────── Metrics (views/FleetMetricsView.svelte) ─────────────
+  - id: block.metrics.explainer
+    kind: block
+    page: Metrics
+    question: Are metrics on, and are there records in this window?
+    users: [platform-engineer]
+    decision: keep
+    destination: empty state with its next command (P31)
+    cli: stats
+    mcp: pacto_stats
+    withPortal: keep
+    mockup: '#/metrics'
+  - id: block.metrics.tiles
+    kind: block
+    page: Metrics
+    question: How many breaking changes did Pacto catch, and how much could it not judge?
+    users: [platform-engineer]
+    decision: keep
+    destination: headline tiles, each linking to its records (Decision 16, P31)
+    cli: stats
+    mcp: pacto_stats
+    withPortal: keep
+    mockup: '#/metrics'
+  - id: block.metrics.coverage-now
+    kind: block
+    page: Metrics
+    question: How much of the fleet matches and is described right now?
+    users: [platform-engineer]
+    duplicates: [block.overview.knowledge]
+    decision: merge
+    destination: the match and completeness lines of the coverage chart (P31)
+    into: block.metrics.charts
+    cli: fleet status
+    mcp: pacto_fleet_status
+    withPortal: keep
+    mockup: '#/metrics'
+  - id: block.metrics.charts
+    kind: block
+    page: Metrics
+    question: What did Pacto stop, how did gates decide and how long did promotions take?
+    users: [platform-engineer]
+    decision: keep
+    destination: verdict bars, match and completeness lines, publish-to-promotion dot plot (P31)
+    cli: stats
+    mcp: pacto_stats
+    withPortal: keep
+    mockup: '#/metrics'
+  - id: block.metrics.records
+    kind: block
+    page: Metrics
+    question: Which records stand behind this number?
+    users: [platform-engineer]
+    decision: merge
+    destination: '#/metrics/runs (P31)'
+    into: route.metrics-runs
+    cli: stats
+    mcp: pacto_stats
+    withPortal: keep
+    mockup: '#/metrics/runs'
+  - id: block.metrics.services
+    kind: block
+    page: Metrics
+    question: Which services contribute most?
+    users: [platform-engineer]
+    decision: collapse
+    destination: top services bars; the services table into the toggle with its paging keys (P31)
+    cli: stats
+    mcp: pacto_stats
+    withPortal: keep
+    mockup: '#/metrics'
+
+  # ───────────── Service page (views/entity/ServiceEntity.svelte) ─────────────
+  - id: block.service.facts
+    kind: block
+    page: Service
+    question: Who owns this service, in which domain, and is it declared?
+    users: [any]
+    decision: keep
+    destination: header with owner, domain, status strip and Contract v<version> link (P16)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/invoices'
+  - id: block.service.provenance
+    kind: block
+    page: Service
+    question: Where did each field come from, and what does this service replace?
+    users: [platform-engineer]
+    decision: collapse
+    destination: a discreet provenance mark per field, details in the tooltip; Replaces kept in More details (P17)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: collapse
+    mockup: '#/services/invoices'
+  - id: block.service.accept-offering
+    kind: block
+    page: Service
+    question: How do I accept this inferred offering?
+    users: [platform-engineer]
+    decision: keep
+    destination: Accept through ConfirmAction on the contributed service page (515-S4, P17)
+    cli: declare
+    mcp: pacto_declare
+    withPortal: keep
+    mockup: '#/services/ledger-sync'
+  - id: block.service.golden-path
+    kind: block
+    page: Service
+    question: Is this service a golden path, and which services did it create?
+    users: [service-owner, platform-engineer]
+    decision: keep
+    destination: golden path page "Every service it created" (P26)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: collapse
+    mockup: '#/golden-paths/web-service'
+  - id: block.service.creation
+    kind: block
+    page: Service
+    question: How far did creating this service from its golden path get?
+    users: [service-owner]
+    decision: collapse
+    destination: creation status in More details (P17)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: collapse
+    mockup: '#/services/invoices'
+  - id: block.service.summary
+    kind: block
+    page: Service
+    question: How is this service doing right now?
+    users: [service-owner]
+    duplicates: [block.frame.status-strip]
+    decision: merge
+    destination: the five-part status strip with the worst part's reason (P4, P16)
+    into: block.frame.status-strip
+    cli: fleet explain
+    mcp: pacto_fleet_explain
+    withPortal: keep
+    mockup: '#/services/invoices'
+  - id: block.service.findings
+    kind: block
+    page: Service
+    question: Which findings are open, and why?
+    users: [service-owner]
+    decision: keep
+    destination: Needs attention as an open block of problem rows with their drill and Message owner (P16)
+    cli: fleet attention
+    mcp: pacto_fleet_attention
+    withPortal: keep
+    mockup: '#/services/invoices'
+  - id: block.service.traffic
+    kind: block
+    page: Service
+    question: Who calls this service, what does it call and where do declared and observed differ?
+    users: [service-owner, platform-engineer]
+    decision: keep
+    destination: the focus figure with callers left and dependencies right, ranges on the wires (P16)
+    cli: fleet neighborhood
+    mcp: pacto_fleet_neighborhood
+    withPortal: keep
+    mockup: '#/services/invoices'
+  - id: block.service.resources
+    kind: block
+    page: Service
+    question: Which managed resources does this service use?
+    users: [service-owner, platform-engineer]
+    decision: keep
+    destination: resource plinths fold (P17)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/invoices'
+  - id: block.service.targets
+    kind: block
+    page: Service
+    question: Where does this service run?
+    users: [service-owner, platform-engineer]
+    decision: collapse
+    destination: Running in fold, cards grouped by cluster (P17)
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: keep
+    mockup: '#/services/invoices'
+  - id: block.service.environments
+    kind: block
+    page: Service
+    question: Which version and values file runs in each environment?
+    users: [service-owner]
+    decision: keep
+    destination: Stage flow with values files, the Applier values line kept (511-S6, P16)
+    cli: delivery status
+    mcp: pacto_delivery_status
+    withPortal: keep
+    mockup: '#/services/invoices'
+  - id: block.service.changes
+    kind: block
+    page: Service
+    question: What changed on this service lately?
+    users: [service-owner]
+    decision: keep
+    destination: Changes fold with its filter, page and scroll target (P17)
+    cli: delivery history
+    mcp: pacto_delivery_history
+    withPortal: keep
+    mockup: '#/services/invoices'
+  - id: block.service.delivery
+    kind: block
+    page: Service
+    question: What can this service promote next, and what blocks it?
+    users: [service-owner, approver]
+    duplicates: [block.service.environments]
+    decision: merge
+    destination: the Stage flow and the Stage page (P16, P22)
+    into: route.delivery-stage
+    cli: delivery status --why
+    mcp: pacto_delivery_status
+    withPortal: keep
+    mockup: '#/stages/billing/production'
+  - id: block.service.revisions-in-use
+    kind: block
+    page: Service
+    question: Which revisions run right now?
+    users: [service-owner]
+    decision: keep
+    destination: version history anchors "running now" (P17, P21)
+    cli: fleet versions
+    mcp: pacto_fleet_versions
+    withPortal: keep
+    mockup: '#/services/invoices'
+  - id: block.service.referenced-by
+    kind: block
+    page: Service
+    question: What refers to this service?
+    users: [platform-engineer]
+    decision: collapse
+    destination: Referenced by in More details (P17)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: collapse
+    mockup: '#/services/invoices'
+  - id: block.service.all-revisions
+    kind: block
+    page: Service
+    question: Which revisions exist, in use or not?
+    users: [service-owner]
+    duplicates: [route.fleet-entity-list.revisions]
+    decision: merge
+    destination: the version history of the contract page (P21)
+    into: route.entity.revision
+    cli: fleet versions
+    mcp: pacto_fleet_versions
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: block.service.dependencies
+    kind: block
+    page: Service
+    question: What does the contract declare it depends on?
+    users: [service-owner]
+    duplicates: [block.service.traffic]
+    decision: merge
+    destination: the right side of the focus figure, ranges on the wires (P16)
+    into: block.service.traffic
+    cli: fleet graph
+    mcp: pacto_fleet_graph
+    withPortal: keep
+    mockup: '#/services/invoices'
+  - id: block.service.dependents
+    kind: block
+    page: Service
+    question: Which services declare this one?
+    users: [service-owner]
+    duplicates: [block.service.traffic]
+    decision: merge
+    destination: the left side of the focus figure (P16)
+    into: block.service.traffic
+    cli: fleet neighborhood
+    mcp: pacto_fleet_neighborhood
+    withPortal: keep
+    mockup: '#/services/invoices'
+  - id: block.service.signatures
+    kind: block
+    page: Service
+    question: Who signed the bundles of the revisions in use?
+    users: [platform-engineer]
+    decision: collapse
+    destination: service signatures in use in More details (P17)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: collapse
+    mockup: '#/services/invoices'
+  - id: block.service.policies
+    kind: block
+    page: Service
+    question: Which policies does the current revision declare?
+    users: [service-owner]
+    duplicates: [block.revision.policies]
+    decision: merge
+    destination: the contract page's policies (P19)
+    into: block.revision.policies
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: block.service.configuration
+    kind: block
+    page: Service
+    question: Which configuration does the current revision declare?
+    users: [service-owner]
+    duplicates: [block.revision.configuration]
+    decision: merge
+    destination: the contract page's configuration (P19)
+    into: block.revision.configuration
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: block.service.inferred-fields
+    kind: block
+    page: Service
+    question: What did Pacto infer, or a producer contribute, about this service?
+    users: [platform-engineer]
+    decision: collapse
+    destination: inferred fields muted and filterable, contributed ones on the contributed service page (P17)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: collapse
+    mockup: '#/services/ledger-sync'
+  - id: block.service.evidence
+    kind: block
+    page: Service
+    question: What did the sources observe about this service lately?
+    users: [platform-engineer]
+    decision: collapse
+    destination: evidence and extension checks in More details (P17)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: collapse
+    mockup: '#/services/invoices'
+  - id: block.service.limitations
+    kind: block
+    page: Service
+    question: What could Pacto not see about this service?
+    users: [any]
+    decision: keep
+    destination: limitations in words at the end of the page (P17)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/invoices'
+  - id: block.service.completeness
+    kind: block
+    page: Service
+    added: P16
+    question: How complete is this service's contract?
+    users: [service-owner]
+    decision: keep
+    destination: completeness ring fed by the one model (Decision 4, P16)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/invoices'
+
+  # ───────────── Inferred service (views/entity/InferredServiceEntity.svelte) ─────────────
+  - id: block.inferred-service.declare
+    kind: block
+    page: Inferred service
+    question: How do I declare this service?
+    users: [platform-engineer, service-owner]
+    decision: keep
+    destination: field cards to accept through ConfirmAction, drafts as paged cards, Declare (P17)
+    cli: declare
+    mcp: pacto_declare
+    withPortal: keep
+    mockup: '#/services/legacy-billing?declare=1'
+    aka: [declare panel]
+  - id: block.inferred-service.workload
+    kind: block
+    page: Inferred service
+    question: Which workload did Pacto see?
+    users: [platform-engineer]
+    decision: keep
+    destination: evidence figure "What did Pacto see, and what would a contract say?" (P17)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/legacy-billing'
+  - id: block.inferred-service.calls
+    kind: block
+    page: Inferred service
+    question: What does it call?
+    users: [platform-engineer]
+    duplicates: [block.inferred-service.workload]
+    decision: merge
+    destination: the evidence figure's calls side (P17)
+    into: block.inferred-service.workload
+    cli: fleet neighborhood
+    mcp: pacto_fleet_neighborhood
+    withPortal: keep
+    mockup: '#/services/legacy-billing'
+  - id: block.inferred-service.paths
+    kind: block
+    page: Inferred service
+    question: Where did Pacto read each value?
+    users: [platform-engineer]
+    decision: collapse
+    destination: provenance tooltips on the field cards; the list in More details (P17)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: collapse
+    mockup: '#/services/legacy-billing'
+  - id: block.inferred-service.limitations
+    kind: block
+    page: Inferred service
+    question: What could Pacto not see?
+    users: [platform-engineer]
+    decision: keep
+    destination: limitations in words (P17)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/legacy-billing'
+
+  # ───────────── Revision page (views/entity/RevisionEntity.svelte) ─────────────
+  - id: block.revision.facts
+    kind: block
+    page: Revision
+    question: Which version is this, of which service, published when and by whom?
+    users: [service-owner]
+    decision: keep
+    destination: contract page header (P18)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.inferred
+    kind: block
+    page: Revision
+    question: Which fields of this revision did Pacto infer?
+    users: [platform-engineer]
+    decision: collapse
+    destination: inferred coverage figure, muted and filterable (P20)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: collapse
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.figures
+    kind: block
+    page: Revision
+    question: What does this revision offer and need, and where does it stand?
+    users: [service-owner]
+    decision: keep
+    destination: offers and needs figure (P18)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.delivery
+    kind: block
+    page: Revision
+    question: Where is this revision in delivery?
+    users: [service-owner, approver]
+    decision: keep
+    destination: Running here and the Stage links of the contract page (P18)
+    cli: delivery lifecycle
+    mcp: pacto_delivery_lifecycle
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.readiness
+    kind: block
+    page: Revision
+    question: Is this revision ready for production, and which checks fail?
+    users: [service-owner]
+    decision: keep
+    destination: Runtime and readiness section, the ready for production part of the strip and readiness attention (P4, P19)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.validation
+    kind: block
+    page: Revision
+    question: Is the contract valid?
+    users: [service-owner]
+    decision: keep
+    destination: validation findings, the contract valid part of the strip (P20)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.environments
+    kind: block
+    page: Revision
+    question: Which environments does it declare, and when do temporary ones expire?
+    users: [service-owner, platform-engineer]
+    decision: keep
+    destination: environments matrix as a CSS grid figure, its table in the toggle (P19)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.interfaces
+    kind: block
+    page: Revision
+    question: Which interfaces and operations does it offer?
+    users: [service-owner]
+    decision: keep
+    destination: Interfaces and operations section (P18)
+    cli: doc
+    mcp: pacto_fleet_revision_document
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.breaks
+    kind: block
+    page: Revision
+    question: Which breaks does it announce?
+    users: [service-owner]
+    decision: keep
+    destination: announced breaks (P20)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.configuration
+    kind: block
+    page: Revision
+    question: Which configuration does it declare?
+    users: [service-owner]
+    decision: keep
+    destination: Configuration and state section (P19)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.policies
+    kind: block
+    page: Revision
+    question: Which policies does it declare?
+    users: [service-owner]
+    decision: keep
+    destination: policies section (P19)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.capabilities
+    kind: block
+    page: Revision
+    question: Which capabilities does it declare?
+    users: [service-owner]
+    decision: keep
+    destination: Guarantees and lifecycle section (P18)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.traffic
+    kind: block
+    page: Revision
+    question: Which traffic and differences were seen for this revision?
+    users: [platform-engineer]
+    decision: collapse
+    destination: observed calls in More details (P18)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.contributed
+    kind: block
+    page: Revision
+    question: Which product entities did this revision contribute?
+    users: [platform-engineer]
+    decision: collapse
+    destination: provenance in More details (P20)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: collapse
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.dependencies
+    kind: block
+    page: Revision
+    question: Which dependencies and ranges does it declare?
+    users: [service-owner]
+    decision: keep
+    destination: needs side of offers and needs, interfaces and dependencies (P18)
+    cli: fleet graph
+    mcp: pacto_fleet_graph
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.tools
+    kind: block
+    page: Revision
+    question: Which operations does it expose to agents?
+    users: [platform-engineer]
+    decision: collapse
+    destination: tools in the interfaces section's More details (P18)
+    cli: doc
+    mcp: pacto_fleet_revision_document
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.skills
+    kind: block
+    page: Revision
+    question: Which skills does it declare?
+    users: [platform-engineer]
+    decision: collapse
+    destination: skills in More details (P20)
+    cli: doc
+    mcp: pacto_fleet_revision_document
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.docs
+    kind: block
+    page: Revision
+    question: What do its docs say?
+    users: [any]
+    decision: collapse
+    destination: docs in the Source section (P20)
+    cli: doc
+    mcp: pacto_fleet_revision_document
+    withPortal: collapse
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.sbom
+    kind: block
+    page: Revision
+    question: Which packages and licences does it ship?
+    users: [platform-engineer]
+    decision: collapse
+    destination: software inventory and licences in More details (P20)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: collapse
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.metadata
+    kind: block
+    page: Revision
+    question: Which metadata does the contract carry?
+    users: [platform-engineer]
+    decision: collapse
+    destination: contract metadata in More details (P20)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: collapse
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.running-here
+    kind: block
+    page: Revision
+    question: Where does exactly this revision run, matched exactly or inferred?
+    users: [platform-engineer, service-owner]
+    decision: keep
+    destination: Running here (P18)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.adjacent
+    kind: block
+    page: Revision
+    question: Which revisions come before and after this one?
+    users: [service-owner]
+    decision: merge
+    destination: the version history and compare (P21)
+    into: route.entity.revision.compare
+    cli: fleet versions
+    mcp: pacto_fleet_versions
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.limitations
+    kind: block
+    page: Revision
+    question: What could Pacto not check about this revision?
+    users: [any]
+    decision: keep
+    destination: limitations section (P20)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+  - id: block.revision.history
+    kind: block
+    page: Revision
+    added: P21
+    question: How did this contract evolve, and what ran in production last week?
+    users: [service-owner, platform-engineer]
+    decision: keep
+    destination: version history at scale with anchors (reads P7)
+    cli: fleet versions
+    mcp: pacto_fleet_versions
+    withPortal: keep
+    mockup: '#/services/invoices/contract'
+
+  # ───────────── Target page (views/entity/TargetEntity.svelte) ─────────────
+  - id: block.target.identity
+    kind: block
+    page: Operational target
+    question: Which workload is this, in which cluster and namespace?
+    users: [platform-engineer]
+    decision: keep
+    destination: target header with display labels, never a raw uid (Decision 5, P22)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/targets/production/billing/invoices'
+  - id: block.target.facts
+    kind: block
+    page: Operational target
+    question: Which revision does it run, matched how, and is it stale or quarantined?
+    users: [platform-engineer]
+    decision: keep
+    destination: header facts and the status strip (P22)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/targets/production/billing/invoices'
+  - id: block.target.figure
+    kind: block
+    page: Operational target
+    question: Does what runs match the contract?
+    users: [platform-engineer]
+    decision: keep
+    destination: target focus figure listing the evaluated checks by name (P22)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/targets/production/billing/invoices'
+  - id: block.target.findings
+    kind: block
+    page: Operational target
+    question: Which conformance findings are open?
+    users: [platform-engineer, service-owner]
+    decision: keep
+    destination: findings with their drill (P13, P22)
+    cli: fleet attention
+    mcp: pacto_fleet_attention
+    withPortal: keep
+    mockup: '#/targets/production/billing/invoices'
+  - id: block.target.observed-runtime
+    kind: block
+    page: Operational target
+    question: What raw fields did the source report?
+    users: [platform-engineer]
+    decision: collapse
+    destination: Observed runtime in More details (P22)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: collapse
+    mockup: '#/targets/production/billing/invoices'
+  - id: block.target.labels
+    kind: block
+    page: Operational target
+    question: How does the platform label this workload?
+    users: [platform-engineer]
+    decision: collapse
+    destination: workload labels in More details (P22)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: collapse
+    mockup: '#/targets/production/billing/invoices'
+  - id: block.target.readiness
+    kind: block
+    page: Operational target
+    question: What readiness does the runtime report?
+    users: [platform-engineer]
+    decision: keep
+    destination: reported readiness (P22)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/targets/production/billing/invoices'
+  - id: block.target.relationships
+    kind: block
+    page: Operational target
+    question: Which service relationships does this target carry?
+    users: [platform-engineer]
+    decision: collapse
+    destination: relationships in More details (P22)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/targets/production/billing/invoices'
+  - id: block.target.limitations
+    kind: block
+    page: Operational target
+    question: What could Pacto not see about this target?
+    users: [platform-engineer]
+    decision: keep
+    destination: limitations in words (P22)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/targets/production/billing/invoices'
+
+  # ───────────── Owner page (views/entity/OwnerEntity.svelte) ─────────────
+  - id: block.owner.figure
+    kind: block
+    page: Owner
+    question: What does this team own, and what needs it?
+    users: [service-owner, any]
+    decision: keep
+    destination: unit chart of the team's services with domains, offerings and delivery aside (P23)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/owners/payments-edge'
+  - id: block.owner.summary
+    kind: block
+    page: Owner
+    question: How is this team's estate doing?
+    users: [service-owner]
+    duplicates: [block.frame.status-strip]
+    decision: merge
+    destination: the owner's status strip, worst over its services with links to each state (P4, P23)
+    into: block.frame.status-strip
+    cli: fleet explain
+    mcp: pacto_fleet_explain
+    withPortal: keep
+    mockup: '#/owners/payments-edge'
+  - id: block.owner.services
+    kind: block
+    page: Owner
+    question: Which services does it own?
+    users: [any]
+    duplicates: [block.owner.figure]
+    decision: merge
+    destination: the unit chart, its table in the toggle (P23)
+    into: block.owner.figure
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: collapse
+    mockup: '#/owners/payments-edge'
+  - id: block.owner.revisions
+    kind: block
+    page: Owner
+    question: Which revisions of its services exist?
+    users: [service-owner]
+    decision: collapse
+    destination: More details (P23)
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: collapse
+    mockup: '#/owners/payments-edge'
+  - id: block.owner.targets
+    kind: block
+    page: Owner
+    question: Where do its services run?
+    users: [service-owner]
+    decision: collapse
+    destination: More details (P23)
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: collapse
+    mockup: '#/owners/payments-edge'
+  - id: block.owner.attention
+    kind: block
+    page: Owner
+    question: What needs this team?
+    users: [service-owner]
+    decision: keep
+    destination: problem rows with drill and "Copy a prompt to fix all of these" (P23)
+    cli: fleet attention
+    mcp: pacto_fleet_attention
+    withPortal: keep
+    mockup: '#/owners/payments-edge'
+  - id: block.owner.team
+    kind: block
+    page: Owner
+    added: P23
+    question: Who is on this team, and how do I reach them?
+    users: [any]
+    decision: keep
+    destination: Team card with fixed member rows from real sources (Decision 13, reads P8)
+    reason: the team composition is a dashboard read P8 adds; its MCP and CLI parity follows that read
+    withPortal: keep
+    mockup: '#/owners/payments-edge'
+
+  # ───────────── Domain page (views/entity/DomainEntity.svelte) ─────────────
+  - id: block.domain.figure
+    kind: block
+    page: Domain
+    question: How are this domain's services doing?
+    users: [platform-engineer]
+    decision: keep
+    destination: one domain bus and its teams (P25)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: collapse
+    mockup: '#/domains/billing'
+  - id: block.domain.summary
+    kind: block
+    page: Domain
+    question: What is the operational summary of this domain?
+    users: [platform-engineer]
+    duplicates: [block.frame.status-strip]
+    decision: merge
+    destination: the domain's status strip (P4, P25)
+    into: block.frame.status-strip
+    cli: fleet explain
+    mcp: pacto_fleet_explain
+    withPortal: keep
+    mockup: '#/domains/billing'
+  - id: block.domain.services
+    kind: block
+    page: Domain
+    question: Which services and owners belong to it, and where do they run?
+    users: [platform-engineer]
+    decision: collapse
+    destination: cards grouped by team; targets in More details (P25)
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: collapse
+    mockup: '#/domains/billing'
+  - id: block.domain.attention
+    kind: block
+    page: Domain
+    question: What needs attention in this domain?
+    users: [platform-engineer]
+    decision: keep
+    destination: problem rows with drill (P25)
+    cli: fleet attention
+    mcp: pacto_fleet_attention
+    withPortal: keep
+    mockup: '#/domains/billing'
+
+  # ───────────── Offering page (views/entity/OfferingEntity.svelte) ─────────────
+  - id: block.offering.figure
+    kind: block
+    page: Offering
+    question: What does this offering fix, what can be tuned and with which bounds?
+    users: [service-owner, platform-engineer]
+    decision: keep
+    destination: shape figure with classes, tiers and declared guarantees (P26)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/offerings/postgresql'
+  - id: block.offering.providers
+    kind: block
+    page: Offering
+    question: Who provides it?
+    users: [platform-engineer]
+    decision: keep
+    destination: providers as cards (P26)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/offerings/postgresql'
+  - id: block.offering.consumers
+    kind: block
+    page: Offering
+    question: Who uses it, and how did each request provision?
+    users: [service-owner, platform-engineer]
+    decision: keep
+    destination: use figure with provisioning badges (P26)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/offerings/postgresql'
+  - id: block.offering.adapters
+    kind: block
+    page: Offering
+    question: Who reports on these requests?
+    users: [platform-engineer]
+    decision: collapse
+    destination: More details (P26)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: collapse
+    mockup: '#/offerings/postgresql'
+  - id: block.offering.observed
+    kind: block
+    page: Offering
+    question: Which services also call a provider without declaring the offering?
+    users: [platform-engineer]
+    decision: keep
+    destination: muted observed-only marks on the use figure (P26)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/offerings/postgresql'
+  - id: block.offering.create
+    kind: block
+    page: Offering
+    added: P27
+    question: How do I create infrastructure from this offering, refused at the field when invalid?
+    users: [service-owner]
+    decision: keep
+    destination: six-station create infrastructure pipeline (P27)
+    reason: the create flow plans through 515-S5's provision Operation and 512-S7's refusals
+    withPortal: keep
+    mockup: '#/offerings/postgresql/create'
+
+  # ───────────── External page (views/entity/ExternalEntity.svelte) ─────────────
+  - id: block.external.owner
+    kind: block
+    page: External system
+    question: Who claimed this external system?
+    users: [platform-engineer]
+    decision: keep
+    destination: header owner and Claim through ConfirmAction (P24)
+    cli: claim
+    mcp: pacto_declare
+    withPortal: keep
+    mockup: '#/externals/stripe'
+  - id: block.external.consumers
+    kind: block
+    page: External system
+    question: Which services call it?
+    users: [platform-engineer, service-owner]
+    decision: keep
+    destination: consumers bus into the external with seen-through feeders (P24)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/externals/stripe'
+  - id: block.external.resources
+    kind: block
+    page: External system
+    question: Which managed resources were read for it, and which sit outside the contract?
+    users: [platform-engineer]
+    decision: keep
+    destination: Resources block with the outside-contract mark (517-S7, P24)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/externals/stripe'
+  - id: block.external.inferred-contract
+    kind: block
+    page: External system
+    question: What would a contract for it say?
+    users: [platform-engineer]
+    decision: collapse
+    destination: More details (P24)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: collapse
+    mockup: '#/externals/stripe'
+  - id: block.external.provenance
+    kind: block
+    page: External system
+    question: Who told Pacto about this system?
+    users: [platform-engineer]
+    decision: collapse
+    destination: provenance mark with details in its tooltip (P24)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: collapse
+    mockup: '#/externals/stripe'
+  - id: block.external.what-if
+    kind: block
+    page: External system
+    question: What if it changes?
+    users: [platform-engineer, service-owner]
+    decision: keep
+    destination: link to Change analysis in external mode (P24, P28)
+    cli: impact
+    mcp: pacto_impact
+    withPortal: keep
+    mockup: '#/externals/stripe'
+
+  # ───────────── Source page (views/entity/SourceEntity.svelte) ─────────────
+  - id: block.source.figure
+    kind: block
+    page: Data source
+    question: What does this source feed into the fleet?
+    users: [platform-engineer]
+    decision: keep
+    destination: source figure (P31)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/sources/k8s-production-mesh'
+  - id: block.source.what
+    kind: block
+    page: Data source
+    question: Which kind of source is this, and when did it last report?
+    users: [platform-engineer]
+    decision: keep
+    destination: source header (P31)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/sources/k8s-production-mesh'
+  - id: block.source.entities
+    kind: block
+    page: Data source
+    question: Which entities did it report?
+    users: [platform-engineer]
+    decision: collapse
+    destination: cards paged, table in the toggle (P31)
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+    withPortal: keep
+    mockup: '#/sources/k8s-production-mesh'
+  - id: block.source.failure
+    kind: block
+    page: Data source
+    question: What failure did it report?
+    users: [platform-engineer]
+    decision: keep
+    destination: failure in words with its next action (P31)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/sources/k8s-production-mesh'
+  - id: block.source.limitations
+    kind: block
+    page: Data source
+    question: What could it not read?
+    users: [platform-engineer]
+    decision: keep
+    destination: limitations in words (P31)
+    cli: fleet entity
+    mcp: pacto_fleet_entity
+    withPortal: keep
+    mockup: '#/sources/k8s-production-mesh'
+
+  # ───────────── New blocks on new pages ─────────────
+  - id: block.me.repositories
+    kind: block
+    page: My work
+    added: P15
+    question: Which of my repositories do not run Pacto in CI?
+    users: [platform-engineer, service-owner]
+    decision: keep
+    destination: My work's repositories slot, only with R-15 (P15, 508-S9)
+    reason: the repository reads are 508-S9's
+    withPortal: keep
+    mockup: '#/me'
+  - id: block.me.first-value
+    kind: block
+    page: My work
+    added: P15
+    question: What does Pacto already know about my fleet?
+    users: [platform-engineer]
+    decision: keep
+    destination: read-only first-value summary (fleet map, owners, first risks) on My work (P15)
+    cli: fleet overview
+    mcp: pacto_fleet_overview
+    withPortal: keep
+    mockup: '#/me'

@@ -8,12 +8,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
@@ -202,10 +204,10 @@ func deliveryRows() []surfaceRow {
 			{"delivery --namespace", "", "", "each delivery tool and route takes namespace as an argument; its row follows the tool"},
 			{"delivery --delivery-namespace", "", "", whyAtServerStart},
 			{"delivery --trust", "", "", whyAtServerStart},
-			{"delivery status --why", "pacto_delivery_status.why", "GET /api/delivery/progress", "the dashboard's progress page plans the candidates of one Stage"},
+			{"delivery status --why", "pacto_delivery_status.why", "GET /api/delivery/progress", "the dashboard's Stage page plans the candidates of its Stage"},
 			{"", "", "GET /api/delivery/progress?stage", "pacto delivery status --why and pacto_delivery_status with why plan every Stage of a service"},
 			{"", "", "GET /api/delivery/progress?namespace", "pacto delivery status --why and pacto_delivery_status with why plan every Stage of a service"},
-			{"", "pacto_delivery_status.namespace", "", whyNamespace + "; the dashboard's progress page names its Stage"},
+			{"", "pacto_delivery_status.namespace", "", whyNamespace + "; the dashboard's Stage page names it"},
 			{"delivery history --correlation-id", "pacto_delivery_history.correlation_id", "GET /api/delivery/history?correlationID", ""},
 			{"delivery history --all", "", "", "pacto_delivery_history and the history route walk every Stage when stage is empty"},
 			{"", "pacto_delivery_history.namespace", "GET /api/delivery/history?namespace", whyNamespace},
@@ -1125,5 +1127,98 @@ func TestEverySurfaceCommandEmitsOneJSONDocument(t *testing.T) {
 				t.Errorf("failed (%v) but the document carries no exit: %q", err, out)
 			}
 		})
+	}
+}
+
+// viewEntry is the part of an entry of the dashboard's view inventory
+// (pkg/dashboard/frontend/views.yaml) the surface checks read.
+type viewEntry struct {
+	ID       string   `yaml:"id"`
+	Decision string   `yaml:"decision"`
+	Aka      []string `yaml:"aka"`
+	CLI      string   `yaml:"cli"`
+	MCP      string   `yaml:"mcp"`
+}
+
+func viewEntries(t *testing.T) []viewEntry {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "pkg", "dashboard", "frontend", "views.yaml"))
+	expect(t, err == nil, "views.yaml: %v", err)
+	var doc struct {
+		Entries []viewEntry `yaml:"entries"`
+	}
+	expect(t, yaml.Unmarshal(raw, &doc) == nil, "views.yaml is not YAML")
+	expect(t, len(doc.Entries) > 0, "views.yaml lists no entry")
+	return doc.Entries
+}
+
+// pageRef finds "<word> page", "<word> panel" or "<word> board" in a reason;
+// notAPage are the words before one that name no particular page.
+var (
+	pageRef  = regexp.MustCompile(`([A-Za-z']+) (page|panel|board)s?\b`)
+	notAPage = map[string]bool{"the": true, "its": true, "own": true, "a": true, "group's": true, "entities": true}
+)
+
+// pagesNamed are the dashboard pages a reason names, as "<word> <page|panel|board>".
+func pagesNamed(reason string) []string {
+	var out []string
+	for _, m := range pageRef.FindAllStringSubmatch(reason, -1) {
+		if w := strings.ToLower(m[1]); !notAPage[w] {
+			out = append(out, w+" "+m[2])
+		}
+	}
+	return out
+}
+
+// surfaceReasons is every reason the parity mapping gives.
+func surfaceReasons() []string {
+	var out []string
+	for _, r := range surfaceRows {
+		out = append(out, r.Reason)
+	}
+	for _, m := range []map[string]string{excludedRoutes, excludedFromSurfaces} {
+		for _, reason := range m {
+			out = append(out, reason)
+		}
+	}
+	return out
+}
+
+// TestSurfaceReasonsNameExistingPages: a reason that sends a reader to a
+// dashboard page names one the view inventory keeps, so moving or removing a
+// page in the dashboard redesign cannot leave a reason pointing nowhere.
+func TestSurfaceReasonsNameExistingPages(t *testing.T) {
+	pages := map[string]bool{}
+	for _, e := range viewEntries(t) {
+		for _, a := range e.Aka {
+			pages[strings.ToLower(a)] = pages[strings.ToLower(a)] || e.Decision != "remove"
+		}
+	}
+	for _, reason := range surfaceReasons() {
+		for _, p := range pagesNamed(reason) {
+			expect(t, pages[p], "%q names the dashboard's %s, which views.yaml does not keep (add it to an entry's aka)", reason, p)
+		}
+	}
+	// The check itself: a reason citing a page that is gone is a named failure.
+	gone := pagesNamed("the dashboard's vanished page explains it")
+	expect(t, len(gone) == 1 && !pages[gone[0]], "a reason citing a missing page goes unnoticed: %v", gone)
+	expect(t, len(pagesNamed("it narrows the list in the page and its own pages")) == 0, "a generic page is read as a named one")
+}
+
+// TestViewsNameExistingSurfaces: every CLI command and MCP tool the view
+// inventory names as a view's equivalent exists, so the agent parity it
+// records is real.
+func TestViewsNameExistingSurfaces(t *testing.T) {
+	root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"}, defaultDeps())
+	commands := commandTree(root)
+	s := surfaces{mcp: mcpNames(t)}
+	for _, e := range viewEntries(t) {
+		if e.CLI != "" {
+			_, ok := commands[rowCommand(e.CLI)]
+			expect(t, ok, "%s names pacto %s, which is no command", e.ID, e.CLI)
+		}
+		if e.MCP != "" {
+			expect(t, s.exists("MCP", e.MCP), "%s names %s, which is no MCP tool", e.ID, e.MCP)
+		}
 	}
 }
