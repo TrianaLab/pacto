@@ -1163,6 +1163,8 @@ type AttentionItem struct {
 	// Caller is the inferred service an uncontracted caller is; Entity and
 	// Service stay on the service it calls.
 	Caller *EntityRef `json:"caller,omitempty" doc:"The inferred service of an uncontracted caller, when Pacto sees its workload"`
+	// Check is the readiness check a readiness item's drill opens.
+	Check string `json:"check,omitempty" doc:"The id of the readiness check a readiness item's drill opens: the first one that earns no full credit"`
 	// rank orders items within their category, highest first: how many
 	// services use an unowned external system, 0 for every other item.
 	rank int
@@ -1480,6 +1482,7 @@ func (q *Query) gatherAttention() []AttentionItem {
 	items = append(items, q.crossEnvironmentAttention()...)
 	items = append(items, q.deployedTemplateAttention()...)
 	items = append(items, q.clusterLinkAttention()...)
+	items = append(items, q.readinessAttention()...)
 	return slices.DeleteFunc(items, func(it AttentionItem) bool { return q.goldenPath(ServiceKey(it.Service)) })
 }
 
@@ -1611,27 +1614,38 @@ func (q *Query) unresolvedAttention() []AttentionItem {
 		// A declared dependency's FromService always exists: it is the service
 		// whose revision declares the dependency.
 		svc := q.snap.Services[rel.FromService]
-		item := AttentionItem{Entity: serviceEntityRef(svc), Service: string(rel.FromService), Label: svc.Name + " depends on " + rel.To, Severity: severityWarning}
-		switch {
-		case rel.missing():
-			item.Code, item.Category = "UNRESOLVED_DEPENDENCY", categoryUnresolved
-			item.Summary = "Declared dependency is unresolved"
-			item.Reason = "the declared dependency " + rel.To + " is not resolved in the fleet"
-			item.NextStep = "Publish or resolve the dependency"
-		case rel.RangeStatus == RangeUnsatisfied:
-			versions := providerVersions(q.snap, rel)
-			sort.Strings(versions)
-			item.Code, item.Category = LimitationRangeUnsatisfied, categoryOutOfRange
+		code, reason, category, ok := q.dependencyProblem(rel, svc)
+		if !ok {
+			continue
+		}
+		item := AttentionItem{Entity: serviceEntityRef(svc), Service: string(rel.FromService), Label: svc.Name + " depends on " + rel.To, Severity: severityWarning,
+			Code: code, Category: category, Reason: reason}
+		if category == categoryUnresolved {
+			item.Summary, item.NextStep = "Declared dependency is unresolved", "Publish or resolve the dependency"
+		} else {
 			item.Summary = "Dependency version is outside the accepted range"
-			item.Reason = svc.Name + " accepts " + rel.To + " " + rel.Compatibility + ", but the fleet holds " + rel.To + " " + strings.Join(versions, ", ")
 			item.NextStep = "Ship a version of " + rel.To + " inside the range, or widen the range in " + svc.Name + "'s contract"
 			item.NextAction = editContract()
-		default:
-			continue
 		}
 		out = append(out, item)
 	}
 	return out
+}
+
+// dependencyProblem is what the declared dependency rel of svc needs
+// attention for, shared by the attention items and the status strip: an
+// unresolved dependency, or a provider in the fleet outside the declared
+// range. ok is false when it needs none.
+func (q *Query) dependencyProblem(rel Relationship, svc *ServiceRecord) (code, reason, category string, ok bool) {
+	switch {
+	case rel.missing():
+		return "UNRESOLVED_DEPENDENCY", "the declared dependency " + rel.To + " is not resolved in the fleet", categoryUnresolved, true
+	case rel.RangeStatus == RangeUnsatisfied:
+		versions := providerVersions(q.snap, rel)
+		sort.Strings(versions)
+		return LimitationRangeUnsatisfied, svc.Name + " accepts " + rel.To + " " + rel.Compatibility + ", but the fleet holds " + rel.To + " " + strings.Join(versions, ", "), categoryOutOfRange, true
+	}
+	return "", "", "", false
 }
 
 // attentionMatches applies the filter's guards to one item. An empty filter field

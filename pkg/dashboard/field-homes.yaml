@@ -1385,6 +1385,7 @@ api:
     "caller.version": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.withGaps": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "category": {today: "FleetOverview", home: {page: my-work, section: attention}}
+    "check": {today: "none", home: {page: my-work, section: attention}}
     "code": {today: "FleetMapRail", home: {page: my-work, section: attention}}
     "entity": {container: its fields have their own entries}
     "entity.availability": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
@@ -1737,3 +1738,19 @@ api:
     "window": {container: its fields have their own entries}
     "window.since": {today: "none", home: {page: runs, section: records}}
     "window.until": {today: "none", home: {page: runs, section: records}}
+  Fleet.EntityStatus:
+    "parts": {container: its fields have their own entries}
+    "parts[].checks": {today: "none", home: {page: service, section: status}}
+    "parts[].code": {today: "none", home: {page: service, section: status}}
+    "parts[].count": {today: "none", home: {page: owner, section: status}}
+    "parts[].drill": {today: "none", home: {page: service, section: status}}
+    "parts[].name": {today: "none", home: {page: service, section: status}}
+    "parts[].reason": {today: "none", home: {page: service, section: status}}
+    "parts[].state": {today: "none", home: {page: service, section: status}}
+    "reason": {today: "none", home: {page: service, section: status}}
+    "services": {container: its fields have their own entries}
+    "services.err": {today: "none", home: {page: owner, section: status}}
+    "services.ok": {today: "none", home: {page: owner, section: status}}
+    "services.unknown": {today: "none", home: {page: owner, section: status}}
+    "services.warn": {today: "none", home: {page: owner, section: status}}
+    "worst": {today: "none", home: {page: service, section: status}}

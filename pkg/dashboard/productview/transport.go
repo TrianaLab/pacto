@@ -27,8 +27,10 @@ type ProductRef struct {
 	Href string `json:"href"`
 }
 
-// Ref wraps an entity reference with its canonical dashboard href.
+// Ref wraps an entity reference with its canonical dashboard href and a
+// label with no raw identifier (see [fleet.DisplayLabel]).
 func Ref(e fleet.EntityRef) ProductRef {
+	e.Label = fleet.DisplayLabel(e)
 	return ProductRef{EntityRef: e, Href: Entity(e.Kind, e.Key)}
 }
 

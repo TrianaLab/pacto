@@ -1366,6 +1366,8 @@ type EntityDetail struct {
 	// ReplacedFrom is set when a service was asked for by the key of an
 	// inferred service it replaced.
 	ReplacedFrom *Replacement `json:"replacedFrom,omitempty" doc:"Set when the service was asked for by the key of an inferred service it replaced: that replacement"`
+	// EntityStatus is the entity's one status strip (see [Query.StatusOf]).
+	EntityStatus *EntityStatus `json:"entityStatus,omitempty" doc:"The five-part status strip: contract valid, runtime conforms, dependencies fit, health and ready for production, with the worst part's reason. Absent for a source and an external system"`
 }
 
 // EntityDetail returns the unified detail envelope for one entity, deep-cloned so
@@ -1376,6 +1378,7 @@ func (q *Query) EntityDetail(kind EntityKind, key string) (*EntityDetail, error)
 	if err != nil {
 		return nil, err
 	}
+	d.EntityStatus = q.StatusOf(d.Entity.Kind, d.Entity.Key)
 	// One terminal deep copy severs every alias into the snapshot: a caller may
 	// mutate any nested map, slice or pointer without touching the snapshot or a
 	// later answer (requirement: product-query immutability).

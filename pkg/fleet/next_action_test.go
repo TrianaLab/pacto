@@ -23,7 +23,7 @@ import (
 var editCodes = map[string]bool{
 	"DEPENDENCY_UNDECLARED": true, "UNOWNED_SERVICE": true, "INVALID_CONTRACT": true,
 	"MISSING_READINESS": true, LimitationRangeUnsatisfied: true, "GOLDEN_PATH_DEPLOYED": true,
-	CodeSuccessorOutOfRange: true,
+	CodeSuccessorOutOfRange: true, codeReadinessBelow: true, codeReadinessExpired: true,
 }
 
 // actionRow is one item of an adoption attention code (#508 to #517) in one
@@ -72,7 +72,7 @@ func adoptionRows() []actionRow {
 func allAttention(t *testing.T) []AttentionItem {
 	t.Helper()
 	var out []AttentionItem
-	for _, q := range []*Query{productFleet(t), rangeFleet(t), undeclaredFleet(t), domainFleet(t), deployedTemplateFleet(t), lifecycleRangeFleet(t)} {
+	for _, q := range []*Query{productFleet(t), rangeFleet(t), undeclaredFleet(t), domainFleet(t), deployedTemplateFleet(t), lifecycleRangeFleet(t), NewQuery(readinessFix().snap)} {
 		out = append(out, attentionOf(t, q, AttentionFilter{}).Items...)
 	}
 	return out
@@ -159,8 +159,10 @@ var preAdoptionCodes = map[string]string{
 // dynamicCodeProducers are the functions that set a computed code, each with
 // the reason none of its codes carries an action.
 var dynamicCodeProducers = map[string]string{
-	"targetAttention":    "an unknown compliance cause is checked at its evidence source",
-	"knowledgeAttention": "a knowledge gap names what is unknown; unknown is never positive",
+	"targetAttention":     "an unknown compliance cause is checked at its evidence source",
+	"knowledgeAttention":  "a knowledge gap names what is unknown; unknown is never positive",
+	"unresolvedAttention": "dependencyProblem's codes: UNRESOLVED_DEPENDENCY (published, no edit) and the range code (editCodes)",
+	"readinessAttention":  "the readiness part's warnings, READINESS_BELOW_MINIMUM and READINESS_EVIDENCE_EXPIRED (editCodes)",
 }
 
 // selectorCodes resolves the string(pkg.X) codes the walk meets.

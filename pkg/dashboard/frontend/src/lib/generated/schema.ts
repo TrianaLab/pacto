@@ -3827,6 +3827,18 @@ export interface components {
             /** Format: int64 */
             withGaps?: number;
         };
+        "Fleet.EntityStatus": {
+            parts: components["schemas"]["Fleet.StatusPart"][] | null;
+            /** @description The worst part's reason */
+            reason: string;
+            /** @description Owner, domain and offering: their services by their own worst state */
+            services?: components["schemas"]["Fleet.StatusTally"];
+            /**
+             * Format: int64
+             * @description The index in parts of the worst part, the first one on a tie
+             */
+            worst: number;
+        };
         "Fleet.EnvironmentAvailability": {
             /** @description The environment label of the targets; empty for targets with no label */
             environment: string;
@@ -6403,6 +6415,25 @@ export interface components {
             name: string;
             reason: string;
         };
+        "Fleet.StatusPart": {
+            /** @description Readiness: the ids of the checks that earn no full credit */
+            checks?: string[] | null;
+            /** @description The attention code of the fact behind the state, when an attention item carries the same fact */
+            code?: string;
+            /**
+             * Format: int64
+             * @description Owner, domain and offering: how many of their services are in this part's state
+             */
+            count?: number;
+            /** @description Where the reason comes from: the revision, target or service to open */
+            drill?: components["schemas"]["Fleet.EntityRef"];
+            /** @enum {string} */
+            name: "contract" | "runtime" | "dependencies" | "health" | "readiness";
+            /** @description Why the part is in its state, in words */
+            reason: string;
+            /** @enum {string} */
+            state: "ok" | "warn" | "err" | "unknown";
+        };
         "Fleet.StatusResult": {
             contractCompleteness: components["schemas"]["Fleet.FleetCompleteness"];
             items: components["schemas"]["Fleet.StatusItem"][] | null;
@@ -6413,6 +6444,16 @@ export interface components {
             /** Format: int64 */
             total: number;
             truncated?: boolean;
+        };
+        "Fleet.StatusTally": {
+            /** Format: int64 */
+            err: number;
+            /** Format: int64 */
+            ok: number;
+            /** Format: int64 */
+            unknown: number;
+            /** Format: int64 */
+            warn: number;
         };
         "Fleet.StringsPreview": {
             /** Format: int64 */
@@ -7445,6 +7486,8 @@ export interface components {
             caller?: components["schemas"]["ProductRef"];
             /** @enum {string} */
             category: "non-compliant" | "invalid" | "cross-environment" | "health" | "provisioning" | "unknown" | "stale" | "unresolved" | "out-of-range" | "lifecycle" | "undeclared" | "golden-path" | "readiness" | "knowledge" | "unowned" | "cluster";
+            /** @description The id of the readiness check a readiness item's drill opens: the first one that earns no full credit */
+            check?: string;
             code: string;
             entity: components["schemas"]["ProductRef"];
             label: string;
@@ -7670,6 +7713,8 @@ export interface components {
             actions?: string[] | null;
             domain?: components["schemas"]["ProductDomainDetail"];
             entity: components["schemas"]["ProductRef"];
+            /** @description The five-part status strip: contract valid, runtime conforms, dependencies fit, health and ready for production, with the worst part's reason. Absent for a source and an external system */
+            entityStatus?: components["schemas"]["Fleet.EntityStatus"];
             external?: components["schemas"]["Fleet.ExternalDetailData"];
             meta: components["schemas"]["Fleet.ProductMeta"];
             offering?: components["schemas"]["ProductOfferingDetail"];
