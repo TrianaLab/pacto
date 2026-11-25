@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -200,6 +201,7 @@ func TestSupportPolicyGateFindings(t *testing.T) {
 			func(in *supportInputs) { in.Supported = append(in.Supported, "2.7") },
 			[]string{
 				"support-policy.md lists pactoVersion 2.0-2.6 but contract.SupportedVersions has 2.0-2.7",
+				"pactoVersion 2.7 is supported but missing from releasedPactoVersions",
 				"contract-reference/index.md has no Schemas row for pactoVersion 2.7",
 			},
 		},
@@ -289,10 +291,23 @@ func TestSupportPolicyGateFindings(t *testing.T) {
 		"pactoVersion_dropped_in_minor": {
 			func(in *supportInputs) {
 				in.Supported = in.Supported[1:]
-				swap(&in.Policy, "| `\"2.0\"` | supported |", "| `\"2.0\"` | dropped in core 4.0 |")
+				swap(&in.Policy, "| `\"2.0\"` | supported |", "| `\"2.0\"` | dropped in core 5.0 |")
 				swap(&in.Policy, "at least until 2027-10-28", "at least until 2026-01-01")
 			},
-			[]string{"support-policy.md: pactoVersion 2.0 is dropped in core 4.0 but the next release is core 4.7.0: drop it only in a core major"},
+			[]string{"support-policy.md: pactoVersion 2.0 is dropped in core 5.0 but the next release is core 4.7.0: drop it only in a core major"},
+		},
+		"pactoVersion_dropped_shipped_ok": {
+			func(in *supportInputs) {
+				droppedInCore5(in)
+				in.ManifestCore = relver{5, 0, 0}
+				in.ContractIndex = fixtureIndex(in.Supported)
+				in.Now = time.Date(2027, 11, 1, 0, 0, 0, 0, time.UTC)
+			},
+			// No drop finding: only the fixture docs still naming core 4.x.
+			append(append([]string{}, coreLines...),
+				"support-policy.md: pactoVersion rows 2.1, 2.2, 2.3, 2.4, 2.5 name core 4.x but the next release is core 5.0.0",
+				"installation.md: Versions names Pacto core 4.x but the next release is core 5.0.0",
+			),
 		},
 		"pactoVersion_dropped_before_date": {
 			func(in *supportInputs) { droppedInCore5(in) },
@@ -414,6 +429,21 @@ func TestSupportPolicyGateFindings(t *testing.T) {
 		"newest_compat_released_ok": {
 			func(in *supportInputs) {
 				swap(&in.Install, "core 4.7.0 or later and\noperator 7.0.0", "core 4.6.0 or later and\noperator 6.1.0")
+			},
+			[]string{
+				"installation.md: pactoVersion 2.6 needs core 4.6.0, not later than 2.5's 4.6.0",
+				"installation.md: pactoVersion 2.6 needs operator 6.1.0, not later than 2.5's 6.6.0",
+			},
+		},
+		"contract_index_stale_newest": {
+			func(in *supportInputs) {
+				swap(&in.ContractIndex, "`pacto-v2.5.schema.json` |", "`pacto-v2.5.schema.json` the newest |")
+			},
+			[]string{"contract-reference/index.md: a Schemas row other than the current pactoVersion's says newest"},
+		},
+		"contract_index_current_newest_ok": {
+			func(in *supportInputs) {
+				swap(&in.ContractIndex, "`pacto-v2.6.schema.json` |", "`pacto-v2.6.schema.json` the newest |")
 			},
 			nil,
 		},
@@ -947,6 +977,11 @@ func check1xRow(policy string) []string {
 func checkContractDrops(in supportInputs) []string {
 	byVersion, _, _ := contractRows(in.Policy)
 	var out []string
+	for _, v := range in.Supported {
+		if !slices.Contains(releasedPactoVersions, v) {
+			out = append(out, fmt.Sprintf("pactoVersion %s is supported but missing from releasedPactoVersions", v))
+		}
+	}
 	for _, v := range releasedPactoVersions {
 		if slices.Contains(in.Supported, v) {
 			continue
@@ -957,7 +992,14 @@ func checkContractDrops(in supportInputs) []string {
 			out = append(out, fmt.Sprintf("support-policy.md: pactoVersion %s left contract.SupportedVersions but its row does not say dropped in core N.0", v))
 			continue
 		}
-		if in.NextCore.Major <= in.ManifestCore.Major || m[1] != fmt.Sprint(in.NextCore.Major) {
+		// A drop is valid while its core major is pending, and stays valid once
+		// that major has shipped (its row keeps saying dropped in core N.0).
+		// ponytail: a shipped major is read from the manifest, not git history,
+		// so a row that falsely names an already-shipped major is caught only by
+		// its date; read the tag's SupportedVersions if that ever matters.
+		n, _ := strconv.Atoi(m[1])
+		pending := in.NextCore.Major > in.ManifestCore.Major && n == in.NextCore.Major
+		if !pending && n > in.ManifestCore.Major {
 			out = append(out, fmt.Sprintf("support-policy.md: pactoVersion %s is dropped in core %s.0 but the next release is core %s: drop it only in a core major", v, m[1], in.NextCore))
 			continue
 		}
@@ -1178,17 +1220,14 @@ func checkNewestCompat(in supportInputs) []string {
 	install, _ := section(in.Install, "Versions")
 	var out []string
 	for _, doc := range []struct{ file, text string }{{"installation.md", install}, {"_compatibility.md", in.Compat}} {
-		newest, minor := []string(nil), -1
-		for _, m := range compatRE.FindAllStringSubmatch(strings.Join(strings.Fields(doc.text), " "), -1) {
-			var n int
-			_, _ = fmt.Sscanf(m[1], "%d", &n)
-			if n > minor {
-				newest, minor = m, n
-			}
-		}
-		if newest == nil {
+		ms := compatRE.FindAllStringSubmatch(strings.Join(strings.Fields(doc.text), " "), -1)
+		minor := func(m []string) int { n, _ := strconv.Atoi(m[1]); return n }
+		slices.SortStableFunc(ms, func(a, b []string) int { return minor(a) - minor(b) })
+		out = append(out, checkCompatRises(doc.file, ms)...)
+		if len(ms) == 0 {
 			continue
 		}
+		newest := ms[len(ms)-1]
 		core, err := parseSemver(newest[2])
 		if err != nil || !in.ManifestCore.less(core) {
 			continue
@@ -1198,6 +1237,26 @@ func checkNewestCompat(in supportInputs) []string {
 		}
 		if newest[3] != in.NextK8s.String() {
 			out = append(out, fmt.Sprintf("%s: pactoVersion 2.%s needs operator %s but the next release is operator %s", doc.file, newest[1], newest[3], in.NextK8s))
+		}
+	}
+	return out
+}
+
+// checkCompatRises: each newer pactoVersion sentence names a core and an
+// operator later than the sentence before it, so a released sentence cannot
+// name a release that rejects its version.
+func checkCompatRises(file string, ms [][]string) []string {
+	var out []string
+	for i := 1; i < len(ms); i++ {
+		for _, k := range []struct {
+			idx   int
+			label string
+		}{{2, "core"}, {3, "operator"}} {
+			prev, err1 := parseSemver(ms[i-1][k.idx])
+			cur, err2 := parseSemver(ms[i][k.idx])
+			if err1 == nil && err2 == nil && !prev.less(cur) {
+				out = append(out, fmt.Sprintf("%s: pactoVersion 2.%s needs %s %s, not later than 2.%s's %s", file, ms[i][1], k.label, ms[i][k.idx], ms[i-1][1], ms[i-1][k.idx]))
+			}
 		}
 	}
 	return out
@@ -1216,6 +1275,12 @@ func checkContractIndex(in supportInputs) []string {
 			out = append(out, "contract-reference/index.md has no Schemas row for pactoVersion "+v)
 		case !strings.Contains(strings.Join(rows[i], "|"), "](../support-policy.md#contract-versions)"):
 			out = append(out, "contract-reference/index.md: the Schemas row for pactoVersion "+v+" has no link to ../support-policy.md#contract-versions")
+		}
+	}
+	for _, r := range rows {
+		row := strings.Join(r, "|")
+		if strings.Contains(row, "newest") && (len(in.Supported) == 0 || !strings.Contains(row, "pacto-v"+in.Supported[len(in.Supported)-1]+".schema.json")) {
+			out = append(out, "contract-reference/index.md: a Schemas row other than the current pactoVersion's says newest")
 		}
 	}
 	return out
