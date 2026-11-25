@@ -439,6 +439,10 @@ func (d *Delivery) plan(ctx context.Context, req delivery.Request) (delivery.Pla
 		}
 	}
 	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra = caller.Policy.RequireOwnerTeam, caller.Policy.PlanGates(), caller.Policy.RefuseRawInfra
+	in.ProductionEnvironments = caller.Policy.ProductionEnvironments
+	if caller.PolicyErr != "" {
+		in.ProductionUnknown = "the delivery policy is unreadable: " + caller.PolicyErr
+	}
 	plan := delivery.PlanFor(ctx, in)
 	if spec.Facet == delivery.FacetPointer && spec.Params.To != "" {
 		plan.Precedent = d.precedent(ctx, stage, spec.Params.To)

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/diff"
@@ -131,6 +132,17 @@ type PlanInput struct {
 	// InspectManifests is the published ClassPolicy.ManifestInspector: a
 	// promote runs pacto.manifests over Manifests.
 	InspectManifests bool
+	// ProductionEnvironments is the published
+	// ClassPolicy.ProductionEnvironments; callers copy it as they copy
+	// RefuseRawInfra. PlanFor always adds canonical production.
+	ProductionEnvironments []string
+	// ProductionUnknown says why the caller cannot tell which environments
+	// are production (the delivery policy is unreadable): pacto.readiness is
+	// then planned Unknown wherever a readiness does not pass.
+	ProductionUnknown string
+	// Now is when the plan is made: the readiness gate judges expiry by it,
+	// and a zero Now leaves the readiness Unknown.
+	Now time.Time
 	// RefuseRawInfra is the published ClassPolicy.RefuseRawInfra: raw
 	// infrastructure in the artifact fails pacto.manifests instead of asking
 	// a person.
@@ -391,7 +403,7 @@ func predict(in PlanInput, p *Plan) Prediction {
 }
 
 // promoteGates runs pacto.published, pacto.applier, pacto.manifests (with the
-// inspector on), pacto.diff and pacto.impact and derives the approval floor. A
+// inspector on), pacto.readiness (into a production Stage), pacto.diff and pacto.impact and derives the approval floor. A
 // version pacto publish did not publish goes no further, and neither does one
 // whose deploy artifact the inspector refuses.
 func promoteGates(ctx context.Context, in PlanInput, p *Plan) {
@@ -420,6 +432,15 @@ func promoteGates(ctx context.Context, in PlanInput, p *Plan) {
 		if unread != "" {
 			defer holdFor(p, AcceptUnknown, "Pacto cannot tell "+unread, "Pacto cannot tell "+unread+". Accept the unknown?")
 		}
+	}
+	// Readiness is judged before a person is asked anything: a production
+	// readiness that fails rejects, and nobody can accept it.
+	ready, unready := readinessGate(in, p)
+	if !ready {
+		return
+	}
+	if unready != "" {
+		defer holdFor(p, AcceptUnknown, unready, unready+". Accept the unknown?")
 	}
 	if pub.Result == Unknown {
 		if offeringRefused(in, p) {

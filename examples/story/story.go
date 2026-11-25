@@ -515,6 +515,9 @@ func (b Beat) PlanInput(ctx context.Context) (delivery.PlanInput, error) {
 		Spec: delivery.OperationSpec{Type: b.Type, Stage: b.Service, Facet: delivery.FacetPointer,
 			Params: delivery.Params{From: from.Digest, To: to.Digest}, Actor: delivery.Actor{User: b.Actor.User}},
 		Stage: stage(b.Service, b.Environment), From: from, To: to, Class: b.Actor.Class(),
+		// The story's prod canonicalizes to production; readiness expiry is
+		// judged on the story clock.
+		ProductionEnvironments: []string{"production"}, Now: Now,
 		// The story's Stages have been raised to autonomous, one approved
 		// level at a time, so each beat shows what the graph alone decides.
 		Status: delivery.StageStatus{Level: delivery.LevelAutonomous, Pointer: from.Digest, Frozen: b.Frozen},
@@ -559,7 +562,7 @@ func (b Beat) autonomyInput() (delivery.PlanInput, error) {
 	in := delivery.PlanInput{
 		Spec: delivery.OperationSpec{Type: delivery.TypeAutonomy, Stage: b.Service, Facet: delivery.FacetLevel,
 			Params: delivery.Params{From: b.From, To: b.To}, Actor: delivery.Actor{User: b.Actor.User}},
-		Stage: stage(b.Service, b.Environment), Class: b.Actor.Class(),
+		Stage: stage(b.Service, b.Environment), Class: b.Actor.Class(), ProductionEnvironments: []string{"production"}, Now: Now,
 		Status: delivery.StageStatus{Level: from, ObservedRevision: &delivery.ObservedRevision{Digest: run.Digest, Since: Now.Format(time.RFC3339)},
 			Conditions: []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}}},
 	}

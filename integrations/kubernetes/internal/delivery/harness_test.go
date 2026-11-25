@@ -98,7 +98,15 @@ func contractRef(d string) string { return "oci://reg.example/pactos/payments@" 
 
 func bundle(version string) *contract.Bundle {
 	return &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.0",
-		Service: contract.Service{Name: "payments", Version: version, Owner: contract.Owner{Team: "team-payments"}}}}
+		Service:   contract.Service{Name: "payments", Version: version, Owner: contract.Owner{Team: "team-payments"}},
+		Readiness: passingReadiness()}}
+}
+
+// passingReadiness passes for a year after the harness clock, for promotes
+// into a production Stage that are not about readiness.
+func passingReadiness() *contract.Readiness {
+	return &contract.Readiness{Expires: "2027-10-20",
+		Claims: []contract.ReadinessClaim{{ID: "runbook", Type: "url", Status: contract.StatusDone, Evidence: "https://runbooks.example/payments", Weight: 1}}}
 }
 
 // fails names the calls the interceptor turns into errors, as "<verb>/<kind>",

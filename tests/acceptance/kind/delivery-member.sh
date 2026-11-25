@@ -203,6 +203,11 @@ service:
   owner: {team: team-$APP, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}
 workload: service
 state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+# A passing readiness: the Stage is production (pacto.readiness).
+readiness:
+  minScore: 90
+  expires: "2099-12-31"
+  claims: [{id: runbook, type: url, category: documentation, status: done, evidence: "https://runbooks.example.com/$APP", weight: 1}]
 YAML
   out="$(DOCKER_CONFIG="$PUSH_CFG" "$BIN" push "oci://$REG/acme/$APP:$v" -p "$d" 2>&1)" || { echo "$out" >&2; fail "pacto push $APP $v failed"; }
   ref="oci://$REG/acme/$APP@$(grep -oE 'sha256:[0-9a-f]{64}' <<<"$out" | head -1)"

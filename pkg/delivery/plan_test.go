@@ -35,6 +35,7 @@ func bundle(name, version string, deps ...contract.Dependency) *contract.Bundle 
 		PactoVersion: "2.0",
 		Service:      contract.Service{Name: name, Version: version, Owner: contract.Owner{Team: "team-" + name}},
 		Dependencies: deps,
+		Readiness:    passingReadiness(),
 	}}
 }
 
@@ -666,6 +667,9 @@ func TestStillPasses(t *testing.T) {
 func autonomousPlan(in PlanInput) Plan {
 	if in.Status.Level == "" {
 		in.Status.Level = LevelAutonomous
+	}
+	if in.Now.IsZero() {
+		in.Now = now
 	}
 	return PlanFor(context.Background(), in)
 }

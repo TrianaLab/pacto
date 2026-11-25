@@ -73,7 +73,15 @@ func (f *fakeDeliveryRegistry) Pull(_ context.Context, ref string) (*contract.Bu
 	if strings.HasSuffix(ref, dlD) {
 		v = "1.1.0"
 	}
-	return &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.0", Service: contract.Service{Name: "payments", Version: v}}}, nil
+	return &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.0", Service: contract.Service{Name: "payments", Version: v},
+		Readiness: passingReadiness()}}, nil
+}
+
+// passingReadiness passes for a year after the fixture's clock, for promotes
+// into a production Stage that are not about readiness.
+func passingReadiness() *contract.Readiness {
+	return &contract.Readiness{Expires: time.Unix(1_800_000_000, 0).AddDate(1, 0, 0).UTC().Format("2006-01-02"),
+		Claims: []contract.ReadinessClaim{{ID: "runbook", Type: "url", Status: contract.StatusDone, Evidence: "https://runbooks.example/payments", Weight: 1}}}
 }
 
 func (f *fakeDeliveryRegistry) Resolve(ctx context.Context, _ string) (string, error) {

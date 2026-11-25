@@ -633,6 +633,12 @@ service:
   owner: {team: team-$1, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}
 workload: $3
 state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+# A passing readiness: prod and live (the end of orders' chain) are production,
+# and a production promote or automatic raise needs it (pacto.readiness).
+readiness:
+  minScore: 90
+  expires: "2099-12-31"
+  claims: [{id: runbook, type: url, category: documentation, status: done, evidence: "https://runbooks.example.com/$1", weight: 1}]
 ${4:-}
 YAML
   echo "$d"

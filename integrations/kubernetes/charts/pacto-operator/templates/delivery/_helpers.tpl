@@ -128,6 +128,11 @@ issuer vouches for approve, so it fails the render. */ -}}
 {{- /* Under profile idp infrastructure reaches a cluster only as a dependency
 on an offering: the inspector refuses raw infrastructure in a deploy artifact. */ -}}
 {{- if and (include "pacto-operator.delivery.manifestInspector" .) (include "pacto-operator.idp" .) (not (include "pacto-operator.hardened" .)) }}{{ $_ := set $p "refuseRawInfra" true }}{{ end -}}
+{{- /* Production is canonical production and the last rung of the
+installation ladder: the readiness gate and the provisioning floor read it. */ -}}
+{{- $prod := list "production" -}}
+{{- with dig "environments" "ladder" list .Values.delivery }}{{ $prod = append $prod (last .) | uniq }}{{ end -}}
+{{- $_ := set $p "productionEnvironments" $prod -}}
 {{- $p | toJson -}}
 {{- end }}
 

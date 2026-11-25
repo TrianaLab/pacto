@@ -67,6 +67,23 @@ func canonicalEnvironment(name string) string {
 	return name
 }
 
+// ProductionEnvironment says whether the environment name is production: its
+// canonical form, or that of any dash-separated segment (prod-eu, eu-prod), is
+// production or the canonical form of an entry of production (the published
+// ClassPolicy.ProductionEnvironments, the last rung of the installation
+// ladder among them). It is the one production predicate: the readiness gate
+// and the provisioning floor both read it.
+// ponytail: name and chain based (PlanFor adds the chain end); if an
+// organization calls production something that is neither its last rung nor
+// a chain end, the upgrade path is a ladder rung flag.
+func ProductionEnvironment(name string, production []string) bool {
+	prod := func(n string) bool {
+		c := canonicalEnvironment(n)
+		return c == "production" || slices.ContainsFunc(production, func(p string) bool { return p != "" && canonicalEnvironment(p) == c })
+	}
+	return prod(name) || slices.ContainsFunc(strings.Split(name, "-"), prod)
+}
+
 // SameEnvironment says whether a and b name one environment once
 // canonicalized: prod is production.
 func SameEnvironment(a, b string) bool { return canonicalEnvironment(a) == canonicalEnvironment(b) }
