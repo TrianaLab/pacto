@@ -5003,7 +5003,7 @@ export interface components {
             from: number;
             inferred?: boolean;
             /**
-             * @description The match state the ribbons and tallies count it in; absent for a configuration reference
+             * @description The match state the ribbons and tallies count it in, given only when difference is absent: otherwise it is the difference's (matched, expected-only, observed-only, insufficient). Absent with no difference for a configuration reference
              * @enum {string}
              */
             match?: "matched" | "expected-only" | "observed-only" | "insufficient";
@@ -5126,6 +5126,10 @@ export interface components {
             nodes: components["schemas"]["Fleet.MapNode"][] | null;
             /** Format: int64 */
             offset: number;
+            /** @description The reason of each problem code whose edges on this page all give the same one; those edges' problems leave it out */
+            reasons?: {
+                [key: string]: string;
+            };
             /**
              * Format: int64
              * @description Nodes in the group
@@ -5145,7 +5149,11 @@ export interface components {
             crossEnvironment?: number;
             /** Format: int64 */
             expectedOnly?: number;
-            from: string;
+            /**
+             * Format: int64
+             * @description The calling group's position in groups
+             */
+            from: number;
             /** Format: int64 */
             insufficient?: number;
             /** Format: int64 */
@@ -5154,7 +5162,11 @@ export interface components {
             observedOnly?: number;
             /** Format: int64 */
             problems?: number;
-            to: string;
+            /**
+             * Format: int64
+             * @description The called group's position in groups
+             */
+            to: number;
             /** Format: int64 */
             total: number;
         };

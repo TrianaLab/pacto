@@ -49,7 +49,7 @@ export function mapAnswer(snapshotId = 'snap-1', over: Partial<FleetMapAnswer> =
       { key: 'payments', label: 'Payments', kind: 'domain', services: 5, inferred: 1, x: 0, y: 0, r: 40, match: { ...tally, percent: 75, coverage: 80 }, attention: attention(2, 3) },
       { key: 'checkout', label: 'Checkout', kind: 'domain', services: 3, inferred: 0, x: 200, y: 0, r: 30, match: { ...tally, percent: 50 }, attention: attention(0, 0) },
     ],
-    ribbons: [{ from: 'payments', to: 'checkout', total: 4, matched: 2, expectedOnly: 1, observedOnly: 1 }],
+    ribbons: [{ from: 0, to: 1, total: 4, matched: 2, expectedOnly: 1, observedOnly: 1 }],
     match: { ...tally, percent: 70, coverage: 80 },
     knowledge: {} as unknown as FleetMapAnswer['knowledge'],
     totals: { services: 8, inferred: 1, externals: 0, targets: 0, groups: 2, ribbons: 1 },

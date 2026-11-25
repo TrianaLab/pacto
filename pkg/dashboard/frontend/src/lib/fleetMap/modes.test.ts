@@ -32,7 +32,7 @@ describe('fleet map modes', () => {
     expect(groupEmphasis(payments, m)).toBe(true);
     expect(groupEmphasis(checkout, m)).toBe(false);
     expect(groupModeLine(payments, m)).toBe('5 problems');
-    expect(ribbonEmphasis({ from: 'a', to: 'b', total: 4, problems: 2 }, m)).toBe(2);
+    expect(ribbonEmphasis({ from: 0, to: 1, total: 4, problems: 2 }, m)).toBe(2);
   });
 
   it('gaps chips toggle each kind', () => {
@@ -49,7 +49,7 @@ describe('fleet map modes', () => {
     expect(nodeEmphasis(node({ match: 'matched' }), m)).toBe(false);
     expect(edgeEmphasis(edge({ difference: 'expected-not-observed' }), m)).toBe(true);
     expect(edgeEmphasis(edge({ difference: 'matched' }), m)).toBe(false);
-    expect(ribbonEmphasis({ from: 'a', to: 'b', total: 4, matched: 2, expectedOnly: 1, observedOnly: 1 }, m)).toBe(1);
+    expect(ribbonEmphasis({ from: 0, to: 1, total: 4, matched: 2, expectedOnly: 1, observedOnly: 1 }, m)).toBe(1);
     // payments: services expected-only 0 + dependencies expected-only 1.
     expect(groupModeLine(mapAnswer().groups![0], m)).toBe('1 gap');
   });
