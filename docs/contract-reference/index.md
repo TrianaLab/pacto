@@ -18,7 +18,7 @@ contract states and what it leaves to the platform.
 
 The canonical JSON Schemas, one per `pactoVersion`:
 
-| Schema | Adds | Supported |
+| Schema | Changes | Supported |
 |---|---|---|
 | [`pacto-v2.0.schema.json`](https://github.com/TrianaLab/pacto/blob/main/pkg/validation/schema/pacto-v2.0.schema.json) | the first 2.x format | [window](../support-policy.md#contract-versions) |
 | [`pacto-v2.1.schema.json`](https://github.com/TrianaLab/pacto/blob/main/pkg/validation/schema/pacto-v2.1.schema.json) | `publish`, `checks`, external dependencies and the `mcp` interface type | [window](../support-policy.md#contract-versions) |

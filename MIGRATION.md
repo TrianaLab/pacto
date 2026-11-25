@@ -637,9 +637,10 @@ usually enough) before you run the script.
 ## Raising pactoVersion with pacto migrate
 
 Within 2.x, `pacto migrate` raises every `pacto.yaml` in a repository to the
-newest `pactoVersion`. The [support policy](docs/support-policy.md#contract-versions)
-says how long each older version is read. Run it with no arguments at the repository root, or
-name the directories to read. It raises the version token, removes a
+newest `pactoVersion`. The
+[support policy](docs/support-policy.md#contract-versions) says how long each
+older version is read. Run it with no arguments at the repository root, or name
+the directories to read. It raises the version token, removes a
 leftover `delivery` section and any `build` block that detection reproduces,
 leaves every other byte as written and prints one line per file and a
 summary:

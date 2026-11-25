@@ -59,7 +59,7 @@ CRDs at v1" in
 | Pacto core | CLI, Go library, dashboard and demo images | `v4.x` | latest release only |
 | Kubernetes integration | operator, chart, delivery image and Go module | `7.x` | latest release only |
 
-[Versions](installation.md#versions) names the Go module path of each line.
+[Versions](installation.md#versions) names the core module path.
 Security fixes land on the latest release of each line, and older majors get
 none. When a new major is pending, this table names it; until it ships, the
 latest release of the previous major gets the fixes.
