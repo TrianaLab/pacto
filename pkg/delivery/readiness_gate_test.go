@@ -205,6 +205,28 @@ func TestPlanChainEndIsProduction(t *testing.T) {
 	}
 }
 
+// TestPlanStagingChainEndIsNotProduction: a staging Stage whose production
+// sits in another cluster (it takes candidates from dev and no local Stage
+// follows it) is not production, so a failing readiness never rejects it. A
+// policy that lists staging still makes it production.
+func TestPlanStagingChainEndIsNotProduction(t *testing.T) {
+	dev := chainStage("payments-dev", "dev", nil)
+	for _, env := range []string{"staging", "stage", "eu-staging", "dev-eu"} {
+		s := chainStage("payments-"+env, env, &StageRef{Name: "payments-dev"})
+		p := readinessPlan(t, s.Spec, failingReadiness(), func(in *PlanInput) { in.Spec.Stage, in.Stages = s.Metadata.Name, []StageObject{dev, s} })
+		if _, ok := readinessOf(p); ok {
+			t.Fatalf("%s ends only the local chain, so it is not production: %+v", env, p)
+		}
+	}
+	s := chainStage("payments-staging", "staging", &StageRef{Name: "payments-dev"})
+	p := readinessPlan(t, s.Spec, failingReadiness(), func(in *PlanInput) {
+		in.Spec.Stage, in.Stages, in.ProductionEnvironments = s.Metadata.Name, []StageObject{dev, s}, []string{"staging"}
+	})
+	if v := verdict(t, p, GateReadiness); v.Result != Fail {
+		t.Fatalf("a policy that lists staging gates it: %+v", p)
+	}
+}
+
 func TestPlanProductionUnknownPlansUnknown(t *testing.T) {
 	p := readinessPlan(t, envSpec("staging"), failingReadiness(), func(in *PlanInput) { in.ProductionUnknown = "the delivery policy is unreadable" })
 	v := verdict(t, p, GateReadiness)

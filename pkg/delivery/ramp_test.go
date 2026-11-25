@@ -263,8 +263,9 @@ func TestRecordsAroundRampStillVerify(t *testing.T) {
 	}
 }
 
-// TestRampProductionStage: a lone Stage is not production, and an upstream
-// outside the service's Stages ends the walk.
+// TestRampProductionStage: a lone Stage is not production, an upstream
+// outside the service's Stages ends the walk, and a development Stage that
+// ends the local chain is not production.
 func TestRampProductionStage(t *testing.T) {
 	svc := ServiceRef{Name: "payments"}
 	if got := RampProductionStage(svc, []StageObject{rampStage("staging", "", 1)}, nil); got != nil {
@@ -276,7 +277,9 @@ func TestRampProductionStage(t *testing.T) {
 	if got := ladderOrder(svc, stages); len(got) != 3 || got[0].Metadata.Name != "payments-dev" || got[2].Metadata.Name != "payments-production" {
 		t.Fatalf("ladder %+v", got)
 	}
-	if got := RampProductionStage(svc, stages, nil); got == nil || got.Metadata.Name != "payments-dev" {
-		t.Fatalf("dev follows an unknown upstream and nothing follows it: %+v", got)
+	// dev follows an unknown upstream and nothing follows it, but a
+	// development Stage never ends a chain as production.
+	if got := RampProductionStage(svc, stages, nil); got == nil || got.Metadata.Name != "payments-production" {
+		t.Fatalf("production, not dev: %+v", got)
 	}
 }

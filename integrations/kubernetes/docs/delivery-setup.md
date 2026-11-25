@@ -231,8 +231,10 @@ flowchart LR
   `provenance: declared`. A Stage is production when its environment is
   `production` or `prod` (alone or as a dash-separated part, as in `prod-eu`), the last rung of
   the installation ladder (the chart publishes both in the delivery policy as
-  `productionEnvironments`) or the end of its service's upstream chain. When
-  Pacto cannot tell, the verdict is Unknown. A hand-written automatic
+  `productionEnvironments`) or the end of its service's upstream chain. A
+  `development` or `staging` Stage never counts as a chain end, since its
+  production may run in another cluster. When Pacto cannot tell, the verdict
+  is Unknown. A hand-written automatic
   production Stage whose service declares no readiness now asks a person.
 - After: the Pacto contract check counts only when
   `status.evaluatedRevision` names this version's contract digest and the

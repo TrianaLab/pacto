@@ -91,10 +91,15 @@ func claimIDs(r *readiness.Result, keep func(readiness.CheckResult) bool) []stri
 // environment is (ProductionEnvironment over in.ProductionEnvironments, so a
 // zero policy still gates production and prod), or it has an upstream and no
 // listed Stage takes candidates from it, so it ends its service's chain. A
-// single Stage with no upstream is not production by the chain rule. unknown
-// says why Pacto cannot tell: the policy or the Stages could not be read.
+// single Stage with no upstream is not production by the chain rule, and
+// neither is one named development or staging (or a dash-separated part of
+// its name is): in a ladder that spans clusters its downstream may sit in
+// another cluster, so ending the local chain says nothing. unknown says why
+// Pacto cannot tell: the policy or the Stages could not be read.
 // ponytail: the chain rule needs the Stage itself in in.Stages; a caller that
-// lists no Stages gets only the name rule.
+// lists no Stages gets only the name rule. Only the canonical development and
+// staging names are exempt; other pre-production names that end a local chain
+// still read as production.
 func productionStage(in PlanInput) (production bool, unknown string) {
 	if ProductionEnvironment(in.Stage.Environment, in.ProductionEnvironments) {
 		return true, ""
@@ -104,7 +109,7 @@ func productionStage(in PlanInput) (production bool, unknown string) {
 	switch {
 	case in.ProductionUnknown != "":
 		return false, in.ProductionUnknown
-	case !hasUpstream:
+	case !hasUpstream || preProductionEnvironment(in.Stage.Environment):
 		return false, ""
 	case in.StagesErr != nil:
 		return false, "the Stages cannot be listed: " + in.StagesErr.Error()
@@ -120,6 +125,15 @@ func productionStage(in PlanInput) (production bool, unknown string) {
 		u := s.Spec.Candidates.UpstreamStage
 		return u != nil && u.Name == self.Name && cmp.Or(u.Namespace, s.Metadata.Namespace) == self.Namespace
 	}), ""
+}
+
+// preProductionEnvironment says whether name, or a dash-separated part of
+// it, canonicalizes to development or staging.
+func preProductionEnvironment(name string) bool {
+	return slices.ContainsFunc(append(strings.Split(name, "-"), name), func(n string) bool {
+		c := canonicalEnvironment(n)
+		return c == "development" || c == "staging"
+	})
 }
 
 // readinessVerdictFor is the pacto.readiness verdict of c on the planned Stage,
