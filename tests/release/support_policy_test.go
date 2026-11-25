@@ -240,6 +240,48 @@ func TestSupportPolicyGateFindings(t *testing.T) {
 			},
 			[]string{"support-policy.md: pactoVersion rows 2.1 name core 3.x but the next release is core 4.7.0"},
 		},
+		"old_row_no_core_line": {
+			func(in *supportInputs) {
+				swap(&in.Policy, "supported | core 4.x | at least until 2027-10-29", "supported | every release | at least until 2027-10-29")
+			},
+			[]string{"support-policy.md: pactoVersion rows 2.1 name no core major; the next release is core 4.7.0"},
+		},
+		"release_line_without_major": {
+			func(in *supportInputs) {
+				swap(&in.Security, "(`v4.x`)", "")
+				swap(&in.Policy, "| Pacto core | `v4.x` |", "| Pacto core | latest |")
+			},
+			[]string{
+				"SECURITY.md names core no core major; the next release is core 4.7.0",
+				"support-policy.md: Release lines name core no core major; the next release is core 4.7.0",
+			},
+		},
+		"release_line_missing": {
+			func(in *supportInputs) {
+				dropRow(&in.Security, "| Kubernetes operator")
+				dropRow(&in.Policy, "| Kubernetes operator")
+			},
+			[]string{
+				"SECURITY.md has no operator row; the next release is operator 7.0.0",
+				"support-policy.md: Release lines has no operator row; the next release is operator 7.0.0",
+			},
+		},
+		"install_rows_missing_or_without_major": {
+			func(in *supportInputs) {
+				dropRow(&in.Install, "| Pacto core |")
+				swap(&in.Install, "| The operator and chart | 7.x |", "| The operator and chart | latest |")
+			},
+			[]string{
+				"installation.md: Versions has no Pacto core row; the next release is core 4.7.0",
+				"installation.md: Versions names Kubernetes integration no operator major; the next release is operator 7.0.0",
+			},
+		},
+		"crd_row_short": {
+			func(in *supportInputs) {
+				swap(&in.Policy, "| `pacto.trianalab.io` | `v1` | yes | yes | no | - |", "| `pacto.trianalab.io` | `v1` | yes | yes | no |")
+			},
+			[]string{"support-policy.md: CRD versions row \"`pacto.trianalab.io` | `v1` | yes | yes | no\" has 5 cells, want 6"},
+		},
 		"no_1x_row": {
 			func(in *supportInputs) { dropRow(&in.Policy, "| `1.x`") },
 			[]string{"support-policy.md has no 1.x row that says the migration is manual"},
@@ -879,14 +921,13 @@ func checkContractVersions(in supportInputs) []string {
 	named := ""
 	for _, v := range in.Supported[:len(in.Supported)-1] {
 		if cell := byVersion[v][2]; !strings.Contains(cell, want) {
-			wrong = append(wrong, v)
-			if named == "" {
-				named = cmp.Or(coreLineRE.FindString(cell), "no core line")
+			if wrong = append(wrong, v); len(wrong) == 1 {
+				named = coreLineRE.FindString(cell)
 			}
 		}
 	}
 	if wrong != nil {
-		out = append(out, fmt.Sprintf("support-policy.md: pactoVersion rows %s name %s but the next release is core %s", strings.Join(wrong, ", "), named, in.NextCore))
+		out = append(out, majorFinding("support-policy.md: pactoVersion rows "+strings.Join(wrong, ", ")+" name", named, "core", in.NextCore))
 	}
 	return append(out, check1xRow(in.Policy)...)
 }
@@ -930,33 +971,41 @@ func checkContractDrops(in supportInputs) []string {
 	return out
 }
 
-// lineFinding compares the "<n>.x" a table row names with the next release.
-func lineFinding(rows [][]string, keyword, prefix, label string, next relver, format string) []string {
-	want := fmt.Sprintf("%s%d.x", prefix, next.Major)
-	named := "no " + label + " line"
+// majorFinding says that subject names the major named (or none) while the
+// next release is label next.
+func majorFinding(subject, named, label string, next relver) string {
+	if named == "" {
+		return fmt.Sprintf("%s no %s major; the next release is %s %s", subject, label, label, next)
+	}
+	return fmt.Sprintf("%s %s but the next release is %s %s", subject, named, label, next)
+}
+
+// lineFinding compares the "<n>.x" a table row names with the next release;
+// where names the table and verb agrees with it ("names" or "name").
+func lineFinding(rows [][]string, keyword, prefix, label string, next relver, where, verb string) []string {
 	for _, r := range rows {
 		if strings.Contains(strings.ToLower(strings.Join(r, " ")), keyword) {
-			named = cmp.Or(lineMajorRE.FindString(strings.Join(r[1:], " ")+" "+r[0]), named)
-			break
+			named := lineMajorRE.FindString(strings.Join(r[1:], " ") + " " + r[0])
+			if named == fmt.Sprintf("%s%d.x", prefix, next.Major) {
+				return nil
+			}
+			return []string{majorFinding(where+" "+verb+" "+label, named, label, next)}
 		}
 	}
-	if named == want {
-		return nil
-	}
-	return []string{fmt.Sprintf(format, named, label, next)}
+	return []string{fmt.Sprintf("%s has no %s row; the next release is %s %s", where, label, label, next)}
 }
 
 func checkReleaseLines(in supportInputs) []string {
 	var out []string
 	if rows, ok := mdTable(in.Security, "Supported Versions"); ok {
-		out = append(out, lineFinding(rows, "core", "v", "core", in.NextCore, "SECURITY.md names core %s but the next release is %s %s")...)
-		out = append(out, lineFinding(rows, "operator", "", "operator", in.NextK8s, "SECURITY.md names operator %s but the next release is %s %s")...)
+		out = append(out, lineFinding(rows, "core", "v", "core", in.NextCore, "SECURITY.md", "names")...)
+		out = append(out, lineFinding(rows, "operator", "", "operator", in.NextK8s, "SECURITY.md", "names")...)
 	} else {
 		out = append(out, noTable("SECURITY.md", "Supported Versions"))
 	}
 	if rows, ok := mdTable(in.Policy, "Release lines"); ok {
-		out = append(out, lineFinding(rows, "core", "v", "core", in.NextCore, "support-policy.md: Release lines name core %s but the next release is %s %s")...)
-		out = append(out, lineFinding(rows, "operator", "", "operator", in.NextK8s, "support-policy.md: Release lines name operator %s but the next release is %s %s")...)
+		out = append(out, lineFinding(rows, "core", "v", "core", in.NextCore, "support-policy.md: Release lines", "name")...)
+		out = append(out, lineFinding(rows, "operator", "", "operator", in.NextK8s, "support-policy.md: Release lines", "name")...)
 	} else {
 		out = append(out, noTable("support-policy.md", "Release lines"))
 	}
@@ -979,14 +1028,14 @@ func checkInstallMajors(in supportInputs) []string {
 		cell, label string
 		next        relver
 	}{{"Pacto core", "core", in.NextCore}, {"Kubernetes integration", "operator", in.NextK8s}} {
-		named, want := "no "+line.cell+" row", fmt.Sprintf("%d.x", line.next.Major)
-		for _, r := range rows {
-			if r[0] == line.cell {
-				named = cmp.Or(regexp.MustCompile(`\d+\.x`).FindString(r[len(r)-1]), "no major")
-			}
+		i := slices.IndexFunc(rows, func(r []string) bool { return r[0] == line.cell })
+		if i < 0 {
+			out = append(out, fmt.Sprintf("installation.md: Versions has no %s row; the next release is %s %s", line.cell, line.label, line.next))
+			continue
 		}
-		if named != want {
-			out = append(out, fmt.Sprintf("installation.md: Versions names %s %s but the next release is %s %s", line.cell, named, line.label, line.next))
+		named := regexp.MustCompile(`\d+\.x`).FindString(rows[i][len(rows[i])-1])
+		if named != fmt.Sprintf("%d.x", line.next.Major) {
+			out = append(out, majorFinding("installation.md: Versions names "+line.cell, named, line.label, line.next))
 		}
 	}
 	return out
@@ -1067,8 +1116,12 @@ func checkCRDVersions(in supportInputs) []string {
 	}
 	ownRows, got := map[string]bool{}, map[string][]string{}
 	var order []string
+	var malformed []string
 	for _, r := range rows {
 		cells := append(r, make([]string, 6)...)
+		if len(r) != 6 {
+			malformed = append(malformed, fmt.Sprintf("support-policy.md: CRD versions row %q has %d cells, want 6", strings.Join(r, " | "), len(r)))
+		}
 		k := crdKey(strings.Trim(cells[0], "`"), strings.Trim(cells[1], "`"), cells[2], cells[3], cells[4])
 		ownRows[strings.Trim(cells[0], "`")] = true
 		got[k], order = cells, append(order, k)
@@ -1086,7 +1139,7 @@ func checkCRDVersions(in supportInputs) []string {
 			findings = append(findings, crdRemoval(got[k], removedIn[k], in.NextK8s)...)
 		}
 	}
-	return append(findings, out...)
+	return append(append(malformed, findings...), out...)
 }
 
 // crdRemoval: a deprecated row names the chart its deprecationWarning names,
