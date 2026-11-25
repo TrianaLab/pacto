@@ -737,6 +737,15 @@ export function installScaleFixture(): void {
     // The inbox figure at fleet scale: 60 environments with long names, a declared chain
     // through some of them and counts in the thousands. Only the figure's tallies change;
     // the lists stay the engine's, and the figure caps itself at seven stations.
+    // The demo's service-wide raise at its largest (511-S7): 16 Stages with long names
+    // on its change page, where a person approves it.
+    if (route === '/api/delivery/operations/test/receipts-ramp-0a1b2c3d4e') {
+      const e = doc.explanation as { spec: { params?: Record<string, unknown> }; stage?: { service?: { name?: string } } } | undefined;
+      const op = doc.operation as { spec: { params?: Record<string, unknown> } } | undefined;
+      const stages = Array.from({ length: 16 }, (_, i) => `${longName(`namespace-${i}`)}/${longName(`stage-${i}`)}`);
+      for (const spec of [e?.spec, op?.spec]) if (spec) spec.params = { ...spec.params, stages };
+      if (e?.stage?.service) e.stage.service.name = longName('receipts');
+    }
     if (route === '/api/delivery/inbox') {
       doc.byEnvironment = Array.from({ length: 60 }, (_, i) => {
         const environment = longName(`prod-${i}`);
@@ -3426,6 +3435,18 @@ export const ROUTES: Route[] = [
       await expect(page.locator('a.dl-decide', { hasText: 'Confirm identity' }).first()).toBeVisible({ timeout: 30_000 });
     },
   },
+  {
+    // The service-wide raise's Stage list opened, at its longest (16 long names and the
+    // count of those the reader cannot see).
+    name: 'delivery inbox, service-wide raise open', list: true,
+    open: async (page) => {
+      await page.goto('/#/delivery/inbox');
+      const lists = page.locator('[data-testid=ramp-stages]');
+      await expect(lists.first()).toBeAttached({ timeout: 30_000 });
+      await lists.evaluateAll((ds) => { for (const d of ds) (d as HTMLDetailsElement).open = true; });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
   { name: 'delivery environments', list: true, hash: '#/delivery/environments' },
   { name: 'delivery environments of one service', hash: '#/delivery/environments?service=payments' },
   {
@@ -3532,6 +3553,17 @@ export const ROUTES: Route[] = [
   },
   { name: 'delivery change', hash: '#/delivery/changes/prod/payments-promote-2' },
   { name: 'delivery change held', hash: '#/delivery/changes/test/pay-agent-promote-17' },
+  {
+    name: 'delivery change, service-wide raise',
+    open: async (page) => {
+      await page.goto('/#/delivery/changes/test/receipts-ramp-0a1b2c3d4e');
+      await page.locator('[data-testid="change-details"] > summary').click();
+      const stages = page.locator('[data-testid="change-ramp-stages"] details');
+      await expect(stages).toBeAttached({ timeout: 30_000 });
+      await stages.evaluate((d) => { (d as HTMLDetailsElement).open = true; });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
   {
     name: 'delivery change, new signer',
     open: async (page) => {

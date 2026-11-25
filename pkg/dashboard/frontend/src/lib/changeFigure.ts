@@ -9,7 +9,8 @@
  * reached (A1b), and the ones it did not reach are drawn at rest from frame 0.
  */
 import type { DeliveryOperation } from './api.ts';
-import { AUTONOMY_TYPE, TRUST_TYPE, OUTCOMES, PHASES, VERIFICATIONS, levelLabel, typeLabel, versionLabel } from './delivery.ts';
+import { countOf } from './format.ts';
+import { AUTONOMY_TYPE, RAMP_TYPE, TRUST_TYPE, OUTCOMES, PHASES, VERIFICATIONS, levelLabel, typeLabel, versionLabel } from './delivery.ts';
 import type { FigTone, GlyphName, WireDef } from './figure.ts';
 import type { Step, TokenWalk } from './narrate.ts';
 
@@ -53,7 +54,10 @@ export function changeModel(d: DeliveryOperation, namespace: string) {
   const failed = outcome === 'Failed' || outcome === 'Errored';
   // A trust change confirms who may publish; nothing moves past the gate.
   const trust = e.spec.type === TRUST_TYPE;
-  const confirmed = trust && concluded && outcome === 'Succeeded';
+  // A service-wide raise lifts approval.always on the Stages it lists; no version moves either.
+  const ramp = e.spec.type === RAMP_TYPE;
+  const lifted = countOf(e.spec.params?.stages?.length ?? 0, 'Stage');
+  const confirmed = (trust || ramp) && concluded && outcome === 'Succeeded';
 
   const stations: S[] = [
     origin(d, here, toV, fromV),
@@ -69,7 +73,7 @@ export function changeModel(d: DeliveryOperation, namespace: string) {
     const g = { key: 'gate', label: 'Gate', shape: 'diamond' as const };
     if (held && !applied) return { ...g, tone: 'warn', glyph: 'held', sub: 'holds it until a person decides' };
     if (applied || running) return { ...g, tone: 'ok', glyph: 'ok', sub: 'let it through' };
-    if (confirmed) return { ...g, tone: 'ok', glyph: 'ok', sub: 'a person confirmed the signer: nothing moves' };
+    if (confirmed) return { ...g, tone: 'ok', glyph: 'ok', sub: ramp ? 'a person approved the raise' : 'a person confirmed the signer: nothing moves' };
     if (trust && outcome === 'Rejected') return { ...g, tone: 'neutral', glyph: 'none', sub: 'rejected: nothing is pinned' };
     if (concluded) {
       if (outcome === 'Cancelled' || outcome === 'Superseded') return { ...g, tone: 'neutral', glyph: 'none', sub: `stopped: ${outcome === 'Cancelled' ? 'cancelled' : 'superseded'}` };
@@ -81,6 +85,7 @@ export function changeModel(d: DeliveryOperation, namespace: string) {
   function target(): S {
     const t = { key: 'to', label: env, shape: 'square' as const };
     if (trust) return { ...t, tone: 'neutral', glyph: 'none', sub: `nothing moves: ${stillRuns}` };
+    if (ramp) return confirmed ? { ...t, tone: 'ok', glyph: 'ok', sub: `${lifted} stopped asking a person: no version moves` } : { ...t, tone: 'neutral', glyph: 'none', sub: `${lifted} still ask a person: no version moves` };
     if (running && !applied) return { ...t, tone: 'accent', glyph: '', sub: `${toV || 'the change'} is being released` };
     if (applied) return failed ? { ...t, tone: 'err', glyph: 'err', sub: `${toV || 'the change'} was released here, then failed` } : { ...t, tone: 'ok', glyph: 'ok', sub: `${toV || 'the change'} was released here` };
     if (e.stage.frozen && !concluded) return { ...t, tone: 'frost', glyph: 'frozen', sub: `frozen: ${stillRuns}` };
@@ -89,6 +94,7 @@ export function changeModel(d: DeliveryOperation, namespace: string) {
   function verify(): S {
     const v = { key: 'verify', label: 'Checks after release' };
     if (trust) return { ...v, tone: 'neutral', glyph: 'none', sub: 'none: nothing moves' };
+    if (ramp) return { ...v, tone: 'neutral', glyph: 'none', sub: 'none: no version moves' };
     if (!applied) return unknown('verify', v.label, 'not run');
     if (phase === 'Verifying') return { ...v, tone: 'neutral', glyph: '', sub: 'being checked' };
     if (held) return { ...v, tone: 'warn', glyph: 'held', sub: 'ended unknown: a person decides' };
@@ -190,8 +196,9 @@ function approval(st: NonNullable<NonNullable<DeliveryOperation['operation']>['s
 
 /** The fields changeSummary reads from an explanation. */
 export interface ChangeFacts {
-  spec?: { type?: string; stage?: string; params?: { from?: string; to?: string; publisher?: { subject?: string } | null } | null };
+  spec?: { type?: string; stage?: string; params?: { from?: string; to?: string; publisher?: { subject?: string } | null; stages?: string[] | null } | null };
   status?: { phase?: string; outcome?: string; verification?: string };
+  stage?: { service?: { name?: string } | null };
 }
 
 /**
@@ -201,6 +208,7 @@ export interface ChangeFacts {
 export function changeSummary(e: ChangeFacts | null | undefined, namespace: string, versions?: Record<string, string> | null): string {
   if (!e) return '';
   if (e.spec?.type === TRUST_TYPE) return trustSummary(e, namespace);
+  if (e.spec?.type === RAMP_TYPE) return rampSummary(e, namespace);
   const p = e.spec?.params ?? {};
   const v = (d: string | undefined) => (!d ? '' : e.spec?.type === AUTONOMY_TYPE ? levelLabel(d) : versionLabel(d, versions));
   const move = p.from && p.to ? ` from ${v(p.from)} to ${v(p.to)}` : p.to ? ` to ${v(p.to)}` : '';
@@ -213,6 +221,19 @@ export function changeSummary(e: ChangeFacts | null | undefined, namespace: stri
     return `${what} ${end ? `ended: it ${end}` : 'ended'}.`;
   }
   return `${what} ${PHASES[st.phase ?? ''] ?? `is ${(st.phase ?? '').toLowerCase()}`}.`;
+}
+
+/**
+ * rampSummary says what a service-wide raise asked: to stop asking a person on the
+ * Stages it lists. It moves no version, so it names none and no verification.
+ */
+function rampSummary(e: ChangeFacts, namespace: string): string {
+  const svc = e.stage?.service?.name || `the service of ${e.spec?.stage ?? ''} in ${namespace}`;
+  const what = `Raise ${svc} service-wide (${countOf(e.spec?.params?.stages?.length ?? 0, 'Stage')})`;
+  const st = e.status ?? {};
+  if (st.phase !== 'Concluded') return `${what} ${PHASES[st.phase ?? ''] ?? `is ${(st.phase ?? '').toLowerCase()}`}.`;
+  const end = OUTCOMES[st.outcome ?? ''] ?? st.outcome;
+  return `${what} ${end ? `ended: it ${end}` : 'ended'}.`;
 }
 
 /**
