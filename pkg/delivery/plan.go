@@ -140,6 +140,11 @@ type PlanInput struct {
 	// are production (the delivery policy is unreadable): pacto.readiness is
 	// then planned Unknown wherever a readiness does not pass.
 	ProductionUnknown string
+	// Owned says which Stages Pacto created, for an autonomy ramp: the
+	// promoter fills it from its private state (the UIDs it recorded), a
+	// client from the label Pacto writes on them, a claim that decides nothing. Nil
+	// owns nothing.
+	Owned func(StageObject) bool
 	// Now is when the plan is made: the readiness gate judges expiry by it,
 	// and a zero Now leaves the readiness Unknown.
 	Now time.Time
@@ -196,6 +201,9 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 		routeToServiceTeam(in, &p)
 	case TypeTrust:
 		trustFloor(in, &p)
+	case TypeAutonomyRamp:
+		rampGate(in, &p)
+		routeToServiceTeam(in, &p)
 	}
 	holdForRecords(in, &p)
 	p.Predicted = predict(in, &p)

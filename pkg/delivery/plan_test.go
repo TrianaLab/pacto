@@ -1434,3 +1434,14 @@ func TestEnvironmentGateWithoutInspectionSaysNothing(t *testing.T) {
 		t.Fatalf("no inspection, no applied clause: %+v", v)
 	}
 }
+
+// TestIntentDigestUnchangedWithoutStages pins a promote digest computed before
+// Params gained stages: an operation that does not set them hashes as before.
+func TestIntentDigestUnchangedWithoutStages(t *testing.T) {
+	spec := stageSpec()
+	spec.Approval.Always = true
+	const want = "sha256:285ec5d861ffe1f3f6fe73d9f58d129d88ed00e1c2cb0c1b8284e923cf701a84"
+	if got := IntentDigest(promote(dA, dB), spec); got != want {
+		t.Fatalf("digest %s, want %s", got, want)
+	}
+}

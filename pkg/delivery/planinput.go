@@ -43,6 +43,10 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 		assembleAutonomy(ctx, src, stage, &in)
 		return in, nil
 	}
+	if spec.Type == TypeAutonomyRamp {
+		assembleRamp(ctx, src, stage, &in)
+		return in, nil
+	}
 	// A rollback a person or agent raised is projected onto the graph too
 	// (rollbackImpact); the promoter's own rollbacks read only both versions,
 	// the running one naming the team a question after release is asked of.
@@ -89,5 +93,17 @@ func assembleAutonomy(ctx context.Context, src PlanSources, stage StageObject, i
 	}
 	if running != "" {
 		in.From, _ = src.Revisions(ctx, stage, running, running)
+	}
+}
+
+// assembleRamp gathers a service-wide raise: every Stage, and as From the
+// revision running on the service's production Stage, whose readiness the
+// raise needs. It finds that Stage by the name and chain rules alone, since
+// callers copy the policy afterwards; rampGate checks it against the policy
+// and fails when they disagree.
+func assembleRamp(ctx context.Context, src PlanSources, stage StageObject, in *PlanInput) {
+	in.Stages, in.StagesErr = src.Stages(ctx)
+	if prod := RampProductionStage(stage.Spec.Service, in.Stages, nil); prod != nil && prod.Status.Pointer != "" {
+		in.From = src.Describe(ctx, *prod, prod.Status.Pointer)
 	}
 }

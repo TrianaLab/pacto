@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -339,7 +340,7 @@ func TestDeliveryProposeLevel(t *testing.T) {
 		t.Fatalf("a level change moves from the level the Stage is on: %+v %v", op, err)
 	}
 	op, _, err = d.Propose(context.Background(), delivery.Request{Namespace: "prod", Stage: "payments-prod", Type: delivery.TypeAutonomy, From: "advise", To: "observe"})
-	if err != nil || op.Spec.Params != (delivery.Params{From: "advise", To: "observe"}) {
+	if err != nil || !reflect.DeepEqual(op.Spec.Params, delivery.Params{From: "advise", To: "observe"}) {
 		t.Fatalf("an explicit from is kept: %+v %v", op, err)
 	}
 }

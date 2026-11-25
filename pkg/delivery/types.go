@@ -13,7 +13,8 @@ import (
 	"time"
 )
 
-// Operation type ids: the four Tier 0 types, freeze, autonomy, acknowledge and trust.
+// Operation type ids: the four Tier 0 types, freeze, autonomy, acknowledge,
+// trust and the service-wide autonomy ramp.
 const (
 	TypePromote  = "delivery.pacto.trianalab.io/promote"
 	TypeRollback = "delivery.pacto.trianalab.io/rollback"
@@ -27,6 +28,10 @@ const (
 	// TypeTrust asks a person to confirm a CI identity no publisher rule,
 	// pin or policy covers; once it succeeds the recorder pins it.
 	TypeTrust = "delivery.pacto.trianalab.io/trust"
+	// TypeAutonomyRamp is the promoter's one service-wide raise: once every
+	// Stage of a service earned it, a person approves lifting
+	// approval.always on its non-production Pacto-created Stages.
+	TypeAutonomyRamp = "delivery.pacto.trianalab.io/autonomy-ramp"
 )
 
 // Gate ids.
@@ -184,6 +189,18 @@ var tier0 = []OperationType{
 		VerifyGates:       []string{},
 		ApprovalFloor:     "raise one level: a person other than the raiser, from the team of the running service; lower: none. The promoter only steps down one level from an automatic level, and an agent never lowers to observe; raising a production Stage to an automatic level needs a passing readiness",
 		Inverse:           TypeAutonomy,
+		Cancellable:       "until it applies",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypeAutonomyRamp, Version: "1.0.0", Facet: FacetRamp,
+		Description:       "Raised by the promoter only: lifts approval.always on the non-production Stages Pacto created for one service.",
+		Params:            []string{"stages"},
+		Raisers:           []ActorClass{ClassController},
+		PreGates:          []string{GateAutonomy},
+		VerifyGates:       []string{},
+		ApprovalFloor:     "always a person from the team of the service running on the anchor, who passes the workload SAR on every listed Stage; production keeps approval.always",
 		Cancellable:       "until it applies",
 		ApprovalDeadline:  defaultApprovalDeadline,
 		ExecutionDeadline: defaultExecutionDeadline,

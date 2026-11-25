@@ -34,6 +34,10 @@ const (
 	// FacetTrust is who may publish the Stage's service: a trust operation
 	// asks a person to confirm a new signer, and the recorder pins it.
 	FacetTrust = "trust"
+	// FacetRamp is a service-wide autonomy raise: spec.approval.always on
+	// the non-production Stages Pacto created for one service. It leaves
+	// every level as it is.
+	FacetRamp = "ramp"
 )
 
 // Result is a gate verdict.
@@ -671,6 +675,12 @@ type Params struct {
 	// Publisher is the signer a trust operation asks a person to confirm.
 	// +optional
 	Publisher *PublisherIdentity `json:"publisher,omitempty"`
+	// Stages are, on an autonomy ramp, the namespace/name of every Stage
+	// whose approval.always it lifts, sorted. Records that carry it need
+	// core release C to read.
+	// +optional
+	// +kubebuilder:validation:MaxItems=16
+	Stages []string `json:"stages,omitempty"`
 }
 
 // Actor is the apiserver identity that created the operation.
@@ -714,11 +724,11 @@ type Cause struct {
 
 // OperationSpec is the intent. It is frozen at admission.
 type OperationSpec struct {
-	// +kubebuilder:validation:Enum=delivery.pacto.trianalab.io/promote;delivery.pacto.trianalab.io/rollback;delivery.pacto.trianalab.io/override;delivery.pacto.trianalab.io/unfreeze;delivery.pacto.trianalab.io/freeze;delivery.pacto.trianalab.io/autonomy;delivery.pacto.trianalab.io/acknowledge;delivery.pacto.trianalab.io/trust
+	// +kubebuilder:validation:Enum=delivery.pacto.trianalab.io/promote;delivery.pacto.trianalab.io/rollback;delivery.pacto.trianalab.io/override;delivery.pacto.trianalab.io/unfreeze;delivery.pacto.trianalab.io/freeze;delivery.pacto.trianalab.io/autonomy;delivery.pacto.trianalab.io/acknowledge;delivery.pacto.trianalab.io/trust;delivery.pacto.trianalab.io/autonomy-ramp
 	Type string `json:"type"`
 	// Stage is the name of a Stage in the operation's namespace.
 	Stage string `json:"stage"`
-	// +kubebuilder:validation:Enum=pointer;freeze;level;upstream;trust
+	// +kubebuilder:validation:Enum=pointer;freeze;level;upstream;trust;ramp
 	Facet string `json:"facet"`
 	// +optional
 	Params Params `json:"params,omitzero"`

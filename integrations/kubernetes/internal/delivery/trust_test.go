@@ -100,6 +100,9 @@ func TestParamsEqual(t *testing.T) {
 		{delivery.Params{To: dA, Publisher: &a}, delivery.Params{To: dA, Publisher: &otherID}, delivery.TypePromote, true},
 		{delivery.Params{To: dA, Publisher: &a}, delivery.Params{To: dA}, delivery.TypeTrust, false},
 		{delivery.Params{To: dA, Publisher: &a}, delivery.Params{To: dA, Publisher: &classed}, delivery.TypeTrust, true}, // a class names the same one
+		{delivery.Params{Stages: []string{"a/b"}}, delivery.Params{Stages: []string{"a/b"}}, delivery.TypeAutonomyRamp, true},
+		{delivery.Params{Stages: []string{"a/b"}}, delivery.Params{Stages: []string{"a/b", "a/c"}}, delivery.TypeAutonomyRamp, false},
+		{delivery.Params{Stages: []string{}}, delivery.Params{}, delivery.TypeAutonomyRamp, true}, // nil and empty name the same ramp
 	} {
 		if got := paramsEqual(c.x, c.y, c.typ); got != c.want {
 			t.Errorf("%+v %+v %s: %v", c.x, c.y, c.typ, got)

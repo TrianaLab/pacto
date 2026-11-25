@@ -2511,6 +2511,7 @@ export interface components {
             from?: string;
             publisher?: components["schemas"]["Delivery.PublisherIdentity"];
             record?: string;
+            stages?: string[] | null;
             to?: string;
             undoes?: string;
         };
