@@ -24,6 +24,19 @@ type MapNodesQuery struct {
 	Environment string
 	Offset      int
 	Limit       int
+	// Audience pages the group of the map drawn with the same audience
+	// (see [MapQuery.Audience]).
+	Audience *Audience
+}
+
+// nodeMembers is the build a page of nq reads: the shared one, or with an
+// audience its own.
+func (q *Query) nodeMembers(nq MapNodesQuery) (*mapBuild, error) {
+	if nq.Audience == nil {
+		return q.pageMembers(nq.GroupBy)
+	}
+	// ponytail: a scoped page rebuilds its members, O(fleet) a page; cache per audience if pages get slow.
+	return q.mapMembers(MapQuery{GroupBy: nq.GroupBy, Audience: nq.Audience})
 }
 
 // MapNodes is one page of a group's nodes in sunflower order, with their
@@ -121,7 +134,7 @@ func (q *Query) MapNodes(nq MapNodesQuery) (*MapNodes, error) {
 	if nq.Environment != "" && nq.GroupBy == MapGroupByEnvironment {
 		return nil, &InvalidQueryError{Field: "environment", Value: nq.Environment, Reason: "the environment grouping already places each target in its environment"}
 	}
-	b, err := q.pageMembers(nq.GroupBy)
+	b, err := q.nodeMembers(nq)
 	if err != nil {
 		return nil, err
 	}

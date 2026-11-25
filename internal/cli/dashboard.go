@@ -206,6 +206,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 				MiraURL:    v.GetString("dashboard.mira-url"),
 
 				InstallationConfig: svc.InstallationConfig(det.detected),
+				OwnerPolicy:        dashboardOwnerPolicy(svc.OwnerPolicyPath),
 
 				DeliveryNamespace: deliveryNarrowing(namespaces),
 			}
@@ -925,4 +926,14 @@ func dashboardFleetOptions(dir string, repos []string, namespaces []string, obse
 		fopts.Discover = []string{det.registry}
 	}
 	return fopts
+}
+
+// dashboardOwnerPolicy reads the owner policy the dashboard mounts, nil when
+// it mounts none.
+// ponytail: only the mount; reading the policy from signed target snapshots needs a bundle repository the /api/me read has none of.
+func dashboardOwnerPolicy(path string) func(context.Context) (*delivery.OwnerPolicy, string) {
+	if path == "" {
+		return nil
+	}
+	return func(context.Context) (*delivery.OwnerPolicy, string) { return delivery.ReadOwnerPolicy(path) }
 }

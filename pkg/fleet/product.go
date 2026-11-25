@@ -344,6 +344,8 @@ type ProductMeta struct {
 	// when it knows one (see [ClusterSummary]).
 	Clusters          []ClusterSummary `json:"clusters,omitempty" doc:"The status of each cluster the answer knows, least healthy first when truncated. Absent when no cluster is known."`
 	ClustersTruncated bool             `json:"clustersTruncated,omitempty" doc:"The snapshot knows more clusters than the answer carries."`
+	// Scope is the scope a scoped read covers; absent on an unscoped one.
+	Scope *ViewScope `json:"scope,omitempty" doc:"The scope a scoped read covers: me, my teams or the fleet. Absent when the read asked no scope"`
 }
 
 // ClusterSummary is the status of one cluster in an answer: the worst status
@@ -1305,6 +1307,9 @@ type AttentionFilter struct {
 	// name contains theirs. They compose.
 	Owner    string
 	OwnerKey string
+	// Audience keeps the items of the services of a person or of some owners
+	// (see [Audience]).
+	Audience *Audience
 	// BusinessDomain keeps the items of services in this business domain, of
 	// services with none for NoBusinessDomain, or of services whose domain is
 	// unknown for UnknownBusinessDomain.
@@ -1382,8 +1387,9 @@ func (q *Query) Attention(f AttentionFilter) (*AttentionList, error) {
 // attentionList filters, sorts and pages already collected attention items.
 func (q *Query) attentionList(items []AttentionItem, f AttentionFilter) *AttentionList {
 	filtered := items[:0:0]
+	audience := q.audienceServices(f.Audience)
 	for _, it := range items {
-		if q.attentionMatches(it, f) {
+		if q.attentionMatches(it, f) && audience.has(ServiceKey(it.Service)) {
 			filtered = append(filtered, it)
 		}
 	}

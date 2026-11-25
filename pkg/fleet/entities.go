@@ -42,6 +42,10 @@ type EntityFilter struct {
 	// OwnerKey and Owner compose (both must hold) rather than overriding each other:
 	// they are two different questions, and a consumer that asks both means both.
 	OwnerKey string
+	// Audience narrows to the services of a person or of some owners (see
+	// [Audience]): a service, its revisions and targets, the owners named and
+	// the domains of those services. Every other kind is left out.
+	Audience *Audience
 	// Domain is the exact registry path (see ServiceRecord.Domain).
 	Domain string
 	// BusinessDomain is the exact business domain of the SERVICE an entity belongs
@@ -458,6 +462,10 @@ type crossKind struct {
 	// EntityFilter.Cluster and the revisions a target there runs.
 	clusterServices  map[ServiceKey]bool
 	clusterRevisions map[RevisionKey]bool
+	// audience is the services of EntityFilter.Audience and audienceDomains
+	// their domains.
+	audience        serviceSet
+	audienceDomains map[string]bool
 }
 
 func (q *Query) crossKindSets(f EntityFilter) crossKind {
@@ -484,6 +492,7 @@ func (q *Query) crossKindSets(f EntityFilter) crossKind {
 	if f.Cluster != "" {
 		x.clusterServices, x.clusterRevisions = q.clusterMembers(f.Cluster)
 	}
+	x.audience, x.audienceDomains = q.audienceDomains(f.Audience)
 	return x
 }
 
@@ -989,6 +998,7 @@ func (q *Query) entityMatches(r EntityRef, f EntityFilter, x crossKind) bool {
 		q.matchEntityTextOrClass(r, f) &&
 		(f.Owner == "" || q.entityOwnedBy(r, f.Owner)) &&
 		(f.OwnerKey == "" || q.entityOwnedByKey(r, f.OwnerKey, x)) &&
+		q.entityInAudience(r, f.Audience, x) &&
 		q.matchPlacement(r, f, x) &&
 		q.matchServiceState(r, f) &&
 		(f.Readiness == "" || q.matchReadinessState(r, f.Readiness)) &&
@@ -1333,6 +1343,36 @@ func (q *Query) entityOwnedByKey(r EntityRef, key string, x crossKind) bool {
 	default:
 		return false
 	}
+}
+
+// audienceDomains are a's services and the business domains of those that
+// are no golden path; nil for no audience.
+func (q *Query) audienceDomains(a *Audience) (serviceSet, map[string]bool) {
+	if a == nil {
+		return nil, nil
+	}
+	set, domains := q.audienceServices(a), map[string]bool{}
+	for k := range set {
+		if s := q.snap.Services[k]; !s.Template && s.BusinessDomain != "" {
+			domains[s.BusinessDomain] = true
+		}
+	}
+	return set, domains
+}
+
+// entityInAudience reports whether r belongs to a (see [EntityFilter.Audience]).
+func (q *Query) entityInAudience(r EntityRef, a *Audience, x crossKind) bool {
+	switch {
+	case a == nil:
+		return true
+	case r.Kind == KindService:
+		return x.audience[ServiceKey(r.Key)]
+	case r.Kind == KindRevision || r.Kind == KindTarget:
+		return x.audience[ServiceKey(r.ParentService)]
+	case r.Kind == KindOwner:
+		return slices.Contains(a.OwnerKeys, r.Key)
+	}
+	return r.Kind == KindDomain && x.audienceDomains[r.Key]
 }
 
 // entityFromSource reports whether the referenced entity was contributed by the

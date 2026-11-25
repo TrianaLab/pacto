@@ -892,6 +892,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who is looking and their teams
+         * @description The signed-in person and the teams they belong to, each with why: a contract names them DRI or email contact, an owner-policy signer rule matches them, or a session group is named like the team. With nobody signed in there are no teams.
+         */
+        get: operations["me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/refresh": {
         parameters: {
             query?: never;
@@ -5709,6 +5729,8 @@ export interface components {
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
             limitationsTruncated?: boolean;
             schemaVersion: string;
+            /** @description The scope a scoped read covers: me, my teams or the fleet. Absent when the read asked no scope */
+            scope?: components["schemas"]["Fleet.ViewScope"];
             snapshotId: string;
             sourceCounts: components["schemas"]["Fleet.SourceCounts"];
             sources?: components["schemas"]["Fleet.SourceState"][] | null;
@@ -6620,6 +6642,17 @@ export interface components {
             issuer: string;
             subject: string;
         };
+        "Fleet.ViewScope": {
+            /** @description The teams were chosen by the reader, not derived from who is signed in */
+            chosen?: boolean;
+            /** @description The canonical owner keys the answer is narrowed to */
+            ownerKeys?: string[] | null;
+            /**
+             * @description The scope the answer covers: me, my teams or the whole fleet
+             * @enum {string}
+             */
+            scope: "me" | "teams" | "fleet";
+        };
         FleetAcceptInputBody: {
             /** @description Plan accepting this acceptance draft instead */
             fromDraft?: string;
@@ -7370,6 +7403,37 @@ export interface components {
             ref?: string;
             source?: string;
             version?: string;
+        };
+        MeAnswer: {
+            identity: components["schemas"]["MeIdentity"];
+            limitations?: components["schemas"]["Fleet.Limitation"][] | null;
+            signedIn: boolean;
+            /** @description Derived from contracts, the owner policy and session groups only; a team the reader chooses in the browser is never one */
+            teams: components["schemas"]["MeTeam"][] | null;
+        };
+        MeIdentity: {
+            /** @description The email claim of the person's ID token */
+            email?: string;
+            /** @description The iss claim of the person's ID token */
+            issuer?: string;
+            /** @description The username the API server names the person by */
+            login?: string;
+            /** @description The sub claim of the person's ID token */
+            subject?: string;
+        };
+        MeTeam: {
+            /** Format: date-time */
+            asOf: string;
+            label: string;
+            /** @description The canonical owner key, team:NAME or dri:NAME */
+            ownerKey: string;
+            /**
+             * @description declared when a contract or the owner policy says so; inferred when only a group named like the team does
+             * @enum {string}
+             */
+            provenance: "declared" | "inferred";
+            /** @description contract-dri: a contract the team owns names the person as DRI; contract-contact: as an email contact; owner-policy: an owner-policy signer rule of the team matches the person; session-group: one of the person's groups is named like the team */
+            why: ("contract-dri" | "contract-contact" | "owner-policy" | "session-group")[] | null;
         };
         MetricsOutputBody: {
             /**
@@ -11662,6 +11726,10 @@ export interface operations {
                 /** @description Compliance status filter */
                 status?: "Compliant" | "Invalid" | "NonCompliant" | "NotEvaluated" | "Reference" | "Unknown" | "Warning";
                 staleOnly?: boolean;
+                /** @description Narrows the answer on the server to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation; meta.scope says what the answer covers */
+                scope?: "me" | "teams" | "fleet";
+                /** @description With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership */
+                teams?: string;
                 /** @description Max items per page (negatives rejected; excessive values capped) */
                 limit?: number;
                 /** @description Page offset (negatives rejected) */
@@ -11885,6 +11953,10 @@ export interface operations {
                 /** @description With consumes: keeps the consumers with a provisioning status of that offering in this phase (unknown: no phase a provider reported can be trusted) */
                 phase?: "requested" | "provisioning" | "ready" | "failed" | "deleting" | "unknown";
                 scope?: string;
+                /** @description The reader scope (scope is the target scope here). Narrows the answer on the server to the services, revisions, targets, owners and domains of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation; meta.scope says what the answer covers */
+                viewScope?: "me" | "teams" | "fleet";
+                /** @description With viewScope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership */
+                teams?: string;
                 /** @description Compliance status filter (service/revision/target) */
                 status?: "Compliant" | "Invalid" | "NonCompliant" | "NotEvaluated" | "Reference" | "Unknown" | "Warning";
                 /** @description Declared-ownership filter for service entities; conflicting means owners disagree: targets run different owners, or one version declares two (an older version's owner is a handover, not a conflict); unidentified is every service with no single canonical owner (unowned, conflicting, unknown or contacts alone); unknown is a service with no owner claim whose contract Pacto cannot read */
@@ -12061,6 +12133,10 @@ export interface operations {
             query?: {
                 /** @description Grouping: domain (default), team or environment */
                 groupBy?: string;
+                /** @description Narrows the answer on the server to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation; meta.scope says what the answer covers */
+                scope?: "me" | "teams" | "fleet";
+                /** @description With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership */
+                teams?: string;
             };
             header?: never;
             path?: never;
@@ -12134,6 +12210,10 @@ export interface operations {
                 offset?: number;
                 /** @description Nodes a page (0 = 1000, at most 5000) */
                 limit?: number;
+                /** @description The scope of the map the group belongs to; pass the same scope and teams the map was read with */
+                scope?: "me" | "teams" | "fleet";
+                /** @description With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership */
+                teams?: string;
             };
             header?: never;
             path?: never;
@@ -12552,6 +12632,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GlobalGraph"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeAnswer"];
                 };
             };
             /** @description Error */

@@ -119,6 +119,10 @@ type Options struct {
 	DeliveryNamespace string
 	// Auth is the identity layer: sign-in, sessions and request guards.
 	Auth *Auth
+	// OwnerPolicy reads the installation's owner policy, which names the
+	// signers that count as each team's members, or says why there is none.
+	// Nil: this host reads no owner policy.
+	OwnerPolicy func(context.Context) (*delivery.OwnerPolicy, string)
 	// InstallationConfig reads what the operator was configured with, for
 	// capabilities.installation; nil reads none.
 	InstallationConfig func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState)
@@ -388,6 +392,7 @@ func (s *Server) RegisterOperations(api huma.API) {
 	s.registerFleetOperations(api)
 	s.registerProductOperations(api)
 	s.registerAuthOperations(api)
+	s.registerMeOperations(api)
 	s.registerDeliveryOperations(api)
 	s.registerStatsOperations(api)
 	s.registerClusterOperations(api)

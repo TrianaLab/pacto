@@ -91,6 +91,7 @@ const (
 	whyStatsPage    = "the Metrics page answers every service and environment at once and reads the stats repository pacto dashboard --stats-registry names"
 	whyStatsRecords = "the records behind one number of the Metrics page; pacto stats and pacto_stats answer totals"
 	whyMapPage      = "the dashboard asks a group's page on its own route; the CLI and MCP take the same --group-by with --group"
+	whyReaderScope  = "the identity is the signed-in browser session; agents pass owner_key and the CLI --owner-key"
 	whyMigrateLocal = "a repository-wide rewrite of pacto.yaml files is a local CLI step; pacto_edit raises the version of the contract it edits and the dashboard writes no contract files"
 )
 
@@ -122,6 +123,14 @@ func fleetRows() []surfaceRow {
 			{"fleet map --offset", "pacto_fleet_map.offset", "GET /api/fleet/map/nodes?offset", ""},
 			{"fleet map --limit", "pacto_fleet_map.limit", "GET /api/fleet/map/nodes?limit", ""},
 			{"", "", "GET /api/fleet/map/nodes?groupBy", whyMapPage},
+			{"", "", "GET /api/fleet/map?scope", whyReaderScope},
+			{"", "", "GET /api/fleet/map?teams", whyReaderScope},
+			{"", "", "GET /api/fleet/map/nodes?scope", whyReaderScope},
+			{"", "", "GET /api/fleet/map/nodes?teams", whyReaderScope},
+			{"", "", "GET /api/fleet/attention?scope", whyReaderScope},
+			{"", "", "GET /api/fleet/attention?teams", whyReaderScope},
+			{"", "", "GET /api/fleet/entities?viewScope", whyReaderScope},
+			{"", "", "GET /api/fleet/entities?teams", whyReaderScope},
 			{"fleet map --environment", "pacto_fleet_map.environment", "GET /api/fleet/map/nodes?environment", ""},
 			{"fleet map --focus", "pacto_fleet_map.focus", "GET /api/fleet/map/focus?service", ""},
 			{"fleet map --hops", "pacto_fleet_map.hops", "GET /api/fleet/map/focus?hops", ""},
@@ -571,6 +580,7 @@ var excludedRoutes = map[string]string{
 	"GET /api/services/{name}/sources":            whyOfflineRoute,
 	"GET /api/services/{name}/versions":           whyOfflineRoute,
 	"GET /api/services/{name}/versions/{version}": whyOfflineRoute,
+	"GET /api/me":                                 whyReaderScope,
 	"GET /api/session":                            "the sign-in state and CSRF token of the dashboard's own pages; the CLI and MCP authenticate on every call",
 	"GET /api/sources":                            "the dashboard's Data sources page; the CLI and MCP report each source's status in every fleet answer",
 	"POST /api/refresh":                           "rebuilds the dashboard's long-lived snapshot; the CLI and MCP build a fresh snapshot on every call",
@@ -926,6 +936,10 @@ var unexposedFields = map[string]string{
 	"MapQuery.EnvironmentOrder": "the dashboard orders environments by the Stages the signed-in person may read; the CLI and MCP list them by name and say so",
 	"MapQuery.OrderWhy":         "why the environments read by name, which the dashboard reads from the Stages and the CLI and MCP leave to the default",
 	"MapFocusQuery.PerColumn":   "a focus column shows 9 services at most on every surface (decision D6); only the Go API asks fewer",
+	"EntityFilter.Audience":     "the dashboard resolves it from viewScope and teams (whyReaderScope); the CLI and MCP narrow with owner-key",
+	"AttentionFilter.Audience":  "the dashboard resolves it from scope and teams (whyReaderScope); the CLI and MCP narrow with owner-key",
+	"MapQuery.Audience":         "the dashboard resolves it from scope and teams (whyReaderScope); the CLI and MCP draw the fleet",
+	"MapNodesQuery.Audience":    "the dashboard resolves it from scope and teams (whyReaderScope); the CLI and MCP page the fleet's map",
 }
 
 // unreachableFields lists every filter field no row of its surfaces names.

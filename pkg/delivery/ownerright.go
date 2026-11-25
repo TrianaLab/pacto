@@ -223,6 +223,22 @@ func isMember(signer PublisherIdentity, owner contract.Owner, policy *OwnerPolic
 	})
 }
 
+// TeamsOf are the teams whose signer rules signer matches, sorted; none for
+// a nil policy.
+func (p *OwnerPolicy) TeamsOf(signer PublisherIdentity) []string {
+	var out []string
+	if p == nil {
+		return out
+	}
+	for team, rules := range p.Teams {
+		if slices.ContainsFunc(rules, func(r SignerRule) bool { return ruleMatches(r, signer) }) {
+			out = append(out, team)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // emailIssuerAllowed reports whether issuer's email subjects name people:
 // the policy's email issuers, else DefaultEmailIssuers.
 func emailIssuerAllowed(issuer string, policy *OwnerPolicy) bool {

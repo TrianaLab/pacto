@@ -76,6 +76,9 @@ type MapQuery struct {
 	GroupBy          string
 	EnvironmentOrder map[string]int
 	OrderWhy         string
+	// Audience draws only the services of a person or of some owners, their
+	// targets and the external systems they consume (see [Audience]).
+	Audience *Audience
 }
 
 // FleetMap is the whole fleet at the Groups level: every group laid out once,
@@ -205,6 +208,7 @@ type mapGroupAcc struct {
 type mapBuild struct {
 	q        *Query
 	mq       MapQuery
+	audience serviceSet
 	services []*ServiceRecord
 	edges    []*mapEdge
 	degree   map[ServiceKey]int
@@ -300,13 +304,17 @@ func (q *Query) newMapBuild(mq MapQuery) *mapBuild {
 	b := &mapBuild{q: q, mq: mq, degree: map[ServiceKey]int{}, complete: map[ServiceKey]*ServiceCompleteness{},
 		groups: map[string]*mapGroupAcc{}, rename: map[string]string{}, svcGroup: map[ServiceKey]string{}, targetGroup: map[TargetKey]string{},
 		specialOf: map[ServiceKey]string{}, previewSubs: map[string]bool{}}
+	b.audience = q.audienceServices(mq.Audience)
 	for _, s := range q.snap.Services {
-		if !s.Template {
+		if !s.Template && b.audience.has(s.Key) {
 			b.services = append(b.services, s)
 		}
 	}
 	slices.SortFunc(b.services, func(a, c *ServiceRecord) int { return cmp.Compare(a.Key, c.Key) })
-	b.edges = q.dependencyEdges(func(k ServiceKey) bool { s := q.snap.Services[k]; return s != nil && !s.Template })
+	b.edges = q.dependencyEdges(func(k ServiceKey) bool {
+		s := q.snap.Services[k]
+		return s != nil && !s.Template && b.audience.has(k)
+	})
 	for _, me := range b.edges {
 		b.degree[me.from]++
 		b.degree[me.to]++
@@ -396,22 +404,42 @@ func (b *mapBuild) teamGroups() bool {
 
 // externalGroup adds the external systems as one group at the rim.
 func (b *mapBuild) externalGroup() {
-	if len(b.q.snap.Externals) == 0 {
-		return
-	}
-	g := b.group(mapKeyExternal, "External systems", MapKindExternal)
+	var g *mapGroupAcc
 	for k, e := range b.q.snap.Externals {
+		if !b.consumedInAudience(e) {
+			continue
+		}
+		if g == nil {
+			g = b.group(mapKeyExternal, "External systems", MapKindExternal)
+		}
 		g.nodes = append(g.nodes, layoutNode{key: string(k), degree: len(e.Consumers)})
 		g.g.OutsideContract += b.q.outsideContract(e)
 	}
-	g.g.Externals = len(g.nodes)
+	if g != nil {
+		g.g.Externals = len(g.nodes)
+	}
+}
+
+// consumedInAudience reports whether a service of the map's audience
+// consumes e; with no audience every external system is drawn.
+func (b *mapBuild) consumedInAudience(e *ExternalRecord) bool {
+	return b.audience == nil || slices.ContainsFunc(e.Consumers, b.audience.has)
 }
 
 // totals counts what the map draws before folding.
 func (b *mapBuild) totals() MapTotals {
 	t := MapTotals{Services: len(b.services), Externals: len(b.q.snap.Externals), Targets: len(b.q.snap.Targets), Groups: len(b.groups)}
+	if b.audience != nil {
+		t.Externals, t.Targets = 0, 0
+		if g := b.groups[mapKeyExternal]; g != nil {
+			t.Externals = len(g.nodes)
+		}
+	}
 	for _, s := range b.services {
 		t.Inferred += b2i(s.Inferred())
+		if b.audience != nil {
+			t.Targets += len(s.Targets)
+		}
 	}
 	return t
 }
@@ -840,7 +868,7 @@ func (b *mapBuild) environmentGroups() string {
 	previews := q.previewEnvironments()
 	envs := map[string]bool{}
 	for _, t := range q.snap.Targets {
-		if t.Environment != "" && !previews[t.Environment] {
+		if t.Environment != "" && !previews[t.Environment] && b.audience.has(t.ServiceKey) {
 			envs[t.Environment] = true
 		}
 	}
@@ -879,7 +907,7 @@ func (b *mapBuild) environmentGroups() string {
 // its service's domain; a golden path's target draws none.
 func (b *mapBuild) addTarget(t *TargetRecord, previews map[string]bool) {
 	s := b.q.snap.Services[t.ServiceKey]
-	if s == nil || s.Template {
+	if s == nil || s.Template || !b.audience.has(s.Key) {
 		return
 	}
 	g, sub := b.environmentGroup(t, previews)

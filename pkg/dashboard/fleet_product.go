@@ -105,6 +105,8 @@ type fleetEntitiesInput struct {
 	Consumes        string   `query:"consumes" doc:"Platform offering (service.offering) slug: keeps the services with a declared, resolved dependency or configuration reference to a provider of it (service entities)"`
 	Phase           string   `query:"phase" enum:"requested,provisioning,ready,failed,deleting,unknown" doc:"With consumes: keeps the consumers with a provisioning status of that offering in this phase (unknown: no phase a provider reported can be trusted)"`
 	Scope           string   `query:"scope"`
+	ViewScope       string   `query:"viewScope" enum:"me,teams,fleet" doc:"The reader scope (scope is the target scope here). Narrows the answer on the server to the services, revisions, targets, owners and domains of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation; meta.scope says what the answer covers"`
+	Teams           string   `query:"teams" doc:"With viewScope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership"`
 	Status          string   `query:"status" enum:"Compliant,Invalid,NonCompliant,NotEvaluated,Reference,Unknown,Warning" doc:"Compliance status filter (service/revision/target)"`
 	Ownership       string   `query:"ownership" enum:"consistent,conflicting,unowned,unidentified,unknown" doc:"Declared-ownership filter for service entities; conflicting means owners disagree: targets run different owners, or one version declares two (an older version's owner is a handover, not a conflict); unidentified is every service with no single canonical owner (unowned, conflicting, unknown or contacts alone); unknown is a service with no owner claim whose contract Pacto cannot read"`
 	Gap             string   `query:"gap" enum:"no-summary,no-domain,no-interface-docs,no-readiness,not-deployed,unverified-capability,unknown" doc:"Knowledge-gap filter for service entities that are no golden path: the services whose contracts leave this out (not-deployed: run nowhere while every source reporting targets is complete; unverified-capability: declare an extension capability that no evaluator or trusted producer checks), or unknown for those whose knowledge Pacto cannot judge"`
@@ -143,8 +145,17 @@ func (s *Server) fleetEntities(ctx context.Context, in *fleetEntitiesInput) (*fl
 		// class and outsideContract apply only to external systems, as on the CLI and MCP.
 		kinds = []string{string(fleet.KindExternal)}
 	}
+	aud, vs, lim, err := s.scopeOf(ctx, q, in.ViewScope, in.Teams)
+	if err != nil {
+		return nil, err
+	}
+	if aud != nil && slices.ContainsFunc(kinds, func(k string) bool { return !slices.Contains(ownableKinds, k) }) {
+		aud, vs, lim = nil, scopeEcho(fleet.ScopeFleet), &fleet.Limitation{Code: fleet.LimitationScopeUnresolved,
+			Message: "A scope narrows services, revisions, targets, owners and domains only, so this answer covers the whole fleet"}
+	}
 	res, err := q.Entities(fleet.EntityFilter{
-		Text: in.Text, Kinds: entityKinds(kinds), Owner: in.Owner, OwnerKey: in.OwnerKey, Domain: in.Domain,
+		Audience: aud,
+		Text:     in.Text, Kinds: entityKinds(kinds), Owner: in.Owner, OwnerKey: in.OwnerKey, Domain: in.Domain,
 		BusinessDomain: in.BusinessDomain, Environment: in.Environment, Cluster: in.Cluster, Capability: in.Capability, Offering: in.Offering, Consumes: in.Consumes, Phase: in.Phase,
 		Scope: in.Scope, Status: in.Status, SourceHealth: in.SourceHealth, SourceKind: in.SourceKind, Source: in.Source,
 		HasNonCompliant: in.HasNonCompliant, Lifecycle: in.Lifecycle, Failed: in.Failed, Class: in.Class, OutsideContract: in.OutsideContract,
@@ -154,6 +165,7 @@ func (s *Server) fleetEntities(ctx context.Context, in *fleetEntitiesInput) (*fl
 	if err != nil {
 		return nil, productQueryError(err)
 	}
+	scoped(&res.Meta, vs, lim)
 	return &fleetEntitiesOutput{Body: productview.ToEntityList(res)}, nil
 }
 
@@ -270,6 +282,8 @@ type fleetAttentionInput struct {
 	Severity       string `query:"severity" enum:"error,warning,info"`
 	Status         string `query:"status" enum:"Compliant,Invalid,NonCompliant,NotEvaluated,Reference,Unknown,Warning" doc:"Compliance status filter"`
 	StaleOnly      bool   `query:"staleOnly"`
+	Scope          string `query:"scope" enum:"me,teams,fleet" doc:"Narrows the answer on the server to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation; meta.scope says what the answer covers"`
+	Teams          string `query:"teams" doc:"With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership"`
 	Limit          int    `query:"limit" minimum:"0" doc:"Max items per page (negatives rejected; excessive values capped)"`
 	Offset         int    `query:"offset" minimum:"0" doc:"Page offset (negatives rejected)"`
 }
@@ -281,7 +295,12 @@ func (s *Server) fleetAttention(ctx context.Context, in *fleetAttentionInput) (*
 	if err != nil {
 		return nil, err
 	}
+	aud, vs, lim, err := s.scopeOf(ctx, q, in.Scope, in.Teams)
+	if err != nil {
+		return nil, err
+	}
 	res, err := q.Attention(fleet.AttentionFilter{
+		Audience: aud,
 		Category: in.Category, Kind: in.Kind, Key: in.Key, Service: in.Service,
 		Owner: in.Owner, OwnerKey: in.OwnerKey, BusinessDomain: in.BusinessDomain, Source: in.Source, Severity: in.Severity, Status: in.Status, StaleOnly: in.StaleOnly,
 		Limit: in.Limit, Offset: in.Offset,
@@ -290,6 +309,7 @@ func (s *Server) fleetAttention(ctx context.Context, in *fleetAttentionInput) (*
 		return nil, productQueryError(err)
 	}
 	fleet.KeepServedTools(res.Items, fleet.NoTools) // the dashboard serves no MCP tool
+	scoped(&res.Meta, vs, lim)
 	return &fleetAttentionOutput{Body: productview.ToAttentionList(res)}, nil
 }
 

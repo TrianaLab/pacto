@@ -32,6 +32,8 @@ func (s *Server) registerMapOperations(api huma.API) {
 
 type fleetMapInput struct {
 	GroupBy string `query:"groupBy" doc:"Grouping: domain (default), team or environment"`
+	Scope   string `query:"scope" enum:"me,teams,fleet" doc:"Narrows the answer on the server to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation; meta.scope says what the answer covers"`
+	Teams   string `query:"teams" doc:"With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership"`
 }
 
 type fleetMapOutput struct{ Body *fleet.FleetMap }
@@ -41,7 +43,11 @@ func (s *Server) fleetMap(ctx context.Context, in *fleetMapInput) (*fleetMapOutp
 	if err != nil {
 		return nil, err
 	}
-	mq := fleet.MapQuery{GroupBy: in.GroupBy}
+	aud, vs, lim, err := s.scopeOf(ctx, q, in.Scope, in.Teams)
+	if err != nil {
+		return nil, err
+	}
+	mq := fleet.MapQuery{GroupBy: in.GroupBy, Audience: aud}
 	if in.GroupBy == fleet.MapGroupByEnvironment {
 		mq.EnvironmentOrder, mq.OrderWhy = s.environmentRank(ctx)
 	}
@@ -49,6 +55,7 @@ func (s *Server) fleetMap(ctx context.Context, in *fleetMapInput) (*fleetMapOutp
 	if err != nil {
 		return nil, productQueryError(err)
 	}
+	scoped(&m.Meta, vs, lim)
 	return &fleetMapOutput{Body: m}, nil
 }
 
@@ -69,6 +76,8 @@ type fleetMapNodesInput struct {
 	Environment string `query:"environment" doc:"Outside the environment grouping, marks the nodes that run in this environment and the version they run"`
 	Offset      int    `query:"offset" minimum:"0"`
 	Limit       int    `query:"limit" minimum:"0" doc:"Nodes a page (0 = 1000, at most 5000)"`
+	Scope       string `query:"scope" enum:"me,teams,fleet" doc:"The scope of the map the group belongs to; pass the same scope and teams the map was read with"`
+	Teams       string `query:"teams" doc:"With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership"`
 }
 
 type fleetMapNodesOutput struct{ Body *fleet.MapNodes }
@@ -78,10 +87,15 @@ func (s *Server) fleetMapNodes(ctx context.Context, in *fleetMapNodesInput) (*fl
 	if err != nil {
 		return nil, err
 	}
-	res, err := q.MapNodes(fleet.MapNodesQuery{GroupBy: in.GroupBy, Group: in.Group, Environment: in.Environment, Offset: in.Offset, Limit: in.Limit})
+	aud, vs, lim, err := s.scopeOf(ctx, q, in.Scope, in.Teams)
+	if err != nil {
+		return nil, err
+	}
+	res, err := q.MapNodes(fleet.MapNodesQuery{GroupBy: in.GroupBy, Group: in.Group, Environment: in.Environment, Offset: in.Offset, Limit: in.Limit, Audience: aud})
 	if err != nil {
 		return nil, productQueryError(err)
 	}
+	scoped(&res.Meta, vs, lim)
 	return &fleetMapNodesOutput{Body: res}, nil
 }
 

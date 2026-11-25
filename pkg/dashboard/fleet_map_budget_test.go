@@ -3,6 +3,7 @@
 package dashboard
 
 import (
+	"net/http"
 	"net/url"
 	"os"
 	"slices"
@@ -71,4 +72,44 @@ func median(f func() (time.Duration, int)) (time.Duration, int) {
 	}
 	slices.Sort(times)
 	return times[2], size
+}
+
+// TestScopedReadsWithinBudget: the scoped list, attention and map reads
+// answer within the unscoped map's budgets, for a chosen team and for the
+// signed-in person, at 3000 services always and at 10000 with
+// PACTO_SCALE_FULL=1. Scoping filters on the server, so it never costs more
+// than the fleet.
+func TestScopedReadsWithinBudget(t *testing.T) {
+	sizes := []int{3000}
+	if os.Getenv("PACTO_SCALE_FULL") == "1" {
+		sizes = append(sizes, 10000)
+	}
+	for _, n := range sizes {
+		q := genQuery(t, n)
+		owners, _ := q.Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOwner}, Limit: 1})
+		team := url.QueryEscape(owners.Entities[0].Key)
+		person := func(*http.Request) AuthState {
+			return AuthState{SignedIn: true, User: "nobody", Email: "nobody@example.com", Groups: []string{owners.Entities[0].Label}}
+		}
+		base := mapServer(t, Options{Fleet: fleetOf(q), Auth: &Auth{State: person}})
+		m, _ := q.Map(fleet.MapQuery{Audience: &fleet.Audience{OwnerKeys: []string{owners.Entities[0].Key}}})
+		maxTime := 300 * time.Millisecond
+		if n > 3000 {
+			maxTime = 900 * time.Millisecond
+		}
+		for _, path := range []string{
+			"/api/fleet/map?scope=teams&teams=" + team,
+			"/api/fleet/map?groupBy=environment&scope=teams",
+			"/api/fleet/map/nodes?scope=teams&teams=" + team + "&group=" + url.QueryEscape(m.Groups[0].Key),
+			"/api/fleet/attention?scope=me",
+			"/api/fleet/attention?scope=teams",
+			"/api/fleet/entities?kinds=service&viewScope=teams&teams=" + team,
+		} {
+			took, size := median(func() (time.Duration, int) { return timedGet(t, base, path) })
+			t.Logf("n=%d %s: %v, %d bytes", n, path, took.Round(time.Millisecond), size)
+			if took > maxTime || size > 250_000 {
+				t.Errorf("n=%d %s: %v and %d bytes, budget %v and 250000", n, path, took, size, maxTime)
+			}
+		}
+	}
 }

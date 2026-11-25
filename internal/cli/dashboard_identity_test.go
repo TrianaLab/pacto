@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -212,15 +213,21 @@ func TestTokenName(t *testing.T) {
 	v.Set("dashboard.oidc-redirect-url", "https://dash.example/auth/callback")
 	id := identityFor(t, v, "0.0.0.0", nil)
 	id.state = func(context.Context) authn.State {
-		return authn.State{SignedIn: true, Token: tok(`{"name":"Carol"}`), Method: "oidc", AuthTime: "1800000000",
+		return authn.State{SignedIn: true, Token: tok(`{"name":"Carol","email":"carol@x.io","sub":"u-carol","iss":"https://idp"}`), Method: "oidc", AuthTime: "1800000000",
 			Person: authn.Person{User: "https://idp#carol", Groups: []string{"orders"}}}
 	}
 	o := &dashboard.Options{}
 	id.options(o)
 	st := o.Auth.State(httptest.NewRequest(http.MethodGet, "/", nil))
 	expect(t, st.Name == "Carol", "the session carries the token's name")
+	expect(t, st.Email == "carol@x.io" && st.Subject == "u-carol" && st.Issuer == "https://idp", "the session carries the ID token's claims: %+v", st)
 	expect(t, st.User == "https://idp#carol" && len(st.Groups) == 1 && st.Groups[0] == "orders" && st.Method == "oidc" && st.AuthTime == "1800000000",
 		"the session names the person as the cluster does: %+v", st)
+	id.state = func(context.Context) authn.State {
+		return authn.State{SignedIn: true, Token: tok(`{"sub":"system:serviceaccount:x:y","iss":"kubernetes"}`), Method: "token"}
+	}
+	st = o.Auth.State(httptest.NewRequest(http.MethodGet, "/", nil))
+	expect(t, st.Subject == "" && st.Issuer == "", "a pasted bearer token names no ID token subject: %+v", st)
 }
 
 func TestDashboardIdentityRefusesABadTrustConfig(t *testing.T) {
@@ -526,4 +533,16 @@ func TestBearerTokenSessionSubjectAsksSelfSubjectReview(t *testing.T) {
 	var o dashboard.Options
 	id.options(&o)
 	expect(t, !o.Auth.State(httptest.NewRequest(http.MethodGet, "/", nil)).FleetOnly, "a bearer session is not fleet-only")
+}
+
+// TestDashboardOwnerPolicy: the dashboard reads the owner policy it mounts,
+// and with no mount reads none.
+func TestDashboardOwnerPolicy(t *testing.T) {
+	expect(t, dashboardOwnerPolicy("") == nil, "no mount reads no policy")
+	path := filepath.Join(t.TempDir(), "policy.json")
+	if err := os.WriteFile(path, []byte(`{"teams":{"payments":[{"issuer":"https://idp","subject":"^carol@x\\.io$"}]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, why := dashboardOwnerPolicy(path)(context.Background())
+	expect(t, p != nil && why == "" && len(p.Teams["payments"]) == 1, "the mounted policy: %+v, %q", p, why)
 }

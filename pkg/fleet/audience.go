@@ -1,0 +1,131 @@
+package fleet
+
+import (
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/contract"
+)
+
+// The scopes a list, attention or map answer narrows to: the services of
+// the person looking, of their teams, or the whole fleet.
+const (
+	ScopeMe    = "me"
+	ScopeTeams = "teams"
+	ScopeFleet = "fleet"
+)
+
+// LimitationScopeUnresolved: the answer was asked for me or my teams, but
+// who is looking, or which teams are theirs, could not be told, so it covers
+// the whole fleet.
+const LimitationScopeUnresolved = "SCOPE_UNRESOLVED"
+
+// Person is who is looking, as the identity layer names them.
+type Person struct {
+	Login string
+	Email string
+}
+
+// Audience narrows an answer to some services: those whose current owner
+// names Person as DRI or email contact when Person is set, else those any
+// of OwnerKeys claims. OwnerKeys also keeps the owner entities. Nil keeps
+// everything.
+type Audience struct {
+	OwnerKeys []string
+	Person    *Person
+}
+
+// ViewScope says which scope an answer covers and, for teams, which owners.
+type ViewScope struct {
+	Scope     string   `json:"scope" enum:"me,teams,fleet" doc:"The scope the answer covers: me, my teams or the whole fleet"`
+	OwnerKeys []string `json:"ownerKeys,omitempty" doc:"The canonical owner keys the answer is narrowed to"`
+	Chosen    bool     `json:"chosen,omitempty" doc:"The teams were chosen by the reader, not derived from who is signed in"`
+}
+
+// Membership is one team a person belongs to by what the contracts declare.
+type Membership struct {
+	OwnerKey string
+	// Why is contract-dri, contract-contact or session-group.
+	Why []string
+}
+
+// The reasons a person belongs to a team.
+const (
+	WhyContractDRI     = "contract-dri"
+	WhyContractContact = "contract-contact"
+	WhyOwnerPolicy     = "owner-policy"
+	WhySessionGroup    = "session-group"
+)
+
+// names reports why o names p: as its DRI, as an email contact, or "".
+func (p Person) names(o contract.Owner) string {
+	switch {
+	case o.DRI != "" && (strings.EqualFold(o.DRI, p.Login) || strings.EqualFold(o.DRI, p.Email)):
+		return WhyContractDRI
+	case p.Email != "" && slices.ContainsFunc(o.Contacts, func(c contract.OwnerContact) bool {
+		return c.Type == "email" && strings.EqualFold(c.Value, p.Email)
+	}):
+		return WhyContractContact
+	}
+	return ""
+}
+
+// inAudience reports whether s is one of a's services.
+func (q *Query) inAudience(a *Audience, s *ServiceRecord) bool {
+	if a.Person != nil {
+		return q.ownerClaims(s, func(o contract.Owner) bool { return a.Person.names(o) != "" })
+	}
+	return slices.ContainsFunc(a.OwnerKeys, func(k string) bool { return k != "" && q.matchOwnerKey(s, k) })
+}
+
+// serviceSet is a set of services; nil holds every service.
+type serviceSet map[ServiceKey]bool
+
+func (s serviceSet) has(k ServiceKey) bool { return s == nil || s[k] }
+
+// audienceServices are a's visible services, asked once per answer; nil,
+// every service, for no audience.
+func (q *Query) audienceServices(a *Audience) serviceSet {
+	if a == nil {
+		return nil
+	}
+	out := serviceSet{}
+	for k, s := range q.snap.Services {
+		if q.inAudience(a, s) {
+			out[k] = true
+		}
+	}
+	return out
+}
+
+// Memberships are the teams p belongs to by the visible contracts (the
+// current owner names them DRI or email contact) and by groups equal to a
+// visible team's name, ordered by owner key. An owner with no team or DRI
+// names no team.
+func (q *Query) Memberships(p Person, groups []string) []Membership {
+	why := map[string][]string{}
+	add := func(key, w string) {
+		if key != "" && !slices.Contains(why[key], w) {
+			why[key] = append(why[key], w)
+		}
+	}
+	for _, s := range q.snap.Services {
+		revs, t := currentOwnerRevisions(q.snap, s)
+		for _, r := range revs {
+			o, _ := claimOwner(r, t)
+			if w := p.names(o); w != "" {
+				add(o.KeyString(), w)
+			}
+			if o.Team != "" && slices.Contains(groups, o.Team) {
+				add(o.KeyString(), WhySessionGroup)
+			}
+		}
+	}
+	out := make([]Membership, 0, len(why))
+	for _, k := range slices.Sorted(maps.Keys(why)) {
+		slices.Sort(why[k])
+		out = append(out, Membership{OwnerKey: k, Why: why[k]})
+	}
+	return out
+}
