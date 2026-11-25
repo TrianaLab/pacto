@@ -303,7 +303,7 @@ var ready = delivery.Condition{Type: delivery.ConditionReady, Status: "True", Re
 // pausedWatch is the DeliveryPaused the stage reconciler writes while its
 // watch of the Stage's applier fails; it moves nothing in the cluster.
 var pausedWatch = delivery.Condition{Type: delivery.ConditionDeliveryPaused, Status: "True", Reason: delivery.PausedWatchFailed,
-	Message: "the watch of the Stage's applier keeps failing, so the promoter is not acting here", LastTransitionTime: "2026-11-25T12:04:00Z"}
+	Message: "the watch of the Stage's applier keeps failing, so what the promoter sees here may be stale", LastTransitionTime: "2026-11-25T12:04:00Z"}
 
 // replay builds the world the guided path starts from: every Stage, what
 // pacto publish published, and the story's beats up to B4 played through the
@@ -400,16 +400,16 @@ func (d *demoDelivery) replay(start time.Time) error {
 // rampService is the simulated service whose Stages Pacto created from the
 // installation ladder and that earned the service-wide raise: it takes no
 // part in the story, and team payments answers for it.
-const rampService = "invoices"
+const rampService = "receipts"
 
-// rampPromotions is how many verified promotes invoices' test Stage earned.
+// rampPromotions is how many verified promotes receipts' test Stage earned.
 const rampPromotions = 12
 
 // raiseRamp holds the one service-wide raise the promoter opened for
-// invoices: both Stages start autonomous with every promote held for a
+// receipts: both Stages start autonomous with every promote held for a
 // person, test earned the raise and prod keeps asking. Simulated: the real
 // promoter plans it with delivery.PlanFor from the Stages' evidence.
-// ponytail: invoices has no story contract, so its Stages run no version
+// ponytail: receipts has no story contract, so its Stages run no version
 // here and the 12 verified promotes are only the question's.
 func (d *demoDelivery) raiseRamp() {
 	for _, env := range []string{story.Test, story.Prod} {

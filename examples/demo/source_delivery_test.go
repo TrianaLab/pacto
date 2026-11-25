@@ -1074,7 +1074,7 @@ func TestDemoReadinessBeatPlays(t *testing.T) {
 	}
 }
 
-// TestDemoRampItem: invoices' service-wide raise waits in the inbox as one
+// TestDemoRampItem: receipts' service-wide raise waits in the inbox as one
 // item that asks the plan question and lists the Stage it lifts; team
 // payments approves it, test stops asking a person and prod keeps asking.
 func TestDemoRampItem(t *testing.T) {
@@ -1088,8 +1088,8 @@ func TestDemoRampItem(t *testing.T) {
 		t.Fatalf("no service-wide raise in alice's inbox: %+v", items)
 	}
 	it := items[i]
-	if it.Question != "Raise invoices to automatic test and approval-gated production (12 verified test promotions, 0 rollbacks)?" ||
-		!slices.Equal(it.Stages, []string{"test/invoices"}) || it.HiddenStages != 0 {
+	if it.Question != "Raise receipts to automatic test and approval-gated production (12 verified test promotions, 0 rollbacks)?" ||
+		!slices.Equal(it.Stages, []string{"test/receipts"}) || it.HiddenStages != 0 {
 		t.Fatalf("ramp item %+v", it)
 	}
 	if _, err := d.Approve(t.Context(), it.Namespace, it.Name, delivery.Approve, ""); err != nil {
@@ -1097,7 +1097,7 @@ func TestDemoRampItem(t *testing.T) {
 	}
 	o, _ := d.Get(t.Context(), it.Namespace, it.Name)
 	test, prod := d.stage(story.Test, rampService), d.stage(story.Prod, rampService)
-	if o.Status.Outcome != delivery.Succeeded || !strings.HasPrefix(o.Status.Reason, "AutonomyRaised: invoices automatic on test/invoices") ||
+	if o.Status.Outcome != delivery.Succeeded || !strings.HasPrefix(o.Status.Reason, "AutonomyRaised: receipts automatic on test/receipts") ||
 		test.Spec.Approval.Always || !prod.Spec.Approval.Always {
 		t.Fatalf("after approval: %s %q, test always %v, prod always %v", o.Status.Outcome, o.Status.Reason, test.Spec.Approval.Always, prod.Spec.Approval.Always)
 	}

@@ -128,7 +128,7 @@ func TestDemoEntryStagesReadRegistry(t *testing.T) {
 			flux = append(flux, st.Metadata.Namespace+"/"+st.Metadata.Name)
 		}
 	}
-	if !slices.Equal(flux, []string{"test/fraud", "test/invoices"}) {
-		t.Fatalf("Flux-fed Stages %v, want test/fraud and test/invoices", flux)
+	if !slices.Equal(flux, []string{"test/fraud", "test/receipts"}) {
+		t.Fatalf("Flux-fed Stages %v, want test/fraud and test/receipts", flux)
 	}
 }
