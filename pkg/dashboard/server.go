@@ -398,6 +398,7 @@ func (s *Server) RegisterOperations(api huma.API) {
 	s.registerAuthOperations(api)
 	s.registerMeOperations(api)
 	s.registerFeedOperations(api)
+	s.registerHistoryOperations(api)
 	s.registerDeliveryOperations(api)
 	s.registerStatsOperations(api)
 	s.registerClusterOperations(api)

@@ -149,3 +149,61 @@ func TestFeedBudget(t *testing.T) {
 		}
 	}
 }
+
+// deepService is the service with the most revisions: the 1000-revision one
+// of a generated fleet.
+func deepService(q *fleet.Query) string {
+	var key string
+	most := 0
+	for k, s := range q.SnapshotForSerialization().Services {
+		if len(s.Revisions) > most {
+			key, most = string(k), len(s.Revisions)
+		}
+	}
+	return key
+}
+
+// readsWithinBudget asserts each path answers within the map's budgets on a
+// generated fleet, at 3000 services always and at 10000 with
+// PACTO_SCALE_FULL=1; paths names the reads of the service with the
+// longest history.
+func readsWithinBudget(t *testing.T, paths func(svc string) []string) {
+	t.Helper()
+	sizes := []int{3000}
+	if os.Getenv("PACTO_SCALE_FULL") == "1" {
+		sizes = append(sizes, 10000)
+	}
+	for _, n := range sizes {
+		q := genQuery(t, n)
+		base := mapServer(t, Options{Fleet: fleetOf(q), Now: func() time.Time { return mapNow }})
+		maxTime := 300 * time.Millisecond
+		if n > 3000 {
+			maxTime = 900 * time.Millisecond
+		}
+		for _, path := range paths(url.QueryEscape(deepService(q))) {
+			took, size := median(func() (time.Duration, int) { return timedGet(t, base, path) })
+			t.Logf("n=%d %s: %v, %d bytes", n, path, took.Round(time.Millisecond), size)
+			if took > maxTime || size > 250_000 {
+				t.Errorf("n=%d %s: %v and %d bytes, budget %v and 250000", n, path, took, size, maxTime)
+			}
+		}
+	}
+}
+
+// TestHistoryBudget: the history of the 1000-revision service answers one
+// window, with a filter and with a jump, within the budgets.
+func TestHistoryBudget(t *testing.T) {
+	readsWithinBudget(t, func(svc string) []string {
+		return []string{"/api/fleet/history?service=" + svc, "/api/fleet/history?breaking=true&service=" + svc,
+			"/api/fleet/history?jump=1.0.0&service=" + svc}
+	})
+}
+
+// TestCompareBudget: the first and the latest revision of the 1000-revision
+// service compare, every change attributed, within the budgets, forwards
+// and back.
+func TestCompareBudget(t *testing.T) {
+	readsWithinBudget(t, func(svc string) []string {
+		return []string{"/api/fleet/compare?a=first&b=latest&service=" + svc, "/api/fleet/compare?a=latest&b=first&service=" + svc}
+	})
+}

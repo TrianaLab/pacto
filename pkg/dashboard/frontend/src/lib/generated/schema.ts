@@ -488,6 +488,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fleet/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare two revisions
+         * @description The diff from revision A to revision B of one service, each change with the revision between them that introduced it. A change made and undone between them is not a change.
+         */
+        get: operations["fleet-compare"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fleet/declare": {
         parameters: {
             query?: never;
@@ -580,6 +600,26 @@ export interface paths {
          * @description The changes of a window, newest first: revisions Pacto saw for the first time, owner and status changes between the snapshots this dashboard published, and the promotions and approvals of the Stages you may read. Since says from when the answer is whole.
          */
         get: operations["fleet-feed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fleet/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Contract history
+         * @description One service's revisions in one bounded answer: the span as at most 160 density bins, the first revision of each major, breaking and held marks, the revisions running per environment, the anchors and one page of steps grouped by major and minor, runs of compatible patches folded.
+         */
+        get: operations["fleet-history"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3533,6 +3573,20 @@ export interface components {
              */
             targets: number;
         };
+        "Fleet.CompareChange": {
+            /** @enum {string} */
+            category: "operations" | "configuration" | "dependencies" | "guarantees" | "lifecycle" | "state" | "workload" | "environments" | "policies" | "other";
+            /** @enum {string} */
+            classification: "NON_BREAKING" | "POTENTIAL_BREAKING" | "BREAKING";
+            from?: string;
+            /** @description The revision that made the change, against the readable revision before it; absent when no step compared shows it (unknown) */
+            introducedBy?: components["schemas"]["Fleet.HistoryRef"];
+            path: string;
+            reason?: string;
+            to?: string;
+            /** @enum {string} */
+            type: "added" | "removed" | "modified";
+        };
         "Fleet.CompletenessSection": {
             /** @description The YAML the inferred record proposes to declare this section */
             declare?: string;
@@ -4498,6 +4552,133 @@ export interface components {
             root: string;
             truncated?: boolean;
             unresolved?: components["schemas"]["Fleet.Relationship"][] | null;
+        };
+        "Fleet.HistoryAnchors": {
+            first?: components["schemas"]["Fleet.HistoryRef"];
+            /** @description The newest breaking revision that is not held */
+            lastBreaking?: components["schemas"]["Fleet.HistoryRef"];
+            /** @description The newest revision that is not held */
+            latest?: components["schemas"]["Fleet.HistoryRef"];
+            /** @description With lastVisit: the first revision read after it */
+            sinceVisit?: components["schemas"]["Fleet.HistoryRef"];
+        };
+        "Fleet.HistoryBin": {
+            /** Format: int64 */
+            breaking?: number;
+            /** Format: date-time */
+            end: string;
+            /** Format: int64 */
+            held?: number;
+            /** Format: int64 */
+            revisions: number;
+            /** Format: date-time */
+            start: string;
+            /**
+             * Format: int64
+             * @description Unknown and potential revisions
+             */
+            unknown?: number;
+        };
+        "Fleet.HistoryGroup": {
+            /** @description major.minor, or the version when it is not semver */
+            label: string;
+            /** @description Newest first; a run of compatible patches is one folded step */
+            steps: components["schemas"]["Fleet.HistoryStep"][] | null;
+        };
+        "Fleet.HistoryMark": {
+            /**
+             * Format: date-time
+             * @description When a source read it; Pacto records no publish time
+             */
+            at?: string;
+            /** @enum {string} */
+            class: "breaking" | "held" | "unknown" | "potential";
+            key: string;
+            reason?: string;
+            version?: string;
+        };
+        "Fleet.HistoryRef": {
+            /**
+             * Format: date-time
+             * @description When a source read it; Pacto records no publish time
+             */
+            at?: string;
+            key: string;
+            version?: string;
+        };
+        "Fleet.HistoryRunning": {
+            /**
+             * Format: date-time
+             * @description When a source read it; Pacto records no publish time
+             */
+            at?: string;
+            /** @description Empty when no source names the targets' environment */
+            environment?: string;
+            key: string;
+            /** Format: int64 */
+            targets: number;
+            version?: string;
+        };
+        "Fleet.HistoryStep": {
+            /**
+             * Format: date-time
+             * @description When a source read it; Pacto records no publish time
+             */
+            at?: string;
+            /**
+             * @description Against the readable revision before it: initial has none; unknown could not be compared; held breaks what targets run and no target runs it
+             * @enum {string}
+             */
+            class: "initial" | "compatible" | "potential" | "breaking" | "unknown" | "held";
+            digest?: string;
+            /**
+             * Format: int64
+             * @description A folded run: how many compatible revisions it holds, from this one to through
+             */
+            folded?: number;
+            key: string;
+            reason?: string;
+            /** @description The subjects whose signature verified */
+            signers?: string[] | null;
+            /** @description A folded run: its newest revision */
+            through?: components["schemas"]["Fleet.HistoryRef"];
+            version?: string;
+        };
+        "Fleet.HistoryWindow": {
+            anchors: components["schemas"]["Fleet.HistoryAnchors"];
+            /** @description The span from the first to the last revision read, in at most 160 equal bins */
+            bins: components["schemas"]["Fleet.HistoryBin"][] | null;
+            /** @enum {string} */
+            completeness: "complete" | "partial";
+            completenessReason?: string;
+            /** @description One page of the kept steps, newest group first, at most 20 groups */
+            groups: components["schemas"]["Fleet.HistoryGroup"][] | null;
+            /** @description The revision the jump found; the page holds it */
+            jumped?: components["schemas"]["Fleet.HistoryRef"];
+            /** @description Every breaking and held revision; unknown and potential ones at most one per bin */
+            marks: components["schemas"]["Fleet.HistoryMark"][] | null;
+            /**
+             * Format: int64
+             * @description The revisions the window and filters keep
+             */
+            matching: number;
+            meta: components["schemas"]["Fleet.ProductMeta"];
+            nextCursor?: string;
+            /**
+             * Format: int64
+             * @description Every revision of the service this view holds
+             */
+            revisions: number;
+            /** @description The revision targets run, per environment; empty when no target this view holds runs one */
+            running: components["schemas"]["Fleet.HistoryRunning"][] | null;
+            service: components["schemas"]["Fleet.EntityRef"];
+            /** @description The first revision of each major */
+            ticks: components["schemas"]["Fleet.HistoryRef"][] | null;
+            /**
+             * Format: int64
+             * @description Revisions no source says when it read; they sit in no bin
+             */
+            undated?: number;
         };
         "Fleet.InferredCoverageRow": {
             reason?: string;
@@ -6152,6 +6333,27 @@ export interface components {
             skills?: string[] | null;
             tools?: components["schemas"]["Fleet.ToolSummary"][] | null;
             version?: string;
+        };
+        "Fleet.RevisionCompare": {
+            a: components["schemas"]["Fleet.HistoryRef"];
+            b: components["schemas"]["Fleet.HistoryRef"];
+            /** @description Every change from A to B, by category; a change made and undone between them is not one */
+            changes: components["schemas"]["Fleet.CompareChange"][] | null;
+            /**
+             * @description The worst change from A to B
+             * @enum {string}
+             */
+            classification: "NON_BREAKING" | "POTENTIAL_BREAKING" | "BREAKING";
+            /** @enum {string} */
+            completeness: "complete" | "partial";
+            completenessReason?: string;
+            meta: components["schemas"]["Fleet.ProductMeta"];
+            service: components["schemas"]["Fleet.EntityRef"];
+            /**
+             * Format: int64
+             * @description The adjacent revisions walked from A to B to attribute the changes
+             */
+            steps: number;
         };
         "Fleet.RevisionIdentity": {
             digest?: string;
@@ -11933,6 +12135,42 @@ export interface operations {
             };
         };
     };
+    "fleet-compare": {
+        parameters: {
+            query: {
+                /** @description The service key, or a name only one service has */
+                service: string;
+                /** @description From: running:<environment>, latest, last-breaking, first, a version, a revision key or a digest prefix */
+                a: string;
+                /** @description To, named like a */
+                b: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fleet.RevisionCompare"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
     "fleet-declare": {
         parameters: {
             query?: never;
@@ -12161,6 +12399,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeedAnswer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "fleet-history": {
+        parameters: {
+            query: {
+                /** @description The service key, or a name only one service has */
+                service: string;
+                /** @description Keep the versions from this one, inclusive */
+                from?: string;
+                /** @description Keep the versions up to this one, inclusive */
+                to?: string;
+                /** @description Keep only the revisions that are not compatible: breaking, potential, unknown and held */
+                breaking?: boolean;
+                /** @description Keep only the revisions a verified signature of this subject signed */
+                signer?: string;
+                /** @description Keep only the revisions a source read at or after this time (RFC 3339) */
+                since?: string;
+                /** @description Keep only the revisions a source read at or before this time (RFC 3339) */
+                until?: string;
+                /** @description When you last looked (RFC 3339); sets the sinceVisit anchor */
+                lastVisit?: string;
+                /** @description Move to the page of a version, a digest prefix of at least 7 characters, the newest revision a signer signed or the first revision read on a date (YYYY-MM-DD) */
+                jump?: string;
+                /** @description The nextCursor of the previous page */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fleet.HistoryWindow"];
                 };
             };
             /** @description Error */

@@ -212,6 +212,8 @@ the note says where that answer lives instead.
 | How healthy is the organization and how much do we know? | `pacto fleet overview` | `pacto_fleet_overview` | `GET /api/fleet/overview` | |
 | What did Pacto detect in my cluster, and what does it use each for? | `pacto fleet providers` | `pacto_fleet_status` (`providers`) | `GET /api/fleet/providers` | No separate tool; the status answer carries the rows |
 | What is this service or target? | `pacto fleet get` | `pacto_fleet_get` | `GET /api/fleet/service`, `GET /api/fleet/target` | |
+| How has this contract changed over its versions? | `pacto fleet entity revision` | `pacto_fleet_entity` | `GET /api/fleet/history` | The dashboard reads a long history in windows; the CLI and MCP read one revision at a time |
+| What changed between these two revisions, and which version made each change? | `pacto diff` | - | `GET /api/fleet/compare` | The CLI compares two contracts; only the dashboard names the version behind each change |
 | What is this service's dependency tree? | `pacto fleet graph` | `pacto_fleet_graph` | `GET /api/fleet/services/{name}/graph` | |
 | Why does Pacto say this? | `pacto fleet explain` | `pacto_fleet_explain` | - | The dashboard explains on its entity pages |
 | Which versions of this offering exist? | `pacto fleet versions` | `pacto_fleet_versions` | `GET /api/fleet/versions` | |
