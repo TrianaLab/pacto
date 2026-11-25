@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/trianalab/pacto/v4/pkg/finding"
@@ -237,8 +238,32 @@ type mapBuild struct {
 
 // Map returns the whole fleet as groups laid out once, by domain (the
 // default), owner team or environment. Every count reads the view: a hidden
-// service is in no group, count, ribbon or tally.
+// service is in no group, count, ribbon or tally. The whole-fleet answer of
+// each grouping and environment order is built once per query, so the map's
+// first paint reads a precomputed answer; each caller gets its own deep copy.
 func (q *Query) Map(mq MapQuery) (*FleetMap, error) {
+	mq.GroupBy = cmp.Or(mq.GroupBy, MapGroupByDomain)
+	// Only the three groupings of the whole fleet are kept: groupBy comes
+	// from the request, and an audience is one person's.
+	if q.maps == nil || mq.Audience != nil || !slices.Contains([]string{MapGroupByDomain, MapGroupByTeam, MapGroupByEnvironment}, mq.GroupBy) {
+		return q.buildMap(mq)
+	}
+	v, _ := q.maps.LoadOrStore(mapKey(mq), sync.OnceValue(func() *FleetMap { fm, _ := q.buildMap(mq); return fm }))
+	return jsonClone(v.(func() *FleetMap)()), nil
+}
+
+// mapKey is the grouping and the environment order a whole-fleet map was
+// built with.
+func mapKey(mq MapQuery) string {
+	order := slices.Sorted(maps.Keys(mq.EnvironmentOrder))
+	for i, e := range order {
+		order[i] = e + "=" + strconv.Itoa(mq.EnvironmentOrder[e])
+	}
+	return mq.GroupBy + "|" + mq.OrderWhy + "|" + strings.Join(order, ",")
+}
+
+// buildMap builds one map answer.
+func (q *Query) buildMap(mq MapQuery) (*FleetMap, error) {
 	b, err := q.mapMembers(mq)
 	if err != nil {
 		return nil, err

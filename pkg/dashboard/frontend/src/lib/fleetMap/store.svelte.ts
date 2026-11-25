@@ -79,7 +79,10 @@ export class FleetMapStore {
     const seq = ++this.loadSeq;
     this.loading = true;
     try {
+      const t0 = performance.now();
       const a = await this.fetchers.map({ groupBy });
+      // The read and its parse, for the scale spec (fleet-map-scale.spec.ts reads the measures).
+      performance.measure?.('fleetmap:fetch', { start: t0 });
       if (seq !== this.loadSeq) return;
       if (a?.meta?.snapshotId !== this.snapshotId || groupBy !== this.groupBy) this.clear();
       this.groupBy = groupBy;

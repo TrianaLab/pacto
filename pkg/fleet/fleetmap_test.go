@@ -192,7 +192,8 @@ func TestMapByTeamFlatUnder40(t *testing.T) {
 	for _, tk := range nodom.Targets {
 		q.snap.Targets[tk].domainKnown = false
 	}
-	m = mustMap(t, q, MapQuery{GroupBy: MapGroupByTeam})
+	// A new query over the changed snapshot: the first one kept its answer.
+	m = mustMap(t, NewQuery(q.base), MapQuery{GroupBy: MapGroupByTeam})
 	checkView(t, m, UnknownBusinessDomain, groupView{MapKindUnknown, "Owner unknown", 2, 1, 0, counts(1, 0, 1, 0)})
 }
 
@@ -746,5 +747,56 @@ func TestMapSkipsWhatItCannotPlace(t *testing.T) {
 	b.environmentRibbons(rs, &mapEdge{pairs: []envPair{{from: "x", to: "y"}}}, false)
 	if len(rs) != 0 {
 		t.Errorf("ribbons %+v", rs)
+	}
+}
+
+// TestMapBuiltOncePerQuery: the whole-fleet answer of a grouping and an
+// environment order is built once; each caller gets its own deep copy, so a
+// caller's change never leaks into the next answer. An audience, another
+// order or an invalid grouping is never served from it.
+func TestMapBuiltOncePerQuery(t *testing.T) {
+	q := defaultMapFleet(t)
+	a := mustMap(t, q, MapQuery{})
+	want := mustJSON(t, a)
+	a.Meta.Scope, a.Groups[0].Key, a.Groups[0].Attention.Worst = &ViewScope{Scope: "me"}, "hacked", nil
+	if b := mustMap(t, q, MapQuery{GroupBy: MapGroupByDomain}); mustJSON(t, b) != want {
+		t.Fatal("a caller's change leaked into the next answer")
+	}
+	order := func(prod int) *FleetMap {
+		return mustMap(t, q, MapQuery{GroupBy: MapGroupByEnvironment, EnvironmentOrder: map[string]int{"staging": 1, "prod": prod}})
+	}
+	if x, y := groupOf(order(0), "prod"), groupOf(order(2), "prod"); *x.Depth != 0 || *y.Depth != 1 {
+		t.Errorf("another environment order reads its own answer: prod at %d and %d", *x.Depth, *y.Depth)
+	}
+	if aud := mustMap(t, q, MapQuery{Audience: &Audience{OwnerKeys: []string{"team:a"}}}); aud.Totals.Services == mustMap(t, q, MapQuery{}).Totals.Services {
+		t.Error("an audience reads the whole-fleet answer")
+	}
+	if _, err := q.Map(MapQuery{GroupBy: "cluster"}); err == nil {
+		t.Error("an invalid grouping answers")
+	}
+	n := 0
+	q.maps.Range(func(any, any) bool { n++; return true })
+	if n != 3 {
+		t.Errorf("%d kept answers, want 3", n)
+	}
+}
+
+// TestPrecomputeKeepsFirstPaint: Precompute builds the whole-fleet map and
+// the overview once; each Overview caller gets its own top level and
+// attention items, so one caller's rewrite never reaches the next.
+func TestPrecomputeKeepsFirstPaint(t *testing.T) {
+	q := defaultMapFleet(t)
+	q.Precompute()
+	if _, ok := q.maps.Load(mapKey(MapQuery{GroupBy: MapGroupByDomain})); !ok {
+		t.Fatal("the domain map is not kept")
+	}
+	a := q.Overview()
+	if len(a.Attention.Items) == 0 {
+		t.Fatal("the fixture needs an attention item")
+	}
+	code := a.Attention.Items[0].Code
+	a.Attention.Items[0].Code, a.Summary.Services = "REWRITTEN", -1
+	if b := q.Overview(); b.Attention.Items[0].Code != code || b.Summary.Services < 0 {
+		t.Errorf("a caller's rewrite leaked: %s %d", b.Attention.Items[0].Code, b.Summary.Services)
 	}
 }

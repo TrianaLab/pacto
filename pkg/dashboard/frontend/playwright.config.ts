@@ -17,14 +17,19 @@ const DOC_DIST = '../../../examples/demo/.doc-export';
 // PW_LEG splits the suite by weight for CI (make test-browser PW_LEG=...): the layout
 // matrix (with the G1 gate it carries) is about 80% of the browser minutes, so sharding
 // by test count put slow layout tests next to fast ones and left the shards unbalanced.
-// `layout` runs only the layout matrix, `rest` runs everything else; unset runs the whole suite.
-// The two legs partition the suite, so every spec runs exactly once.
+// `layout` runs only the layout matrix, `scale` only the fleet map at real sizes with its time
+// budgets asserted, alone on one worker (wall-clock budgets do not survive a neighbour), and
+// `rest` runs everything else; unset runs the whole suite.
+// The three legs partition the suite, so every spec runs exactly once.
 const LAYOUT = /[\\/]layout-matrix\.spec\.ts$/;
+const SCALE = /[\\/]fleet-map-scale\.spec\.ts$/;
 const MOBILE = /mobile\.spec\.ts/;
 // The one WebKit smoke: the engine has to boot in Safari's smaller worker stack too.
 const WEBKIT = /[\\/]webkit\.spec\.ts$/;
 const leg = process.env.PW_LEG;
-if (leg && leg !== 'layout' && leg !== 'rest') throw new Error(`PW_LEG=${leg}: want layout or rest`);
+if (leg && leg !== 'layout' && leg !== 'rest' && leg !== 'scale') throw new Error(`PW_LEG=${leg}: want layout, scale or rest`);
+// The legs that open neither the doc export nor a phone or WebKit page.
+const desktopOnly = leg === 'layout' || leg === 'scale';
 
 export default defineConfig({
   testDir: './e2e',
@@ -35,7 +40,7 @@ export default defineConfig({
   // page: each worker is a whole Chromium whose main thread also runs the Go engine, so
   // a worker needs more than one core to itself. That is 6 on a 12-core laptop and 2 on
   // GitHub's 4-vCPU ubuntu-latest, which is what keeps the CI job fast without starving it.
-  workers: '50%',
+  workers: leg === 'scale' ? 1 : '50%',
   forbidOnly: !!process.env.CI,
   // No retry on a PR or a push: a retry turns a flake green and hides it. Only the
   // scheduled nightly keeps one, where Playwright still reports the test as flaky.
@@ -50,9 +55,13 @@ export default defineConfig({
     {
       name: 'desktop',
       use: { ...devices['Desktop Chrome'] },
-      ...(leg === 'layout' ? { testMatch: LAYOUT } : { testIgnore: leg === 'rest' ? [MOBILE, LAYOUT, WEBKIT] : [MOBILE, WEBKIT] }),
+      ...(leg === 'layout'
+        ? { testMatch: LAYOUT }
+        : leg === 'scale'
+          ? { testMatch: SCALE }
+          : { testIgnore: leg === 'rest' ? [MOBILE, LAYOUT, WEBKIT, SCALE] : [MOBILE, WEBKIT] }),
     },
-    ...(leg === 'layout'
+    ...(desktopOnly
       ? []
       : [
           { name: 'mobile', use: { ...devices['Pixel 5'] }, testMatch: MOBILE },
@@ -66,8 +75,8 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
     },
-    // The layout leg opens no doc export page, and make test-browser builds none for it.
-    ...(leg === 'layout'
+    // The layout and scale legs open no doc export page, and make test-browser builds none for them.
+    ...(desktopOnly
       ? []
       : [
           {

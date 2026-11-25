@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -594,19 +595,32 @@ func currentSnapshot(ctx context.Context, mgr *fleet.Manager) (*fleet.FleetSnaps
 	return snap, err
 }
 
-// currentQuery returns a query over the Manager's published snapshot, triggering
-// a coalesced first build if none exists yet.
-func currentQuery(ctx context.Context, mgr *fleet.Manager) (*fleet.Query, error) {
-	snap, err := currentSnapshot(ctx, mgr)
-	if err != nil {
-		return nil, err
-	}
-	return fleet.NewQuery(snap), nil
+// snapshotQuery is the query over one published snapshot.
+type snapshotQuery struct {
+	snap *fleet.FleetSnapshot
+	q    *fleet.Query
 }
 
-// managerFleetProvider serves the fleet query from a shared snapshot Manager.
+// managerFleetProvider serves the fleet query from a shared snapshot Manager,
+// triggering a coalesced first build if none exists yet. Every request over
+// the same snapshot reads one query, so what a query computes once (the
+// attention, the map's groups) is computed once per snapshot. A new snapshot
+// precomputes what the first paint reads (Query.Precompute).
 func managerFleetProvider(mgr *fleet.Manager) func(context.Context) (*fleet.Query, error) {
-	return func(ctx context.Context) (*fleet.Query, error) { return currentQuery(ctx, mgr) }
+	var last atomic.Pointer[snapshotQuery]
+	return func(ctx context.Context) (*fleet.Query, error) {
+		snap, err := currentSnapshot(ctx, mgr)
+		if err != nil {
+			return nil, err
+		}
+		if l := last.Load(); l != nil && l.snap == snap {
+			return l.q, nil
+		}
+		q := fleet.NewQuery(snap)
+		last.Store(&snapshotQuery{snap: snap, q: q})
+		go q.Precompute()
+		return q, nil
+	}
 }
 
 // managerPublished serves the published snapshot and never starts a build.

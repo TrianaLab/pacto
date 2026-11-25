@@ -442,7 +442,7 @@ func TestEntitiesAggregateMatchesOverviewOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ov := q.Overview().Summary; l.Aggregate.Ownership != ov.Ownership || l.Aggregate.Ownership.Unknown != 1 || !reflect.DeepEqual(l.Aggregate.Knowledge, ov.Knowledge) {
+	if ov := q.Overview().Summary; l.Aggregate.Ownership != ov.Ownership || l.Aggregate.Ownership.Unknown != 1 || mustJSON(t, l.Aggregate.Knowledge) != mustJSON(t, ov.Knowledge) {
 		t.Fatalf("aggregate %+v / %+v, overview %+v / %+v", l.Aggregate.Ownership, l.Aggregate.Knowledge, ov.Ownership, ov.Knowledge)
 	}
 }

@@ -345,9 +345,10 @@ jobs:
   # browser with Playwright. No cluster required.
   #
   # Sharded by weight: the layout matrix is most of the browser minutes, so
-  # it gets their own leg on 6 shards and the rest of the suite runs on 3
-  # (PW_LEG in playwright.config.ts; the legs partition the suite, so every spec
-  # runs once). Sharding the whole suite by test count left slow layout tests
+  # it gets their own leg on 6 shards and the rest of the suite runs on 3; the
+  # fleet map at 400 and 3000 services runs alone in the scale leg, where its
+  # first-paint and frame budgets are asserted (PW_LEG in playwright.config.ts;
+  # the legs partition the suite, so every spec runs once). Sharding the whole suite by test count left slow layout tests
   # bunched on a few shards. Each shard builds the demo once and runs its
   # Playwright slice; the engine smoke runs in rest shard 1 only (see
   # test-browser in the Makefile). The `required` aggregate sees one
@@ -370,6 +371,7 @@ jobs:
           - { leg: rest, shard: 1, of: 3 }
           - { leg: rest, shard: 2, of: 3 }
           - { leg: rest, shard: 3, of: 3 }
+          - { leg: scale, shard: 1, of: 1 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

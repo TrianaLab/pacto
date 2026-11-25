@@ -87,6 +87,9 @@ func main() {
 		panic(err)
 	} else {
 		q := fleet.NewQuery(snap)
+		// What the first paint reads is precomputed with the snapshot, as the
+		// dashboard does when it publishes one.
+		q.Precompute()
 		cur.Store(q)
 		opts.Fleet = func(context.Context) (*fleet.Query, error) { return cur.Load(), nil }
 		opts.Impact = demoImpactProvider(byRef)

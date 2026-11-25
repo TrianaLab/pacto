@@ -348,6 +348,8 @@
       groupBy: answer.groupBy, mode, environment, hoverGroup, hoverNode: hoverNode ?? selected?.node.key ?? null, reserved: reserved(),
     });
     lastLabels = res.labels;
+    // The first draw of an answer, for the scale spec.
+    if (!frames.length) performance.measure?.('fleetmap:first-draw', { start: t0 });
     frames.push(performance.now() - t0);
     if (frames.length > 240) frames.shift();
     lvl = lv;

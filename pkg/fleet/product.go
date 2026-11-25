@@ -923,9 +923,21 @@ type Overview struct {
 	EntryPoints    []EntryPoint     `json:"entryPoints"`
 }
 
-// Overview computes the product landing summary in a single pass over the
-// immutable snapshot. The golden paths and their revisions are counted apart.
-func (q *Query) Overview() *Overview {
+// Overview is the product landing summary, computed once per query (every
+// view polls it); each caller gets its own deep copy.
+func (q *Query) Overview() *Overview { return jsonClone(q.overview()) }
+
+// Precompute builds what a dashboard's first paint reads, the whole-fleet
+// map and the overview, so a host can do it when it publishes a snapshot.
+func (q *Query) Precompute() {
+	_, _ = q.Map(MapQuery{})
+	q.overview()
+}
+
+// buildOverview computes the product landing summary in a single pass over
+// the immutable snapshot. The golden paths and their revisions are counted
+// apart.
+func (q *Query) buildOverview() *Overview {
 	ov := &Overview{Meta: q.productMeta(), EntryPoints: []EntryPoint{}}
 	sum := &ov.Summary
 	for _, s := range q.snap.Services {

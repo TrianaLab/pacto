@@ -196,8 +196,9 @@ e2e-otel: test-acceptance-local
 # and liveness are different properties and a merged suite proves neither.
 #
 # PW_SHARD=i/n runs one Playwright slice (CI shards the suite to fit its timeout).
-# PW_LEG=layout|rest picks the layout matrix or everything else (playwright.config.ts),
-# so CI shards each leg by its own weight; unset runs the whole suite.
+# PW_LEG=layout|scale|rest picks the layout matrix, the fleet map at real sizes with its
+# time budgets (one worker) or everything else (playwright.config.ts), so CI shards each
+# leg by its own weight; unset runs the whole suite.
 # Every shard builds the demo and the doc export it needs; the engine smoke runs
 # only outside the layout leg when PW_SHARD is unset or names shard 1, so it is
 # neither duplicated nor dropped.
@@ -210,7 +211,7 @@ test-browser:
 # them there, on a second origin, so build one. The layout leg never opens it
 # (playwright.config.ts starts no doc server for it), so its shards skip the
 # build: about two minutes each, most of it compiling cmd/pacto.
-	$(if $(filter layout,$(PW_LEG)),@echo "doc export unused by the layout leg; skipped",$(MAKE) -C examples/demo doc-export)
+	$(if $(filter layout scale,$(PW_LEG)),@echo "doc export unused by the $(PW_LEG) leg; skipped",$(MAKE) -C examples/demo doc-export)
 # The engine smoke rides the build this target already paid for. Until now it ran
 # only in the post-merge docs workflow: source_embed_test.go covers the same
 # fixtures under a required job, but nothing on a PR ran smoke.mjs itself, so a
@@ -219,10 +220,10 @@ test-browser:
 # check -- `impact <old>→<new> is BREAKING` -- which fails the moment a republish
 # stops the two compared revisions from differing incompatibly. Before Playwright,
 # because a broken engine makes the browser failures downstream noise.
-	$(if $(filter layout,$(PW_LEG))$(filter-out 1/%,$(PW_SHARD)),@echo "engine smoke runs in shard 1 of the rest leg only; skipped in $(PW_LEG) shard $(PW_SHARD)",$(MAKE) -C examples/demo smoke)
+	$(if $(filter layout scale,$(PW_LEG))$(filter-out 1/%,$(PW_SHARD)),@echo "engine smoke runs in shard 1 of the rest leg only; skipped in $(PW_LEG) shard $(PW_SHARD)",$(MAKE) -C examples/demo smoke)
 # WebKit too outside the layout leg, for the webkit project's demo smoke (Safari's
 # smaller worker stack); on a CI runner it needs its system libraries as well.
-	cd pkg/dashboard/frontend && npm ci --ignore-scripts && npx playwright install chromium $(if $(filter layout,$(PW_LEG)),,$(if $(CI),--with-deps )webkit) && PW_LEG=$(PW_LEG) npm run test:e2e$(if $(PW_SHARD), -- --shard=$(PW_SHARD))
+	cd pkg/dashboard/frontend && npm ci --ignore-scripts && npx playwright install chromium $(if $(filter layout scale,$(PW_LEG)),,$(if $(CI),--with-deps )webkit) && PW_LEG=$(PW_LEG) npm run test:e2e$(if $(PW_SHARD), -- --shard=$(PW_SHARD))
 e2e-dashboard-wasm: test-browser
 
 # The full SPEC 23 resolution matrix: every named viewport from a 320px phone to a
