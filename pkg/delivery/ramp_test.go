@@ -119,7 +119,7 @@ func TestRampGateOnlyController(t *testing.T) {
 	in := rampPlanInput(rampStages())
 	in.Class = ClassHuman
 	var p Plan
-	rampGate(in, &p)
+	rampGate(context.Background(), in, &p)
 	if v := verdict(t, p, GateAutonomy); v.Result != Fail || v.Message != "only the promoter raises a service-wide raise" || p.Floor.Human {
 		t.Fatalf("a person never raises a ramp: %+v", p)
 	}
@@ -172,6 +172,30 @@ func TestRampGatePassRoutesToServiceTeam(t *testing.T) {
 	}
 }
 
+// TestRampGateReadsTheStageThePolicyNames: AssemblePlanInput reads no policy,
+// so it describes the chain end (dr); the policy names live production, and
+// the gate reads live's running contract through Candidates instead of
+// refusing the raise.
+func TestRampGateReadsTheStageThePolicyNames(t *testing.T) {
+	stages := []StageObject{rampStage("dr", "live", 10), rampStage("staging", "", 10), rampStage("live", "staging", 10)}
+	in := rampPlanInput(stages)
+	in.Owned, in.ProductionEnvironments = ownedByUID("uid-dr", "uid-staging", "uid-live"), []string{"live"}
+	live := stages[2].Status.Pointer
+	in.Candidates = func(_ context.Context, s StageObject, digest string) Revision {
+		r := rev(digest, c1, bundle("payments", "2.4.2"))
+		r.Bundle.Contract.Readiness = passingReadiness()
+		if s.Metadata.Name != "payments-live" || digest != live {
+			r.Bundle = nil
+		}
+		return r
+	}
+	in.From = rev(stages[0].Status.Pointer, c1, bundle("payments", "2.4.2"))
+	p := PlanFor(context.Background(), in)
+	if v := verdict(t, p, GateAutonomy); v.Result != Pass {
+		t.Fatalf("the policy's production Stage is the one read: %+v", p)
+	}
+}
+
 func TestRampQuestion(t *testing.T) {
 	if got := RampQuestion("payments", RampProposal{}); got != "Raise payments to automatic  and approval-gated production (0 verified promotions, 0 rollbacks)?" {
 		t.Fatalf("empty proposal question %q", got)
@@ -209,7 +233,7 @@ func TestAssemblePlanInputRamp(t *testing.T) {
 	src := &rampSources{echoSources{fakeSources{stages: stages}}}
 	spec := rampPlanInput(stages).Spec
 	in, err := AssemblePlanInput(context.Background(), src, spec, stages[1], ClassController, now, false)
-	if err != nil || len(in.Stages) != 2 || in.From.Digest != stages[0].Status.Pointer || in.From.Err != "described" {
+	if err != nil || len(in.Stages) != 2 || in.From.Digest != stages[0].Status.Pointer || in.From.Err != "described" || in.Candidates == nil {
 		t.Fatalf("a ramp reads every Stage and production's running revision: %+v %v", in, err)
 	}
 	// No production Stage running anything reads no revision.

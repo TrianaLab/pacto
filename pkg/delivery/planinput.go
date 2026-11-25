@@ -99,10 +99,11 @@ func assembleAutonomy(ctx context.Context, src PlanSources, stage StageObject, i
 // assembleRamp gathers a service-wide raise: every Stage, and as From the
 // revision running on the service's production Stage, whose readiness the
 // raise needs. It finds that Stage by the name and chain rules alone, since
-// callers copy the policy afterwards; rampGate checks it against the policy
-// and fails when they disagree.
+// callers copy the policy afterwards; rampGate reads the Stage the policy
+// names through Candidates when they disagree.
 func assembleRamp(ctx context.Context, src PlanSources, stage StageObject, in *PlanInput) {
 	in.Stages, in.StagesErr = src.Stages(ctx)
+	in.Candidates = src.Describe
 	if prod := RampProductionStage(stage.Spec.Service, in.Stages, nil); prod != nil && prod.Status.Pointer != "" {
 		in.From = src.Describe(ctx, *prod, prod.Status.Pointer)
 	}

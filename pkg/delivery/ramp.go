@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -175,16 +176,17 @@ func RampQuestion(service string, p RampProposal) string {
 // tell fails: the promoter's own raise is never accepted on an unknown. On
 // a pass a person of the service team approves it. It runs at admission
 // and again before the promoter applies it.
-func rampGate(in PlanInput, p *Plan) {
+func rampGate(ctx context.Context, in PlanInput, p *Plan) {
 	v := Verdict{Gate: GateAutonomy, Phase: "pre", Result: Fail, Citation: map[string]string{"stages": strings.Join(in.Spec.Params.Stages, ",")}}
 	defer func() { p.Verdicts = append(p.Verdicts, v) }()
 	svc := in.Stage.Service
+	prodStage := RampProductionStage(svc, in.Stages, in.ProductionEnvironments)
+	in.From = rampRunning(ctx, in, prodStage)
 	var running *contract.Contract
 	if in.From.Bundle != nil {
 		running = in.From.Bundle.Contract
 	}
 	prop := ProposeRamp(svc, in.Stages, in.Owned, in.ProductionEnvironments, running, in.Now)
-	prodStage := RampProductionStage(svc, in.Stages, in.ProductionEnvironments)
 	switch {
 	case in.Class != ClassController:
 		v.Message = "only the promoter raises a service-wide raise"
@@ -206,4 +208,15 @@ func rampGate(in PlanInput, p *Plan) {
 		p.Floor = Floor{Human: true, Decision: Approve, Owners: serviceTeam(in)}
 		p.Question = RampQuestion(svc.Name, prop)
 	}
+}
+
+// rampRunning is the revision running on prod, the production Stage under
+// the policy: in.From when AssemblePlanInput (which reads no policy) already
+// described it, read again through in.Candidates when the policy names
+// another Stage.
+func rampRunning(ctx context.Context, in PlanInput, prod *StageObject) Revision {
+	if prod == nil || prod.Status.Pointer == "" || prod.Status.Pointer == in.From.Digest || in.Candidates == nil {
+		return in.From
+	}
+	return in.Candidates(ctx, *prod, prod.Status.Pointer)
 }
