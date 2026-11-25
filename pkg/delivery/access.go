@@ -98,3 +98,40 @@ func AccessMemo(stages []StageObject, ask func(ctx context.Context, ns string, w
 		return seen[key]
 	}
 }
+
+// OperationAccess is access over every workload a decision on op needs: its
+// Stage's in ns, and for a service-wide raise also each Stage it lists, as
+// the promoter's reviewRampAccess asks it. The first answer that does not
+// allow is the answer, so it names the workload the caller lacks; allowed
+// everywhere, it is the anchor's answer.
+func OperationAccess(ctx context.Context, access StageAccess, ns string, op OperationSpec) WorkloadAccess {
+	first := access(ctx, ns, op.Stage)
+	if !first.Allowed || op.Type != TypeAutonomyRamp {
+		return first
+	}
+	for _, key := range op.Params.Stages {
+		sns, name, _ := strings.Cut(key, "/")
+		if a := access(ctx, sns, name); !a.Allowed {
+			return a
+		}
+	}
+	return first
+}
+
+// RampStages is each Stage the service-wide raise op lists that get can
+// read, nothing for any other type: the Stages an AccessMemo needs for
+// OperationAccess. One that cannot be read stays out, so its access reads
+// unverified, never allowed.
+func RampStages(ctx context.Context, op OperationSpec, get func(ctx context.Context, ns, name string) (*StageObject, error)) []StageObject {
+	var out []StageObject
+	if op.Type != TypeAutonomyRamp {
+		return out
+	}
+	for _, key := range op.Params.Stages {
+		ns, name, _ := strings.Cut(key, "/")
+		if s, err := get(ctx, ns, name); err == nil {
+			out = append(out, *s)
+		}
+	}
+	return out
+}

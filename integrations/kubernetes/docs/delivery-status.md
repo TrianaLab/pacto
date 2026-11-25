@@ -29,7 +29,7 @@ are named in the `note` and are never silently ordered.
 | Field | What it says |
 |---|---|
 | `state` | The one state the board also counts: `paused`, `failed`, `frozen`, `autohold`, `waiting`, `empty`, `unverified` or `verified`. Status rows add `unknown` when the Stage's operations could not be read (`heldUnknown`; the CLI prints `? held`) |
-| `paused` | Why the promoter is not acting on the Stage (`reason`, `message`) and `asOf`, when it last saw the promoter or when the pause began. Absent while the promoter acts |
+| `paused` | Why the promoter is down or degraded for the Stage (`reason`, `message`) and `asOf`, when it last saw the promoter or when the pause began. Absent while the promoter runs normally |
 | `version`, `contractRef` | The version the running artifact's contract declares and the digest-pinned contract it names (`delivery.pacto.trianalab.io/contract`). The dashboard links it to the fleet revision page |
 | `sourceRevision` | The source revision `pacto publish` stamped on the artifact (`org.opencontainers.image.revision`): an annotation, not signed |
 | `lastCheck` | The newest re-check after release: the worst result, when it ran and each verdict with its citation. `current` is false once the Stage moved to another version |
@@ -40,13 +40,17 @@ are named in the `note` and are never silently ordered.
 
 ### Paused
 
-`paused` comes before every other state, because while the promoter is not
-acting every other field may be stale. A pause moves nothing: no pointer or
-workload write depends on it. A row is paused when:
+`paused` comes before every other state, because while the promoter is down
+or degraded every other field may be stale. Pausing is a report: no pointer
+or workload write reads it. A promoter that is down moves nothing, but under
+`RegistryUnreachable` or `WatchFailed` it still runs and may still conclude
+approved operations on what it last saw. A row is paused when:
 
 - the promoter's heartbeat, the Lease `pacto-delivery` in the delivery
   namespace, is older than its `leaseDurationSeconds` (90s; it renews every
-  30s) or missing: `PromoterNotSeen`, such as "promoter not seen for 6m";
+  30s) or missing: `PromoterNotSeen`, such as "promoter not seen for 6m". A
+  missing Lease can also mean a promoter older than the heartbeat, or a
+  delivery namespace other than the one read (`--delivery-namespace`);
 - the heartbeat cannot be read, or its `renewTime` is more than 5s in the
   reader's future: `PromoterUnknown`. A heartbeat that cannot be read never
   reads as running, and the unread Lease is named in `unreadable`;

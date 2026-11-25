@@ -579,7 +579,7 @@ describe('memberRefusalLine', () => {
 
 describe('paused', () => {
   it('words the paused state', () => {
-    expect(envStateWord('paused')).toBe('paused: the promoter is not acting');
+    expect(envStateWord('paused')).toBe('paused: the promoter is down or degraded, so this may be stale');
     expect(pausedTip({ message: 'promoter not seen for 6m0s', asOf: '2026-11-25T12:04:00Z' })).toBe('Promoter not seen for 6m0s. (asOf 2026-11-25 12:04 UTC)');
     // An unread heartbeat claims no time.
     expect(pausedTip({ message: 'Pacto cannot read the promoter heartbeat', asOf: '' })).toBe('Pacto cannot read the promoter heartbeat.');

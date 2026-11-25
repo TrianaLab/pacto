@@ -3100,7 +3100,7 @@ export interface components {
             frozen: number;
             /**
              * Format: int64
-             * @description Stages whose promoter is not acting (heartbeat stale or unreadable, or DeliveryPaused); counted before every other state
+             * @description Stages whose promoter is down or degraded (heartbeat stale, missing or unreadable, or DeliveryPaused); counted before every other state
              */
             paused: number;
             /**
@@ -3168,7 +3168,7 @@ export interface components {
             namespace: string;
             /** @description Each action with whether the caller may ask for it here and why. Freeze and undo are offered only when the request names a service. Offers only describe: proposing goes through this surface's propose path, when it has one, with the caller's own identity, and admission decides */
             offers: components["schemas"]["Delivery.Offer"][] | null;
-            /** @description Why the promoter is not acting on the Stage and as of when: its heartbeat is stale, missing or unreadable, or it reported DeliveryPaused. A pause is a report: nothing in the cluster moves because of it */
+            /** @description Why the promoter is down or degraded for the Stage and as of when: its heartbeat is stale, missing or unreadable, or it reported DeliveryPaused (it runs but cannot see the registry or a watch, so it may act on stale state). A pause is a report: no write path reads it */
             paused?: components["schemas"]["Delivery.Paused"];
             /** @description Where the service runs in this environment and why; absent where the promoter publishes no installation ladder. On a Stage labelled managed-by=pacto it is read from the Stage's annotations, which anyone who may edit the Stage can write: a claim, for display only */
             placement?: components["schemas"]["PlacementView"];
@@ -3196,7 +3196,7 @@ export interface components {
             sourceRevision?: string;
             stage: string;
             /**
-             * @description The one state the Stage is counted in, as the board's state filter and counts.byEnvironment count it. paused comes first: the promoter is not acting, so every other field may be stale. unknown appears only on status rows whose operations could not be read; the board never emits it
+             * @description The one state the Stage is counted in, as the board's state filter and counts.byEnvironment count it. paused comes first: the promoter is down or degraded, so every other field may be stale. unknown appears only on status rows whose operations could not be read; the board never emits it
              * @enum {string}
              */
             state: "paused" | "failed" | "frozen" | "autohold" | "waiting" | "empty" | "unverified" | "verified" | "unknown";
@@ -9389,6 +9389,11 @@ export interface components {
             failed: number;
             /** Format: int64 */
             frozen: number;
+            /**
+             * Format: int64
+             * @description Stages paused (the promoter is down or degraded, so what they show may be stale); a paused Stage is counted in no other state
+             */
+            paused: number;
             /**
              * Format: int64
              * @description Stages with a change waiting for a person

@@ -47,6 +47,13 @@ describe('fleetEnvModel', () => {
     }
   });
 
+  it('names paused Stages in the caption and never folds a paused station first', () => {
+    expect(fleetEnvModel([env('test', { paused: 3 }), env('prod', { paused: 1 }, ['test'])]).caption)
+      .toBe('4 Stages in 2 environments: 4 paused, 0 failed, 0 waiting for a person and 0 frozen.');
+    const all = Array.from({ length: MAX_ENV_STATIONS + 3 }, (_, i) => env(`env-${i}`, i === 0 ? { paused: 1 } : { failed: 1 }));
+    expect(fleetEnvModel(all).stations.map((s) => s.env)).toContain('env-0');
+  });
+
   it('says when a cycle places environments by name', () => {
     expect(fleetEnvModel([{ ...env('a', { verified: 1 }), cycle: true }]).caption).toContain('A Stage in a is on a cycle of upstream links, so it is placed by name.');
     const both = fleetEnvModel([{ ...env('eu', { verified: 1 }), unordered: true }, { ...env('us', { verified: 1 }), unordered: true }]).caption;

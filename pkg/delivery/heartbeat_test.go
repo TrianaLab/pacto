@@ -53,7 +53,7 @@ func TestRowPausedReadErrorIsUnknown(t *testing.T) {
 		{"read error", &fresh, &dur, running, errors.New("forbidden"), &Paused{Reason: PausedPromoterUnknown, Message: "Pacto cannot read the promoter heartbeat"}},
 		{"stale", &stale, &dur, running, nil, &Paused{Reason: PausedPromoterNotSeen, Message: "promoter not seen for 6m0s", AsOf: "2026-11-25T12:04:00Z"}},
 		{"missing", nil, nil, running, nil, &Paused{Reason: PausedPromoterNotSeen,
-			Message: "the promoter publishes no heartbeat: it is not running or never started"}},
+			Message: "no heartbeat Lease pacto-delivery in the delivery namespace read: the promoter is down, predates the heartbeat or runs in another namespace (--delivery-namespace)"}},
 		{"future", &future, &dur, running, nil, &Paused{Reason: PausedPromoterUnknown,
 			Message: "the heartbeat is in the future: check this machine's clock", AsOf: "2026-11-25T12:11:00Z"}},
 		{"reported", &fresh, &dur, reported, nil, &Paused{Reason: PausedRegistryUnreachable, Message: "registry down", AsOf: "2026-11-25T12:00:00Z"}},

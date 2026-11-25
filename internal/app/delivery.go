@@ -836,7 +836,9 @@ func (d *Delivery) Approve(ctx context.Context, ns, name string, decision delive
 	}
 	spec := delivery.ApprovalSpec{Operation: name, OperationUID: op.Metadata.UID, IntentDigest: op.Spec.IntentDigest,
 		Decision: decision, Note: note, By: caller.User, AuthTime: caller.AuthTime, Groups: caller.Groups}
-	access := d.WorkloadAccess(ctx, ns, st.Spec.WorkloadOf())
+	// A service-wide raise counts only when the caller may update every Stage it lists.
+	memo := delivery.AccessMemo(append([]delivery.StageObject{*st}, delivery.RampStages(ctx, op.Spec, d.Stage)...), d.WorkloadAccess)
+	access := delivery.OperationAccess(ctx, memo, ns, op.Spec)
 	switch code, why := delivery.ApprovalRefusal(op.Spec, op.Status, op.Metadata.UID, spec, d.Now(), caller.Policy, freshness, access); code {
 	case "":
 	case "CannotUpdateWorkload":

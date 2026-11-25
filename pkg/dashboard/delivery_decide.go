@@ -137,7 +137,8 @@ func (s *Server) deliveryDecide(ctx context.Context, in *decideInput) (*decideOu
 	}
 	// The promoter's own rule: the dashboard records only a decision it counts.
 	approval := approvalOf(op, caller, in.Body.Decision)
-	access := delivery.AccessMemo([]delivery.StageObject{*stage}, api.WorkloadAccess)(ctx, in.Namespace, op.Spec.Stage)
+	memo := delivery.AccessMemo(append([]delivery.StageObject{*stage}, delivery.RampStages(ctx, op.Spec, api.Stage)...), api.WorkloadAccess)
+	access := delivery.OperationAccess(ctx, memo, in.Namespace, op.Spec)
 	if code, why := delivery.ApprovalRefusal(op.Spec, op.Status, op.Metadata.UID, approval, time.Now(), caller.Policy, delivery.PublishedFreshness(published), access); code != "" {
 		status := http.StatusForbidden
 		if code == "FreshLoginRequired" {

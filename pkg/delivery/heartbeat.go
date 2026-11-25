@@ -61,7 +61,9 @@ func RowPaused(renew *time.Time, durationSeconds *int32, now time.Time, status S
 	case reason == PausedPromoterUnknown:
 		p.Message = "the heartbeat is in the future: check this machine's clock"
 	case asOf.IsZero():
-		p.Message = "the promoter publishes no heartbeat: it is not running or never started"
+		// ponytail: NotFound cannot tell a stopped promoter from an older one or
+		// another namespace, so the message names all three.
+		p.Message = "no heartbeat Lease " + HeartbeatLease + " in the delivery namespace read: the promoter is down, predates the heartbeat or runs in another namespace (--delivery-namespace)"
 	default:
 		p.Message = "promoter not seen for " + now.Sub(asOf).Round(time.Second).String()
 	}

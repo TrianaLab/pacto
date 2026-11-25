@@ -57,8 +57,8 @@ type StageRow struct {
 	Actions          []string `json:"actions" doc:"What the caller's class may ask for here: promote, unfreeze"`
 	Level            string   `json:"level,omitempty" doc:"observe, advise, auto-nonbreaking or autonomous; empty when the Stage does not report one"`
 
-	State       string        `json:"state" enum:"paused,failed,frozen,autohold,waiting,empty,unverified,verified,unknown" doc:"The one state the Stage is counted in, as the board's state filter and counts.byEnvironment count it. paused comes first: the promoter is not acting, so every other field may be stale. unknown appears only on status rows whose operations could not be read; the board never emits it"`
-	Paused      *Paused       `json:"paused,omitempty" doc:"Why the promoter is not acting on the Stage and as of when: its heartbeat is stale, missing or unreadable, or it reported DeliveryPaused. A pause is a report: nothing in the cluster moves because of it"`
+	State       string        `json:"state" enum:"paused,failed,frozen,autohold,waiting,empty,unverified,verified,unknown" doc:"The one state the Stage is counted in, as the board's state filter and counts.byEnvironment count it. paused comes first: the promoter is down or degraded, so every other field may be stale. unknown appears only on status rows whose operations could not be read; the board never emits it"`
+	Paused      *Paused       `json:"paused,omitempty" doc:"Why the promoter is down or degraded for the Stage and as of when: its heartbeat is stale, missing or unreadable, or it reported DeliveryPaused (it runs but cannot see the registry or a watch, so it may act on stale state). A pause is a report: no write path reads it"`
 	ContractRef string        `json:"contractRef,omitempty" doc:"The digest-pinned contract the running artifact names (delivery.pacto.trianalab.io/contract), when its artifact could be read"`
 	ReadyFix    string        `json:"readyFix,omitempty" doc:"What to change so the Stage can promote, when Ready is False with a known reason"`
 	Watched     *Watch        `json:"watched,omitempty" doc:"Whether the newest re-check of the running version passed: the Watched condition when lastCheck is about the running digest and the operation that shipped it, else Unknown with reason NotRechecked"`
@@ -126,15 +126,15 @@ func DescribedOf(r Revision, version string) Described {
 type RowInput struct {
 	Held        int
 	HeldUnknown bool
-	// Paused is why the promoter is not acting on the Stage (RowPaused), nil
-	// while it is.
+	// Paused is why the promoter is down or degraded for the Stage
+	// (RowPaused), nil while it runs normally.
 	Paused      *Paused
 	Caller      Caller
 	Read        map[string]Described
 	WithService bool
 }
 
-// Paused is why the promoter is not acting on a Stage: Reason is one of the
+// Paused is why the promoter is down or degraded for a Stage: Reason is one of the
 // Paused* reasons, AsOf when the reader last saw the promoter or when the
 // condition changed (RFC 3339; empty when it was never seen).
 type Paused struct {
@@ -335,7 +335,7 @@ func classPhrase(c ActorClass) string {
 }
 
 // StageState is the one state st is counted in: paused first, because every
-// other field may be stale while the promoter is not acting, then failed,
+// other field may be stale while the promoter is down or degraded, then failed,
 // frozen, autohold, then unknown when its operations could not be read, then
 // waiting (held operations), empty, unverified or verified.
 func StageState(st StageObject, held int, heldUnknown, paused bool) string {
@@ -366,7 +366,7 @@ func StageState(st StageObject, held int, heldUnknown, paused bool) string {
 func StageStateWord(state string) string {
 	switch state {
 	case "paused":
-		return "paused: the promoter is not acting"
+		return "paused: the promoter is down or degraded, so this may be stale"
 	case "autohold":
 		return "on auto-hold"
 	case "waiting":

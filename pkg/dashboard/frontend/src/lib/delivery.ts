@@ -136,7 +136,7 @@ export function impactText(verified: boolean | undefined, en: { record?: string;
  * keeps it as written.
  */
 /**
- * pausedTip is what a paused mark's tip says: why the promoter is not acting on the Stage
+ * pausedTip is what a paused mark's tip says: why the promoter is down or degraded for the Stage
  * and as of when (none when the heartbeat could not be read, so no time is claimed).
  */
 export function pausedTip(p: { message: string; asOf: string }): string {

@@ -142,13 +142,18 @@
   const live = $derived(rows.filter((r) => shown.includes(r.environment)));
   const onPage = $derived(!data?.counts && (data?.page?.total ?? 0) > services.length);
   const lead = $derived.by(() => {
+    // A paused Stage counts as paused only, as the server counts it: every other field may be stale.
+    const acting = live.filter((r) => !r.paused);
     const c = data?.counts ?? {
-      failed: live.filter((r) => r.failed).length,
-      frozen: live.filter((r) => r.frozen).length,
-      waiting: live.filter((r) => r.held > 0).length,
+      paused: live.length - acting.length,
+      failed: acting.filter((r) => r.failed).length,
+      frozen: acting.filter((r) => r.frozen).length,
+      waiting: acting.filter((r) => r.held > 0).length,
     };
+    const paused = c.paused ? `${countOf(c.paused, 'Stage')} paused: the promoter is down or degraded, so what ${c.paused === 1 ? 'it shows' : 'they show'} may be stale` : '';
     const bad = [c.failed && `${formatCount(c.failed)} failed`, c.frozen && `${formatCount(c.frozen)} frozen`].filter(Boolean);
-    const head = `${bad.length ? andList(bad) : 'Nothing failed or frozen'}${onPage ? '' : '.'}`;
+    // Never an all-clear while Stages are paused: unknown is never positive.
+    const head = `${[paused, bad.length ? andList(bad) : !paused && 'Nothing failed or frozen'].filter(Boolean).join('. ')}${onPage ? '' : '.'}`;
     const rest = [onPage && 'on this page.', promotionOwnedText(data?.promotionOwnedBy),
       c.waiting && `${countOf(c.waiting, 'Stage')} ${c.waiting === 1 ? 'waits' : 'wait'} for a person.`].filter(Boolean).join(' ');
     return { head, rest };

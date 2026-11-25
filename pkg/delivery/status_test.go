@@ -576,7 +576,7 @@ func TestHistoryEntriesCarryOperationUID(t *testing.T) {
 func TestStageStateWord(t *testing.T) {
 	want := map[string]string{"failed": "failed", "frozen": "frozen", "autohold": "on auto-hold", "waiting": "waiting for a person",
 		"empty": "running nothing yet", "unverified": "not verified", "verified": "verified", "unknown": "not known: its operations could not be read",
-		"paused": "paused: the promoter is not acting"}
+		"paused": "paused: the promoter is down or degraded, so this may be stale"}
 	for state, word := range want {
 		if got := StageStateWord(state); got != word {
 			t.Errorf("%s: got %q, want %q", state, got, word)

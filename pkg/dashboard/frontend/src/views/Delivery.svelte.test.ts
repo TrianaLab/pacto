@@ -301,13 +301,33 @@ describe('environments', () => {
     await settle();
     const mark = target.querySelector('[data-testid="env-paused"]') as HTMLElement;
     expect(mark.querySelector('[data-testid="env-state-mark"]')!.getAttribute('data-state')).toBe('paused');
-    expect(text(mark)).toContain('paused: the promoter is not acting');
+    expect(text(mark)).toContain('paused: the promoter is down or degraded, so this may be stale');
     // The why and the asOf are one tip away, never on every field.
     expect(text(mark)).not.toContain('6m0s');
     (mark.querySelector('[data-testid="paused-tip"] button') as HTMLButtonElement).click();
     flushSync();
     expect(text(mark)).toContain('Promoter not seen for 6m0s. (asOf 2026-11-25 12:04 UTC)');
     destroy();
+  });
+
+  it('never leads with an all-clear while Stages are paused, and agrees with the figure', async () => {
+    const paused = { namespace: 'staging', stage: 'pay', service: 'payments', environment: 'staging', pointer: D1, version: '1.0.0', verified: true, failed: true, frozen: false, autoHold: false, held: 0, state: 'paused',
+      paused: { reason: 'PromoterNotSeen', message: 'promoter not seen for 6m0s', asOf: '2026-11-25T12:04:00Z' } };
+    const byEnvironment = [{ environment: 'staging', stages: 2, paused: 2, failed: 0, frozen: 0, autoHold: 0, waiting: 0, unverified: 0, empty: 0, verified: 0, upstream: [] }];
+    fns.environments.mockResolvedValue({ ...listing, environments: [paused, { ...paused, stage: 'pay2', failed: false }], counts: { paused: 2, failed: 0, frozen: 0, waiting: 0, byEnvironment } });
+    let r = render(DeliveryEnvironmentsView);
+    await settle();
+    const lead = text(r.target.querySelector('[data-testid="page-answer"]')!);
+    expect(lead).toContain('2 Stages paused: the promoter is down or degraded, so what they show may be stale.');
+    expect(lead).not.toContain('Nothing failed');
+    expect(lead).not.toContain('failed');
+    r.destroy();
+    // Without server counts the page counts a paused row as paused only, as the server does.
+    fns.environments.mockResolvedValue({ ...listing, environments: [paused] });
+    r = render(DeliveryEnvironmentsView);
+    await settle();
+    expect(text(r.target.querySelector('[data-testid="page-answer"]')!)).toContain('1 Stage paused: the promoter is down or degraded, so what it shows may be stale.');
+    r.destroy();
   });
 
   it('says promotion is owned by another tool', async () => {

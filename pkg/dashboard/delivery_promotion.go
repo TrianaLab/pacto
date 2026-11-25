@@ -132,7 +132,7 @@ type EnvironmentCount struct {
 	Environment string   `json:"environment"`
 	Tier        string   `json:"tier,omitempty" enum:"dev,test,prod" doc:"Inferred from the name only (named like prod); never a promotion order"`
 	Stages      int      `json:"stages" doc:"Stages in this environment; the state counts sum to it"`
-	Paused      int      `json:"paused" doc:"Stages whose promoter is not acting (heartbeat stale or unreadable, or DeliveryPaused); counted before every other state"`
+	Paused      int      `json:"paused" doc:"Stages whose promoter is down or degraded (heartbeat stale, missing or unreadable, or DeliveryPaused); counted before every other state"`
 	Failed      int      `json:"failed" doc:"Stages whose running digest failed"`
 	Frozen      int      `json:"frozen"`
 	AutoHold    int      `json:"autoHold" doc:"Stages on auto-hold, and neither failed nor frozen"`

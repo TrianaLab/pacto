@@ -316,8 +316,9 @@ func (s *Server) deliveryInbox(ctx context.Context, in *inboxInput) (*inboxOutpu
 	}
 	visibleStages(b.Held, byStage)
 	b.Frozen = []EnvironmentRow{}
+	paused := pausesOf(ctx, api, &b.Listing, page)
 	for _, st := range page {
-		b.Frozen = append(b.Frozen, environmentRowOf(st, nil, nil, caller, read, false))
+		b.Frozen = append(b.Frozen, environmentRowOf(st, nil, paused, caller, read, false))
 	}
 	narrowRows(ctx, api, b.Frozen, caller.Class, access)
 	b.Errored, b.ErroredPage = pageOf(errored, in.Errored, in.Limit, inboxPage)
@@ -424,7 +425,10 @@ func waitsOn(ctx context.Context, op *delivery.OperationObject, it InboxItem, ca
 		return false, ""
 	}
 	var asked delivery.WorkloadAccess
-	code := answerRefusal(op, caller, it.Decision, func() delivery.WorkloadAccess { asked = access(ctx, it.Namespace, it.Stage); return asked })
+	code := answerRefusal(op, caller, it.Decision, func() delivery.WorkloadAccess {
+		asked = delivery.OperationAccess(ctx, access, it.Namespace, op.Spec)
+		return asked
+	})
 	if code == "ApproverUnverified" {
 		return false, asked.Unverified
 	}
@@ -618,7 +622,7 @@ func environmentRowOf(st delivery.StageObject, held map[string]int, paused map[s
 }
 
 // pausesOf reads the promoter heartbeat once and says, by namespace/Stage,
-// which of stages the promoter is not acting on (delivery.RowPaused, the rule
+// which of stages the promoter is down or degraded for (delivery.RowPaused, the rule
 // the CLI and MCP share). A heartbeat that cannot be read is named in l and
 // marks every Stage paused, never running.
 func pausesOf(ctx context.Context, api DeliveryAPI, l *Listing, stages []delivery.StageObject) map[string]*delivery.Paused {
@@ -698,6 +702,7 @@ type environmentsOutput struct {
 
 // StageCounts is how many Stages are in each state that needs a person.
 type StageCounts struct {
+	Paused  int `json:"paused" doc:"Stages paused (the promoter is down or degraded, so what they show may be stale); a paused Stage is counted in no other state"`
 	Failed  int `json:"failed" doc:"Stages whose running digest failed"`
 	Frozen  int `json:"frozen"`
 	Waiting int `json:"waiting" doc:"Stages with a change waiting for a person"`
@@ -751,7 +756,7 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 	}
 	stages = filter(stages, func(st delivery.StageObject) bool { return in.keeps(st, held, paused) })
 	var services []string
-	services, out.Body.Counts = countStages(stages, held)
+	services, out.Body.Counts = countStages(stages, held, paused)
 	out.Body.Counts.ByEnvironment = byEnv
 	var page []string
 	page, out.Body.Page = pageOf(slices.Compact(services), in.Offset, in.Limit, environmentsPage)
@@ -791,11 +796,17 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 }
 
 // countStages is the sorted services of stages and how many of the stages
-// are failed, frozen or waiting for a person.
-func countStages(stages []delivery.StageObject, held map[string]int) ([]string, StageCounts) {
+// are paused, failed, frozen or waiting for a person. A paused Stage counts
+// only as paused, the way counts.byEnvironment counts it: every other field
+// of it may be stale.
+func countStages(stages []delivery.StageObject, held map[string]int, paused map[string]*delivery.Paused) ([]string, StageCounts) {
 	services, c := []string{}, StageCounts{}
 	for _, st := range stages {
 		services = append(services, st.Spec.Service.Name)
+		if paused[st.Metadata.Namespace+"/"+st.Metadata.Name] != nil {
+			c.Paused++
+			continue
+		}
 		if slices.Contains(st.Status.FailedDigests, st.Status.Pointer) {
 			c.Failed++
 		}

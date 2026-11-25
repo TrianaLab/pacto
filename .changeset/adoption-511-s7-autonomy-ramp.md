@@ -31,8 +31,8 @@ an older CLI or follower refuses them.
 The promoter renews the heartbeat Lease `pacto-delivery` and writes the Stage
 condition `DeliveryPaused` (`RegistryUnreachable`, `WatchFailed`). When it is
 down or cannot reach the registry or a watch, `pacto delivery status`, MCP and
-the dashboard show the Stage as `paused` with an `asOf`, and nothing in the
-cluster moves. When the cluster serves another tool's promoter CRD
+the dashboard show the Stage as `paused` with an `asOf`, because what they show
+may be stale. A promoter that is down moves nothing. When the cluster serves another tool's promoter CRD
 (`fingerprints.promoters`), delivery only gates and writes nothing.
 
 `helm uninstall` runs a pre-delete hook that waits `delivery.uninstall.wait`
