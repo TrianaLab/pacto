@@ -42,7 +42,7 @@ func TestProposeRampEarned(t *testing.T) {
 	running := bundle("payments", "2.4.2").Contract
 	got := ProposeRamp(ServiceRef{Name: "payments"}, rampStages(), allOwned, nil, running, now)
 	if len(got.Blockers) != 0 || got.Anchor != (StageRef{Name: "payments-staging", Namespace: "payments-staging"}) ||
-		!slices.Equal(got.Stages, []string{"payments-staging/payments-staging"}) || got.Promotions != 10 || got.Rollbacks != 0 {
+		!slices.Equal(got.Stages, []string{"payments-staging/payments-staging"}) || got.Promotions != 10 {
 		t.Fatalf("staging alone is lifted from the anchor: %+v", got)
 	}
 	if q := RampQuestion("payments", got); q != "Raise payments to automatic staging and approval-gated production (10 verified staging promotions, 0 rollbacks)?" {
@@ -79,6 +79,13 @@ func TestProposeRampBlockers(t *testing.T) {
 		{"frozen", func(in *input) { in.stages[1].Status.Frozen, in.stages[1].Status.FrozenReason = true, "incident" }, BlockerIncident},
 		{"a rollback in the window", func(in *input) {
 			in.stages[1].Status.Stream.Concluded = append(in.stages[1].Status.Stream.Concluded, Concluded{UID: "rb", Type: TypeRollback, Outcome: Succeeded})
+		}, BlockerIncident},
+		{"a person's rollback in the window, with verified promotes after it", func(in *input) {
+			c := &in.stages[1].Status.Stream
+			c.Concluded = append(c.Concluded[:1], append([]Concluded{{UID: "rb", Type: TypeRollback, Outcome: Succeeded, Person: true}}, c.Concluded[1:]...)...)
+		}, BlockerIncident},
+		{"a person's freeze on production", func(in *input) {
+			in.stages[0].Status.Stream.Concluded = append(in.stages[0].Status.Stream.Concluded, Concluded{UID: "fz", Type: TypeFreeze, Outcome: Succeeded, Person: true})
 		}, BlockerIncident},
 		{"too few promotes", func(in *input) { in.stages[1].Status.Stream.Concluded = in.stages[1].Status.Stream.Concluded[:3] }, BlockerNeedsVerified},
 		{"no record store", func(in *input) { in.stages[0].Status.Conditions = nil }, BlockerNoRecordStore},
@@ -169,6 +176,23 @@ func TestRampGatePassRoutesToServiceTeam(t *testing.T) {
 	}
 	if v.Citation["stages"] != "payments-staging/payments-staging" {
 		t.Fatalf("the verdict cites the Stages: %+v", v)
+	}
+}
+
+// TestRampGatePassesAgainAfterTheApply: the promoter lifts the listed
+// Stages before it writes the conclusion, so a recheck that runs again on
+// Stages it already lifted still passes, rather than finding nothing to lift
+// and rejecting a raise that already took effect.
+func TestRampGatePassesAgainAfterTheApply(t *testing.T) {
+	stages := rampStages()
+	stages[1].Spec.Approval.Always = false
+	in := rampPlanInput(stages)
+	in.Stage = stages[1].Spec
+	if v := verdict(t, PlanFor(context.Background(), in), GateAutonomy); v.Result != Pass {
+		t.Fatalf("an already lifted listed Stage passes again: %+v", v)
+	}
+	if stages[1].Spec.Approval.Always {
+		t.Fatal("the input Stages are not edited")
 	}
 }
 

@@ -44,9 +44,11 @@ func ownedBy(ctx context.Context, envs *EnvironmentReconciler) (func(types.UID) 
 // it earned it (delivery.ProposeRamp): only on the service's first Stage,
 // only when the private state owns every Stage of the service and only when
 // no raise of the service is open. Its name hashes each Stage it lifts with
-// its generation and stream seq, so raising it again in the same state is a
-// no-op, while a person tightening a Stage again, or a raise that concluded,
-// gives the next one a new name.
+// its generation, so raising it again in the same state is a no-op. A raise
+// a person rejected, or that expired, keeps its name, so it is not asked
+// again until a person changes one of those Stages (a new generation).
+// ponytail: an expired or recheck-rejected raise waits for a Stage edit too;
+// add a retry window if people miss raises they meant to answer.
 func (r *StageReconciler) maybeRaiseRamp(ctx context.Context, stage *dv1.Stage) error {
 	if r.Environments == nil || r.Environments.Off || stage.Labels[delivery.ManagedLabel] != delivery.ManagedBy {
 		return nil
@@ -111,13 +113,14 @@ func (r *StageReconciler) earnedRamp(ctx context.Context, stage *dv1.Stage, item
 }
 
 // rampName is <anchor>-ramp-<first 10 hex of the sha256 of each listed
-// Stage as namespace/name@generation.seq>.
+// Stage as namespace/name@generation>. The stream seq stays out: every
+// conclusion bumps the anchor's, and a declined raise must keep its name.
 func rampName(anchor string, stages []dv1.Stage, listed []string) string {
 	var b strings.Builder
 	for _, key := range listed {
 		for _, s := range stages {
 			if s.Namespace+"/"+s.Name == key {
-				fmt.Fprintf(&b, "%s@%d.%d\n", key, s.Generation, s.Status.Stream.Seq)
+				fmt.Fprintf(&b, "%s@%d\n", key, s.Generation)
 			}
 		}
 	}

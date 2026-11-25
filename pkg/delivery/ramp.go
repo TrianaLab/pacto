@@ -36,9 +36,11 @@ type RampProposal struct {
 	Stages       []string
 	Environments []string
 	// Promotions are the verified promotes the first lifted Stage earned the
-	// raise with; Rollbacks is 0, since a rollback blocks it.
-	Promotions, Rollbacks int
-	Blockers              []Blocker
+	// raise with. The question's "0 rollbacks" holds by construction: any
+	// rollback or freeze since a Stage's last level change blocks the raise,
+	// whoever raised it (rampPersonIncidents).
+	Promotions int
+	Blockers   []Blocker
 }
 
 // ProposeRamp says whether service earned one raise that lifts
@@ -99,6 +101,7 @@ func rampStageBlockers(s StageObject, prod bool, owned func(StageObject) bool, b
 		block(BlockerNotGuarded, name, name+" is production and no longer asks a person for every promote")
 	}
 	ev, _ := promoteEvidence(st, cmp.Or(s.Spec.Autonomy.ProposeAfter, DefaultProposeAfter), block)
+	rampPersonIncidents(st, block)
 	if st.Frozen {
 		block(BlockerIncident, name, name+" is frozen: "+st.FrozenReason)
 	}
@@ -106,6 +109,22 @@ func rampStageBlockers(s StageObject, prod bool, owned func(StageObject) bool, b
 		block(BlockerNoRecordStore, name, "the recorder is not writing "+name+"'s records, and every grant of autonomy must be a signed record")
 	}
 	return len(ev)
+}
+
+// rampPersonIncidents blocks a service-wide raise on a rollback or freeze a
+// person raised since the Stage's last level change. promoteEvidence already
+// blocks the automatic ones and every failure; a per-Stage proposal lets a
+// person's own rollback pass, but the raise lifts the person gate on every
+// Stage and its question says 0 rollbacks.
+func rampPersonIncidents(st StageStatus, block func(kind, subject, msg string)) {
+	for _, c := range slices.Backward(st.Stream.Concluded) {
+		if c.Type == TypeAutonomy && c.Outcome == Succeeded {
+			return
+		}
+		if c.Person && c.Outcome != Failed && (c.Type == TypeRollback || c.Type == TypeFreeze) {
+			block(BlockerIncident, c.UID, "a person's "+c.Type+" ended "+string(c.Outcome)+" since the level last changed: "+c.Reason)
+		}
+	}
 }
 
 // rampProduction says whether s is production among stages: by name over
@@ -164,8 +183,8 @@ func RampQuestion(service string, p RampProposal) string {
 	if len(p.Environments) > 0 {
 		first = p.Environments[0] + " "
 	}
-	return fmt.Sprintf("Raise %s to automatic %s and approval-gated production (%d verified %spromotions, %d rollbacks)?",
-		service, strings.Join(p.Environments, ", "), p.Promotions, first, p.Rollbacks)
+	return fmt.Sprintf("Raise %s to automatic %s and approval-gated production (%d verified %spromotions, 0 rollbacks)?",
+		service, strings.Join(p.Environments, ", "), p.Promotions, first)
 }
 
 // rampGate judges a service-wide raise: only the promoter raises one, and
@@ -186,7 +205,7 @@ func rampGate(ctx context.Context, in PlanInput, p *Plan) {
 	if in.From.Bundle != nil {
 		running = in.From.Bundle.Contract
 	}
-	prop := ProposeRamp(svc, in.Stages, in.Owned, in.ProductionEnvironments, running, in.Now)
+	prop := ProposeRamp(svc, rampUnlifted(in.Stages, in.Spec.Params.Stages), in.Owned, in.ProductionEnvironments, running, in.Now)
 	switch {
 	case in.Class != ClassController:
 		v.Message = "only the promoter raises a service-wide raise"
@@ -208,6 +227,22 @@ func rampGate(ctx context.Context, in PlanInput, p *Plan) {
 		p.Floor = Floor{Human: true, Decision: Approve, Owners: serviceTeam(in)}
 		p.Question = RampQuestion(svc.Name, prop)
 	}
+}
+
+// rampUnlifted is stages with each Stage the operation lists read as still
+// asking a person for every promote. The promoter lifts them before it
+// writes the conclusion, so a conclusion that did not land (a stale cached
+// operation, a failed Stage write) reruns this gate on Stages it already
+// lifted: they must count as the approved raise, never as nothing to lift.
+// A Stage that became production since is still judged production.
+func rampUnlifted(stages []StageObject, listed []string) []StageObject {
+	out := slices.Clone(stages)
+	for i := range out {
+		if slices.Contains(listed, stageKey(out[i])) {
+			out[i].Spec.Approval.Always = true
+		}
+	}
+	return out
 }
 
 // rampRunning is the revision running on prod, the production Stage under

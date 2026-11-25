@@ -182,11 +182,16 @@ func (w *rampWorld) drive(op *dv1.Operation) *dv1.Operation {
 
 // approve has by, of the service team, approve op, and waits until the
 // promoter can list the approval.
-func (w *rampWorld) approve(op *dv1.Operation, by string) {
+func (w *rampWorld) approve(op *dv1.Operation, by string) { w.decide(op, by, delivery.Approve) }
+
+// reject is approve with a rejection.
+func (w *rampWorld) reject(op *dv1.Operation, by string) { w.decide(op, by, delivery.Reject) }
+
+func (w *rampWorld) decide(op *dv1.Operation, by string, d delivery.Decision) {
 	w.t.Helper()
-	a := &dv1.Approval{ObjectMeta: metav1.ObjectMeta{Namespace: op.Namespace, Name: "ok-" + strings.Split(by, "@")[0]},
+	a := &dv1.Approval{ObjectMeta: metav1.ObjectMeta{Namespace: op.Namespace, Name: string(d) + "-" + strings.Split(by, "@")[0]},
 		Spec: delivery.ApprovalSpec{Operation: op.Name, OperationUID: string(op.UID), IntentDigest: op.Spec.IntentDigest,
-			Decision: delivery.Approve, By: by, Groups: []string{"team-payments", "system:authenticated"},
+			Decision: d, By: by, Groups: []string{"team-payments", "system:authenticated"},
 			AuthTime: time.Now().Add(-time.Minute).UTC().Format(time.RFC3339), Note: "ok"}}
 	must(w.t, w.c.Create(context.Background(), a))
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
@@ -356,6 +361,20 @@ func TestRampRaisedAgainAfterRetighten(t *testing.T) {
 	i := slices.IndexFunc(ramps, func(o dv1.Operation) bool { return o.Name != op.Name })
 	if next := w.drive(&ramps[i]); next.Status.Phase != delivery.PhaseHeld {
 		t.Fatalf("the new ramp is asked: %s %s", next.Status.Phase, next.Status.Message)
+	}
+}
+
+// TestRampRejectedIsNotAskedAgain: a raise a person rejected is not raised
+// again while its Stages stay as they are, though the conclusion bumped the
+// anchor's stream seq and the service still earns it.
+func TestRampRejectedIsNotAskedAgain(t *testing.T) {
+	c, read := rampCluster(t, "staging", "staging", "production")
+	w := newRampWorld(t, c, read, "staging", "production")
+	op := heldRamp(t, w)
+	w.reject(op, "dana@example.com")
+	wantRampOutcome(t, w.drive(op), delivery.Rejected, "RejectedByHuman")
+	if ramps := w.raise(); len(ramps) != 1 {
+		t.Fatalf("a rejected raise is not asked again: %d ramps", len(ramps))
 	}
 }
 

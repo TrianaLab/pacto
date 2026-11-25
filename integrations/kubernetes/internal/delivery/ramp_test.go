@@ -181,8 +181,8 @@ func TestMaybeRaiseRampIdempotentName(t *testing.T) {
 	}
 	stages[0].Generation--
 	stages[0].Status.Stream.Seq++
-	if rampName("payments-staging", stages, first[0].Spec.Params.Stages) == name {
-		t.Fatal("a concluded ramp names a new one")
+	if rampName("payments-staging", stages, first[0].Spec.Params.Stages) != name {
+		t.Fatal("a conclusion, which bumps the anchor's seq, keeps the name")
 	}
 }
 
