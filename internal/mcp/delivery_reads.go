@@ -85,7 +85,7 @@ var deliveryReadTools = []deliveryRead{
 			"environment": {Type: "string", Description: "Keep only the services with a Stage in this environment, and only those Stages"},
 			"tier": {Type: "string", Enum: []string{"dev", "test", "prod"}, Description: "Keep only the services with a Stage in an environment whose name says this tier " +
 				"(inferred from the name, never an order), and only those Stages"},
-			"state": {Type: "string", Enum: []string{"failed", "frozen", "autohold", "waiting", "unverified", "empty", "verified"},
+			"state": {Type: "string", Enum: []string{"paused", "failed", "frozen", "autohold", "waiting", "unverified", "empty", "verified"},
 				Description: "Keep only the services with a Stage in this state (the one counts.byEnvironment counts it in), and only those Stages"},
 			"service": {Type: "string", Description: "Keep only the Stages of the service with exactly this name; with service, each row also offers freeze and undo"},
 			"domain":  {Type: "string", Description: readDomainDoc},
