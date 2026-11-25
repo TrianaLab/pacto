@@ -1,0 +1,357 @@
+#!/usr/bin/env bash
+# Kind acceptance for the day-one journey (#543): what a first install asks of
+# a person, held to the pactification budget of #452 decision 1 (as amended on
+# 2026-11-17) by tests/acceptance/budgetcheck, the one place the rule lives.
+#
+# DAY_ONE_MODE=person (default) types what a person types: helm, the kubectl
+# commands NOTES print, pacto ci init, pacto ci --publish as the CI job runs it
+# and one approval. DAY_ONE_MODE=agent runs the same journey on its own cluster
+# with every step a person would type made through the dashboard's /mcp by a
+# ServiceAccount agent; the platform setup and the CI job stay identical.
+#
+# It proves against the cluster:
+#   1. the images, the pacto binary and the budget checker build, and the
+#      cluster starts with an apiserver audit log of every write;
+#   2. staging, production and finance exist (platform setup), and three
+#      workloads run before Pacto, created by kubectl with no manager, each
+#      image pinned by digest: payments and orders in staging, ledger in
+#      finance;
+#   3. helm install with no configuration value: the budget reads
+#      observation values 0, delivery values 0, and no Pacto CR exists;
+#   4. the NOTES sign-in works once the platform binds pacto-viewer to view in
+#      each namespace (the one RBAC step a person takes);
+#   5. within one fleet refresh (45s of wall clock) the dashboard lists
+#      payments as an inferred service, and orders and ledger with it, every
+#      answer carrying asOf and completeness;
+#   6. registry is the one delivery value: the budget reads delivery values 1
+#      (registry), no promoter runs (delivery stays opt-in) and the
+#      installation advertises exactly its three push prefixes;
+#   7. the repository holds a 2-line pacto.yaml and the 5-line caller pacto ci
+#      init writes, both within budget;
+#   8. pacto ci --publish publishes payments 1.0.0 with a derived publish
+#      section, the image taken from the running workload, and the publish
+#      job's keyless signature covers the bundle and the deploy artifact;
+#   9. payments reads declared at 1.0.0, linked by its running image digest,
+#      with no inferred row left and still no Pacto CR.
+set -euo pipefail
+CLUSTER="${KIND_CLUSTER:-pacto-day-one}"
+NS=pacto-system
+MODE="${DAY_ONE_MODE:-person}"
+REG_HOST="pacto-registry.${NS}.svc.cluster.local:5000"
+LOCAL_REG_PORT=5671
+LOCAL_DASH_PORT=5673
+SOURCE=https://github.com/acme/shop
+CI_SUBJECT="$SOURCE/.github/workflows/pacto.yml@refs/heads/main"
+PAUSE_IMG=registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
+CONTROLLERS=(source-controller kustomize-controller helm-controller)
+DETECTED=pacto-operator-detected
+HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=tests/acceptance/kind/lib.sh
+source "$HERE/lib.sh"
+# shellcheck source=tests/acceptance/kind/delivery-lib.sh
+source "$HERE/delivery-lib.sh"
+
+[ "$MODE" = person ] || fail "DAY_ONE_MODE=$MODE: only the person run exists so far"
+
+REG_PF_PID=
+DASH_PF_PID=
+dump_day_one() {
+  echo "--- registry log ---"
+  kubectl -n "$NS" logs deploy/pacto-registry --tail=200 || true
+  echo "--- detected ConfigMap ---"
+  kubectl -n "$NS" get configmap "$DETECTED" -o yaml || true
+  echo "--- helm get values ---"
+  helm get values pacto -n "$NS" -o json || true
+  echo "--- stages, operations and flux objects ---"
+  kubectl get stages,operations,ocirepositories,kustomizations -A -o yaml 2>/dev/null || true
+}
+# shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
+trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_day_one; }; kill $REG_PF_PID $DASH_PF_PID 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
+
+for t in oras jq helm curl openssl git docker; do command -v "$t" >/dev/null 2>&1 || fail "$t is required"; done
+
+VER="$(release_version kubernetes)"
+OP_REPO="localhost:5001/pacto-operator/pacto-controller"
+OP_IMG="${OP_REPO}:${VER}"
+DL_REPO="localhost:5001/pacto-delivery"
+DL_IMG="${DL_REPO}:${VER}"
+DASH_IMG="localhost:5001/pacto-dashboard:$(release_version core)"
+FLUX_DIR="$PACTO_CHART/files/flux"
+image_of() { awk '$1 == "image:" { print $2 }' "$FLUX_DIR/deployment-$1.yaml"; }
+WORK="$(mktemp -d)"
+LOCAL_REG="127.0.0.1:${LOCAL_REG_PORT}"
+DASH="http://127.0.0.1:${LOCAL_DASH_PORT}"
+
+# The control plane writes every write it serves to the audit log the agent run
+# reads (fixtures/day-one/audit-policy.yaml); containerd reads per-registry
+# hosts.toml, so the nodes pull the workload images from the in-cluster
+# registry (node_pulls_from_registry).
+AUDIT_DIR="$WORK/audit"
+mkdir -p "$AUDIT_DIR"
+cp "$HERE/fixtures/day-one/audit-policy.yaml" "$AUDIT_DIR/audit-policy.yaml"
+KIND_CFG="$WORK/kind.yaml"
+cat > "$KIND_CFG" <<YAML
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+containerdConfigPatches:
+- |-
+  [plugins."io.containerd.grpc.v1.cri".registry]
+    config_path = "/etc/containerd/certs.d"
+nodes:
+- role: control-plane
+  extraMounts:
+  - {hostPath: $AUDIT_DIR, containerPath: /etc/kubernetes/pacto-audit, readOnly: true}
+  kubeadmConfigPatches:
+  - |
+    kind: ClusterConfiguration
+    apiServer:
+      extraArgs:
+        audit-policy-file: /etc/kubernetes/pacto-audit/audit-policy.yaml
+        audit-log-path: /var/log/kubernetes/audit/audit.log
+      extraVolumes:
+      - {name: pacto-audit, hostPath: /etc/kubernetes/pacto-audit, mountPath: /etc/kubernetes/pacto-audit, readOnly: true, pathType: Directory}
+      - {name: audit-log, hostPath: /var/log/kubernetes/audit, mountPath: /var/log/kubernetes/audit, pathType: DirectoryOrCreate}
+YAML
+
+section "STEP 1: create the cluster and build the images, pacto, the budget checker and the keyless signer"
+cluster_start_bg "$KIND_CFG"
+load_built_images "$OP_IMG" "$DL_IMG" "$DASH_IMG" || build_images
+pull_pinned "$PAUSE_IMG"
+FLUX_IMAGES=()
+for c in "${CONTROLLERS[@]}"; do FLUX_IMAGES+=("$(image_of "$c")"); done
+for img in "${FLUX_IMAGES[@]}"; do infra "pull $img" docker pull -q "$img" >/dev/null; done
+PACTO="$(build_pacto)"
+BUDGET="$WORK/budgetcheck"
+SIGN_BIN="$WORK/keylesssign"
+(cd "$_PACTO_ROOT" && go build -o "$BUDGET" ./tests/acceptance/budgetcheck && go build -o "$SIGN_BIN" ./tests/acceptance/kind/keylesssign) \
+  || fail "building the budget checker or the keyless signer failed"
+ensure_cluster "$KIND_CFG"
+infra "load the images into the cluster" load_images "$OP_IMG" "$DL_IMG" "$DASH_IMG" "${PAUSE_IMG%@*}" "${FLUX_IMAGES[@]}"
+pass "the cluster runs with an audit log of every write, and the images are on its node"
+
+# budget CHECK [ARGS...] — run one budgetcheck subcommand and PASS or FAIL with
+# its verdict line.
+budget() {
+  local out
+  if out="$("$BUDGET" "$@")"; then pass "$out"; else fail "$out"; fi
+}
+# values_budget — the chart values a person set, through budgetcheck values.
+values_budget() { helm get values pacto -n "$NS" -o json | budget values; }
+no_pacto_cr() { [ -z "$(kubectl get pactos -A -o name)" ] || fail "a Pacto CR exists: $(kubectl get pactos -A -o name)"; }
+
+section "STEP 2: namespaces, the registry and the workloads that already run"
+for n in "$NS" staging production finance; do
+  kubectl create namespace "$n" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+done
+pass "platform setup: namespaces $NS, staging, production and finance"
+install_registry
+node_pulls_from_registry
+REG_PF_PID="$(pf "$LOCAL_REG_PORT" svc/pacto-registry 5000)"
+# push_image NAME — a single-platform image distinct per workload, built FROM
+# the pinned pause image and copied to acme/NAME-image through the forward;
+# prints its digest. The image goes through an OCI layout and oras, since a
+# Docker Desktop daemon cannot reach the host's loopback forward.
+push_image() {
+  local dir digest
+  dir="$(mktemp -d)"
+  printf 'FROM %s\nLABEL io.trianalab.pacto.e2e.workload=%s\n' "${PAUSE_IMG%@*}" "$1" > "$dir/Dockerfile"
+  docker buildx build -q --provenance=false -o type=oci,dest=- "$dir" 2>"$dir/build.log" | tar -x -C "$dir" \
+    || { cat "$dir/build.log" >&2; fail "could not build the $1 image"; }
+  digest="$(jq -r '.manifests[0].digest' "$dir/index.json")"
+  oras cp --from-oci-layout --to-plain-http "$dir@$digest" "$LOCAL_REG/acme/$1-image:e2e" >/dev/null \
+    || fail "could not push the $1 image"
+  echo "$digest"
+}
+# deployment NS NAME IMAGE — the manifest of a Deployment with no manager.
+deployment() {
+  cat <<YAML
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: $2, namespace: $1}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: $2}}
+  template:
+    metadata: {labels: {app: $2}}
+    spec:
+      containers: [{name: app, image: "$3"}]
+YAML
+}
+REPO="$WORK/shop"
+mkdir -p "$REPO/payments/deploy"
+PAY_DIGEST="$(push_image payments)"
+PAY_IMAGE="$REG_HOST/acme/payments-image@$PAY_DIGEST"
+deployment staging payments "$PAY_IMAGE" > "$REPO/payments/deploy/deployment.yaml"
+kubectl apply -f "$REPO/payments/deploy/deployment.yaml" >/dev/null
+deployment staging orders "$REG_HOST/acme/orders-image@$(push_image orders)" | kubectl apply -f - >/dev/null
+deployment finance ledger "$REG_HOST/acme/ledger-image@$(push_image ledger)" | kubectl apply -f - >/dev/null
+for w in staging/payments staging/orders finance/ledger; do
+  kubectl -n "${w%/*}" rollout status "deployment/${w#*/}" --timeout=180s >/dev/null || fail "the workload $w never became ready"
+done
+pass "payments and orders run in staging and ledger in finance, created by kubectl, each image pinned by digest"
+
+section "STEP 3: helm install with no configuration value"
+# Harness keys only (budgetcheck harnessKeys): the images this run built, the
+# fixed object names and the plain-HTTP registry.
+helm install pacto "$PACTO_CHART" -n "$NS" --create-namespace \
+  --set global.imageRegistry= --set image.repository="$OP_REPO" --set image.tag="$VER" --set image.pullPolicy=Never \
+  --set fullnameOverride=pacto-operator --set "insecureRegistries[0]=$REG_HOST" \
+  --wait --timeout 300s >/dev/null || fail "helm install pacto did not roll out"
+NOTES="$(helm get notes pacto -n "$NS")"
+values_budget
+no_pacto_cr
+pass "pacto runs with no configuration value and no Pacto CR exists"
+
+section "STEP 4: sign in the way NOTES say"
+mint="$(grep -oE "kubectl -n $NS create token pacto-viewer --audience pacto-dashboard --duration 10m" <<<"$NOTES" | head -n 1)"
+[ -n "$mint" ] || { echo "$NOTES" >&2; fail "NOTES print no create-token command for pacto-viewer with the pacto-dashboard audience"; }
+# pacto-viewer reads Pactos only (templates/dashboard-signin.yaml); seeing an
+# inferred workload takes list on the workload kind in its namespace
+# (internal/authn/viewer.go), which view grants.
+for n in staging production finance; do
+  kubectl -n "$n" create rolebinding pacto-viewer-view --clusterrole=view --serviceaccount="$NS:pacto-viewer" --dry-run=client -o yaml \
+    | kubectl apply -f - >/dev/null
+done
+pass "platform setup: pacto-viewer bound to view in staging, production and finance; one RoleBinding per namespace is the RBAC step a person takes"
+read -ra mint_cmd <<<"$mint" # the NOTES command, word for word
+# sign_in — forward the dashboard and sign in with the token the NOTES command
+# mints, as the NOTES link does. A helm upgrade replaces the dashboard Pod and
+# ends its forward, so each upgrade signs in again.
+sign_in() {
+  kill "$DASH_PF_PID" 2>/dev/null || true
+  wait_ready pacto-dashboard 180s >/dev/null || fail "the dashboard never rolled out"
+  DASH_PF_PID="$(pf "$LOCAL_DASH_PORT" svc/pacto-dashboard 3000)"
+  SESSION="$(dash_token_login "$LOCAL_DASH_PORT" "$("${mint_cmd[@]}")" link)"
+  [[ -n "$SESSION" && "$SESSION" != *" "* ]] || fail "the NOTES link did not sign in: $SESSION"
+}
+sign_in
+T0=$SECONDS
+pass "signed in with the token NOTES mint for pacto-viewer"
+
+# services — GET /api/fleet/services as the signed-in viewer; fails on an
+# answer with no asOf or completeness, which no reader may take as complete.
+services() {
+  local out
+  out="$(curl -fsS --max-time 10 -H "Cookie: __Host-pacto-session=$SESSION" "$DASH/api/fleet/services?limit=100")" || return 1
+  jq -e '.meta.asOf and .meta.completeness' >/dev/null <<<"$out" || { echo "  the fleet answer carries no asOf or completeness: $out" >&2; return 1; }
+  echo "$out"
+}
+# service NAME — the service row named NAME; a workload no contract describes
+# is named k8s:<namespace>/<Kind>/<name> (internal/fleetsrc/workloads.go).
+service() { services | jq -c --arg n "$1" '[.services[] | select(.name == $n)][0] // empty'; }
+inferred() { [ "$(service "k8s:$1/Deployment/$2" | jq -r '.declaration // empty')" = inferred ]; }
+
+section "STEP 5: payments is inferred within one fleet refresh"
+eventually 15 inferred staging payments || fail "payments never read inferred in /api/fleet/services: $(services)"
+ELAPSED=$((SECONDS - T0))
+# One fleetRefreshInterval (30s, internal/cli/dashboard.go) plus 15s for the
+# first build.
+[ "$ELAPSED" -le 45 ] || fail "payments read inferred after ${ELAPSED}s, more than one fleet refresh (45s)"
+for w in staging/orders finance/ledger; do
+  eventually 15 inferred "${w%/*}" "${w#*/}" || fail "$w never read inferred: $(services)"
+done
+FLEET="$(services)" || fail "the fleet answer carries no asOf or completeness"
+no_pacto_cr
+pass "payments inferred after ${ELAPSED}s (at most 45), orders and ledger too, asOf $(jq -r .meta.asOf <<<"$FLEET") completeness $(jq -r .meta.completeness <<<"$FLEET")"
+
+section "STEP 6: registry is the one delivery value, and no promoter runs"
+helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set registry="$REG_HOST/acme" --wait --timeout 300s >/dev/null \
+  || fail "helm upgrade pacto with registry did not roll out"
+# The operator, not helm, rolls the dashboard out with the registry
+# (integrations/kubernetes/internal/dashboard/apply.go), after helm's wait.
+dash_has_registry() {
+  kubectl -n "$NS" get deploy pacto-dashboard -o json \
+    | jq -e --arg r "$REG_HOST/acme" 'any(.spec.template.spec.containers[0].env[]?; .name == "PACTO_DASHBOARD_REGISTRY" and .value == $r)' >/dev/null
+}
+eventually 40 dash_has_registry || fail "the operator never gave the dashboard the registry"
+sign_in
+values_budget
+# Delivery is opt-in (#452 amended decision 2): the promoter carries the
+# delivery-promoter component label (templates/delivery/deployment.yaml).
+[ -z "$(kubectl get deploy -A -l app.kubernetes.io/component=delivery-promoter -o name)" ] \
+  || fail "a promoter runs with registry alone: $(kubectl get deploy -A -l app.kubernetes.io/component=delivery-promoter -o name)"
+[ -z "$(kubectl -n pacto-delivery get pods -o name 2>/dev/null)" ] || fail "pacto-delivery holds a Pod with registry alone"
+pass "no promoter runs with registry alone"
+pushes() { kubectl -n "$NS" get configmap "$DETECTED" -o jsonpath='{.data.detected\.json}' 2>/dev/null | jq -c '[.installation.pushes[]?] | sort'; }
+WANT_PUSHES="$(jq -nc --arg r "$REG_HOST/acme" '[$r + "/pacto-index", $r + "/pacto-inferred", $r + "/pacto-targets"]')"
+advertised() { [ "$(pushes)" = "$WANT_PUSHES" ]; }
+eventually 60 advertised || fail "the installation advertises $(pushes), want $WANT_PUSHES"
+CLUSTER_ID="$(kubectl get ns kube-system -o jsonpath='{.metadata.uid}')"
+pushed() { curl -fsS --max-time 5 "http://$LOCAL_REG/v2/acme/pacto-targets/tags/list" | jq -e --arg t "cluster-$CLUSTER_ID" '.tags | index($t)' >/dev/null 2>&1; }
+eventually 60 pushed || fail "the operator never pushed acme/pacto-targets:cluster-$CLUSTER_ID"
+pass "the installation advertises the pushes $WANT_PUSHES and pushed its target snapshot"
+
+section "STEP 7: the repository: a 2-line pacto.yaml and the caller pacto ci init writes"
+git -C "$REPO" init -q
+# DetectPlatform needs .github or .gitlab-ci.yml (internal/ci/caller.go).
+mkdir -p "$REPO/.github"
+# Publishing needs a declared name: a name inferred from the folder is refused
+# with PUBLISH_NEEDS_SERVICE_NAME (pkg/publish), so the two lines declare it.
+printf 'service:\n  name: payments\n' > "$REPO/payments/pacto.yaml"
+"$PACTO" ci init "$REPO" >/dev/null || fail "pacto ci init failed"
+cmp -s "$REPO/.github/workflows/pacto.yml" "$_PACTO_ROOT/examples/ci/github/pacto.yml" \
+  || fail "the caller pacto ci init wrote differs from examples/ci/github/pacto.yml"
+budget contract "$REPO/payments/pacto.yaml"
+budget caller "$REPO/.github/workflows/pacto.yml"
+git -C "$REPO" add -A
+git -C "$REPO" -c user.email=ci@e.com -c user.name=ci commit -qm "payments"
+
+section "STEP 8: pacto ci --publish publishes payments as the CI job does"
+# reg CMD... — CMD with the forwarded port as a plain-HTTP proxy, so it reaches
+# the registry AS $REG_HOST, the host the cluster reads, and outside any CI
+# context (delivery-environments.sh does the same).
+reg() {
+  env -u GITHUB_ACTIONS -u GITHUB_BASE_REF -u GITHUB_STEP_SUMMARY -u GITHUB_REPOSITORY_OWNER -u ACTIONS_ID_TOKEN_REQUEST_URL \
+    -u GITHUB_SERVER_URL -u GITHUB_REPOSITORY -u GITLAB_CI -u CI_MERGE_REQUEST_DIFF_BASE_SHA -u CI_PROJECT_URL -u SIGSTORE_ID_TOKEN \
+    HTTP_PROXY="http://$LOCAL_REG" NO_PROXY="" no_proxy="" PACTO_INSECURE_REGISTRIES="$REG_HOST" COSIGN_PASSWORD="" "$@"
+}
+PLAN="$(cd "$REPO" && reg "$PACTO" ci --registry "$REG_HOST/acme" --output-format json 2>/dev/null)" || true
+echo "$PLAN" > "$WORK/plan.json"
+# Outside GitHub Actions there is no OIDC token, and deriving the first
+# version needs the publisher identity; the action then signs with the
+# repository's sign-key secret (pacto-actions ci.yml), as this rerun does.
+SIGNED_BY="keyless (OIDC)"
+if ! PUBLISHED="$(cd "$REPO" && reg "$PACTO" ci --publish --registry "$REG_HOST/acme" 2>&1)"; then
+  grep -q 'no OIDC token' <<<"$PUBLISHED" || { echo "$PLAN" >&2; echo "$PUBLISHED" >&2; fail "pacto ci --publish failed"; }
+  openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$WORK/sign.pem" 2>/dev/null || fail "openssl could not make the sign key"
+  PUBLISHED="$(cd "$REPO" && reg "$PACTO" ci --publish --registry "$REG_HOST/acme" --sign-key "$WORK/sign.pem" --no-transparency-log 2>&1)" \
+    || { echo "$PUBLISHED" >&2; fail "pacto ci --publish --sign-key failed"; }
+  SIGNED_BY="a throwaway --sign-key with --no-transparency-log, since no OIDC token exists outside CI"
+fi
+digest() { oras resolve --plain-http "$LOCAL_REG/acme/$1" 2>/dev/null || true; }
+BUNDLE="$(digest payments:1.0.0)"
+DEPLOY="$(digest deploy/payments:1.0.0)"
+[ -n "$BUNDLE" ] && [ -n "$DEPLOY" ] || { echo "$PUBLISHED" >&2; fail "pacto ci --publish left no bundle acme/payments:1.0.0 or deploy artifact acme/deploy/payments:1.0.0"; }
+TAGS="$(oras repo tags --plain-http "$LOCAL_REG/acme/pacto-index" 2>/dev/null | tr '\n' ' ' || true)"
+{ [ "$(wc -w <<<"$TAGS" | tr -d ' ')" = 1 ] && grep -q -- '-1\.0\.0' <<<"$TAGS"; } \
+  || fail "the organization index $REG_HOST/acme/pacto-index does not hold one entry for payments 1.0.0: $TAGS"
+KEYDIR="$WORK/keys"
+mkdir -p "$KEYDIR"
+"$SIGN_BIN" -root "$KEYDIR/trusted_root.json" -registry "$LOCAL_REG" -subject "$CI_SUBJECT" -repository "$SOURCE" \
+  "acme/payments@$BUNDLE" "acme/deploy/payments@$DEPLOY" || fail "signing payments 1.0.0 failed"
+pass "pacto ci --publish published and indexed payments 1.0.0 with a derived publish section, signed with $SIGNED_BY; bundle and deploy artifact carry the keyless signature of $CI_SUBJECT"
+
+section "STEP 9: payments is declared at 1.0.0, linked by its running image digest"
+linked() { kubectl -n "$NS" get configmap "$DETECTED" -o jsonpath='{.data.linked\.json}' 2>/dev/null; }
+linked_by_digest() {
+  linked | jq -e '[.targets[]? | select(.metadata.namespace == "staging" and .metadata.name == "Deployment/payments"
+    and .metadata.labels["pacto.trianalab.io/linked-by"] == "image-digest")] | length == 1' >/dev/null 2>&1
+}
+eventually 90 linked_by_digest || fail "linked.json never held staging Deployment/payments linked by image-digest: $(linked)"
+# detail KEY — GET /api/fleet/service for KEY, with its asOf and completeness.
+detail() {
+  local out
+  out="$(curl -fsS --max-time 10 -G -H "Cookie: __Host-pacto-session=$SESSION" --data-urlencode "key=$1" "$DASH/api/fleet/service")" || return 1
+  jq -e '.meta.asOf and .meta.completeness' >/dev/null <<<"$out" || { echo "  the service answer carries no asOf or completeness: $out" >&2; return 1; }
+  echo "$out"
+}
+declared() {
+  [ "$(service payments | jq -r '.declaration // empty')" = declared ] || return 1
+  # No inferred row is left for the workload.
+  [ -z "$(service k8s:staging/Deployment/payments)" ] || return 1
+  detail payments | jq -e 'any(.revisions[]; .version == "1.0.0")
+    and any(.targets[]; .name == "Deployment/payments" and .link.signal == "image-digest")' >/dev/null
+}
+eventually 90 declared || fail "payments never read declared at 1.0.0 with an image-digest link and no inferred row left: $(services) $(detail payments)"
+no_pacto_cr
+pass "payments declared at 1.0.0, linked by image digest, no inferred row left and no Pacto CR"
