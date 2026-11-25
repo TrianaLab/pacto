@@ -3,7 +3,9 @@
 package dashboard
 
 import (
+	"maps"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"slices"
@@ -106,6 +108,40 @@ func TestScopedReadsWithinBudget(t *testing.T) {
 			"/api/fleet/entities?kinds=service&viewScope=teams&teams=" + team,
 		} {
 			took, size := median(func() (time.Duration, int) { return timedGet(t, base, path) })
+			t.Logf("n=%d %s: %v, %d bytes", n, path, took.Round(time.Millisecond), size)
+			if took > maxTime || size > 250_000 {
+				t.Errorf("n=%d %s: %v and %d bytes, budget %v and 250000", n, path, took, size, maxTime)
+			}
+		}
+	}
+}
+
+// TestFeedBudget: with the ring full (MaxFeedEvents changes over the
+// fleet's services) the feed answers a page within the map's budgets, for
+// the fleet and for one chosen team, at 3000 services always and at 10000
+// with PACTO_SCALE_FULL=1.
+func TestFeedBudget(t *testing.T) {
+	sizes := []int{3000}
+	if os.Getenv("PACTO_SCALE_FULL") == "1" {
+		sizes = append(sizes, 10000)
+	}
+	for _, n := range sizes {
+		q := genQuery(t, n)
+		s := NewServer(Options{Fleet: fleetOf(q), Now: func() time.Time { return mapNow }})
+		keys := slices.Sorted(maps.Keys(q.SnapshotForSerialization().Services))
+		for i := range MaxFeedEvents {
+			s.feed.events = append(s.feed.events, FeedEvent{At: mapNow.Add(-time.Duration(i) * time.Second), Type: FeedStatus,
+				Source: "snapshot", Text: "a status change", service: keys[i%len(keys)]})
+		}
+		srv := httptest.NewServer(s.APIHandler())
+		t.Cleanup(srv.Close)
+		owners, _ := q.Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOwner}, Limit: 1})
+		maxTime := 300 * time.Millisecond
+		if n > 3000 {
+			maxTime = 900 * time.Millisecond
+		}
+		for _, path := range []string{"/api/fleet/feed", "/api/fleet/feed?pageSize=200", "/api/fleet/feed?scope=teams&teams=" + url.QueryEscape(owners.Entities[0].Key)} {
+			took, size := median(func() (time.Duration, int) { return timedGet(t, srv.URL, path) })
 			t.Logf("n=%d %s: %v, %d bytes", n, path, took.Round(time.Millisecond), size)
 			if took > maxTime || size > 250_000 {
 				t.Errorf("n=%d %s: %v and %d bytes, budget %v and 250000", n, path, took, size, maxTime)

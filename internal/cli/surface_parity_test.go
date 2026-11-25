@@ -581,6 +581,7 @@ var excludedRoutes = map[string]string{
 	"GET /api/services/{name}/versions":           whyOfflineRoute,
 	"GET /api/services/{name}/versions/{version}": whyOfflineRoute,
 	"GET /api/me":                                 whyReaderScope,
+	"GET /api/fleet/feed":                         "the 24-hour change feed the dashboard keeps in memory for its own pages; the CLI (pacto delivery history) and MCP (pacto_delivery_history) read the promotions and approvals it merges",
 	"GET /api/session":                            "the sign-in state and CSRF token of the dashboard's own pages; the CLI and MCP authenticate on every call",
 	"GET /api/sources":                            "the dashboard's Data sources page; the CLI and MCP report each source's status in every fleet answer",
 	"POST /api/refresh":                           "rebuilds the dashboard's long-lived snapshot; the CLI and MCP build a fresh snapshot on every call",

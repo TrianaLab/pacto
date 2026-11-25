@@ -568,6 +568,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fleet/feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What changed
+         * @description The changes of a window, newest first: revisions Pacto saw for the first time, owner and status changes between the snapshots this dashboard published, and the promotions and approvals of the Stages you may read. Since says from when the answer is whole.
+         */
+        get: operations["fleet-feed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fleet/impact": {
         parameters: {
             query?: never;
@@ -3272,6 +3292,59 @@ export interface components {
             /** Format: int64 */
             seq?: number;
             verification?: string;
+        };
+        FeedAnswer: {
+            /** @description Since is the window's start and every delivery history was read. Kinds the feed does not record are named in meta.limitations */
+            complete: boolean;
+            /** @description The changes in the window and scope, by type, before the type filter */
+            counts: {
+                [key: string]: number;
+            };
+            events: components["schemas"]["FeedEvent"][] | null;
+            /**
+             * Format: int64
+             * @description Changes in the window about entities you may not see: counted, never named
+             */
+            hidden?: number;
+            meta: components["schemas"]["Fleet.ProductMeta"];
+            /** @description Pass as cursor for the next page; absent on the last one */
+            nextCursor?: string;
+            /**
+             * Format: date-time
+             * @description From when the answer holds every change of the kinds it records: the later of the window's start and the start of what this dashboard remembers (it keeps 24 hours of snapshot changes, from when it started)
+             */
+            since: string;
+            /**
+             * Format: int64
+             * @description The changes this filter keeps, over every page
+             */
+            total: number;
+            /** @enum {string} */
+            window: "1h" | "24h" | "7d";
+        };
+        FeedEvent: {
+            /** @description Who did it, as the delivery record names them; empty for a snapshot change */
+            actor?: string;
+            /**
+             * Format: date-time
+             * @description When it happened. A snapshot change is dated when Pacto first saw it; a delivery change when it finished, else when it reached the Stage; an approval when the person signed in to decide
+             */
+            at: string;
+            /** @description The revision a publish names, else the service. A Stage's service this dashboard's fleet does not hold has no href */
+            entity: components["schemas"]["ProductRef"];
+            /** @description The id of the signed record behind a delivery change, when there is one */
+            record?: string;
+            /**
+             * @description snapshot: two snapshots this dashboard published differ; delivery: a Stage's history, read with your identity
+             * @enum {string}
+             */
+            source: "snapshot" | "delivery";
+            text: string;
+            /**
+             * @description publish: Pacto saw a revision for the first time; promotion: a promote, rollback or override on a Stage; approval: a person's decision on one; ownership: the service's single owner changed; status: the worst part of its status strip changed state
+             * @enum {string}
+             */
+            type: "publish" | "promotion" | "approval" | "ownership" | "status";
         };
         "Finding.EvidenceRef": {
             collector?: string;
@@ -12046,6 +12119,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductEntityDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "fleet-feed": {
+        parameters: {
+            query?: {
+                /** @description How far back: the dashboard remembers 24 hours of snapshot changes; 7d adds older delivery changes only */
+                window?: "1h" | "24h" | "7d";
+                /** @description Keep only changes of this type */
+                type?: "publish" | "promotion" | "approval" | "ownership" | "status";
+                /** @description Narrows the answer to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation */
+                scope?: "me" | "teams" | "fleet";
+                /** @description With scope=teams: comma-separated canonical owner keys the reader chose; never reported as membership */
+                teams?: string;
+                /** @description The nextCursor of the previous page */
+                cursor?: string;
+                /** @description Changes per page (default 50) */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedAnswer"];
                 };
             };
             /** @description Error */

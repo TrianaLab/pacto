@@ -499,6 +499,9 @@ func revisionEntityRef(r *ContractRevision) EntityRef {
 	}
 }
 
+// RevisionRef is revisionEntityRef for callers outside the package.
+func RevisionRef(r *ContractRevision) EntityRef { return revisionEntityRef(r) }
+
 // declaredBusinessDomain is the business domain a revision itself declares, empty
 // when its contract was not read or the value is not a domain slug.
 func declaredBusinessDomain(r *ContractRevision) string {

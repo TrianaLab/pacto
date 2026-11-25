@@ -99,6 +99,10 @@ func (q *Query) audienceServices(a *Audience) serviceSet {
 	return out
 }
 
+// AudienceHas reports whether a service is one of a's visible services;
+// for a nil a it keeps every key, so a caller checks visibility apart.
+func (q *Query) AudienceHas(a *Audience) func(ServiceKey) bool { return q.audienceServices(a).has }
+
 // Memberships are the teams p belongs to by the visible contracts (the
 // current owner names them DRI or email contact) and by groups equal to a
 // visible team's name, ordered by owner key. An owner with no team or DRI

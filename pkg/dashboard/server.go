@@ -176,6 +176,9 @@ type Server struct {
 	// people are the names of the people who signed in, by username.
 	peopleMu sync.Mutex
 	people   map[string]string
+
+	// feed remembers the changes between the snapshots the server read.
+	feed *feedRing
 }
 
 // APIConfig returns the Huma configuration for the dashboard API.
@@ -258,6 +261,7 @@ func NewServer(opts Options) *Server {
 		opts.Host = "127.0.0.1"
 	}
 	s.opts = opts
+	s.feed = &feedRing{started: s.now()}
 	return s
 }
 
@@ -393,6 +397,7 @@ func (s *Server) RegisterOperations(api huma.API) {
 	s.registerProductOperations(api)
 	s.registerAuthOperations(api)
 	s.registerMeOperations(api)
+	s.registerFeedOperations(api)
 	s.registerDeliveryOperations(api)
 	s.registerStatsOperations(api)
 	s.registerClusterOperations(api)
@@ -467,6 +472,7 @@ func (s *Server) publishedQuery(ctx context.Context) *fleet.Query {
 	} else if fq, err := s.opts.Fleet(ctx); err == nil {
 		q = fq
 	}
+	s.feed.observe(q, s.now())
 	// A caller whose permissions cannot be checked sees no snapshot, not all of it.
 	q, _ = s.view(ctx, q)
 	return q
@@ -478,6 +484,7 @@ func (s *Server) publishedQuery(ctx context.Context) *fleet.Query {
 func (s *Server) fleetQuery(ctx context.Context) (*fleet.Query, error) {
 	q, err := s.opts.Fleet(ctx)
 	if err == nil {
+		s.feed.observe(q, s.now())
 		q, err = s.view(ctx, q)
 	}
 	if err != nil {
