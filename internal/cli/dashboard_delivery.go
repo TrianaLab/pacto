@@ -602,6 +602,10 @@ func (a dashDelivery) Environments(ctx context.Context) (*delivery.EnvironmentsV
 	return v, rows, readable, refusal(err)
 }
 
+func (a dashDelivery) Heartbeat(ctx context.Context) (*time.Time, *int32, error) {
+	return a.d.Heartbeat(ctx)
+}
+
 func (a dashDelivery) WorkloadAccess(ctx context.Context, ns string, w delivery.WorkloadRef) delivery.WorkloadAccess {
 	return a.access(ctx, ns, w)
 }

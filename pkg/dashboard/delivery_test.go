@@ -63,17 +63,21 @@ type fakeDelivery struct {
 	proposed   []delivery.Request
 	planned    []delivery.Request
 	// history replaces the default answer; known adds digest versions.
-	history     *delivery.History
-	known       map[string]string
-	stageErr    error
-	blame       *delivery.Blame
-	blameErr    error
-	undo        *delivery.Undo
-	undoErr     error
-	record      *delivery.RecordView
-	recordErr   error
-	refusals    *PublishRefusals
-	refusalsErr error
+	history   *delivery.History
+	known     map[string]string
+	stageErr  error
+	blame     *delivery.Blame
+	blameErr  error
+	undo      *delivery.Undo
+	undoErr   error
+	record    *delivery.RecordView
+	recordErr error
+	refusals  *PublishRefusals
+	// heartbeat replaces the default promoter heartbeat, one renewed now;
+	// heartbeatErr fails its read.
+	heartbeat    *time.Time
+	heartbeatErr error
+	refusalsErr  error
 	// publishers and pins answer Trust; trustErr refuses it.
 	publishers delivery.PublisherConfig
 	pins       []delivery.IdentityPin
@@ -252,6 +256,11 @@ func (f *fakeDelivery) WorkloadAccess(_ context.Context, ns string, w delivery.W
 	allowed, ok := f.access[ns+"/"+w.Name]
 	a.Allowed, a.Unverified, a.Source = (allowed || !ok) && f.accessErr == "", f.accessErr, delivery.AccessBySelfReview
 	return a
+}
+
+func (f *fakeDelivery) Heartbeat(context.Context) (*time.Time, *int32, error) {
+	renew, duration := cmp.Or(f.heartbeat, new(time.Now())), int32(90)
+	return renew, &duration, f.heartbeatErr
 }
 
 func (f *fakeDelivery) StageNamespaces(context.Context) ([]string, error) { return f.stageNS, f.nsErr }

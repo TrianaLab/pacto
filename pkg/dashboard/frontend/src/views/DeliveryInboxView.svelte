@@ -5,7 +5,7 @@
   import { deliveryChangeUrl, deliveryHistoryUrl, deliveryInboxUrl } from '../lib/router.ts';
   import { deliveryServiceUrl } from '../lib/deliveryLinks.svelte.ts';
   import { session, me, teamGroups } from '../lib/session.svelte.ts';
-  import { typeLabel, TRUST_TYPE, shortDigest, shortDigests, andList, exceptList, exceptParam, offerRequest } from '../lib/delivery.ts';
+  import { typeLabel, TRUST_TYPE, RAMP_TYPE, shortDigest, shortDigests, andList, exceptList, exceptParam, offerRequest } from '../lib/delivery.ts';
   import PageHeader from '../components/PageHeader.svelte';
   import DeliveryNav from '../components/DeliveryNav.svelte';
   import DeliveryProblem from '../components/DeliveryProblem.svelte';
@@ -127,16 +127,25 @@
     <div class="dl-main">
       <a class="dl-title" class:dl-again={again && it.to && it.type !== TRUST_TYPE} href={deliveryChangeUrl(it.namespace, it.name)}>
         {#if it.type === TRUST_TYPE && it.publisher}{@const was = pinnedBefore(it)}{it.service || `${it.namespace}/${it.stage}`}: {#if was}signer changed from <bdi title={was}>{was}</bdi> to{:else}new signer{/if} <bdi title={it.publisher.subject}>{it.publisher.subject}</bdi>{#if it.publisher.repository}{' '}(repository <bdi title={it.publisher.repository}>{it.publisher.repository}</bdi>, attested){/if}
+        {:else if it.type === RAMP_TYPE && it.question}{firstSentence(it.question)}
         {:else if again && it.to}<span class="visually-hidden">{`${changeOn(it)}: `}</span>{moveOf(it)}{:else}{it.to ? `${changeOn(it)}: ${moveOf(it)}` : changeOn(it)}{/if}
       </a>
       <p class="dl-facts t-body-2">
         {#if it.consumers?.length}
           <span class="dl-affects">{breaksWord(it)} <CappedList items={it.consumers} max={3} inline={true} label="Affected services">{#snippet item(c)}<a href={deliveryServiceUrl(c)}>{c}</a>{/snippet}</CappedList></span>
-        {:else if it.question && it.type !== TRUST_TYPE}
+        {:else if it.question && it.type !== TRUST_TYPE && it.type !== RAMP_TYPE}
           <span class="dl-question">{firstSentence(it.question)}</span>
         {/if}
         <span class="dl-who">{#if it.owners?.length}{#if session.caller?.teamNarrowing === false}People who may update this workload may answer; asked of {andList(it.owners, 3)}{:else}People of {andList(it.owners, 3)} who may update this workload may answer{/if}{:else if session.caller?.requireOwnerTeam}Nobody may answer: no team is declared, so only break-glass can override{:else}People who may update this workload may answer{/if}</span>
       </p>
+      {#if it.stages?.length || it.hiddenStages}
+        <!-- A service-wide raise lifts several Stages at once: their names stay collapsed. -->
+        <details class="disclosure dl-stages" data-testid="ramp-stages">
+          <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span>{countOf((it.stages?.length ?? 0) + (it.hiddenStages ?? 0), 'Stage')} raised together</summary>
+          {#if it.stages?.length}<ul class="dl-stage-list">{#each it.stages as s (s)}<li><bdi>{s}</bdi></li>{/each}</ul>{/if}
+          {#if it.hiddenStages}<p class="t-meta">and {countOf(it.hiddenStages, 'Stage')} you cannot see</p>{/if}
+        </details>
+      {/if}
     </div>
     <a class="btn btn-primary btn-sm dl-decide" href={deliveryChangeUrl(it.namespace, it.name)} aria-label={it.type === TRUST_TYPE ? `Confirm identity: ${it.publisher?.subject ?? `${it.namespace}/${it.stage}`}` : `Decide: ${typeLabel(it.type)} on ${it.namespace}/${it.stage}`}>{it.type === TRUST_TYPE ? 'Confirm identity' : 'Decide'}</a>
   </li>
@@ -281,6 +290,8 @@
   .dl-row { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); overflow-wrap: break-word; }
   .dl-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .dl-decide { flex: none; }
+  .dl-stage-list { margin: var(--sp-1) 0 0; padding-inline-start: var(--sp-4); }
+  .dl-stage-list bdi { overflow-wrap: anywhere; }
   /* One line per frozen Stage or stuck change: what, then why. The why wraps
      under it rather than clipping, so the whole reason is always there to read. */
   .dl-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-3); padding: var(--sp-1) var(--sp-3); overflow-wrap: anywhere; }

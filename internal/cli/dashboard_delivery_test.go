@@ -159,6 +159,8 @@ func TestDashDeliveryAdapterReads(t *testing.T) {
 	expect(t, isRefusal(err, http.StatusUnprocessableEntity) && strings.Contains(err.Error(), "has no records"), "record of a Stage with no stream: %v", err)
 	_, err = api.Undo(ctx, "prod", "missing", "")
 	expect(t, isRefusal(err, http.StatusNotFound), "undo of an operation that is not there keeps the 404: %v", err)
+	renew, duration, err := api.Heartbeat(ctx)
+	expect(t, err == nil && renew != nil && duration != nil && *duration == 90, "the promoter heartbeat %v %v %v", renew, duration, err)
 }
 
 func TestDashDeliveryAdapterActions(t *testing.T) {

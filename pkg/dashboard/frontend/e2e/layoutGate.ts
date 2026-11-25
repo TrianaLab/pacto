@@ -746,6 +746,17 @@ export function installScaleFixture(): void {
       for (const r of (doc.frozen as Record<string, unknown>[] | undefined) ?? []) {
         for (const o of (r.offers as Record<string, unknown>[] | undefined) ?? []) o.reason = longName(String(o.reason ?? 'offer'));
       }
+      // A service-wide raise at its largest (511-S7): one item for 16 Stages with long
+      // names, collapsed, and Stages the reader cannot see counted under them.
+      if (Array.isArray(doc.held)) {
+        const svc = longName('payments');
+        doc.held.push({ namespace: 'test', name: `${longName('payments')}-ramp-0123456789`, stage: 'payments', service: svc, type: 'delivery.pacto.trianalab.io/autonomy-ramp',
+          phase: 'Held', decision: 'approve', owners: [longName('team-payments')], consumers: [],
+          question: `Raise ${svc} to automatic staging and approval-gated production (12 verified staging promotions, 0 rollbacks)? Production keeps approval.`,
+          stages: Array.from({ length: 16 }, (_, i) => `${longName(`namespace-${i}`)}/${longName(`stage-${i}`)}`), hiddenStages: 1234 });
+        const pg = doc.heldPage as { total: number } | undefined;
+        if (pg) pg.total += 1;
+      }
       // The installation ladder proposal at its largest (511-S5): 16 proposed rungs with
       // long names and sources and the full 64-hex digest the command carries.
       const ladder = doc.ladder as Record<string, unknown> | undefined;
@@ -762,7 +773,7 @@ export function installScaleFixture(): void {
       if (counts) {
         counts.byEnvironment = Array.from({ length: 60 }, (_, i) => ({
           environment: longName(`prod-${i}`), tier: 'prod', stages: 900, failed: (i * 37) % 120, frozen: i % 4, autoHold: i % 3, waiting: (i * 53) % 90,
-          unverified: 40, empty: 2, verified: 900 - 40 - 2 - ((i * 37) % 120) - (i % 4) - (i % 3) - ((i * 53) % 90),
+          unverified: 40, empty: 2, paused: i % 5, verified: 900 - 40 - 2 - (i % 5) - ((i * 37) % 120) - (i % 4) - (i % 3) - ((i * 53) % 90),
           upstream: i ? [longName(`prod-${i - 1}`)] : [],
         }));
       }
@@ -785,6 +796,8 @@ export function installScaleFixture(): void {
         for (const k of ['readyFix', 'readyMessage', 'sourceRevision', 'contractRef']) if (typeof r[k] === 'string') r[k] = longName(r[k] as string);
         const lc = r.lastCheck as { verdicts?: Record<string, unknown>[] } | undefined;
         for (const v of lc?.verdicts ?? []) v.message = longName(String(v.message ?? v.gate));
+        // Every third row is paused (511-S7), its reason at its longest.
+        if (i % 3 === 0) r.paused = { reason: 'PromoterNotSeen', message: longName('promoter not seen for 6m0s'), asOf: '2026-11-25T12:04:00Z' };
         // Every row's placement mark at its longest (511-S5).
         r.source = i % 2 ? 'inferred-confirmed' : 'ladder';
         r.placement = { namespace: longName(`placement-${String(r.namespace)}`), provenance: i % 2 ? 'inferred' : 'observed', source: 'gitops-source',
@@ -1142,6 +1155,8 @@ export function installScaleFixture(): void {
       }
     }
     if (route === '/api/delivery/autonomy') {
+      // Every row raised with its service's service-wide raise, named at its longest (511-S7).
+      for (const st of (doc.stages as Record<string, unknown>[] | undefined) ?? []) st.raisedWith = `${longName(String(st.service))}-ramp-0123456789`;
       doc.byLevel = [{ level: 'observe', stages: 1200 }, { level: 'advise', stages: 2300 }, { level: 'auto-nonbreaking', stages: 1100 }, { level: 'autonomous', stages: 380 }, { level: '', stages: 20 }];
     }
     if (method === 'POST' && route === '/api/fleet/impact') {
@@ -3614,7 +3629,7 @@ export const ROUTES: Route[] = [
   {
     name: 'revision page, Delivery lifecycle list',
     open: async (page) => {
-      await page.goto('/#/fleet/revisions/registry.example%252Fstory%2Fpayments@sha256:8c4f595146e5154efc1fe8d58960e0632e2d3668eb390fa75da0db6390a6494a');
+      await page.goto('/#/fleet/revisions/registry.example%252Fstory%2Fpayments@sha256:f0aa7071fcb58a49f97c262b9121e7b134e0e0e47f98abf977fde58a5def68f8');
       await expect(page.locator('[data-testid="revision-delivery"] .lc-stage').first()).toBeVisible({ timeout: 30_000 });
     },
   },

@@ -88,6 +88,28 @@ beforeEach(() => {
 });
 
 describe('inbox', () => {
+  it('shows one item for a service-wide raise with its Stages collapsed', async () => {
+    fns.session.mockResolvedValue(shared({ caller: human(['team-payments']) }));
+    fns.inbox.mockResolvedValue({ ...listing, frozen: [], errored: [],
+      held: [{ namespace: 'staging', name: 'payments-ramp-0123456789', stage: 'payments', service: 'payments', type: 'delivery.pacto.trianalab.io/autonomy-ramp',
+        phase: 'Held', decision: 'approve', owners: ['team-payments'], consumers: [],
+        question: 'Raise payments to automatic staging and approval-gated production (12 verified staging promotions, 0 rollbacks)? Production keeps approval.',
+        stages: ['dev/payments', 'staging/payments'], hiddenStages: 1 }] });
+    const { target, destroy } = render(DeliveryInboxView);
+    await settle();
+    const items = target.querySelectorAll('[data-testid="inbox-held"] li.dl-row');
+    expect(items.length).toBe(1);
+    const it0 = items[0] as HTMLElement;
+    expect(text(it0.querySelector('.dl-title') as HTMLElement).trim()).toBe('Raise payments to automatic staging and approval-gated production (12 verified staging promotions, 0 rollbacks)?');
+    const stages = it0.querySelector('[data-testid="ramp-stages"]') as HTMLDetailsElement;
+    expect(stages.open).toBe(false);
+    expect(text(stages.querySelector('summary') as HTMLElement)).toContain('3 Stages raised together');
+    expect([...stages.querySelectorAll('li bdi')].map((b) => b.textContent)).toEqual(['dev/payments', 'staging/payments']);
+    expect(text(stages)).toContain('and 1 Stage you cannot see');
+    expect(it0.querySelector('a.dl-decide')!.getAttribute('aria-label')).toBe('Decide: Service-wide raise on staging/payments');
+    destroy();
+  });
+
   it('never names a system: group as one of the reader\'s teams', async () => {
     fns.session.mockResolvedValue(shared({ caller: human(['team-orders', 'system:authenticated']) }));
     fns.inbox.mockResolvedValue({ ...listing, frozen: [], errored: [],
@@ -271,6 +293,23 @@ describe('inbox', () => {
 });
 
 describe('environments', () => {
+  it('marks a paused Stage with its asOf in the tooltip', async () => {
+    const paused = { namespace: 'staging', stage: 'pay', service: 'payments', environment: 'staging', pointer: D1, version: '1.0.0', verified: true, failed: false, frozen: false, autoHold: false, held: 0, state: 'paused',
+      paused: { reason: 'PromoterNotSeen', message: 'promoter not seen for 6m0s', asOf: '2026-11-25T12:04:00Z' } };
+    fns.environments.mockResolvedValue({ ...listing, environments: [paused] });
+    const { target, destroy } = render(DeliveryEnvironmentsView);
+    await settle();
+    const mark = target.querySelector('[data-testid="env-paused"]') as HTMLElement;
+    expect(mark.querySelector('[data-testid="env-state-mark"]')!.getAttribute('data-state')).toBe('paused');
+    expect(text(mark)).toContain('paused: the promoter is not acting');
+    // The why and the asOf are one tip away, never on every field.
+    expect(text(mark)).not.toContain('6m0s');
+    (mark.querySelector('[data-testid="paused-tip"] button') as HTMLButtonElement).click();
+    flushSync();
+    expect(text(mark)).toContain('Promoter not seen for 6m0s. (asOf 2026-11-25 12:04 UTC)');
+    destroy();
+  });
+
   const row = { namespace: 'prod', stage: 'pay', service: 'payments', environment: 'prod', pointer: D1, version: '1.0.0', verified: true, failed: false, frozen: true, frozenReason: 'x', autoHold: true, held: 1, candidate: D2, ready: 'False: CandidateUnverified', actions: ['promote', 'unfreeze'],
     offers: [{ action: 'promote', available: true, to: D2, reason: 'promotes the candidate' }, { action: 'unfreeze', available: true, reason: 'unfreezes the Stage' }] };
 
@@ -862,7 +901,9 @@ describe('board offers and links (B2)', () => {
   // EnvMarkMatchesBoardMark: the board's dot is EnvMark, with the element, classes, name and fill the board drew inline before.
   it('draws each board dot with EnvMark, as the board drew it before (EnvMarkMatchesBoardMark)', async () => {
     // The fill the board's own .s-* rules declared before the swap.
-    const BEFORE: Record<string, string> = { verified: 'var(--c-ok)', waiting: 'var(--c-warn)', failed: 'var(--c-err)', frozen: 'var(--c-warn)', autohold: 'var(--c-info)', unverified: '', empty: '' };
+    const BEFORE: Record<string, string> = { verified: 'var(--c-ok)', waiting: 'var(--c-warn)', failed: 'var(--c-err)', frozen: 'var(--c-warn)', autohold: 'var(--c-info)', unverified: '', empty: '',
+      // Paused came later: the grey hatch of a state Pacto cannot observe.
+      paused: 'repeating-linear-gradient(45deg, var(--c-text-3) 0 2px, transparent 2px 4px)' };
     const fills = (file: string) => {
       const ast = parse(readFileSync(new URL(file, import.meta.url), 'utf8'), { modern: true });
       const out: Record<string, string> = {};
@@ -881,7 +922,7 @@ describe('board offers and links (B2)', () => {
     expect(fills('./DeliveryEnvironmentsView.svelte')).toEqual({});
 
     const envs = ENV_STATES.map((s) => `e-${s.key}`);
-    const over: Record<string, object> = { failed: { failed: true, verified: false }, frozen: { frozen: true }, autohold: { autoHold: true }, waiting: { held: 1 },
+    const over: Record<string, object> = { paused: { paused: { reason: 'PromoterNotSeen', message: 'promoter not seen for 6m0s', asOf: '' } }, failed: { failed: true, verified: false }, frozen: { frozen: true }, autohold: { autoHold: true }, waiting: { held: 1 },
       unverified: { verified: false }, empty: { pointer: '', version: '', verified: false }, verified: {} };
     fns.environments.mockResolvedValue({ ...listing, environmentNames: envs, environmentTiers: {}, page: { total: 1, offset: 0, limit: 25 },
       environments: ENV_STATES.map((s) => ({ ...base, environment: `e-${s.key}`, stage: s.key, namespace: s.key, ...over[s.key] })) });

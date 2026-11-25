@@ -7,8 +7,9 @@ import {
   verdictBadge, isBreaking, andList, reasonWords, verificationLabel, outcomeTone, reasonAfter, actorBadge, autonomyOf, unknownHelp, undoCause, UNKNOWN_DOCS,
   exceptParam, exceptList, offerLabel, checkText, watchText, progressStamp, isCommand, offerRequest, lifecycleWords,
   causeText, historyWindow, windowSince, samePerson, classSourceLabel, accessSourceLabel, gateLabel, applierLine, serverNow,
-  placementTip, ladderCommand, memberStateLabel, placementSourceLabel, memberRefusalLine,
+  placementTip, ladderCommand, memberStateLabel, placementSourceLabel, memberRefusalLine, pausedTip, RAMP_TYPE,
 } from './delivery.ts';
+import { envStateWord } from './envFigure.ts';
 import { changeSummary } from './changeFigure.ts';
 import {
   parseHash, deliveryInboxUrl, deliveryEnvironmentsUrl, deliveryPublishUrl, deliveryAutonomyUrl, deliveryHistoryUrl, deliveryChangeUrl,
@@ -573,5 +574,15 @@ describe('memberRefusalLine', () => {
     expect(memberRefusalLine({ code: 'NotAllowedHere', reason: 'alice may not create operations in billing' })).toBe('The member refused the request (NotAllowedHere): alice may not create operations in billing.');
     expect(memberRefusalLine({ code: 'Rejected', reason: 'pacto.published: no publisher signature' })).toBe("The member's gates rejected the promote: pacto.published: no publisher signature.");
     expect(memberRefusalLine({ reason: 'x' })).toBe('The member refused the request: x.');
+  });
+});
+
+describe('paused', () => {
+  it('words the paused state', () => {
+    expect(envStateWord('paused')).toBe('paused: the promoter is not acting');
+    expect(pausedTip({ message: 'promoter not seen for 6m0s', asOf: '2026-11-25T12:04:00Z' })).toBe('Promoter not seen for 6m0s. (asOf 2026-11-25 12:04 UTC)');
+    // An unread heartbeat claims no time.
+    expect(pausedTip({ message: 'Pacto cannot read the promoter heartbeat', asOf: '' })).toBe('Pacto cannot read the promoter heartbeat.');
+    expect(typeLabel(RAMP_TYPE)).toBe('Service-wide raise');
   });
 });

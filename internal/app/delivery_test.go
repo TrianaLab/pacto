@@ -95,6 +95,12 @@ func (f *fakeDeliveryRegistry) Resolve(ctx context.Context, _ string) (string, e
 	return dlB, f.resolveErr
 }
 
+// heartbeat is the promoter's heartbeat Lease, renewed at renew for 90s.
+func heartbeat(renew time.Time) *unstructured.Unstructured {
+	return obj("coordination.k8s.io/v1", "Lease", delivery.PolicyNamespace, delivery.HeartbeatLease, map[string]any{
+		"spec": map[string]any{"renewTime": renew.UTC().Format(time.RFC3339Nano), "leaseDurationSeconds": int64(90)}})
+}
+
 func obj(apiVersion, kind, ns, name string, fields map[string]any) *unstructured.Unstructured {
 	u := &unstructured.Unstructured{Object: map[string]any{"apiVersion": apiVersion, "kind": kind,
 		"metadata": map[string]any{"namespace": ns, "name": name, "uid": "uid-" + name}}}
@@ -134,7 +140,7 @@ func deliveryFixtureAt(t *testing.T, version, user string, groups []string, extr
 	repo := obj("source.toolkit.fluxcd.io/v1", "OCIRepository", "prod", "payments", map[string]any{
 		"spec": map[string]any{"url": "oci://reg.example/apps/payments", "insecure": true},
 	})
-	all := append([]runtime.Object{stage, upstream, repo}, objs...)
+	all := append([]runtime.Object{stage, upstream, repo, heartbeat(time.Unix(1_800_000_000, 0))}, objs...)
 	lists := map[schema.GroupVersionResource]string{at(gvrStages): "StageList", at(gvrOperations): "OperationList", at(gvrApprovals): "ApprovalList",
 		at(k8sclient.PactosGVR): "PactoList", gvrOCIRepository: "OCIRepositoryList", gvrKustomization: "KustomizationList", gvrNamespaces: "NamespaceList"}
 	c := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), lists, all...)

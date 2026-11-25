@@ -4,7 +4,7 @@
   import { createProductLoader } from '../lib/productLoader.svelte.ts';
   import { deliveryHistoryUrl, deliveryEnvironmentsUrl, fleetEntityUrl } from '../lib/router.ts';
   import { deliveryServiceUrl } from '../lib/deliveryLinks.svelte.ts';
-  import { shortDigest, levelLabel, levelHelp, shadowLabel, heldButRan, timeLabel, sentence, andList, exceptList, exceptParam, offerLabel, offerRequest, checkText, applierLine, serverNow, placementTip } from '../lib/delivery.ts';
+  import { shortDigest, levelLabel, levelHelp, shadowLabel, heldButRan, timeLabel, sentence, andList, exceptList, exceptParam, offerLabel, offerRequest, checkText, applierLine, serverNow, placementTip, pausedTip } from '../lib/delivery.ts';
   import { urlInt, limitParam } from '../lib/paging.ts';
   import { formatCount, countOf } from '../lib/format.ts';
   import Pager from '../components/Pager.svelte';
@@ -83,6 +83,7 @@
   // One state per dot, the first that holds for any Stage in the cell: the
   // worst wins. The legend and the summary column read the same list.
   const STATES = [
+    { key: 'paused', label: 'Paused', tone: 'neutral', is: (r) => !!r.paused },
     { key: 'failed', label: 'Failed', tone: 'err', is: (r) => r.failed },
     { key: 'frozen', label: 'Frozen', tone: 'warn', is: (r) => r.frozen },
     { key: 'autohold', label: 'Auto-hold', tone: 'info', is: (r) => r.autoHold },
@@ -102,7 +103,8 @@
   const dotTitle = (env, here, fedBy = []) => {
     const vs = here.filter((r) => r.pointer).map((r) => r.version || shortDigest(r.pointer)).join(', ');
     const dead = deadOf(here);
-    return `${env}${named(env)}: ${vs ? `${vs}. ` : ''}${stateOf(here).label}${here.length > 1 ? ` (${formatCount(here.length)} Stages)` : ''}${fedBy.length ? `. Fed by ${andList(fedBy, 3)}` : ''}${dead.length ? `. ${dead.join('. ')}` : ''}`;
+    const paused = here.find((r) => r.paused)?.paused;
+    return `${env}${named(env)}: ${vs ? `${vs}. ` : ''}${stateOf(here).label}${paused ? `: ${pausedTip(paused)}` : ''}${here.length > 1 ? ` (${formatCount(here.length)} Stages)` : ''}${fedBy.length ? `. Fed by ${andList(fedBy, 3)}` : ''}${dead.length ? `. ${dead.join('. ')}` : ''}`;
   };
   // The cell a dot opened, under its service's row.
   let opened = $state(null);
@@ -197,6 +199,7 @@
           {#if r.level}<span class="t-meta ev-level" data-testid="level" title={levelHelp(r.level)}>{levelLabel(r.level)}</span>{/if}
           {#if tip}<span data-testid="env-placement"><ProvenanceMark label={`Where ${r.service} runs in ${r.environment}`} text={tip} /></span>{/if}
         </span>
+        {#if r.paused}<span class="t-meta" data-testid="env-paused"><EnvMark state="paused" word paused={r.paused} /></span>{/if}
         <DeliveryBadges row={r} />
         {#if r.frozen && r.frozenReason}<span class="t-meta ev-frozen">Frozen: {sentence(r.frozenReason)}</span>{/if}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex (focus only unclamps the reason for a keyboard reader; it is whole in the DOM for a screen reader) -->
@@ -281,7 +284,7 @@
     {:else}
       {#if strip}
         <div class="t-meta ev-legend ev-key" data-testid="environments-legend">
-          {#each STATES as st (st.key)}<span><EnvMark state={st.key} decorative />{st.label}</span>{/each}
+          {#each STATES.filter((st) => st.key !== 'paused' || rows.some((r) => r.paused)) as st (st.key)}<span><EnvMark state={st.key} decorative />{st.label}</span>{/each}
           <span><span class="ev-link" aria-hidden="true"></span>Fed by the one before</span>
           <HelpTip label="the paths" text="Each row is its service's own path, in the order its Stages declare their upstreams. A line joins two environments when the second is fed by the first. A tier is only what a name says. Point at a dot or tab to it for its version, press it for the rest." />
         </div>

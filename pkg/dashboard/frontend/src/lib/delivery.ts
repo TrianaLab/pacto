@@ -9,6 +9,8 @@ import { formatCount } from './format.ts';
 
 /** The operation type that asks a person to confirm a new publisher. */
 export const TRUST_TYPE = 'delivery.pacto.trianalab.io/trust';
+/** The promoter's one service-wide autonomy raise: one inbox item for every Stage it lifts. */
+export const RAMP_TYPE = 'delivery.pacto.trianalab.io/autonomy-ramp';
 
 const TYPE_LABELS: Record<string, string> = {
   'delivery.pacto.trianalab.io/promote': 'Promote',
@@ -19,6 +21,7 @@ const TYPE_LABELS: Record<string, string> = {
   'delivery.pacto.trianalab.io/autonomy': 'Level change',
   'delivery.pacto.trianalab.io/acknowledge': 'Acknowledge upstream',
   [TRUST_TYPE]: 'Confirm publisher',
+  [RAMP_TYPE]: 'Service-wide raise',
 };
 
 /** typeLabel names an operation type in plain words. */
@@ -132,6 +135,14 @@ export function impactText(verified: boolean | undefined, en: { record?: string;
  * full stop. A note that starts with an identifier (k8s:pay/x, sha256:...)
  * keeps it as written.
  */
+/**
+ * pausedTip is what a paused mark's tip says: why the promoter is not acting on the Stage
+ * and as of when (none when the heartbeat could not be read, so no time is claimed).
+ */
+export function pausedTip(p: { message: string; asOf: string }): string {
+  return `${sentence(p.message)}${p.asOf ? ` (asOf ${timeLabel(p.asOf)})` : ''}`;
+}
+
 export function sentence(text: string | undefined): string {
   const t = shortDigests(text).trim();
   if (!t) return '';

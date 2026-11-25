@@ -574,6 +574,37 @@ func TestDeliveryStatusToolCarriesApplier(t *testing.T) {
 	}
 }
 
+// TestMCPStatusPaused: a paused row reaches the agent with its state first,
+// why and asOf, and the description says paused is never running.
+func TestMCPStatusPaused(t *testing.T) {
+	api := &stubDelivery{rows: []delivery.StageRow{{Namespace: "staging", Stage: "payments", State: "paused",
+		Paused: &delivery.Paused{Reason: delivery.PausedPromoterNotSeen, Message: "promoter not seen for 6m0s", AsOf: "2026-11-25T12:04:00Z"}}}}
+	server := mustNew("v", Authoring{}, Modes{Delivery: &DeliveryMode{API: api, Writes: false}})
+	var got delivery.ServiceStatus
+	decode(t, callToolOn(t, server, "pacto_delivery_status", map[string]any{"service": "payments"}), &got)
+	if len(got.Stages) != 1 || got.Stages[0].State != "paused" || got.Stages[0].Paused == nil || *got.Stages[0].Paused != *api.rows[0].Paused {
+		t.Fatalf("rows: %+v", got.Stages)
+	}
+	ctx := context.Background()
+	t1, t2 := mcpsdk.NewInMemoryTransports()
+	if _, err := server.Connect(ctx, t1, nil); err != nil {
+		t.Fatal(err)
+	}
+	s, err := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "c", Version: "1"}, nil).Connect(ctx, t2, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	tools, err := s.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(tools.Tools, func(x *mcpsdk.Tool) bool { return x.Name == "pacto_delivery_status" })
+	if i < 0 || !strings.Contains(tools.Tools[i].Description, "reads paused first") || !strings.Contains(tools.Tools[i].Description, "is never running") {
+		t.Fatal("the description does not say what paused means")
+	}
+}
+
 func TestRecordGetTool(t *testing.T) {
 	api := &stubDelivery{}
 	server := mustNew("v", Authoring{}, Modes{Delivery: &DeliveryMode{API: api, Writes: false}})

@@ -232,9 +232,14 @@ func (d *demoDelivery) ownPaths() {
 	// prod Stage is fed from another cluster's signed records. None of them takes
 	// part in the story. audit-log's registry watch read a version signed by
 	// a CI identity no rule covers, so a person is asked to confirm it.
+	// The promoter's watch of checkout's prod-us applier keeps failing, so it
+	// reports the Stage paused: the demo's one paused Stage.
 	for _, region := range []string{"prod-eu", "prod-us"} {
 		s := newStage("checkout", region)
 		s.Status.Conditions = []delivery.Condition{ready}
+		if region == "prod-us" {
+			s.Status.Conditions = append(s.Status.Conditions, pausedWatch)
+		}
 		d.stages = append(d.stages, s)
 	}
 	audit := newStage("audit-log", story.Prod)
@@ -294,6 +299,11 @@ const demoCorrelation = "CHG-2041"
 // ready is the Ready condition the stage reconciler writes on a Stage that
 // can promote (candidateReady).
 var ready = delivery.Condition{Type: delivery.ConditionReady, Status: "True", Reason: delivery.ConditionReady, Message: "the Stage can promote published versions"}
+
+// pausedWatch is the DeliveryPaused the stage reconciler writes while its
+// watch of the Stage's applier fails; it moves nothing in the cluster.
+var pausedWatch = delivery.Condition{Type: delivery.ConditionDeliveryPaused, Status: "True", Reason: delivery.PausedWatchFailed,
+	Message: "the watch of the Stage's applier keeps failing, so the promoter is not acting here", LastTransitionTime: "2026-11-25T12:04:00Z"}
 
 // replay builds the world the guided path starts from: every Stage, what
 // pacto publish published, and the story's beats up to B4 played through the
@@ -1451,6 +1461,13 @@ const demoLeaf = "preview"
 // Members are the hub's member plans of service (source_clusters.go).
 func (d *demoDelivery) Members(_ context.Context, service string, envs []string) []delivery.MemberPlan {
 	return demoMemberPlans(service, envs)
+}
+
+// Heartbeat is a promoter that renewed its Lease just now: the demo's one
+// paused Stage says why through the DeliveryPaused it reported.
+func (d *demoDelivery) Heartbeat(context.Context) (*time.Time, *int32, error) {
+	now, duration := d.now(), int32(90)
+	return &now, &duration, nil
 }
 
 func (d *demoDelivery) Environments(context.Context) (*delivery.EnvironmentsView, []delivery.PlacementRow, bool, error) {

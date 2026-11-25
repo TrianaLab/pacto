@@ -237,6 +237,7 @@
                         <a class="t-meta" href={deliveryAutonomyUrl({ q: s.service, ...keep })} data-testid="stage-blockers">{countOf(s.proposal.blockers.length, 'blocker')}</a>
                       {/if}
                     {/if}
+                    {#if s.raisedWith}<span class="t-meta au-help au-raised" data-testid="raised-with">Raised together with {s.service}{s.service.endsWith('s') ? '\'' : '\'s'} service-wide raise, <bdi>{s.raisedWith}</bdi>.</span>{/if}
                     {#if s.lastShadow}<span class="t-meta au-help" data-testid="would-have">Pacto would have chosen to {shadowLabel(s.lastShadow)}.</span>{/if}
                   </td>
                 </tr>
@@ -278,6 +279,7 @@
   .au-callers { display: flex; align-items: center; gap: var(--sp-1); }
   .au-none { color: var(--c-text-3); }
   .au-help { display: block; margin: var(--sp-1) 0 0 !important; }
+  .au-raised bdi { overflow-wrap: anywhere; }
   .au-kinds { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); list-style: none; margin: var(--sp-1) 0 var(--sp-2); padding: 0; font-size: var(--text-sm); color: var(--c-text-2); }
   .au-kind-n { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--c-text); }
   .au-groups { display: flex; flex-direction: column; gap: var(--sp-3); }

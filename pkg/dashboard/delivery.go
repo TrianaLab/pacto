@@ -3,6 +3,7 @@ package dashboard
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -74,6 +75,11 @@ type DeliveryAPI interface {
 	// promotion order), as the caller may see them; nil on a host with no
 	// members. What could not be read is in each plan's notes.
 	Members(ctx context.Context, service string, envs []string) []delivery.MemberPlan
+	// Heartbeat reads the promoter's heartbeat Lease (delivery.HeartbeatLease):
+	// when it last renewed and for how many seconds. No Lease is nil, nil and
+	// no error; a Lease the caller cannot read is the error, which every row
+	// shows as paused (PromoterUnknown), never running.
+	Heartbeat(ctx context.Context) (renew *time.Time, durationSeconds *int32, err error)
 }
 
 // DeliveryError is a delivery answer that says no: the HTTP status, a stable

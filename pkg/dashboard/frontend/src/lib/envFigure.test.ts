@@ -19,7 +19,7 @@ describe('fleetEnvModel', () => {
     expect(m.caption).toBe('6 Stages in 3 environments: 1 failed, 0 waiting for a person and 1 frozen.');
     // Unknown is the hatch, never a status tone; order is err, warn, frozen, unknown, ok.
     expect(ENV_STATES.find((s) => s.key === 'unverified')).toMatchObject({ tone: 'neutral', hatch: true });
-    expect(ENV_STATES.map((s) => s.tone)).toEqual(['err', 'warn', 'warn', 'frost', 'neutral', 'neutral', 'ok']);
+    expect(ENV_STATES.map((s) => s.tone)).toEqual(['err', 'warn', 'warn', 'frost', 'neutral', 'neutral', 'neutral', 'ok']);
   });
 
   it('names a feeder that is not the left neighbour, so no declared link goes unsaid', () => {
@@ -56,6 +56,13 @@ describe('fleetEnvModel', () => {
 });
 
 describe('rowState', () => {
+  it('counts a paused row as paused before failed', () => {
+    expect(rowState(row('x', { failed: true, frozen: true, paused: { reason: 'PromoterNotSeen', message: 'm', asOf: '' } })).key).toBe('paused');
+    // Paused is a can't-observe state: grey hatch, in the unknown position.
+    expect(ENV_STATES.find((s) => s.key === 'paused')).toMatchObject({ field: 'paused', tone: 'neutral', hatch: true, glyph: 'unknown' });
+    expect(ENV_STATES.map((s) => s.key).indexOf('paused')).toBe(ENV_STATES.map((s) => s.key).indexOf('unverified') - 1);
+  });
+
   it('counts a row in the first state that holds, as the server does', () => {
     expect(rowState(row('x', { failed: true, frozen: true })).key).toBe('failed');
     expect(rowState(row('x', { frozen: true, autoHold: true })).key).toBe('frozen');

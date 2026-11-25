@@ -84,6 +84,16 @@ beforeEach(() => {
 });
 
 describe('path to autonomy', () => {
+  it('says a Stage is raised with its service-wide raise', async () => {
+    fns.autonomy.mockResolvedValue({ ...page, stages: [{ ...page.stages[0], raisedWith: 'payments-ramp-0123456789' }, page.stages[1]] });
+    const { target, destroy } = render(DeliveryAutonomyView);
+    await settle();
+    const rows = [...target.querySelectorAll('[data-testid="autonomy-stages"] tbody tr')];
+    expect(text(rows[0].querySelector('[data-testid="raised-with"]')!)).toBe("Raised together with payments' service-wide raise, payments-ramp-0123456789.");
+    expect(rows[1].querySelector('[data-testid="raised-with"]')).toBeNull();
+    destroy();
+  });
+
   it('shows the share of services seen, promotions without a person, each level and its proposal', async () => {
     fns.autonomy.mockResolvedValue(page);
     const { target, destroy } = render(DeliveryAutonomyView);

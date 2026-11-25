@@ -51,9 +51,6 @@ var deadCodeAllowlist = map[string]string{
 		"code, and deleting the table to satisfy this gate would delete the coverage proof " +
 		"with it",
 
-	"pkg/delivery.RowPaused": "the row pause the CLI, MCP and the dashboard share; story 511-S7 phase P6 wires " +
-		"its readers in internal/app and pkg/dashboard and drops this entry",
-
 	"pkg/signing.GetHashAlgorithm":    sigstoreKeypair,
 	"pkg/signing.GetKeyAlgorithm":     sigstoreKeypair,
 	"pkg/signing.GetPublicKeyPem":     sigstoreKeypair,

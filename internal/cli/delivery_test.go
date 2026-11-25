@@ -95,6 +95,7 @@ func deliveryDeps(user string, dynErr error) deps {
 							"moveFirst": []any{map[string]any{"service": "orders", "message": "Ship orders first."}}, "unknown": []any{"the graph is partial"}}},
 					"verdicts": []any{map[string]any{"gate": "pacto.diff", "phase": "pre", "result": "Pass", "citation": map[string]any{"query": "{}", "runnerBundle": "SIGNED-ANSWER"}},
 						map[string]any{"gate": "x", "phase": "pre", "result": "Pass"}}}}),
+			cliHeartbeat(time.Now()),
 		)
 		// The caller may update every workload unless a test says otherwise.
 		c.PrependReactor("create", "selfsubjectaccessreviews", mayUpdateWorkloads)
@@ -112,6 +113,15 @@ func deliveryDeps(user string, dynErr error) deps {
 		return c, dynErr
 	}
 	return d
+}
+
+// cliHeartbeat is the promoter's heartbeat Lease in the chart's delivery
+// namespace, renewed at renew for 90s.
+func cliHeartbeat(renew time.Time) *unstructured.Unstructured {
+	l := u("coordination.k8s.io/v1", "Lease", delivery.HeartbeatLease, map[string]any{
+		"spec": map[string]any{"renewTime": renew.UTC().Format(time.RFC3339Nano), "leaseDurationSeconds": int64(90)}})
+	l.SetNamespace(delivery.PolicyNamespace)
+	return l
 }
 
 // approveDeps is deliveryDeps for `approve` on a Stage that asks for a fresh

@@ -634,6 +634,22 @@ func TestDemoNotReadyStage(t *testing.T) {
 	}
 }
 
+// TestDemoPausedStage: the demo has one paused Stage, checkout in prod-us,
+// whose promoter reported its applier watch failing; the others run.
+func TestDemoPausedStage(t *testing.T) {
+	_, h := demoServer(t)
+	paused := 0
+	for _, r := range environments(t, h, "") {
+		if r.Paused != nil {
+			paused++
+		}
+	}
+	r := rowOf(t, environments(t, h, "checkout"), "prod-us", "checkout")
+	if paused != 1 || r.State != "paused" || r.Paused == nil || r.Paused.Reason != delivery.PausedWatchFailed || r.Paused.AsOf == "" {
+		t.Fatalf("%d paused, prod-us/checkout %+v", paused, r.Paused)
+	}
+}
+
 // TestDemoProgressStates: through the dashboard's own handler the demo shows
 // a Stage up to date, one blocked and one waiting for a person, the frozen
 // Stage names its freeze, its held promote and the plan a person decides, and

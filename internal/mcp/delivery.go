@@ -331,7 +331,9 @@ func registerDeliveryStatus(server *mcpsdk.Server, api DeliveryAPI, writes bool)
 			"candidate, not proposed, and says what holds it back. The answer carries asOf and completeness: a partial answer means " +
 			"Stages you cannot list may exist. Rows are in promotion order, from each Stage's spec.candidates, and each names its " +
 			"upstream; cycles are named in note. Each row's state is the one the dashboard board counts it in, or unknown when the " +
-			"Stage's operations could not be read. Read-only." + checkedPass + noApprove,
+			"Stage's operations could not be read. A Stage the promoter is not acting on reads paused first, with paused naming why " +
+			"(PromoterNotSeen, PromoterUnknown, RegistryUnreachable or WatchFailed) and asOf: its other fields may be stale, and a heartbeat " +
+			"that cannot be read is never running. Read-only." + checkedPass + noApprove,
 		InputSchema: inputSchema(map[string]property{
 			"service":   {Type: "string", Description: "The service whose Stages to show"},
 			"domain":    {Type: "string", Description: "Its registry domain; a Stage that names none matches any"},

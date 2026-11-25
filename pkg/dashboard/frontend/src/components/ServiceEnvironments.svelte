@@ -48,7 +48,7 @@
 
 {#snippet stageLink(r)}
   <span class="sv-line">
-    <EnvMark state={r.state} word />
+    <EnvMark state={r.state} word paused={r.paused} />
     <a href={deliveryHistoryUrl({ namespace: r.namespace, stage: r.stage })} title={`Stage ${r.namespace}/${r.stage}`}><bdi>Stage {r.namespace}/{r.stage}</bdi></a>
     <span class="t-meta">state observed, environment declared by a Stage (admin)</span>
   </span>

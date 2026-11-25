@@ -120,9 +120,10 @@ func upstreamOf(ctx context.Context, api DeliveryAPI, st *delivery.StageObject, 
 }
 
 // stageState is the one state st is counted in; held counts the held
-// operations by namespace/Stage.
-func stageState(st delivery.StageObject, held map[string]int) string {
-	return delivery.StageState(st, held[st.Metadata.Namespace+"/"+st.Metadata.Name], false, false)
+// operations and paused holds the pauses, both by namespace/Stage.
+func stageState(st delivery.StageObject, held map[string]int, paused map[string]*delivery.Paused) string {
+	key := st.Metadata.Namespace + "/" + st.Metadata.Name
+	return delivery.StageState(st, held[key], false, paused[key] != nil)
 }
 
 // EnvironmentCount is how the Stages of one environment stand, over every
@@ -131,6 +132,7 @@ type EnvironmentCount struct {
 	Environment string   `json:"environment"`
 	Tier        string   `json:"tier,omitempty" enum:"dev,test,prod" doc:"Inferred from the name only (named like prod); never a promotion order"`
 	Stages      int      `json:"stages" doc:"Stages in this environment; the state counts sum to it"`
+	Paused      int      `json:"paused" doc:"Stages whose promoter is not acting (heartbeat stale or unreadable, or DeliveryPaused); counted before every other state"`
 	Failed      int      `json:"failed" doc:"Stages whose running digest failed"`
 	Frozen      int      `json:"frozen"`
 	AutoHold    int      `json:"autoHold" doc:"Stages on auto-hold, and neither failed nor frozen"`
@@ -145,7 +147,7 @@ type EnvironmentCount struct {
 
 // countByEnvironment counts stages by environment and state, in the
 // promotion order the Stages declare.
-func countByEnvironment(stages []delivery.StageObject, held map[string]int) []EnvironmentCount {
+func countByEnvironment(stages []delivery.StageObject, held map[string]int, paused map[string]*delivery.Paused) []EnvironmentCount {
 	counts := map[string]*EnvironmentCount{}
 	for _, st := range stages {
 		env := st.Spec.Environment
@@ -155,7 +157,9 @@ func countByEnvironment(stages []delivery.StageObject, held map[string]int) []En
 			counts[env] = c
 		}
 		c.Stages++
-		switch stageState(st, held) {
+		switch stageState(st, held, paused) {
+		case "paused":
+			c.Paused++
 		case "failed":
 			c.Failed++
 		case "frozen":

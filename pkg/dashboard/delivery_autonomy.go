@@ -115,6 +115,7 @@ type AutonomyStage struct {
 	Level       string            `json:"level,omitempty" doc:"observe, advise, auto-nonbreaking or autonomous; empty when the Stage does not report one"`
 	Proposal    *AutonomyProposal `json:"proposal,omitempty"`
 	LastShadow  *ShadowDecision   `json:"lastShadow,omitempty"`
+	RaisedWith  string            `json:"raisedWith,omitempty" doc:"The open service-wide autonomy raise (an autonomy-ramp operation in the anchor Stage's namespace) that lifts this Stage together with the others of its service; set only when the caller can read the anchor Stage"`
 }
 
 // ContractShare is how many of the services Pacto has seen have a contract.
@@ -216,6 +217,12 @@ func (s *Server) deliveryAutonomy(ctx context.Context, in *autonomyInput) (*auto
 	b := &out.Body
 	b.Listing = l
 	rows, blockers, count := autonomy(stages, callers)
+	// ponytail: one operations list in the dashboard's scope, best effort: a
+	// caller who may not list it there sees no raisedWith, which claims
+	// nothing. Per-namespace lists if that ever hides a raise people need.
+	if ops, err := api.Operations(ctx, l.scope); err == nil {
+		raisedWith(rows, ops, delivery.StagesByName(stages))
+	}
 	b.PromotionsWithoutPerson = count
 	ofService := map[string]bool{}
 	for _, st := range stages {
@@ -247,6 +254,24 @@ func (s *Server) deliveryAutonomy(ctx context.Context, in *autonomyInput) (*auto
 	}
 	b.Blockers, b.BlockersPage = pageOf(blockers, in.Blockers, in.Limit, autonomyPage)
 	return out, nil
+}
+
+// raisedWith names, on each row a still open service-wide raise lifts, that
+// raise; only when the caller listed its anchor Stage, so a raise on a Stage
+// they cannot read is never named.
+func raisedWith(rows []AutonomyStage, ops []delivery.OperationObject, byStage map[string]*delivery.StageObject) {
+	with := map[string]string{}
+	for _, o := range ops {
+		if o.Spec.Type != delivery.TypeAutonomyRamp || o.Status.Phase == delivery.PhaseConcluded || byStage[o.Metadata.Namespace+"/"+o.Spec.Stage] == nil {
+			continue
+		}
+		for _, k := range o.Spec.Params.Stages {
+			with[k] = o.Metadata.Name
+		}
+	}
+	for i, r := range rows {
+		rows[i].RaisedWith = with[r.Namespace+"/"+r.Stage]
+	}
 }
 
 func ladderFrom(st delivery.StageObject) stageLadder {

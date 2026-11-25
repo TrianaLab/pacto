@@ -25,21 +25,23 @@ type Row = NonNullable<DeliveryEnvironments['environments']>[number];
 type Graph = NonNullable<DeliveryEnvironments['promotion']>;
 type GNode = NonNullable<Graph['nodes']>[number];
 
-export type EnvState = 'failed' | 'waiting' | 'autohold' | 'frozen' | 'unverified' | 'empty' | 'verified';
+export type EnvState = 'failed' | 'waiting' | 'autohold' | 'frozen' | 'paused' | 'unverified' | 'empty' | 'verified';
 /** Canonical order (SPEC 2.2): err, warn, frozen (information), unknown, then the rest. */
 export const ENV_STATES: { key: EnvState; field: keyof Counts; tone: FigTone; hatch?: boolean; glyph: GlyphName; word: string; stamp?: string }[] = [
   { key: 'failed', field: 'failed', tone: 'err', glyph: 'err', word: 'failed', stamp: 'Failed' },
   { key: 'waiting', field: 'waiting', tone: 'warn', glyph: 'held', word: 'waiting for a person', stamp: 'Held' },
   { key: 'autohold', field: 'autoHold', tone: 'warn', glyph: 'held', word: 'on auto-hold', stamp: 'Auto-hold' },
   { key: 'frozen', field: 'frozen', tone: 'frost', glyph: 'frozen', word: 'frozen', stamp: 'Frozen' },
+  // Paused is a can't-observe state (the promoter is not acting), so it is grey hatch in the unknown position.
+  { key: 'paused', field: 'paused', tone: 'neutral', hatch: true, glyph: 'unknown', word: 'paused: the promoter is not acting' },
   { key: 'unverified', field: 'unverified', tone: 'neutral', hatch: true, glyph: 'unknown', word: 'not verified' },
   { key: 'empty', field: 'empty', tone: 'neutral', glyph: 'none', word: 'running nothing yet' },
   { key: 'verified', field: 'verified', tone: 'ok', glyph: 'ok', word: 'verified' },
 ];
 
-/** The one state a board row is counted in, as the server's stageState decides it. */
+/** The one state a board row is counted in, as the server's stageState decides it: paused first, since every other field may be stale. */
 export function rowState(r: Row): (typeof ENV_STATES)[number] {
-  const key: EnvState = r.failed ? 'failed' : r.frozen ? 'frozen' : r.autoHold ? 'autohold' : r.held > 0 ? 'waiting'
+  const key: EnvState = r.paused ? 'paused' : r.failed ? 'failed' : r.frozen ? 'frozen' : r.autoHold ? 'autohold' : r.held > 0 ? 'waiting'
     : !r.pointer ? 'empty' : !r.verified ? 'unverified' : 'verified';
   return ENV_STATES.find((s) => s.key === key)!;
 }

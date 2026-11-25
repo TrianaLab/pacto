@@ -1325,6 +1325,8 @@ export interface components {
             level?: string;
             namespace: string;
             proposal?: components["schemas"]["AutonomyProposal"];
+            /** @description The open service-wide autonomy raise (an autonomy-ramp operation in the anchor Stage's namespace) that lifts this Stage together with the others of its service; set only when the caller can read the anchor Stage */
+            raisedWith?: string;
             service: string;
             stage: string;
         };
@@ -3096,6 +3098,11 @@ export interface components {
             failed: number;
             /** Format: int64 */
             frozen: number;
+            /**
+             * Format: int64
+             * @description Stages whose promoter is not acting (heartbeat stale or unreadable, or DeliveryPaused); counted before every other state
+             */
+            paused: number;
             /**
              * Format: int64
              * @description Stages in this environment; the state counts sum to it
@@ -7119,6 +7126,11 @@ export interface components {
             decision?: string;
             from?: string;
             fromVersion?: string;
+            /**
+             * Format: int64
+             * @description For a service-wide autonomy raise: how many Stages it lifts that the caller cannot read
+             */
+            hiddenStages?: number;
             name: string;
             namespace: string;
             /** @description What must move first: the consumers whose declared range does not accept the new version, their Stages and any verified version upstream that can go first */
@@ -7134,6 +7146,8 @@ export interface components {
             /** @description The service the Stage delivers, when the caller can read the Stage */
             service?: string;
             stage: string;
+            /** @description For a service-wide autonomy raise: the namespace/name of each Stage it lifts that the caller can read */
+            stages?: string[] | null;
             to?: string;
             toVersion?: string;
             type: string;
@@ -10266,7 +10280,7 @@ export interface operations {
                 /** @description Keep only the services with a Stage in an environment whose name says this tier (inferred from the name, never an order), and only those Stages */
                 tier?: "dev" | "test" | "prod";
                 /** @description Keep only the services with a Stage in this state (the one counts.byEnvironment counts it in), and only those Stages */
-                state?: "failed" | "frozen" | "autohold" | "waiting" | "unverified" | "empty" | "verified";
+                state?: "paused" | "failed" | "frozen" | "autohold" | "waiting" | "unverified" | "empty" | "verified";
                 /** @description Keep only the Stages of the service with exactly this name; with service, each row also offers freeze and undo */
                 service?: string;
                 /** @description With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any */
