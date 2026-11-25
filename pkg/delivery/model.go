@@ -5,8 +5,7 @@
 //
 // Stable: the wire types the delivery CRDs embed (Stage, Operation and
 // Approval specs and statuses) are covered by semantic versioning from core
-// 4.7; the delivery promoter's behaviour stays Alpha (docs:
-// delivery-setup.md).
+// 4.7.
 //
 // The decision path (plan, the verdict mappings and the intent digest) holds no
 // Kubernetes, registry or clock dependency: what it reads arrives in PlanInput

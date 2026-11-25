@@ -1,8 +1,5 @@
 # The autonomy ladder
 
-!!! warning "Alpha"
-    Delivery is new: its settings and commands may still change.
-
 Pacto starts by watching your changes. It earns more freedom one step at a
 time, and a person confirms each step up. This page explains those steps, called
 levels. Words in links are defined in the
@@ -79,6 +76,17 @@ then the approver must [accept the unknown](glossary.md#accept-the-unknown). A l
 goes up one step at a time. Raising a Stage to either automatic level also
 needs the [recorder](glossary.md#recorder), so every grant of autonomy leaves a
 signed [record](glossary.md#record) that anyone can check without Pacto.
+Raising a production Stage to an automatic level also needs a passing
+[readiness](contract-reference/readiness.md) in the running contract.
+
+### One raise for the whole service
+
+The Stages Pacto creates for a service start autonomous, with every promote
+waiting for a person. Once each of them has earned it, Pacto asks one question
+for the whole service: "Raise payments to automatic staging and
+approval-gated production?". One approval lets every Stage below production
+promote on its own, and production keeps asking a person
+([the service-wide raise](integrations/kubernetes/delivery-environments.md#the-service-wide-raise)).
 
 Lowering a level needs no approval. A person can do it at any time. An AI
 agent can too, except down to observe: once git stops setting the version

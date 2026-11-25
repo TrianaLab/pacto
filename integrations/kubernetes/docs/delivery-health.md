@@ -1,8 +1,5 @@
 # Delivery reference: health checks
 
-!!! warning "Alpha"
-    Delivery is new: its settings and commands may still change.
-
 Beyond the Pacto contract check, a Stage can check a version's errors and
 response times in your monitoring, an AI agent's evals and that the service
 calls only what its contract declares (its claims). Every check answers Pass,

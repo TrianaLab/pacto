@@ -1,8 +1,5 @@
 # Delivery reference: status, progress and lifecycle
 
-!!! warning "Alpha"
-    Delivery is new: its settings and commands may still change.
-
 How to read where a service stands in [Pacto delivery](delivery.md): what
 each Stage runs, why a version cannot move yet, what you may ask for and how
 one version travelled. Every answer here only reads; changes still go through
@@ -31,7 +28,8 @@ are named in the `note` and are never silently ordered.
 
 | Field | What it says |
 |---|---|
-| `state` | The one state the board also counts: `failed`, `frozen`, `autohold`, `waiting`, `empty`, `unverified` or `verified`. Status rows add `unknown` when the Stage's operations could not be read (`heldUnknown`; the CLI prints `? held`) |
+| `state` | The one state the board also counts: `paused`, `failed`, `frozen`, `autohold`, `waiting`, `empty`, `unverified` or `verified`. Status rows add `unknown` when the Stage's operations could not be read (`heldUnknown`; the CLI prints `? held`) |
+| `paused` | Why the promoter is not acting on the Stage (`reason`, `message`) and `asOf`, when it last saw the promoter or when the pause began. Absent while the promoter acts |
 | `version`, `contractRef` | The version the running artifact's contract declares and the digest-pinned contract it names (`delivery.pacto.trianalab.io/contract`). The dashboard links it to the fleet revision page |
 | `sourceRevision` | The source revision `pacto publish` stamped on the artifact (`org.opencontainers.image.revision`): an annotation, not signed |
 | `lastCheck` | The newest re-check after release: the worst result, when it ran and each verdict with its citation. `current` is false once the Stage moved to another version |
@@ -39,6 +37,26 @@ are named in the `note` and are never silently ordered.
 | `applier.values` | The values file or Kustomize overlay the Stage's applier selects, as observed on the applyRef object (`status.applier.values`); empty when it selects none. See [Values per environment](delivery-environments.md#values-per-environment) |
 | `ready`, `readyFix` | The Ready condition and, when it is False, the change that clears it |
 | `offers` | What you may ask for here, below |
+
+### Paused
+
+`paused` comes before every other state, because while the promoter is not
+acting every other field may be stale. A pause moves nothing: no pointer or
+workload write depends on it. A row is paused when:
+
+- the promoter's heartbeat, the Lease `pacto-delivery` in the delivery
+  namespace, is older than its `leaseDurationSeconds` (90s; it renews every
+  30s) or missing: `PromoterNotSeen`, such as "promoter not seen for 6m";
+- the heartbeat cannot be read, or its `renewTime` is more than 5s in the
+  reader's future: `PromoterUnknown`. A heartbeat that cannot be read never
+  reads as running, and the unread Lease is named in `unreadable`;
+- the promoter set the Stage condition `DeliveryPaused` to `True`: with
+  `RegistryUnreachable` when it cannot read the registry, or `WatchFailed`
+  when a watch on the Stage's applier fails.
+
+Every authenticated user may read the heartbeat Lease. The CLI, MCP and the
+dashboard read the same row, and the dashboard shows the reason and `asOf` in
+the tooltip of the state mark.
 
 The CLI labels a Pass on `pacto.diff`, `pacto.impact` or
 `pacto.environment` as Checked, as the dashboard does: those gates pass once

@@ -1,8 +1,5 @@
 # Delivery reference: environments and the installation ladder
 
-!!! warning "Alpha"
-    Delivery is new: its settings and commands may still change.
-
 With delivery on, a service needs no Stage, no `environments[]` and no Flux or
 Argo CD object of its own. The promoter reads the organization index, finds
 each service whose published version has an accepted publisher verdict and
@@ -103,6 +100,41 @@ for a person, and any other starts at `observe`. Pacto never touches a
 hand-written Stage, whatever its labels say: it acts only on the objects its
 private state records it created.
 
+## The service-wide raise
+
+Once every Stage of a service has earned it, the promoter opens one
+`autonomy-ramp` operation on the service's first Stage. The inbox shows it as
+one item, such as "Raise payments to automatic staging and approval-gated
+production (12 verified staging promotions, 0 rollbacks)?". A service earns it
+when:
+
+- every Stage is one Pacto created, autonomous with every promote held for a
+  person, and recording;
+- each Stage has `spec.autonomy.proposeAfter` (default 10) verified promotes in
+  a row since its last level change, with no rollback, freeze or failure;
+- the contract running in production declares a passing readiness
+  (`pacto.readiness`).
+
+A person from the service team who may update the workload of every listed
+Stage approves it once. Before it applies, the promoter checks again: a
+rollback, a freeze, an expired readiness or a ladder change since the
+approval rejects it. Then it sets `spec.approval.always: false` on each
+listed Stage. Production is never listed and keeps asking a person.
+Step-down stays per Stage. A service with a hand-written Stage gets no raise.
+Records of an `autonomy-ramp` need core release C or later to read.
+
+## When another tool promotes
+
+Delivery only gates when another tool owns promotion. The chart lists the
+promoters it detects under `fingerprints.promoters`. When the cluster serves a
+promoter's CRD, or Pacto cannot tell whether it does, the whole installation
+is gate-only: the promoter creates no Stage, namespace or applier, writes no
+pointer and raises no automatic promote or service-wide raise, while every
+plan still runs its gates. The Environments view then leads with
+"promotion owned by Kargo: Pacto gates and writes no pointer". A workload
+that carries a promoter's label or annotation makes only its own Stage
+gate-only, as [`external: <product>`](delivery-reach.md#which-manager-applies-a-stage).
+
 ## Values per environment
 
 A Stage's `spec.environment` is a DNS label, such as `production`, fixed at
@@ -160,7 +192,10 @@ creates a missing namespace at once for a declared or observed placement. Any
 other waits until a person runs
 `pacto delivery ladder confirm --create-namespaces`, which signs the list of
 candidates that person may read. Pacto labels the namespaces it creates and
-never deletes one. `profile: hardened` refuses the value.
+deletes one only on `helm uninstall` with
+`delivery.uninstall.deleteNamespaces=true`, and only when its private state
+records it ([Leave Pacto delivery](delivery-exit.md)). `profile: hardened`
+refuses the value.
 
 ## Retirement and events
 

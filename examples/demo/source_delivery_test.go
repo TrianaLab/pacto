@@ -161,7 +161,7 @@ func storyReplayed(t *testing.T, d *demoDelivery) {
 		cands[s.Metadata.Name] = versionOf(s.Metadata.Name, s.Status.Candidate)
 	}
 	// audit-log and notification-worker travel paths of their own (SPEC 21) and offer nothing yet.
-	if want := map[string]string{"payments": "3.0.0", "checkout": "1.9.0", "fraud": "1.0.0", "orders": "", "pay-agent": "", "audit-log": "", "notification-worker": ""}; !maps.Equal(cands, want) {
+	if want := map[string]string{"payments": "3.0.0", "checkout": "1.9.0", "fraud": "1.0.0", "orders": "", "pay-agent": "", "audit-log": "", "notification-worker": "", rampService: ""}; !maps.Equal(cands, want) {
 		t.Fatalf("prod candidates %v, want %v", cands, want)
 	}
 
@@ -860,7 +860,7 @@ func TestDemoStagesCarryApplier(t *testing.T) {
 			t.Errorf("%s: applier %+v", id, *a)
 		}
 		wantKind, wantManager := delivery.ApplierFlux, "flux"
-		if st.Spec.Service.Name == "payments" {
+		if st.Spec.Service.Name == "payments" || st.Spec.Service.Name == rampService {
 			wantKind, wantManager = delivery.ApplierArgoCD, "argocd"
 		}
 		if cmp.Or(st.Spec.ApplyRef.Kind, delivery.ApplierFlux) != wantKind || a.Manager != wantManager {
@@ -1071,5 +1071,34 @@ func TestDemoReadinessBeatPlays(t *testing.T) {
 	if p.Predicted != delivery.PredictRejected || i < 0 || p.Verdicts[i].Result != delivery.Fail ||
 		p.Verdicts[i].Citation["code"] != delivery.CodeReadinessBelowMinimum || p.Verdicts[i].Citation["missing"] != "load-test" {
 		t.Fatalf("plan %+v", p)
+	}
+}
+
+// TestDemoRampItem: invoices' service-wide raise waits in the inbox as one
+// item that asks the plan question and lists the Stage it lifts; team
+// payments approves it, test stops asking a person and prod keeps asking.
+func TestDemoRampItem(t *testing.T) {
+	d, h := demoServer(t)
+	if err := d.SetPersona(story.Alice.Name, true); err != nil {
+		t.Fatal(err)
+	}
+	items := inbox(t, h)
+	i := slices.IndexFunc(items, func(it dashboard.InboxItem) bool { return it.Type == delivery.TypeAutonomyRamp })
+	if i < 0 {
+		t.Fatalf("no service-wide raise in alice's inbox: %+v", items)
+	}
+	it := items[i]
+	if it.Question != "Raise invoices to automatic test and approval-gated production (12 verified test promotions, 0 rollbacks)?" ||
+		!slices.Equal(it.Stages, []string{"test/invoices"}) || it.HiddenStages != 0 {
+		t.Fatalf("ramp item %+v", it)
+	}
+	if _, err := d.Approve(t.Context(), it.Namespace, it.Name, delivery.Approve, ""); err != nil {
+		t.Fatal(err)
+	}
+	o, _ := d.Get(t.Context(), it.Namespace, it.Name)
+	test, prod := d.stage(story.Test, rampService), d.stage(story.Prod, rampService)
+	if o.Status.Outcome != delivery.Succeeded || !strings.HasPrefix(o.Status.Reason, "AutonomyRaised: invoices automatic on test/invoices") ||
+		test.Spec.Approval.Always || !prod.Spec.Approval.Always {
+		t.Fatalf("after approval: %s %q, test always %v, prod always %v", o.Status.Outcome, o.Status.Reason, test.Spec.Approval.Always, prod.Spec.Approval.Always)
 	}
 }

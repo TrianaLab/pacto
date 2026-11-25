@@ -1,8 +1,5 @@
 # Delivery reference: security model
 
-!!! warning "Alpha"
-    Delivery is new: its settings and commands may still change.
-
 Every change Pacto delivery makes goes through an Operation. A person, a CI
 job and an AI agent over MCP each create one, and the promoter plans and
 checks it. The operator chart's admission policies check who writes each

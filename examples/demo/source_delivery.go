@@ -151,7 +151,7 @@ func stageKey(ns, name string) string { return ns + "/" + name }
 func newStage(service, env string) *delivery.StageObject {
 	s := &delivery.StageObject{Metadata: delivery.ObjectMeta{Name: service, Namespace: env, UID: "stage-" + env + "-" + service}}
 	s.Spec = delivery.StageSpec{Service: delivery.ServiceRef{Name: service}, Environment: env, ApplyRef: delivery.ApplyRef{Name: service}}
-	if service == "payments" { // payments ships through Argo CD; every other service through Flux
+	if service == "payments" || service == rampService { // these ship through Argo CD in Stages Pacto created; every other service through Flux
 		s.Spec.ApplyRef.Kind = delivery.ApplierArgoCD
 		managedStage(s)
 	}
@@ -393,7 +393,67 @@ func (d *demoDelivery) replay(start time.Time) error {
 		s.Status.Proposal = d.proposal(s)
 	}
 	d.watchRegistry()
+	d.raiseRamp()
 	return nil
+}
+
+// rampService is the simulated service whose Stages Pacto created from the
+// installation ladder and that earned the service-wide raise: it takes no
+// part in the story, and team payments answers for it.
+const rampService = "invoices"
+
+// rampPromotions is how many verified promotes invoices' test Stage earned.
+const rampPromotions = 12
+
+// raiseRamp holds the one service-wide raise the promoter opened for
+// invoices: both Stages start autonomous with every promote held for a
+// person, test earned the raise and prod keeps asking. Simulated: the real
+// promoter plans it with delivery.PlanFor from the Stages' evidence.
+// ponytail: invoices has no story contract, so its Stages run no version
+// here and the 12 verified promotes are only the question's.
+func (d *demoDelivery) raiseRamp() {
+	for _, env := range []string{story.Test, story.Prod} {
+		s := newStage(rampService, env)
+		s.Spec.Approval.Always = true
+		if env == story.Test { // fed through a Flux OCIRepository, so no registry watch judges it
+			s.Spec.Candidates = delivery.Candidates{OCIRepositoryRef: &delivery.LocalRef{Name: rampService + "-candidates"}}
+		}
+		s.Status.Stream = delivery.Stream{ID: clusterID + "/" + env + "/" + rampService, Anchor: "registry.example/story/records@sha256:" + rampService + env, RegistryMode: "native"}
+		s.Status.Conditions = []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}, ready}
+		s.Status.Applier = adoptedApplier(s, d.clock())
+		d.streams[stageKey(env, rampService)] = &stream{}
+		d.stages = append(d.stages, s)
+	}
+	anchor := d.stage(story.Test, rampService)
+	prop := delivery.RampProposal{Anchor: delivery.StageRef{Name: rampService, Namespace: story.Test},
+		Stages: []string{stageKey(story.Test, rampService)}, Environments: []string{story.Test}, Promotions: rampPromotions}
+	q := delivery.RampQuestion(rampService, prop)
+	spec := delivery.OperationSpec{Type: delivery.TypeAutonomyRamp, Stage: rampService, Facet: delivery.FacetRamp,
+		Params: delivery.Params{Stages: prop.Stages}, Reason: q, Actor: delivery.Actor{User: story.Promoter.User}}
+	spec.IntentDigest = delivery.IntentDigest(spec, anchor.Spec)
+	at := stamp(d.clock())
+	class, by := story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
+	p := delivery.Plan{Predicted: delivery.PredictHeld, Question: q, IntentDigest: spec.IntentDigest,
+		Floor:    delivery.Floor{Human: true, Decision: delivery.Approve, Owners: []string{"payments"}},
+		Verdicts: []delivery.Verdict{{Gate: delivery.GateAutonomy, Phase: "pre", Result: delivery.Pass, Message: q}}}
+	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: story.Test, Name: rampService + "-ramp-0a1b2c3d4e",
+		UID: "op-ramp-" + rampService, CreationTimestamp: at}, Spec: spec}
+	o.Status.ActorClass, o.Status.ActorClassifiedBy = class, by
+	o.Status.Plan, o.Status.Verdicts, o.Status.Times.Admitted, o.Status.Phase, o.Status.Question = &p, p.Verdicts, at, delivery.PhaseHeld, q
+	d.ops = append(d.ops, o)
+}
+
+// applyRamp is the promoter concluding an approved service-wide raise: each
+// listed Stage stops asking a person for every promote, production keeps it.
+func (d *demoDelivery) applyRamp(o *delivery.OperationObject) {
+	for _, k := range o.Spec.Params.Stages {
+		ns, name, _ := strings.Cut(k, "/")
+		d.stage(ns, name).Spec.Approval.Always = false
+	}
+	o.Status.Question = ""
+	o.Status.Reason = "AutonomyRaised: " + d.stage(o.Metadata.Namespace, o.Spec.Stage).Spec.Service.Name + " automatic on " +
+		strings.Join(o.Spec.Params.Stages, ", ") + "; production keeps approval"
+	d.conclude(o, delivery.Succeeded, "")
 }
 
 // recheck is the promoter's re-check after release (the operator's
@@ -1314,6 +1374,8 @@ func (d *demoDelivery) decide(o *delivery.OperationObject, c delivery.Caller, de
 		d.conclude(o, delivery.Succeeded, delivery.AcceptedUnknown)
 	case o.Spec.Type == delivery.TypeTrust:
 		d.confirmSigner(o, c, approval)
+	case o.Spec.Type == delivery.TypeAutonomyRamp:
+		d.applyRamp(o)
 	default:
 		o.Status.Question = ""
 		d.start(o)

@@ -62,8 +62,8 @@ type StatsEvent struct {
 
 // StatsServices is the demo's topology: the story services on test then prod,
 // checkout's prod-eu and prod-us fed by test, audit-log's prod Stage fed by
-// new artifacts and notification-worker's prod Stage fed by another cluster's
-// records.
+// new artifacts, notification-worker's prod Stage fed by another cluster's
+// records and invoices, whose Stages Pacto created, on test then prod.
 func StatsServices() []StatsService {
 	var out []StatsService
 	for _, name := range []string{"payments", "checkout", "orders", "fraud", "pay-agent"} {
@@ -94,7 +94,11 @@ func StatsServices() []StatsService {
 	}
 	return append(out,
 		StatsService{Name: "audit-log", Stages: []StatsStage{{Namespace: Prod, Name: "audit-log", Environment: Prod, Upstream: "artifact"}}},
-		StatsService{Name: "notification-worker", Stages: []StatsStage{{Namespace: Prod, Name: "notification-worker", Environment: Prod, Upstream: "records"}}})
+		StatsService{Name: "notification-worker", Stages: []StatsStage{{Namespace: Prod, Name: "notification-worker", Environment: Prod, Upstream: "records"}}},
+		StatsService{Name: "invoices", Stages: []StatsStage{
+			{Namespace: Test, Name: "invoices", Environment: Test, Upstream: "artifact"},
+			{Namespace: Prod, Name: "invoices", Environment: Prod, Upstream: "stage:" + Test + "/invoices"},
+		}})
 }
 
 // promoteRefused are the published story versions no Stage ever runs: a gate
@@ -430,6 +434,10 @@ func storyEvents() []StatsEvent {
 		blockedImpact(ago(10, 9), "payments", 0, 5, 1, 1),
 		// audit-log's Stage is frozen while its candidates verify no publisher.
 		operation(ago(9, 10), delivery.TypeFreeze, "audit-log", Prod, -1, -1, delivery.Succeeded, "", Alice),
+		// invoices' Stages, which Pacto created, hold every promote for a person
+		// until its service-wide raise: alice approves one in test, then in prod.
+		held(promote(ago(9, 8), "invoices", Test, -1, -1), 20*time.Minute, Alice),
+		held(promote(ago(9, 6), "invoices", Prod, -1, -1), 20*time.Minute, Alice),
 		// fraud publishes for the first time.
 		publishRun(ago(8, 10), "fraud", -1, 0),
 		promote(ago(8, 8), "fraud", Test, -1, 0),

@@ -282,6 +282,7 @@ nav:
           - Appliers: integrations/kubernetes/delivery-reach.md
           - Several clusters: integrations/kubernetes/delivery-members.md
           - Security model: integrations/kubernetes/delivery-security.md
+          - Leave Pacto delivery: integrations/kubernetes/delivery-exit.md
       - Contract reference:
           - contract-reference/index.md
           - Contract sections: contract-reference/sections.md

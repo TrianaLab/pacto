@@ -129,3 +129,17 @@ test('a ladder read in part offers no Confirm and says why', async ({ page }) =>
   await expect(ladder.getByTestId('ladder-unread')).toHaveText('Pacto read the ladder records in part (the ladder records: 503), so nobody can confirm until it reads them.');
   await expect(ladder.getByRole('button', { name: 'Confirm', exact: true })).toHaveCount(0);
 });
+
+test("invoices' service-wide raise waits in the inbox as one item with its Stages collapsed", async ({ page }) => {
+  await inbox(page);
+  await switchTo(page, 'alice');
+  const title = page.getByRole('link', { name: 'Raise invoices to automatic test and approval-gated production (12 verified test promotions, 0 rollbacks)?' });
+  await expect(title).toBeVisible({ timeout: T });
+  const stages = page.getByTestId('ramp-stages');
+  await expect(stages).toHaveCount(1);
+  await expect(stages.locator('summary')).toHaveText('1 Stage raised together');
+  await expect(stages.getByText('test/invoices')).toBeHidden();
+  await stages.locator('summary').click();
+  await expect(stages.getByText('test/invoices')).toBeVisible();
+  await audit(page, 'inbox, service-wide raise');
+});

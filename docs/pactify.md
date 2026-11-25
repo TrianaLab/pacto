@@ -183,9 +183,6 @@ refused, and a published version is never overwritten; see
 
 ## 4. Connect the service to your cluster
 
-!!! warning "Alpha"
-    Delivery is new: its settings and commands may still change.
-
 Install, once per cluster, Flux, the Pacto operator (it checks each
 running service against its contract) and delivery (it decides which version
 runs in each environment). One Helm chart installs both. With a private registry, give delivery a login
