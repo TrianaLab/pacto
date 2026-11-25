@@ -268,11 +268,6 @@ func runPromoter(args []string) error {
 		Events: mgr.GetEventRecorderFor("pacto-delivery")}).SetupWithManager(mgr); err != nil {
 		return err
 	}
-	if err := mgr.Add(&delivery.Heartbeat{Reader: mgr.GetAPIReader(), Writer: mgr.GetClient(),
-		Namespace: os.Getenv("POD_NAMESPACE"), Holder: os.Getenv("POD_NAME"),
-		Every: 30 * time.Second, Duration: 90 * time.Second, Now: time.Now}); err != nil {
-		return err
-	}
 	return startPromoter(mgr, user)
 }
 
@@ -357,6 +352,11 @@ func cdevents(sink, clusterID string) *delivery.Events {
 
 // startPromoter adds the promoter's health checks and runs the manager.
 func startPromoter(mgr manager.Manager, user string) error {
+	if err := mgr.Add(&delivery.Heartbeat{Reader: mgr.GetAPIReader(), Writer: mgr.GetClient(),
+		Namespace: os.Getenv("POD_NAMESPACE"), Holder: os.Getenv("POD_NAME"),
+		Every: 30 * time.Second, Duration: 90 * time.Second, Now: time.Now}); err != nil {
+		return err
+	}
 	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
 		return err
 	}

@@ -101,6 +101,12 @@ func TestProposeRampBlockers(t *testing.T) {
 			t.Fatalf("%s: want a %s blocker and nothing lifted, got %+v", c.name, c.want, got)
 		}
 	}
+	// A person's rollback before the last level change is outside the window.
+	before := rampStages()
+	before[1].Status.Stream.Concluded = append([]Concluded{{UID: "rb", Type: TypeRollback, Outcome: Succeeded, Person: true}, {UID: "lv", Type: TypeAutonomy, Outcome: Succeeded}}, before[1].Status.Stream.Concluded...)
+	if got := ProposeRamp(ServiceRef{Name: "payments"}, before, allOwned, nil, bundle("payments", "2.4.2").Contract, now); len(got.Blockers) != 0 {
+		t.Fatalf("a rollback before the level changed does not block: %+v", got.Blockers)
+	}
 	// MaxBlockers bounds the list.
 	var many []StageObject
 	for i := range MaxBlockers {

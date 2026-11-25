@@ -582,17 +582,27 @@ func (r *StageReconciler) readyConds(ctx context.Context, stage *dv1.Stage, want
 			want = notReady(ReasonUnguarded, why+", so the promoter admits no operation and counts no approval")
 		}
 	}
-	if observing && want.Status == statusTrue {
+	if want.Status == statusTrue {
+		want = r.readyWhy(want, observing, unlabelled)
+	}
+	return append(conds, want), nil
+}
+
+// readyWhy is the reason and message of a True Ready: observing (guarded,
+// or with GitOps owning an unlabelled applyRef), and gate-only when another
+// tool promotes.
+func (r *StageReconciler) readyWhy(want delivery.Condition, observing, unlabelled bool) delivery.Condition {
+	if observing {
 		want.Reason, want.Message = delivery.ReasonObservingGuarded, "the Stage observes, and the applyRef carries "+ApplyRefLabel+
 			", so GitOps cannot write the pointer until a person removes the label or the Stage leaves observe"
 		if unlabelled {
 			want.Reason, want.Message = delivery.ReasonObserving, "the Stage observes: GitOps owns the applyRef and Pacto plans what it would do"
 		}
 	}
-	if owners := r.Cluster.GateOnly(); len(owners) > 0 && want.Status == statusTrue {
+	if owners := r.Cluster.GateOnly(); len(owners) > 0 {
 		want.Message = gateOnlyWhy(owners)
 	}
-	return append(conds, want), nil
+	return want
 }
 
 // candidateReady reads the Stage's candidate source and says whether it can

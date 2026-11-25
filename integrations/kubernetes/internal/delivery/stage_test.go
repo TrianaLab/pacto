@@ -884,6 +884,21 @@ func TestDeliveryPausedCondition(t *testing.T) {
 	if c := r.pausedCond(s, ready); c.Status != statusFalse || c.Reason != delivery.PausedRunning {
 		t.Errorf("running (nil WatchHealth): %+v", c)
 	}
+	// A reconcile writes it beside Ready.
+	e := newEnv(t, stageObj(dA), ociRepo("payments", dA, "", false))
+	must(t, e.reconcileStage("payments-prod"))
+	if c := conditionOf(e.getStage().Status.Conditions, delivery.ConditionDeliveryPaused); c == nil || c.Status != statusFalse || c.Reason != delivery.PausedRunning {
+		t.Fatalf("conditions %+v", e.getStage().Status.Conditions)
+	}
+}
+
+// TestDeliveryPausedWatchFailed: DeliveryPaused is True with WatchFailed
+// while the watch of the Stage's applier kind failed within the last resync.
+func TestDeliveryPausedWatchFailed(t *testing.T) {
+	now := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
+	r := &StageReconciler{Now: func() time.Time { return now }}
+	s := stageObj(dA)
+	ready := delivery.Condition{Type: delivery.ConditionReady, Status: statusTrue, Reason: delivery.ConditionReady}
 	for kind, gvk := range map[string]schema.GroupVersionKind{"": gvkOCIRepository, delivery.ApplierArgoCD: gvkApplication,
 		delivery.ApplierHelmRelease: gvkHelmRelease} {
 		at := now.Add(-30 * time.Second)
@@ -896,11 +911,5 @@ func TestDeliveryPausedCondition(t *testing.T) {
 		if c := r.pausedCond(s, ready); c.Status != statusFalse {
 			t.Errorf("%q a failure older than the resync is over: %+v", kind, c)
 		}
-	}
-	// A reconcile writes it beside Ready.
-	e := newEnv(t, stageObj(dA), ociRepo("payments", dA, "", false))
-	must(t, e.reconcileStage("payments-prod"))
-	if c := conditionOf(e.getStage().Status.Conditions, delivery.ConditionDeliveryPaused); c == nil || c.Status != statusFalse || c.Reason != delivery.PausedRunning {
-		t.Fatalf("conditions %+v", e.getStage().Status.Conditions)
 	}
 }
