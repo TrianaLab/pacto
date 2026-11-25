@@ -214,6 +214,21 @@ describe('what a check concluded', () => {
     expect(verdictBadge({})).toEqual({ label: '', tone: 'badge-neutral', chip: '' });
   });
 
+  it('labels the pacto.readiness gate', () => {
+    expect(gateLabel('pacto.readiness')).toBe('Production readiness');
+  });
+
+  it('explains an Unknown pacto.readiness verdict', () => {
+    const help = unknownHelp({ gate: 'pacto.readiness', citation: { code: 'READINESS_UNKNOWN', status: 'GATE_UNVERIFIED' } });
+    expect(help).toContain('Declare readiness in the contract');
+    expect(help).toContain('readiness.expires');
+  });
+
+  it('a passing pacto.readiness reads Pass', () => {
+    expect(verdictBadge({ gate: 'pacto.readiness', result: 'Pass', citation: { score: '95', minScore: '90', provenance: 'declared' } })).toEqual({ label: 'Pass', tone: 'badge-ok', chip: '' });
+    expect(verdictBadge({ gate: 'pacto.readiness', result: 'Fail', citation: { code: 'READINESS_BELOW_MINIMUM' } })).toEqual({ label: 'Fail', tone: 'badge-err', chip: '' });
+  });
+
   it('says whether a plan is breaking and lists names with no serial comma', () => {
     expect(isBreaking([{}, { citation: { classification: 'BREAKING' } }])).toBe(true);
     expect(isBreaking([{ citation: { classification: 'POTENTIAL_BREAKING' } }])).toBe(false);

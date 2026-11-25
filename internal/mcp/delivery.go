@@ -82,7 +82,13 @@ const deliveryInstructions = "Pacto delivery decides which version each environm
 const manifestsNote = " When the installation turns the manifest inspector on, a promote plan's pacto.manifests verdict " +
 	"citation lists the objects the version applies (objects), what the inspector refused (refused) or could not read (unread) " +
 	"and the refusal code (code: RawInfraInArtifact when profile idp refuses raw infrastructure; declare a dependency on an offering instead). " +
-	"The pacto.manifests citation names the values file the applier selects (valuesFile, valuesDigest)."
+	"The pacto.manifests citation names the values file the applier selects (valuesFile, valuesDigest)." + readinessNote
+
+// readinessNote says how an agent reads the readiness gate of a production
+// promote.
+const readinessNote = " A promote into a production Stage plans pacto.readiness over the contract's declared readiness: " +
+	"READINESS_BELOW_MINIMUM (a Fail naming the missing or expired claims) rejects it and nobody can accept it, and READINESS_UNKNOWN " +
+	"(status GATE_UNVERIFIED, no readable readiness) asks a person to accept the unknown; declare readiness in the contract or renew readiness.expires."
 
 // registerDelivery adds the delivery tools. writes registers propose and
 // cancel; the command layer passes true only when the caller is not a human

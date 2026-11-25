@@ -731,6 +731,11 @@ func TestPlanToolDescribesManifests(t *testing.T) {
 	if !strings.Contains(deliveryInstructions, manifestsNote) {
 		t.Fatal("the instructions do not describe the pacto.manifests citation")
 	}
+	for _, want := range []string{delivery.GateReadiness, delivery.CodeReadinessBelowMinimum, delivery.CodeReadinessUnknown, delivery.CodeGateUnverified} {
+		if !strings.Contains(tools.Tools[i].Description, want) {
+			t.Fatalf("the plan tool does not name %s", want)
+		}
+	}
 }
 
 // TestPlanToolMemberMode: with service and environment and no stage, the

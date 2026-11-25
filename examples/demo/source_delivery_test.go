@@ -1036,3 +1036,24 @@ func TestDemoLadderProposal(t *testing.T) {
 		t.Error("alice may not confirm the installation ladder")
 	}
 }
+
+// TestDemoReadinessBeatPlays: the B-readiness beat plays in the demo. A
+// promote of payments 2.4.4 into prod is rejected by the pacto.readiness
+// verdict, which cites READINESS_BELOW_MINIMUM and the claim it misses.
+func TestDemoReadinessBeatPlays(t *testing.T) {
+	d, h := demoServer(t)
+	// 2.4.4 verified in test, so prod may take it and only its readiness decides.
+	test, dg := d.stage(story.Test, "payments"), digest("payments", "2.4.4")
+	test.Status.Verified = delivery.AddDigest(test.Status.Verified, dg, delivery.MaxVerified)
+	test.Status.Offered = delivery.AddDigest(test.Status.Offered, dg, delivery.MaxOffered)
+	req := `{"namespace":"` + story.Prod + `","stage":"payments","onBehalfOf":"dana@example.com","to":"` + dg + `"}`
+	var p delivery.PlanAnswer
+	if code := call(t, h, "POST", "/api/delivery/plan", req, &p); code != 200 {
+		t.Fatalf("plan %d", code)
+	}
+	i := slices.IndexFunc(p.Verdicts, func(v delivery.Verdict) bool { return v.Gate == delivery.GateReadiness })
+	if p.Predicted != delivery.PredictRejected || i < 0 || p.Verdicts[i].Result != delivery.Fail ||
+		p.Verdicts[i].Citation["code"] != delivery.CodeReadinessBelowMinimum || p.Verdicts[i].Citation["missing"] != "load-test" {
+		t.Fatalf("plan %+v", p)
+	}
+}

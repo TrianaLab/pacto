@@ -76,6 +76,9 @@ func StatsServices() []StatsService {
 			panic(err) // ponytail: embedded at build time; TestEveryContractValidates reads the same files
 		}
 		for _, v := range versions {
+			if slices.Contains(promoteRefused[name], v.Name()) {
+				continue
+			}
 			rev, err := Revision(name, v.Name())
 			if err != nil {
 				panic(err)
@@ -93,6 +96,12 @@ func StatsServices() []StatsService {
 		StatsService{Name: "audit-log", Stages: []StatsStage{{Namespace: Prod, Name: "audit-log", Environment: Prod, Upstream: "artifact"}}},
 		StatsService{Name: "notification-worker", Stages: []StatsStage{{Namespace: Prod, Name: "notification-worker", Environment: Prod, Upstream: "records"}}})
 }
+
+// promoteRefused are the published story versions no Stage ever runs: a gate
+// refuses every promote of them (payments 2.4.4, B-readiness). The run records
+// keep them out of the services' revisions, so the stats never count one as a
+// service's newest revision and the revision indexes below do not move.
+var promoteRefused = map[string][]string{"payments": {"2.4.4"}}
 
 // historyDigest is the contract digest of synthetic history revision n.
 func historyDigest(service string, n int) string {
@@ -363,7 +372,7 @@ func held(e StatsEvent, d time.Duration, by Persona) StatsEvent {
 
 // storyEvents are the newest 30 days: the payments story. Revision indexes
 // are the story versions in order (payments 2.3.0, 2.4.0, 2.4.1, 2.4.2, 2.4.3,
-// 3.0.0). orders' promotes have no publish record, so their lead time is
+// 3.0.0; 2.4.4 is in promoteRefused). orders' promotes have no publish record, so their lead time is
 // unknown; prod-us promotes once, so its other weeks have no rate; pay-agent's
 // gate is unverified; test's newest week holds a rollback and no succeeded
 // promote, so its rollback rate has nothing to count; and the oldest two days

@@ -201,7 +201,7 @@ func versionOf(service, digest string) string {
 }
 
 var storyVersions = map[string][]string{
-	"payments":  {"2.3.0", "2.4.0", "2.4.1", "2.4.2", "2.4.3", "3.0.0"},
+	"payments":  {"2.3.0", "2.4.0", "2.4.1", "2.4.2", "2.4.3", "2.4.4", "3.0.0"},
 	"checkout":  {"1.8.0", "1.9.0"},
 	"orders":    {"1.4.0"},
 	"fraud":     {"1.0.0"},

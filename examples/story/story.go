@@ -340,6 +340,17 @@ var Beats = []Beat{
 		Expect: Outcome{Classification: "POTENTIAL_BREAKING", RequiredBump: diff.BumpMinor, Predicted: delivery.PredictHeld,
 			Decision: delivery.AcceptUnknown, Asked: []string{"payments"}, Verify: delivery.Fail},
 	},
+	// B-readiness: payments 2.4.4 is 2.4.2 with its load test not done, so the
+	// readiness it declares is 70 against minScore 90. A promote into a
+	// production Stage needs a passing readiness, so pacto.readiness rejects
+	// it and nobody is asked (TestStoryReadinessBeat).
+	{
+		ID:      "B-readiness",
+		Says:    "payments 2.4.4 is refused in prod: its readiness is 70 and production needs 90.",
+		Why:     "A promotion into production needs the readiness its contract declares to reach minScore, and the 2.4.4 load test is not done.",
+		Service: "payments", Environment: Prod, Actor: PayAgent, From: "2.4.2", To: "2.4.4", Running: before3,
+		Expect: Outcome{Classification: "NON_BREAKING", RequiredBump: diff.BumpPatch, Predicted: delivery.PredictRejected, Refusal: delivery.GateReadiness},
+	},
 }
 
 // Bundle reads the story contract of service at version.

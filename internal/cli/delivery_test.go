@@ -702,6 +702,23 @@ func TestPrintPlanLabelsEvidenceGates(t *testing.T) {
 	}
 }
 
+// TestPlanPrintsVerdictCode: a verdict that cites a stable code prints it
+// before its message, so a reader sees why without the citation.
+func TestPlanPrintsVerdictCode(t *testing.T) {
+	var b strings.Builder
+	printPlan(&b, delivery.PlanAnswer{Plan: delivery.Plan{Verdicts: []delivery.Verdict{
+		{Gate: delivery.GateReadiness, Result: delivery.Fail, Message: "readiness 70 is below minScore 90 (missing: load-test)",
+			Citation: map[string]string{"code": delivery.CodeReadinessBelowMinimum, "provenance": "declared"}},
+		{Gate: delivery.GateContract, Result: delivery.Pass, Message: "readable", Citation: map[string]string{"provenance": "declared"}},
+	}}})
+	for _, want := range []string{"  pacto.readiness   Fail     READINESS_BELOW_MINIMUM: readiness 70 is below minScore 90 (missing: load-test)\n",
+		"  pacto.contract    Pass     readable\n"} {
+		if !strings.Contains(b.String(), want) {
+			t.Fatalf("want %q in\n%s", want, b.String())
+		}
+	}
+}
+
 func TestRequestFromCorrelationID(t *testing.T) {
 	cmd := &cobra.Command{}
 	addRequestFlags(cmd)

@@ -2137,11 +2137,15 @@ export function installScaleFixture(): void {
     if (flags.__pactoInspected && method === 'POST' && route === '/api/delivery/plan' && Array.isArray(doc.verdicts)) {
       const refused = [`ClusterRoleBinding ${longName('orders-admin')} is cluster-scoped`, `Deployment ${longName('orders')} is in ${longName('kube-system')}, outside prod`];
       // The fixture's verdict stands in for the demo's own (an inspected Stage plans one).
-      const verdicts = (doc.verdicts as Record<string, unknown>[]).filter((v) => v.gate !== 'pacto.manifests');
+      const verdicts = (doc.verdicts as Record<string, unknown>[]).filter((v) => v.gate !== 'pacto.manifests' && v.gate !== 'pacto.readiness');
       doc.verdicts = verdicts;
       verdicts.push({ gate: 'pacto.manifests', phase: 'pre', result: 'Fail', message: `the version reaches outside prod: ${refused.join('; ')}`,
         citation: { artifact: 'manifests', objects: `${Array.from({ length: 50 }, (_, i) => `Deployment ${longName(`orders-${i}`)}`).join(', ')} and 12 more`, refused: refused.join('; '),
           valuesFile: `${longName('values-production-eu-west')}/values_production_eu_west_1_settlement_reconciliation_ledger_export_partner_feed.yaml`, valuesDigest: 'sha256:' + 'e'.repeat(64) } });
+      // The readiness line at its longest: a Fail naming the 16 claims it caps at.
+      const missing = Array.from({ length: 16 }, (_, i) => longName(`claim-${String(i).padStart(2, '0')}`));
+      verdicts.push({ gate: 'pacto.readiness', phase: 'pre', result: 'Fail', message: `readiness 12 is below minScore 90 (missing: ${missing.join(', ')})`,
+        citation: { code: 'READINESS_BELOW_MINIMUM', score: '12', minScore: '90', missing: missing.join(','), provenance: 'declared' } });
     }
     if (flags.__pactoMultiCluster && method === 'GET' && route === '/api/fleet/entities' && doc.meta) {
       const n63 = (s: string) => `${s}-${'x'.repeat(63)}`.slice(0, 63);

@@ -67,7 +67,7 @@ func TestEveryContractValidates(t *testing.T) {
 		n++
 		return nil
 	})
-	if err != nil || n != 12 {
+	if err != nil || n != 13 {
 		t.Fatalf("walked %d contracts: %v", n, err)
 	}
 }
@@ -702,5 +702,33 @@ func TestStoryRequesterNeverDecides(t *testing.T) {
 				t.Errorf("%s asks %s, a team dana is on", b.ID, team)
 			}
 		}
+	}
+}
+
+// TestStoryReadinessBeat: B-readiness is rejected by the pacto.readiness
+// verdict alone, which cites READINESS_BELOW_MINIMUM, the score and the
+// claim that is missing, and nobody is asked. The 2.4.2 it would replace
+// passes the same gate.
+func TestStoryReadinessBeat(t *testing.T) {
+	p := plan(t, beat(t, "B-readiness"))
+	var v delivery.Verdict
+	for _, x := range p.Verdicts {
+		if x.Gate == delivery.GateReadiness {
+			v = x
+		}
+	}
+	want := map[string]string{"code": delivery.CodeReadinessBelowMinimum, "score": "70", "minScore": "90", "missing": "load-test", "provenance": "declared"}
+	if p.Predicted != delivery.PredictRejected || p.Floor.Human || v.Result != delivery.Fail || !reflect.DeepEqual(v.Citation, want) {
+		t.Fatalf("plan %+v\nverdict %+v", p, v)
+	}
+	if !strings.Contains(v.Message, "readiness 70 is below minScore 90") {
+		t.Errorf("message %q", v.Message)
+	}
+	b, err := Bundle("payments", "2.4.2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := delivery.ReadinessVerdict(b.Contract, Now); v.Result != delivery.Pass {
+		t.Fatalf("2.4.2 must pass the readiness gate: %+v", v)
 	}
 }
