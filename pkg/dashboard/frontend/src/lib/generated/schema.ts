@@ -752,6 +752,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fleet/people/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A person
+         * @description The teams a person belongs to, from the same sources as a team, and the changes they made or decided on in the signed delivery records you may read, newest first.
+         */
+        get: operations["fleet-person"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fleet/providers": {
         parameters: {
             query?: never;
@@ -904,6 +924,26 @@ export interface paths {
          * @description Returns one operational target and its exact linked contract revision. Keyed by the TargetKey (query param) for bounded lazy detail loading.
          */
         get: operations["fleet-target-detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fleet/team": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A team
+         * @description The members of a team, each with the sources that name them (contract DRI and email contacts, owner-policy signer rules and the signed delivery records of its services), the contact points its contracts declare, what the owner policy lets signers do for it and the held changes that ask it. Delivery records and the owner policy are read with your identity.
+         */
+        get: operations["fleet-team"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7793,6 +7833,51 @@ export interface components {
              */
             total: number;
         };
+        PersonAnswer: {
+            /** @description Newest first */
+            decisions: components["schemas"]["PersonDecision"][] | null;
+            identity: string;
+            meta: components["schemas"]["Fleet.ProductMeta"];
+            /** @description Pass as cursor for the next page; absent on the last one */
+            nextCursor?: string;
+            teams: components["schemas"]["PersonTeam"][] | null;
+            /**
+             * Format: int64
+             * @description The decisions over every page
+             */
+            total: number;
+        };
+        PersonDecision: {
+            /**
+             * Format: date-time
+             * @description When the change finished, else reached the Stage; for a decision, when the person signed in to decide
+             */
+            at: string;
+            /** @description The change the person made (promote, rollback, freeze...) or the decision they took on one (approve, reject, accept-unknown) */
+            kind: string;
+            /** @description The id of the signed record */
+            record: string;
+            /** @description The Stage, namespace/name */
+            stage: string;
+            /** @description The service of the Stage. One this dashboard's fleet does not hold has no href */
+            subject: components["schemas"]["ProductRef"];
+        };
+        PersonTeam: {
+            label: string;
+            ownerKey: string;
+            /**
+             * @description As on a team member
+             * @enum {string}
+             */
+            provenance: "declared" | "observed";
+            /**
+             * @description As on a team member
+             * @enum {string}
+             */
+            role: "dri" | "member";
+            /** @description As on a team member; record: the person made or decided on a change of a service the team owns */
+            sources: ("contract-dri" | "contract-contact" | "owner-policy" | "record")[] | null;
+        };
         PlacementView: {
             /** @description The person whose approval of the first promote confirmed the placement */
             confirmedBy?: string;
@@ -10241,6 +10326,66 @@ export interface components {
             name: string;
             /** @description Stage namespace */
             namespace: string;
+        };
+        TeamAnswer: {
+            /** @description What the owner policy lets signers do for the team, in words: who counts as its members and who may set the owner of any service */
+            approvals: string[] | null;
+            /** @description The contact points the team's contracts declare, and only those */
+            contacts: components["schemas"]["Fleet.OwnerContactPoint"][] | null;
+            hidden: components["schemas"]["TeamHidden"];
+            /** @description DRIs first, then by identity. No member comes from anything but a contract, the owner policy or a signed record */
+            members: components["schemas"]["TeamMember"][] | null;
+            meta: components["schemas"]["Fleet.ProductMeta"];
+            owner: components["schemas"]["ProductRef"];
+            /** @description Held changes on Stages you may read whose question names the team */
+            pending: components["schemas"]["TeamPending"][] | null;
+        };
+        TeamHidden: {
+            /**
+             * Format: int64
+             * @description People only those services' contracts name: counted, never named
+             */
+            members: number;
+            /**
+             * Format: int64
+             * @description Services of the team you may not see: counted, never named
+             */
+            services: number;
+        };
+        TeamMember: {
+            /**
+             * Format: date-time
+             * @description When the freshest source naming the person was read
+             */
+            asOf: string;
+            /** @description Set when the identity is an email address */
+            email?: string;
+            /** @description The login, email or OIDC subject the sources name the person by */
+            identity: string;
+            /** @description The OIDC issuer of that rule */
+            issuer?: string;
+            /**
+             * @description declared: a contract or the owner policy names the person; observed: only a signed delivery record of the team's services does (a member from a record)
+             * @enum {string}
+             */
+            provenance: "declared" | "observed";
+            /**
+             * @description dri: a contract the team owns names the person as its DRI; member: any other source names them
+             * @enum {string}
+             */
+            role: "dri" | "member";
+            /** @description Every source that names the person: a contract's DRI or email contact, an owner-policy signer rule of the team that pins one subject, or a signed delivery record of the team's services in which the person made or decided on a change */
+            sources: ("contract-dri" | "contract-contact" | "owner-policy" | "record")[] | null;
+            /** @description The OIDC subject an owner-policy signer rule of the team pins */
+            subject?: string;
+        };
+        TeamPending: {
+            /** @description The decision asked for: approve, or accept-unknown */
+            decision?: string;
+            /** @description The Operation's name */
+            name: string;
+            namespace: string;
+            stage: string;
         };
         TrustOutputBody: {
             asOf: string;
@@ -12718,6 +12863,43 @@ export interface operations {
             };
         };
     };
+    "fleet-person": {
+        parameters: {
+            query?: {
+                /** @description The nextCursor of the previous page */
+                cursor?: string;
+                /** @description Decisions per page (default 50) */
+                pageSize?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The login, email or OIDC subject of the person */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonAnswer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
     "fleet-providers": {
         parameters: {
             query?: never;
@@ -12970,6 +13152,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Fleet.TargetView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "fleet-team": {
+        parameters: {
+            query: {
+                /** @description The canonical owner key, team:NAME or dri:NAME */
+                owner: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamAnswer"];
                 };
             };
             /** @description Error */

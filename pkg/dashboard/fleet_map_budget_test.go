@@ -165,9 +165,8 @@ func deepService(q *fleet.Query) string {
 
 // readsWithinBudget asserts each path answers within the map's budgets on a
 // generated fleet, at 3000 services always and at 10000 with
-// PACTO_SCALE_FULL=1; paths names the reads of the service with the
-// longest history.
-func readsWithinBudget(t *testing.T, paths func(svc string) []string) {
+// PACTO_SCALE_FULL=1; paths names the reads of that fleet.
+func readsWithinBudget(t *testing.T, paths func(q *fleet.Query) []string) {
 	t.Helper()
 	sizes := []int{3000}
 	if os.Getenv("PACTO_SCALE_FULL") == "1" {
@@ -180,7 +179,7 @@ func readsWithinBudget(t *testing.T, paths func(svc string) []string) {
 		if n > 3000 {
 			maxTime = 900 * time.Millisecond
 		}
-		for _, path := range paths(url.QueryEscape(deepService(q))) {
+		for _, path := range paths(q) {
 			took, size := median(func() (time.Duration, int) { return timedGet(t, base, path) })
 			t.Logf("n=%d %s: %v, %d bytes", n, path, took.Round(time.Millisecond), size)
 			if took > maxTime || size > 250_000 {
@@ -193,7 +192,8 @@ func readsWithinBudget(t *testing.T, paths func(svc string) []string) {
 // TestHistoryBudget: the history of the 1000-revision service answers one
 // window, with a filter and with a jump, within the budgets.
 func TestHistoryBudget(t *testing.T) {
-	readsWithinBudget(t, func(svc string) []string {
+	readsWithinBudget(t, func(q *fleet.Query) []string {
+		svc := url.QueryEscape(deepService(q))
 		return []string{"/api/fleet/history?service=" + svc, "/api/fleet/history?breaking=true&service=" + svc,
 			"/api/fleet/history?jump=1.0.0&service=" + svc}
 	})
@@ -203,7 +203,29 @@ func TestHistoryBudget(t *testing.T) {
 // service compare, every change attributed, within the budgets, forwards
 // and back.
 func TestCompareBudget(t *testing.T) {
-	readsWithinBudget(t, func(svc string) []string {
+	readsWithinBudget(t, func(q *fleet.Query) []string {
+		svc := url.QueryEscape(deepService(q))
 		return []string{"/api/fleet/compare?a=first&b=latest&service=" + svc, "/api/fleet/compare?a=latest&b=first&service=" + svc}
+	})
+}
+
+// TestTeamBudget: the largest team of a generated fleet and a DRI answer
+// within the budgets.
+func TestTeamBudget(t *testing.T) {
+	readsWithinBudget(t, func(q *fleet.Query) []string {
+		size := map[string]int{}
+		dri := ""
+		for _, s := range q.SnapshotForSerialization().Services {
+			size[s.Owner.KeyString()]++
+			dri = max(dri, s.Owner.DRI)
+		}
+		delete(size, "")
+		owner := ""
+		for k, n := range size {
+			if n > size[owner] || n == size[owner] && k < owner {
+				owner = k
+			}
+		}
+		return []string{"/api/fleet/team?owner=" + url.QueryEscape(owner), "/api/fleet/people/" + url.PathEscape(dri)}
 	})
 }

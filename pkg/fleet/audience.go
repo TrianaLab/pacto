@@ -133,3 +133,29 @@ func (q *Query) Memberships(p Person, groups []string) []Membership {
 	}
 	return out
 }
+
+// OwnerDeclaration is one owner a current claim of a service declares.
+type OwnerDeclaration struct {
+	Service ServiceKey
+	Owner   contract.Owner
+}
+
+// OwnerDeclarations are the owners the visible services' current claims
+// declare that ownerKey names (the claims ownerClaims reads), ordered by
+// service key then claim age: what the contracts say about that owner's
+// people and contact points.
+func (q *Query) OwnerDeclarations(ownerKey string) []OwnerDeclaration {
+	out := []OwnerDeclaration{}
+	if ownerKey == "" {
+		return out
+	}
+	for _, k := range slices.Sorted(maps.Keys(q.snap.Services)) {
+		revs, t := currentOwnerRevisions(q.snap, q.snap.Services[k])
+		for _, r := range revs {
+			if o, _ := claimOwner(r, t); o.IsKey(ownerKey) {
+				out = append(out, OwnerDeclaration{Service: k, Owner: o})
+			}
+		}
+	}
+	return out
+}

@@ -94,6 +94,7 @@ const (
 	whyReaderScope  = "the identity is the signed-in browser session; agents pass owner_key and the CLI --owner-key"
 	whyHistoryPage  = "the version history on the dashboard's entity page reads a long history in windows; the CLI (pacto fleet entity revision) and MCP (pacto_fleet_entity) read one revision at a time"
 	whyCompareRoute = "the dashboard's entity page compares two revisions it holds and names the revision behind each change; the CLI compares two contracts with pacto diff, which MCP has no tool for"
+	whyTeamRoute    = "team composition joins the owner policy and signed records the caller may read; agents read them with pacto_delivery_trust and pacto_delivery_history"
 	whyMigrateLocal = "a repository-wide rewrite of pacto.yaml files is a local CLI step; pacto_edit raises the version of the contract it edits and the dashboard writes no contract files"
 )
 
@@ -178,6 +179,8 @@ func fleetDetailRows() []surfaceRow {
 		alike("fleet versions", "pacto_fleet_versions", "GET /api/fleet/versions", "", "provider", "range"),
 		alike("", "", "GET /api/fleet/history", whyHistoryPage, "service", "from", "to", "breaking", "signer", "since", "until", "last-visit", "jump", "cursor"),
 		alike("", "", "GET /api/fleet/compare", whyCompareRoute, "service", "a", "b"),
+		alike("", "", "GET /api/fleet/team", whyTeamRoute, "owner"),
+		alike("", "", "GET /api/fleet/people/{id}", whyTeamRoute, "id", "cursor", "page-size"),
 		alike("fleet graph", "pacto_fleet_graph", "GET /api/fleet/services/{name}/graph", "", "direction", "revision", "target", "transitive"),
 	)
 }

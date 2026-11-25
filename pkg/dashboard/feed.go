@@ -249,7 +249,7 @@ func (s *Server) fleetFeed(ctx context.Context, in *fleetFeedInput) (*fleetFeedO
 		}
 	}
 	ans.Total = len(kept)
-	ans.Events, ans.Next = feedPageOf(kept, offset, cmp.Or(in.PageSize, feedPage))
+	ans.Events, ans.Next = cursorPage(kept, offset, cmp.Or(in.PageSize, feedPage))
 	return &fleetFeedOutput{Body: ans}, nil
 }
 
@@ -302,10 +302,12 @@ func feedCursor(c string) (int, error) {
 	return n, nil
 }
 
-func feedPageOf(events []FeedEvent, offset, size int) ([]FeedEvent, string) {
+// cursorPage is the page of items from offset, at most size (bounded by
+// feedMaxPage) long, and the cursor of the next one.
+func cursorPage[T any](events []T, offset, size int) ([]T, string) {
 	size = min(size, feedMaxPage)
 	if offset >= len(events) {
-		return []FeedEvent{}, ""
+		return []T{}, ""
 	}
 	end := min(offset+size, len(events))
 	next := ""
@@ -317,13 +319,41 @@ func feedPageOf(events []FeedEvent, offset, size int) ([]FeedEvent, string) {
 
 // deliveryFeed are the promotions and approvals at or after start on the
 // Stages the caller may read whose service keep keeps, read with the
-// caller's identity, and the limitations saying what could not be read. A
-// host with no delivery has none to read.
+// caller's identity, and the limitations saying what could not be read.
+func (s *Server) deliveryFeed(ctx context.Context, q *fleet.Query, keep func(fleet.ServiceKey) bool, start time.Time) ([]FeedEvent, []fleet.Limitation) {
+	read, lims := s.stageHistories(ctx, keep, false)
+	var out []FeedEvent
+	for i, st := range read.stages {
+		if read.histories[i] == nil {
+			continue
+		}
+		ref := stageRef(q, st)
+		for _, e := range delivery.WindowEntries(*read.histories[i], start, time.Time{}).Entries {
+			out = append(out, entryEvents(st, e, ref, start)...)
+		}
+	}
+	return out, lims
+}
+
+// stageReads are the Stages a read covers and the history of each, nil
+// where it could not be read, with the Operations when they were asked.
+type stageReads struct {
+	stages    []delivery.StageObject
+	histories []*delivery.History
+	ops       []delivery.OperationObject
+}
+
+// stageHistories reads, with the caller's identity, the history of each
+// Stage the caller may read whose service keep keeps (and with withOps
+// every Operation), and the limitations saying what could not be read. A
+// host with no delivery, or a cluster that does not serve it, has none to
+// read.
 // ponytail: reads at most feedMaxStages histories per answer and says so;
 // a promoter-side change index would lift the bound.
-func (s *Server) deliveryFeed(ctx context.Context, q *fleet.Query, keep func(fleet.ServiceKey) bool, start time.Time) ([]FeedEvent, []fleet.Limitation) {
+func (s *Server) stageHistories(ctx context.Context, keep func(fleet.ServiceKey) bool, withOps bool) (stageReads, []fleet.Limitation) {
+	var out stageReads
 	if s.opts.Delivery == nil {
-		return nil, nil
+		return out, nil
 	}
 	unread := func(msg string) fleet.Limitation {
 		return fleet.Limitation{Code: LimitationDeliveryUnread, Message: msg}
@@ -332,14 +362,15 @@ func (s *Server) deliveryFeed(ctx context.Context, q *fleet.Query, keep func(fle
 	var de *DeliveryError
 	switch {
 	case errors.As(err, &de) && de.Code == "DeliveryNotInstalled":
-		return nil, nil
+		return out, nil
 	case err != nil:
-		return nil, []fleet.Limitation{unread("Delivery history could not be read: " + err.Error())}
+		return out, []fleet.Limitation{unread("Delivery history could not be read: " + err.Error())}
 	}
-	stages, _, l, err := s.lists(ctx, api, false)
+	stages, ops, l, err := s.lists(ctx, api, withOps)
 	if err != nil {
-		return nil, []fleet.Limitation{unread("The Stages could not be listed: " + err.Error())}
+		return out, []fleet.Limitation{unread("The Stages could not be listed: " + err.Error())}
 	}
+	out.ops = ops
 	var lims []fleet.Limitation
 	if l.Completeness != "complete" {
 		lims = append(lims, unread("Some namespaces' Stages could not be listed, so their changes are not here"))
@@ -353,17 +384,13 @@ func (s *Server) deliveryFeed(ctx context.Context, q *fleet.Query, keep func(fle
 		stages = stages[:feedMaxStages]
 	}
 	hs, errs := historiesOf(ctx, api, stages, true)
-	var out []FeedEvent
 	for i, st := range stages {
 		if errs[i] != nil {
 			lims = append(lims, unread("The history of Stage "+st.Metadata.Namespace+"/"+st.Metadata.Name+" could not be read: "+errs[i].Error()))
-			continue
-		}
-		ref := stageRef(q, st)
-		for _, e := range delivery.WindowEntries(*hs[i], start, time.Time{}).Entries {
-			out = append(out, entryEvents(st, e, ref, start)...)
+			hs[i] = nil
 		}
 	}
+	out.stages, out.histories = stages, hs
 	return out, lims
 }
 

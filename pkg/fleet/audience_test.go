@@ -157,3 +157,20 @@ func audienceMaps(t *testing.T, q *fleet.Query, a *fleet.Audience, in map[string
 		}
 	}
 }
+
+// TestOwnerDeclarations: the declarations of an owner key are the current
+// claims that name it, with their DRI and contacts; an empty or unknown key
+// has none.
+func TestOwnerDeclarations(t *testing.T) {
+	q := peopleQuery(t)
+	got := q.OwnerDeclarations("team:team-a")
+	if len(got) != 1 || got[0].Service != "app" || got[0].Owner.DRI != "alice" || len(got[0].Owner.Contacts) != 1 {
+		t.Errorf("team-a: %+v", got)
+	}
+	if d := q.OwnerDeclarations("dri:alice@x.io"); len(d) != 1 || d[0].Service != "solo" {
+		t.Errorf("dri: %+v", d)
+	}
+	if len(q.OwnerDeclarations("")) != 0 || len(q.OwnerDeclarations("team:nobody")) != 0 {
+		t.Error("an empty or unknown key has declarations")
+	}
+}

@@ -105,17 +105,27 @@ func (s *Server) whoIsLooking(ctx context.Context, q *fleet.Query) (*MeAnswer, *
 // ownerPolicyTeams are the teams whose owner-policy signer rules match the
 // caller's ID token, or the limitation saying why none could be read.
 func (s *Server) ownerPolicyTeams(ctx context.Context, st AuthState) ([]string, *fleet.Limitation) {
-	if s.opts.OwnerPolicy == nil {
-		return nil, &fleet.Limitation{Code: LimitationOwnerPolicyUnread, Message: "This dashboard reads no owner policy, so no team comes from one"}
-	}
-	policy, why := s.opts.OwnerPolicy(ctx)
+	policy, lim := s.ownerPolicy(ctx)
 	switch {
-	case policy == nil:
-		return nil, &fleet.Limitation{Code: LimitationOwnerPolicyUnread, Message: "The owner policy could not be read: " + why}
+	case lim != nil:
+		return nil, lim
 	case st.Issuer == "" || st.Subject == "":
 		return nil, &fleet.Limitation{Code: LimitationOwnerPolicyUnread, Message: "Your session carries no ID token issuer and subject, so the owner policy's signer rules were not checked"}
 	}
 	return policy.TeamsOf(delivery.PublisherIdentity{Issuer: st.Issuer, Subject: st.Subject}), nil
+}
+
+// ownerPolicy is the installation's owner policy, read for this request,
+// or the limitation saying why there is none.
+func (s *Server) ownerPolicy(ctx context.Context) (*delivery.OwnerPolicy, *fleet.Limitation) {
+	if s.opts.OwnerPolicy == nil {
+		return nil, &fleet.Limitation{Code: LimitationOwnerPolicyUnread, Message: "This dashboard reads no owner policy, so no team comes from one"}
+	}
+	policy, why := s.opts.OwnerPolicy(ctx)
+	if policy == nil {
+		return nil, &fleet.Limitation{Code: LimitationOwnerPolicyUnread, Message: "The owner policy could not be read: " + why}
+	}
+	return policy, nil
 }
 
 // maxScopeTeams bounds the owner keys a teams parameter names.

@@ -397,6 +397,7 @@ func (s *Server) RegisterOperations(api huma.API) {
 	s.registerProductOperations(api)
 	s.registerAuthOperations(api)
 	s.registerMeOperations(api)
+	s.registerTeamOperations(api)
 	s.registerFeedOperations(api)
 	s.registerHistoryOperations(api)
 	s.registerDeliveryOperations(api)
@@ -483,15 +484,21 @@ func (s *Server) publishedQuery(ctx context.Context) *fleet.Query {
 // place every fleet answer is narrowed. Any failure is the 503 every fleet
 // endpoint answers with.
 func (s *Server) fleetQuery(ctx context.Context) (*fleet.Query, error) {
-	q, err := s.opts.Fleet(ctx)
+	_, q, err := s.fleetQueries(ctx)
+	return q, err
+}
+
+// fleetQueries are the published snapshot and the viewer's view of it.
+func (s *Server) fleetQueries(ctx context.Context) (full, viewer *fleet.Query, err error) {
+	full, err = s.opts.Fleet(ctx)
 	if err == nil {
-		s.feed.observe(q, s.now())
-		q, err = s.view(ctx, q)
+		s.feed.observe(full, s.now())
+		viewer, err = s.view(ctx, full)
 	}
 	if err != nil {
-		return nil, huma.Error503ServiceUnavailable("fleet snapshot unavailable", err)
+		return nil, nil, huma.Error503ServiceUnavailable("fleet snapshot unavailable", err)
 	}
-	return q, nil
+	return full, viewer, nil
 }
 
 func (s *Server) view(ctx context.Context, q *fleet.Query) (*fleet.Query, error) {
