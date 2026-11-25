@@ -1303,7 +1303,7 @@ def gen_compatibility(repo_root: str, k8s: str) -> str:
         '`pactoVersion: "2.4"` need Pacto core 4.5.0 or later and operator 6.5.0 or '
         'later. Contracts with `pactoVersion: "2.5"` need Pacto core 4.6.0 or later and '
         'operator 6.6.0 or later. Contracts with `pactoVersion: "2.6"` need Pacto core '
-        "4.7.0 or later and operator 6.7.0 or later.\n"
+        "4.7.0 or later and operator 7.0.0 or later.\n"
     )
     out.append(
         f"This documentation set corresponds to Pacto core `{core}`. The integration's own "

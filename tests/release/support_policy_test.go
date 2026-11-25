@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v4/pkg/contract"
 )
 
 // The support-policy gate: docs/support-policy.md, SECURITY.md, the contract
@@ -36,6 +38,53 @@ const crdRemovalChartMajor = 8
 // pending release. A released version leaves SupportedVersions only in a core
 // major after the date its policy row commits to; a new version appends itself.
 var releasedPactoVersions = []string{"2.0", "2.1", "2.2", "2.3", "2.4", "2.5", "2.6"}
+
+// TestSupportPolicy: the repository's support statements agree with the code,
+// the generated CRDs and the release the pending changesets produce.
+func TestSupportPolicy(t *testing.T) {
+	root := repoRoot(t)
+	var findings []string
+	doc := func(rel string) string {
+		text, f := readDoc(root, rel)
+		findings = append(findings, f...)
+		return text
+	}
+	in := supportInputs{
+		Policy:        doc("docs/support-policy.md"),
+		Security:      doc("SECURITY.md"),
+		ContractIndex: doc("docs/contract-reference/index.md"),
+		Install:       doc("docs/installation.md"),
+		Compat:        doc("integrations/kubernetes/docs/generated/_compatibility.md"),
+		Supported:     contract.SupportedVersions,
+		Now:           time.Now(),
+	}
+	var err error
+	if in.CRDs, err = readCRDRows(filepath.Join(root, "integrations/kubernetes/config/crd/bases")); err != nil {
+		t.Fatal(err)
+	}
+	if in.NextCore, in.NextK8s, err = nextVersions(root); err != nil {
+		t.Fatal(err)
+	}
+	var chart struct{ Version string }
+	if err := yaml.Unmarshal([]byte(readFile(t, root, "integrations/kubernetes/charts/pacto-operator/Chart.yaml")), &chart); err != nil {
+		t.Fatal(err)
+	}
+	manifest := loadManifestVersions(t, root)
+	parse := func(name, s string) relver {
+		v, err := parseSemver(s)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		return v
+	}
+	in.ChartMajor = parse("Chart.yaml version", chart.Version).Major
+	in.ManifestCore = parse("manifest core", manifest["core"])
+	in.ManifestK8s = parse("manifest k8s-module", manifest["k8s-module"])
+	in.ManifestChartMajor = parse("manifest operator-chart", manifest["operator-chart"]).Major
+	if findings = append(findings, supportPolicyFindings(in)...); len(findings) > 0 {
+		t.Errorf("the support statements disagree with the repository:\n%s", strings.Join(findings, "\n"))
+	}
+}
 
 func validInputs() supportInputs {
 	return supportInputs{
@@ -886,7 +935,7 @@ func lineFinding(rows [][]string, keyword, prefix, label string, next relver, fo
 	want := fmt.Sprintf("%s%d.x", prefix, next.Major)
 	named := "no " + label + " line"
 	for _, r := range rows {
-		if strings.Contains(strings.ToLower(r[0]), keyword) {
+		if strings.Contains(strings.ToLower(strings.Join(r, " ")), keyword) {
 			named = cmp.Or(lineMajorRE.FindString(strings.Join(r[1:], " ")+" "+r[0]), named)
 			break
 		}
