@@ -152,6 +152,26 @@ func TestUninstallReleasesAndListsUnrecorded(t *testing.T) {
 	}
 }
 
+// TestUninstallDoesNotWaitOnHeldOperations: a Held operation waits on a
+// person, so with nothing else left to record the hook releases it at once
+// instead of sitting through the whole wait.
+func TestUninstallDoesNotWaitOnHeldOperations(t *testing.T) {
+	op := recordedOp("h", false, 0)
+	op.Status.Phase = delivery.PhaseHeld
+	base := fake.NewClientBuilder().WithScheme(newScheme()).WithObjects(op).Build()
+	lists := 0
+	c := interceptor.NewClient(base, interceptor.Funcs{List: func(ctx context.Context, w client.WithWatch, l client.ObjectList, o ...client.ListOption) error {
+		lists++
+		return w.List(ctx, l, o...)
+	}})
+	u, _ := uninstallOf(c, time.Hour)
+	rep, err := u.Run(context.Background())
+	must(t, err)
+	if lists != 1 || strings.Join(rep.Released, ",") != "payments/h" || len(rep.Unrecorded) != 0 {
+		t.Fatalf("lists %d, report %+v", lists, rep)
+	}
+}
+
 // TestUninstallKeepsNamespacesByDefault: without DeleteNamespaces no
 // namespace is read or deleted, even one the private state records.
 func TestUninstallKeepsNamespacesByDefault(t *testing.T) {

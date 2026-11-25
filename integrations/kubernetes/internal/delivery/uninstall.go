@@ -80,7 +80,10 @@ func (u *Uninstall) Run(ctx context.Context) (UninstallReport, error) {
 }
 
 // awaitRecorder lists the operations that still carry the record finalizer
-// every Poll until none is left or Wait passed, and returns the last list.
+// every Poll until none of them can still be recorded or Wait passed, and
+// returns the last list. A Held operation waits on a person, not on the
+// recorder, so it alone never holds the wait open; a Pending or Running one
+// may conclude and be recorded within it, so it does.
 func (u *Uninstall) awaitRecorder(ctx context.Context) ([]dv1.Operation, error) {
 	deadline := u.Now().Add(u.Wait)
 	for {
@@ -89,7 +92,8 @@ func (u *Uninstall) awaitRecorder(ctx context.Context) ([]dv1.Operation, error) 
 			return nil, err
 		}
 		left := slices.DeleteFunc(ops.Items, func(op dv1.Operation) bool { return !slices.Contains(op.Finalizers, dv1.RecordFinalizer) })
-		if len(left) == 0 || !u.Now().Before(deadline) {
+		recordable := slices.ContainsFunc(left, func(op dv1.Operation) bool { return op.Status.Phase != delivery.PhaseHeld })
+		if !recordable || !u.Now().Before(deadline) {
 			return left, nil
 		}
 		select {

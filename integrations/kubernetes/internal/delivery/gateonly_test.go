@@ -258,3 +258,29 @@ func TestDiscoveryRefreshesOnAMiss(t *testing.T) {
 		t.Fatalf("after the window Kargo is seen: %v", got)
 	}
 }
+
+// TestGateOnlyUnknownHoldsAnApprovedPromote: when discovery cannot tell
+// whether a promoter CRD is served, an approved promote is held with its
+// approval kept and retried, never concluded Rejected as owned by another
+// tool, and the pointer stays; once the check succeeds it moves.
+func TestGateOnlyUnknownHoldsAnApprovedPromote(t *testing.T) {
+	e := baseEnv(t, opObj("p1", delivery.TypePromote, dA, dC, bot))
+	e.create(pactoObj("checkout", "checkout", c3, "Compliant", 1,
+		map[string]any{"name": "payments", "ref": "oci://reg.example/pactos/payments", "required": true, "compatibility": "^1.0.0"}))
+	o := e.drive("p1")
+	e.op.Cluster.PromoterCRDs = defaultPromoters
+	e.op.Cluster.Discovery = &Discovery{Client: brokenDiscovery{err: errors.New("the apiserver timed out")}, Now: time.Now}
+	e.approveAs(o, "ok", "bob", []string{"team-checkout"}, delivery.Approve)
+	o = e.drive("p1")
+	if o.Status.Phase != delivery.PhaseHeld || o.Status.Reason != "Waiting" || len(o.Status.Approvals) != 0 ||
+		o.Status.Message != "bob approved; Pacto could not check whether another tool owns promotion: it gates and writes no pointer until it can; retrying" {
+		t.Fatalf("want held with the approval kept: %s %s %q %+v", o.Status.Phase, o.Status.Reason, o.Status.Message, o.Status.Approvals)
+	}
+	if got := e.ociDigest("payments"); got != dA {
+		t.Fatalf("the pointer moved to %s", got)
+	}
+	e.op.Cluster.Discovery = served(fluxAPIs...)
+	if o = e.drive("p1"); o.Status.Phase != delivery.PhaseRunning || len(o.Status.Approvals) != 1 {
+		t.Fatalf("the one approval moves it once the check succeeds: %s %+v", o.Status.Phase, o.Status.Approvals)
+	}
+}

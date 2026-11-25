@@ -124,6 +124,9 @@ func (c Cluster) GateOnly() []string {
 
 // gateOnlyWhy is the sentence a Stage of a gate-only installation shows.
 func gateOnlyWhy(owners []string) string {
+	if slices.Equal(owners, []string{GateOnlyUnknown}) {
+		return "Pacto could not check whether another tool owns promotion: it gates and writes no pointer until it can"
+	}
 	return "promotion owned by " + strings.Join(owners, ", ") + ": Pacto gates and writes no pointer"
 }
 
