@@ -367,8 +367,10 @@ const (
 	// PlacementConfirmedByAnnotation names, on a managed Stage, the person
 	// whose approval of its first promote confirmed its placement.
 	PlacementConfirmedByAnnotation = managedPrefix + "placement-confirmed-by"
-	// KeepAnnotation, "true" on a namespace Pacto created, says Pacto never
-	// deletes it.
+	// KeepAnnotation, "true" on a namespace Pacto created, says Pacto keeps
+	// it unless delivery.uninstall.deleteNamespaces is set. Display only: the
+	// uninstall hook deletes a namespace by the UID the private state records,
+	// never by this annotation or ManagedLabel.
 	KeepAnnotation = managedPrefix + "keep"
 	// RetiringSinceAnnotation shows, on a managed Stage, when its environment
 	// stopped being desired (RFC 3339): Pacto retires it RetireAt then.

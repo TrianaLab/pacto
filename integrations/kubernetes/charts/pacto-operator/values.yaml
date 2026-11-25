@@ -750,7 +750,8 @@ delivery:
       - production
     # -- Create the namespace a service is placed in when it does not exist. A declared or observed
     # placement gets it at once; any other once a person runs
-    # `pacto delivery ladder confirm --create-namespaces`. Pacto labels it and never deletes it.
+    # `pacto delivery ladder confirm --create-namespaces`. Pacto labels it and keeps it unless
+    # delivery.uninstall.deleteNamespaces is set.
     # Refused with `profile: hardened`
     createNamespaces: false
     # -- How long a Stage Pacto created is kept after its environment leaves the installation ladder
@@ -758,6 +759,15 @@ delivery:
     # objects and deployer account it created (a Go duration). Hand-written Stages, namespaces and
     # workloads are never deleted
     retireAfter: 168h
+
+  uninstall:
+    # -- How long helm uninstall waits for the recorder to record concluded operations before it
+    # releases their finalizers and logs the ones left unrecorded (a Go duration). The hook Job's log:
+    # `kubectl logs -n <release namespace> job/<fullname>-delivery-uninstall`
+    wait: 2m
+    # -- Delete the namespaces Pacto created for services, as its private state records them, on helm
+    # uninstall, with every workload in them. Off: they are kept
+    deleteNamespaces: false
 
   # Who may publish a version a Stage with `candidates.registry` accepts. These are the only trust
   # inputs the chart holds: the publisher rule's registry, the Sigstore root and the bootstrap

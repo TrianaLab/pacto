@@ -146,3 +146,19 @@ tests:
     asserts:
       - notMatchRegexRaw:
           pattern: No GitOps engine found
+
+  - it: says where the uninstall hook logs and that it keeps namespaces
+    asserts:
+      - matchRegexRaw:
+          pattern: On helm uninstall a hook releases the record finalizers and logs the operations\sit could not record
+      - matchRegexRaw:
+          pattern: kubectl logs -n pacto-system job/d-pacto-operator-delivery-uninstall
+      - matchRegexRaw:
+          pattern: It keeps the namespaces Pacto created for services\.
+
+  - it: says the uninstall hook deletes namespaces when asked
+    set:
+      delivery.uninstall.deleteNamespaces: true
+    asserts:
+      - matchRegexRaw:
+          pattern: It also deletes the namespaces Pacto created for services, with every workload in them\.

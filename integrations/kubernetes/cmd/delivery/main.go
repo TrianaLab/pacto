@@ -6,11 +6,13 @@ See LICENSE file in the project root for full license text.
 */
 
 // Command delivery is the opt-in Pacto delivery image (pacto-delivery), with
-// two subcommands deployed as two Deployments. `promoter` is the
+// two subcommands deployed as two Deployments and a third run as a helm
+// uninstall hook. `promoter` is the
 // leader-elected controller that decides which version each Stage runs; it
 // holds no signing key and only reads the registry. `recorder` writes the
 // signed record of every concluded operation; it is the only holder of the
-// signing key and the registry push credentials.
+// signing key and the registry push credentials. `uninstall` releases the
+// record finalizers the recorder did not get to and names those operations.
 package main
 
 import (
@@ -38,6 +40,7 @@ import (
 	toolscache "k8s.io/client-go/tools/cache"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
@@ -60,9 +63,9 @@ import (
 var version = "dev"
 
 func main() {
-	run := map[string]func([]string) error{"promoter": runPromoter, "recorder": runRecorder}
+	run := map[string]func([]string) error{"promoter": runPromoter, "recorder": runRecorder, "uninstall": runUninstall}
 	if len(os.Args) < 2 || run[os.Args[1]] == nil {
-		fmt.Fprintln(os.Stderr, "usage: delivery promoter|recorder [flags]  (pacto-delivery "+version+")")
+		fmt.Fprintln(os.Stderr, "usage: delivery promoter|recorder|uninstall [flags]  (pacto-delivery "+version+")")
 		os.Exit(2)
 	}
 	if err := run[os.Args[1]](os.Args[2:]); err != nil {
@@ -510,15 +513,44 @@ func runRecorder(args []string) error {
 	return mgr.Start(ctrl.SetupSignalHandler())
 }
 
+// runUninstall is the helm uninstall hook: it releases the record finalizers
+// the recorder did not get to within --wait, logs the operations it could not
+// record and, with --delete-namespaces, deletes the namespaces Pacto created.
+func runUninstall(args []string) error {
+	fs := flag.NewFlagSet("uninstall", flag.ExitOnError)
+	wait := fs.Duration("wait", 2*time.Minute,
+		"How long to wait for the recorder to record concluded operations before releasing their finalizers.")
+	deleteNamespaces := fs.Bool("delete-namespaces", false,
+		"Delete the namespaces Pacto created for services, as its private state records them, with every workload in them.")
+	namespace := fs.String("delivery-namespace", "", "The namespace the promoter runs in, which holds its private state.")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	log := zap.New()
+	c, err := client.New(ctrl.GetConfigOrDie(), client.Options{Scheme: newScheme()})
+	if err != nil {
+		return err
+	}
+	_, err = (&delivery.Uninstall{Client: c, Namespace: *namespace, Wait: *wait, Poll: 5 * time.Second,
+		DeleteNamespaces: *deleteNamespaces, Log: log, Now: time.Now}).Run(ctrl.SetupSignalHandler())
+	return err
+}
+
+// newScheme is the delivery binaries' scheme: client-go's kinds and delivery's.
+func newScheme() *runtime.Scheme {
+	scheme := runtime.NewScheme()
+	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
+	utilruntime.Must(dv1.AddToScheme(scheme))
+	return scheme
+}
+
 // newManager builds a manager whose client makes qps requests a second,
 // bursting to burst; zero keeps client-go's 20 and 30. Its client reads
 // unstructured objects live (Cluster.Client). onWatchError, when set, sees
 // every watch its cache drops with an error.
 func newManager(metricsAddr, probeAddr string, leaderElect bool, id string,
 	qps float32, burst int, onWatchError toolscache.WatchErrorHandlerWithContext) (ctrl.Manager, error) {
-	scheme := runtime.NewScheme()
-	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
-	utilruntime.Must(dv1.AddToScheme(scheme))
+	scheme := newScheme()
 	cfg := ctrl.GetConfigOrDie()
 	if qps > 0 {
 		cfg.QPS, cfg.Burst = qps, burst

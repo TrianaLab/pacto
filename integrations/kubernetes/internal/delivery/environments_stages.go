@@ -108,10 +108,16 @@ func (r *EnvironmentReconciler) readState(ctx context.Context) (managedState, er
 // readPrivate reads PlacementsConfigMap: the private state, with the
 // namespace candidates the last pass listed, and the rows.
 func (r *EnvironmentReconciler) readPrivate(ctx context.Context) (managedState, []delivery.PlacementRow, error) {
+	return readPlacements(ctx, r.APIReader, r.Namespace)
+}
+
+// readPlacements reads PlacementsConfigMap in namespace through reader: the
+// reconciler's and the uninstall hook's one decoding of the private state.
+func readPlacements(ctx context.Context, reader client.Reader, namespace string) (managedState, []delivery.PlacementRow, error) {
 	var s managedState
 	var rows []delivery.PlacementRow
 	cm := &corev1.ConfigMap{}
-	err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: r.Namespace, Name: delivery.PlacementsConfigMap}, cm)
+	err := reader.Get(ctx, client.ObjectKey{Namespace: namespace, Name: delivery.PlacementsConfigMap}, cm)
 	switch {
 	case apierrors.IsNotFound(err):
 		return s, nil, nil
