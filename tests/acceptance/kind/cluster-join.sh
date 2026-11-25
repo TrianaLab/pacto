@@ -279,7 +279,7 @@ pass "pacto fleet lists no target of the pending member"
 impact_is 'has("gate")' || { hub_impact >&2; fail "the hub's pacto impact gave no answer"; }
 G0="$(hub_impact | jq -r .gate)"
 kubectl --context "$CTX_M" apply -f - >/dev/null <<YAML
-apiVersion: pacto.trianalab.io/v1alpha1
+apiVersion: pacto.trianalab.io/v1
 kind: Pacto
 metadata:
   name: checkout
