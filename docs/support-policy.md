@@ -22,9 +22,11 @@ vulnerability, follow
 A `pactoVersion` stays readable for the whole core major in which its successor
 ships, and for at least 12 months after that successor's release. It is
 dropped only in a core major. A dropped version keeps its row, with the status
-`dropped in core N.0`. "Migrated in memory" means `pacto ci` raises the
-contract to the current version in the published bundle and leaves your file
-as written; see [older contracts](ci.md#older-contracts). `pacto migrate`
+`dropped in core N.0`. "Migrated in memory" means `pacto ci` reads the
+contract and, when the raise adds no validation finding, publishes it at the
+current version the next time it changes, leaving your file as written.
+Otherwise `pacto ci` publishes it as written, or fails the row when it has no
+publish section; see [older contracts](ci.md#older-contracts). `pacto migrate`
 rewrites the file; see "Raising pactoVersion with pacto migrate" in
 [Migration](https://github.com/TrianaLab/pacto/blob/main/MIGRATION.md). The
 core and operator release each version needs are listed under
