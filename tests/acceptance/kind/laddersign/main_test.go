@@ -76,6 +76,34 @@ func TestRunWritesWhatThePromoterReads(t *testing.T) {
 		t.Fatalf("confirmed %+v", rungs)
 	}
 
+	// Once preview is confirmed, a second record lets Pacto create the
+	// namespace it waits on: no proposal is left, the namespaces digest binds.
+	view.Confirmed, view.Proposal, view.ProposalDigest = []delivery.LadderRung{{Name: "preview", Provenance: delivery.RungConfirmed}}, nil, ""
+	b, _ = json.Marshal(view)
+	_ = os.WriteFile(viewFile, b, 0o600)
+	allow := req
+	allow.namespaces = "preview"
+	if err := run(t.Context(), testutil.New(t), allow, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if recs, _, _, _ = (&deliveryrecord.Reader{}).ListLadder(t.Context(), repo, "cluster-uid"); len(recs) != 2 {
+		t.Fatalf("ListLadder after the namespaces record: %d records", len(recs))
+	}
+	root, _ = os.ReadFile(rootFile)
+	var allowed *delivery.LadderRecord
+	for _, f := range recs {
+		st, at, err := delivery.OpenLadderRecord(f.Bundle, func(b []byte) (time.Time, error) {
+			_, t, err := signing.VerifyPerson(b, req.issuer, string(root))
+			return t, err
+		})
+		if err == nil && st.Predicate.Check(at) == nil {
+			allowed = &st.Predicate
+		}
+	}
+	if allowed == nil || allowed.NamespacesDigest != delivery.NamespacesDigest([]string{"preview"}) || allowed.ProposalDigest != "" {
+		t.Fatalf("the namespaces record: %+v", allowed)
+	}
+
 	for _, bad := range []request{{}, {root: rootFile, view: filepath.Join(dir, "missing.json"), cluster: "c", email: "e"}} {
 		if err := run(t.Context(), testutil.New(t), bad, io.Discard); err == nil {
 			t.Errorf("%+v ran", bad)
