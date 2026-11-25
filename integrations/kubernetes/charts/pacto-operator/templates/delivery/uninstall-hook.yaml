@@ -1,10 +1,9 @@
 {{- if include "pacto-operator.deliveryEnabled" . }}
-{{- /* On helm uninstall the hook releases the record finalizers the recorder
-did not get to within delivery.uninstall.wait and logs the operations it could
-not record. It runs in the release namespace, which helm uninstall keeps, so
-its Job log stays readable afterwards. Helm does not track hook objects as
-release objects: every one but the Job is deleted whatever the hook's outcome,
-so no cluster-wide grant outlives it. */}}
+{{- /* On helm uninstall the hook releases the record finalizers the recorder did not get to */}}
+{{- /* within delivery.uninstall.wait and logs the operations it could not record. It runs in */}}
+{{- /* the release namespace, which helm uninstall keeps, so its Job log stays readable afterwards. */}}
+{{- /* Helm does not track hook objects as release objects: every one but the Job is deleted */}}
+{{- /* whatever the hook's outcome, so no cluster-wide grant outlives it. */}}
 {{- $name := printf "%s-uninstall" (include "pacto-operator.delivery.fullname" .) }}
 {{- $labels := include "pacto-operator.delivery.labels" (dict "ctx" . "component" "delivery-uninstall") }}
 {{- $u := .Values.delivery.uninstall | default dict }}
