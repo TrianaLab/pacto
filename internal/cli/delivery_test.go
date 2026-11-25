@@ -155,7 +155,7 @@ func TestDeliveryClientFollowsTheServedVersion(t *testing.T) {
 		asked = append(asked, fmt.Sprint(gv, " ", cfg.Timeout))
 		return gv == deliveryGroup+"/v1alpha1" || gv == "pacto.trianalab.io/v1alpha1", nil
 	}
-	versions := deliveryClientsFor(nil, "", d)(nil).ServedVersions
+	versions := deliveryClientsFor(nil, "", nil, d)(nil).ServedVersions
 	want := map[string]string{deliveryGroup: "v1alpha1", "pacto.trianalab.io": "v1alpha1"}
 	for range 2 {
 		expect(t, fmt.Sprint(versions()) == fmt.Sprint(want), "versions %v", versions())
@@ -172,7 +172,7 @@ func TestDeliveryClientFollowsTheServedVersion(t *testing.T) {
 		}
 		return strings.HasSuffix(gv, "/v1alpha1"), nil
 	}
-	again := deliveryClientsFor(nil, "", retry)(nil)
+	again := deliveryClientsFor(nil, "", nil, retry)(nil)
 	expect(t, again.ServedVersions() == nil, "discovery failed")
 	down = false
 	expect(t, fmt.Sprint(again.ServedVersions()) == fmt.Sprint(want), "asked again after a failure: %v", again.ServedVersions())

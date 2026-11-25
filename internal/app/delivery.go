@@ -94,6 +94,10 @@ type Delivery struct {
 	// ServedVersions answers Versions on first use when Versions is nil, so
 	// a client that never reaches the cluster never asks discovery.
 	ServedVersions func() map[string]string
+	// Members are the hub's members a promote in an environment projects
+	// onto beyond the hub's own Pactos (Service.PlanMembers); nil reads
+	// none.
+	Members func(ctx context.Context, environment string, known map[string]bool) delivery.Members
 }
 
 // gvr is resource of group at the version the cluster serves (Versions).
@@ -516,6 +520,13 @@ func (d *Delivery) applierObject(ctx context.Context, ns string, ref delivery.Ap
 		gvr = gvrHelmRelease
 	}
 	return d.Dynamic.Resource(gvr).Namespace(ns).Get(ctx, ref.Name, metav1.GetOptions{})
+}
+
+func (p planSources) Members(ctx context.Context, environment string, known map[string]bool) delivery.Members {
+	if p.d.Members == nil {
+		return delivery.Members{}
+	}
+	return p.d.Members(ctx, environment, known)
 }
 
 func (p planSources) Stages(ctx context.Context) ([]delivery.StageObject, error) {
