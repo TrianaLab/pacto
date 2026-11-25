@@ -385,7 +385,8 @@ func TestNeverACandidateUnlessPublished(t *testing.T) {
 	// A failed read or write while remembering a published digest surfaces.
 	s := stageObj(dA)
 	s.Status.Published = nil
-	s.Status.Conditions = []delivery.Condition{{Type: "Ready", Status: "True", Reason: "Ready", Message: "the Stage can promote published versions"}}
+	s.Status.Conditions = []delivery.Condition{{Type: "Ready", Status: "True", Reason: "Ready", Message: "the Stage can promote published versions"},
+		{Type: delivery.ConditionDeliveryPaused, Status: "False", Reason: delivery.PausedRunning, Message: "the promoter reaches the registry and its watches"}}
 	e := newEnv(t, s, ociRepo("payments", dA, "latest@"+dA, false), verifiedRepo("payments-candidates", "latest@"+dB))
 	a, _ := e.st.Cluster.applier(context.Background(), ns, e.getStage().Spec.ApplyRef)
 	med, _ := e.st.Cluster.mediated(context.Background(), ns, "prod", a)
@@ -859,5 +860,47 @@ func TestApplierReadyNoApplier(t *testing.T) {
 	if err != nil || c == nil || c.Status != "False" || c.Reason != delivery.ReadyReasonNoApplier ||
 		!strings.HasPrefix(c.Message, "no applier: install Flux or Argo CD") || !strings.Contains(c.Message, "CRD is not installed") {
 		t.Fatalf("want Ready=False NoApplier: %+v %v", c, err)
+	}
+}
+
+// TestDeliveryPausedCondition: the promoter writes DeliveryPaused next to
+// Ready: True with RegistryUnreachable when the registry or the upstream
+// records cannot be read, True with WatchFailed when the watch of the Stage's
+// applier kind failed within the last resync, else False with Running.
+func TestDeliveryPausedCondition(t *testing.T) {
+	now := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
+	r := &StageReconciler{Now: func() time.Time { return now }}
+	s := stageObj(dA)
+	ready := delivery.Condition{Type: delivery.ConditionReady, Status: statusTrue, Reason: delivery.ConditionReady}
+	for _, reason := range []string{delivery.ReadyReasonRegistryUnreadable, delivery.ReadyReasonUpstreamUnreadable} {
+		c := r.pausedCond(s, notReady(reason, "cannot list"))
+		if c.Type != delivery.ConditionDeliveryPaused || c.Status != statusTrue || c.Reason != delivery.PausedRegistryUnreachable || c.Message != "cannot list" {
+			t.Errorf("%s: %+v", reason, c)
+		}
+	}
+	if c := r.pausedCond(s, notReady(delivery.ReadyReasonCandidateNotFound, "x")); c.Status != statusFalse || c.Reason != delivery.PausedRunning {
+		t.Errorf("another Ready reason pauses nothing: %+v", c)
+	}
+	if c := r.pausedCond(s, ready); c.Status != statusFalse || c.Reason != delivery.PausedRunning {
+		t.Errorf("running (nil WatchHealth): %+v", c)
+	}
+	for kind, gvk := range map[string]schema.GroupVersionKind{"": gvkOCIRepository, delivery.ApplierArgoCD: gvkApplication,
+		delivery.ApplierHelmRelease: gvkHelmRelease} {
+		at := now.Add(-30 * time.Second)
+		r.WatchHealth = &WatchHealth{failed: map[string]time.Time{gvk.String(): at}}
+		s.Spec.ApplyRef.Kind = kind
+		if c := r.pausedCond(s, ready); c.Status != statusTrue || c.Reason != delivery.PausedWatchFailed || !strings.Contains(c.Message, gvk.Kind) {
+			t.Errorf("%q watch failed: %+v", kind, c)
+		}
+		r.WatchHealth.failed[gvk.String()] = now.Add(-2 * DefaultResync)
+		if c := r.pausedCond(s, ready); c.Status != statusFalse {
+			t.Errorf("%q a failure older than the resync is over: %+v", kind, c)
+		}
+	}
+	// A reconcile writes it beside Ready.
+	e := newEnv(t, stageObj(dA), ociRepo("payments", dA, "", false))
+	must(t, e.reconcileStage("payments-prod"))
+	if c := conditionOf(e.getStage().Status.Conditions, delivery.ConditionDeliveryPaused); c == nil || c.Status != statusFalse || c.Reason != delivery.PausedRunning {
+		t.Fatalf("conditions %+v", e.getStage().Status.Conditions)
 	}
 }

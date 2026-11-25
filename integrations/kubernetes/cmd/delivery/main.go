@@ -35,7 +35,9 @@ import (
 	"k8s.io/client-go/discovery/cached/memory"
 	"k8s.io/client-go/dynamic"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	toolscache "k8s.io/client-go/tools/cache"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
@@ -178,7 +180,9 @@ func runPromoter(args []string) error {
 		return err
 	}
 
-	mgr, err := newManager(*metricsAddr, *probeAddr, *leaderElect, "pacto-delivery-promoter", float32(*qps), *burst)
+	watches := &delivery.WatchHealth{Now: time.Now}
+	mgr, err := newManager(*metricsAddr, *probeAddr, *leaderElect, "pacto-delivery-promoter", float32(*qps), *burst,
+		watches.Handler())
 	if err != nil {
 		return err
 	}
@@ -256,9 +260,14 @@ func runPromoter(args []string) error {
 	if err := (&delivery.StageReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), Cluster: cluster,
 		Policy: policy, Workers: *workers, ClusterID: clusterID, Gates: gates, Now: time.Now,
 		Resync: *resync, AdmissionPolicies: delivery.SplitList(*admissionPolicies), Freshness: *authFreshness,
-		Publishers: pubs, Environments: envs,
+		Publishers: pubs, Environments: envs, WatchHealth: watches,
 		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder(), as cmd/main.go
 		Events: mgr.GetEventRecorderFor("pacto-delivery")}).SetupWithManager(mgr); err != nil {
+		return err
+	}
+	if err := mgr.Add(&delivery.Heartbeat{Reader: mgr.GetAPIReader(), Writer: mgr.GetClient(),
+		Namespace: os.Getenv("POD_NAMESPACE"), Holder: os.Getenv("POD_NAME"),
+		Every: 30 * time.Second, Duration: 90 * time.Second, Now: time.Now}); err != nil {
 		return err
 	}
 	return startPromoter(mgr, user)
@@ -458,7 +467,7 @@ func runRecorder(args []string) error {
 	if err != nil {
 		return err
 	}
-	mgr, err := newManager(*metricsAddr, *probeAddr, *leaderElect, "pacto-delivery-recorder", 0, 0)
+	mgr, err := newManager(*metricsAddr, *probeAddr, *leaderElect, "pacto-delivery-recorder", 0, 0, nil)
 	if err != nil {
 		return err
 	}
@@ -500,9 +509,10 @@ func runRecorder(args []string) error {
 
 // newManager builds a manager whose client makes qps requests a second,
 // bursting to burst; zero keeps client-go's 20 and 30. Its client reads
-// unstructured objects live (Cluster.Client).
+// unstructured objects live (Cluster.Client). onWatchError, when set, sees
+// every watch its cache drops with an error.
 func newManager(metricsAddr, probeAddr string, leaderElect bool, id string,
-	qps float32, burst int) (ctrl.Manager, error) {
+	qps float32, burst int, onWatchError toolscache.WatchErrorHandlerWithContext) (ctrl.Manager, error) {
 	scheme := runtime.NewScheme()
 	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
 	utilruntime.Must(dv1.AddToScheme(scheme))
@@ -516,6 +526,7 @@ func newManager(metricsAddr, probeAddr string, leaderElect bool, id string,
 		HealthProbeBindAddress: probeAddr,
 		LeaderElection:         leaderElect,
 		LeaderElectionID:       id,
+		Cache:                  cache.Options{DefaultWatchErrorHandler: onWatchError},
 	})
 }
 

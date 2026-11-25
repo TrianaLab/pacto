@@ -122,7 +122,7 @@ func upstreamOf(ctx context.Context, api DeliveryAPI, st *delivery.StageObject, 
 // stageState is the one state st is counted in; held counts the held
 // operations by namespace/Stage.
 func stageState(st delivery.StageObject, held map[string]int) string {
-	return delivery.StageState(st, held[st.Metadata.Namespace+"/"+st.Metadata.Name], false)
+	return delivery.StageState(st, held[st.Metadata.Namespace+"/"+st.Metadata.Name], false, false)
 }
 
 // EnvironmentCount is how the Stages of one environment stand, over every

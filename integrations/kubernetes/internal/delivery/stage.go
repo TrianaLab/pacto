@@ -23,6 +23,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/record"
 	"k8s.io/client-go/util/retry"
@@ -75,6 +76,10 @@ type StageReconciler struct {
 	// question a promote or trust question of a managed Stage starts with
 	// until a person confirms it; nil asks none.
 	Environments *EnvironmentReconciler
+	// WatchHealth is the manager cache's watch error record: a Stage whose
+	// applier kind's watch failed within the last Resync reads DeliveryPaused
+	// WatchFailed. Nil knows of no failure.
+	WatchHealth *WatchHealth
 	// seen is what each Stage last showed (frozen, unwatched), so an Event
 	// marks a change, not every pass. Nil emits none.
 	// ponytail: in memory, so a restart says each once more.
@@ -423,6 +428,7 @@ func (r *StageReconciler) ready(ctx context.Context, stage *dv1.Stage) (*source,
 	if err != nil {
 		return nil, nil, err
 	}
+	conds = append(conds, r.pausedCond(stage, conds[len(conds)-1]))
 	changed := condsChange(stage, conds, r.Now()) || write
 	fresh := r.authFreshness()
 	seen := up != nil && up.Stream.ID != "" && (up.Stream.ID != stage.Status.UpstreamSeen.Stream || up.Stream.Seq > stage.Status.UpstreamSeen.Seq)
@@ -446,6 +452,36 @@ func (r *StageReconciler) ready(ctx context.Context, stage *dv1.Stage) (*source,
 	}
 	set(stage)
 	return cand, up, nil
+}
+
+// pausedCond is the Stage's DeliveryPaused condition from its Ready condition
+// and the watch health: True with RegistryUnreachable when Ready is False
+// because the registry or the upstream records cannot be read, True with
+// WatchFailed when the watch of its applier kind failed within the last
+// Resync, else False with Running. It is a report: no write path reads it.
+func (r *StageReconciler) pausedCond(stage *dv1.Stage, ready delivery.Condition) delivery.Condition {
+	c := delivery.Condition{Type: delivery.ConditionDeliveryPaused, Status: statusFalse, Reason: delivery.PausedRunning,
+		Message: "the promoter reaches the registry and its watches"}
+	gvk := applyRefGVK(stage.Spec.ApplyRef.Kind)
+	switch {
+	case ready.Status == statusFalse && (ready.Reason == delivery.ReadyReasonRegistryUnreadable || ready.Reason == delivery.ReadyReasonUpstreamUnreadable):
+		c.Status, c.Reason, c.Message = statusTrue, delivery.PausedRegistryUnreachable, ready.Message
+	case r.WatchHealth.FailedSince(gvk, r.Now().Add(-cmp.Or(r.Resync, DefaultResync))):
+		c.Status, c.Reason, c.Message = statusTrue, delivery.PausedWatchFailed,
+			"the promoter's watch of "+gvk.Kind+" objects failed within the last resync, so what it shows may be stale"
+	}
+	return c
+}
+
+// applyRefGVK is the kind a Stage's spec.applyRef names.
+func applyRefGVK(kind string) schema.GroupVersionKind {
+	switch kind {
+	case delivery.ApplierArgoCD:
+		return gvkApplication
+	case delivery.ApplierHelmRelease:
+		return gvkHelmRelease
+	}
+	return gvkOCIRepository
 }
 
 // authFreshness is the login freshness the Stage publishes, empty when no

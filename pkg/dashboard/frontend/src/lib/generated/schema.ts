@@ -2515,6 +2515,13 @@ export interface components {
             to?: string;
             undoes?: string;
         };
+        "Delivery.Paused": {
+            /** @description When the promoter last renewed its heartbeat, or when it reported the pause (RFC 3339) */
+            asOf?: string;
+            message: string;
+            /** @enum {string} */
+            reason: "RegistryUnreachable" | "WatchFailed" | "PromoterNotSeen" | "PromoterUnknown";
+        };
         "Delivery.PendingSigner": {
             /** @description The digest it signed */
             digest: string;
@@ -3154,6 +3161,8 @@ export interface components {
             namespace: string;
             /** @description Each action with whether the caller may ask for it here and why. Freeze and undo are offered only when the request names a service. Offers only describe: proposing goes through this surface's propose path, when it has one, with the caller's own identity, and admission decides */
             offers: components["schemas"]["Delivery.Offer"][] | null;
+            /** @description Why the promoter is not acting on the Stage and as of when: its heartbeat is stale, missing or unreadable, or it reported DeliveryPaused. A pause is a report: nothing in the cluster moves because of it */
+            paused?: components["schemas"]["Delivery.Paused"];
             /** @description Where the service runs in this environment and why; absent where the promoter publishes no installation ladder. On a Stage labelled managed-by=pacto it is read from the Stage's annotations, which anyone who may edit the Stage can write: a claim, for display only */
             placement?: components["schemas"]["PlacementView"];
             /** @description The digest the environment runs */
@@ -3180,10 +3189,10 @@ export interface components {
             sourceRevision?: string;
             stage: string;
             /**
-             * @description The one state the Stage is counted in, as the board's state filter and counts.byEnvironment count it. unknown appears only on status rows whose operations could not be read; the board never emits it
+             * @description The one state the Stage is counted in, as the board's state filter and counts.byEnvironment count it. paused comes first: the promoter is not acting, so every other field may be stale. unknown appears only on status rows whose operations could not be read; the board never emits it
              * @enum {string}
              */
-            state: "failed" | "frozen" | "autohold" | "waiting" | "empty" | "unverified" | "verified" | "unknown";
+            state: "paused" | "failed" | "frozen" | "autohold" | "waiting" | "empty" | "unverified" | "verified" | "unknown";
             /** @description Where the Stage's candidates come from, as its spec declares; on board rows and status rows */
             upstream?: components["schemas"]["Delivery.Upstream"];
             /** @description The running digest passed its verify gates here */
