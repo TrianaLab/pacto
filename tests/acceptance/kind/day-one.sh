@@ -38,11 +38,19 @@
 #  10. delivery turns on with the opt-in (profile idp, idp.flux.install): the
 #      budget reads delivery values 1 (registry) and the opt-in, with no
 #      recorder key;
-#  11. carol, of team-payments, may approve in staging and production.
-# Steps 12 to 15 (the ladder Stage, the one approval, delivered, the held
-# production promote and the push prefixes) wait for the installation ladder
-# to place a service whose publish section pacto ci --publish derived: the
-# published bundle carries no publish.deploy, so the ladder skips it.
+#  11. carol, of team-payments, may approve in staging and production;
+#  12. the installation ladder gives payments a Stage in staging on suspended
+#      Flux objects; carol approves its first promote once, which confirms the
+#      placement, and payments 1.0.0 ships Succeeded/Verified while orders
+#      stays inferred with no Stage, Operation or Flux object;
+#  13. the promote into production is held with the readiness verdict
+#      Unknown (READINESS_UNKNOWN, GATE_UNVERIFIED) and never Pass, and no
+#      Stage reads DeliveryPaused;
+#  14. every cluster-side registry write sits under the push prefixes the
+#      installation advertises, which equal the chart's;
+#  15. still no Pacto CR, every Stage and Flux object is the promoter's, and
+#      the one harness write to a Flux object is the break-glass drop of
+#      spec.verify in step 12.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-day-one}"
 NS=pacto-system
@@ -414,3 +422,120 @@ may_approve() { [ "$(kubectl auth can-i create approvals.delivery.pacto.trianala
 eventually 60 may_approve || fail "edit does not let carol create an Approval: the chart's -edit role was not aggregated"
 person_init
 pass "platform setup: carol has edit in staging and production, which lets her approve"
+
+section "STEP 12: payments-staging, one approval by carol, payments delivered"
+placements() { kubectl -n "$DNS" get configmap pacto-delivery-placements -o jsonpath='{.data.rows\.json}' 2>/dev/null || echo '[]'; }
+stage_json() { kubectl -n "$1" get stage "$2" -o json 2>/dev/null; }
+has_stage() { stage_json "$1" "$2" >/dev/null; }
+eventually 120 has_stage staging payments-staging || fail "no Stage staging/payments-staging appeared: $(placements)"
+stage_json staging payments-staging | jq -e '.metadata.labels["delivery.pacto.trianalab.io/managed-by"] == "pacto"
+  and .metadata.labels["delivery.pacto.trianalab.io/service"] == "payments"' >/dev/null \
+  || fail "payments-staging does not carry the promoter's labels: $(stage_json staging payments-staging | jq -c .metadata.labels)"
+for k in ocirepository kustomization; do
+  kubectl -n staging get "$k" payments-staging -o json | jq -e '.spec.suspend == true' >/dev/null \
+    || fail "the $k staging/payments-staging is not suspended before an approval"
+done
+eventually 90 published_in staging payments-staging "$DEPLOY" || fail "payments 1.0.0 never reached status.published of payments-staging"
+OP="$(wait_op staging payments-staging "$DEPLOY")"
+eventually 60 held staging "$OP" || fail "staging/$OP was never held for a person: $(field staging "$OP" phase) $(field staging "$OP" reason)"
+approve carol team-payments staging "$OP"
+echo "  carol approved staging/$OP, the one approval a person gives in this run"
+confirmed() { [ "$(kubectl -n staging get stage payments-staging -o jsonpath='{.metadata.annotations.delivery\.pacto\.trianalab\.io/placement-confirmed-by}')" = carol ]; }
+eventually 60 confirmed || fail "payments-staging's placement was not confirmed by carol: $(stage_json staging payments-staging | jq -c .metadata.annotations)"
+echo "  payments-staging carries placement-confirmed-by=carol"
+unsuspended() {
+  kubectl -n staging get ocirepository payments-staging -o json | jq -e --arg d "$DEPLOY" '.spec.suspend == false and .spec.ref.digest == $d' >/dev/null &&
+    kubectl -n staging get kustomization payments-staging -o json | jq -e '.spec.suspend == false' >/dev/null
+}
+eventually 30 unsuspended || fail "the Flux objects of payments-staging were not unsuspended at $DEPLOY"
+# The pointer pins the CI identity, but Flux cannot check it here: with a
+# custom trusted root source-controller wants a Rekor log in it, and the
+# private Sigstore keylesssign runs has only a timestamp authority. The run
+# drops spec.verify after reading it, so Flux applies what the promote pinned;
+# the promoter checked the same signature against this root before it placed
+# payments. The drop is break-glass: the admin keeps its own groups for RBAC
+# and adds pacto:break-glass, the group the pointer policy reads. It is the
+# one harness write to a Flux object in this run.
+kubectl -n staging get ocirepository payments-staging -o json | jq -e --arg s "$CI_SUBJECT" \
+  '.spec.verify.provider == "cosign" and (.spec.verify.matchOIDCIdentity[0].subject | gsub("\\\\"; "")) == "^\($s)$"' >/dev/null \
+  || fail "the pointer of payments-staging does not pin $CI_SUBJECT: $(kubectl -n staging get ocirepository payments-staging -o jsonpath='{.spec.verify}')"
+echo "  the pointer of payments-staging pins $CI_SUBJECT with cosign"
+WHOAMI="$(kubectl auth whoami -o json)"
+ADMIN_USER="$(jq -r .status.userInfo.username <<<"$WHOAMI")"
+ADMIN_GROUP_FLAGS=()
+while IFS= read -r g; do ADMIN_GROUP_FLAGS+=(--as-group "$g"); done < <(jq -r '.status.userInfo.groups[]? | select(. != "system:authenticated")' <<<"$WHOAMI")
+kubectl --as "$ADMIN_USER" --as-group pacto:break-glass "${ADMIN_GROUP_FLAGS[@]}" -n staging patch ocirepository payments-staging \
+  --type=json -p '[{"op":"remove","path":"/spec/verify"}]' >/dev/null || fail "the break-glass drop of spec.verify from payments-staging failed"
+echo "  break-glass: $ADMIN_USER with pacto:break-glass dropped spec.verify from the pointer of payments-staging"
+DELIVERY_CONCLUDE_WAIT=100 wait_concluded staging "$OP" Succeeded/Verified
+kubectl -n staging get operation "$OP" -o json | jq -e '[.status.approvals[]?.by] | index("carol") != null' >/dev/null \
+  || fail "the approvals of staging/$OP do not name carol: $(kubectl -n staging get operation "$OP" -o jsonpath='{.status.approvals}')"
+runs staging payments-staging "$DEPLOY" || fail "the pointer of payments-staging is $(pointer staging payments-staging), want $DEPLOY"
+runs_pinned() {
+  kubectl -n staging rollout status deploy/payments --timeout=5s >/dev/null 2>&1 &&
+    [ "$(kubectl -n staging get deploy payments -o jsonpath='{.spec.template.spec.containers[0].image}')" = "$PAY_IMAGE" ]
+}
+eventually 30 runs_pinned || fail "payments does not run $PAY_IMAGE in staging"
+# The CLI reads the version from the deploy artifact, so it reaches the
+# registry as the cluster does.
+STATUS="$(KUBECONFIG="$(person_kubeconfig carol team-payments)" reg "$PACTO" delivery status --service payments -n staging --output-format json)" \
+  || fail "pacto delivery status failed as carol: $STATUS"
+jq -e --arg d "$DEPLOY" '.completeness and any(.stages[]; .stage == "payments-staging" and .version == "1.0.0" and .verified and .pointer == $d)' \
+  <<<"$STATUS" >/dev/null || fail "pacto delivery status does not read payments-staging at 1.0.0 verified: $STATUS"
+# Inferred never clears a gate (Decision 16): orders stays inferred and
+# nothing delivers it.
+inferred orders orders || fail "orders no longer reads inferred: $(services)"
+ORDERS_REFS="$(kubectl get stages.delivery.pacto.trianalab.io,operations.delivery.pacto.trianalab.io,ocirepositories.source.toolkit.fluxcd.io,kustomizations.kustomize.toolkit.fluxcd.io -A -o json \
+  | jq -c '[.items[] | select((.metadata.name | test("orders")) or ((.spec // {}) | tostring | test("orders")) or ((.status // {}) | tostring | test("orders-image"))) | "\(.kind) \(.metadata.namespace)/\(.metadata.name)"]')"
+[ "$ORDERS_REFS" = "[]" ] || fail "an object names orders, which nobody published: $ORDERS_REFS"
+pass "carol's one approval confirmed the placement; payments 1.0.0 runs in staging Succeeded/Verified at $DEPLOY; orders stays inferred with no Stage, Operation or Flux object"
+
+section "STEP 13: production waits for a person, with readiness unknown"
+eventually 120 has_stage production payments-production || fail "no Stage production/payments-production appeared: $(placements)"
+OP_PROD="$(DELIVERY_OP_WAIT=120 wait_op production payments-production "$DEPLOY")"
+eventually 60 held production "$OP_PROD" || fail "production/$OP_PROD was never held for a person: $(field production "$OP_PROD" phase) $(field production "$OP_PROD" reason)"
+# Unknown never passes: every pacto.readiness verdict on the held promote is
+# Unknown with READINESS_UNKNOWN and GATE_UNVERIFIED, and none reads Pass.
+READINESS="$(kubectl -n production get operation "$OP_PROD" -o json | jq -c '[.. | objects | select(.gate? == "pacto.readiness")]')"
+jq -e 'length > 0 and all(.[]; .result == "Unknown" and .citation.code == "READINESS_UNKNOWN" and .citation.status == "GATE_UNVERIFIED")
+  and (any(.[]; .result == "Pass") | not)' <<<"$READINESS" >/dev/null \
+  || fail "the held production promote does not carry the readiness verdict Unknown (READINESS_UNKNOWN, GATE_UNVERIFIED): $READINESS"
+[ -z "$(pointer production payments-production)" ] || fail "payments-production runs $(pointer production payments-production) before a person approved"
+STAGES="$(kubectl get stages.delivery.pacto.trianalab.io -A -o json)"
+jq -e '(.items | length) > 0 and ([.items[].status.conditions[]? | select(.type == "DeliveryPaused" and .status == "True")] | length == 0)' \
+  <<<"$STAGES" >/dev/null || fail "a Stage reads DeliveryPaused=True: $(jq -c '[.items[] | {n: .metadata.name, c: .status.conditions}]' <<<"$STAGES")"
+pass "production/$OP_PROD is held with readiness $(jq -r '.[0].result + " (" + .[0].citation.code + ", " + .[0].citation.status + ")"' <<<"$READINESS"), payments-production runs nothing and no Stage reads DeliveryPaused=True"
+
+section "STEP 14: every cluster-side registry write sits under the advertised prefixes"
+kubectl -n "$NS" logs deploy/pacto-registry > "$WORK/registry.log" || fail "could not read the registry's request log"
+PUSHES="$(pushes)"
+# The chart's prefixes for the final values: the operator's
+# --registry-push-prefix arguments in the release manifest (_helpers.tpl).
+CHART_PUSHES="$(helm get manifest pacto -n "$NS" | grep -oE -- '--registry-push-prefix=[^"[:space:]]+' | sed 's/^--registry-push-prefix=//' \
+  | sort -u | jq -Rsc 'split("\n") | map(select(. != ""))')"
+[ "$PUSHES" = "$CHART_PUSHES" ] || fail "the installation advertises $PUSHES, the chart renders $CHART_PUSHES"
+# With the recorder off no streams repository joins them.
+[ "$PUSHES" = "$WANT_PUSHES" ] || fail "the final pushes $PUSHES are not $WANT_PUSHES"
+CHECK="$("$BUDGET" pushes --host "$REG_HOST" --prefixes "$PUSHES" < "$WORK/registry.log")" || { echo "$CHECK" >&2; fail "$(grep -m1 '^push outside prefixes' <<<"$CHECK" || echo "$CHECK")"; }
+echo "  ${CHECK//$'\n'/$'\n'  }"
+CHECKED="$(sed -n 's/^checked \([0-9]*\) cluster-side writes$/\1/p' <<<"$CHECK")"
+[ "${CHECKED:-0}" -gt 0 ] || fail "budgetcheck checked no cluster-side write: the operator's target snapshot alone is one"
+while read -r ref; do
+  [ -n "$ref" ] || continue
+  oras manifest fetch --plain-http "$LOCAL_REG/$ref" 2>/dev/null | jq -e '.subject.digest' >/dev/null \
+    || fail "push outside prefixes: ${ref%@*} (referrer without subject ${ref#*@})"
+  echo "  referrer $ref names a subject"
+done < <(sed -n 's/^referrer? //p' <<<"$CHECK")
+# The runner's writes through the forward: the workload images, what pacto ci
+# --publish published and indexed and the signatures on them.
+LOOPBACK="$(sed -n 's/^loopback //p' <<<"$CHECK" | tr '\n' ' ' | sed 's/ $//')"
+WANT_LOOPBACK="acme/deploy/payments acme/ledger-image acme/orders-image acme/pacto-index acme/payments acme/payments-image"
+[ "$LOOPBACK" = "$WANT_LOOPBACK" ] || fail "the runner wrote to $LOOPBACK, want only the harness's own $WANT_LOOPBACK"
+pass "$CHECKED cluster-side writes sit under $PUSHES (the chart's), every referrer outside them names a subject, and the runner wrote only $LOOPBACK"
+
+section "STEP 15: no Pacto CR, every Stage and Flux object is the promoter's"
+no_pacto_cr
+UNMANAGED="$(kubectl get stages.delivery.pacto.trianalab.io,ocirepositories.source.toolkit.fluxcd.io,kustomizations.kustomize.toolkit.fluxcd.io -A -o json \
+  | jq -c '[.items[] | select(.metadata.labels["delivery.pacto.trianalab.io/managed-by"] != "pacto") | "\(.kind) \(.metadata.namespace)/\(.metadata.name)"]')"
+[ "$UNMANAGED" = "[]" ] || fail "objects the promoter did not create: $UNMANAGED"
+pass "no Pacto CR; every Stage, OCIRepository and Kustomization carries delivery.pacto.trianalab.io/managed-by=pacto; the one harness write to a Flux object was the break-glass drop of spec.verify"
