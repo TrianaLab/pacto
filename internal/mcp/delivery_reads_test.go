@@ -49,8 +49,8 @@ func TestDeliveryReadToolsAnnotated(t *testing.T) {
 			t.Errorf("pacto_delivery_%s: %+v %q", route, tl.Annotations, tl.Description)
 		}
 	}
-	if !strings.Contains(tools["pacto_delivery_refusals"].Description, "an empty list proves nothing") {
-		t.Error("refusals must say an unrecorded empty list proves nothing")
+	if !strings.Contains(tools["pacto_delivery_refusals"].Description, "an empty list there is unknown") {
+		t.Error("refusals must say an unrecorded empty list is unknown")
 	}
 }
 

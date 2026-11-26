@@ -179,7 +179,7 @@ type refusalsOutput struct {
 	Body struct {
 		AsOf string `json:"asOf"`
 		// Recorded: this host keeps a record of refused publishes or promotes.
-		Recorded bool `json:"recorded" doc:"This cluster keeps a record of refused publishes or promotes; false means an empty list proves nothing"`
+		Recorded bool `json:"recorded" doc:"This cluster keeps a record of refused publishes or promotes; false means an empty list is unknown"`
 		PublishRefusals
 		Total int `json:"total" doc:"How many refusals were read; refusals holds the newest 20"`
 	}
