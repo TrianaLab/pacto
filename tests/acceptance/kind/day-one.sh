@@ -182,29 +182,31 @@ push_image() {
     || fail "could not push the $1 image"
   echo "$digest"
 }
-# deployment NS NAME IMAGE — the manifest of a Deployment with no manager.
+# deployment NAME IMAGE — the manifest of a Deployment with no manager and
+# no namespace: the repository's copy is promoted from staging to production,
+# and the manifest inspector refuses an object pinned to another namespace.
 deployment() {
   cat <<YAML
 apiVersion: apps/v1
 kind: Deployment
-metadata: {name: $2, namespace: $1}
+metadata: {name: $1}
 spec:
   replicas: 1
-  selector: {matchLabels: {app: $2}}
+  selector: {matchLabels: {app: $1}}
   template:
-    metadata: {labels: {app: $2}}
+    metadata: {labels: {app: $1}}
     spec:
-      containers: [{name: app, image: "$3"}]
+      containers: [{name: app, image: "$2"}]
 YAML
 }
 REPO="$WORK/shop"
 mkdir -p "$REPO/payments/deploy"
 PAY_DIGEST="$(push_image payments)"
 PAY_IMAGE="$REG_HOST/acme/payments-image@$PAY_DIGEST"
-deployment staging payments "$PAY_IMAGE" > "$REPO/payments/deploy/deployment.yaml"
-kubectl apply -f "$REPO/payments/deploy/deployment.yaml" >/dev/null
-deployment orders orders "$REG_HOST/acme/orders-image@$(push_image orders)" | kubectl apply -f - >/dev/null
-deployment finance ledger "$REG_HOST/acme/ledger-image@$(push_image ledger)" | kubectl apply -f - >/dev/null
+deployment payments "$PAY_IMAGE" > "$REPO/payments/deploy/deployment.yaml"
+kubectl -n staging apply -f "$REPO/payments/deploy/deployment.yaml" >/dev/null
+deployment orders "$REG_HOST/acme/orders-image@$(push_image orders)" | kubectl -n orders apply -f - >/dev/null
+deployment ledger "$REG_HOST/acme/ledger-image@$(push_image ledger)" | kubectl -n finance apply -f - >/dev/null
 for w in staging/payments orders/orders finance/ledger; do
   kubectl -n "${w%/*}" rollout status "deployment/${w#*/}" --timeout=180s >/dev/null || fail "the workload $w never became ready"
 done
