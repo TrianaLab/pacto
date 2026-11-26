@@ -9,10 +9,14 @@
  * today. GET /api/fleet/related (510-S10, R-3) and the promotion readiness gate (R-8)
  * are not served yet, so the provider of a range comes from the item's label and the
  * promotions a readiness gap blocks stay unknown; swap the source here when they land.
+ * A held promotion reads its delivery operation instead (heldInput).
  */
 
+import { deliveryChangeUrl } from './router.ts';
+import { shortDigests, typeLabel, versionLabel } from './delivery.ts';
+
 export type Tone = 'ok' | 'warn' | 'err' | 'unknown' | 'neutral' | 'accent';
-export type Story = 'range' | 'undeclared' | 'runtime' | 'readiness' | 'gap' | 'cluster' | 'outage' | 'other';
+export type Story = 'range' | 'undeclared' | 'runtime' | 'readiness' | 'gap' | 'cluster' | 'outage' | 'held' | 'other';
 
 export interface Ref { kind?: string; key: string; label?: string; href?: string; businessDomain?: string; status?: string }
 export interface Preview { total?: number; items?: Ref[] | null }
@@ -49,8 +53,18 @@ export interface DrillInput {
     health?: string;
     consumers?: { service: Ref }[] | null;
   } | null;
+  /** The held change, for a held promotion: read from the delivery operation with the caller's identity. */
+  change?: DrillChange | null;
   /** True when the snapshot behind the answers is incomplete: a missing item is unknown. */
   partial: boolean;
+}
+interface DrillChange {
+  stage: string;
+  environment?: string;
+  href: string;
+  diff?: { result?: string; classification?: string; message?: string } | null;
+  owners: string[];
+  consumers: string[];
 }
 
 export interface DrillNode { label: string; sub?: string; tone?: Tone; href?: string; ent?: string; problem?: { reason: string; href: string } }
@@ -77,7 +91,7 @@ export interface DrillModel {
   /** Out to what the problem affects. */
   impact: DrillLevel;
   /** What fixes it, or who to contact. */
-  action: { nextStep?: string; nextAction?: DrillItem['nextAction']; accept?: { key: string; name: string }; contact?: Ref };
+  action: { nextStep?: string; nextAction?: DrillItem['nextAction']; accept?: { key: string; name: string }; decide?: string; contact?: Ref };
 }
 
 const SEP = '~';
@@ -103,6 +117,7 @@ export function storyOf(it: Pick<DrillItem, 'category' | 'entity'>): Story {
     case 'readiness': return 'readiness';
     case 'knowledge': return 'gap';
     case 'cluster': return 'cluster';
+    case 'held': return 'held';
   }
   if (it.entity.kind === 'target') return 'runtime';
   if (it.entity.kind === 'source') return 'cluster';
@@ -134,7 +149,7 @@ export function known(n: number, total: number, partial: boolean, noun: string):
 }
 
 /** The levels every story starts with: the fleet, the domain when known, the service. */
-function frame(inp: DrillInput, tone: Tone): DrillLevel[] {
+function frame(inp: DrillInput, tone: Tone, story: Story): DrillLevel[] {
   const s = inp.service;
   const svcName = s?.entity.label || s?.entity.key || inp.item.service || inp.item.entity.label || inp.item.entity.key;
   const domain = s?.entity.businessDomain || s?.domain || inp.item.entity.businessDomain || '';
@@ -152,7 +167,8 @@ function frame(inp: DrillInput, tone: Tone): DrillLevel[] {
       center: { label: domain, sub: 'domain', tone }, right: { title: 'Service', nodes: [svc] },
     });
   }
-  if (s) {
+  // A held change sits on a Stage, so its levels go from the domain to the Stage.
+  if (s && story !== 'held') {
     const cons = s.dependents?.items?.length ?? 0;
     out.push({
       id: 'service', crumb: svcName, title: `What is around ${svcName}?`,
@@ -231,6 +247,24 @@ function origin(story: Story, inp: DrillInput, tone: Tone): DrillLevel[] {
       return [{ id: 'source', crumb: it.entity.label || it.entity.key, title: `What does ${it.entity.label || it.entity.key} report?`, answer: it.reason,
         center: { label: it.entity.label || it.entity.key, sub: inp.subject?.health || it.summary, tone }, right: side('What it reports', e) }];
     }
+    case 'held': {
+      const c = inp.change!;
+      const d = c.diff;
+      return [
+        { id: 'stage', crumb: `Stage ${c.stage}`, title: `Which Stage holds the change?`,
+          answer: `${c.stage}${c.environment ? `, which delivers to ${c.environment},` : ''} holds ${it.label} for a person.`,
+          center: { label: c.stage, sub: c.environment || 'Stage', tone }, right: { title: 'Held change', nodes: [{ label: it.label, href: c.href, tone }] } },
+        { id: 'change', crumb: 'change', title: 'What does the change ask?', answer: it.reason,
+          center: { label: it.label, sub: 'held for a decision', tone },
+          left: { title: 'Asked of', nodes: c.owners.map((o) => ({ label: o, sub: 'team' })) },
+          right: { title: 'Breaks', nodes: c.consumers.map((n) => ({ label: n, href: `#/fleet/services/${encodeURIComponent(n)}`, ent: `service:${n}` })) } },
+        { id: 'diff', crumb: 'contract diff', title: 'What did the contract and API diff find?',
+          answer: d ? `The diff check says ${d.result || 'Unknown'}${d.classification ? `: ${d.classification}` : ''}${d.message ? `. ${d.message}` : '.'}`
+            : 'Unknown: the plan carries no diff check, so what changed in the contract and its API is unknown.',
+          center: { label: d?.classification || d?.result || 'Unknown', sub: 'pacto.diff', tone: d ? tone : 'unknown' },
+          right: { title: 'Change', nodes: [{ label: 'Open the checks', href: c.href }] } },
+      ];
+    }
     case 'outage': {
       const cons = inp.subject?.consumers ?? [];
       return [{ id: 'external', crumb: it.entity.label || it.entity.key, title: `What is wrong with ${it.entity.label || it.entity.key}?`, answer: it.reason,
@@ -256,6 +290,14 @@ function impact(story: Story, inp: DrillInput, tone: Tone): DrillLevel {
     return { id: 'impact', crumb: 'impact', title: 'Which answers turned unknown?', answer: `${known(n, e?.total ?? n, inp.partial, 'answer')} from this source count as unknown, never as fine.`,
       center: { label, sub: it.summary, tone }, right: side('Read through it', e, { tone: 'unknown' }) };
   }
+  if (story === 'held') {
+    const c = inp.change!;
+    const who = c.owners.length ? `a person of ${c.owners.join(', ')} decides` : 'no team is named to decide';
+    return { id: 'impact', crumb: 'impact', title: 'What waits on the decision?',
+      answer: `${known(c.consumers.length, c.consumers.length, inp.partial, 'consumer')} wait while ${it.label} is held; ${who}.`,
+      center: { label: it.label, sub: 'held', tone }, left: { title: 'Asked of', nodes: c.owners.map((o) => ({ label: o, sub: 'team' })) },
+      right: { title: 'Waits', nodes: c.consumers.map((n) => ({ label: n, href: `#/fleet/services/${encodeURIComponent(n)}`, ent: `service:${n}`, tone: 'warn' })) } };
+  }
   if (story === 'outage') {
     const cons = inp.subject?.consumers ?? [];
     return { id: 'impact', crumb: 'impact', title: `Who feels ${label} failing?`, answer: `${known(cons.length, cons.length, inp.partial, 'consumer')} call it directly.`,
@@ -272,7 +314,7 @@ export function buildDrill(inp: DrillInput): DrillModel {
   const it = inp.item;
   const story = storyOf(it);
   const tone = toneOf(it.severity);
-  const head = frame(inp, tone);
+  const head = frame(inp, tone, story);
   const chain = [...head, ...origin(story, inp, tone)];
   const svcName = inp.service?.entity.label || it.service || '';
   return {
@@ -286,6 +328,7 @@ export function buildDrill(inp: DrillInput): DrillModel {
       nextStep: it.nextStep,
       nextAction: it.nextAction,
       accept: story === 'range' && inp.service ? { key: inp.service.entity.key, name: svcName } : undefined,
+      decide: inp.change?.href,
       contact: inp.service?.ownership?.ref ?? undefined,
     },
   };
@@ -324,4 +367,46 @@ export function showImpact(path: string[]): string[] {
 /** stepBack is the path one level out, or null when the drill closes. */
 export function stepBack(path: string[]): string[] | null {
   return path.length > 1 ? path.slice(0, -1) : null;
+}
+
+/** The parts of a delivery operation a held promotion reads (GET /api/delivery/operations/{ns}/{name}). */
+interface HeldOperation {
+  explanation: { spec: { type?: string; stage?: string; params?: { from?: string; to?: string } | null }; status: { phase?: string }; verdicts?: DrillVerdict[] | null };
+  operation?: { status?: { question?: string; plan?: { verdicts?: DrillVerdict[] | null; floor?: { owners?: string[] | null; consumers?: string[] | null } } | null } } | null;
+  environment?: string;
+  versions?: Record<string, string> | null;
+}
+interface DrillVerdict { gate: string; result?: string; message?: string; citation?: Record<string, string | undefined> | null }
+
+/**
+ * heldInput turns a held delivery operation into a drill: the change named by the drill
+ * id `held~operation~<ns>/<name>~<service>`. Null when the change is no longer held.
+ */
+export function heldInput(id: string, d: HeldOperation, service: DrillInput['service']): DrillInput | null {
+  const p = parseDrillId(id);
+  const e = d.explanation;
+  if (!p || e.status.phase !== 'Held') return null;
+  const [ns, name] = [p.key.slice(0, p.key.indexOf('/')), p.key.slice(p.key.indexOf('/') + 1)];
+  const st = d.operation?.status;
+  const verdicts = [...(st?.plan?.verdicts ?? []), ...(e.verdicts ?? [])];
+  const diff = verdicts.find((v) => v.gate === 'pacto.diff');
+  const owners = st?.plan?.floor?.owners ?? [];
+  // "Promote 1.4.0 to 2.0.0 on prod/payments", with the versions the digests carry.
+  const [from, to] = [e.spec.params?.from, e.spec.params?.to].map((x) => (x ? versionLabel(x, d.versions) : ''));
+  const label = `${typeLabel(e.spec.type)}${to ? ` ${from ? `${from} to ` : ''}${to}` : ''} on ${ns}/${e.spec.stage ?? ''}`;
+  return {
+    item: {
+      entity: { kind: 'operation', key: p.key, label }, service: p.service, label, severity: 'warning', code: 'held', category: 'held',
+      summary: 'held for a decision', reason: shortDigests(st?.question, d.versions) || `${label} waits for a person`,
+      nextStep: owners.length ? `A person of ${owners.join(', ')} decides on the change page.` : 'A person who may update this workload decides on the change page.',
+    },
+    service,
+    change: {
+      stage: `${ns}/${e.spec.stage ?? ''}`, environment: d.environment, href: deliveryChangeUrl(ns, name),
+      diff: diff ? { result: diff.result, classification: diff.citation?.classification, message: diff.message } : null,
+      owners, consumers: st?.plan?.floor?.consumers ?? [],
+    },
+    // The impact check names how much of the graph it saw: a partial graph leaves consumers unseen.
+    partial: verdicts.some((v) => v.gate === 'pacto.impact' && !!v.citation?.completeness && v.citation.completeness !== 'complete'),
+  };
 }

@@ -1,6 +1,6 @@
 // The problem drill's levels (#600 D4): each story in to its origin and out to its impact.
 import { describe, it, expect } from 'vitest';
-import { buildDrill, drillId, parseDrillId, storyOf, drillPath, levelAt, zoomIn, showImpact, stepBack, known, otherEnd, type DrillInput, type DrillItem } from './drill';
+import { buildDrill, drillId, parseDrillId, storyOf, drillPath, levelAt, zoomIn, showImpact, stepBack, known, otherEnd, heldInput, type DrillInput, type DrillItem } from './drill';
 
 const item = (o: Partial<DrillItem>): DrillItem => ({
   entity: { kind: 'service', key: 'billing-gateway-3', label: 'billing-gateway-3' }, service: 'billing-gateway-3',
@@ -114,5 +114,50 @@ describe('paths', () => {
   it('reads the other end of a label', () => {
     expect(otherEnd('a depends on b', 'depends on')).toBe('b');
     expect(otherEnd('a', 'calls')).toBe('');
+  });
+});
+
+describe('held promotion', () => {
+  const op = (o: { phase?: string; impact?: string } = {}) => ({
+    explanation: {
+      spec: { type: 'delivery.pacto.trianalab.io/promote', stage: 'payments-prod', params: { from: 'sha256:a', to: 'sha256:b' } }, status: { phase: o.phase ?? 'Held' },
+      verdicts: [{ gate: 'pacto.diff', result: 'Unknown', citation: { classification: 'BREAKING' }, message: 'removes the field amount' },
+        { gate: 'pacto.impact', result: 'Unknown', citation: { completeness: o.impact ?? 'complete' } }],
+    },
+    operation: { metadata: { namespace: 'prod', name: 'op1' }, status: { question: 'payments 2.0.0 removes a field checkout reads. Ship it?',
+      plan: { floor: { owners: ['team-checkout'], consumers: ['checkout'] } } } },
+    environment: 'production', versions: { 'sha256:a': '1.4.0', 'sha256:b': '2.0.0' },
+  });
+  const id = 'held~operation~prod/op1~billing-gateway-3';
+
+  it('fleet › domain › Stage › change › diff, out to what waits, with Decide and the owner', () => {
+    const inp = heldInput(id, op(), service)!;
+    const m = buildDrill(inp);
+    expect(m.story).toBe('held');
+    expect(ids(m)).toEqual(['fleet', 'domain', 'stage', 'change', 'diff']);
+    expect(m.chain[m.start].id).toBe('domain');
+    expect(m.chain[2].center).toMatchObject({ label: 'prod/payments-prod', sub: 'production' });
+    expect(m.chain[3].left!.nodes.map((n) => n.label)).toEqual(['team-checkout']);
+    expect(m.chain[4].center.label).toBe('BREAKING');
+    expect(m.chain[4].answer).toContain('removes the field amount');
+    expect(m.impact.right!.nodes.map((n) => n.label)).toEqual(['checkout']);
+    expect(m.impact.answer).toContain('team-checkout');
+    expect(m.action.decide).toBe('#/delivery/changes/prod/op1');
+    expect(m.action.contact?.label).toBe('billing');
+    expect(m.headline).toBe('Promote 1.4.0 to 2.0.0 on prod/payments-prod: payments 2.0.0 removes a field checkout reads. Ship it?');
+    expect(drillId(inp.item)).toBe(id);
+  });
+
+  it('says what waits is unknown over a partial impact, and that the diff is unknown without its check', () => {
+    const d = op({ impact: 'partial' });
+    d.explanation.verdicts = d.explanation.verdicts.filter((v) => v.gate !== 'pacto.diff');
+    const m = buildDrill(heldInput(id, d, null)!);
+    expect(ids(m)).toEqual(['fleet', 'stage', 'change', 'diff']);
+    expect(m.chain.at(-1)!.answer).toMatch(/^Unknown/);
+    expect(m.impact.answer).toContain('others are unknown');
+  });
+
+  it('is no problem once the change is no longer held', () => {
+    expect(heldInput(id, op({ phase: 'Running' }), service)).toBeNull();
   });
 });

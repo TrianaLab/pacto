@@ -10,7 +10,7 @@
   import { hashParam, hashHref, setHashParams } from '../../lib/hashQuery.svelte.ts';
   import { snapshotKnowledge } from '../../lib/knowledgeState.ts';
   import { hashForHref } from '../../lib/router.ts';
-  import { buildDrill, drillPath, levelAt, parseDrillId, showImpact, stepBack, zoomIn } from '../../lib/drill.ts';
+  import { buildDrill, heldInput, drillPath, levelAt, parseDrillId, showImpact, stepBack, zoomIn } from '../../lib/drill.ts';
   import FocusFigure from '../figure/FocusFigure.svelte';
   import NextActionLink from '../NextActionLink.svelte';
   import AcceptProposedRanges from '../AcceptProposedRanges.svelte';
@@ -25,15 +25,27 @@
   async function loadDrill(id) {
     const p = parseDrillId(id);
     if (!p) throw new Error('This link names no problem.');
+    const svcOf = async () => {
+      const svc = p.service ? await api.fleetEntityDetail('service', p.service).catch(() => null) : null;
+      return svc?.service ? { ...svc.service, entity: svc.entity } : null;
+    };
+    if (p.code === 'held' && p.kind === 'operation') {
+      // A held promotion is read from its delivery operation, with the caller's identity.
+      const i = p.key.indexOf('/');
+      const op = await api.deliveryOperation(p.key.slice(0, i), p.key.slice(i + 1));
+      const inp = heldInput(id, /** @type {never} */ (op), await svcOf());
+      if (!inp) throw new Error('This change no longer waits for a decision. Refresh the page to see where it stands.');
+      return inp;
+    }
     const list = await api.fleetAttention(/** @type {never} */ ({ kind: p.kind, key: p.key, limit: 200 }));
     const item = (list.items ?? []).find((i) => i.code === p.code && i.entity.key === p.key && i.entity.kind === p.kind);
     if (!item) throw new Error('Pacto no longer reports this problem: it may be fixed. Refresh the page to see the current state.');
-    const svc = p.service ? await api.fleetEntityDetail('service', p.service).catch(() => null) : null;
+    const service = await svcOf();
     const sub = p.kind !== 'service' ? await api.fleetEntityDetail(/** @type {never} */ (p.kind), p.key).catch(() => null) : null;
     /** @type {any} */ const d = sub;
     return {
       item,
-      service: svc?.service ? { ...svc.service, entity: svc.entity } : null,
+      service,
       subject: d ? { findings: d.target?.findings, entities: d.source?.entities, health: d.source?.health, consumers: d.external?.consumers } : null,
       partial: snapshotKnowledge(list.meta).incomplete,
     };
@@ -143,6 +155,7 @@
         <section class="dfix" aria-label="What fixes it" data-testid="drill-action">
           {#if model.action.nextStep}<p><strong>Next:</strong> {model.action.nextStep}</p>{/if}
           {#if model.action.nextAction}<p><NextActionLink action={model.action.nextAction} /></p>{/if}
+          {#if model.action.decide}<p><a class="btn btn-primary" href={model.action.decide} data-testid="drill-decide">Decide on the change</a></p>{/if}
           {#if model.action.accept}<AcceptProposedRanges serviceKey={model.action.accept.key} service={model.action.accept.name} />{/if}
           {#if model.action.contact}
             <p>Contact <a href={hashForHref(model.action.contact.href)}>{model.action.contact.label || model.action.contact.key}</a>, the owner.</p>

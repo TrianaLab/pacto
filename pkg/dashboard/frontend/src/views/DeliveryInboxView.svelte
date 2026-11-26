@@ -19,6 +19,9 @@
   import DeliveryServiceFilter from '../components/DeliveryServiceFilter.svelte';
   import ProposePanel from '../components/ProposePanel.svelte';
   import LadderBlock from '../components/LadderBlock.svelte';
+  import ProblemGlyph from '../components/ProblemGlyph.svelte';
+  import { drillId } from '../lib/drill.ts';
+  import { hashHref } from '../lib/hashQuery.svelte.ts';
   import { urlInt, limitParam } from '../lib/paging.ts';
   import { openedAs } from '../lib/live.svelte.ts';
   import { formatCount, countOf } from '../lib/format.ts';
@@ -129,6 +132,9 @@
 
 {#snippet row(it, again)}
   <li class="pl-row dl-row">
+    <!-- A held promotion explains itself in the problem drill: Stage, change, diff and what waits. -->
+    {#if it.type !== TRUST_TYPE}<ProblemGlyph state="warn" subject={changeOn(it)} reason={firstSentence(it.question) || 'held for a decision'}
+      href={hashHref({ drill: drillId({ code: 'held', entity: { kind: 'operation', key: `${it.namespace}/${it.name}` }, service: it.service ?? '' }), dp: null })} />{/if}
     <div class="dl-main">
       <a class="dl-title" class:dl-again={again && it.to && it.type !== TRUST_TYPE} href={deliveryChangeUrl(it.namespace, it.name)}>
         {#if it.type === TRUST_TYPE && it.publisher}{@const was = pinnedBefore(it)}{it.service || `${it.namespace}/${it.stage}`}: {#if was}signer changed from <bdi title={was}>{was}</bdi> to{:else}new signer{/if} <bdi title={it.publisher.subject}>{it.publisher.subject}</bdi>{#if it.publisher.repository}{' '}(repository <bdi title={it.publisher.repository}>{it.publisher.repository}</bdi>, attested){/if}

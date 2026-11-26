@@ -1,6 +1,7 @@
 import { PENDING_REDRAW, LEGACY_VIEWS } from '../src/lib/pendingRedraw';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { settle } from './ready';
+import { installDrillFixture } from './drillFixture';
 
 // G1, the transversal layout gate, and the scale fixture it runs on.
 //
@@ -2973,11 +2974,13 @@ async function openGroupedInferred(page: Page): Promise<void> {
 }
 
 // #600 P13: the drill of the first problem of an attention category, from its glyph,
-// at its start or out on its impact.
+// at its start or out on its impact. drillFixture.ts adds the items the demo raises none of.
 // nth skips a row the scale fixture invents (it adds one knowledge item no other read knows).
 function openDrill(category: string, impact = false, nth = 0): (page: Page) => Promise<void> {
   return async (page) => {
+    await page.addInitScript(installDrillFixture);
     await page.goto(`/#/fleet/attention?category=${category}`);
+    await page.reload(); // the init script only runs on a new document
     const glyph = page.getByTestId('fleet-map-rail').getByTestId('problem-glyph').nth(nth);
     await expect(glyph).toBeVisible({ timeout: 30_000 });
     await glyph.click();
@@ -3972,8 +3975,14 @@ export const ROUTES: Route[] = [
   { name: 'glossary', list: true, hash: '#/glossary' },
   { name: 'build', list: true, hash: '#/build' },
   // #600 P13: the problem drill at each story's start, opened from its glyph.
-  ...([['runtime', 'non-compliant'], ['readiness', 'readiness'], ['gap', 'knowledge'], ['undeclared', 'undeclared'], ['cluster', 'cluster'], ['external', 'unowned']] as const)
+  ...([['runtime', 'non-compliant'], ['readiness', 'readiness'], ['gap', 'knowledge'], ['undeclared', 'undeclared'], ['range', 'out-of-range'], ['cluster', 'cluster'], ['external', 'health']] as const)
     .map(([story, category]): Route => ({ name: `drill ${story}`, open: openDrill(category, false, story === 'gap' ? 1 : 0) })),
+  // The demo's real held promote on the frozen prod-us Stage, read with the caller's identity;
+  // problem-drill.spec.ts opens one from the inbox glyph.
+  { name: 'drill held', open: async (page) => {
+    await page.goto('/#/delivery/inbox?drill=held~operation~prod-us/checkout-promote-20~checkout');
+    await expect(page.getByTestId('drill-level')).toBeVisible({ timeout: 30_000 });
+  } },
   { name: 'drill readiness, impact', open: openDrill('readiness', true) },
 ];
 
