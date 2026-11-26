@@ -42,7 +42,7 @@ func (s stubCreator) Execute(_ context.Context, a CreateServiceArgs) (json.RawMe
 		return nil, nil, s.execErr
 	}
 	if s.execRefuse != nil {
-		return json.RawMessage(`{"refusals":[{"code":"ParameterOutOfRange","message":"m","field":"f"}]}`), s.execRefuse, nil
+		return json.RawMessage(`{"refusals":[{"code":"ParameterOutOfRange","path":"f","message":"m","cli":"c"}]}`), s.execRefuse, nil
 	}
 	return json.RawMessage(`{"executed":true,"tag":"draft-1","published":"r@sha256:1","draft":true,"acceptURL":"https://d/#/fleet/services/k?draft=draft-1"}`), nil, nil
 }
@@ -136,12 +136,12 @@ func TestCreateServiceWritesDraft(t *testing.T) {
 }
 
 func TestCreateServicePlanRefusalsAtTheirField(t *testing.T) {
-	plan := `{"refusals":[{"code":"ParameterOutOfRange","message":"too big","field":"configurations[database].values.storageGB","closest":500}]}`
+	plan := `{"refusals":[{"code":"ParameterOutOfRange","path":"configurations[database].values.storageGB","message":"too big","closest":"500","cli":"c"}]}`
 	out, res := callCreate(t, stubCreator{plan: plan, refuse: &Refused{Code: refusal.ParameterOutOfRange, Message: "too big", CLI: "pacto init invoices"}},
 		withArgs(map[string]any{"dry_run": false, "intent_digest": createDigest}))
 	var refusals []map[string]any
 	_ = json.Unmarshal(out.Refusals, &refusals)
-	if !res.IsError || out.Refusal == nil || out.Refusal.CLI != "pacto init invoices" || len(refusals) != 1 || refusals[0]["closest"] != float64(500) {
+	if !res.IsError || out.Refusal == nil || out.Refusal.CLI != "pacto init invoices" || len(refusals) != 1 || refusals[0]["closest"] != "500" {
 		t.Fatalf("%+v", out)
 	}
 }

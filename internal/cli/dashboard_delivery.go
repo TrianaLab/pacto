@@ -28,6 +28,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // dashboardIdentity is how the dashboard identifies callers and acts for them.
@@ -369,7 +370,7 @@ type dashDelivery struct {
 func deliveryRefusalOf(err error) error {
 	var stale *app.PlanStaleError
 	if errors.As(err, &stale) {
-		return &dashboard.DeliveryError{Status: http.StatusConflict, Code: "PlanStale", Detail: err.Error(), Plan: &stale.Plan, Differs: stale.Differs}
+		return &dashboard.DeliveryError{Status: http.StatusConflict, Code: string(refusal.PlanStale), Detail: err.Error(), Plan: &stale.Plan, Differs: stale.Differs}
 	}
 	var hub *delivery.HubRefusalError
 	if errors.As(err, &hub) {

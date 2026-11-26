@@ -183,8 +183,14 @@ func createRefused(err error) (*dashboard.DeclareRefusal, []dashboard.CreateServ
 		return nil, nil, err
 	}
 	var out []dashboard.CreateServiceRefusal
-	for _, r := range de.Refusals {
-		out = append(out, dashboard.CreateServiceRefusal(r))
+	if ce := (*app.CreateError)(nil); errors.As(err, &ce) {
+		for _, r := range ce.Refusals {
+			row := dashboard.CreateServiceRefusal{Code: r.Code, Message: r.Message, Field: r.Path, CLI: r.CLI, MCP: r.MCP}
+			if r.Closest != "" {
+				row.Closest = r.Closest
+			}
+			out = append(out, row)
+		}
 	}
 	return refused(de.Code, de.Message, de.CLI), out, nil
 }

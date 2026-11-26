@@ -148,8 +148,9 @@ not open.
 ```text
 $ pacto declare offering:xbucket --from oci://ghcr.io/acme/pacto-inferred/crossplane-6f1c/services:xbucket_0.0.0-inferred.2.0 \
     --detected k8s:pacto-system/pacto-operator-detected --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-storage
-the offering's parameters are not a closed space, open at provisioning: schema.properties.backups, provisioning: schema.properties.tags: close each path in a folder (additionalProperties: false, a type, a class enum) and accept it with --dir
-run: pacto declare offering:xbucket --from oci://ghcr.io/acme/pacto-inferred/crossplane-6f1c/services:xbucket_0.0.0-inferred.2.0 --detected k8s:pacto-system/pacto-operator-detected --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-storage
+refused: OfferingSchemaOpen
+  offering:xbucket: the offering's parameters are not a closed space, open at provisioning: schema.properties.backups, provisioning: schema.properties.tags: close each path in a folder (additionalProperties: false, a type, a class enum) and accept it with --dir
+  Next: pacto declare offering:xbucket --from oci://ghcr.io/acme/pacto-inferred/crossplane-6f1c/services:xbucket_0.0.0-inferred.2.0 --detected k8s:pacto-system/pacto-operator-detected --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-storage
 ```
 
 Pull the bundle with `pacto pull <from> -o xbucket`, close each path in

@@ -195,7 +195,7 @@ func (s *Service) loginDeclareSigner(ctx context.Context, o declareSigning) (sig
 	if !c.MayDeclare {
 		c.Why = "the login names no person (" + id.ClassifiedBy + "): this run writes a draft"
 	} else if err := checkInstallationSigner(id, o.Policy); err != nil {
-		return signerChoice{}, &DeclareError{Code: refusal.SignerNotAllowed, Message: err.Error()}
+		return signerChoice{}, refusal.New(refusal.SignerNotAllowed, "--sign-key", err.Error())
 	}
 	c.Signer, err = declareKeyless(o, tok)
 	return c, err

@@ -56,14 +56,14 @@ func (c *demoCreator) plan(who string, p dashboard.CreateServicePath, in dashboa
 	initCLI := demoInitCLI(p, in)
 	repo := cmp.Or(in.Repository, demoDeclareRegistry+"/"+in.Name)
 	if !strings.HasPrefix(repo, demoDeclareRegistry+"/") || repo[strings.LastIndex(repo, "/")+1:] != in.Name {
-		ans.Refusal = &dashboard.DeclareRefusal{Code: "RepositoryOutsideRegistry", Command: initCLI,
+		ans.Refusal = &dashboard.DeclareRefusal{Code: string(refusal.RepositoryOutsideRegistry), Command: initCLI,
 			Message: repo + " is not a repository of " + in.Name + " under " + demoDeclareRegistry}
 		return ans
 	}
 	var from *demoDraft
 	if in.FromDraft != nil {
 		if from = c.draft(in.Name, *in.FromDraft); from == nil {
-			ans.Refusal = &dashboard.DeclareRefusal{Code: "DraftNotFound", Message: in.FromDraft.Tag + " is not a draft of " + in.Name + " with the digest shown"}
+			ans.Refusal = &dashboard.DeclareRefusal{Code: string(refusal.DraftNotFound), Message: in.FromDraft.Tag + " is not a draft of " + in.Name + " with the digest shown"}
 			return ans
 		}
 	}
@@ -84,7 +84,7 @@ func (c *demoCreator) Accept(r *http.Request, p dashboard.CreateServicePath, in 
 	defer c.mu.Unlock()
 	who := c.who(r)
 	if in.Mode != "draft" || in.FromDraft != nil {
-		return &dashboard.CreateServiceAcceptAnswer{Refusal: &dashboard.DeclareRefusal{Code: "NotAllowed",
+		return &dashboard.CreateServiceAcceptAnswer{Refusal: &dashboard.DeclareRefusal{Code: string(refusal.NotAllowed),
 			Message: "you cannot sign here: " + demoNoSignIn, Command: demoInitCLI(p, in.CreateServiceInput)}}, nil
 	}
 	plan := in.CreateServiceInput
@@ -94,7 +94,7 @@ func (c *demoCreator) Accept(r *http.Request, p dashboard.CreateServicePath, in 
 		return &dashboard.CreateServiceAcceptAnswer{Refusal: ans.Refusal, Refusals: ans.Refusals}, nil
 	}
 	if ans.Plan.IntentDigest != in.IntentDigest {
-		return &dashboard.CreateServiceAcceptAnswer{Plan: ans, Refusal: &dashboard.DeclareRefusal{Code: "PlanStale",
+		return &dashboard.CreateServiceAcceptAnswer{Plan: ans, Refusal: &dashboard.DeclareRefusal{Code: string(refusal.PlanStale),
 			Message: "the plan changed since intent " + in.IntentDigest + " was reviewed; it is now " + ans.Plan.IntentDigest + ": review the new plan"}}, nil
 	}
 	list := c.drafts[in.Name]
@@ -185,7 +185,8 @@ func demoCreateRefusals(p dashboard.CreateServicePath, in dashboard.CreateServic
 		schema, _ := p.View.OfferingSchema(prov.Revision.Key, demoProviderConfiguration(prov))
 		for _, r := range validation.CheckOfferingValues(schema, pick.Values, nil) {
 			key := strings.TrimPrefix(r.Field, "values.")
-			ref := dashboard.CreateServiceRefusal{Code: refusal.Code(r.Code), Message: r.Message, Field: "configurations[" + cfg + "].values." + key,
+			code, _ := refusal.Parse(string(r.Code)) // ponytail: every value check code is a catalog code
+			ref := dashboard.CreateServiceRefusal{Code: code, Message: r.Message, Field: "configurations[" + cfg + "].values." + key,
 				Closest: r.Closest, Allowed: r.Allowed, CLI: initCLI}
 			if r.Closest != nil {
 				ref.CLI += " --set " + shellquote.Quote(fmt.Sprintf("configurations[%s].values.%s=%v", cfg, key, r.Closest))

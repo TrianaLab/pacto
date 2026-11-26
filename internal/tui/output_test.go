@@ -1,11 +1,14 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 func TestOutputRingBufferIsBounded(t *testing.T) {
@@ -253,5 +256,16 @@ func TestOutputPaneObeysTheAnimationSwitch(t *testing.T) {
 	c.Frame++
 	if second := o.View(c); second == first {
 		t.Fatal("the pane rendered an identical frame after the clock advanced")
+	}
+}
+
+func TestErrLineShowsRefusalAndNext(t *testing.T) {
+	r := refusal.New(refusal.NoRegistry, "--registry", "m").WithClosest("ghcr.io/o")
+	want := "refused: NoRegistry · --registry: m · Next: " + r.CLI
+	if got := errLine(r); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := errLine(errors.New("plain")); got != "plain" {
+		t.Errorf("plain: %q", got)
 	}
 }

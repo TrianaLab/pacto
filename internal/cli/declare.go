@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"path"
-	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -19,8 +18,8 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/gitexport"
 	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -280,13 +279,8 @@ func declareDynamic(req app.DeclareRequest) (dynamic.Interface, error) {
 }
 
 // printDeclare prints a plan (p) or what a run did (res), then returns err:
-// a refusal prints its message and the command a person runs about it, and
-// exits 1 whatever its code.
+// main prints a refusal with its next step, and it exits 1 whatever its code.
 func printDeclare(cmd *cobra.Command, json bool, p *app.DeclarePlan, res *app.DeclareResult, err error) error {
-	var de *app.DeclareError
-	if errors.As(err, &de) && de.CLI != "" {
-		err = &declareRefusal{de}
-	}
 	if json {
 		return printDeclareJSON(cmd, p, res, err)
 	}
@@ -302,19 +296,6 @@ func printDeclare(cmd *cobra.Command, json bool, p *app.DeclarePlan, res *app.De
 	}
 	return err
 }
-
-// declareRefusal is a declare refusal as the CLI prints it.
-type declareRefusal struct{ *app.DeclareError }
-
-func (r *declareRefusal) Error() string {
-	msg := r.Message
-	if slices.Contains(delivery.OwnerRightCodes, r.Code) {
-		msg = "refused: " + msg
-	}
-	return msg + "\nrun: " + r.CLI
-}
-
-func (r *declareRefusal) Unwrap() error { return r.DeclareError }
 
 // printDeclareJSON prints the plan or the result as one document; a refusal
 // adds its code, message and command, and the exit.
@@ -547,7 +528,7 @@ func (x *exportPR) resolve(ctx context.Context, p *app.DeclarePlan) error {
 	r := p.Repository // ponytail: a --pr plan without a repository is refused (RepositoryUnknown)
 	kind, e := gitexport.Detect(r.URL, x.gitHost, os.Getenv)
 	if e != nil {
-		return &app.DeclareError{Code: e.Code, Message: e.Message}
+		return refusal.New(e.Code, "--git-host", e.Message)
 	}
 	fill := x.d.gitCredentialFill
 	if fill == nil {
@@ -555,7 +536,7 @@ func (x *exportPR) resolve(ctx context.Context, p *app.DeclarePlan) error {
 	}
 	token, source, e := gitexport.Token(ctx, kind, r.URL, os.Getenv, fill)
 	if e != nil {
-		return &app.DeclareError{Code: e.Code, Message: e.Message}
+		return refusal.New(e.Code, "--pr", e.Message)
 	}
 	tag := p.Version
 	if p.State == contract.DeclarationDraft {
@@ -596,7 +577,7 @@ func (x *exportPR) export(ctx context.Context, res *app.DeclareResult) error {
 	opened, e := gitexport.Open(ctx, gitexport.Request{Kind: x.kind, URL: r.URL, Folder: r.Folder, Files: res.Files, Token: x.token,
 		Confirmed: r.Rung == contract.RepositoryRungGiven && !x.req.Agent, Declaration: dec, Transport: x.d.gitTransport})
 	if e != nil {
-		res.PullRequestError = &app.DeclareError{Code: e.Code, Message: e.Message}
+		res.PullRequestError = refusal.New(e.Code, "--pr", e.Message)
 		return fmt.Errorf("%s; the pull request failed: %s; rerun with --pr --yes to retry", what, e.Message)
 	}
 	res.PullRequest = &app.PullRequestResult{URL: opened.URL, Login: opened.Login, Branch: opened.Branch, TokenSource: p.PullRequest.TokenSource}

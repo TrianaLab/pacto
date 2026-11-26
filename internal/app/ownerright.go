@@ -325,15 +325,15 @@ func (pl *declarePlanner) currentOwner(ctx context.Context) (delivery.OwnerClaim
 	for _, v := range versions {
 		r, err := pl.historyRevision(ctx, pl.root, v)
 		if err != nil {
-			return delivery.OwnerClaim{}, &DeclareError{Code: refusal.RegistryUnreadable, Message: "reading " + pl.repo() + ":" + v + " for its owner: " + err.Error()}
+			return delivery.OwnerClaim{}, refusal.New(refusal.RegistryUnreadable, pl.repo(), "reading "+pl.repo()+":"+v+" for its owner: "+err.Error())
 		}
 		if r != nil {
 			revs = append(revs, *r)
 		}
 	}
 	if truncated && !slices.ContainsFunc(revs, setsOwnerAsIs) {
-		return delivery.OwnerClaim{}, &DeclareError{Code: delivery.OwnerSignerUnverified, Message: fmt.Sprintf("%s holds %d versions; a declaration reads the newest %d, "+
-			"and none of them sets the owner as a CI publish or an unsigned push does, so the owner before them is unknown", pl.repo(), len(semver.Filter(pl.tags)), maxOwnerHistory)}
+		return delivery.OwnerClaim{}, refusal.New(delivery.OwnerSignerUnverified, pl.repo(), fmt.Sprintf("%s holds %d versions; a declaration reads the newest %d, "+
+			"and none of them sets the owner as a CI publish or an unsigned push does, so the owner before them is unknown", pl.repo(), len(semver.Filter(pl.tags)), maxOwnerHistory))
 	}
 	current, _ := OwnerRights(ctx, revs, func(ctx context.Context, r *fleet.ContractRevision, current delivery.OwnerClaim) *delivery.OwnerRight {
 		policy, from := pl.ownerPolicy(ctx)

@@ -1,12 +1,16 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 func TestRun_InsecureRegistriesEnv(t *testing.T) {
@@ -96,5 +100,34 @@ func TestMain_RunExitCode(t *testing.T) {
 	exitErr, ok := err.(*exec.ExitError)
 	if !ok || exitErr.ExitCode() != 5 || strings.Contains(string(out), "exit status 5") {
 		t.Fatalf("err %v, output:\n%s", err, out)
+	}
+}
+
+func TestErrorText(t *testing.T) {
+	r := refusal.New(refusal.NoRegistry, "--registry", "m")
+	if got := errorText(r); got != r.Text() || !strings.HasSuffix(got, "  Next: "+r.CLI) {
+		t.Errorf("refusal: %q", got)
+	}
+	if got := errorText(fmt.Errorf("declaring: %w", r)); got != "declaring: --registry: m\n  Next: "+r.CLI {
+		t.Errorf("wrapped: %q", got)
+	}
+	if got := errorText(errors.New("plain")); got != "plain" {
+		t.Errorf("plain: %q", got)
+	}
+}
+
+// TestRefusalPrintsNextLine: a refused pacto declare prints its text with
+// the next command last.
+func TestRefusalPrintsNextLine(t *testing.T) {
+	origArgs := os.Args
+	defer func() { os.Args = origArgs }()
+	os.Args = []string{"pacto", "declare", "invoices", "--dir", t.TempDir()}
+	err := run()
+	if err == nil {
+		t.Fatal("a declare with no registry ran")
+	}
+	lines := strings.Split(errorText(err), "\n")
+	if last := lines[len(lines)-1]; !strings.HasPrefix(last, "  Next: pacto declare invoices") || lines[0] != "refused: NoRegistry" {
+		t.Fatalf("%q", lines)
 	}
 }

@@ -129,7 +129,7 @@ func declare(ctx context.Context, d Declarer, a DeclareArgs, remote bool) (*mcps
 		refused = RequireIntent(plan.IntentDigest, a.IntentDigest)
 	}
 	if refused != nil || dryRun(a.DryRun) {
-		return writeAnswer(out, refused, refusalCLI(pa, refused))
+		return writeAnswer(out, declareRefused(pa, refused), refusalCLI(pa, refused))
 	}
 	if raw, refused, err = d.Execute(ctx, a); err != nil {
 		return errorResult(err), nil, nil
@@ -158,13 +158,28 @@ func executed(out WriteResult, raw json.RawMessage, refused *Refused, a DeclareA
 	out.PullRequest = run.PullRequest
 	if e := run.PullRequestError; e != nil && refused == nil {
 		// The write stays: only the pull request failed.
-		if e.CLI == "" {
+		if catalogNext(e) {
 			e.CLI = pullRequestCLI(a, p, out, e.Code)
 		}
 		out.PullRequestError = e
 		return &mcpsdk.CallToolResult{IsError: true}, out, nil
 	}
-	return writeAnswer(out, refused, refusalCLI(a, refused))
+	return writeAnswer(out, declareRefused(a, refused), refusalCLI(a, refused))
+}
+
+// declareRefused is refused with the pacto_declare dry run that replays a.
+func declareRefused(a DeclareArgs, refused *Refused) *Refused {
+	if refused == nil {
+		return nil
+	}
+	return refused.WithMCP(a.RefusalMCP(refused.Code))
+}
+
+// catalogNext reports whether r names no concrete next step (none, or the
+// catalog's), so the tool may name one in its place.
+func catalogNext(r *Refused) bool {
+	e, _ := refusal.Lookup(r.Code)
+	return r.CLI == "" || r.CLI == e.Next
 }
 
 // pullRequestCLI is the command a person runs after a's pull request
@@ -224,8 +239,8 @@ func writeAnswer(out WriteResult, refused *Refused, cli string) (*mcpsdk.CallToo
 	if refused == nil {
 		return nil, out, nil
 	}
-	if refused.CLI == "" {
-		refused.CLI = cli
+	if catalogNext(refused) {
+		refused = refused.WithCLI(cli)
 	}
 	out.Refusal = refused
 	return &mcpsdk.CallToolResult{IsError: true}, out, nil

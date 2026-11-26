@@ -112,10 +112,21 @@ func (e *createEnv) createReq(t *testing.T, picks ...OfferingPick) DeclareReques
 }
 
 // planRefused is req's plan refusal.
-func (e *createEnv) planRefused(t *testing.T, req DeclareRequest) (*DeclarePlan, *DeclareError) {
+func (e *createEnv) planRefused(t *testing.T, req DeclareRequest) (*DeclarePlan, *CreateError) {
 	t.Helper()
 	p, _, err := e.svc.PlanDeclare(t.Context(), req)
-	return p, refusalOf(t, err)
+	return p, createRefusalOf(t, err)
+}
+
+// createRefusalOf is err's create refusal: the refused inputs of a create,
+// none for any other declare refusal.
+func createRefusalOf(t *testing.T, err error) *CreateError {
+	t.Helper()
+	var ce *CreateError
+	if errors.As(err, &ce) {
+		return ce
+	}
+	return &CreateError{DeclareError: refusalOf(t, err)}
 }
 
 var createNow = time.Date(2026, 11, 23, 10, 2, 11, 0, time.UTC)
@@ -221,7 +232,7 @@ func repoCases(t *testing.T, cases []struct{ repo, want string }) {
 		if got != c.want || (c.want == "") != (err != nil) {
 			t.Errorf("%q: %q %v", c.repo, got, err)
 		}
-		if err != nil && refusalOf(t, err).Code != refusal.RepositoryOutsideRegistry {
+		if err != nil && createRefusalOf(t, err).Code != refusal.RepositoryOutsideRegistry {
 			t.Errorf("%q: %v", c.repo, err)
 		}
 	}
@@ -317,7 +328,7 @@ func TestCreateServiceExistsHiddenRevealsNoDetail(t *testing.T) {
 	e.publishBundle(t, e.host+"/acme/invoices", "1.0.0", e.invoicesBaseline("1.0.0", ""), nil)
 	p, de := e.planRefused(t, e.createReq(t))
 	want := "invoices is already taken in this registry: pick another name, or adopt your own service with pacto declare"
-	if de.Code != refusal.ServiceExists || de.Message != want || de.CLI != "" || len(p.Drafts) != 0 || p.DraftsTotal != 0 || p.IntentDigest != "" {
+	if de.Code != refusal.ServiceExists || de.Message != want || strings.Contains(de.CLI, "invoices") || len(p.Drafts) != 0 || p.DraftsTotal != 0 || p.IntentDigest != "" {
 		t.Fatalf("%+v %+v", de, p)
 	}
 }
@@ -344,7 +355,7 @@ func TestCreateServiceExistsForAnotherPersonsDraft(t *testing.T) {
 	p, de := e.planRefused(t, e.createReq(t))
 	blob, _ := json.Marshal(struct {
 		P *DeclarePlan
-		E *DeclareError
+		E *CreateError
 	}{p, de})
 	if de.Code != refusal.ServiceExists || strings.Contains(string(blob), "bob") || strings.Contains(string(blob), "sha256:") {
 		t.Fatalf("%s", blob)
@@ -408,7 +419,7 @@ func TestCreateCollectsEveryRefusal(t *testing.T) {
 		OfferingPick{Offering: "mysql"}))
 	got := map[string]refusal.Code{}
 	for _, r := range de.Refusals {
-		got[r.Field] = r.Code
+		got[r.Path] = r.Code
 	}
 	want := map[string]refusal.Code{
 		"configurations[database].values.storageGi":  refusal.ParameterOutOfRange,
@@ -428,10 +439,10 @@ func TestCreateCollectsEveryRefusal(t *testing.T) {
 		t.Fatalf("%+v", de)
 	}
 	for _, r := range de.Refusals {
-		if r.Field != "configurations[database].values.storageGi" {
+		if r.Path != "configurations[database].values.storageGi" {
 			continue
 		}
-		if r.Closest != 500.0 && r.Closest != 500 {
+		if r.Closest != "500" {
 			t.Errorf("closest %v", r.Closest)
 		}
 		if !strings.HasSuffix(r.CLI, " --set 'configurations[0].values.storageGi=500'") || !strings.HasPrefix(r.CLI, "pacto init invoices --from ") ||
@@ -487,7 +498,7 @@ func TestCreateOfferingWithoutConfiguration(t *testing.T) {
 	e := newCreateEnv(t, nil)
 	req := e.createReq(t, OfferingPick{Offering: "queue", Values: map[string]any{"x": 1}})
 	req.Create.Consumable["queue"] = CreateOffering{Repository: e.host + "/acme/queue"}
-	if _, de := e.planRefused(t, req); de.Code != refusal.ParameterNotDeclared || de.Refusals[0].Field != "offerings[queue]" {
+	if _, de := e.planRefused(t, req); de.Code != refusal.ParameterNotDeclared || de.Refusals[0].Path != "offerings[queue]" {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -526,7 +537,7 @@ func TestCreateChecksTheSchemaTheRefSelects(t *testing.T) {
 	req.Create.Consumable["postgresql"] = CreateOffering{Repository: e.host + "/acme/postgresql", Repositories: []string{e.host + "/acme/postgresql", e.host + "/acme/pg-b"}}
 	e.plan(t, req) // pg-b is a consumable provider too
 	req.Create.Offerings = []OfferingPick{{Offering: "postgresql", Values: map[string]any{"maxConnections": 500}}}
-	if _, de := e.planRefused(t, req); de.Code != refusal.ParameterOutOfRange || de.Refusals[0].Field != "configurations[database].values.maxConnections" {
+	if _, de := e.planRefused(t, req); de.Code != refusal.ParameterOutOfRange || de.Refusals[0].Path != "configurations[database].values.maxConnections" {
 		t.Fatalf("checked against another configuration: %+v", de)
 	}
 	// An older revision of the offering keeps its own bound.
@@ -606,7 +617,7 @@ func TestCreatePlanStale(t *testing.T) {
 	req := e.createReq(t)
 	req.IntentDigest = "sha256:old"
 	_, err := e.svc.Declare(t.Context(), req)
-	if de := refusalOf(t, err); de.Code != refusal.PlanStale || !strings.HasPrefix(de.CLI, "pacto init invoices --from ") {
+	if de := createRefusalOf(t, err); de.Code != refusal.PlanStale || !strings.HasPrefix(de.CLI, "pacto init invoices --from ") {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -649,7 +660,7 @@ func TestCreateOwnerNonMemberRefused(t *testing.T) {
 	e.withOwnerPolicy(t)
 	e.login(personToken("eve@acme.com"))
 	_, err := e.svc.Declare(t.Context(), e.createReq(t))
-	if de := refusalOf(t, err); de.Code != "OWNER_SIGNER_NOT_ALLOWED" || !strings.HasPrefix(de.CLI, "pacto init invoices") {
+	if de := createRefusalOf(t, err); de.Code != "OWNER_SIGNER_NOT_ALLOWED" || !strings.HasPrefix(de.CLI, "pacto init invoices") {
 		t.Fatalf("%+v", de)
 	}
 	if tags, _ := e.reg.Tags(t.Context(), e.host+"/acme/invoices"); len(tags) != 0 {
@@ -668,7 +679,7 @@ func TestCreateOwnerPolicyUnverified(t *testing.T) {
 		t.Fatalf("an unverifiable membership is never named as a right: %v %v", p.Notes, p.MayAccept)
 	}
 	_, err := e.svc.Declare(t.Context(), e.createReq(t))
-	if de := refusalOf(t, err); de.Code != "OWNER_POLICY_UNVERIFIED" {
+	if de := createRefusalOf(t, err); de.Code != "OWNER_POLICY_UNVERIFIED" {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -866,7 +877,7 @@ func TestCreatedDraftAcceptRechecksValues(t *testing.T) {
 	e.login(personToken("ana@acme.com"))
 	req := e.accept(t, "ana@acme.com", "draft-2")
 	_, de := e.planRefused(t, req)
-	if de.Code != refusal.ParameterOutOfRange || len(de.Refusals) != 1 || de.Refusals[0].Field != "configurations[database].values.storageGi" {
+	if de.Code != refusal.ParameterOutOfRange || len(de.Refusals) != 1 || de.Refusals[0].Path != "configurations[database].values.storageGi" {
 		t.Fatalf("%+v", de)
 	}
 	// An offering the person may not consume is refused the same way.
@@ -895,7 +906,7 @@ func TestCreatedDraftAcceptChecksOwner(t *testing.T) {
 	e.withOwnerPolicy(t)
 	e.login(personToken("eve@acme.com"))
 	_, err := e.svc.Declare(t.Context(), e.accept(t, "eve@acme.com", "draft-1"))
-	if de := refusalOf(t, err); de.Code != "OWNER_SIGNER_NOT_ALLOWED" {
+	if de := createRefusalOf(t, err); de.Code != "OWNER_SIGNER_NOT_ALLOWED" {
 		t.Fatalf("%+v", de)
 	}
 	if tags := e.tags(t); slices.Contains(tags, firstDeclaration) {
@@ -1030,10 +1041,10 @@ func TestCreateHelpers(t *testing.T) {
 	if _, _, ok := envField("values.x"); ok {
 		t.Fatal("not an environment field")
 	}
-	if r := createRefusal(validationRefusal("values", nil), 0, "db", "pg", "pacto init"); r.Field != "configurations[db]" || r.CLI != "" {
+	if r := createRefusal(validationRefusal("values", nil), 0, "db", "pg", "pacto init"); r.Path != "configurations[db]" || strings.HasPrefix(r.CLI, "pacto init") {
 		t.Fatalf("%+v", r)
 	}
-	if r := createRefusal(validationRefusal("environments[prod].values.size", 5), 0, "db", "pg", "x"); r.Field != "environments[prod].db.size" ||
+	if r := createRefusal(validationRefusal("environments[prod].values.size", 5), 0, "db", "pg", "x"); r.Path != "environments[prod].db.size" ||
 		r.MCP != `{"offerings":[{"offering":"pg","environments":{"prod":{"size":5}}}]}` {
 		t.Fatalf("%+v", r)
 	}
@@ -1228,7 +1239,7 @@ func TestCreatePublishRefusesOtherSigner(t *testing.T) {
 	e.withOwnerPolicy(t)
 	e.login(testutil.TokenWith(map[string]string{"sub": "mallory@acme.com", "email": "ana@acme.com", "email_verified": "true", "iss": personIssuer}))
 	_, err := e.svc.Declare(t.Context(), e.createReq(t))
-	if de := refusalOf(t, err); de.Code != refusal.SignerUnverified || len(e.tags(t)) != 0 {
+	if de := createRefusalOf(t, err); de.Code != refusal.SignerUnverified || len(e.tags(t)) != 0 {
 		t.Fatal(err, e.tags(t))
 	}
 }
@@ -1257,12 +1268,12 @@ func TestCreateBundleHoldsNoSensitiveValue(t *testing.T) {
 	e.login(personToken("ana@acme.com"))
 	req := e.createReq(t, OfferingPick{Offering: "postgresql", Values: map[string]any{"dbPassword": "hunter2"}})
 	res, err := e.svc.Declare(t.Context(), req)
-	de := refusalOf(t, err)
-	if len(de.Refusals) != 1 || de.Refusals[0].Code != refusal.ParameterSensitive || de.Refusals[0].Field != "configurations[database].values.dbPassword" {
+	de := createRefusalOf(t, err)
+	if len(de.Refusals) != 1 || de.Refusals[0].Code != refusal.ParameterSensitive || de.Refusals[0].Path != "configurations[database].values.dbPassword" {
 		t.Fatalf("%+v", de.Refusals)
 	}
 	answer, _ := json.Marshal(struct {
-		E *DeclareError
+		E *CreateError
 		R *DeclareResult
 	}{de, res})
 	if strings.Contains(string(answer), "hunter2") || strings.Contains(de.Error(), "hunter2") || len(e.tags(t)) != 0 {
@@ -1320,7 +1331,7 @@ func TestCreateServiceExists(t *testing.T) {
 	e.publishBundle(t, e.host+"/acme/invoices", "1.0.0", e.invoicesBaseline("1.0.0", ""), nil)
 	logins := e.login(personToken("ana@acme.com"))
 	_, err := e.svc.Declare(t.Context(), e.createReq(t))
-	if de := refusalOf(t, err); de.Code != refusal.ServiceExists || *logins != 0 {
+	if de := createRefusalOf(t, err); de.Code != refusal.ServiceExists || *logins != 0 {
 		t.Fatalf("%+v logins=%d", de, *logins)
 	}
 	if tags := e.tags(t); !slices.Equal(tags, []string{"1.0.0"}) {
@@ -1352,7 +1363,7 @@ func TestEnvironmentNotDeclared(t *testing.T) {
 	if len(de.Refusals) != 1 || de.Code != refusal.EnvironmentNotDeclared {
 		t.Fatalf("%+v", de)
 	}
-	if r := de.Refusals[0]; r.Code != refusal.EnvironmentNotDeclared || r.Field != "environments[staging]" || r.Message != "the golden path declares no environment staging" {
+	if r := de.Refusals[0]; r.Code != refusal.EnvironmentNotDeclared || r.Path != "environments[staging]" || r.Message != "the golden path declares no environment staging" {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -1563,13 +1574,13 @@ func TestCreateRefusalCLIRunsAsGiven(t *testing.T) {
 	_, de := e.planRefused(t, e.createReq(t, OfferingPick{Offering: "postgresql", Values: map[string]any{"storageGi": 900}},
 		OfferingPick{Offering: "redis", Values: map[string]any{"memoryMi": 10}}))
 	for _, r := range de.Refusals {
-		switch r.Field {
+		switch r.Path {
 		case "configurations[database].values.storageGi":
 			if strings.Contains(r.CLI, "--values") || !strings.HasSuffix(r.CLI, " --set 'configurations[0].values.storageGi=500'") {
 				t.Errorf("%+v", r)
 			}
 		case "configurations[cache].values.memoryMi":
-			if r.CLI != "" || r.MCP == "" {
+			if strings.HasPrefix(r.CLI, "pacto init") || r.MCP == "" {
 				t.Errorf("an appended offering's fix named pacto init: %+v", r)
 			}
 		default:
@@ -1595,7 +1606,7 @@ func TestCreateRefThatDoesNotReadIsUnknown(t *testing.T) {
 	_, de := e.planRefused(t, req)
 	got := map[string]string{}
 	for _, r := range de.Refusals {
-		got[r.Field] = string(r.Code) + ": " + r.Message
+		got[r.Path] = string(r.Code) + ": " + r.Message
 	}
 	if !strings.HasPrefix(got["configurations[jobs]"], string(refusal.OfferingAcceptanceUnknown)+": Pacto could not read "+e.host+"/acme/queue") ||
 		!strings.HasPrefix(got["configurations[cache]"], string(refusal.OfferingAcceptanceUnknown)+": Pacto could not read the schema configuration cache selects in offering redis") {

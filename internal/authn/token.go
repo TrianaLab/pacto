@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -181,7 +182,7 @@ func refusedReview(r Reviewed, berr, aerr error) (Reviewed, error) {
 		return Reviewed{}, &notAccepted{bearer: errors.New("the dashboard could not check its audience"), audience: aerr}
 	}
 	ns, name := serviceAccountName(r.Person.User)
-	return Reviewed{}, &TokenRefusal{Code: "TokenAudienceRequired", Message: "a ServiceAccount signs in only with a token minted for the dashboard: " +
+	return Reviewed{}, &TokenRefusal{Code: string(refusal.TokenAudienceRequired), Message: "a ServiceAccount signs in only with a token minted for the dashboard: " +
 		"kubectl create token " + name + " -n " + ns + " --audience " + DashboardAudience}
 }
 
@@ -379,7 +380,7 @@ func refuseReviewed(rv Reviewed, err error, link bool) string {
 	case rv.Person.User == "":
 		return "the cluster did not say who this token is"
 	case link && rv.Bearer:
-		return (&TokenRefusal{Code: "SignInLinkNeedsDashboardToken",
+		return (&TokenRefusal{Code: string(refusal.SignInLinkNeedsDashboardToken),
 			Message: "a sign-in link carries only a token minted for the dashboard: paste your own token in the form instead"}).Error()
 	}
 	return ""

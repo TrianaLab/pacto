@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // demoDeclareRegistry is the registry the demo's declarations would be
@@ -88,12 +89,12 @@ func (d *demoDeclarer) Plan(r *http.Request, w dashboard.DeclareWorkload, in das
 	accept, from := in.Accept, (*demoDraft)(nil)
 	if in.FromDraft != nil {
 		if from = d.draft(w.Key, *in.FromDraft); from == nil {
-			ans.Refusal = &dashboard.DeclareRefusal{Code: "DraftNotFound", Message: in.FromDraft.Tag + " is not a draft of " + w.Name + " with the digest shown"}
+			ans.Refusal = &dashboard.DeclareRefusal{Code: string(refusal.DraftNotFound), Message: in.FromDraft.Tag + " is not a draft of " + w.Name + " with the digest shown"}
 			return ans, nil
 		}
 	}
 	if bad := notProposed(w.Name, accept); bad != "" {
-		ans.Refusal = &dashboard.DeclareRefusal{Code: "RangeNotProposed", Message: "the cluster read proposes no range for " + bad, Command: demoCommand(w, nil, "")}
+		ans.Refusal = &dashboard.DeclareRefusal{Code: string(refusal.RangeNotProposed), Message: "the cluster read proposes no range for " + bad, Command: demoCommand(w, nil, "")}
 		return ans, nil
 	}
 	ans.Plan = demoPlan(w, accept, d.who(r), from)
@@ -126,10 +127,10 @@ func (d *demoDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in d
 		if a.Refusal != nil {
 			return &dashboard.DeclareAcceptAnswer{Refusal: a.Refusal}, nil
 		}
-		return &dashboard.DeclareAcceptAnswer{Refusal: &dashboard.DeclareRefusal{Code: "NotAllowed", Message: demoOfferingNoDraft, Command: a.Command}}, nil
+		return &dashboard.DeclareAcceptAnswer{Refusal: &dashboard.DeclareRefusal{Code: string(refusal.NotAllowed), Message: demoOfferingNoDraft, Command: a.Command}}, nil
 	}
 	if in.Mode != "draft" || in.FromDraft != nil {
-		return &dashboard.DeclareAcceptAnswer{Refusal: &dashboard.DeclareRefusal{Code: "NotAllowed",
+		return &dashboard.DeclareAcceptAnswer{Refusal: &dashboard.DeclareRefusal{Code: string(refusal.NotAllowed),
 			Message: "you cannot sign here: " + demoNoSignIn, Command: demoCommand(w, in.Accept, in.IntentDigest)}}, nil
 	}
 	who := d.who(r)
@@ -138,7 +139,7 @@ func (d *demoDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in d
 		return &dashboard.DeclareAcceptAnswer{Refusal: p.Refusal}, err
 	}
 	if p.Plan.IntentDigest != in.IntentDigest {
-		return &dashboard.DeclareAcceptAnswer{Plan: p, Refusal: &dashboard.DeclareRefusal{Code: "PlanStale",
+		return &dashboard.DeclareAcceptAnswer{Plan: p, Refusal: &dashboard.DeclareRefusal{Code: string(refusal.PlanStale),
 			Message: "the plan changed since intent " + in.IntentDigest + " was reviewed; it is now " + p.Plan.IntentDigest + ": review the new plan"}}, nil
 	}
 	d.mu.Lock()
@@ -173,7 +174,7 @@ func (*demoDeclarer) AcceptOffer(*http.Request, string) dashboard.AcceptExecuteO
 // AcceptRanges implements dashboard.Declarer: the demo plans no
 // acceptances, so there is nothing to carry out.
 func (*demoDeclarer) AcceptRanges(*http.Request, dashboard.AcceptTarget, dashboard.AcceptExecuteInput) (*dashboard.AcceptExecuteAnswer, error) {
-	return &dashboard.AcceptExecuteAnswer{Refusal: &dashboard.DeclareRefusal{Code: "NotAllowed", Message: "you cannot sign here: " + demoNoSignIn}}, nil
+	return &dashboard.AcceptExecuteAnswer{Refusal: &dashboard.DeclareRefusal{Code: string(refusal.NotAllowed), Message: "you cannot sign here: " + demoNoSignIn}}, nil
 }
 
 // draft is the draft of key named by ref, nil when its tag or digest moved.

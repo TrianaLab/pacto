@@ -28,7 +28,6 @@ import (
 	"github.com/trianalab/pacto/v4/internal/shellquote"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/orgindex"
@@ -91,19 +90,11 @@ func (o CreateOffering) provides(repo string) bool {
 }
 
 // CreateRefusal is one refused input of a create: its code, what happened,
-// the field it is at (configurations[<name>].values.<key> or
-// environments[<env>].<configuration>.<key>), the closest valid value when
-// there is one, the allowed values of an enum or class, and the pacto init
-// and pacto_create_service fixes.
-type CreateRefusal struct {
-	Code    refusal.Code `json:"code"`
-	Message string       `json:"message"`
-	Field   string       `json:"field"`
-	Closest any          `json:"closest,omitempty"`
-	Allowed []any        `json:"allowed,omitempty"`
-	CLI     string       `json:"cli,omitempty"`
-	MCP     string       `json:"mcp,omitempty"`
-}
+// the path it is at (configurations[<name>].values.<key> or
+// environments[<env>].<configuration>.<key>), the closest valid value (or
+// the values an enum or class allows) and the pacto init and
+// pacto_create_service fixes.
+type CreateRefusal = refusal.Refusal
 
 // CreatePlan is what a create adds to a plan: the golden path and its
 // signature step, the namespace reviewed, the revision the write sends back,
@@ -154,16 +145,6 @@ const (
 	noWorkloadYet     = "a created service has no workload yet"
 	envValuesNote     = "pacto init sets no per-environment value: the environment files this plan publishes hold them, and the published files (the zip or pacto pull) carry them"
 )
-
-// offeringValueCodes maps a value check's finding code to the create refusal
-// it is (the same text, never an alias).
-var offeringValueCodes = map[finding.Code]refusal.Code{
-	finding.CodeParameterNotDeclared: refusal.ParameterNotDeclared,
-	finding.CodeParameterOutOfRange:  refusal.ParameterOutOfRange,
-	finding.CodeParameterSensitive:   refusal.ParameterSensitive,
-	finding.CodeClassNotOffered:      refusal.ClassNotOffered,
-	finding.CodeTierNotTunable:       refusal.TierNotTunable,
-}
 
 // fromGoldenPath writes the created service's folder: the golden path run
 // through InitFrom into the scratch folder with no plugin, the offering values
@@ -218,12 +199,12 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 func checkCreateInputs(name string, c CreateFrom) error {
 	switch {
 	case !contract.ValidServiceName(name):
-		return &DeclareError{Code: refusal.FieldNotAcceptable, Message: fmt.Sprintf("%q is not a service name: use lower-case letters, digits and dashes, at most 63", name)}
+		return refusal.New(refusal.FieldNotAcceptable, "name", fmt.Sprintf("%q is not a service name: use lower-case letters, digits and dashes, at most 63", name))
 	case c.Owner == "":
-		return &DeclareError{Code: refusal.OwnerRequired, Message: "a created service names its owner team"}
+		return refusal.New(refusal.OwnerRequired, "owner", "a created service names its owner team")
 	}
 	if !pinnedPath(c.Path) {
-		return &DeclareError{Code: refusal.GoldenPathNotDeclared, Message: "a service is created only from a declared golden path, pinned by digest"}
+		return refusal.New(refusal.GoldenPathNotDeclared, "path", "a service is created only from a declared golden path, pinned by digest")
 	}
 	return nil
 }
@@ -246,8 +227,7 @@ func createRepo(registry, repo, name string) (string, error) {
 	repo = contract.TrimOCIScheme(repo)
 	rest, under := strings.CutPrefix(repo, registry+"/")
 	if !under || path.Base(rest) != name || strings.ContainsAny(rest, ":@") || path.Clean("/"+rest) != "/"+rest {
-		return "", &DeclareError{Code: refusal.RepositoryOutsideRegistry,
-			Message: fmt.Sprintf("%s is not a repository a created %s publishes to: it sits under %s and ends in %s", repo, name, registry, name)}
+		return "", refusal.New(refusal.RepositoryOutsideRegistry, "repository", fmt.Sprintf("%s is not a repository a created %s publishes to: it sits under %s and ends in %s", repo, name, registry, name))
 	}
 	return repo, nil
 }
@@ -268,8 +248,8 @@ func createRevision(rev, caller string, now time.Time) (string, error) {
 		bad = true
 	}
 	if bad {
-		return "", &DeclareError{Code: refusal.FieldNotAcceptable, Message: "the revision is 1 to 128 printable characters with no whitespace, " +
-			"and a " + createRevisionPrefix + " revision names only the person creating the service"}
+		return "", refusal.New(refusal.FieldNotAcceptable, "revision", "the revision is 1 to 128 printable characters with no whitespace, "+
+			"and a "+createRevisionPrefix+" revision names only the person creating the service")
 	}
 	return rev, nil
 }
@@ -280,7 +260,7 @@ func createRevision(rev, caller string, now time.Time) (string, error) {
 func (pl *declarePlanner) createTaken(ctx context.Context) error {
 	tags, err := pl.reg.Tags(ctx, pl.repo())
 	if err != nil {
-		return &DeclareError{Code: refusal.RegistryUnreadable, Message: "listing the versions in " + pl.repo() + ": " + err.Error()}
+		return refusal.New(refusal.RegistryUnreadable, pl.repo(), "listing the versions in "+pl.repo()+": "+err.Error())
 	}
 	pl.tags = tags
 	taken := len(semver.Filter(tags)) > 0
@@ -289,7 +269,7 @@ func (pl *declarePlanner) createTaken(ctx context.Context) error {
 		// draft that does not read is unknown, never someone else's.
 		drafts, _ := pl.draftsUpTo(ctx, -1)
 		if slices.ContainsFunc(drafts, func(d DraftView) bool { return d.State == draftUnreadable }) {
-			return &DeclareError{Code: refusal.RegistryUnreadable, Message: "a draft in " + pl.repo() + " could not be read, so Pacto cannot tell whether the name is yours: try again"}
+			return refusal.New(refusal.RegistryUnreadable, pl.repo(), "a draft in "+pl.repo()+" could not be read, so Pacto cannot tell whether the name is yours: try again")
 		}
 		caller := pl.req.Create.Caller
 		own := slices.DeleteFunc(drafts, func(d DraftView) bool { return caller == "" || d.OnBehalfOf != caller && d.Asker.Subject != caller })
@@ -298,7 +278,7 @@ func (pl *declarePlanner) createTaken(ctx context.Context) error {
 	}
 	if taken {
 		pl.plan.Drafts, pl.plan.DraftsTotal = nil, 0
-		return &DeclareError{Code: refusal.ServiceExists, Message: fmt.Sprintf(serviceExistsText, pl.plan.Service)}
+		return refusal.New(refusal.ServiceExists, pl.plan.Service, fmt.Sprintf(serviceExistsText, pl.plan.Service))
 	}
 	return nil
 }
@@ -369,9 +349,9 @@ func (pl *declarePlanner) applyOfferings(ctx context.Context) (string, error) {
 func refusedCreate(refusals []CreateRefusal) error {
 	msgs := make([]string, len(refusals))
 	for i, r := range refusals {
-		msgs[i] = r.Field + ": " + r.Message
+		msgs[i] = r.Error()
 	}
-	return &DeclareError{Code: refusals[0].Code, Message: strings.Join(msgs, "; "), Refusals: refusals}
+	return &CreateError{DeclareError: refusal.New(refusals[0].Code, refusals[0].Path, strings.Join(msgs, "; ")), Refusals: refusals}
 }
 
 // resolveRefs resolves every configuration ref of the edited document to
@@ -455,8 +435,7 @@ func (d *createDoc) pick(p OfferingPick) {
 		cfgs = d.requesting(o)
 	}
 	if len(cfgs) == 0 && (len(p.Values) > 0 || len(p.Environments) > 0) {
-		d.refusals = append(d.refusals, CreateRefusal{Code: refusal.ParameterNotDeclared, Field: "offerings[" + p.Offering + "]",
-			Message: p.Offering + " takes no configuration values"})
+		d.refusals = append(d.refusals, *refusal.New(refusal.ParameterNotDeclared, "offerings["+p.Offering+"]", p.Offering+" takes no configuration values"))
 		return
 	}
 	d.changed = true
@@ -497,8 +476,7 @@ func (d *createDoc) pickEnvironments(cfg map[string]any, p OfferingPick) {
 	for _, env := range slices.Sorted(maps.Keys(p.Environments)) {
 		file, ok := d.envFiles[env]
 		if !ok {
-			d.refusals = append(d.refusals, CreateRefusal{Code: refusal.EnvironmentNotDeclared, Field: "environments[" + env + "]",
-				Message: "the golden path declares no environment " + env})
+			d.refusals = append(d.refusals, *refusal.New(refusal.EnvironmentNotDeclared, "environments["+env+"]", "the golden path declares no environment "+env))
 			continue
 		}
 		values, _ := file[name].(map[string]any)
@@ -542,11 +520,9 @@ func asMap(v any) map[string]any {
 // same whether it is hidden or absent, and as unknown on a partial read.
 func (d *createDoc) notConsumable(name string) CreateRefusal {
 	if d.c.ConsumablePartial {
-		return CreateRefusal{Code: refusal.OfferingAcceptanceUnknown, Field: "offerings[" + name + "]",
-			Message: "Pacto could not confirm " + name + " is consumable: the offerings list is partial"}
+		return *refusal.New(refusal.OfferingAcceptanceUnknown, "offerings["+name+"]", "Pacto could not confirm "+name+" is consumable: the offerings list is partial")
 	}
-	return CreateRefusal{Code: refusal.OfferingNotAccepted, Field: "offerings[" + name + "]",
-		Message: name + " is not an offering you may consume here: pacto fleet offerings --consumable lists those you may"}
+	return *refusal.New(refusal.OfferingNotAccepted, "offerings["+name+"]", name+" is not an offering you may consume here: pacto fleet offerings --consumable lists those you may")
 }
 
 // check judges every configuration whose ref reaches an offering against
@@ -556,7 +532,7 @@ func (d *createDoc) notConsumable(name string) CreateRefusal {
 // one that does not read is unknown and refused.
 func (d *createDoc) check(refs validation.ConfigRefs, initCLI string) {
 	refuse := func(r CreateRefusal) {
-		if !slices.ContainsFunc(d.refusals, func(x CreateRefusal) bool { return x.Field == r.Field }) {
+		if !slices.ContainsFunc(d.refusals, func(x CreateRefusal) bool { return x.Path == r.Path }) {
 			d.refusals = append(d.refusals, r)
 		}
 	}
@@ -569,8 +545,7 @@ func (d *createDoc) check(refs validation.ConfigRefs, initCLI string) {
 		r := refs[cfgName]
 		if r.Offering == nil {
 			if r.Err != nil {
-				refuse(CreateRefusal{Code: refusal.OfferingAcceptanceUnknown, Field: "configurations[" + cfgName + "]",
-					Message: "Pacto could not read " + repo + ", so it cannot tell whether it is an offering you may consume: try again"})
+				refuse(*refusal.New(refusal.OfferingAcceptanceUnknown, "configurations["+cfgName+"]", "Pacto could not read "+repo+", so it cannot tell whether it is an offering you may consume: try again"))
 			}
 			continue
 		}
@@ -582,8 +557,7 @@ func (d *createDoc) check(refs validation.ConfigRefs, initCLI string) {
 		}
 		schema, err := refSchema(r)
 		if err != nil {
-			refuse(CreateRefusal{Code: refusal.OfferingAcceptanceUnknown, Field: "configurations[" + cfgName + "]",
-				Message: "Pacto could not read the schema configuration " + cfgName + " selects in offering " + name + ", so its values are not checked: try again"})
+			refuse(*refusal.New(refusal.OfferingAcceptanceUnknown, "configurations["+cfgName+"]", "Pacto could not read the schema configuration "+cfgName+" selects in offering "+name+", so its values are not checked: try again"))
 			continue
 		}
 		d.checkConfiguration(i, cfgName, name, schema, cfg, initCLI)
@@ -626,28 +600,44 @@ func (d *createDoc) checkConfiguration(i int, cfgName, name string, schema, cfg 
 // fix is set only when it runs as given: a closest value for a value the
 // golden path's folder holds (initCLI is "" otherwise), never a values file.
 func createRefusal(r validation.OfferingValueRefusal, i int, cfgName, offering, initCLI string) CreateRefusal {
-	code := cmp.Or(offeringValueCodes[r.Code], refusal.Code(r.Code))
-	out := CreateRefusal{Code: code, Message: r.Message, Closest: r.Closest, Allowed: r.Allowed}
+	code, ok := refusal.Parse(string(r.Code))
+	if !ok {
+		code = refusal.ParameterOutOfRange // ponytail: every value check code is a catalog code; a new one reads as out of range
+	}
 	key, inValues := strings.CutPrefix(r.Field, "values.")
 	env, envKey, inEnv := envField(r.Field)
+	var path, cli, mcp string
 	switch {
 	case inValues:
-		out.Field = "configurations[" + cfgName + "].values." + key
+		path = "configurations[" + cfgName + "].values." + key
 		if r.Closest != nil && initCLI != "" {
-			out.CLI = initCLI + " --set " + shellquote.Quote(fmt.Sprintf("configurations[%d].values.%s=%v", i, key, r.Closest))
+			cli = initCLI + " --set " + shellquote.Quote(fmt.Sprintf("configurations[%d].values.%s=%v", i, key, r.Closest))
 		}
 		if r.Closest != nil {
-			out.MCP = mcpPick(OfferingPick{Offering: offering, Values: nested(key, r.Closest)})
+			mcp = mcpPick(OfferingPick{Offering: offering, Values: nested(key, r.Closest)})
 		}
 	case inEnv:
-		out.Field = "environments[" + env + "]." + cfgName + "." + envKey
+		path = "environments[" + env + "]." + cfgName + "." + envKey
 		if r.Closest != nil {
-			out.MCP = mcpPick(OfferingPick{Offering: offering, Environments: map[string]map[string]any{env: nested(envKey, r.Closest)}})
+			mcp = mcpPick(OfferingPick{Offering: offering, Environments: map[string]map[string]any{env: nested(envKey, r.Closest)}})
 		}
 	default:
-		out.Field = "configurations[" + cfgName + "]"
+		path = "configurations[" + cfgName + "]"
 	}
-	return out
+	return *refusal.New(code, path, r.Message).WithClosest(closestOf(r)).WithCLI(cli).WithMCP(mcp)
+}
+
+// closestOf is a value check's closest value as text, or the values an
+// enum or class allows when it names none.
+func closestOf(r validation.OfferingValueRefusal) string {
+	if r.Closest != nil {
+		return fmt.Sprint(r.Closest)
+	}
+	vals := make([]string, len(r.Allowed))
+	for i, v := range r.Allowed {
+		vals[i] = fmt.Sprint(v)
+	}
+	return strings.Join(vals, ", ")
 }
 
 // envField splits environments[<env>].values.<key>.
@@ -831,9 +821,9 @@ func createdDraftSubject(repo string, req DeclareRequest, dr *draftRead, rec *co
 	case req.Create != nil && created && dr.bundle.Contract.Service.Name == req.Service:
 		return true, nil
 	case req.Create != nil:
-		return true, &DeclareError{Code: refusal.DraftNotFound, Message: repo + ":" + req.FromDraft + " holds no created draft of " + req.Service}
+		return true, refusal.New(refusal.DraftNotFound, "--from-draft", repo+":"+req.FromDraft+" holds no created draft of "+req.Service)
 	case created:
-		return true, &DeclareError{Code: refusal.DraftNotFound, Message: fmt.Sprintf(createdDraftCLI, repo, req.FromDraft)}
+		return true, refusal.New(refusal.DraftNotFound, "--from-draft", fmt.Sprintf(createdDraftCLI, repo, req.FromDraft))
 	}
 	return false, nil
 }
@@ -856,12 +846,11 @@ func (s *Service) fromCreatedDraft(ctx context.Context, req DeclareRequest) (*De
 	}
 	c := dr.bundle.Contract
 	if c.Service.Origin.Ref != req.Create.Path {
-		return nil, nil, &DeclareError{Code: refusal.GoldenPathNotDeclared,
-			Message: repo + ":" + req.FromDraft + " was created from another golden path than the one you create from here"}
+		return nil, nil, refusal.New(refusal.GoldenPathNotDeclared, "--from-draft", repo+":"+req.FromDraft+" was created from another golden path than the one you create from here")
 	}
 	picks, err := draftPicks(dr.bundle, req.Create.Consumable)
 	if err != nil {
-		return nil, nil, &DeclareError{Code: refusal.DraftNotFound, Message: fmt.Sprintf(createdDraftExtra, repo, req.FromDraft)}
+		return nil, nil, refusal.New(refusal.DraftNotFound, "--from-draft", fmt.Sprintf(createdDraftExtra, repo, req.FromDraft))
 	}
 	create := *req.Create
 	create.Owner, create.Repository, create.Offerings = c.Service.Owner.Team, repo, picks
@@ -872,9 +861,9 @@ func (s *Service) fromCreatedDraft(ctx context.Context, req DeclareRequest) (*De
 	case err != nil:
 		return plan, d, err
 	case plan.State != contract.DeclarationDeclared:
-		return plan, nil, &DeclareError{Code: refusal.SignerNotAllowed, Message: "accepting a draft takes a person's Sigstore login: " + plan.Signer.Why}
+		return plan, nil, refusal.New(refusal.SignerNotAllowed, "--from-draft", "accepting a draft takes a person's Sigstore login: "+plan.Signer.Why)
 	case !sameFiles(d.files, dr.bundle.FS):
-		return plan, nil, &DeclareError{Code: refusal.DraftNotFound, Message: fmt.Sprintf(createdDraftExtra, repo, req.FromDraft)}
+		return plan, nil, refusal.New(refusal.DraftNotFound, "--from-draft", fmt.Sprintf(createdDraftExtra, repo, req.FromDraft))
 	}
 	if i := slices.Index(plan.Notes, fmt.Sprintf(createdNote, create.Path)); i >= 0 {
 		plan.Notes[i] = fmt.Sprintf(createdDraftNote, create.Path)

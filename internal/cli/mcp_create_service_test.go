@@ -195,7 +195,7 @@ func TestCreateServiceParameterRefusalsOverMCP(t *testing.T) {
 	var out struct{ Refusals []app.CreateRefusal }
 	_ = json.Unmarshal(raw, &out)
 	expect(t, err == nil && refused != nil && refused.Code == refusal.ParameterOutOfRange && len(out.Refusals) == 1 &&
-		out.Refusals[0].Field == "configurations[database].values.storageGB" && strings.Contains(out.Refusals[0].MCP, `"storageGB":500`), "%s %+v %v", raw, refused, err)
+		out.Refusals[0].Path == "configurations[database].values.storageGB" && strings.Contains(out.Refusals[0].MCP, `"storageGB":500`), "%s %+v %v", raw, refused, err)
 	// Execute refuses the same, with nothing written.
 	a.IntentDigest = "sha256:x"
 	_, refused, _ = h.creator(t, true).Execute(ctx, a)

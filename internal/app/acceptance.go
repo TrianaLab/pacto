@@ -531,8 +531,7 @@ func (s *Service) AcceptPlan(ctx context.Context, opts AcceptOptions) (*AcceptPl
 	}
 	p.IntentDigest = delivery.AcceptanceIntent(r, p.Subject)
 	if opts.Intent != "" && opts.Intent != p.IntentDigest {
-		return p, &DeclareError{Code: refusal.PlanStale, Message: "the plan changed since you reviewed it (intent " + opts.Intent + ", now " + p.IntentDigest + ")",
-			CLI: acceptCommand(opts, "--intent "+p.IntentDigest)}
+		return p, refusal.New(refusal.PlanStale, "--intent", "the plan changed since you reviewed it (intent "+opts.Intent+", now "+p.IntentDigest+")").WithCLI(acceptCommand(opts, "--intent "+p.IntentDigest))
 	}
 	return p, nil
 }
@@ -570,7 +569,7 @@ func acceptConflict(opts AcceptOptions) error {
 	default:
 		return nil
 	}
-	return &DeclareError{Code: refusal.FieldNotAcceptable, Message: msg, CLI: "pacto accept " + cmp.Or(opts.Dir, opts.Ref) + " --proposed --dry-run"}
+	return refusal.New(refusal.FieldNotAcceptable, "--draft", msg).WithCLI("pacto accept " + cmp.Or(opts.Dir, opts.Ref) + " --proposed --dry-run")
 }
 
 // planDraft plans accepting the acceptance draft opts.Draft: the draft's
@@ -582,7 +581,7 @@ func (s *Service) planDraft(ctx context.Context, opts AcceptOptions) (*AcceptPla
 	if err != nil {
 		return nil, err
 	}
-	notFound := &DeclareError{Code: refusal.DraftNotFound, Message: opts.Draft + " holds no acceptance draft for " + repo, CLI: acceptCommand(AcceptOptions{Ref: repo}, "--proposed --dry-run")}
+	notFound := refusal.New(refusal.DraftNotFound, "--draft", opts.Draft+" holds no acceptance draft for "+repo).WithCLI(acceptCommand(AcceptOptions{Ref: repo}, "--proposed --dry-run"))
 	if repoOf(opts.Draft) != repo {
 		return nil, notFound
 	}
@@ -646,7 +645,7 @@ func draftSignature(d delivery.AcceptanceDraft, bundle []byte, trustedRoot strin
 		err = sameSigner(delivery.PublisherIdentity{Subject: a.Subject, Issuer: a.Issuer}, []delivery.PublisherIdentity{got})
 	}
 	if err != nil {
-		return "", &DeclareError{Code: refusal.SignerUnverified, Message: "the draft is not signed by the asker it names: " + err.Error()}
+		return "", refusal.New(refusal.SignerUnverified, "--draft", "the draft is not signed by the asker it names: "+err.Error())
 	}
 	return "the draft is signed by " + a.Subject + " (" + a.Issuer + ")", nil
 }
@@ -684,8 +683,7 @@ func acceptRepo(opts AcceptOptions) (string, error) {
 		return "", err
 	}
 	if b.Contract.Publish == nil || b.Contract.Publish.Bundle == "" {
-		return "", &DeclareError{Code: refusal.NotPublished, Message: opts.Dir + " declares no publish.bundle, so no published version can be accepted for it",
-			CLI: "pacto ci --publish " + opts.Dir}
+		return "", refusal.New(refusal.NotPublished, "--dir", opts.Dir+" declares no publish.bundle, so no published version can be accepted for it").WithCLI("pacto ci --publish " + opts.Dir)
 	}
 	return publish.Repo(b.Contract.Publish.Bundle), nil
 }
@@ -711,8 +709,7 @@ func newestPublished(ctx context.Context, reg publish.Registry, repo string, opt
 		}
 		return t, head.Digest, b, nil
 	}
-	return "", "", nil, &DeclareError{Code: refusal.NotPublished, Message: repo + " holds no published version to attach an acceptance to",
-		CLI: "pacto ci --publish " + cmp.Or(opts.Dir, ".")}
+	return "", "", nil, refusal.New(refusal.NotPublished, repo, repo+" holds no published version to attach an acceptance to").WithCLI("pacto ci --publish " + cmp.Or(opts.Dir, "."))
 }
 
 // declaredOwner is c's owner unless its record says the owner was inferred:
@@ -755,8 +752,7 @@ func acceptFields(rec *contract.InferredRecord, opts AcceptOptions) ([]delivery.
 		chosen[a.Field] = a
 	}
 	if len(chosen) == 0 {
-		return nil, &DeclareError{Code: refusal.AcceptNothingProposed, Message: "the newest published version proposes no dependency range to accept",
-			CLI: "pacto ci --publish " + cmp.Or(opts.Dir, ".")}
+		return nil, refusal.New(refusal.AcceptNothingProposed, "--proposed", "the newest published version proposes no dependency range to accept").WithCLI("pacto ci --publish " + cmp.Or(opts.Dir, "."))
 	}
 	out := make([]delivery.AcceptedRange, 0, len(chosen))
 	for _, k := range slices.Sorted(maps.Keys(chosen)) {
@@ -770,7 +766,7 @@ func acceptField(proposals map[string]contract.Inferred, arg string) (delivery.A
 	key, value, hasValue := strings.Cut(arg, "=")
 	f, ok := proposals[key]
 	refuse := func(msg string) error {
-		return &DeclareError{Code: refusal.FieldNotAcceptable, Message: msg, CLI: "pacto declare <service> --registry <registry>"}
+		return refusal.New(refusal.FieldNotAcceptable, "--field", msg).WithCLI("pacto declare <service> --registry <registry>")
 	}
 	switch {
 	case !ok:
@@ -800,7 +796,7 @@ func acceptBreak(ctx context.Context, reg publish.Registry, repo string, c *cont
 	notAnnounced := func(msg string) error {
 		o := *opts
 		o.From = ""
-		return &DeclareError{Code: refusal.BreakNotAnnounced, Message: msg, CLI: acceptCommand(o, "--from <checkout of "+name+" "+version+">")}
+		return refusal.New(refusal.BreakNotAnnounced, "--break", msg).WithCLI(acceptCommand(o, "--from <checkout of "+name+" "+version+">"))
 	}
 	prepo := providerRepo(c, rec, name)
 	pb, bundle, err := breakSource(ctx, reg, prepo, name, version, opts.From)
@@ -994,7 +990,7 @@ func (s *Service) writeAcceptanceDraft(ctx context.Context, open func(string) (*
 			return tag, err
 		}
 	}
-	return "", &DeclareError{Code: refusal.VersionConflict, Message: "another run took " + acceptanceDraftPrefix + strconv.Itoa(n) + " and the next draft number in " + repo + ": " + err.Error()}
+	return "", refusal.New(refusal.VersionConflict, repo, "another run took "+acceptanceDraftPrefix+strconv.Itoa(n)+" and the next draft number in "+repo+": "+err.Error())
 }
 
 // readAcceptanceDraft reads the acceptance draft ref
@@ -1005,7 +1001,7 @@ func (s *Service) writeAcceptanceDraft(ctx context.Context, open func(string) (*
 func (s *Service) readAcceptanceDraft(ctx context.Context, ref string) (delivery.AcceptanceDraft, []byte, error) {
 	repo := repoOf(ref)
 	tag := ref[strings.LastIndex(ref, ":")+1:]
-	notFound := &DeclareError{Code: refusal.DraftNotFound, Message: "there is no acceptance draft " + ref}
+	notFound := refusal.New(refusal.DraftNotFound, ref, "there is no acceptance draft "+ref)
 	if !strings.HasPrefix(tag, acceptanceDraftPrefix) {
 		return delivery.AcceptanceDraft{}, nil, notFound
 	}
@@ -1103,9 +1099,8 @@ func (s *Service) Accept(ctx context.Context, opts AcceptOptions) (*AcceptResult
 // personSigningUnavailable refuses accepting draft with c, a signer that
 // names no person.
 func personSigningUnavailable(c signerChoice, repo, draft string) error {
-	return &DeclareError{Code: refusal.PersonSigningUnavailable, Message: "accepting a draft needs a person's signature: " + c.Why +
-		"; run it without --sign-key and with no ambient OIDC token (SIGSTORE_ID_TOKEN), so you sign after a Sigstore login",
-		CLI: "pacto accept " + repo + " --draft " + draft}
+	return refusal.New(refusal.PersonSigningUnavailable, "--draft", "accepting a draft needs a person's signature: "+c.Why+
+		"; run it without --sign-key and with no ambient OIDC token (SIGSTORE_ID_TOKEN), so you sign after a Sigstore login").WithCLI("pacto accept " + repo + " --draft " + draft)
 }
 
 // installationSigners is the installation signer policy trust reads, nil
@@ -1136,7 +1131,7 @@ func (s *Service) signAcceptance(ctx context.Context, res *AcceptResult, r deliv
 		err = sameSigner(c.Identity, []delivery.PublisherIdentity{got})
 	}
 	if err != nil {
-		return &DeclareError{Code: refusal.SignerUnverified, Message: "nothing was written: " + err.Error()}
+		return refusal.New(refusal.SignerUnverified, "--sign-key", "nothing was written: "+err.Error())
 	}
 	_, dgst, _ := strings.Cut(p.Subject, "@")
 	if res.Record, err = s.writeAcceptance(ctx, open, p.repo, dgst, bundle); err != nil {

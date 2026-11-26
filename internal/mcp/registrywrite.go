@@ -71,11 +71,11 @@ func dryRun(arg *bool) bool { return arg == nil || *arg }
 func RequireIntent(planned, passed string) *Refused {
 	switch {
 	case passed == "":
-		return &Refused{Code: refusal.IntentRequired, Message: "writing needs the intent_digest of the plan you reviewed: call again with dry_run true, " +
-			"review the plan, then pass its intent_digest with dry_run false"}
+		return refusal.New(refusal.IntentRequired, "intent_digest", "writing needs the intent_digest of the plan you reviewed: call again with dry_run true, "+
+			"review the plan, then pass its intent_digest with dry_run false")
 	case passed != planned:
-		return &Refused{Code: refusal.PlanStale, Message: "the plan changed since intent " + passed + " was reviewed; it is now " + planned +
-			": review the new plan and call again with its intent_digest"}
+		return refusal.New(refusal.PlanStale, "intent_digest", "the plan changed since intent "+passed+" was reviewed; it is now "+planned+
+			": review the new plan and call again with its intent_digest")
 	}
 	return nil
 }
@@ -84,7 +84,7 @@ func RequireIntent(planned, passed string) *Refused {
 // refusal codes.
 func writeResultSchema() map[string]any {
 	str := map[string]any{"type": "string"}
-	schema := map[string]any{"type": "object", "required": []string{"code", "message", "cli"}, "properties": map[string]any{
+	schema := map[string]any{"type": "object", "required": []string{"code", "path", "message", "cli"}, "properties": map[string]any{
 		"code": refusal.CodeSchema(), "subject": str, "path": str, "message": str, "closest": str, "cli": str, "mcp": str}}
 	return map[string]any{"type": "object", "required": []string{"executed"}, "properties": map[string]any{
 		"plan":         map[string]any{},
@@ -97,9 +97,7 @@ func writeResultSchema() map[string]any {
 		"pullRequest": map[string]any{"type": "object", "properties": map[string]any{
 			"url": str, "login": str, "branch": str, "tokenSource": str}},
 		"pullRequestError": schema,
-		"refusals": map[string]any{"type": "array", "items": map[string]any{"type": "object", "required": []string{"code", "message", "field"},
-			"properties": map[string]any{"code": refusal.CodeSchema(), "message": str, "field": str,
-				"closest": map[string]any{}, "allowed": map[string]any{"type": "array"}, "cli": str, "mcp": str}}},
+		"refusals":         map[string]any{"type": "array", "items": schema},
 	}}
 }
 
@@ -179,22 +177,22 @@ func (a DeclareArgs) ArgsRefused() *Refused {
 	id, claim := a.Claim()
 	switch {
 	case a.Version != "" || a.From != "":
-		return &Refused{Code: refusal.FieldNotAcceptable, Message: "version and from are an offering acceptance's (service offering:<name>): " +
-			"call again without them", CLI: a.Command("")}
+		return refusal.New(refusal.FieldNotAcceptable, "version", "version and from are an offering acceptance's (service offering:<name>): "+
+			"call again without them").WithCLI(a.Command(""))
 	case claim && a.workloadArgs():
-		return &Refused{Code: refusal.FieldNotAcceptable, Message: "pacto claim takes owner, name, offering, registry, draft and intent: " +
-			"call again without namespace, dir, accept, max_items, call_window, pr, repository, folder and repo_map", CLI: a.Command("")}
+		return refusal.New(refusal.FieldNotAcceptable, "namespace", "pacto claim takes owner, name, offering, registry, draft and intent: "+
+			"call again without namespace, dir, accept, max_items, call_window, pr, repository, folder and repo_map").WithCLI(a.Command(""))
 	case claim:
 		if _, err := externalid.Parse(id); err != nil {
-			return &Refused{Code: refusal.ExternalUnknown, Message: "service external:<identity> names no external identity: " +
-				"find its identity with pacto fleet search", CLI: "pacto claim <identity> --owner <team> --registry <registry>"}
+			return refusal.New(refusal.ExternalUnknown, "service", "service external:<identity> names no external identity: "+
+				"find its identity with pacto fleet search").WithCLI("pacto claim <identity> --owner <team> --registry <registry>")
 		}
 	case a.template() && (a.workloadArgs() || a.claimArgs()):
-		return &Refused{Code: refusal.FieldNotAcceptable, Message: "a golden path a catalog holds takes registry, draft and intent: " +
-			"call again without namespace, dir, accept, max_items, call_window, pr, repository, folder, repo_map, owner, name and offering", CLI: a.Command("")}
+		return refusal.New(refusal.FieldNotAcceptable, "namespace", "a golden path a catalog holds takes registry, draft and intent: "+
+			"call again without namespace, dir, accept, max_items, call_window, pr, repository, folder, repo_map, owner, name and offering").WithCLI(a.Command(""))
 	case a.claimArgs():
-		return &Refused{Code: refusal.FieldNotAcceptable, Message: "owner, name and offering are a claim's (service external:<identity>): " +
-			"a workload's owner, name and offering come from its contract", CLI: a.Command("")}
+		return refusal.New(refusal.FieldNotAcceptable, "owner", "owner, name and offering are a claim's (service external:<identity>): "+
+			"a workload's owner, name and offering come from its contract").WithCLI(a.Command(""))
 	}
 	return nil
 }
@@ -231,11 +229,11 @@ func (a DeclareArgs) workloadArgs() bool {
 func (a DeclareArgs) offeringRefused(name string) *Refused {
 	switch {
 	case !serviceNameRE.MatchString(name):
-		return &Refused{Code: refusal.FieldNotAcceptable, Message: "service offering:<name> names a lower-case offering of at most 63 characters: " +
-			"find its name with pacto_fleet_entities, kind offering and declaration inferred", CLI: "pacto fleet offerings --inferred"}
+		return refusal.New(refusal.FieldNotAcceptable, "service", "service offering:<name> names a lower-case offering of at most 63 characters: "+
+			"find its name with pacto_fleet_entities, kind offering and declaration inferred").WithCLI("pacto fleet offerings --inferred")
 	case a.workloadArgs() || a.Name != "" || a.Offering != "":
-		return &Refused{Code: refusal.FieldNotAcceptable, Message: "accepting an offering takes owner, version, from, registry, draft and intent: " +
-			"call again without namespace, dir, accept, max_items, call_window, pr, repository, folder, repo_map, name and offering", CLI: a.Command("")}
+		return refusal.New(refusal.FieldNotAcceptable, "namespace", "accepting an offering takes owner, version, from, registry, draft and intent: "+
+			"call again without namespace, dir, accept, max_items, call_window, pr, repository, folder, repo_map, name and offering").WithCLI(a.Command(""))
 	}
 	return nil
 }
@@ -301,6 +299,20 @@ func (a DeclareArgs) RefusalCLI(code refusal.Code) string {
 		return pr.Command("")
 	}
 	return a.Command("")
+}
+
+// RefusalMCP is the pacto_declare call an agent makes about a refusal of
+// code: a replays as a dry run. A person code or a plan-binding code gets
+// none ("", so the catalog's read or plan tool stays): no next step routes
+// an agent around a person or re-proposes a stale plan.
+func (a DeclareArgs) RefusalMCP(code refusal.Code) string {
+	if e, _ := refusal.Lookup(code); e.Person || code == refusal.PlanStale || code == refusal.IntentRequired {
+		return ""
+	}
+	dry := true
+	a.DryRun, a.IntentDigest = &dry, ""
+	data, _ := json.Marshal(a) // ponytail: plain fields always marshal
+	return "pacto_declare " + string(data)
 }
 
 // Declarer plans and writes declarations for pacto_declare. The command

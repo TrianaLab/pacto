@@ -11,6 +11,8 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // Execute runs root with args. Under --output-format json, a failure cobra
@@ -59,10 +61,12 @@ type jsonExit struct {
 	Exit exitDoc `json:"exit"`
 }
 
-// exitDoc is a failed command's exit code and the reason it gave.
+// exitDoc is a failed command's exit code, the reason it gave and, for a
+// refusal, the refusal itself.
 type exitDoc struct {
-	Code   int    `json:"code"`
-	Reason string `json:"reason"`
+	Code    int              `json:"code"`
+	Reason  string           `json:"reason"`
+	Refusal *refusal.Refusal `json:"refusal,omitempty"`
 }
 
 // wrapJSONExit wraps every RunE of the tree under root: under
@@ -97,13 +101,14 @@ func wrapJSONExit(root *cobra.Command, v *viper.Viper) {
 }
 
 // jsonExitOf is the exit code and reason of a failed command: an ExitError's code
-// and reason, else 1 and the error, as main exits.
+// and reason, else 1 and the error, as main exits, with the refusal it is.
 func jsonExitOf(err error) exitDoc {
 	var exit *ExitError
 	if errors.As(err, &exit) {
-		return exitDoc{exit.Code, exit.Reason}
+		return exitDoc{Code: exit.Code, Reason: exit.Reason}
 	}
-	return exitDoc{1, err.Error()}
+	r, _ := refusal.As(err)
+	return exitDoc{Code: 1, Reason: err.Error(), Refusal: r}
 }
 
 // printJSONExit prints v, a struct, as printJSON does and returns err; when
@@ -117,7 +122,7 @@ func printJSONExit(cmd *cobra.Command, v any, err error) error {
 	if merr != nil {
 		return merr
 	}
-	exit, _ := json.Marshal(jsonExitOf(err)) // ponytail: two plain fields never fail to marshal
+	exit, _ := json.Marshal(jsonExitOf(err)) // ponytail: plain fields never fail to marshal
 	sep := ","
 	if bytes.Equal(raw, []byte("{}")) {
 		sep = ""

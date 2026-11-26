@@ -222,12 +222,13 @@ func TestDeclareCommandRefusalExitCodes(t *testing.T) {
 		for _, args := range [][]string{{"declare", "invoices"}, {"declare", "invoices", "--yes"}} {
 			_, _, err := runRoot(t, declareDeps(t, &got, nil, refused, fail), nil, args...)
 			var exit *ExitError
-			if err == nil || errors.As(err, &exit) || jsonExitOf(err).Code != 1 || err.Error() != string(code)+" happened\nrun: pacto declare invoices --intent x" {
+			if err == nil || errors.As(err, &exit) || jsonExitOf(err).Code != 1 || err.Error() != string(code)+" happened" ||
+				!strings.HasSuffix(refused.Text(), "\n  Next: pacto declare invoices --intent x") {
 				t.Fatalf("%s %v: %v", code, args, err)
 			}
 		}
 	}
-	// A refusal with no command prints its message alone.
+	// A refusal with no path reads as its message alone.
 	bare := &app.DeclareError{Code: "VersionConflict", Message: "taken"}
 	if _, _, err := runRoot(t, declareDeps(t, &got, nil, bare, nil), nil, "declare", "invoices"); err == nil || err.Error() != "taken" {
 		t.Fatal(err)

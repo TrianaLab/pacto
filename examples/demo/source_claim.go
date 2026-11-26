@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/lock"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // demoSignIssuer issues the demo's simulated sign-in, the one a person
@@ -63,7 +64,7 @@ func (d *demoDeclarer) planClaim(who string, id fleet.ExternalKey, in dashboard.
 		ans.Signing = dashboard.DeclareSigning{Mode: "fresh-login", Identity: who}
 	}
 	if in.Owner == "" {
-		ans.Refusal = &dashboard.DeclareRefusal{Code: "OwnerRequired", Message: "name the team that owns " + string(id),
+		ans.Refusal = &dashboard.DeclareRefusal{Code: string(refusal.OwnerRequired), Message: "name the team that owns " + string(id),
 			Command: "pacto claim " + string(id) + " --owner <team> --registry " + demoDeclareRegistry}
 		return ans, demoClaim{}
 	}
@@ -104,16 +105,16 @@ func (d *demoDeclarer) acceptClaim(who string, id fleet.ExternalKey, in dashboar
 	ans, c := d.planClaim(who, id, in.ClaimInput, in.IntentDigest)
 	switch {
 	case in.Mode != "sign" || in.FromDraft != nil:
-		return &dashboard.DeclareAcceptAnswer{Refusal: &dashboard.DeclareRefusal{Code: "DraftNotOffered", Message: demoClaimNoDraft, Command: ans.Command}}, nil
+		return &dashboard.DeclareAcceptAnswer{Refusal: &dashboard.DeclareRefusal{Code: string(refusal.DraftNotOffered), Message: demoClaimNoDraft, Command: ans.Command}}, nil
 	case !person(who):
-		return &dashboard.DeclareAcceptAnswer{Refusal: &dashboard.DeclareRefusal{Code: "NotAllowed", Message: ans.Signing.Reason, Command: ans.Command}}, nil
+		return &dashboard.DeclareAcceptAnswer{Refusal: &dashboard.DeclareRefusal{Code: string(refusal.NotAllowed), Message: ans.Signing.Reason, Command: ans.Command}}, nil
 	case ans.Refusal != nil:
 		return &dashboard.DeclareAcceptAnswer{Refusal: ans.Refusal}, nil
 	case ans.Plan.IntentDigest != in.IntentDigest:
-		return &dashboard.DeclareAcceptAnswer{Plan: ans, Refusal: &dashboard.DeclareRefusal{Code: "PlanStale",
+		return &dashboard.DeclareAcceptAnswer{Plan: ans, Refusal: &dashboard.DeclareRefusal{Code: string(refusal.PlanStale),
 			Message: "the plan changed since intent " + in.IntentDigest + " was reviewed; it is now " + ans.Plan.IntentDigest + ": review the new plan"}}, nil
 	case ans.Plan.Unchanged != "":
-		return &dashboard.DeclareAcceptAnswer{Refusal: &dashboard.DeclareRefusal{Code: "AlreadyDeclared",
+		return &dashboard.DeclareAcceptAnswer{Refusal: &dashboard.DeclareRefusal{Code: string(refusal.AlreadyDeclared),
 			Message: string(id) + " is already claimed for " + c.owner + " at " + ans.Plan.Unchanged + ": nothing changed"}}, nil
 	}
 	rev := claimRevision(id, c, who)

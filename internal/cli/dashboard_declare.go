@@ -190,7 +190,7 @@ func (d *dashboardDeclarer) offeringRequest(r *http.Request, req app.DeclareRequ
 	req.Service, req.Observed = fleet.OfferingSubjectPrefix+cmp.Or(off.Name, w.Offering), nil
 	req.Version, req.Owner, req.From, req.Detected = off.Version, off.Owner, w.From, d.detected
 	if reg := off.Registry; reg != "" && reg != d.registry && !strings.HasPrefix(reg, d.registry+"/") {
-		return req, &app.DeclareError{Code: refusal.NotAllowed, Message: "the dashboard publishes only under " + d.registry + ", not " + reg + ": run the command"}
+		return req, refusal.New(refusal.NotAllowed, "registry", "the dashboard publishes only under "+d.registry+", not "+reg+": run the command")
 	}
 	req.Registry = cmp.Or(off.Registry, d.registry)
 	if cfg != nil {

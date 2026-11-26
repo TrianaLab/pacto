@@ -36,7 +36,7 @@ func dashboardAcceptPlan(svc *app.Service, trust func(context.Context) (app.Inst
 	return func(ctx context.Context, _ fleet.ServiceKey, rev *fleet.ContractRevision, fromDraft string) (dashboard.AcceptPlanAnswer, error) {
 		repo := revisionRepo(rev)
 		if repo == "" {
-			return dashboard.AcceptPlanAnswer{Refusal: &dashboard.AcceptRefusal{Code: "NotPublished",
+			return dashboard.AcceptPlanAnswer{Refusal: &dashboard.AcceptRefusal{Code: string(refusal.NotPublished),
 				Message: rev.Contract.Service.Name + " names no bundle repository: declare publish.bundle and publish it first", Command: "pacto ci --publish ."}}, nil
 		}
 		opts := app.AcceptOptions{Ref: repo, Proposed: fromDraft == "", Trust: trust}
@@ -153,7 +153,7 @@ func (d *dashboardDeclarer) AcceptRanges(r *http.Request, t dashboard.AcceptTarg
 			if tok, ok := d.take(r, in.IntentDigest); ok {
 				return tok, nil
 			}
-			return "", &app.DeclareError{Code: "SignerNotAllowed", Message: "sign in again to sign: the signing login for this plan is missing, used or expired"}
+			return "", refusal.New(refusal.SignerNotAllowed, "intentDigest", "sign in again to sign: the signing login for this plan is missing, used or expired")
 		}
 	}
 	res, err := d.svc.Accept(ctx, opts)
