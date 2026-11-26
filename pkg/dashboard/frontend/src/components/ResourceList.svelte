@@ -2,7 +2,7 @@
   import { fleetEntityUrl } from '../lib/router.ts';
   import { formatCount } from '../lib/format.ts';
   import { formatDateTime } from '../lib/dateFormat.ts';
-  import { phaseLabel } from '../lib/provisioning.ts';
+  import { phaseLabel, conformanceText } from '../lib/provisioning.ts';
   import { acceptsLabel } from '../lib/entityLabels.ts';
   import EntityLink from './EntityLink.svelte';
   import IdentityBadge from './IdentityBadge.svelte';
@@ -103,7 +103,7 @@
                     onselect={(j) => { picked = j < 0 ? null : { row: ri, i }; }} />
                   <span class="rl-text">{phaseLabel(st)}</span>
                   {#each detailOf(st) as t (t)}<bdi class="rl-note" title={t}>{t}</bdi>{/each}
-                  {#if st.conformance === 'mismatch'}{@const paths = (st.mismatches ?? []).join(', ')}<span class="rl-mismatch" data-testid="resource-mismatch" title={paths}>Differs from the request: <bdi>{paths}</bdi></span>{/if}
+                  {#if conformanceText(st)}{@const conf = conformanceText(st)}<bdi class="rl-mismatch" class:rl-ready={st.wrap === 'ready-to-manage'} data-testid="resource-mismatch" title={conf}>{conf}</bdi>{/if}
                 </span>
               </li>
             {/each}
@@ -175,6 +175,7 @@
   .rl-status.rl-usage li { display: flex; flex-direction: column; align-items: stretch; }
   /* Its own line under the status: the paths a signed report found different, never values. */
   .rl-mismatch { flex-basis: 100%; color: var(--c-warn); font-size: var(--text-sm); overflow-wrap: anywhere; min-inline-size: 0; }
+  .rl-mismatch.rl-ready { color: var(--c-text-2); }
   .rl-env { font-weight: 600; overflow-wrap: anywhere; min-inline-size: 0; }
   @media (pointer: coarse) { .rl-chip, .rl-status :global(.pb-btn) { min-block-size: 44px; display: inline-flex; align-items: center; } }
 </style>

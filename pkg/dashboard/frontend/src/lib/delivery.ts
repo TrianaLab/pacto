@@ -9,6 +9,8 @@ import { formatCount } from './format.ts';
 
 /** The operation type that hands resource changes to a provider's adapter. */
 export const PROVISION_TYPE = 'delivery.pacto.trianalab.io/provision';
+/** isProvision: an operation of type provisions, so an Unknown speaks of resource reports (unknownHelp); a promote's provision preview never does. */
+export const isProvision = (type?: string): boolean => type === PROVISION_TYPE;
 
 /** The operation type that asks a person to confirm a new publisher. */
 export const TRUST_TYPE = 'delivery.pacto.trianalab.io/trust';
@@ -888,4 +890,18 @@ export function placementSourceLabel(p: Pick<MemberPlanOf['placement'], 'source'
 export function memberRefusalLine(r: { code?: string; reason: string }): string {
   if (r.code === 'Rejected') return `The member's gates rejected the promote: ${r.reason}.`.replace(/\.\.$/, '.');
   return `The member refused the request${r.code ? ` (${r.code})` : ''}: ${r.reason}.`.replace(/\.\.$/, '.');
+}
+
+/**
+ * refusalRows merges refused publishes and promotes with refused provisions into one list,
+ * newest first, each tagged with its kind; an unreadable time sorts last and ties keep the
+ * server's order.
+ */
+export function refusalRows<P extends { at?: string }, Q extends { at?: string }>(publish: P[] = [], provision: Q[] = []):
+  ({ kind: 'publish'; r: P } | { kind: 'provision'; r: Q })[] {
+  const at = (s?: string) => Date.parse(s ?? '') || 0;
+  return [
+    ...publish.map((r) => ({ kind: 'publish' as const, r })),
+    ...provision.map((r) => ({ kind: 'provision' as const, r })),
+  ].sort((a, b) => at(b.r.at) - at(a.r.at));
 }

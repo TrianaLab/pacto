@@ -176,6 +176,15 @@ describe('ResourceList', () => {
     done();
   });
 
+  it('a wrapped workload says it stays observe-only, or is ready to manage', () => {
+    let r = render({ uses: withStatus({ producer: 'crossplane-adapter', conformance: 'mismatch', wrap: 'observe', mismatches: ['spec.values.replicas'] }) });
+    expect(text(r.target.querySelector('[data-testid="resource-mismatch"]'))).toBe('Observe only: managing it would change spec.values.replicas');
+    r.done();
+    r = render({ uses: withStatus({ producer: 'crossplane-adapter', wrap: 'ready-to-manage', mismatches: [] }) });
+    expect(text(r.target.querySelector('[data-testid="resource-mismatch"]'))).toBe('Ready to manage: its render matches what runs');
+    r.done();
+  });
+
   it('no line without mismatch', () => {
     const { target, done } = render({ uses: withStatus({ producer: 'crossplane-adapter', mismatches: [] }) });
     expect(target.querySelector('[data-testid="resource-mismatch"]')).toBeNull();

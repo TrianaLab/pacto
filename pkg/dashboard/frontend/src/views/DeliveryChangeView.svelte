@@ -6,7 +6,7 @@
   import { deliveryInboxUrl, deliveryHistoryUrl, deliveryChangeUrl, fleetEntityUrl } from '../lib/router.ts';
   import { deliveryServiceUrl } from '../lib/deliveryLinks.svelte.ts';
   import { typeLabel, shortDigest, shortDigests, predictionLabel, decisionLabel, authTimeText, actorBadge,
-    undoCause, versionLabel, levelLabel, levelHelp, timeLabel, AUTONOMY_TYPE, TRUST_TYPE, reasonWords, reasonAfter, gateLabel, andList, decisionAsked, classSourceLabel } from '../lib/delivery.ts';
+    undoCause, versionLabel, levelLabel, levelHelp, timeLabel, AUTONOMY_TYPE, TRUST_TYPE, isProvision, reasonWords, reasonAfter, gateLabel, andList, decisionAsked, classSourceLabel } from '../lib/delivery.ts';
   import { changeSummary } from '../lib/changeFigure.ts';
   import ApprovalAccess from '../components/ApprovalAccess.svelte';
   import DeliveryLead from '../components/DeliveryLead.svelte';
@@ -236,7 +236,7 @@
             <h3 id="cd-predicted" class="t-subsection-title">What Pacto predicted</h3>
             {#if st?.plan}
               <p class="t-body-2">{predictionLabel(st.plan.predicted)}</p>
-              <VerdictList verdicts={st.plan.verdicts ?? []} {miraURL} provision={!!st.plan.provision} testid="predicted-verdicts" />
+              <VerdictList verdicts={st.plan.verdicts ?? []} {miraURL} provision={isProvision(e.spec?.type)} testid="predicted-verdicts" />
             {:else}
               <p class="t-body-2">No plan was recorded for this change.</p>
             {/if}
@@ -244,7 +244,7 @@
           {#if happened}
             <section aria-labelledby="cd-actual">
               <h3 id="cd-actual" class="t-subsection-title">What happened</h3>
-              <VerdictList verdicts={e.verdicts ?? []} {miraURL} provision={!!st?.plan?.provision} testid="actual-verdicts" />
+              <VerdictList verdicts={e.verdicts ?? []} {miraURL} provision={isProvision(e.spec?.type)} testid="actual-verdicts" />
             </section>
           {/if}
         </div>

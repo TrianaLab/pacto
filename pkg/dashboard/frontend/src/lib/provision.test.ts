@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { provisionRows } from './provision.ts';
+import { provisionRows, provisionSummary } from './provision.ts';
 
 import type { components } from './generated/schema.ts';
 
@@ -33,5 +33,18 @@ describe('provisionRows', () => {
   it('a plan without provisioning has no rows', () => {
     expect(provisionRows({})).toEqual([]);
     expect(provisionRows(null)).toEqual([]);
+  });
+});
+
+describe('provision plan wording', () => {
+  it('the switch that hands a wrapped workload to the adapter says so', () => {
+    const [row] = provisionRows({ provision: { environment: 'prod', changes: [change({ action: 'update', wrap: 'manage' })] } });
+    expect(row.question).toContain('Starts managing a wrapped workload that runs now');
+  });
+
+  it('a count is never the whole while some changes are not known', () => {
+    expect(provisionSummary(0, 1)).toBe('resource changes not known');
+    expect(provisionSummary(20, 1)).toBe('20 resource changes known, more may follow');
+    expect(provisionSummary(1, 0)).toBe('1 resource change');
   });
 });

@@ -2339,7 +2339,8 @@ export function installScaleFixture(): void {
   };
   // 515-S5: window.__pactoProvision picks one provisioning answer at its longest: a
   // plan with 20 resource changes (deletes and destructive among them), 20 refused
-  // provisions and a nonconformant resource with 20 long mismatch paths.
+  // provisions and a nonconformant resource with 20 long mismatch paths (a wrap that stays
+  // observe-only and one ready to manage beside it), the plan's switch to manage a wrap among them.
   function provisionFixture(method: string, route: string, doc: Record<string, unknown>) {
     const mode = (window as unknown as { __pactoProvision?: string }).__pactoProvision;
     const at63 = (s: string) => (s + '-' + 'x'.repeat(63)).slice(0, 63);
@@ -2350,7 +2351,8 @@ export function installScaleFixture(): void {
         changes: Array.from({ length: 20 }, (_, i) => ({ action: actions[i % 4], configuration: longName(`configuration-${i}`), name: at63(`payments-database-production-${i}`),
           namespace: at63(`payments-production-${i}`), offering: i % 2 ? 'postgresql' : longName(`offering-${i}`), class: i % 3 ? longName(`class-${i}`) : undefined,
           kind: i % 4 === 3 ? undefined : longName('XPostgreSQLInstance'), deletionPolicy: i % 2 ? 'Orphan' : 'Delete', stateful: i % 2 === 1, destructive: i % 4 < 2 && i % 2 === 1,
-          fields: i % 4 === 2 ? Array.from({ length: 6 }, (_, j) => longName(`spec.parameters.field-${j}`)) : undefined })) };
+          fields: i % 4 === 2 ? Array.from({ length: 6 }, (_, j) => longName(`spec.parameters.field-${j}`)) : undefined,
+          wrap: i === 6 ? 'manage' : undefined })) };
       const verdicts = (doc.verdicts as Record<string, unknown>[] | undefined) ?? [];
       doc.verdicts = [...verdicts.filter((v) => v.gate !== 'pacto.impact'), { gate: 'pacto.impact', phase: 'pre', result: 'Unknown', message: longName('delete of a resource no current report shows') },
         { gate: 'pacto.destructive', phase: 'pre', result: 'Unknown', message: longName('delete XPostgreSQLInstance needs a person') }];
@@ -2363,7 +2365,13 @@ export function installScaleFixture(): void {
     }
     if (mode === 'mismatch' && route === '/api/fleet/entities/service') {
       const used = (doc.service as { consumedOfferings?: { items?: { provisioning?: Record<string, unknown>[] }[] } } | undefined)?.consumedOfferings;
-      for (const u of used?.items ?? []) for (const st of u.provisioning ?? []) Object.assign(st, { conformance: 'mismatch', mismatches: Array.from({ length: 20 }, (_, j) => longName(`spec.parameters.mismatch-${j}`)) });
+      // A managed resource that differs, a wrap that stays observe-only and one ready to manage.
+      let k = 0;
+      for (const u of used?.items ?? []) for (const st of u.provisioning ?? []) {
+        const paths = Array.from({ length: 20 }, (_, j) => longName(`spec.parameters.mismatch-${j}`));
+        Object.assign(st, [{ conformance: 'mismatch', mismatches: paths }, { conformance: 'mismatch', wrap: 'observe', mismatches: paths },
+          { wrap: 'ready-to-manage', mismatches: [] }][k++ % 3]);
+      }
     }
   }
   Object.defineProperty(window, '__pactoServe', {

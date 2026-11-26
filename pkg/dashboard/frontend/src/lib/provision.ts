@@ -4,6 +4,7 @@
  * adapter reported one (a create before any report has none, never a guess).
  */
 import type { components } from './generated/schema.ts';
+import { formatCount } from './format.ts';
 
 type ProvisionPlan = components['schemas']['Delivery.ProvisionPlan'];
 type ProvisionChange = components['schemas']['Delivery.ProvisionChange'];
@@ -17,7 +18,7 @@ export interface ProvisionRow extends Omit<ProvisionChange, 'fields'> {
   where: string;
   /** fields are the changed value paths, comma separated. */
   fields: string;
-  /** question is what a person decides on a destructive change, else ''. */
+  /** question is what a person weighs on this row: a destructive change, or the switch that hands a wrapped workload to the adapter; else ''. */
   question: string;
 }
 
@@ -32,6 +33,17 @@ export function provisionRows(plan: { provision?: ProvisionPlan } | null | undef
     reported: !!c.kind,
     where: `${c.namespace}/${c.name}`,
     fields: (c.fields ?? []).join(', '),
-    question: c.destructive ? `A person decides: ${c.action} of a stateful resource (deletionPolicy ${c.deletionPolicy}).` : '',
+    question: c.destructive ? `A person decides: ${c.action} of a stateful resource (deletionPolicy ${c.deletionPolicy}).`
+      : c.wrap === 'manage' ? 'Starts managing a wrapped workload that runs now: its render matches what runs, and a later delete leaves the workload running.' : '',
   }));
+}
+
+/**
+ * provisionSummary counts a plan's resource changes, and never as the whole when the plan says
+ * some are not known: unknown is never a definite count.
+ */
+export function provisionSummary(rows: number, unknown: number): string {
+  const n = `${formatCount(rows)} resource change${rows === 1 ? '' : 's'}`;
+  if (!unknown) return n;
+  return rows ? `${n} known, more may follow` : 'resource changes not known';
 }

@@ -9539,7 +9539,12 @@ export interface components {
             /** @description Where the refusals were read and what may be missing */
             note?: string;
             /** @description Provisions their gates refused before anything reached a provider's adapter, newest first, at most 20 */
-            provision?: components["schemas"]["ProvisionRefusal"][] | null;
+            provision: components["schemas"]["ProvisionRefusal"][] | null;
+            /**
+             * Format: int64
+             * @description How many provision refusals were read; provision holds the newest 20
+             */
+            provisionTotal: number;
             /** @description This cluster keeps a record of refused publishes or promotes; false means an empty list is unknown */
             recorded: boolean;
             refusals: components["schemas"]["PublishRefusal"][] | null;

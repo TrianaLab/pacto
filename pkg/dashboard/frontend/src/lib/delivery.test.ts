@@ -333,7 +333,7 @@ describe('what a change says about itself', () => {
   });
 });
 
-import { blockerReason } from './delivery.ts';
+import { blockerReason, isProvision, PROVISION_TYPE, refusalRows } from './delivery.ts';
 describe('blockerReason', () => {
   it('drops the subject the row already prints', () => {
     expect(blockerReason('orders calls cart at runtime but has no contract', 'orders')).toBe('It calls cart at runtime but has no contract');
@@ -576,5 +576,20 @@ describe('memberRefusalLine', () => {
     expect(memberRefusalLine({ code: 'NotAllowedHere', reason: 'alice may not create operations in billing' })).toBe('The member refused the request (NotAllowedHere): alice may not create operations in billing.');
     expect(memberRefusalLine({ code: 'Rejected', reason: 'pacto.published: no publisher signature' })).toBe("The member's gates rejected the promote: pacto.published: no publisher signature.");
     expect(memberRefusalLine({ reason: 'x' })).toBe('The member refused the request: x.');
+  });
+});
+
+describe('unknownHelp on a promote that previews provisioning', () => {
+  it('keeps the consumer advice: the wording follows the operation type, not the preview', () => {
+    expect(unknownHelp({ gate: 'pacto.impact' }, isProvision('delivery.pacto.trianalab.io/promote'))).toContain('Publish a contract for each service that calls this one');
+    expect(unknownHelp({ gate: 'pacto.impact' }, isProvision(PROVISION_TYPE))).toContain('every report about this resource');
+  });
+});
+
+describe('refusalRows', () => {
+  it('merges refused provisions with publishes newest first', () => {
+    const rows = refusalRows([{ at: '2026-10-01T00:00:00Z', id: 'old-publish' }, { at: 'garbage', id: 'unreadable' }],
+      [{ at: '2026-11-26T10:00:00Z', id: 'new-provision' }]);
+    expect(rows.map((x) => `${x.kind}:${x.r.id}`)).toEqual(['provision:new-provision', 'publish:old-publish', 'publish:unreadable']);
   });
 });

@@ -53,6 +53,12 @@ func TestRefusalsAPIListsProvision(t *testing.T) {
 	expect(t, len(list) == recentRefusals && first["record"] == "prov-21" && first["codes"].([]any)[0] == "ParameterOutOfRange" &&
 		first["next"] == "pacto edit . --set configurations[database].values.storageGB=500" && first["verified"] == true &&
 		first["service"].(map[string]any)["name"] == "payments", "newest first, bounded: %d %v", len(list), first)
+	expect(t, r["provisionTotal"] == float64(recentRefusals+2), "the count before the cut: %v", r["provisionTotal"])
+	// Read and none found is an empty list, never an absent one.
+	f.refusals = &PublishRefusals{Completeness: "complete"}
+	_, r = call(t, http.MethodGet, base+"/api/delivery/refusals", nil)
+	empty, ok := r["provision"].([]any)
+	expect(t, ok && len(empty) == 0 && r["provisionTotal"] == float64(0), "an empty provision list: %v", r)
 }
 
 // TestPlanAPICarriesProvision: the plan answer of a provision carries its

@@ -3,7 +3,7 @@
   import { api } from '../lib/api.ts';
   import { session } from '../lib/session.svelte.ts';
   import { deliveryChangeUrl } from '../lib/router.ts';
-  import { typeLabel, predictionLabel, shortDigest, sentence, timeLabel, outcomeTone } from '../lib/delivery.ts';
+  import { typeLabel, predictionLabel, shortDigest, sentence, timeLabel, outcomeTone, isProvision } from '../lib/delivery.ts';
   import VerdictList from './VerdictList.svelte';
   import RefusalNotice from './RefusalNotice.svelte';
   import ProvisionChanges from './ProvisionChanges.svelte';
@@ -120,7 +120,7 @@
         {#if plan.precedent.note}<p class="t-meta">{sentence(plan.precedent.note)}</p>{/if}
       </div>
     {/if}
-    <VerdictList verdicts={plan.verdicts ?? []} {miraURL} provision={!!plan.provision} testid="plan-verdicts" />
+    <VerdictList verdicts={plan.verdicts ?? []} {miraURL} provision={isProvision(request.type)} testid="plan-verdicts" />
     {#if !preview}
     <form class="pp-form" onsubmit={propose}>
       <label class="pp-field">

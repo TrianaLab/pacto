@@ -1,7 +1,6 @@
 <script>
   import { fleetEntityUrl } from '../lib/router.ts';
-  import { formatCount } from '../lib/format.ts';
-  import { provisionRows } from '../lib/provision.ts';
+  import { provisionRows, provisionSummary } from '../lib/provision.ts';
 
   // What a provision plan would change, folded: one row per resource, deletes
   // and destructive changes first with what a person decides. A row opens the
@@ -13,7 +12,7 @@
 
 {#if rows.length || unknown.length}
   <details class="disclosure pc" data-testid="provision-changes">
-    <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span><strong>Provisioning</strong> <span class="t-meta">{formatCount(rows.length)} resource change{rows.length === 1 ? '' : 's'}{#if plan.provision.environment}{' '}in <bdi>{plan.provision.environment}</bdi>{/if}</span></summary>
+    <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span><strong>Provisioning</strong> <span class="t-meta">{provisionSummary(rows.length, unknown.length)}{#if plan.provision.environment}{' '}in <bdi>{plan.provision.environment}</bdi>{/if}</span></summary>
     <ul class="pc-list t-body-2">
       {#each rows as r, i (`${r.where}:${i}`)}
         <li class="pc-row" class:pc-hot={r.destructive || r.action === 'delete'} data-testid="provision-change">
