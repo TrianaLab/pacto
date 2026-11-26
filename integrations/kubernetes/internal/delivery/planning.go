@@ -84,6 +84,9 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 		return delivery.Plan{}, err
 	}
 	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra = r.Policy.RequireOwnerTeam, r.Gates, r.Policy.RefuseRawInfra
+	if op.Spec.Type == delivery.TypeProvision {
+		in.Production = r.Environments.production(ctx)
+	}
 	if op.Spec.Type == delivery.TypePromote {
 		// The promoter never plans a promote on a stale detection: the
 		// workloads may have changed hands since the Stage last reconciled.

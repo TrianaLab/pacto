@@ -281,13 +281,25 @@ func TestProvisionFloorProductionAlwaysPerson(t *testing.T) {
 
 func TestProvisionFloorLastRungIsProduction(t *testing.T) {
 	in := createIn()
-	in.Ladder, in.Status.Level = []string{"dev", "staging", "live"}, LevelAutonomous
+	view := &EnvironmentsView{Declared: []LadderRung{{Name: "dev"}, {Name: "staging", Upstream: "dev"}, {Name: "live", Upstream: "staging"}},
+		Confirmed: []LadderRung{{Name: "preview"}}}
+	in.Production, in.Status.Level = view.Production(), LevelAutonomous
 	if p := planOf(in); p.Floor.Human {
 		t.Fatalf("staging held: %+v", p)
 	}
-	in.Stage.Environment = "live"
-	if p := planOf(in); !p.Floor.Human {
-		t.Fatalf("the last rung proceeds: %+v", p)
+	for _, env := range []string{"live", "preview"} {
+		in.Stage.Environment = env
+		if p := planOf(in); !p.Floor.Human {
+			t.Fatalf("%s, a rung that ends the ladder, proceeds: %+v", env, p)
+		}
+	}
+	view.LadderUnread = "more than 64 ladder records"
+	in.Stage.Environment, in.Production = "qa", view.Production()
+	if p := planOf(in); in.Production != nil || !p.Floor.Human {
+		t.Fatalf("a ladder read in part is unknown, so qa asks a person: %+v", p)
+	}
+	if (*EnvironmentsView)(nil).Production() != nil || (&EnvironmentsView{}).Production() != nil {
+		t.Error("no view is no ladder")
 	}
 }
 

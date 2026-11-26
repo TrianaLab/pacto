@@ -402,18 +402,14 @@ func provisionFloor(in PlanInput, verdicts []Verdict) Floor {
 }
 
 // provisionInProduction reports whether the Stage's environment is
-// production, the last rung of the ladder, or cannot be told apart from it.
+// production, a rung that ends the ladder, or cannot be told apart from it.
 func provisionInProduction(in PlanInput) bool {
 	env := in.Stage.Environment
-	var production []string
-	if n := len(in.Ladder); n > 0 {
-		production = in.Ladder[n-1:]
-	}
 	lifetime := ""
 	if in.To.Bundle != nil && in.To.Bundle.Contract != nil {
 		lifetime = environment(in.To, env).Lifetime
 	}
-	return ProductionEnvironment(env, production) || productionUnclear(env, lifetime, len(in.Ladder) > 0)
+	return ProductionEnvironment(env, in.Production) || productionUnclear(env, lifetime, in.Production != nil)
 }
 
 // provisionQuestion asks a person about the changes, destructive ones first,

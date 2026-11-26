@@ -152,10 +152,11 @@ type PlanInput struct {
 	// ProvisionedWhy says why the provisioning reports folded into Snapshot
 	// are not complete; "" when every report source was read.
 	ProvisionedWhy string
-	// Ladder is the installation ladder, its last rung production; nil when
-	// it is unknown, and then a provision outside development, staging and
-	// temporary environments asks a person.
-	Ladder []string
+	// Production are the rungs that end the installation ladder
+	// (EnvironmentsView.Production), each one production; nil when the
+	// ladder is unknown, and then a provision outside development, staging
+	// and temporary environments asks a person.
+	Production []string
 	// Gates are the promoter's gate providers, like RequireOwnerTeam
 	// promoter configuration: the suites pre-gate reads which checks run on
 	// an eval provider. A client plans with ClassPolicy.PlanGates, the types

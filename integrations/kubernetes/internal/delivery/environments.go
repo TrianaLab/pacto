@@ -236,6 +236,24 @@ func (r *EnvironmentReconciler) writeView(ctx context.Context, v delivery.Enviro
 	return r.writeConfigMap(ctx, delivery.EnvironmentsConfigMap, map[string]string{"view.json": string(b)})
 }
 
+// production is the rungs that end the installation ladder this reconciler
+// publishes (delivery.EnvironmentsView.Production); nil with no reconciler or
+// a view it cannot read, and then the provision floor asks a person.
+func (r *EnvironmentReconciler) production(ctx context.Context) []string {
+	if r == nil {
+		return nil
+	}
+	cm := &corev1.ConfigMap{}
+	if r.APIReader.Get(ctx, client.ObjectKey{Namespace: r.Namespace, Name: delivery.EnvironmentsConfigMap}, cm) != nil {
+		return nil
+	}
+	var v delivery.EnvironmentsView
+	if json.Unmarshal([]byte(cm.Data["view.json"]), &v) != nil {
+		return nil
+	}
+	return v.Production()
+}
+
 // writeConfigMap creates the ConfigMap name in the delivery namespace holding
 // data, or merge-patches it to data when it exists. It reads through
 // APIReader, so the promoter caches no ConfigMap and needs get on this one

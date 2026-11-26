@@ -14,6 +14,8 @@ import (
 	"testing"
 	"testing/fstest"
 
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
@@ -368,5 +370,40 @@ func TestRaiseProvisionReadErrors(t *testing.T) {
 	e.fails["create/Operation"] = false
 	if err := e.st.raiseProvision(ctx, e.getStage()); err == nil || len(e.provisions()) != 0 {
 		t.Errorf("want the cancelled plan, got %v", err)
+	}
+}
+
+// TestProvisionFloorReadsPublishedLadder: the promoter's provision floor
+// reads the installation ladder it publishes, so qa, a rung that does not end
+// it, proceeds at level autonomous; with no ladder to read, or one it cannot
+// parse, qa may be production and asks a person.
+func TestProvisionFloorReadsPublishedLadder(t *testing.T) {
+	view := `{"declared":[{"name":"qa","source":"chart","provenance":"declared"},{"name":"live","upstream":"qa","source":"chart","provenance":"declared"}]}`
+	for name, tc := range map[string]struct {
+		view string // "" publishes none
+		want delivery.Phase
+	}{
+		"ladder":     {view, delivery.PhaseConcluded},
+		"no ladder":  {"", delivery.PhaseHeld},
+		"unreadable": {"{", delivery.PhaseHeld},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var objs []client.Object
+			if tc.view != "" {
+				objs = append(objs, &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: delivery.EnvironmentsConfigMap},
+					Data: map[string]string{"view.json": tc.view}})
+			}
+			e := provisionEnv(t, delivery.LevelAutonomous, objs...)
+			s := e.getStage()
+			s.Spec.Environment = "qa"
+			must(t, e.c.Update(context.Background(), s))
+			e.op.Environments = &EnvironmentReconciler{APIReader: e.c, Namespace: ns}
+			e.raiseProvision()
+			o := e.drive(e.onlyProvision().Name)
+			if o.Status.Phase != tc.want || tc.want == delivery.PhaseConcluded && o.Status.Outcome != delivery.Succeeded ||
+				tc.want == delivery.PhaseHeld && !strings.Contains(o.Status.Question, "qa is production, or Pacto cannot tell") {
+				t.Fatalf("phase %s, want %s: %+v", o.Status.Phase, tc.want, o.Status)
+			}
+		})
 	}
 }

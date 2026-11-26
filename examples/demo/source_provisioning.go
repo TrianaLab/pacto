@@ -90,7 +90,7 @@ func (d *demoDelivery) provisioning(src *EmbedSource, snap *fleet.FleetSnapshot)
 	in := delivery.PlanInput{Spec: delivery.OperationSpec{Type: delivery.TypeProvision, Stage: s.Metadata.Name, Facet: delivery.FacetProvision,
 		Reason: "gift-cards 0.1.0 runs in test", Params: delivery.Params{To: to.ContractRef}, Actor: delivery.Actor{User: story.Promoter.User}},
 		Stage: s.Spec, Status: s.Status, Namespace: s.Metadata.Namespace, To: to, Running: to.ContractRef, Snapshot: snap,
-		Class: delivery.ClassController, Ladder: []string{story.Test, story.Prod}}
+		Class: delivery.ClassController, Production: []string{story.Prod}}
 	changes := delivery.PlanProvision(delivery.ProvisionInput{Environment: demoProvisionEnv, Namespace: demoProvisionEnv, Service: s.Spec.Service, To: to, Snapshot: snap}).Changes
 	in.Spec.Params.PlanDigest = delivery.ProvisionPlanDigest(changes)
 	in.Spec.IntentDigest = delivery.IntentDigest(in.Spec, s.Spec)
