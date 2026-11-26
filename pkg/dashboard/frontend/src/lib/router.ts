@@ -269,7 +269,7 @@ function parseFleet(path: string, query: string): Route {
     return { view: 'fleet-entity-list', params };
   }
 
-  if (rest === 'feed') return { view: 'fleet-feed', params: {} };
+  if (rest === 'feed') return { view: 'fleet-feed', params: pick(query, ['window', 'type']) };
   const one = rest.match(/^(people|clusters)\/(.+)$/);
   if (one) {
     return one[1] === 'people'
@@ -825,7 +825,11 @@ export function deliveryChangeUrl(namespace: string, name: string): string {
 // ── the #600 frame (P10) ─────────────────────────────────────────────────────
 
 export function meUrl(): string { return '#/me'; }
-export function fleetFeedUrl(): string { return '#/fleet/feed'; }
+/** The change feed, in a window (1h, 24h or 7d) and of one type when given. */
+export function fleetFeedUrl(opts: { window?: string; type?: string } = {}): string {
+  const q = new URLSearchParams(Object.entries(opts).filter(([, v]) => v) as [string, string][]).toString();
+  return q ? `#/fleet/feed?${q}` : '#/fleet/feed';
+}
 /** The glossary, scrolled to one term when given. */
 export function glossaryUrl(term = ''): string { return term ? `#/glossary?term=${encodeURIComponent(term)}` : '#/glossary'; }
 export function buildUrl(): string { return '#/build'; }
@@ -848,7 +852,6 @@ export function repositoryUrl(host: string, path: string): string {
 export function interimTarget(route: Route): string | null {
   const p = route.params;
   switch (route.view) {
-    case 'fleet-feed': // P15
     case 'fleet-person': // P23
     case 'repository': // P33
       return fleetOverviewUrl();

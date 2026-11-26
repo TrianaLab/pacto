@@ -60,6 +60,8 @@ export type ProductImpact = JSON200<'fleet-impact-post'>;
 export type FleetMapAnswer = JSON200<'fleet-map'>;
 export type FleetMapNodesPage = JSON200<'fleet-map-nodes'>;
 export type FleetMapFocusAnswer = JSON200<'fleet-map-focus'>;
+export type FeedAnswer = JSON200<'fleet-feed'>;
+export type FeedEvent = NonNullable<FeedAnswer['events']>[number];
 /** What accepting every proposed range of a service would sign, and the command that signs it. */
 export type AcceptPlanAnswer = JSON200<'fleet-accept'>;
 /** What carrying out an accept plan wrote, or why nothing was. */
@@ -161,6 +163,7 @@ type FleetNeighborhoodQuery = NonNullable<operations['fleet-neighborhood']['para
 type FleetAttentionQuery = NonNullable<operations['fleet-attention']['parameters']['query']>;
 type FleetVersionsQuery = operations['fleet-versions']['parameters']['query'];
 type FleetMapQuery = NonNullable<operations['fleet-map']['parameters']['query']>;
+type FleetFeedQuery = NonNullable<operations['fleet-feed']['parameters']['query']>;
 type FleetMapNodesQuery = operations['fleet-map-nodes']['parameters']['query'];
 type FleetMapFocusQuery = operations['fleet-map-focus']['parameters']['query'];
 type FleetImpactBody = NonNullable<operations['fleet-impact-post']['requestBody']>['content']['application/json'];
@@ -541,6 +544,8 @@ export const api = {
     productGet(client.GET('/api/fleet/map/nodes', { params: { query: params } })),
   fleetMapFocus: (params: FleetMapFocusQuery): Promise<FleetMapFocusAnswer> =>
     productGet(client.GET('/api/fleet/map/focus', { params: { query: params } })),
+  fleetFeed: (params: FleetFeedQuery = {}): Promise<FeedAnswer> =>
+    productGet(client.GET('/api/fleet/feed', { params: { query: params } })),
   fleetAttention: (params: FleetAttentionInput = {}): Promise<ProductAttentionList> =>
     productGet(client.GET('/api/fleet/attention', {
       params: { query: { ...params, staleOnly: params.staleOnly || undefined } },

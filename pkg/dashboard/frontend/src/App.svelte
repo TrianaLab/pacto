@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { finishNarrations } from './lib/narrate.ts';
   import { parseHash, legacyRedirectTarget, replaceHash, fleetOverviewUrl, interimTarget, landingHash } from './lib/router.ts';
-  import { loadMe, setScope, canScope } from './lib/scope.svelte.ts';
+  import { loadMe, setScope, canScope, scope } from './lib/scope.svelte.ts';
   import { syncFromHash } from './lib/filters.svelte.ts';
   import { toggleTheme } from './lib/theme.svelte.ts';
   import { initTooltipPlacement } from './lib/tooltips.ts';
@@ -38,6 +38,8 @@
   const loadGraphView = once(() => import('./views/GraphView.svelte'));
   // Home loads on first use too: its folds, pillars and table view kept the first download over its budget.
   const loadFleetOverview = once(() => import('./views/FleetOverview.svelte'));
+  const loadMyWorkView = once(() => import('./views/MyWorkView.svelte'));
+  const loadFeedView = once(() => import('./views/FeedView.svelte'));
   const loadFleetEntityView = once(() => import('./views/FleetEntityView.svelte'));
   const loadChangeAnalysisView = once(() => import('./views/ChangeAnalysisView.svelte'));
   const loadOwnerDetailView = once(() => import('./views/OwnerDetailView.svelte'));
@@ -249,6 +251,8 @@
   $effect(() => {
     const _ = route; // re-run on every navigation
     if (capabilities?.fleet !== true) return;
+    // Who is looking decides what Home shows under Me and My teams; read once.
+    loadMe();
     // An empty URL opens Home scoped to me when a team is mine, else Home (Decision 6).
     // A bare #/ stays the overview.
     if (location.hash === '' || location.hash === '#') {
@@ -513,7 +517,14 @@
   {:else if route.view === 'build'}
     <LazyView load={loadBuildView} delivery={capabilities?.delivery === true} />
   {:else if route.view === 'fleet-overview'}
-    <LazyView load={loadFleetOverview} params={route.params} {refreshTick} delivery={capabilities?.delivery === true} />
+    <!-- Home: the scope decides between what needs you and the whole fleet (amendment 2026-11-25m). -->
+    {#if scope.value !== 'fleet' && canScope(scope.value)}
+      <LazyView load={loadMyWorkView} params={route.params} {refreshTick} delivery={capabilities?.delivery === true} />
+    {:else}
+      <LazyView load={loadFleetOverview} params={route.params} {refreshTick} delivery={capabilities?.delivery === true} />
+    {/if}
+  {:else if route.view === 'fleet-feed'}
+    <LazyView load={loadFeedView} params={route.params} {refreshTick} />
   {:else if route.view === 'fleet-services'}
     <FleetServicesView
       text={route.params.text || ''}

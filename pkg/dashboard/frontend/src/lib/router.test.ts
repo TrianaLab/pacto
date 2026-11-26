@@ -981,6 +981,7 @@ describe('the #600 frame routes (P10)', () => {
   it.each([
     [meUrl(), { view: 'me', params: {} }],
     [fleetFeedUrl(), { view: 'fleet-feed', params: {} }],
+    [fleetFeedUrl({ window: '7d', type: 'publish' }), { view: 'fleet-feed', params: { window: '7d', type: 'publish' } }],
     [glossaryUrl(), { view: 'glossary', params: {} }],
     [glossaryUrl('stage'), { view: 'glossary', params: { term: 'stage' } }],
     [buildUrl(), { view: 'build', params: {} }],
@@ -999,13 +1000,12 @@ describe('the #600 frame routes (P10)', () => {
   });
 
   it('opens the closest existing page for a page a later phase draws', () => {
-    expect(interimTarget(parseHash(fleetFeedUrl()))).toBe('#/fleet');
     expect(interimTarget(parseHash(fleetPersonUrl('ana')))).toBe('#/fleet');
     expect(interimTarget(parseHash(repositoryUrl('github.com', 'a/b')))).toBe('#/fleet');
     expect(interimTarget(parseHash(fleetClusterUrl('us-west')))).toBe('#/fleet/sources');
     expect(interimTarget(parseHash(deliveryStageUrl('billing', 'production')))).toBe(deliveryHistoryUrl({ namespace: 'billing', stage: 'production' }));
     expect(interimTarget(parseHash(metricsRunsUrl()))).toBe('#/metrics');
-    for (const h of [glossaryUrl(), buildUrl(), meUrl(), '#/fleet', '#/metrics', '#/delivery/changes/a/b']) expect(interimTarget(parseHash(h))).toBeNull();
+    for (const h of [glossaryUrl(), buildUrl(), meUrl(), fleetFeedUrl(), '#/fleet', '#/metrics', '#/delivery/changes/a/b']) expect(interimTarget(parseHash(h))).toBeNull();
   });
 
   // Decision 6, maintainer answer Q5: an empty URL opens Home scoped to me when a team is

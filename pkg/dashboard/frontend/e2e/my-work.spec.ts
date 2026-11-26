@@ -1,0 +1,82 @@
+import { test, expect, type Page } from '@playwright/test';
+import { appReady } from './ready';
+import { installMyWorkFixture } from './myWorkFixture';
+
+// Home with the scope My teams (#600 P15) against the built WASM demo: what needs you
+// first beside the map scoped to you, the scope switch changing the map, a decision
+// approved through the confirm dialog and the all clear of a team that owns nothing broken.
+const T = 30_000;
+const TEAM = 'team:payments-team';
+
+/** Opens Home with My teams chosen in this browser, as a reader with no sign-in does. */
+async function asTeam(page: Page, team: string, held = true) {
+  await page.addInitScript((t) => {
+    localStorage.setItem('pacto.scope', 'teams');
+    localStorage.setItem('pacto.teams', t);
+    (window as unknown as { __mwTeam?: string }).__mwTeam = t.replace(/^team:/, '');
+    // Every map read, so a test can say which scope it asked for.
+    const w = window as unknown as { __maps?: string[]; __pactoServe?: unknown };
+    w.__maps = [];
+    const prev = Object.getOwnPropertyDescriptor(window, '__pactoServe');
+    let real: ((m: string, p: string, b: string | null, h?: unknown) => Promise<unknown>) | null = null;
+    Object.defineProperty(window, '__pactoServe', {
+      configurable: true,
+      get() {
+        const inner = (prev?.get ? prev.get.call(window) : real) as typeof real;
+        return inner ? (m: string, p: string, b: string | null, h?: unknown) => { if (p.startsWith('/api/fleet/map?') || p === '/api/fleet/map') w.__maps!.push(p); return inner(m, p, b, h); } : undefined;
+      },
+      set(v) { if (prev?.set) prev.set.call(window, v); else real = v; },
+    });
+  }, team);
+  if (held) await page.addInitScript(installMyWorkFixture);
+  await appReady(page, '/#/fleet');
+}
+
+test.describe('Home scoped to my teams', () => {
+  test.beforeEach(async ({ page }) => { await page.setViewportSize({ width: 1440, height: 900 }); });
+
+  test('lands on what needs you, and its first item opens its page', async ({ page }) => {
+    await asTeam(page, TEAM);
+    await expect(page.getByTestId('mywork-answer')).toContainText('needs you:', { timeout: T });
+    const queue = page.getByTestId('mywork-queue');
+    await expect(queue.getByText('Most important')).toBeVisible();
+    const first = queue.getByTestId('mywork-item').first();
+    const href = (await first.getAttribute('href'))!;
+    await first.click();
+    await expect(page).toHaveURL(new RegExp(`${href.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+  });
+
+  test('the scope switch changes the map and the page', async ({ page }) => {
+    await asTeam(page, TEAM);
+    await expect(page.getByTestId('mywork-map')).toBeVisible({ timeout: T });
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __maps: string[] }).__maps.some((p) => p.includes('scope=teams'))), { timeout: T }).toBe(true);
+    await page.locator('.navbar-right').getByTestId('scope-switch').getByRole('button', { name: 'Fleet' }).click();
+    await expect(page.getByTestId('overview-answer')).toBeVisible({ timeout: T });
+    await expect(page.getByTestId('mywork-answer')).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __maps: string[] }).__maps.some((p) => !p.includes('scope='))), { timeout: T }).toBe(true);
+  });
+
+  test('a decision is approved through the confirm dialog, with ten seconds to undo', async ({ page }) => {
+    await asTeam(page, TEAM);
+    const decide = page.getByTestId('mywork-decide');
+    await expect(decide).toContainText('payments-service', { timeout: T });
+    await decide.getByTestId('mywork-approve').first().click();
+    const dialog = page.getByTestId('confirm-action');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('It reaches 2 consumers: api-gateway, orders-service.');
+    await dialog.getByTestId('confirm-go').click();
+    await expect(dialog.getByTestId('confirm-hold')).toContainText('Sending in');
+    await expect(dialog.getByTestId('confirm-receipt')).toContainText('cannot undo', { timeout: 20_000 });
+    expect(await page.evaluate(() => (window as unknown as { __mwDecided?: string }).__mwDecided)).toContain('approve');
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(decide).toHaveCount(0, { timeout: T });
+  });
+
+  test('a team that owns nothing broken sees the dimmed map and All clear, nothing else', async ({ page }) => {
+    await asTeam(page, 'team:nobody-owns-this', false);
+    await expect(page.getByTestId('mywork-all-clear')).toBeVisible({ timeout: T });
+    await expect(page.getByTestId('mywork-all-clear')).toContainText(/All clear\s*· as of/);
+    await expect(page.getByTestId('mywork-queue')).toHaveCount(0);
+    await expect(page.locator('.mw.mw-calm')).toHaveCount(1);
+  });
+});

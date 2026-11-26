@@ -2,6 +2,7 @@ import { PENDING_REDRAW, LEGACY_VIEWS } from '../src/lib/pendingRedraw';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { settle } from './ready';
 import { installDrillFixture } from './drillFixture';
+import { installMyWorkFixture } from './myWorkFixture';
 
 // G1, the transversal layout gate, and the scale fixture it runs on.
 //
@@ -3059,6 +3060,21 @@ function openCandidates(mode: 'candidates' | 'candidates-zero' | 'candidates-fai
   };
 }
 
+// #600 P15: Home with My teams chosen in this browser, as a reader with no sign-in does;
+// held adds the one decision that team may answer (myWorkFixture.ts).
+function openMyWork(team: string, held = false): (page: Page) => Promise<void> {
+  return async (page) => {
+    await page.addInitScript((t) => {
+      localStorage.setItem('pacto.scope', 'teams');
+      localStorage.setItem('pacto.teams', t);
+      (window as unknown as { __mwTeam?: string }).__mwTeam = t.replace(/^team:/, '');
+    }, team);
+    if (held) await page.addInitScript(installMyWorkFixture);
+    await page.goto('/#/fleet');
+    await expect(page.getByTestId('mywork-answer')).not.toContainText('Reading', { timeout: 30_000 });
+  };
+}
+
 export const ROUTES: Route[] = [
   { name: 'overview', hash: '#/fleet' },
   // Home over the fleet (#600 P14): its folded details and its table view opened.
@@ -3113,6 +3129,22 @@ export const ROUTES: Route[] = [
   { name: 'fleet map missing', hash: '#/fleet?missing=configuration' },
   { name: 'fleet map environment picked', hash: '#/fleet/graph?env=production' },
   { name: 'overview map focus', hash: '#/fleet?focus=orders-service&rail=open' },
+  // #600 P15: Home scoped to a team (what needs you beside the map), its decisions, its all
+  // clear, and the change feed with its window, its type and its table view.
+  { name: 'my work', open: openMyWork('team:payments-team') },
+  { name: 'my work decisions', open: openMyWork('team:payments-team', true) },
+  { name: 'my work all clear', open: openMyWork('team:nobody-owns-this') },
+  { name: 'feed', hash: '#/fleet/feed' },
+  { name: 'feed 7 days published', hash: '#/fleet/feed?window=7d&type=publish' },
+  {
+    name: 'feed table view', open: async (page) => {
+      await page.goto('/#/fleet/feed?window=7d');
+      const toggle = page.getByTestId('feed-table').getByRole('button');
+      await toggle.click({ timeout: 30_000 });
+      await expect(page.locator('main table')).toBeVisible();
+      await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
+    },
+  },
   { name: 'fleet map selection', open: openMapState('Names', 'select') },
   { name: 'fleet map group tooltip', open: openMapState('Groups', 'pin') },
   { name: 'fleet map 3000', full: true, fleet: 3000, open: openGenerated(3000) },

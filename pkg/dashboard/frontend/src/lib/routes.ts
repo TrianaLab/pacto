@@ -25,7 +25,7 @@ export interface RouteInfo {
  */
 export const ROUTE_REGISTRY: Record<Route['view'], RouteInfo> = {
   'fleet-overview': { title: 'Home', purpose: 'What needs you, and the fleet grouped by domain, team or cluster.', nav: 'overview', mockup: '#/', cli: 'fleet overview', mcp: 'pacto_fleet_overview' },
-  me: { title: 'Home', purpose: 'Home scoped to you.', nav: 'overview', mockup: '#/me', cli: 'fleet attention', mcp: 'pacto_fleet_attention' },
+  me: { title: 'Home', purpose: 'What needs you first.', nav: 'overview', mockup: '#/me', cli: 'fleet attention', mcp: 'pacto_fleet_attention' },
   fleet: { title: 'Fleet map', purpose: 'Every service and how it connects, full screen.', nav: 'overview', mockup: '#/graph', cli: 'fleet map', mcp: 'pacto_fleet_map' },
   'fleet-services': { title: 'Services', purpose: 'Every service and external system Pacto knows.', nav: 'overview', mockup: '#/services', cli: 'fleet search', mcp: 'pacto_fleet_search' },
   'fleet-externals': { title: 'External systems', purpose: 'The systems your services call that Pacto does not check.', nav: 'overview', mockup: '#/services?tab=externals', cli: 'fleet entities', mcp: 'pacto_fleet_entities' },
@@ -34,7 +34,7 @@ export const ROUTE_REGISTRY: Record<Route['view'], RouteInfo> = {
   'fleet-entity-list': { title: 'Revisions and targets', purpose: 'Every contract revision or operational target, filtered.', nav: 'overview', mockup: '#/services/invoices/contract', cli: 'fleet versions', mcp: 'pacto_fleet_versions' },
   'fleet-entity': { title: 'Entity', purpose: 'One entity, its status and what it relates to.', mockup: '#/services/invoices', cli: 'fleet entity', mcp: 'pacto_fleet_entity' },
   changes: { title: 'Check a change', purpose: 'What a change breaks before it ships.', nav: 'overview', mockup: '#/changes', cli: 'impact', mcp: 'pacto_impact' },
-  'fleet-feed': { title: 'Change feed', purpose: 'What changed in the last 24 hours in your scope.', nav: 'overview', mockup: '#/feed' },
+  'fleet-feed': { title: 'What changed', purpose: 'Every change in your scope.', nav: 'overview', mockup: '#/feed' },
   'fleet-person': { title: 'Person', purpose: 'The teams of a person and what they decided lately.', nav: 'overview', mockup: '#/people/ana' },
   'fleet-offerings': { title: 'Offerings', purpose: 'What the platform offers your services, and the golden paths that start one.', nav: 'offerings', mockup: '#/offerings', cli: 'fleet offerings', mcp: 'pacto_fleet_entities' },
   'fleet-golden-paths': { title: 'Golden paths', purpose: 'Templates a new service starts from.', nav: 'offerings', mockup: '#/offerings?tab=golden-paths', cli: 'fleet entities', mcp: 'pacto_fleet_entities' },
