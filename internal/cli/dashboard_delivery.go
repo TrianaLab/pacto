@@ -19,6 +19,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/rest"
+	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
@@ -525,7 +526,7 @@ func (a dashDelivery) PublishRefusals(ctx context.Context, ns string) (*dashboar
 	}
 	out := &dashboard.PublishRefusals{Completeness: "complete", Refusals: []dashboard.PublishRefusal{},
 		Note: "read from each service's contract bundle repository (refused publishes; their signatures are not checked here) " +
-			"and delivery record stream (refused promotes, verified with the delivery trust config)"}
+			"and delivery record stream (refused promotes and provisions, verified with the delivery trust config)"}
 	for _, svc := range services {
 		if err := a.refusalsOf(ctx, svc, repos[svc], out); err != nil {
 			out.Completeness, out.Unreadable = "partial", append(out.Unreadable, svc+": "+err.Error())
@@ -573,6 +574,29 @@ func (a dashDelivery) applyRefusalsOf(ctx context.Context, svc delivery.ServiceR
 		}
 		out.Refusals = append(out.Refusals, dashboard.PublishRefusal{Service: p.Service.Name, Version: p.Version, Check: "manifests",
 			Namespace: p.Namespace, Stage: p.Stage, Digest: p.Digest, Code: p.Code, Reason: p.Message, Record: p.Record, At: p.At, Verified: a.d.Trust != nil})
+	}
+	return a.provisionRefusalsOf(bounded, rr, svc, listed, out)
+}
+
+// provisionRefusalsOf appends the provision refusals of svc kept in the same
+// streams repository, only those of a Stage the caller listed.
+func (a dashDelivery) provisionRefusalsOf(ctx context.Context, rr *remote.Repository, svc delivery.ServiceRef, listed map[[2]string]bool, out *dashboard.PublishRefusals) error {
+	stream, verify := delivery.ProvisionRefusalStream(svc), a.d.RecordVerifier()
+	l, err := (&deliveryrecord.Reader{}).ListProvisionRefusals(ctx, rr, svc, func(b []byte) error { return verify(stream, 0, b) })
+	if err != nil {
+		return fmt.Errorf("reading the refused provisions: %w", err)
+	}
+	for _, u := range l.Unreadable {
+		out.Completeness, out.Unreadable = "partial", append(out.Unreadable, svc.Name+": "+u)
+	}
+	if l.Cut {
+		out.Completeness, out.Unreadable = "partial", append(out.Unreadable,
+			fmt.Sprintf("%s: more than %d refused provisions; older ones were not read", svc.Name, deliveryrecord.MaxProvisionRefusals))
+	}
+	for _, r := range l.Refusals {
+		if listed[[2]string{r.Refusal.Namespace, r.Refusal.Stage}] {
+			out.Provision = append(out.Provision, dashboard.ProvisionRefusal{ProvisionRefusal: r.Refusal, Verified: a.d.Trust != nil})
+		}
 	}
 	return nil
 }

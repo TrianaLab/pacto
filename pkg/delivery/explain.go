@@ -52,6 +52,9 @@ func Summarize(op *OperationObject) string {
 	switch s.Phase {
 	case PhaseConcluded:
 		parts := []string{what + " concluded " + strings.TrimSuffix(string(s.Outcome)+"/"+string(s.Verification), "/")}
+		if handedOffNote(op) != "" {
+			parts[0] += " (" + handedOff + ")"
+		}
 		for _, p := range []string{s.Reason, s.Message} {
 			if p != "" {
 				parts = append(parts, p)

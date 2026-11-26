@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -94,13 +95,28 @@ func whoDecides(p Plan, stage StageSpec) string {
 // the operation and, while it is held, what happens at its deadline.
 type OperationAnswer struct {
 	*OperationObject
-	// Next says what happens if nobody decides by the approval deadline.
+	// Next says what happens if nobody decides by the approval deadline, or
+	// after a provision was handed off.
 	Next string `json:"next,omitempty"`
 }
 
 // AnswerOperation is op with what happens next.
 func AnswerOperation(op *OperationObject) OperationAnswer {
-	return OperationAnswer{OperationObject: op, Next: DeadlineNote(op)}
+	return OperationAnswer{OperationObject: op, Next: cmp.Or(DeadlineNote(op), handedOffNote(op))}
+}
+
+// handedOff is what every surface says of a provision that concluded
+// Succeeded: its intent was recorded, which says nothing yet of the resource.
+const handedOff = "handed off, not yet reported"
+
+// handedOffNote says what a succeeded provision means, or "" for any other
+// operation.
+func handedOffNote(op *OperationObject) string {
+	if op.Spec.Type != TypeProvision || op.Status.Outcome != Succeeded {
+		return ""
+	}
+	return handedOff + ": the provider's adapter acts on the recorded intent and reports what it did; " +
+		"Resources show that report. Succeeded means the intent was recorded, not that the resource exists."
 }
 
 // DeadlineNote says what happens when a held operation's approval deadline

@@ -108,7 +108,7 @@ func TestPublishRefusalsListsApplyRefusals(t *testing.T) {
 			a.Version != "" && strings.HasPrefix(a.Digest, "sha256:") &&
 			a.Reason == "the version reaches outside prod" && a.At != "" && a.Verified, "a refused promote: %+v", a)
 	}
-	expect(t, strings.HasPrefix(r.Note, "read from each service's") && strings.Contains(r.Note, "refused promotes, verified with the delivery trust config"),
+	expect(t, strings.HasPrefix(r.Note, "read from each service's") && strings.Contains(r.Note, "refused promotes and provisions, verified with the delivery trust config"),
 		"note: %q", r.Note)
 }
 

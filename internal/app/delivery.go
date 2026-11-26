@@ -453,6 +453,12 @@ func (d *Delivery) plan(ctx context.Context, req delivery.Request) (delivery.Pla
 	}
 	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra = caller.Policy.RequireOwnerTeam, caller.Policy.PlanGates(), caller.Policy.RefuseRawInfra
 	plan := delivery.PlanFor(ctx, in)
+	if spec.Type == delivery.TypeProvision && plan.Provision != nil && spec.Params.PlanDigest == "" {
+		// The approval binds the exact changes, as on a provision the promoter raises.
+		spec.Params.PlanDigest = delivery.ProvisionPlanDigest(plan.Provision.Changes)
+		spec.IntentDigest = delivery.IntentDigest(spec, stage.Spec)
+		plan.IntentDigest = spec.IntentDigest
+	}
 	if spec.Facet == delivery.FacetPointer && spec.Params.To != "" {
 		plan.Precedent = d.precedent(ctx, stage, spec.Params.To)
 	}
@@ -640,35 +646,89 @@ func (d *Delivery) spec(ctx context.Context, req delivery.Request, stage *delive
 	if req.OnBehalfOf != "" {
 		spec.OnBehalfOf = &delivery.Principal{User: req.OnBehalfOf}
 	}
+	params, err := d.params(ctx, req, stage, t)
+	if err != nil {
+		return delivery.OperationSpec{}, err
+	}
+	spec.Params = params
+	spec.IntentDigest = delivery.IntentDigest(spec, stage.Spec)
+	return spec, nil
+}
+
+// params are the parameters of an operation of type t the request asks for
+// on stage, defaulted from where the Stage is now.
+func (d *Delivery) params(ctx context.Context, req delivery.Request, stage *delivery.StageObject, t delivery.OperationType) (delivery.Params, error) {
+	var p delivery.Params
 	switch {
-	case typ == delivery.TypeRollback:
+	case t.ID == delivery.TypeRollback:
 		cited, err := d.Get(ctx, req.Namespace, req.Undoes)
 		if err != nil {
-			return delivery.OperationSpec{}, fmt.Errorf("a rollback undoes one operation: %w", err)
+			return delivery.Params{}, fmt.Errorf("a rollback undoes one operation: %w", err)
 		}
-		spec.Params = delivery.Params{From: cited.Status.Pointer.After, To: cited.Status.Pointer.Before, Undoes: cited.Metadata.UID}
-	case typ == delivery.TypeFreeze:
-		spec.Params = delivery.Params{From: stage.Status.Pointer}
-	case typ == delivery.TypeAcknowledge:
-		spec.Params = delivery.Params{Record: req.Record}
+		p = delivery.Params{From: cited.Status.Pointer.After, To: cited.Status.Pointer.Before, Undoes: cited.Metadata.UID}
+	case t.ID == delivery.TypeFreeze:
+		p = delivery.Params{From: stage.Status.Pointer}
+	case t.ID == delivery.TypeAcknowledge:
+		p = delivery.Params{Record: req.Record}
 	case t.Facet == delivery.FacetLevel:
 		// --to names the level; from is the level the Stage is on now.
-		spec.Params = delivery.Params{From: string(delivery.CurrentLevel(stage.Spec, stage.Status)), To: req.To}
+		p = delivery.Params{From: string(delivery.CurrentLevel(stage.Spec, stage.Status)), To: req.To}
 		if req.From != "" {
-			spec.Params.From = req.From
+			p.From = req.From
 		}
+	case t.Facet == delivery.FacetProvision:
+		return d.provisionParams(ctx, req, stage)
 	case t.Facet == delivery.FacetPointer:
 		to, err := d.digest(ctx, stage, req.To)
 		if err != nil {
-			return delivery.OperationSpec{}, err
+			return delivery.Params{}, err
 		}
-		spec.Params = delivery.Params{From: stage.Status.Pointer, To: to}
+		p = delivery.Params{From: stage.Status.Pointer, To: to}
 		if req.From != "" {
-			spec.Params.From = req.From
+			p.From = req.From
 		}
 	}
-	spec.IntentDigest = delivery.IntentDigest(spec, stage.Spec)
-	return spec, nil
+	return p, nil
+}
+
+// provisionParams are a provision's from and to, as the promoter raises it:
+// to defaults to the contract revision running in the Stage's environment,
+// from to the one the Stage's last succeeded provision handed off.
+func (d *Delivery) provisionParams(ctx context.Context, req delivery.Request, stage *delivery.StageObject) (delivery.Params, error) {
+	p := delivery.Params{From: req.From, To: req.To}
+	if p.To == "" {
+		src := planSources{d}
+		var pointer delivery.Revision
+		if stage.Status.Pointer != "" {
+			_, pointer = src.Revisions(ctx, *stage, stage.Status.Pointer, stage.Status.Pointer)
+		}
+		pactos, err := src.Pactos(ctx)
+		running, why := delivery.RunningRevision(*stage, pointer, pactos)
+		if why != "" && err != nil {
+			why += "; the Pactos could not be listed: " + err.Error()
+		}
+		if why != "" {
+			return p, fmt.Errorf("the revision running in %s is unknown: %s; name it with --to <repository>@sha256:<digest>", stage.Spec.Environment, why)
+		}
+		p.To = running
+	}
+	if p.From == "" {
+		ops, err := d.operationsWhere(ctx, stage.Metadata.Namespace, fields.AndSelectors(
+			fields.OneTermEqualSelector("spec.stage", stage.Metadata.Name), fields.OneTermEqualSelector("status.outcome", string(delivery.Succeeded))),
+			func(o delivery.OperationObject) bool {
+				return o.Spec.Stage == stage.Metadata.Name && o.Status.Outcome == delivery.Succeeded && o.Spec.Type == delivery.TypeProvision
+			})
+		if err != nil {
+			return p, err
+		}
+		var seq int64 = -1
+		for _, o := range ops {
+			if o.Status.Seq > seq {
+				p.From, seq = o.Spec.Params.To, o.Status.Seq
+			}
+		}
+	}
+	return p, nil
 }
 
 // digest turns to into the manifest digest the operation moves to. A digest

@@ -316,8 +316,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Publishes and promotes Pacto refused
-         * @description Recent publishes and promotes Pacto refused, newest first, with the check that refused each, the version bump a refused publish needs and the namespace, Stage, digest and operation record of a refused promote (check manifests: the manifest inspector refused what the version applies). On a hub, the requests its members refused or whose promote their gates rejected (check member, with the member in cluster). recorded false means this cluster keeps no record of refused publishes or promotes, so an empty list proves nothing.
+         * Publishes, promotes and provisions Pacto refused
+         * @description Recent publishes and promotes Pacto refused, newest first, with the check that refused each, the version bump a refused publish needs and the namespace, Stage, digest and operation record of a refused promote (check manifests: the manifest inspector refused what the version applies). provision lists the provisions their gates refused, each with every code and next, the command that unblocks it. On a hub, the requests its members refused or whose promote their gates rejected (check member, with the member in cluster). recorded false means this cluster keeps no record of refused publishes or promotes, so an empty list proves nothing.
          */
         get: operations["delivery-refusals"];
         put?: never;
@@ -9233,6 +9233,22 @@ export interface components {
             operation: components["schemas"]["Delivery.OperationObject"];
             plan: components["schemas"]["Delivery.PlanAnswer"];
         };
+        ProvisionRefusal: {
+            at: string;
+            codes: string[] | null;
+            environment?: string;
+            message: string;
+            namespace: string;
+            next?: string;
+            operation: string;
+            record: string;
+            refused: string[] | null;
+            revision?: string;
+            service: components["schemas"]["Delivery.ServiceRef"];
+            stage: string;
+            /** @description The signed record of the refusal was verified */
+            verified: boolean;
+        };
         PublishRefusal: {
             /** @description Who ran the publish, as the cluster or the record names them */
             actor?: string;
@@ -9490,6 +9506,8 @@ export interface components {
             hidden?: number;
             /** @description Where the refusals were read and what may be missing */
             note?: string;
+            /** @description Provisions their gates refused before anything reached a provider's adapter, newest first, at most 20 */
+            provision?: components["schemas"]["ProvisionRefusal"][] | null;
             /** @description This cluster keeps a record of refused publishes or promotes; false means an empty list proves nothing */
             recorded: boolean;
             refusals: components["schemas"]["PublishRefusal"][] | null;

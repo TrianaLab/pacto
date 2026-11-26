@@ -2,9 +2,16 @@ package app
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
+	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -51,5 +58,71 @@ func TestClientPlanSourcesProvision(t *testing.T) {
 	}
 	if raws, why := (planSources{d}).Provisioned(ctx); len(raws) != 1 || why != "" {
 		t.Errorf("reader: %+v %q", raws, why)
+	}
+}
+
+// provisionOp is a provision Operation on payments-prod that concluded
+// outcome at seq, handing off to.
+func provisionOp(name, typ, outcome, to string, seq int64) *unstructured.Unstructured {
+	return obj(DeliveryGroup+"/v1", "Operation", "prod", name, map[string]any{
+		"spec":   map[string]any{"type": typ, "stage": "payments-prod", "params": map[string]any{"to": to}},
+		"status": map[string]any{"phase": string(delivery.PhaseConcluded), "outcome": outcome, "seq": seq},
+	})
+}
+
+// TestDeliveryPlanProvisionDefaultsToRunningDigest: a provision plan with no
+// from or to provisions the contract revision running on the Stage (its
+// pointer's, as Pacto's applier moved it) from the one the Stage's newest
+// succeeded provision handed off, and binds its plan digest into the intent
+// digest, as the promoter does; from and to given are kept.
+func TestDeliveryPlanProvisionDefaultsToRunningDigest(t *testing.T) {
+	ctx := context.Background()
+	running, older, last := "oci://reg/pactos/payments@"+dlC, "oci://reg/pactos/payments@"+dlD, "oci://reg/pactos/payments@"+dlB
+	d, _, _ := deliveryFixture(t, "alice", nil, nil,
+		provisionOp("p1", delivery.TypeProvision, string(delivery.Succeeded), older, 3),
+		provisionOp("p2", delivery.TypeProvision, string(delivery.Succeeded), last, 5),
+		provisionOp("p3", delivery.TypeProvision, string(delivery.Rejected), "x", 9),
+		provisionOp("p4", delivery.TypePromote, string(delivery.Succeeded), "y", 8))
+	stage, _ := d.Stage(ctx, "prod", "payments-prod")
+	plan, spec, err := d.Plan(ctx, delivery.Request{Namespace: "prod", Stage: "payments-prod", Type: delivery.TypeProvision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spec.Facet != delivery.FacetProvision || spec.Params.To != running || spec.Params.From != last || spec.Params.PlanDigest == "" || plan.Provision == nil ||
+		spec.Params.PlanDigest != delivery.ProvisionPlanDigest(plan.Provision.Changes) {
+		t.Fatalf("params %+v, plan %+v", spec.Params, plan.Provision)
+	}
+	if plan.IntentDigest != spec.IntentDigest || spec.IntentDigest != delivery.IntentDigest(spec, stage.Spec) {
+		t.Errorf("the intent digest binds the plan digest: %s %s", plan.IntentDigest, spec.IntentDigest)
+	}
+	_, spec, err = d.Plan(ctx, delivery.Request{Namespace: "prod", Stage: "payments-prod", Type: delivery.TypeProvision, From: older, To: last})
+	if err != nil || spec.Params.From != older || spec.Params.To != last {
+		t.Errorf("given: %+v %v", spec.Params, err)
+	}
+	if _, spec, _ := d.Plan(ctx, delivery.Request{Namespace: "prod", Stage: "payments-prod", To: dlB}); spec.Params.PlanDigest != "" {
+		t.Errorf("a promote binds no plan digest: %+v", spec.Params)
+	}
+}
+
+// TestDeliveryPlanProvisionRefusesUnknownRunning: with no revision running
+// that Pacto can tell, a provision plan with no to is refused with why and
+// how to name one; a Stage's operations that cannot be listed stop it too.
+func TestDeliveryPlanProvisionRefusesUnknownRunning(t *testing.T) {
+	ctx := context.Background()
+	d, c, _ := deliveryFixture(t, "alice", nil, nil)
+	if _, err := d.Dynamic.Resource(gvrStages).Namespace("prod").Patch(ctx, "payments-prod", types.MergePatchType,
+		[]byte(`{"status":{"pointer":"`+dlE+`"}}`), metav1.PatchOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	c.PrependReactor("list", "pactos", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("pactos down") })
+	_, _, err := d.Plan(ctx, delivery.Request{Namespace: "prod", Stage: "payments-prod", Type: delivery.TypeProvision})
+	if err == nil || !strings.Contains(err.Error(), "the revision running in prod is unknown") || !strings.Contains(err.Error(), "pactos down") ||
+		!strings.Contains(err.Error(), "--to <repository>@sha256:<digest>") {
+		t.Fatalf("unknown running: %v", err)
+	}
+	c.PrependReactor("list", "operations", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("operations down") })
+	if _, _, err := d.Plan(ctx, delivery.Request{Namespace: "prod", Stage: "payments-prod", Type: delivery.TypeProvision, To: "oci://reg/pactos/payments@" + dlC}); err == nil ||
+		!strings.Contains(err.Error(), "operations down") {
+		t.Errorf("unlisted operations: %v", err)
 	}
 }
