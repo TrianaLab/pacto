@@ -260,8 +260,13 @@ func (r *OperationReconciler) pending(ctx context.Context, op *dv1.Operation, st
 }
 
 // preApplyExits handles the ways an operation that has not moved anything can
-// end on its own: cancel (delete) and the approval deadline.
+// end on its own: a provision another revision superseded, cancel (delete)
+// and the approval deadline.
 func (r *OperationReconciler) preApplyExits(ctx context.Context, op *dv1.Operation, stage *dv1.Stage) (reconcile.Result, bool, error) {
+	if by := op.Annotations[SupersededByAnnotation]; by != "" && op.Spec.Type == delivery.TypeProvision {
+		res, err := r.finish(ctx, op, stage, conclusion{outcome: delivery.Superseded, reason: "Superseded: superseded by " + by})
+		return res, true, err
+	}
 	if !op.DeletionTimestamp.IsZero() {
 		res, err := r.finish(ctx, op, stage, conclusion{outcome: delivery.Cancelled, reason: "Cancelled: cancelled before the pointer moved"})
 		return res, true, err
@@ -274,12 +279,12 @@ func (r *OperationReconciler) preApplyExits(ctx context.Context, op *dv1.Operati
 }
 
 // lock takes the Stage's facet lock with one compare-and-swap. An approved
-// promote or level change re-checks its gates first: every gate that passed
+// promote, level change or provision re-checks its gates first: every gate that passed
 // must still pass, and a floor the approval did not cover sends it back to a
 // person. A level change takes no lock: it concludes at once, and the
 // compare-and-swap that takes its seq moves the level (LevelRefusal).
 func (r *OperationReconciler) lock(ctx context.Context, op *dv1.Operation, stage *dv1.Stage, recheck bool) (reconcile.Result, error) {
-	if recheck && (op.Spec.Type == delivery.TypePromote || op.Spec.Type == delivery.TypeAutonomy) {
+	if recheck && (op.Spec.Type == delivery.TypePromote || op.Spec.Type == delivery.TypeAutonomy || op.Spec.Type == delivery.TypeProvision) {
 		if res, done, err := r.recheckPlan(ctx, op, stage); done {
 			return res, err
 		}
@@ -318,6 +323,13 @@ func (r *OperationReconciler) lock(ctx context.Context, op *dv1.Operation, stage
 		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Rejected, reason: "PointerMoved: another operation moved the pointer first"})
 	case err != nil:
 		return reconcile.Result{}, err
+	}
+	if op.Spec.Facet == delivery.FacetProvision {
+		// A provision moves no pointer: holding the provision lock, it hands
+		// the plan it was approved for to the provider's adapter, which the
+		// recorder's intent carries. Whether the adapter made it shows in
+		// Resources, never here.
+		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Succeeded, verification: delivery.Unverified, reason: handedOff(stage)})
 	}
 	now := r.now()
 	t, _ := delivery.TypeByID(op.Spec.Type)
@@ -378,7 +390,7 @@ func (r *OperationReconciler) takeLock(ctx context.Context, op *dv1.Operation, s
 	if s.Status.Frozen && op.Spec.Type == delivery.TypePromote {
 		return "the Stage is frozen: " + s.Status.FrozenReason, errWait
 	}
-	if s.Status.Pointer != op.Spec.Params.From {
+	if op.Spec.Facet != delivery.FacetProvision && s.Status.Pointer != op.Spec.Params.From {
 		return "", errPointerMoved
 	}
 	if s.Status.Locks == nil {

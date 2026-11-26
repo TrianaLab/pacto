@@ -117,7 +117,10 @@ const ProvisionedSourceID = "provisioning"
 // environment, the offerings' signature checks and the provisioning reports
 // folded into the snapshot (partial, with why, when they are read in part).
 func assembleProvision(ctx context.Context, src PlanSources, in PlanInput, stage StageObject, now time.Time) (PlanInput, error) {
-	in.From, in.To = Revision{}, src.Contract(ctx, stage, in.Spec.Params.To)
+	in.From, in.To = Revision{}, Revision{}
+	if in.Spec.Params.To != "" { // none while the environment retires
+		in.To = src.Contract(ctx, stage, in.Spec.Params.To)
+	}
 	if in.Spec.Params.From != "" {
 		in.From = src.Contract(ctx, stage, in.Spec.Params.From)
 	}

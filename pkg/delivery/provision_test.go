@@ -366,3 +366,13 @@ func TestProvisionChangeHasNoFreeFormValues(t *testing.T) {
 		}
 	}
 }
+
+// TestRunningRevisionRetiringRunsNothing: on a Stage whose environment
+// retires nothing runs, so a provision plans every resource for delete.
+func TestRunningRevisionRetiringRunsNothing(t *testing.T) {
+	stage := StageObject{Spec: StageSpec{Service: ServiceRef{Name: "invoices"}, Environment: "staging"}, Status: StageStatus{Pointer: dA}}
+	stage.Metadata.Annotations = map[string]string{RetiringSinceAnnotation: "2026-11-20T00:00:00Z"}
+	if ref, why := RunningRevision(stage, Revision{Digest: dA, ContractRef: "oci://reg.example/pactos/invoices@" + c1}, nil); ref != "" || why != "" {
+		t.Fatalf("got %q %q", ref, why)
+	}
+}

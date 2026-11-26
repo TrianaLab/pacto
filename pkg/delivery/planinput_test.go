@@ -172,3 +172,26 @@ func TestAssemblePlanInputProvisionReadsBothSides(t *testing.T) {
 		t.Errorf("unlisted: got %q", in.RunningWhy)
 	}
 }
+
+// TestAssemblePlanInputProvisionRetiringReadsNoTo: a provision to nothing,
+// raised as the environment retires, reads only what ran before, and every
+// resource it made is planned for delete.
+func TestAssemblePlanInputProvisionRetiringReadsNoTo(t *testing.T) {
+	from := consumer(c1, "", offeringRef(c3, pgSchema, true))
+	stage := StageObject{Metadata: ObjectMeta{Namespace: "team-billing", Name: "invoices-staging",
+		Annotations: map[string]string{RetiringSinceAnnotation: "2026-11-20T00:00:00Z"}},
+		Spec: StageSpec{Service: ServiceRef{Name: "invoices"}, Environment: "staging"}}
+	src := &fakeSources{contracts: map[string]Revision{from.ContractRef: from}}
+	spec := OperationSpec{Type: TypeProvision, Facet: FacetProvision, Params: Params{From: from.ContractRef}}
+	in, err := AssemblePlanInput(context.Background(), src, spec, stage, ClassController, now, false)
+	if err != nil || in.To.Err != "" || in.To.Bundle != nil || in.Running != "" || in.RunningWhy != "" {
+		t.Fatalf("got to %+v running %q %q, %v", in.To, in.Running, in.RunningWhy, err)
+	}
+	p := PlanFor(context.Background(), in)
+	if p.Provision == nil || len(p.Provision.Changes) != 1 || p.Provision.Changes[0].Action != ProvisionDelete {
+		t.Fatalf("got %+v", p.Provision)
+	}
+	if v := verdictOf(t, p, GateProvisionTarget); v.Result != Pass {
+		t.Errorf("target: %+v", v)
+	}
+}

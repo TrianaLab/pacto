@@ -94,7 +94,7 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 }
 
 func stageObject(s *dv1.Stage) delivery.StageObject {
-	return delivery.StageObject{Metadata: delivery.ObjectMeta{Name: s.Name, Namespace: s.Namespace, UID: string(s.UID)}, Spec: s.Spec, Status: s.Status}
+	return delivery.StageObject{Metadata: delivery.ObjectMeta{Name: s.Name, Namespace: s.Namespace, UID: string(s.UID), Annotations: s.Annotations}, Spec: s.Spec, Status: s.Status}
 }
 
 // planSources is delivery.PlanSources over the promoter's own clients, for

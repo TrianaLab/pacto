@@ -207,6 +207,9 @@ func (r *StageReconciler) Reconcile(ctx context.Context, req reconcile.Request) 
 	if err := r.autoPromote(ctx, stage); err != nil {
 		return reconcile.Result{}, err
 	}
+	if err := r.raiseProvision(ctx, stage); err != nil {
+		return reconcile.Result{}, err
+	}
 	return reconcile.Result{RequeueAfter: r.resync(stage)}, nil
 }
 
@@ -372,9 +375,10 @@ func (r *StageReconciler) autoPromote(ctx context.Context, stage *dv1.Stage) err
 		return err
 	}
 	for _, o := range ops {
-		// A trust operation never moves the pointer, so a person's open
-		// question about a new signer holds no promote back.
-		if o.Status.Phase != delivery.PhaseConcluded && o.Spec.Facet != delivery.FacetTrust {
+		// A trust or provision operation never moves the pointer, so a
+		// person's open question about a new signer or a resource change
+		// holds no promote back.
+		if o.Status.Phase != delivery.PhaseConcluded && o.Spec.Facet != delivery.FacetTrust && o.Spec.Facet != delivery.FacetProvision {
 			return nil
 		}
 	}

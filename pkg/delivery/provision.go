@@ -128,9 +128,13 @@ func hex8(s string) string {
 // environment: the contract of the Stage's pointer when Pacto's applier
 // moved it (pointerRev is that pointer resolved), else the one revision the
 // Pactos of the service labelled with that environment in the Stage's
-// namespace evaluated. Why says why it is unknown: no Pacto, an unevaluated
-// one, or two that disagree.
+// namespace evaluated, and none ("") on a Stage whose environment retires.
+// Why says why it is unknown: no Pacto, an unevaluated one, or two that
+// disagree.
 func RunningRevision(stage StageObject, pointerRev Revision, pactos []PactoView) (ref, why string) {
+	if _, retiring := stage.Metadata.Annotations[RetiringSinceAnnotation]; retiring {
+		return "", "" // nothing runs once the environment retires, so every resource is planned for delete
+	}
 	if a := stage.Status.Applier; stage.Status.Pointer != "" && (a == nil || a.State == ApplierAdopted || a.State == ApplierUnmanaged) {
 		if pointerRev.ContractRef == "" {
 			return "", "the revision " + short(stage.Status.Pointer) + " on the Stage names no readable contract: " + cmp.Or(pointerRev.Err, "it was not published by pacto publish")
