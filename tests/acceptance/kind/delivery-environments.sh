@@ -549,8 +549,10 @@ kubectl -n "$RNS" get operation "$RAMP" -o json | jq -e --arg c "system:servicea
 eventually 60 held "$RNS" "$RAMP" || fail "$RNS/$RAMP was never held for a person: $(field "$RNS" "$RAMP" phase) $(field "$RNS" "$RAMP" reason)"
 approve carol team-payments "$RNS" "$RAMP"
 wait_concluded "$RNS" "$RAMP" Succeeded/Unverified
-[[ "$(field "$RNS" "$RAMP" reason)" == "AutonomyRaised: payments automatic on preview/payments-preview, staging/payments-staging; production keeps approval" ]] \
-  || fail "$RNS/$RAMP concluded with the reason $(field "$RNS" "$RAMP" reason)"
+# The conclusion splits its sentence into the reason code and the message.
+{ [ "$(field "$RNS" "$RAMP" reason)" = AutonomyRaised ] &&
+  [ "$(field "$RNS" "$RAMP" message)" = "payments automatic on preview/payments-preview, staging/payments-staging; production keeps approval" ]; } \
+  || fail "$RNS/$RAMP concluded with $(field "$RNS" "$RAMP" reason): $(field "$RNS" "$RAMP" message)"
 asks() { kubectl -n "$1" get stage "$2" -o json | jq -e '.spec.approval.always == true' >/dev/null; }
 ! asks staging payments-staging || fail "payments-staging still asks a person for every promote"
 ! asks preview payments-preview || fail "payments-preview still asks a person for every promote"
