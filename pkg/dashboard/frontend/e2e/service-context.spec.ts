@@ -45,6 +45,36 @@ test.describe('WASM demo — service context', () => {
     }
   });
 
+  // #600 P16: the first screen tells one truth and every mark on it navigates.
+  test('leads with its status, what needs attention, what is around it and where it runs', async ({ page }) => {
+    await openPaymentsService(page);
+    const strip = page.getByTestId('status-strip');
+    await expect(strip).toBeVisible();
+    await expect(strip.locator('.ss-cell')).toHaveCount(5);
+    // The header state is the strip's worst part: the cell marked worst, else every part ok.
+    const header = await page.getByTestId('header-state').getAttribute('data-state');
+    const worst = await strip.locator('.ss-worst').getAttribute('data-state').catch(() => null);
+    expect(header).toBe(worst ?? 'ok');
+    await expect(page.getByTestId('entity-answer')).toHaveCount(0);
+    await expect(page.getByTestId('service-attention')).toBeVisible();
+    await expect(page.getByTestId('service-attention').getByText('Reading what needs attention')).toHaveCount(0, { timeout: T });
+    const fig = page.getByTestId('service-neighbourhood');
+    await expect(fig.getByRole('heading', { name: 'What is around payments-service, and does every version fit?' })).toBeVisible();
+    for (const id of ['where-by-stage', 'where-by-state', 'where-by-cluster']) await expect(page.getByTestId(id)).toBeVisible();
+
+    // A neighbour in the figure opens its own page.
+    const neighbour = fig.locator('a.ff-l').first();
+    await expect(neighbour).toBeVisible();
+    const to = await neighbour.getAttribute('href');
+    await neighbour.click();
+    await expect(page).toHaveURL(new RegExp(`${(to ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+
+    // A place in Where it runs opens the target list it counts.
+    await openPaymentsService(page);
+    await page.getByTestId('where-row').first().locator('a').click();
+    await expect(page).toHaveURL(/#\/fleet\/targets\?service=payments-service/);
+  });
+
   test('the service page states every fact, including the missing ones', async ({ page }) => {
     await openPaymentsService(page);
 
@@ -62,7 +92,7 @@ test.describe('WASM demo — service context', () => {
     expect(page.url()).toBe(route);
 
     // Every operational target names its environment or says it is unknown.
-    const targets = page.getByTestId('service-targets').locator('li.ref-row');
+    const targets = page.getByTestId('service-target-list').locator('li.ref-row');
     expect(await targets.count()).toBeGreaterThan(0);
     for (const row of await targets.all()) await expect(row.locator('.pl-env')).toHaveText(/\S/);
 
@@ -129,7 +159,7 @@ test.describe('WASM demo — service context', () => {
     }
 
     // Every environment lies inside its target row.
-    const rows = page.getByTestId('service-targets').locator('li.ref-row');
+    const rows = page.getByTestId('service-target-list').locator('li.ref-row');
     for (const row of await rows.all()) {
       const r = await row.boundingBox();
       const e = await row.locator('.pl-env').boundingBox();

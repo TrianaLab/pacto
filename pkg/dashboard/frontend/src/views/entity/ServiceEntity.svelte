@@ -14,7 +14,6 @@
   import ServiceChanges from '../../components/ServiceChanges.svelte';
   import EntityRefList from '../../components/EntityRefList.svelte';
   import RelationshipList from '../../components/RelationshipList.svelte';
-  import FindingList from '../../components/FindingList.svelte';
   import EvidenceList from '../../components/EvidenceList.svelte';
   import LimitationsSection from '../../components/LimitationsSection.svelte';
   import PostureBars from '../../components/viz/PostureBars.svelte';
@@ -41,6 +40,12 @@
   import { miraServiceLink } from '../../lib/delivery.ts';
   import { scrollToSection } from '../../lib/motion.ts';
   import { formatCount, countOf } from '../../lib/format.ts';
+  import StatusStrip from '../../components/StatusStrip.svelte';
+  import ServiceAttention from '../../components/ServiceAttention.svelte';
+  import ServiceNeighbourhood from '../../components/ServiceNeighbourhood.svelte';
+  import WhereItRuns from '../../components/WhereItRuns.svelte';
+  import { worstState, partState } from '../../lib/status.ts';
+  import { df, previewFields } from '../../lib/serviceCore.ts';
 
   // The principal operational service page. It renders ONLY the
   // product entity-detail payload (never the snapshot): owner + ownership conflicts,
@@ -85,7 +90,6 @@
   const noneInUse = $derived((d.activeRevisions?.count ?? 0) === 0);
   // Neighbours Kubernetes permissions hide from this person: counted, never named.
   const hidden = (n, plus) => (n ? `${plus ? 'Plus ' : ''}${n === 1 ? '1 service' : `${n} services`} hidden by your Kubernetes permissions.` : '');
-  const allTargetsHref = $derived(fleetEntityListUrl('target', { service: key }));
   // This page is about one service, so its own name is dropped from the targets,
   // revisions and findings listed on it: a long name repeated on every row hides the
   // part that differs. A target's name is its scope, kind and name; its environment is
@@ -193,35 +197,33 @@
   const replacedMore = $derived((d.replacesTotal ?? d.replaces?.length ?? 0) - 1);
   const replacedAge = $derived(replaced?.at ? formatRelative(replaced.at, Date.parse(detail.meta?.asOf ?? '') || Date.now()) : '');
   const replacedTip = $derived(replacesTip(d.replaces ?? [], d.replacesTotal ?? d.replaces?.length ?? 0));
+
+  // The first screen (#600 P16): every verdict on it reads the server's entityStatus,
+  // so the header, the strip and the sentences below tell one truth.
+  const es = $derived(detail.entityStatus ?? null);
+  const worst = $derived(worstState(es));
+  const contractPart = $derived(partState(es?.parts?.find((p) => p.name === 'contract')?.state));
+  const VALID_WORD = { ok: 'Valid', warn: 'Valid with warnings', err: 'Invalid', unknown: 'Validity unknown' };
+  const currentSig = $derived.by(() => {
+    const row = sigRows.find((r) => r.revision?.key && r.revision.key === d.currentRevision?.key);
+    return signatureState(row?.checked ? row.signature : null);
+  });
+  const repository = $derived(d.currentRevision?.repository || detail.entity?.repository || '');
+  const repoHref = $derived(/^https:\/\//.test(repository) ? repository : '');
+  const life = $derived(d.lifecycle ?? null);
+  const P = 'ProductServiceDetail';
+  const STATUS_FIELDS = df('Fleet.EntityStatus', 'parts[].checks', 'parts[].code', 'parts[].drill', 'parts[].name', 'parts[].reason', 'parts[].state', 'reason', 'worst');
+  const HEADER_FIELDS = df(P, 'summary.compliance', 'summary.declaredDependencies', 'summary.declaredNotObserved', 'summary.evidence', 'summary.findings',
+    'summary.insufficientEvidence', 'summary.invalidRevisions', 'summary.links', 'summary.observedNotDeclared', 'summary.readiness', 'summary.reconciledMatched',
+    'summary.revisions', 'summary.revisionsInUse', 'summary.signatures', 'summary.targets', 'summary.unresolvedDeclared', 'summary.unsatisfiedRanges');
 </script>
 
 <div class="svc-entity">
-  <!-- The registry path stays in the page header's eyebrow. The business domain is a
-       fact here because it is a place to go: it links to the domain page, and a
-       service with none says so in a neutral tone. -->
-  <section class="se-facts">
-    <div class="se-fact" data-testid="service-domain">
-      <span class="se-k">Domain</span>
-      {#if bd}
-        <EntityLink ref={{ kind: 'domain', key: bd, label: bd }} showStatus={false} showKind={false} />
-      {:else if detail.entity?.businessDomainUnknown}
-        <!-- Unknown is not No domain: an older operator, an unread contract or sources
-             that disagree leave Pacto unable to tell, and it says so. -->
-        <IdentityBadge label={businessDomainLabel(UNKNOWN_DOMAIN)} tone="neutral" title="Pacto cannot tell this service's domain: no readable contract revision names one, and its sources report none they agree on." describe />
-      {:else}
-        <IdentityBadge label={businessDomainLabel('')} tone="neutral" title={contributed ? 'The contribution declares no service.domain.' : 'Its contract declares no service.domain.'} describe />
-      {/if}
-      {#if !bd && d.inferredBusinessDomain}<InferredFact fact={d.inferredBusinessDomain} what="domain" />{/if}
-    </div>
-    {#if d.ownership && !contributed}
-      <div class="se-fact" data-testid="service-owner">
-        <span class="se-k">Owner</span>
-        <!-- Both unowned states lead to this service's own `unowned` attention item,
-             the population the fleet counts it in. -->
-        <OwnershipFact ownership={d.ownership} unownedHref={fleetAttentionUrl({ service: key, category: 'unowned' })} declaredIn={d.ownerRevision ? inService(d.ownerRevision, self) : null} />
-      </div>
-    {/if}
-    <div class="se-fact" data-testid="service-contract">
+  <!-- The header facts (#600 P16): the contract it runs, its signature and validity,
+       its owner, repository, the golden path it was created from and the offering it
+       provides. Provenance stays in each chip's tooltip. -->
+  <section class="se-head" aria-label="About this service" data-testid="service-head">
+    <div class="se-fact" data-testid="service-contract" data-field-ref="{P}:currentRevision">
       <span class="se-k">{contributed ? 'Record' : 'Contract'}</span>
       {#if contract}
         <EntityLink ref={inService(contract.ref, self)} showStatus={false} showKind={false} />
@@ -230,8 +232,26 @@
         <span class="se-none">No known revision</span>
       {/if}
     </div>
+    {#if d.currentRevision}
+      <span class="se-chip-s" data-testid="service-signature" title={currentSig.label}>{currentSig.label}</span>
+    {/if}
+    {#if es}<span class="se-chip-s" data-testid="service-valid" data-state={contractPart}>{VALID_WORD[contractPart]}</span>{/if}
+    {#if d.ownership && !contributed}
+      <div class="se-fact" data-testid="service-owner" data-field={df(P, 'ownership.blocked', 'ownership.conflictReason', 'ownership.conflicts', 'ownership.contacts', 'ownership.declared', 'ownership.inferred', 'ownership.owner', 'ownership.provenance', 'ownership.ref', 'ownership.source', 'ownership.unknown')} data-field-ref="{P}:ownerRevision">
+        <span class="se-k">Owner</span>
+        <!-- Both unowned states lead to this service's own `unowned` attention item,
+             the population the fleet counts it in. -->
+        <OwnershipFact ownership={d.ownership} unownedHref={fleetAttentionUrl({ service: key, category: 'unowned' })} declaredIn={d.ownerRevision ? inService(d.ownerRevision, self) : null} />
+      </div>
+    {/if}
+    {#if repository}
+      <div class="se-fact" data-testid="service-repository">
+        <span class="se-k">Repository</span>
+        {#if repoHref}<a href={repoHref} target="_blank" rel="noopener noreferrer"><bdi>{repository}</bdi></a>{:else}<bdi class="se-code">{repository}</bdi>{/if}
+      </div>
+    {/if}
     {#if origin}
-      <div class="se-fact" data-testid="service-origin">
+      <div class="se-fact" data-testid="service-origin" data-field="service.origin.ref service.origin.digest {df(P, 'origin.digest', 'origin.goldenPath', 'origin.provenance', 'origin.reason', 'origin.ref', 'origin.revision')}" title={origin.digest ? `Created from ${origin.ref} (${origin.digest})` : undefined}>
         <span class="se-k"><Glyph kind="golden-path" /> Created from</span>
         <IdentityBadge label="declared" tone="neutral" title="Its contract records this origin. Pacto did not observe the creation." describe />
         {#if origin.goldenPath}
@@ -244,11 +264,66 @@
       </div>
     {/if}
     {#if provides}
-      <div class="se-fact" data-testid="service-offering">
-        <span class="se-k">Provides</span>
+      <div class="se-fact" data-testid="service-offering" data-field="service.offering">
+        <span class="se-k">Provides offering</span>
         <EntityLink ref={{ kind: 'offering', key: provides, label: provides }} showStatus={false} showKind={false} />
       </div>
     {/if}
+  </section>
+
+  {#if life?.deprecated}
+    <!-- G10: a deprecated contract says so before anything else, with its successor. -->
+    <p class="se-deprecated t-body-2" role="status" data-testid="service-deprecated" data-field={df(P, 'lifecycle.deprecated', 'lifecycle.successor', 'lifecycle.sunset')}>
+      <strong>Deprecated</strong> since {life.deprecated}{life.sunset ? `, sunset ${life.sunset}` : ''}.
+      {#if life.successor}Use <a href={fleetEntityUrl('service', life.successor)}><bdi>{life.successor}</bdi></a> instead.{/if}
+    </p>
+  {/if}
+
+  {#if es}
+    <div data-field={STATUS_FIELDS}>
+      <StatusStrip status={es} />
+    </div>
+  {/if}
+
+  <ServiceAttention service={key} findings={d.findings ? { ...d.findings, items: findings } : undefined} nextAction={d.nextAction ?? null} contacts={contributed ? null : d.ownership?.contacts?.items ?? null} {refreshTick} />
+
+  <ServiceNeighbourhood service={d} self={key} name={self} version={d.currentRevision?.version ?? ''} tone={worst} moreHref={graphHref} />
+
+  <WhereItRuns service={key} deployments={d.deployments} stageRows={deliveryRows} stagesState={deliveryListing}>
+    <!-- Each target by name, for the one a reader wants to open; the rows above are the summary. -->
+    <div class="se-wrap" data-testid="service-target-list" data-field={previewFields(P, 'deployments')}>
+      <PreviewSection title="Operational targets" level={3} total={d.deployments?.total ?? 0} count={d.deployments?.count ?? 0} truncated={d.deployments?.truncated} viewAllHref={fleetEntityListUrl('target', { service: key })} viewAllLabel="View all targets" empty="No running target observed.">
+        <EntityRefList items={own(d.deployments?.items)} showKind={false} env />
+      </PreviewSection>
+    </div>
+    <div class="se-wrap" data-testid="service-environments">
+      <ServiceEnvironments placement={d.placement ?? null} stageRows={deliveryRows} stagesState={deliveryListing}
+        stagesCompleteness={deliveryCompleteness} asOf={detail.meta?.asOf ?? ''} completeness={detail.meta?.completeness ?? ''} service={key} />
+    </div>
+    <div class="se-wrap" data-field="{previewFields(P, 'activeRevisions')} {df(P, 'placement.count', 'placement.currentRevision', 'placement.differences', 'placement.differencesError', 'placement.differencesTotal', 'placement.items', 'placement.total', 'placement.truncated')}">
+      <PreviewSection title="Revisions in use" level={3} total={d.activeRevisions?.total ?? 0} count={d.activeRevisions?.count ?? 0} truncated={d.activeRevisions?.truncated} viewAllHref={allRevisionsHref} viewAllLabel="View all revisions" empty="No running target matches a revision yet." help="The revisions at least one running target is matched to. Newest first.">
+        <EntityRefList items={own(d.activeRevisions?.items)} showStatus={false} />
+      </PreviewSection>
+    </div>
+  </WhereItRuns>
+
+  <!-- The registry path stays in the page header's eyebrow. The business domain is a
+       fact here because it is a place to go: it links to the domain page, and a
+       service with none says so in a neutral tone. -->
+  <section class="se-facts">
+    <div class="se-fact" data-testid="service-domain" data-field={df(P, 'domain', 'inferredBusinessDomain.asOf', 'inferredBusinessDomain.source', 'inferredBusinessDomain.value', 'inferredBusinessDomain.where')}>
+      <span class="se-k">Domain</span>
+      {#if bd}
+        <EntityLink ref={{ kind: 'domain', key: bd, label: bd }} showStatus={false} showKind={false} />
+      {:else if detail.entity?.businessDomainUnknown}
+        <!-- Unknown is not No domain: an older operator, an unread contract or sources
+             that disagree leave Pacto unable to tell, and it says so. -->
+        <IdentityBadge label={businessDomainLabel(UNKNOWN_DOMAIN)} tone="neutral" title="Pacto cannot tell this service's domain: no readable contract revision names one, and its sources report none they agree on." describe />
+      {:else}
+        <IdentityBadge label={businessDomainLabel('')} tone="neutral" title={contributed ? 'The contribution declares no service.domain.' : 'Its contract declares no service.domain.'} describe />
+      {/if}
+      {#if !bd && d.inferredBusinessDomain}<InferredFact fact={d.inferredBusinessDomain} what="domain" />{/if}
+    </div>
     <div class="se-fact" data-testid="service-resources-fact">
       <span class="se-k">Resources</span>
       <button type="button" class="se-jump" onclick={() => scrollToSection('sec-resources')}>{formatCount(used.total ?? 0)}{(used.phases?.failed ?? 0) > 0 ? `, ${formatCount(used.phases.failed)} failed ${used.phases.failed === 1 ? 'request' : 'requests'}` : ''}{hiddenProviders > 0 ? `, at least ${formatCount(hiddenProviders)} you may not see` : ''}</button>
@@ -446,7 +521,7 @@
        Keeping them as three bars rather than one health score is the point: a target
        can be compliant against a revision we only guessed at, and a fleet of "unknown"
        is not a fleet of failures. -->
-  <section class="se-summary" id="sec-operational-summary" data-toc="Operational summary" aria-labelledby="se-summary-h">
+  <section class="se-summary" id="sec-operational-summary" data-toc="Operational summary" aria-labelledby="se-summary-h" data-field={HEADER_FIELDS}>
     <h2 id="se-summary-h" class="t-section-title">Operational summary</h2>
     <p class="se-lead t-body-2">
       {targets} operational {targets === 1 ? 'target' : 'targets'} ·
@@ -481,17 +556,6 @@
     {/if}
   </section>
 
-  <!-- Findings are confirmed problems attributed to exact entities. They used to sit
-       below five inventory previews, so on a service with revisions the first thing a
-       reader saw was a list of names and the last was the reason they were called.
-       Requirement 13: active failures are never collapsed and never below the
-       inventory. -->
-  {#if (d.findings?.count ?? 0) > 0}
-    <PreviewSection title="Findings" tone="err" total={d.findings?.total ?? 0} count={d.findings?.count ?? 0} truncated={d.findings?.truncated}>
-      <FindingList items={findings} />
-    </PreviewSection>
-  {/if}
-
   <div class="se-wrap" data-testid="service-relationships">
     <PreviewSection title="Observed traffic and differences" total={d.relationships?.total ?? null} count={d.relationships?.count ?? 0} truncated={d.relationships?.truncated} viewAllHref={graphHref} viewAllLabel="Open differences view" empty={relEmpty} help="What Pacto has actually seen this service talk to, and where that disagrees with what its contract declares.">
       <RelationshipList items={d.relationships?.items ?? []} selfKey={key} showClaims />
@@ -507,36 +571,20 @@
   <!-- What this service consumes: one row per provider it uses, joining the request its
        contract declares with what the provider reports. The hidden count and the footer
        sit outside the section so they show whatever the count. -->
+  <div class="se-wrap" data-field={df(P, 'hiddenProviders')}>
   <PreviewSection title="Resources" total={used.total ?? 0} count={used.count ?? 0} truncated={used.truncated}
     empty="No resource you can see. References that are not digest-pinned or locked are not counted." emptyBody={hiddenProviders > 0 ? hiddenProvidersNote : null}
     help="Requests are declared in the contract and phases are observed from provider reports. A resource's phase is not this service's health. The pacto CLI entity command lists every resource of this service.">
     <ResourceList uses={used.items ?? []} service={self} miraHref={miraFor === self ? miraHref : ''} />
   </PreviewSection>
+  </div>
   {#snippet hiddenProvidersNote()}<p class="se-hidden t-body-2" data-testid="hidden-providers">At least {countOf(hiddenProviders, 'resource')} from providers you may not see.</p>{/snippet}
   {#if hiddenProviders > 0 && (used.count ?? 0) > 0}{@render hiddenProvidersNote()}{/if}
   <p class="se-hidden t-body-2" data-testid="resources-footer">Resize or delete runs in the provider's tools. pacto_edit refuses a request the provider's schema rejects, and pacto validate and push fail on it. <a href={DOCS} target="_blank" rel="noopener noreferrer">Provision infrastructure through contracts</a></p>
 
-  <!-- Inventory: WHAT this service is made of. It answers a navigation question, not an
-       operational one, so it comes after the summary and the findings.
-       The two lists a reader almost always wants -- what is running, and which revisions
-       it is running -- stay open; the exhaustive variants of the same lists open on
-       request. -->
-  <!-- Targets get the full width: a target's name is its scope, kind and name, and its
-       environment is a column of its own beside it. -->
-  <div class="se-wrap" data-testid="service-targets">
-    <PreviewSection title="Operational targets" total={d.deployments?.total ?? 0} count={d.deployments?.count ?? 0} truncated={d.deployments?.truncated} viewAllHref={allTargetsHref} viewAllLabel="View all targets" empty="No running target observed.">
-      <EntityRefList items={own(d.deployments?.items)} showKind={false} env />
-    </PreviewSection>
-  </div>
-
   {#if (d.revisions?.total ?? 0) > 0}
     <ServiceRevisionsFigure revisions={d.revisions} current={d.currentRevision ?? null} {self} allHref={allRevisionsHref} />
   {/if}
-
-  <div class="se-wrap" data-testid="service-environments">
-    <ServiceEnvironments placement={d.placement ?? null} stageRows={deliveryRows} stagesState={deliveryListing}
-      stagesCompleteness={deliveryCompleteness} asOf={detail.meta?.asOf ?? ''} completeness={detail.meta?.completeness ?? ''} service={key} />
-  </div>
 
   <div class="se-wrap">
     <ServiceChanges changes={d.changes ?? null} service={key} label={self} {deliveryState} {refreshTick}
@@ -551,17 +599,15 @@
   {/if}
 
   <div class="se-grid se-grid--two">
-    <PreviewSection title="Revisions in use" total={d.activeRevisions?.total ?? 0} count={d.activeRevisions?.count ?? 0} truncated={d.activeRevisions?.truncated} viewAllHref={allRevisionsHref} viewAllLabel="View all revisions" empty="No running target matches a revision yet." help="The revisions at least one running target is matched to. Newest first.">
-      <EntityRefList items={own(d.activeRevisions?.items)} showStatus={false} />
-    </PreviewSection>
-
     <!-- A configuration or policy reference is NOT a dependency: it does not enter the
          dependency graph, so nothing above and nothing in the graph would ever mention
          it, and the referenced service had no way to learn who reaches into it. This is
          the reverse side of the reference the revision page links forward. -->
+    <div class="se-wrap" data-field={previewFields(P, 'referencedBy')}>
     <PreviewSection title="Referenced by" collapsible={(d.referencedBy?.count ?? 0) > 0} open={false} total={d.referencedBy?.total ?? 0} count={d.referencedBy?.count ?? 0} truncated={d.referencedBy?.truncated} empty="No service references this service's configuration or policy." help="These services reference this one's configuration or policy contract. The graph shows runtime dependencies only, so these references stay off it.">
       <EntityRefList items={d.referencedBy?.items ?? []} showStatus={false} />
     </PreviewSection>
+    </div>
   </div>
 
   <!-- Full width, like targets: a revision's name is the service's name and its version,
@@ -604,6 +650,7 @@
       </PreviewSection>
     </div>
 
+    <div class="se-wrap" data-field={df(P, 'dependentsStatus.compliant', 'dependentsStatus.invalid', 'dependentsStatus.nonCompliant', 'dependentsStatus.notEvaluated', 'dependentsStatus.other', 'dependentsStatus.reference', 'dependentsStatus.staleCompliant', 'dependentsStatus.unknown', 'dependentsStatus.warning')}>
     <PreviewSection title="Dependents" help="Services that declare this one." total={d.dependents?.total ?? 0} count={d.dependents?.count ?? 0} truncated={d.dependents?.truncated} viewAllHref={graphHref} viewAllLabel="Explore in graph" empty={hidden(d.hiddenDependents, false) || 'Nothing depends on this service.'}>
       {#if (d.dependents?.total ?? 0) > 1}
         <!-- B4: the dependents' compliance over every visible dependent, never the
@@ -613,6 +660,7 @@
       <EntityRefList items={d.dependents?.items ?? []} showStatus={false} />
       {#if d.hiddenDependents}<p class="se-hidden t-body-2" data-testid="hidden-dependents">{hidden(d.hiddenDependents, true)}</p>{/if}
     </PreviewSection>
+    </div>
   </div>
 
   {#if sigRows.length}

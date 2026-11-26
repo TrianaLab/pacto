@@ -1,4 +1,5 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { mount, flushSync } from 'svelte';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 // @ts-expect-error js-yaml ships no type declarations
@@ -13,6 +14,12 @@ import { fullDetailFixture } from '../testkit.svelte.ts';
  * one element with data-field="<id>" for every home on it: the id is the schema path
  * for a contract field and "<payload>:<path>" for a payload attribute. A page phase
  * adds its page once it renders all its homes; the final gate requires every page.
+ *
+ * One element may render several fields: data-field holds their ids separated by
+ * spaces. A reference rendered as a link (an EntityLink) carries
+ * data-field-ref="<payload>:<path>": its attributes are the linked entity's, whose own
+ * page renders them, so the link is their home here. A page phase that enforces only
+ * some sections of a page lists them; the page's last phase drops the list.
  */
 
 type Home = { today?: string; container?: string; home?: { page: string; section: string } };
@@ -26,7 +33,39 @@ const doc = load(readFileSync(join(process.cwd(), '..', 'field-homes.yaml'), 'ut
 export type PageRenderer = (target: HTMLElement) => Promise<void>;
 
 /** The pages whose homes are enforced, keyed by the page name field-homes.yaml uses. */
-export const ENFORCED_PAGES: Record<string, PageRenderer> = {};
+export const ENFORCED_PAGES: Record<string, { render: PageRenderer; sections?: string[] }> = {
+  // P16 enforces the service page's core; P17 drops the section list.
+  service: { render: renderService, sections: ['header', 'status', 'attention', 'focus', 'where-it-runs'] },
+};
+
+const { detailFn, attentionFn } = vi.hoisted(() => ({ detailFn: vi.fn(), attentionFn: vi.fn() }));
+vi.mock('./api.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./api.ts')>();
+  const none = () => Promise.reject(new Error('not served in this test'));
+  return { ...actual, api: new Proxy({}, { get: (_, k) => (k === 'fleetEntityDetail' ? detailFn : k === 'fleetAttention' ? attentionFn : none) }) };
+});
+
+/** renderService mounts the service page over full fixtures; its contribution is left
+ *  out, since a contributed service draws its own section (P17). */
+async function renderService(target: HTMLElement): Promise<void> {
+  const service = await fullDetailFixture('ProductServiceDetail');
+  delete service.contribution;
+  const entity: Record<string, unknown> = { ...(await fullDetailFixture('ProductRef')), kind: 'service', declaration: 'declared' };
+  detailFn.mockResolvedValue({ entity, service, entityStatus: await fullDetailFixture('Fleet.EntityStatus'), meta: await fullDetailFixture('Fleet.ProductMeta'), actions: [] });
+  attentionFn.mockResolvedValue({ items: [await fullDetailFixture('ProductAttentionItem')], total: 1, meta: { asOf: '2026-11-25T10:00:00Z', completeness: 'complete' } });
+  // @ts-expect-error — Svelte component has no declaration file
+  const { default: FleetEntityView } = await import('../views/FleetEntityView.svelte');
+  mount(FleetEntityView, { target, props: { kind: 'service', entityKey: String(entity.key), refreshTick: 0 } });
+  await vi.waitFor(() => expect(target.querySelector('.svc-entity')).toBeTruthy());
+  flushSync();
+}
+
+/** rendered says whether the page renders the field id: its own data-field token, or
+ *  the reference link of one of its ancestors' paths. */
+function rendered(target: HTMLElement, id: string): boolean {
+  if (target.querySelector(`[data-field~="${CSS.escape(id)}"]`)) return true;
+  return Array.from(target.querySelectorAll('[data-field-ref]')).some((el) => id.startsWith(`${el.getAttribute('data-field-ref')}.`));
+}
 
 const homes = [
   ...Object.entries(doc.schema).map(([path, h]) => ({ id: path, h })),
@@ -61,7 +100,7 @@ describe('field homes', () => {
     expect(missing).toEqual([]);
   });
 
-  describe.each(Object.entries(ENFORCED_PAGES))('page %s', (page, render) => {
+  describe.each(Object.entries(ENFORCED_PAGES))('page %s', (page, { render, sections }) => {
     let target: HTMLElement;
     afterEach(() => target?.remove());
 
@@ -69,8 +108,8 @@ describe('field homes', () => {
       target = document.body.appendChild(document.createElement('div'));
       await render(target);
       const missing = homes
-        .filter(({ h }) => h.home!.page === page)
-        .filter(({ id }) => !target.querySelector(`[data-field="${CSS.escape(id)}"]`))
+        .filter(({ h }) => h.home!.page === page && (!sections || sections.includes(h.home!.section)))
+        .filter(({ id }) => !rendered(target, id))
         .map(({ id }) => id);
       expect(missing).toEqual([]);
     });

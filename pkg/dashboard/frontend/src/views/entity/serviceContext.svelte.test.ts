@@ -213,10 +213,14 @@ describe('service page: targets', () => {
         ref('target', 'qa/k8s/payments', 'qa/k8s/payments', { environment: long }),
       ]),
     }));
-    const envs = Array.from(target.querySelectorAll('[data-testid="service-targets"] .pl-env'));
-    expect(envs.map((e) => e.textContent)).toEqual(['production', 'Environment unknown', long]);
-    expect(envs[1].classList.contains('is-unknown')).toBe(true);
-    expect(envs[2].getAttribute('title')).toBe(long);
+    // Where it runs aggregates the targets by environment and cluster: every
+    // environment has its row, one with no label says so, and a long one keeps its
+    // full text in the title.
+    const rows = Array.from(target.querySelectorAll('[data-testid="service-targets"] [data-testid="where-row"] a'));
+    const words = rows.map((a) => text(a));
+    expect(words.some((w) => w.startsWith('Environment production'))).toBe(true);
+    expect(words.some((w) => w.startsWith('No environment label'))).toBe(true);
+    expect(rows.find((a) => a.getAttribute('title')?.includes(long))).toBeTruthy();
     done();
   });
 });

@@ -40,6 +40,8 @@
   const BUCKETS = ['ready', 'failed', 'provisioning', 'requested', 'deleting', 'unknown'];
   const phaseOf = (k) => k[0].toUpperCase() + k.slice(1);
   const tallyTotal = (t) => BUCKETS.reduce((n, k) => n + (t?.[k] ?? 0), 0);
+  // The environment check's result as a glyph beside its word: never colour alone.
+  const RESULT_GLYPH = { pass: '✓', fail: '✕', unverified: '?', skip: '?' };
   const groups = cap(25);
   const paths = cap(10);
   // Stage-only rows count too, so the heading never lists more rows than it counts.
@@ -77,9 +79,11 @@
           <span class="sv-k">Declared</span>
           {#if d}
             <span class="sv-line">
+              <span class="sv-glyph" aria-hidden="true" data-testid="environment-result-glyph">{RESULT_GLYPH[d.status] ?? '?'}</span>
               <IdentityBadge label={`Values ${values.label.toLowerCase()}`} tone={values.tone} title={d.reason || d.file} />
               <IdentityBadge label={life.label} tone={life.tone} title={life.title} />
             </span>
+            {#if d.file}<span class="sv-line" data-testid="environment-values-file"><code title={d.file}>{d.file}</code></span>{/if}
             {#if expiry}<span class="sv-line" class:sv-warn={d.expired}>{expiry}</span>{/if}
             <span class="sv-line" title={g.owner?.reason || undefined}>{ownerLabel(g.owner)}</span>
           {:else if g.environment}
@@ -216,6 +220,8 @@
   .sv-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); min-inline-size: 0; overflow-wrap: anywhere; }
   .sv-line bdi { min-inline-size: 0; overflow-wrap: anywhere; }
   .sv-warn { color: var(--c-warn); }
+  .sv-glyph { font-weight: 700; color: var(--c-text-2); }
+  .sv-line code { overflow-wrap: anywhere; min-inline-size: 0; }
   .sv-hatch { display: inline-block; inline-size: 0.75em; block-size: 0.75em; margin-inline-end: var(--sp-1); border-radius: 2px; vertical-align: middle; }
   .sv-sub { display: flex; flex-direction: column; gap: var(--sp-1); margin-block-start: var(--sp-3); min-inline-size: 0; }
   .sv-sub h3 { margin: 0; }

@@ -26,6 +26,12 @@ test('a service page shows each environment with what is declared, observed and 
   await expect(env('canary').locator('[data-cell="declared"]')).toContainText('Not declared by');
   await expect(env('staging').locator('[data-cell="declared"]')).toContainText('Owner storefront-qa (declared)');
   await expect(env('production').locator('[data-cell="declared"]')).toContainText('(service owner, inferred)');
+  // Each declared environment names its values file and its check result as a glyph and a word.
+  await expect(env('staging').getByTestId('environment-values-file')).toHaveText(/\S/);
+  await expect(env('staging').getByTestId('environment-result-glyph')).toHaveText(/[✓✕?]/);
+  // The environments sit inside Where it runs, after its rows by Stage, state and cluster.
+  await expect(page.getByTestId('service-targets').locator('#sec-environments')).toHaveCount(1);
+  await expect(page.getByTestId('where-by-cluster')).toBeVisible();
 
   await expect(section.getByTestId('environment-differences').getByTestId('difference-row').filter({ hasText: 'pr-482' }).first()).toBeVisible();
   // The section links to its environment changes, which the Changes section lists.

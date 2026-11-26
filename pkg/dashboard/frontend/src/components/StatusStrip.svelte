@@ -31,9 +31,9 @@
 
 <style>
   .ss { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
-  .ss-cells { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--sp-1); }
+  .ss-cells { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--sp-2); }
   .ss-cell a {
-    display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-1); min-block-size: var(--touch-min);
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); min-block-size: var(--touch-min);
     padding: var(--sp-1) var(--sp-2); border: 1px solid var(--c-border); border-radius: var(--radius-sm);
     color: var(--c-text-2); text-decoration: none; overflow-wrap: anywhere;
   }

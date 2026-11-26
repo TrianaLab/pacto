@@ -867,6 +867,18 @@ export function installScaleFixture(): void {
             at: '2026-11-10T14:02:00Z', record: j === 2 ? undefined : `rec-${i}-${j}`, verified: j === 0, fromStatus: j === 2 })) }));
         Object.assign(changes, { total: 350, count: 200, truncated: true, gaps: 3, completeness: 'partial', completenessReason: longName('reason-changes'), times: 'read' });
       }
+      // #600 P16: payments-service runs 150 of 400 targets across six environments and
+      // five clusters with long names, so Where it runs draws twelve places, worst first,
+      // counts the rest and says it counted over the targets it read.
+      if (svc && entityKey === 'payments-service') {
+        const states = ['NonCompliant', 'Warning', 'Unknown', 'Compliant'];
+        const items = Array.from({ length: 150 }, (_, i) => {
+          const key = `k8s:c${i % 5}/payments/Deployment/payments-${i}`;
+          return { kind: 'target', key, label: `${longName(`cluster-${i % 5}`)} / ${longName('payments')} / payments-${i}`, href: `/fleet/targets/${encodeURIComponent(key)}`,
+            environment: longName(`env-${i % 6}`), status: states[i % 4], parentService: 'payments-service' };
+        });
+        svc.deployments = { total: 400, count: 150, truncated: true, items };
+      }
       // A caller who may not list Stages: every line reads "time hidden".
       if (changes && entityKey === 'notification-worker') {
         Object.assign(changes, { times: 'hidden', timesReason: longName('stages.delivery.pacto.trianalab.io is forbidden: User cannot list resource stages in API group delivery.pacto.trianalab.io at the cluster scope') });

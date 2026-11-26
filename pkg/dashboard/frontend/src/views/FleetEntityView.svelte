@@ -9,6 +9,7 @@
   import { fleetEntityBreadcrumbs } from '../lib/breadcrumbs.ts';
   import { postureAnswer, revisionAnswer } from '../lib/answers.ts';
   import { currentEntity } from '../lib/currentEntity.svelte.ts';
+  import { worstState } from '../lib/status.ts';
   import Breadcrumbs from '../components/Breadcrumbs.svelte';
   import KnowledgeBanner from '../components/KnowledgeBanner.svelte';
   import PageHeader from '../components/PageHeader.svelte';
@@ -96,6 +97,8 @@
     if (!detail) return null;
     // An inferred service has no contract, so no posture: "nothing running" would be false.
     if (detail.entity?.declaration === 'inferred') return null;
+    // A service's verdict is its status strip (#600 P16): no second sentence of its own.
+    if (detail.service && detail.entityStatus) return null;
     if (detail.service) return postureAnswer(detail.service.summary, knowledge.incomplete, detail.service.ownership?.conflicts?.total ?? 0);
     if (detail.owner) return postureAnswer(detail.owner.summary, knowledge.incomplete);
     if (detail.domain) return postureAnswer(detail.domain.summary, knowledge.incomplete);
@@ -192,6 +195,8 @@
     asOf={detail?.meta?.asOf}
     {revalidating}
     subtitle={detail?.entity?.summary || ''}
+    subtitleField={detail?.service ? 'service.summary' : ''}
+    state={detail?.service && detail?.entityStatus ? worstState(detail.entityStatus) : ''}
   >
     {#if contribution}
       <p class="ev-contribution t-meta" data-testid="service-contribution">Contributed by <bdi>{contribution.producer}</bdi>{#if contribution.stale}<span data-testid="service-contribution-stale">, stale</span>{/if} <ProvenanceMark label={`Inferred: contributed by ${contribution.producer}`} text={contributionTip} /></p>

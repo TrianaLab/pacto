@@ -304,19 +304,17 @@ describe('FleetEntityView — rich service page (D)', () => {
     };
   }
 
-  it('gives operational targets the full width and clips their names, but lets revision names wrap', async () => {
+  it('gives where it runs the full width, but lets revision names wrap', async () => {
     detailFn.mockResolvedValue(serviceDetail());
     const { target, component } = await mountView('service', 'domain-a/payments');
-    await vi.waitFor(() => expect(target.textContent).toContain('Operational targets'));
+    await vi.waitFor(() => expect(target.textContent).toContain('Where it runs'));
     const listUnder = (title: string) => Array.from(target.querySelectorAll('h2, h3')).find((h) => h.textContent?.trim().startsWith(title))!
       .closest('[data-testid="preview-section"]')!.querySelector('.ref-list')!;
-    const targets = listUnder('Operational targets');
-    // Full width: outside the card grids, so a long target name is not cut into four lines.
-    expect(targets.closest('.se-grid')).toBeNull();
-    // Targets lay out in columns (name, then environment); the columns ellipsize a long name.
-    expect(targets.classList.contains('pl-list--cols')).toBe(true);
-    // The whole name stays in the title of the clipped label.
-    expect(targets.querySelector('.ei-label')?.getAttribute('title')).toBeTruthy();
+    const where = target.querySelector('[data-testid="service-targets"]')!;
+    // Full width: outside the card grids, so a long place name is not cut into four lines.
+    expect(where.closest('.se-grid')).toBeNull();
+    // Each place keeps its whole wording in its title.
+    expect(where.querySelector('[data-testid="where-row"] a')?.getAttribute('title')).toBeTruthy();
     // A revision's version is at the end of its name, so revision lists never clip.
     const revisions = listUnder('All revisions');
     expect(revisions.classList.contains('ref-clip')).toBe(false);

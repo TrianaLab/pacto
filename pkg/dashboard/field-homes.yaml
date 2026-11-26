@@ -13,7 +13,10 @@
 # src/lib/fieldHomes.dom.test.ts renders each page of its ENFORCED_PAGES with a fixture
 # that carries every field and asserts one element with data-field="<id>" per home on
 # that page: the id is the path for a schema entry and "<payload>:<path>" for an api
-# entry. A page phase adds its page to ENFORCED_PAGES once every home on it renders.
+# entry. One element may list several ids, separated by spaces; a reference drawn as a
+# link carries data-field-ref="<payload>:<path>" and is the home of that reference's
+# attributes. A page phase adds its page to ENFORCED_PAGES once every home on it
+# renders (with the sections it enforces while the page is redrawn in parts).
 #
 # Paths: dotted, [] for array items and {} for map values, as in field-coverage.yaml.
 # Keys of an entry:

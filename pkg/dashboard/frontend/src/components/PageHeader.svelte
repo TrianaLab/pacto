@@ -7,6 +7,7 @@
   import IdentityBadge from './IdentityBadge.svelte';
   import Glyph from './figure/Glyph.svelte';
   import { KIND_GLYPH } from '../lib/figure.ts';
+  import { STATE_GLYPH, STATE_WORD, partState } from '../lib/status.ts';
 
   // The ONE page/entity header in the product.
   //
@@ -65,6 +66,11 @@
     // The kind glyph beside the title (SPEC 3, Glyph): an entity page's own kind, or the
     // kind a list page lists. Decoration: the eyebrow and title name it in words.
     glyph = '',
+    // An entity's worst status part (#600 D7), shown instead of its compliance word so
+    // the header and the status strip below it tell one truth: ok, warn, err or unknown.
+    state = '',
+    // The field-homes id of the subtitle, for the field coverage test.
+    subtitleField = '',
     children,
   } = $props();
 
@@ -92,13 +98,15 @@
     <!-- The page's own title is the name too: an inferred one says so and where it
          came from here as it does in every list row (EntityIdentity). -->
     {#if !title && ref?.nameInferred}<span data-testid="page-name-inferred"><IdentityBadge label="inferred name" title={`Name inferred from ${ref.nameInferred.source}`} describe /></span>{/if}
-    {#if showStatus && shownStatus}
+    {#if state}
+      <span class="page-hd-state st-{partState(state)}" data-testid="header-state" data-state={partState(state)}><span aria-hidden="true">{STATE_GLYPH[partState(state)]}</span> {STATE_WORD[partState(state)]}</span>
+    {:else if showStatus && shownStatus}
       <EntityStatusBadge kind={shownKind} status={shownStatus} />
     {/if}
     {#if count}<span class="page-hd-count t-meta" data-testid={countTestid || undefined}>{count}</span>{/if}
   </div>
 
-  {#if subtitle}<p class="page-hd-sub t-body-2">{subtitle}</p>{/if}
+  {#if subtitle}<p class="page-hd-sub t-body-2" data-field={subtitleField || undefined}>{subtitle}</p>{/if}
 
   <!-- No aria-live: a poll every few seconds would announce "Checking for changes" over
        whatever the reader was actually reading. It is a glanceable fact, not an event. -->
@@ -129,6 +137,10 @@
   .page-hd-title-row :global(h1) { margin: 0; }
   .page-hd-glyph { display: inline-flex; color: var(--c-text-2); }
   .page-hd-count { font-variant-numeric: tabular-nums; }
+  .page-hd-state { display: inline-flex; gap: var(--sp-2); align-items: baseline; padding: 2px 8px; border: 1px solid var(--tone, var(--c-border)); border-radius: var(--radius-xs); color: var(--tone, var(--c-text-2)); font-size: var(--text-sm); font-weight: 600; }
+  .page-hd-state.st-err { --tone: var(--c-err); }
+  .page-hd-state.st-warn { --tone: var(--c-warn); }
+  .page-hd-state.st-unknown { border-style: dashed; }
   .page-hd-sub { margin: 0; max-width: 72ch; overflow-wrap: anywhere; }
   /* Tint only: the word swaps between "Checking for changes" and an age on every poll,
      and a line that also slid or faded would be the busiest thing on a quiet page. */
