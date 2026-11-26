@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildCommands, flattenCommands } from './commands';
+import { entityCommands, versionQuery, buildCommands, flattenCommands } from './commands';
 import { metricsNavItem } from './nav';
 
 const services = [
@@ -60,8 +60,42 @@ describe('buildCommands — capability-aware views (Part 1: one destination per 
     const hrefs = views.map((v) => v.href);
     expect(new Set(hrefs).size).toBe(hrefs.length); // no two rows opening the same screen
     // "compare" is the action, not a second destination -- it still finds the workspace.
-    const found = buildCommands('compare', [], true).find((g) => g.label === 'Views')?.items || [];
+    const found = buildCommands('compare', [], true).find((g) => g.label === 'Start')?.items || [];
     expect(found.map((v) => v.label)).toEqual(['Check a change']);
+  });
+
+  it('starts the three things a person comes to do: check a change, use an offering, create a building block', () => {
+    const start = buildCommands('', [], true).find((g) => g.label === 'Start')?.items || [];
+    expect(start.map((c) => c.label)).toEqual(['Check a change', 'Use an offering', 'Create a building block']);
+    expect(start.every((c) => !!c.href)).toBe(true);
+    expect(buildCommands('', [], false).find((g) => g.label === 'Start')).toBeUndefined();
+  });
+
+  it('lists yours first, then recents, then what the search found, before the views', () => {
+    const e = (label: string) => ({ kind: 'entity' as const, label, href: `#/fleet/services/${label}` });
+    const groups = buildCommands('pay', [], true, false, { mine: [e('payments-api')], recents: [e('payments-ui'), e('ledger')], found: [e('payouts')] });
+    expect(groups.map((g) => g.label)).toEqual(['Search', 'Yours', 'Recent', 'Found']);
+    // A recent row is filtered by what is typed, like any other row.
+    expect(groups[2].items.map((c) => c.label)).toEqual(['payments-ui']);
+  });
+
+  it('reads a contract-version search as a name and a version prefix', () => {
+    expect(versionQuery('payments-api@3')).toEqual({ text: 'payments-api', version: '3' });
+    expect(versionQuery(' payments-api@1.3.9 ')).toEqual({ text: 'payments-api', version: '1.3.9' });
+    expect(versionQuery('payments')).toEqual({ text: 'payments', version: '' });
+  });
+
+  it('turns entities into rows, keeps only the matching versions and offers to claim an external system', () => {
+    const href = (r: { kind: string; key: string }) => `#/fleet/${r.kind}s/${r.key}`;
+    const refs = [
+      { kind: 'revision', key: 'r1', label: 'payments-api', version: '3.1.0' },
+      { kind: 'revision', key: 'r2', label: 'payments-api', version: '2.9.0' },
+      { kind: 'service', key: 'payments-api', label: 'payments-api' },
+    ];
+    expect(entityCommands(refs, href, '3').map((c) => c.label)).toEqual(['payments-api 3.1.0']);
+    const ext = entityCommands([{ kind: 'external', key: 'stripe', label: 'stripe' }], href);
+    expect(ext.map((c) => [c.label, c.href])).toEqual([['stripe', '#/fleet/externals/stripe'], ['Claim stripe', '#/fleet/externals/stripe?declare=1']]);
+    expect(entityCommands(Array.from({ length: 20 }, (_, i) => ({ kind: 'service', key: `s${i}` })), href)).toHaveLength(8);
   });
 
   /**

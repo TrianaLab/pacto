@@ -1108,6 +1108,27 @@ describe('the no-table rule and the figure rules', () => {
     expect(bareGlyphs('<span aria-hidden="true">✕</span>')).toEqual([]);
   });
 
+  // An owner, a contract or an entity named on a page is one click from its page (#600 D3):
+  // the shared link components always draw an anchor with an href (or the one that does).
+  const linksOut = (source: string) => {
+    let ok = false;
+    visit(source, (n) => {
+      if (n.type === 'RegularElement' && n.name === 'a' && has(n, 'href')) ok = true;
+      if (n.type === 'Component' && n.name === 'EntityLink' && has(n, 'ref')) ok = true;
+    });
+    return ok;
+  };
+  it('ownerAndContractRefsLink: OwnerLink, ContractReference and EntityLink always link to the page', () => {
+    for (const rel of ['components/OwnerLink.svelte', 'components/ContractReference.svelte', 'components/EntityLink.svelte']) {
+      const f = svelteFiles.find((x) => x.rel === rel);
+      expect(f, rel).toBeTruthy();
+      expect(linksOut(f!.body), `${rel} draws no link`).toBe(true);
+    }
+    expect(linksOut('<span>{name}</span>')).toBe(false);
+    expect(linksOut('<a href={u}>{name}</a>')).toBe(true);
+    expect(linksOut('<a>{name}</a>')).toBe(false);
+  });
+
   it('noFixedTextWidth: keeps the shared visual forms under the responsive rules', () => {
     // The responsive describe above scans every .svelte and .css under src; these are in it.
     for (const rel of ['components/figure/FocusFigure.svelte', 'components/CardList.svelte', 'components/SegFilter.svelte', 'components/TableToggle.svelte', 'components/HowToRead.svelte', 'components/Copyable.svelte']) {

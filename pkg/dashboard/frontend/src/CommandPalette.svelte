@@ -1,5 +1,10 @@
 <script>
-  import { buildCommands, flattenCommands } from './lib/commands.ts';
+  import { onDestroy } from 'svelte';
+  import { buildCommands, flattenCommands, entityCommands, versionQuery } from './lib/commands.ts';
+  import { createEntitySuggest } from './lib/entitySuggest.svelte.ts';
+  import { hashForHref, fleetEntityUrl } from './lib/router.ts';
+  import { scopeQuery } from './lib/scope.svelte.ts';
+  import Glyph from './components/figure/Glyph.svelte';
 
   let { open = false, services = [], fleet = false, delivery = false, onClose, onAction } = $props();
 
@@ -8,8 +13,41 @@
   let inputEl = $state(null);
   let prevFocus = null;
 
-  let groups = $derived(buildCommands(query, services, fleet, delivery));
+  // On a Fleet host the palette finds entities itself (#600 P12): the reader's own first
+  // (their scope, when it is not the fleet), then every kind. "name@3" or "name@1.3.9"
+  // finds that service's contract versions.
+  const KINDS = ['service', 'revision', 'owner', 'domain', 'offering', 'external', 'target'];
+  const found = createEntitySuggest({ kinds: KINDS, limit: 25 });
+  const mine = createEntitySuggest({ kinds: KINDS, limit: 25, query: () => { const q = scopeQuery(); return { viewScope: q.scope, teams: q.teams }; } });
+  onDestroy(() => { found.destroy(); mine.destroy(); });
+  const vq = $derived(versionQuery(query));
+  $effect(() => {
+    const text = fleet ? vq.text : '';
+    found.search(text);
+    if (scopeQuery().scope) mine.search(text); else mine.clear();
+  });
+  const hrefFor = (r) => (r.href ? hashForHref(r.href) : fleetEntityUrl(r.kind, r.key));
+  const mineRows = $derived(entityCommands(mine.results, hrefFor, vq.version, 5));
+  const foundRows = $derived(entityCommands(found.results.filter((r) => !mine.results.some((m) => m.kind === r.kind && m.key === r.key)), hrefFor, vq.version));
+
+  // The entities opened from here lately, kept in this browser.
+  const RECENTS = 'pacto.recents';
+  const readRecents = () => { try { return JSON.parse(localStorage.getItem(RECENTS) || '[]'); } catch { return []; } };
+  let recents = $state(readRecents());
+  function remember(cmd) {
+    recents = [cmd, ...recents.filter((c) => c.href !== cmd.href)].slice(0, 5);
+    try { localStorage.setItem(RECENTS, JSON.stringify(recents)); } catch { /* private mode: kept for this page */ }
+  }
+
+  let groups = $derived(buildCommands(query, services, fleet, delivery, { mine: mineRows, recents, found: foundRows }));
   let flat = $derived(flattenCommands(groups));
+
+  // The typed text, marked where it matches a row's label.
+  function parts(label) {
+    const q = query.trim().toLowerCase();
+    const i = q ? label.toLowerCase().indexOf(q) : -1;
+    return i < 0 ? [label, '', ''] : [label.slice(0, i), label.slice(i, i + q.length), label.slice(i + q.length)];
+  }
 
   // Reset + focus each time the palette opens; restore focus on close.
   $effect(() => {
@@ -34,6 +72,7 @@
 
   function activate(cmd) {
     if (!cmd) return;
+    if (cmd.kind === 'entity') remember({ kind: cmd.kind, label: cmd.label, hint: cmd.hint, href: cmd.href, glyph: cmd.glyph });
     onClose?.();
     if (cmd.action) onAction?.(cmd.action, cmd);
     else if (cmd.href) location.hash = cmd.href;
@@ -100,7 +139,7 @@
           <div class="cp-empty">No results for "{query}"</div>
         {:else}
           {#each groups as g, gi}
-            <div class="cp-group-label">{g.label}</div>
+            <div class="cp-group-label" id="cp-g-{gi}">{g.label}</div>
             {#each g.items as cmd, ii}
               {@const idx = baseIndex(gi) + ii}
               <button
@@ -113,7 +152,8 @@
                 onmouseenter={() => { selectedIdx = idx; }}
                 onclick={() => activate(cmd)}
               >
-                <span class="cp-item-label">{cmd.label}</span>
+                {#if cmd.glyph}<Glyph kind={cmd.glyph} />{/if}
+                <span class="cp-item-label"><bdi>{parts(cmd.label)[0]}{#if parts(cmd.label)[1]}<mark>{parts(cmd.label)[1]}</mark>{/if}{parts(cmd.label)[2]}</bdi></span>
                 {#if cmd.hint}<span class="cp-item-hint">{cmd.hint}</span>{/if}
               </button>
             {/each}
@@ -169,7 +209,9 @@
     text-align: left; cursor: pointer; min-height: var(--touch-min);
   }
   .cp-item.selected { background: var(--c-surface-hover); }
-  .cp-item-label { font-weight: 500; }
+  .cp-item-label { font-weight: 500; min-inline-size: 0; overflow-wrap: anywhere; }
+  .cp-item-label mark { background: none; color: var(--c-accent); font-weight: 700; }
+  .cp-item-hint { margin-inline-start: auto; }
   .cp-item-hint { color: var(--c-text-3); font-size: var(--text-xs); }
   @keyframes cp-fade { from { opacity: 0; } to { opacity: 1; } }
   @keyframes cp-rise { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }

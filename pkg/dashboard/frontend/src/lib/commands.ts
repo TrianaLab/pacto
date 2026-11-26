@@ -8,7 +8,7 @@ import {
 import { ownerKey, ownerKeyLabel, ownerKeyKind, ownerMatchesFilter } from './owners';
 import { metricsNavItem } from './nav';
 
-export type CommandKind = 'view' | 'service' | 'owner' | 'action';
+export type CommandKind = 'view' | 'service' | 'owner' | 'action' | 'entity';
 
 export interface Command {
   kind: CommandKind;
@@ -18,6 +18,7 @@ export interface Command {
   action?: string;     // action id for action commands
   query?: string;      // the text an entity search starts from
   keywords?: string[]; // searchable synonyms; never rendered
+  glyph?: string;      // the entity kind whose glyph leads the row
 }
 
 export interface CommandGroup {
@@ -38,8 +39,7 @@ export interface CommandGroup {
 const HOME = 'Home';
 const FLEET_HEAD: Command[] = [
   { kind: 'view', label: 'Home', href: fleetOverviewUrl(), keywords: ['overview', 'my work', 'fleet map'] },
-  // "Create a building block" opens the same page, so it is a synonym until P27a's builder.
-  { kind: 'view', label: 'Build', href: buildUrl(), keywords: ['create a building block', 'building block', 'platform'] },
+  { kind: 'view', label: 'Build', href: buildUrl(), keywords: ['building block', 'platform'] },
   { kind: 'view', label: 'Offerings', href: fleetOfferingsUrl(), keywords: ['offering', 'platform', 'provider'] },
 ];
 // Where delivery is served, its views are destinations like any other, in the sidebar's place.
@@ -58,8 +58,6 @@ const METRICS: Command = {
 };
 const FLEET_TAIL: Command[] = [
   { kind: 'view', label: 'Data sources', href: fleetSourcesUrl() },
-  // "Compare revisions" is the action this page performs, so it stays a synonym.
-  { kind: 'view', label: 'Check a change', hint: HOME, href: fleetChangesUrl(), keywords: ['change analysis', 'compare', 'compare revisions', 'diff', 'impact'] },
   { kind: 'view', label: 'Services', hint: HOME, href: fleetServicesUrl() },
   { kind: 'view', label: 'Owners', hint: HOME, href: fleetOwnersUrl(), keywords: ['team'] },
   { kind: 'view', label: 'Domains', hint: HOME, href: fleetDomainsUrl(), keywords: ['business domain'] },
@@ -70,6 +68,14 @@ const FLEET_TAIL: Command[] = [
   // The list beside the map on Home; no sidebar item of its own.
   { kind: 'view', label: 'Needs attention', hint: HOME, href: fleetAttentionUrl(), keywords: ['attention', 'problems'] },
   { kind: 'view', label: 'Glossary', href: glossaryUrl(), keywords: ['words', 'terms', 'help'] },
+];
+
+// What a person comes to do (amendment 2026-11-25o): each opens the page that starts it.
+// "Compare revisions" is the action Check a change performs, so it stays a synonym.
+const START: Command[] = [
+  { kind: 'action', label: 'Check a change', hint: HOME, href: fleetChangesUrl(), keywords: ['change analysis', 'compare', 'compare revisions', 'diff', 'impact'] },
+  { kind: 'action', label: 'Use an offering', hint: 'Offerings', href: fleetOfferingsUrl(), keywords: ['consume', 'request', 'claim an offering'] },
+  { kind: 'action', label: 'Create a building block', hint: 'Build', href: buildUrl(), keywords: ['new block', 'offering', 'golden path'] },
 ];
 
 const LEGACY_VIEWS: Command[] = [
@@ -91,8 +97,16 @@ const ACTIONS: Command[] = [
  * Ordered, grouped command list for the palette. Empty query → Views + Actions
  * (a useful default). Non-empty query → every group filtered; empty groups drop.
  */
+// The entity rows the palette found itself (Fleet hosts): the reader's own first (scope),
+// then the ones they opened lately, then a search across every kind.
+export interface PaletteEntities {
+  mine?: Command[];
+  recents?: Command[];
+  found?: Command[];
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function buildCommands(query: string, services: any[], fleet = false, delivery = false): CommandGroup[] {
+export function buildCommands(query: string, services: any[], fleet = false, delivery = false, ents: PaletteEntities = {}): CommandGroup[] {
   const q = query.trim().toLowerCase();
   const match = (s: string) => !q || s.toLowerCase().includes(q);
   const groups: CommandGroup[] = [];
@@ -105,6 +119,13 @@ export function buildCommands(query: string, services: any[], fleet = false, del
     groups.push({ label: 'Search', items: [q
       ? { kind: 'action', label: `Search entities for "${query.trim()}"`, action: 'search', query: query.trim() }
       : { kind: 'action', label: 'Search services, revisions and targets', action: 'search', query: '' }] });
+  }
+
+  if (fleet) {
+    if (ents.mine?.length) groups.push({ label: 'Yours', items: ents.mine });
+    const recents = (ents.recents ?? []).filter(hit);
+    if (recents.length) groups.push({ label: 'Recent', items: recents });
+    if (ents.found?.length) groups.push({ label: 'Found', items: ents.found });
   }
 
   const views = (fleet ? [...FLEET_HEAD, ...(delivery ? DELIVERY_VIEWS : []), METRICS, ...FLEET_TAIL] : LEGACY_VIEWS).filter(hit);
@@ -139,6 +160,9 @@ export function buildCommands(query: string, services: any[], fleet = false, del
     if (owners.length) groups.push({ label: 'Owners', items: owners });
   }
 
+  const start = fleet ? START.filter(hit) : [];
+  if (start.length) groups.push({ label: 'Start', items: start });
+
   const actions = ACTIONS.filter(hit);
   if (actions.length) groups.push({ label: 'Actions', items: actions });
 
@@ -148,4 +172,33 @@ export function buildCommands(query: string, services: any[], fleet = false, del
 /** Flatten groups to a single ordered list for keyboard index selection. */
 export function flattenCommands(groups: CommandGroup[]): Command[] {
   return groups.flatMap((g) => g.items);
+}
+
+/**
+ * versionQuery splits a contract-version search ("payments-api@3", "payments-api@1.3.9")
+ * into the service name and the version prefix; a plain search has no version.
+ */
+export function versionQuery(q: string): { text: string; version: string } {
+  const m = /^([^@\s]+)@(\S*)$/.exec(q.trim());
+  return m ? { text: m[1], version: m[2] } : { text: q.trim(), version: '' };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Ref = { kind: string; key: string; label?: string; name?: string; version?: string; href?: string };
+
+/**
+ * entityCommands turns entity refs into palette rows, keeping only the revisions whose
+ * version starts with a version search's prefix. An external system the reader may
+ * claim gains a "Claim <name>" row (its page opens the claim).
+ */
+export function entityCommands(refs: Ref[], href: (r: Ref) => string, version = '', limit = 8): Command[] {
+  const out: Command[] = [];
+  for (const r of refs) {
+    if (version && (r.kind !== 'revision' || !(r.version ?? '').startsWith(version))) continue;
+    const label = r.label || r.name || r.key;
+    out.push({ kind: 'entity', label: r.kind === 'revision' && r.version && !label.includes(r.version) ? `${label} ${r.version}` : label, hint: r.kind, href: href(r), glyph: r.kind });
+    if (r.kind === 'external') out.push({ kind: 'action', label: `Claim ${label}`, hint: 'External system', href: `${href(r)}?declare=1` });
+    if (out.length >= limit) break;
+  }
+  return out;
 }

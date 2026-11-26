@@ -17,9 +17,14 @@ export interface EntitySuggestOptions {
   limit?: number;
   /** Quiet period before a keystroke becomes a request. */
   debounceMs?: number;
-  /** Further Entities query filters every request carries (golden paths: template only). */
-  query?: { template?: 'only' | 'exclude' };
+  /**
+   * Further Entities query filters every request carries (golden paths: template only;
+   * the palette's own rows: the reader's scope), or a function read at each request.
+   */
+  query?: SuggestQuery | (() => SuggestQuery);
 }
+
+export interface SuggestQuery { template?: 'only' | 'exclude'; viewScope?: 'me' | 'teams' | 'fleet'; teams?: string }
 
 export interface EntitySuggest {
   readonly results: ProductEntityRef[];
@@ -73,7 +78,7 @@ export function createEntitySuggest(opts: EntitySuggestOptions = {}): EntitySugg
     if (!q) { timer = null; loading = false; reset(); return; }
     loading = true;
     timer = setTimeout(() => {
-      api.fleetEntities({ ...query, text: q, limit, ...(kinds ? { kinds } : {}) })
+      api.fleetEntities({ ...(typeof query === 'function' ? query() : query), text: q, limit, ...(kinds ? { kinds } : {}) })
         .then((res) => {
           if (mySeq !== seq) return;
           results = res.entities ?? [];
