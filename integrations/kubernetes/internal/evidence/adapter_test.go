@@ -278,6 +278,24 @@ func TestAdapterGateOffRemovesDeploymentOnly(t *testing.T) {
 	get(t, r, "pacto-crossplane-adapter-trust", &corev1.ConfigMap{})
 }
 
+// Turning the adapter off (crossplane.adapter.enabled false) removes the
+// Deployment an earlier configuration applied, keeps every other object and
+// writes no row.
+func TestAdapterTurnedOffRemovesDeployment(t *testing.T) {
+	r := adapterReconciler(interceptor.Funcs{})
+	if err := r.Sync(context.Background()); err != nil || !adapterDeployed(r) {
+		t.Fatalf("err %v", err)
+	}
+	r.Adapter = &Adapter{Fullname: "pacto", Off: true}
+	if err := r.Sync(context.Background()); err != nil || adapterDeployed(r) {
+		t.Fatalf("err %v, deployed %v", err, adapterDeployed(r))
+	}
+	get(t, r, "pacto-crossplane-adapter-key", &corev1.Secret{})
+	if ProvisionerPiece(r.Adapter) != nil {
+		t.Fatal("an adapter that is not turned on writes a row")
+	}
+}
+
 func TestAdapterGateUnknownKeepsState(t *testing.T) {
 	r := adapterReconciler(interceptor.Funcs{})
 	if err := r.Sync(context.Background()); err != nil {

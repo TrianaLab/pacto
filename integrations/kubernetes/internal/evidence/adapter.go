@@ -96,6 +96,10 @@ type Adapter struct {
 	Served func(gv string) (bool, error)
 	// Resources overrides the adapter container's resource requirements.
 	Resources ResourcesConfig
+	// Off is an adapter this installation does not turn on (no
+	// --crossplane-adapter-auto): its gate stays off, so a Deployment an
+	// earlier configuration applied is removed and no row is written.
+	Off bool
 
 	state    atomic.Pointer[detect.Entry]
 	checksum atomic.Pointer[string]
@@ -140,6 +144,9 @@ func (a *Adapter) setChecksum(s string) { a.checksum.Store(&s) }
 // check decides the gate once: on, whether the decision is known, its row and,
 // when on, the recorder's published identity.
 func (a *Adapter) check(ctx context.Context, r client.Reader, evidenceOn bool, evidence detect.Entry) (bool, bool, detect.Entry, *corev1.ConfigMap) {
+	if a.Off {
+		return false, true, detect.ProvisionerPiece("off", "the adapter is not turned on", nil, detect.Complete, ""), nil
+	}
 	if !evidenceOn {
 		why := strings.TrimSpace(evidence.Evidence + " " + evidence.Reason)
 		return false, true, detect.ProvisionerPiece("off", "the Evidence Server is off", []string{why}, detect.Complete, ""), nil
@@ -362,7 +369,7 @@ func evidenceURL(cfg Config) string {
 // ProvisionerPiece is the profile idp provisioner row: the adapter gate's
 // under --crossplane-adapter-auto (a set), else none.
 func ProvisionerPiece(a *Adapter) []detect.Entry {
-	if a == nil {
+	if a == nil || a.Off {
 		return nil
 	}
 	return []detect.Entry{a.Entry()}

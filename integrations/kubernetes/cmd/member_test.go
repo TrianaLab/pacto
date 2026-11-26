@@ -143,9 +143,13 @@ func TestIdpPiecesListsProvisioner(t *testing.T) {
 }
 
 func TestNewAdapterNeedsItsFlags(t *testing.T) {
-	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "pacto")
+	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "")
 	if a, err := newAdapter(nil, &options{}); a != nil || err != nil {
-		t.Fatalf("off: %v %v", a, err)
+		t.Fatalf("off with no fullname: %v %v", a, err)
+	}
+	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "pacto")
+	if a, err := newAdapter(nil, &options{}); err != nil || a == nil || !a.Off || a.Name() != "pacto-crossplane-adapter" {
+		t.Fatalf("off: %+v %v", a, err)
 	}
 	for _, o := range []adapterOptions{
 		{auto: true},

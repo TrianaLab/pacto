@@ -1044,15 +1044,20 @@ func evidenceComponents(mgr ctrl.Manager, o *options, namespace string, ident ku
 	return gate, adapter, url, err
 }
 
-// newAdapter is the provider adapter under --crossplane-adapter-auto, nil otherwise. It needs the operator's
-// fullname (OPERATOR_DEPLOYMENT_NAME), which names its objects.
+// newAdapter is the provider adapter under --crossplane-adapter-auto, else an Off one that removes its Deployment
+// (nil with no OPERATOR_DEPLOYMENT_NAME). It needs the operator's fullname (OPERATOR_DEPLOYMENT_NAME), which names
+// its objects.
 func newAdapter(mgr ctrl.Manager, o *options) (*evidence.Adapter, error) {
 	a := o.adapter
-	if !a.auto {
+	fullname := os.Getenv("OPERATOR_DEPLOYMENT_NAME")
+	switch {
+	case !a.auto && fullname != "":
+		// Off still removes the Deployment an earlier configuration applied.
+		return &evidence.Adapter{Fullname: fullname, Off: true}, nil
+	case !a.auto:
 		return nil, nil
 	}
 	ns, name, ok := strings.Cut(a.trust, "/")
-	fullname := os.Getenv("OPERATOR_DEPLOYMENT_NAME")
 	switch {
 	case a.image == "" || a.records == "" || !ok || fullname == "":
 		return nil, errors.New("--crossplane-adapter-auto needs --crossplane-adapter-image, " +
