@@ -355,6 +355,6 @@ test('I: delivery stays out of sight without sign-in', async ({ page }) => {
   await page.goto('/#/delivery/inbox');
   await expect(page.getByTestId('delivery-unavailable')).toBeVisible();
   const primary = page.getByRole('navigation', { name: 'Primary' });
-  await expect(primary.getByRole('link', { name: 'Overview', exact: true })).toBeVisible();
+  await expect(primary.getByRole('link', { name: /^Home/ })).toBeVisible();
   await expect(primary.getByRole('link', { name: 'Delivery' })).toHaveCount(0);
 });

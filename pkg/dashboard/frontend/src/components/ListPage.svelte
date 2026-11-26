@@ -1,0 +1,41 @@
+<script lang="ts">
+  // One anatomy for every list page (#600 page frame): the title and its one-line purpose
+  // from ROUTE_REGISTRY, then in order the header chips, the headline, the context bar,
+  // the figure, Needs attention, the folds and the table toggle, and last the same answer
+  // from a terminal or an agent. A page fills the slots it has.
+  import type { Snippet } from 'svelte';
+  import type { Route } from '../lib/router.ts';
+  import { ROUTE_REGISTRY } from '../lib/routes.ts';
+  // @ts-expect-error PageHeader is untyped Svelte
+  import PageHeader from './PageHeader.svelte';
+
+  let {
+    view, title = '', chips, headline, context, figure, attention, folds, table, children,
+  }: {
+    view: Route['view'];
+    title?: string;
+    chips?: Snippet; headline?: Snippet; context?: Snippet; figure?: Snippet;
+    attention?: Snippet; folds?: Snippet; table?: Snippet; children?: Snippet;
+  } = $props();
+
+  const info = $derived(ROUTE_REGISTRY[view]);
+</script>
+
+<div class="product-page list-page" data-view={view}>
+  <PageHeader title={title || info.title} subtitle={info.purpose}>{@render chips?.()}</PageHeader>
+  {@render headline?.()}
+  {@render context?.()}
+  {@render figure?.()}
+  {@render attention?.()}
+  {@render children?.()}
+  {@render folds?.()}
+  {@render table?.()}
+  {#if info.cli && info.mcp}
+    <p class="lp-agent t-meta" data-testid="same-answer">Same answer from an agent or a terminal: <code>pacto {info.cli}</code> or <code>{info.mcp}</code></p>
+  {/if}
+</div>
+
+<style>
+  .list-page { display: flex; flex-direction: column; gap: var(--sp-4); min-inline-size: 0; }
+  .lp-agent { margin: 0; overflow-wrap: anywhere; }
+</style>

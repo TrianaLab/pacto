@@ -9,18 +9,18 @@ import { revisionGraphUrl } from './graphFocus';
 // node/edge, open inspection, Escape closes and restores focus, full-detail link works).
 
 test.describe('keyboard operability', () => {
-  test('"/" opens entity search outside an input; Escape closes it', async ({ page }) => {
+  test('"/" opens the command palette outside an input (A4); Escape closes it', async ({ page }) => {
     await appReady(page);
     await page.keyboard.press('/');
-    await expect(page.locator('.es-panel')).toBeVisible();
+    await expect(page.locator('.cp-panel')).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.locator('.es-panel')).toHaveCount(0);
+    await expect(page.locator('.cp-panel')).toHaveCount(0);
   });
 
   test('"/" typed inside an input stays literal text (no shortcut hijack)', async ({ page }) => {
     await appReady(page);
-    await page.keyboard.press('/'); // open search so there is a focused input
-    const input = page.locator('.es-panel input');
+    await page.keyboard.press('/'); // open the palette so there is a focused input
+    const input = page.locator('.cp-panel input');
     await expect(input).toBeFocused();
     await input.press('/');
     await expect(input).toHaveValue('/'); // the slash is text, not a re-trigger

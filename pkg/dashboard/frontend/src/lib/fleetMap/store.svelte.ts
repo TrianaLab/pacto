@@ -21,9 +21,12 @@ export const PAGE_LIMIT = 1000;
 
 export type GroupBy = 'domain' | 'team' | 'environment';
 
+/** The reader scope a map is read in (scope.svelte.ts scopeQuery). */
+export interface MapScope { scope?: 'me' | 'teams' | 'fleet'; teams?: string }
+
 export interface Fetchers {
-  map: (q: { groupBy?: string }) => Promise<FleetMapAnswer>;
-  nodes: (q: { groupBy?: string; group: string; environment?: string; offset?: number; limit?: number }) => Promise<FleetMapNodesPage>;
+  map: (q: { groupBy?: string } & MapScope) => Promise<FleetMapAnswer>;
+  nodes: (q: { groupBy?: string; group: string; environment?: string; offset?: number; limit?: number } & MapScope) => Promise<FleetMapNodesPage>;
   focus?: (q: { service: string; hops?: number }) => Promise<FleetMapFocusAnswer>;
 }
 
@@ -49,6 +52,7 @@ export class FleetMapStore {
   environments = $state.raw<FleetMapAnswer | null>(null);
   groupBy: GroupBy = 'domain';
   environment = '';
+  scope: MapScope = {};
 
   private pages = new Map<string, GroupPage>();
   private queue: string[] = [];
@@ -63,15 +67,18 @@ export class FleetMapStore {
   /** The environment node pages are read in: none in the environment grouping, where each target already sits in its own. */
   private get pageEnvironment(): string { return this.groupBy === 'environment' ? '' : this.environment; }
 
-  private key(group: string): string { return `${this.snapshotId}|${this.groupBy}|${this.pageEnvironment}|${group}`; }
+  private get scopeKey(): string { return `${this.scope.scope ?? ''}:${this.scope.teams ?? ''}`; }
+
+  private key(group: string): string { return `${this.snapshotId}|${this.scopeKey}|${this.groupBy}|${this.pageEnvironment}|${group}`; }
 
   /**
    * load reads the whole-fleet answer; a new snapshot or grouping drops every
    * cached page. The answer does not depend on the environment, so a new
    * environment alone reads no answer: its node pages have their own keys.
    */
-  async load(groupBy: GroupBy = this.groupBy, environment = this.environment): Promise<void> {
-    if (this.answer && groupBy === this.groupBy && environment !== this.environment) {
+  async load(groupBy: GroupBy = this.groupBy, environment = this.environment, scope: MapScope = this.scope): Promise<void> {
+    const sameScope = (scope.scope ?? '') === (this.scope.scope ?? '') && (scope.teams ?? '') === (this.scope.teams ?? '');
+    if (this.answer && groupBy === this.groupBy && sameScope && environment !== this.environment) {
       this.environment = environment;
       this.revision++;
       return;
@@ -80,12 +87,13 @@ export class FleetMapStore {
     this.loading = true;
     try {
       const t0 = performance.now();
-      const a = await this.fetchers.map({ groupBy });
+      const a = await this.fetchers.map({ groupBy, ...scope });
       // The read and its parse, for the scale spec (fleet-map-scale.spec.ts reads the measures).
       performance.measure?.('fleetmap:fetch', { start: t0 });
       if (seq !== this.loadSeq) return;
-      if (a?.meta?.snapshotId !== this.snapshotId || groupBy !== this.groupBy) this.clear();
+      if (a?.meta?.snapshotId !== this.snapshotId || groupBy !== this.groupBy || !sameScope) this.clear();
       this.groupBy = groupBy;
+      this.scope = scope;
       this.environment = environment;
       this.answer = a;
       this.error = null;
@@ -126,7 +134,7 @@ export class FleetMapStore {
     if (this.envSeq || this.environments?.meta?.snapshotId === this.snapshotId) return;
     const seq = ++this.envSeq;
     try {
-      const a = await this.fetchers.map({ groupBy: 'environment' });
+      const a = await this.fetchers.map({ groupBy: 'environment', ...this.scope });
       if (seq === this.envSeq) this.environments = a;
     } catch {
       // ponytail: no retry; the next snapshot asks again.
@@ -175,7 +183,7 @@ export class FleetMapStore {
 
   private async fetchGroup(group: string, k: string): Promise<void> {
     const page: GroupPage = { group, nodes: [], edges: [], total: 0, complete: false };
-    const q = { groupBy: this.groupBy, group, environment: this.pageEnvironment || undefined, limit: PAGE_LIMIT };
+    const q = { groupBy: this.groupBy, group, environment: this.pageEnvironment || undefined, limit: PAGE_LIMIT, ...this.scope };
     try {
       for (let offset = 0; ; offset += PAGE_LIMIT) {
         const r = await this.fetchers.nodes({ ...q, offset });

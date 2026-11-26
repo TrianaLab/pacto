@@ -12,13 +12,13 @@ import { expect, type Page } from '@playwright/test';
 /**
  * appReady opens `path` and returns once the dashboard can answer: the wasm engine has
  * resolved `window.__pactoReady` (boot.js sets it, and every API call queues behind it)
- * and the capability-gated Operational Graph link is on screen, which proves the app
- * mounted, fetched its capabilities and found the fleet provider.
+ * and the sidebar's Home link is on screen, which proves the app mounted on a host
+ * that is not the offline export.
  */
 export async function appReady(page: Page, path = '/'): Promise<void> {
   await page.goto(path);
   await page.evaluate(() => (window as unknown as { __pactoReady?: Promise<void> }).__pactoReady);
-  await expect(page.getByRole('link', { name: 'Operational Graph' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: /^Home/ })).toBeVisible();
 }
 
 /**

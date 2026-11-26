@@ -37,7 +37,7 @@ describe('buildCommands', () => {
   it('flattenCommands preserves group order', () => {
     const flat = flattenCommands(buildCommands('', services));
     expect(flat[0].label).toBe('Services'); // first View is "Services" (href #/)
-    expect(flat[flat.length - 1].action).toBe('autoreload');
+    expect(flat[flat.length - 1].action).toBe('help');
   });
 });
 
@@ -61,7 +61,7 @@ describe('buildCommands — capability-aware views (Part 1: one destination per 
     expect(new Set(hrefs).size).toBe(hrefs.length); // no two rows opening the same screen
     // "compare" is the action, not a second destination -- it still finds the workspace.
     const found = buildCommands('compare', [], true).find((g) => g.label === 'Views')?.items || [];
-    expect(found.map((v) => v.label)).toEqual(['Change analysis']);
+    expect(found.map((v) => v.label)).toEqual(['Check a change']);
   });
 
   /**
@@ -79,9 +79,9 @@ describe('buildCommands — capability-aware views (Part 1: one destination per 
     }
   });
 
-  it('opens Needs attention on the Overview, beside the map', () => {
+  it('opens Needs attention on Home, beside the map', () => {
     const views = buildCommands('attention', [], true).find((g) => g.label === 'Views')?.items || [];
-    expect(views.map((v) => [v.label, v.href])).toEqual([['Needs attention (Overview)', '#/fleet/attention']]);
+    expect(views.map((v) => [v.label, v.href])).toEqual([['Needs attention', '#/fleet/attention']]);
   });
 
   it('sends Readiness to the whole revision population, not to the failure backlog', () => {
@@ -116,7 +116,15 @@ describe('buildCommands — capability-aware views (Part 1: one destination per 
     const groups = buildCommands('orders', services, true);
     const search = groups.find((g) => g.label === 'Search')?.items[0];
     expect(search).toMatchObject({ kind: 'action', action: 'search', query: 'orders', label: 'Search entities for "orders"' });
-    expect(buildCommands('', services, true).find((g) => g.label === 'Search')).toBeUndefined();
+    // With nothing typed the first row opens the entity search, so "/" then Enter finds an entity.
+    expect(buildCommands('', services, true)[0]).toEqual({ label: 'Search', items: [{ kind: 'action', action: 'search', query: '', label: 'Search services, revisions and targets' }] });
+  });
+
+  it('offers the keyboard shortcuts, the glossary and the building blocks', () => {
+    const first = (q: string) => flattenCommands(buildCommands(q, services, true)).filter((c) => c.kind !== 'action' || c.action !== 'search')[0];
+    expect(first('keyboard')).toMatchObject({ action: 'help' });
+    expect(first('glossary')).toMatchObject({ href: '#/glossary' });
+    expect(first('building block')).toMatchObject({ href: '#/build' });
   });
 
   it('offers the delivery views where delivery is served', () => {
@@ -125,14 +133,14 @@ describe('buildCommands — capability-aware views (Part 1: one destination per 
     expect(labels('delivery', false)).not.toContain('Delivery inbox');
   });
 
-  it('takes Metrics from the nav item, after the last delivery view and before Operational graph', () => {
+  it('takes Metrics from the nav item, after the last delivery view and before Data sources', () => {
     const item = metricsNavItem();
     for (const delivery of [false, true]) {
       const views = buildCommands('', services, true, delivery).find((g) => g.label === 'Views')!.items;
       const i = views.findIndex((v) => v.label === item.label);
-      expect(views[i]).toMatchObject({ label: item.label, href: item.href, hint: 'Change and delivery' });
-      expect(views[i - 1].label).toBe(delivery ? 'Delivery published' : 'Change analysis');
-      expect(views[i + 1].label).toBe('Operational graph');
+      expect(views[i]).toMatchObject({ label: item.label, href: item.href });
+      expect(views[i - 1].label).toBe(delivery ? 'Delivery published' : 'Offerings');
+      expect(views[i + 1].label).toBe('Data sources');
     }
     for (const q of ['stats', 'lead time', 'trends']) {
       expect(buildCommands(q, services, true).find((g) => g.label === 'Views')!.items.map((v) => v.label)).toContain('Metrics');

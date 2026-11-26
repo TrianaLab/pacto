@@ -27,7 +27,19 @@ export interface Route {
     | 'delivery-change'       // /delivery/changes/:namespace/:name
     | 'delivery-history'      // /delivery/history[?namespace=&stage=]
     | 'delivery-publish'      // /delivery/publish
-    | 'metrics';              // /metrics[?window=&metric=&environment=&offset=&limit=&servicesOffset=&servicesLimit=&depth=]
+    | 'metrics'               // /metrics[?window=&metric=&environment=&offset=&limit=&servicesOffset=&servicesLimit=&depth=]
+    // The #600 frame (P10). Home is the overview driven by the scope switch: /me opens it
+    // scoped to me. The pages a later phase draws open their closest page meanwhile
+    // (interimTarget).
+    | 'me'                    // /me
+    | 'fleet-feed'            // /fleet/feed
+    | 'glossary'              // /glossary
+    | 'fleet-person'          // /fleet/people/:id
+    | 'fleet-cluster'         // /fleet/clusters/:name
+    | 'delivery-stage'        // /delivery/stages/:namespace/:name
+    | 'metrics-runs'          // /metrics/runs
+    | 'repository'            // /repositories/:host/:path
+    | 'build';                // /build
   params: Record<string, string>;
 }
 
@@ -101,6 +113,13 @@ export function parseHash(hash: string | null | undefined): Route {
   // #/readiness
   if (path === 'readiness') return { view: 'readiness', params: {} };
 
+  if (path === 'me') return { view: 'me', params: {} };
+  if (path === 'glossary') return { view: 'glossary', params: pick(query, ['term']) };
+  if (path === 'build') return { view: 'build', params: {} };
+  // #/repositories/<host>/<path>: the host is one segment, the path the rest.
+  const repo = path.match(/^repositories\/([^/]+)\/(.+)$/);
+  if (repo) return { view: 'repository', params: { host: decodeURIComponent(repo[1]), path: decodeURIComponent(repo[2]) } };
+
   // Operational-graph (fleet) product IA. The backend route builder
   // (fleetroute.go) emits exactly these paths as authoritative hrefs; parseFleet is
   // their frontend counterpart. Keys are percent-escaped path segments, so they
@@ -116,6 +135,7 @@ export function parseHash(hash: string | null | undefined): Route {
   // #/metrics: Pacto's outcomes over time. `offset` and `limit` page the records panel,
   // `servicesOffset` and `servicesLimit` the services table, `depth` the promotion-depth filter.
   if (path === 'metrics') return { view: 'metrics', params: pick(query, METRICS_QUERY) };
+  if (path === 'metrics/runs') return { view: 'metrics-runs', params: {} };
 
   // #/impact?svc=&old=&new=&observed=1 — the superseded standalone impact deep link.
   // It parses to the Change analysis workspace so an old bookmark still lands on the
@@ -247,6 +267,14 @@ function parseFleet(path: string, query: string): Route {
     return { view: 'fleet-entity-list', params };
   }
 
+  if (rest === 'feed') return { view: 'fleet-feed', params: {} };
+  const one = rest.match(/^(people|clusters)\/(.+)$/);
+  if (one) {
+    return one[1] === 'people'
+      ? { view: 'fleet-person', params: { id: decodeURIComponent(one[2]) } }
+      : { view: 'fleet-cluster', params: { name: decodeURIComponent(one[2]) } };
+  }
+
   // The external-system list narrows by class.
   if (rest === 'externals') return { view: 'fleet-externals', params: pick(query, ['text', 'class', 'outsideContract', 'offset', 'limit', 'sort']) };
 
@@ -319,9 +347,9 @@ const DELIVERY_QUERY = ['namespace', 'stage', 'offset', 'limit', 'q', 'environme
 
 function parseDelivery(path: string, query: string): Route {
   const rest = path.slice('delivery'.length).replace(/^\//, '');
-  const change = rest.match(/^changes\/([^/]+)\/([^/]+)$/);
+  const change = rest.match(/^(changes|stages)\/([^/]+)\/([^/]+)$/);
   if (change) {
-    return { view: 'delivery-change', params: { namespace: decodeURIComponent(change[1]), name: decodeURIComponent(change[2]) } };
+    return { view: change[1] === 'stages' ? 'delivery-stage' : 'delivery-change', params: { namespace: decodeURIComponent(change[2]), name: decodeURIComponent(change[3]) } };
   }
   const params: Record<string, string> = {};
   const qs = new URLSearchParams(query);
@@ -790,4 +818,54 @@ export function deliveryHistoryUrl(opts: { namespace?: string; stage?: string } 
 
 export function deliveryChangeUrl(namespace: string, name: string): string {
   return `#/delivery/changes/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`;
+}
+
+// ── the #600 frame (P10) ─────────────────────────────────────────────────────
+
+export function meUrl(): string { return '#/me'; }
+export function fleetFeedUrl(): string { return '#/fleet/feed'; }
+/** The glossary, scrolled to one term when given. */
+export function glossaryUrl(term = ''): string { return term ? `#/glossary?term=${encodeURIComponent(term)}` : '#/glossary'; }
+export function buildUrl(): string { return '#/build'; }
+export function metricsRunsUrl(): string { return '#/metrics/runs'; }
+export function fleetPersonUrl(id: string): string { return `#/fleet/people/${encodeURIComponent(id)}`; }
+export function fleetClusterUrl(name: string): string { return `#/fleet/clusters/${encodeURIComponent(name)}`; }
+export function deliveryStageUrl(namespace: string, name: string): string {
+  return `#/delivery/stages/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`;
+}
+/** The path keeps its slashes: only each of its segments is escaped. */
+export function repositoryUrl(host: string, path: string): string {
+  return `#/repositories/${encodeURIComponent(host)}/${path.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+/**
+ * interimTarget is where a route whose page a later #600 phase draws opens meanwhile:
+ * its closest existing page, so a link to it never lands on an empty screen. Each page
+ * phase deletes its line. null = the route has its own page.
+ */
+export function interimTarget(route: Route): string | null {
+  const p = route.params;
+  switch (route.view) {
+    case 'fleet-feed': // P15
+    case 'fleet-person': // P23
+    case 'repository': // P33
+      return fleetOverviewUrl();
+    case 'fleet-cluster': // P22: Data sources lists the clusters
+      return fleetSourcesUrl();
+    case 'delivery-stage': // P22
+      return deliveryHistoryUrl({ namespace: p.namespace, stage: p.name });
+    case 'metrics-runs': // P31: the records panel of Metrics
+      return metricsUrl();
+    default:
+      return null;
+  }
+}
+
+/**
+ * landingHash is where an empty URL opens (Decision 6, maintainer answer Q5): Home
+ * scoped to me when the signed-in person belongs to a team, else Home over the fleet.
+ * A bare #/ stays the overview.
+ */
+export function landingHash(teams: number): string {
+  return teams > 0 ? meUrl() : fleetOverviewUrl();
 }

@@ -99,6 +99,7 @@ type DeleteResponse<P extends keyof paths> =
 
 /** Who the dashboard acts as: the identity mode and the signed-in person. */
 export type Session = GetResponse<'/api/session'>;
+export type MeAnswer = GetResponse<'/api/me'>;
 
 // ── delivery wire types ──────────────────────────────────────────────────────
 /** Who delivery classifies the caller as, with the published team rule. */
@@ -577,6 +578,8 @@ export const api = {
   // ── Session: who the dashboard acts as and how people sign in. ──
   /** The identity mode and the signed-in person, as the API server names them. */
   session: (): Promise<Session> => readSession(),
+  /** Who is looking and the teams that are theirs, each with why (never a team the reader chose). */
+  me: (): Promise<MeAnswer> => unwrap(client.GET('/api/me')),
   /** Signs in with a pasted Kubernetes bearer token (POST /auth/token, outside the
    *  API). The server checks it with the cluster and keeps it in the session.
    *  `link` says the token came from a sign-in link, which the server accepts

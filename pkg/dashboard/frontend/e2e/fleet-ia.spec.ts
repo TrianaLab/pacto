@@ -8,8 +8,11 @@ import { appReady } from './ready';
 // actionable navigation, global search, deep-link reload and browser back. No
 // physical-device testing is claimed — these run headless in CI's chromium.
 
+// "/" opens the palette, whose first row opens the entity search (A4).
 async function openSearch(page: Page) {
   await page.keyboard.press('/');
+  await expect(page.locator('.cp-panel')).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('combobox', { name: 'Search services, revisions and targets' })).toBeVisible({ timeout: 10_000 });
 }
 

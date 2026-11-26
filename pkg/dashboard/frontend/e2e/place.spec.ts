@@ -24,7 +24,7 @@ const TOLERANCE = 8;
 
 async function boot(page: Page) {
   await page.goto('/');
-  await expect(page.getByRole('link', { name: 'Operational Graph' })).toBeVisible({ timeout: T });
+  await expect(page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: /^Home/ })).toBeVisible({ timeout: T });
 }
 
 async function openService(page: Page) {

@@ -1,8 +1,10 @@
 <script>
-  // The B2 sidebar (SPEC 20): grouped, collapsible to a 60px icon rail.
-  //   >= 1200px  it pushes the content; the reader's choice is stored per browser, and
-  //              with none it starts expanded from 1440px and collapsed below.
-  //   768-1199   it always starts collapsed; expanding opens a sheet over the content
+  // The sidebar (SPEC 20, amendment 2026-11-25l): no section labels, Data sources and
+  // Settings pinned at the bottom, collapsible to a 60px icon rail from the toggle at
+  // its top or with "[".
+  //   >= 1180px  it pushes the content; the reader's choice is stored per browser, and
+  //              with none it starts expanded.
+  //   768-1179   it always starts collapsed; expanding opens a sheet over the content
   //              that is never stored. "[" moves focus into it, so nothing it covers
   //              keeps focus (WCAG 2.4.11). Escape with focus inside it, a click outside,
   //              a link, leaving it with Tab or a route change closes it (Escape returns
@@ -25,12 +27,12 @@
   let toggleEl = $state(null);
 
   const mode = $derived(vw < 768 ? 'none'
-    : vw < 1200 ? (over ? 'over' : 'rail')
-    : (stored ? stored === 'expanded' : vw >= 1440) ? 'open' : 'rail');
+    : vw < 1180 ? (over ? 'over' : 'rail')
+    : (stored ? stored === 'expanded' : true) ? 'open' : 'rail');
   const expanded = $derived(mode === 'open' || mode === 'over');
 
-  // The sheet belongs to the 768-1199 band only.
-  $effect(() => { if (vw >= 1200 || vw < 768) over = false; });
+  // The sheet belongs to the 768-1179 band only.
+  $effect(() => { if (vw >= 1180 || vw < 768) over = false; });
 
   let animTimer = 0;
   function toggle() {
@@ -40,7 +42,7 @@
     anim = true;
     clearTimeout(animTimer);
     animTimer = setTimeout(() => { anim = false; }, 300);
-    if (vw < 1200) { over = want; return; }
+    if (vw < 1180) { over = want; return; }
     stored = want ? 'expanded' : 'collapsed';
     try { localStorage.setItem(KEY, stored); } catch { /* private mode: the choice lasts this page */ }
   }
@@ -111,6 +113,7 @@
   }
   .side.anim, .side.anim .side-in { transition: inline-size var(--dur-3) var(--ease-in-place); }
   .side-in {
+    display: flex; flex-direction: column;
     block-size: 100%; inline-size: 100%;
     overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin;
     background: var(--c-surface); border-right: 1px solid var(--c-border);
@@ -139,13 +142,15 @@
   }
   .side[data-rail='rail'] :global(.nav-group + .nav-group) { margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--c-border); }
   .side[data-rail='rail'] :global(.nav-item) { justify-content: center; padding: var(--sp-2) 0; }
-  .side[data-rail='rail'] :global(.nav-cnt), .side[data-rail='rail'] :global(.nav-meta) { display: none; }
+  /* Off screen, still named: the badge shows the count in the rail. */
+  .side[data-rail='rail'] :global(.nav-cnt), .side[data-rail='rail'] :global(.nav-meta) {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; padding: 0; border: 0;
+  }
   .side[data-rail='rail'] :global(.nav-bdg) {
     display: block; position: absolute; top: 1px; right: 0;
     font: 700 var(--text-xs)/1.2 var(--font-sans); color: var(--c-err);
     background: var(--c-err-bg); border: 1px solid var(--c-err-border); border-radius: 999px; padding: 0 3px;
   }
-  .side[data-rail='rail'] :global(.nav-tipx) { display: inline; font-weight: 400; color: var(--c-text-2); }
   /* The tooltip is the label itself, so the accessible name and the tip are the same words. */
   .side[data-rail='rail'] :global(.nav-item:is(:hover, :focus-visible) .nav-label),
   .side-toggle:is(:hover, :focus-visible) .side-tip {

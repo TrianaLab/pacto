@@ -17,17 +17,14 @@ async function axeClean(page: Page) {
 }
 
 test.describe('WASM demo — golden paths', () => {
-  test('the Golden paths item opens the list and the page never scrolls sideways', async ({ page }) => {
+  // Golden paths left the sidebar (Decision 7): its page lights Offerings.
+  test('the Golden paths page lights Offerings and never scrolls sideways', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/#/fleet');
+    await page.goto('/#/fleet/golden-paths');
     await page.addStyleTag({ content: WIDE_FONT });
-    const tab = page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Golden paths' });
-    await tab.scrollIntoViewIfNeeded();
-    await tab.click();
-    await expect(page).toHaveURL(/#\/fleet\/golden-paths$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Golden paths' })).toBeVisible({ timeout: T });
-    await expect(tab).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByRole('button', { name: 'Toggle theme' })).toBeInViewport();
+    await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Offerings' })).toHaveAttribute('aria-current', 'true');
+    await expect(page.getByRole('button', { name: /^Switch to (light|dark) theme$/ })).toBeInViewport();
     expect(await noSideScroll(page)).toBe(true);
   });
 

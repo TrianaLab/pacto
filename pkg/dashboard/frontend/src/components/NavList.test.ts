@@ -17,8 +17,8 @@ function badgeText(attention: { actionable?: number; total?: number }): string |
   document.body.appendChild(target);
   component = mount(NavList, { target, props: { groups: navGroups({ fleet: true }), view: 'fleet-services', attentionTotal: attentionBadge(attention) } });
   flushSync();
-  const att = target.querySelector('a[data-nav="overview"]') as HTMLElement;
-  return document.getElementById(att.getAttribute('aria-describedby')!)?.textContent;
+  const a = target.querySelector('a[data-nav="overview"]')!;
+  return Array.from(a.querySelectorAll('.nav-label, .nav-cnt')).map((n) => n.textContent).join('');
 }
 
 afterEach(() => {
@@ -29,11 +29,11 @@ afterEach(() => {
 
 describe('NavList — attention badge', () => {
   it('shows the actionable items, not the info-grade ones', () => {
-    expect(badgeText({ actionable: 3, total: 40 })).toBe('3 items to look at');
+    expect(badgeText({ actionable: 3, total: 40 })).toBe('Home, 3 errors and warnings');
   });
 
   it('falls back to the total when the engine sends no actionable count', () => {
-    expect(badgeText({ total: 7 })).toBe('7 items to look at');
+    expect(badgeText({ total: 7 })).toBe('Home, 7 errors and warnings');
   });
 
   it('is unknown when the overview carries no attention preview', () => {

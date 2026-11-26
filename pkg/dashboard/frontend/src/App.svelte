@@ -1,7 +1,8 @@
 <script>
   import { onMount } from 'svelte';
   import { finishNarrations } from './lib/narrate.ts';
-  import { parseHash, legacyRedirectTarget, replaceHash, fleetOverviewUrl } from './lib/router.ts';
+  import { parseHash, legacyRedirectTarget, replaceHash, fleetOverviewUrl, interimTarget, landingHash } from './lib/router.ts';
+  import { loadMe, setScope, canScope } from './lib/scope.svelte.ts';
   import { syncFromHash } from './lib/filters.svelte.ts';
   import { toggleTheme } from './lib/theme.svelte.ts';
   import { initTooltipPlacement } from './lib/tooltips.ts';
@@ -14,13 +15,12 @@
   import Person from './components/Person.svelte';
   import SignInScreen from './components/SignInScreen.svelte';
   import CappedList from './components/CappedList.svelte';
-  import Navbar from './Navbar.svelte';
+  import Topbar from './components/Topbar.svelte';
   import Sidebar from './components/Sidebar.svelte';
   import { navGroups, attentionBadge } from './lib/nav.ts';
   import LazyView from './components/LazyView.svelte';
   import DeliveryUnavailable from './components/DeliveryUnavailable.svelte';
   import EmptyState from './components/EmptyState.svelte';
-  import CommandPalette from './CommandPalette.svelte';
   import EntitySearch from './EntitySearch.svelte';
   import FleetOverview from './views/FleetOverview.svelte';
   import FleetServicesView from './views/FleetServicesView.svelte';
@@ -40,6 +40,10 @@
   const loadFleetExternalsView = once(() => import('./views/FleetExternalsView.svelte'));
   const loadFleetOfferingsView = once(() => import('./views/FleetOfferingsView.svelte'));
   const loadFleetMetricsView = once(() => import('./views/FleetMetricsView.svelte'));
+  const loadGlossaryView = once(() => import('./views/GlossaryView.svelte'));
+  const loadBuildView = once(() => import('./views/BuildView.svelte'));
+  const loadKeyboardHelp = once(() => import('./components/KeyboardHelp.svelte'));
+  const loadCommandPalette = once(() => import('./CommandPalette.svelte'));
   // Delivery views load on first use too: most visitors never open them.
   const loadDeliveryInboxView = once(() => import('./views/DeliveryInboxView.svelte'));
   const loadDeliveryEnvironmentsView = once(() => import('./views/DeliveryEnvironmentsView.svelte'));
@@ -69,6 +73,13 @@
   let loadError = $state(null);
   let paletteOpen = $state(false);
   let searchOpen = $state(false);
+  let helpOpen = $state(false);
+  // The shortcuts dialog loads on its first "?" and stays mounted, so closing it returns focus.
+  let helpLoaded = $state(false);
+  $effect(() => { if (helpOpen) helpLoaded = true; });
+  // The palette loads on its first opening too, and stays mounted.
+  let paletteLoaded = $state(false);
+  $effect(() => { if (paletteOpen) paletteLoaded = true; });
   // Which optional capabilities the host serves, so the navbar never exposes a
   // capability the running host has not registered. null = not yet known (show
   // everything until the first probe resolves).
@@ -210,14 +221,6 @@
     return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
   }
 
-  // A6: the primary search affordance (the visible Search button and '/') opens the
-  // global fleet EntitySearch; Cmd/Ctrl-K opens the command palette. Only when fleet
-  // capability is EXPLICITLY false does the affordance fall back to the command
-  // palette rather than opening a dead fleet search. While capability is still
-  // unprobed (null) we open fleet search optimistically (the common case; it fails
-  // gracefully), so the shortcut is never dead-on-arrival on a fleet host.
-  const fleetSearch = $derived(capabilities?.fleet !== false);
-
   // Host class for the dual-UI boundary (Part 1). A Fleet-capable host serves the
   // product IA and redirects legacy routes to it; a non-Fleet host (the offline `pacto
   // doc` export) serves the legacy UI as its ONLY UI. `null` = capabilities not yet
@@ -234,16 +237,30 @@
   $effect(() => {
     const _ = route; // re-run on every navigation
     if (capabilities?.fleet !== true) return;
-    const target = legacyRedirectTarget(location.hash);
+    // An empty URL opens Home scoped to me when a team is mine, else Home (Decision 6).
+    // A bare #/ stays the overview.
+    if (location.hash === '' || location.hash === '#') {
+      loadMe().then((m) => { if (location.hash === '' || location.hash === '#') replaceHash(landingHash(m?.teams?.length ?? 0)); });
+      return;
+    }
+    // #/me is Home scoped to me (My work and the Overview are one page, amendment 2026-11-25m).
+    if (route.view === 'me') {
+      loadMe().then(() => { if (canScope('me')) setScope('me'); replaceHash(fleetOverviewUrl()); });
+      return;
+    }
+    const target = legacyRedirectTarget(location.hash) ?? interimTarget(route);
     if (target) { replaceHash(target); return; }
     if (route.view === 'list') replaceHash(fleetOverviewUrl());
   });
 
+  // A4: the search box, '/' and Cmd/Ctrl-K all open the command palette; the palette's
+  // first row opens the entity search.
   function openSearch() {
-    if (fleetSearch) searchOpen = true;
-    else paletteOpen = true;
+    paletteOpen = true;
   }
 
+  // "g then m" and "g then o" go Home, scoped to me or as it is.
+  let gAt = 0;
   function handlePaletteKeydown(e) {
     if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
       // Never stack the palette over the open Search overlay; the
@@ -251,11 +268,16 @@
       if (searchOpen) return;
       e.preventDefault();
       paletteOpen = !paletteOpen;
-    } else if (e.key === '/' && !isTypingTarget(e) && !paletteOpen && !searchOpen) {
-      // '/' is the discovery shortcut for the primary search affordance; Cmd/Ctrl-K
-      // stays the command palette.
-      e.preventDefault();
-      openSearch();
+      return;
+    }
+    if (isTypingTarget(e) || paletteOpen || searchOpen || helpOpen || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+    if (e.key === '/') { e.preventDefault(); openSearch(); return; }
+    if (e.key === '?') { e.preventDefault(); helpOpen = true; return; }
+    if (e.key === 'g') { gAt = Date.now(); return; }
+    if (Date.now() - gAt < 1200 && (e.key === 'm' || e.key === 'o')) {
+      gAt = 0;
+      if (e.key === 'm' && canScope('me')) setScope('me');
+      location.hash = fleetOverviewUrl();
     }
   }
 
@@ -266,6 +288,7 @@
     else if (id === 'theme') toggleTheme();
     else if (id === 'refresh') loadGlobal(true);
     else if (id === 'autoreload') toggleAutoReload();
+    else if (id === 'help') helpOpen = true;
   }
 
   let mainEl = $state(null);
@@ -275,6 +298,7 @@
   // pacto:refresh so every view reads again now, not at the next poll.
   function onHostRefresh() {
     loadSession();
+    loadMe(true);
     loadGlobal(true);
   }
 
@@ -330,7 +354,7 @@
      hash router owns the URL: it moves focus to the page, never the location. -->
 <button type="button" class="skip-link" onclick={() => mainEl?.focus()}>Skip to content</button>
 {#if auth.loaded && !gated}
-<Navbar
+<Topbar
   {services}
   {sourcesInfo}
   {capabilities}
@@ -343,22 +367,22 @@
   onRefresh={() => loadGlobal(true)}
   onToggleAutoReload={toggleAutoReload}
   onToggleTheme={toggleTheme}
-  {fleetSearch}
   onOpenSearch={openSearch}
   attentionTotal={navAttention}
   sourceCounts={navSourceCounts}
 />
 
-<CommandPalette
+{#if paletteLoaded}<LazyView load={loadCommandPalette}
   open={paletteOpen}
   {services}
   fleet={fleetHost}
   delivery={capabilities?.delivery === true}
   onClose={() => (paletteOpen = false)}
   onAction={handlePaletteAction}
-/>
+/>{/if}
 
 <EntitySearch open={searchOpen} initial={searchInitial} onClose={() => { searchOpen = false; searchInitial = ''; }} />
+{#if helpLoaded}<LazyView load={loadKeyboardHelp} open={helpOpen} onClose={() => (helpOpen = false)} />{/if}
 
 {/if}
 
@@ -466,6 +490,13 @@
     {:else}
       {@render migrating()}
     {/if}
+  {:else if route.view === 'me' || interimTarget(route)}
+    <!-- Home scoped to me, or a page a later phase draws: the effect above opens its page. -->
+    {@render migrating()}
+  {:else if route.view === 'glossary'}
+    <LazyView load={loadGlossaryView} term={route.params.term || ''} />
+  {:else if route.view === 'build'}
+    <LazyView load={loadBuildView} delivery={capabilities?.delivery === true} />
   {:else if route.view === 'fleet-overview'}
     <FleetOverview params={route.params} {refreshTick} />
   {:else if route.view === 'fleet-services'}

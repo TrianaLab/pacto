@@ -15,7 +15,7 @@ const T = 20_000;
 
 async function boot(page: Page) {
   await page.goto('/');
-  await expect(page.getByRole('link', { name: 'Operational Graph' })).toBeVisible({ timeout: T });
+  await expect(page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: /^Home/ })).toBeVisible({ timeout: T });
 }
 
 // Open a service page for a service that has deployments and revisions.
@@ -36,13 +36,12 @@ async function openPaymentsService(page: Page) {
 }
 
 test.describe('WASM demo — product pages', () => {
-  test('L1/L22: Navbar Services and the canonical EntryPointServices href both open /fleet/services', async ({ page }) => {
+  test('L1/L22: the palette Services and the canonical EntryPointServices href both open /fleet/services', async ({ page }) => {
     await boot(page);
-    // Wait for capabilities to resolve so the Services nav points at the product list
-    // (a fleet-capable host); before that it is the legacy list.
-    const servicesLink = page.getByRole('link', { name: 'Services' }).first();
-    await expect(servicesLink).toHaveAttribute('href', '#/fleet/services', { timeout: T });
-    await servicesLink.click();
+    // Home hosts the services list (amendment 2026-11-25i): the palette names it.
+    await page.keyboard.press('/');
+    await page.locator('.cp-panel input').fill('Services');
+    await page.getByRole('option', { name: /^Services/ }).click();
     await expect(page).toHaveURL(/#\/fleet\/services/);
     await expect(page.getByRole('heading', { name: 'Services' })).toBeVisible({ timeout: T });
     // The backend emits /fleet/services for EntryPointServices; the router resolves it.

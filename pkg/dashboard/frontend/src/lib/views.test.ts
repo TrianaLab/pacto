@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 // @ts-expect-error js-yaml ships no type declarations
 import { load } from 'js-yaml';
-import { navGroups } from './nav.ts';
+import { navGroups, legacyNav } from './nav.ts';
+import { ROUTE_REGISTRY } from './routes.ts';
 
 /**
  * The view inventory (views.yaml, #600): one entry per route view, sidebar item and
@@ -37,7 +38,10 @@ interface Entry {
 
 const ROOT = process.cwd(); // vitest runs from the frontend package root
 const doc = load(readFileSync(join(ROOT, 'views.yaml'), 'utf8')) as {
-  numbers: { before: { navItems: number; views: number; pages: Record<string, { blocks: number; aboveFold: number }> } };
+  numbers: {
+    before: { navItems: number; views: number; pages: Record<string, { blocks: number; aboveFold: number }> };
+    after: { navItems: number; views: number };
+  };
   entries: Entry[];
 };
 const entries = doc.entries;
@@ -63,12 +67,32 @@ describe('views.yaml', () => {
   });
 
   it('everyNavItemHasAnEntry', () => {
-    const keys = navGroups({ fleet: true, delivery: true }).flatMap((g) => g.items.map((i) => i.key));
-    expect(keys.length).toBe(doc.numbers.before.navItems);
+    const keys = navGroups({ fleet: true, delivery: true, settings: true }).flatMap((g) => g.items.map((i) => i.key));
+    expect(keys.length).toBe(doc.numbers.after.navItems);
     const listed = new Set(of('nav').map((e) => e.nav));
     expect(keys.filter((k) => !listed.has(k)), 'sidebar items with no entry').toEqual([]);
-    const stale = of('nav').filter((e) => !e.added && !keys.includes(e.nav ?? ''));
+    // A nav entry with no sidebar item says where it went.
+    const stale = of('nav').filter((e) => !keys.includes(e.nav ?? '') && e.decision !== 'merge' && e.decision !== 'remove');
     expect(stale.map((e) => e.id), 'nav entries naming no sidebar item').toEqual([]);
+  });
+
+  // ROUTE_REGISTRY (routes.ts) is where a page reads its purpose: total over the views,
+  // and naming the same mockup route and terminal and agent answer as this record.
+  it('routeRegistryAgrees', () => {
+    const views = routeViews();
+    expect(views.filter((v) => !(v in ROUTE_REGISTRY)), 'views with no registry entry').toEqual([]);
+    for (const v of views) {
+      const r = ROUTE_REGISTRY[v as keyof typeof ROUTE_REGISTRY];
+      expect(r.title && r.purpose, `${v} title and purpose`).toBeTruthy();
+      const e = of('route').find((x) => x.view === v)!;
+      expect([r.mockup, r.cli, r.mcp], `${v} against views.yaml ${e.id}`).toEqual([e.mockup, e.cli, e.mcp]);
+    }
+    // The sidebar lights the item the registry names, and only that one.
+    const items = [...navGroups({ fleet: true, delivery: true, settings: true }).flatMap((g) => g.items), ...legacyNav()];
+    for (const v of views) {
+      const lit = items.filter((i) => i.views.includes(v)).map((i) => i.key);
+      expect(lit, `${v} lights`).toEqual(ROUTE_REGISTRY[v as keyof typeof ROUTE_REGISTRY].nav ? [ROUTE_REGISTRY[v as keyof typeof ROUTE_REGISTRY].nav] : []);
+    }
   });
 
   it('everyRemovedEntryNamesADestination', () => {
@@ -102,7 +126,8 @@ describe('views.yaml', () => {
 
   it('records the before numbers', () => {
     const b = doc.numbers.before;
-    expect(b.views).toBe(routeViews().length);
+    expect(b.views).toBe(26);
+    expect(doc.numbers.after.views).toBe(routeViews().length);
     for (const p of ['overview', 'services', 'service', 'revision', 'owners', 'owner', 'changes', 'delivery-inbox', 'metrics']) {
       expect(b.pages[p]?.blocks, `numbers.before.pages.${p}`).toBeGreaterThan(0);
       expect(b.pages[p].aboveFold, `numbers.before.pages.${p}.aboveFold`).toBeGreaterThan(0);

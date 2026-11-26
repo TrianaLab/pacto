@@ -23,12 +23,12 @@ test('the navbar collapses into an accessible hamburger drawer on mobile', async
 
   // Collapsed: the drawer's navigation is not in the DOM/accessibility tree, and
   // the toggle reports collapsed. The desktop nav is display:none (also absent),
-  // so the Operational Graph link resolves to exactly zero accessible matches.
+  // so the Home link resolves to exactly zero accessible matches.
   const hamburger = page.getByRole('button', { name: 'Menu' });
   await expect(hamburger).toBeVisible();
   await expect(hamburger).toHaveAttribute('aria-expanded', 'false');
   await expect(page.locator('#mobile-drawer')).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Operational Graph' })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: /^Home/ })).toHaveCount(0);
 
   // Open: the drawer appears, the toggle reports expanded, and the primary nav
   // (a single landmark) is now reachable.
@@ -36,7 +36,7 @@ test('the navbar collapses into an accessible hamburger drawer on mobile', async
   const drawer = page.locator('#mobile-drawer');
   await expect(drawer).toBeVisible();
   await expect(hamburger).toHaveAttribute('aria-expanded', 'true');
-  await expect(drawer.getByRole('link', { name: 'Operational Graph' })).toBeVisible();
+  await expect(drawer.getByRole('link', { name: /^Home/ })).toBeVisible();
 
   // Escape closes the overlay and the navigation leaves the accessibility tree.
   await page.keyboard.press('Escape');

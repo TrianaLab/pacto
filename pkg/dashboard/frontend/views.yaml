@@ -32,6 +32,10 @@
 #   aka         the "<word> page|panel|board" phrases CLI parity reasons call it
 
 numbers:
+  # What the frame holds now; P37 records the full after numbers.
+  after:
+    navItems: 7
+    views: 35
   before:
     measured: '2026-11-25'
     viewport: 1440x900
@@ -91,11 +95,11 @@ entries:
     kind: route
     view: fleet-overview
     url: '#/fleet'
-    page: Overview
+    page: Home
     question: Is anything wrong in the fleet, and where?
     users: [any]
     decision: keep
-    destination: Overview (P14); an empty hash lands on My work when the person belongs to a team
+    destination: Home (P14), driven by the Me, My teams and Fleet scope switch (amendment 2026-11-25m); an empty hash lands on it scoped to me when the person belongs to a team
     cli: fleet overview
     mcp: pacto_fleet_overview
     withPortal: keep
@@ -541,12 +545,13 @@ entries:
   - id: route.me
     kind: route
     view: me
-    added: P15
+    added: P10
     page: My work
     question: Does anything need me, and what changed that I care about?
     users: [service-owner, approver]
-    decision: keep
-    destination: '#/me, the fleet map scoped to me with Broken and why, decisions and changes behind badges'
+    decision: merge
+    into: route.fleet-overview
+    destination: '#/me opens Home scoped to Me: My work and the Overview are one page (amendment 2026-11-25m, P10)'
     cli: fleet attention
     mcp: pacto_fleet_attention
     withPortal: keep
@@ -693,11 +698,11 @@ entries:
   - id: nav.overview
     kind: nav
     nav: overview
-    page: Overview
+    page: Home
     question: Is anything wrong?
     users: [any]
     decision: keep
-    destination: sidebar, second item after My work (P10)
+    destination: sidebar, first item, named Home; it hosts the service, owner and domain pages (amendments 2026-11-25i and m, P10)
     cli: fleet overview
     mcp: pacto_fleet_overview
     withPortal: keep
@@ -708,8 +713,9 @@ entries:
     page: Services
     question: Which services and external systems exist?
     users: [any]
-    decision: keep
-    destination: sidebar, Organization group (P10)
+    decision: merge
+    into: nav.overview
+    destination: Home groups by domain, team or cluster with search and a collapsed List; the item leaves the sidebar (amendment 2026-11-25i, P10) and its page folds into Home in P24
     cli: fleet search
     mcp: pacto_fleet_search
     withPortal: keep
@@ -720,8 +726,9 @@ entries:
     page: Owners
     question: Who owns what?
     users: [any]
-    decision: keep
-    destination: sidebar, Organization group (P10)
+    decision: merge
+    into: nav.overview
+    destination: Home groups by domain, team or cluster with search and a collapsed List; the item leaves the sidebar (amendment 2026-11-25i, P10) and its page folds into Home in P23
     cli: fleet entities
     mcp: pacto_fleet_entities
     withPortal: keep
@@ -732,8 +739,9 @@ entries:
     page: Domains
     question: How do domains depend on each other?
     users: [platform-engineer]
-    decision: keep
-    destination: sidebar, Organization group (P10)
+    decision: merge
+    into: nav.overview
+    destination: Home groups by domain, team or cluster with search and a collapsed List; the item leaves the sidebar (amendment 2026-11-25i, P10) and its page folds into Home in P25
     cli: fleet entities
     mcp: pacto_fleet_entities
     withPortal: keep
@@ -745,7 +753,7 @@ entries:
     question: Which offerings and golden paths exist?
     users: [service-owner, platform-engineer]
     decision: keep
-    destination: sidebar, Organization group; also lit by golden paths (P10)
+    destination: sidebar, third item; also lit by golden paths (P10)
     cli: fleet offerings
     mcp: pacto_fleet_entities
     withPortal: keep
@@ -770,8 +778,9 @@ entries:
     page: Change analysis
     question: What does a change break?
     users: [service-owner]
-    decision: keep
-    destination: sidebar, Change and delivery group (P10)
+    decision: merge
+    into: nav.overview
+    destination: the service Changes view and the Check a change picker in the palette and on Home; the item leaves the sidebar (amendment 2026-11-25f, P10) and #/fleet/changes redirects in P28
     cli: impact
     mcp: pacto_impact
     withPortal: keep
@@ -783,7 +792,7 @@ entries:
     question: What waits for a decision, and where does each version run?
     users: [approver]
     decision: keep
-    destination: sidebar, Change and delivery group, only where delivery is installed (P10)
+    destination: sidebar, fourth item, only where delivery is installed (P10)
     cli: delivery inbox
     mcp: pacto_delivery_inbox
     withPortal: keep
@@ -795,7 +804,7 @@ entries:
     question: What has Pacto done for us lately?
     users: [platform-engineer]
     decision: keep
-    destination: sidebar, Change and delivery group (P10)
+    destination: sidebar, after Delivery (P10)
     cli: stats
     mcp: pacto_stats
     withPortal: keep
@@ -808,7 +817,7 @@ entries:
     users: [platform-engineer]
     duplicates: [nav.overview]
     decision: merge
-    destination: the Overview's Full screen button opens #/fleet/graph; the item leaves the sidebar (Decision 7, P10)
+    destination: the full-screen fleet map under Home (#/fleet/graph); the item leaves the sidebar (Decision 7, P10)
     into: nav.overview
     cli: fleet map
     mcp: pacto_fleet_map
@@ -821,7 +830,7 @@ entries:
     question: What can Pacto see?
     users: [platform-engineer]
     decision: keep
-    destination: sidebar, System group (P10)
+    destination: sidebar, pinned at the bottom (amendment 2026-11-25l, P10)
     cli: fleet status
     mcp: pacto_fleet_status
     withPortal: keep
@@ -833,8 +842,9 @@ entries:
     page: My work
     question: Does anything need me?
     users: [service-owner, approver]
-    decision: keep
-    destination: sidebar, first item (P10)
+    decision: merge
+    into: nav.overview
+    destination: Home scoped to Me; no item of its own (amendment 2026-11-25m, P10)
     cli: fleet attention
     mcp: pacto_fleet_attention
     withPortal: keep
@@ -847,7 +857,7 @@ entries:
     question: How do I build the platform's blocks?
     users: [platform-engineer]
     decision: keep
-    destination: sidebar, after Overview, as the approved mockup draws it
+    destination: sidebar, second item (P10); the builder replaces its page in P27a
     reason: the builder's MCP tools are 510-S10's and are not on this base yet
     withPortal: keep
     mockup: '#/build'
@@ -859,7 +869,7 @@ entries:
     question: How is this installation configured?
     users: [platform-engineer]
     decision: keep
-    destination: sidebar, last item, read-only without platform-admin
+    destination: sidebar, pinned at the bottom under Data sources once the host serves #/settings (capabilities.settings, 511-S9 P15)
     reason: the settings backend is 511-S9's
     withPortal: keep
     mockup: '#/settings'

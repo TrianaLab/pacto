@@ -32,9 +32,9 @@ test.describe('WASM demo — external systems', () => {
     await line.getByTestId('overview-externals').click();
     await expect(page).toHaveURL(/#\/fleet\/externals$/);
     await expect(page.getByRole('heading', { level: 1, name: 'External systems' })).toBeVisible({ timeout: T });
-    // Services hosts the list: it is marked beneath that item, and no item is added.
+    // Home hosts the list: it is marked beneath that item, and no item is added.
     const nav = page.getByRole('navigation', { name: 'Primary' });
-    await expect(nav.getByRole('link', { name: 'Services', exact: true })).toHaveAttribute('aria-current', 'true');
+    await expect(nav.getByRole('link', { name: /^Home/ })).toHaveAttribute('aria-current', 'true');
     await expect(nav.getByRole('link', { name: /External/ })).toHaveCount(0);
   });
 

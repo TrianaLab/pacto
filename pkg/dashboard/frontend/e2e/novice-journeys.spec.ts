@@ -25,7 +25,7 @@ async function expectNoLegacyScreen(page: Page) {
 
 async function boot(page: Page) {
   await page.goto('/');
-  await expect(page.getByRole('link', { name: 'Operational Graph' })).toBeVisible({ timeout: T });
+  await expect(page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: /^Home/ })).toBeVisible({ timeout: T });
 }
 
 async function openPaymentsService(page: Page) {
@@ -49,10 +49,10 @@ test.describe('novice journey — a first-time user reads ONE product', () => {
     // The question in the title is answered in one line straight under it.
     await expect(page.getByTestId('overview-answer')).toBeVisible({ timeout: T });
     const nav = page.getByRole('navigation', { name: 'Primary' }).first();
-    // The sidebar's groups (SPEC 20): Overview (Needs attention is the list beside its map), then Organization,
-    // Change and delivery, and System.
-    // Names, not text: the count and the source health are descriptions.
-    const names = ['Overview', 'Services', 'Owners', 'Domains', 'Offerings', 'Golden paths', 'Change analysis', 'Delivery', 'Metrics', 'Operational graph', 'Data sources'];
+    // The sidebar (amendments 2026-11-25l and m): Home (Needs attention is the list beside its map),
+    // Build, Offerings, Delivery and Metrics, then Data sources at the bottom.
+    // Names, not text: Home and Data sources carry their units in the name (A15).
+    const names = [/^Home( ?, .+)?$/, 'Build', 'Offerings', 'Delivery', 'Metrics', /^Data sources( ?, .+)?$/];
     await expect(nav.getByRole('link')).toHaveCount(names.length);
     for (const [i, name] of names.entries()) await expect(nav.getByRole('link').nth(i)).toHaveAccessibleName(name);
     await expectNoLegacyScreen(page);
@@ -95,10 +95,12 @@ test.describe('novice journey — a first-time user reads ONE product', () => {
     await expectNoLegacyScreen(page);
   });
 
-  // J4. "What is out there?" Inventory from the primary nav, navigable to an entity.
-  test('J4: the inventory is reachable from the nav and a row opens a real entity', async ({ page }) => {
+  // J4. "What is out there?" Inventory from the palette (Home hosts it), navigable to an entity.
+  test('J4: the inventory is reachable from the palette and a row opens a real entity', async ({ page }) => {
     await boot(page);
-    await page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: 'Services' }).click();
+    await page.keyboard.press('/');
+    await page.locator('.cp-panel input').fill('Services');
+    await page.getByRole('option', { name: /^Services/ }).click();
     await expect(page).toHaveURL(/#\/fleet\/services/, { timeout: T });
     await page.locator('.sv-item a.entity-link').first().click();
     await expect(page).toHaveURL(/#\/fleet\/services\//, { timeout: T });
@@ -180,11 +182,11 @@ test.describe('novice journey — a first-time user reads ONE product', () => {
     await expectNoLegacyScreen(page);
   });
 
-  // J9. "Will this dump the whole estate on me?" The graph tab opens on the whole fleet
-  // drawn by group, from the server's aggregates, so it is calm and never a hairball.
-  test('J9: the graph opens on the whole fleet by group, never a hairball', async ({ page }) => {
+  // J9. "Will this dump the whole estate on me?" Home opens on the whole fleet drawn by
+  // group, from the server's aggregates, so it is calm and never a hairball.
+  test('J9: Home opens on the whole fleet by group, never a hairball', async ({ page }) => {
     await boot(page);
-    await page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: 'Operational Graph' }).click();
+    await page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: /^Home/ }).click();
     await expect(page).toHaveURL(/#\/fleet(\/graph)?$/, { timeout: T });
     await expect(page.getByTestId('fleet-map-summary')).toBeVisible({ timeout: T });
     // The level follows density: the demo's few dozen services fit at Services, a

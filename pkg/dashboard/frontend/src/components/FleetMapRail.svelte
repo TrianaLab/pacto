@@ -22,6 +22,7 @@
   import { countOf, formatCount, statusLabel } from '../lib/format';
   import { SEVERITY_GLYPH } from '../lib/fleetMap/render';
   import { hashForHref } from '../lib/router';
+  import { scopeQuery } from '../lib/scope.svelte';
   import { ownerKeyLabel, ownerKeyKind } from '../lib/owners';
   import { degradedSourceSummary, snapshotKnowledge } from '../lib/knowledgeState';
 
@@ -54,12 +55,15 @@
   let seq = 0;
 
   const active = $derived(RAIL_FILTERS.filter((k) => filters[k]).map((k) => [k, filters[k]] as const));
-  const filterKey = $derived(active.map(([k, v]) => `${k}=${v}`).join('&'));
+  // Through a string, so who-is-looking arriving with the same scope asks nothing again.
+  const scopedKey = $derived(JSON.stringify(scopeQuery()));
+  const scoped = $derived(JSON.parse(scopedKey) as Record<string, string>);
+  const filterKey = $derived([...active, ...Object.entries(scoped)].map(([k, v]) => `${k}=${v}`).join('&'));
 
   // A new filter starts from the first thirty again.
   $effect(() => { void filterKey; untrack(() => { limit = STEP; }); });
   $effect(() => {
-    const q = { ...Object.fromEntries(active), staleOnly: filters.staleOnly === '1' || undefined, limit };
+    const q = { ...Object.fromEntries(active), ...scoped, staleOnly: filters.staleOnly === '1' || undefined, limit };
     const mine = ++seq, key = filterKey;
     api.fleetAttention(q as never)
       .then((r) => { if (mine === seq) { answer = { key, list: r }; error = null; } })

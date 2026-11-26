@@ -223,16 +223,14 @@ test.describe('WASM dashboard demo — workflows', () => {
     await expect(page).toHaveURL(/#\/fleet$/, { timeout: 20_000 });
   });
 
-  // The sidebar groups every destination (SPEC 20): Overview on top (Needs attention is
-  // the list beside its map),
-  // then Organization, Change and delivery (Delivery where it is served; the demo
-  // simulates it) and System. Readiness is not an item, and the legacy-only
-  // destinations never leak onto a Fleet host.
+  // The sidebar (amendments 2026-11-25l and m): Home, Build, Offerings, Delivery (the demo
+  // simulates it) and Metrics, then Data sources pinned at the bottom. Readiness is not an
+  // item, and the legacy-only destinations never leak onto a Fleet host.
   test('navigation exposes exactly the primary destinations (no dead tabs)', async ({ page }) => {
     await appReady(page);
     const nav = page.getByRole('navigation', { name: 'Primary' }).first();
-    // Names, not text: the count and the source health are descriptions.
-    const names = ['Overview', 'Services', 'Owners', 'Domains', 'Offerings', 'Golden paths', 'Change analysis', 'Delivery', 'Metrics', 'Operational graph', 'Data sources'];
+    // Names, not text: Home and Data sources carry their units in the name (A15).
+    const names = [/^Home( ?, .+)?$/, 'Build', 'Offerings', 'Delivery', 'Metrics', /^Data sources( ?, .+)?$/];
     await expect(nav.getByRole('link')).toHaveCount(names.length);
     for (const [i, name] of names.entries()) await expect(nav.getByRole('link').nth(i)).toHaveAccessibleName(name);
   });
@@ -1358,6 +1356,6 @@ test.describe('WASM dashboard demo — workflows', () => {
     await appReady(page);
     await page.keyboard.press('Tab');
     expect(await page.evaluate(() => document.activeElement?.tagName)).toBeTruthy();
-    await expect(page.getByRole('link', { name: 'Operational Graph' })).toHaveAttribute('href', /#\/fleet/);
+    await expect(page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: /^Home/ })).toHaveAttribute('href', /#\/fleet/);
   });
 });

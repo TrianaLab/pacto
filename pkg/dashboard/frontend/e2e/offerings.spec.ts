@@ -32,7 +32,7 @@ test.describe('WASM demo — platform offerings', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Platform offerings' })).toBeVisible({ timeout: T });
     await expect(tab).toHaveAttribute('aria-current', 'page');
     // The bar's controls stay on screen beside the sidebar.
-    await expect(page.getByRole('button', { name: 'Toggle theme' })).toBeInViewport();
+    await expect(page.getByRole('button', { name: /^Switch to (light|dark) theme$/ })).toBeInViewport();
     expect(await noSideScroll(page)).toBe(true);
   });
 

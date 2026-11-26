@@ -2,40 +2,31 @@ import { describe, it, expect } from 'vitest';
 import { navGroups, legacyNav, navCurrent, navCount, railCount, sourceHealth, metricsNavItem } from './nav';
 import { buildCommands } from './commands';
 
-const find = (key: string, caps: unknown = { fleet: true, delivery: true }) =>
-  navGroups(caps).flatMap((g) => g.items).find((i) => i.key === key)!;
 
-describe('navCurrent: the item a page belongs to agrees with its breadcrumb trail', () => {
+describe('navCurrent: the item a page belongs to agrees with ROUTE_REGISTRY', () => {
   it.each([
-    ['fleet-services', 'services'], ['fleet-owners', 'owners'], ['fleet-domains', 'domains'],
-    ['fleet-offerings', 'offerings'], ['fleet-golden-paths', 'golden-paths'], ['fleet-sources', 'sources'],
-    ['fleet-overview', 'overview'], ['fleet', 'graph'], ['changes', 'changes'],
-    ['delivery-inbox', 'delivery'], ['metrics', 'metrics'],
-  ])('%s is the page of %s', (view, key) => {
+    ['fleet-overview', 'overview', 'page'], ['fleet-services', 'overview', 'true'], ['fleet-owners', 'overview', 'true'],
+    ['fleet-domains', 'overview', 'true'], ['fleet', 'overview', 'true'], ['changes', 'overview', 'true'], ['fleet-externals', 'overview', 'true'],
+    ['build', 'build', 'page'], ['fleet-offerings', 'offerings', 'page'], ['fleet-golden-paths', 'offerings', 'true'],
+    ['delivery-inbox', 'delivery', 'page'], ['delivery-history', 'delivery', 'true'], ['delivery-stage', 'delivery', 'true'],
+    ['metrics', 'metrics', 'page'], ['metrics-runs', 'metrics', 'true'], ['fleet-sources', 'sources', 'page'], ['fleet-cluster', 'sources', 'true'],
+  ])('%s lights %s as %s', (view, key, current) => {
     const lit = navGroups({ fleet: true, delivery: true }).flatMap((g) => g.items).filter((i) => navCurrent(i, view, ''));
-    expect(lit.map((i) => [i.key, navCurrent(i, view, '')])).toEqual([[key, 'page']]);
+    expect(lit.map((i) => [i.key, navCurrent(i, view, '')])).toEqual([[key, current]]);
+  });
+
+  it('lights nothing on the glossary', () => {
+    expect(navGroups({ fleet: true, delivery: true }).flatMap((g) => g.items).filter((i) => navCurrent(i, 'glossary', ''))).toEqual([]);
   });
 
   // Every entity page shares one view id, so the kind decides; the item is marked
   // "true", never "page": the entity page is beneath it, not it.
   it.each([
-    ['service', 'services'], ['revision', 'services'], ['target', 'services'], ['owner', 'owners'],
-    ['domain', 'domains'], ['offering', 'offerings'], ['golden-path', 'golden-paths'], ['source', 'sources'],
-    ['external', 'services'],
+    ['service', 'overview'], ['revision', 'overview'], ['target', 'overview'], ['owner', 'overview'],
+    ['domain', 'overview'], ['external', 'overview'], ['offering', 'offerings'], ['golden-path', 'offerings'], ['source', 'sources'],
   ])('a %s entity page sits under %s', (kind, key) => {
     const lit = navGroups({ fleet: true }).flatMap((g) => g.items).filter((i) => navCurrent(i, 'fleet-entity', kind));
     expect(lit.map((i) => [i.key, navCurrent(i, 'fleet-entity', kind)])).toEqual([[key, 'true']]);
-  });
-
-  it('marks Services "true" on the external-system list it hosts, and adds no sidebar item', () => {
-    const lit = navGroups({ fleet: true }).flatMap((g) => g.items).filter((i) => navCurrent(i, 'fleet-externals', ''));
-    expect(lit.map((i) => [i.key, navCurrent(i, 'fleet-externals', '')])).toEqual([['services', 'true']]);
-    expect(navGroups({ fleet: true }).flatMap((g) => g.items).some((i) => /external/i.test(i.label))).toBe(false);
-  });
-
-  it('marks Delivery "true" on a Delivery tab other than the inbox', () => {
-    expect(navCurrent(find('delivery'), 'delivery-history', '')).toBe('true');
-    expect(navCurrent(find('delivery'), 'delivery-inbox', '')).toBe('page');
   });
 
   it('lights the legacy item of a legacy view', () => {
@@ -44,46 +35,42 @@ describe('navCurrent: the item a page belongs to agrees with its breadcrumb trai
 });
 
 describe('navGroups', () => {
-  it('has no Needs attention item: the list sits beside the Overview map, and the Overview carries its count', () => {
+  const keys = (caps: unknown) => navGroups(caps).flatMap((g) => g.items).map((i) => i.key);
+
+  // Amendments 2026-11-25l and m: Home, Build, Offerings, Delivery, Metrics, then Data
+  // sources and Settings pinned at the bottom, with no section labels.
+  it('lists the mockup order with Data sources and Settings at the bottom and no labels', () => {
+    const groups = navGroups({ fleet: true, delivery: true, settings: true });
+    expect(groups.map((g) => g.items.map((i) => i.label))).toEqual([['Home', 'Build', 'Offerings', 'Delivery', 'Metrics'], ['Data sources', 'Settings']]);
+    expect(groups.map((g) => [g.label, !!g.bottom])).toEqual([['', false], ['', true]]);
+  });
+
+  it('has no Needs attention item: the list sits beside the map on Home, which carries its count', () => {
     const items = navGroups({ fleet: true, delivery: true }).flatMap((g) => g.items);
     expect(items.some((i) => i.key === 'attention' || i.views.includes('fleet-attention'))).toBe(false);
-    expect(navGroups({ fleet: true })[0].items.map((i) => i.key)).toEqual(['overview']);
+    expect(navGroups({ fleet: true })[0].items[0]).toMatchObject({ key: 'overview', label: 'Home', href: '#/fleet' });
   });
 
-  it('Services links somewhere real at every probe state', () => {
-    expect(find('services', null).href).toBe('#/services');
-    expect(find('services', { fleet: true }).href).toBe('#/fleet/services');
-  });
-
-  it('adds Delivery only once the host confirms it', () => {
-    const keys = (caps: unknown) => navGroups(caps).flatMap((g) => g.items).map((i) => i.key);
-    expect(keys(null)).not.toContain('delivery');
+  it('adds Delivery and Settings only once the host confirms them', () => {
+    expect(keys(null)).toEqual(['overview', 'build', 'offerings', 'metrics', 'sources']);
     expect(keys({ fleet: true, delivery: false })).not.toContain('delivery');
     expect(keys({ fleet: true, delivery: true })).toContain('delivery');
+    expect(keys({ fleet: true })).not.toContain('settings');
+    expect(keys({ fleet: true, settings: true })).toContain('settings');
   });
 
-  it('always lists Metrics last in Change and delivery, after Delivery when the host serves it', () => {
-    const group = (caps: unknown) => navGroups(caps).find((g) => g.label === 'Change and delivery')!.items.map((i) => i.key);
-    expect(group(null)).toEqual(['changes', 'metrics']);
-    expect(group({ fleet: true, delivery: false, stats: false })).toEqual(['changes', 'metrics']);
-    expect(group({ fleet: true, delivery: true })).toEqual(['changes', 'delivery', 'metrics']);
-    expect(find('metrics')).toEqual(metricsNavItem());
-    expect(metricsNavItem()).toMatchObject({ label: 'Metrics', href: '#/metrics', views: ['metrics'], glyph: 'metrics' });
+  it('takes Metrics from one item', () => {
+    expect(navGroups(null)[0].items.find((i) => i.key === 'metrics')).toEqual(metricsNavItem());
+    expect(metricsNavItem()).toMatchObject({ label: 'Metrics', href: '#/metrics', views: ['metrics', 'metrics-runs'], glyph: 'metrics' });
   });
 
   // The palette lists the sidebar's destinations first, in the same order.
   it('agrees with the palette order', () => {
-    const side = navGroups({ fleet: true }).flatMap((g) => g.items).map((i) => i.href);
-    const views = buildCommands('', [], true).find((g) => g.label === 'Views')!.items.map((v) => v.href);
-    expect(views.slice(0, side.length)).toEqual(side);
-  });
-
-  it('the palette keeps Delivery in its group, after Change analysis', () => {
-    const views = buildCommands('', [], true, true).find((g) => g.label === 'Views')!.items;
-    const i = views.findIndex((v) => v.label === 'Change analysis');
-    expect(views[i + 1]).toMatchObject({ label: 'Delivery inbox', hint: 'Change and delivery' });
-    expect(buildCommands('organization', [], true)[0].items.map((v) => v.label))
-      .toEqual(['Services', 'Owners', 'Domains', 'Offerings', 'Golden paths', 'External systems']);
+    for (const delivery of [false, true]) {
+      const side = navGroups({ fleet: true, delivery }).flatMap((g) => g.items).filter((i) => i.key !== 'delivery').map((i) => i.href);
+      const views = buildCommands('', [], true, delivery).find((g) => g.label === 'Views')!.items.map((v) => v.href).filter((h) => !h!.startsWith('#/delivery'));
+      expect(views.slice(0, side.length)).toEqual(side);
+    }
   });
 });
 

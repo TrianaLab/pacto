@@ -2,7 +2,7 @@
 import {
   serviceUrl, ownerUrl, graphUrl, ownersUrl, readinessUrl, compareDiffUrl,
   fleetOverviewUrl, fleetServicesUrl, fleetUrl, fleetOwnersUrl, fleetSourcesUrl, fleetDomainsUrl, fleetOfferingsUrl, fleetExternalsUrl, fleetGoldenPathsUrl,
-  fleetAttentionUrl, fleetChangesUrl, fleetEntityListUrl,
+  fleetAttentionUrl, fleetChangesUrl, fleetEntityListUrl, buildUrl, glossaryUrl,
   deliveryInboxUrl, deliveryEnvironmentsUrl, deliveryAutonomyUrl, deliveryHistoryUrl, deliveryPublishUrl,
 } from './router';
 import { ownerKey, ownerKeyLabel, ownerKeyKind, ownerMatchesFilter } from './owners';
@@ -30,51 +30,46 @@ export interface CommandGroup {
 // non-Fleet host keeps the legacy destinations, which are its only UI.
 //
 // The palette AGREES with the primary nav (SPEC 20): the sidebar's destinations come
-// first, in sidebar order with their group as the hint, and the workspaces the sidebar
-// does not carry follow -- so every workspace stays one keystroke away.
+// first, in sidebar order, and the pages Home hosts follow -- so every page stays one
+// keystroke away.
 //
 // "Readiness" resolves to the contract revision inventory, where the whole assessed
-// population lives. It used to resolve to the Needs-attention readiness category, which
-// is a triage cut of that population and structurally cannot contain a passing revision:
-// a user typing "readiness" was shown the failures and told that was readiness.
-const ORG = 'Organization';
-const CHANGE = 'Change and delivery';
-const SYSTEM = 'System';
+// population lives, never to the Needs-attention readiness category (a triage cut of it).
+const HOME = 'Home';
 const FLEET_HEAD: Command[] = [
-  { kind: 'view', label: 'Overview', href: fleetOverviewUrl() },
-  { kind: 'view', label: 'Services', hint: ORG, href: fleetServicesUrl() },
-  { kind: 'view', label: 'Owners', hint: ORG, href: fleetOwnersUrl() },
-  { kind: 'view', label: 'Domains', hint: ORG, href: fleetDomainsUrl(), keywords: ['business domain'] },
-  { kind: 'view', label: 'Offerings', hint: ORG, href: fleetOfferingsUrl(), keywords: ['offering', 'platform', 'provider'] },
-  { kind: 'view', label: 'Golden paths', hint: ORG, href: fleetGoldenPathsUrl(), keywords: ['template', 'golden path', 'create'] },
-  // "Compare revisions" is the ACTION this workspace performs, not a second place to go:
-  // as its own row it listed the identical href twice, which is the same "two buttons,
-  // one screen" confusion the entity pages had. It stays fully searchable as a synonym.
-  { kind: 'view', label: 'Change analysis', hint: CHANGE, href: fleetChangesUrl(), keywords: ['compare', 'compare revisions', 'diff'] },
+  { kind: 'view', label: 'Home', href: fleetOverviewUrl(), keywords: ['overview', 'my work', 'fleet map'] },
+  // "Create a building block" opens the same page, so it is a synonym until P27a's builder.
+  { kind: 'view', label: 'Build', href: buildUrl(), keywords: ['create a building block', 'building block', 'platform'] },
+  { kind: 'view', label: 'Offerings', href: fleetOfferingsUrl(), keywords: ['offering', 'platform', 'provider'] },
 ];
-// Where delivery is served, its five views are destinations like any other, in the
-// sidebar's Change and delivery group.
+// Where delivery is served, its views are destinations like any other, in the sidebar's place.
 const DELIVERY_VIEWS: Command[] = [
-  { kind: 'view', label: 'Delivery inbox', hint: CHANGE, href: deliveryInboxUrl(), keywords: ['delivery', 'held', 'waiting'] },
-  { kind: 'view', label: 'Delivery Stages', hint: CHANGE, href: deliveryEnvironmentsUrl(), keywords: ['delivery', 'promote'] },
-  { kind: 'view', label: 'Delivery autonomy', hint: CHANGE, href: deliveryAutonomyUrl(), keywords: ['delivery', 'level'] },
-  { kind: 'view', label: 'Delivery history', hint: CHANGE, href: deliveryHistoryUrl(), keywords: ['delivery', 'records', 'audit'] },
-  { kind: 'view', label: 'Delivery published', hint: CHANGE, href: deliveryPublishUrl(), keywords: ['delivery', 'versions'] },
+  { kind: 'view', label: 'Delivery inbox', hint: 'Delivery', href: deliveryInboxUrl(), keywords: ['delivery', 'held', 'waiting'] },
+  { kind: 'view', label: 'Delivery Stages', hint: 'Delivery', href: deliveryEnvironmentsUrl(), keywords: ['delivery', 'promote'] },
+  { kind: 'view', label: 'Delivery autonomy', hint: 'Delivery', href: deliveryAutonomyUrl(), keywords: ['delivery', 'level'] },
+  { kind: 'view', label: 'Delivery history', hint: 'Delivery', href: deliveryHistoryUrl(), keywords: ['delivery', 'records', 'audit'] },
+  { kind: 'view', label: 'Delivery published', hint: 'Delivery', href: deliveryPublishUrl(), keywords: ['delivery', 'versions'] },
 ];
-// Metrics closes the Change and delivery group, with or without delivery; its label and
-// href come from the nav item so the sidebar and the palette never disagree.
+// Metrics follows Delivery, with or without it; its label and href come from the nav
+// item so the sidebar and the palette never disagree.
 const METRICS: Command = {
-  kind: 'view', label: metricsNavItem().label, hint: CHANGE, href: metricsNavItem().href,
+  kind: 'view', label: metricsNavItem().label, href: metricsNavItem().href,
   keywords: ['stats', 'statistics', 'trends', 'outcomes', 'breaking changes caught', 'lead time'],
 };
 const FLEET_TAIL: Command[] = [
-  { kind: 'view', label: 'Operational graph', hint: SYSTEM, href: fleetUrl() },
-  { kind: 'view', label: 'Data sources', hint: SYSTEM, href: fleetSourcesUrl() },
-  // No sidebar item of its own (Services hosts it), so it follows the sidebar's destinations.
-  { kind: 'view', label: 'External systems', hint: ORG, href: fleetExternalsUrl(), keywords: ['external', 'vendor', 'third party'] },
+  { kind: 'view', label: 'Data sources', href: fleetSourcesUrl() },
+  // "Compare revisions" is the action this page performs, so it stays a synonym.
+  { kind: 'view', label: 'Check a change', hint: HOME, href: fleetChangesUrl(), keywords: ['change analysis', 'compare', 'compare revisions', 'diff', 'impact'] },
+  { kind: 'view', label: 'Services', hint: HOME, href: fleetServicesUrl() },
+  { kind: 'view', label: 'Owners', hint: HOME, href: fleetOwnersUrl(), keywords: ['team'] },
+  { kind: 'view', label: 'Domains', hint: HOME, href: fleetDomainsUrl(), keywords: ['business domain'] },
+  { kind: 'view', label: 'Golden paths', hint: 'Offerings', href: fleetGoldenPathsUrl(), keywords: ['template', 'golden path', 'create'] },
+  { kind: 'view', label: 'Fleet map, full screen', hint: HOME, href: fleetUrl(), keywords: ['operational graph', 'graph'] },
+  { kind: 'view', label: 'External systems', hint: HOME, href: fleetExternalsUrl(), keywords: ['external', 'vendor', 'third party'] },
   { kind: 'view', label: 'Readiness', href: fleetEntityListUrl('revision'), keywords: ['contract revisions', 'assessment'] },
-  // The list beside the Overview's map; no sidebar item of its own.
-  { kind: 'view', label: 'Needs attention (Overview)', href: fleetAttentionUrl(), keywords: ['attention', 'problems'] },
+  // The list beside the map on Home; no sidebar item of its own.
+  { kind: 'view', label: 'Needs attention', hint: HOME, href: fleetAttentionUrl(), keywords: ['attention', 'problems'] },
+  { kind: 'view', label: 'Glossary', href: glossaryUrl(), keywords: ['words', 'terms', 'help'] },
 ];
 
 const LEGACY_VIEWS: Command[] = [
@@ -86,9 +81,10 @@ const LEGACY_VIEWS: Command[] = [
 ];
 
 const ACTIONS: Command[] = [
-  { kind: 'action', label: 'Toggle theme', action: 'theme' },
+  { kind: 'action', label: 'Switch theme', action: 'theme', keywords: ['dark', 'light'] },
   { kind: 'action', label: 'Refresh data', action: 'refresh' },
-  { kind: 'action', label: 'Toggle auto-reload', action: 'autoreload' },
+  { kind: 'action', label: 'Pause or resume live updates', action: 'autoreload', keywords: ['auto-reload', 'live'] },
+  { kind: 'action', label: 'Keyboard shortcuts', action: 'help', keywords: ['keys', '?'] },
 ];
 
 /**
@@ -101,15 +97,18 @@ export function buildCommands(query: string, services: any[], fleet = false, del
   const match = (s: string) => !q || s.toLowerCase().includes(q);
   const groups: CommandGroup[] = [];
 
-  const views = (fleet ? [...FLEET_HEAD, ...(delivery ? DELIVERY_VIEWS : []), METRICS, ...FLEET_TAIL] : LEGACY_VIEWS)
-    .filter((v) => match(v.label) || match(v.hint || '') || (v.keywords || []).some(match));
-  if (views.length) groups.push({ label: 'Views', items: views });
+  const hit = (c: Command) => match(c.label) || match(c.hint || '') || (c.keywords || []).some(match);
 
-  // On a Fleet host entities are found through the product search, so typed text is
-  // always one Enter away from it rather than a dead "No results".
-  if (q && fleet) {
-    groups.push({ label: 'Search', items: [{ kind: 'action', label: `Search entities for "${query.trim()}"`, action: 'search', query: query.trim() }] });
+  // On a Fleet host entities are found through the product search, first, so "/" then
+  // Enter opens it and typed text is always one Enter away from it.
+  if (fleet) {
+    groups.push({ label: 'Search', items: [q
+      ? { kind: 'action', label: `Search entities for "${query.trim()}"`, action: 'search', query: query.trim() }
+      : { kind: 'action', label: 'Search services, revisions and targets', action: 'search', query: '' }] });
   }
+
+  const views = (fleet ? [...FLEET_HEAD, ...(delivery ? DELIVERY_VIEWS : []), METRICS, ...FLEET_TAIL] : LEGACY_VIEWS).filter(hit);
+  if (views.length) groups.push({ label: 'Views', items: views });
 
   // The legacy service/owner search links to legacy detail routes, which are superseded
   // on a Fleet host (the visible EntitySearch / '/' discovers entities through the
@@ -140,7 +139,7 @@ export function buildCommands(query: string, services: any[], fleet = false, del
     if (owners.length) groups.push({ label: 'Owners', items: owners });
   }
 
-  const actions = ACTIONS.filter((a) => match(a.label));
+  const actions = ACTIONS.filter(hit);
   if (actions.length) groups.push({ label: 'Actions', items: actions });
 
   return groups;

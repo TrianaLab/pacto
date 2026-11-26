@@ -3929,6 +3929,9 @@ export const ROUTES: Route[] = [
   // Every inferred row expanded on a host that declares nothing for this caller: the
   // longest no-accept line (the CLI command with a long subject) and Show fewer.
   { name: 'golden paths, inferred expanded, no declare', list: true, open: async (page) => { await page.addInitScript(() => { (window as unknown as { __pactoNoDeclare?: boolean }).__pactoNoDeclare = true; }); await page.goto('/#/fleet/golden-paths?declaration=inferred'); await page.reload(); await page.getByTestId('inferred-more').click(); await expect(page.getByTestId('inferred-more')).toHaveText('Show fewer inferred', { timeout: 30_000 }); await expect(page.getByText('Accept it from a terminal: pacto declare').first()).toBeVisible({ timeout: 30_000 }); await page.mouse.move(0, 0); await page.evaluate(() => window.scrollTo(0, 0)); } },
+  // #600 P10: the frame's own pages.
+  { name: 'glossary', list: true, hash: '#/glossary' },
+  { name: 'build', list: true, hash: '#/build' },
 ];
 
 /** Flips the sidebar with its "[" shortcut and returns the state it lands in. */

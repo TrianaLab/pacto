@@ -6,6 +6,8 @@ import {
   fleetEntityUrl, fleetGraphFocusUrl, fleetAttentionUrl, fleetChangesUrl,
   legacyRedirectTarget, replaceHash, fleetEntityListUrl, fleetGoldenPathsUrl, goldenPathDeclareUrl, fleetOfferingsUrl, fleetExternalsUrl, serviceChangesUrl, serviceDeclareUrl,
   deliveryHistoryUrl, metricsUrl,
+  meUrl, fleetFeedUrl, glossaryUrl, buildUrl, metricsRunsUrl, fleetPersonUrl, fleetClusterUrl, deliveryStageUrl, repositoryUrl,
+  interimTarget, landingHash,
 } from './router.ts';
 
 describe('parseHash', () => {
@@ -968,5 +970,46 @@ describe('serviceDeclareUrl', () => {
     // Never an accept list: the accepted ranges ride on the signing ticket.
     expect(parseHash(`${signed}&accept=ledger`).params).not.toHaveProperty('accept');
     expect(parseHash('#/fleet/targets/x?declare=1&signed=s').params).toEqual({ kind: 'target', key: 'x' });
+  });
+});
+
+describe('the #600 frame routes (P10)', () => {
+  // Every new route parses and its builder round-trips, keys with slashes and spaces too.
+  it.each([
+    [meUrl(), { view: 'me', params: {} }],
+    [fleetFeedUrl(), { view: 'fleet-feed', params: {} }],
+    [glossaryUrl(), { view: 'glossary', params: {} }],
+    [glossaryUrl('stage'), { view: 'glossary', params: { term: 'stage' } }],
+    [buildUrl(), { view: 'build', params: {} }],
+    [metricsRunsUrl(), { view: 'metrics-runs', params: {} }],
+    [fleetPersonUrl('ana@acme.io'), { view: 'fleet-person', params: { id: 'ana@acme.io' } }],
+    [fleetPersonUrl('oidc#a/b'), { view: 'fleet-person', params: { id: 'oidc#a/b' } }],
+    [fleetClusterUrl('us west'), { view: 'fleet-cluster', params: { name: 'us west' } }],
+    [deliveryStageUrl('billing', 'production'), { view: 'delivery-stage', params: { namespace: 'billing', name: 'production' } }],
+    [repositoryUrl('github.com', 'acme/invoices'), { view: 'repository', params: { host: 'github.com', path: 'acme/invoices' } }],
+  ])('%s', (hash, want) => {
+    expect(parseHash(hash)).toEqual(want);
+  });
+
+  it('keeps the repository path readable', () => {
+    expect(repositoryUrl('github.com', 'acme/my repo')).toBe('#/repositories/github.com/acme/my%20repo');
+  });
+
+  it('opens the closest existing page for a page a later phase draws', () => {
+    expect(interimTarget(parseHash(fleetFeedUrl()))).toBe('#/fleet');
+    expect(interimTarget(parseHash(fleetPersonUrl('ana')))).toBe('#/fleet');
+    expect(interimTarget(parseHash(repositoryUrl('github.com', 'a/b')))).toBe('#/fleet');
+    expect(interimTarget(parseHash(fleetClusterUrl('us-west')))).toBe('#/fleet/sources');
+    expect(interimTarget(parseHash(deliveryStageUrl('billing', 'production')))).toBe(deliveryHistoryUrl({ namespace: 'billing', stage: 'production' }));
+    expect(interimTarget(parseHash(metricsRunsUrl()))).toBe('#/metrics');
+    for (const h of [glossaryUrl(), buildUrl(), meUrl(), '#/fleet', '#/metrics', '#/delivery/changes/a/b']) expect(interimTarget(parseHash(h))).toBeNull();
+  });
+
+  // Decision 6, maintainer answer Q5: an empty URL opens Home scoped to me when a team is
+  // mine, else Home; a bare #/ stays the overview.
+  it('lands an empty URL on Home scoped to me only with a team', () => {
+    expect(landingHash(2)).toBe('#/me');
+    expect(landingHash(0)).toBe('#/fleet');
+    expect(legacyRedirectTarget('#/')).toBe('#/fleet');
   });
 });
