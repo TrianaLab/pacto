@@ -8,6 +8,7 @@
   import Fold from './Fold.svelte';
   import ProvenanceMark from './ProvenanceMark.svelte';
   import RefusalNotice from './RefusalNotice.svelte';
+  import ConfirmAction from './ConfirmAction.svelte';
 
   // Declare an inferred service: what pacto declare would publish, read with the
   // person's own cluster credentials, and what they can do with it here. Essentials
@@ -205,6 +206,17 @@
     load({ fromDraft: draft || undefined });
   }
 
+  // Publishing signs a record as the person: it confirms the plan, then waits out the
+  // undo window in ConfirmAction. A refusal or a moved plan closes the dialog and
+  // shows here, beside the Sign link it brings back.
+  let confirming = $state(false);
+  async function publish() {
+    await send('sign');
+    if (!result || result.draft) { confirming = false; return {}; }
+    return { identity: signing?.identity, record: result.tag };
+  }
+  const publishPlan = $derived(p ? [`Publishes ${p.version}${claim ? ` of ${name.trim() || claimedName}` : ''}.`, ...(accept.length ? [`Accepts the ranges of ${accept.join(', ')}.`] : [])] : []);
+
   async function send(mode) {
     if (busy || loading) return;
     reset();
@@ -305,7 +317,7 @@
         <div class="dp-actions">
           {#if backSigned && writes}
             <p class="dp-p" data-testid="declare-signed-return">Signed in again as <bdi>{signing.identity}</bdi>.</p>
-            <button type="button" class="btn btn-sm btn-primary" aria-disabled={busy ? 'true' : undefined} onclick={() => send('sign')}>Publish {p.version}</button>
+            <button type="button" class="btn btn-sm btn-primary" aria-disabled={busy ? 'true' : undefined} onclick={() => { if (!busy) confirming = true; }}>Publish {p.version}</button>
           {:else if signHref}
             <a class="btn btn-sm btn-primary" href={signHref} onclick={startSign} data-testid="declare-sign"><span class="dp-nowrap">Sign as</span> <bdi class="dp-id">{signing.identity}</bdi></a>
           {/if}
@@ -319,6 +331,8 @@
           {/if}
         </div>
       {/if}
+      {#if p}<ConfirmAction open={confirming} kind={claim ? 'claim' : 'declare'} onClose={() => { confirming = false; }} send={publish}
+        plan={publishPlan} why={signing?.identity ? `You sign it as ${signing.identity}.` : ''} />{/if}
       {#if result}
         <p class="dp-p" role="status" data-testid="declare-result">
           {#if result.draft}Saved <bdi>{result.tag}</bdi>. {claim ? 'A default approver accepts it' : offering ? 'A person who may update its source object accepts it' : template ? 'A person who may update pactos in the installation namespace accepts it' : 'A person who may update the workload accepts it'} from the drafts below or with the command.{:else}Published <bdi>{result.tag}</bdi>{#if result.signed}, signed by you as <bdi>{signing.identity}</bdi>{/if}.{/if}

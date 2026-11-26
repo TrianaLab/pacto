@@ -5,6 +5,7 @@
   import Copyable from './Copyable.svelte';
   import ProvenanceMark from './ProvenanceMark.svelte';
   import RefusalNotice from './RefusalNotice.svelte';
+  import ConfirmAction from './ConfirmAction.svelte';
 
   // One action row inside the Inferred block: "Accept all proposed ranges for <service>".
   // It asks the server for the plan pacto accept would sign and shows it with the exact
@@ -98,6 +99,17 @@
     }
   }
 
+  // Attaching signs a record as the person: it confirms the plan, then waits out the
+  // undo window in ConfirmAction, which shows a refusal itself.
+  let confirming = $state(false);
+  async function attach() {
+    const out = await api.fleetAcceptExecute({ serviceKey, intentDigest: answer.plan.intentDigest, mode: 'sign', fromDraft: draft || undefined });
+    if (out.refusal) throw out.refusal;
+    try { sessionStorage.removeItem(draftKey(answer.plan.intentDigest)); } catch { /* nothing kept */ }
+    result = out;
+    return { identity: offer?.signing?.identity, record: out.record };
+  }
+
   function pick(tag) {
     result = failure = null;
     plan(tag);
@@ -151,7 +163,7 @@
           <div class="apr-actions" data-testid="accept-execute">
             {#if backSigned}
               <p class="apr-text" data-testid="accept-signed-return">Signed in again as <bdi title={offer.signing.identity}>{offer.signing.identity}</bdi>.</p>
-              <button type="button" class="btn btn-sm btn-primary" aria-disabled={busy ? 'true' : undefined} onclick={() => send('sign')}>Attach the acceptance</button>
+              <button type="button" class="btn btn-sm btn-primary" aria-disabled={busy ? 'true' : undefined} onclick={() => { confirming = true; }}>Attach the acceptance</button>
             {:else if signHref}
               <a class="btn btn-sm btn-primary" href={signHref} onclick={startSign} data-testid="accept-sign">Sign as <bdi>{offer.signing.identity}</bdi></a>
             {/if}
@@ -163,6 +175,9 @@
             {#if !fresh && offer.write?.available}<p class="apr-note" data-testid="accept-no-sign">You do not sign here: <bdi>{offer.signing?.reason}</bdi></p>{/if}
           </div>
           {/if}
+          <ConfirmAction open={confirming} kind="accept" onClose={() => { confirming = false; }} send={attach}
+            plan={(answer.plan.ranges ?? []).map((r) => `${r.field} ${r.value}`)}
+            impact={`Signs one record for ${answer.plan.subject}.`} why={answer.plan.whoMayAccept} />
           {#if result}
             <p class="apr-text" role="status" data-testid="accept-result">
               {#if result.draft}Saved <bdi title={result.draft}>{result.draft}</bdi>. The owner accepts it from the drafts below or with the command.{:else}Attached <bdi title={result.record}>{result.record}</bdi>, signed by you{#if result.state}: {result.state}{/if}.{/if}

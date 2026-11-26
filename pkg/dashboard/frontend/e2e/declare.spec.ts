@@ -97,6 +97,9 @@ test.describe('declare an inferred service', () => {
       await expect(panel.getByTestId('declare-signed-return')).toContainText('Signed in again as');
       await expect(panel.getByTestId('declare-ranges')).toBeVisible();
       await panel.getByRole('button', { name: 'Publish 0.1.0' }).click();
+      await panel.getByTestId('confirm-go').click();
+      await expect(panel.getByTestId('confirm-receipt')).toContainText('cannot undo', { timeout: 30_000 });
+      await panel.getByTestId('confirm-action').getByRole('button', { name: 'Close' }).click();
       await expect(panel.getByTestId('declare-result')).toContainText('Published 0.1.0, signed by you as', { timeout: T });
       // A published version leaves nothing to sign or save.
       await expect(panel.getByTestId('declare-sign')).toHaveCount(0);
@@ -135,6 +138,10 @@ test.describe('declare an inferred service', () => {
       await page.reload();
       await expect(block.getByTestId('accept-signed-return')).toContainText('Signed in again as', { timeout: T });
       await block.getByRole('button', { name: 'Attach the acceptance' }).click();
+      // It confirms the plan, then holds the request for the ten-second undo window.
+      await block.getByTestId('confirm-go').click();
+      await expect(block.getByTestId('confirm-receipt')).toContainText('cannot undo', { timeout: 30_000 });
+      await block.getByTestId('confirm-action').getByRole('button', { name: 'Close' }).click();
       await expect(block.getByTestId('accept-result')).toContainText('signed by you: counted', { timeout: T });
       await expect(block.getByTestId('accept-sign')).toHaveCount(0);
       await expect(block.getByTestId('accept-save-draft')).toHaveCount(0);
@@ -151,7 +158,8 @@ test.describe('declare an inferred service', () => {
       await page.reload();
       await expect(block.getByTestId('accept-draft-plan')).toBeVisible({ timeout: T });
       await block.getByRole('button', { name: 'Attach the acceptance' }).click();
-      await expect(block.getByTestId('refusal')).toContainText('needs update on Deployment', { timeout: T });
+      await block.getByTestId('confirm-go').click();
+      await expect(block.getByTestId('refusal')).toContainText('needs update on Deployment', { timeout: 30_000 });
     });
   });
 });
