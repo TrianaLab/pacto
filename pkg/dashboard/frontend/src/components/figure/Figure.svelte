@@ -165,7 +165,7 @@
   });
 </script>
 
-<figure class="fig fig--{kind} iso-backdrop" class:fig--narrow={narrow} id="fig-{id}" data-fig data-w={w} data-narration={narration} data-compact={folded || undefined} data-testid={testid}
+<figure class="fig fig--{kind} iso-backdrop" class:fig--narrow={narrow} id="fig-{id}" data-fig data-live data-w={w} data-narration={narration} data-compact={folded || undefined} data-testid={testid}
   aria-labelledby="fig-{id}-q" bind:this={el}>
   <div class="fig-head">
     <span class="fig-kind">{kind === 'explain' ? 'How this works' : 'Data figure'}</span>

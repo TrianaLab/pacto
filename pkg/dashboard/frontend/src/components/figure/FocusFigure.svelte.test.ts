@@ -49,13 +49,13 @@ describe('FocusFigure', () => {
 
   it('gives a problem glyph its own target of at least 24 by 24, named from its visible text', () => {
     const f = render({ left: { title: 'Calls invoices', nodes: [{ label: 'billing-gateway-3', tone: 'err', href: '#/a', problem: { reason: 'range ^1.8 excludes 2.7.16', href: '#/fleet/services/invoices?drill=p1' } }] } });
-    const g = f.querySelector('.ff-prob') as HTMLAnchorElement;
+    const g = f.querySelector('[data-testid="problem-glyph"]') as HTMLAnchorElement;
     expect(g.textContent).toBe('✕');
     expect(g.getAttribute('aria-label')).toBe('✕ billing-gateway-3 range ^1.8 excludes 2.7.16: explain cause');
     expect(g.getAttribute('aria-label')!.startsWith(g.textContent!)).toBe(true);
     expect(g.getAttribute('href')).toBe('#/fleet/services/invoices?drill=p1');
     // The 24px floor (44px on a coarse pointer) lives in the component's stylesheet: jsdom computes no layout.
-    const css = readFileSync(join(process.cwd(), 'src/components/figure/FocusFigure.svelte'), 'utf8').match(/\.ff-prob \{[^}]*\}/)?.[0] ?? '';
+    const css = readFileSync(join(process.cwd(), 'src/components/ProblemGlyph.svelte'), 'utf8').match(/\.pg \{[^}]*\}/)?.[0] ?? '';
     expect(css).toMatch(/min-inline-size: 24px; min-block-size: 24px/);
     // Its hit target is its own element, never the card's link.
     expect(g.closest('a.ff-l')).toBeNull();

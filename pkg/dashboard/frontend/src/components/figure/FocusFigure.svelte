@@ -17,6 +17,8 @@
   import Glyph from './Glyph.svelte';
   import Wire from './Wire.svelte';
   import HowToRead from '../HowToRead.svelte';
+  import ProblemGlyph from '../ProblemGlyph.svelte';
+  import { STATE_GLYPH as GLYPH } from '../../lib/status.ts';
 
   /** @typedef {'ok' | 'warn' | 'err' | 'unknown' | 'neutral' | 'accent'} Tone */
   /** @typedef {{ label: string, sub?: string, tone?: Tone, href?: string, ent?: string, edge?: { label?: string, style?: import('../../lib/figure.ts').WireStyle, tone?: Tone }, problem?: { reason: string, href: string } }} FocusNode */
@@ -25,7 +27,6 @@
   let { id, question, summary, key, center, left = null, right = null, moreHref = '', testid = undefined } = $props();
 
   const CAP = 6;
-  const GLYPH = { ok: '✓', warn: '▲', err: '✕', unknown: '?' };
   const NODE_GLYPH = { ok: 'ok', warn: 'warn', err: 'err', unknown: 'unknown' };
   const figTone = (/** @type {Tone | undefined} */ t) => (t === 'unknown' || !t ? 'neutral' : t);
 
@@ -64,9 +65,7 @@
       {#if n.sub}<span class="ff-s t-meta" title={n.sub}>{n.sub}</span>{/if}
       {#if n.edge?.label}<span class="ff-s t-meta" title={n.edge.label}>{n.edge.label}</span>{/if}
     </span>
-    {#if n.problem && n.tone && GLYPH[n.tone]}
-      <a class="ff-prob t-{n.tone}" href={n.problem.href} aria-label="{GLYPH[n.tone]} {n.label} {n.problem.reason}: explain cause" title="{n.problem.reason}">{GLYPH[n.tone]}</a>
-    {/if}
+    {#if n.problem && n.tone && n.tone in GLYPH}<ProblemGlyph state={n.tone} subject={n.label} reason={n.problem.reason} href={n.problem.href} />{/if}
   </div>
 {/snippet}
 
@@ -82,7 +81,7 @@
   </div>
 {/snippet}
 
-<figure class="fig ff" id="fig-{id}" data-fig data-testid={testid} aria-labelledby="fig-{id}-q">
+<figure class="fig ff" id="fig-{id}" data-fig data-live data-testid={testid} aria-labelledby="fig-{id}-q">
   <div class="fig-head"><h2 class="fig-q" id="fig-{id}-q">{question}</h2></div>
   <div class="fig-stage ff-stage" bind:this={stage}>
     <svg class="fig-wires" aria-hidden="true" focusable="false"><g>{#each paths as p (p.id)}<Wire w={p} />{/each}</g></svg>
@@ -90,7 +89,7 @@
     <div class="ff-c" data-a="{id}-c" data-ent={center.ent || undefined}>
       {#if center.kind}<Glyph kind={center.kind} size="md" />{/if}
       <span class="ff-words">
-        <span class="ff-cl" title={center.label}>{#if center.tone && GLYPH[center.tone]}<span class="t-{center.tone}" aria-hidden="true">{GLYPH[center.tone]} </span>{/if}<bdi>{center.label}</bdi></span>
+        <span class="ff-cl" title={center.label}>{#if center.tone && center.tone in GLYPH}<span class="t-{center.tone}" aria-hidden="true">{GLYPH[/** @type {keyof GLYPH} */ (center.tone)]} </span>{/if}<bdi>{center.label}</bdi></span>
         {#if center.sub}<span class="ff-s t-meta" title={center.sub}>{center.sub}</span>{/if}
       </span>
     </div>
@@ -117,14 +116,8 @@
   .ff-n .ff-l { font-weight: 600; }
   .ff-cl > span { color: var(--tone, var(--c-text-3)); }
   .ff-cl { font-weight: 700; }
-  .ff-prob {
-    display: inline-grid; place-items: center; flex-shrink: 0; min-inline-size: 24px; min-block-size: 24px;
-    border-radius: 50%; font-weight: 700; text-decoration: none; color: var(--tone, var(--c-text-2));
-  }
-  .ff-prob:hover, .ff-prob:focus-visible { background: var(--c-surface-inset); }
   .ff-more { padding-inline-start: var(--sp-2); }
   .ff-sum { margin: 0 0 var(--sp-2); }
-  @media (pointer: coarse) { .ff-prob { min-inline-size: 44px; min-block-size: 44px; } }
   @container fig (max-width: 559.98px) {
     .ff-stage { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'l' 'c' 'r'; }
   }

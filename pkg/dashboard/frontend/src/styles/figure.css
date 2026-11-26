@@ -69,6 +69,9 @@
 .fig .t-frost { --tone: var(--c-info); }
 .fig .t-info { --tone: var(--c-info); }
 
+/* linkedHover (#600 D3): the marks of the entity under the pointer or focus, in every figure. */
+[data-ent][data-lit] { outline: 2px solid var(--c-accent); outline-offset: 1px; }
+
 /* Node: a flat pin with one glyph (C15). */
 .nd { display: inline-grid; place-items: center; width: 28px; height: 28px; flex-shrink: 0; border-radius: 50%; }
 .nd.big { width: 40px; height: 40px; }

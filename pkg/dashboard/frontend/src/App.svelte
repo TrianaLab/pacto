@@ -8,6 +8,9 @@
   import { initTooltipPlacement } from './lib/tooltips.ts';
   import { syncPageTitle } from './lib/pageTitle.ts';
   import { initScrollRestore } from './lib/scrollRestore.ts';
+  import { linkedHover } from './lib/linked.ts';
+  import { live, observe } from './lib/live.svelte.ts';
+  import UpdateBar from './components/UpdateBar.svelte';
   import { api } from './lib/api.ts';
   import { entityMiraURL } from './lib/delivery.ts';
   import { session as auth, me, loadSession, hostSignsIn, teamGroups, personLabel } from './lib/session.svelte.ts';
@@ -68,7 +71,8 @@
   let autoReload = $state(true);
   let reloadTimer = $state(null);
   let refreshing = $state(false);
-  let refreshTick = $state(0);
+  // Views re-read when the live tick moves (lib/live.svelte.ts holds it while the reader reads).
+  const refreshTick = $derived(live.tick);
   let initialLoading = $state(true);
   let loadError = $state(null);
   let paletteOpen = $state(false);
@@ -123,7 +127,8 @@
     syncFromHash();
   }
 
-  async function loadGlobal(forceRefresh = false) {
+  // asked: the reader pressed Refresh, so what is new lands whatever they are reading.
+  async function loadGlobal(forceRefresh = false, asked = forceRefresh) {
     // The poll fires on a fixed interval whether or not the previous pass has
     // returned. On a large fleet one pass outlives the 2s discovery interval, so
     // without this guard each slow pass stacks another concurrent pass on top of
@@ -178,7 +183,7 @@
       if (srcData) sourcesInfo = srcData.sources || [];
       discovering = srcData?.discovering || false;
       appVersion = health?.version || appVersion;
-      refreshTick++;
+      observe(overview?.meta?.snapshotId ?? '', overview?.meta?.asOf ?? '', asked);
 
       // Reconcile polling speed to the current discovery state: fast during
       // discovery, normal otherwise. Compare against the ACTIVE interval (not the
@@ -299,7 +304,7 @@
   function onHostRefresh() {
     loadSession();
     loadMe(true);
-    loadGlobal(true);
+    loadGlobal(true, false);
   }
 
   onMount(() => {
@@ -423,7 +428,8 @@
 {/snippet}
 
 <!-- data-page: the page id the layout gate reads against PENDING_REDRAW (lib/pendingRedraw.ts). -->
-<main class="container" tabindex="-1" bind:this={mainEl} data-page={route.view === 'fleet-entity' ? `fleet-entity:${route.params.kind}` : route.view}>
+<main class="container" tabindex="-1" bind:this={mainEl} use:linkedHover data-page={route.view === 'fleet-entity' ? `fleet-entity:${route.params.kind}` : route.view}>
+  {#if !gated}<UpdateBar />{/if}
   {#if linkIgnored && !gated}
     <p class="t-body-2" role="status" data-testid="sign-in-link-ignored">The sign-in link was not used: you are already signed in{session?.user ? ` as ${personLabel(session.user)}` : ''}. Sign out to use it.</p>
   {/if}

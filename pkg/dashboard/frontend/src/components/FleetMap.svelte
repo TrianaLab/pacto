@@ -641,7 +641,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (slash moves to Find from anywhere in the map; the controls inside are the interactive elements) -->
-<section class="fmw" aria-label="Dependency map" bind:this={root} onkeydown={onRootKey}>
+<section class="fmw" data-live aria-label="Dependency map" bind:this={root} onkeydown={onRootKey}>
 <div class="fm-tools">
   <FleetMapSearch onfocus={(key: string) => { focusService(key); canvas?.focus({ preventScroll: true }); }} />
   <div class="fm-seg" role="group" aria-label="Group by">

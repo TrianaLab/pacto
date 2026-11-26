@@ -26,7 +26,7 @@
   });
 </script>
 
-<div class="cl" data-testid={testid} data-virtual={items.length > VIRTUAL_AT || undefined}>
+<div class="cl" data-live data-testid={testid} data-virtual={items.length > VIRTUAL_AT || undefined}>
   {#if filter}<ListFilter value={filter.value} href={filter.href} label={filter.label} placeholder={filter.placeholder ?? 'Filter'} testid="{testid}-filter" />{/if}
   {#if !items.length}
     <p class="t-body-2 cl-empty">{empty}</p>
