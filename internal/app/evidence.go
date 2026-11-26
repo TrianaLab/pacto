@@ -575,9 +575,13 @@ func (s *Service) EvidenceResolver() evidenceingest.ContractResolver {
 // where to bind is the CLI's decision, made once in internal/cli/evidence.go
 // from --listen-address and --port, and handed over as a ready listener.
 type ServeOptions struct {
-	TrustPath string   // a public-key file or a directory of <keyId>.pub files
-	Subjects  []string // exact oci://…@sha256:… contract revisions evidence is stored on
-	Producers []string // trusted producer ids advertised on GET /producers
+	TrustPath string // a public-key file or a directory of <keyId>.pub files
+	// TrustManagedPath, when set, is a directory holding the trust config
+	// Pacto writes for the keys it issues (ManagedTrustFile), merged with
+	// TrustPath; a key id in both is refused.
+	TrustManagedPath string
+	Subjects         []string // exact oci://…@sha256:… contract revisions evidence is stored on
+	Producers        []string // trusted producer ids advertised on GET /producers
 	// SubjectPrefixes are oci://<registry>/[<path>/] prefixes: evidence may be
 	// stored on every immutable revision published under one.
 	SubjectPrefixes []string
@@ -645,6 +649,11 @@ func (s *Service) buildEvidenceHost(opts ServeOptions) (*http.ServeMux, evidence
 	trust, err := loadTrustStore(opts.TrustPath)
 	if err != nil {
 		return nil, evidenceHostWarnings{}, err
+	}
+	if opts.TrustManagedPath != "" {
+		if err := mergeManagedTrust(trust, opts.TrustManagedPath); err != nil {
+			return nil, evidenceHostWarnings{}, err
+		}
 	}
 	subjects, err := evidenceoci.ParseSubjects(opts.Subjects)
 	if err != nil {

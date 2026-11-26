@@ -70,6 +70,21 @@ crossplane:
     # `<registry>/pacto-inferred/crossplane-<clusterID>/services`. Needs registry
     # and a cluster-wide operator. The operator only reads XRDs and Compositions.
     enabled: true
+  adapter:
+    # -- Run Pacto's Crossplane provider adapter under profile idp: a separate
+    # Deployment with its own ServiceAccount and key that applies the provision
+    # intents the delivery recorder signed and reports them to the Evidence
+    # Server. The operator runs it only while Crossplane is served, the Evidence
+    # Server runs and the recorder is on. Its write access comes only from the
+    # per-XRD aggregate-to-edit ClusterRoles Crossplane creates (see the chart
+    # README, Privileges). Turning it off removes the Deployment, never an XR.
+    enabled: true
+    # -- Provider repositories (registry/path prefixes, no trailing slash) the
+    # adapter's key may report ResourceProvisioned about. Empty is `registry`.
+    providerRepositories: []
+    # -- Resource requests and limits for the adapter container. Empty uses the
+    # built-in defaults.
+    resources: {}
 
 # -- namespace/name of an existing Secret that authenticates to `registry`, for
 # a registry without workload identity. Pacto proposes one it saw running pods

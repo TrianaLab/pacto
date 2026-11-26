@@ -1543,6 +1543,7 @@ pacto evidence serve [flags]
       --subject stringArray          exact contract revision evidence is stored on: oci://<repo>@sha256:<digest> (repeatable; set --subject or --subject-prefix)
       --subject-prefix stringArray   registry prefix whose immutable revisions evidence may be stored on: oci://<registry>/<path>/ (repeatable)
       --trust string                 trust store: a public-key file or a directory of <keyId>.pub files
+      --trust-managed string         directory of the trust config Pacto writes for the keys it issues (trust.yaml), merged with --trust; a key id in both is refused
 ```
 
 ### `pacto evidence sign`

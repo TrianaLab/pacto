@@ -12,9 +12,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 
 	"github.com/sigstore/sigstore-go/pkg/root"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/signing"
@@ -173,4 +178,43 @@ func ProvisionIntentVerifier(own delivery.TrustedKey, file, clusterUID string) (
 		return nil, err
 	}
 	return signing.TrustVerifier(t)
+}
+
+// The keys of the ConfigMap the recorder publishes its identity in, which
+// the operator copies to the provider adapter's --records-trust directory.
+const (
+	ProvisionSignerFile      = "provision-signer.yaml"
+	ProvisionRecordTrustFile = "records-trust.yaml"
+)
+
+// PublishProvisionSigner writes the recorder's own public identity (own: its
+// public key, or its keyless identity and trusted root) as
+// ProvisionSignerFile, and the extra record keys of trustFile (when set) as
+// ProvisionRecordTrustFile, into ConfigMap namespace/name, creating it when
+// absent and updating it only when it differs. Public data only: a provider
+// adapter verifies the provision intents of its cluster with it.
+func PublishProvisionSigner(ctx context.Context, c client.Client, namespace, name string, own delivery.TrustedKey, trustFile string) error {
+	signer, _ := json.Marshal(delivery.TrustConfig{Keys: []delivery.TrustedKey{own}}) // strings only; marshalling cannot fail
+	data := map[string]string{ProvisionSignerFile: string(signer)}
+	if trustFile != "" {
+		raw, err := os.ReadFile(trustFile)
+		if err != nil {
+			return err
+		}
+		data[ProvisionRecordTrustFile] = string(raw)
+	}
+	cm := &corev1.ConfigMap{}
+	switch err := c.Get(ctx, client.ObjectKey{Namespace: namespace, Name: name}, cm); {
+	case apierrors.IsNotFound(err):
+		cm = &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: name,
+			Labels: map[string]string{"app.kubernetes.io/part-of": "pacto", "app.kubernetes.io/managed-by": "pacto-delivery-recorder"}},
+			Data: data}
+		return c.Create(ctx, cm)
+	case err != nil:
+		return err
+	case maps.Equal(cm.Data, data):
+		return nil
+	}
+	cm.Data = data
+	return c.Update(ctx, cm)
 }

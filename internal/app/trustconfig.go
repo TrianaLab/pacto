@@ -236,3 +236,24 @@ func validateContractRepoPrefix(what, prefix string) error {
 	}
 	return nil
 }
+
+// ManagedTrustFile is the trust config file of the --trust-managed directory:
+// the keys Pacto itself issues, such as its provider adapter's.
+const ManagedTrustFile = "trust.yaml"
+
+// mergeManagedTrust adds the keys of the structured trust config
+// dir/ManagedTrustFile to ts, refusing a key id ts already holds: the person's
+// trust and Pacto's managed trust never bind one key id twice.
+func mergeManagedTrust(ts evidenceenvelope.MapTrustStore, dir string) error {
+	managed, err := loadStructuredTrustStore(filepath.Join(dir, ManagedTrustFile))
+	if err != nil {
+		return err
+	}
+	for id, e := range managed {
+		if _, dup := ts[id]; dup {
+			return fmt.Errorf("key id %q is in both --trust and --trust-managed", id)
+		}
+		ts[id] = e
+	}
+	return nil
+}

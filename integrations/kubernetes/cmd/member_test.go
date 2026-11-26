@@ -16,12 +16,15 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/controller"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/evidence"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/inferredpublish"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/member"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/offeringpublish"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/targetsnapshot"
 	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 )
 
@@ -121,14 +124,37 @@ func TestAddInstallationRefusesBadProfile(t *testing.T) {
 
 // Detection writes the evidence and recorder rows only under profile idp.
 func TestIDPPiecesOnlyUnderIDP(t *testing.T) {
-	if idpPieces(&detect.Installation{Profile: []string{"default"}}, nil, false, "") != nil {
+	if idpPieces(&detect.Installation{Profile: []string{"default"}}, nil, false, "", nil) != nil {
 		t.Fatal("pieces outside idp")
 	}
-	got := idpPieces(&detect.Installation{Profile: []string{"idp"}}, nil, true, "no-signer")()
+	got := idpPieces(&detect.Installation{Profile: []string{"idp"}}, nil, true, "no-signer", nil)()
 	if len(got) != 2 ||
 		got[0].Kind != "evidence" || got[0].Value != "on" ||
 		got[1].Kind != "recorder" || got[1].Value != "off" {
 		t.Fatalf("pieces %+v", got)
+	}
+}
+
+func TestIdpPiecesListsProvisioner(t *testing.T) {
+	got := idpPieces(&detect.Installation{Profile: []string{"idp"}}, nil, true, "on", &evidence.Adapter{})()
+	if len(got) != 3 || got[2].Kind != fleet.ProviderProvisioner || got[2].Completeness != detect.Unknown {
+		t.Fatalf("pieces %+v", got)
+	}
+}
+
+func TestNewAdapterNeedsItsFlags(t *testing.T) {
+	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "pacto")
+	if a, err := newAdapter(nil, &options{}); a != nil || err != nil {
+		t.Fatalf("off: %v %v", a, err)
+	}
+	for _, o := range []adapterOptions{
+		{auto: true},
+		{auto: true, image: "ghcr.io/x/d:latest", records: "r", trust: "ns/n"},
+		{auto: true, image: "ghcr.io/x/d:1", records: "r", trust: "ns/n", resources: component.Resources{CPURequest: "x"}},
+	} {
+		if _, err := newAdapter(nil, &options{adapter: o}); err == nil {
+			t.Errorf("%+v: accepted", o)
+		}
 	}
 }
 

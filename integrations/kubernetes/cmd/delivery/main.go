@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/go-containerregistry/pkg/authn"
@@ -449,6 +450,9 @@ func runRecorder(args []string) error {
 	identities := fs.String("identities", "",
 		"The identity policy as JSON, the one the promoter reads: its approver signers are the issuers whose keyless "+
 			"approval records the recorder views. Empty views none.")
+	signerCM := fs.String("signer-configmap", "",
+		"namespace/name of the ConfigMap the recorder publishes its public identity and --trust-config in, "+
+			"for a provider adapter to verify this cluster's provision intents. Empty publishes none.")
 	zopts := zap.Options{}
 	zopts.BindFlags(fs)
 	_ = fs.Parse(args)
@@ -517,8 +521,26 @@ func runRecorder(args []string) error {
 	}); err != nil {
 		return err
 	}
+	publishSigner(ctx, *signerCM, own, *trustFile)
 	ctrl.Log.Info("starting the Pacto delivery recorder", "version", version, "streams", *streams)
 	return mgr.Start(ctrl.SetupSignalHandler())
+}
+
+// publishSigner publishes the recorder's public identity into ConfigMap ref
+// (namespace/name), when set. A failure is logged and never stops the
+// recorder: only the provider adapter needs it, and it stays off until it reads it.
+func publishSigner(ctx context.Context, ref string, own core.TrustedKey, trustFile string) {
+	ns, name, ok := strings.Cut(ref, "/")
+	if !ok {
+		return
+	}
+	c, err := client.New(ctrl.GetConfigOrDie(), client.Options{})
+	if err == nil {
+		err = delivery.PublishProvisionSigner(ctx, c, ns, name, own, trustFile)
+	}
+	if err != nil {
+		ctrl.Log.Error(err, "publishing the recorder's identity for the provider adapter failed", "configmap", ref)
+	}
 }
 
 // newManager builds a manager whose client makes qps requests a second,

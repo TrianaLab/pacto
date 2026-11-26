@@ -210,6 +210,7 @@ func newEvidenceServeCommand(svc *app.Service, _ *viper.Viper) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts := app.ServeOptions{}
 			opts.TrustPath, _ = cmd.Flags().GetString("trust")
+			opts.TrustManagedPath, _ = cmd.Flags().GetString("trust-managed")
 			opts.Subjects, _ = cmd.Flags().GetStringArray("subject")
 			opts.SubjectPrefixes, _ = cmd.Flags().GetStringArray("subject-prefix")
 			if len(opts.Subjects) == 0 && len(opts.SubjectPrefixes) == 0 {
@@ -233,6 +234,7 @@ func newEvidenceServeCommand(svc *app.Service, _ *viper.Viper) *cobra.Command {
 	cmd.Flags().Int("port", 8686, "port to listen on (127.0.0.1); superseded by --listen-address")
 	cmd.Flags().String("listen-address", "", "host:port to listen on (supersedes --port)")
 	cmd.Flags().String("trust", "", "trust store: a public-key file or a directory of <keyId>.pub files")
+	cmd.Flags().String("trust-managed", "", "directory of the trust config Pacto writes for the keys it issues (trust.yaml), merged with --trust; a key id in both is refused")
 	cmd.Flags().StringArray("subject", nil, "exact contract revision evidence is stored on: oci://<repo>@sha256:<digest> (repeatable; set --subject or --subject-prefix)")
 	cmd.Flags().StringArray("subject-prefix", nil, "registry prefix whose immutable revisions evidence may be stored on: oci://<registry>/<path>/ (repeatable)")
 	cmd.Flags().StringArray("producer", nil, "advertised trusted producer id (repeatable)")

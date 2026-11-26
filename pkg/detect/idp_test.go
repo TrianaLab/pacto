@@ -184,3 +184,13 @@ func TestProviderRowsMapsIDPPiecesInferred(t *testing.T) {
 		}
 	}
 }
+
+func TestProvisionerPieceOffForEvidenceFeedsTheHint(t *testing.T) {
+	e := ProvisionerPiece("off", "the Evidence Server is off", []string{"zot does not serve OCI Referrers"}, Complete, "")
+	p := ProviderRows(Result{AsOf: time.Now(), Entries: []Entry{e}}, "detected", time.Now())[0]
+	if p.ID != fleet.ProviderProvisioner || p.Name != "Provisioner" || !strings.HasPrefix(p.Evidence, fleet.ProvisionerEvidenceOff+" (") ||
+		!slices.Equal(p.Details, []string{"zot does not serve OCI Referrers"}) || p.Status != fleet.SourceAvailable ||
+		!strings.Contains(p.UsedFor[0], "provision intents") {
+		t.Errorf("row = %+v", p)
+	}
+}
