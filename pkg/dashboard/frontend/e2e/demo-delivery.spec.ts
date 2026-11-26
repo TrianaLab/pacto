@@ -133,6 +133,11 @@ async function playTour(page: Page, reload: boolean) {
   await expect(text).toContainText('its runner ran the eval suite and signed the count');
   await expect(page.getByTestId('verdict-runner')).toContainText('Run and signed by story-evals', { timeout: T });
   await next.click();
+  // gift-cards' held provision: the plan's Provisioning fold, a reading step.
+  await expect(page.getByTestId('demo-tour-title')).toHaveText('What will provisioning do?');
+  await expect(page).toHaveURL(/#\/delivery\/changes\/staging\/gift-cards-provision-[0-9a-f]{10}$/);
+  await expect(page.getByTestId('provision-changes')).toContainText('Provisioning', { timeout: T });
+  await next.click();
   // What Pacto did this month: the numbers the demo's own run records total.
   await expect(page.getByTestId('demo-tour-title')).toHaveText('What Pacto did this month');
   await expect(text).toContainText('caught 2 breaking changes and blocked 2 changes');

@@ -233,3 +233,33 @@ func TestDemoTourClaimStep(t *testing.T) {
 		t.Errorf("tours.js lacks %s", want)
 	}
 }
+
+// TestDemoTourProvisionStep: the delivery tour reads gift-cards' held
+// provision plan after the agent beat, as a reading step lighting its
+// Provisioning fold, on the page of the operation the demo raises.
+func TestDemoTourProvisionStep(t *testing.T) {
+	steps := tourSteps(t, "DELIVERY_TOUR")
+	agent, at := -1, -1
+	for i, s := range steps {
+		if s.title == "An AI agent ships like a service" {
+			agent = i
+		}
+		if s.title == "What will provisioning do?" {
+			at = i
+		}
+	}
+	if at < 0 || at != agent+1 || steps[at].gated || steps[at].target != `'[data-testid="provision-changes"]'` {
+		t.Fatalf("provision step at %d after the agent beat at %d: %+v", at, agent, steps)
+	}
+	if !strings.Contains(steps[at].text, "gift-cards") || !strings.Contains(steps[at].text, "a person") {
+		t.Errorf("the provision step names neither gift-cards nor who decides: %s", steps[at].text)
+	}
+	_, o := heldProvision(t)
+	js, err := os.ReadFile("tours.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `var PROVISION = "#/delivery/changes/` + demoStaging + `/` + o.Metadata.Name + `";`; !strings.Contains(string(js), want) {
+		t.Errorf("tours.js lacks %s", want)
+	}
+}
