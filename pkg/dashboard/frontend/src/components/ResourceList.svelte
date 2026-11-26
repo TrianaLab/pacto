@@ -103,6 +103,7 @@
                     onselect={(j) => { picked = j < 0 ? null : { row: ri, i }; }} />
                   <span class="rl-text">{phaseLabel(st)}</span>
                   {#each detailOf(st) as t (t)}<bdi class="rl-note" title={t}>{t}</bdi>{/each}
+                  {#if st.conformance === 'mismatch'}{@const paths = (st.mismatches ?? []).join(', ')}<span class="rl-mismatch" data-testid="resource-mismatch" title={paths}>Differs from the request: <bdi>{paths}</bdi></span>{/if}
                 </span>
               </li>
             {/each}
@@ -172,6 +173,8 @@
   @container (min-width: 40ch) { .rl-status li { grid-template-columns: minmax(10ch, max-content) minmax(14ch, 1fr); } }
   /* A usage entry stacks: its figures need both grid tracks, wider than a status column. */
   .rl-status.rl-usage li { display: flex; flex-direction: column; align-items: stretch; }
+  /* Its own line under the status: the paths a signed report found different, never values. */
+  .rl-mismatch { flex-basis: 100%; color: var(--c-warn); font-size: var(--text-sm); overflow-wrap: anywhere; min-inline-size: 0; }
   .rl-env { font-weight: 600; overflow-wrap: anywhere; min-inline-size: 0; }
   @media (pointer: coarse) { .rl-chip, .rl-status :global(.pb-btn) { min-block-size: 44px; display: inline-flex; align-items: center; } }
 </style>

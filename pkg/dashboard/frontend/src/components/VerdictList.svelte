@@ -8,7 +8,7 @@
   // health check when Mira's address is known (else the query to copy) and the
   // command that runs the check again. The proof is for auditors, so it starts
   // folded; an Unknown says what Pacto could not see and how to fix that.
-  let { verdicts = [], miraURL = '', testid = 'verdicts' } = $props();
+  let { verdicts = [], miraURL = '', testid = 'verdicts', provision = false } = $props();
 
   // Keys shown elsewhere in the row, or as their own control. The runner's
   // signed answer is for auditors to check (pacto delivery record verify),
@@ -56,7 +56,7 @@
           <p class="vl-msg t-body-2" data-testid="verdict-values">Applies <bdi title={v.citation.valuesFile}>{v.citation.valuesFile}</bdi> from this version{#if v.citation.valuesDigest}, digest <DigestText text={v.citation.valuesDigest} />{/if}.</p>
         {/if}
         {#if v.result === 'Unknown'}
-          <p class="vl-unknown t-body-2" data-testid="verdict-unknown">{unknownHelp(v)} Until it can, a person accepts the unknown or rejects the change. <a href={UNKNOWN_DOCS} target="_blank" rel="noopener noreferrer">What Unknown means</a></p>
+          <p class="vl-unknown t-body-2" data-testid="verdict-unknown">{unknownHelp(v, provision)} Until it can, a person accepts the unknown or rejects the change. <a href={UNKNOWN_DOCS} target="_blank" rel="noopener noreferrer">What Unknown means</a></p>
         {/if}
         {#if (v.citation && Object.keys(v.citation).length) || v.rerun}
           <details class="vl-more disclosure">

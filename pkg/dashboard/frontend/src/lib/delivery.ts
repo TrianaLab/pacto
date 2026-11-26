@@ -7,6 +7,9 @@ import { api } from './api.ts';
 import type { DeliveryDecision, DeliveryEnvironments, DeliveryInbox, DeliveryOffer, DeliveryOperation } from './api.ts';
 import { formatCount } from './format.ts';
 
+/** The operation type that hands resource changes to a provider's adapter. */
+export const PROVISION_TYPE = 'delivery.pacto.trianalab.io/provision';
+
 /** The operation type that asks a person to confirm a new publisher. */
 export const TRUST_TYPE = 'delivery.pacto.trianalab.io/trust';
 
@@ -19,6 +22,7 @@ const TYPE_LABELS: Record<string, string> = {
   'delivery.pacto.trianalab.io/autonomy': 'Level change',
   'delivery.pacto.trianalab.io/acknowledge': 'Acknowledge upstream',
   [TRUST_TYPE]: 'Confirm publisher',
+  [PROVISION_TYPE]: 'Provision',
 };
 
 /** typeLabel names an operation type in plain words. */
@@ -44,7 +48,7 @@ export const cannotApproveHere = (caller?: { class?: string; authTime?: string }
  * and what makes it see it next time. Unknown is never a yes: until it can
  * see, a person accepts the unknown or rejects the change.
  */
-export function unknownHelp(v: { gate?: string; citation?: Record<string, string> }): string {
+export function unknownHelp(v: { gate?: string; citation?: Record<string, string> }, provision = false): string {
   if (v.citation?.provider === 'mira') {
     return 'Pacto could not read enough traces to judge the release. Send the service\'s spans to Mira and keep the verify window long enough to collect them.';
   }
@@ -55,7 +59,14 @@ export function unknownHelp(v: { gate?: string; citation?: Record<string, string
     case 'pacto.manifests':
       return 'Pacto could not tell what this version applies. The Proof names what it could not read: a templated or unknown kind, a kustomization or applier object that transforms the artifact or an artifact it could not download.';
     case 'pacto.impact':
+      if (provision) return 'Pacto could not see every report about this resource; a person decides.';
       return 'Pacto could not tell which services this affects. Publish a contract for each service that calls this one, with the versions it accepts.';
+    case 'pacto.destructive':
+      return 'Deleting or shrinking a stateful resource waits for a person.';
+    case 'pacto.offering':
+      return 'Accept the offering or pin it with pacto lock.';
+    case 'pacto.parameters':
+      return 'The offering schema could not be read.';
     default:
       return 'Pacto could not get an answer from this check. Check that it is configured and reachable.';
   }
@@ -454,6 +465,10 @@ const GATE_LABELS: Record<string, string> = {
   'pacto.preempted': 'Superseded',
   'pacto.applier': 'Applier owns the workloads',
   'pacto.manifests': 'Objects stay in the Stage namespace',
+  'pacto.provisionTarget': 'Provisions the running revision',
+  'pacto.offering': 'Offering accepted and pinned',
+  'pacto.parameters': 'Values inside the offering parameters',
+  'pacto.destructive': 'Destructive changes need a person',
 };
 
 // ── Who applies a Stage's workloads ─────────────────────────────────────────

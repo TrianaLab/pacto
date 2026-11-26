@@ -289,6 +289,24 @@ describe('what a change says about itself', () => {
     expect(UNKNOWN_DOCS).toMatch(/^https:\/\/pacto\.run\/latest\/.*#what-unknown-means$/);
   });
 
+  it('says what a person decides for each provision gate, and the provision impact text', () => {
+    expect(unknownHelp({ gate: 'pacto.destructive' })).toBe('Deleting or shrinking a stateful resource waits for a person.');
+    expect(unknownHelp({ gate: 'pacto.offering' })).toBe('Accept the offering or pin it with pacto lock.');
+    expect(unknownHelp({ gate: 'pacto.parameters' })).toBe('The offering schema could not be read.');
+    expect(unknownHelp({ gate: 'pacto.impact' }, true)).toBe('Pacto could not see every report about this resource; a person decides.');
+    expect(unknownHelp({ gate: 'pacto.impact' }, false)).toContain('Publish a contract');
+    expect(gateLabel('pacto.provisionTarget')).toBe('Provisions the running revision');
+    expect(gateLabel('pacto.offering')).toBe('Offering accepted and pinned');
+    expect(gateLabel('pacto.parameters')).toBe('Values inside the offering parameters');
+    expect(gateLabel('pacto.destructive')).toBe('Destructive changes need a person');
+  });
+
+  it('says a succeeded provision was handed off, not yet reported', () => {
+    const prov = (status: Record<string, string>) => ({ spec: { type: 'delivery.pacto.trianalab.io/provision', stage: 'invoices' }, status });
+    expect(changeSummary(prov({ phase: 'Concluded', outcome: 'Succeeded', verification: 'Unknown' }), 'pay')).toBe('Provision invoices in pay ended: it was handed off, not yet reported.');
+    expect(changeSummary(prov({ phase: 'Concluded', outcome: 'Rejected' }), 'pay')).toBe('Provision invoices in pay ended: it was rejected.');
+  });
+
   it('counts how far delivery ran with no person, and what only Unknown held', () => {
     const p = (over: Record<string, unknown>) => ({ type: 'delivery.pacto.trianalab.io/promote', phase: 'Concluded', actorClass: 'agent', approvals: null, ...over });
     expect(autonomyOf([

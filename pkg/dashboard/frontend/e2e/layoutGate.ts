@@ -2334,8 +2334,38 @@ export function installScaleFixture(): void {
     }
     if (flags.__pactoAccept === 'breaks') breakStates(method, route, doc);
     else if (flags.__pactoAccept) acceptProposals(route, doc);
+    provisionFixture(method, route, doc);
     return { ...res, body: JSON.stringify(doc) };
   };
+  // 515-S5: window.__pactoProvision picks one provisioning answer at its longest: a
+  // plan with 20 resource changes (deletes and destructive among them), 20 refused
+  // provisions and a nonconformant resource with 20 long mismatch paths.
+  function provisionFixture(method: string, route: string, doc: Record<string, unknown>) {
+    const mode = (window as unknown as { __pactoProvision?: string }).__pactoProvision;
+    const at63 = (s: string) => (s + '-' + 'x'.repeat(63)).slice(0, 63);
+    if (mode === 'plan' && method === 'POST' && route === '/api/delivery/plan') {
+      const actions = ['delete', 'replace', 'update', 'create'];
+      doc.provision = { environment: longName('production-eu-west-1'), revision: `oci://ghcr.io/acme/${longName('payments')}@sha256:${'7'.repeat(64)}`,
+        unknown: [longName('the evidence server answered for 2 of 3 consumers of this resource')],
+        changes: Array.from({ length: 20 }, (_, i) => ({ action: actions[i % 4], configuration: longName(`configuration-${i}`), name: at63(`payments-database-production-${i}`),
+          namespace: at63(`payments-production-${i}`), offering: i % 2 ? 'postgresql' : longName(`offering-${i}`), class: i % 3 ? longName(`class-${i}`) : undefined,
+          kind: i % 4 === 3 ? undefined : longName('XPostgreSQLInstance'), deletionPolicy: i % 2 ? 'Orphan' : 'Delete', stateful: i % 2 === 1, destructive: i % 4 < 2 && i % 2 === 1,
+          fields: i % 4 === 2 ? Array.from({ length: 6 }, (_, j) => longName(`spec.parameters.field-${j}`)) : undefined })) };
+      const verdicts = (doc.verdicts as Record<string, unknown>[] | undefined) ?? [];
+      doc.verdicts = [...verdicts.filter((v) => v.gate !== 'pacto.impact'), { gate: 'pacto.impact', phase: 'pre', result: 'Unknown', message: longName('delete of a resource no current report shows') },
+        { gate: 'pacto.destructive', phase: 'pre', result: 'Unknown', message: longName('delete XPostgreSQLInstance needs a person') }];
+    }
+    if (mode === 'refusals' && route === '/api/delivery/refusals') {
+      doc.provision = Array.from({ length: 20 }, (_, i) => ({ service: { name: at63(`invoices-reconciliation-${i}`) }, stage: at63(`invoices-production-eu-west-${i}`), namespace: at63(`invoices-production-${i}`),
+        environment: longName(`production-${i}`), codes: ['DestructiveNeedsPerson', 'ProviderCannotSatisfy', 'OfferingNotAccepted'].slice(0, 1 + (i % 3)), refused: [longName(`pacto.destructive: delete ${i}`)],
+        message: longName(`a person rejected the provision ${i}`), next: `pacto delivery propose --namespace ${at63(`invoices-production-${i}`)} --stage ${at63(`invoices-production-eu-west-${i}`)} --type provision`,
+        record: `sha256:${String(i).padStart(64, '9')}`, operation: at63(`invoices-provision-${i}`), at: `2026-11-21T11:${String(59 - i).padStart(2, '0')}:00Z`, verified: i % 2 === 0 }));
+    }
+    if (mode === 'mismatch' && route === '/api/fleet/entities/service') {
+      const used = (doc.service as { consumedOfferings?: { items?: { provisioning?: Record<string, unknown>[] }[] } } | undefined)?.consumedOfferings;
+      for (const u of used?.items ?? []) for (const st of u.provisioning ?? []) Object.assign(st, { conformance: 'mismatch', mismatches: Array.from({ length: 20 }, (_, j) => longName(`spec.parameters.mismatch-${j}`)) });
+    }
+  }
   Object.defineProperty(window, '__pactoServe', {
     configurable: true,
     get() { return real ? wrapped : undefined; },
@@ -4215,6 +4245,10 @@ export const ROUTES: Route[] = [
   { name: 'delivery clusters environments', list: true, open: deliveryClustersRoute('#/delivery/environments', '[data-testid="listing-clusters"]') },
   { name: 'delivery clusters inbox', list: true, open: deliveryClustersRoute('#/delivery/inbox', '[data-testid="listing-clusters"]') },
   { name: 'delivery clusters history', list: true, open: deliveryClustersRoute('#/delivery/history?namespace=prod&stage=payments&cluster=9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34', 'h1:has-text("production-eu-central-1")') },
+  // 515-S5: the Provisioning fold of a plan, refused provisions and a nonconformant resource.
+  { name: 'delivery plan provision', open: provisionRoute('plan') },
+  { name: 'delivery refusals provision', list: true, open: provisionRoute('refusals') },
+  { name: 'service resources nonconformant', open: provisionRoute('mismatch') },
 ];
 
 /** Flips the sidebar with its "[" shortcut and returns the state it lands in. */
@@ -4320,4 +4354,28 @@ export async function touchProblems(page: Page): Promise<string[]> {
     }
     return [...new Set(out)];
   });
+}
+
+/** 515-S5: opens one provisioning answer of the scale fixture (window.__pactoProvision):
+ *  plan opens the propose panel with its Provisioning fold open, refusals the refused
+ *  list with provision rows and mismatch catalog-service's resources. Reload: the init
+ *  script runs only on a new document. A function declaration: ROUTES above calls it
+ *  while the module loads. */
+export function provisionRoute(mode: 'plan' | 'refusals' | 'mismatch'): (page: Page) => Promise<void> {
+  return async (page) => {
+    await page.addInitScript((m) => { (window as unknown as { __pactoProvision?: string }).__pactoProvision = m; }, mode);
+    const hash = { plan: '#/delivery/environments', refusals: '#/delivery/publish', mismatch: '#/fleet/services/catalog-service' }[mode];
+    await page.goto(`/${hash}`);
+    await page.reload();
+    if (mode === 'plan') {
+      await page.getByRole('button', { name: /^Promote payments in prod to / }).first().click({ timeout: 30_000 });
+      const fold = page.getByTestId('provision-changes');
+      await fold.locator('> summary').click({ timeout: 30_000 });
+      await expect(fold.getByTestId('provision-change').first()).toBeVisible({ timeout: 30_000 });
+    } else {
+      await expect(page.getByTestId(mode === 'refusals' ? 'refused-provision' : 'resource-mismatch').first()).toBeVisible({ timeout: 30_000 });
+    }
+    await page.mouse.move(0, 0);
+    await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
+  };
 }

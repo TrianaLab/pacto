@@ -9,7 +9,7 @@
  * reached (A1b), and the ones it did not reach are drawn at rest from frame 0.
  */
 import type { DeliveryOperation } from './api.ts';
-import { AUTONOMY_TYPE, TRUST_TYPE, OUTCOMES, PHASES, VERIFICATIONS, levelLabel, typeLabel, versionLabel } from './delivery.ts';
+import { AUTONOMY_TYPE, PROVISION_TYPE, TRUST_TYPE, OUTCOMES, PHASES, VERIFICATIONS, levelLabel, typeLabel, versionLabel } from './delivery.ts';
 import type { FigTone, GlyphName, WireDef } from './figure.ts';
 import type { Step, TokenWalk } from './narrate.ts';
 
@@ -209,7 +209,10 @@ export function changeSummary(e: ChangeFacts | null | undefined, namespace: stri
   const what = `${lead} ${e.spec?.stage ?? ''} in ${namespace}${move}`;
   const st = e.status ?? {};
   if (st.phase === 'Concluded') {
-    const end = [OUTCOMES[st.outcome ?? ''] ?? st.outcome, VERIFICATIONS[st.verification ?? ''] ?? st.verification].filter(Boolean).join(', ');
+    // A succeeded provision only recorded its intent: the adapter has not reported yet,
+    // so its Unknown verification says nothing more.
+    const end = e.spec?.type === PROVISION_TYPE && st.outcome === 'Succeeded' ? 'was handed off, not yet reported'
+      : [OUTCOMES[st.outcome ?? ''] ?? st.outcome, VERIFICATIONS[st.verification ?? ''] ?? st.verification].filter(Boolean).join(', ');
     return `${what} ${end ? `ended: it ${end}` : 'ended'}.`;
   }
   return `${what} ${PHASES[st.phase ?? ''] ?? `is ${(st.phase ?? '').toLowerCase()}`}.`;

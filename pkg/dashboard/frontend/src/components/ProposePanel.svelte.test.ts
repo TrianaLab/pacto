@@ -39,6 +39,39 @@ describe('ProposePanel', () => {
     location.hash = '';
   });
 
+  it('provisioning list is collapsed', async () => {
+    plan.mockResolvedValue({
+      type: 'delivery.pacto.trianalab.io/provision', predicted: 'Held', intentDigest: 'sha256:i',
+      verdicts: [{ gate: 'pacto.impact', phase: 'pre', result: 'Unknown' }],
+      provision: { environment: 'staging', unknown: ['the evidence server is not reachable'], changes: [
+        { action: 'create', configuration: 'cache', deletionPolicy: 'Delete', name: 'invoices-cache-staging', namespace: 'billing', offering: 'redis' },
+        { action: 'delete', configuration: 'database', deletionPolicy: 'Orphan', destructive: true, stateful: true, kind: 'XPostgreSQL', name: 'invoices-database-staging', namespace: 'billing', offering: 'postgresql', class: 'small' },
+      ] },
+    });
+    const v = render();
+    await settle();
+    const fold = v.target.querySelector('[data-testid="provision-changes"]') as HTMLDetailsElement;
+    expect(fold.tagName).toBe('DETAILS');
+    expect(fold.open).toBe(false);
+    expect(fold.querySelector('summary')!.textContent!.replace(/\s+/g, ' ')).toContain('Provisioning 2 resource changes in staging');
+    const rows = [...fold.querySelectorAll('[data-testid="provision-change"]')];
+    expect(rows[0].textContent).toContain('billing/invoices-database-staging');
+    expect(rows[0].textContent).toContain('A person decides: delete of a stateful resource (deletionPolicy Orphan).');
+    expect(rows[0].querySelector('a')!.getAttribute('href')).toBe('#/fleet/offerings/postgresql');
+    expect(rows[1].textContent).toContain("set by the provider's adapter");
+    expect(fold.textContent).toContain('Not known: the evidence server is not reachable');
+    expect(v.target.querySelector('[data-testid="verdict-unknown"]')!.textContent).toContain('Pacto could not see every report about this resource; a person decides.');
+    v.destroy();
+  });
+
+  it('a plan without provisioning shows no provisioning list', async () => {
+    plan.mockResolvedValue({ type: request.type, predicted: 'Proceed', intentDigest: 'sha256:i' });
+    const v = render();
+    await settle();
+    expect(v.target.querySelector('[data-testid="provision-changes"]')).toBeNull();
+    v.destroy();
+  });
+
   it('renders next, order and precedent', async () => {
     plan.mockResolvedValue({
       type: request.type, predicted: 'Held', intentDigest: 'sha256:i',
