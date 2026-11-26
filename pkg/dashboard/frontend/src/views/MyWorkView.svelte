@@ -73,7 +73,9 @@
 
   const sev = $derived(attn?.severities ?? { errors: 0, warnings: 0, infos: 0, unknown: 0 });
   const fixTotal = $derived(sev.errors + sev.warnings);
-  const unknownTotal = $derived(sev.infos + sev.unknown);
+  // Unknown is a judgement Pacto could not make: it needs you. Info is worth a look and needs nobody.
+  const unknownTotal = $derived(sev.unknown);
+  const infoTotal = $derived(sev.infos);
   const changed = $derived((feed?.events ?? []).filter((e) => isNew(e.at)).length);
 
   const fixRows = $derived((attn?.items ?? []).filter((it) => it.severity !== 'info').map((it) => ({
@@ -86,7 +88,8 @@
     why: (d.question || d.reason || '').split(/(?<=[.?])\s/)[0], cmd: `pacto delivery decide ${d.namespace}/${d.name}`, href: deliveryChangeUrl(d.namespace, d.name), held: d,
   })));
   const reviewRows = $derived([
-    ...(unknownTotal ? [{ key: 'review|unknown', tone: 'unknown', subject: countOf(unknownTotal, 'item'), title: 'Pacto cannot judge', why: 'A missing source or evidence: unknown, never fine', cmd: 'pacto fleet attention --severity info', href: fleetAttentionUrl({ severity: 'info' }) }] : []),
+    ...(unknownTotal ? [{ key: 'review|unknown', tone: 'unknown', subject: countOf(unknownTotal, 'item'), title: 'Pacto cannot judge', why: 'A missing source or evidence: unknown, never fine', cmd: '', href: fleetAttentionUrl({}) }] : []),
+    ...(infoTotal ? [{ key: 'review|info', tone: 'info', subject: countOf(infoTotal, 'item'), title: 'worth a look', why: 'Gaps in what the contracts say', cmd: '', href: fleetAttentionUrl({ severity: 'info' }) }] : []),
     ...(changed ? [{ key: 'review|changed', tone: 'info', subject: countOf(changed, 'change'), title: 'since your last visit', why: 'In your scope, the last 24 hours', cmd: '', href: fleetFeedUrl() }] : []),
   ]);
   // Serial position: Fix leads when something you own is broken, else the decisions lead.
@@ -99,7 +102,7 @@
     return (sev.errors ? ['fix', 'decide', 'review'] : ['decide', 'fix', 'review']).map((k) => all[k]).filter((g) => g[2].length);
   });
   const flat = $derived(groups.flatMap((g) => g[2].slice(0, SHOWN)));
-  // What needs you: problems and decisions. Changes are worth a look but need nobody.
+  // What needs you: problems, decisions and what Pacto cannot judge. Changes and info items need nobody.
   const pending = $derived(fixTotal + decideRows.length + unknownTotal);
 
   const knowledge = $derived(snapshotKnowledge(attn?.meta));
@@ -174,7 +177,7 @@
 
   {#snippet figure()}
     <div class="mw" class:mw-calm={allClear}>
-      {#if loaded && flat.length}
+      {#if loaded && flat.length && !allClear}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions (focusin only follows the focused row on the map) -->
         <section class="mq" aria-labelledby="mq-h" data-testid="mywork-queue" bind:this={listEl} onfocusin={onFocusIn}>
           <div class="mq-head">
@@ -190,7 +193,7 @@
                   <li class="mq-i mq-{r.tone}" class:mq-on={base + i === cur} data-mq={base + i}>
                     {#if base + i === 0}<span class="mq-flag t-meta">Most important</span>{/if}
                     <div class="mq-row">
-                      {#if r.drill}<ProblemGlyph state={r.tone} subject={r.subject} reason={r.reason} href={r.drill} />{:else}<span class="mq-g-ic" aria-hidden="true">{r.tone === 'accent' ? '◆' : r.tone === 'unknown' ? '?' : '↻'}</span>{/if}
+                      {#if r.drill}<ProblemGlyph state={r.tone} subject={r.subject} reason={r.reason} href={r.drill} />{:else}<span class="mq-g-ic" aria-hidden="true">{r.tone === 'accent' ? '◆' : r.tone === 'unknown' ? '?' : r.key === 'review|changed' ? '↻' : 'i'}</span>{/if}
                       <a class="mq-main" href={r.href} data-testid="mywork-item">
                         <span class="mq-t"><b><bdi>{r.subject}</bdi></b> {r.title}</span>
                         {#if r.why}<span class="mq-why t-meta">{r.why}</span>{/if}

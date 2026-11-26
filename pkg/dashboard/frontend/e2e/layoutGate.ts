@@ -3061,16 +3061,18 @@ function openCandidates(mode: 'candidates' | 'candidates-zero' | 'candidates-fai
 }
 
 // #600 P15: Home with My teams chosen in this browser, as a reader with no sign-in does;
-// held adds the one decision that team may answer (myWorkFixture.ts).
-function openMyWork(team: string, held = false): (page: Page) => Promise<void> {
+// held adds the one decision that team may answer, complete every source current (myWorkFixture.ts).
+function openMyWork(team: string, held = false, complete = false): (page: Page) => Promise<void> {
   return async (page) => {
     await page.addInitScript((t) => {
       localStorage.setItem('pacto.scope', 'teams');
       localStorage.setItem('pacto.teams', t);
       (window as unknown as { __mwTeam?: string }).__mwTeam = t.replace(/^team:/, '');
     }, team);
-    if (held) await page.addInitScript(installMyWorkFixture);
+    await page.addInitScript(([h, c]) => { Object.assign(window, { __mwHeld: h, __mwComplete: c }); }, [held, complete]);
+    if (held || complete) await page.addInitScript(installMyWorkFixture);
     await page.goto('/#/fleet');
+    await page.reload(); // the init scripts only run on a new document
     await expect(page.getByTestId('mywork-answer')).not.toContainText('Reading', { timeout: 30_000 });
   };
 }
@@ -3133,7 +3135,7 @@ export const ROUTES: Route[] = [
   // clear, and the change feed with its window, its type and its table view.
   { name: 'my work', open: openMyWork('team:payments-team') },
   { name: 'my work decisions', open: openMyWork('team:payments-team', true) },
-  { name: 'my work all clear', open: openMyWork('team:nobody-owns-this') },
+  { name: 'my work all clear', open: openMyWork('team:team/payments', false, true) },
   { name: 'feed', hash: '#/fleet/feed' },
   { name: 'feed 7 days published', hash: '#/fleet/feed?window=7d&type=publish' },
   {

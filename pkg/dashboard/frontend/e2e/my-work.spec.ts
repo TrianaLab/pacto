@@ -9,7 +9,7 @@ const T = 30_000;
 const TEAM = 'team:payments-team';
 
 /** Opens Home with My teams chosen in this browser, as a reader with no sign-in does. */
-async function asTeam(page: Page, team: string, held = true) {
+async function asTeam(page: Page, team: string, held = true, complete = false) {
   await page.addInitScript((t) => {
     localStorage.setItem('pacto.scope', 'teams');
     localStorage.setItem('pacto.teams', t);
@@ -28,7 +28,8 @@ async function asTeam(page: Page, team: string, held = true) {
       set(v) { if (prev?.set) prev.set.call(window, v); else real = v; },
     });
   }, team);
-  if (held) await page.addInitScript(installMyWorkFixture);
+  await page.addInitScript(([h, c]) => { Object.assign(window, { __mwHeld: h, __mwComplete: c }); }, [held, complete]);
+  if (held || complete) await page.addInitScript(installMyWorkFixture);
   await appReady(page, '/#/fleet');
 }
 
@@ -72,8 +73,8 @@ test.describe('Home scoped to my teams', () => {
     await expect(decide).toHaveCount(0, { timeout: T });
   });
 
-  test('a team that owns nothing broken sees the dimmed map and All clear, nothing else', async ({ page }) => {
-    await asTeam(page, 'team:nobody-owns-this', false);
+  test('with every source current, a team that owns nothing broken sees the dimmed map and All clear, nothing else', async ({ page }) => {
+    await asTeam(page, 'team:team/payments', false, true);
     await expect(page.getByTestId('mywork-all-clear')).toBeVisible({ timeout: T });
     await expect(page.getByTestId('mywork-all-clear')).toContainText(/All clear\s*· as of/);
     await expect(page.getByTestId('mywork-queue')).toHaveCount(0);

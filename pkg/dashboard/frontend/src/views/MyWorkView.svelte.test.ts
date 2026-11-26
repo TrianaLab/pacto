@@ -64,6 +64,17 @@ describe('MyWorkView', () => {
     expect(target.querySelector('[data-testid="mywork-answer"]')?.textContent).toMatch(/cannot tell for sure/);
   });
 
+  it('items worth a look need nobody; one Pacto cannot judge withholds the all clear', async () => {
+    attentionFn.mockResolvedValue({ ...attention([], 0), severities: { errors: 0, warnings: 0, infos: 4, unknown: 0 } });
+    await view();
+    expect(target.querySelector('[data-testid="mywork-all-clear"]')).not.toBeNull();
+    unmount(cmp!); cmp = null; target.remove();
+    attentionFn.mockResolvedValue({ ...attention([], 0), severities: { errors: 0, warnings: 0, infos: 4, unknown: 2 } });
+    await view();
+    expect(target.querySelector('[data-testid="mywork-all-clear"]')).toBeNull();
+    expect([...target.querySelectorAll('[data-testid="mywork-review"] .mq-t')].map((e) => e.textContent)).toEqual(['2 items Pacto cannot judge', '4 items worth a look']);
+  });
+
   it('one problem heads the page: "<service> needs you: <reason>" with its sources line', async () => {
     attentionFn.mockResolvedValue(attention([item(1)], 1));
     await view();

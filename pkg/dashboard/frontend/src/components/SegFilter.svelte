@@ -32,7 +32,7 @@
 <style>
   .seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface-inset); max-width: 100%; }
   .seg-o {
-    display: inline-flex; align-items: center; gap: var(--sp-1); min-block-size: 2rem; padding: 0 var(--sp-3);
+    display: inline-flex; align-items: center; gap: var(--sp-2); min-block-size: 2rem; padding: 0 var(--sp-3);
     border: 0; border-radius: var(--radius-xs); background: none; color: var(--c-text-2); font: inherit; font-size: var(--text-sm);
     text-decoration: none; cursor: pointer;
   }

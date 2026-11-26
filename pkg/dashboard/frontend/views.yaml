@@ -560,7 +560,7 @@ entries:
     kind: route
     view: fleet-feed
     added: P15
-    page: Change feed
+    page: What changed
     question: What changed in the last 24 hours in my scope?
     users: [service-owner, platform-engineer]
     decision: keep
