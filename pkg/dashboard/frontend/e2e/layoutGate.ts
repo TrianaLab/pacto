@@ -2190,7 +2190,8 @@ export async function gateMode(page: Page): Promise<void> {
 export async function layoutProblems(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const out: string[] = [...((window as unknown as { __pactoScaleErrors?: string[] }).__pactoScaleErrors ?? [])];
-    const root = document.querySelector('#app') ?? document.body;
+    // An open modal dialog (the problem drill) is all the reader sees: the page behind is inert.
+    const root = document.querySelector('dialog:modal') ?? document.querySelector('#app') ?? document.body;
     const say = (el: Element | null) => {
       if (!el) return '?';
       const id = el.id ? `#${el.id}` : '';
@@ -2199,6 +2200,9 @@ export async function layoutProblems(page: Page): Promise<string[]> {
       return `<${el.tagName.toLowerCase()}${id}${cls}> "${t}"`;
     };
     const hiddenByA11y = (el: Element) => {
+      // Behind an open modal dialog (the problem drill) the page is inert and covered: the reader sees only the dialog.
+      const modal = document.querySelector('dialog:modal');
+      if (modal && !modal.contains(el)) return true;
       for (let p: Element | null = el; p && p !== document.body; p = p.parentElement) {
         const cs = getComputedStyle(p);
         if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return true;
@@ -2966,6 +2970,23 @@ async function openGroupedInferred(page: Page): Promise<void> {
   await expect(a).toBeVisible({ timeout: 20_000 });
   await page.goto(`/${await a.getAttribute('href')}`);
   await expect(page.locator('[data-testid="inferred-workload"]')).toBeVisible({ timeout: 30_000 });
+}
+
+// #600 P13: the drill of the first problem of an attention category, from its glyph,
+// at its start or out on its impact.
+// nth skips a row the scale fixture invents (it adds one knowledge item no other read knows).
+function openDrill(category: string, impact = false, nth = 0): (page: Page) => Promise<void> {
+  return async (page) => {
+    await page.goto(`/#/fleet/attention?category=${category}`);
+    const glyph = page.getByTestId('fleet-map-rail').getByTestId('problem-glyph').nth(nth);
+    await expect(glyph).toBeVisible({ timeout: 30_000 });
+    await glyph.click();
+    await expect(page.getByTestId('drill-level')).toBeVisible({ timeout: 30_000 });
+    if (impact) {
+      await page.getByTestId('drill-impact').click();
+      await expect(page.locator('[data-testid="drill"] .dstage[data-level="impact"]')).toBeVisible({ timeout: 30_000 });
+    }
+  };
 }
 
 // 509-S12: the full-screen map over a generated fleet of n services (?fleet=n). The
@@ -3950,6 +3971,10 @@ export const ROUTES: Route[] = [
   // #600 P10: the frame's own pages.
   { name: 'glossary', list: true, hash: '#/glossary' },
   { name: 'build', list: true, hash: '#/build' },
+  // #600 P13: the problem drill at each story's start, opened from its glyph.
+  ...([['runtime', 'non-compliant'], ['readiness', 'readiness'], ['gap', 'knowledge'], ['undeclared', 'undeclared'], ['cluster', 'cluster'], ['external', 'unowned']] as const)
+    .map(([story, category]): Route => ({ name: `drill ${story}`, open: openDrill(category, false, story === 'gap' ? 1 : 0) })),
+  { name: 'drill readiness, impact', open: openDrill('readiness', true) },
 ];
 
 /** Flips the sidebar with its "[" shortcut and returns the state it lands in. */
@@ -3988,6 +4013,8 @@ export async function shellProblems(page: Page): Promise<string[]> {
     return { max, w: Math.round(w) };
   });
   if (cap.max > 0 && cap.w > cap.max + 1) out.push(`the content is ${cap.w}px wide, past its ${cap.max}px cap`);
+  // Behind an open modal dialog (the problem drill) the sidebar and the menu are inert.
+  if (await page.locator('dialog:modal').count()) return out;
   const side = page.locator('[data-testid="sidebar"]');
   const bottom = (sel: string) => page.evaluate((s) => {
     const el = document.querySelector(s);
@@ -4026,6 +4053,9 @@ export async function touchProblems(page: Page): Promise<string[]> {
     if (!matchMedia('(pointer: coarse)').matches) return [];
     const out: string[] = [];
     const hidden = (el: Element) => {
+      // Behind an open modal dialog (the problem drill) the page is inert and covered: the reader sees only the dialog.
+      const modal = document.querySelector('dialog:modal');
+      if (modal && !modal.contains(el)) return true;
       for (let p: Element | null = el; p && p !== document.body; p = p.parentElement) {
         const cs = getComputedStyle(p);
         if (cs.display === 'none' || cs.visibility === 'hidden') return true;

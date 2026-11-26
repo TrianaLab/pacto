@@ -19,6 +19,10 @@
   import { attentionCategoryLabel, severityLabel } from '../lib/entityLabels';
   import { declareTarget } from '../lib/declare';
   import NextActionLink from './NextActionLink.svelte';
+  // @ts-expect-error — Svelte components have no declaration files
+  import ProblemGlyph from './ProblemGlyph.svelte';
+  import { drillId } from '../lib/drill';
+  import { hashHref } from '../lib/hashQuery.svelte';
   import { countOf, formatCount, statusLabel } from '../lib/format';
   import { SEVERITY_GLYPH } from '../lib/fleetMap/render';
   import { hashForHref } from '../lib/router';
@@ -27,6 +31,8 @@
   import { degradedSourceSummary, snapshotKnowledge } from '../lib/knowledgeState';
 
   const STEP = 30;
+  // The glyph of an item's severity: info is a gap Pacto cannot judge, so it reads ?.
+  const GLYPH_STATE: Record<string, string> = { error: 'err', warning: 'warn' };
   const SEVERITIES = ['error', 'warning', 'info'] as const;
   const FILTER_WORDS: Record<string, string> = {
     category: 'Category', severity: 'Severity', status: 'Status', owner: 'Owner search', ownerKey: 'Owner',
@@ -132,7 +138,8 @@
           <h3 class="t-label rail-sev rail-{sev}"><span aria-hidden="true">{SEVERITY_GLYPH[sev]}</span> {severityLabel(sev)}</h3>
           <ul>
             {#each its as it, i (`${it.entity.kind}|${it.entity.key}|${it.code}|${i}`)}
-              <li>
+              <li class="rrow">
+                <ProblemGlyph state={GLYPH_STATE[it.severity] ?? 'unknown'} subject={it.entity.label || it.entity.key} reason={it.reason || it.summary} href={hashHref({ drill: drillId(it), dp: null })} />
                 <button type="button" class="ritem" data-testid="fleet-map-rail-item" aria-current={same(current, it) ? 'true' : undefined} onclick={() => pick(it)}>
                   <span class="ritem-t"><bdi>{it.entity.label}</bdi> <span class="ritem-c">{attentionCategoryLabel(it.category)}</span></span>
                   <span class="ritem-s">{it.summary}{#if it.source}{' '}via {it.source}{/if}</span>
@@ -171,6 +178,9 @@
   .rail-error span { color: var(--c-err); }
   .rail-warning span { color: var(--c-warn); }
   .rail-info span { color: var(--c-info); }
+  .rrow { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 2px; }
+  .rrow > .ritem { flex: 1 1 0; min-inline-size: 0; }
+  .rrow > .ritem-caller { flex-basis: 100%; }
   .ritem { display: flex; flex-direction: column; gap: 2px; inline-size: 100%; text-align: start; border: 1px solid transparent; border-radius: var(--radius-xs); background: none; padding: var(--sp-1) var(--sp-2); color: var(--c-text); cursor: pointer; font: inherit; font-size: var(--text-sm); overflow-wrap: anywhere; }
   .ritem:hover { background: var(--c-surface-hover); }
   .ritem[aria-current='true'] { border-color: var(--c-accent); background: var(--c-accent-bg); }

@@ -10,6 +10,7 @@
   import { initScrollRestore } from './lib/scrollRestore.ts';
   import { linkedHover } from './lib/linked.ts';
   import { live, observe } from './lib/live.svelte.ts';
+  import { hashParam } from './lib/hashQuery.svelte.ts';
   import UpdateBar from './components/UpdateBar.svelte';
   import { api } from './lib/api.ts';
   import { entityMiraURL } from './lib/delivery.ts';
@@ -46,6 +47,7 @@
   const loadGlossaryView = once(() => import('./views/GlossaryView.svelte'));
   const loadBuildView = once(() => import('./views/BuildView.svelte'));
   const loadKeyboardHelp = once(() => import('./components/KeyboardHelp.svelte'));
+  const loadDrillOverlay = once(() => import('./components/drill/DrillOverlay.svelte'));
   const loadCommandPalette = once(() => import('./CommandPalette.svelte'));
   // Delivery views load on first use too: most visitors never open them.
   const loadDeliveryInboxView = once(() => import('./views/DeliveryInboxView.svelte'));
@@ -82,6 +84,10 @@
   let helpLoaded = $state(false);
   $effect(() => { if (helpOpen) helpLoaded = true; });
   // The palette loads on its first opening too, and stays mounted.
+  // The problem drill (?drill=) loads on its first use and stays mounted, so closing it
+  // gives focus back to the glyph that opened it.
+  let drillLoaded = $state(false);
+  $effect(() => { if (hashParam('drill')) drillLoaded = true; });
   let paletteLoaded = $state(false);
   $effect(() => { if (paletteOpen) paletteLoaded = true; });
   // Which optional capabilities the host serves, so the navbar never exposes a
@@ -388,6 +394,7 @@
 
 <EntitySearch open={searchOpen} initial={searchInitial} onClose={() => { searchOpen = false; searchInitial = ''; }} />
 {#if helpLoaded}<LazyView load={loadKeyboardHelp} open={helpOpen} onClose={() => (helpOpen = false)} />{/if}
+{#if drillLoaded && fleetHost}<LazyView load={loadDrillOverlay} />{/if}
 
 {/if}
 

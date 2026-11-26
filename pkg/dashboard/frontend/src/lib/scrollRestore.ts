@@ -51,6 +51,22 @@ const TOLERANCE = 2;
 /** Anything the user does that means "I am driving now" cancels a pending restore. */
 const USER_INTENT = ['wheel', 'touchstart', 'keydown'];
 
+/** Query keys an overlay over the page owns (the problem drill): changing only them is no new page. */
+const OVERLAY_KEYS = ['drill', 'dp'];
+
+/** overlayOnly is true when two hashes differ only in the overlay keys. */
+export function overlayOnly(a: string, b: string): boolean {
+  const strip = (h: string) => {
+    const i = h.indexOf('?');
+    if (i === -1) return h;
+    const q = new URLSearchParams(h.slice(i + 1));
+    for (const k of OVERLAY_KEYS) q.delete(k);
+    const s = q.toString();
+    return s ? `${h.slice(0, i)}?${s}` : h.slice(0, i);
+  };
+  return strip(a) === strip(b);
+}
+
 /** The marker we stamp on a history entry the first time we see it. */
 const IDX = 'pactoScrollIdx';
 
@@ -189,6 +205,7 @@ export function initScrollRestore(win: ScrollHost = window as unknown as ScrollH
 
   const onHashChange = (e: Event) => {
     const prevKey = currentKey();
+    const prevHash = currentHash;
     const next = win.location.hash;
     const changed = next !== currentHash;
     currentHash = next;
@@ -217,9 +234,12 @@ export function initScrollRestore(win: ScrollHost = window as unknown as ScrollH
       // A history entry we have never seen: a deliberate navigation. It gets the
       // next index of its own and starts at the top of its new page, even when the
       // URL is one an earlier entry already shows.
+      const held = positions.get(prevKey);
       currentIdx = ++highWater;
       dropForwardOf(currentIdx);
       stamp(win, currentIdx);
+      // An overlay opening, stepping or closing over the same page moves nobody.
+      if (overlayOnly(prevHash, next)) { if (held !== undefined) positions.set(currentKey(), held); return; }
       restoreTo(0);
     } else {
       currentIdx = idx;

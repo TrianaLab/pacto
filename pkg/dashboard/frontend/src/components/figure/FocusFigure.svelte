@@ -116,6 +116,9 @@
   .ff-n .ff-l { font-weight: 600; }
   .ff-cl > span { color: var(--tone, var(--c-text-3)); }
   .ff-cl { font-weight: 700; }
+  /* The ellipsis sits on the name itself, so its box ends where the words are cut. */
+  .ff-l bdi { display: block; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ff-cl bdi { display: inline-block; max-inline-size: calc(100% - 1.5em); vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ff-more { padding-inline-start: var(--sp-2); }
   .ff-sum { margin: 0 0 var(--sp-2); }
   @container fig (max-width: 559.98px) {
