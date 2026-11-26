@@ -38,6 +38,17 @@ func TestProvisionIntentRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	assertInvoicesIntent(t, p, svc, to, op)
+	if err := p.Verify(); err != nil {
+		t.Fatal(err)
+	}
+	p.Seq, p.Record = 3, "rec-id"
+	assertIntentSignsAndOpens(t, p)
+}
+
+// assertInvoicesIntent checks p is the intent of op provisioning svc to to.
+func assertInvoicesIntent(t *testing.T, p ProvisionIntent, svc ServiceRef, to Revision, op OperationObject) {
+	t.Helper()
 	if p.Cluster != "cid" || p.Stage != "invoices-staging" || p.Namespace != "team-billing" || p.Environment != "staging" || p.Service != svc ||
 		p.Revision != to.ContractRef || p.Operation != op.Metadata.Name || p.At != "2026-11-26T10:00:00Z" || len(p.Changes) != 1 {
 		t.Fatalf("intent %+v", p)
@@ -45,10 +56,12 @@ func TestProvisionIntentRoundTrip(t *testing.T) {
 	if c := p.Changes[0]; c.Action != ProvisionCreate || c.OfferingDigest != pgDigest || fmt.Sprint(c.Values["storageGi"]) != "20" || c.Values["class"] != "small" {
 		t.Fatalf("change %+v", c)
 	}
-	if err := p.Verify(); err != nil {
-		t.Fatal(err)
-	}
-	p.Seq, p.Record = 3, "rec-id"
+}
+
+// assertIntentSignsAndOpens checks p (Seq 3, Record rec-id) signs into a
+// statement that opens only when its signer is trusted.
+func assertIntentSignsAndOpens(t *testing.T, p ProvisionIntent) {
+	t.Helper()
 	st := NewProvisionIntentStatement(p)
 	if len(st.Subject) != 1 || st.Subject[0].Name != "contract" || st.Subject[0].Digest["sha256"] != strings.TrimPrefix(c1Digest, "sha256:") {
 		t.Fatalf("statement %+v", st)

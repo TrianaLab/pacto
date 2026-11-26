@@ -159,30 +159,8 @@ func TestListProvisionRefusals(t *testing.T) {
 	for _, mode := range []capabilities.ReferrersMode{capabilities.ReferrersNative, capabilities.ReferrersWriteOnceTags} {
 		f, repo := intentRepo(t, mode)
 		_, key, _ := ed25519.GenerateKey(rand.Reader)
-		for _, r := range []delivery.ProvisionRefusal{
-			provisionRefusalOf(payments, "p1", "2026-11-20T00:00:00Z"),
-			provisionRefusalOf(payments, "p1", "2026-11-21T00:00:00Z"),
-			provisionRefusalOf(payments, "p2", "2026-11-19T00:00:00Z"),
-		} {
-			if ref, err := PushProvisionRefusal(t.Context(), repo, mode, signedProvisionRefusal(t, key, r)); err != nil || !strings.Contains(ref, "@sha256:") {
-				t.Fatalf("push %q %v", ref, err)
-			}
-		}
-		other := provisionRefusalOf(delivery.ServiceRef{Name: "orders"}, "o1", "2026-11-22T00:00:00Z")
-		if _, err := Push(t.Context(), repo, delivery.ProvisionRefusalStream(payments), mode, delivery.PredicateProvisionRefusal, signedProvisionRefusal(t, key, other), nil); err != nil {
-			t.Fatal(err)
-		}
-		got, err := (&Reader{}).ListProvisionRefusals(t.Context(), repo, payments, func([]byte) error { return nil })
-		if err != nil || len(got.Refusals) != 2 || got.Cut || len(got.Unreadable) != 1 || !strings.Contains(got.Unreadable[0], `names service "orders"`) {
-			t.Fatalf("listing %+v %v", got, err)
-		}
-		if r := got.Refusals[0]; r.Refusal.At != "2026-11-21T00:00:00Z" || r.ID == "" || r.Manifest == "" || got.Refusals[1].Refusal.Operation != "p2" {
-			t.Fatalf("newest first, one per operation: %+v", got.Refusals)
-		}
-		bad, err := (&Reader{}).ListProvisionRefusals(t.Context(), repo, payments, func([]byte) error { return errors.New("wrong key") })
-		if err != nil || len(bad.Refusals) != 0 || len(bad.Unreadable) != 4 {
-			t.Fatalf("unverified: %+v %v", bad, err)
-		}
+		pushProvisionRefusals(t, repo, mode, key)
+		assertListedProvisionRefusals(t, repo)
 		if _, err := PushProvisionRefusal(t.Context(), repo, mode, []byte("nope")); err == nil {
 			t.Fatal("a bundle that is no refusal was pushed")
 		}
@@ -190,5 +168,41 @@ func TestListProvisionRefusals(t *testing.T) {
 		if _, err := (&Reader{}).ListProvisionRefusals(t.Context(), repo, payments, func([]byte) error { return nil }); err == nil {
 			t.Fatal("an unreadable registry listed no refusal")
 		}
+	}
+}
+
+// pushProvisionRefusals pushes three payments refusals (two for p1, one for
+// p2) and, onto the payments stream, one that names orders.
+func pushProvisionRefusals(t *testing.T, repo *remote.Repository, mode capabilities.ReferrersMode, key ed25519.PrivateKey) {
+	t.Helper()
+	for _, r := range []delivery.ProvisionRefusal{
+		provisionRefusalOf(payments, "p1", "2026-11-20T00:00:00Z"),
+		provisionRefusalOf(payments, "p1", "2026-11-21T00:00:00Z"),
+		provisionRefusalOf(payments, "p2", "2026-11-19T00:00:00Z"),
+	} {
+		if ref, err := PushProvisionRefusal(t.Context(), repo, mode, signedProvisionRefusal(t, key, r)); err != nil || !strings.Contains(ref, "@sha256:") {
+			t.Fatalf("push %q %v", ref, err)
+		}
+	}
+	other := provisionRefusalOf(delivery.ServiceRef{Name: "orders"}, "o1", "2026-11-22T00:00:00Z")
+	if _, err := Push(t.Context(), repo, delivery.ProvisionRefusalStream(payments), mode, delivery.PredicateProvisionRefusal, signedProvisionRefusal(t, key, other), nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// assertListedProvisionRefusals checks the listing is newest first, one per
+// operation, and that nothing opens under an untrusted key.
+func assertListedProvisionRefusals(t *testing.T, repo *remote.Repository) {
+	t.Helper()
+	got, err := (&Reader{}).ListProvisionRefusals(t.Context(), repo, payments, func([]byte) error { return nil })
+	if err != nil || len(got.Refusals) != 2 || got.Cut || len(got.Unreadable) != 1 || !strings.Contains(got.Unreadable[0], `names service "orders"`) {
+		t.Fatalf("listing %+v %v", got, err)
+	}
+	if r := got.Refusals[0]; r.Refusal.At != "2026-11-21T00:00:00Z" || r.ID == "" || r.Manifest == "" || got.Refusals[1].Refusal.Operation != "p2" {
+		t.Fatalf("newest first, one per operation: %+v", got.Refusals)
+	}
+	bad, err := (&Reader{}).ListProvisionRefusals(t.Context(), repo, payments, func([]byte) error { return errors.New("wrong key") })
+	if err != nil || len(bad.Refusals) != 0 || len(bad.Unreadable) != 4 {
+		t.Fatalf("unverified: %+v %v", bad, err)
 	}
 }
