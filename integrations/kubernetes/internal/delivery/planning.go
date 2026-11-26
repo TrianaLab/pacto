@@ -17,6 +17,7 @@ import (
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
 // notPublished starts the refusal of a version the published gate failed.
@@ -125,6 +126,37 @@ func (p planSources) Manifests(ctx context.Context, stage delivery.StageObject, 
 	target := delivery.ManifestTargetOf(stage, a.object().Object, ks, ksErr)
 	target.Infra = p.c.Infra
 	return delivery.InspectRevision(ctx, p.c.registryFor(s), s.repo, digest, target, scopeFrom(p.c.Client.RESTMapper()))
+}
+
+// Contract reads a consumer contract reference with the registry client of
+// the Stage's apply repository, as Revisions reads the contracts it names.
+func (p planSources) Contract(ctx context.Context, stage delivery.StageObject, ref string) delivery.Revision {
+	a, err := p.c.applier(ctx, stage.Metadata.Namespace, stage.Spec.ApplyRef)
+	if err != nil {
+		return delivery.Revision{ContractRef: ref, Err: "the applier: " + err.Error()}
+	}
+	return delivery.ResolveContract(ctx, p.c.registryFor(a.src()), ref)
+}
+
+// noProvisioningReports is why the promoter reads no provisioning reports.
+const noProvisioningReports = "the promoter reads no provisioning reports, so the Evidence Server is off or not wired to it"
+
+// Offerings checks the offerings' signatures with Cluster.Offerings; with
+// none configured it checks nothing, which reads acceptance unknown.
+func (p planSources) Offerings(ctx context.Context, _ delivery.StageObject, refs []string) []delivery.OfferingRevision {
+	if p.c.Offerings == nil || len(refs) == 0 {
+		return nil
+	}
+	return p.c.Offerings(ctx, refs)
+}
+
+// Provisioned reads the provisioning reports with Cluster.Provisioned;
+// with none configured they are unread, never an empty complete answer.
+func (p planSources) Provisioned(ctx context.Context) ([]fleet.RawProvisioning, string) {
+	if p.c.Provisioned == nil {
+		return nil, noProvisioningReports
+	}
+	return p.c.Provisioned(ctx)
 }
 
 func (p planSources) Pactos(ctx context.Context) ([]delivery.PactoView, error) {

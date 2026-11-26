@@ -13,7 +13,8 @@ import (
 	"time"
 )
 
-// Operation type ids: the four Tier 0 types, freeze, autonomy, acknowledge and trust.
+// Operation type ids: the four Tier 0 types, freeze, autonomy, acknowledge,
+// trust and provision.
 const (
 	TypePromote  = "delivery.pacto.trianalab.io/promote"
 	TypeRollback = "delivery.pacto.trianalab.io/rollback"
@@ -27,6 +28,11 @@ const (
 	// TypeTrust asks a person to confirm a CI identity no publisher rule,
 	// pin or policy covers; once it succeeds the recorder pins it.
 	TypeTrust = "delivery.pacto.trianalab.io/trust"
+	// TypeProvision asks the provider's adapter for the resources the
+	// revision running in the Stage's environment asks for through its
+	// accepted offerings: create, update, replace or delete. It moves no
+	// pointer.
+	TypeProvision = "delivery.pacto.trianalab.io/provision"
 )
 
 // Gate ids.
@@ -51,6 +57,18 @@ const (
 	GateApplier = "pacto.applier"
 	// GateAutonomy judges a change of level.
 	GateAutonomy = "pacto.autonomy"
+	// GateProvisionTarget admits a provision only of the revision running
+	// in the Stage's environment: provisioning follows the running revision.
+	GateProvisionTarget = "pacto.provisionTarget"
+	// GateOffering admits a provision only through an offering that is
+	// pinned by digest, accepted, inside the dependency's range and able to
+	// meet what the dependency requires.
+	GateOffering = "pacto.offering"
+	// GateParameters refuses values outside an offering's closed parameters.
+	GateParameters = "pacto.parameters"
+	// GateDestructive asks a person for every delete, replace or shrink of a
+	// stateful offering; it never passes one.
+	GateDestructive = "pacto.destructive"
 )
 
 // OperationType is a type descriptor: what an operation of this type changes,
@@ -208,6 +226,18 @@ var tier0 = []OperationType{
 		PreGates:          []string{},
 		VerifyGates:       []string{},
 		ApprovalFloor:     "always a person who may update the workload of the service's first Stage (and, when owner teams narrow who may answer, in the team of the service running there); an agent never decides",
+		Cancellable:       "until approved",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypeProvision, Version: "1.0.0", Facet: FacetProvision,
+		Description:       "Hand the provider's adapter the resource changes the revision running in the Stage's environment asks for through its accepted offerings: create, update, replace or delete. It moves no pointer, and Succeeded means the signed intent was recorded for the adapter.",
+		Params:            []string{"from", "to", "planDigest"},
+		Raisers:           []ActorClass{ClassController, ClassHuman, ClassAgent},
+		PreGates:          []string{GateProvisionTarget, GateOffering, GateParameters, GateImpact, GateDestructive},
+		VerifyGates:       []string{},
+		ApprovalFloor:     "a person decides any gate Pacto cannot answer, every delete, replace or shrink of a stateful offering, every change in production or in an environment Pacto cannot tell is not production, and every change on a Stage whose level is not automatic; no autonomy level lifts the first three. A refused offering, out-of-range parameters or a revision that is not the running one is rejected and nobody can accept it",
 		Cancellable:       "until approved",
 		ApprovalDeadline:  defaultApprovalDeadline,
 		ExecutionDeadline: defaultExecutionDeadline,

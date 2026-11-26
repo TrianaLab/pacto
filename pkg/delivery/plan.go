@@ -142,6 +142,20 @@ type PlanInput struct {
 	// so pacto.manifests calls it only once pacto.published did not fail and
 	// pacto.applier passed (AssemblePlanInput sets it lazily).
 	Manifests func(ctx context.Context) ManifestInspection
+	// Running is the consumer contract reference running in the Stage's
+	// environment (RunningRevision) for a provision, and RunningWhy why it
+	// is unknown.
+	Running, RunningWhy string
+	// Offerings are the signature checks of the offerings a provision's
+	// configuration references name (PlanSources.Offerings).
+	Offerings []OfferingRevision
+	// ProvisionedWhy says why the provisioning reports folded into Snapshot
+	// are not complete; "" when every report source was read.
+	ProvisionedWhy string
+	// Ladder is the installation ladder, its last rung production; nil when
+	// it is unknown, and then a provision outside development, staging and
+	// temporary environments asks a person.
+	Ladder []string
 	// Gates are the promoter's gate providers, like RequireOwnerTeam
 	// promoter configuration: the suites pre-gate reads which checks run on
 	// an eval provider. A client plans with ClassPolicy.PlanGates, the types
@@ -188,6 +202,9 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 		routeToServiceTeam(in, &p)
 	case TypeTrust:
 		trustFloor(in, &p)
+	case TypeProvision:
+		planProvisionOp(in, &p)
+		routeToServiceTeam(in, &p)
 	}
 	holdForRecords(in, &p)
 	p.Predicted = predict(in, &p)

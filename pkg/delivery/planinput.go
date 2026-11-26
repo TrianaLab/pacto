@@ -3,7 +3,10 @@ package delivery
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
 // PlanSources is what planning reads beyond the operation and its Stage. The
@@ -28,6 +31,17 @@ type PlanSources interface {
 	// Manifests inspects the deploy artifact digest through the Stage's
 	// apply repository, bounded (PlanInput.Manifests).
 	Manifests(ctx context.Context, stage StageObject, digest string) ManifestInspection
+	// Contract reads the contract a digest-pinned contract reference names
+	// (ResolveContract), with the registry client the Stage's apply
+	// repository is read with; Err set when it could not be read.
+	Contract(ctx context.Context, stage StageObject, ref string) Revision
+	// Offerings checks, under the installation's publisher rules, the
+	// signature of the offering each configuration reference in refs names.
+	Offerings(ctx context.Context, stage StageObject, refs []string) []OfferingRevision
+	// Provisioned reads the provisioning reports providers' adapters sent,
+	// and why they are not all read ("" when they are): with no report
+	// source Pacto cannot tell who else uses a resource.
+	Provisioned(ctx context.Context) ([]fleet.RawProvisioning, string)
 	// Members are the hub's members a promote in environment reads beyond
 	// the hub's own Pactos, known the environments the hub's Stages declare
 	// (KnownEnvironments); Members{} with none.
@@ -43,19 +57,11 @@ type PlanSources interface {
 func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec, stage StageObject, class ActorClass, now time.Time, inspect bool) (PlanInput, error) {
 	in := PlanInput{Spec: spec, Stage: stage.Spec, Status: stage.Status, Namespace: stage.Metadata.Namespace, Class: class,
 		From: Revision{Digest: spec.Params.From}, To: Revision{Digest: spec.Params.To}, InspectManifests: inspect}
+	if spec.Type == TypeProvision {
+		return assembleProvision(ctx, src, in, stage, now)
+	}
 	if spec.Type == TypeAutonomy {
-		// A raise asks the team of the contract running now: the pointer,
-		// or what GitOps' source reports while the Stage observes. Level
-		// names are not digests, so nothing else is read.
-		in.From, in.To = Revision{}, Revision{}
-		running := stage.Status.Pointer
-		if running == "" && stage.Status.ObservedRevision != nil {
-			running = stage.Status.ObservedRevision.Digest
-		}
-		if running != "" && Level(spec.Params.To).rank() > Level(spec.Params.From).rank() {
-			in.From, _ = src.Revisions(ctx, stage, running, running)
-		}
-		return in, nil
+		return assembleAutonomy(ctx, src, in, stage), nil
 	}
 	// A rollback a person or agent raised is projected onto the graph too
 	// (rollbackImpact); the promoter's own rollbacks read only both versions,
@@ -84,4 +90,70 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 	in.Candidates = src.Describe
 	in.Snapshot, err = Snapshot(ctx, pactos, listErr, []Revision{in.From, in.To}, now, src.Members(ctx, stage.Spec.Environment, KnownEnvironments(in.Stages)))
 	return in, err
+}
+
+// assembleAutonomy gathers a change of level's input: a raise asks the team
+// of the contract running now, the pointer or what GitOps' source reports
+// while the Stage observes. Level names are not digests, so nothing else is
+// read.
+func assembleAutonomy(ctx context.Context, src PlanSources, in PlanInput, stage StageObject) PlanInput {
+	in.From, in.To = Revision{}, Revision{}
+	running := stage.Status.Pointer
+	if running == "" && stage.Status.ObservedRevision != nil {
+		running = stage.Status.ObservedRevision.Digest
+	}
+	if running != "" && Level(in.Spec.Params.To).rank() > Level(in.Spec.Params.From).rank() {
+		in.From, _ = src.Revisions(ctx, stage, running, running)
+	}
+	return in
+}
+
+// ProvisionedSourceID is the fleet source the provisioning reports a
+// provision plan reads are folded in under.
+const ProvisionedSourceID = "provisioning"
+
+// assembleProvision gathers a provision's input: both consumer revisions
+// through their own repositories, the revision running in the Stage's
+// environment, the offerings' signature checks and the provisioning reports
+// folded into the snapshot (partial, with why, when they are read in part).
+func assembleProvision(ctx context.Context, src PlanSources, in PlanInput, stage StageObject, now time.Time) (PlanInput, error) {
+	in.From, in.To = Revision{}, src.Contract(ctx, stage, in.Spec.Params.To)
+	if in.Spec.Params.From != "" {
+		in.From = src.Contract(ctx, stage, in.Spec.Params.From)
+	}
+	pactos, listErr := src.Pactos(ctx)
+	var pointer Revision
+	if stage.Status.Pointer != "" {
+		_, pointer = src.Revisions(ctx, stage, stage.Status.Pointer, stage.Status.Pointer)
+	}
+	in.Running, in.RunningWhy = RunningRevision(stage, pointer, pactos)
+	if in.RunningWhy != "" && listErr != nil {
+		in.RunningWhy += "; the Pactos could not be listed: " + listErr.Error()
+	}
+	in.Stages, in.StagesErr = src.Stages(ctx)
+	in.Offerings = src.Offerings(ctx, stage, offeringRefs(in.From, in.To))
+	raws, why := src.Provisioned(ctx)
+	col := &fleet.Collection{Provisioning: raws}
+	if in.ProvisionedWhy = why; why != "" {
+		col.Limitations = []fleet.Limitation{{Code: "PROVISIONING_UNREADABLE", Source: ProvisionedSourceID, Message: "the provisioning reports were read in part: " + why}}
+	}
+	var err error
+	in.Snapshot, err = Snapshot(ctx, pactos, listErr, []Revision{in.From, in.To}, now, Members{},
+		fleet.NewMemorySource(ProvisionedSourceID, fleet.SourceKindEvidenceHTTP, col))
+	return in, err
+}
+
+// offeringRefs is every configuration reference of the revisions that
+// resolved to an offering, sorted and once each.
+func offeringRefs(revs ...Revision) []string {
+	var out []string
+	for _, rev := range revs {
+		for _, r := range rev.ConfigRefs {
+			if r.Offering != nil && r.Err == nil {
+				out = appendNew(out, r.Ref)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
 }

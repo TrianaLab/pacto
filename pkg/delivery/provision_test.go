@@ -8,6 +8,8 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -29,7 +31,20 @@ func offeringRef(digest, schema string, stateful bool) validation.ResolvedConfig
 	}
 	fsys := fstest.MapFS{"configuration/schema.json": {Data: []byte(schema)}}
 	return validation.ResolvedConfigRef{Name: "database", Ref: "oci://reg.example/offerings/postgresql@" + digest,
-		Provider: o, Offering: o, OfferingFS: fsys, ProviderFS: fsys, SchemaPath: "configuration/schema.json"}
+		Provider: o, Offering: o, OfferingFS: fsys, ProviderFS: fsys, SchemaPath: "configuration/schema.json", Schema: compileSchema(schema)}
+}
+
+// compileSchema compiles schema as a bundle resolver does; nil when it does
+// not parse.
+func compileSchema(schema string) *jsonschema.Schema {
+	doc, err := jsonschema.UnmarshalJSON(strings.NewReader(schema))
+	if err != nil {
+		return nil
+	}
+	c := jsonschema.NewCompiler()
+	_ = c.AddResource("mem:///schema.json", doc)
+	s, _ := c.Compile("mem:///schema.json")
+	return s
 }
 
 // consumer is invoices with one configuration ref per name in refs and,

@@ -34,6 +34,7 @@ import (
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
 )
 
@@ -87,6 +88,14 @@ type Cluster struct {
 	// Crossplane manages (kubecluster.Infra over cached API discovery). Nil
 	// tells them by group only.
 	Infra delivery.InfraFunc
+	// Offerings checks the signatures of the offerings a provision plan
+	// names under the installation's publisher rules. Nil checks none, so
+	// every offering's acceptance is unknown and a person decides.
+	Offerings func(ctx context.Context, refs []string) []delivery.OfferingRevision
+	// Provisioned reads the provisioning reports the providers' adapters
+	// sent, and why they are read in part. Nil reads none: with no report
+	// source pacto.impact cannot tell who else uses a resource.
+	Provisioned func(ctx context.Context) ([]fleet.RawProvisioning, string)
 }
 
 // remote reads the upstream Stage in another cluster that stage follows, or

@@ -143,16 +143,10 @@ func checkEnvironment(c *contract.Contract, i int, env contract.Environment, bun
 			at := append([]string{cfg.Name}, v.InstanceLocation...)
 			fail(code, at, raw, environmentViolation(env, cfg, ok, at, v))
 		}
-		if !tiered {
-			for _, v := range schemaViolations(schema.Validate(EffectiveValues(cfg.Values, given))) {
-				legacy(v)
-			}
-			continue
-		}
 		o := offeringParams{r: refs[cfg.Name], doc: doc, cfgIdx: j, subject: func(p []string) string {
 			return "environment " + env.Name + ": " + strings.Join(append([]string{cfg.Name}, p...), ".")
 		}}
-		for _, f := range offeringFindings(o, schema, cfg.Values, given, legacy) {
+		for _, f := range valuesFindings(o, schema, tiered, cfg.Values, given, legacy) {
 			fail(f.code, append([]string{cfg.Name}, f.path...), raw, f.msg)
 		}
 	}

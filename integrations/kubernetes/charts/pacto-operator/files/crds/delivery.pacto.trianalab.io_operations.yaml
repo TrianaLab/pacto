@@ -126,6 +126,7 @@ spec:
                 - level
                 - upstream
                 - trust
+                - provision
                 type: string
               intentDigest:
                 description: IntentDigest is what plan() returned; the promoter recomputes
@@ -144,9 +145,18 @@ spec:
               params:
                 description: |-
                   Params are the operation parameters. On the pointer facet From and To are
-                  OCI manifest digests; on the level facet they are level names.
+                  OCI manifest digests; on the level facet they are level names; on the
+                  provision facet they are full consumer contract references
+                  (<repo>@sha256:<digest>), the revision provisioned before and the one
+                  running now, never deploy-artifact digests.
                 properties:
                   from:
+                    type: string
+                  planDigest:
+                    description: |-
+                      PlanDigest is the ProvisionPlanDigest of the resource changes a
+                      provision operation was raised for, so its intent digest, and every
+                      approval, covers them.
                     type: string
                   publisher:
                     description: Publisher is the signer a trust operation asks a
@@ -202,6 +212,7 @@ spec:
                 - delivery.pacto.trianalab.io/autonomy
                 - delivery.pacto.trianalab.io/acknowledge
                 - delivery.pacto.trianalab.io/trust
+                - delivery.pacto.trianalab.io/provision
                 type: string
               witnessed:
                 description: |-
@@ -1177,6 +1188,7 @@ spec:
                 - level
                 - upstream
                 - trust
+                - provision
                 type: string
               intentDigest:
                 description: IntentDigest is what plan() returned; the promoter recomputes
@@ -1195,9 +1207,18 @@ spec:
               params:
                 description: |-
                   Params are the operation parameters. On the pointer facet From and To are
-                  OCI manifest digests; on the level facet they are level names.
+                  OCI manifest digests; on the level facet they are level names; on the
+                  provision facet they are full consumer contract references
+                  (<repo>@sha256:<digest>), the revision provisioned before and the one
+                  running now, never deploy-artifact digests.
                 properties:
                   from:
+                    type: string
+                  planDigest:
+                    description: |-
+                      PlanDigest is the ProvisionPlanDigest of the resource changes a
+                      provision operation was raised for, so its intent digest, and every
+                      approval, covers them.
                     type: string
                   publisher:
                     description: Publisher is the signer a trust operation asks a
@@ -1253,6 +1274,7 @@ spec:
                 - delivery.pacto.trianalab.io/autonomy
                 - delivery.pacto.trianalab.io/acknowledge
                 - delivery.pacto.trianalab.io/trust
+                - delivery.pacto.trianalab.io/provision
                 type: string
               witnessed:
                 description: |-

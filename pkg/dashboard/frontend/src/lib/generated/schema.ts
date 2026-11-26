@@ -2751,6 +2751,7 @@ export interface components {
         };
         "Delivery.Params": {
             from?: string;
+            planDigest?: string;
             publisher?: components["schemas"]["Delivery.PublisherIdentity"];
             record?: string;
             to?: string;

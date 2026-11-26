@@ -23,6 +23,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/logging"
 )
 
@@ -98,6 +99,14 @@ type Delivery struct {
 	// onto beyond the hub's own Pactos (Service.PlanMembers); nil reads
 	// none.
 	Members func(ctx context.Context, environment string, known map[string]bool) delivery.Members
+	// Offerings checks the signatures of the offerings a provision plan
+	// names, as the promoter does; nil checks none, so every offering's
+	// acceptance is unknown and the plan asks a person.
+	Offerings func(ctx context.Context, refs []string) []delivery.OfferingRevision
+	// Provisioned reads the provisioning reports and why they are read in
+	// part; nil reads none, so the plan cannot tell who else uses a
+	// resource.
+	Provisioned func(ctx context.Context) ([]fleet.RawProvisioning, string)
 }
 
 // gvr is resource of group at the version the cluster serves (Versions).
@@ -486,6 +495,37 @@ func (p planSources) Revisions(ctx context.Context, stage delivery.StageObject, 
 
 func (p planSources) Pactos(ctx context.Context) ([]delivery.PactoView, error) {
 	return p.d.pactos(ctx)
+}
+
+// Contract reads a consumer contract reference with the registry client of
+// the Stage's apply repository, as the promoter does.
+func (p planSources) Contract(ctx context.Context, stage delivery.StageObject, ref string) delivery.Revision {
+	_, reg, err := p.d.applyRegistry(ctx, &stage)
+	if err != nil {
+		return delivery.Revision{ContractRef: ref, Err: err.Error()}
+	}
+	return delivery.ResolveContract(ctx, reg, ref)
+}
+
+// noProvisioningReports is why a client plan reads no provisioning reports.
+const noProvisioningReports = "this client reads no provisioning reports"
+
+// Offerings checks the offerings' signatures with Delivery.Offerings; with
+// none it checks nothing, which reads acceptance unknown.
+func (p planSources) Offerings(ctx context.Context, _ delivery.StageObject, refs []string) []delivery.OfferingRevision {
+	if p.d.Offerings == nil || len(refs) == 0 {
+		return nil
+	}
+	return p.d.Offerings(ctx, refs)
+}
+
+// Provisioned reads the provisioning reports with Delivery.Provisioned;
+// with none they are unread, never an empty complete answer.
+func (p planSources) Provisioned(ctx context.Context) ([]fleet.RawProvisioning, string) {
+	if p.d.Provisioned == nil {
+		return nil, noProvisioningReports
+	}
+	return p.d.Provisioned(ctx)
 }
 
 // Manifests inspects the deploy artifact digest as the promoter does: from

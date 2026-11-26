@@ -227,11 +227,7 @@ func provisionRequests(rev Revision, env string) (map[string]*request, []string)
 		return nil, []string{"the revision " + short(cmp.Or(rev.Digest, rev.ContractRef)) + " could not be read: " + cmp.Or(rev.Err, "no contract")}
 	}
 	c := rev.Bundle.Contract
-	e := contract.Environment{Name: env}
-	if i := slices.IndexFunc(c.Environments, func(x contract.Environment) bool { return x.Name == env }); i >= 0 {
-		e = c.Environments[i]
-	}
-	_, envValues, err := contract.ReadEnvironmentValues(rev.Bundle.FS, e)
+	envValues, err := environmentValues(rev, env)
 	if err != nil {
 		return nil, []string{"cannot read the values of environment " + env + " of " + short(rev.Digest) + ": " + err.Error()}
 	}
@@ -250,6 +246,23 @@ func provisionRequests(rev Revision, env string) (map[string]*request, []string)
 		}
 	}
 	return out, unknown
+}
+
+// environment is the entry of rev's contract for env: the one it declares,
+// else one with no values file.
+func environment(rev Revision, env string) contract.Environment {
+	c := rev.Bundle.Contract
+	if i := slices.IndexFunc(c.Environments, func(x contract.Environment) bool { return x.Name == env }); i >= 0 {
+		return c.Environments[i]
+	}
+	return contract.Environment{Name: env}
+}
+
+// environmentValues is the values rev's environment env gives each
+// configuration, by name.
+func environmentValues(rev Revision, env string) (map[string]any, error) {
+	_, values, err := contract.ReadEnvironmentValues(rev.Bundle.FS, environment(rev, env))
+	return values, err
 }
 
 // renderRequest is what cfg asks of the offering r resolved to in env given

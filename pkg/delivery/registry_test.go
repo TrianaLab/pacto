@@ -75,3 +75,22 @@ func TestResolveRevisionSourceRevision(t *testing.T) {
 		t.Errorf("without a contract: %+v", without)
 	}
 }
+
+// TestResolveContract reads a consumer contract by its own reference, with
+// its configuration references resolved; an unpinned reference or a pull
+// that fails says why.
+func TestResolveContract(t *testing.T) {
+	consumer := bundle("consumer", "1.0.0")
+	consumer.Contract.Configurations = []contract.Configuration{{Name: "app", Ref: "oci://r/platform:1.0.0"}}
+	reg := mapRegistry{"r/consumer@" + c1: consumer, "r/platform:1.0.0": platformBundle()}
+	r := ResolveContract(t.Context(), reg, "oci://r/consumer@"+c1)
+	if r.Bundle != consumer || r.Digest != c1 || r.ConfigRefs["app"].Schema == nil || r.Err != "" {
+		t.Fatalf("got %+v", r)
+	}
+	if r := ResolveContract(t.Context(), reg, "oci://r/consumer:1.0.0"); r.Bundle != nil || !strings.Contains(r.Err, "pins no digest") {
+		t.Errorf("unpinned: got %+v", r)
+	}
+	if r := ResolveContract(t.Context(), reg, "oci://r/other@"+c2); r.Bundle != nil || !strings.Contains(r.Err, "not found") {
+		t.Errorf("missing: got %+v", r)
+	}
+}

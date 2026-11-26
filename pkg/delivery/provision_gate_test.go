@@ -1,0 +1,459 @@
+package delivery
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/validation"
+)
+
+// strictSchema is a tiered offering schema that closes its properties.
+const strictSchema = `{"type":"object","additionalProperties":false,"properties":{
+  "class":{"type":"string","enum":["small","large"],"x-pacto-tier":"tunable"},
+  "storageGi":{"type":"integer","maximum":100,"x-pacto-tier":"tunable"},
+  "version":{"type":"string","x-pacto-tier":"contract"}}}`
+
+// acceptedSignature is a signature a publisher rule verified.
+func acceptedSignature() *fleet.BundleProvenance {
+	return &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci@acme"}}
+}
+
+// provisionIn is a provision of to, the revision running in staging, after
+// from, by the promoter on an auto-nonbreaking Stage, with every offering
+// accepted and the provisioning reports read in whole.
+func provisionIn(from, to Revision) PlanInput {
+	in := PlanInput{
+		Spec: OperationSpec{Type: TypeProvision, Stage: "invoices-staging", Facet: FacetProvision,
+			Params: Params{From: from.ContractRef, To: to.ContractRef}, Actor: Actor{User: "system:serviceaccount:pacto:promoter"}},
+		Stage:     StageSpec{Service: ServiceRef{Name: "invoices"}, Environment: "staging", ApplyRef: ApplyRef{Name: "invoices"}},
+		Status:    StageStatus{Level: LevelAutoNonBreaking},
+		Namespace: "team-billing", From: from, To: to, Class: ClassController, Running: to.ContractRef,
+		Snapshot: &fleet.FleetSnapshot{GeneratedAt: now, Services: map[fleet.ServiceKey]*fleet.ServiceRecord{}},
+	}
+	for _, r := range to.ConfigRefs {
+		in.Offerings = append(in.Offerings, OfferingRevision{Ref: r.Ref, Signature: acceptedSignature()})
+	}
+	return in
+}
+
+// createIn provisions a first stateless postgresql in staging.
+func createIn() PlanInput {
+	return provisionIn(Revision{}, consumer(c2, "", offeringRef(c3, pgSchema, false)))
+}
+
+func verdictOf(t *testing.T, p Plan, gate string) Verdict {
+	t.Helper()
+	for _, v := range p.Verdicts {
+		if v.Gate == gate {
+			return v
+		}
+	}
+	t.Fatalf("no %s verdict in %+v", gate, p.Verdicts)
+	return Verdict{}
+}
+
+func planOf(in PlanInput) Plan { return PlanFor(context.Background(), in) }
+
+func TestProvisionNonDestructiveStagingAutoProceeds(t *testing.T) {
+	p := planOf(createIn())
+	for _, v := range p.Verdicts {
+		if v.Result != Pass {
+			t.Errorf("%s = %s: %s", v.Gate, v.Result, v.Message)
+		}
+	}
+	if len(p.Verdicts) != 5 || p.Predicted != PredictProceeds || p.Floor.Human || p.Provision == nil || len(p.Provision.Changes) != 1 {
+		t.Fatalf("got %+v", p)
+	}
+	if p.Floor.Owners[0] != "team-invoices" {
+		t.Errorf("owners = %v", p.Floor.Owners)
+	}
+}
+
+func TestProvisionInferredOfferingRejected(t *testing.T) {
+	r := offeringRef(c3, pgSchema, false)
+	r.OfferingFS = fstest.MapFS{contract.InferredRecordFile: {Data: []byte("format: pacto.inferred/v1\n")}}
+	p := planOf(provisionIn(Revision{}, consumer(c2, "", r)))
+	if v := verdictOf(t, p, GateOffering); v.Result != Fail || v.Citation["code"] != CodeOfferingNotAccepted || !strings.Contains(v.Message, "inferred") {
+		t.Fatalf("got %+v", v)
+	}
+	if p.Predicted != PredictRejected || p.Floor.Human {
+		t.Errorf("got %s %+v", p.Predicted, p.Floor)
+	}
+}
+
+func TestProvisionNotAcceptedRejected(t *testing.T) {
+	in := createIn()
+	in.Offerings[0].Signature = &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnverified, Source: fleet.SignatureSourceOperator}}
+	v := verdictOf(t, planOf(in), GateOffering)
+	if v.Result != Fail || v.Citation["code"] != CodeOfferingNotAccepted || !strings.Contains(v.Citation["next"], "pacto declare offering:postgresql") {
+		t.Fatalf("got %+v", v)
+	}
+}
+
+func TestProvisionAcceptanceUnknownAsksPerson(t *testing.T) {
+	in := createIn()
+	in.Offerings = nil
+	p := planOf(in)
+	if v := verdictOf(t, p, GateOffering); v.Result != Unknown || !strings.Contains(v.Message, "checks no signatures") {
+		t.Fatalf("got %+v", v)
+	}
+	if p.Predicted != PredictHeld || p.Floor.Decision != AcceptUnknown || !strings.Contains(p.Question, "Asked of: team-invoices") {
+		t.Errorf("got %s %+v %q", p.Predicted, p.Floor, p.Question)
+	}
+}
+
+func TestProvisionUnpinnedRefIsUnknown(t *testing.T) {
+	r := offeringRef(c3, pgSchema, false)
+	r.Ref = "oci://reg.example/offerings/postgresql:1.0.0"
+	v := verdictOf(t, planOf(provisionIn(Revision{}, consumer(c2, "", r))), GateOffering)
+	if v.Result != Unknown || v.Citation["next"] != "pacto lock" {
+		t.Fatalf("got %+v", v)
+	}
+}
+
+// withDependency is to with a dependency on the postgresql offering.
+func withDependency(to Revision, d contract.Dependency) Revision {
+	d.Name, d.Ref = "postgresql", "oci://reg.example/offerings/postgresql"
+	to.Bundle.Contract.Dependencies = append(to.Bundle.Contract.Dependencies, d,
+		contract.Dependency{Name: "other", Ref: "oci://reg.example/pactos/other", Compatibility: "^9.0.0"}, contract.Dependency{Name: "external"})
+	return to
+}
+
+func TestProvisionOutOfRangeRejected(t *testing.T) {
+	to := withDependency(consumer(c2, "", offeringRef(c3, pgSchema, false)), contract.Dependency{Compatibility: "^2.0.0"})
+	v := verdictOf(t, planOf(provisionIn(Revision{}, to)), GateOffering)
+	if v.Result != Fail || v.Citation["code"] != CodeOfferingNotAccepted || !strings.Contains(v.Message, "outside the range ^2.0.0") {
+		t.Fatalf("got %+v", v)
+	}
+	inRange := withDependency(consumer(c2, "", offeringRef(c3, pgSchema, false)), contract.Dependency{Compatibility: "^1.0.0"})
+	if v := verdictOf(t, planOf(provisionIn(Revision{}, inRange)), GateOffering); v.Result != Pass {
+		t.Errorf("in range: got %+v", v)
+	}
+	unknown := withDependency(consumer(c2, "", offeringRef(c3, pgSchema, false)), contract.Dependency{Compatibility: contract.CompatibilityUnknown})
+	if v := verdictOf(t, planOf(provisionIn(Revision{}, unknown)), GateOffering); v.Result != Unknown || !strings.Contains(v.Message, "range not declared") {
+		t.Errorf("unknown range: got %+v", v)
+	}
+}
+
+func TestProviderCannotSatisfyListsEveryMismatch(t *testing.T) {
+	to := withDependency(consumer(c2, "", offeringRef(c3, pgSchema, false)), contract.Dependency{
+		Requires: []contract.Requirement{{Interface: "sql"}, {Interface: "replication"}}})
+	v := verdictOf(t, planOf(provisionIn(Revision{}, to)), GateOffering)
+	if v.Result != Fail || v.Citation["code"] != CodeProviderCannotSatisfy || !strings.Contains(v.Message, "interface sql") || !strings.Contains(v.Message, "interface replication") {
+		t.Fatalf("got %+v", v)
+	}
+}
+
+// strictRef is the postgresql offering under strictSchema, its schema
+// compiled as a bundle resolver compiles it.
+func strictRef(t *testing.T) validation.ResolvedConfigRef {
+	t.Helper()
+	return offeringRef(c3, strictSchema, true)
+}
+
+func TestProvisionParametersListEveryCode(t *testing.T) {
+	to := consumer(c2, "database: {storageGi: 999, class: medim, extra: 1, version: '17'}\n", strictRef(t))
+	v := verdictOf(t, planOf(provisionIn(Revision{}, to)), GateParameters)
+	for _, code := range []string{"ParameterOutOfRange", "ClassNotOffered", "ParameterNotDeclared", "TierNotTunable"} {
+		if !strings.Contains(v.Citation["code"], code) {
+			t.Errorf("no %s in %+v", code, v)
+		}
+	}
+	if v.Result != Fail {
+		t.Fatalf("got %+v", v)
+	}
+	if v := verdictOf(t, planOf(provisionIn(Revision{}, consumer(c2, "database: {storageGi: 50}\n", strictRef(t)))), GateParameters); v.Result != Pass {
+		t.Errorf("values inside the parameters: got %+v", v)
+	}
+	// No compiled schema: the values cannot be checked.
+	r := strictRef(t)
+	r.Schema = nil
+	if v := verdictOf(t, planOf(provisionIn(Revision{}, consumer(c2, "", r))), GateParameters); v.Result != Unknown {
+		t.Errorf("uncompiled schema: got %+v", v)
+	}
+}
+
+// reportOf is a verified, current Observed report of service naming object.
+func reportOf(service, object string) fleet.ProvisioningRecord {
+	return fleet.ProvisioningRecord{ServiceKey: fleet.NewServiceKey(service), Service: service, Outcome: string(evidence.Observed),
+		Verified: true, ObservedAt: now, ExternalRef: fleet.ManagedObjectRef("PostgreSQLInstance", "team-billing", strings.TrimPrefix(object, "team-billing/"))}
+}
+
+func TestProvisionImpactOtherConsumerAsksTheirOwners(t *testing.T) {
+	in := createIn()
+	in.Snapshot.Provisioning = []fleet.ProvisioningRecord{reportOf("reports", "team-billing/invoices-database-staging")}
+	in.Snapshot.Services[fleet.NewServiceKey("reports")] = &fleet.ServiceRecord{Name: "reports", Owner: contract.Owner{Team: "team-reports"}}
+	p := planOf(in)
+	v := verdictOf(t, p, GateImpact)
+	if v.Result != Fail || !strings.Contains(v.Message, "reports reports using it too") || !strings.Contains(v.Citation["next"], "ask team-reports") {
+		t.Fatalf("got %+v", v)
+	}
+	if p.Predicted != PredictRejected {
+		t.Errorf("got %s", p.Predicted)
+	}
+}
+
+func TestProvisionImpactHiddenConsumerNotNamed(t *testing.T) {
+	in := createIn()
+	in.Snapshot.Provisioning = []fleet.ProvisioningRecord{reportOf("secret-service", "team-billing/invoices-database-staging")}
+	v := verdictOf(t, planOf(in), GateImpact)
+	if v.Result != Fail || strings.Contains(v.Message+v.Citation["next"], "secret-service") || !strings.Contains(v.Message, "another consumer you may not see") {
+		t.Fatalf("got %+v", v)
+	}
+}
+
+func TestProvisionImpactUnknownWithoutEvidenceSource(t *testing.T) {
+	in := createIn()
+	in.ProvisionedWhy = "no Evidence Server is configured"
+	p := planOf(in)
+	if v := verdictOf(t, p, GateImpact); v.Result != Unknown || !strings.Contains(v.Message, "no Evidence Server") {
+		t.Fatalf("got %+v", v)
+	}
+	if p.Predicted != PredictHeld {
+		t.Errorf("got %s", p.Predicted)
+	}
+}
+
+// deleteIn drops a stateless postgresql in staging.
+func deleteIn() PlanInput {
+	from := consumer(c1, "", offeringRef(c3, pgSchema, false))
+	return provisionIn(from, consumer(c2, ""))
+}
+
+func TestProvisionImpactNoCoverageIsUnknown(t *testing.T) {
+	in := deleteIn()
+	if v := verdictOf(t, planOf(in), GateImpact); v.Result != Unknown || !strings.Contains(v.Message, "no current report shows this resource") {
+		t.Fatalf("no report: got %+v", v)
+	}
+	in.Snapshot.Provisioning = []fleet.ProvisioningRecord{reportOf("invoices", "team-billing/invoices-database-staging")}
+	if v := verdictOf(t, planOf(in), GateImpact); v.Result != Pass {
+		t.Fatalf("own report: got %+v", v)
+	}
+	stale := reportOf("invoices", "team-billing/invoices-database-staging")
+	stale.Verified = false
+	in.Snapshot.Provisioning = []fleet.ProvisioningRecord{stale}
+	if v := verdictOf(t, planOf(in), GateImpact); v.Result != Unknown {
+		t.Fatalf("unverified report: got %+v", v)
+	}
+}
+
+// destructiveIn deletes a stateful postgresql in staging that reports.
+func destructiveIn() PlanInput {
+	from := consumer(c1, "", offeringRef(c3, pgSchema, true))
+	in := provisionIn(from, consumer(c2, ""))
+	in.Snapshot.Provisioning = []fleet.ProvisioningRecord{reportOf("invoices", "team-billing/invoices-database-staging")}
+	return in
+}
+
+func TestDestructiveGateNeverPasses(t *testing.T) {
+	p := planOf(destructiveIn())
+	v := verdictOf(t, p, GateDestructive)
+	if v.Result != Unknown || v.Citation["code"] != CodeDestructiveNeedsPerson || !strings.Contains(v.Message, "delete resource team-billing/invoices-database-staging") {
+		t.Fatalf("got %+v", v)
+	}
+	if p.Predicted != PredictHeld || p.Floor.Decision != Approve || !strings.HasPrefix(p.Question, "Provision invoices") || !strings.Contains(p.Question, "delete resource team-billing/invoices-database-staging") {
+		t.Errorf("got %s %+v %q", p.Predicted, p.Floor, p.Question)
+	}
+}
+
+func TestProvisionFloorIgnoresAutonomyForDestructive(t *testing.T) {
+	in := destructiveIn()
+	in.Status.Level = LevelAutonomous
+	if p := planOf(in); !p.Floor.Human || p.Predicted != PredictHeld {
+		t.Fatalf("got %+v", p)
+	}
+}
+
+func TestProvisionFloorProductionAlwaysPerson(t *testing.T) {
+	in := createIn()
+	in.Stage.Environment, in.Status.Level = "prod", LevelAutonomous
+	p := planOf(in)
+	if !p.Floor.Human || p.Predicted != PredictHeld || !strings.Contains(p.Question, "prod is production") {
+		t.Fatalf("got %+v", p)
+	}
+}
+
+func TestProvisionFloorLastRungIsProduction(t *testing.T) {
+	in := createIn()
+	in.Ladder, in.Status.Level = []string{"dev", "staging", "live"}, LevelAutonomous
+	if p := planOf(in); p.Floor.Human {
+		t.Fatalf("staging held: %+v", p)
+	}
+	in.Stage.Environment = "live"
+	if p := planOf(in); !p.Floor.Human {
+		t.Fatalf("the last rung proceeds: %+v", p)
+	}
+}
+
+func TestProvisionFloorProdSegmentIsProduction(t *testing.T) {
+	for _, name := range []string{"prod-eu", "eu-prod", "production", "eu-production-1"} {
+		if !ProductionEnvironment(name, nil) {
+			t.Errorf("%s is not production", name)
+		}
+	}
+	if ProductionEnvironment("staging", nil) || ProductionEnvironment("product", []string{"live"}) || !ProductionEnvironment("live", []string{"live"}) {
+		t.Error("only a segment or a listed name is production")
+	}
+	if !productionUnclear("live", "", false) || productionUnclear("live", "", true) || productionUnclear("pr-1", contract.EnvironmentTemporary, false) ||
+		productionUnclear("dev", "", false) || productionUnclear("stage", "", false) {
+		t.Error("unclear only with no ladder, outside development, staging and temporary environments")
+	}
+	in := createIn()
+	in.Stage.Environment, in.Status.Level = "live", LevelAutonomous
+	if p := planOf(in); !p.Floor.Human {
+		t.Fatalf("live with no ladder proceeds: %+v", p)
+	}
+}
+
+func TestProvisionFloorLevelNotAutomaticAsks(t *testing.T) {
+	in := createIn()
+	in.Status.Level = LevelAdvise
+	if p := planOf(in); !p.Floor.Human || p.Floor.Decision != Approve {
+		t.Fatalf("got %+v", p)
+	}
+}
+
+func TestProvisionUnknownNeverProceeds(t *testing.T) {
+	for name, mutate := range map[string]func(*PlanInput){
+		"unpinned": func(in *PlanInput) {
+			r := in.To.ConfigRefs["database"]
+			r.Ref = "oci://reg.example/offerings/postgresql:1.0.0"
+			in.To.ConfigRefs["database"] = r
+		},
+		"acceptance unknown": func(in *PlanInput) { in.Offerings = nil },
+		"partial evidence":   func(in *PlanInput) { in.ProvisionedWhy = "the Evidence Server did not answer" },
+		"running unknown":    func(in *PlanInput) { in.Running, in.RunningWhy = "", "two Pactos disagree" },
+		"unreadable side": func(in *PlanInput) {
+			in.From = Revision{Digest: c1, ContractRef: "oci://reg.example/pactos/invoices@" + c1, Err: "down"}
+		},
+		"destructive": func(in *PlanInput) {
+			*in = destructiveIn()
+		},
+	} {
+		in := createIn()
+		mutate(&in)
+		in.Status.Level = LevelAutonomous
+		if p := planOf(in); p.Predicted == PredictProceeds || !p.Floor.Human {
+			t.Errorf("%s: got %s %+v", name, p.Predicted, p.Verdicts)
+		}
+	}
+}
+
+func TestProvisionToMustBeRunning(t *testing.T) {
+	in := createIn()
+	in.Running = "oci://reg.example/pactos/invoices@" + c1
+	p := planOf(in)
+	v := verdictOf(t, p, GateProvisionTarget)
+	if v.Result != Fail || v.Citation["code"] != CodeProvisionNotRunning || v.Citation["next"] != "pacto delivery rollback invoices-staging" {
+		t.Fatalf("got %+v", v)
+	}
+	if p.Predicted != PredictRejected {
+		t.Errorf("got %s", p.Predicted)
+	}
+	// The running reference read without its scheme is the same revision.
+	in.Running = strings.TrimPrefix(in.Spec.Params.To, "oci://")
+	if v := verdictOf(t, planOf(in), GateProvisionTarget); v.Result != Pass {
+		t.Errorf("same revision: got %+v", v)
+	}
+}
+
+func TestProvisionTooLargeIsRefused(t *testing.T) {
+	var refs []validation.ResolvedConfigRef
+	for i := range MaxProvisionChanges + 1 {
+		r := offeringRef(c3, pgSchema, false)
+		r.Name = "db" + string(rune('a'+i))
+		refs = append(refs, r)
+	}
+	v := verdictOf(t, planOf(provisionIn(Revision{}, consumer(c2, "", refs...))), GateProvisionTarget)
+	if v.Result != Fail || v.Citation["code"] != CodeProvisionTooLarge {
+		t.Fatalf("got %+v", v)
+	}
+}
+
+// TestProvisionFollowsConsumerRollback: once the consumer is rolled back,
+// the provision of the earlier revision now running is planned like any
+// other: a growth back proceeds, a shrink of a stateful resource waits.
+func TestProvisionFollowsConsumerRollback(t *testing.T) {
+	newer := consumer(c2, "database:\n  storageGi: 20\n", offeringRef(c3, pgSchema, false))
+	older := consumer(c1, "database:\n  storageGi: 30\n", offeringRef(c3, pgSchema, false))
+	in := provisionIn(newer, older)
+	in.Snapshot.Provisioning = []fleet.ProvisioningRecord{reportOf("invoices", "team-billing/invoices-database-staging")}
+	if p := planOf(in); p.Predicted != PredictProceeds || p.Provision.Changes[0].Action != ProvisionUpdate {
+		t.Fatalf("growth back: got %s %+v", p.Predicted, p.Verdicts)
+	}
+	newer = consumer(c2, "database:\n  storageGi: 30\n", offeringRef(c3, pgSchema, true))
+	older = consumer(c1, "database:\n  storageGi: 20\n", offeringRef(c3, pgSchema, true))
+	if p := planOf(provisionIn(newer, older)); p.Predicted != PredictHeld || verdictOf(t, p, GateDestructive).Result != Unknown {
+		t.Fatalf("shrink back: got %s %+v", p.Predicted, p.Verdicts)
+	}
+}
+
+func TestProvisionPlanDigestStable(t *testing.T) {
+	a := planOf(createIn()).Provision.Changes
+	if ProvisionPlanDigest(a) != ProvisionPlanDigest(planOf(createIn()).Provision.Changes) || !strings.HasPrefix(ProvisionPlanDigest(a), "sha256:") {
+		t.Fatal("unstable digest")
+	}
+	b := planOf(provisionIn(Revision{}, consumer(c2, "", offeringRef(dC, pgSchema, false)))).Provision.Changes
+	if ProvisionPlanDigest(a) == ProvisionPlanDigest(b) {
+		t.Fatal("a new offering digest keeps the plan digest")
+	}
+}
+
+func TestProvisionTypeDescriptor(t *testing.T) {
+	ty, ok := TypeByID(TypeProvision)
+	again, _ := TypeByID(TypeProvision)
+	if !ok || ty.Facet != FacetProvision || ty.Inverse != "" || ty.Digest() != again.Digest() || len(ty.PreGates) != 5 ||
+		ty.PreGates[0] != GateProvisionTarget || ty.PreGates[4] != GateDestructive {
+		t.Fatalf("got %+v", ty)
+	}
+	for class, want := range map[ActorClass]bool{ClassController: true, ClassHuman: true, ClassAgent: true, ClassBreakGlass: false} {
+		if MayRaise(TypeProvision, class, false) != want {
+			t.Errorf("%s may raise: %v", class, !want)
+		}
+	}
+}
+
+// TestProvisionQuestionPutsDestructiveFirst: the question names a
+// destructive change before a delete and a create, and a plan with no
+// change says so.
+func TestProvisionQuestionPutsDestructiveFirst(t *testing.T) {
+	stateful, stateless, created := offeringRef(c3, pgSchema, true), offeringRef(c3, pgSchema, false), offeringRef(c3, pgSchema, false)
+	stateful.Name, stateless.Name, created.Name = "a-db", "b-cache", "c-queue"
+	from := consumer(c1, "", stateless, stateful)
+	in := provisionIn(from, consumer(c2, "", created))
+	q := planOf(in).Question
+	a, b, c := strings.Index(q, "invoices-a-db-staging"), strings.Index(q, "invoices-b-cache-staging"), strings.Index(q, "invoices-c-queue-staging")
+	if a < 0 || b < a || c < b {
+		t.Fatalf("got %q", q)
+	}
+	none := provisionIn(Revision{}, consumer(c2, ""))
+	none.Running, none.RunningWhy = "", "no Pacto reports a revision"
+	if q := planOf(none).Question; !strings.Contains(q, ": no change.") {
+		t.Fatalf("got %q", q)
+	}
+	none = createIn()
+	none.Snapshot = nil
+	if v := verdictOf(t, planOf(none), GateImpact); v.Result != Unknown {
+		t.Fatalf("no graph: got %+v", v)
+	}
+}
+
+// TestProvisionPlanDigestBindsPlan: an operation raised for one set of
+// changes is refused when its plan now holds others.
+func TestProvisionPlanDigestBindsPlan(t *testing.T) {
+	in := createIn()
+	in.Spec.Params.PlanDigest = ProvisionPlanDigest(planOf(in).Provision.Changes)
+	if v := verdictOf(t, planOf(in), GateProvisionTarget); v.Result != Pass {
+		t.Fatalf("same changes: got %+v", v)
+	}
+	in.Spec.Params.PlanDigest = ProvisionPlanDigest(nil)
+	v := verdictOf(t, planOf(in), GateProvisionTarget)
+	if v.Result != Fail || v.Citation["code"] != "PlanStale" {
+		t.Fatalf("other changes: got %+v", v)
+	}
+}

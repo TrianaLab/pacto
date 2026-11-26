@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
 // fakeSources is PlanSources from fixed answers.
@@ -22,6 +24,33 @@ type fakeSources struct {
 	members      Members
 	membersEnv   string
 	membersKnown map[string]bool
+	// contracts are what Contract answers by reference; pactos what
+	// Pactos lists; offerings what Offerings answers and offeringRefs the
+	// references it was asked; provisioned and provisionedWhy what
+	// Provisioned answers.
+	contracts      map[string]Revision
+	pactos         []PactoView
+	pactosErr      error
+	offerings      []OfferingRevision
+	offeringRefs   []string
+	provisioned    []fleet.RawProvisioning
+	provisionedWhy string
+}
+
+func (f *fakeSources) Contract(_ context.Context, _ StageObject, ref string) Revision {
+	if r, ok := f.contracts[ref]; ok {
+		return r
+	}
+	return Revision{ContractRef: ref, Err: "not found"}
+}
+
+func (f *fakeSources) Offerings(_ context.Context, _ StageObject, refs []string) []OfferingRevision {
+	f.offeringRefs = refs
+	return f.offerings
+}
+
+func (f *fakeSources) Provisioned(context.Context) ([]fleet.RawProvisioning, string) {
+	return f.provisioned, f.provisionedWhy
 }
 
 func (f *fakeSources) Members(_ context.Context, env string, known map[string]bool) Members {
@@ -35,7 +64,7 @@ func (f *fakeSources) Revisions(context.Context, StageObject, string, string) (R
 func (f *fakeSources) Upstream(context.Context, StageObject) (*StageStatus, string, error) {
 	return f.upstream, f.why, f.upErr
 }
-func (f *fakeSources) Pactos(context.Context) ([]PactoView, error)   { return nil, nil }
+func (f *fakeSources) Pactos(context.Context) ([]PactoView, error)   { return f.pactos, f.pactosErr }
 func (f *fakeSources) Stages(context.Context) ([]StageObject, error) { return f.stages, nil }
 func (f *fakeSources) Kustomizations(context.Context) ([]KustomizationView, error) {
 	return nil, errors.New("no kustomizations")
@@ -102,5 +131,44 @@ func TestAssemblePlanInputOtherTypes(t *testing.T) {
 	freeze := OperationSpec{Type: TypeFreeze, Facet: FacetFreeze}
 	if in, err := AssemblePlanInput(context.Background(), src, freeze, stage, ClassAgent, now, false); err != nil || in.To.Bundle != nil {
 		t.Fatalf("a freeze reads nothing: %v %+v", err, in)
+	}
+}
+
+// TestAssemblePlanInputProvisionReadsBothSides: a provision reads both
+// consumer revisions through their own repositories, the revision running
+// in the Stage's environment, the signature checks of every offering both
+// sides name and the provisioning reports, partial with why.
+func TestAssemblePlanInputProvisionReadsBothSides(t *testing.T) {
+	from := consumer(c1, "", offeringRef(c3, pgSchema, true))
+	to := consumer(c2, "", offeringRef(dC, pgSchema, true))
+	stage := StageObject{Metadata: ObjectMeta{Namespace: "team-billing", Name: "invoices-staging"},
+		Spec: StageSpec{Service: ServiceRef{Name: "invoices"}, Environment: "staging"}}
+	src := &fakeSources{contracts: map[string]Revision{from.ContractRef: from, to.ContractRef: to},
+		pactos:         []PactoView{labelledPacto("invoices", "team-billing", "staging", "invoices", to.ContractRef, c2)},
+		offerings:      []OfferingRevision{{Ref: "x"}},
+		provisionedWhy: "the Evidence Server did not answer"}
+	spec := OperationSpec{Type: TypeProvision, Facet: FacetProvision, Params: Params{From: from.ContractRef, To: to.ContractRef}}
+	in, err := AssemblePlanInput(context.Background(), src, spec, stage, ClassController, now, false)
+	if err != nil || in.From.Bundle != from.Bundle || in.To.Bundle != to.Bundle || in.Running != to.ContractRef || in.RunningWhy != "" {
+		t.Fatalf("got %+v %v", in, err)
+	}
+	if len(src.offeringRefs) != 2 || !strings.HasSuffix(src.offeringRefs[0], c3) || len(in.Offerings) != 1 {
+		t.Errorf("offerings asked %v, got %+v", src.offeringRefs, in.Offerings)
+	}
+	if in.ProvisionedWhy == "" || in.Snapshot == nil || in.Snapshot.Completeness != fleet.CompletenessPartial {
+		t.Errorf("provisioned %q, snapshot %+v", in.ProvisionedWhy, in.Snapshot)
+	}
+	// A first provision reads no From; a pointer Pacto moved names the
+	// running revision, and an unlisted Pacto says why it is unknown.
+	stage.Status = StageStatus{Pointer: dA}
+	src.from, src.to = Revision{}, Revision{Digest: dA, ContractRef: to.ContractRef}
+	spec.Params.From = ""
+	if in, _ = AssemblePlanInput(context.Background(), src, spec, stage, ClassController, now, false); in.From.Digest != "" || in.Running != to.ContractRef {
+		t.Errorf("pointer: got from %+v running %q", in.From, in.Running)
+	}
+	stage.Status = StageStatus{}
+	src.pactos, src.pactosErr = nil, errors.New("forbidden")
+	if in, _ = AssemblePlanInput(context.Background(), src, spec, stage, ClassController, now, false); !strings.Contains(in.RunningWhy, "could not be listed: forbidden") {
+		t.Errorf("unlisted: got %q", in.RunningWhy)
 	}
 }
