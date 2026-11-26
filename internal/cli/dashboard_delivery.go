@@ -366,7 +366,7 @@ type dashDelivery struct {
 	access func(ctx context.Context, ns string, w delivery.WorkloadRef) delivery.WorkloadAccess
 }
 
-func refusal(err error) error {
+func deliveryRefusalOf(err error) error {
 	var stale *app.PlanStaleError
 	if errors.As(err, &stale) {
 		return &dashboard.DeliveryError{Status: http.StatusConflict, Code: "PlanStale", Detail: err.Error(), Plan: &stale.Plan, Differs: stale.Differs}
@@ -397,7 +397,7 @@ func refusal(err error) error {
 
 func (a dashDelivery) WhoAmI(ctx context.Context) (delivery.Caller, error) {
 	c, err := a.d.WhoAmI(ctx)
-	return c, refusal(err)
+	return c, deliveryRefusalOf(err)
 }
 
 // Stages and Operations are read from the shared cache's typed lists when it
@@ -405,40 +405,40 @@ func (a dashDelivery) WhoAmI(ctx context.Context) (delivery.Caller, error) {
 func (a dashDelivery) Stages(ctx context.Context, ns string) ([]delivery.StageObject, error) {
 	if a.shared != nil {
 		if s, ok, err := typedIn(ctx, *a.shared, sharedStages, a.shared.s.stages, ns); ok {
-			return s, refusal(err)
+			return s, deliveryRefusalOf(err)
 		}
 	}
 	s, err := a.d.Stages(ctx, ns)
-	return s, refusal(err)
+	return s, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) Operations(ctx context.Context, ns string) ([]delivery.OperationObject, error) {
 	if a.shared != nil {
 		if o, ok, err := typedIn(ctx, *a.shared, sharedOps, a.shared.s.ops, ns); ok {
-			return o, refusal(err)
+			return o, deliveryRefusalOf(err)
 		}
 	}
 	o, err := a.d.OperationsNotSucceeded(ctx, ns)
-	return o, refusal(err)
+	return o, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) Get(ctx context.Context, ns, name string) (*delivery.OperationObject, error) {
 	o, err := a.d.Get(ctx, ns, name)
-	return o, refusal(err)
+	return o, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) Explain(ctx context.Context, ns, name string) (*delivery.Explanation, error) {
 	e, err := a.d.Explain(ctx, ns, name)
-	return e, refusal(err)
+	return e, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) History(ctx context.Context, ns, stage string, listed *delivery.StageObject) (*delivery.History, error) {
 	if listed != nil {
 		h, err := a.d.HistoryOf(ctx, *listed)
-		return h, refusal(err)
+		return h, deliveryRefusalOf(err)
 	}
 	h, err := a.d.History(ctx, ns, stage)
-	return h, refusal(err)
+	return h, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) Plan(ctx context.Context, req delivery.Request) (delivery.PlanAnswer, error) {
@@ -446,41 +446,41 @@ func (a dashDelivery) Plan(ctx context.Context, req delivery.Request) (delivery.
 		return a.memberPlan(ctx, req)
 	}
 	p, _, err := a.act.Plan(ctx, req)
-	return p, refusal(err)
+	return p, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) Propose(ctx context.Context, req delivery.Request) (*delivery.OperationObject, delivery.PlanAnswer, error) {
 	o, p, err := a.act.Propose(ctx, req)
-	return o, p, refusal(err)
+	return o, p, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) Approve(ctx context.Context, ns, name string, decision delivery.Decision, note string) (string, error) {
 	n, err := a.act.Approve(ctx, ns, name, decision, note)
-	return n, refusal(err)
+	return n, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) Cancel(ctx context.Context, ns, name string) error {
-	return refusal(a.act.Cancel(ctx, ns, name))
+	return deliveryRefusalOf(a.act.Cancel(ctx, ns, name))
 }
 
 func (a dashDelivery) Stage(ctx context.Context, ns, name string) (*delivery.StageObject, error) {
 	s, err := a.d.Stage(ctx, ns, name)
-	return s, refusal(err)
+	return s, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) Blame(ctx context.Context, ns, stage, digest string) (*delivery.Blame, error) {
 	b, err := a.d.Blame(ctx, ns, stage, digest)
-	return b, refusal(err)
+	return b, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) Record(ctx context.Context, ns, stage, id string) (*delivery.RecordView, error) {
 	r, err := a.d.Record(ctx, ns, stage, id)
-	return r, refusal(err)
+	return r, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) Undo(ctx context.Context, ns, name, stage string) (*delivery.Undo, error) {
 	u, err := a.act.Undo(ctx, ns, name, stage)
-	return u, refusal(err)
+	return u, deliveryRefusalOf(err)
 }
 
 // PublishRefusals reads the version-rule refusals pacto publish kept in each
@@ -500,7 +500,7 @@ func (a dashDelivery) PublishRefusals(ctx context.Context, ns string) (*dashboar
 	}
 	stages, err := a.d.Stages(ctx, ns)
 	if err != nil {
-		return nil, refusal(err)
+		return nil, deliveryRefusalOf(err)
 	}
 	repos, services := map[string]string{}, []string{}
 	// Apply refusal streams are keyed by the whole ServiceRef: two domains
@@ -651,12 +651,12 @@ func (a dashDelivery) Trust(ctx context.Context, stages []delivery.StageObject, 
 
 func (a dashDelivery) Can(ctx context.Context, verb, resource, ns string) (bool, error) {
 	ok, err := a.d.Can(ctx, verb, resource, ns)
-	return ok, refusal(err)
+	return ok, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) Environments(ctx context.Context) (*delivery.EnvironmentsView, []delivery.PlacementRow, bool, error) {
 	v, rows, readable, err := a.d.Environments(ctx)
-	return v, rows, readable, refusal(err)
+	return v, rows, readable, deliveryRefusalOf(err)
 }
 
 func (a dashDelivery) WorkloadAccess(ctx context.Context, ns string, w delivery.WorkloadRef) delivery.WorkloadAccess {
@@ -682,7 +682,7 @@ func (a dashDelivery) StageNamespaces(ctx context.Context) ([]string, error) {
 	case apierrors.IsForbidden(err):
 		return nil, nil
 	case err != nil:
-		return nil, refusal(err)
+		return nil, deliveryRefusalOf(err)
 	}
 	now := a.id.now()
 	a.id.nsMu.Lock()
@@ -698,7 +698,7 @@ func (a dashDelivery) StageNamespaces(ctx context.Context) ([]string, error) {
 		g.Go(func() (err error) { allowed[i], err = a.d.Can(gctx, "list", "stages", ns); return err })
 	}
 	if err := g.Wait(); err != nil {
-		return nil, refusal(err)
+		return nil, deliveryRefusalOf(err)
 	}
 	names := []string{}
 	for i, ns := range all {

@@ -115,7 +115,7 @@ func (a dashDelivery) memberPlan(ctx context.Context, req delivery.Request) (del
 		m = a.id.members
 	}
 	p, err := m.plan(ctx, req, func(o *app.MemberPlanOptions) { a.restrictMembers(ctx, o) })
-	return p, refusal(err)
+	return p, deliveryRefusalOf(err)
 }
 
 // Members are the member plans of service with no target, one per

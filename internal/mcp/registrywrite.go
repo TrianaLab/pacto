@@ -200,7 +200,7 @@ func writeResultSchema() map[string]any {
 		codes[i] = string(c)
 	}
 	str := map[string]any{"type": "string"}
-	refusal := map[string]any{"type": "object", "required": []string{"code", "message", "cli"}, "properties": map[string]any{
+	schema := map[string]any{"type": "object", "required": []string{"code", "message", "cli"}, "properties": map[string]any{
 		"code": map[string]any{"type": "string", "enum": codes}, "message": str, "cli": str}}
 	return map[string]any{"type": "object", "required": []string{"executed"}, "properties": map[string]any{
 		"plan":         map[string]any{},
@@ -209,10 +209,10 @@ func writeResultSchema() map[string]any {
 		"acceptCLI":    str,
 		"draft": map[string]any{"type": "object", "properties": map[string]any{
 			"tag": str, "published": str, "signed": map[string]any{"type": "boolean"}}},
-		"refusal": refusal,
+		"refusal": schema,
 		"pullRequest": map[string]any{"type": "object", "properties": map[string]any{
 			"url": str, "login": str, "branch": str, "tokenSource": str}},
-		"pullRequestError": refusal,
+		"pullRequestError": schema,
 		"refusals": map[string]any{"type": "array", "items": map[string]any{"type": "object", "required": []string{"code", "message", "field"},
 			"properties": map[string]any{"code": map[string]any{"type": "string", "enum": codes}, "message": str, "field": str,
 				"closest": map[string]any{}, "allowed": map[string]any{"type": "array"}, "cli": str, "mcp": str}}},

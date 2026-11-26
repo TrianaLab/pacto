@@ -365,10 +365,10 @@ func (t *TokenLogin) Login(w http.ResponseWriter, r *http.Request) {
 
 // refuseReviewed says why a reviewed token signs nobody in, or "".
 func refuseReviewed(rv Reviewed, err error, link bool) string {
-	var refusal *TokenRefusal
+	var rf *TokenRefusal
 	var both *notAccepted
 	switch {
-	case errors.As(err, &refusal) || errors.Is(err, ErrTokenReviewForbidden) || errors.Is(err, ErrReviewUnavailable):
+	case errors.As(err, &rf) || errors.Is(err, ErrTokenReviewForbidden) || errors.Is(err, ErrReviewUnavailable):
 		return err.Error()
 	case errors.As(err, &both) && !errors.Is(both.audience, errNotForAudience):
 		return "the dashboard could not review this token: " + both.audience.Error()

@@ -210,8 +210,8 @@ type request struct {
 	signedAt time.Time
 }
 
-// refusal is an intake refusal: its code, reason and the Stage's namespace.
-type refusal struct{ code, why, namespace string }
+// memberRefusal is an intake refusal: its code, reason and the Stage's namespace.
+type memberRefusal struct{ code, why, namespace string }
 
 // handle answers one request read from the stream.
 func (i *Intake) handle(ctx context.Context, policy core.ClassPolicy, f deliveryrecord.Fetched) {
@@ -224,7 +224,7 @@ func (i *Intake) handle(ctx context.Context, policy core.ClassPolicy, f delivery
 		return
 	}
 	if class != core.ClassHuman {
-		i.refuse(ctx, r, refusal{code: core.RefusalNotAPerson,
+		i.refuse(ctx, r, memberRefusal{code: core.RefusalNotAPerson,
 			why: r.user + " signed it as " + string(class) + ": only a person signs a member request"})
 		return
 	}
@@ -312,12 +312,12 @@ func (i *Intake) raisedAlready(ctx context.Context, manifest string) (bool, erro
 
 // admitRequest says why r is refused here, or the one Stage it promotes. An
 // error (a read or a review that failed) answers nothing until the next poll.
-func (i *Intake) admitRequest(ctx context.Context, r request) (refusal, *dv1.Stage, error) {
+func (i *Intake) admitRequest(ctx context.Context, r request) (memberRefusal, *dv1.Stage, error) {
 	if r.req.Cluster != i.ClusterID {
-		return refusal{code: core.RefusalNotForThisCluster, why: "the request names cluster " + r.req.Cluster + "; this member is " + i.ClusterID}, nil, nil
+		return memberRefusal{code: core.RefusalNotForThisCluster, why: "the request names cluster " + r.req.Cluster + "; this member is " + i.ClusterID}, nil, nil
 	}
 	if code, why := r.req.Timely(r.signedAt, i.Now(), i.RecordedTTL); code != "" {
-		return refusal{code: code, why: why}, nil, nil
+		return memberRefusal{code: code, why: why}, nil, nil
 	}
 	stage, ref, err := i.resolveStage(ctx, r.req)
 	if err != nil || ref.code != "" {
@@ -328,42 +328,42 @@ func (i *Intake) admitRequest(ctx context.Context, r request) (refusal, *dv1.Sta
 	}
 	allowed, err := i.Review(ctx, r.user, stage.Namespace)
 	if err != nil {
-		return refusal{}, nil, err
+		return memberRefusal{}, nil, err
 	}
 	if !allowed {
-		return refusal{code: core.RefusalNotAllowedHere, namespace: stage.Namespace,
+		return memberRefusal{code: core.RefusalNotAllowedHere, namespace: stage.Namespace,
 			why: r.user + " may not create operations.delivery.pacto.trianalab.io in namespace " + stage.Namespace + " on this member"}, nil, nil
 	}
-	return refusal{}, stage, nil
+	return memberRefusal{}, stage, nil
 }
 
 // resolveStage is the one Stage of r's service and environment (by
 // canonical name: prod is production) in a namespace the allowlist takes.
 // With no Stage of that service and environment at all it answers NoStage,
 // before the allowlist is asked.
-func (i *Intake) resolveStage(ctx context.Context, r core.OperationRequest) (*dv1.Stage, refusal, error) {
+func (i *Intake) resolveStage(ctx context.Context, r core.OperationRequest) (*dv1.Stage, memberRefusal, error) {
 	var list dv1.StageList
 	if err := i.Reader.List(ctx, &list); err != nil {
-		return nil, refusal{}, err
+		return nil, memberRefusal{}, err
 	}
 	advertised := core.AdvertisedEnvironments(nil, i.ClusterName, i.NameSource)
 	var found int
 	var allowed []dv1.Stage
-	var outside refusal
+	var outside memberRefusal
 	for _, s := range list.Items {
 		if s.Spec.Service != r.Service || !core.SameEnvironment(s.Spec.Environment, r.Environment) {
 			continue
 		}
 		found++
 		if code, why := i.Allow.Refusal(r.Service, s.Namespace, r.Environment, i.Observed, advertised); code != "" {
-			outside = refusal{code: code, why: why, namespace: s.Namespace}
+			outside = memberRefusal{code: code, why: why, namespace: s.Namespace}
 			continue
 		}
 		allowed = append(allowed, s)
 	}
 	switch {
 	case found == 0:
-		return nil, refusal{code: core.RefusalNoStage, why: "this member has no Stage of " + r.Service.Name + " in " + r.Environment}, nil
+		return nil, memberRefusal{code: core.RefusalNoStage, why: "this member has no Stage of " + r.Service.Name + " in " + r.Environment}, nil
 	case len(allowed) == 0:
 		return nil, outside, nil
 	case len(allowed) > 1:
@@ -371,16 +371,16 @@ func (i *Intake) resolveStage(ctx context.Context, r core.OperationRequest) (*dv
 		for _, s := range allowed {
 			names = append(names, s.Namespace+"/"+s.Name)
 		}
-		return nil, refusal{code: core.RefusalAmbiguousStage,
+		return nil, memberRefusal{code: core.RefusalAmbiguousStage,
 			why: fmt.Sprintf("%d Stages of %s in %s: %s", len(allowed), r.Service.Name, r.Environment, strings.Join(names, ", "))}, nil
 	}
-	return &allowed[0], refusal{}, nil
+	return &allowed[0], memberRefusal{}, nil
 }
 
 // moved says why the Stage changed since r was signed: it runs the digest,
 // it shipped it before, or the Operation that last moved it was created
 // after the signature. A late or replayed request never rolls it back.
-func (i *Intake) moved(ctx context.Context, r request, st *dv1.Stage) (refusal, error) {
+func (i *Intake) moved(ctx context.Context, r request, st *dv1.Stage) (memberRefusal, error) {
 	why := ""
 	switch {
 	case r.req.Digest == st.Status.Pointer:
@@ -390,7 +390,7 @@ func (i *Intake) moved(ctx context.Context, r request, st *dv1.Stage) (refusal, 
 	case st.Status.LastOp != "":
 		var ops dv1.OperationList
 		if err := i.Reader.List(ctx, &ops, client.InNamespace(st.Namespace)); err != nil {
-			return refusal{}, err
+			return memberRefusal{}, err
 		}
 		if k := slices.IndexFunc(ops.Items, func(o dv1.Operation) bool { return string(o.UID) == st.Status.LastOp }); k >= 0 &&
 			ops.Items[k].CreationTimestamp.After(r.signedAt) {
@@ -398,9 +398,9 @@ func (i *Intake) moved(ctx context.Context, r request, st *dv1.Stage) (refusal, 
 		}
 	}
 	if why == "" {
-		return refusal{}, nil
+		return memberRefusal{}, nil
 	}
-	return refusal{code: core.RefusalPointerMoved, why: why + ": the Stage changed after " + r.user + " asked; plan again"}, nil
+	return memberRefusal{code: core.RefusalPointerMoved, why: why + ": the Stage changed after " + r.user + " asked; plan again"}, nil
 }
 
 // label is the request label value of a request manifest digest.
@@ -465,7 +465,7 @@ func (i *Intake) ownHub(ctx context.Context, policy core.ClassPolicy) string {
 }
 
 // refuse writes r's refused outcome and, once written, finishes r.
-func (i *Intake) refuse(ctx context.Context, r request, ref refusal) {
+func (i *Intake) refuse(ctx context.Context, r request, ref memberRefusal) {
 	o := core.RequestOutcome{Request: r.manifest, Cluster: i.ClusterID, State: core.RequestRefused, Code: ref.code, Reason: ref.why,
 		Next: core.RefusalNext(ref.code, r.req, ref.namespace), Namespace: ref.namespace, Digest: r.req.Digest}
 	if i.record(ctx, o) {

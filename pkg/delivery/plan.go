@@ -194,7 +194,7 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 	if in.To.Bundle != nil && in.To.Bundle.Contract != nil {
 		p.ToVersion = in.To.Bundle.Contract.Service.Version
 	}
-	rejected := refusal(in)
+	rejected := planRefusal(in)
 	if rejected != "" {
 		p.Conflicts = append(p.Conflicts, rejected)
 		p.Predicted = PredictRejected
@@ -317,8 +317,8 @@ func describeUnmet(cs []impact.AffectedConsumer) string {
 	return strings.Join(parts, "; ")
 }
 
-// refusal is why an operation is rejected before any gate runs, or "".
-func refusal(in PlanInput) string {
+// planRefusal is why an operation is rejected before any gate runs, or "".
+func planRefusal(in PlanInput) string {
 	switch {
 	case !MayRaise(in.Spec.Type, in.Class, in.Spec.Witnessed):
 		return fmt.Sprintf("NotPermitted: a %s actor may not raise %s", in.Class, in.Spec.Type)

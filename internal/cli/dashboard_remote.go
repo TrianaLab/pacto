@@ -212,7 +212,7 @@ func (r *reviewedDelivery) get(ctx context.Context, ns, name string, res authn.R
 	case err != nil:
 		return dashboard.Refuse(http.StatusServiceUnavailable, "ClusterReviewFailed", "cluster "+r.cluster.Name+": "+err.Error())
 	case !ok:
-		return refusal(apierrors.NewNotFound(schema.GroupResource{Group: res.Group, Resource: res.Resource}, name))
+		return deliveryRefusalOf(apierrors.NewNotFound(schema.GroupResource{Group: res.Group, Resource: res.Resource}, name))
 	}
 	return nil
 }

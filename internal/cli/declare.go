@@ -319,13 +319,13 @@ func (r *declareRefusal) Unwrap() error { return r.DeclareError }
 // printDeclareJSON prints the plan or the result as one document; a refusal
 // adds its code, message and command, and the exit.
 func printDeclareJSON(cmd *cobra.Command, p *app.DeclarePlan, res *app.DeclareResult, err error) error {
-	var refusal *app.DeclareError
-	errors.As(err, &refusal)
+	var rf *app.DeclareError
+	errors.As(err, &rf)
 	if res != nil {
 		return printJSONExit(cmd, struct {
 			*app.DeclareResult
 			Refusal *app.DeclareError `json:"refusal,omitempty"`
-		}{res, refusal}, err)
+		}{res, rf}, err)
 	}
 	var pr *app.PRPlan
 	if p != nil {
@@ -335,7 +335,7 @@ func printDeclareJSON(cmd *cobra.Command, p *app.DeclarePlan, res *app.DeclareRe
 		*app.DeclarePlan
 		PullRequest *app.PRPlan       `json:"pullRequest,omitempty"`
 		Refusal     *app.DeclareError `json:"refusal,omitempty"`
-	}{p, pr, refusal}, err)
+	}{p, pr, rf}, err)
 }
 
 // printDeclarePlan prints the plan block: what is published where, every

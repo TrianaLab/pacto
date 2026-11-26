@@ -117,8 +117,8 @@ func (d *dashboardDeclarer) AcceptOffer(r *http.Request, intent string) dashboar
 func (d *dashboardDeclarer) AcceptRanges(r *http.Request, t dashboard.AcceptTarget, in dashboard.AcceptExecuteInput) (*dashboard.AcceptExecuteAnswer, error) {
 	ctx := r.Context()
 	name := t.Rev.Contract.Service.Name
-	if refusal := d.mayUpdateService(ctx, name, t.Runs); refusal != nil {
-		return &dashboard.AcceptExecuteAnswer{Refusal: refusal}, nil
+	if rf := d.mayUpdateService(ctx, name, t.Runs); rf != nil {
+		return &dashboard.AcceptExecuteAnswer{Refusal: rf}, nil
 	}
 	repo := revisionRepo(t.Rev)
 	if repo == "" {
@@ -156,8 +156,8 @@ func (d *dashboardDeclarer) AcceptRanges(r *http.Request, t dashboard.AcceptTarg
 		}
 	}
 	res, err := d.svc.Accept(ctx, opts)
-	if refusal, err := dashRefusal(err); err != nil || refusal != nil {
-		return &dashboard.AcceptExecuteAnswer{Refusal: refusal}, err
+	if rf, err := dashRefusal(err); err != nil || rf != nil {
+		return &dashboard.AcceptExecuteAnswer{Refusal: rf}, err
 	}
 	logging.LoggerFromContext(ctx).Info("acceptance written", slog.String("via", "dashboard"), slog.String("actor", who),
 		slog.String("service", res.Plan.Service), slog.String("record", res.Record), slog.String("draft", res.Draft))
@@ -171,13 +171,13 @@ func (d *dashboardDeclarer) mayUpdateService(ctx context.Context, name string, r
 	if d.id.auth.Local() {
 		return nil
 	}
-	refusal := refused("NotAllowed", "Pacto sees "+name+" running nowhere it can ask whether you may update it, so it accepts nothing here: run the command", "")
+	rf := refused("NotAllowed", "Pacto sees "+name+" running nowhere it can ask whether you may update it, so it accepts nothing here: run the command", "")
 	for _, w := range runs {
-		if refusal = d.mayUpdate(ctx, w, "accepting ranges for "+name); refusal == nil {
+		if rf = d.mayUpdate(ctx, w, "accepting ranges for "+name); rf == nil {
 			return nil
 		}
 	}
-	return refusal
+	return rf
 }
 
 // pushRepo opens repositories with the push credential through a push

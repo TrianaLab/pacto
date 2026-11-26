@@ -591,8 +591,8 @@ func (r remoteDeclarer) template(ctx context.Context, dyn dynamic.Interface, req
 	if req.Template == nil {
 		return nil
 	}
-	if refusal := templateRefusal(req.Template, req.TemplateSubject); refusal != nil {
-		return &pactomcp.Refused{Code: pactomcp.WriteRefusal(refusal.Code), Message: refusal.Message}
+	if rf := templateRefusal(req.Template, req.TemplateSubject); rf != nil {
+		return &pactomcp.Refused{Code: pactomcp.WriteRefusal(rf.Code), Message: rf.Message}
 	}
 	return nil
 }

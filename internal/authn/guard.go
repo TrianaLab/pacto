@@ -312,9 +312,9 @@ func (d *Dashboard) sessionState(r *http.Request) State {
 	return State{}
 }
 
-// refusal answers 401 in the dashboard's refusal shape (status, code,
-// detail), so every view reads the same refusal.
-func refusal(w http.ResponseWriter, code, detail string) {
+// writeRefusal401 answers 401 in the dashboard's writeRefusal401 shape (status, code,
+// detail), so every view reads the same writeRefusal401.
+func writeRefusal401(w http.ResponseWriter, code, detail string) {
 	b, _ := json.Marshal(struct {
 		Status int    `json:"status"`
 		Code   string `json:"code"`
@@ -328,7 +328,7 @@ func refusal(w http.ResponseWriter, code, detail string) {
 
 // loginRequired is the LoginRequired refusal every signed-out view reads.
 func loginRequired(w http.ResponseWriter) {
-	refusal(w, "LoginRequired", "sign in to use this dashboard")
+	writeRefusal401(w, "LoginRequired", "sign in to use this dashboard")
 }
 
 // bearer answers a server-side reader's bearer token on a bearer path. handled
@@ -344,7 +344,7 @@ func (d *Dashboard) bearer(w http.ResponseWriter, r *http.Request) (st State, ok
 		return State{}, false, true
 	}
 	if d.bearerReview == nil {
-		refusal(w, "BearerRefused", "this dashboard checks no bearer tokens: bearer readers need token sign-in and a cluster to check tokens against")
+		writeRefusal401(w, "BearerRefused", "this dashboard checks no bearer tokens: bearer readers need token sign-in and a cluster to check tokens against")
 		return State{}, false, true
 	}
 	rv, err := d.bearerReview(r.Context(), token)
@@ -357,7 +357,7 @@ func (d *Dashboard) bearer(w http.ResponseWriter, r *http.Request) (st State, ok
 			code, msg = tr.Code, tr.Message
 		}
 		Refused(r.Context(), r, "dashboard refused a bearer reader", "reason", code+": "+msg)
-		refusal(w, code, msg)
+		writeRefusal401(w, code, msg)
 		return State{}, false, true
 	}
 	st = State{SignedIn: true, Person: rv.Person, Method: "bearer"}

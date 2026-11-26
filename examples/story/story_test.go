@@ -212,7 +212,7 @@ func TestBeats(t *testing.T) {
 				p := plan(t, b)
 				got.Predicted = p.Predicted
 				if p.Predicted == delivery.PredictRejected {
-					got.Refusal = refusal(p)
+					got.Refusal = refusalOf(p)
 				}
 				if p.Floor.Human {
 					got.Decision, got.Asked = p.Floor.Decision, p.Floor.Owners
@@ -239,7 +239,7 @@ func TestBeats(t *testing.T) {
 func unfreeze(t *testing.T, b Beat) string {
 	t.Helper()
 	if p := plan(t, b); p.Predicted != delivery.PredictProceeds {
-		return string(delivery.Rejected) + "/" + refusal(p)
+		return string(delivery.Rejected) + "/" + refusalOf(p)
 	}
 	return string(delivery.Succeeded) + "/" + string(delivery.Unverified)
 }
@@ -285,8 +285,8 @@ func classify(t *testing.T, service, base, version string) (string, diff.Bump) {
 	return c.String(), diff.RequiredBump(c, base)
 }
 
-// refusal is the conflict code or the failing gate that rejected a plan.
-func refusal(p delivery.Plan) string {
+// refusalOf is the conflict code or the failing gate that rejected a plan.
+func refusalOf(p delivery.Plan) string {
 	if len(p.Conflicts) > 0 {
 		code, _, _ := strings.Cut(p.Conflicts[0], ":")
 		return code
@@ -489,7 +489,7 @@ func TestB2RollbackIsBoundAndNeverRetried(t *testing.T) {
 	}
 	retry := beat(t, "B1")
 	retry.Failed = true
-	if p := plan(t, retry); p.Predicted != delivery.PredictRejected || refusal(p) != "FailedDigest" {
+	if p := plan(t, retry); p.Predicted != delivery.PredictRejected || refusalOf(p) != "FailedDigest" {
 		t.Fatalf("2.4.0 must never be promoted again: %+v", p)
 	}
 }
@@ -497,7 +497,7 @@ func TestB2RollbackIsBoundAndNeverRetried(t *testing.T) {
 func TestB3FailedVersionIsNeverRetried(t *testing.T) {
 	retry := beat(t, "B3")
 	retry.Failed = true
-	if p := plan(t, retry); p.Predicted != delivery.PredictRejected || refusal(p) != "FailedDigest" {
+	if p := plan(t, retry); p.Predicted != delivery.PredictRejected || refusalOf(p) != "FailedDigest" {
 		t.Fatalf("2.4.2 must never be promoted again: %+v", p)
 	}
 }
@@ -512,7 +512,7 @@ func TestB3FailedVersionNeverReachesProd(t *testing.T) {
 	}
 	ran := []string{ArtifactDigest("payments", "2.4.0")}
 	in.Upstream = &delivery.StageStatus{Verified: ran, Offered: ran}
-	if p := delivery.PlanFor(context.Background(), in); p.Predicted != delivery.PredictRejected || refusal(p) != delivery.GatePublished {
+	if p := delivery.PlanFor(context.Background(), in); p.Predicted != delivery.PredictRejected || refusalOf(p) != delivery.GatePublished {
 		t.Fatalf("2.4.2 must never reach prod: %+v", p)
 	}
 }
@@ -565,7 +565,7 @@ func TestB9PersonsRollbackHoldsAutomation(t *testing.T) {
 func TestB10FrozenStageShipsNothingAndOnlyAPersonUnfreezes(t *testing.T) {
 	agent := beat(t, "B10")
 	agent.Actor = PayAgent
-	if p := plan(t, agent); p.Predicted != delivery.PredictRejected || refusal(p) != "NotPermitted" {
+	if p := plan(t, agent); p.Predicted != delivery.PredictRejected || refusalOf(p) != "NotPermitted" {
 		t.Fatalf("an agent may not unfreeze: %+v", p)
 	}
 	frozen := beat(t, "B1")

@@ -113,7 +113,7 @@ func (e *createEnv) createReq(t *testing.T, picks ...OfferingPick) DeclareReques
 func (e *createEnv) planRefused(t *testing.T, req DeclareRequest) (*DeclarePlan, *DeclareError) {
 	t.Helper()
 	p, _, err := e.svc.PlanDeclare(t.Context(), req)
-	return p, refusal(t, err)
+	return p, refusalOf(t, err)
 }
 
 var createNow = time.Date(2026, 11, 23, 10, 2, 11, 0, time.UTC)
@@ -219,7 +219,7 @@ func repoCases(t *testing.T, cases []struct{ repo, want string }) {
 		if got != c.want || (c.want == "") != (err != nil) {
 			t.Errorf("%q: %q %v", c.repo, got, err)
 		}
-		if err != nil && refusal(t, err).Code != codeRepositoryOutsideRegistry {
+		if err != nil && refusalOf(t, err).Code != codeRepositoryOutsideRegistry {
 			t.Errorf("%q: %v", c.repo, err)
 		}
 	}
@@ -604,7 +604,7 @@ func TestCreatePlanStale(t *testing.T) {
 	req := e.createReq(t)
 	req.IntentDigest = "sha256:old"
 	_, err := e.svc.Declare(t.Context(), req)
-	if de := refusal(t, err); de.Code != codePlanStale || !strings.HasPrefix(de.CLI, "pacto init invoices --from ") {
+	if de := refusalOf(t, err); de.Code != codePlanStale || !strings.HasPrefix(de.CLI, "pacto init invoices --from ") {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -647,7 +647,7 @@ func TestCreateOwnerNonMemberRefused(t *testing.T) {
 	e.withOwnerPolicy(t)
 	e.login(personToken("eve@acme.com"))
 	_, err := e.svc.Declare(t.Context(), e.createReq(t))
-	if de := refusal(t, err); de.Code != "OWNER_SIGNER_NOT_ALLOWED" || !strings.HasPrefix(de.CLI, "pacto init invoices") {
+	if de := refusalOf(t, err); de.Code != "OWNER_SIGNER_NOT_ALLOWED" || !strings.HasPrefix(de.CLI, "pacto init invoices") {
 		t.Fatalf("%+v", de)
 	}
 	if tags, _ := e.reg.Tags(t.Context(), e.host+"/acme/invoices"); len(tags) != 0 {
@@ -666,7 +666,7 @@ func TestCreateOwnerPolicyUnverified(t *testing.T) {
 		t.Fatalf("an unverifiable membership is never named as a right: %v %v", p.Notes, p.MayAccept)
 	}
 	_, err := e.svc.Declare(t.Context(), e.createReq(t))
-	if de := refusal(t, err); de.Code != "OWNER_POLICY_UNVERIFIED" {
+	if de := refusalOf(t, err); de.Code != "OWNER_POLICY_UNVERIFIED" {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -893,7 +893,7 @@ func TestCreatedDraftAcceptChecksOwner(t *testing.T) {
 	e.withOwnerPolicy(t)
 	e.login(personToken("eve@acme.com"))
 	_, err := e.svc.Declare(t.Context(), e.accept(t, "eve@acme.com", "draft-1"))
-	if de := refusal(t, err); de.Code != "OWNER_SIGNER_NOT_ALLOWED" {
+	if de := refusalOf(t, err); de.Code != "OWNER_SIGNER_NOT_ALLOWED" {
 		t.Fatalf("%+v", de)
 	}
 	if tags := e.tags(t); slices.Contains(tags, firstDeclaration) {
@@ -1226,7 +1226,7 @@ func TestCreatePublishRefusesOtherSigner(t *testing.T) {
 	e.withOwnerPolicy(t)
 	e.login(testutil.TokenWith(map[string]string{"sub": "mallory@acme.com", "email": "ana@acme.com", "email_verified": "true", "iss": personIssuer}))
 	_, err := e.svc.Declare(t.Context(), e.createReq(t))
-	if de := refusal(t, err); de.Code != codeSignerUnverified || len(e.tags(t)) != 0 {
+	if de := refusalOf(t, err); de.Code != codeSignerUnverified || len(e.tags(t)) != 0 {
 		t.Fatal(err, e.tags(t))
 	}
 }
@@ -1255,7 +1255,7 @@ func TestCreateBundleHoldsNoSensitiveValue(t *testing.T) {
 	e.login(personToken("ana@acme.com"))
 	req := e.createReq(t, OfferingPick{Offering: "postgresql", Values: map[string]any{"dbPassword": "hunter2"}})
 	res, err := e.svc.Declare(t.Context(), req)
-	de := refusal(t, err)
+	de := refusalOf(t, err)
 	if len(de.Refusals) != 1 || de.Refusals[0].Code != codeParameterSensitive || de.Refusals[0].Field != "configurations[database].values.dbPassword" {
 		t.Fatalf("%+v", de.Refusals)
 	}
@@ -1318,7 +1318,7 @@ func TestCreateServiceExists(t *testing.T) {
 	e.publishBundle(t, e.host+"/acme/invoices", "1.0.0", e.invoicesBaseline("1.0.0", ""), nil)
 	logins := e.login(personToken("ana@acme.com"))
 	_, err := e.svc.Declare(t.Context(), e.createReq(t))
-	if de := refusal(t, err); de.Code != codeServiceExists || *logins != 0 {
+	if de := refusalOf(t, err); de.Code != codeServiceExists || *logins != 0 {
 		t.Fatalf("%+v logins=%d", de, *logins)
 	}
 	if tags := e.tags(t); !slices.Equal(tags, []string{"1.0.0"}) {

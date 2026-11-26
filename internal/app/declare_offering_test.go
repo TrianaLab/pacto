@@ -114,7 +114,7 @@ func (w *offeringWorld) accepted(t *testing.T, generation int, version string) *
 func (w *offeringWorld) planRefusal(t *testing.T, req DeclareRequest) *DeclareError {
 	t.Helper()
 	_, _, err := w.svc.PlanDeclare(t.Context(), req)
-	return refusal(t, err)
+	return refusalOf(t, err)
 }
 
 func TestAcceptOfferingPlanFromContribution(t *testing.T) {
@@ -480,7 +480,7 @@ func TestAcceptOfferingRefusesUnverifiedProducer(t *testing.T) {
 	req := w.offerReq(from)
 	req.Detected = ""
 	_, err := w.svc.Declare(t.Context(), req)
-	de := refusal(t, err)
+	de := refusalOf(t, err)
 	if de.Code != codeOfferingSourceUnverified || !strings.Contains(de.CLI, "--detected "+detectedPlaceholder) ||
 		!strings.Contains(de.Message, "neither a detection nor a contribution trust config was given") {
 		t.Fatalf("%+v", de)

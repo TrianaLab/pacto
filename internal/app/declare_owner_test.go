@@ -68,7 +68,7 @@ func TestDeclareRefusesBeforePush(t *testing.T) {
 	e.withOwnerPolicy(t)
 	e.login(personToken("eve@acme.com"))
 	_, err := e.svc.Declare(t.Context(), e.dirReq(e.ownedDir(t, "billing")))
-	if de := refusal(t, err); de.Code != delivery.OwnerSignerNotAllowed || !strings.Contains(de.CLI, "pacto declare invoices") {
+	if de := refusalOf(t, err); de.Code != delivery.OwnerSignerNotAllowed || !strings.Contains(de.CLI, "pacto declare invoices") {
 		t.Fatalf("%+v", de)
 	}
 	if tags := e.tags(t); len(tags) != 0 {
@@ -100,7 +100,7 @@ func TestDeclareAttestedOwnerRefusalMatchesUX(t *testing.T) {
 	_, err := e.svc.Declare(t.Context(), e.dirReq(e.ownedDir(t, "billing")))
 	want := "service.owner is attested as team payments (CODEOWNERS:7 at a1b2c3d, signed by github.com/acme/invoices/.github/workflows/release.yml@refs/heads/main); " +
 		"only payments members or default approvers (platform-admins) may set it"
-	if de := refusal(t, err); de.Code != delivery.OwnerSignerNotAllowed || de.Message != want {
+	if de := refusalOf(t, err); de.Code != delivery.OwnerSignerNotAllowed || de.Message != want {
 		t.Fatalf("got  %q\nwant %q", de.Message, want)
 	}
 }
@@ -134,7 +134,7 @@ func TestDeclareNoPolicyIsUnverified(t *testing.T) {
 	e.withBaseline(t)
 	e.login(personToken("admin@acme.com"))
 	_, err := e.svc.Declare(t.Context(), e.dirReq(e.ownedDir(t, "payments")))
-	if de := refusal(t, err); de.Code != delivery.OwnerPolicyUnverified || !strings.Contains(de.Message, "trust missing") {
+	if de := refusalOf(t, err); de.Code != delivery.OwnerPolicyUnverified || !strings.Contains(de.Message, "trust missing") {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -149,7 +149,7 @@ func TestDeclareReadsPolicyWithItsTrust(t *testing.T) {
 	req := e.dirReq(e.ownedDir(t, "payments"))
 	req.DeliveryTrust = filepath.Join(t.TempDir(), "missing.yaml")
 	_, err := e.svc.Declare(t.Context(), req)
-	if de := refusal(t, err); de.Code != delivery.OwnerPolicyUnverified || !strings.Contains(de.Message, "trust unreadable") {
+	if de := refusalOf(t, err); de.Code != delivery.OwnerPolicyUnverified || !strings.Contains(de.Message, "trust unreadable") {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -218,7 +218,7 @@ func TestDeclareOwnerRemovalIsSetting(t *testing.T) {
 	e.login(personToken("eve@acme.com"))
 	raw := strings.Replace(e.invoicesBaseline("1.4.0", ledgerDependency)["pacto.yaml"], "  owner:\n    team: billing\n", "", 1)
 	_, err := e.svc.Declare(t.Context(), e.dirReq(e.dirFolder(t, raw, nil)))
-	if de := refusal(t, err); de.Code != delivery.OwnerSignerNotAllowed {
+	if de := refusalOf(t, err); de.Code != delivery.OwnerSignerNotAllowed {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -234,7 +234,7 @@ func TestOnBehalfOfNeverGrantsOwner(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 	e.login(personToken("eve@acme.com"))
-	if _, err := e.svc.Declare(t.Context(), e.fromDraft(res.Tag)); refusal(t, err).Code != delivery.OwnerSignerNotAllowed {
+	if _, err := e.svc.Declare(t.Context(), e.fromDraft(res.Tag)); refusalOf(t, err).Code != delivery.OwnerSignerNotAllowed {
 		t.Fatal(err)
 	}
 	if tags := e.tags(t); !slices.Equal(tags, []string{"draft-1"}) {
@@ -252,7 +252,7 @@ func TestDeclareCISignerCannotSetOwner(t *testing.T) {
 	}
 	d := &declaration{owner: &ownerCheck{proposed: delivery.OwnerClaim{Owner: contract.Owner{Team: "billing"}, Provenance: "declared"}}}
 	ci := signerChoice{Identity: delivery.PublisherIdentity{Subject: "admin@acme.com", Issuer: personIssuer, Class: delivery.ClassCI}}
-	if err := e.svc.ownerRight(e.req(), &DeclarePlan{Service: "invoices"}, d, ci); refusal(t, err).Code != delivery.OwnerSignerNotPerson {
+	if err := e.svc.ownerRight(e.req(), &DeclarePlan{Service: "invoices"}, d, ci); refusalOf(t, err).Code != delivery.OwnerSignerNotPerson {
 		t.Fatal(err)
 	}
 }
@@ -279,7 +279,7 @@ func TestDeclareLongOwnerHistory(t *testing.T) {
 	for i := range maxOwnerHistory {
 		e2.publishBundle(t, e2.host+"/acme/invoices", fmt.Sprintf("1.5.%d", i), e2.invoicesBaseline(fmt.Sprintf("1.5.%d", i), ledgerDependency), &signed)
 	}
-	if _, _, err := e2.svc.PlanDeclare(t.Context(), e2.req()); refusal(t, err).Code != delivery.OwnerSignerUnverified || !strings.Contains(err.Error(), "the owner before them is unknown") {
+	if _, _, err := e2.svc.PlanDeclare(t.Context(), e2.req()); refusalOf(t, err).Code != delivery.OwnerSignerUnverified || !strings.Contains(err.Error(), "the owner before them is unknown") {
 		t.Fatal(err)
 	}
 }
@@ -289,7 +289,7 @@ func TestDeclareOwnerHistoryPullFails(t *testing.T) {
 	e := newDeclareEnv(t)
 	e.withBaseline(t)
 	e.faulty(&faultyRegistry{failPull: 2}) // the baseline reads once, then its owner history
-	if _, _, err := e.svc.PlanDeclare(t.Context(), e.req()); refusal(t, err).Code != codeRegistryUnreadable || !strings.Contains(err.Error(), "for its owner") {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), e.req()); refusalOf(t, err).Code != codeRegistryUnreadable || !strings.Contains(err.Error(), "for its owner") {
 		t.Fatal(err)
 	}
 }

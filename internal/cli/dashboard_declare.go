@@ -262,8 +262,8 @@ func (d *dashboardDeclarer) offer(r *http.Request, w dashboard.DeclareWorkload) 
 // Plan implements dashboard.Declarer.
 func (d *dashboardDeclarer) Plan(r *http.Request, w dashboard.DeclareWorkload, in dashboard.DeclareInput) (*dashboard.DeclareAnswer, error) {
 	ans := d.offer(r, w)
-	if refusal, err := d.templateGate(r.Context(), w); err != nil || refusal != nil {
-		ans.Refusal = refusal
+	if rf, err := d.templateGate(r.Context(), w); err != nil || rf != nil {
+		ans.Refusal = rf
 		return ans, err
 	}
 	fresh := ans.Signing.Mode == signModeFreshLogin
@@ -309,11 +309,11 @@ func (d *dashboardDeclarer) Plan(r *http.Request, w dashboard.DeclareWorkload, i
 // planner's own refusal, then on a fresh login a claim that would be a
 // draft. Nil with a nil error when the plan stands.
 func (d *dashboardDeclarer) planRefusal(w dashboard.DeclareWorkload, req app.DeclareRequest, p *app.DeclarePlan, err error, fresh bool) (*dashboard.DeclareRefusal, error) {
-	if refusal := claimRedacted(w, req, p, err); refusal != nil {
-		return refusal, nil
+	if rf := claimRedacted(w, req, p, err); rf != nil {
+		return rf, nil
 	}
-	if refusal, err := dashRefusal(err); err != nil || refusal != nil {
-		return refusal, err
+	if rf, err := dashRefusal(err); err != nil || rf != nil {
+		return rf, err
 	}
 	if fresh {
 		return d.claimDraft(w, req, p), nil
@@ -401,8 +401,8 @@ func claimRedacted(w dashboard.DeclareWorkload, req app.DeclareRequest, p *app.D
 		// The registry holds a name the person's view does not show: the
 		// refusal names nothing it holds.
 		if baselineRefusal(err) && !showsService(w.View, t.Name) {
-			refusal, _ := dashRefusal(hiddenRefusal(t.Name, err))
-			return refusal
+			rf, _ := dashRefusal(hiddenRefusal(t.Name, err))
+			return rf
 		}
 		return nil
 	}
@@ -529,27 +529,27 @@ func draftViews(in []app.DraftView) []dashboard.DeclareDraft {
 // write.
 func (d *dashboardDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in dashboard.DeclareAcceptInput) (*dashboard.DeclareAcceptAnswer, error) {
 	ctx := r.Context()
-	if refusal, err := d.templateGate(ctx, w); err != nil || refusal != nil {
-		return &dashboard.DeclareAcceptAnswer{Refusal: refusal}, err
+	if rf, err := d.templateGate(ctx, w); err != nil || rf != nil {
+		return &dashboard.DeclareAcceptAnswer{Refusal: rf}, err
 	}
-	if refusal := d.mayAccept(ctx, w, in); refusal != nil {
-		return &dashboard.DeclareAcceptAnswer{Refusal: refusal}, nil
+	if rf := d.mayAccept(ctx, w, in); rf != nil {
+		return &dashboard.DeclareAcceptAnswer{Refusal: rf}, nil
 	}
 	req, err := d.request(r, w, in.Accept, in.FromDraft, in.ClaimInput, in.OfferingAcceptance)
 	if err != nil {
-		refusal, err := dashRefusal(err)
-		return &dashboard.DeclareAcceptAnswer{Refusal: refusal}, err
+		rf, err := dashRefusal(err)
+		return &dashboard.DeclareAcceptAnswer{Refusal: rf}, err
 	}
 	req.IntentDigest = in.IntentDigest
-	if refusal := d.signer(r, &req, in); refusal != nil {
-		return &dashboard.DeclareAcceptAnswer{Refusal: refusal}, nil
+	if rf := d.signer(r, &req, in); rf != nil {
+		return &dashboard.DeclareAcceptAnswer{Refusal: rf}, nil
 	}
 	p, decl, err := d.svc.PlanDeclare(ctx, req)
-	if refusal := claimRedacted(w, req, p, err); refusal != nil {
-		return &dashboard.DeclareAcceptAnswer{Refusal: refusal}, nil
+	if rf := claimRedacted(w, req, p, err); rf != nil {
+		return &dashboard.DeclareAcceptAnswer{Refusal: rf}, nil
 	}
-	if refusal, err := dashRefusal(err); err != nil || refusal != nil {
-		return &dashboard.DeclareAcceptAnswer{Refusal: refusal}, err
+	if rf, err := dashRefusal(err); err != nil || rf != nil {
+		return &dashboard.DeclareAcceptAnswer{Refusal: rf}, err
 	}
 	if p.IntentDigest != in.IntentDigest {
 		return d.stale(r, w, in, p)
@@ -559,11 +559,11 @@ func (d *dashboardDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload,
 	if req.Draft {
 		return writeServerDraft(ctx, d.svc, req, p, decl, who, "dashboard")
 	}
-	if refusal := cmp.Or(d.claimDraft(w, req, p), ownedBy(p)); refusal != nil {
-		return &dashboard.DeclareAcceptAnswer{Refusal: refusal}, nil
+	if rf := cmp.Or(d.claimDraft(w, req, p), ownedBy(p)); rf != nil {
+		return &dashboard.DeclareAcceptAnswer{Refusal: rf}, nil
 	}
-	if refusal := d.login(r, &req); refusal != nil {
-		return &dashboard.DeclareAcceptAnswer{Refusal: refusal}, nil
+	if rf := d.login(r, &req); rf != nil {
+		return &dashboard.DeclareAcceptAnswer{Refusal: rf}, nil
 	}
 	return runDeclare(ctx, d.svc, req, "dashboard", who)
 }
@@ -572,8 +572,8 @@ func (d *dashboardDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload,
 // line naming who, the service, the tag and the bundle written.
 func runDeclare(ctx context.Context, svc *app.Service, req app.DeclareRequest, via, who string) (*dashboard.DeclareAcceptAnswer, error) {
 	res, err := svc.Declare(ctx, req)
-	if refusal, err := dashRefusal(err); err != nil || refusal != nil {
-		return &dashboard.DeclareAcceptAnswer{Refusal: refusal}, err
+	if rf, err := dashRefusal(err); err != nil || rf != nil {
+		return &dashboard.DeclareAcceptAnswer{Refusal: rf}, err
 	}
 	auditDeclare(ctx, via, who, req, res.Plan.Service, res.Tag, res.Published)
 	return &dashboard.DeclareAcceptAnswer{Published: res.Published, Tag: res.Tag, Draft: res.Draft, Signed: res.Signed, Command: res.Plan.AcceptCLI}, nil

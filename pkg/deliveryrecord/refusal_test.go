@@ -18,7 +18,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
-func refusal(t *testing.T, key ed25519.PrivateKey, service, version, at string) []byte {
+func refusalOf(t *testing.T, key ed25519.PrivateKey, service, version, at string) []byte {
 	t.Helper()
 	st := delivery.NewRefusalStatement("sha256:"+strings.Repeat("a", 64), delivery.PublishRefusal{Service: service, Version: version,
 		Baseline: "2.4.2", Classification: "BREAKING", RequiredBump: "major", Message: "needs a major bump", At: at})
@@ -39,7 +39,7 @@ func TestPushAndListRefusals(t *testing.T) {
 	f, path := setup(t, testutil.ReferrersOptions{})
 	repo, _ := ocireferrer.Open(path, ocireferrer.Options{})
 	ctx := t.Context()
-	older, newer := refusal(t, key, "payments", "2.4.3", "2026-10-22T10:00:00Z"), refusal(t, key, "payments", "2.4.4", "2026-10-22T11:00:00Z")
+	older, newer := refusalOf(t, key, "payments", "2.4.3", "2026-10-22T10:00:00Z"), refusalOf(t, key, "payments", "2.4.4", "2026-10-22T11:00:00Z")
 	for _, b := range [][]byte{older, newer, older} {
 		if err := PushRefusal(ctx, repo, b); err != nil {
 			t.Fatal(err)
@@ -65,8 +65,8 @@ func TestPushAndListRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	ann := map[string]string{AnnPredicateType: delivery.PredicatePublishRefusal}
-	attach(t, path, anchor.ManifestDesc, delivery.BundleMediaType, refusal(t, key, "orders", "1.5.0", "2026-10-22T08:00:00Z"), ann)
-	attach(t, path, anchor.ManifestDesc, delivery.BundleMediaType, refusal(t, other, "payments", "2.4.5", "2026-10-22T07:00:00Z"), ann)
+	attach(t, path, anchor.ManifestDesc, delivery.BundleMediaType, refusalOf(t, key, "orders", "1.5.0", "2026-10-22T08:00:00Z"), ann)
+	attach(t, path, anchor.ManifestDesc, delivery.BundleMediaType, refusalOf(t, other, "payments", "2.4.5", "2026-10-22T07:00:00Z"), ann)
 
 	l, err := ListRefusals(ctx, repo, "payments", verify)
 	if err != nil {
@@ -116,7 +116,7 @@ func limitsAndFailures(t *testing.T, f *faulty, repo *remote.Repository, older [
 // TestPushRefusalWriteFailures: each failed write surfaces.
 func TestPushRefusalWriteFailures(t *testing.T) {
 	_, key, _ := ed25519.GenerateKey(rand.Reader)
-	b := refusal(t, key, "payments", "2.4.3", "2026-10-22T10:00:00Z")
+	b := refusalOf(t, key, "payments", "2.4.3", "2026-10-22T10:00:00Z")
 	anchor := RefusalAnchor("payments").ManifestDesc.Digest.String()
 	for name, fail := range map[string]func(*http.Request) bool{
 		"anchor": func(r *http.Request) bool { return strings.HasSuffix(r.URL.Path, "/manifests/"+anchor) },
