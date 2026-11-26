@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
+import { openFold } from './serviceFolds';
 
 // The service page as one place for a service's whole context (#458), against the
 // built WASM demo: facts, targets with their environment, expected dependencies,
@@ -78,18 +79,17 @@ test.describe('WASM demo — service context', () => {
   test('the service page states every fact, including the missing ones', async ({ page }) => {
     await openPaymentsService(page);
 
-    for (const id of ['service-domain', 'service-owner', 'service-contract', 'service-resources-fact', 'service-capabilities', 'service-sources']) {
+    for (const id of ['service-domain', 'service-owner', 'service-contract']) {
       await expect(page.getByTestId(id)).toBeVisible();
     }
+    // Everything else sits one fold away (#600 P17).
+    await openFold(page, 'fold-evidence');
+    for (const id of ['service-capabilities', 'service-sources']) await expect(page.getByTestId(id)).toBeVisible();
     await expect(page.getByTestId('service-contract').locator('a.entity-link')).toHaveAttribute('href', /\/fleet\/revisions\/.*payments-service/);
     await expect(page.getByTestId('service-sources')).toContainText('k8s-production');
+    await openFold(page, 'fold-resources');
     const resources = page.getByTestId('service-resources');
     await expect(resources.locator('a.rl-chip', { hasText: /^postgresql$/ }).first()).toHaveAttribute('href', /\/fleet\/offerings\/postgresql$/);
-    // The Resources fact jumps to the section without leaving the service route.
-    const route = page.url();
-    await page.getByTestId('service-resources-fact').getByRole('button').click();
-    await expect(page.locator('#sec-resources')).toBeInViewport();
-    expect(page.url()).toBe(route);
 
     // Every operational target names its environment or says it is unknown.
     const targets = page.getByTestId('service-target-list').locator('li.ref-row');
@@ -97,6 +97,8 @@ test.describe('WASM demo — service context', () => {
     for (const row of await targets.all()) await expect(row.locator('.pl-env')).toHaveText(/\S/);
 
     // The Expected dependencies total is the Declared dependencies drift count.
+    await openFold(page, 'fold-dependencies');
+    await openFold(page, 'fold-summary');
     const deps = page.getByTestId('service-dependencies');
     await expect(deps).toBeVisible();
     const declared = page.locator('.se-drift li').filter({ hasText: 'Declared dependencies' });
@@ -109,10 +111,11 @@ test.describe('WASM demo — service context', () => {
     await expect(delivery.getByText('No Stages for this service. Delivery is opt-in per service.', { exact: true })).toBeVisible({ timeout: T });
 
     // The configuration content is read from the bundle.
+    await openFold(page, 'fold-contract');
     const config = page.getByTestId('service-configuration');
     await expect(config.locator('.cl-name', { hasText: /^app$/ })).toBeVisible();
     await config.locator('details.sc > summary').first().click();
-    await expect(config.locator('.kv-table tbody td:first-child').first()).toBeVisible();
+    await expect(config.locator('.sc-kv dt').first()).toBeVisible();
 
     await expect(page.getByTestId('signatures-not-checked')).toHaveText('No source that read these revisions checks signatures.');
 
@@ -124,7 +127,28 @@ test.describe('WASM demo — service context', () => {
     const revConfig = page.locator('details').filter({ has: page.getByRole('heading', { name: 'Configuration', exact: true }) });
     await revConfig.locator('summary').first().click();
     await revConfig.locator('details.sc > summary').first().click();
-    await expect(revConfig.locator('.kv-table tbody tr').first()).toBeVisible();
+    await expect(revConfig.locator('.sc-kv > div').first()).toBeVisible();
+  });
+
+  test('the folds open on a click and their cards and links change the route (#600 P17)', async ({ page }) => {
+    await openPaymentsService(page);
+    const self = page.url();
+    // A dependent card opens that service.
+    await openFold(page, 'fold-dependencies');
+    const card = page.getByTestId('dependents-cards').locator('.cl-card a.entity-link').first();
+    const to = await card.getAttribute('href');
+    await card.click();
+    await expect(page).toHaveURL(new RegExp(`${(to ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+    // A resource's offering chip opens the offering.
+    await page.goto(self);
+    await openFold(page, 'fold-resources');
+    await page.getByTestId('service-resources').locator('a.rl-chip').first().click();
+    await expect(page).toHaveURL(/#\/fleet\/offerings\//);
+    // A source in Evidence opens its page.
+    await page.goto(self);
+    await openFold(page, 'fold-evidence');
+    await page.getByTestId('service-sources').locator('a.entity-link').first().click();
+    await expect(page).toHaveURL(/#\/fleet\/sources\//);
   });
 
   test('the Delivery links open the board and the history narrowed to the exact service', async ({ page }) => {
@@ -144,9 +168,10 @@ test.describe('WASM demo — service context', () => {
     await openPaymentsService(page);
     await page.addStyleTag({ content: WIDE_FONT });
     await expect(page.getByTestId('service-delivery').getByText('No Stages for this service. Delivery is opt-in per service.')).toBeVisible({ timeout: T });
+    await openFold(page, 'fold-contract');
     const config = page.getByTestId('service-configuration');
     await config.locator('details.sc > summary').first().click();
-    await expect(config.locator('.kv-table').first()).toBeVisible();
+    await expect(config.locator('.sc-kv').first()).toBeVisible();
 
     // No two facts overlap.
     const boxes = (await Promise.all((await page.locator('.se-fact').all()).map((f) => f.boundingBox()))).filter((b) => b !== null);
@@ -167,12 +192,12 @@ test.describe('WASM demo — service context', () => {
       expect(e!.x).toBeGreaterThanOrEqual(r!.x - 1);
       expect(e!.x + e!.width).toBeLessThanOrEqual(r!.x + r!.width + 1);
     }
-    await expectNoOverflow(page, page.locator('.kv-table td, .se-sig-signer'));
+    await expectNoOverflow(page, page.locator('.sc-kv dt, .sc-kv dd, .se-sig-signer'));
 
     await page.getByTestId('service-contract').locator('a.entity-link').click();
     await expect(page.getByRole('heading', { level: 1, name: /^Revision: / })).toBeVisible({ timeout: T });
     await page.locator('details.re-prov > summary').click();
     await expect(page.getByTestId('bundle-provenance')).toBeVisible();
-    await expectNoOverflow(page, page.locator('.kv-table td, .bp-v'));
+    await expectNoOverflow(page, page.locator('.sc-kv dt, .sc-kv dd, .bp-v'));
   });
 });

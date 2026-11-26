@@ -52,6 +52,10 @@
       {:else}<span class="sa-contact t-meta">{contact.label} <Copyable value={contact.value} /></span>{/if}
     {/if}
   </div>
+  <!-- The service's next action is the headline's action (#600 P17): first, whatever the list holds. -->
+  {#if nextAction?.cli}
+    <p class="sa-next t-body-2" data-testid="service-next-action">Next: <NextActionLink action={nextAction} /> <Copyable value={nextAction.cli} label="command" /></p>
+  {/if}
   {#if failed}
     <p class="t-body-2 sa-unknown" data-testid="service-attention-unknown">Pacto could not read what needs attention here, so it is unknown.</p>
   {:else if !answer}
@@ -81,9 +85,6 @@
       {/each}
     </ul>
     {#if total > items.length}<a class="sa-more" href={fleetAttentionUrl({ service })}>All {formatCount(total)} items for this service</a>{/if}
-  {/if}
-  {#if nextAction?.cli && !items.length}
-    <p class="sa-next t-body-2" data-testid="service-next-action">Next: <NextActionLink action={nextAction} /> <Copyable value={nextAction.cli} label="command" /></p>
   {/if}
   {#if fs.length}
     <h3 class="t-subsection-title sa-sub">Findings on its targets ({formatCount(findings?.total ?? fs.length)})</h3>

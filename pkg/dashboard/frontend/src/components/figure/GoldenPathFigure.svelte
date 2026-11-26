@@ -32,11 +32,15 @@
   /** @type {import('../../lib/figure.ts').WireDef[]} */
   const lead = [{ id: 'wgp', from: 'gp-hub', fs: 'r', to: 'pcol', ts: 'l', col: { from: 'gp-hub-n', fs: 'b', ts: 't' }, style: 'obs', tone: 'accent', head: true }];
   const wires = $derived([...lead, ...postureColumn(segments, total).wires]);
+  const KEY = [
+    { label: 'Created from this path: an arrow into the services', line: 'obs', tone: 'accent' },
+    { label: 'Each row counts the created services in one state and opens them' },
+  ];
   const said = $derived(segments.filter((s) => s.value).map((s) => `${formatCount(s.value)} ${s.label.toLowerCase()}`).join(', '));
 </script>
 
 {#if agg && (total > 0 || hidden > 0)}
-  <Figure id="golden-path" testid="golden-path-figure" question="What has this path produced, and are those services compliant?" {wires}
+  <Figure id="golden-path" testid="golden-path-figure" question="What has this path produced, and are those services compliant?" {wires} key={KEY}
     alt={`${name} created ${countOf(total, 'service')} you can see: ${said || 'none'}.`}>
     {#snippet stage()}
       <div class="gpfig">

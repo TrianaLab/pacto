@@ -47,7 +47,7 @@ describe('FieldProvenanceFold', () => {
     const t = render({ fields: fields() });
     expect(fold(t).tagName).toBe('DETAILS');
     expect(fold(t).open).toBe(false);
-    expect(t.querySelector('.fold-title')?.textContent).toBe('Where the values come from');
+    expect(t.querySelector('.fold-title')?.textContent).toBe('Contract completeness');
     expect(t.querySelector('.fold-meta')?.textContent).toBe('2 declared, 1 accepted, 1 attested, 1 inferred');
     const t2 = render({ fields: fields([rows[0], rows[4]]) });
     expect(t2.querySelector('.fold-meta')?.textContent).toBe('1 declared, 1 inferred');

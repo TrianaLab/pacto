@@ -4,7 +4,10 @@
   import PreviewSection from '../../components/PreviewSection.svelte';
   import Fold from '../../components/Fold.svelte';
   import LimitationsSection from '../../components/LimitationsSection.svelte';
-  import WorkloadFacts from '../../components/WorkloadFacts.svelte';
+  import ObservedRuntimeSection from '../../components/ObservedRuntimeSection.svelte';
+  import FocusFigure from '../../components/figure/FocusFigure.svelte';
+  import { inferredEvidence } from '../../lib/serviceFolds.ts';
+  import { previewFields, df } from '../../lib/serviceCore.ts';
   import DeclarePanel from '../../components/DeclarePanel.svelte';
   import InferredFact from '../../components/InferredFact.svelte';
   import { nextActionWords, businessDomainLabel, UNKNOWN_DOMAIN } from '../../lib/entityLabels.ts';
@@ -37,6 +40,14 @@
   // draws them.
   const group = $derived(w.group);
   const repos = $derived(w.repositories ?? []);
+  // "What did Pacto see, and what would a contract say?" (#600 P17), drawn only from
+  // this service's own detail, so its evidence never belongs to another service.
+  const ev = $derived(inferredEvidence(d));
+  const KEY = [
+    { label: 'Observed by a source', line: 'obs' },
+    { label: 'Reported by a catalog, or unknown', line: 'proj' },
+    { glyph: '?', label: 'Unknown: nothing reported it', tone: 'neutral' },
+  ];
   // Every value Pacto read, with its path, for the fold.
   const paths = $derived([
     ...(group && group.rule !== 'workload' ? [{ what: 'Group', from: group.from }] : []),
@@ -68,12 +79,14 @@
     <p class="ie-p ie-next t-body-2" data-testid="inferred-next-action">{nextActionWords(d.nextAction)}</p>
   {/if}
 
-  <section class="ie-section" id="sec-workload" data-toc="Workload" aria-labelledby="ie-workload-h">
-    <h2 id="ie-workload-h" class="t-section-title">Workload</h2>
-    <WorkloadFacts workload={w} />
-  </section>
+  <div data-testid="inferred-evidence">
+    <FocusFigure id="svc-evidence" question="What did Pacto see, and what would a contract say?" summary={ev.summary} key={KEY}
+      center={{ label: detail.entity?.label || detail.entity?.key || '', sub: 'no contract', tone: 'unknown', kind: 'service' }} left={ev.left} right={ev.right} />
+  </div>
 
-  <div data-testid="inferred-calls">
+  <ObservedRuntimeSection workload={w} open />
+
+  <div data-testid="inferred-calls" data-field="{previewFields('ProductServiceDetail', 'calls')} {df('ProductServiceDetail', 'callsObserved', 'hiddenDependencies')}">
     <PreviewSection title="Calls" total={calls.total ?? 0} count={calls.count ?? 0} truncated={calls.truncated}
       empty={callsEmpty}
       help="The declared services this workload was seen calling. It has no contract, so each call is an uncontracted caller of that service.">
@@ -96,8 +109,7 @@
 
 <style>
   .inferred-entity { display: flex; flex-direction: column; gap: var(--sp-4); }
-  .ie-section { display: flex; flex-direction: column; gap: var(--sp-2); }
-  .ie-section h2, .ie-ident, .ie-p { margin: 0; }
+  .ie-ident, .ie-p { margin: 0; }
   .ie-ident { color: var(--c-text-2); overflow-wrap: anywhere; }
   .ie-next { overflow-wrap: anywhere; }
   .ie-facts { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); color: var(--c-text-2); }

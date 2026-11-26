@@ -82,6 +82,18 @@ test.describe('WASM demo: inferred services', () => {
     await expect(mark).toHaveAttribute('aria-expanded', 'false');
   });
 
+  test('the inferred service draws what Pacto saw of its own workload, and its call opens the service (#600 P17)', async ({ page }) => {
+    await appReady(page, '/#/fleet/services?declaration=inferred');
+    await page.locator('[data-testid="service-list"] a', { hasText: 'legacy-billing' }).first().click();
+    const fig = page.getByTestId('inferred-evidence');
+    await expect(fig.getByText('What did Pacto see, and what would a contract say?')).toBeVisible({ timeout: T });
+    // The evidence is this service's own: its workload, never another service's.
+    await expect(fig).toContainText('shop/legacy-billing');
+    await expect(fig).toContainText('owner: billing-ops');
+    await fig.getByRole('link', { name: /payments-service/ }).first().click();
+    await expect(page).toHaveURL(/#\/fleet\/services\/[^?]*payments-service/);
+  });
+
   test('the inferred service shows the owner and domain the Backstage catalog holds as muted text with one mark', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await appReady(page, '/#/fleet/services?declaration=inferred');

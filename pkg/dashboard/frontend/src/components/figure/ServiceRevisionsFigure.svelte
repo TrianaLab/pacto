@@ -13,9 +13,13 @@
   let { revisions, current, self, allHref } = $props();
   const label = (/** @type {any} */ r) => inService(r, self).label ?? r.key ?? '';
   const m = $derived(serviceStackModel(revisions, current?.key ?? '', label, current));
+  const KEY = [
+    { label: 'Accent layer: the revision in use', tone: 'accent' },
+    { label: 'Plinth: the earlier revisions, opened from its row' },
+  ];
 </script>
 
-<Figure id="revisions" testid="service-revisions-figure" narrow question="Which revisions exist?" alt={m.alt} wires={m.wires}>
+<Figure id="revisions" testid="service-revisions-figure" narrow question="Which revisions exist?" alt={m.alt} wires={m.wires} key={KEY}>
   {#snippet stage()}<StackRows layers={m.layers} rows={m.rows} earlier={m.earlier} earlierHref={allHref} earlierNote={m.currentFolded ? `the current ${m.current} is among them` : ''} />{/snippet}
   {#snippet aside()}
     <dl class="facts">

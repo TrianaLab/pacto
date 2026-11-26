@@ -19,7 +19,6 @@ export interface Pending {
 const ENTITY = 'views/FleetEntityView.svelte';
 
 export const PENDING_REDRAW: Record<string, Pending> = {
-  'fleet-entity:service': { phase: 'P17', files: [ENTITY, 'views/entity/ServiceEntity.svelte', 'views/entity/InferredServiceEntity.svelte'] },
   'fleet-entity:revision': { phase: 'P18', files: [ENTITY, 'views/entity/RevisionEntity.svelte'] },
   'fleet-entity-list': { phase: 'P21', files: ['views/FleetEntityListView.svelte'] },
   'fleet-entity:target': { phase: 'P22', files: [ENTITY, 'views/entity/TargetEntity.svelte'] },

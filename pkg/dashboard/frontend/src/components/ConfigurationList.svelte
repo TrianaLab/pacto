@@ -44,12 +44,9 @@
             <span class="disclosure-caret" data-motion aria-hidden="true"></span>
             {formatCount(c.values.count)}{c.values.truncated && typeof c.values.total === 'number' ? ` of ${formatCount(c.values.total)}` : ''} {c.values.count === 1 && !c.values.truncated ? 'value' : 'values'}
           </summary>
-          <table class="kv-table kv-table--mono">
-            <thead><tr><th scope="col">Key</th><th scope="col">Value</th></tr></thead>
-            <tbody>
-              {#each c.values.items as v, vi (`${v.key}:${vi}`)}<tr><td>{v.key}</td><td>{v.value}</td></tr>{/each}
-            </tbody>
-          </table>
+          <dl class="cl-kv">
+            {#each c.values.items as v, vi (`${v.key}:${vi}`)}<div><dt>{v.key}</dt><dd>{v.value}</dd></div>{/each}
+          </dl>
           {#if c.values.truncated}<p class="cl-note">Showing {formatCount(c.values.count)} values{typeof c.values.total === 'number' ? ` of ${formatCount(c.values.total)}` : '; total unknown'}.</p>{/if}
         </details>
       {/if}
@@ -68,4 +65,8 @@
   .cl-jump { padding: 0; border: none; background: none; color: var(--c-accent); font: inherit; font-size: var(--text-sm); cursor: pointer; text-decoration: underline; }
   @media (pointer: coarse) { .cl-jump { min-block-size: 44px; } }
   .cl-ops > summary { color: var(--c-text-3); }
+  .cl-kv { margin: var(--sp-1) 0 0; display: flex; flex-direction: column; font-family: var(--font-mono); font-size: var(--text-sm); }
+  .cl-kv > div { display: flex; flex-wrap: wrap; gap: 0 var(--sp-3); padding: var(--sp-1) 0; border-block-end: 1px solid var(--c-border); min-inline-size: 0; }
+  .cl-kv dt { color: var(--c-text-2); overflow-wrap: anywhere; min-inline-size: 0; }
+  .cl-kv dd { margin: 0; overflow-wrap: anywhere; min-inline-size: 0; }
 </style>

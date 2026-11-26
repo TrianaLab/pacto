@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openFold } from './serviceFolds';
 import { appReady } from './ready';
 import { mapFocus } from './graphFocus';
 
@@ -45,6 +46,7 @@ test.describe('WASM demo: inferred edges and replaced services', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await appReady(page, '/#/fleet/services/experiment-service');
 
+    await openFold(page, 'fold-referenced');
     const line = page.getByTestId('service-replaces');
     await expect(line).toContainText(/Replaces k8s:5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11\/prod\/Deployment\/experiments · (\d+ minutes?|just now)/, { timeout: T });
     await expect(line.locator('bdi')).toHaveAttribute('title', `k8s:${HUB}/prod/Deployment/experiments`);

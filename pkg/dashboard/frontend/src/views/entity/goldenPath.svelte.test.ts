@@ -86,7 +86,7 @@ describe('ServiceEntity: a golden path', () => {
     expect(gp).toBeTruthy();
     expect(gp.textContent).toContain('Golden path');
     expect(gp.textContent).toContain('An HTTP API on the platform runtime');
-    const plugins = Array.from(gp.querySelectorAll('[data-testid="golden-path-plugins"] tbody tr')).map((r) => r.textContent);
+    const plugins = Array.from(gp.querySelectorAll('[data-testid="golden-path-plugins"] li')).map((r) => r.textContent);
     expect(plugins).toHaveLength(2);
     expect(plugins[0]).toContain('dockerfile');
     expect(plugins[1]).toContain('go-version');

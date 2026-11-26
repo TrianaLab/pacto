@@ -157,6 +157,8 @@ describe('service page core', () => {
     const base = { id: 'e', relation: 'dependency', expected: true, from: ref('service', KEY), to: ref('service', 'b') };
     expect(dependencyNode({ ...base, declaredClaims: { items: [{ compatibility: '^1', rangeStatus: 'unsatisfied' }] } }, '').tone).toBe('err');
     expect(dependencyNode({ ...base, declaredClaims: { items: [{ compatibility: '^1' }] } }, '').tone).toBe('unknown');
+    // A range pacto init only proposed (compatibility: unknown) is never read as accepted.
+    expect(dependencyNode({ ...base, declaredClaims: { items: [{ compatibility: 'unknown' }] } }, '').sub).toBe('range not declared');
   });
 
   it('150-target aggregate: twelve places worst first, the rest counted and linked', async () => {

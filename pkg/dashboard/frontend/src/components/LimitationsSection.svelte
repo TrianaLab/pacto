@@ -9,7 +9,7 @@
 </script>
 
 {#if (page?.count ?? 0) > 0}
-  <PreviewSection title="Limitations" tone="warn" collapsible open={false} summary="What Pacto could not determine" total={page.total ?? 0} count={page.count} truncated={page.truncated}>
+  <PreviewSection title="What Pacto cannot see" tone="warn" collapsible open={false} total={page.total ?? 0} count={page.count} truncated={page.truncated}>
     <LimitationsList items={page.items ?? []} />
   </PreviewSection>
 {/if}

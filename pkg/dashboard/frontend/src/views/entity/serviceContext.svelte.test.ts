@@ -381,7 +381,7 @@ describe('service page: readiness and signatures', () => {
 
   it('draws the bundle signatures of revisions in use', async () => {
     const { target, done } = await render(detail({ summary: { revisionsInUse: 3, signatures: { verified: 1, notChecked: 2 } } }));
-    const sec = target.querySelector('.se-summary')!;
+    const sec = target.querySelector('[data-testid="fold-summary"]')!;
     expect(text(sec)).toContain('Bundle signatures of revisions in use');
     expect(text(sec)).toContain('Not checked');
     done();
@@ -389,7 +389,7 @@ describe('service page: readiness and signatures', () => {
 
   it('states it in one neutral line when no source checks signatures', async () => {
     const { target, done } = await render(detail({ summary: { revisionsInUse: 3, signatures: { notChecked: 3 } } }));
-    const sec = target.querySelector('.se-summary')!;
+    const sec = target.querySelector('[data-testid="fold-summary"]')!;
     expect(text(sec)).toContain('No source that read these revisions checks signatures.');
     expect(text(sec)).not.toContain('Bundle signatures of revisions in use');
     done();
@@ -489,9 +489,9 @@ describe('service page: platform offerings', () => {
   const cfg = ref('service', 'ghcr.io/acme/platform-app-config', 'platform-app-config');
 
   const res = (t: HTMLElement) => t.querySelector('[data-testid="service-resources"]') as HTMLElement | null;
-  const section = (t: HTMLElement) => target(t, 'Resources');
-  const target = (t: HTMLElement, title: string) => Array.from(t.querySelectorAll('[data-testid="preview-section"]'))
-    .find((s) => s.querySelector('h2')?.textContent === title) as HTMLElement;
+  // Resources is a fold (#600 P17): its meta counts the requests, failed first to open it.
+  const section = (t: HTMLElement) => t.querySelector('[data-testid="fold-resources"]') as HTMLDetailsElement;
+  const meta = (t: HTMLElement) => text(section(t).querySelector('.fold-meta'));
   const FOOTER = "Resize or delete runs in the provider's tools. pacto_edit refuses a request the provider's schema rejects, and pacto validate and push fail on it.";
 
   it('lists each resource the service uses, with its provider, offering and range', async () => {
@@ -504,7 +504,8 @@ describe('service page: platform offerings', () => {
     expect(hrefs(f)).toEqual(expect.arrayContaining(['#/fleet/offerings/postgresql', '#/fleet/offerings/shared-config']));
     expect(f?.querySelector('.tone-ok')?.textContent).toBe('satisfied');
     expect(f?.querySelector('[data-testid="provisioning-badge"]')).toBeNull();
-    expect(text(fact(t, 'service-resources-fact'))).toBe('Resources 2');
+    expect(meta(t)).toBe('2 requests');
+    expect(section(t).open).toBe(false);
     done();
   });
 
@@ -524,7 +525,9 @@ describe('service page: platform offerings', () => {
     expect(tags[0].classList.contains('tone-err')).toBe(true);
     expect(text(f)).toContain('Unknown: last reported Ready, stale');
     expect(text(f)).toContain('Deprecated');
-    expect(text(fact(t, 'service-resources-fact'))).toBe('Resources 1, 1 failed request');
+    expect(meta(t)).toBe('1 request · 1 failed');
+    // A failed request is a problem, so its fold starts open.
+    expect(section(t).open).toBe(true);
     done();
   });
 
@@ -545,8 +548,8 @@ describe('service page: platform offerings', () => {
     expect(text(s)).not.toContain('None');
     expect(text(s.querySelector('[data-testid="hidden-providers"]'))).toBe('At least 2 resources from providers you may not see.');
     expect(t.querySelectorAll('[data-testid="hidden-providers"]').length).toBe(1);
-    // The header fact never reads a confident zero while providers are hidden.
-    expect(text(fact(t, 'service-resources-fact'))).toBe('Resources 0, at least 2 you may not see');
+    // The fold never reads a confident zero while providers are hidden.
+    expect(meta(t)).toBe('0 requests · at least 2 hidden');
     expect(text(fact(t, 'resources-footer'))).toContain(FOOTER);
     done();
   });
@@ -554,19 +557,23 @@ describe('service page: platform offerings', () => {
   it('says Showing N of M once when the list is cut short', async () => {
     const items = Array.from({ length: 3 }, (_, i) => ({ offering: '', consumer: ref('service', KEY, 'payments'), provider: ref('service', `p${i}`), via: 'dependency' }));
     const { target: t, done } = await render(detail({ consumedOfferings: preview(items, { total: 40, truncated: true }) }));
-    expect(section(t).querySelectorAll('[data-testid="preview-more"]').length).toBe(1);
-    expect(text(section(t).querySelector('[data-testid="preview-more"]'))).toBe('Showing 3 of 40.');
+    expect(text(section(t).querySelector('[data-testid="resources-truncated"]'))).toBe('Showing 3 of 40. The pacto CLI entity command lists every resource.');
     done();
   });
 
-  it('jumps to the section without touching the route', async () => {
-    const { target: t, done } = await render(detail());
+  it('jumps to the section without touching the route, opening its fold', async () => {
+    const used = preview([{ offering: 'postgresql', consumer: ref('service', KEY, 'payments'), provider: pg, via: 'configuration_reference',
+      requested: [{ entry: 'database', provenance: 'declared', consumerRevision: rev('1') }] }]);
+    const configurations = preview([{ name: 'database', ref: 'oci://ghcr.io/acme/postgresql:16.1.0', resolution: { service: pg } }]);
+    const { target: t, done } = await render(detail({ consumedOfferings: used, configurations, currentRevision: rev('1') }));
     const before = location.hash;
     const el = t.querySelector('#sec-resources') as HTMLElement;
     const spy = vi.fn();
     el.scrollIntoView = spy;
-    (fact(t, 'service-resources-fact')!.querySelector('button') as HTMLButtonElement).click();
+    expect(section(t).open).toBe(false);
+    (fact(t, 'service-configuration')!.querySelector('.cl-jump') as HTMLButtonElement).click();
     expect(spy).toHaveBeenCalled();
+    expect(section(t).open).toBe(true);
     expect(location.hash).toBe(before);
     done();
   });
@@ -583,7 +590,7 @@ describe('service page: platform offerings', () => {
     expect(text(cfgs.querySelector('[data-testid="configuration-resource"]'))).toBe('database Requested from postgresql, see Resources');
     expect(cfgs.querySelectorAll('[data-testid="configuration-resource"]').length).toBe(1);
     expect(cfgs.querySelectorAll('.kv-table').length).toBe(0);
-    expect(text(section(t).querySelector('[data-testid="preview-count"]'))).toBe('1 of 1');
+    expect(meta(t)).toBe('1 request');
     done();
   });
 
@@ -611,8 +618,8 @@ describe('service page: platform offerings', () => {
     const link = row.querySelector('[data-testid="inferred-offering"]') as HTMLAnchorElement;
     expect(link.textContent).toBe('may be the redis offering');
     expect(link.getAttribute('href')).toBe('#/fleet/offerings/redis');
-    expect(text(target.querySelector('#sec-resources'))).toContain('No resource you can see.');
-    expect(hrefs(target.querySelector('#sec-resources'))).not.toContain('#/fleet/offerings/redis');
+    expect(text(section(target))).toContain('No resource you can see.');
+    expect(hrefs(section(target))).not.toContain('#/fleet/offerings/redis');
     done();
   });
 
@@ -720,7 +727,7 @@ describe('service page: an inferred service it replaced', () => {
 
     const { target, done } = await render(detail({ replaces: [replaced], replacesTotal: 1 }));
     const f = fact(target, 'service-replaces')!;
-    expect(f.closest('.se-facts')).toBeTruthy();
+    expect(f.closest('[data-testid="fold-referenced"]')).toBeTruthy();
     expect(text(f)).toContain('Replaces k8s:prod/Deployment/experiments · 4 minutes ago');
     const key = f.querySelector('bdi')!;
     expect(key.getAttribute('title')).toBe('k8s:prod/Deployment/experiments');

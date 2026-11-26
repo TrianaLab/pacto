@@ -34,8 +34,7 @@ export type PageRenderer = (target: HTMLElement) => Promise<void>;
 
 /** The pages whose homes are enforced, keyed by the page name field-homes.yaml uses. */
 export const ENFORCED_PAGES: Record<string, { render: PageRenderer; sections?: string[] }> = {
-  // P16 enforces the service page's core; P17 drops the section list.
-  service: { render: renderService, sections: ['header', 'status', 'attention', 'focus', 'where-it-runs'] },
+  service: { render: renderService },
 };
 
 const { detailFn, attentionFn } = vi.hoisted(() => ({ detailFn: vi.fn(), attentionFn: vi.fn() }));
@@ -45,19 +44,23 @@ vi.mock('./api.ts', async (importOriginal) => {
   return { ...actual, api: new Proxy({}, { get: (_, k) => (k === 'fleetEntityDetail' ? detailFn : k === 'fleetAttention' ? attentionFn : none) }) };
 });
 
-/** renderService mounts the service page over full fixtures; its contribution is left
- *  out, since a contributed service draws its own section (P17). */
+/** renderService mounts the service page over full fixtures in its three variants: a
+ *  declared service, a contributed one (its producer chain) and an inferred one (its
+ *  observed workload). Together they render every home on the service page. */
 async function renderService(target: HTMLElement): Promise<void> {
-  const service = await fullDetailFixture('ProductServiceDetail');
-  delete service.contribution;
-  const entity: Record<string, unknown> = { ...(await fullDetailFixture('ProductRef')), kind: 'service', declaration: 'declared' };
-  detailFn.mockResolvedValue({ entity, service, entityStatus: await fullDetailFixture('Fleet.EntityStatus'), meta: await fullDetailFixture('Fleet.ProductMeta'), actions: [] });
-  attentionFn.mockResolvedValue({ items: [await fullDetailFixture('ProductAttentionItem')], total: 1, meta: { asOf: '2026-11-25T10:00:00Z', completeness: 'complete' } });
   // @ts-expect-error — Svelte component has no declaration file
   const { default: FleetEntityView } = await import('../views/FleetEntityView.svelte');
-  mount(FleetEntityView, { target, props: { kind: 'service', entityKey: String(entity.key), refreshTick: 0 } });
-  await vi.waitFor(() => expect(target.querySelector('.svc-entity')).toBeTruthy());
-  flushSync();
+  attentionFn.mockResolvedValue({ items: [await fullDetailFixture('ProductAttentionItem')], total: 1, meta: { asOf: '2026-11-25T10:00:00Z', completeness: 'complete' } });
+  for (const variant of ['declared', 'contributed', 'inferred']) {
+    const service = await fullDetailFixture('ProductServiceDetail');
+    if (variant !== 'contributed') delete service.contribution;
+    const entity: Record<string, unknown> = { ...(await fullDetailFixture('ProductRef')), kind: 'service', declaration: variant === 'inferred' ? 'inferred' : 'declared' };
+    detailFn.mockResolvedValue({ entity, service, entityStatus: await fullDetailFixture('Fleet.EntityStatus'), meta: await fullDetailFixture('Fleet.ProductMeta'), actions: [] });
+    const host = target.appendChild(document.createElement('div'));
+    mount(FleetEntityView, { target: host, props: { kind: 'service', entityKey: String(entity.key), refreshTick: 0 } });
+    await vi.waitFor(() => expect(host.querySelector(variant === 'inferred' ? '.inferred-entity' : '.svc-entity')).toBeTruthy());
+    flushSync();
+  }
 }
 
 /** rendered says whether the page renders the field id: its own data-field token, or
@@ -112,6 +115,6 @@ describe('field homes', () => {
         .filter(({ id }) => !rendered(target, id))
         .map(({ id }) => id);
       expect(missing).toEqual([]);
-    });
+    }, 30_000); // a page may mount several variants over full fixtures
   });
 });

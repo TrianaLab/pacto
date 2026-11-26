@@ -1000,7 +1000,9 @@ describe('the no-table rule and the figure rules', () => {
       if (seen.has(x)) continue;
       seen.add(x);
       if (isLegacyFile(x) || pendingFiles.has(x)) return true;
-      queue.push(...(importers.get(x) ?? []));
+      // An entity page is redrawn kind by kind: FleetEntityView stays pending until its
+      // last kind lands, so it never exempts the entity pages already redrawn.
+      queue.push(...(importers.get(x) ?? []).filter((i) => !(x.startsWith('views/entity/') && i === 'views/FleetEntityView.svelte')));
     }
     return false;
   };

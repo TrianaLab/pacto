@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openFold } from './serviceFolds';
 import { appReady } from './ready';
 
 // Workloads the operator linked to a published contract with no Pacto, against the
@@ -46,6 +47,7 @@ test.describe('WASM demo: a workload linked to a published contract with no Pact
     await page.setViewportSize({ width: 1280, height: 800 });
     await appReady(page, '/#/fleet/services/recommendations');
 
+    await openFold(page, 'fold-referenced');
     const line = page.getByTestId('service-replaces');
     await expect(line).toContainText('Replaces k8s:5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/growth/Deployment/recommender', { timeout: T });
     await line.getByRole('button', { name: 'About Replaces' }).click();

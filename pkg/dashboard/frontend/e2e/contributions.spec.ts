@@ -41,6 +41,14 @@ test('the contributed service shows one mark with its producer and no Declare ac
   await expect(page.getByRole('link', { name: /^Declare/ })).toHaveCount(0);
 });
 
+test('the contributed service draws who told Pacto about it (#600 P17)', async ({ page }) => {
+  await boot(page, LEDGER_SYNC);
+  const fig = page.getByTestId('contribution-figure');
+  await expect(fig.getByText('Who told Pacto about this service?')).toBeVisible({ timeout: T });
+  await expect(fig).toContainText('acme-idp');
+  await expect(fig).toContainText('never clears a gate');
+});
+
 test('a target the producer reported names it', async ({ page }) => {
   await boot(page, FRAUD_TARGET);
   const fact = page.getByTestId('target-reported-by');

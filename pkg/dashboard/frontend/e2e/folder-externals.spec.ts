@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openFold } from './serviceFolds';
 import { appReady } from './ready';
 
 // External systems a repository names (508-S5), against the built WASM demo:
@@ -34,6 +35,7 @@ test.describe('WASM demo — external systems a repository names', () => {
     await inferred.locator('summary').first().click();
     // The inferred block's rows past the first sit in a closed disclosure; text still counts.
     await expect(inferred).toContainText('dependencies[stripe]');
+    await openFold(page, 'fold-dependencies');
     const expected = page.getByTestId('preview-section').filter({ has: page.getByRole('heading', { name: 'Expected dependencies' }) });
     await expect(expected).toHaveCount(1);
     await expect(expected).not.toContainText('stripe');

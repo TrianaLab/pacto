@@ -49,7 +49,8 @@ function edgeStyle(e: Edge, c: Claim | undefined): WireStyle {
 export function dependencyNode(e: Edge, current: string): FocusNode {
   const c = claimOf(e, current);
   const words = [
-    c?.compatibility ? `accepts ${c.compatibility}` : e.expected ? 'range not declared' : 'observed, not declared',
+    // compatibility: unknown is a range pacto init only proposed: never a range it accepts.
+    c?.compatibility && c.compatibility !== 'unknown' ? `accepts ${c.compatibility}` : e.expected ? 'range not declared' : 'observed, not declared',
     e.to.version ? `runs ${e.to.version}` : '',
     c?.required === false ? 'optional' : '',
   ].filter(Boolean);

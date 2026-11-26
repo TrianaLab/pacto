@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openFold } from './serviceFolds';
 import { appReady } from './ready';
 
 // A declaration replacing its inferred twin, against the built WASM demo
@@ -55,6 +56,7 @@ test.describe('WASM demo: a declaration replaces its inferred service', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await appReady(page, '/#/fleet/services/invoices');
 
+    await openFold(page, 'fold-referenced');
     const line = page.getByTestId('service-replaces');
     await expect(line).toContainText(`Replaces k8s:${HUB}/billing/Deployment/invoices`, { timeout: T });
     await line.getByRole('button', { name: 'About Replaces' }).click();

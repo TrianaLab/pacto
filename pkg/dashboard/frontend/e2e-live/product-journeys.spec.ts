@@ -65,6 +65,14 @@ async function openDisclosure(scope: Page | Locator, testid: string): Promise<Lo
 
 // expandSection opens a collapsible PreviewSection. A non-collapsible one is already
 // open, so this is a no-op there.
+// openFold opens one fold of the service page (#600 P17) by its test id.
+async function openFold(page: Page, testid: string) {
+  const fold = page.getByTestId(testid);
+  await expect(fold).toBeAttached();
+  if (!(await fold.evaluate((d) => (d as HTMLDetailsElement).open))) await fold.locator(':scope > summary').click();
+  await expect(fold).toHaveJSProperty('open', true);
+}
+
 async function expandSection(sec: Locator, title: string) {
   if (await sec.evaluate((el) => el.tagName === 'DETAILS' && !(el as HTMLDetailsElement).open)) {
     await sec.getByRole('heading', { name: title, exact: true }).click();
@@ -149,7 +157,8 @@ test('B: services search reaches orders, which reconciles its checkout dependenc
     .click();
 
   await expectEntityPage(page, 'Service', fixture.ordersName, fixture.ordersService);
-  await expect(page.getByRole('region', { name: 'Operational summary' })).toBeVisible();
+  await openFold(page, 'fold-summary');
+  await openFold(page, 'fold-dependencies');
 
   // The declared dependency and the observed traffic are the same edge here, and the
   // backend already said so: the page must show that verdict, not recompute it.
@@ -172,6 +181,7 @@ test('C: the orders revision carries real OCI content identity and its declarati
   // The revision itself is the same either way, and so is every assertion below: what
   // a revision IS comes out of its OCI content, not out of anything running it.
   const from = surfaceProvides(CAPABILITY_OPERATIONAL_TARGET) ? 'Revisions in use' : 'All revisions';
+  if (from === 'All revisions') await openFold(page, 'fold-changes');
   const list = section(page, from);
   await expandSection(list, from);
   await list
@@ -308,6 +318,7 @@ test('F: the managed observation source has its own page, kind and health', asyn
 // G — a real semantic change between two published revisions, and who it reaches.
 test('G: change analysis compares the two published checkout revisions', async ({ page }) => {
   await page.goto(entityUrl('service', fixture.checkoutService));
+  await openFold(page, 'fold-changes');
   const all = section(page, 'All revisions');
   await expandSection(all, 'All revisions'); // collapsed while B is published but not running
   await all.getByRole('listitem').filter({ hasText: fixture.checkoutVersionB }).first().getByRole('link').click();

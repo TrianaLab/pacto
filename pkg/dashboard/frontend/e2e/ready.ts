@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { openFold } from './serviceFolds';
 
 /*
  * Readiness waits the specs share. `ready.ts`, not `*.spec.ts`, so Playwright does not
@@ -56,6 +57,7 @@ export async function openMermaidDoc(page: Page) {
   // 2.1.1 is published but not deployed, so it is not in the in-use list the page
   // opens with -- it is in the exhaustive "All revisions" disclosure, which is
   // collapsed. A revision nobody runs still has documentation worth reading.
+  await openFold(page, 'fold-changes');
   await page
     .locator('details.ps-collapsible')
     .filter({ has: page.getByRole('heading', { name: 'All revisions' }) })

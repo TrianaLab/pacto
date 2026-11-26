@@ -1,4 +1,5 @@
 import { PENDING_REDRAW, LEGACY_VIEWS } from '../src/lib/pendingRedraw';
+import { openFold } from './serviceFolds';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { settle } from './ready';
 import { installDrillFixture } from './drillFixture';
@@ -2437,7 +2438,8 @@ export async function layoutProblems(page: Page): Promise<string[]> {
     if (window.innerWidth >= 1200 && window.innerWidth <= 1440) {
       for (const f of root.querySelectorAll('[data-fig].fig--data:not([data-compact]):not([data-w="col"])')) {
         const body = f.querySelector('.fig-body');
-        if (!body || !body.getClientRects().length) continue;
+        // A figure inside a closed fold is not on screen: it is judged once opened.
+        if (!body || !body.getClientRects().length || hiddenByA11y(f)) continue;
         const q = body.getBoundingClientRect();
         let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
         const take = (x: DOMRect) => { if (x.width < 0.5 || x.height < 0.5) return; l = Math.min(l, x.left); t = Math.min(t, x.top); r = Math.max(r, x.right); b = Math.max(b, x.bottom); };
@@ -2817,10 +2819,21 @@ const serviceChangesFiltered = (hash: string) => async (page: Page) =>
 const serviceChangesHidden = (hash: string) => async (page: Page) =>
   changesRoute(page, hash, () => expect(page.locator('[data-testid="service-change-reached"]', { hasText: 'time hidden' }).first()).toBeVisible({ timeout: 30_000 }));
 
-/** Opens a service page and waits for its Resources section (#468). */
-const serviceResources = (hash: string) => async (page: Page) => {
+/** Opens a service page with its Resources fold open (#468, #600 P17); empty waits for its empty line. */
+const serviceResources = (hash: string, empty = false) => async (page: Page) => {
   await page.goto(`/${hash}`);
-  await expect(page.locator('[data-testid="service-resources"]')).toBeVisible({ timeout: 30_000 });
+  await openFold(page, 'fold-resources');
+  const fold = page.getByTestId('fold-resources');
+  await expect(empty ? fold.getByText('No resource you can see.', { exact: false }) : fold.getByTestId('service-resources')).toBeVisible({ timeout: 30_000 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+};
+
+/** Opens a service page with every fold open, so the gates read every fold's content (#600 P17). */
+const serviceFoldsOpen = (hash: string) => async (page: Page) => {
+  await page.goto(`/${hash}`);
+  await expect(page.getByTestId('service-folds')).toBeAttached({ timeout: 30_000 });
+  await page.getByTestId('service-folds').evaluate((root) => root.querySelectorAll('details').forEach((d) => { (d as HTMLDetailsElement).open = true; }));
+  await page.evaluate(() => window.scrollTo(0, 0));
 };
 
 /** Opens a delivery list narrowed to one service and waits for its filter chip, so an error page fails the route. */
@@ -3632,14 +3645,15 @@ export const ROUTES: Route[] = [
   { name: 'service changes filtered', open: serviceChangesFiltered('#/fleet/services/storefront-web?changesKind=owner') },
   { name: 'service changes times hidden', open: serviceChangesHidden('#/fleet/services/notification-worker?section=changes') },
   { name: 'service page, resources', open: serviceResources('#/fleet/services/catalog-service') },
+  { name: 'service page, folds open', open: serviceFoldsOpen('#/fleet/services/payments-service') },
   {
     // Expanded, so every card (usage figures included) is laid out where the gate looks,
     // never below the preview's clip.
     name: 'service page, resources at scale',
     open: async (page) => {
       await serviceResources('#/fleet/services/orders-service')(page);
-      await page.locator('#sec-resources [data-testid="preview-show-all"]').click();
-      await expect(page.locator('#sec-resources .ps-clipped')).toHaveCount(0);
+      const more = page.getByTestId('resources-more');
+      if (await more.count()) await more.click();
       await page.evaluate(() => window.scrollTo(0, 0)); // the click scrolled the section into view; the gate reads from the top
     },
   },
@@ -3647,8 +3661,7 @@ export const ROUTES: Route[] = [
     name: 'service page, resources empty',
     open: async (page) => {
       // postgresql provides an offering and consumes none.
-      await page.goto('/#/fleet/services/postgresql');
-      await expect(page.locator('#sec-resources').getByText('No resource you can see.', { exact: false })).toBeVisible({ timeout: 30_000 });
+      await serviceResources('#/fleet/services/postgresql', true)(page);
     },
   },
   {

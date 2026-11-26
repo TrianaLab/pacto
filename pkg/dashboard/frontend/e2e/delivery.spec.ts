@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { openFold } from './serviceFolds';
 import AxeBuilder from '@axe-core/playwright';
 import { settle } from './ready';
 import { DOC_ORIGIN } from './ports';
@@ -528,6 +529,7 @@ test.describe('Delivery views', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/#/fleet/services/payments-service');
     await page.addStyleTag({ content: '*{font-family: Verdana, "DejaVu Sans", sans-serif !important}' });
+    await openFold(page, 'fold-dependencies');
     const observed = page.getByTestId('service-relationships');
     const link = observed.getByRole('link', { name: 'Open in Mira' });
     await expect(link).toHaveAttribute('href', 'https://mira.example/#/traces?q=service.name%3D%22payments-service%22&range=-1h', { timeout: T });

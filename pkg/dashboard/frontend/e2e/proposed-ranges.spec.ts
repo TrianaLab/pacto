@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { openFold } from './serviceFolds';
 import { appReady } from './ready';
 import { ROUTES, installScaleFixture, loaded } from './layoutGate';
 
@@ -31,6 +32,7 @@ test.describe('a dependency with no declared range', () => {
 
   test('the service page names its claim range not declared', async ({ page }) => {
     await open(page, 'service entity');
+    await openFold(page, 'fold-dependencies');
     await expect(page.getByTestId('service-relationships').getByText('Range not declared').first()).toBeVisible();
     await neverAccepted(page);
   });

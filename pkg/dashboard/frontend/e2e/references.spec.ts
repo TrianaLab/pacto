@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { openFold } from './serviceFolds';
 
 // Every contract relationship the backend can resolve to a canonical Pacto entity is
 // navigable from the UI where that relationship is rendered -- and every one it CANNOT
@@ -108,6 +109,7 @@ test.describe('contract references are navigable', () => {
     // -- and must record nothing rather than the consumer whose ref merely looks right.
     for (const key of ['platform-app-config', 'partners/platform-app-config']) {
       await openService(page, key);
+      await openFold(page, 'fold-referenced');
       const section = page.locator('section', { has: page.getByRole('heading', { name: 'Referenced by' }) });
       await expect(section).toContainText("No service references this service's configuration or policy.", { timeout: T });
       await expect(section.locator('a.entity-link')).toHaveCount(0);
