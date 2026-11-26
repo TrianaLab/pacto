@@ -126,3 +126,54 @@ func TestDeliveryPlanProvisionRefusesUnknownRunning(t *testing.T) {
 		t.Errorf("unlisted operations: %v", err)
 	}
 }
+
+// TestDeliveryPlanProvisionReadsTheLadder: a client provision plan reads the
+// installation ladder the promoter publishes, so a rung that does not end it
+// is not production; with no ladder to read, an environment that is not
+// development, staging or temporary asks a person, as the promoter does.
+func TestDeliveryPlanProvisionReadsTheLadder(t *testing.T) {
+	ctx := context.Background()
+	view := delivery.EnvironmentsView{Declared: []delivery.LadderRung{{Name: "qa"}, {Name: "live", Upstream: "qa"}}}
+	for name, tc := range map[string]struct {
+		objs []runtime.Object
+		prod bool
+	}{
+		"no ladder": {nil, true},
+		"ladder":    {[]runtime.Object{ladderConfigMap(viewJSON(view))}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, _, _ := deliveryFixture(t, "alice", nil, nil, tc.objs...)
+			if _, err := d.Dynamic.Resource(gvrStages).Namespace("prod").Patch(ctx, "payments-prod", types.MergePatchType,
+				[]byte(`{"spec":{"environment":"qa"}}`), metav1.PatchOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			plan, _, err := d.Plan(ctx, delivery.Request{Namespace: "prod", Stage: "payments-prod", Type: delivery.TypeProvision})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Contains(plan.Question, "qa is production, or Pacto cannot tell"); got != tc.prod {
+				t.Errorf("production %v, want %v: %q", got, tc.prod, plan.Question)
+			}
+		})
+	}
+}
+
+// TestCheckOfferings: a client's provision plans check each pinned
+// offering's signature with the fleet's checker under what the installation
+// trusts, and leave a reference with no digest unchecked.
+func TestCheckOfferings(t *testing.T) {
+	d := (&Delivery{}).CheckOfferings()
+	if d.Offerings == nil {
+		t.Fatal("no checker")
+	}
+	pinned := "oci://reg.example/offerings/postgresql@sha256:" + strings.Repeat("4", 64)
+	p := newProvenanceChecker(nil)
+	p.remember(pinned, &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci@acme"}})
+	got := offeringSignatures(p)(t.Context(), []string{pinned, "oci://reg.example/offerings/postgresql:1.0.0"})
+	if len(got) != 2 || got[0].Digest != "sha256:"+strings.Repeat("4", 64) || got[0].Signature == nil || got[0].Signature.Signature.Signer != "ci@acme" {
+		t.Fatalf("pinned: %+v", got)
+	}
+	if got[1].Signature != nil || got[1].Err != "oci://reg.example/offerings/postgresql:1.0.0 pins no digest" {
+		t.Errorf("tag: %+v", got[1])
+	}
+}

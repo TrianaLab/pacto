@@ -21,6 +21,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -452,6 +453,12 @@ func (d *Delivery) plan(ctx context.Context, req delivery.Request) (delivery.Pla
 		}
 	}
 	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra = caller.Policy.RequireOwnerTeam, caller.Policy.PlanGates(), caller.Policy.RefuseRawInfra
+	if spec.Type == delivery.TypeProvision {
+		// A ladder the caller cannot read is unknown: the floor then asks a
+		// person, as the promoter does without one.
+		view, _ := d.ladderView(ctx, cmp.Or(d.PolicyNamespace, delivery.PolicyNamespace)) //nolint:errcheck // unknown, never an error
+		in.Production = view.Production()
+	}
 	plan := delivery.PlanFor(ctx, in)
 	if spec.Type == delivery.TypeProvision && plan.Provision != nil && spec.Params.PlanDigest == "" {
 		// The approval binds the exact changes, as on a provision the promoter raises.
@@ -532,6 +539,35 @@ func (p planSources) Provisioned(ctx context.Context) ([]fleet.RawProvisioning, 
 		return nil, noProvisioningReports
 	}
 	return p.d.Provisioned(ctx)
+}
+
+// CheckOfferings makes d's provision plans check each offering's signature
+// as the fleet checks a bundle's, judged under what the installation trusts
+// (InstallationTrust), so a client plan reads the acceptance the promoter
+// will. It returns d.
+func (d *Delivery) CheckOfferings() *Delivery {
+	p := NewProvenanceChecker()
+	p.Trust = d.InstallationTrust
+	d.Offerings = offeringSignatures(p)
+	return d
+}
+
+// offeringSignatures is a Delivery.Offerings over p. A reference that pins
+// no digest is not checked.
+func offeringSignatures(p *ProvenanceChecker) func(ctx context.Context, refs []string) []delivery.OfferingRevision {
+	return func(ctx context.Context, refs []string) []delivery.OfferingRevision {
+		out := make([]delivery.OfferingRevision, 0, len(refs))
+		for _, ref := range refs {
+			o := delivery.OfferingRevision{Ref: ref}
+			if _, _, o.Digest = contract.SplitOCIRef(ref); o.Digest == "" {
+				o.Err = ref + " pins no digest"
+			} else {
+				o.Signature = p.Check(ctx, "oci", ref, nil)
+			}
+			out = append(out, o)
+		}
+		return out
+	}
 }
 
 // Manifests inspects the deploy artifact digest as the promoter does: from
