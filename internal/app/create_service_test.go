@@ -1048,6 +1048,15 @@ func TestCreateHelpers(t *testing.T) {
 		r.MCP != `{"offerings":[{"offering":"pg","environments":{"prod":{"size":5}}}]}` {
 		t.Fatalf("%+v", r)
 	}
+	unknown := validation.OfferingValueRefusal{Code: "NOT_A_CATALOG_CODE", Field: "values.size", Allowed: []any{"s", "m"}}
+	if r := createRefusal(unknown, 0, "db", "pg", "x"); r.Code != refusal.ParameterOutOfRange || r.Closest != "s, m" {
+		t.Fatalf("%+v", r)
+	}
+	first := refusal.New(refusal.ServiceExists, "service", "taken")
+	var got *refusal.Refusal
+	if !errors.As(error(&CreateError{DeclareError: first}), &got) || got != first {
+		t.Fatalf("errors.As found %+v", got)
+	}
 }
 
 // validationRefusal is a value check's refusal at field.

@@ -791,3 +791,13 @@ func TestRemoteDeclareClaimOfferingReadsCallerView(t *testing.T) {
 		t.Fatalf("%s %+v %v", raw, refused, err)
 	}
 }
+
+func TestDashboardRefusalKeepsAnUncataloguedCode(t *testing.T) {
+	r := dashboardRefusal("FUTURE_CODE", "service", "refused", "pacto x")
+	if r.Code != "FUTURE_CODE" || r.Path != "service" || r.CLI != "pacto x" || !strings.Contains(r.Message, "not in this Pacto's catalog") {
+		t.Fatalf("%+v", r)
+	}
+	if r := dashboardRefusal(string(refusal.PlanStale), "intent_digest", "stale", ""); r.Code != refusal.PlanStale {
+		t.Fatalf("%+v", r)
+	}
+}
