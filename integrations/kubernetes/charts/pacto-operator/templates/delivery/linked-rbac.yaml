@@ -1,0 +1,20 @@
+{{- if include "pacto-operator.deliveryEnabled" . }}
+# The pacto.contract and pacto.runtime gates read the workloads the operator's
+# linker evaluated with no Pacto: the linked.json key of the detection
+# ConfigMap in the release namespace. get on that one ConfigMap only; the
+# promoter's own objects stay in the delivery namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "pacto-operator.delivery.fullname" . }}-linked
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pacto-operator.delivery.labels" (dict "ctx" . "component" "delivery-promoter") | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get]
+    resourceNames: [{{ include "pacto-operator.fullname" . }}-detected]
+---
+{{ include "pacto-operator.binding" (dict "kind" "RoleBinding" "name" (printf "%s-linked" (include "pacto-operator.delivery.fullname" .)) "namespace" .Release.Namespace "labels" (include "pacto-operator.delivery.labels" (dict "ctx" . "component" "delivery-promoter")) "serviceAccount" (include "pacto-operator.delivery.serviceAccountName" .) "serviceAccountNamespace" (include "pacto-operator.delivery.namespace" .)) }}
+{{- end }}

@@ -95,6 +95,11 @@ type Cluster struct {
 	// Discovery tells which APIs the cluster serves. Nil tells none: every
 	// promoter CRD reads unknown and no applier kind reads served.
 	Discovery *Discovery
+	// Linked is the operator's detection ConfigMap, whose linked.json key
+	// holds the workloads its linker evaluated with no Pacto. The
+	// pacto.contract and pacto.runtime gates read the ones linked by image
+	// digest beside the Pactos. Empty reads none.
+	Linked types.NamespacedName
 }
 
 // GateOnlyUnknown is the product GateOnly names when discovery could not

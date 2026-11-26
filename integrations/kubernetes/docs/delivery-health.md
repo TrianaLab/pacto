@@ -14,6 +14,9 @@ it is empty. A Pacto that checked another workload, a decoy a version shipped
 for example, is Unknown. A Stage Pacto creates from the installation ladder
 sets `spec.workload`.
 
+With no Pacto resource, they count a workload the operator linked to the
+contract by image digest, never by annotation (`--linked-configmap`).
+
 ## Add checks to a Stage
 
 List the checks under `spec.gates.verify.checks`. Each names a provider:
