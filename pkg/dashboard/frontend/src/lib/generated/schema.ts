@@ -6204,6 +6204,7 @@ export interface components {
             externalRef?: string;
             /** @enum {string} */
             kind: "configuration" | "dependency";
+            mismatches?: string[] | null;
             name: string;
             /** Format: date-time */
             observedAt: string;
@@ -6216,15 +6217,23 @@ export interface components {
             serviceKey: string;
             source: string;
             sourceKind?: string;
+            usageNotReported?: boolean;
             verified: boolean;
         };
         "Fleet.ProvisioningStatus": {
             /** Format: date-time */
             asOf?: string;
             conflict?: string[] | null;
+            /**
+             * @description mismatch when the current signed report lists paths where the resource differs from the request; empty when no such report says so
+             * @enum {string}
+             */
+            conformance?: "mismatch";
             entry?: string;
             environment?: string;
             externalRef?: string;
+            /** @description The paths the current signed report found different after apply, never values */
+            mismatches?: string[] | null;
             /** @enum {string} */
             phase: "Requested" | "Provisioning" | "Ready" | "Failed" | "Deleting" | "Unknown";
             producer?: string;
@@ -8771,9 +8780,16 @@ export interface components {
             /** Format: date-time */
             asOf?: string;
             conflict?: string[] | null;
+            /**
+             * @description mismatch when the current signed report lists paths where the resource differs from the request; empty when no such report says so
+             * @enum {string}
+             */
+            conformance?: "mismatch";
             entry?: string;
             environment?: string;
             externalRef?: string;
+            /** @description The paths the current signed report found different after apply, never values */
+            mismatches?: string[] | null;
             /** @enum {string} */
             phase: "Requested" | "Provisioning" | "Ready" | "Failed" | "Deleting" | "Unknown";
             producer?: string;

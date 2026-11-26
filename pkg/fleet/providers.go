@@ -90,6 +90,13 @@ const (
 	UseManagedResources = "managed-resources"
 	// ProviderCrossplane is the row of the Crossplane the operator detected.
 	ProviderCrossplane = "crossplane"
+	// ProviderProvisioner is the row of the provider adapter the operator
+	// runs under profile idp.
+	ProviderProvisioner = "provisioner"
+	// ProvisionerEvidenceOff starts the evidence of a provisioner row that is
+	// off because the Evidence Server is off; the row's first detail is the
+	// Evidence Server's reason.
+	ProvisionerEvidenceOff = "off: the Evidence Server is off"
 	// ProviderManagedResources is the row of the managed-resource objects
 	// the operator lists; a detail "unread <group>/<plural>" names a kind
 	// whose group appeared after install, so the chart grants no read of it.

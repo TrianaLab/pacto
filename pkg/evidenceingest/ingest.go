@@ -902,6 +902,10 @@ type ProvisioningDTO struct {
 	Outcome       string    `json:"outcome"`
 	EvidenceAt    time.Time `json:"evidenceAt"`
 	AcceptedAt    time.Time `json:"acceptedAt"`
+	// UsageNotReported and Mismatches are the report's own statements (see
+	// evidence.ProvisionedObservation).
+	UsageNotReported bool     `json:"usageNotReported,omitempty"`
+	Mismatches       []string `json:"mismatches,omitempty"`
 }
 
 // UsageDTO is one provider-reported usage observation: what the resource a
@@ -1074,7 +1078,7 @@ func appendResourceReports(out *TargetsResponse, rec Record, budget int) int {
 			ContractRef: es.ContractRef, Producer: rec.Envelope.Producer.ID, ProducerKeyID: rec.Envelope.Producer.KeyID,
 			Kind: o.Subject.Kind, Name: o.Subject.Name, Environment: o.ProvisionedEnvironment(),
 			Provider: p.Provider, ExternalRef: p.ExternalRef, Phase: string(p.Phase), Outcome: string(o.Outcome),
-			EvidenceAt: es.ObservedAt, AcceptedAt: rec.AcceptedAt,
+			EvidenceAt: es.ObservedAt, AcceptedAt: rec.AcceptedAt, UsageNotReported: p.UsageNotReported, Mismatches: p.Mismatches,
 		})
 	}
 	return budget

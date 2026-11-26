@@ -168,12 +168,26 @@ func (p ProvisionPhase) valid() bool {
 // design: Provider is a free slug (no product enum) and strict decode rejects any other key. ExternalRef is
 // an opaque handle the adapter chooses and every viewer of the consumer reads, so the adapter keeps it
 // free of secrets; validation refuses a URL that carries credentials.
+// UsageNotReported is the reporter's own statement that it reports no
+// ResourceUsage for this resource, so a reader tells it apart from a gap.
+// Mismatches are the dot paths where the resource the provider observed after
+// apply differs from the request: paths only, never values, at most
+// [MaxProvisionMismatches].
 type ProvisionedObservation struct {
-	Provider    string         `json:"provider"`
-	ExternalRef string         `json:"externalRef,omitempty"`
-	Phase       ProvisionPhase `json:"phase"`
-	Environment string         `json:"environment,omitempty"`
+	Provider         string         `json:"provider"`
+	ExternalRef      string         `json:"externalRef,omitempty"`
+	Phase            ProvisionPhase `json:"phase"`
+	Environment      string         `json:"environment,omitempty"`
+	UsageNotReported bool           `json:"usageNotReported,omitempty"`
+	Mismatches       []string       `json:"mismatches,omitempty"`
 }
+
+// MaxProvisionMismatches bounds the mismatch paths of one provisioning report.
+const MaxProvisionMismatches = 20
+
+// mismatchPath is one mismatch entry: a dot path with optional indexes, so a
+// value (after a colon, an equals sign or a space) never fits.
+var mismatchPath = regexp.MustCompile(`^[A-Za-z0-9_.\[\]-]{1,253}$`)
 
 // credentialURL matches a URL with userinfo, such as postgres://user:password@host.
 var credentialURL = regexp.MustCompile(`://[^/@]*@`)
@@ -218,6 +232,13 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 		return fmt.Errorf("provider %q must be a lowercase slug of at most %d bytes", p.Provider, maxSlugBytes)
 	case !p.Phase.valid():
 		return fmt.Errorf("unknown phase %q", p.Phase)
+	case len(p.Mismatches) > MaxProvisionMismatches:
+		return fmt.Errorf("%d mismatches exceed the limit of %d", len(p.Mismatches), MaxProvisionMismatches)
+	}
+	for _, m := range p.Mismatches {
+		if !mismatchPath.MatchString(m) {
+			return fmt.Errorf("mismatch %q must be a dot path of at most 253 bytes, with no value", m)
+		}
 	}
 	return validResourceRef(p.ExternalRef, p.Environment)
 }

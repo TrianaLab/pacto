@@ -50,9 +50,9 @@ func hiddenProviderEdge(rel *Relationship, from ServiceKey) bool {
 const consumptionNotReportedReason = "no provider reports usage or cost for this resource to Pacto; ask Mira for live signals"
 
 // notReportedConsumption is the consumption of a resource no provider reports
-// usage or cost for: an explicit state, never zero.
-func notReportedConsumption() []ResourceConsumption {
-	return []ResourceConsumption{{State: consumptionNotReported, Provenance: ProvenanceObserved, Reason: consumptionNotReportedReason}}
+// usage or cost for, and why: an explicit state, never zero.
+func notReportedConsumption(reason string) []ResourceConsumption {
+	return []ResourceConsumption{{State: consumptionNotReported, Provenance: ProvenanceObserved, Reason: reason}}
 }
 
 // attachProviderFacts sets each use's provider owner, as the offering page

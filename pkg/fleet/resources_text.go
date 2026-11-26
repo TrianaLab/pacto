@@ -88,6 +88,9 @@ func (st ProvisioningStatus) Text() string {
 	if st.AsOf != nil {
 		parts = append(parts, "asOf "+st.AsOf.UTC().Format(time.RFC3339))
 	}
+	if st.Conformance != "" {
+		parts = append(parts, "conformance: "+st.Conformance+" ("+strings.Join(st.Mismatches, ", ")+")")
+	}
 	s := strings.Join(parts, "  ")
 	if st.Reason != "" {
 		s += ": " + st.Reason
@@ -105,6 +108,9 @@ func (c ResourceConsumption) Text() string {
 		where = " " + w
 	}
 	switch {
+	case c.State == consumptionNotReported && c.Reason != consumptionNotReportedReason && c.Reason != "":
+		// A provider's own statement: "not reported by <producer>".
+		return "usage" + where + ": " + c.Reason
 	case c.State == consumptionNotReported:
 		return "usage" + where + ": not reported by any provider; for live signals ask Mira (query_metric)"
 	case c.Figures != nil:

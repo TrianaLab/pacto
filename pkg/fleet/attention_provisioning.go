@@ -3,13 +3,15 @@ package fleet
 import (
 	"cmp"
 	"slices"
+	"strings"
 	"time"
 )
 
 // Provisioning attention codes.
 const (
-	codeProvisioningFailed = "PROVISIONING_FAILED"
-	codeProvisioningStale  = "PROVISIONING_STALE"
+	codeProvisioningFailed        = "PROVISIONING_FAILED"
+	codeProvisioningStale         = "PROVISIONING_STALE"
+	codeProvisioningNonconformant = "PROVISIONING_NONCONFORMANT"
 )
 
 // provisioningUseKey is one use a provider may report on: a consumer, the
@@ -20,9 +22,9 @@ type provisioningUseKey struct {
 	hidden   bool
 }
 
-// provisioningAttention reports each resource whose effective phase is Failed
-// and each whose last report is stale and about the use's current consumer
-// revision. A never-reported resource raises nothing: Unknown is every use's
+// provisioningAttention reports each resource whose effective phase is Failed,
+// each whose current signed report lists mismatches and each whose last report
+// is stale and about the use's current consumer revision. A never-reported resource raises nothing: Unknown is every use's
 // default. It reads the (possibly restricted) view: a hidden consumer's
 // reports are gone, and a visible consumer's report about a provider the
 // viewer may not see still raises its item, with the provider, adapter and
@@ -79,6 +81,9 @@ func (q *Query) provisioningItem(k provisioningUseKey, st ProvisioningStatus, cu
 	switch {
 	case st.Phase == "Failed":
 		it.Severity, it.Code, it.Summary, state = severityError, codeProvisioningFailed, "Resource failed to provision", " is Failed"
+	case st.Conformance == conformanceMismatch:
+		it.Severity, it.Code, it.Summary, state = severityWarning, codeProvisioningNonconformant, "Resource differs from its request",
+			" differs from its request at "+strings.Join(st.Mismatches, ", ")
 	case st.Stale && current != nil && st.Revision != nil && st.Revision.Key == string(current.Key):
 		it.Severity, it.Code, it.Summary, state = severityWarning, codeProvisioningStale, "Resource status is stale", " has a stale report"
 	default:

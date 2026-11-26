@@ -1491,18 +1491,20 @@ pacto evidence provisioned [flags]
 **Flags:**
 
 ```
-      --collector string       collector id recorded as provenance (defaults to pacto)
-      --configuration string   consumer configuration (with a ref) that asked for the resource
-      --contract string        consumer contract revision: oci://<repo>@sha256:<digest>
-      --dependency string      consumer dependency that asked for the resource
-      --environment string     consumer environment the resource serves
-      --external-ref string    opaque handle of the resource at the provider (at most 253 printable bytes)
-  -h, --help[=true|false]      help for provisioned
-      --observed-at string     observation timestamp (RFC3339; defaults to now)
-      --outcome string         collection outcome: Observed, Unsupported, Failed, Stale or Insufficient; anything but Observed carries no phase (default "Observed")
-      --phase string           provisioning phase: Requested, Provisioning, Ready, Failed or Deleting
-      --provider string        provider slug (lowercase letters, digits and hyphens)
-      --subject string         EvidenceSet subject (defaults to <repository>/<environment or default>/<kind>/<name>)
+      --collector string                  collector id recorded as provenance (defaults to pacto)
+      --configuration string              consumer configuration (with a ref) that asked for the resource
+      --contract string                   consumer contract revision: oci://<repo>@sha256:<digest>
+      --dependency string                 consumer dependency that asked for the resource
+      --environment string                consumer environment the resource serves
+      --external-ref string               opaque handle of the resource at the provider (at most 253 printable bytes)
+  -h, --help[=true|false]                 help for provisioned
+      --mismatch-path stringArray         dot path where the resource observed after apply differs from the request (repeatable, at most 20; paths only, a value with a colon, an equals sign or a space is refused)
+      --observed-at string                observation timestamp (RFC3339; defaults to now)
+      --outcome string                    collection outcome: Observed, Unsupported, Failed, Stale or Insufficient; anything but Observed carries no phase (default "Observed")
+      --phase string                      provisioning phase: Requested, Provisioning, Ready, Failed or Deleting
+      --provider string                   provider slug (lowercase letters, digits and hyphens)
+      --subject string                    EvidenceSet subject (defaults to <repository>/<environment or default>/<kind>/<name>)
+      --usage-not-reported[=true|false]   state that this adapter reports no usage for the resource, so readers tell it apart from a gap
 ```
 
 ### `pacto evidence send`

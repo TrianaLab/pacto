@@ -147,6 +147,7 @@ var preAdoptionCodes = map[string]string{
 	"DEPENDENCY_SERVICE_SUNSET":          "the move to a supported version is a code change, unless the step widens a range (editCodes rule)",
 	codeProvisioningFailed:               "the provider fixes the resource",
 	codeProvisioningStale:                "the provider reports again",
+	codeProvisioningNonconformant:        "the provider's adapter reconciles the resource to the request; no contract edit answers it",
 	codeCrossEnvironmentCall:             "a person finds out why the workload calls across environments; no contract edit stops the call",
 	codeCrossEnvironmentPreviewCall:      "a person finds out why the workload calls a preview; no contract edit stops the call",
 	CodeClusterIssuerDiffers:             "a person approves a group mapping with pacto cluster map-groups; no contract edit answers it",

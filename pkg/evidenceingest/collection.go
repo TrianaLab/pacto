@@ -84,6 +84,7 @@ func TargetsCollection(source string, data []byte) (*fleet.Collection, error) {
 			Service: p.Service, Domain: p.Domain, Digest: digestOr(p.Digest, p.ContractRef), Kind: p.Kind, Name: p.Name, Environment: p.Environment,
 			Provider: p.Provider, ExternalRef: p.ExternalRef, Phase: p.Phase, Outcome: p.Outcome,
 			Producer: p.Producer, ProducerKeyID: p.ProducerKeyID, ObservedAt: p.EvidenceAt, AcceptedAt: &acceptedAt, Verified: true,
+			UsageNotReported: p.UsageNotReported, Mismatches: p.Mismatches,
 		})
 	}
 

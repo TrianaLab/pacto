@@ -479,3 +479,130 @@ func TestProvisioningStatusReporters(t *testing.T) {
 		})
 	}
 }
+
+func TestNoReportStaysUnknown(t *testing.T) {
+	u, _ := use(t, NewQuery(provisioningSnap(t, 0, ordersFleet())), "orders", "postgresql", RelationshipConfigRef)
+	if len(u.Provisioning) != 1 {
+		t.Fatalf("statuses = %+v", u.Provisioning)
+	}
+	st := u.Provisioning[0]
+	if st.Phase != StatusUnknown || st.Conformance != "" || st.Mismatches != nil || st.Reason != noProvisioningReport {
+		t.Errorf("status = %+v", st)
+	}
+	if strings.Contains(st.Text(), "conformance") {
+		t.Errorf("text = %q", st.Text())
+	}
+	// A statement on a report with no payload, or a mismatch with a value, drops the report.
+	for name, mod := range map[string]func(*RawProvisioning){
+		"failed with a statement": func(r *RawProvisioning) {
+			r.Outcome, r.Phase, r.Provider, r.ExternalRef, r.UsageNotReported = "Failed", "", "", "", true
+		},
+		"mismatch with a value": func(r *RawProvisioning) { r.Mismatches = []string{"spec.size=20"} },
+	} {
+		snap := provisioningSnap(t, 0, ordersFleet(), []RawProvisioning{report(mod)})
+		if len(snap.Provisioning) != 0 || countLimitations(snap.Limitations, LimitationSourceRecordInvalid) != 1 {
+			t.Errorf("%s: kept %+v, limitations %+v", name, snap.Provisioning, snap.Limitations)
+		}
+	}
+}
+
+func TestMismatchRaisesNonconformant(t *testing.T) {
+	q := NewQuery(provisioningSnap(t, 0, ordersFleet(), []RawProvisioning{report(func(r *RawProvisioning) {
+		r.Mismatches = []string{"spec.storageGi", "spec.version"}
+	})}))
+	u, _ := use(t, q, "orders", "postgresql", RelationshipConfigRef)
+	st := u.Provisioning[0]
+	if st.Phase != "Ready" || st.Conformance != "mismatch" || !slices.Equal(st.Mismatches, []string{"spec.storageGi", "spec.version"}) {
+		t.Fatalf("status = %+v", st)
+	}
+	if !strings.Contains(st.Text(), "conformance: mismatch (spec.storageGi, spec.version)") {
+		t.Errorf("text = %q", st.Text())
+	}
+	items := provisioningItems(t, q)
+	if len(items) != 1 || items[0].Code != codeProvisioningNonconformant || items[0].Severity != severityWarning ||
+		items[0].Label != "orders: postgresql in production differs from its request at spec.storageGi, spec.version" {
+		t.Errorf("items = %+v", items)
+	}
+	// A stale mismatch is stale, never nonconformant: the phase is Unknown.
+	q = NewQuery(provisioningSnap(t, 2*time.Hour, ordersFleet(), []RawProvisioning{report(staleAt, func(r *RawProvisioning) { r.Mismatches = []string{"spec.storageGi"} })}))
+	if items := provisioningItems(t, q); len(items) != 1 || items[0].Code != codeProvisioningStale {
+		t.Errorf("stale items = %+v", items)
+	}
+}
+
+func TestUnsignedMismatchRaisesNothing(t *testing.T) {
+	q := NewQuery(provisioningSnap(t, 0, ordersFleet(), []RawProvisioning{report(func(r *RawProvisioning) {
+		r.Mismatches, r.Verified, r.AcceptedAt = []string{"spec.storageGi"}, false, nil
+	})}))
+	u, _ := use(t, q, "orders", "postgresql", RelationshipConfigRef)
+	if st := u.Provisioning[0]; st.Conformance != "" || st.Mismatches != nil {
+		t.Errorf("status = %+v", st)
+	}
+	if items := provisioningItems(t, q); len(items) != 0 {
+		t.Errorf("items = %+v", items)
+	}
+}
+
+// provisionerRow is a detected provisioner row of cluster (id and name) that
+// is off because the Evidence Server is off for reason.
+func provisionerRow(id, name string, status SourceStatus, reason string) Provider {
+	at := fixedNow()
+	p := Provider{ID: ProviderProvisioner, Name: "Provisioner", Evidence: ProvisionerEvidenceOff + " (from operator, cluster " + name + ")",
+		Status: status, Provenance: ProvenanceInferred, AsOf: &at, Cluster: name, ClusterID: id}
+	if reason != "" {
+		p.Details = []string{reason}
+	}
+	return p
+}
+
+func TestEvidenceOffHintNamesReason(t *testing.T) {
+	reasons := func(q *Query) []string {
+		u, _ := use(t, q, "orders", "postgresql", RelationshipConfigRef)
+		var out []string
+		for _, st := range u.Provisioning {
+			out = append(out, st.Reason)
+		}
+		return out
+	}
+	off := func(reason string) string {
+		return noProvisioningReport + "; provisioner off: the Evidence Server is off (" + reason + "); see Evidence storage"
+	}
+	// orders runs in staging (uid-1) in production: that cluster's row speaks.
+	got := reasons(idpQuery(t, ordersFleet(), nil, provisionerRow("uid-1", "staging", SourceAvailable, "the registry serves no Referrers API")))
+	if !slices.Equal(got, []string{off("the registry serves no Referrers API")}) {
+		t.Errorf("own cluster: %q", got)
+	}
+	// Another cluster's row says nothing about orders, unless every visible cluster is off.
+	if got := reasons(idpQuery(t, ordersFleet(), nil, provisionerRow("uid-2", "prod-eu", SourceAvailable, "x"))); !slices.Equal(got, []string{noProvisioningReport}) {
+		t.Errorf("other cluster: %q", got)
+	}
+	got = reasons(idpQuery(t, ordersFleet(), nil, provisionerRow("uid-2", "prod-eu", SourceAvailable, ""), provisionerRow("uid-9", "", SourceAvailable, "hidden")))
+	if !slices.Equal(got, []string{noProvisioningReport}) {
+		t.Errorf("hidden row: %q", got)
+	}
+	both := idpQuery(t, ordersFleet(), nil, provisionerRow("uid-2", "prod-eu", SourceAvailable, ""), provisionerRow("uid-1", "staging", SourceStale, "y"))
+	if got := reasons(both); !slices.Equal(got, []string{noProvisioningReport}) {
+		t.Errorf("stale row: %q", got)
+	}
+	all := idpQuery(t, ordersFleet(), nil, provisionerRow("uid-2", "prod-eu", SourceAvailable, ""), provisionerRow("uid-1", "zeta", SourceAvailable, "z"))
+	if got := reasons(all); !slices.Equal(got, []string{off("z")}) {
+		t.Errorf("every cluster off: %q", got)
+	}
+	// A declared environment reads the clusters orders runs in there; a target
+	// with no cluster adds none.
+	base := ordersFleet()
+	cur := consumer("orders", "1.3.0", "postgresql")
+	cur.Bundle.Contract.Environments = []contract.Environment{{Name: "production", File: "p.yaml"}}
+	base.Revisions[2], base.Targets = cur, []RawTarget{workload("edge", "orders")}
+	got = reasons(idpQuery(t, base, nil, provisionerRow("uid-1", "staging", SourceAvailable, "r")))
+	if !slices.Equal(got, []string{off("r")}) {
+		t.Errorf("declared environment: %q", got)
+	}
+	// A use with no slot at all, of a consumer with no target, reads every
+	// visible cluster being off.
+	q := idpQuery(t, ordersFleet(), nil, provisionerRow("uid-2", "prod-eu", SourceAvailable, ""), provisionerRow("uid-1", "staging", SourceAvailable, ""))
+	st, _ := q.provisioningFor(OfferingUse{Consumer: EntityRef{Key: "ghcr.io/acme/nowhere"}}, nil, nil, nil, q.provisioningHint())
+	if len(st) != 1 || st[0].Reason != off("no reason given") || strings.Contains(strings.ToLower(st[0].Reason), "crossplane") {
+		t.Errorf("no slot: %+v", st)
+	}
+}

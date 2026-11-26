@@ -248,6 +248,10 @@ type ProvisionedOptions struct {
 	Outcome       string    // optional; defaults to Observed
 	ObservedAt    time.Time // optional; defaults to now
 	Collector     string    // optional; defaults to "pacto"
+	// UsageNotReported states the adapter reports no usage for the resource;
+	// Mismatches are the dot paths it found different after apply (no values).
+	UsageNotReported bool
+	Mismatches       []string
 }
 
 // ProvisionedEvidence builds the EvidenceSet a platform adapter reports: the
@@ -263,7 +267,8 @@ func (s *Service) ProvisionedEvidence(opts ProvisionedOptions) (evidence.Evidenc
 	}
 	return finishResourceReport(set, evidence.ResourceProvisioned, use, opts.Environment, opts.Outcome, func(prov evidence.Provenance) (evidence.Observation, error) {
 		return evidence.NewResourceProvisioned(use, evidence.ProvisionedObservation{Provider: opts.Provider,
-			ExternalRef: opts.ExternalRef, Phase: evidence.ProvisionPhase(opts.Phase), Environment: opts.Environment}, prov), nil
+			ExternalRef: opts.ExternalRef, Phase: evidence.ProvisionPhase(opts.Phase), Environment: opts.Environment,
+			UsageNotReported: opts.UsageNotReported, Mismatches: opts.Mismatches}, prov), nil
 	})
 }
 

@@ -62,6 +62,8 @@ func newEvidenceProvisionedCommand(svc *app.Service, _ *viper.Viper) *cobra.Comm
 			opts.Subject, _ = cmd.Flags().GetString("subject")
 			opts.Outcome, _ = cmd.Flags().GetString("outcome")
 			opts.Collector, _ = cmd.Flags().GetString("collector")
+			opts.UsageNotReported, _ = cmd.Flags().GetBool("usage-not-reported")
+			opts.Mismatches, _ = cmd.Flags().GetStringArray("mismatch-path")
 			var err error
 			if opts.ObservedAt, err = observedAtFlag(cmd); err != nil {
 				return err
@@ -85,6 +87,8 @@ func newEvidenceProvisionedCommand(svc *app.Service, _ *viper.Viper) *cobra.Comm
 	cmd.Flags().String("outcome", "Observed", "collection outcome: Observed, Unsupported, Failed, Stale or Insufficient; anything but Observed carries no phase")
 	cmd.Flags().String("observed-at", "", "observation timestamp (RFC3339; defaults to now)")
 	cmd.Flags().String("collector", "", "collector id recorded as provenance (defaults to pacto)")
+	cmd.Flags().Bool("usage-not-reported", false, "state that this adapter reports no usage for the resource, so readers tell it apart from a gap")
+	cmd.Flags().StringArray("mismatch-path", nil, "dot path where the resource observed after apply differs from the request (repeatable, at most 20; paths only, a value with a colon, an equals sign or a space is refused)")
 	_ = cmd.MarkFlagRequired("contract")
 	return cmd
 }
