@@ -3,6 +3,8 @@ package finding
 import (
 	"slices"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 const (
@@ -78,14 +80,14 @@ const (
 	CodeCarriedFieldNotDeclared        Code = "CARRIED_FIELD_NOT_DECLARED"     // pacto.inferred.yaml says a field was carried from a registry declaration, and pacto.yaml does not declare it
 	// Values for a tiered offering (its configuration schema declares
 	// x-pacto-tier) outside its parameter space.
-	CodeTierNotTunable       Code = "TierNotTunable"       // an environment sets a field the offering does not mark x-pacto-tier: tunable
-	CodeParameterOutOfRange  Code = "ParameterOutOfRange"  // a value outside the offering's bounds, enum, type or pattern
-	CodeParameterNotDeclared Code = "ParameterNotDeclared" // a field the offering's schema does not declare
-	CodeClassNotOffered      Code = "ClassNotOffered"      // a class the offering does not offer
-	CodeParameterSensitive   Code = "ParameterSensitive"   // a literal value for a writeOnly or sensitive-named field, which a Secret reference sets
+	CodeTierNotTunable       Code = Code(refusal.TierNotTunable)       // an environment sets a field the offering does not mark x-pacto-tier: tunable
+	CodeParameterOutOfRange  Code = Code(refusal.ParameterOutOfRange)  // a value outside the offering's bounds, enum, type or pattern
+	CodeParameterNotDeclared Code = Code(refusal.ParameterNotDeclared) // a field the offering's schema does not declare
+	CodeClassNotOffered      Code = Code(refusal.ClassNotOffered)      // a class the offering does not offer
+	CodeParameterSensitive   Code = Code(refusal.ParameterSensitive)   // a literal value for a writeOnly or sensitive-named field, which a Secret reference sets
 	// A wrapped workload whose render differs from what runs: managing it
 	// would change the running workload, so it stays observe-only.
-	CodeWrapWouldChangeWorkload Code = "WrapWouldChangeWorkload"
+	CodeWrapWouldChangeWorkload Code = Code(refusal.WrapWouldChangeWorkload)
 
 	// Family 1 — confirmed violations (emitted only by Evaluate). Registry: {RuntimeDrift, Error}.
 	CodeWorkloadMismatch      Code = "WORKLOAD_MISMATCH"

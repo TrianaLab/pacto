@@ -202,8 +202,8 @@ Each refusal of an input carries `code`, `message` and `field`, plus
 | `ServiceExists` | The name is taken in this registry, by a version or by someone else's draft |
 | `GoldenPathNotDeclared` | No declared golden path pinned by digest has this key in your view |
 | `RepositoryOutsideRegistry` | The repository is outside the registry or does not end in the service name |
-| `OfferingNotConsumable` | Not an offering you may consume here, hidden or absent alike |
-| `OfferingUnknown` | The offerings list is partial, so Pacto could not confirm the offering |
+| `OfferingNotAccepted` | Not an offering you may consume here, hidden or absent alike |
+| `OfferingAcceptanceUnknown` | The offerings list is partial, so Pacto could not confirm the offering |
 | `ParameterNotDeclared` | The offering's schema declares no such field; `closest` names a near key |
 | `ParameterOutOfRange` | The schema refuses the value; `closest` is the nearest bound or allowed value |
 | `ParameterSensitive` | A sensitive field takes a Secret reference, never a literal |

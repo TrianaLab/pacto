@@ -8,6 +8,8 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -118,7 +120,7 @@ func TestClaimOfferingOtherOwnerIsDraft(t *testing.T) {
 		t.Fatalf("%+v", b.Contract.Metadata)
 	}
 	acc.Offering = "mysql"
-	if _, _, err := e.svc.PlanDeclare(t.Context(), acc); refusalOf(t, err).Code != codeOfferingInvalid {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), acc); refusalOf(t, err).Code != refusal.OfferingInvalid {
 		t.Fatal(err)
 	}
 }
@@ -178,7 +180,7 @@ func TestClaimOfferingInvalidSlug(t *testing.T) {
 	req := e.claimReq("team-platform")
 	req.Offering = "Postgres_SQL"
 	_, _, err := e.svc.PlanDeclare(t.Context(), req)
-	if de := refusalOf(t, err); de.Code != codeOfferingInvalid || !strings.Contains(de.CLI, "--offering Postgres_SQL") {
+	if de := refusalOf(t, err); de.Code != refusal.OfferingInvalid || !strings.Contains(de.CLI, "--offering Postgres_SQL") {
 		t.Fatalf("%+v", de)
 	}
 }

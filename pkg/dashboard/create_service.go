@@ -7,6 +7,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // ServiceCreator plans and carries out creating a service from a declared
@@ -68,13 +69,13 @@ type CreateServiceAcceptInput struct {
 // CreateServiceRefusal is one refused input of a create, at its field, with
 // the closest valid value and the pacto init and pacto_create_service fixes.
 type CreateServiceRefusal struct {
-	Code    string `json:"code" enum:"OfferingNotConsumable,OfferingUnknown,ParameterNotDeclared,ParameterOutOfRange,ParameterSensitive,ClassNotOffered,TierNotTunable,EnvironmentNotDeclared"`
-	Message string `json:"message"`
-	Field   string `json:"field" doc:"configurations[<name>].values.<key>, environments[<env>].<configuration>.<key>, environments[<env>] or offerings[<offering>]"`
-	Closest any    `json:"closest,omitempty" doc:"The closest valid value, when there is one"`
-	Allowed []any  `json:"allowed,omitempty" doc:"The values an enum or class allows"`
-	CLI     string `json:"cli,omitempty" doc:"The pacto init command that sets the fix"`
-	MCP     string `json:"mcp,omitempty" doc:"The pacto_create_service argument fragment that sets the fix"`
+	Code    refusal.Code `json:"code" enum:"OfferingNotAccepted,OfferingAcceptanceUnknown,ParameterNotDeclared,ParameterOutOfRange,ParameterSensitive,ClassNotOffered,TierNotTunable,EnvironmentNotDeclared"`
+	Message string       `json:"message"`
+	Field   string       `json:"field" doc:"configurations[<name>].values.<key>, environments[<env>].<configuration>.<key>, environments[<env>] or offerings[<offering>]"`
+	Closest any          `json:"closest,omitempty" doc:"The closest valid value, when there is one"`
+	Allowed []any        `json:"allowed,omitempty" doc:"The values an enum or class allows"`
+	CLI     string       `json:"cli,omitempty" doc:"The pacto init command that sets the fix"`
+	MCP     string       `json:"mcp,omitempty" doc:"The pacto_create_service argument fragment that sets the fix"`
 }
 
 // CreateServiceFile is one file the first version publishes.

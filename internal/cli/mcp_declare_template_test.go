@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/trianalab/pacto/v4/internal/app"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -48,9 +50,9 @@ func springPulled(t *testing.T, w *declareWorld, tag string) *contract.InferredR
 func TestMCPDeclareTemplateStdioNeedsCatalog(t *testing.T) {
 	w := newDeclareWorld(t)
 	_, refused, err := newMCPDeclarer(app.NewService(nil, nil), "", "", "").Plan(context.Background(), pactomcp.DeclareArgs{Service: springSubject, Registry: w.host + "/acme"})
-	expect(t, err == nil && refused != nil && refused.Code == pactomcp.RefusalTemplateCatalogUnset, "%+v %v", refused, err)
+	expect(t, err == nil && refused != nil && refused.Code == refusal.TemplateCatalogUnset, "%+v %v", refused, err)
 	_, refused, err = newMCPDeclarer(app.NewService(nil, nil), "", "", "").Execute(context.Background(), pactomcp.DeclareArgs{Service: springSubject, Registry: w.host + "/acme"})
-	expect(t, err == nil && refused != nil && refused.Code == pactomcp.RefusalTemplateCatalogUnset, "execute %+v %v", refused, err)
+	expect(t, err == nil && refused != nil && refused.Code == refusal.TemplateCatalogUnset, "execute %+v %v", refused, err)
 }
 
 func TestMCPDeclareTemplateStdioResolvesFromCatalog(t *testing.T) {
@@ -102,31 +104,31 @@ func TestMCPDeclareTemplateHTTPResolvesFromView(t *testing.T) {
 	expect(t, len(s.asked) == 2 && s.asked[0]["resource"] == "pactos" && s.asked[0]["verb"] == "update" && s.asked[0]["namespace"] == "pacto-system", "asked %v", s.asked)
 	// A template the view does not list is not found.
 	_, refused, err := rd.Plan(callerCtx("alice", s, &bytes.Buffer{}), pactomcp.DeclareArgs{Service: "template:default/nope", Registry: w.host + "/acme"})
-	expect(t, err == nil && refused != nil && refused.Code == pactomcp.RefusalTemplateNotFound, "%+v %v", refused, err)
+	expect(t, err == nil && refused != nil && refused.Code == refusal.TemplateNotFound, "%+v %v", refused, err)
 	// A view no catalog lists templates in cannot tell; no fleet view: not found.
 	rd.fleet = &pactomcp.FleetMode{Src: func(context.Context) (*fleet.Query, error) { return fleet.NewQuery(&fleet.FleetSnapshot{}), nil }}
 	_, refused, _ = rd.Plan(callerCtx("alice", s, &bytes.Buffer{}), pactomcp.DeclareArgs{Service: springSubject, Registry: w.host + "/acme"})
-	expect(t, refused != nil && refused.Code == pactomcp.RefusalTemplateCatalogUnavailable, "no lister %+v", refused)
+	expect(t, refused != nil && refused.Code == refusal.TemplateCatalogUnavailable, "no lister %+v", refused)
 	rd.fleet = nil
 	_, refused, _ = rd.Plan(callerCtx("alice", s, &bytes.Buffer{}), pactomcp.DeclareArgs{Service: springSubject, Registry: w.host + "/acme"})
-	expect(t, refused != nil && refused.Code == pactomcp.RefusalTemplateNotFound, "no view %+v", refused)
+	expect(t, refused != nil && refused.Code == refusal.TemplateNotFound, "no view %+v", refused)
 	// A detected catalog is never accepted from.
 	rd = httpDeclarer(w).withFleet(templateFleet(t, false))
 	_, refused, _ = rd.Plan(callerCtx("alice", s, &bytes.Buffer{}), pactomcp.DeclareArgs{Service: springSubject, Registry: w.host + "/acme"})
-	expect(t, refused != nil && refused.Code == pactomcp.RefusalTemplateSourceUnverified, "detected %+v", refused)
+	expect(t, refused != nil && refused.Code == refusal.TemplateSourceUnverified, "detected %+v", refused)
 }
 
 func TestMCPDeclareTemplateDraftNeedsAuthorization(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		answer func() (map[string]any, error)
-		code   pactomcp.WriteRefusal
+		code   refusal.Code
 	}{
-		{"denied", func() (map[string]any, error) { return map[string]any{"allowed": false}, nil }, pactomcp.RefusalNotAllowed},
-		{"failed", func() (map[string]any, error) { return nil, context.DeadlineExceeded }, pactomcp.RefusalReviewFailed},
+		{"denied", func() (map[string]any, error) { return map[string]any{"allowed": false}, nil }, refusal.NotAllowed},
+		{"failed", func() (map[string]any, error) { return nil, context.DeadlineExceeded }, refusal.ReviewFailed},
 		{"unevaluated", func() (map[string]any, error) {
 			return map[string]any{"allowed": false, "evaluationError": "webhook"}, nil
-		}, pactomcp.RefusalReviewFailed},
+		}, refusal.ReviewFailed},
 	} {
 		w := newDeclareWorld(t)
 		s := newSelfReviewed(true)
@@ -155,13 +157,13 @@ func TestMCPDeclareTemplateCatalogUnavailable(t *testing.T) {
 	q := fleet.NewQuery(snap)
 	rd := httpDeclarer(w).withFleet(&pactomcp.FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }})
 	_, refused, err := rd.Plan(callerCtx("alice", newSelfReviewed(true), &bytes.Buffer{}), pactomcp.DeclareArgs{Service: springSubject, Registry: w.host + "/acme"})
-	expect(t, err == nil && refused != nil && refused.Code == pactomcp.RefusalTemplateCatalogUnavailable, "%+v %v", refused, err)
+	expect(t, err == nil && refused != nil && refused.Code == refusal.TemplateCatalogUnavailable, "%+v %v", refused, err)
 }
 
 // TestTemplateNameTakenHiddenRefusal: a golden path's taken repository is a
 // baseline refusal, so a caller who may not see the holder gets no tag.
 func TestTemplateNameTakenHiddenRefusal(t *testing.T) {
-	err := hiddenRefusal("springboot-service", &app.DeclareError{Code: string(pactomcp.RefusalTemplateNameTaken), Message: "r already holds springboot-service 1.0.0"})
+	err := hiddenRefusal("springboot-service", &app.DeclareError{Code: refusal.TemplateNameTaken, Message: "r already holds springboot-service 1.0.0"})
 	var de *app.DeclareError
-	expect(t, errors.As(err, &de) && de.Code == string(pactomcp.RefusalTemplateNameTaken) && !strings.Contains(de.Message, "1.0.0"), "%v", err)
+	expect(t, errors.As(err, &de) && de.Code == refusal.TemplateNameTaken && !strings.Contains(de.Message, "1.0.0"), "%v", err)
 }

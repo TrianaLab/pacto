@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
@@ -180,14 +182,14 @@ func TestDeclareTemplateFoundInCatalog(t *testing.T) {
 func TestDeclareTemplateNotFound(t *testing.T) {
 	t.Parallel()
 	_, err := (&Service{}).InferredTemplate(t.Context(), backstageStub(t, 200, templatePage), "", "template:default/other")
-	if de := refusalOf(t, err); de.Code != codeTemplateNotFound || !strings.Contains(de.Message, "no template default/other in the catalog at 127.0.0.1") ||
+	if de := refusalOf(t, err); de.Code != refusal.TemplateNotFound || !strings.Contains(de.Message, "no template default/other in the catalog at 127.0.0.1") ||
 		strings.Contains(de.Message, "partial") || !strings.HasPrefix(de.CLI, "pacto fleet entities --template --backstage-url http://127.0.0.1") {
 		t.Fatalf("%+v", de)
 	}
 	// A partial read (a catalog that pages forever) says so.
 	paging := strings.Replace(templatePage, `"pageInfo":{}`, `"pageInfo":{"nextCursor":"again"}`, 1)
 	_, err = (&Service{}).InferredTemplate(t.Context(), backstageStub(t, 200, paging), "", "template:default/other")
-	if de := refusalOf(t, err); de.Code != codeTemplateNotFound || !strings.Contains(de.Message, "the catalog read was partial") {
+	if de := refusalOf(t, err); de.Code != refusal.TemplateNotFound || !strings.Contains(de.Message, "the catalog read was partial") {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -210,13 +212,13 @@ func TestDeclareTemplatePastListCap(t *testing.T) {
 func TestDeclareTemplateCatalogUnset(t *testing.T) {
 	t.Parallel()
 	_, err := (&Service{}).InferredTemplate(t.Context(), "", "", templateSubject)
-	if de := refusalOf(t, err); de.Code != codeTemplateCatalogUnset || !strings.Contains(de.Message, "pass --backstage-url") ||
+	if de := refusalOf(t, err); de.Code != refusal.TemplateCatalogUnset || !strings.Contains(de.Message, "pass --backstage-url") ||
 		de.CLI != "pacto declare "+templateSubject+" --backstage-url <backstage-url> --registry <registry>" {
 		t.Fatalf("%+v", de)
 	}
 	// A URL the source refuses: the token never travels in clear text.
 	_, err = (&Service{}).InferredTemplate(t.Context(), "http://catalog.acme.io", "s3cret", templateSubject)
-	if de := refusalOf(t, err); de.Code != codeTemplateCatalogUnset || strings.Contains(de.Message, "s3cret") {
+	if de := refusalOf(t, err); de.Code != refusal.TemplateCatalogUnset || strings.Contains(de.Message, "s3cret") {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -225,14 +227,14 @@ func TestDeclareTemplateNameInvalid(t *testing.T) {
 	t.Parallel()
 	// Bad_Name is a name the catalog may hold but the fold skips: never "not found".
 	for _, s := range []string{"template:springboot-service", "template:/x", "template:default/", "springboot-service", "template:default/Bad_Name"} {
-		if _, err := (&Service{}).InferredTemplate(t.Context(), "https://catalog.acme.io", "", s); refusalOf(t, err).Code != codeTemplateNameInvalid {
+		if _, err := (&Service{}).InferredTemplate(t.Context(), "https://catalog.acme.io", "", s); refusalOf(t, err).Code != refusal.TemplateNameInvalid {
 			t.Fatal(s, err)
 		}
 	}
 	e := newDeclareEnv(t)
 	req := e.templateReq()
 	req.Template.Name = "Spring_Boot"
-	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != codeTemplateNameInvalid {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.TemplateNameInvalid {
 		t.Fatal(err)
 	}
 }
@@ -240,7 +242,7 @@ func TestDeclareTemplateNameInvalid(t *testing.T) {
 func TestDeclareTemplateCatalogUnavailable(t *testing.T) {
 	t.Parallel()
 	_, err := (&Service{}).InferredTemplate(t.Context(), backstageStub(t, 401, ""), "s3cret", templateSubject)
-	if de := refusalOf(t, err); de.Code != codeTemplateCatalogUnavailable || !strings.HasPrefix(de.Message, "the catalog at 127.0.0.1") ||
+	if de := refusalOf(t, err); de.Code != refusal.TemplateCatalogUnavailable || !strings.HasPrefix(de.Message, "the catalog at 127.0.0.1") ||
 		strings.Contains(de.Message, "s3cret") {
 		t.Fatalf("%+v", de)
 	}
@@ -275,7 +277,7 @@ func TestDeclareTemplateFromDraftRereadsCatalog(t *testing.T) {
 	}
 	// Gone from the catalog: the CLI's read finds nothing, so no template is set.
 	req.Template = nil
-	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != codeTemplateNotFound {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.TemplateNotFound {
 		t.Fatal(err)
 	}
 }
@@ -292,12 +294,12 @@ func TestDeclareTemplateFromDraftOtherSubject(t *testing.T) {
 		"pacto.yaml": "pactoVersion: \"2.5\"\nservice:\n  name: springboot-service\n  version: 0.1.0\n", contract.InferredRecordFile: string(rec.Marshal())}, nil)
 	req := e.templateReq()
 	req.FromDraft = "draft-1"
-	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != codeDraftNotFound || !strings.Contains(err.Error(), "no draft of the golden path "+templateSubject) {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.DraftNotFound || !strings.Contains(err.Error(), "no draft of the golden path "+templateSubject) {
 		t.Fatal(err)
 	}
 	req.FromDraft = "draft-9"
 	_, _, err := e.svc.PlanDeclare(t.Context(), req)
-	if de := refusalOf(t, err); de.Code != codeDraftNotFound || de.CLI != "pacto declare "+templateSubject+" --backstage-url https://catalog.acme.io --registry "+e.host+"/acme" {
+	if de := refusalOf(t, err); de.Code != refusal.DraftNotFound || de.CLI != "pacto declare "+templateSubject+" --backstage-url https://catalog.acme.io --registry "+e.host+"/acme" {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -313,7 +315,7 @@ func TestDeclareTemplateRefusesExistingRepo(t *testing.T) {
 		e.publishBundle(t, e.host+"/acme/springboot-service", "1.2.0", map[string]string{"pacto.yaml": yaml}, &person)
 		e.login(personToken("ana@acme.com"))
 		_, err := e.svc.Declare(t.Context(), e.templateReq())
-		if de := refusalOf(t, err); de.Code != codeTemplateNameTaken || !strings.Contains(de.Message, e.host+"/acme/springboot-service already holds springboot-service 1.2.0") ||
+		if de := refusalOf(t, err); de.Code != refusal.TemplateNameTaken || !strings.Contains(de.Message, e.host+"/acme/springboot-service already holds springboot-service 1.2.0") ||
 			!strings.Contains(de.Message, "pacto publish") || de.CLI == "" {
 			t.Fatalf("%s: %+v", name, de)
 		}
@@ -328,7 +330,7 @@ func TestDeclareTemplateRegistryUnreadable(t *testing.T) {
 	e := newDeclareEnv(t)
 	req := e.templateReq()
 	req.Store = &faultyRegistry{Registry: e.reg, tags: errors.New("denied")}
-	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != codeRegistryUnreadable {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.RegistryUnreadable {
 		t.Fatal(err)
 	}
 }
@@ -348,7 +350,7 @@ func TestDeclareTemplateCommandsKeepSubject(t *testing.T) {
 	noTpl := e.templateReq()
 	noTpl.Template = nil
 	_, _, err := e.svc.PlanDeclare(t.Context(), noTpl)
-	if de := refusalOf(t, err); de.Code != codeTemplateNotFound || !strings.Contains(de.CLI, templateSubject) || !strings.Contains(de.CLI, "--backstage-url") {
+	if de := refusalOf(t, err); de.Code != refusal.TemplateNotFound || !strings.Contains(de.CLI, templateSubject) || !strings.Contains(de.CLI, "--backstage-url") {
 		t.Fatalf("%+v", de)
 	}
 	t.Setenv("SIGSTORE_ID_TOKEN", ciWorkflowToken())

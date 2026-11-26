@@ -189,7 +189,7 @@ func TestDeclareToolRunsAsAgentAndPerson(t *testing.T) {
 	var person struct {
 		Refusal app.DeclareError `json:"refusal"`
 	}
-	if err == nil || json.Unmarshal([]byte(o), &person) != nil || !strings.HasPrefix(person.Refusal.Code, "OWNER_") || e.logins != 1 {
+	if err == nil || json.Unmarshal([]byte(o), &person) != nil || !strings.HasPrefix(string(person.Refusal.Code), "OWNER_") || e.logins != 1 {
 		t.Fatalf("%v\n%s", err, o)
 	}
 	if _, err := reg.Pull(t.Context(), e.host+"/acme/invoices:"+plan.Version); err == nil {

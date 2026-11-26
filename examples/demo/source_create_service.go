@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -168,23 +169,23 @@ func demoCreateRefusals(p dashboard.CreateServicePath, in dashboard.CreateServic
 		prov, ok := providers[pick.Offering]
 		switch {
 		case !ok && partial:
-			out = append(out, dashboard.CreateServiceRefusal{Code: "OfferingUnknown", Field: "offerings[" + pick.Offering + "]",
+			out = append(out, dashboard.CreateServiceRefusal{Code: refusal.OfferingAcceptanceUnknown, Field: "offerings[" + pick.Offering + "]",
 				Message: "Pacto could not confirm " + pick.Offering + " is consumable: the offerings list is partial"})
 			continue
 		case !ok:
-			out = append(out, dashboard.CreateServiceRefusal{Code: "OfferingNotConsumable", Field: "offerings[" + pick.Offering + "]",
+			out = append(out, dashboard.CreateServiceRefusal{Code: refusal.OfferingNotAccepted, Field: "offerings[" + pick.Offering + "]",
 				Message: pick.Offering + " is not an offering you may consume here: pacto fleet offerings --consumable lists those you may"})
 			continue
 		}
 		for _, env := range slices.Sorted(maps.Keys(pick.Environments)) {
-			out = append(out, dashboard.CreateServiceRefusal{Code: "EnvironmentNotDeclared", Field: "environments[" + env + "]",
+			out = append(out, dashboard.CreateServiceRefusal{Code: refusal.EnvironmentNotDeclared, Field: "environments[" + env + "]",
 				Message: "the golden path " + p.Name + " declares no environment " + env})
 		}
 		cfg := cmp.Or(demoPathConfigurations[pick.Offering], pick.Offering)
 		schema, _ := p.View.OfferingSchema(prov.Revision.Key, demoProviderConfiguration(prov))
 		for _, r := range validation.CheckOfferingValues(schema, pick.Values, nil) {
 			key := strings.TrimPrefix(r.Field, "values.")
-			ref := dashboard.CreateServiceRefusal{Code: string(r.Code), Message: r.Message, Field: "configurations[" + cfg + "].values." + key,
+			ref := dashboard.CreateServiceRefusal{Code: refusal.Code(r.Code), Message: r.Message, Field: "configurations[" + cfg + "].values." + key,
 				Closest: r.Closest, Allowed: r.Allowed, CLI: initCLI}
 			if r.Closest != nil {
 				ref.CLI += " --set " + shellquote.Quote(fmt.Sprintf("configurations[%s].values.%s=%v", cfg, key, r.Closest))

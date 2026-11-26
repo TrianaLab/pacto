@@ -19,6 +19,7 @@ import (
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -213,15 +214,15 @@ func TestDeclareCommandJSON(t *testing.T) {
 func TestDeclareCommandRefusalExitCodes(t *testing.T) {
 	noKube(t)
 	var got app.DeclareRequest
-	for _, code := range []string{"PlanStale", "IntentRequired", "WorkloadNotFound", "WorkloadAmbiguous", "AlreadyDeclared",
+	for _, code := range []refusal.Code{"PlanStale", "IntentRequired", "WorkloadNotFound", "WorkloadAmbiguous", "AlreadyDeclared",
 		"RangeNotProposed", "NoRegistry", "RegistryUnreadable", "VersionConflict", "SignerNotAllowed", "SignerUnverified", "DraftNotFound",
 		"ExecuteNeedsStdio", "BaselineNeedsMigration", "BundleRepoMismatch"} {
-		refused := &app.DeclareError{Code: code, Message: code + " happened", CLI: "pacto declare invoices --intent x"}
+		refused := &app.DeclareError{Code: code, Message: string(code) + " happened", CLI: "pacto declare invoices --intent x"}
 		fail := func(app.DeclareRequest) (*app.DeclareResult, error) { return &app.DeclareResult{}, refused }
 		for _, args := range [][]string{{"declare", "invoices"}, {"declare", "invoices", "--yes"}} {
 			_, _, err := runRoot(t, declareDeps(t, &got, nil, refused, fail), nil, args...)
 			var exit *ExitError
-			if err == nil || errors.As(err, &exit) || jsonExitOf(err).Code != 1 || err.Error() != code+" happened\nrun: pacto declare invoices --intent x" {
+			if err == nil || errors.As(err, &exit) || jsonExitOf(err).Code != 1 || err.Error() != string(code)+" happened\nrun: pacto declare invoices --intent x" {
 				t.Fatalf("%s %v: %v", code, args, err)
 			}
 		}

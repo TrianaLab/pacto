@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 func ownerPolicy() OwnerPolicy {
@@ -102,7 +103,8 @@ func TestOwnerRightTable(t *testing.T) {
 		current, proposed OwnerClaim
 		policy            *OwnerPolicy
 		allowed           bool
-		code, grant       string
+		code              refusal.Code
+		grant             string
 	}{
 		{"unchanged", agent, declared, declared, nil, true, "", "unchanged"},
 		{"agent DRI", agent, declared, billing, &pol, false, OwnerSignerNotPerson, ""},
@@ -200,7 +202,7 @@ func TestJudgeOwnerSigners(t *testing.T) {
 	for name, c := range map[string]struct {
 		signers []PublisherIdentity
 		policy  *OwnerPolicy
-		code    string
+		code    refusal.Code
 	}{
 		"allowed wins":         {[]PublisherIdentity{agent, eve, admin}, &pol, ""},
 		"person over agent":    {[]PublisherIdentity{agent, eve}, &pol, OwnerSignerNotAllowed},
@@ -228,12 +230,13 @@ func TestDecideFirstOwner(t *testing.T) {
 	pol := ownerPolicy()
 	payments := OwnerClaim{Owner: contract.Owner{Team: "payments"}, Provenance: "declared"}
 	for _, c := range []struct {
-		name        string
-		signer      PublisherIdentity
-		proposed    OwnerClaim
-		policy      *OwnerPolicy
-		code, grant string
-		message     string
+		name     string
+		signer   PublisherIdentity
+		proposed OwnerClaim
+		policy   *OwnerPolicy
+		code     refusal.Code
+		grant    string
+		message  string
 	}{
 		{"member", human(githubWeb, "ana@acme.com"), payments, &pol, "", "first-owner", "allowed to set service.owner of invoices (first-owner)"},
 		{"approver", human(google, "admin@acme.com"), billing, &pol, "", "default-approver:platform-admins", ""},

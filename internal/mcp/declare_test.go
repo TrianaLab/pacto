@@ -5,18 +5,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"maps"
+	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
-	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 const (
@@ -92,7 +89,7 @@ func TestDeclarePullRequestAnswer(t *testing.T) {
 		t.Fatalf("%+v", out)
 	}
 	out, res = callDeclare(t, stubDeclarer{pr: `,"pullRequestError":{"code":"PullRequestFailed","message":"the repository is public"}`}, args)
-	if !res.IsError || out.Refusal != nil || out.Draft == nil || out.PullRequestError == nil || out.PullRequestError.Code != RefusalPullRequestFailed ||
+	if !res.IsError || out.Refusal != nil || out.Draft == nil || out.PullRequestError == nil || out.PullRequestError.Code != refusal.PullRequestFailed ||
 		out.PullRequestError.CLI != "pacto declare invoices --registry ghcr.io/acme --from-draft draft-1 --pr --yes" {
 		t.Fatalf("%+v", out)
 	}
@@ -139,7 +136,7 @@ func TestDeclareExplicitDryRunPlans(t *testing.T) {
 func TestDeclareExecuteNeedsIntent(t *testing.T) {
 	var execs []DeclareArgs
 	out, res := callDeclare(t, stubDeclarer{execs: &execs}, map[string]any{"service": "invoices", "dry_run": false, "on_behalf_of": "ana"})
-	if !res.IsError || len(execs) != 0 || out.Refusal == nil || out.Refusal.Code != RefusalIntentRequired || out.IntentDigest != planDigest ||
+	if !res.IsError || len(execs) != 0 || out.Refusal == nil || out.Refusal.Code != refusal.IntentRequired || out.IntentDigest != planDigest ||
 		out.Refusal.CLI != "pacto declare invoices --registry <registry>" {
 		t.Fatalf("%+v", out)
 	}
@@ -148,7 +145,7 @@ func TestDeclareExecuteNeedsIntent(t *testing.T) {
 func TestDeclarePlanStale(t *testing.T) {
 	var execs []DeclareArgs
 	out, _ := callDeclare(t, stubDeclarer{execs: &execs}, map[string]any{"service": "invoices", "dry_run": false, "on_behalf_of": "ana", "intent_digest": otherDigest})
-	if len(execs) != 0 || out.Refusal == nil || out.Refusal.Code != RefusalPlanStale || !strings.Contains(out.Refusal.Message, planDigest) {
+	if len(execs) != 0 || out.Refusal == nil || out.Refusal.Code != refusal.PlanStale || !strings.Contains(out.Refusal.Message, planDigest) {
 		t.Fatalf("%+v", out)
 	}
 }
@@ -161,9 +158,9 @@ func TestDeclareExecutesDraft(t *testing.T) {
 		t.Fatalf("%+v %s", out, resultText(t, res))
 	}
 	// A refused run keeps its code and its own command.
-	out, res = callDeclare(t, stubDeclarer{execRefuse: &Refused{Code: RefusalVersionConflict, Message: "taken", CLI: "pacto declare x"}},
+	out, res = callDeclare(t, stubDeclarer{execRefuse: &Refused{Code: refusal.VersionConflict, Message: "taken", CLI: "pacto declare x"}},
 		map[string]any{"service": "invoices", "dry_run": false, "on_behalf_of": "ana", "intent_digest": planDigest})
-	if !res.IsError || out.Refusal.Code != RefusalVersionConflict || out.Refusal.CLI != "pacto declare x" {
+	if !res.IsError || out.Refusal.Code != refusal.VersionConflict || out.Refusal.CLI != "pacto declare x" {
 		t.Fatalf("%+v", out)
 	}
 }
@@ -191,9 +188,9 @@ func TestDeclareErrors(t *testing.T) {
 func TestDeclareRefusalCarriesCodeAndCLI(t *testing.T) {
 	args := map[string]any{"service": "billing/invoices", "namespace": "billing", "dir": "drafts/invoices", "registry": "ghcr.io/acme", "accept": []string{"ledger", "audit"}}
 	const plan = "pacto declare billing/invoices --namespace billing --dir drafts/invoices --registry ghcr.io/acme --accept ledger --accept audit"
-	prCLI := map[WriteRefusal]string{RefusalGitHostUnknown: plan + " --pr --git-host github|gitlab|bitbucket|gitea", RefusalGitTokenMissing: plan + " --pr",
-		RefusalPullRequestFailed: plan + " --pr --yes", RefusalPullRequestNeedsLocalToken: plan + " --pr"}
-	for _, code := range writeRefusals {
+	prCLI := map[refusal.Code]string{refusal.GitHostUnknown: plan + " --pr --git-host github|gitlab|bitbucket|gitea", refusal.GitTokenMissing: plan + " --pr",
+		refusal.PullRequestFailed: plan + " --pr --yes", refusal.PullRequestNeedsLocalToken: plan + " --pr"}
+	for _, code := range writeCodes {
 		out, res := callDeclare(t, stubDeclarer{refuse: &Refused{Code: code, Message: "refused"}}, args)
 		if !res.IsError || out.Refusal == nil || out.Refusal.Code != code || out.Refusal.CLI != cmp.Or(prCLI[code], plan) {
 			t.Errorf("%s: %+v", code, out)
@@ -201,7 +198,7 @@ func TestDeclareRefusalCarriesCodeAndCLI(t *testing.T) {
 	}
 	tools := listTools(t, mustNew("test", Authoring{Declare: stubDeclarer{}}, Modes{}))
 	schema, _ := json.Marshal(tools["pacto_declare"].OutputSchema)
-	for _, code := range writeRefusals {
+	for _, code := range writeCodes {
 		if !strings.Contains(string(schema), `"`+string(code)+`"`) {
 			t.Errorf("the output schema does not list %s", code)
 		}
@@ -265,70 +262,44 @@ func TestDeclareUnchangedIsNoRefusal(t *testing.T) {
 	}
 }
 
-// TestRefusalEnumMatchesApp: every declare refusal code internal/app
-// defines is in the enum, and the enum holds nothing else but this
-// contract's own codes.
-func TestRefusalEnumMatchesApp(t *testing.T) {
-	f, err := parser.ParseFile(token.NewFileSet(), "../app/declare.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
+// writeCodes are the catalog's write family, the codes a write tool's
+// tests walk.
+var writeCodes = func() (out []refusal.Code) {
+	for _, e := range refusal.Catalog() {
+		if e.Family == refusal.FamilyWrite {
+			out = append(out, e.Code)
+		}
 	}
-	// internal/gitexport's codes come back from a stdio run's pull request.
-	g, err := parser.ParseFile(token.NewFileSet(), "../gitexport/gitexport.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var app []string
-	for _, file := range []struct {
-		f      *ast.File
-		prefix string
-	}{{f, "code"}, {g, "Code"}} {
-		ast.Inspect(file.f, func(n ast.Node) bool {
-			if v, ok := n.(*ast.ValueSpec); ok && strings.HasPrefix(v.Names[0].Name, file.prefix) && len(v.Values) == 1 {
-				if lit, ok := v.Values[0].(*ast.BasicLit); ok {
-					s, _ := strconv.Unquote(lit.Value)
-					app = append(app, s)
-				}
-			}
-			return true
-		})
-	}
-	want := append(append(app, string(RefusalIntentRequired), string(RefusalExecuteNeedsStdio), string(RefusalNotAllowed), string(RefusalReviewFailed),
-		string(RefusalPullRequestNeedsLocalToken), string(RefusalTemplateSourceUnverified)), delivery.OwnerRightCodes...)
-	got := make([]string, len(writeRefusals))
-	for i, c := range writeRefusals {
-		got[i] = string(c)
-	}
-	slices.Sort(want)
-	slices.Sort(got)
-	if len(app) < 10 || !slices.Equal(got, want) {
-		t.Fatalf("enum %v\napp + own %v", got, want)
-	}
-}
+	return out
+}()
 
-// TestDeclareToolRefusalCodesEnum: pacto_declare's output schema lists the
-// owner rule's four codes, spelled as pkg/delivery defines them.
-func TestDeclareToolRefusalCodesEnum(t *testing.T) {
-	tools := listTools(t, mustNew("test", Authoring{Declare: stubDeclarer{}}, Modes{}))
-	raw, _ := json.Marshal(tools["pacto_declare"].OutputSchema)
-	var schema struct {
-		Properties struct {
-			Refusal struct {
+// TestWriteResultSchemaUsesCatalog: every write tool's output schema lists
+// the whole refusal catalog, in catalog order, on refusal and
+// pullRequestError alike.
+func TestWriteResultSchemaUsesCatalog(t *testing.T) {
+	raw, err := os.ReadFile("../../pkg/refusal/testdata/codes.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Fields(string(raw))
+	tools := listTools(t, mustNew("test", Authoring{Declare: stubDeclarer{}, Accept: stubAcceptor{}}, Modes{}))
+	for _, name := range []string{"pacto_declare", "pacto_accept"} {
+		blob, _ := json.Marshal(tools[name].OutputSchema)
+		var schema struct {
+			Properties map[string]struct {
 				Properties struct {
 					Code struct {
 						Enum []string `json:"enum"`
 					} `json:"code"`
 				} `json:"properties"`
-			} `json:"refusal"`
-		} `json:"properties"`
-	}
-	_ = json.Unmarshal(raw, &schema)
-	enum := schema.Properties.Refusal.Properties.Code.Enum
-	if len(enum) < 4 {
-		t.Fatalf("%s", raw)
-	}
-	if got := enum[len(enum)-4:]; !slices.Equal(got, delivery.OwnerRightCodes) {
-		t.Fatalf("%v", enum)
+			} `json:"properties"`
+		}
+		_ = json.Unmarshal(blob, &schema)
+		for _, key := range []string{"refusal", "pullRequestError"} {
+			if got := schema.Properties[key].Properties.Code.Enum; !slices.Equal(got, want) {
+				t.Errorf("%s %s enum = %v", name, key, got)
+			}
+		}
 	}
 }
 
@@ -427,7 +398,7 @@ func TestDeclareArgsRefusalCLIClaim(t *testing.T) {
 	var plans []DeclareArgs
 	out, res := callDeclare(t, stubDeclarer{plans: &plans}, map[string]any{"service": "external:stripe", "owner": "team-platform", "name": "payments-stripe",
 		"registry": "ghcr.io/acme", "dry_run": false, "on_behalf_of": "ana"})
-	if !res.IsError || out.Refusal == nil || out.Refusal.Code != RefusalIntentRequired ||
+	if !res.IsError || out.Refusal == nil || out.Refusal.Code != refusal.IntentRequired ||
 		out.Refusal.CLI != "pacto claim stripe --owner team-platform --name payments-stripe --registry ghcr.io/acme" {
 		t.Fatalf("%+v", out)
 	}
@@ -470,7 +441,7 @@ func TestDeclareToolRefusesBadClaimName(t *testing.T) {
 func TestDeclareRefusalCLIClaimsPlannedName(t *testing.T) {
 	out, res := callDeclare(t, stubDeclarer{service: "payments-stripe"}, map[string]any{"service": "external:stripe", "owner": "team-b",
 		"registry": "ghcr.io/acme", "dry_run": false, "on_behalf_of": "ana"})
-	if !res.IsError || out.Refusal == nil || out.Refusal.Code != RefusalIntentRequired ||
+	if !res.IsError || out.Refusal == nil || out.Refusal.Code != refusal.IntentRequired ||
 		out.Refusal.CLI != "pacto claim stripe --owner team-b --name payments-stripe --registry ghcr.io/acme" {
 		t.Fatalf("%+v", out)
 	}
@@ -498,7 +469,7 @@ func TestDeclareRefusesArgsTheSubjectTakesNot(t *testing.T) {
 	} {
 		var plans []DeclareArgs
 		out, res := callDeclare(t, stubDeclarer{plans: &plans}, args)
-		if !res.IsError || len(plans) != 0 || out.Refusal == nil || out.Refusal.Code != RefusalFieldNotAcceptable ||
+		if !res.IsError || len(plans) != 0 || out.Refusal == nil || out.Refusal.Code != refusal.FieldNotAcceptable ||
 			out.Refusal.CLI != "pacto claim stripe --owner team-a --registry ghcr.io/acme" {
 			t.Errorf("%s: %+v", name, out)
 		}
@@ -508,7 +479,7 @@ func TestDeclareRefusesArgsTheSubjectTakesNot(t *testing.T) {
 	} {
 		var plans []DeclareArgs
 		out, _ := callDeclare(t, stubDeclarer{plans: &plans}, args)
-		if len(plans) != 0 || out.Refusal == nil || out.Refusal.Code != RefusalFieldNotAcceptable {
+		if len(plans) != 0 || out.Refusal == nil || out.Refusal.Code != refusal.FieldNotAcceptable {
 			t.Errorf("%s: %+v", name, out)
 		}
 	}
@@ -519,7 +490,7 @@ func TestDeclareRefusesArgsTheSubjectTakesNot(t *testing.T) {
 func TestDeclareRefusesUnsafeClaimValues(t *testing.T) {
 	var plans []DeclareArgs
 	out, _ := callDeclare(t, stubDeclarer{plans: &plans}, map[string]any{"service": "external:stripe;id", "owner": "t"})
-	if len(plans) != 0 || out.Refusal == nil || out.Refusal.Code != RefusalExternalUnknown || strings.Contains(out.Refusal.CLI, ";") {
+	if len(plans) != 0 || out.Refusal == nil || out.Refusal.Code != refusal.ExternalUnknown || strings.Contains(out.Refusal.CLI, ";") {
 		t.Errorf("identity: %+v", out)
 	}
 	res := callToolOn(t, mustNew("test", Authoring{Declare: stubDeclarer{plans: &plans}}, Modes{}), "pacto_declare",
@@ -545,7 +516,7 @@ func TestDeclareArgsTemplate(t *testing.T) {
 	}
 	for _, bad := range []DeclareArgs{{Namespace: "x"}, {Dir: "x"}, {Accept: []string{"x"}}, {MaxItems: 3}, {CallWindow: "1h"}, {PR: true}, {Repository: "x"}, {Folder: "x"}, {RepoMap: "x"}, {Owner: "x"}, {Name: "x"}, {Offering: "x"}} {
 		bad.Service = a.Service
-		if r := bad.ArgsRefused(); r == nil || r.Code != RefusalFieldNotAcceptable {
+		if r := bad.ArgsRefused(); r == nil || r.Code != refusal.FieldNotAcceptable {
 			t.Errorf("%+v: %+v", bad, r)
 		}
 	}
@@ -564,10 +535,10 @@ func TestMCPDeclareClaimOffering(t *testing.T) {
 	}
 	plans = nil
 	out, _ = callDeclare(t, stubDeclarer{plans: &plans}, map[string]any{"service": "invoices", "offering": "postgresql"})
-	if len(plans) != 0 || out.Refusal == nil || out.Refusal.Code != RefusalFieldNotAcceptable {
+	if len(plans) != 0 || out.Refusal == nil || out.Refusal.Code != refusal.FieldNotAcceptable {
 		t.Fatalf("%+v", out)
 	}
-	if !slices.Contains(writeRefusals, RefusalOfferingInvalid) {
+	if !slices.Contains(writeCodes, refusal.OfferingInvalid) {
 		t.Fatal("OfferingInvalid is not in the refusal enum")
 	}
 	tool := listTools(t, mustNew("test", Authoring{Declare: stubDeclarer{}}, Modes{}))["pacto_declare"]

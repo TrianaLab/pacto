@@ -18,6 +18,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"gopkg.in/yaml.v3"
 	"oras.land/oras-go/v2/registry/remote"
 
@@ -94,13 +96,13 @@ func (o CreateOffering) provides(repo string) bool {
 // there is one, the allowed values of an enum or class, and the pacto init
 // and pacto_create_service fixes.
 type CreateRefusal struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-	Field   string `json:"field"`
-	Closest any    `json:"closest,omitempty"`
-	Allowed []any  `json:"allowed,omitempty"`
-	CLI     string `json:"cli,omitempty"`
-	MCP     string `json:"mcp,omitempty"`
+	Code    refusal.Code `json:"code"`
+	Message string       `json:"message"`
+	Field   string       `json:"field"`
+	Closest any          `json:"closest,omitempty"`
+	Allowed []any        `json:"allowed,omitempty"`
+	CLI     string       `json:"cli,omitempty"`
+	MCP     string       `json:"mcp,omitempty"`
 }
 
 // CreatePlan is what a create adds to a plan: the golden path and its
@@ -155,12 +157,12 @@ const (
 
 // offeringValueCodes maps a value check's finding code to the create refusal
 // it is (the same text, never an alias).
-var offeringValueCodes = map[finding.Code]string{
-	finding.CodeParameterNotDeclared: codeParameterNotDeclared,
-	finding.CodeParameterOutOfRange:  codeParameterOutOfRange,
-	finding.CodeParameterSensitive:   codeParameterSensitive,
-	finding.CodeClassNotOffered:      codeClassNotOffered,
-	finding.CodeTierNotTunable:       codeTierNotTunable,
+var offeringValueCodes = map[finding.Code]refusal.Code{
+	finding.CodeParameterNotDeclared: refusal.ParameterNotDeclared,
+	finding.CodeParameterOutOfRange:  refusal.ParameterOutOfRange,
+	finding.CodeParameterSensitive:   refusal.ParameterSensitive,
+	finding.CodeClassNotOffered:      refusal.ClassNotOffered,
+	finding.CodeTierNotTunable:       refusal.TierNotTunable,
 }
 
 // fromGoldenPath writes the created service's folder: the golden path run
@@ -216,12 +218,12 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 func checkCreateInputs(name string, c CreateFrom) error {
 	switch {
 	case !contract.ValidServiceName(name):
-		return &DeclareError{Code: codeFieldNotAcceptable, Message: fmt.Sprintf("%q is not a service name: use lower-case letters, digits and dashes, at most 63", name)}
+		return &DeclareError{Code: refusal.FieldNotAcceptable, Message: fmt.Sprintf("%q is not a service name: use lower-case letters, digits and dashes, at most 63", name)}
 	case c.Owner == "":
-		return &DeclareError{Code: codeOwnerRequired, Message: "a created service names its owner team"}
+		return &DeclareError{Code: refusal.OwnerRequired, Message: "a created service names its owner team"}
 	}
 	if !pinnedPath(c.Path) {
-		return &DeclareError{Code: codeGoldenPathNotDeclared, Message: "a service is created only from a declared golden path, pinned by digest"}
+		return &DeclareError{Code: refusal.GoldenPathNotDeclared, Message: "a service is created only from a declared golden path, pinned by digest"}
 	}
 	return nil
 }
@@ -244,7 +246,7 @@ func createRepo(registry, repo, name string) (string, error) {
 	repo = contract.TrimOCIScheme(repo)
 	rest, under := strings.CutPrefix(repo, registry+"/")
 	if !under || path.Base(rest) != name || strings.ContainsAny(rest, ":@") || path.Clean("/"+rest) != "/"+rest {
-		return "", &DeclareError{Code: codeRepositoryOutsideRegistry,
+		return "", &DeclareError{Code: refusal.RepositoryOutsideRegistry,
 			Message: fmt.Sprintf("%s is not a repository a created %s publishes to: it sits under %s and ends in %s", repo, name, registry, name)}
 	}
 	return repo, nil
@@ -266,7 +268,7 @@ func createRevision(rev, caller string, now time.Time) (string, error) {
 		bad = true
 	}
 	if bad {
-		return "", &DeclareError{Code: codeFieldNotAcceptable, Message: "the revision is 1 to 128 printable characters with no whitespace, " +
+		return "", &DeclareError{Code: refusal.FieldNotAcceptable, Message: "the revision is 1 to 128 printable characters with no whitespace, " +
 			"and a " + createRevisionPrefix + " revision names only the person creating the service"}
 	}
 	return rev, nil
@@ -278,7 +280,7 @@ func createRevision(rev, caller string, now time.Time) (string, error) {
 func (pl *declarePlanner) createTaken(ctx context.Context) error {
 	tags, err := pl.reg.Tags(ctx, pl.repo())
 	if err != nil {
-		return &DeclareError{Code: codeRegistryUnreadable, Message: "listing the versions in " + pl.repo() + ": " + err.Error()}
+		return &DeclareError{Code: refusal.RegistryUnreadable, Message: "listing the versions in " + pl.repo() + ": " + err.Error()}
 	}
 	pl.tags = tags
 	taken := len(semver.Filter(tags)) > 0
@@ -287,7 +289,7 @@ func (pl *declarePlanner) createTaken(ctx context.Context) error {
 		// draft that does not read is unknown, never someone else's.
 		drafts, _ := pl.draftsUpTo(ctx, -1)
 		if slices.ContainsFunc(drafts, func(d DraftView) bool { return d.State == draftUnreadable }) {
-			return &DeclareError{Code: codeRegistryUnreadable, Message: "a draft in " + pl.repo() + " could not be read, so Pacto cannot tell whether the name is yours: try again"}
+			return &DeclareError{Code: refusal.RegistryUnreadable, Message: "a draft in " + pl.repo() + " could not be read, so Pacto cannot tell whether the name is yours: try again"}
 		}
 		caller := pl.req.Create.Caller
 		own := slices.DeleteFunc(drafts, func(d DraftView) bool { return caller == "" || d.OnBehalfOf != caller && d.Asker.Subject != caller })
@@ -296,7 +298,7 @@ func (pl *declarePlanner) createTaken(ctx context.Context) error {
 	}
 	if taken {
 		pl.plan.Drafts, pl.plan.DraftsTotal = nil, 0
-		return &DeclareError{Code: codeServiceExists, Message: fmt.Sprintf(serviceExistsText, pl.plan.Service)}
+		return &DeclareError{Code: refusal.ServiceExists, Message: fmt.Sprintf(serviceExistsText, pl.plan.Service)}
 	}
 	return nil
 }
@@ -453,7 +455,7 @@ func (d *createDoc) pick(p OfferingPick) {
 		cfgs = d.requesting(o)
 	}
 	if len(cfgs) == 0 && (len(p.Values) > 0 || len(p.Environments) > 0) {
-		d.refusals = append(d.refusals, CreateRefusal{Code: codeParameterNotDeclared, Field: "offerings[" + p.Offering + "]",
+		d.refusals = append(d.refusals, CreateRefusal{Code: refusal.ParameterNotDeclared, Field: "offerings[" + p.Offering + "]",
 			Message: p.Offering + " takes no configuration values"})
 		return
 	}
@@ -495,7 +497,7 @@ func (d *createDoc) pickEnvironments(cfg map[string]any, p OfferingPick) {
 	for _, env := range slices.Sorted(maps.Keys(p.Environments)) {
 		file, ok := d.envFiles[env]
 		if !ok {
-			d.refusals = append(d.refusals, CreateRefusal{Code: codeEnvironmentNotDeclared, Field: "environments[" + env + "]",
+			d.refusals = append(d.refusals, CreateRefusal{Code: refusal.EnvironmentNotDeclared, Field: "environments[" + env + "]",
 				Message: "the golden path declares no environment " + env})
 			continue
 		}
@@ -540,10 +542,10 @@ func asMap(v any) map[string]any {
 // same whether it is hidden or absent, and as unknown on a partial read.
 func (d *createDoc) notConsumable(name string) CreateRefusal {
 	if d.c.ConsumablePartial {
-		return CreateRefusal{Code: codeOfferingUnknown, Field: "offerings[" + name + "]",
+		return CreateRefusal{Code: refusal.OfferingAcceptanceUnknown, Field: "offerings[" + name + "]",
 			Message: "Pacto could not confirm " + name + " is consumable: the offerings list is partial"}
 	}
-	return CreateRefusal{Code: codeOfferingNotConsumable, Field: "offerings[" + name + "]",
+	return CreateRefusal{Code: refusal.OfferingNotAccepted, Field: "offerings[" + name + "]",
 		Message: name + " is not an offering you may consume here: pacto fleet offerings --consumable lists those you may"}
 }
 
@@ -567,7 +569,7 @@ func (d *createDoc) check(refs validation.ConfigRefs, initCLI string) {
 		r := refs[cfgName]
 		if r.Offering == nil {
 			if r.Err != nil {
-				refuse(CreateRefusal{Code: codeOfferingUnknown, Field: "configurations[" + cfgName + "]",
+				refuse(CreateRefusal{Code: refusal.OfferingAcceptanceUnknown, Field: "configurations[" + cfgName + "]",
 					Message: "Pacto could not read " + repo + ", so it cannot tell whether it is an offering you may consume: try again"})
 			}
 			continue
@@ -580,7 +582,7 @@ func (d *createDoc) check(refs validation.ConfigRefs, initCLI string) {
 		}
 		schema, err := refSchema(r)
 		if err != nil {
-			refuse(CreateRefusal{Code: codeOfferingUnknown, Field: "configurations[" + cfgName + "]",
+			refuse(CreateRefusal{Code: refusal.OfferingAcceptanceUnknown, Field: "configurations[" + cfgName + "]",
 				Message: "Pacto could not read the schema configuration " + cfgName + " selects in offering " + name + ", so its values are not checked: try again"})
 			continue
 		}
@@ -624,7 +626,7 @@ func (d *createDoc) checkConfiguration(i int, cfgName, name string, schema, cfg 
 // fix is set only when it runs as given: a closest value for a value the
 // golden path's folder holds (initCLI is "" otherwise), never a values file.
 func createRefusal(r validation.OfferingValueRefusal, i int, cfgName, offering, initCLI string) CreateRefusal {
-	code := cmp.Or(offeringValueCodes[r.Code], string(r.Code))
+	code := cmp.Or(offeringValueCodes[r.Code], refusal.Code(r.Code))
 	out := CreateRefusal{Code: code, Message: r.Message, Closest: r.Closest, Allowed: r.Allowed}
 	key, inValues := strings.CutPrefix(r.Field, "values.")
 	env, envKey, inEnv := envField(r.Field)
@@ -829,9 +831,9 @@ func createdDraftSubject(repo string, req DeclareRequest, dr *draftRead, rec *co
 	case req.Create != nil && created && dr.bundle.Contract.Service.Name == req.Service:
 		return true, nil
 	case req.Create != nil:
-		return true, &DeclareError{Code: codeDraftNotFound, Message: repo + ":" + req.FromDraft + " holds no created draft of " + req.Service}
+		return true, &DeclareError{Code: refusal.DraftNotFound, Message: repo + ":" + req.FromDraft + " holds no created draft of " + req.Service}
 	case created:
-		return true, &DeclareError{Code: codeDraftNotFound, Message: fmt.Sprintf(createdDraftCLI, repo, req.FromDraft)}
+		return true, &DeclareError{Code: refusal.DraftNotFound, Message: fmt.Sprintf(createdDraftCLI, repo, req.FromDraft)}
 	}
 	return false, nil
 }
@@ -854,12 +856,12 @@ func (s *Service) fromCreatedDraft(ctx context.Context, req DeclareRequest) (*De
 	}
 	c := dr.bundle.Contract
 	if c.Service.Origin.Ref != req.Create.Path {
-		return nil, nil, &DeclareError{Code: codeGoldenPathNotDeclared,
+		return nil, nil, &DeclareError{Code: refusal.GoldenPathNotDeclared,
 			Message: repo + ":" + req.FromDraft + " was created from another golden path than the one you create from here"}
 	}
 	picks, err := draftPicks(dr.bundle, req.Create.Consumable)
 	if err != nil {
-		return nil, nil, &DeclareError{Code: codeDraftNotFound, Message: fmt.Sprintf(createdDraftExtra, repo, req.FromDraft)}
+		return nil, nil, &DeclareError{Code: refusal.DraftNotFound, Message: fmt.Sprintf(createdDraftExtra, repo, req.FromDraft)}
 	}
 	create := *req.Create
 	create.Owner, create.Repository, create.Offerings = c.Service.Owner.Team, repo, picks
@@ -870,9 +872,9 @@ func (s *Service) fromCreatedDraft(ctx context.Context, req DeclareRequest) (*De
 	case err != nil:
 		return plan, d, err
 	case plan.State != contract.DeclarationDeclared:
-		return plan, nil, &DeclareError{Code: codeSignerNotAllowed, Message: "accepting a draft takes a person's Sigstore login: " + plan.Signer.Why}
+		return plan, nil, &DeclareError{Code: refusal.SignerNotAllowed, Message: "accepting a draft takes a person's Sigstore login: " + plan.Signer.Why}
 	case !sameFiles(d.files, dr.bundle.FS):
-		return plan, nil, &DeclareError{Code: codeDraftNotFound, Message: fmt.Sprintf(createdDraftExtra, repo, req.FromDraft)}
+		return plan, nil, &DeclareError{Code: refusal.DraftNotFound, Message: fmt.Sprintf(createdDraftExtra, repo, req.FromDraft)}
 	}
 	if i := slices.Index(plan.Notes, fmt.Sprintf(createdNote, create.Path)); i >= 0 {
 		plan.Notes[i] = fmt.Sprintf(createdDraftNote, create.Path)

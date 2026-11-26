@@ -19,11 +19,12 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/logging"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // acceptPlanRefusals are the pacto accept refusals the plan answers as
 // "nothing to accept" rather than as an error.
-var acceptPlanRefusals = []string{"AcceptNothingProposed", "NotPublished", "DraftNotFound", "PlanStale", "SignerUnverified"}
+var acceptPlanRefusals = []refusal.Code{refusal.AcceptNothingProposed, refusal.NotPublished, refusal.DraftNotFound, refusal.PlanStale, refusal.SignerUnverified}
 
 // dashboardAcceptPlan plans "Accept all proposed ranges" for the dashboard:
 // pacto accept --proposed --dry-run over the revision's bundle repository
@@ -45,7 +46,7 @@ func dashboardAcceptPlan(svc *app.Service, trust func(context.Context) (app.Inst
 		p, err := svc.AcceptPlan(ctx, opts)
 		var de *app.DeclareError
 		if errors.As(err, &de) && slices.Contains(acceptPlanRefusals, de.Code) {
-			return dashboard.AcceptPlanAnswer{Refusal: &dashboard.AcceptRefusal{Code: de.Code, Message: de.Message, Command: de.CLI}}, nil
+			return dashboard.AcceptPlanAnswer{Refusal: &dashboard.AcceptRefusal{Code: string(de.Code), Message: de.Message, Command: de.CLI}}, nil
 		}
 		if err != nil {
 			return dashboard.AcceptPlanAnswer{}, err

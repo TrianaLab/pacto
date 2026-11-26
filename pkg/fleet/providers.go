@@ -112,9 +112,9 @@ const LimitationRegistryProbeFailed = "REGISTRY_PROBE_FAILED"
 
 // Limitation codes of a consumable offering list (EntityFilter.Consumable).
 const (
-	// LimitationOfferingNotConsumable counts, per reason, the visible
+	// LimitationOfferingNotAccepted counts, per reason, the visible
 	// providers left out of the list; completeness is unchanged.
-	LimitationOfferingNotConsumable = "OFFERING_NOT_CONSUMABLE"
+	LimitationOfferingNotAccepted = "OfferingNotAccepted"
 	// LimitationOfferingAcceptanceUnknown counts the providers whose
 	// acceptance Pacto could not check; the answer is partial, so a missing
 	// offering means unknown.

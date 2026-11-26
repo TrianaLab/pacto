@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/trianalab/pacto/v4/internal/discover"
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/pkg/backstage"
@@ -33,26 +35,26 @@ func (s *Service) InferredTemplate(ctx context.Context, baseURL, token, subject 
 	ref, ok := strings.CutPrefix(subject, fleet.TemplateSubjectPrefix)
 	ns, name, slash := strings.Cut(ref, "/")
 	if !ok || !slash || ns == "" || name == "" {
-		return nil, &DeclareError{Code: codeTemplateNameInvalid, Message: subject + " names no golden path: a catalog template is template:<namespace>/<name>"}
+		return nil, &DeclareError{Code: refusal.TemplateNameInvalid, Message: subject + " names no golden path: a catalog template is template:<namespace>/<name>"}
 	}
 	if !contract.ValidSlug(name) {
 		// The fold skips such a name, so it is never found: say why.
-		return nil, &DeclareError{Code: codeTemplateNameInvalid, Message: fmt.Sprintf("%q is no name a contract can carry: a golden path is named in lower-case letters, digits and dashes", name)}
+		return nil, &DeclareError{Code: refusal.TemplateNameInvalid, Message: fmt.Sprintf("%q is no name a contract can carry: a golden path is named in lower-case letters, digits and dashes", name)}
 	}
 	if baseURL == "" {
-		return nil, &DeclareError{Code: codeTemplateCatalogUnset,
+		return nil, &DeclareError{Code: refusal.TemplateCatalogUnset,
 			Message: "accepting a template reads the Backstage catalog: pass --backstage-url (the reader token comes from PACTO_BACKSTAGE_TOKEN)",
 			CLI:     "pacto declare " + subject + " --backstage-url <backstage-url> --registry <registry>"}
 	}
 	src, err := fleetsrc.NewBackstageSource(backstage.SourceKind, baseURL, token, s.env().now)
 	if err != nil {
-		return nil, &DeclareError{Code: codeTemplateCatalogUnset, Message: err.Error()}
+		return nil, &DeclareError{Code: refusal.TemplateCatalogUnset, Message: err.Error()}
 	}
 	col, _ := src.Collect(ctx) // ponytail: Collect never fails; its state says why
 	u, _ := url.Parse(baseURL) // NewBackstageSource parsed it
 	host := u.Host
 	if st := col.State; st.Status == fleet.SourceUnavailable {
-		return nil, &DeclareError{Code: codeTemplateCatalogUnavailable, Message: "the catalog at " + host + " could not be read: " + st.Error.Message}
+		return nil, &DeclareError{Code: refusal.TemplateCatalogUnavailable, Message: "the catalog at " + host + " could not be read: " + st.Error.Message}
 	}
 	// ponytail: one memory source does no I/O, so the build cannot fail.
 	snap, _ := fleet.Build(context.WithoutCancel(ctx), fleet.BuildOptions{Now: s.env().now}, fleet.NewMemorySource(src.ID(), src.Kind(), col))
@@ -66,7 +68,7 @@ func (s *Service) InferredTemplate(ctx context.Context, baseURL, token, subject 
 	if !known {
 		msg += " (the catalog read was partial, so it may hold one past the read)"
 	}
-	return nil, &DeclareError{Code: codeTemplateNotFound, Message: msg, CLI: "pacto fleet entities --template --backstage-url " + baseURL}
+	return nil, &DeclareError{Code: refusal.TemplateNotFound, Message: msg, CLI: "pacto fleet entities --template --backstage-url " + baseURL}
 }
 
 // fromTemplate writes the golden path a person accepts from an inferred
@@ -78,15 +80,15 @@ func (s *Service) InferredTemplate(ctx context.Context, baseURL, token, subject 
 func (pl *declarePlanner) fromTemplate(ctx context.Context) error {
 	t := pl.req.Template
 	if !contract.ValidSlug(t.Name) {
-		return &DeclareError{Code: codeTemplateNameInvalid, Message: fmt.Sprintf("%q is no name a contract can carry: a golden path is named in lower-case letters, digits and dashes", t.Name)}
+		return &DeclareError{Code: refusal.TemplateNameInvalid, Message: fmt.Sprintf("%q is no name a contract can carry: a golden path is named in lower-case letters, digits and dashes", t.Name)}
 	}
 	pl.plan.Service = t.Name
 	tags, err := pl.reg.Tags(ctx, pl.repo())
 	if err != nil {
-		return &DeclareError{Code: codeRegistryUnreadable, Message: "listing the versions in " + pl.repo() + ": " + err.Error()}
+		return &DeclareError{Code: refusal.RegistryUnreadable, Message: "listing the versions in " + pl.repo() + ": " + err.Error()}
 	}
 	if v := semver.Filter(tags); len(v) > 0 {
-		return &DeclareError{Code: codeTemplateNameTaken, CLI: "pacto publish <dir>",
+		return &DeclareError{Code: refusal.TemplateNameTaken, CLI: "pacto publish <dir>",
 			Message: fmt.Sprintf("%s already holds %s %s: a template is accepted only into an empty repository; publish later versions of a golden path with pacto publish, "+
 				"or accept it with another --registry", pl.repo(), t.Name, v[0])}
 	}

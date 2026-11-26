@@ -91,7 +91,7 @@ func TestConsumableOpenSchemaExcluded(t *testing.T) {
 "backups":{"type":"object","properties":{"days":{"type":"integer"}}},
 "anything":{}}}`
 	l := consumableList(t, csmFleet(t, nil, csmSpaceRev(open)))
-	wantExcluded(t, l, LimitationOfferingNotConsumable, "postgresql: db: schema.properties.anything, schema.properties.backups", "an open parameter schema", CompletenessComplete)
+	wantExcluded(t, l, LimitationOfferingNotAccepted, "postgresql: db: schema.properties.anything, schema.properties.backups", "an open parameter schema", CompletenessComplete)
 	if got := someNamesOf([]string{"a", "b", "c", "d"}, ", "); got != "a, b, c, 1 more" {
 		t.Errorf("paths = %q", got)
 	}
@@ -188,7 +188,7 @@ func TestConsumableNoConfigurationEmptySpace(t *testing.T) {
 // parameter space.
 func TestConsumableComposedSchemaExcluded(t *testing.T) {
 	r := csmSpaceRev(`{"allOf":[{"type":"object","additionalProperties":false,"required":["size"],"properties":{"size":{"type":"integer","minimum":1,"maximum":5,"x-pacto-tier":"tunable"}}}]}`)
-	wantExcluded(t, consumableList(t, csmFleet(t, nil, r)), LimitationOfferingNotConsumable, "postgresql: db: (root)", "composed with allOf", CompletenessComplete)
+	wantExcluded(t, consumableList(t, csmFleet(t, nil, r)), LimitationOfferingNotAccepted, "postgresql: db: (root)", "composed with allOf", CompletenessComplete)
 	// Const choices are an enum, so the provider stays consumable.
 	p := spaceOf(t, csmSpaceRev(`{"type":"object","additionalProperties":false,"properties":{"size":{"oneOf":[{"const":"s"},{"const":"m"}]}}}`))
 	if x := paramAt(t, p, "size"); len(x.Enum) != 2 {

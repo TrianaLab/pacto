@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // inspectedInput promotes payments 1.0.0 to a BREAKING 2.0.0 that checkout
@@ -231,11 +233,11 @@ func TestRawInfraRefusedOnlyUnderIDP(t *testing.T) {
 	in.RefuseRawInfra = true
 	p := PlanFor(context.Background(), in)
 	v := verdict(t, p, GateManifests)
-	if p.Predicted != PredictRejected || v.Result != Fail || v.Citation["code"] != CodeRawInfraInArtifact {
+	if p.Predicted != PredictRejected || v.Result != Fail || v.Citation["code"] != string(refusal.RawInfraInArtifact) {
 		t.Fatalf("idp refuses raw infrastructure: %+v", p)
 	}
 	op := OperationObject{Spec: promote(dA, dB), Status: OperationStatus{Outcome: Rejected, Verdicts: p.Verdicts}}
-	if r, ok := ApplyRefusalOf(ServiceRef{Name: "payments"}, op); !ok || r.Code != CodeRawInfraInArtifact ||
+	if r, ok := ApplyRefusalOf(ServiceRef{Name: "payments"}, op); !ok || r.Code != string(refusal.RawInfraInArtifact) ||
 		r.Refused[0] != "PostgresClaim db is raw infrastructure: declare a dependency on an offering" {
 		t.Fatalf("the record carries the code: %+v %v", r, ok)
 	}

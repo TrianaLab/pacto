@@ -261,6 +261,7 @@ nav:
       - Publish from CI: publish-from-ci.md
       - Who may set a service owner: owner-setting.md
       - Run record reference: run-record-reference.md
+      - Refusal reference: refusal-reference.md
       - Dashboard reference:
           - The service page: dashboard-service-page.md
           - A service's changes and history: service-changes.md

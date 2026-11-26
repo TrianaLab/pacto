@@ -8,7 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/trianalab/pacto/v4/pkg/externalid"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
@@ -17,127 +18,13 @@ import (
 // agent's behalf follows it. A call plans by default (dry_run is true) and
 // returns the plan with its intent digest; it writes only with dry_run false
 // and that digest, and an agent's write is a draft a person accepts. Every
-// refusal carries a stable code from WriteRefusal and the command a person
+// refusal carries a stable code from pkg/refusal and the command a person
 // runs about it. pacto_declare is its first tool and pacto_accept its second; pacto_publish_plan and
 // pacto_publish stay outside it.
 
-// WriteRefusal is the stable code of a refused registry write. The enum is
-// published in each write tool's output schema.
-type WriteRefusal string
-
-// The write refusal codes. internal/app's declare refusals use the same
-// strings, the owner rule's come from pkg/delivery; IntentRequired,
-// ExecuteNeedsStdio, NotAllowed and ReviewFailed are this contract's own.
-const (
-	RefusalPlanStale              WriteRefusal = "PlanStale"
-	RefusalIntentRequired         WriteRefusal = "IntentRequired"
-	RefusalWorkloadNotFound       WriteRefusal = "WorkloadNotFound"
-	RefusalWorkloadAmbiguous      WriteRefusal = "WorkloadAmbiguous"
-	RefusalAlreadyDeclared        WriteRefusal = "AlreadyDeclared"
-	RefusalRangeNotProposed       WriteRefusal = "RangeNotProposed"
-	RefusalNoRegistry             WriteRefusal = "NoRegistry"
-	RefusalRegistryUnreadable     WriteRefusal = "RegistryUnreadable"
-	RefusalVersionConflict        WriteRefusal = "VersionConflict"
-	RefusalSignerNotAllowed       WriteRefusal = "SignerNotAllowed"
-	RefusalSignerUnverified       WriteRefusal = "SignerUnverified"
-	RefusalDraftNotFound          WriteRefusal = "DraftNotFound"
-	RefusalExecuteNeedsStdio      WriteRefusal = "ExecuteNeedsStdio"
-	RefusalBaselineNeedsMigration WriteRefusal = "BaselineNeedsMigration"
-	RefusalBundleRepoMismatch     WriteRefusal = "BundleRepoMismatch"
-	RefusalRepositoryUnknown      WriteRefusal = "RepositoryUnknown"
-	RefusalRepositoryUnconfirmed  WriteRefusal = "RepositoryUnconfirmed"
-	// The pull request codes: internal/gitexport's, and
-	// PullRequestNeedsLocalToken, an HTTP server's refusal of pr.
-	RefusalGitHostUnknown             WriteRefusal = "GitHostUnknown"
-	RefusalGitTokenMissing            WriteRefusal = "GitTokenMissing"
-	RefusalPullRequestFailed          WriteRefusal = "PullRequestFailed"
-	RefusalPullRequestNeedsLocalToken WriteRefusal = "PullRequestNeedsLocalToken"
-	// The claim codes: a claim names no owner, its repository holds another
-	// external system, it names no external system, or it would publish
-	// under pacto-inferred.
-	RefusalOwnerRequired           WriteRefusal = "OwnerRequired"
-	RefusalExternalMismatch        WriteRefusal = "ExternalMismatch"
-	RefusalExternalUnknown         WriteRefusal = "ExternalUnknown"
-	RefusalClaimRepositoryInferred WriteRefusal = "ClaimRepositoryInferred"
-	// The offering acceptance codes: an open parameter schema, a source
-	// that is no contribution or that no producer key verified, a bundle
-	// that offers another name, and no version.
-	RefusalOfferingSchemaOpen       WriteRefusal = "OfferingSchemaOpen"
-	RefusalOfferingSourceInvalid    WriteRefusal = "OfferingSourceInvalid"
-	RefusalOfferingSourceUnverified WriteRefusal = "OfferingSourceUnverified"
-	RefusalOfferingMismatch         WriteRefusal = "OfferingMismatch"
-	RefusalVersionRequired          WriteRefusal = "VersionRequired"
-	RefusalOfferingInvalid          WriteRefusal = "OfferingInvalid"
-	// An HTTP server's draft write: the caller may not update the workload,
-	// writes on behalf of someone else or into another workload's
-	// repository (NotAllowed), or the review of the caller failed.
-	RefusalNotAllowed   WriteRefusal = "NotAllowed"
-	RefusalReviewFailed WriteRefusal = "ReviewFailed"
-	// The pacto_accept codes.
-	RefusalAcceptNothingProposed    WriteRefusal = "AcceptNothingProposed"
-	RefusalFieldNotAcceptable       WriteRefusal = "FieldNotAcceptable"
-	RefusalBreakNotAnnounced        WriteRefusal = "BreakNotAnnounced"
-	RefusalNotPublished             WriteRefusal = "NotPublished"
-	RefusalPersonSigningUnavailable WriteRefusal = "PersonSigningUnavailable"
-	// The template:<namespace>/<name> codes: no such template, no catalog to
-	// read it from, a catalog that could not be read, a name no contract
-	// carries, a name a service already holds, and (an HTTP server's own) a
-	// catalog the installation did not configure.
-	RefusalTemplateNotFound           WriteRefusal = "TemplateNotFound"
-	RefusalTemplateCatalogUnset       WriteRefusal = "TemplateCatalogUnset"
-	RefusalTemplateCatalogUnavailable WriteRefusal = "TemplateCatalogUnavailable"
-	RefusalTemplateNameInvalid        WriteRefusal = "TemplateNameInvalid"
-	RefusalTemplateNameTaken          WriteRefusal = "TemplateNameTaken"
-	RefusalTemplateSourceUnverified   WriteRefusal = "TemplateSourceUnverified"
-	// The create-a-service codes: a name the registry already holds, a
-	// golden path the caller's view does not declare, a repository outside
-	// the installation registry, an offering the caller may not consume (or
-	// cannot be confirmed on a partial read), a value outside the offering's
-	// closed parameter space, and an environment the golden path does not
-	// declare.
-	RefusalServiceExists             WriteRefusal = "ServiceExists"
-	RefusalGoldenPathNotDeclared     WriteRefusal = "GoldenPathNotDeclared"
-	RefusalRepositoryOutsideRegistry WriteRefusal = "RepositoryOutsideRegistry"
-	RefusalOfferingNotConsumable     WriteRefusal = "OfferingNotConsumable"
-	RefusalOfferingUnknown           WriteRefusal = "OfferingUnknown"
-	RefusalParameterNotDeclared      WriteRefusal = "ParameterNotDeclared"
-	RefusalParameterOutOfRange       WriteRefusal = "ParameterOutOfRange"
-	RefusalParameterSensitive        WriteRefusal = "ParameterSensitive"
-	RefusalClassNotOffered           WriteRefusal = "ClassNotOffered"
-	RefusalTierNotTunable            WriteRefusal = "TierNotTunable"
-	RefusalEnvironmentNotDeclared    WriteRefusal = "EnvironmentNotDeclared"
-	// The owner rule's codes, defined once in pkg/delivery.
-	RefusalOwnerSignerNotPerson  WriteRefusal = delivery.OwnerSignerNotPerson
-	RefusalOwnerSignerNotAllowed WriteRefusal = delivery.OwnerSignerNotAllowed
-	RefusalOwnerPolicyUnverified WriteRefusal = delivery.OwnerPolicyUnverified
-	RefusalOwnerSignerUnverified WriteRefusal = delivery.OwnerSignerUnverified
-)
-
-// writeRefusals is the enum, in the order the output schema lists it.
-var writeRefusals = []WriteRefusal{
-	RefusalPlanStale, RefusalIntentRequired, RefusalWorkloadNotFound, RefusalWorkloadAmbiguous, RefusalAlreadyDeclared,
-	RefusalRangeNotProposed, RefusalNoRegistry, RefusalRegistryUnreadable, RefusalVersionConflict,
-	RefusalSignerNotAllowed, RefusalSignerUnverified, RefusalDraftNotFound, RefusalExecuteNeedsStdio,
-	RefusalBaselineNeedsMigration, RefusalBundleRepoMismatch, RefusalRepositoryUnknown, RefusalRepositoryUnconfirmed,
-	RefusalGitHostUnknown, RefusalGitTokenMissing, RefusalPullRequestFailed, RefusalPullRequestNeedsLocalToken, RefusalNotAllowed, RefusalReviewFailed, RefusalAcceptNothingProposed, RefusalFieldNotAcceptable,
-	RefusalBreakNotAnnounced, RefusalNotPublished, RefusalPersonSigningUnavailable,
-	RefusalOwnerRequired, RefusalExternalMismatch, RefusalExternalUnknown, RefusalClaimRepositoryInferred, RefusalOfferingInvalid,
-	RefusalOfferingSchemaOpen, RefusalOfferingSourceInvalid, RefusalOfferingSourceUnverified, RefusalOfferingMismatch, RefusalVersionRequired,
-	RefusalTemplateNotFound, RefusalTemplateCatalogUnset, RefusalTemplateCatalogUnavailable, RefusalTemplateNameInvalid, RefusalTemplateNameTaken,
-	RefusalTemplateSourceUnverified,
-	RefusalServiceExists, RefusalGoldenPathNotDeclared, RefusalRepositoryOutsideRegistry, RefusalOfferingNotConsumable, RefusalOfferingUnknown,
-	RefusalParameterNotDeclared, RefusalParameterOutOfRange, RefusalParameterSensitive, RefusalClassNotOffered, RefusalTierNotTunable,
-	RefusalEnvironmentNotDeclared,
-	RefusalOwnerSignerNotPerson, RefusalOwnerSignerNotAllowed, RefusalOwnerPolicyUnverified, RefusalOwnerSignerUnverified,
-}
-
-// Refused is a refused write: its code, what happened and the command a
-// person runs about it.
-type Refused struct {
-	Code    WriteRefusal `json:"code"`
-	Message string       `json:"message"`
-	CLI     string       `json:"cli"`
-}
+// Refused is a refused write: its code, the input it is about, what
+// happened and the command a person runs about it.
+type Refused = refusal.Refusal
 
 // DraftRef is the draft a write left: its tag, the bundle it pushed
 // (repo@digest) and whether it is signed.
@@ -184,24 +71,21 @@ func dryRun(arg *bool) bool { return arg == nil || *arg }
 func RequireIntent(planned, passed string) *Refused {
 	switch {
 	case passed == "":
-		return &Refused{Code: RefusalIntentRequired, Message: "writing needs the intent_digest of the plan you reviewed: call again with dry_run true, " +
+		return &Refused{Code: refusal.IntentRequired, Message: "writing needs the intent_digest of the plan you reviewed: call again with dry_run true, " +
 			"review the plan, then pass its intent_digest with dry_run false"}
 	case passed != planned:
-		return &Refused{Code: RefusalPlanStale, Message: "the plan changed since intent " + passed + " was reviewed; it is now " + planned +
+		return &Refused{Code: refusal.PlanStale, Message: "the plan changed since intent " + passed + " was reviewed; it is now " + planned +
 			": review the new plan and call again with its intent_digest"}
 	}
 	return nil
 }
 
-// writeResultSchema is a write tool's output schema, with the refusal enum.
+// writeResultSchema is a write tool's output schema, with the catalog's
+// refusal codes.
 func writeResultSchema() map[string]any {
-	codes := make([]string, len(writeRefusals))
-	for i, c := range writeRefusals {
-		codes[i] = string(c)
-	}
 	str := map[string]any{"type": "string"}
 	schema := map[string]any{"type": "object", "required": []string{"code", "message", "cli"}, "properties": map[string]any{
-		"code": map[string]any{"type": "string", "enum": codes}, "message": str, "cli": str}}
+		"code": refusal.CodeSchema(), "subject": str, "path": str, "message": str, "closest": str, "cli": str, "mcp": str}}
 	return map[string]any{"type": "object", "required": []string{"executed"}, "properties": map[string]any{
 		"plan":         map[string]any{},
 		"intentDigest": str,
@@ -214,7 +98,7 @@ func writeResultSchema() map[string]any {
 			"url": str, "login": str, "branch": str, "tokenSource": str}},
 		"pullRequestError": schema,
 		"refusals": map[string]any{"type": "array", "items": map[string]any{"type": "object", "required": []string{"code", "message", "field"},
-			"properties": map[string]any{"code": map[string]any{"type": "string", "enum": codes}, "message": str, "field": str,
+			"properties": map[string]any{"code": refusal.CodeSchema(), "message": str, "field": str,
 				"closest": map[string]any{}, "allowed": map[string]any{"type": "array"}, "cli": str, "mcp": str}}},
 	}}
 }
@@ -295,21 +179,21 @@ func (a DeclareArgs) ArgsRefused() *Refused {
 	id, claim := a.Claim()
 	switch {
 	case a.Version != "" || a.From != "":
-		return &Refused{Code: RefusalFieldNotAcceptable, Message: "version and from are an offering acceptance's (service offering:<name>): " +
+		return &Refused{Code: refusal.FieldNotAcceptable, Message: "version and from are an offering acceptance's (service offering:<name>): " +
 			"call again without them", CLI: a.Command("")}
 	case claim && a.workloadArgs():
-		return &Refused{Code: RefusalFieldNotAcceptable, Message: "pacto claim takes owner, name, offering, registry, draft and intent: " +
+		return &Refused{Code: refusal.FieldNotAcceptable, Message: "pacto claim takes owner, name, offering, registry, draft and intent: " +
 			"call again without namespace, dir, accept, max_items, call_window, pr, repository, folder and repo_map", CLI: a.Command("")}
 	case claim:
 		if _, err := externalid.Parse(id); err != nil {
-			return &Refused{Code: RefusalExternalUnknown, Message: "service external:<identity> names no external identity: " +
+			return &Refused{Code: refusal.ExternalUnknown, Message: "service external:<identity> names no external identity: " +
 				"find its identity with pacto fleet search", CLI: "pacto claim <identity> --owner <team> --registry <registry>"}
 		}
 	case a.template() && (a.workloadArgs() || a.claimArgs()):
-		return &Refused{Code: RefusalFieldNotAcceptable, Message: "a golden path a catalog holds takes registry, draft and intent: " +
+		return &Refused{Code: refusal.FieldNotAcceptable, Message: "a golden path a catalog holds takes registry, draft and intent: " +
 			"call again without namespace, dir, accept, max_items, call_window, pr, repository, folder, repo_map, owner, name and offering", CLI: a.Command("")}
 	case a.claimArgs():
-		return &Refused{Code: RefusalFieldNotAcceptable, Message: "owner, name and offering are a claim's (service external:<identity>): " +
+		return &Refused{Code: refusal.FieldNotAcceptable, Message: "owner, name and offering are a claim's (service external:<identity>): " +
 			"a workload's owner, name and offering come from its contract", CLI: a.Command("")}
 	}
 	return nil
@@ -347,10 +231,10 @@ func (a DeclareArgs) workloadArgs() bool {
 func (a DeclareArgs) offeringRefused(name string) *Refused {
 	switch {
 	case !serviceNameRE.MatchString(name):
-		return &Refused{Code: RefusalFieldNotAcceptable, Message: "service offering:<name> names a lower-case offering of at most 63 characters: " +
+		return &Refused{Code: refusal.FieldNotAcceptable, Message: "service offering:<name> names a lower-case offering of at most 63 characters: " +
 			"find its name with pacto_fleet_entities, kind offering and declaration inferred", CLI: "pacto fleet offerings --inferred"}
 	case a.workloadArgs() || a.Name != "" || a.Offering != "":
-		return &Refused{Code: RefusalFieldNotAcceptable, Message: "accepting an offering takes owner, version, from, registry, draft and intent: " +
+		return &Refused{Code: refusal.FieldNotAcceptable, Message: "accepting an offering takes owner, version, from, registry, draft and intent: " +
 			"call again without namespace, dir, accept, max_items, call_window, pr, repository, folder, repo_map, name and offering", CLI: a.Command("")}
 	}
 	return nil
@@ -405,15 +289,15 @@ func (a DeclareArgs) Command(intent string) string {
 // RefusalCLI is the command a person runs about a refusal of code that
 // names none: the pull request codes add what the person passes, every
 // other code replays the plan.
-func (a DeclareArgs) RefusalCLI(code WriteRefusal) string {
+func (a DeclareArgs) RefusalCLI(code refusal.Code) string {
 	pr := a
 	pr.PR = true
 	switch code {
-	case RefusalGitHostUnknown:
+	case refusal.GitHostUnknown:
 		return pr.Command("") + " --git-host github|gitlab|bitbucket|gitea"
-	case RefusalPullRequestFailed:
+	case refusal.PullRequestFailed:
 		return pr.Command("") + " --yes"
-	case RefusalGitTokenMissing, RefusalPullRequestNeedsLocalToken:
+	case refusal.GitTokenMissing, refusal.PullRequestNeedsLocalToken:
 		return pr.Command("")
 	}
 	return a.Command("")

@@ -194,7 +194,7 @@ func printFleetOfferings(cmd *cobra.Command, res *fleetOfferings, what, detected
 // never silent.
 func noteLeftOut(cmd *cobra.Command, lims []fleet.Limitation) {
 	for _, l := range lims {
-		if l.Code == fleet.LimitationOfferingNotConsumable {
+		if l.Code == fleet.LimitationOfferingNotAccepted {
 			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "note: [%s] %s\n", l.Code, l.Message)
 		}
 	}

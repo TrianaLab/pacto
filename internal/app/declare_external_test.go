@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 )
@@ -92,7 +94,7 @@ func TestClaimPlanName(t *testing.T) {
 		t.Fatalf("%+v", p)
 	}
 	req.Name = "Bad/Name"
-	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != codeFieldNotAcceptable || !strings.Contains(err.Error(), "is not a service name") {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.FieldNotAcceptable || !strings.Contains(err.Error(), "is not a service name") {
 		t.Fatal(err)
 	}
 	// A double dash is a service name the schema accepts.
@@ -108,7 +110,7 @@ func TestClaimRefusesOtherEgress(t *testing.T) {
 	for _, s := range []string{"external:other-egress", "external:", "external:Stripe"} {
 		req := e.claimReq("team-platform")
 		req.Service = s
-		if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != codeExternalUnknown {
+		if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.ExternalUnknown {
 			t.Fatal(s, err)
 		}
 	}
@@ -118,7 +120,7 @@ func TestClaimRefusesNoOwner(t *testing.T) {
 	t.Parallel()
 	e := newDeclareEnv(t)
 	_, _, err := e.svc.PlanDeclare(t.Context(), e.claimReq(""))
-	if de := refusalOf(t, err); de.Code != codeOwnerRequired || de.CLI != "pacto claim stripe --owner <team> --registry "+e.host+"/acme" {
+	if de := refusalOf(t, err); de.Code != refusal.OwnerRequired || de.CLI != "pacto claim stripe --owner <team> --registry "+e.host+"/acme" {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -128,7 +130,7 @@ func TestClaimRefusesInferredRepository(t *testing.T) {
 	e := newDeclareEnv(t)
 	req := e.claimReq("team-platform")
 	req.Registry = e.host + "/acme/" + contract.InferredRepository
-	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != codeClaimRepositoryInferred {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.ClaimRepositoryInferred {
 		t.Fatal(err)
 	}
 }
@@ -141,7 +143,7 @@ func TestClaimBaselineOtherExternalRefused(t *testing.T) {
 		e.publishBundle(t, e.host+"/acme/stripe", "1.0.0", map[string]string{
 			"pacto.yaml": "pactoVersion: \"2.5\"\nservice:\n  name: stripe\n  version: 1.0.0\n" + external}, &person)
 		_, _, err := e.svc.PlanDeclare(t.Context(), e.claimReq("team-platform"))
-		if de := refusalOf(t, err); de.Code != codeExternalMismatch || !strings.Contains(de.Message, e.host+"/acme/stripe already holds stripe 1.0.0, "+want) ||
+		if de := refusalOf(t, err); de.Code != refusal.ExternalMismatch || !strings.Contains(de.Message, e.host+"/acme/stripe already holds stripe 1.0.0, "+want) ||
 			!strings.Contains(de.Message, "claim with --name") {
 			t.Fatalf("%+v", de)
 		}
@@ -305,14 +307,14 @@ func TestClaimFromDraftOtherSystemRefused(t *testing.T) {
 	e.login(personToken("admin@acme.com"))
 	req := e.claimDraft("draft-1")
 	req.Service, req.Name = "external:twilio", "stripe"
-	if _, err := e.svc.Declare(t.Context(), req); refusalOf(t, err).Code != codeDraftNotFound || !strings.Contains(err.Error(), "claims another system, not twilio") {
+	if _, err := e.svc.Declare(t.Context(), req); refusalOf(t, err).Code != refusal.DraftNotFound || !strings.Contains(err.Error(), "claims another system, not twilio") {
 		t.Fatal(err)
 	}
 	// A claim draft is no workload draft.
 	claim := e.claimReq("team-platform")
 	claim.Agent, claim.Name = true, "invoices"
 	e.declare(t, claim)
-	if _, err := e.svc.Declare(t.Context(), e.fromDraft("draft-1")); refusalOf(t, err).Code != codeDraftNotFound {
+	if _, err := e.svc.Declare(t.Context(), e.fromDraft("draft-1")); refusalOf(t, err).Code != refusal.DraftNotFound {
 		t.Fatal(err)
 	}
 }
@@ -341,7 +343,7 @@ func TestClaimFromDraftTakesDraftOwner(t *testing.T) {
 		t.Fatalf("%+v", p)
 	}
 	req.Owner = "billing"
-	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != codeOwnerRequired || !strings.Contains(err.Error(), "the draft names owner team-platform") {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.OwnerRequired || !strings.Contains(err.Error(), "the draft names owner team-platform") {
 		t.Fatal(err)
 	}
 }
@@ -356,7 +358,7 @@ func TestClaimFromDraftWithoutOwnerRefused(t *testing.T) {
 			InferredFrom: "external:stripe"}}
 	e.publishBundle(t, e.host+"/acme/stripe", "draft-1", map[string]string{
 		"pacto.yaml": "pactoVersion: \"2.5\"\nservice:\n  name: stripe\n  version: 0.1.0\n  external: stripe\n", contract.InferredRecordFile: string(rec.Marshal())}, nil)
-	if _, _, err := e.svc.PlanDeclare(t.Context(), e.claimDraft("draft-1")); refusalOf(t, err).Code != codeOwnerRequired {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), e.claimDraft("draft-1")); refusalOf(t, err).Code != refusal.OwnerRequired {
 		t.Fatal(err)
 	}
 }
@@ -382,7 +384,7 @@ func TestClaimRefusalCLIIsClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := e.svc.Declare(t.Context(), e.claimDraft("draft-9"))
-	if de := refusalOf(t, err); de.Code != codeDraftNotFound || de.CLI != "pacto claim stripe --owner <team> --registry "+reg {
+	if de := refusalOf(t, err); de.Code != refusal.DraftNotFound || de.CLI != "pacto claim stripe --owner <team> --registry "+reg {
 		t.Fatalf("%+v", de)
 	}
 	t.Setenv("SIGSTORE_ID_TOKEN", ciWorkflowToken())

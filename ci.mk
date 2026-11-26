@@ -598,7 +598,7 @@ ci-arch:
 ci-docs:
 	@echo "==> Checking CLI docs are up to date..."
 	@$(MAKE) gen-cli-docs
-	@git diff --exit-code docs/cli-reference.md || (echo "CLI docs are out of date. Run 'make gen-cli-docs' and commit." && exit 1)
+	@git diff --exit-code docs/cli-reference.md docs/refusal-reference.md || (echo "CLI docs are out of date. Run 'make gen-cli-docs' and commit." && exit 1)
 
 # Rebuild the committed dashboard UI from frontend source. Single source of truth
 # for the build incantation — reused by ci-ui-drift and the ui-rebuild workflow.

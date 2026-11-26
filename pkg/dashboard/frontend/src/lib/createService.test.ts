@@ -20,7 +20,7 @@ describe('placeRefusals', () => {
       { code: 'TierNotTunable', message: 'contract tier', field: 'environments[prod].database.class' },
       { code: 'TierNotTunable', message: 'm', field: 'environments[prod].database.storageGi', mcp: '{"offerings":[{"offering":"postgresql"}]}' },
       { code: 'EnvironmentNotDeclared', message: 'm', field: 'environments[qa]' },
-      { code: 'OfferingNotConsumable', message: 'absent', field: 'offerings[mysql]' },
+      { code: 'OfferingNotAccepted', message: 'absent', field: 'offerings[mysql]' },
       { code: 'ParameterNotDeclared', message: 'm', field: 'offerings[redis]' },
       { code: 'ParameterOutOfRange', message: 'ambiguous', field: 'configurations[x].values.storageGi', mcp: 'not json' },
       { code: 'ParameterSensitive', message: 'whole', field: 'configurations[database]' },

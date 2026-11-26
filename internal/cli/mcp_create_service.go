@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	gcrauthn "github.com/google/go-containerregistry/pkg/authn"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -67,7 +69,7 @@ func (r remoteCreator) Plan(ctx context.Context, a pactomcp.CreateServiceArgs) (
 func (r remoteCreator) Execute(ctx context.Context, a pactomcp.CreateServiceArgs) (json.RawMessage, *pactomcp.Refused, error) {
 	who := reviewedFrom(ctx)
 	if a.OnBehalfOf != "" && a.OnBehalfOf != who.person.User {
-		return nil, &pactomcp.Refused{Code: pactomcp.RefusalNotAllowed, Message: "this server writes a draft only on behalf of the caller it reviewed, " +
+		return nil, &pactomcp.Refused{Code: refusal.NotAllowed, Message: "this server writes a draft only on behalf of the caller it reviewed, " +
 			who.person.User + ", never " + a.OnBehalfOf}, nil
 	}
 	req, refused, err := r.request(ctx, a)
@@ -83,7 +85,7 @@ func (r remoteCreator) Execute(ctx context.Context, a pactomcp.CreateServiceArgs
 		return nil, refused, nil
 	}
 	if !r.writes() {
-		return nil, &pactomcp.Refused{Code: pactomcp.RefusalExecuteNeedsStdio, Message: "this HTTP server has no push credential, so it writes no draft: " +
+		return nil, &pactomcp.Refused{Code: refusal.ExecuteNeedsStdio, Message: "this HTTP server has no push credential, so it writes no draft: " +
 			"create the service on your machine with this pacto init --from, then publish it with pacto publish", CLI: p.Create.InitCLI}, nil
 	}
 	req.Store = pushWriter(r.push, p.BundleRepo)
@@ -92,7 +94,7 @@ func (r remoteCreator) Execute(ctx context.Context, a pactomcp.CreateServiceArgs
 		return nil, nil, err
 	}
 	if rf := ans.Refusal; rf != nil {
-		return nil, &pactomcp.Refused{Code: pactomcp.WriteRefusal(rf.Code), Message: rf.Message, CLI: rf.Command}, nil
+		return nil, &pactomcp.Refused{Code: refusal.Code(rf.Code), Message: rf.Message, CLI: rf.Command}, nil
 	}
 	raw, _ := json.Marshal(map[string]any{"executed": ans.Published != "", "tag": ans.Tag, "published": ans.Published, "draft": ans.Draft,
 		"signed": ans.Signed, "acceptURL": req.AcceptURL(p.BundleRepo, ans.Tag)}) // ponytail: a map of strings and bools always marshals
@@ -110,16 +112,16 @@ func (r remoteCreator) request(ctx context.Context, a pactomcp.CreateServiceArgs
 	}
 	q := remoteDeclarer{fleet: r.fleet}.view(ctx)
 	if q == nil {
-		return app.DeclareRequest{}, &pactomcp.Refused{Code: pactomcp.RefusalRegistryUnreadable,
+		return app.DeclareRequest{}, &pactomcp.Refused{Code: refusal.RegistryUnreadable,
 			Message: "this server could not read your view of the fleet, so it resolves no golden path: try again, or run pacto init --from on your machine"}, nil
 	}
 	p, why := q.CreatablePath(fleet.ServiceKey(a.Path))
 	if why == fleet.UnconfirmedCreatablePath {
-		return app.DeclareRequest{}, &pactomcp.Refused{Code: pactomcp.RefusalRegistryUnreadable, Message: why +
+		return app.DeclareRequest{}, &pactomcp.Refused{Code: refusal.RegistryUnreadable, Message: why +
 			": pass the key of a golden path pacto_fleet_entities lists with template=only"}, nil
 	}
 	if why != "" {
-		return app.DeclareRequest{}, &pactomcp.Refused{Code: pactomcp.RefusalGoldenPathNotDeclared, Message: why +
+		return app.DeclareRequest{}, &pactomcp.Refused{Code: refusal.GoldenPathNotDeclared, Message: why +
 			": pass the key of a golden path pacto_fleet_entities lists with template=only"}, nil
 	}
 	if refused := selfMayCreateService(ctx, who.own.Dynamic, a.Namespace, a.Name); refused != nil {
@@ -158,7 +160,7 @@ func createAnswer(p *app.DeclarePlan, err error) (json.RawMessage, *pactomcp.Ref
 	var de *app.DeclareError
 	if errors.As(err, &de) && len(de.Refusals) > 0 {
 		raw, _ := json.Marshal(map[string]any{"refusals": de.Refusals}) // ponytail: refusals hold JSON values
-		return raw, &pactomcp.Refused{Code: pactomcp.WriteRefusal(de.Code), Message: de.Message, CLI: de.CLI}, nil
+		return raw, &pactomcp.Refused{Code: refusal.Code(de.Code), Message: de.Message, CLI: de.CLI}, nil
 	}
 	return declareAnswer(p, err)
 }
@@ -173,15 +175,15 @@ func selfMayCreateService(ctx context.Context, dyn dynamic.Interface, ns, servic
 		"spec": map[string]any{"resourceAttributes": map[string]any{"namespace": ns, "verb": res.Verb, "group": res.Group, "resource": res.Resource, "name": service}}}}
 	out, err := dyn.Resource(gvrSelfAccess).Create(ctx, review, metav1.CreateOptions{})
 	if err != nil {
-		return &pactomcp.Refused{Code: pactomcp.RefusalReviewFailed, Message: "asking whether you may create services in " + ns + " failed: " + err.Error()}
+		return &pactomcp.Refused{Code: refusal.ReviewFailed, Message: "asking whether you may create services in " + ns + " failed: " + err.Error()}
 	}
 	allowed, _, _ := unstructured.NestedBool(out.Object, "status", "allowed")
 	evalErr, _, _ := unstructured.NestedString(out.Object, "status", "evaluationError")
 	switch {
 	case !allowed && evalErr != "":
-		return &pactomcp.Refused{Code: pactomcp.RefusalReviewFailed, Message: "asking whether you may create services in " + ns + " could not be evaluated: " + evalErr}
+		return &pactomcp.Refused{Code: refusal.ReviewFailed, Message: "asking whether you may create services in " + ns + " could not be evaluated: " + evalErr}
 	case !allowed:
-		return &pactomcp.Refused{Code: pactomcp.RefusalNotAllowed, Message: "you may not create services in " + ns}
+		return &pactomcp.Refused{Code: refusal.NotAllowed, Message: "you may not create services in " + ns}
 	}
 	return nil
 }

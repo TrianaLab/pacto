@@ -148,7 +148,7 @@ func TestDemoCreatorRefusals(t *testing.T) {
 	in.Offerings = []dashboard.CreateServiceOffering{{Offering: "redis", Values: map[string]any{"a": 1}},
 		{Offering: "postgresql", Environments: map[string]map[string]any{"prod": {"storageGi": 20}}}}
 	post(t, h, "/api/fleet/services", in, &ans)
-	if len(ans.Refusals) != 2 || ans.Refusals[0].Code != "OfferingUnknown" || ans.Refusals[1].Code != "EnvironmentNotDeclared" {
+	if len(ans.Refusals) != 2 || ans.Refusals[0].Code != "OfferingAcceptanceUnknown" || ans.Refusals[1].Code != "EnvironmentNotDeclared" {
 		t.Fatalf("refusals = %+v", ans.Refusals)
 	}
 	var out dashboard.CreateServiceAcceptAnswer
@@ -160,16 +160,16 @@ func TestDemoCreatorRefusals(t *testing.T) {
 	}
 }
 
-// TestDemoCreatorOfferingNotConsumable: on a complete consumable read an
+// TestDemoCreatorOfferingNotAccepted: on a complete consumable read an
 // unlisted offering is a definite refusal.
-func TestDemoCreatorOfferingNotConsumable(t *testing.T) {
+func TestDemoCreatorOfferingNotAccepted(t *testing.T) {
 	got := demoCreateRefusals(dashboard.CreateServicePath{}, createInput(nil), nil, false, "")
 	if got != nil {
 		t.Fatalf("no picks = %+v", got)
 	}
 	in := createInput(nil)
 	in.Offerings = []dashboard.CreateServiceOffering{{Offering: "redis"}}
-	if got = demoCreateRefusals(dashboard.CreateServicePath{}, in, nil, false, ""); len(got) != 1 || got[0].Code != "OfferingNotConsumable" {
+	if got = demoCreateRefusals(dashboard.CreateServicePath{}, in, nil, false, ""); len(got) != 1 || got[0].Code != "OfferingNotAccepted" {
 		t.Fatalf("refusals = %+v", got)
 	}
 	if demoProviderConfiguration(fleet.ConsumableProvider{}) != "" {

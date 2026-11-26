@@ -188,7 +188,7 @@ func TestFleetOfferingsConsumableNamesConfigurations(t *testing.T) {
 // provider out says so on stderr, never only in JSON.
 func TestFleetOfferingsConsumableNotesLeftOut(t *testing.T) {
 	ans := &fleetOfferings{Offerings: []fleetOffering{}, Completeness: fleet.CompletenessComplete, Limitations: []fleet.Limitation{
-		{Code: fleet.LimitationOfferingNotConsumable, Message: "Not consumable, not accepted: 1 provider of an offering you may see (postgresql); fix"}}}
+		{Code: fleet.LimitationOfferingNotAccepted, Message: "Not consumable, not accepted: 1 provider of an offering you may see (postgresql); fix"}}}
 	cmd := &cobra.Command{}
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
@@ -197,7 +197,7 @@ func TestFleetOfferingsConsumableNotesLeftOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantLines(t, out.String(), "No consumable offerings\n")
-	wantLines(t, errBuf.String(), "note: [OFFERING_NOT_CONSUMABLE] Not consumable, not accepted: 1 provider of an offering you may see (postgresql); fix\n")
+	wantLines(t, errBuf.String(), "note: [OfferingNotAccepted] Not consumable, not accepted: 1 provider of an offering you may see (postgresql); fix\n")
 }
 
 // TestFleetOfferingsConsumableFromAccepted: a consumable row's from and asOf

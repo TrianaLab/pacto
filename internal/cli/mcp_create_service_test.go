@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	gcrauthn "github.com/google/go-containerregistry/pkg/authn"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/spf13/viper"
@@ -121,7 +123,7 @@ func TestCreateServiceOnBehalfOfMustBeCaller(t *testing.T) {
 	a := h.createArgs()
 	a.OnBehalfOf, a.IntentDigest = "bob@acme.com", "sha256:x"
 	_, refused, err := h.creator(t, true).Execute(callerCtx("alice@acme.com", newSelfReviewed(true), &bytes.Buffer{}), a)
-	expect(t, err == nil && refused != nil && refused.Code == pactomcp.RefusalNotAllowed && strings.Contains(refused.Message, "never bob@acme.com"), "%+v %v", refused, err)
+	expect(t, err == nil && refused != nil && refused.Code == refusal.NotAllowed && strings.Contains(refused.Message, "never bob@acme.com"), "%+v %v", refused, err)
 	expect(t, len(h.repoTags(t, "invoices")) == 0, "a draft was written")
 }
 
@@ -141,10 +143,10 @@ func TestCreateServiceSelfReviewDenied(t *testing.T) {
 	c, a := h.creator(t, true), h.createArgs()
 	ctx := callerCtx("alice@acme.com", newSelfReviewed(false), &bytes.Buffer{})
 	_, refused, err := c.Plan(ctx, a)
-	expect(t, err == nil && refused != nil && refused.Code == pactomcp.RefusalNotAllowed && refused.Message == "you may not create services in team-billing", "%+v %v", refused, err)
+	expect(t, err == nil && refused != nil && refused.Code == refusal.NotAllowed && refused.Message == "you may not create services in team-billing", "%+v %v", refused, err)
 	a.IntentDigest = "sha256:x"
 	_, refused, _ = c.Execute(ctx, a)
-	expect(t, refused != nil && refused.Code == pactomcp.RefusalNotAllowed, "execute %+v", refused)
+	expect(t, refused != nil && refused.Code == refusal.NotAllowed, "execute %+v", refused)
 	expect(t, len(h.repoTags(t, "invoices")) == 0, "a draft was written")
 }
 
@@ -159,7 +161,7 @@ func TestCreateServiceSelfReviewFailed(t *testing.T) {
 		s := newSelfReviewed(true)
 		s.answer = answer
 		_, refused, err := h.creator(t, true).Plan(callerCtx("alice@acme.com", s, &bytes.Buffer{}), h.createArgs())
-		expect(t, err == nil && refused != nil && refused.Code == pactomcp.RefusalReviewFailed, "%s: %+v %v", name, refused, err)
+		expect(t, err == nil && refused != nil && refused.Code == refusal.ReviewFailed, "%s: %+v %v", name, refused, err)
 	}
 }
 
@@ -168,7 +170,7 @@ func TestCreateServiceNoPushRefuses(t *testing.T) {
 	c, ctx := h.creator(t, false), callerCtx("alice@acme.com", newSelfReviewed(true), &bytes.Buffer{})
 	expect(t, !c.writes(), "a creator without a push credential writes")
 	run, refused := executeCreate(t, c, ctx, h.createArgs())
-	expect(t, !run.Executed && refused != nil && refused.Code == pactomcp.RefusalExecuteNeedsStdio &&
+	expect(t, !run.Executed && refused != nil && refused.Code == refusal.ExecuteNeedsStdio &&
 		strings.HasPrefix(refused.CLI, "pacto init invoices --from") && strings.Contains(refused.Message, "pacto publish"), "%+v %+v", run, refused)
 	expect(t, len(h.repoTags(t, "invoices")) == 0, "a draft was written")
 }
@@ -180,7 +182,7 @@ func TestCreateServiceExecutePlanStale(t *testing.T) {
 	a := h.createArgs()
 	a.IntentDigest, a.Revision, a.Owner = p.IntentDigest, p.Create.Revision, "platform"
 	_, refused, err := c.Execute(ctx, a)
-	expect(t, err == nil && refused != nil && refused.Code == pactomcp.RefusalPlanStale, "%+v %v", refused, err)
+	expect(t, err == nil && refused != nil && refused.Code == refusal.PlanStale, "%+v %v", refused, err)
 	expect(t, len(h.repoTags(t, "invoices")) == 0, "a draft was written")
 }
 
@@ -192,12 +194,12 @@ func TestCreateServiceParameterRefusalsOverMCP(t *testing.T) {
 	raw, refused, err := h.creator(t, true).Plan(ctx, a)
 	var out struct{ Refusals []app.CreateRefusal }
 	_ = json.Unmarshal(raw, &out)
-	expect(t, err == nil && refused != nil && refused.Code == pactomcp.RefusalParameterOutOfRange && len(out.Refusals) == 1 &&
+	expect(t, err == nil && refused != nil && refused.Code == refusal.ParameterOutOfRange && len(out.Refusals) == 1 &&
 		out.Refusals[0].Field == "configurations[database].values.storageGB" && strings.Contains(out.Refusals[0].MCP, `"storageGB":500`), "%s %+v %v", raw, refused, err)
 	// Execute refuses the same, with nothing written.
 	a.IntentDigest = "sha256:x"
 	_, refused, _ = h.creator(t, true).Execute(ctx, a)
-	expect(t, refused != nil && refused.Code == pactomcp.RefusalParameterOutOfRange, "execute %+v", refused)
+	expect(t, refused != nil && refused.Code == refusal.ParameterOutOfRange, "execute %+v", refused)
 }
 
 func TestCreateServicePathFromCallerView(t *testing.T) {
@@ -209,12 +211,12 @@ func TestCreateServicePathFromCallerView(t *testing.T) {
 	}
 	_, refused, err := hidden.Plan(ctx, h.createArgs())
 	// A restricted view is partial: a key it does not list is unknown, never a definite no.
-	expect(t, err == nil && refused != nil && refused.Code == pactomcp.RefusalRegistryUnreadable && strings.HasPrefix(refused.Message, fleet.UnconfirmedCreatablePath),
+	expect(t, err == nil && refused != nil && refused.Code == refusal.RegistryUnreadable && strings.HasPrefix(refused.Message, fleet.UnconfirmedCreatablePath),
 		"a hidden path: %+v %v", refused, err)
 	unreadable := h.creator(t, true)
 	unreadable.fleet.Src = func(context.Context) (*fleet.Query, error) { return nil, errors.New("down") }
 	_, refused, _ = unreadable.Plan(ctx, h.createArgs())
-	expect(t, refused != nil && refused.Code == pactomcp.RefusalRegistryUnreadable, "no view: %+v", refused)
+	expect(t, refused != nil && refused.Code == refusal.RegistryUnreadable, "no view: %+v", refused)
 	_, refused, err = h.creator(t, true).Plan(context.Background(), h.createArgs())
 	expect(t, refused == nil && errors.Is(err, errNobodyReviewed), "nobody reviewed: %+v %v", refused, err)
 }
@@ -226,7 +228,7 @@ func TestCreateServiceTakesNoReference(t *testing.T) {
 	a := h.createArgs()
 	a.Path = h.path.Ref
 	_, refused, err := h.creator(t, true).Plan(callerCtx("alice@acme.com", newSelfReviewed(true), &bytes.Buffer{}), a)
-	expect(t, err == nil && refused != nil && refused.Code == pactomcp.RefusalGoldenPathNotDeclared, "%+v %v", refused, err)
+	expect(t, err == nil && refused != nil && refused.Code == refusal.GoldenPathNotDeclared, "%+v %v", refused, err)
 }
 
 func TestCreateServiceReviewURL(t *testing.T) {
@@ -316,7 +318,7 @@ func TestCreateServiceExecuteWriteFails(t *testing.T) {
 	a.IntentDigest, a.Revision = p.IntentDigest, p.Create.Revision
 	c.push = &afterKeychain{n: 1}
 	raw, refused, err := c.Execute(ctx, a)
-	expect(t, err == nil && refused != nil && refused.Code == pactomcp.WriteRefusal("RegistryUnreadable") && strings.Contains(refused.Message, "keychain down"),
+	expect(t, err == nil && refused != nil && refused.Code == refusal.Code("RegistryUnreadable") && strings.Contains(refused.Message, "keychain down"),
 		"%s %+v %v", raw, refused, err)
 	c.push = &afterKeychain{n: 2}
 	raw, refused, err = c.Execute(ctx, a)

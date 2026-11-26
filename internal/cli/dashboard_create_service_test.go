@@ -173,7 +173,7 @@ func TestCreateServiceParameterRefusal(t *testing.T) {
 		strings.HasPrefix(r.CLI, "pacto init invoices") && strings.Contains(r.CLI, "storageGB=500") && strings.Contains(r.MCP, `"storageGB":500`), "%+v", r)
 	in.Offerings = []dashboard.CreateServiceOffering{{Offering: "redis", Values: map[string]any{"memoryMi": 64}}}
 	ans = h.plan(t, in)
-	expect(t, len(ans.Refusals) == 1 && ans.Refusals[0].Code == "OfferingNotConsumable", "%+v", ans.Refusals)
+	expect(t, len(ans.Refusals) == 1 && ans.Refusals[0].Code == "OfferingNotAccepted", "%+v", ans.Refusals)
 }
 
 func TestCreateServiceSARDenied403(t *testing.T) {
@@ -280,7 +280,7 @@ func TestCreateServiceRefusalVerbatim(t *testing.T) {
 	req.Login, req.IntentDigest = func(context.Context) (string, error) { return personToken(), nil }, intent
 	_, direct := h.d.svc.Declare(t.Context(), req)
 	var de *app.DeclareError
-	expect(t, errors.As(direct, &de) && out.Refusal != nil && out.Refusal.Code == de.Code && out.Refusal.Message == de.Message, "%+v vs %v", out.Refusal, direct)
+	expect(t, errors.As(direct, &de) && out.Refusal != nil && out.Refusal.Code == string(de.Code) && out.Refusal.Message == de.Message, "%+v vs %v", out.Refusal, direct)
 	expect(t, len(h.repoTags(t, "invoices")) == 0, "written: %v", h.repoTags(t, "invoices"))
 }
 

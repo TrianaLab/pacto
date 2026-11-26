@@ -26,6 +26,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 const (
@@ -813,7 +814,7 @@ func TestPrintPlanListsManifests(t *testing.T) {
 	printPlan(&b, delivery.PlanAnswer{Plan: delivery.Plan{Type: delivery.TypePromote, Verdicts: []delivery.Verdict{{Gate: delivery.GateManifests,
 		Result: delivery.Fail, Citation: map[string]string{"artifact": "manifests", "objects": "Deployment orders, ClusterRoleBinding orders-admin",
 			"refused": "ClusterRoleBinding orders-admin is cluster-scoped; Namespace x is cluster-scoped", "unread": "Widget w is an unknown kind",
-			"code": delivery.CodeRawInfraInArtifact}}}}})
+			"code": string(refusal.RawInfraInArtifact)}}}}})
 	for _, want := range []string{
 		"objects:   manifests: Deployment orders, ClusterRoleBinding orders-admin\n",
 		"code:      RawInfraInArtifact\n",

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	gcrauthn "github.com/google/go-containerregistry/pkg/authn"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -149,7 +151,7 @@ func declareAnswer[T any](v *T, err error) (json.RawMessage, *pactomcp.Refused, 
 		raw, _ = json.Marshal(v) // ponytail: plans and results always marshal
 	}
 	if de != nil {
-		return raw, &pactomcp.Refused{Code: pactomcp.WriteRefusal(de.Code), Message: de.Message, CLI: de.CLI}, nil
+		return raw, &pactomcp.Refused{Code: refusal.Code(de.Code), Message: de.Message, CLI: de.CLI}, nil
 	}
 	return raw, nil, nil
 }
@@ -259,7 +261,7 @@ func (r remoteDeclarer) offeringArgs(ctx context.Context, a pactomcp.DeclareArgs
 	if _, ok := a.AcceptedOffering(); !ok || listsContribution(r.view(ctx), a.From) {
 		return nil
 	}
-	return &pactomcp.Refused{Code: pactomcp.RefusalNotAllowed, Message: "your view of the fleet lists no inferred offering at " + a.From +
+	return &pactomcp.Refused{Code: refusal.NotAllowed, Message: "your view of the fleet lists no inferred offering at " + a.From +
 		": accept the inferredOffering.ref of a row pacto_fleet_entities lists with kind offering and declaration inferred, or run pacto declare on your machine", CLI: a.Command("")}
 }
 
@@ -296,7 +298,7 @@ func (r remoteDeclarer) claimArgs(ctx context.Context, a pactomcp.DeclareArgs) (
 	}
 	q := r.view(ctx)
 	if !lists(q, id) {
-		return a, &pactomcp.Refused{Code: pactomcp.RefusalNotAllowed, Message: "your view of the fleet lists no external system " + id +
+		return a, &pactomcp.Refused{Code: refusal.NotAllowed, Message: "your view of the fleet lists no external system " + id +
 			": claim one it lists, or run pacto claim on your machine", CLI: a.Command("")}
 	}
 	a.Name = cmp.Or(a.Name, claimerName(q, id))
@@ -309,10 +311,10 @@ func (r remoteDeclarer) claimArgs(ctx context.Context, a pactomcp.DeclareArgs) (
 // alone may collide with a hidden service.
 func (r remoteDeclarer) redact(ctx context.Context, a pactomcp.DeclareArgs, p *app.DeclarePlan, err error) (*app.DeclarePlan, error) {
 	if id, ok := a.Claim(); ok && claimHidden(r.view(ctx), id, cmp.Or(a.Name, inferredcontract.ServiceName(fleet.ExternalKey(id))), p, err) {
-		return nil, &app.DeclareError{Code: string(pactomcp.RefusalNotAllowed), CLI: a.Command(""), Message: claimHiddenMessage}
+		return nil, &app.DeclareError{Code: refusal.NotAllowed, CLI: a.Command(""), Message: claimHiddenMessage}
 	}
 	if offer, ok := a.AcceptedOffering(); ok && offeringHidden(r.view(ctx), a.Registry, offer, p, err) {
-		return nil, &app.DeclareError{Code: string(pactomcp.RefusalNotAllowed), CLI: a.Command(""), Message: offeringHiddenMessage}
+		return nil, &app.DeclareError{Code: refusal.NotAllowed, CLI: a.Command(""), Message: offeringHiddenMessage}
 	}
 	return r.hide(ctx, p, err)
 }
@@ -332,7 +334,7 @@ func claimHidden(q *fleet.Query, id, name string, p *app.DeclarePlan, err error)
 		p = &app.DeclarePlan{}
 	}
 	var de *app.DeclareError
-	mismatch := errors.As(err, &de) && de.Code == string(pactomcp.RefusalExternalMismatch)
+	mismatch := errors.As(err, &de) && de.Code == refusal.ExternalMismatch
 	held := p.Baseline != nil || len(p.Skipped) > 0 || p.DraftsTotal > len(p.Drafts) || mismatch || baselineRefusal(err)
 	return slices.ContainsFunc(p.Drafts, func(d app.DraftView) bool {
 		other, ok := contract.InferredFromExternal(d.From.InferredFrom)
@@ -358,7 +360,7 @@ func offeringHidden(q *fleet.Query, registry, offer string, p *app.DeclarePlan, 
 		p = &app.DeclarePlan{}
 	}
 	var de *app.DeclareError
-	mismatch := errors.As(err, &de) && de.Code == string(pactomcp.RefusalOfferingMismatch)
+	mismatch := errors.As(err, &de) && de.Code == refusal.OfferingMismatch
 	held := p.Baseline != nil || len(p.Skipped) > 0 || p.DraftsTotal > 0 || mismatch || baselineRefusal(err)
 	return held && !showsService(q, string(fleet.NewServiceKeyDomain(strings.TrimSuffix(registry, "/"), offer)))
 }
@@ -417,19 +419,19 @@ func (r remoteDeclarer) hide(ctx context.Context, p *app.DeclarePlan, err error)
 func (r remoteDeclarer) refused(a pactomcp.DeclareArgs) *pactomcp.Refused {
 	switch {
 	case a.PR:
-		return &pactomcp.Refused{Code: pactomcp.RefusalPullRequestNeedsLocalToken, Message: "--pr runs only where your Git token is: " +
-			"run the command on your machine, or pacto_declare over stdio", CLI: a.RefusalCLI(pactomcp.RefusalPullRequestNeedsLocalToken)}
+		return &pactomcp.Refused{Code: refusal.PullRequestNeedsLocalToken, Message: "--pr runs only where your Git token is: " +
+			"run the command on your machine, or pacto_declare over stdio", CLI: a.RefusalCLI(refusal.PullRequestNeedsLocalToken)}
 	case a.RepoMap != "":
-		return &pactomcp.Refused{Code: pactomcp.RefusalExecuteNeedsStdio, Message: "repo_map names a file of this server: pass it with pacto declare --repo-map " +
+		return &pactomcp.Refused{Code: refusal.ExecuteNeedsStdio, Message: "repo_map names a file of this server: pass it with pacto declare --repo-map " +
 			"on your machine, or pacto_declare over stdio", CLI: a.Command("")}
 	case a.Dir != "":
-		return &pactomcp.Refused{Code: pactomcp.RefusalExecuteNeedsStdio, Message: "dir names a folder of this server: declare a folder with pacto declare --dir " +
+		return &pactomcp.Refused{Code: refusal.ExecuteNeedsStdio, Message: "dir names a folder of this server: declare a folder with pacto declare --dir " +
 			"on your machine, or pacto_declare over stdio", CLI: a.Command("")}
 	case a.Draft && !r.writes():
-		return &pactomcp.Refused{Code: pactomcp.RefusalExecuteNeedsStdio, Message: "this HTTP server writes no draft: save one with " + a.Verb() + " --draft " +
+		return &pactomcp.Refused{Code: refusal.ExecuteNeedsStdio, Message: "this HTTP server writes no draft: save one with " + a.Verb() + " --draft " +
 			"on your machine, or pacto_declare over stdio", CLI: a.Command("")}
 	case !r.reads(a.Registry):
-		return &pactomcp.Refused{Code: pactomcp.RefusalNoRegistry, Message: "this server plans declarations only in the registries it reads (" +
+		return &pactomcp.Refused{Code: refusal.NoRegistry, Message: "this server plans declarations only in the registries it reads (" +
 			strings.Join(r.repos, ", ") + "): run " + a.Verb() + " on your machine with your own registry credentials", CLI: a.Command("")}
 	}
 	return nil
@@ -441,8 +443,8 @@ func (r remoteDeclarer) refused(a pactomcp.DeclareArgs) *pactomcp.Refused {
 // already holding versions.
 func baselineRefusal(err error) bool {
 	var de *app.DeclareError
-	return errors.As(err, &de) && slices.Contains([]pactomcp.WriteRefusal{pactomcp.RefusalVersionConflict, pactomcp.RefusalBundleRepoMismatch,
-		pactomcp.RefusalBaselineNeedsMigration, pactomcp.RefusalRegistryUnreadable, pactomcp.RefusalTemplateNameTaken}, pactomcp.WriteRefusal(de.Code))
+	return errors.As(err, &de) && slices.Contains([]refusal.Code{refusal.VersionConflict, refusal.BundleRepoMismatch,
+		refusal.BaselineNeedsMigration, refusal.RegistryUnreadable, refusal.TemplateNameTaken}, refusal.Code(de.Code))
 }
 
 // hiddenRefusal is err for a caller who may not see service: a baseline
@@ -490,18 +492,18 @@ func (r remoteDeclarer) plansOnly(ctx context.Context, a pactomcp.DeclareArgs) *
 		if refused != nil {
 			return refused
 		}
-		return &pactomcp.Refused{Code: pactomcp.RefusalExecuteNeedsStdio, Message: "this HTTP server only plans a claim: a draft would go with its own push " +
+		return &pactomcp.Refused{Code: refusal.ExecuteNeedsStdio, Message: "this HTTP server only plans a claim: a draft would go with its own push " +
 			"credential for any caller; run the command on your machine, where adding --yes publishes the claim signed by you", CLI: a.Command(a.IntentDigest)}
 	}
 	if _, offer := a.AcceptedOffering(); offer {
 		if refused := r.offeringArgs(ctx, a); refused != nil {
 			return refused
 		}
-		return &pactomcp.Refused{Code: pactomcp.RefusalExecuteNeedsStdio, Message: "this HTTP server only plans an offering acceptance: a draft would go " +
+		return &pactomcp.Refused{Code: refusal.ExecuteNeedsStdio, Message: "this HTTP server only plans an offering acceptance: a draft would go " +
 			"with its own push credential for any caller; run the command on your machine, where adding --yes publishes it signed by you", CLI: a.Command(a.IntentDigest)}
 	}
 	if !r.writes() {
-		return &pactomcp.Refused{Code: pactomcp.RefusalExecuteNeedsStdio, Message: "this HTTP server writes no declaration: run the command on your machine; " +
+		return &pactomcp.Refused{Code: refusal.ExecuteNeedsStdio, Message: "this HTTP server writes no declaration: run the command on your machine; " +
 			"it prints the same plan, and adding --yes publishes it signed by you", CLI: a.Command(a.IntentDigest)}
 	}
 	return nil
@@ -525,12 +527,12 @@ func (r remoteDeclarer) Execute(ctx context.Context, a pactomcp.DeclareArgs) (js
 	who := reviewedFrom(ctx)
 	switch {
 	case a.Registry != r.registry:
-		return nil, &pactomcp.Refused{Code: pactomcp.RefusalNoRegistry, Message: "this server writes drafts only into " + r.registry + ": plan again with that registry",
+		return nil, &pactomcp.Refused{Code: refusal.NoRegistry, Message: "this server writes drafts only into " + r.registry + ": plan again with that registry",
 			CLI: a.Command(a.IntentDigest)}, nil
 	case who.own == nil:
 		return nil, nil, errNobodyReviewed
 	case a.OnBehalfOf != "" && a.OnBehalfOf != who.person.User:
-		return nil, &pactomcp.Refused{Code: pactomcp.RefusalNotAllowed, Message: "this server writes a draft only on behalf of the caller it reviewed, " +
+		return nil, &pactomcp.Refused{Code: refusal.NotAllowed, Message: "this server writes a draft only on behalf of the caller it reviewed, " +
 			who.person.User + ", never " + a.OnBehalfOf}, nil
 	}
 	req, err := mcpDeclarer{}.request(a)
@@ -552,7 +554,7 @@ func (r remoteDeclarer) Execute(ctx context.Context, a pactomcp.DeclareArgs) (js
 		return declareAnswer[app.DeclarePlan](nil, err)
 	}
 	if p.IntentDigest != a.IntentDigest {
-		return nil, &pactomcp.Refused{Code: pactomcp.RefusalPlanStale, Message: "the plan changed since intent " + a.IntentDigest + " was reviewed; it is now " +
+		return nil, &pactomcp.Refused{Code: refusal.PlanStale, Message: "the plan changed since intent " + a.IntentDigest + " was reviewed; it is now " +
 			p.IntentDigest + ": review the new plan"}, nil
 	}
 	if req.Template == nil {
@@ -583,7 +585,7 @@ func (r remoteDeclarer) template(ctx context.Context, dyn dynamic.Interface, req
 	if q := r.view(ctx); q != nil {
 		t, known := q.InferredTemplate(req.TemplateSubject)
 		if t == nil && !known {
-			return &pactomcp.Refused{Code: pactomcp.RefusalTemplateCatalogUnavailable,
+			return &pactomcp.Refused{Code: refusal.TemplateCatalogUnavailable,
 				Message: "the installation's catalog could not be read whole, so Pacto cannot tell whether it holds " + req.TemplateSubject + ": try again once pacto_fleet_entities reads it complete"}
 		}
 		req.Template = t
@@ -592,7 +594,7 @@ func (r remoteDeclarer) template(ctx context.Context, dyn dynamic.Interface, req
 		return nil
 	}
 	if rf := templateRefusal(req.Template, req.TemplateSubject); rf != nil {
-		return &pactomcp.Refused{Code: pactomcp.WriteRefusal(rf.Code), Message: rf.Message}
+		return &pactomcp.Refused{Code: refusal.Code(rf.Code), Message: rf.Message}
 	}
 	return nil
 }
@@ -606,15 +608,15 @@ func mayUpdatePactos(ctx context.Context, dyn dynamic.Interface, ns string) *pac
 		"spec": map[string]any{"resourceAttributes": map[string]any{"namespace": ns, "verb": "update", "group": res.Group, "resource": res.Resource}}}}
 	out, err := dyn.Resource(gvrSelfAccess).Create(ctx, review, metav1.CreateOptions{})
 	if err != nil {
-		return &pactomcp.Refused{Code: pactomcp.RefusalReviewFailed, Message: "asking whether you may update pactos in " + ns + " failed: " + err.Error()}
+		return &pactomcp.Refused{Code: refusal.ReviewFailed, Message: "asking whether you may update pactos in " + ns + " failed: " + err.Error()}
 	}
 	allowed, _, _ := unstructured.NestedBool(out.Object, "status", "allowed")
 	evalErr, _, _ := unstructured.NestedString(out.Object, "status", "evaluationError")
 	switch {
 	case !allowed && evalErr != "":
-		return &pactomcp.Refused{Code: pactomcp.RefusalReviewFailed, Message: "asking whether you may update pactos in " + ns + " could not be evaluated: " + evalErr}
+		return &pactomcp.Refused{Code: refusal.ReviewFailed, Message: "asking whether you may update pactos in " + ns + " could not be evaluated: " + evalErr}
 	case !allowed:
-		return &pactomcp.Refused{Code: pactomcp.RefusalNotAllowed, Message: "accepting a golden path needs update pactos in " + ns}
+		return &pactomcp.Refused{Code: refusal.NotAllowed, Message: "accepting a golden path needs update pactos in " + ns}
 	}
 	return nil
 }
@@ -628,9 +630,9 @@ func mayUpdateSelf(ctx context.Context, dyn dynamic.Interface, from string) *pac
 	access := (&app.Delivery{Dynamic: dyn, Now: time.Now}).WorkloadAccess(ctx, ns, delivery.WorkloadRef{Kind: kind, Name: name})
 	switch {
 	case access.Unverified != "":
-		return &pactomcp.Refused{Code: pactomcp.RefusalReviewFailed, Message: "asking whether you may " + access.Phrase() + " failed: " + access.Unverified}
+		return &pactomcp.Refused{Code: refusal.ReviewFailed, Message: "asking whether you may " + access.Phrase() + " failed: " + access.Unverified}
 	case !access.Allowed:
-		return &pactomcp.Refused{Code: pactomcp.RefusalNotAllowed, Message: "declaring " + name + " needs " + access.Phrase()}
+		return &pactomcp.Refused{Code: refusal.NotAllowed, Message: "declaring " + name + " needs " + access.Phrase()}
 	}
 	return nil
 }
@@ -641,7 +643,7 @@ func mcpWritten(ans *dashboard.DeclareAcceptAnswer, err error) (json.RawMessage,
 		return nil, nil, err
 	}
 	if r := ans.Refusal; r != nil {
-		return nil, &pactomcp.Refused{Code: pactomcp.WriteRefusal(r.Code), Message: r.Message, CLI: r.Command}, nil
+		return nil, &pactomcp.Refused{Code: refusal.Code(r.Code), Message: r.Message, CLI: r.Command}, nil
 	}
 	raw, _ := json.Marshal(map[string]any{"executed": ans.Published != "", "tag": ans.Tag, "published": ans.Published, "draft": ans.Draft,
 		"signed": ans.Signed, "acceptCLI": ans.Command}) // ponytail: a map of strings and bools always marshals

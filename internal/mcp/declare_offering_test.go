@@ -5,6 +5,8 @@ import (
 	"maps"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 const offeringFrom = "oci://ghcr.io/acme/pacto-inferred/crossplane-6f1c/services:xbucket_0.0.0-inferred.2.0"
@@ -26,7 +28,7 @@ func TestMCPDeclareOfferingArgsAccepted(t *testing.T) {
 		args[k] = v
 		var plans []DeclareArgs
 		out, _ := callDeclare(t, stubDeclarer{plans: &plans}, args)
-		if len(plans) != 0 || out.Refusal == nil || out.Refusal.Code != RefusalFieldNotAcceptable ||
+		if len(plans) != 0 || out.Refusal == nil || out.Refusal.Code != refusal.FieldNotAcceptable ||
 			!strings.HasPrefix(out.Refusal.CLI, "pacto declare offering:xbucket --from "+offeringFrom) {
 			t.Errorf("%s: %+v", k, out)
 		}
@@ -39,11 +41,11 @@ func TestMCPDeclareVersionAndFromAreAnOfferings(t *testing.T) {
 	for k, v := range map[string]any{"version": "1.0.0", "from": offeringFrom} {
 		var plans []DeclareArgs
 		out, _ := callDeclare(t, stubDeclarer{plans: &plans}, map[string]any{"service": "invoices", k: v})
-		if len(plans) != 0 || out.Refusal == nil || out.Refusal.Code != RefusalFieldNotAcceptable {
+		if len(plans) != 0 || out.Refusal == nil || out.Refusal.Code != refusal.FieldNotAcceptable {
 			t.Errorf("workload %s: %+v", k, out)
 		}
 		out, _ = callDeclare(t, stubDeclarer{plans: &plans}, map[string]any{"service": "external:stripe", "owner": "t", k: v})
-		if len(plans) != 0 || out.Refusal == nil || out.Refusal.Code != RefusalFieldNotAcceptable {
+		if len(plans) != 0 || out.Refusal == nil || out.Refusal.Code != refusal.FieldNotAcceptable {
 			t.Errorf("workload %s: %+v", k, out)
 		}
 	}
@@ -57,7 +59,7 @@ func TestMCPDeclareOfferingSchemaRefusesBadName(t *testing.T) {
 		args := offeringArgs()
 		args["service"] = svc
 		out, _ := callDeclare(t, stubDeclarer{plans: &plans}, args)
-		if len(plans) != 0 || out.Refusal == nil || out.Refusal.Code != RefusalFieldNotAcceptable || strings.Contains(out.Refusal.CLI, ";") {
+		if len(plans) != 0 || out.Refusal == nil || out.Refusal.Code != refusal.FieldNotAcceptable || strings.Contains(out.Refusal.CLI, ";") {
 			t.Errorf("%q: %+v", svc, out)
 		}
 	}

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -83,7 +85,7 @@ func mustJSON(t *testing.T, v any) []byte {
 func TestMCPAcceptExecuteNeedsDigest(t *testing.T) {
 	var execs []AcceptArgs
 	out, res := callAccept(t, Authoring{Accept: stubAcceptor{execs: &execs}}, map[string]any{"service": reportsRef, "proposed": true, "dry_run": false, "on_behalf_of": "ana"})
-	if !res.IsError || len(execs) != 0 || out.Refusal == nil || out.Refusal.Code != RefusalIntentRequired || out.Refusal.CLI != "pacto accept "+reportsRef+" --proposed" {
+	if !res.IsError || len(execs) != 0 || out.Refusal == nil || out.Refusal.Code != refusal.IntentRequired || out.Refusal.CLI != "pacto accept "+reportsRef+" --proposed" {
 		t.Fatalf("%+v", out)
 	}
 }
@@ -92,7 +94,7 @@ func TestMCPAcceptPlanStale(t *testing.T) {
 	var execs []AcceptArgs
 	out, _ := callAccept(t, Authoring{Accept: stubAcceptor{execs: &execs}}, map[string]any{"service": reportsRef, "proposed": true, "dry_run": false,
 		"on_behalf_of": "ana", "intent_digest": otherDigest})
-	if len(execs) != 0 || out.Refusal == nil || out.Refusal.Code != RefusalPlanStale {
+	if len(execs) != 0 || out.Refusal == nil || out.Refusal.Code != refusal.PlanStale {
 		t.Fatalf("%+v", out)
 	}
 }
@@ -125,8 +127,8 @@ func TestAcceptCommandNamesEveryArgument(t *testing.T) {
 }
 
 func TestAcceptRefusalsCarryCodeAndCommand(t *testing.T) {
-	for _, code := range []WriteRefusal{RefusalAcceptNothingProposed, RefusalFieldNotAcceptable, RefusalBreakNotAnnounced, RefusalNotPublished,
-		RefusalPersonSigningUnavailable} {
+	for _, code := range []refusal.Code{refusal.AcceptNothingProposed, refusal.FieldNotAcceptable, refusal.BreakNotAnnounced, refusal.NotPublished,
+		refusal.PersonSigningUnavailable} {
 		out, res := callAccept(t, Authoring{Accept: stubAcceptor{refuse: &Refused{Code: code, Message: "refused"}}}, map[string]any{"service": reportsRef,
 			"fields": []string{"dependencies[ledger].compatibility=^2.4.0"}})
 		if !res.IsError || out.Refusal == nil || out.Refusal.Code != code || out.Refusal.CLI != "pacto accept "+reportsRef+" --field 'dependencies[ledger].compatibility=^2.4.0'" {
@@ -134,7 +136,7 @@ func TestAcceptRefusalsCarryCodeAndCommand(t *testing.T) {
 		}
 	}
 	schema, _ := json.Marshal(listTools(t, mustNew("test", Authoring{Accept: stubAcceptor{}}, Modes{}))["pacto_accept"].OutputSchema)
-	for _, code := range writeRefusals {
+	for _, code := range writeCodes {
 		if !strings.Contains(string(schema), `"`+string(code)+`"`) {
 			t.Errorf("the output schema does not list %s", code)
 		}

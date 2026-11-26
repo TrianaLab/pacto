@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/signing/testutil"
@@ -289,7 +291,7 @@ func TestDeclareOwnerHistoryPullFails(t *testing.T) {
 	e := newDeclareEnv(t)
 	e.withBaseline(t)
 	e.faulty(&faultyRegistry{failPull: 2}) // the baseline reads once, then its owner history
-	if _, _, err := e.svc.PlanDeclare(t.Context(), e.req()); refusalOf(t, err).Code != codeRegistryUnreadable || !strings.Contains(err.Error(), "for its owner") {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), e.req()); refusalOf(t, err).Code != refusal.RegistryUnreadable || !strings.Contains(err.Error(), "for its owner") {
 		t.Fatal(err)
 	}
 }

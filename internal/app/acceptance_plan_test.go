@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/impact"
@@ -59,7 +61,7 @@ func TestAcceptPlanProposed(t *testing.T) {
 	opts.Intent = p.IntentDigest
 	e.plan(t, opts)
 	opts.Intent, opts.Fields = "sha256:00", []string{"dependencies[ledger].compatibility"}
-	if de := e.refusedAccept(t, opts); de.Code != codePlanStale || !strings.Contains(de.CLI, "--proposed --field 'dependencies[ledger].compatibility'") {
+	if de := e.refusedAccept(t, opts); de.Code != refusal.PlanStale || !strings.Contains(de.CLI, "--proposed --field 'dependencies[ledger].compatibility'") {
 		t.Fatalf("refusal = %+v", de)
 	}
 }
@@ -99,7 +101,7 @@ func TestAcceptPlanNothingProposed(t *testing.T) {
 	e.publishBundle(t, e.repo, "1.7.0", e.reportsFiles("1.7.0", false), nil)
 	opts := e.trust()
 	opts.Proposed = true
-	if de := e.refusedAccept(t, opts); de.Code != codeAcceptNothingProposed {
+	if de := e.refusedAccept(t, opts); de.Code != refusal.AcceptNothingProposed {
 		t.Fatalf("refusal = %+v", de)
 	}
 }
@@ -119,7 +121,7 @@ func TestAcceptFieldWithValue(t *testing.T) {
 	}
 	for _, f := range []string{"dependencies[ledger].compatibility=unknown", "dependencies[ledger].compatibility=not a range", "dependencies[ledger].ref=oci://x/y"} {
 		opts.Fields = []string{f}
-		if de := e.refusedAccept(t, opts); de.Code != codeFieldNotAcceptable {
+		if de := e.refusedAccept(t, opts); de.Code != refusal.FieldNotAcceptable {
 			t.Errorf("%s: %+v", f, de)
 		}
 	}
@@ -130,7 +132,7 @@ func TestAcceptFieldNotAcceptable(t *testing.T) {
 	e := newAcceptEnv(t, false)
 	opts := e.trust()
 	opts.Fields = []string{"ports[8080]"}
-	if de := e.refusedAccept(t, opts); de.Code != codeFieldNotAcceptable || !strings.Contains(de.CLI, "pacto declare") {
+	if de := e.refusedAccept(t, opts); de.Code != refusal.FieldNotAcceptable || !strings.Contains(de.CLI, "pacto declare") {
 		t.Fatalf("refusal = %+v", de)
 	}
 }
@@ -180,7 +182,7 @@ func TestAcceptBreakNotAnnounced(t *testing.T) {
 		"unknown by name": {"vault@1.0.0", ""},
 	} {
 		opts.Break, opts.From = o.brk, o.from
-		if de := e.refusedAccept(t, opts); de.Code != codeBreakNotAnnounced || !strings.Contains(de.CLI, "--from") {
+		if de := e.refusedAccept(t, opts); de.Code != refusal.BreakNotAnnounced || !strings.Contains(de.CLI, "--from") {
 			t.Errorf("%s: %+v", name, de)
 		}
 	}
@@ -212,11 +214,11 @@ func TestAcceptNotPublished(t *testing.T) {
 	e := newAcceptEnv(t, false)
 	opts := e.trust()
 	opts.Ref, opts.Proposed = "oci://"+e.host+"/acme/nothing", true
-	if de := e.refusedAccept(t, opts); de.Code != codeNotPublished {
+	if de := e.refusedAccept(t, opts); de.Code != refusal.NotPublished {
 		t.Fatalf("refusal = %+v", de)
 	}
 	opts.Ref, opts.Dir = "", writeDir(t, map[string]string{"pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: reports, version: 1.0.0}\n"})
-	if de := e.refusedAccept(t, opts); de.Code != codeNotPublished || !strings.Contains(de.CLI, opts.Dir) {
+	if de := e.refusedAccept(t, opts); de.Code != refusal.NotPublished || !strings.Contains(de.CLI, opts.Dir) {
 		t.Fatalf("refusal = %+v", de)
 	}
 	// A checkout names the repository its publish section publishes to.
@@ -237,7 +239,7 @@ func TestAcceptPlanOnlyCandidatesIsNotPublished(t *testing.T) {
 	e.publishBundle(t, repo, "2.0.0-rc.1", e.reportsFiles("2.0.0-rc.1", true), nil)
 	opts := e.trust()
 	opts.Ref, opts.Proposed = repo, true
-	if de := e.refusedAccept(t, opts); de.Code != codeNotPublished {
+	if de := e.refusedAccept(t, opts); de.Code != refusal.NotPublished {
 		t.Fatalf("refusal = %+v", de)
 	}
 }

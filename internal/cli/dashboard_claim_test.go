@@ -131,7 +131,7 @@ func TestDashboardClaimRoutingIsNoRight(t *testing.T) {
 	p := h.claimPlan(t, w, dashboard.DeclareInput{ClaimInput: platform})
 	expect(t, p.Plan != nil, "%+v", p.Refusal)
 	out := h.accept(t, w, dashboard.DeclareAcceptInput{IntentDigest: p.Plan.IntentDigest, Mode: "sign", ClaimInput: platform})
-	expect(t, out.Refusal != nil && out.Refusal.Code == delivery.OwnerSignerNotAllowed && !out.Signed, "%+v", out)
+	expect(t, out.Refusal != nil && out.Refusal.Code == string(delivery.OwnerSignerNotAllowed) && !out.Signed, "%+v", out)
 	expect(t, len(h.repoTags(t, "stripe")) == 0, "pushed %v", h.repoTags(t, "stripe"))
 }
 

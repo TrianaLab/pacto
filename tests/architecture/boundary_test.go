@@ -61,6 +61,7 @@ var corePackages = []string{
 	"github.com/trianalab/pacto/v4/pkg/memberlink/...",
 	"github.com/trianalab/pacto/v4/pkg/oci/...",
 	"github.com/trianalab/pacto/v4/pkg/orgindex/...",
+	"github.com/trianalab/pacto/v4/pkg/refusal/...",
 	"github.com/trianalab/pacto/v4/pkg/otelobserver/...",
 	"github.com/trianalab/pacto/v4/pkg/probe/...",
 	"github.com/trianalab/pacto/v4/pkg/readiness/...",
@@ -244,6 +245,19 @@ func TestWorkloadShapeReadsNoCluster(t *testing.T) {
 				t.Errorf("boundary violation: pkg/workloadshape reaches %q; it imports only the standard library", dep)
 			}
 		}
+	}
+}
+
+// TestRefusalIsALeaf keeps pkg/refusal on the standard library alone, so
+// every layer (pkg/delivery, pkg/publish, internal/*, the WASM demo and the
+// operator) imports the catalog without a cycle.
+func TestRefusalIsALeaf(t *testing.T) {
+	out, err := exec.Command("go", "list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}", "github.com/trianalab/pacto/v4/pkg/refusal").CombinedOutput()
+	if err != nil {
+		t.Fatalf("go list: %v\n%s", err, out)
+	}
+	if got := strings.TrimSpace(string(out)); got != "github.com/trianalab/pacto/v4/pkg/refusal" {
+		t.Errorf("boundary violation: pkg/refusal reaches %q; it imports only the standard library", got)
 	}
 }
 

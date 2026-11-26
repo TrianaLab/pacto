@@ -122,6 +122,12 @@ func main() {
 	}
 
 	fmt.Printf("Generated %s\n", outputPath)
+
+	// The default run also writes the refusal reference.
+	if err := writeRefusalPage(len(os.Args) == 1); err != nil {
+		fmt.Fprintf(os.Stderr, "error writing %s: %v\n", refusalReferencePath, err)
+		os.Exit(1)
+	}
 }
 
 func noLink(s string) string { return "" }

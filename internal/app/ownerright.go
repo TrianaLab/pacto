@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/sigstore/sigstore-go/pkg/root"
 
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
@@ -323,7 +325,7 @@ func (pl *declarePlanner) currentOwner(ctx context.Context) (delivery.OwnerClaim
 	for _, v := range versions {
 		r, err := pl.historyRevision(ctx, pl.root, v)
 		if err != nil {
-			return delivery.OwnerClaim{}, &DeclareError{Code: codeRegistryUnreadable, Message: "reading " + pl.repo() + ":" + v + " for its owner: " + err.Error()}
+			return delivery.OwnerClaim{}, &DeclareError{Code: refusal.RegistryUnreadable, Message: "reading " + pl.repo() + ":" + v + " for its owner: " + err.Error()}
 		}
 		if r != nil {
 			revs = append(revs, *r)

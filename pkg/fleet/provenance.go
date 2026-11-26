@@ -4,6 +4,8 @@ import (
 	"slices"
 	"sort"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // Signature statuses of a revision's bundle digest. Only a signature that was
@@ -91,9 +93,9 @@ type BundleProvenance struct {
 // OwnerRightCheck is the owner rule's verdict on a published revision's
 // owner change, the fleet's copy of delivery.OwnerRight.
 type OwnerRightCheck struct {
-	Allowed bool   `json:"allowed"`
-	Code    string `json:"code,omitempty" enum:"OWNER_SIGNER_NOT_PERSON,OWNER_SIGNER_NOT_ALLOWED,OWNER_POLICY_UNVERIFIED,OWNER_SIGNER_UNVERIFIED" doc:"Why the signer may not set the owner; empty when allowed"`
-	Message string `json:"message,omitempty"`
+	Allowed bool         `json:"allowed"`
+	Code    refusal.Code `json:"code,omitempty" enum:"OWNER_SIGNER_NOT_PERSON,OWNER_SIGNER_NOT_ALLOWED,OWNER_POLICY_UNVERIFIED,OWNER_SIGNER_UNVERIFIED" doc:"Why the signer may not set the owner; empty when allowed"`
+	Message string       `json:"message,omitempty"`
 }
 
 // MaxProvenanceSigners bounds BundleProvenance.Signers.

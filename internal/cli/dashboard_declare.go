@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	gcrauthn "github.com/google/go-containerregistry/pkg/authn"
 	"github.com/spf13/viper"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -23,7 +25,6 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
-	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -126,8 +127,8 @@ func newDashboardHost(v *viper.Viper, host string, cluster *rest.Config, svc *ap
 func (d *dashboardDeclarer) CanWrite() bool { return d.push != nil }
 
 // refused is a refusal answer.
-func refused(code, msg, cmd string) *dashboard.DeclareRefusal {
-	return &dashboard.DeclareRefusal{Code: code, Message: msg, Command: cmd}
+func refused(code refusal.Code, msg, cmd string) *dashboard.DeclareRefusal {
+	return &dashboard.DeclareRefusal{Code: string(code), Message: msg, Command: cmd}
 }
 
 // request is the declare request of w for the person behind r: the cluster
@@ -189,7 +190,7 @@ func (d *dashboardDeclarer) offeringRequest(r *http.Request, req app.DeclareRequ
 	req.Service, req.Observed = fleet.OfferingSubjectPrefix+cmp.Or(off.Name, w.Offering), nil
 	req.Version, req.Owner, req.From, req.Detected = off.Version, off.Owner, w.From, d.detected
 	if reg := off.Registry; reg != "" && reg != d.registry && !strings.HasPrefix(reg, d.registry+"/") {
-		return req, &app.DeclareError{Code: string(pactomcp.RefusalNotAllowed), Message: "the dashboard publishes only under " + d.registry + ", not " + reg + ": run the command"}
+		return req, &app.DeclareError{Code: refusal.NotAllowed, Message: "the dashboard publishes only under " + d.registry + ", not " + reg + ": run the command"}
 	}
 	req.Registry = cmp.Or(off.Registry, d.registry)
 	if cfg != nil {
@@ -393,7 +394,7 @@ func selfFrom(w dashboard.DeclareWorkload) string {
 func claimRedacted(w dashboard.DeclareWorkload, req app.DeclareRequest, p *app.DeclarePlan, err error) *dashboard.DeclareRefusal {
 	if offer, ok := strings.CutPrefix(req.Service, fleet.OfferingSubjectPrefix); ok {
 		if offeringHidden(w.View, req.Registry, offer, p, err) {
-			return refused(string(pactomcp.RefusalNotAllowed), offeringHiddenMessage, declareCommand(req, ""))
+			return refused(refusal.NotAllowed, offeringHiddenMessage, declareCommand(req, ""))
 		}
 		return nil
 	}
@@ -410,7 +411,7 @@ func claimRedacted(w dashboard.DeclareWorkload, req app.DeclareRequest, p *app.D
 	if !ok || !claimHidden(w.View, id, cmp.Or(req.Name, inferredcontract.ServiceName(fleet.ExternalKey(id))), p, err) {
 		return nil
 	}
-	return refused(string(pactomcp.RefusalNotAllowed), claimHiddenMessage, declareCommand(req, ""))
+	return refused(refusal.NotAllowed, claimHiddenMessage, declareCommand(req, ""))
 }
 
 // foreign reports whether f names a workload other than from, or the same
@@ -663,11 +664,11 @@ func (d *dashboardDeclarer) templateGate(ctx context.Context, w dashboard.Declar
 func templateRefusal(t *fleet.InferredTemplate, subject string) *dashboard.DeclareRefusal {
 	switch {
 	case !t.Acceptable:
-		return refused(string(pactomcp.RefusalTemplateSourceUnverified), noTemplateSource, "")
+		return refused(refusal.TemplateSourceUnverified, noTemplateSource, "")
 	case t.DeclaredAs != "":
-		return refused(string(pactomcp.RefusalTemplateNameTaken), "the golden path "+t.DeclaredAs+" already holds the name "+t.Name+": "+subject+" is its link, never accepted again", "")
+		return refused(refusal.TemplateNameTaken, "the golden path "+t.DeclaredAs+" already holds the name "+t.Name+": "+subject+" is its link, never accepted again", "")
 	case t.NameTaken:
-		return refused(string(pactomcp.RefusalTemplateNameTaken), "a service already holds the name "+t.Name+": "+subject+" is never accepted under it", "")
+		return refused(refusal.TemplateNameTaken, "a service already holds the name "+t.Name+": "+subject+" is never accepted under it", "")
 	}
 	return nil
 }

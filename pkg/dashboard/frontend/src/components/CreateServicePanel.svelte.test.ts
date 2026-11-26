@@ -164,7 +164,7 @@ describe('CreateServicePanel', () => {
       { code: 'ParameterOutOfRange', message: 'storageGi 900 is above 500', field: 'configurations[database].values.storageGi', closest: 500, cli: CLI, mcp: MCP },
       { code: 'ClassNotOffered', message: 'size xl is not offered', field: 'configurations[database].values.size', closest: 'small', allowed: ['small', 'large'], cli: CLI },
       { code: 'EnvironmentNotDeclared', message: 'the golden path declares no environment qa', field: 'environments[qa]' },
-      { code: 'OfferingNotConsumable', message: 'mysql is not an offering you may consume here', field: 'offerings[mysql]' },
+      { code: 'OfferingNotAccepted', message: 'mysql is not an offering you may consume here', field: 'offerings[mysql]' },
     ];
     planFn.mockResolvedValue(answer({ ...FRESH, refusals }, { intentDigest: '' }));
     render();
@@ -180,7 +180,7 @@ describe('CreateServicePanel', () => {
     expect(text(pg.querySelector('[data-field="size"]'))).toContain('closest small (also large)');
     expect((tid('create-per-env') as HTMLDetailsElement).open).toBe(true);
     expect(text(tid('create-per-env'))).toContain('EnvironmentNotDeclared');
-    expect(text(target)).toContain('OfferingNotConsumable');
+    expect(text(target)).toContain('OfferingNotAccepted');
     expect(tid('create-sign')).toBeNull();
     expect(tid('create-save-draft')).toBeNull();
   });

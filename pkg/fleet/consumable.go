@@ -447,7 +447,7 @@ var consumableExclusions = []struct{ reason, why, fix string }{
 // maxConsumableNames bounds the offerings a consumable limitation names.
 const maxConsumableNames = 3
 
-// consumableLimitations is one OFFERING_NOT_CONSUMABLE limitation per reason
+// consumableLimitations is one OfferingNotAccepted limitation per reason
 // a known exclusion has and one OFFERING_ACCEPTANCE_UNKNOWN per fix of the
 // providers Pacto could not judge, each counting the providers and naming
 // up to three offerings.
@@ -455,7 +455,7 @@ func consumableLimitations(byReason, unknownByFix map[string][]string) []Limitat
 	var lims []Limitation
 	for _, e := range consumableExclusions {
 		if names := byReason[e.reason]; len(names) > 0 {
-			lims = append(lims, Limitation{Code: LimitationOfferingNotConsumable,
+			lims = append(lims, Limitation{Code: LimitationOfferingNotAccepted,
 				Message: fmt.Sprintf("Not consumable, %s: %s (%s); %s", e.why, providersOfOfferings(len(names)), someNames(names), e.fix)})
 		}
 	}

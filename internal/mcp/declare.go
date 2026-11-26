@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -169,11 +171,11 @@ func executed(out WriteResult, raw json.RawMessage, refused *Refused, a DeclareA
 // failed with no command of its own: it names the repository the plan found
 // (a public one needs a person to name it), and for a draft it accepts the
 // draft rather than declaring anew.
-func pullRequestCLI(a DeclareArgs, p declaredRun, out WriteResult, code WriteRefusal) string {
+func pullRequestCLI(a DeclareArgs, p declaredRun, out WriteResult, code refusal.Code) string {
 	if p.Repository != nil && a.Repository == "" {
 		a.Repository = p.Repository.URL
 	}
-	if code == RefusalPullRequestFailed && out.Draft != nil && out.AcceptCLI != "" {
+	if code == refusal.PullRequestFailed && out.Draft != nil && out.AcceptCLI != "" {
 		cli := out.AcceptCLI + " --pr"
 		if a.Repository != "" {
 			cli += " --repository " + a.Repository

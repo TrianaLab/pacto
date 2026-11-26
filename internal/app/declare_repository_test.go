@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/google/go-containerregistry/pkg/name"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
@@ -845,7 +847,7 @@ func TestFromDraftReadsTheWorkloadForTheRepository(t *testing.T) {
 	req.Observed.Repositories = nil
 	_, _, err = e.svc.PlanDeclare(t.Context(), req)
 	var de *DeclareError
-	if !errors.As(err, &de) || de.Code != codeRepositoryUnknown || !strings.Contains(de.CLI, "--from-draft draft-1") || strings.Contains(de.CLI, "--dir") {
+	if !errors.As(err, &de) || de.Code != refusal.RepositoryUnknown || !strings.Contains(de.CLI, "--from-draft draft-1") || strings.Contains(de.CLI, "--dir") {
 		t.Fatalf("%v %+v", err, de)
 	}
 }

@@ -3,18 +3,14 @@ package dashboard
 import (
 	"context"
 	"encoding/json"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"net/http"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // claimServer serves inferredSnap with stripe (used by orders) and the
@@ -82,33 +78,22 @@ func TestDashboardClaimOtherEgress404(t *testing.T) {
 }
 
 // TestDeclareRefusalEnumCarriesClaimCodes: DeclareRefusal.code lists every
-// refusal code internal/app's declare planner defines, read from its source
-// so a new code cannot be missed, plus the dashboard's own. The --pr codes
-// are left out: the dashboard never opens a pull request (513 D7).
+// write code of the refusal catalog. The --pr codes are left out: the
+// dashboard never opens a pull request (513 D7). GoldenPathUnknown answers
+// as a 404, never in a declare answer.
 func TestDeclareRefusalEnumCarriesClaimCodes(t *testing.T) {
-	f, err := parser.ParseFile(token.NewFileSet(), "../../internal/app/declare.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var app []string
-	ast.Inspect(f, func(n ast.Node) bool {
-		if v, ok := n.(*ast.ValueSpec); ok && strings.HasPrefix(v.Names[0].Name, "code") && len(v.Values) == 1 {
-			if lit, ok := v.Values[0].(*ast.BasicLit); ok && lit.Kind == token.STRING {
-				s, _ := strconv.Unquote(lit.Value)
-				app = append(app, s)
-			}
-		}
-		return true
-	})
-	if !slices.Contains(app, "ClaimRepositoryInferred") {
-		t.Fatalf("read no claim code from internal/app: %v", app)
-	}
-	own := []string{"IdentityRequired", "SignInLinkReadsFleet", "ReviewFailed", "ClusterNotReviewable", "NotAllowed", "DraftNotOffered", "TemplateSourceUnverified"}
+	skip := []refusal.Code{refusal.RepositoryUnknown, refusal.RepositoryUnconfirmed, refusal.GitHostUnknown, refusal.GitTokenMissing,
+		refusal.PullRequestFailed, refusal.PullRequestNeedsLocalToken, refusal.GoldenPathUnknown}
 	f2, _ := reflect.TypeFor[DeclareRefusal]().FieldByName("Code")
 	enum := strings.Split(f2.Tag.Get("enum"), ",")
-	for _, c := range slices.Concat(app, own, delivery.OwnerRightCodes) {
-		if c != "RepositoryUnknown" && c != "RepositoryUnconfirmed" && !slices.Contains(enum, c) {
-			t.Errorf("DeclareRefusal.code has no %s", c)
+	for _, e := range refusal.Catalog() {
+		if e.Family == refusal.FamilyWrite && !slices.Contains(skip, e.Code) && !slices.Contains(enum, string(e.Code)) {
+			t.Errorf("DeclareRefusal.code has no %s", e.Code)
+		}
+	}
+	for _, c := range skip[2:6] {
+		if slices.Contains(enum, string(c)) {
+			t.Errorf("DeclareRefusal.code lists the pull request code %s", c)
 		}
 	}
 }

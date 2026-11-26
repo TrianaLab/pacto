@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -22,7 +24,7 @@ func (pl *declarePlanner) claimOffering(ctx context.Context, owner, drafted stri
 	slug := pl.req.Offering
 	if pl.req.Dir != "" {
 		if slug != "" && slug != drafted {
-			return "", &DeclareError{Code: codeOfferingInvalid, Message: "the draft names offering " + cmp.Or(drafted, "none") + ", not " + slug +
+			return "", &DeclareError{Code: refusal.OfferingInvalid, Message: "the draft names offering " + cmp.Or(drafted, "none") + ", not " + slug +
 				": accept it without --offering, or claim again with the offering you want"}
 		}
 		slug = drafted
@@ -31,7 +33,7 @@ func (pl *declarePlanner) claimOffering(ctx context.Context, owner, drafted stri
 		return "", nil
 	}
 	if !contract.ValidSlug(slug) {
-		return "", &DeclareError{Code: codeOfferingInvalid, CLI: pl.req.command(""),
+		return "", &DeclareError{Code: refusal.OfferingInvalid, CLI: pl.req.command(""),
 			Message: fmt.Sprintf("%q is not an offering: use lower-case letters, digits and dashes, at most 63, as in service.offering", slug)}
 	}
 	providers, owners, why := pl.offeringProviders(ctx, slug)

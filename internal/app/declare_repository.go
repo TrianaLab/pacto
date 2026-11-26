@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/google/go-containerregistry/pkg/name"
 	"gopkg.in/yaml.v3"
 
@@ -252,13 +254,13 @@ func prCheck(in repoInputs, a repoAnswer, cli func(url string) string) error {
 	r := a.Repo
 	switch {
 	case r == nil:
-		return &DeclareError{Code: codeRepositoryUnknown, CLI: cli("<url>"),
+		return &DeclareError{Code: refusal.RepositoryUnknown, CLI: cli("<url>"),
 			Message: "the pull request needs the service's repository and no source named it: pass --repository <url> or add the service to --repo-map"}
 	case in.Agent && (r.Rung == contract.RepositoryRungGiven || r.Rung == contract.RepositoryRungMap) && !corroborated(in, r.URL):
-		return &DeclareError{Code: codeRepositoryUnconfirmed, CLI: cli(r.URL),
+		return &DeclareError{Code: refusal.RepositoryUnconfirmed, CLI: cli(r.URL),
 			Message: "no signed provenance or GitOps source names " + r.URL + ": an agent's repository needs a person to confirm it with --repository " + r.URL}
 	case r.Rung == contract.RepositoryRungImageLabel && (in.Agent || in.Map == nil || in.Map.Repository != r.URL):
-		return &DeclareError{Code: codeRepositoryUnconfirmed, CLI: cli(r.URL), Message: "the image label is unsigned: confirm with --repository " + r.URL}
+		return &DeclareError{Code: refusal.RepositoryUnconfirmed, CLI: cli(r.URL), Message: "the image label is unsigned: confirm with --repository " + r.URL}
 	}
 	return nil
 }

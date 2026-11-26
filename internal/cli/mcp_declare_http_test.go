@@ -27,6 +27,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/logging"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // httpDeclarer is pacto_declare over HTTP with a registry and a push
@@ -117,7 +118,7 @@ func TestMCPHTTPDeclareWritesDraft(t *testing.T) {
 func TestMCPHTTPDeclareDraftReviewsCaller(t *testing.T) {
 	w := newDeclareWorld(t)
 	s := newSelfReviewed(true)
-	planThenWrite(t, httpDeclarer(w), callerCtx("alice", s, &bytes.Buffer{}), invoicesArgs(w))
+	_, _ = planThenWrite(t, httpDeclarer(w), callerCtx("alice", s, &bytes.Buffer{}), invoicesArgs(w))
 	want := map[string]any{"verb": "update", "group": "apps", "resource": "deployments", "name": "invoices", "namespace": "billing"}
 	if len(s.asked) != 1 || len(s.asked[0]) != len(want) {
 		t.Fatalf("reviews %v", s.asked)
@@ -128,13 +129,13 @@ func TestMCPHTTPDeclareDraftReviewsCaller(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		answer func() (map[string]any, error)
-		code   pactomcp.WriteRefusal
+		code   refusal.Code
 	}{
-		{"denied", func() (map[string]any, error) { return map[string]any{"allowed": false}, nil }, pactomcp.RefusalNotAllowed},
-		{"failed", func() (map[string]any, error) { return nil, errors.New("apiserver down") }, pactomcp.RefusalReviewFailed},
+		{"denied", func() (map[string]any, error) { return map[string]any{"allowed": false}, nil }, refusal.NotAllowed},
+		{"failed", func() (map[string]any, error) { return nil, errors.New("apiserver down") }, refusal.ReviewFailed},
 		{"unevaluated", func() (map[string]any, error) {
 			return map[string]any{"allowed": false, "evaluationError": "webhook"}, nil
-		}, pactomcp.RefusalReviewFailed},
+		}, refusal.ReviewFailed},
 	} {
 		w := newDeclareWorld(t)
 		s := newSelfReviewed(true)
@@ -158,7 +159,7 @@ func TestMCPHTTPDraftOnBehalfOfIsCaller(t *testing.T) {
 	a := invoicesArgs(w)
 	a.OnBehalfOf = "bob"
 	raw, refused := planThenWrite(t, rd, ctx, a)
-	expect(t, raw == nil && refused != nil && refused.Code == pactomcp.RefusalNotAllowed && strings.Contains(refused.Message, "alice"), "%+v", refused)
+	expect(t, raw == nil && refused != nil && refused.Code == refusal.NotAllowed && strings.Contains(refused.Message, "alice"), "%+v", refused)
 	expect(t, len(tagsOf(t, w)) == 0, "tags %v", tagsOf(t, w))
 	a.OnBehalfOf = "alice"
 	_, refused = planThenWrite(t, rd, ctx, a)
@@ -168,7 +169,7 @@ func TestMCPHTTPDraftOnBehalfOfIsCaller(t *testing.T) {
 func TestMCPHTTPDraftAuditLine(t *testing.T) {
 	w := newDeclareWorld(t)
 	log := &bytes.Buffer{}
-	planThenWrite(t, httpDeclarer(w), callerCtx("alice", newSelfReviewed(true), log), invoicesArgs(w))
+	_, _ = planThenWrite(t, httpDeclarer(w), callerCtx("alice", newSelfReviewed(true), log), invoicesArgs(w))
 	for _, want := range []string{"declaration written", "via=mcp", "actor=alice", "service=invoices", "tag=draft-1", "published=" + w.host + "/acme/invoices@sha256:"} {
 		expect(t, strings.Contains(log.String(), want), "audit line %q lacks %q", log, want)
 	}
@@ -179,7 +180,7 @@ func TestMCPHTTPDraftRefusesRepoOfOtherWorkload(t *testing.T) {
 	rd := httpDeclarer(w)
 	s := newSelfReviewed(true)
 	ctx := callerCtx("alice", s, &bytes.Buffer{})
-	planThenWrite(t, rd, ctx, invoicesArgs(w))
+	_, _ = planThenWrite(t, rd, ctx, invoicesArgs(w))
 	if err := s.dyn.Tracker().Add(kubeObject("apps/v1", "Deployment", "dev", "invoices", map[string]any{"spec": map[string]any{
 		"selector": map[string]any{"matchLabels": map[string]any{"app": "invoices"}}, "template": map[string]any{
 			"metadata": map[string]any{"labels": map[string]any{"app": "invoices"}},
@@ -189,7 +190,7 @@ func TestMCPHTTPDraftRefusesRepoOfOtherWorkload(t *testing.T) {
 	a := invoicesArgs(w)
 	a.Namespace, a.Accept = "dev", nil
 	raw, refused := planThenWrite(t, rd, ctx, a)
-	expect(t, raw == nil && refused != nil && refused.Code == pactomcp.RefusalNotAllowed && strings.Contains(refused.Message, "belongs to k8s:billing/Deployment/invoices"),
+	expect(t, raw == nil && refused != nil && refused.Code == refusal.NotAllowed && strings.Contains(refused.Message, "belongs to k8s:billing/Deployment/invoices"),
 		"%+v", refused)
 	expect(t, slices.Equal(tagsOf(t, w), []string{"draft-1"}), "tags %v", tagsOf(t, w))
 }
@@ -200,17 +201,17 @@ func TestMCPHTTPDeclareNoRegistryNeedsStdio(t *testing.T) {
 	rd := httpDeclarer(w)
 	rd.push = nil
 	_, refused := planThenWrite(t, rd, ctx, invoicesArgs(w))
-	expect(t, refused != nil && refused.Code == pactomcp.RefusalExecuteNeedsStdio, "no push credential: %+v", refused)
+	expect(t, refused != nil && refused.Code == refusal.ExecuteNeedsStdio, "no push credential: %+v", refused)
 	// With no registry the draft argument is refused before any read.
 	_, refused, err := rd.Plan(ctx, pactomcp.DeclareArgs{Service: "invoices", Draft: true, Registry: w.host + "/acme"})
-	expect(t, err == nil && refused != nil && refused.Code == pactomcp.RefusalExecuteNeedsStdio, "%+v %v", refused, err)
+	expect(t, err == nil && refused != nil && refused.Code == refusal.ExecuteNeedsStdio, "%+v %v", refused, err)
 	// A server that writes takes the draft argument, and writes only into its own registry.
 	rd = httpDeclarer(w)
 	rd.repos = append(rd.repos, w.host+"/other/x")
 	a := invoicesArgs(w)
 	a.Draft, a.Registry = true, w.host+"/other"
 	_, refused = planThenWrite(t, rd, ctx, a)
-	expect(t, refused != nil && refused.Code == pactomcp.RefusalNoRegistry && strings.Contains(refused.Message, w.host+"/acme"), "%+v", refused)
+	expect(t, refused != nil && refused.Code == refusal.NoRegistry && strings.Contains(refused.Message, w.host+"/acme"), "%+v", refused)
 	// A request nobody reviewed writes nothing.
 	a.Registry = w.host + "/acme"
 	_, _, err = rd.Execute(context.Background(), a)
@@ -221,10 +222,10 @@ func TestMCPHTTPDeclareNoRegistryNeedsStdio(t *testing.T) {
 	// A plan that changed since its digest is stale; one refused names why.
 	a.CallWindow, a.IntentDigest = "", "sha256:old"
 	raw, refused, _ := rd.Execute(ctx, a)
-	expect(t, raw == nil && refused != nil && refused.Code == pactomcp.RefusalPlanStale, "%+v", refused)
+	expect(t, raw == nil && refused != nil && refused.Code == refusal.PlanStale, "%+v", refused)
 	a.Accept = []string{"nope"}
 	_, refused, _ = rd.Execute(ctx, a)
-	expect(t, refused != nil && refused.Code == pactomcp.RefusalRangeNotProposed, "%+v", refused)
+	expect(t, refused != nil && refused.Code == refusal.RangeNotProposed, "%+v", refused)
 	expect(t, len(tagsOf(t, w)) == 0, "tags %v", tagsOf(t, w))
 }
 
@@ -305,7 +306,7 @@ func TestMCPHTTPExecuteHidesBaselineRefusal(t *testing.T) {
 	a := invoicesArgs(w)
 	a.Accept, a.IntentDigest = nil, "sha256:"+strings.Repeat("0", 64)
 	raw, refused, err := httpDeclarer(w).Execute(callerCtx("alice", newSelfReviewed(true), &bytes.Buffer{}), a)
-	expect(t, err == nil && raw == nil && refused != nil && refused.Code == pactomcp.RefusalVersionConflict &&
+	expect(t, err == nil && raw == nil && refused != nil && refused.Code == refusal.VersionConflict &&
 		strings.Contains(refused.Message, "is hidden") && !strings.Contains(refused.Message, "signed by") && !strings.Contains(refused.Message, "0.1.0"),
 		"%+v %v", refused, err)
 }
@@ -325,7 +326,7 @@ func TestMCPHTTPPlanPromisesNoDraftElsewhere(t *testing.T) {
 	expect(t, err == nil && refused == nil && p.State == "" && p.AcceptCLI == "", "%s %+v %v", raw, refused, err)
 	a.IntentDigest = p.IntentDigest
 	_, refused, _ = rd.Execute(ctx, a)
-	expect(t, refused != nil && refused.Code == pactomcp.RefusalNoRegistry && strings.HasPrefix(refused.CLI, "pacto declare invoices"), "%+v", refused)
+	expect(t, refused != nil && refused.Code == refusal.NoRegistry && strings.HasPrefix(refused.CLI, "pacto declare invoices"), "%+v", refused)
 }
 
 // TestMCPHTTPRepeatedDraftSameAcceptCLI: a repeated write of a k8s subject
@@ -384,7 +385,7 @@ func TestMCPHTTPClaimOnlyPlans(t *testing.T) {
 	expect(t, err == nil && refused == nil && p.State == "" && p.AcceptCLI == "" && p.Signer.Source == "none", "%s %+v %v", raw, refused, err)
 	a.IntentDigest = p.IntentDigest
 	raw, refused, err = rd.Execute(ctx, a)
-	expect(t, err == nil && raw == nil && refused != nil && refused.Code == pactomcp.RefusalExecuteNeedsStdio && refused.CLI == a.Command(p.IntentDigest),
+	expect(t, err == nil && raw == nil && refused != nil && refused.Code == refusal.ExecuteNeedsStdio && refused.CLI == a.Command(p.IntentDigest),
 		"%s %+v %v", raw, refused, err)
 	_, err = publish.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), w.host).Pull(t.Context(), w.host+"/acme/ledger-v2:draft-1")
 	expect(t, err != nil && len(s.asked) == 0, "a claim pushed a draft: %v", err)
