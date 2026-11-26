@@ -73,8 +73,8 @@ also previews the provisioning it would cause.
 A gate that cannot tell reads Unknown and asks a person. A destructive change
 or a production environment always asks a person, at any autonomy level.
 Production is a rung that ends the installation ladder, or any environment
-whose name has a `prod` or `production` part, such as `eu-prod`. With no ladder to read, any environment other than
-development, staging or a temporary one asks a person too. A
+whose name has a `prod` or `production` part, such as `eu-prod`. With no ladder to read, or in an environment the
+ladder does not name, any environment other than development, staging or a temporary one asks a person too. A
 refused provision is kept as a signed `provision-refusal/v1` record, listed by
 `pacto delivery refusals`, `pacto_delivery_refusals` and the refused list on
 the dashboard's Publish page, each with its code and a `Next:` command.
