@@ -82,6 +82,14 @@ case "$MODE" in person | agent) ;; *) fail "DAY_ONE_MODE=$MODE: want person or a
 # tools whose readOnlyHint is not true: the authoring write tool, the declare
 # planner the base serves over /mcp and the two delivery write tools an agent
 # gets. No tool may be named override or unfreeze.
+#
+# BLOCKED (Decision 13, reported to 510-S10 #624): the dashboard's /mcp is
+# remote, so it serves no pacto_create or pacto_check (internal/mcp/
+# capabilities.go authoringNames), and agent mode stops at the first tools/list.
+# It therefore has no ci.mk target and no ci-e2e-kind leg yet. 510-S10 P13b
+# swaps these arrays and agent_create_contract to pacto_block_plan and
+# pacto_block_check, then adds back test-acceptance-kind-day-one-agent
+# (DAY_ONE_MODE=agent KIND_CLUSTER=pacto-day-one-agent) and its matrix leg.
 AGENT_FLEET_TOOLS=(pacto_fleet_search pacto_fleet_get pacto_create pacto_check)
 AGENT_TOOLS=(pacto_fleet_search pacto_fleet_get pacto_create pacto_check pacto_delivery_caller pacto_delivery_status)
 AGENT_WRITE_TOOLS=(pacto_create pacto_declare pacto_delivery_cancel pacto_delivery_operation_propose)
