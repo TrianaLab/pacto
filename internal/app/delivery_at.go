@@ -25,7 +25,7 @@ func (d *Delivery) HistoryAt(ctx context.Context, ns string, of delivery.Service
 		w.Stages = []delivery.StageObject{*st}
 	} else {
 		var err error
-		if w, err = d.auditStages(ctx, ns, of); err != nil {
+		if w, err = d.auditStages(ctx, ns, of, true); err != nil {
 			return nil, err
 		}
 	}

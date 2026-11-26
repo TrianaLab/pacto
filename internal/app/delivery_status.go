@@ -38,7 +38,7 @@ func (d *Delivery) Status(ctx context.Context, q delivery.StatusQuery) (*deliver
 	ctx, cancel := context.WithTimeout(ctx, auditTimeout)
 	defer cancel()
 	asOf := d.Now().UTC().Format(time.RFC3339)
-	w, err := d.auditStages(ctx, q.Namespace, delivery.ServiceRef{Name: q.Service, Domain: q.Domain})
+	w, err := d.auditStages(ctx, q.Namespace, delivery.ServiceRef{Name: q.Service, Domain: q.Domain}, true)
 	if err != nil {
 		return nil, err
 	}

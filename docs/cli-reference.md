@@ -999,7 +999,7 @@ pacto delivery history [flags]
       --at string               what each Stage ran at this RFC 3339 time, or this long before now, from its signed records; with --stage or --all
       --cause string            only changes whose cause (reason, operation or cited verdict) names this text, ignoring case; it narrows the timeline too
       --correlation-id string   only changes with exactly this correlation id; it narrows the timeline too
-      --domain string           with --service, its registry domain; a Stage that names none matches any
+      --domain string           with --service, its registry domain; with none, its Stages in every domain match
   -h, --help[=true|false]       help for history
       --service string          with --all, only the Stages of this service
       --since string            only changes at or after this RFC 3339 time, or this long before now (2h)
@@ -1085,7 +1085,7 @@ pacto delivery lifecycle [flags]
 ```
       --contract string     its contract: a manifest digest or a digest-pinned reference
       --digest string       the artifact digest Stages point at
-      --domain string       the service's registry domain; a Stage that names none matches any
+      --domain string       the service's registry domain; with none, its Stages in every domain match
   -h, --help[=true|false]   help for lifecycle
       --service string      the service the version belongs to (required)
       --version string      the version its contract declares
@@ -1250,7 +1250,7 @@ pacto delivery status [flags]
 **Flags:**
 
 ```
-      --domain string       the service's registry domain; a Stage that names none matches any
+      --domain string       the service's registry domain; with none, its Stages in every domain match
   -h, --help[=true|false]   help for status
       --service string      the service whose Stages to show (required)
       --why[=true|false]    also plan the promote of each Stage's candidate (proposing nothing) and say what holds it back

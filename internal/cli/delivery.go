@@ -807,7 +807,7 @@ func newDeliveryHistoryCommand(v *viper.Viper, d deps) *cobra.Command {
 	cmd.Flags().String("since", "", "only changes at or after this RFC 3339 time, or this long before now (2h)")
 	cmd.Flags().String("until", "", "only changes at or before this RFC 3339 time, or this long before now (30m)")
 	cmd.Flags().String("service", "", "with --all, only the Stages of this service")
-	cmd.Flags().String("domain", "", "with --service, its registry domain; a Stage that names none matches any")
+	cmd.Flags().String("domain", "", "with --service, its registry domain; with none, its Stages in every domain match")
 	cmd.Flags().String("cause", "", "only changes whose cause (reason, operation or cited verdict) names this text, ignoring case; it narrows the timeline too")
 	cmd.Flags().String("correlation-id", "", "only changes with exactly this correlation id; it narrows the timeline too")
 	cmd.Flags().String("at", "", "what each Stage ran at this RFC 3339 time, or this long before now, from its signed records; with --stage or --all")

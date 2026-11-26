@@ -380,11 +380,11 @@ func TestAuditStagesWalk(t *testing.T) {
 	d, c := statusFixture(t, obj("v1", "Namespace", "", "prod", nil), obj("v1", "Namespace", "", "test", nil),
 		statusStage("test", "orders", "orders", "test", "", "", nil))
 	ctx, payments := context.Background(), delivery.ServiceRef{Name: "payments"}
-	w, err := d.auditStages(ctx, "", payments)
+	w, err := d.auditStages(ctx, "", payments, false)
 	if walk(w) != "3 1 true [] 0" || err != nil || !w.read("anywhere") {
 		t.Fatalf("cluster-wide walk = %s, %v", walk(w), err)
 	}
-	if w, _ = d.auditStages(ctx, "test", payments); walk(w) != "2 0 false [test] 0" || w.read("prod") {
+	if w, _ = d.auditStages(ctx, "test", payments, false); walk(w) != "2 0 false [test] 0" || w.read("prod") {
 		t.Fatalf("one namespace = %s", walk(w))
 	}
 	c.PrependReactor("list", "stages", func(a k8stesting.Action) (bool, runtime.Object, error) {
@@ -393,8 +393,37 @@ func TestAuditStagesWalk(t *testing.T) {
 		}
 		return false, nil, nil
 	})
-	if w, _ = d.auditStages(ctx, "", payments); walk(w) != "1 1 false [prod] 1" || w.read("test") {
+	if w, _ = d.auditStages(ctx, "", payments, false); walk(w) != "1 1 false [prod] 1" || w.read("test") {
 		t.Fatalf("per namespace = %s", walk(w))
+	}
+}
+
+// TestAuditStagesAnyDomain: a person's query that names no domain keeps the
+// Stage the ladder wrote with its registry domain; a service key with no
+// domain does not, and a person who names another domain does not either.
+func TestAuditStagesAnyDomain(t *testing.T) {
+	t.Parallel()
+	ladder := statusStage("staging", "payments-staging", "payments", "staging", "", "", nil).(*unstructured.Unstructured)
+	_ = unstructured.SetNestedField(ladder.Object, "registry:5000/acme", "spec", "service", "domain")
+	d, _ := statusFixture(t, ladder)
+	ctx := context.Background()
+	for _, c := range []struct {
+		of        delivery.ServiceRef
+		anyDomain bool
+		want      int
+	}{
+		{delivery.ServiceRef{Name: "payments"}, true, 1},
+		{delivery.ServiceRef{Name: "payments"}, false, 0},
+		{delivery.ServiceRef{Name: "payments", Domain: "registry:5000/acme"}, false, 1},
+		{delivery.ServiceRef{Name: "payments", Domain: "other"}, true, 0},
+	} {
+		if w, err := d.auditStages(ctx, "staging", c.of, c.anyDomain); err != nil || len(w.Stages) != c.want {
+			t.Errorf("%+v anyDomain=%v: %d Stages, want %d (%v)", c.of, c.anyDomain, len(w.Stages), c.want, err)
+		}
+	}
+	s, err := d.Status(ctx, delivery.StatusQuery{Service: "payments", Namespace: "staging"})
+	if err != nil || len(s.Stages) != 1 || s.Stages[0].Domain != "registry:5000/acme" {
+		t.Fatalf("status with no domain = %+v, %v", s, err)
 	}
 }
 
