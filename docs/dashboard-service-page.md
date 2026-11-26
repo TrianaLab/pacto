@@ -75,7 +75,7 @@ Each card is one resource the service consumes.
 | Requested (declared) | On the configuration row only: the provider revision, the configuration entry and the values the contract asks for |
 | Provisioning (observed) | The phase per environment with the adapter, **signed** or **unsigned** and the external reference. Select a phase to see the request as a drawing. A phase is never the service's health; see [Resources a service consumes](provision-infrastructure.md#resources-a-service-consumes) |
 | Usage | **Not reported** with the reason, and a link to the service in Mira when Mira is configured |
-| Below the cards | **At least N resources from providers you may not see**, counted from this service's own contract and reports, then the sentence: Resize or delete runs in the provider's tools. pacto_edit refuses a request the provider's schema rejects, and pacto validate and push fail on it |
+| Below the cards | **At least N resources from providers you may not see**, counted from this service's own contract and reports, then the sentence: Where a provider's adapter runs, a resize or delete follows the new revision through a provision Operation and a stateful delete or shrink waits for a person; elsewhere it runs in the provider's tools. pacto_edit refuses a request the provider's schema rejects, and pacto validate and push fail on it |
 
 ## Targets and delivery
 

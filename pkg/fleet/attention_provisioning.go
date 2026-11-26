@@ -132,9 +132,10 @@ func provisioningAttentionReason(st ProvisioningStatus, hidden bool, where strin
 }
 
 // provisioningNextStep points at the provider's tools, where the resource is
-// fixed, resized or deleted.
+// fixed, and at the provision Operation a resize or delete follows where the
+// provider's adapter runs.
 func provisioningNextStep(st ProvisioningStatus, hidden bool) string {
-	const tools = "; resize or delete runs in the provider's tools"
+	const tools = "; resize or delete follows a provision Operation where the provider's adapter runs, else the provider's tools"
 	if hidden {
 		return "Ask the provider's owner to check this resource" + tools
 	}

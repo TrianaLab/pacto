@@ -1,9 +1,10 @@
 package fleet
 
 // ResourceActionsNote is the one sentence every surface prints under a
-// service's resources: Pacto changes no resource, and the provider's schema
-// checks a request where Pacto resolves it.
-const ResourceActionsNote = "Resize or delete runs in the provider's tools. pacto_edit refuses a request the provider's schema rejects, and pacto validate and push fail on it."
+// service's resources: where a provider's adapter runs, a change follows the
+// revision through a gated provision Operation, elsewhere Pacto changes no
+// resource, and the provider's schema checks a request where Pacto resolves it.
+const ResourceActionsNote = "Where a provider's adapter runs, a resize or delete follows the new revision through a provision Operation and a stateful delete or shrink waits for a person; elsewhere it runs in the provider's tools. pacto_edit refuses a request the provider's schema rejects, and pacto validate and push fail on it."
 
 // hiddenResourceProviders counts the distinct providers the viewer may not
 // see that consumer uses and that a visible report of consumer names: its

@@ -467,7 +467,7 @@ func TestPrintResourcesUsageUnknown(t *testing.T) {
 
 func TestPrintResourcesFooter(t *testing.T) {
 	out := printedResources(resourcesFixture())
-	const footer = "Resize or delete runs in the provider's tools. pacto_edit refuses a request the provider's schema rejects, and pacto validate and push fail on it."
+	const footer = "Where a provider's adapter runs, a resize or delete follows the new revision through a provision Operation and a stateful delete or shrink waits for a person; elsewhere it runs in the provider's tools. pacto_edit refuses a request the provider's schema rejects, and pacto validate and push fail on it."
 	if !strings.HasSuffix(out, "  "+footer+"\n") || fleet.ResourceActionsNote != footer {
 		t.Errorf("footer:\n%s", out)
 	}
