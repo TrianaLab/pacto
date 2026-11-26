@@ -1,0 +1,76 @@
+# invoices ships plain manifests through Flux into team-billing: the deployer
+# account, the OCIRepository the Stage invoices-staging moves and the
+# Kustomization that applies it, as tests/acceptance/kind/fixtures/idp-flux
+# writes them for orders. The scenario applies it once the Pacto release has
+# installed Flux.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: invoices-deployer
+  namespace: team-billing
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: invoices-deployer
+  namespace: team-billing
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: ["*"]
+  - apiGroups: [pacto.trianalab.io]
+    resources: [pactos]
+    verbs: ["*"]
+  # Flux checks a rollout's health as this account.
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: invoices-deployer
+  namespace: team-billing
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: invoices-deployer
+subjects:
+  - kind: ServiceAccount
+    name: invoices-deployer
+---
+# Nothing runs yet: the tag names no version until the first promote writes a
+# digest here.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: invoices
+  namespace: team-billing
+  labels:
+    delivery.pacto.trianalab.io/apply-ref: invoices-staging
+spec:
+  interval: 1m
+  url: oci://pacto-registry.pacto-system.svc.cluster.local:5000/acme/apps/invoices
+  insecure: true
+  ref:
+    tag: unreleased
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: invoices
+  namespace: team-billing
+spec:
+  interval: 10m
+  sourceRef:
+    kind: OCIRepository
+    name: invoices
+  path: ./
+  prune: true
+  targetNamespace: team-billing
+  serviceAccountName: invoices-deployer
+  wait: true
+  timeout: 2m
