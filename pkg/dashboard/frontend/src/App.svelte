@@ -552,7 +552,7 @@
       signed={route.params.signed || ''} canAccept={capabilities?.declareTemplate === true}
       declares={capabilities ? capabilities.declare === true : null} {refreshTick} />
   {:else if route.view === 'metrics'}
-    <LazyView load={loadFleetMetricsView} {capabilities} window={route.params.window || ''}
+    <LazyView load={loadFleetMetricsView} {capabilities}
       metric={route.params.metric || ''} environment={route.params.environment || ''}
       offset={route.params.offset || ''} limit={route.params.limit || ''}
       servicesOffset={route.params.servicesOffset || ''} servicesLimit={route.params.servicesLimit || ''} depth={route.params.depth || ''} {refreshTick} />

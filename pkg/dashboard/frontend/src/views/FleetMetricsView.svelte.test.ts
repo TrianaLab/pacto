@@ -24,7 +24,9 @@ const answer = (extra: any = {}): any => ({
   environmentsBy: { owner: [], domain: [] }, leadTimeGroups: [], ...extra,
 });
 
-function mountView(props: Record<string, unknown> = {}) {
+function mountView({ window: w, ...props }: Record<string, unknown> = {}) {
+  // The window lives in the page store, which reads the URL.
+  if (w) { location.hash = `#/metrics?window=${w}`; window.dispatchEvent(new HashChangeEvent('hashchange')); }
   const target = document.createElement('div');
   document.body.appendChild(target);
   const component = mount(FleetMetricsView, { target, props: { capabilities: { fleet: true, stats: true }, refreshTick: 0, ...props } });
@@ -32,7 +34,11 @@ function mountView(props: Record<string, unknown> = {}) {
 }
 const body = (t: HTMLElement) => t.querySelector('.product-page') as HTMLElement;
 
-beforeEach(() => { statsFn.mockReset(); recordsFn.mockReset(); });
+beforeEach(() => {
+  statsFn.mockReset(); recordsFn.mockReset();
+  // No window left in the URL (the page store) by an earlier test.
+  location.hash = ''; window.dispatchEvent(new HashChangeEvent('hashchange'));
+});
 
 describe('FleetMetricsView', () => {
   it('explains how to turn recording on, with no number, when the host has no stats repository', async () => {

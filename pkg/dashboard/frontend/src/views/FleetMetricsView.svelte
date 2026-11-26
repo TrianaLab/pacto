@@ -16,6 +16,7 @@
     smallMultipleDomain, healthMode, collapsedByDefault, leadRows, chainSummary, ladder, lastPage,
   } from '../lib/metrics.ts';
   import { matchOfCoverage } from '../lib/fleetHeadline.ts';
+  import { pageFilters } from '../lib/pageFilters.svelte.ts';
   import FleetFigures from '../components/FleetFigures.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import EmptyState from '../components/EmptyState.svelte';
@@ -38,7 +39,7 @@
   // the explainer, a failed read is an error, a window without records is a sentence.
   // Never a number the page does not have; every number leads to the records behind it.
   let {
-    capabilities = null, window: win = '', metric = '', environment = '', offset = '', limit = '',
+    capabilities = null, metric = '', environment = '', offset = '', limit = '',
     servicesOffset = '', servicesLimit = '', depth = '', refreshTick = 0,
   } = $props();
 
@@ -54,7 +55,8 @@
   const COVERAGE_RESTRICTED = 'Coverage history counts every service, so it is shown to people who can read every service.';
 
   const enabled = $derived(capabilities?.stats === true);
-  const w = $derived(WINDOWS.some((o) => o.value === win) ? win : '');
+  // The time window every figure on the page reads, from the page store.
+  const w = $derived(WINDOWS.some((o) => o.value === pageFilters.window) ? pageFilters.window : '');
   const int = (v) => Number.parseInt(v, 10) || undefined;
   const message = (e, fallback) => e?.message || fallback;
 

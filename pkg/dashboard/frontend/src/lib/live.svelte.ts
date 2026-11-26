@@ -75,6 +75,21 @@ export function later(): void {
   live.later = true;
 }
 
+/**
+ * openedAs remembers what each card showed when the reader opened the page, so a card
+ * whose data moves while it is open can say "Changed since you opened it". It returns
+ * changed(key, version): false the first time a key is seen, true once its version
+ * differs from that first one. One per page instance; reopening the page starts over.
+ */
+export function openedAs(): (key: string, version: string) => boolean {
+  const first = new Map<string, string>();
+  return (key, version) => {
+    const was = first.get(key);
+    if (was === undefined) first.set(key, version);
+    return was !== undefined && was !== version;
+  };
+}
+
 /** resetLive is for tests: forget the snapshot and the throttle. */
 export function resetLive(): void {
   snapshot = '';

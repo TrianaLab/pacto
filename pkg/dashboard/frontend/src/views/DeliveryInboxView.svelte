@@ -20,6 +20,7 @@
   import ProposePanel from '../components/ProposePanel.svelte';
   import LadderBlock from '../components/LadderBlock.svelte';
   import { urlInt, limitParam } from '../lib/paging.ts';
+  import { openedAs } from '../lib/live.svelte.ts';
   import { formatCount, countOf } from '../lib/format.ts';
 
   // What waits on me or my team: held changes whose question names one of my
@@ -120,6 +121,10 @@
   const pinnedBefore = (it) => (it.question ?? '').match(/: signer changed from (\S+) to /)?.[1] ?? '';
   function act(e, r, o) { opener = e.currentTarget; acting = { key: keyOf(r), ...offerRequest(r, o) }; }
   function close() { acting = null; opener?.focus(); }
+  // A held change whose data moves while the inbox is open (a promotion advancing, a
+  // new consumer) says so on its card instead of changing silently (#600 Decision 12).
+  const changed = openedAs();
+  const movedSinceOpen = (it) => changed(`${it.namespace}/${it.name}`, JSON.stringify(it));
 </script>
 
 {#snippet row(it, again)}
@@ -135,6 +140,7 @@
         {:else if it.question && it.type !== TRUST_TYPE}
           <span class="dl-question">{firstSentence(it.question)}</span>
         {/if}
+        {#if movedSinceOpen(it)}<span class="dl-moved" data-testid="changed-since-open">Changed since you opened it</span>{/if}
         <span class="dl-who">{#if it.owners?.length}{#if session.caller?.teamNarrowing === false}People who may update this workload may answer; asked of {andList(it.owners, 3)}{:else}People of {andList(it.owners, 3)} who may update this workload may answer{/if}{:else if session.caller?.requireOwnerTeam}Nobody may answer: no team is declared, so only break-glass can override{:else}People who may update this workload may answer{/if}</span>
       </p>
     </div>
@@ -306,6 +312,7 @@
   .dl-env a { text-decoration: underline; }
   .dl-facts a { text-decoration: underline; }
   .dl-none { color: var(--c-text-3); }
+  .dl-moved { font-weight: 600; color: var(--c-accent); }
   .dl-sub { display: flex; align-items: baseline; gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-1); font: 600 var(--text-sm) / 1.4 var(--font-sans, inherit); color: var(--c-text); }
   .dl-all { align-self: flex-start; margin-top: var(--sp-2); }
   .state-box { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); padding: var(--sp-8) var(--sp-4); text-align: center; color: var(--c-text-3); }

@@ -88,6 +88,23 @@ beforeEach(() => {
 });
 
 describe('inbox', () => {
+  it('marks a held change that moves while the inbox is open, and only that one', async () => {
+    const op = (name: string, to: string) => ({ namespace: 'prod', name, stage: 'pay', type: 'delivery.pacto.trianalab.io/promote', to, phase: 'Held', decision: 'approve', owners: ['team-checkout'], consumers: ['checkout'] });
+    fns.inbox.mockResolvedValue({ ...listing, frozen: [], errored: [], held: [op('op1', D1), op('op2', D1)] });
+    const props = $state({ refreshTick: 0 });
+    const { target, destroy } = render(DeliveryInboxView, props);
+    await settle();
+    expect(target.querySelector('[data-testid="changed-since-open"]')).toBeNull();
+    // A promotion advances op1 while the reader has the inbox open.
+    fns.inbox.mockResolvedValue({ ...listing, frozen: [], errored: [], held: [op('op1', D2), op('op2', D1), op('op3', D1)] });
+    props.refreshTick = 1;
+    await settle();
+    const marks = [...target.querySelectorAll('[data-testid="changed-since-open"]')];
+    expect(marks).toHaveLength(1);
+    expect(marks[0].closest('li')?.querySelector('a[href="#/delivery/changes/prod/op1"]')).not.toBeNull();
+    expect(marks[0].textContent).toBe('Changed since you opened it');
+    destroy();
+  });
   it('never names a system: group as one of the reader\'s teams', async () => {
     fns.session.mockResolvedValue(shared({ caller: human(['team-orders', 'system:authenticated']) }));
     fns.inbox.mockResolvedValue({ ...listing, frozen: [], errored: [],

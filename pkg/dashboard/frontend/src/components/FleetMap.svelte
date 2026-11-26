@@ -35,6 +35,7 @@
   import { attentionCategoryLabel } from '../lib/entityLabels';
   import { countOf, formatCount, statusLabel } from '../lib/format';
   import { replaceHashParams } from '../lib/hashQuery.svelte';
+  import { pageFilters } from '../lib/pageFilters.svelte';
   import { Grid, circleAt } from '../lib/fleetMap/hit';
   import {
     render, readPalette, placeNodes, placeEdges, drawMinimap, clearWidths, LEGEND, EDGE_DASH,
@@ -65,7 +66,9 @@
   // The view's state: the hash query, overridden by the toolbar until the page passes new params.
   let q = $derived<Record<string, string>>({ ...params });
   const groupBy = $derived<GroupBy>((GROUPINGS as readonly string[]).includes(q.groupBy) ? (q.groupBy as GroupBy) : 'domain');
-  const lens = $derived<Lens>((LENSES as readonly string[]).includes(q.lens) ? (q.lens as Lens) : 'both');
+  // A host that does not pass the lens leaves it to the page store, so the map and
+  // every other figure on the page read one lens.
+  const lens = $derived<Lens>((LENSES as readonly string[]).includes(q.lens) ? (q.lens as Lens) : pageFilters.lens);
   const mode = $derived<Mode>(modeFrom(q));
   // Gaps are differences between declared and observed: they read in Both.
   const shown = $derived<Lens>(mode?.kind === 'gaps' ? 'both' : lens);

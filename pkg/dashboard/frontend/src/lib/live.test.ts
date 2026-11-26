@@ -1,7 +1,7 @@
 // Calm live updates (#600 Decision 12): held while the reader touches a live region,
 // applied when not, announced at most once every 30 seconds.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { live, observe, applyUpdates, later, touching, resetLive } from './live.svelte';
+import { live, observe, applyUpdates, later, touching, resetLive, openedAs } from './live.svelte';
 
 beforeEach(() => {
   resetLive();
@@ -78,5 +78,20 @@ describe('live updates', () => {
     expect(live.announced).toBe(first);
     observe('s4', 'd', false, 32_000);
     expect(live.announced).toMatch(/3 updates are waiting/);
+  });
+});
+
+describe('changed since you opened it', () => {
+  it('marks a card only once its data moves away from what the reader first saw', () => {
+    const changed = openedAs();
+    expect(changed('a', 'v1')).toBe(false);
+    expect(changed('a', 'v1')).toBe(false);
+    expect(changed('b', 'w1')).toBe(false);
+    expect(changed('a', 'v2')).toBe(true);
+    // Back to what the reader first saw, the card reads as unchanged again.
+    expect(changed('a', 'v1')).toBe(false);
+    expect(changed('a', 'v3')).toBe(true);
+    // A new page instance starts from what it shows now.
+    expect(openedAs()('a', 'v2')).toBe(false);
   });
 });
