@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { appReady } from './ready';
+import { openMoreDetails } from './home';
 
 // Inferred services against the built WASM demo (examples/demo/source_fleet.go): the
 // k8s-production-workloads source reads three workloads no contract describes, and the
@@ -16,6 +17,7 @@ test.describe('WASM demo: inferred services', () => {
   test('the Overview segment counts them and lands on the Services list filtered to them', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await appReady(page, '/#/fleet');
+    await openMoreDetails(page);
 
     const line = page.getByTestId('overview-services-line');
     await expect(line).toContainText(`${INFERRED} inferred`, { timeout: T });

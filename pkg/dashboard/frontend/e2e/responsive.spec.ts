@@ -89,7 +89,7 @@ for (const w of WIDTHS) {
 
     test('the mobile navigation menu opens within the body', async ({ page }) => {
       await page.goto('/#/fleet');
-      await expect(page.getByRole('heading', { level: 1, name: 'Is anything wrong?' })).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByRole('heading', { level: 1, name: 'Home', exact: true })).toBeVisible({ timeout: 20_000 });
       const hamburger = page.getByRole('button', { name: 'Menu' });
       if (await hamburger.isVisible()) {
         await hamburger.click();
@@ -124,7 +124,7 @@ for (const w of [390, 800, 1024, 1280]) {
   test(`every navbar control is within the window @${w}px`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: 800 });
     await page.goto('/#/fleet');
-    await expect(page.getByRole('heading', { level: 1, name: 'Is anything wrong?' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { level: 1, name: 'Home', exact: true })).toBeVisible({ timeout: 20_000 });
     const outside = await page.evaluate(() => {
       const bad: string[] = [];
       for (const el of document.querySelectorAll<HTMLElement>('.navbar a, .navbar button')) {

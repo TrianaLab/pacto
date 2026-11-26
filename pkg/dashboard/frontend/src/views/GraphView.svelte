@@ -32,6 +32,7 @@
   import EmptyState from '../components/EmptyState.svelte';
   import TargetKeyChooser from '../components/TargetKeyChooser.svelte';
   import FleetMap from '../components/FleetMap.svelte';
+  import { ROUTE_REGISTRY } from '../lib/routes.ts';
 
   // The product Operational Graph. With no focus, or a service focus, it is the fleet
   // map full screen (FleetMap: the whole fleet from the server's aggregates, and the
@@ -42,7 +43,7 @@
   // service-scoped corroboration (never re-inferred, never color alone). An accessible
   // text list of the same relationships accompanies the canvas; selecting a node or
   // edge opens a bounded quick-inspection drawer without navigating away.
-  let { params = {}, refreshTick = 0 } = $props();
+  let { params = {}, refreshTick = 0, delivery = false } = $props();
 
   const gs = $derived(graphStateFromParams(params));
   // The map hosts the whole fleet and the service focus; every other kind keeps the
@@ -400,17 +401,18 @@
 
 <div class="product-page">
   <Breadcrumbs trail={focused
-    ? [{ label: 'Overview', href: fleetOverviewUrl() }, { label: 'Operational graph', href: fleetGraphDiscoveryUrl() }, { label: focusRef?.label || gs.key }]
-    : [{ label: 'Overview', href: fleetOverviewUrl() }, { label: 'Operational graph' }]} />
+    ? [{ label: 'Home', href: fleetOverviewUrl() }, { label: ROUTE_REGISTRY.fleet.title, href: fleetGraphDiscoveryUrl() }, { label: focusRef?.label || gs.key }]
+    : [{ label: 'Home', href: fleetOverviewUrl() }, { label: ROUTE_REGISTRY.fleet.title }]} />
 
   <!-- One page title, outside both branches, in the shared page-header grammar. Each
        branch used to declare its own h1: the workspace was the only product route whose
        title moved, changed its neighbours and re-rendered when the user searched. What
        the focus IS belongs in the header too -- it is the second half of the page's
        name once one is chosen. -->
+  <!-- The Home map, full screen: Exit full screen goes back with the map's state. -->
   <PageHeader
-    title="Operational graph"
-    subtitle={focused ? '' : 'Every service on one map. Zoom in, or find a service to focus it.'}
+    title={ROUTE_REGISTRY.fleet.title}
+    actions={onMap ? [{ href: hashWith(fleetOverviewUrl(), mapParams), label: 'Exit full screen' }] : []}
   >
     {#if focused}
       <div class="gv-focus">
@@ -422,7 +424,7 @@
 
   {#if onMap}
     <!-- The whole fleet, full screen; the attention rail stays folded until asked for. -->
-    <FleetMap variant="full" params={mapParams} onparams={setMapParams} />
+    <FleetMap variant="full" params={mapParams} onparams={setMapParams} {delivery} />
   {:else}
     <!-- Focused neighborhood: an actual visual topology. -->
     <!-- No controls over a focus that does not exist: there is nothing for them to drive. -->

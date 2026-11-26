@@ -1,0 +1,13 @@
+import { expect, type Page } from '@playwright/test';
+
+/**
+ * openMoreDetails opens Home's "More details" fold (#600 P14), where the bands of the
+ * former Overview live, and waits for it to stay open. The fold keeps its state in the
+ * URL (more=1), so Back and a reload find it as it was left.
+ */
+export async function openMoreDetails(page: Page): Promise<void> {
+  const more = page.getByTestId('overview-more');
+  await expect(more).toBeVisible({ timeout: 30_000 });
+  if (!(await more.evaluate((d) => (d as HTMLDetailsElement).open))) await more.locator('summary').click();
+  await expect(page).toHaveURL(/[?&]more=1/);
+}

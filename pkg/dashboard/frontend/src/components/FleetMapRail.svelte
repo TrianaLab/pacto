@@ -25,7 +25,7 @@
   import { hashHref } from '../lib/hashQuery.svelte';
   import { countOf, formatCount, statusLabel } from '../lib/format';
   import { SEVERITY_GLYPH } from '../lib/fleetMap/render';
-  import { hashForHref } from '../lib/router';
+  import { deliveryChangeUrl, deliveryInboxUrl, hashForHref } from '../lib/router';
   import { scopeQuery } from '../lib/scope.svelte';
   import { ownerKeyLabel, ownerKeyKind } from '../lib/owners';
   import { degradedSourceSummary, snapshotKnowledge } from '../lib/knowledgeState';
@@ -46,6 +46,7 @@
     ontoggle = () => {},
     onfocus = () => {},
     onclear = () => {},
+    delivery = false,
   }: {
     open?: boolean;
     filters?: Record<string, string>;
@@ -53,6 +54,7 @@
     ontoggle?: (open: boolean) => void;
     onfocus?: (service: string, item: RailItem) => void;
     onclear?: () => void;
+    delivery?: boolean;
   } = $props();
 
   let limit = $state(STEP);
@@ -75,6 +77,21 @@
       .then((r) => { if (mine === seq) { answer = { key, list: r }; error = null; } })
       .catch((e: unknown) => { if (mine === seq) error = e instanceof Error ? e.message : String(e); });
   });
+
+  // The decisions waiting on the reader's teams, first in the rail where delivery is
+  // served: the three oldest held changes, each opening its decision page. The inbox
+  // is read with the reader's identity; a failed read costs only this group.
+  const DECISIONS = 3;
+  let decisions = $state.raw<{ held: Held[]; total: number } | null>(null);
+  type Held = NonNullable<Awaited<ReturnType<typeof api.deliveryInbox>>['held']>[number];
+  $effect(() => {
+    if (!delivery || !open) return;
+    void scopedKey;
+    api.deliveryInbox({ limit: DECISIONS })
+      .then((r) => { decisions = { held: (r.held ?? []).slice(0, DECISIONS), total: r.heldPage?.total ?? r.held?.length ?? 0 }; })
+      .catch(() => { decisions = null; });
+  });
+  const firstSentence = (q: string | undefined) => (q ?? '').split(/(?<=[.?])\s/)[0];
 
   // A list answers the filters it was asked with: under new filters the old one is never
   // shown, while Show more keeps it on screen until the longer list arrives.
@@ -124,6 +141,20 @@
       </p>
     {/if}
     <div class="rail-body">
+      {#if decisions?.held.length}
+        <section aria-labelledby="rail-dec-h" data-testid="fleet-map-rail-decisions">
+          <h3 id="rail-dec-h" class="t-label rail-sev">Decisions ({formatCount(decisions.total)})</h3>
+          <ul>
+            {#each decisions.held as d (`${d.namespace}/${d.name}`)}
+              <li><a class="ritem" href={deliveryChangeUrl(d.namespace, d.name)}>
+                <span class="ritem-t"><bdi>{d.service || d.name}</bdi> <span class="ritem-c">{d.namespace}/{d.stage}</span></span>
+                {#if d.question}<span class="ritem-s">{firstSentence(d.question)}</span>{/if}
+              </a></li>
+            {/each}
+          </ul>
+          {#if decisions.total > decisions.held.length}<a class="rail-link" href={deliveryInboxUrl()}>All {formatCount(decisions.total)} decisions</a>{/if}
+        </section>
+      {/if}
       {#if error}
         <p class="rail-msg" role="alert">The attention list could not load: {error}</p>
       {:else if list && !items.length}

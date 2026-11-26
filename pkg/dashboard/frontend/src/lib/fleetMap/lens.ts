@@ -106,3 +106,28 @@ export function mapNote(a: FleetMapAnswer, asOf: (iso: string) => string): strin
   ].filter(Boolean);
   return parts.length ? `${parts.join('; ')}.` : '';
 }
+
+const GROUP_NOUN: Record<string, string> = { domain: 'domain', team: 'team', environment: 'environment' };
+
+/** rankGroups is the map's groups worst first: errors, then warnings, then size. */
+export function rankGroups(a: FleetMapAnswer): MapGroup[] {
+  return [...(a.groups ?? [])].sort((x, y) => y.attention.errors - x.attention.errors
+    || y.attention.warnings - x.attention.warnings || y.services - x.services);
+}
+
+/** attentionWords is a group's errors and warnings as glyphs: "✕17 ▲21", empty when it has none. */
+export function attentionWords(g: MapGroup): string {
+  return [g.attention.errors ? `✕${formatCount(g.attention.errors)}` : '', g.attention.warnings ? `▲${formatCount(g.attention.warnings)}` : ''].filter(Boolean).join(' ');
+}
+
+/**
+ * levelSummary is the level the reader is on in words, the text alternative of the
+ * canvas (A5): "Level 0, Groups: 18 domains; worst: Shipping ✕17 ▲21". A map with no
+ * error or warning says only that, never that the fleet is fine.
+ */
+export function levelSummary(a: FleetMapAnswer, level: number, levelName: string): string {
+  const real = (a.groups ?? []).filter((g) => !isSpecial(g));
+  const worst = rankGroups(a)[0];
+  const tail = worst && attentionWords(worst) ? `worst: ${worst.label} ${attentionWords(worst)}` : 'no group has an error or a warning';
+  return `Level ${level}, ${levelName}: ${countOf(real.length, GROUP_NOUN[a.groupBy] ?? 'group')}; ${tail}.`;
+}

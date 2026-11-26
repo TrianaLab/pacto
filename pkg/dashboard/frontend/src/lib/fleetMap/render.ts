@@ -142,6 +142,53 @@ export const LEGEND: readonly LegendEntry[] = [
   { key: 'cross-environment', label: 'Call across environments', shape: 'line', dash: EDGE_DASH.crossEnvironment, tone: 'err' },
 ];
 
+type RGB = [number, number, number];
+/** rgbOf reads a colour token: '#rgb', '#rrggbb' or 'rgb(r, g, b)'; null for any other form. */
+function rgbOf(c: string): RGB | null {
+  const h = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c.trim());
+  if (h) {
+    const x = h[1].length === 3 ? h[1].replace(/./g, (d) => d + d) : h[1];
+    return [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16)) as RGB;
+  }
+  const m = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(c.trim());
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+const lum = (c: RGB) => c.reduce((s, v, i) => {
+  const f = v / 255;
+  return s + [0.2126, 0.7152, 0.0722][i] * (f <= 0.04045 ? f / 12.92 : ((f + 0.055) / 1.055) ** 2.4);
+}, 0);
+
+/** lineContrast is the contrast of colour c drawn at opacity alpha over bg; null when either cannot be read. */
+export function lineContrast(c: string, bg: string, alpha = 1): number | null {
+  const fc = rgbOf(c), fb = rgbOf(bg);
+  if (!fc || !fb) return null;
+  const a = lum(fc.map((v, i) => fb[i] + (v - fb[i]) * alpha) as RGB), b = lum(fb);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+const floors = new Map<string, number>();
+/**
+ * edgeFloor is the least opacity at which a line of colour c over bg keeps 3:1 (UX
+ * review A6: encoded lines stay readable in both themes). 0 when a colour cannot be
+ * read, so the frame keeps its own opacity; 1 when the colour itself is weaker.
+ */
+function edgeFloor(c: string, bg: string): number {
+  const k = `${c}|${bg}`;
+  let f = floors.get(k);
+  if (f === undefined) {
+    const full = lineContrast(c, bg);
+    if (full === null) f = 0;
+    else if (full < 3) f = 1;
+    else {
+      let lo = 0, hi = 1;
+      for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2; if ((lineContrast(c, bg, mid) ?? 0) >= 3) hi = mid; else lo = mid; }
+      f = hi;
+    }
+    floors.set(k, f);
+  }
+  return f;
+}
+
 /** Occupancy of screen rectangles, so labels never overlap and never cross the canvas edge. */
 class Occ {
   private m = new Map<number, Rect[]>();
@@ -405,14 +452,17 @@ function drawEdges(ctx: CanvasRenderingContext2D, s: Scene, a1: number, a2: numb
   const quiet = hot ? 0.3 : 1;
   const base = a1 * quiet * (P.dark ? 0.12 : 0.15) * (1 + 0.5 * a2);
   const loud = m?.kind === 'gaps' ? a1 * 0.9 : a1 * quiet * (0.35 + 0.45 * a2);
+  // Every line that encodes a state keeps 3:1 against the map (A6); only grey context and
+  // the lines a hover quiets go below it.
+  const keep = (c: string, al: number) => Math.max(al, a1 * quiet * edgeFloor(c, P.bg));
   stroke('ctx', P.text3, a1 * 0.06, 1, []);
-  stroke('inferred', P.neutral, base * 0.7, 1, EDGE_DASH.observedOnly);
-  stroke('matched', P.text3, base, 1, EDGE_DASH.matched);
-  stroke('insufficient', P.neutral, m?.kind === 'gaps' ? loud : base * 0.7, 1, EDGE_DASH.insufficient);
-  stroke('expectedOnly', P.info, loud * 0.8, 1.1, EDGE_DASH.expectedOnly);
-  stroke('observedOnly', P.warn, loud, 1.4, EDGE_DASH.observedOnly);
-  stroke('probW', P.warn, loud, 1.6, []);
-  stroke('probE', P.err, loud, 1.6, []);
+  stroke('inferred', P.neutral, keep(P.neutral, base * 0.7), 1, EDGE_DASH.observedOnly);
+  stroke('matched', P.text3, keep(P.text3, base), 1, EDGE_DASH.matched);
+  stroke('insufficient', P.neutral, keep(P.neutral, m?.kind === 'gaps' ? loud : base * 0.7), 1, EDGE_DASH.insufficient);
+  stroke('expectedOnly', P.info, keep(P.info, loud * 0.8), 1.1, EDGE_DASH.expectedOnly);
+  stroke('observedOnly', P.warn, keep(P.warn, loud), 1.4, EDGE_DASH.observedOnly);
+  stroke('probW', P.warn, keep(P.warn, loud), 1.6, []);
+  stroke('probE', P.err, keep(P.err, loud), 1.6, []);
   stroke('hot', P.accent, a1, 1.75, []);
   ctx.setLineDash([]);
   // Problem marks at the Names level: a "!" at the middle of each problem edge on screen.
@@ -607,6 +657,21 @@ function outsideBadge(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, rp
   labels(txt, x + w / 2, y + 0.5, MIN_FONT, font, P.text2, alpha, 'center');
 }
 
+/**
+ * onDisc says whether a screen rectangle touches the disc of a group other than its
+ * own, so a group's name never sits on another group. O(groups) per label: the map
+ * folds past a few hundred groups, so the frame stays in its budget.
+ */
+function onDisc(s: Scene, r: Rect, self: MapGroup): boolean {
+  for (const g of s.groups) {
+    if (g === self) continue;
+    const [cx, cy] = toScreen(s.view, g.x, g.y), R = g.r * s.view.k;
+    const dx = cx - Math.max(r[0], Math.min(cx, r[2])), dy = cy - Math.max(r[1], Math.min(cy, r[3]));
+    if (dx * dx + dy * dy < R * R) return true;
+  }
+  return false;
+}
+
 function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: number, occ: Occ, halo: Halo, dense: boolean) {
   const P = s.palette, m = s.mode ?? null;
   const [sx, sy] = toScreen(s.view, gr.x, gr.y);
@@ -643,7 +708,8 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
     const w = Math.max(...ls.map(([t, f]) => textW(ctx, t, f))), h = ls.reduce((a, _, i) => a + lh[i], 0);
     if (inside && !(w < R * 2.05 && h < R * 1.6)) continue;
     const y0 = inside ? sy - h / 2 : sy + R + 8;
-    if (!occ.tryAdd([sx - w / 2 - 3, y0, sx + w / 2 + 3, y0 + h])) continue;
+    const box: Rect = [sx - w / 2 - 3, y0, sx + w / 2 + 3, y0 + h];
+    if (onDisc(s, box, gr) || !occ.tryAdd(box)) continue;
     let y = y0;
     ls.forEach(([t, f, size, c], i) => { halo(t, sx, y + lh[i] / 2, size, f, c, al, 'center'); y += lh[i]; });
     return;
@@ -665,7 +731,8 @@ function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1:
   const w = textW(ctx, txt, tf);
   const we = (errTxt ? textW(ctx, errTxt, ef) + 10 : 0) + (warnTxt ? textW(ctx, warnTxt, ef) + 10 : 0);
   const y = sy - R - 12;
-  if (!occ.tryAdd([sx - (w + we) / 2 - 3, y - 10, sx + (w + we) / 2 + 3, y + 10])) return;
+  const box: Rect = [sx - (w + we) / 2 - 3, y - 10, sx + (w + we) / 2 + 3, y + 10];
+  if (onDisc(s, box, gr) || !occ.tryAdd(box)) return;
   let x = sx - (w + we) / 2;
   halo(txt, x, y, MIN_FONT, tf, P.text2, a1, 'left');
   x += w + 10;

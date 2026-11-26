@@ -26,7 +26,6 @@
   import DeliveryUnavailable from './components/DeliveryUnavailable.svelte';
   import EmptyState from './components/EmptyState.svelte';
   import EntitySearch from './EntitySearch.svelte';
-  import FleetOverview from './views/FleetOverview.svelte';
   import FleetServicesView from './views/FleetServicesView.svelte';
   import LegacyEntityRedirect from './views/LegacyEntityRedirect.svelte';
 
@@ -37,6 +36,8 @@
   const loadDiffView = once(() => import('./views/DiffView.svelte'));
   const loadReadinessView = once(() => import('./views/ReadinessView.svelte'));
   const loadGraphView = once(() => import('./views/GraphView.svelte'));
+  // Home loads on first use too: its folds, pillars and table view kept the first download over its budget.
+  const loadFleetOverview = once(() => import('./views/FleetOverview.svelte'));
   const loadFleetEntityView = once(() => import('./views/FleetEntityView.svelte'));
   const loadChangeAnalysisView = once(() => import('./views/ChangeAnalysisView.svelte'));
   const loadOwnerDetailView = once(() => import('./views/OwnerDetailView.svelte'));
@@ -512,7 +513,7 @@
   {:else if route.view === 'build'}
     <LazyView load={loadBuildView} delivery={capabilities?.delivery === true} />
   {:else if route.view === 'fleet-overview'}
-    <FleetOverview params={route.params} {refreshTick} />
+    <LazyView load={loadFleetOverview} params={route.params} {refreshTick} delivery={capabilities?.delivery === true} />
   {:else if route.view === 'fleet-services'}
     <FleetServicesView
       text={route.params.text || ''}
@@ -596,7 +597,7 @@
         canDeclare={capabilities?.declare === true} declareQuery={{ open: route.params.declare === '1', signed: route.params.signed || '' }} />
     {/key}
   {:else if route.view === 'fleet'}
-    <LazyView load={loadGraphView} params={route.params} {refreshTick} />
+    <LazyView load={loadGraphView} params={route.params} {refreshTick} delivery={capabilities?.delivery === true} />
   {:else if route.view === 'changes'}
     {#key JSON.stringify(route.params)}
       <LazyView load={loadChangeAnalysisView} params={route.params} {deliveryState} />

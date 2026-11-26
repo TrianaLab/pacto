@@ -37,7 +37,7 @@ function reportedPhase(): void {
 
 const AUTOPLAY: Fig[] = [
   // Passive: a source is unavailable in the demo, so the trust story is told.
-  { name: 'Overview trust figure', sel: '#fig-trust', open: (p) => p.goto('/#/fleet').then(() => undefined) },
+  { name: 'Overview trust figure', sel: '#fig-trust', open: (p) => p.goto('/#/fleet?more=1').then(() => undefined) },
   { name: 'Sources trust figure', sel: '#fig-sources', open: (p) => p.goto('/#/fleet/sources').then(() => undefined) },
   // Passive: a held change.
   { name: 'Delivery change rail', sel: '[data-testid="change-figure"]', open: (p) => p.goto('/#/delivery/changes/test/pay-agent-promote-17').then(() => undefined) },

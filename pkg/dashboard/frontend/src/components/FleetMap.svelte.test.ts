@@ -57,8 +57,65 @@ describe('FleetMap', () => {
     expect(canvas.style.touchAction === '' || canvas.style.touchAction === 'none').toBe(true);
     expect([...target.querySelectorAll('[aria-label="Level of detail"] button')].map((b) => b.textContent)).toEqual(['Groups', 'Services', 'Names', 'Details']);
     expect(target.querySelector('[aria-current="step"]')?.textContent).toBe('Names');
-    expect(target.querySelector('[data-testid="fleet-map-live"]')?.textContent).toBe('Level 2, Names');
+    expect(target.querySelector('[data-testid="fleet-map-live"]')?.textContent).toBe('Level 2, Names: 2 domains; worst: Payments ✕2 ▲3.');
     expect(target.querySelector('nav[aria-label="Where you are"]')?.textContent).toContain('Whole fleet');
+  });
+
+  it('says the level in words and lists the groups worst first, each opening its page (A5)', async () => {
+    const { target } = await renderMap();
+    expect(target.querySelector('[data-testid="fleet-map-level"]')?.textContent).toBe('Level 2, Names: 2 domains; worst: Payments ✕2 ▲3.');
+    const list = target.querySelector('[data-testid="fleet-map-list"]') as HTMLElement;
+    expect(list.querySelector('h2')?.textContent).toBe('Domains by attention');
+    const rows = [...list.querySelectorAll('li')];
+    expect(rows.map((r) => r.querySelector('a')?.getAttribute('href'))).toEqual(['#/fleet/domains/payments', '#/fleet/domains/checkout']);
+    // The glyphs are decoration; the words say the counts.
+    expect(rows[0].querySelector('.visually-hidden')?.textContent).toBe('2 errors, 3 warnings');
+    expect(rows[1].textContent).toContain('3 services');
+  });
+
+  it('frames a group with no page of its own on the map, and names a team by its owner page', async () => {
+    const a = mapAnswer('snap-1', { groupBy: 'environment' });
+    a.groups = a.groups!.map((g) => ({ ...g, kind: 'environment' }));
+    const { target } = await renderMap(a);
+    expect(target.querySelector('[data-testid="fleet-map-list"] h2')?.textContent).toBe('Environments by attention');
+    const b = target.querySelector('[data-testid="fleet-map-list"] li button') as HTMLButtonElement;
+    expect(b.title).toBe('Payments');
+    const before = hooks().view();
+    b.click();
+    flushSync();
+    await hooks().idle();
+    // Framed: the camera moved onto the group.
+    expect(hooks().view()).not.toEqual(before);
+    done();
+    const t = mapAnswer('snap-1', { groupBy: 'team' });
+    t.groups = t.groups!.map((g) => ({ ...g, kind: 'team', key: `team:${g.key}` }));
+    const r = await renderMap(t);
+    expect(r.target.querySelector('[data-testid="fleet-map-list"] a')?.getAttribute('href')).toBe('#/fleet/owners/team%3Apayments');
+  });
+
+  it('lists the decisions waiting first in the rail where delivery is served', async () => {
+    const inbox = vi.spyOn(api, 'deliveryInbox').mockResolvedValue({
+      held: [{ namespace: 'billing', name: 'promote-1', stage: 'production', service: 'billing-api', question: 'Promote 2.0.0 to production? It breaks one consumer.', phase: 'Held', type: 'promote' }],
+      heldPage: { total: 5 },
+    } as never);
+    const { target } = await renderMap(mapAnswer(), { params: { rail: 'open' }, delivery: true } as never);
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="fleet-map-rail-decisions"]')).toBeTruthy());
+    const dec = target.querySelector('[data-testid="fleet-map-rail-decisions"]') as HTMLElement;
+    expect(inbox).toHaveBeenCalledWith({ limit: 3 });
+    expect(dec.querySelector('h3')?.textContent).toBe('Decisions (5)');
+    const a = dec.querySelector('li a') as HTMLAnchorElement;
+    expect(a.getAttribute('href')).toBe('#/delivery/changes/billing/promote-1');
+    expect(a.textContent).toContain('Promote 2.0.0 to production?');
+    expect(a.textContent).not.toContain('It breaks');
+    expect(dec.querySelector('a.rail-link')?.textContent).toBe('All 5 decisions');
+    expect(dec.querySelector('a.rail-link')?.getAttribute('href')).toBe('#/delivery/inbox');
+  });
+
+  it('asks for no decision without delivery', async () => {
+    const inbox = vi.spyOn(api, 'deliveryInbox');
+    const { target } = await renderMap(mapAnswer(), { params: { rail: 'open' } });
+    expect(inbox).not.toHaveBeenCalled();
+    expect(target.querySelector('[data-testid="fleet-map-rail-decisions"]')).toBeNull();
   });
 
   it('keyboard + - 0 and arrows', async () => {
@@ -150,7 +207,7 @@ describe('FleetMap', () => {
     const { target, map } = await renderMap(mapAnswer(), { onparams });
     expect(pressed(target, 'Group by')).toEqual(['Domain']);
     expect(pressed(target, 'Show')).toEqual(['Both']);
-    expect(target.querySelector('[data-testid="fleet-map-summary"]')?.textContent).toMatch(/^Showing 8 services and 3 dependencies, expected and observed, in 2 domains\. As of .+\.$/);
+    expect(target.querySelector('[data-testid="fleet-map-summary"]')?.textContent).toMatch(/^Showing 8 services and 3 dependencies, expected and observed, in 2 domains\. Level 2, Names: 2 domains; worst: Payments ✕2 ▲3\. As of .+\.$/);
     button(target, 'Owner team').click();
     flushSync();
     expect(onparams).toHaveBeenLastCalledWith({ groupBy: 'team' });

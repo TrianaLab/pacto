@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { gateMode, toggleSidebar } from './layoutGate';
+import { openMoreDetails } from './home';
 
 // The fleet map on the narrative demo (509-S12): the Overview leads with it, the
 // Operational graph is the same map full screen, and a service focus is its left-to-right
@@ -36,7 +37,7 @@ const live = (page: Page) => page.getByTestId('fleet-map-live');
 test.describe('fleet map', () => {
   test('the Overview leads with the map, its two figures and the attention rail', async ({ page }) => {
     await openMap(page);
-    await expect(page.getByRole('heading', { level: 1 }).filter({ hasText: 'Is anything wrong?' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 }).filter({ hasText: /^Home$/ })).toBeVisible();
     await expect(page.getByTestId('figure-match')).toBeVisible();
     await expect(page.getByTestId('figure-completeness')).toBeVisible();
     await expect(canvas(page)).toBeVisible();
@@ -202,10 +203,13 @@ test.describe('fleet map', () => {
       await axe('only problems');
       await page.getByRole('button', { name: 'Only problems' }).click();
       // A Most missing row opens the map, or a list, filtered on that section.
+      await openMoreDetails(page);
       const row = page.getByTestId('completeness-most-missing').getByRole('link').first();
       await row.click();
       await expect(page).toHaveURL(/missing=|gap=/);
       await page.goto('/#/fleet?missing=configuration');
+      // The pointer left over a legend after the row's click would dim the bar it hovers.
+      await page.mouse.move(0, 0);
       await expect(page.getByTestId('fleet-map-mode')).toContainText('Missing contract sections.', { timeout: T });
       await axe('missing');
       // The environment picker.

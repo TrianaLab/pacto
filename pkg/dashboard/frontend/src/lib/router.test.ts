@@ -347,6 +347,9 @@ describe('parseHash — fleet product IA', () => {
     expect(parseHash('#/fleet?groupBy=team&lens=observed&only=problems&focus=a%2Fb&hops=2&rail=closed&bogus=1')).toEqual({
       view: 'fleet-overview', params: { groupBy: 'team', lens: 'observed', only: 'problems', focus: 'a/b', hops: '2', rail: 'closed' },
     });
+    // Home keeps its More details fold open in the query; the full-screen map has none.
+    expect(parseHash('#/fleet?more=1').params).toEqual({ more: '1' });
+    expect(parseHash('#/fleet/graph?more=1').params).toEqual({});
     expect(parseHash('#/fleet/graph?groupBy=environment&env=prod&gaps=expected-only')).toEqual({
       view: 'fleet', params: { groupBy: 'environment', env: 'prod', gaps: 'expected-only' },
     });

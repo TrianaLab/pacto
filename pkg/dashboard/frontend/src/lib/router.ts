@@ -174,9 +174,11 @@ export function parseHash(hash: string | null | undefined): Route {
 // shareable and Back restores it, and the attention filters of the rail beside it.
 const MAP_QUERY = ['groupBy', 'lens', 'only', 'gaps', 'missing', 'env', 'focus', 'hops', 'rail'] as const;
 const RAIL_QUERY = ['category', 'owner', 'ownerKey', 'source', 'service', 'businessDomain', 'severity', 'status', 'staleOnly'] as const;
+// Home's own state: whether More details is open.
+const HOME_QUERY = ['more'] as const;
 
 function parseFleet(path: string, query: string): Route {
-  if (path === 'fleet') return { view: 'fleet-overview', params: pick(query, [...MAP_QUERY, ...RAIL_QUERY]) };
+  if (path === 'fleet') return { view: 'fleet-overview', params: pick(query, [...MAP_QUERY, ...RAIL_QUERY, ...HOME_QUERY]) };
   const rest = path.slice('fleet/'.length);
 
   // Operational graph: the search-first product graph. The projection/perspective,
@@ -204,7 +206,7 @@ function parseFleet(path: string, query: string): Route {
   // Needs attention is the list beside the Overview's map: an attention link opens
   // the Overview with that list open and filtered. `owner` is what the reader typed
   // and `ownerKey` the canonical owner an owner-page link carried; both travel.
-  if (rest === 'attention') return { view: 'fleet-overview', params: { ...pick(query, [...MAP_QUERY, ...RAIL_QUERY]), rail: 'open' } };
+  if (rest === 'attention') return { view: 'fleet-overview', params: { ...pick(query, [...MAP_QUERY, ...RAIL_QUERY, ...HOME_QUERY]), rail: 'open' } };
 
   // Change analysis: ONE workspace answering "what changed, and what does that change
   // affect". The service is a canonical ServiceKey path segment; `name` is only ever a

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { settle } from './ready';
+import { openMoreDetails } from './home';
 
 // External systems against the built WASM demo, at 1280px with the wide fallback font CI
 // renders with: the Overview services line, the list and its class filter, an external
@@ -26,6 +27,7 @@ test.describe('WASM demo — external systems', () => {
   test('the Overview splits the services line and links the external systems', async ({ page }) => {
     await page.goto('/#/fleet');
     await page.addStyleTag({ content: WIDE_FONT });
+    await openMoreDetails(page);
     const line = page.getByTestId('overview-services-line');
     await expect(line).toBeVisible({ timeout: T });
     await expect(line).toContainText(/\d+ declared(, \d+ inferred[^,]*)?, \d+ external/);

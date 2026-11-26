@@ -174,7 +174,10 @@ describe('FleetOverview — domain breakdown', () => {
       },
       attention: empty, recentEvidence: empty, entryPoints: [],
     });
-    const { target, done } = mountView(FleetOverview);
+    const { target, done } = mountView(FleetOverview, { params: { more: '1' } });
+    // The domain table is the fine search behind the table view.
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="overview-table"] button')).toBeTruthy());
+    (target.querySelector('[data-testid="overview-table"] button') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(target.querySelector('[data-testid="overview-by-domain"]')).toBeTruthy());
     expect(target.querySelector('[data-testid="overview-by-scope"] thead th')?.textContent).toBe('Scope');
     const table = target.querySelector('[data-testid="overview-by-domain"]') as HTMLElement;

@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { boot } from './typographyChecks';
 import { appReady, settle } from './ready';
 import { installScaleFixture } from './layoutGate';
+import { openMoreDetails } from './home';
 
 /** detect.FluxInstallHint, the compiled-in proposal every Applier row shows. */
 const FLUX_INSTALL_HINT = 'Set idp.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set idp.flux.install=true';
@@ -52,25 +53,21 @@ const NAV_PILLS = 13;
 const EGRESS_ROWS = { 'kernel-egress': 'partial', 'istio-egress': 'complete', 'cilium-fqdn': 'unavailable', 'egress-gateway': 'partial' };
 
 async function overviewSources(page: Page) {
+  await openMoreDetails(page);
   const band = page.locator('#sec-sources');
   await expect(band).toBeVisible();
   return band;
 }
 
 test.describe('the overview leads to the data sources', () => {
-  test('data sources are a section of the overview, in its contents, with one way in', async ({ page }) => {
+  test('data sources are a section of Home, with one way in', async ({ page }) => {
     await boot(page, '#/fleet');
     const band = await overviewSources(page);
 
     // A section, not a caption: its own heading, and the section is labelled by it.
-    const heading = band.getByRole('heading', { level: 2, name: 'Data sources' });
+    const heading = band.getByRole('heading', { level: 3, name: 'Data sources' });
     await expect(heading).toBeVisible();
     await expect(band).toHaveAttribute('aria-labelledby', (await heading.getAttribute('id'))!);
-
-    // Findable from the page contents, which builds itself from the DOM. The entries
-    // are BUTTONS, not links -- an href="#sec-..." would be a second meaning for the
-    // fragment in a hash-routed app.
-    await expect(page.locator('.toc').getByRole('button', { name: 'Data sources', exact: true })).toHaveCount(1);
 
     // One action into the complete inventory, and it is the only one in the section.
     const viewAll = band.getByRole('link', { name: 'View all data sources' });
@@ -145,7 +142,7 @@ test.describe('overview to inventory to source and back', () => {
     await expect(page.locator('main h1')).toContainText('Data sources');
     await expect(page.locator('.lv-item').first()).toBeVisible();
     await page.goBack();
-    await expect(page.locator('main h1')).toContainText('Is anything wrong?');
+    await expect(page.locator('main h1')).toHaveText('Home');
     await expect(page.locator('#sec-sources')).toBeVisible();
     await page.goForward();
     await expect(page.locator('main h1')).toContainText('Data sources');

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { appReady, settle } from './ready';
+import { openMoreDetails } from './home';
 
 // Organizational health against the built WASM demo (#460): every count on the overview
 // opens a list of exactly what it counts. The demo holds one target whose health check
@@ -24,6 +25,7 @@ const listTotal = (page: Page) => page.evaluate(() => {
 async function overview(page: Page) {
   await appReady(page, '/#/fleet');
   await page.addStyleTag({ content: WIDE_FONT });
+  await openMoreDetails(page);
   await expect(page.locator('#sec-health')).toBeVisible({ timeout: T });
 }
 
@@ -153,6 +155,7 @@ test.describe('WASM demo — overview domains table form', () => {
     test(`is a table at ${width}px wide`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await overview(page);
+      await page.getByTestId('overview-table').getByRole('button').click();
       const table = page.getByTestId('overview-by-domain');
       await table.scrollIntoViewIfNeeded();
       await expect.poll(() => table.evaluate((t) => getComputedStyle(t).display), { timeout: T }).toBe('table');

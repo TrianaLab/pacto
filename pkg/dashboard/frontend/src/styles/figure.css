@@ -507,7 +507,7 @@ a.lane-note { color: var(--c-accent); font-size: var(--text-sm); }
 .trust { display: grid; grid-template-columns: minmax(0, 26rem) 96px max-content; align-items: center; min-width: 0; }
 .srcs { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; min-width: 0; }
 .src { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; min-height: 2.75rem; }
-.src-t { flex: 1 1 0; display: grid; gap: 2px; min-width: 0; text-align: right; font-size: var(--text-sm); line-height: 1.35; }
+.src-t { flex: 1 1 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; text-align: right; font-size: var(--text-sm); line-height: 1.35; overflow-wrap: break-word; }
 .src-t .id { display: block; overflow: hidden; white-space: nowrap; }
 .src.stat .src-t { flex: 0 1 auto; text-align: left; }
 .src-n { flex: none; min-width: 3.2ch; text-align: right; font: 700 1.5rem/1.15 var(--font-display); font-variant-numeric: tabular-nums; }

@@ -458,7 +458,8 @@ describe('product design system', () => {
     // Comments and `<svelte:*>` bindings render nothing, so they may precede the shell.
     // One alternative per character class, none of them overlapping and none nested in a
     // second quantifier, so the prelude has a single parse instead of one per comment.
-    const ROOT = /<\/script>(?:\s|<!--(?:[^-]|-(?!->))*-->|<svelte:[^>]*>)*<div class="product-page">/;
+    // ListPage (the #600 list anatomy) opens the same shell itself.
+    const ROOT = /<\/script>(?:\s|<!--(?:[^-]|-(?!->))*-->|<svelte:[^>]*>)*(?:<div class="product-page">|<ListPage\b)/;
     const offenders = PAGES.filter((f) => !ROOT.test(f.body)).map((f) => f.rel);
     expect(offenders, `a product page with a shell of its own:\n  ${offenders.join('\n  ')}`).toEqual([]);
     expect(PAGES.length, 'no product pages were scanned').toBeGreaterThan(6);

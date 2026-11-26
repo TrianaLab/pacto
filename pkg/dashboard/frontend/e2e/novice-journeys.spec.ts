@@ -45,7 +45,7 @@ test.describe('novice journey — a first-time user reads ONE product', () => {
   test('J1: the app opens on operational state with exactly the primary destinations', async ({ page }) => {
     await page.goto('/');
     await expect(page).toHaveURL(/#\/fleet$/, { timeout: T });
-    await expect(page.getByRole('heading', { level: 1, name: 'Is anything wrong?' })).toBeVisible({ timeout: T });
+    await expect(page.getByRole('heading', { level: 1, name: 'Home', exact: true })).toBeVisible({ timeout: T });
     // The question in the title is answered in one line straight under it.
     await expect(page.getByTestId('overview-answer')).toBeVisible({ timeout: T });
     const nav = page.getByRole('navigation', { name: 'Primary' }).first();
@@ -60,13 +60,11 @@ test.describe('novice journey — a first-time user reads ONE product', () => {
 
   // J2. "What is wrong right now?" Triage is reachable in one click and its reasons are
   // written in words, not in the backend's enum slugs.
-  test('J2: attention triage is one click away and its categories are plain language', async ({ page }) => {
+  test('J2: attention triage is in view on Home and its categories are plain language', async ({ page }) => {
     await boot(page);
     await page.goto('/#/fleet');
-    await page.getByRole('link', { name: /need attention/ }).click();
-    await expect(page).toHaveURL(/#\/fleet\/attention/, { timeout: T });
-    // The list beside the Overview's map names each item's category in words; the raw
-    // wire values stay in the URL.
+    // The list beside Home's map names each item's category in words; the raw wire
+    // values stay in the URL.
     await expect(page.getByTestId('fleet-map-rail')).toBeVisible({ timeout: T });
     // allTextContents does not retry: wait for the rail's items before reading them.
     const items = page.getByTestId('fleet-map-rail-item').locator('.ritem-c');
@@ -230,7 +228,8 @@ test.describe('novice journey — a first-time user reads ONE product', () => {
   test('J11: data sources are named as such and explain that degraded is not zero', async ({ page }) => {
     await boot(page);
     await page.goto('/#/fleet');
-    await page.getByRole('link', { name: /View all data sources/ }).click();
+    // Home's sources tile names them and opens the inventory.
+    await page.getByTestId('figure-sources').getByRole('link', { name: 'Data sources', exact: true }).click();
     await expect(page).toHaveURL(/#\/fleet\/sources$/, { timeout: T });
     await expect(page.getByRole('heading', { level: 1, name: 'Data sources' })).toBeVisible({ timeout: T });
     const body = await page.locator('main').innerText();

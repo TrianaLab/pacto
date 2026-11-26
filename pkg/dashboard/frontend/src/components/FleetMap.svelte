@@ -29,7 +29,7 @@
   import { scopeQuery } from '../lib/scope.svelte';
   import { MOTION, prefersReducedMotion } from '../lib/motion';
   import { FleetMapStore, type GroupBy } from '../lib/fleetMap/store.svelte';
-  import { LENSES, groupCount, mapNote, summary, type Lens } from '../lib/fleetMap/lens';
+  import { LENSES, attentionWords, groupCount, levelSummary, mapNote, rankGroups, summary, type Lens } from '../lib/fleetMap/lens';
   import { formatRelative } from '../lib/dateFormat';
   import { GAP_KINDS, MISSING_SECTIONS, environmentChoices, gapCount, modeFrom, modeParams, toggleGap, type GapKind, type Mode } from '../lib/fleetMap/modes';
   import { attentionCategoryLabel } from '../lib/entityLabels';
@@ -53,7 +53,8 @@
     params = {},
     store = new FleetMapStore(),
     onparams = replaceHashParams,
-  }: { variant?: 'embedded' | 'full'; params?: Record<string, string>; store?: FleetMapStore; onparams?: (patch: Patch) => void } = $props();
+    delivery = false,
+  }: { variant?: 'embedded' | 'full'; params?: Record<string, string>; store?: FleetMapStore; onparams?: (patch: Patch) => void; delivery?: boolean } = $props();
 
   const GROUPINGS: readonly GroupBy[] = ['domain', 'team', 'environment'];
   const GROUP_WORDS: Record<GroupBy, string> = { domain: 'Domain', team: 'Owner team', environment: 'Environment' };
@@ -563,11 +564,19 @@
   /** callWords is "N services call it, it calls M". */
   const callWords = (callers: number, callees: number) =>
     `${callers === 1 ? '1 service calls' : `${formatCount(callers)} services call`} it, it calls ${formatCount(callees)}`;
+  // The canvas in words (A5): the level in one sentence, and the groups worst first as a
+  // list in view, each opening its page (a domain or a team) or framing it on the map.
+  const levelText = $derived(answer ? levelSummary(answer, lvl, LEVEL_NAMES[lvl]) : '');
+  const ranked = $derived(answer ? rankGroups(answer) : []);
+  const LIST_SHOWN = 7;
+  const LIST_TITLE: Record<GroupBy, string> = { domain: 'Domains', team: 'Teams', environment: 'Environments' };
+  const groupHref = (g: (typeof groups)[number]) =>
+    g.kind === 'domain' ? fleetEntityUrl('domain', g.key) : g.kind === 'team' ? fleetEntityUrl('owner', g.key) : '';
   const live = $derived(
     layout ? `Focus on ${layout.focus.name}: ${callWords(layout.callers, layout.callees)}. Escape returns to the whole fleet.`
       : selected ? `Selected ${selected.node.label || selected.node.name}${selected.node.outsideContract ? `, ${outsideWords(selected.node.outsideContract)}` : ''}. Enter opens it, Escape clears the selection.`
         : tipGroup ? `${tipGroup.label}: ${tipWords(tipGroup).join(', ')}. Enter frames it.`
-          : `Level ${lvl}, ${LEVEL_NAMES[lvl]}${centre ? `, ${centre}` : ''}`,
+          : `${levelText}${centre ? ` Centred on ${centre}.` : ''}`,
   );
   const focusGroup = $derived(layout ? byKey.get(layout.group)?.label ?? layout.group : '');
 
@@ -678,7 +687,7 @@
     </label>
   {/if}
 </div>
-{#if answer}<p class="fm-summary" data-testid="fleet-map-summary">{summary(answer, shown)}{#if note}{' '}<span class="fm-note" data-testid="fleet-map-note">{note}</span>{/if}</p>{/if}
+{#if answer}<p class="fm-summary" data-testid="fleet-map-summary">{summary(answer, shown)}{#if levelText && !layout}{' '}<span data-testid="fleet-map-level">{levelText}</span>{/if}{#if note}{' '}<span class="fm-note" data-testid="fleet-map-note">{note}</span>{/if}</p>{/if}
 {#if layout}
   <div class="fm-modebar" data-testid="fleet-map-focus">
     <p>
@@ -795,7 +804,7 @@
       {#each etip.tip.lines as line (line)}<span>{line}</span>{/each}
     </div>
   {/if}
-  <FleetMapRail open={railShown} filters={railFilters} current={focusItem} ontoggle={railToggle} onclear={clearRail}
+  <FleetMapRail {delivery} open={railShown} filters={railFilters} current={focusItem} ontoggle={railToggle} onclear={clearRail}
     onfocus={(service, item) => focusService(service, item, hops)} />
   <div class="visually-hidden" aria-live="polite" data-testid="fleet-map-live">{live}</div>
 </div>
@@ -819,6 +828,22 @@
     </li>
   {/each}
 </ul>
+{#if ranked.length && !layout}
+  <section class="fm-list" aria-labelledby="fm-list-h" data-testid="fleet-map-list">
+    <h2 id="fm-list-h" class="t-subsection-title">{LIST_TITLE[answer?.groupBy as GroupBy] ?? 'Groups'} by attention</h2>
+    <ol>
+      {#each ranked.slice(0, LIST_SHOWN) as g (g.key)}
+        {@const href = groupHref(g)}
+        <li>
+          {#if href}<a {href} title={g.label}><bdi>{g.label}</bdi></a>
+          {:else}<button type="button" title={g.label} onclick={() => { toGroup(g.key); canvas?.focus({ preventScroll: true }); }}><bdi>{g.label}</bdi></button>{/if}
+          <span class="fm-list-n">{#if attentionWords(g)}<span aria-hidden="true">{attentionWords(g)}</span><span class="visually-hidden">{countOf(g.attention.errors, 'error')}, {countOf(g.attention.warnings, 'warning')}</span>{/if} {countOf(groupCount(g, shown), 'service')}</span>
+        </li>
+      {/each}
+    </ol>
+    {#if ranked.length > LIST_SHOWN}<p class="t-meta fm-list-more">{formatCount(ranked.length - LIST_SHOWN)} more on the map.</p>{/if}
+  </section>
+{/if}
 </section>
 
 <style>
@@ -832,6 +857,14 @@
   .fm-toggle, .fm-chip, .fm-clear { border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface); }
   .fm-env { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--text-sm); color: var(--c-text-2); }
   .fm-env select { min-block-size: 32px; max-inline-size: 16rem; }
+  .fm-list { display: flex; flex-direction: column; gap: var(--sp-1); min-inline-size: 0; }
+  .fm-list h2 { margin: 0; }
+  .fm-list ol { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: 2px var(--sp-4); }
+  .fm-list li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); min-inline-size: 0; min-block-size: 24px; }
+  .fm-list a, .fm-list li > button { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-accent); background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-align: start; }
+  .fm-list-n { flex: none; font-size: var(--text-sm); color: var(--c-text-2); font-variant-numeric: tabular-nums; }
+  .fm-list-more { margin: 0; }
+  @media (pointer: coarse) { .fm-list li, .fm-list a, .fm-list li > button { min-block-size: 44px; } .fm-list a, .fm-list li > button { display: inline-flex; align-items: center; } }
   .fm-summary { margin: 0; font-size: var(--text-sm); color: var(--c-text-2); overflow-wrap: anywhere; }
   .fm-note { color: var(--c-text-3); }
   .fm-modebar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface-raised); font-size: var(--text-sm); }

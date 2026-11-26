@@ -3061,6 +3061,16 @@ function openCandidates(mode: 'candidates' | 'candidates-zero' | 'candidates-fai
 
 export const ROUTES: Route[] = [
   { name: 'overview', hash: '#/fleet' },
+  // Home over the fleet (#600 P14): its folded details and its table view opened.
+  { name: 'overview more details', hash: '#/fleet?more=1' },
+  {
+    name: 'overview table view', open: async (page) => {
+      await page.goto('/#/fleet');
+      await page.getByTestId('overview-table').getByRole('button').click();
+      await expect(page.getByTestId('overview-by-domain')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0)); // the click scrolled the table into view; the gate reads from the top
+    },
+  },
   { name: 'overview watched namespaces', open: async (page) => { await page.addInitScript(() => { (window as unknown as { __scoped?: boolean }).__scoped = true; }); await page.goto('/#/fleet'); await page.reload(); } }, // reload: the init script only runs on a new document
   { name: 'services', list: true, hash: '#/fleet/services' },
   { name: 'owners', list: true, hash: '#/fleet/owners' },

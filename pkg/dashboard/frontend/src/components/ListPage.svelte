@@ -10,10 +10,13 @@
   import PageHeader from './PageHeader.svelte';
 
   let {
-    view, title = '', chips, headline, context, figure, attention, folds, table, children,
+    view, title = '', asOf = '', revalidating = false, backdrop = false, actions = [],
+    chips, headline, context, figure, attention, folds, table, children,
   }: {
     view: Route['view'];
     title?: string;
+    /** The header's snapshot age, poll state, landing backdrop and links (PageHeader). */
+    asOf?: string; revalidating?: boolean; backdrop?: boolean; actions?: { href: string; label: string }[];
     chips?: Snippet; headline?: Snippet; context?: Snippet; figure?: Snippet;
     attention?: Snippet; folds?: Snippet; table?: Snippet; children?: Snippet;
   } = $props();
@@ -22,7 +25,7 @@
 </script>
 
 <div class="product-page list-page" data-view={view}>
-  <PageHeader title={title || info.title} subtitle={info.purpose}>{@render chips?.()}</PageHeader>
+  <PageHeader title={title || info.title} subtitle={info.purpose} {asOf} {revalidating} {backdrop} {actions}>{@render chips?.()}</PageHeader>
   {@render headline?.()}
   {@render context?.()}
   {@render figure?.()}
