@@ -805,6 +805,11 @@ type Plan struct {
 	// the promoter leaves it empty.
 	// +optional
 	Precedent *Precedent `json:"precedent,omitempty"`
+	// Provision is the resource changes the running revision asks for in
+	// this environment; on a promote, a preview of what provisioning will
+	// plan after it ships.
+	// +optional
+	Provision *ProvisionPlan `json:"provision,omitempty"`
 }
 
 // Precedent is what the records attached to a version say happened to it.

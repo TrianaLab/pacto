@@ -330,6 +330,7 @@ func printPlan(w io.Writer, p delivery.PlanAnswer) {
 		printVerdict(w, "  ", v)
 	}
 	printPlanManifests(w, p)
+	printPlanProvision(w, p.Provision)
 	if p.Question != "" {
 		_, _ = fmt.Fprintf(w, "question:  %s\n", p.Question)
 	}
@@ -415,6 +416,34 @@ func printPlanManifests(w io.Writer, p delivery.PlanAnswer) {
 		for _, item := range strings.Split(c[k], "; ") {
 			_, _ = fmt.Fprintf(w, "%-11s%s\n", k+":", item)
 		}
+	}
+}
+
+// printPlanProvision lists the resource changes the plan asks the provider's
+// adapter for, one line each, then why the list may be incomplete.
+func printPlanProvision(w io.Writer, p *delivery.ProvisionPlan) {
+	if p == nil {
+		return
+	}
+	for _, c := range p.Changes {
+		parts := []string{c.Action, cmp.Or(c.Kind, "kind set by the provider's adapter"), c.Namespace + "/" + c.Name,
+			"offering " + strings.TrimSuffix(c.Offering+"@"+shortDigest(c.OfferingDigest), "@")}
+		if c.Class != "" {
+			parts = append(parts, "class "+c.Class)
+		}
+		if len(c.Fields) > 0 {
+			parts = append(parts, "fields "+strings.Join(c.Fields, ", "))
+		}
+		if c.Stateful {
+			parts = append(parts, "stateful (deletionPolicy "+c.DeletionPolicy+")")
+		}
+		if c.Destructive {
+			parts = append(parts, "destructive")
+		}
+		_, _ = fmt.Fprintf(w, "provision: %s\n", strings.Join(parts, "  "))
+	}
+	for _, u := range p.Unknown {
+		_, _ = fmt.Fprintf(w, "provision: unknown: %s\n", u)
 	}
 }
 

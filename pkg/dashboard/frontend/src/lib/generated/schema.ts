@@ -2786,6 +2786,7 @@ export interface components {
             order?: components["schemas"]["Delivery.Order"];
             precedent?: components["schemas"]["Delivery.Precedent"];
             predicted: string;
+            provision?: components["schemas"]["Delivery.ProvisionPlan"];
             question?: string;
             to?: string;
             toVersion?: string;
@@ -2803,6 +2804,7 @@ export interface components {
             order?: components["schemas"]["Delivery.Order"];
             precedent?: components["schemas"]["Delivery.Precedent"];
             predicted: string;
+            provision?: components["schemas"]["Delivery.ProvisionPlan"];
             question?: string;
             to?: string;
             toVersion?: string;
@@ -2866,6 +2868,50 @@ export interface components {
             /** @description What to do, often a command to copy */
             fix?: string;
             message: string;
+        };
+        "Delivery.ProvisionChange": {
+            /**
+             * @description What happens to the resource: create, update, replace (a class or contract-tier change) or delete
+             * @enum {string}
+             */
+            action: "create" | "update" | "replace" | "delete";
+            /** @description The class the consumer requests */
+            class?: string;
+            /** @description The consumer configuration that names the offering */
+            configuration: string;
+            /**
+             * @description Orphan for a stateful offering, whose data outlives a delete; Delete otherwise
+             * @enum {string}
+             */
+            deletionPolicy: "Orphan" | "Delete";
+            /** @description True for a delete, replace or shrink of a stateful offering: a person decides */
+            destructive?: boolean;
+            /** @description The changed value paths of an update or replace, sorted; offering when the offering digest changed */
+            fields?: string[] | null;
+            /** @description The resource kind the provider's adapter last reported for this offering; empty before its first report, when the adapter sets it */
+            kind?: string;
+            /** @description The name of the resource and of its connection Secret */
+            name: string;
+            /** @description The namespace of the resource: the Stage's namespace */
+            namespace: string;
+            /** @description The offering kind (service.offering of the offering contract) */
+            offering: string;
+            /** @description The offering contract digest the change renders; empty when the reference pins none */
+            offeringDigest?: string;
+            /** @description The repository of the offering contract */
+            offeringRepository?: string;
+            /** @description True when the offering declares stateful state */
+            stateful?: boolean;
+        };
+        "Delivery.ProvisionPlan": {
+            /** @description The resource changes, by configuration */
+            changes?: components["schemas"]["Delivery.ProvisionChange"][] | null;
+            /** @description The environment the changes apply in */
+            environment: string;
+            /** @description The consumer contract reference the changes render */
+            revision?: string;
+            /** @description Why the changes may be incomplete; empty when Pacto read both revisions */
+            unknown?: string[] | null;
         };
         "Delivery.PublisherIdentity": {
             /** @description The certificate is a CI workload identity: it attests a source repository */

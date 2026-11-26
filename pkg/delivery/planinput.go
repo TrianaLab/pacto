@@ -41,7 +41,7 @@ type PlanSources interface {
 // (ClassPolicy.ManifestInspector), a promote's deploy artifact is inspected,
 // but only when pacto.manifests asks: never here.
 func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec, stage StageObject, class ActorClass, now time.Time, inspect bool) (PlanInput, error) {
-	in := PlanInput{Spec: spec, Stage: stage.Spec, Status: stage.Status, Class: class,
+	in := PlanInput{Spec: spec, Stage: stage.Spec, Status: stage.Status, Namespace: stage.Metadata.Namespace, Class: class,
 		From: Revision{Digest: spec.Params.From}, To: Revision{Digest: spec.Params.To}, InspectManifests: inspect}
 	if spec.Type == TypeAutonomy {
 		// A raise asks the team of the contract running now: the pointer,

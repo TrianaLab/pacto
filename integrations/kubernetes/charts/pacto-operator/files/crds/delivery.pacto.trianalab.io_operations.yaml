@@ -525,6 +525,83 @@ spec:
                     description: Prediction is what plan() expects the promoter to
                       do.
                     type: string
+                  provision:
+                    description: |-
+                      Provision is the resource changes the running revision asks for in
+                      this environment; on a promote, a preview of what provisioning will
+                      plan after it ships.
+                    properties:
+                      changes:
+                        items:
+                          description: |-
+                            ProvisionChange is one resource the running revision of a consumer asks
+                            the provider's adapter to create, update, replace or delete in one
+                            environment. It carries no values: it is Operation status, and the values
+                            travel only on the signed provision intent.
+                          properties:
+                            action:
+                              enum:
+                              - create
+                              - update
+                              - replace
+                              - delete
+                              type: string
+                            class:
+                              type: string
+                            configuration:
+                              type: string
+                            deletionPolicy:
+                              enum:
+                              - Orphan
+                              - Delete
+                              type: string
+                            destructive:
+                              type: boolean
+                            fields:
+                              items:
+                                type: string
+                              type: array
+                            kind:
+                              description: |-
+                                Kind is the resource kind the provider's adapter last reported for
+                                this offering; empty before its first report.
+                              type: string
+                            name:
+                              type: string
+                            namespace:
+                              type: string
+                            offering:
+                              type: string
+                            offeringDigest:
+                              type: string
+                            offeringRepository:
+                              type: string
+                            stateful:
+                              type: boolean
+                          required:
+                          - action
+                          - configuration
+                          - deletionPolicy
+                          - name
+                          - namespace
+                          - offering
+                          type: object
+                        maxItems: 20
+                        type: array
+                      environment:
+                        type: string
+                      revision:
+                        description: Revision is the consumer contract reference the
+                          changes render.
+                        type: string
+                      unknown:
+                        description: Unknown says why the changes may be incomplete.
+                        items:
+                          type: string
+                        type: array
+                    required:
+                    - environment
+                    type: object
                   question:
                     description: Question is the one question a human would be asked.
                     type: string
@@ -1499,6 +1576,83 @@ spec:
                     description: Prediction is what plan() expects the promoter to
                       do.
                     type: string
+                  provision:
+                    description: |-
+                      Provision is the resource changes the running revision asks for in
+                      this environment; on a promote, a preview of what provisioning will
+                      plan after it ships.
+                    properties:
+                      changes:
+                        items:
+                          description: |-
+                            ProvisionChange is one resource the running revision of a consumer asks
+                            the provider's adapter to create, update, replace or delete in one
+                            environment. It carries no values: it is Operation status, and the values
+                            travel only on the signed provision intent.
+                          properties:
+                            action:
+                              enum:
+                              - create
+                              - update
+                              - replace
+                              - delete
+                              type: string
+                            class:
+                              type: string
+                            configuration:
+                              type: string
+                            deletionPolicy:
+                              enum:
+                              - Orphan
+                              - Delete
+                              type: string
+                            destructive:
+                              type: boolean
+                            fields:
+                              items:
+                                type: string
+                              type: array
+                            kind:
+                              description: |-
+                                Kind is the resource kind the provider's adapter last reported for
+                                this offering; empty before its first report.
+                              type: string
+                            name:
+                              type: string
+                            namespace:
+                              type: string
+                            offering:
+                              type: string
+                            offeringDigest:
+                              type: string
+                            offeringRepository:
+                              type: string
+                            stateful:
+                              type: boolean
+                          required:
+                          - action
+                          - configuration
+                          - deletionPolicy
+                          - name
+                          - namespace
+                          - offering
+                          type: object
+                        maxItems: 20
+                        type: array
+                      environment:
+                        type: string
+                      revision:
+                        description: Revision is the consumer contract reference the
+                          changes render.
+                        type: string
+                      unknown:
+                        description: Unknown says why the changes may be incomplete.
+                        items:
+                          type: string
+                        type: array
+                    required:
+                    - environment
+                    type: object
                   question:
                     description: Question is the one question a human would be asked.
                     type: string

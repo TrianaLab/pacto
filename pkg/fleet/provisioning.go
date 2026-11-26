@@ -512,12 +512,12 @@ func (r *ProvisioningRecord) env() string    { return r.Environment }
 
 // staleReport reports whether r is older than the provisioning window.
 func (q *Query) staleReport(r *ProvisioningRecord) bool {
-	return q.snap.reportStale(r.ObservedAt)
+	return q.snap.ReportStale(r.ObservedAt)
 }
 
-// reportStale reports whether a report observed at t is older than the
+// ReportStale reports whether a report observed at t is older than the
 // snapshot's freshness window (RecentEvidenceWindow when unset).
-func (snap *FleetSnapshot) reportStale(t time.Time) bool {
+func (snap *FleetSnapshot) ReportStale(t time.Time) bool {
 	return snap.GeneratedAt.Sub(t) > cmp.Or(snap.provisioningWindow, RecentEvidenceWindow)
 }
 

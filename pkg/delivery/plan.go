@@ -96,8 +96,11 @@ type PlanInput struct {
 	Spec   OperationSpec
 	Stage  StageSpec
 	Status StageStatus
-	From   Revision
-	To     Revision
+	// Namespace is the Stage's namespace, where the resources it provisions
+	// live.
+	Namespace string
+	From      Revision
+	To        Revision
 	// Snapshot is the operational graph the impact pre-gate projects onto.
 	Snapshot *fleet.FleetSnapshot
 	// Class is the actor class of whoever raises the operation.
@@ -176,6 +179,7 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 		}
 		levelPromote(in, &p)
 		routeToServiceTeam(in, &p)
+		p.Provision = previewProvision(in)
 	case TypeAutonomy:
 		autonomyGate(in, &p)
 		routeToServiceTeam(in, &p)
@@ -192,6 +196,21 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 		p.Floor, p.Question = Floor{}, ""
 	}
 	return p
+}
+
+// previewProvision is what provisioning will plan once the promote ships To
+// in the Stage's environment, nil when To cannot be read or asks for no
+// change.
+func previewProvision(in PlanInput) *ProvisionPlan {
+	if in.To.Bundle == nil {
+		return nil
+	}
+	p := PlanProvision(ProvisionInput{Environment: in.Stage.Environment, Namespace: in.Namespace, Service: in.Stage.Service,
+		From: in.From, To: in.To, Snapshot: in.Snapshot})
+	if len(p.Changes) == 0 && len(p.Unknown) == 0 {
+		return nil
+	}
+	return &p
 }
 
 // rollbackImpact holds a rollback a person or agent raised that a consumer

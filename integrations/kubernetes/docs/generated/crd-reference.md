@@ -176,6 +176,24 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.precedent.entries[].verification` | `string` | no |  |  | Verification qualifies a Succeeded outcome. |
 | `status.plan.precedent.note` | `string` | no |  |  |  |
 | `status.plan.predicted` | `string` | yes |  |  | Prediction is what plan() expects the promoter to do. |
+| `status.plan.provision` | `object` | no |  |  | Provision is the resource changes the running revision asks for in this environment; on a promote, a preview of what provisioning will plan after it ships. |
+| `status.plan.provision.changes` | `[]object` | no |  |  |  |
+| `status.plan.provision.changes[].action` | `string` | yes |  | `create`, `update`, `replace`, `delete` |  |
+| `status.plan.provision.changes[].class` | `string` | no |  |  |  |
+| `status.plan.provision.changes[].configuration` | `string` | yes |  |  |  |
+| `status.plan.provision.changes[].deletionPolicy` | `string` | yes |  | `Orphan`, `Delete` |  |
+| `status.plan.provision.changes[].destructive` | `boolean` | no |  |  |  |
+| `status.plan.provision.changes[].fields` | `[]string` | no |  |  |  |
+| `status.plan.provision.changes[].kind` | `string` | no |  |  | Kind is the resource kind the provider's adapter last reported for this offering; empty before its first report. |
+| `status.plan.provision.changes[].name` | `string` | yes |  |  |  |
+| `status.plan.provision.changes[].namespace` | `string` | yes |  |  |  |
+| `status.plan.provision.changes[].offering` | `string` | yes |  |  |  |
+| `status.plan.provision.changes[].offeringDigest` | `string` | no |  |  |  |
+| `status.plan.provision.changes[].offeringRepository` | `string` | no |  |  |  |
+| `status.plan.provision.changes[].stateful` | `boolean` | no |  |  |  |
+| `status.plan.provision.environment` | `string` | yes |  |  |  |
+| `status.plan.provision.revision` | `string` | no |  |  | Revision is the consumer contract reference the changes render. |
+| `status.plan.provision.unknown` | `[]string` | no |  |  | Unknown says why the changes may be incomplete. |
 | `status.plan.question` | `string` | no |  |  | Question is the one question a human would be asked. |
 | `status.plan.to` | `string` | no |  |  |  |
 | `status.plan.toVersion` | `string` | no |  |  | ToVersion is the contract service.version of To, when it could be read. |

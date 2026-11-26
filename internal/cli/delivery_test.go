@@ -914,3 +914,27 @@ func TestNoValuesLineWithoutInspection(t *testing.T) {
 		}
 	}
 }
+
+// TestPrintPlanProvisionNamesAdapterKindWhenEmpty: a provision line names the
+// kind the adapter reported, or says the adapter sets it, and flags stateful
+// and destructive changes; unknowns follow.
+func TestPrintPlanProvisionNamesAdapterKindWhenEmpty(t *testing.T) {
+	var b strings.Builder
+	printPlan(&b, delivery.PlanAnswer{Plan: delivery.Plan{Provision: &delivery.ProvisionPlan{
+		Changes: []delivery.ProvisionChange{
+			{Action: "delete", Kind: "PostgreSQLInstance", Namespace: "team-billing", Name: "invoices-database-staging", Offering: "postgresql",
+				OfferingDigest: "sha256:4b2a00000000000000000000000000000000000000000000000000000000ffff", Class: "small", Stateful: true, Destructive: true, DeletionPolicy: "Orphan"},
+			{Action: "update", Namespace: "team-billing", Name: "invoices-cache-staging", Offering: "redis", Fields: []string{"memoryMi"}, DeletionPolicy: "Delete"},
+		},
+		Unknown: []string{"ProvisionTooLarge: 22 changes"},
+	}}})
+	for _, want := range []string{
+		"provision: delete  PostgreSQLInstance  team-billing/invoices-database-staging  offering postgresql@sha256:4b2a00000000...  class small  stateful (deletionPolicy Orphan)  destructive\n",
+		"provision: update  kind set by the provider's adapter  team-billing/invoices-cache-staging  offering redis  fields memoryMi\n",
+		"provision: unknown: ProvisionTooLarge: 22 changes\n",
+	} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("missing %q in:\n%s", want, b.String())
+		}
+	}
+}
