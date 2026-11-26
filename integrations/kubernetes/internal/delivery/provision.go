@@ -103,17 +103,23 @@ func (r *StageReconciler) supersede(ctx context.Context, provisions []dv1.Operat
 // lastProvisioned is the revision the last succeeded provision handed off,
 // "" for none: what the adapter was last asked to make.
 func lastProvisioned(provisions []dv1.Operation) string {
+	if last := lastSucceededProvision(provisions); last != nil {
+		return last.Spec.Params.To
+	}
+	return ""
+}
+
+// lastSucceededProvision is the succeeded provision of ops with the highest
+// seq, nil for none.
+func lastSucceededProvision(ops []dv1.Operation) *dv1.Operation {
 	var last *dv1.Operation
-	for i := range provisions {
-		o := &provisions[i]
-		if o.Status.Outcome == delivery.Succeeded && (last == nil || o.Status.Seq > last.Status.Seq) {
+	for i := range ops {
+		o := &ops[i]
+		if o.Spec.Type == delivery.TypeProvision && o.Status.Outcome == delivery.Succeeded && (last == nil || o.Status.Seq > last.Status.Seq) {
 			last = o
 		}
 	}
-	if last == nil {
-		return ""
-	}
-	return last.Spec.Params.To
+	return last
 }
 
 // raisedBefore reports whether a provision for the same running revision and

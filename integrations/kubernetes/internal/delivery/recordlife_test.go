@@ -307,3 +307,33 @@ func TestStreamConflictFreezesTheStage(t *testing.T) {
 		t.Fatal("a Stage with a sound stream froze")
 	}
 }
+
+// TestPromoterKeepsLastSucceededProvision: past its TTL, the Stage's last
+// succeeded provision is kept, since the next provision plans from what it
+// handed off; an earlier one goes, and a list that fails is an error.
+func TestPromoterKeepsLastSucceededProvision(t *testing.T) {
+	e := newEnv(t, stageObj(dA))
+	e.op.RecordedTTL = time.Hour
+	for i, name := range []string{"p-old", "p-last"} {
+		o := opObj(name, delivery.TypeProvision, "", contractRef(c1), bot)
+		o.Finalizers = nil
+		e.create(o)
+		seq := int64(i + 1)
+		o.Status = delivery.OperationStatus{Phase: delivery.PhaseConcluded, Outcome: delivery.Succeeded, Seq: seq, Times: delivery.Times{Finished: ts(e.now.Add(-2 * time.Hour))},
+			Record: &delivery.RecordRef{Digest: "sha256:r", Seq: seq, Kind: delivery.RecordOperation}}
+		must(t, e.c.Status().Update(context.Background(), o))
+	}
+	gone := func(name string) bool {
+		return e.c.Get(context.Background(), types.NamespacedName{Namespace: ns, Name: name}, &dv1.Operation{}) != nil
+	}
+	e.fails = fails{"list/Operation": true}
+	if err := e.reconcileOpErr("p-last"); err == nil {
+		t.Fatal("a failed list was not an error")
+	}
+	e.fails = fails{}
+	e.reconcileOp("p-last")
+	e.reconcileOp("p-old")
+	if gone("p-last") || !gone("p-old") {
+		t.Fatalf("p-last gone %v, p-old gone %v", gone("p-last"), gone("p-old"))
+	}
+}

@@ -475,3 +475,37 @@ func TestStateBounded(t *testing.T) {
 		t.Fatalf("state %+v view %+v", got, v)
 	}
 }
+
+// TestRetireWaitsForOpenProvision: a managed Stage whose provision operation
+// is still open, the delete of what its environment provisioned waiting for
+// a person, is kept until it concludes, so the delete never concludes
+// NoStage; a list that fails keeps it too.
+func TestRetireWaitsForOpenProvision(t *testing.T) {
+	pe := retiringIdp(t, interceptor.Funcs{})
+	op := &dv1.Operation{ObjectMeta: metav1.ObjectMeta{Namespace: "payments-production", Name: "payments-production-provision-1"},
+		Spec: delivery.OperationSpec{Type: delivery.TypeProvision, Stage: "payments-production"}}
+	op.Status.Phase = delivery.PhaseHeld
+	must(t, pe.c.Create(t.Context(), op))
+	pe.pass(t)
+	if !pe.has(t, &dv1.Stage{}, "payments-production", "payments-production") {
+		t.Fatal("retired while its provision is open")
+	}
+	op.Status.Phase = delivery.PhaseConcluded
+	must(t, pe.c.Update(t.Context(), op))
+	pe.pass(t)
+	if pe.has(t, &dv1.Stage{}, "payments-production", "payments-production") {
+		t.Fatal("kept once its provision concluded")
+	}
+
+	boom := errors.New("apiserver down")
+	pe2 := retiringIdp(t, interceptor.Funcs{List: func(ctx context.Context, c client.WithWatch, l client.ObjectList, opts ...client.ListOption) error {
+		if _, ok := l.(*dv1.OperationList); ok {
+			return boom
+		}
+		return c.List(ctx, l, opts...)
+	}})
+	if v := pe2.pass(t); !pe2.has(t, &dv1.Stage{}, "payments-production", "payments-production") ||
+		!pe2.missedHas(t, v, "the Stage payments-production/payments-production could not be retired: apiserver down") {
+		t.Fatalf("view %+v", v)
+	}
+}
