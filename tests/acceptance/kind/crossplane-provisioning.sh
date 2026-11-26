@@ -14,7 +14,8 @@
 # xpostgresqls (v2, namespaced, a bounded storageGi), two Compositions small
 # and large composing a ConfigMap (function-patch-and-transform and
 # function-auto-ready pinned by digest, so no cloud is needed) and the
-# accepted, stateful xpostgresql offering whose class enum names them.
+# stateful xpostgresql offering whose class enum names them, accepted because
+# the CI identity the publisher rule covers signed it.
 # invoices ships through Flux on the Stage invoices-staging (auto-nonbreaking):
 # 0.1.0 consumes xpostgresql small with staging values, 0.2.0 shrinks
 # storageGi and 0.3.0 drops the dependency. ledger runs through an Argo CD
@@ -263,10 +264,11 @@ KEYDIR="$WORK/keys"
 mkdir -p "$KEYDIR"
 "$SIGN_BIN" -root "$KEYDIR/trusted_root.json" -registry "$LREG" -subject "$CI_SUBJECT" -repository "$SOURCE" \
   "acme/apps/invoices@$(d invoices 0.1.0)" "acme/apps/invoices@$(d invoices 0.2.0)" "acme/apps/invoices@$(d invoices 0.3.0)" \
-  || fail "signing the deploy artifacts of invoices failed"
+  "acme/xpostgresql@$OFFERING_DIGEST" \
+  || fail "signing the deploy artifacts of invoices and the xpostgresql offering failed"
 # release VERSION — tag the deploy artifact of invoices VERSION with its version.
 release() { oras tag --plain-http "$LREG/acme/apps/invoices@$(d invoices "$1")" "$1" >/dev/null || fail "tagging invoices $1 failed"; }
-pass "published xpostgresql 1.0.0 ($OFFERING_DIGEST), invoices 0.1.0, 0.2.0 and 0.3.0 signed by $CI_SUBJECT, and ledger 1.0.0 and 1.1.0"
+pass "published xpostgresql 1.0.0 ($OFFERING_DIGEST) and invoices 0.1.0, 0.2.0 and 0.3.0 signed by $CI_SUBJECT, and ledger 1.0.0 and 1.1.0"
 
 section "helm install pacto: profile idp, its Flux and Crossplane, the Evidence Server and the recorder"
 RECORDER_KEY="$KEYDIR/recorder.pem"

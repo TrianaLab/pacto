@@ -176,6 +176,8 @@ func runPromoter(args []string) error {
 			"contract, or a temporary environment expires, before Pacto retires it.")
 	sink := fs.String("cdevents-sink", "", "A URL to POST a CDEvent to when a Stage Pacto created from the "+
 		"installation ladder is created or deleted (environment.created, environment.deleted), best effort.")
+	evidenceURL := fs.String("evidence-url", "", "The Evidence Server whose provisioning reports a provision plan "+
+		"reads (pacto.impact). Empty reads none, so pacto.impact is unknown and a person decides.")
 	zopts := zap.Options{}
 	zopts.BindFlags(fs)
 	_ = fs.Parse(args)
@@ -226,6 +228,7 @@ func runPromoter(args []string) error {
 	if err != nil {
 		return err
 	}
+	provisionSources(&cluster, pubs, *evidenceURL)
 	recordOpts := ocireferrer.Options{Keychain: keychain, Insecure: insecure, Scope: scope}
 	if err := trustSources(pubs, policy, recordOpts, *records, *pubPolicy, *pubPolicySigners,
 		*recordsRepo, *pinSignerConfig, *recordTrustConfig); err != nil {
@@ -270,6 +273,16 @@ func runPromoter(args []string) error {
 		return err
 	}
 	return startPromoter(mgr, user)
+}
+
+// provisionSources sets what a provision plan reads: the offerings'
+// signatures judged by the registry watch, and the provisioning reports of
+// the Evidence Server at evidenceURL (none when it is empty).
+func provisionSources(c *delivery.Cluster, pubs *delivery.Publishers, evidenceURL string) {
+	c.Offerings = pubs.Offerings
+	if evidenceURL != "" {
+		c.Provisioned = delivery.EvidenceProvisioned(evidenceURL, &http.Client{Timeout: 10 * time.Second})
+	}
 }
 
 // checkAppliers refuses --environment-create-appliers without
