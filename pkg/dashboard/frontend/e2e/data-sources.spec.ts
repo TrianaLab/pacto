@@ -239,8 +239,8 @@ test.describe('the inventory says what Pacto detected', () => {
     await expect(block).toContainText('Registry demo.pacto.local');
     await expect(block).toContainText('Registry partners.demo.pacto.local');
     await expect(block).toContainText('no Referrers, no _catalog');
-    await expect(rows.nth(18)).not.toHaveClass(/dp-inferred/);
-    await expect(rows.nth(19)).toHaveClass(/dp-inferred/);
+    await expect(rows.nth(19)).not.toHaveClass(/dp-inferred/);
+    await expect(rows.nth(20)).toHaveClass(/dp-inferred/);
     // The running Crossplane is one more inferred row in the same block: its
     // version, what it serves and one provenance mark, never a block of its own.
     const crossplane = rows.filter({ has: page.locator('.dp-name bdi[title="Crossplane"]') });

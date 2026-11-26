@@ -796,7 +796,7 @@ func TestDemoProvisioningReport(t *testing.T) {
 	}
 }
 
-// heldProvision is the one operation gift-cards' staging Stage holds once
+// heldProvision is the one operation gift-cards' test Stage holds once
 // the demo wires provisioning, and the delivery that holds it.
 func heldProvision(t *testing.T) (*demoDelivery, delivery.OperationObject) {
 	t.Helper()
@@ -806,14 +806,15 @@ func heldProvision(t *testing.T) (*demoDelivery, delivery.OperationObject) {
 		t.Fatal(err)
 	}
 	dd.provisioning(src, snap)
-	ops, _ := dd.Operations(t.Context(), demoStaging)
+	ops, _ := dd.Operations(t.Context(), demoProvisionEnv)
+	ops = slices.DeleteFunc(ops, func(o delivery.OperationObject) bool { return o.Spec.Type != delivery.TypeProvision })
 	if len(ops) != 1 {
-		t.Fatalf("staging operations = %d, want 1", len(ops))
+		t.Fatalf("provision operations in %s = %d, want 1", demoProvisionEnv, len(ops))
 	}
 	return dd, ops[0]
 }
 
-// TestDemoProvisionPlanHeld: gift-cards' staging Stage holds one provision
+// TestDemoProvisionPlanHeld: gift-cards' test Stage holds one provision
 // Operation, planned by PlanFor over the real bundles: it creates the
 // database with the kind the adapter reported, and waits for a person
 // because nothing in the browser checks the offering's signature.
@@ -826,8 +827,8 @@ func TestDemoProvisionPlanHeld(t *testing.T) {
 	if !strings.HasPrefix(o.Metadata.Name, "gift-cards-provision-") || o.Spec.Params.PlanDigest != delivery.ProvisionPlanDigest(p.Provision.Changes) {
 		t.Errorf("name %s, plan digest %s", o.Metadata.Name, o.Spec.Params.PlanDigest)
 	}
-	want := delivery.ProvisionChange{Action: delivery.ProvisionCreate, Kind: "PostgreSQLInstance", Namespace: demoStaging,
-		Name: delivery.ResourceName("commerce", "gift-cards", "database", demoStaging), Offering: "postgresql", Stateful: true}
+	want := delivery.ProvisionChange{Action: delivery.ProvisionCreate, Kind: "PostgreSQLInstance", Namespace: demoProvisionEnv,
+		Name: delivery.ResourceName("commerce", "gift-cards", "database", demoProvisionEnv), Offering: "postgresql", Stateful: true}
 	if ch := p.Provision.Changes; len(ch) != 1 || !provisionChangeIs(ch[0], want) {
 		t.Errorf("changes = %+v", ch)
 	}

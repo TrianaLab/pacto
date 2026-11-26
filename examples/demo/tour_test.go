@@ -259,7 +259,7 @@ func TestDemoTourProvisionStep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `var PROVISION = "#/delivery/changes/` + demoStaging + `/` + o.Metadata.Name + `";`; !strings.Contains(string(js), want) {
+	if want := `var PROVISION = "#/delivery/changes/` + demoProvisionEnv + `/` + o.Metadata.Name + `";`; !strings.Contains(string(js), want) {
 		t.Errorf("tours.js lacks %s", want)
 	}
 }

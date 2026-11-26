@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { appReady, settle } from './ready';
 
 // Provisioning in the built WASM demo (examples/demo/source_provisioning.go), with no
-// mock: gift-cards' staging Stage holds a provision Operation planned by Pacto's own
+// mock: gift-cards' test Stage holds a provision Operation planned by Pacto's own
 // code, the refused list holds one signed refused provision and the provider's adapter
 // reports gift-cards' production database Ready without usage.
 
@@ -16,25 +16,25 @@ async function axeClean(page: Page, include: string) {
   expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
 }
 
-/** The held provision operation's page, reached from the inbox as a person would. */
+/** The held provision operation's page, named as the Stage's history names it. */
 async function openHeldProvision(page: Page) {
   await appReady(page);
-  await page.goto('/#/delivery/inbox?q=gift-cards');
-  await page.locator('a.dl-title[href*="/staging/gift-cards-provision-"]').first().click({ timeout: T });
-  await expect(page).toHaveURL(/#\/delivery\/changes\/staging\/gift-cards-provision-[0-9a-f]{10}$/);
+  const name = await page.evaluate(async () => JSON.stringify(await (await fetch('/api/delivery/history?namespace=test&stage=gift-cards')).json()).match(/gift-cards-provision-[0-9a-f]{10}/)?.[0]);
+  expect(name, 'the history of gift-cards in test holds the provision operation').toBeTruthy();
+  await page.goto(`/#/delivery/changes/test/${name}`);
   return page.getByTestId('provision-changes');
 }
 
 test.describe('WASM demo: provisioning', () => {
   test('the held provision lists the create, the kind the adapter reported and who decides', async ({ page }) => {
     const fold = await openHeldProvision(page);
-    await expect(fold).toContainText('1 resource change in staging', { timeout: T });
+    await expect(fold).toContainText('1 resource change in test', { timeout: T });
     await fold.locator('> summary').click();
     const row = fold.getByTestId('provision-change');
     await expect(row).toHaveCount(1);
     await expect(row).toContainText('create');
     await expect(row).toContainText('PostgreSQLInstance');
-    await expect(row).toContainText(/staging\/gift-cards-database-staging-[0-9a-f]{8}/);
+    await expect(row).toContainText(/test\/gift-cards-database-test-[0-9a-f]{8}/);
     await expect(row.locator('a')).toHaveAttribute('href', /\/fleet\/offerings\/postgresql$/);
     // A create of a stateful resource is not destructive: no question on the row.
     await expect(row.locator('.pc-question')).toHaveCount(0);
@@ -52,7 +52,7 @@ test.describe('WASM demo: provisioning', () => {
     await expect(row).toContainText('Refused provision');
     await expect(row).toContainText('Signed record');
     await expect(row).toContainText('ENVIRONMENT_VALUES_INVALID');
-    await expect(row.getByTestId('refused-next')).toContainText('change the values of configuration database in environment staging');
+    await expect(row.getByTestId('refused-next')).toContainText('change the values of configuration database in environment test');
     await expect(page.locator('#pv-refused')).toHaveText('Refused publishes, promotes and provisions');
     await axeClean(page, '[data-testid="refused-provision"]');
   });

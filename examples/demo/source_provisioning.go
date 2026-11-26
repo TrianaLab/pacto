@@ -20,13 +20,14 @@ import (
 // Provisioning in the browser demo, with no new bundle: gift-cards 0.1.0
 // asks the postgresql offering for a small database through its database
 // configuration. The provider's adapter reports the production database
-// Ready and says it reports no usage; gift-cards' new staging Stage holds the
-// provision Operation that would create the staging one, planned by
+// Ready and says it reports no usage; gift-cards' new test Stage holds the
+// provision Operation that would create the test one, planned by
 // delivery.PlanFor over the real bundles; and one provision refusal shows a
 // value the offering does not allow.
 
-// demoStaging is the namespace and environment of gift-cards' staging Stage.
-const demoStaging = "staging"
+// demoProvisionEnv is the namespace and environment of gift-cards' new
+// Stage: test, so the board keeps the story's environments.
+const demoProvisionEnv = story.Test
 
 // demoAdapter is the producer id the provider's adapter signs as.
 const demoAdapter = "crossplane-adapter"
@@ -73,29 +74,28 @@ func lockedRevision(src *EmbedSource, service, version string) delivery.Revision
 	return delivery.Revision{Digest: "sha256:" + e.hash, ContractRef: ref, Bundle: e.bundle, ConfigRefs: refs}
 }
 
-// provisioning adds gift-cards' staging Stage, the provision Operation the
+// provisioning adds gift-cards' test Stage, the provision Operation the
 // promoter raised there and one refused provision. snap is the narrative
 // fleet, whose adapter reports give the plan its kind and impact.
 func (d *demoDelivery) provisioning(src *EmbedSource, snap *fleet.FleetSnapshot) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	at := stamp(d.now().Add(-5 * time.Minute))
-	s := newStage("gift-cards", demoStaging)
+	s := newStage("gift-cards", demoProvisionEnv)
 	s.Spec.Service.Domain = "commerce"
-	s.Spec.Candidates = delivery.Candidates{Registry: &delivery.RegistryCandidates{}}
 	s.Status.Conditions = []delivery.Condition{ready}
 	d.stages = append(d.stages, s)
 
 	to := lockedRevision(src, "gift-cards", "0.1.0")
 	in := delivery.PlanInput{Spec: delivery.OperationSpec{Type: delivery.TypeProvision, Stage: s.Metadata.Name, Facet: delivery.FacetProvision,
-		Reason: "gift-cards 0.1.0 runs in staging", Params: delivery.Params{To: to.ContractRef}, Actor: delivery.Actor{User: story.Promoter.User}},
+		Reason: "gift-cards 0.1.0 runs in test", Params: delivery.Params{To: to.ContractRef}, Actor: delivery.Actor{User: story.Promoter.User}},
 		Stage: s.Spec, Status: s.Status, Namespace: s.Metadata.Namespace, To: to, Running: to.ContractRef, Snapshot: snap,
 		Class: delivery.ClassController, Ladder: []string{story.Test, story.Prod}}
-	changes := delivery.PlanProvision(delivery.ProvisionInput{Environment: demoStaging, Namespace: demoStaging, Service: s.Spec.Service, To: to, Snapshot: snap}).Changes
+	changes := delivery.PlanProvision(delivery.ProvisionInput{Environment: demoProvisionEnv, Namespace: demoProvisionEnv, Service: s.Spec.Service, To: to, Snapshot: snap}).Changes
 	in.Spec.Params.PlanDigest = delivery.ProvisionPlanDigest(changes)
 	in.Spec.IntentDigest = delivery.IntentDigest(in.Spec, s.Spec)
 	p := delivery.PlanFor(context.Background(), in)
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: demoStaging, Name: s.Metadata.Name + "-provision-" + strings.TrimPrefix(in.Spec.Params.PlanDigest, "sha256:")[:10],
+	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: demoProvisionEnv, Name: s.Metadata.Name + "-provision-" + strings.TrimPrefix(in.Spec.Params.PlanDigest, "sha256:")[:10],
 		UID: "op-provision-gift-cards", CreationTimestamp: at}, Spec: in.Spec}
 	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
 	o.Status.Plan, o.Status.Times.Admitted, o.Status.Phase, o.Status.Question = &p, at, delivery.PhaseHeld, p.Question
@@ -105,7 +105,7 @@ func (d *demoDelivery) provisioning(src *EmbedSource, snap *fleet.FleetSnapshot)
 }
 
 // refusedProvision is one provision the parameters gate refused: someone
-// asked 2000 GiB for catalog-service's database in staging, and the
+// asked 2000 GiB for catalog-service's database in test, and the
 // postgresql offering allows at most 1000. The request is simulated; the
 // code and the message are the offering's own parameter check (an untiered
 // offering, so ENVIRONMENT_VALUES_INVALID: ParameterOutOfRange is for a
@@ -118,9 +118,9 @@ func (d *demoDelivery) refusedProvision(src *EmbedSource) dashboard.ProvisionRef
 	for _, f := range validation.OfferingFindings(rev.ConfigRefs[cfg.Name], cfg.Values, map[string]any{"storageGi": 2000}) {
 		codes, refused = append(codes, string(f.Code)), append(refused, delivery.GateParameters+": "+f.Message)
 	}
-	r := delivery.ProvisionRefusal{Service: delivery.ServiceRef{Name: "catalog-service"}, Stage: "catalog-service", Namespace: demoStaging,
-		Environment: demoStaging, Revision: rev.ContractRef, Codes: codes, Refused: refused,
-		Next:    "change the values of configuration database in environment staging",
+	r := delivery.ProvisionRefusal{Service: delivery.ServiceRef{Name: "catalog-service"}, Stage: "catalog-service", Namespace: demoProvisionEnv,
+		Environment: demoProvisionEnv, Revision: rev.ContractRef, Codes: codes, Refused: refused,
+		Next:    "change the values of configuration database in environment test",
 		Message: "a gate refused it: the values are outside the offering's parameters", Operation: "catalog-service-provision-3f9a1c7e20",
 		At: stamp(d.now().Add(-40 * time.Minute))}
 	// ed25519 signing cannot fail, and the tab's own key verifies its record.

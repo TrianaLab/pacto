@@ -450,7 +450,7 @@
   var INCIDENT = "CHG-2041";
   var INVESTIGATION = "CHG-2077";
   // gift-cards' held provision operation (source_provisioning.go).
-  var PROVISION = "#/delivery/changes/staging/gift-cards-provision-0162d6306a";
+  var PROVISION = "#/delivery/changes/test/gift-cards-provision-2e5ee5ceff";
   var PLAN_UNDO = '[data-testid="target-delivery"] [data-testid="service-delivery-offer"][title^="Plan undo"]';
   var PLAN_THIS = '[data-testid="undo-panel"] .btn-primary';
   var TICKET = '[data-testid="propose-panel"] [data-testid="pp-correlation"]';
@@ -753,7 +753,7 @@
     target: '[data-testid="verdict-runner"]'
   }, {
     title: "What will provisioning do?",
-    text: "gift-cards asks the postgresql offering for a database, so its new staging Stage plans to create one and waits for a person, because nothing in this browser checks the offering's signature.",
+    text: "gift-cards asks the postgresql offering for a database, so its new Stage in test plans to create one and waits for a person, because nothing in this browser checks the offering's signature.",
     hash: PROVISION,
     target: '[data-testid="provision-changes"]'
   }, {

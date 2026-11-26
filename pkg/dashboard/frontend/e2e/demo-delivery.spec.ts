@@ -135,7 +135,7 @@ async function playTour(page: Page, reload: boolean) {
   await next.click();
   // gift-cards' held provision: the plan's Provisioning fold, a reading step.
   await expect(page.getByTestId('demo-tour-title')).toHaveText('What will provisioning do?');
-  await expect(page).toHaveURL(/#\/delivery\/changes\/staging\/gift-cards-provision-[0-9a-f]{10}$/);
+  await expect(page).toHaveURL(/#\/delivery\/changes\/test\/gift-cards-provision-[0-9a-f]{10}$/);
   await expect(page.getByTestId('provision-changes')).toContainText('Provisioning', { timeout: T });
   await next.click();
   // What Pacto did this month: the numbers the demo's own run records total.
