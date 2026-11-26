@@ -52,15 +52,17 @@
   const allCount = $derived(Object.values(counts).reduce((n, c) => n + c, 0));
   const typeOptions = $derived([{ value: '', label: 'Every type', count: allCount }, ...TYPES.map((t) => ({ value: t, label: TYPE_WORDS[t], count: counts[t] ?? 0 }))]);
   const fresh = $derived(events.filter((e) => isNew(e.at)).length);
-  // A day a section: the date as a heading, the changes of that day under it.
+  // A day a section: the date as a heading, the changes of that day under it. Grouped by
+  // key, not by neighbour, so events out of order (a future-dated one, a local-midnight
+  // crossing) never produce the same day twice.
   const days = $derived.by(() => {
-    const out = [];
+    const by = new Map();
     for (const e of events) {
       const d = formatDate(e.at);
-      if (out.at(-1)?.day !== d) out.push({ day: d, items: [] });
-      out.at(-1).items.push(e);
+      if (!by.has(d)) by.set(d, { day: d, items: [] });
+      by.get(d).items.push(e);
     }
-    return out;
+    return [...by.values()];
   });
   const limits = $derived(answer?.meta?.limitations ?? []);
   const memory = $derived(limits.some((l) => l.code === 'FEED_MEMORY'));

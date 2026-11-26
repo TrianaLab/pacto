@@ -23,7 +23,8 @@ function addPublish(): void {
         const q = new URLSearchParams(p.split('?')[1] ?? '');
         if (!p.startsWith('/api/fleet/feed') || res.status !== 200 || (q.get('type') && q.get('type') !== 'publish')) return res;
         const doc = JSON.parse(res.body);
-        doc.events = [ev, ...(doc.events ?? [])];
+        // Newest first, as the server orders it: the demo's delivery events can be future-dated.
+        doc.events = [ev, ...(doc.events ?? [])].sort((a: { at: string }, b: { at: string }) => Date.parse(b.at) - Date.parse(a.at));
         doc.total += 1;
         doc.counts = { ...doc.counts, publish: (doc.counts?.publish ?? 0) + 1 };
         return { ...res, body: JSON.stringify(doc) };
