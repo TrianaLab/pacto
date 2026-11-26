@@ -55,6 +55,19 @@ operation. It changes no pointer: a confirmed signer becomes a pin, and its
 versions still pass every gate. See
 [confirm a new signer](delivery-security.md#confirm-a-new-signer).
 
+## Provision an offering
+
+Under profile idp, the promoter raises an Operation of type
+`delivery.pacto.trianalab.io/provision`, named `<stage>-provision-<10 hex>`,
+when the revision running in the Stage's environment asks an accepted offering
+for a change. Its plan lists every create, update, replace and delete, and its
+`spec.params.planDigest` binds the approval to those changes. A destructive
+change or a production environment always waits for a person. It moves no
+pointer: `Succeeded` means the signed intent was handed to the provider's
+adapter, and Resources shows what the adapter reports. Plan one with
+`pacto delivery plan --type provision`. See
+[Provision with the first-party adapter](../../first-party-adapter.md).
+
 ## Cancel and roll back
 
 `cancel` works until the pointer moves; after that,

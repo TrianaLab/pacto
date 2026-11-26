@@ -103,7 +103,7 @@ cannot look, so check that no other Flux runs first.
 ### What idp turns on when the cluster supports it
 
 Each piece below runs only where its prerequisite holds. You set no further
-value. The `Evidence`, `Recorder` and `Crossplane` rows of
+value. The `Evidence`, `Recorder`, `Crossplane` and `Provisioner` rows of
 `pacto fleet providers`, `pacto_fleet_status.providers` and Detected providers
 on Data sources say whether each piece is on and why.
 
@@ -112,6 +112,7 @@ on Data sources say whether each piece is on and why.
 | Evidence Server | The registry serves OCI Referrers; a subject or subject prefix is set, on that registry; the trust Secret holds a non-empty `.pub` key, or the `evidence.trust.configKey` key when that is set | Remove the public keys from the trust Secret, or leave profile idp |
 | Recorder | Pacto delivery renders; a streams repository (`registry` or `delivery.recorder.streamsRepository`); exactly one complete signing method; `delivery.recorder.enabled` left unset | `delivery.recorder.enabled=false` |
 | Crossplane | Detected under every profile; idp installs it only with `idp.crossplane.install=true` | `idp.crossplane.install=false` (see [Crossplane](#crossplane)) |
+| Provider adapter | Crossplane serves `apiextensions.crossplane.io/v1`, the Evidence Server runs and the recorder has published its identity | `crossplane.adapter.enabled=false`, which removes its Deployment and keeps every XR (see [Crossplane](#crossplane)) |
 
 The trust Secret defaults to `<fullname>-evidence-trust`, or
 `evidence.trust.existingSecret`. Pacto never creates a key. With no subjects
@@ -159,6 +160,19 @@ ServiceAccount writes CRDs, Secrets, ServiceAccounts, Services, Deployments and
 webhook configurations cluster-wide, the `rbac-manager` ServiceAccount may escalate
 and bind ClusterRoles, and the `crossplane:masters` group gets
 `crossplane-admin`.
+
+Under idp, the [first-party adapter](../../first-party-adapter.md) runs
+wherever Crossplane is served, and adds:
+
+- its own ServiceAccount `<fullname>-crossplane-adapter`, whose ClusterRole
+  aggregates only the per-XRD aggregate-to-edit ClusterRoles Crossplane's RBAC
+  manager creates, so it writes the XRs and Claims of installed XRDs and never
+  Secrets or Crossplane packages;
+- read on XRDs and Compositions, and `get` and `update` by name on its key
+  Secret and state ConfigMap, which the operator creates;
+- a trust entry that lets its key report `ResourceProvisioned` only.
+
+The chart README lists every rule under Privileges.
 
 ### Turn the Crossplane bootstrap off
 
