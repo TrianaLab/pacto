@@ -12,10 +12,12 @@
 # It proves against the cluster:
 #   1. the images, the pacto binary and the budget checker build, and the
 #      cluster starts with an apiserver audit log of every write;
-#   2. staging, production and finance exist (platform setup), and three
-#      workloads run before Pacto, created by kubectl with no manager, each
-#      image pinned by digest: payments and orders in staging, ledger in
-#      finance;
+#   2. staging, production, orders and finance exist (platform setup), and
+#      three workloads run before Pacto, created by kubectl with no manager,
+#      each image pinned by digest: payments in staging, orders in orders and
+#      ledger in finance (orders has a namespace of its own: Pacto refuses to
+#      place a service in a namespace that holds a workload of an unknown
+#      owner);
 #   3. helm install with no configuration value: the budget reads
 #      observation values 0, delivery values 0, and no Pacto CR exists;
 #   4. the NOTES sign-in works once the platform binds pacto-viewer to view in
@@ -32,7 +34,15 @@
 #      section, the image taken from the running workload, and the publish
 #      job's keyless signature covers the bundle and the deploy artifact;
 #   9. payments reads declared at 1.0.0, linked by its running image digest,
-#      with no inferred row left and still no Pacto CR.
+#      with no inferred row left and still no Pacto CR;
+#  10. delivery turns on with the opt-in (profile idp, idp.flux.install): the
+#      budget reads delivery values 1 (registry) and the opt-in, with no
+#      recorder key;
+#  11. carol, of team-payments, may approve in staging and production.
+# Steps 12 to 15 (the ladder Stage, the one approval, delivered, the held
+# production promote and the push prefixes) wait for the installation ladder
+# to place a service whose publish section pacto ci --publish derived: the
+# published bundle carries no publish.deploy, so the ladder skips it.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-day-one}"
 NS=pacto-system
@@ -62,6 +72,8 @@ dump_day_one() {
   kubectl -n "$NS" get configmap "$DETECTED" -o yaml || true
   echo "--- helm get values ---"
   helm get values pacto -n "$NS" -o json || true
+  echo "--- placements ---"
+  kubectl -n pacto-delivery get configmap pacto-delivery-placements -o jsonpath='{.data.rows\.json}' || true
   echo "--- stages, operations and flux objects ---"
   kubectl get stages,operations,ocirepositories,kustomizations -A -o yaml 2>/dev/null || true
 }
@@ -140,10 +152,10 @@ values_budget() { helm get values pacto -n "$NS" -o json | budget values; }
 no_pacto_cr() { [ -z "$(kubectl get pactos -A -o name)" ] || fail "a Pacto CR exists: $(kubectl get pactos -A -o name)"; }
 
 section "STEP 2: namespaces, the registry and the workloads that already run"
-for n in "$NS" staging production finance; do
+for n in "$NS" staging production orders finance; do
   kubectl create namespace "$n" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 done
-pass "platform setup: namespaces $NS, staging, production and finance"
+pass "platform setup: namespaces $NS, staging, production, orders and finance"
 install_registry
 node_pulls_from_registry
 REG_PF_PID="$(pf "$LOCAL_REG_PORT" svc/pacto-registry 5000)"
@@ -183,12 +195,12 @@ PAY_DIGEST="$(push_image payments)"
 PAY_IMAGE="$REG_HOST/acme/payments-image@$PAY_DIGEST"
 deployment staging payments "$PAY_IMAGE" > "$REPO/payments/deploy/deployment.yaml"
 kubectl apply -f "$REPO/payments/deploy/deployment.yaml" >/dev/null
-deployment staging orders "$REG_HOST/acme/orders-image@$(push_image orders)" | kubectl apply -f - >/dev/null
+deployment orders orders "$REG_HOST/acme/orders-image@$(push_image orders)" | kubectl apply -f - >/dev/null
 deployment finance ledger "$REG_HOST/acme/ledger-image@$(push_image ledger)" | kubectl apply -f - >/dev/null
-for w in staging/payments staging/orders finance/ledger; do
+for w in staging/payments orders/orders finance/ledger; do
   kubectl -n "${w%/*}" rollout status "deployment/${w#*/}" --timeout=180s >/dev/null || fail "the workload $w never became ready"
 done
-pass "payments and orders run in staging and ledger in finance, created by kubectl, each image pinned by digest"
+pass "payments runs in staging, orders in orders and ledger in finance, created by kubectl, each image pinned by digest"
 
 section "STEP 3: helm install with no configuration value"
 # Harness keys only (budgetcheck harnessKeys): the images this run built, the
@@ -208,11 +220,11 @@ mint="$(grep -oE "kubectl -n $NS create token pacto-viewer --audience pacto-dash
 # pacto-viewer reads Pactos only (templates/dashboard-signin.yaml); seeing an
 # inferred workload takes list on the workload kind in its namespace
 # (internal/authn/viewer.go), which view grants.
-for n in staging production finance; do
+for n in staging production orders finance; do
   kubectl -n "$n" create rolebinding pacto-viewer-view --clusterrole=view --serviceaccount="$NS:pacto-viewer" --dry-run=client -o yaml \
     | kubectl apply -f - >/dev/null
 done
-pass "platform setup: pacto-viewer bound to view in staging, production and finance; one RoleBinding per namespace is the RBAC step a person takes"
+pass "platform setup: pacto-viewer bound to view in staging, production, orders and finance; one RoleBinding per namespace is the RBAC step a person takes"
 read -ra mint_cmd <<<"$mint" # the NOTES command, word for word
 # sign_in — forward the dashboard and sign in with the token the NOTES command
 # mints, as the NOTES link does. A helm upgrade replaces the dashboard Pod and
@@ -247,7 +259,7 @@ ELAPSED=$((SECONDS - T0))
 # One fleetRefreshInterval (30s, internal/cli/dashboard.go) plus 15s for the
 # first build.
 [ "$ELAPSED" -le 45 ] || fail "payments read inferred after ${ELAPSED}s, more than one fleet refresh (45s)"
-for w in staging/orders finance/ledger; do
+for w in orders/orders finance/ledger; do
   eventually 15 inferred "${w%/*}" "${w#*/}" || fail "$w never read inferred: $(services)"
 done
 FLEET="$(services)" || fail "the fleet answer carries no asOf or completeness"
@@ -286,8 +298,11 @@ git -C "$REPO" init -q
 # DetectPlatform needs .github or .gitlab-ci.yml (internal/ci/caller.go).
 mkdir -p "$REPO/.github"
 # Publishing needs a declared name: a name inferred from the folder is refused
-# with PUBLISH_NEEDS_SERVICE_NAME (pkg/publish), so the two lines declare it.
-printf 'service:\n  name: payments\n' > "$REPO/payments/pacto.yaml"
+# with PUBLISH_NEEDS_SERVICE_NAME (pkg/publish). Delivery needs the owning
+# team: the installation ladder refuses a namespace whose workload has no
+# known owner (pkg/delivery placementRefusal), and the owner is the team whose
+# approval counts. Both fit the two lines in flow style.
+printf 'service:\n  {name: payments, owner: {team: team-payments}}\n' > "$REPO/payments/pacto.yaml"
 "$PACTO" ci init "$REPO" >/dev/null || fail "pacto ci init failed"
 cmp -s "$REPO/.github/workflows/pacto.yml" "$_PACTO_ROOT/examples/ci/github/pacto.yml" \
   || fail "the caller pacto ci init wrote differs from examples/ci/github/pacto.yml"
@@ -355,3 +370,47 @@ declared() {
 eventually 90 declared || fail "payments never read declared at 1.0.0 with an image-digest link and no inferred row left: $(services) $(detail payments)"
 no_pacto_cr
 pass "payments declared at 1.0.0, linked by image digest, no inferred row left and no Pacto CR"
+
+section "STEP 10: delivery on with the opt-in: profile idp and its Flux"
+# No recorder key: with delivery.recorder.enabled unset, profile idp and no
+# signing method, the recorder stays off (values.yaml), and the publisher rule
+# derived from delivery.publishers.registry needs none. The rest are harness
+# keys (budgetcheck harnessKeys): the images, the plain-HTTP registry, the
+# private Sigstore root and time.
+DNS=pacto-delivery
+helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set profile=idp --set idp.flux.install=true \
+  --set delivery.publishers.registry=ghcr.io/acme --set-file delivery.publishers.trustedRoot="$KEYDIR/trusted_root.json" \
+  --set delivery.image.repository="$DL_REPO" --set delivery.image.tag="$VER" --set delivery.image.pullPolicy=Never \
+  --set "delivery.insecureRegistries[0]=$REG_HOST" --set delivery.promoter.poll=2s --set delivery.promoter.resync=15s \
+  --wait --timeout 300s >/dev/null || fail "helm upgrade pacto with profile idp and its Flux did not roll out"
+OPTIN="$(helm get values pacto -n "$NS" -o json | "$BUDGET" values)" || fail "$OPTIN"
+[ "$OPTIN" = "budget: observation values 0, delivery values 1 (registry), opt-in profile=idp idp.flux.install=true" ] \
+  || fail "the opt-in reads another budget: $OPTIN"
+pass "$OPTIN"
+dl_args="$(kubectl -n "$DNS" get deploy pacto-operator-delivery -o json | jq -c '[.spec.template.spec.containers[].args[]?]')"
+jq -e 'index("--publishers-registry=ghcr.io/acme")' <<<"$dl_args" >/dev/null \
+  || fail "the promoter does not judge publishers against the rule derived from ghcr.io/acme: $dl_args"
+[ -z "$(kubectl -n "$DNS" get deploy -l app.kubernetes.io/component=delivery-recorder -o name 2>/dev/null)" ] \
+  || fail "a recorder runs with no signing method"
+sign_in
+pass "the promoter runs with --publishers-registry=ghcr.io/acme and no recorder"
+
+section "STEP 11: people: carol, of team-payments, approves in staging and production"
+# Written out, not `kubectl create clusterrole`, as delivery-idp-flux.sh does.
+kubectl apply -f - >/dev/null <<'YAML'
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: delivery-planner}
+rules:
+- {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [list]}
+- {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [list]}
+- {apiGroups: [helm.toolkit.fluxcd.io], resources: [helmreleases], verbs: [list]}
+YAML
+kubectl create clusterrolebinding delivery-planner --clusterrole=delivery-planner --user=carol --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+for n in staging production; do
+  kubectl -n "$n" create rolebinding carol-edit --clusterrole=edit --user=carol --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+done
+may_approve() { [ "$(kubectl auth can-i create approvals.delivery.pacto.trianalab.io -n staging --as=carol)" = yes ]; }
+eventually 60 may_approve || fail "edit does not let carol create an Approval: the chart's -edit role was not aggregated"
+person_init
+pass "platform setup: carol has edit in staging and production, which lets her approve"

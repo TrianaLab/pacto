@@ -511,10 +511,7 @@ kubectl create clusterrolebinding break-glass-pointer --clusterrole=break-glass-
 kubectl create clusterrolebinding pointer-editor --clusterrole=break-glass-pointer \
   --user=mallory --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 
-SERVER="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.server}')"
-CA="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}')"
-CERT="$(kubectl config view --raw --minify -o jsonpath='{.users[0].user.client-certificate-data}')"
-KEY="$(kubectl config view --raw --minify -o jsonpath='{.users[0].user.client-key-data}')"
+person_init
 
 # agent_kubeconfig SA — a kubeconfig that is that ServiceAccount, by token.
 agent_kubeconfig() {
@@ -524,27 +521,6 @@ apiVersion: v1
 kind: Config
 clusters: [{name: kind, cluster: {server: "$SERVER", certificate-authority-data: "$CA"}}]
 users: [{name: "$1", user: {token: "$tok"}}]
-contexts: [{name: c, context: {cluster: kind, user: "$1"}}]
-current-context: c
-YAML
-  echo "$f"
-}
-# person_kubeconfig USER GROUP [AT] — impersonates USER with a login time of AT
-# (default now).
-person_kubeconfig() {
-  local f at="${3:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"; f="$(mktemp)"
-  cat > "$f" <<YAML
-apiVersion: v1
-kind: Config
-clusters: [{name: kind, cluster: {server: "$SERVER", certificate-authority-data: "$CA"}}]
-users:
-- name: "$1"
-  user:
-    client-certificate-data: "$CERT"
-    client-key-data: "$KEY"
-    as: "$1"
-    as-groups: ["$2"]
-    as-user-extra: {"delivery.pacto.trianalab.io/auth-time": ["$at"]}
 contexts: [{name: c, context: {cluster: kind, user: "$1"}}]
 current-context: c
 YAML

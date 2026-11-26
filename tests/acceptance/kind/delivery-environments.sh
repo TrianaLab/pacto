@@ -402,50 +402,7 @@ section "STEP 5: carol approves the first promote of payments-staging; the place
 for u in alice carol; do
   kubectl -n staging create rolebinding "$u-edit" --clusterrole=edit --user="$u" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 done
-SERVER="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.server}')"
-CA="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}')"
-CERT="$(kubectl config view --raw --minify -o jsonpath='{.users[0].user.client-certificate-data}')"
-KEY="$(kubectl config view --raw --minify -o jsonpath='{.users[0].user.client-key-data}')"
-# person USER GROUP AUTH_TIME — a kubeconfig impersonating USER in GROUP who
-# logged in at AUTH_TIME.
-person() {
-  local f; f="$(mktemp)"
-  cat > "$f" <<YAML
-apiVersion: v1
-kind: Config
-clusters: [{name: kind, cluster: {server: "$SERVER", certificate-authority-data: "$CA"}}]
-users:
-- name: $1
-  user:
-    client-certificate-data: "$CERT"
-    client-key-data: "$KEY"
-    as: $1
-    as-groups: [$2]
-    as-user-extra: {"delivery.pacto.trianalab.io/auth-time": ["$3"]}
-contexts: [{name: c, context: {cluster: kind, user: $1}}]
-current-context: c
-YAML
-  echo "$f"
-}
-now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
-# approve USER GROUP NS OP — the Approval a person with a fresh login creates
-# for the decision OP's plan asks.
-approve() {
-  local at kc uid intent groups decision
-  at="$(now)"; kc="$(person "$1" "$2" "$at")"
-  uid="$(kubectl -n "$3" get operation "$4" -o jsonpath='{.metadata.uid}')"
-  intent="$(kubectl -n "$3" get operation "$4" -o jsonpath='{.spec.intentDigest}')"
-  decision="$(field "$3" "$4" plan.floor.decision)"
-  groups="$(KUBECONFIG="$kc" kubectl auth whoami -o json | jq -c '.status.userInfo.groups')"
-  KUBECONFIG="$kc" kubectl -n "$3" create -f - >/dev/null <<YAML
-apiVersion: delivery.pacto.trianalab.io/v1
-kind: Approval
-metadata:
-  generateName: $4-
-  ownerReferences: [{apiVersion: delivery.pacto.trianalab.io/v1, kind: Operation, name: "$4", uid: "$uid"}]
-spec: {operation: "$4", operationUID: "$uid", intentDigest: "$intent", decision: $decision, note: "the kind run approves", by: "$1", authTime: "$at", groups: $groups}
-YAML
-}
+person_init
 # shellcheck disable=SC2154  # printf -v assigned it
 P150="$DEPLOY_payments"
 eventually 90 published_in staging payments-staging "$P150" || fail "payments 1.5.0 never reached status.published of payments-staging"
