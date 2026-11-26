@@ -1,0 +1,119 @@
+/*
+Copyright 2026 TrianaLab.
+
+Licensed under the MIT License.
+See LICENSE file in the project root for full license text.
+*/
+
+package crossplaneadapter
+
+import (
+	"bytes"
+	"encoding/json"
+	"regexp"
+	"slices"
+
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+
+	"github.com/trianalab/pacto/v4/pkg/evidence"
+)
+
+// pathInvalid is every character a mismatch path may not hold.
+var pathInvalid = regexp.MustCompile(`[^A-Za-z0-9_.\[\]-]`)
+
+// maxPath is the longest mismatch path the evidence format takes.
+const maxPath = 253
+
+// Mismatches are the dot paths, sorted and at most
+// evidence.MaxProvisionMismatches, where the observed object's spec differs
+// from the declared values: a value missing or unequal (numbers compare by
+// value). Only paths, never values. A path sensitive marks (writeOnly or
+// format password in the offering schema), and everything under it, is
+// skipped, and so is the class, which selects the Composition and is no spec
+// value.
+func Mismatches(declared map[string]any, observed *unstructured.Unstructured, sensitive map[string]bool) []string {
+	spec, _, _ := unstructured.NestedMap(observed.Object, "spec")
+	values := map[string]any{}
+	for k, v := range declared {
+		if k != classKey {
+			values[k] = v
+		}
+	}
+	var out []string
+	diff("", values, spec, sensitive, &out)
+	slices.Sort(out)
+	return out[:min(len(out), evidence.MaxProvisionMismatches)]
+}
+
+// diff appends to out the paths under prefix where observed differs from
+// declared.
+func diff(prefix string, declared, observed map[string]any, sensitive map[string]bool, out *[]string) {
+	for k, v := range declared {
+		path := k
+		if prefix != "" {
+			path = prefix + "." + k
+		}
+		if sensitive[path] {
+			continue
+		}
+		if m, ok := v.(map[string]any); ok {
+			o, _ := observed[k].(map[string]any)
+			diff(path, m, o, sensitive, out)
+			continue
+		}
+		if o, ok := observed[k]; !ok || !jsonEqual(v, o) {
+			*out = append(*out, cleanPath(path))
+		}
+	}
+}
+
+// jsonEqual reports whether a and b encode to the same JSON, so 3, int64(3)
+// and 3.0 are equal. JSON-decoded values always encode.
+func jsonEqual(a, b any) bool {
+	ja, _ := json.Marshal(a)
+	jb, _ := json.Marshal(b)
+	return bytes.Equal(ja, jb)
+}
+
+// cleanPath is path in the evidence path grammar.
+// ponytail: a key outside the grammar is reported with '_' in place of the
+// characters it refuses; quote keys if a schema ever needs them told apart.
+func cleanPath(path string) string {
+	path = pathInvalid.ReplaceAllString(path, "_")
+	return path[:min(len(path), maxPath)]
+}
+
+// Phase is the provisioning phase of observed: Deleting once it is being
+// deleted, Ready when its Ready condition is True, Failed when its Synced
+// condition is False, Requested before it reports either and Provisioning
+// otherwise.
+func Phase(observed *unstructured.Unstructured) evidence.ProvisionPhase {
+	if observed.GetDeletionTimestamp() != nil {
+		return evidence.PhaseDeleting
+	}
+	conds := conditions(observed)
+	ready, hasReady := conds["Ready"]
+	synced, hasSynced := conds["Synced"]
+	switch {
+	case ready == "True":
+		return evidence.PhaseReady
+	case synced == "False":
+		return evidence.PhaseFailed
+	case !hasReady && !hasSynced:
+		return evidence.PhaseRequested
+	}
+	return evidence.PhaseProvisioning
+}
+
+// conditions are observed's status conditions, type to status.
+func conditions(observed *unstructured.Unstructured) map[string]string {
+	list, _, _ := unstructured.NestedSlice(observed.Object, "status", "conditions")
+	out := map[string]string{}
+	for _, c := range list {
+		m, _ := c.(map[string]any)
+		t, _ := m["type"].(string)
+		s, _ := m["status"].(string)
+		out[t] = s
+	}
+	return out
+}
