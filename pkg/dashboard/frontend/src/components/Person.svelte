@@ -6,7 +6,7 @@
   // copied whole. The name wraps after @ . / # and never inside a word.
   import { personLabel } from '../lib/session.svelte.ts';
   import { breakableIdentifierHtml } from '../lib/format.ts';
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Copyable from './Copyable.svelte';
 
   let { user, people = null } = $props();
   const name = $derived(personLabel(user, people));
@@ -14,7 +14,7 @@
   const own = $derived(!!sa && name === sa[2]);
 </script>
 
-{#if own}<span title={user}><bdi data-format="account">{sa[1]}/{sa[2]}</bdi></span>{:else}<span class="person"><bdi>{@html breakableIdentifierHtml(name)}</bdi>{#if user && name !== user}{' '}<span class="person-id"><CopyableIdentifier value={user} label="username" iconOnly /></span>{/if}</span>{/if}
+{#if own}<span title={user}><bdi data-format="account">{sa[1]}/{sa[2]}</bdi></span>{:else}<span class="person"><bdi>{@html breakableIdentifierHtml(name)}</bdi>{#if user && name !== user}{' '}<span class="person-id"><Copyable value={user} label="username" iconOnly /></span>{/if}</span>{/if}
 
 <style>
   .person { overflow-wrap: break-word; }

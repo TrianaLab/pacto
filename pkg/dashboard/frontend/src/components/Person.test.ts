@@ -16,7 +16,7 @@ describe('Person', () => {
     const user = 'https://dex.example/dex#Cgd1c2VyLTAxEgVsb2NhbA';
     expect(text({ user, people: { [user]: 'Ann' } })?.replace(/\s+/g, ' ')).toBe('Ann ⧉');
     expect(document.body.querySelector('.copyable')?.getAttribute('title')).toBe(user);
-    expect(document.body.querySelector('button')?.getAttribute('aria-label')).toBe('Copy username');
+    expect(document.body.querySelector('button')?.getAttribute('aria-label')).toMatch(/^Copy username: /);
   });
   it('prints a plain username once', () => {
     expect(text({ user: 'kind-admin' })).toBe('kind-admin');

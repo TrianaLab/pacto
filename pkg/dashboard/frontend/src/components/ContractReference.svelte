@@ -1,6 +1,6 @@
 <script>
   import EntityLink from './EntityLink.svelte';
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Copyable from './Copyable.svelte';
 
   // One contract-to-contract reference, rendered once for every surface that shows
   // one (configuration scopes, policies).
@@ -15,7 +15,7 @@
 </script>
 
 <span class="cr">
-  <CopyableIdentifier {value} label="reference" />
+  <Copyable {value} label="reference" />
   {#if resolution?.service}
     <span class="cr-arrow" aria-hidden="true">&rarr;</span>
     <EntityLink ref={resolution.service} showStatus={false} showKind={false} />

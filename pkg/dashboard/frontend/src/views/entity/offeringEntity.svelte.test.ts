@@ -107,7 +107,7 @@ describe('offering page', () => {
     expect(c.querySelector('pre.consume-snippet')?.getAttribute('tabindex')).toBe('0');
     expect(text(c)).toContain('Add this to your contract to consume shared-config from platform-app-config.');
     const btn = c.querySelector('button') as HTMLButtonElement;
-    expect(btn.getAttribute('aria-label')).toBe('Copy consume snippet');
+    expect(btn.getAttribute('aria-label')).toMatch(/^Copy consume snippet: /);
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     btn.click();

@@ -3,7 +3,7 @@
   import { abbreviateDigests } from '../lib/format.ts';
   import { identityContext, primaryLabel } from '../lib/identityContext.ts';
   import EntityStatusBadge from './EntityStatusBadge.svelte';
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Copyable from './Copyable.svelte';
   import IdentityBadge from './IdentityBadge.svelte';
 
   // Renders enough identity to DISAMBIGUATE an entity from same-named entities in
@@ -44,7 +44,7 @@
   {/if}
 </span>
 {#if showKey && ref.key}
-  <div class="ei-key"><CopyableIdentifier value={ref.key} label="canonical key" /></div>
+  <div class="ei-key"><Copyable value={ref.key} label="canonical key" /></div>
 {/if}
 
 <style>

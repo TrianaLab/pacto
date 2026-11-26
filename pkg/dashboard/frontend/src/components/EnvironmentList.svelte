@@ -1,7 +1,7 @@
 <script>
   import IdentityBadge from './IdentityBadge.svelte';
   import SeverityBadge from './SeverityBadge.svelte';
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Copyable from './Copyable.svelte';
   import CappedList from './CappedList.svelte';
   import { formatCount } from '../lib/format.ts';
   import { environmentBadge, locationText, lifetimeBadge, expiryText, ownerLabel } from '../lib/behavior.ts';
@@ -33,7 +33,7 @@
       <div class="env-head">
         <span class="env-name" title={env.name}>{env.name}</span>
         <IdentityBadge label={badge.label} tone={badge.tone} />
-        {#if env.file}<span class="env-file"><span class="env-k">File</span><CopyableIdentifier value={env.file} label="values file" /></span>{:else}<span class="env-nofile" title="This environment declares no values file, so each configuration runs on its defaults">No values file</span>{/if}
+        {#if env.file}<span class="env-file"><span class="env-k">File</span><Copyable value={env.file} label="values file" /></span>{:else}<span class="env-nofile" title="This environment declares no values file, so each configuration runs on its defaults">No values file</span>{/if}
       </div>
       <p class="env-decl" data-testid="environment-declared">
         <IdentityBadge label={life.label} tone={life.tone} title={life.title} />

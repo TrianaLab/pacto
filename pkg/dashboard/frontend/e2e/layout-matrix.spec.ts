@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { appReady, settle } from './ready';
-import { ROUTES, densityProblems, figureLinkTotals, gateMode, installScaleFixture, layoutProblems, loaded, shellProblems, sweepOverflow, toggleSidebar, touchProblems } from './layoutGate';
+import { ROUTES, densityProblems, figureLinkTotals, gateMode, installScaleFixture, layoutProblems, loaded, shellProblems, sweepOverflow, tableProblems, toggleSidebar, touchProblems } from './layoutGate';
 
 // The resolution matrix (SPEC 23, 24.6): every route on the scale fixture, both themes,
 // Verdana forced, at viewports from a 320px phone to a 3440px ultrawide, short heights
@@ -112,7 +112,7 @@ for (const theme of ['dark', 'light'] as const) {
               if (font === 'verdana') await gateMode(page);
               else await page.evaluate(() => { document.documentElement.dataset.narrate = 'final'; });
               expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'the pointer is coarse exactly on touch devices').toBe(g.touch);
-              const problems: string[] = [];
+              const problems: string[] = [...await tableProblems(page)];
               for (const [i, vp] of (geometry ? g.sizes : g.sizes.slice(0, 1)).entries()) {
                 await atViewport(page, vp);
                 const at = `${vp[0]}x${vp[1]}`;

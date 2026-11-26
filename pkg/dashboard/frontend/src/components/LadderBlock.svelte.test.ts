@@ -64,7 +64,7 @@ describe('LadderBlock', () => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     const t = render(true);
     ([...t.querySelectorAll('button')].find((b) => b.textContent === 'Confirm') as HTMLButtonElement).click(); flushSync();
-    (t.querySelector('button[aria-label="Copy command"]') as HTMLButtonElement).click();
+    (t.querySelector('button[aria-label^="Copy command: "]') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(COMMAND));
   });
 });

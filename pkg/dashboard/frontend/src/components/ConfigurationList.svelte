@@ -1,7 +1,7 @@
 <script>
   import { formatCount } from '../lib/format.ts';
   import IdentityBadge from './IdentityBadge.svelte';
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Copyable from './Copyable.svelte';
   import ContractReference from './ContractReference.svelte';
   import SchemaContent from './SchemaContent.svelte';
   import { scrollToSection } from '../lib/motion.ts';
@@ -29,7 +29,7 @@
         <span class="cl-name">{c.name || 'default'}</span>
         <IdentityBadge label={c.required ? 'required' : 'optional'} tone={c.required ? 'warn' : 'neutral'} />
       </div>
-      {#if c.schema}<div class="cl-ref"><span class="cl-k">Schema</span><CopyableIdentifier value={c.schema} /></div>{/if}
+      {#if c.schema}<div class="cl-ref"><span class="cl-k">Schema</span><Copyable value={c.schema} /></div>{/if}
       {#if c.ref}
         <div class="cl-ref"><span class="cl-k">Reference</span><ContractReference value={c.ref} resolution={c.resolution} /></div>
         <p class="cl-note">{#if c.resolution?.revision}From {c.resolution.revision.version ? `${c.resolution.service?.label}@${c.resolution.revision.version}` : c.resolution.revision.label}{c.configuration ? `, configuration ${c.configuration}` : ''}{:else}Defined by the referenced contract{c.configuration ? `, configuration ${c.configuration}` : ''}{/if}</p>

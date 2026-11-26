@@ -1,5 +1,5 @@
 <script>
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Copyable from './Copyable.svelte';
   import { ladderCommand } from '../lib/delivery.ts';
 
   // The inbox's one installation ladder block (511-S5): the chain the chart declares,
@@ -36,7 +36,7 @@
       <button type="button" class="btn lb-btn" aria-expanded={open} aria-controls={panelId} onclick={() => (open = !open)}>Confirm</button>
       {#if open}
         <div class="lb-panel" id={panelId} data-testid="ladder-confirm">
-          <CopyableIdentifier value={command} label="command" />
+          <Copyable value={command} label="command" />
           <p class="lb-text">Confirming signs a record as you. Run it yourself; the proposal digest pins exactly what you read here. Pacto counts it only when approve on environmentladders is granted to your user, not only to a group.</p>
         </div>
       {/if}

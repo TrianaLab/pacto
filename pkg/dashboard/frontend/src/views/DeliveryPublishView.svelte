@@ -17,7 +17,7 @@
   import DeliveryProblem from '../components/DeliveryProblem.svelte';
   import ListingNote from '../components/ListingNote.svelte';
   import EmptyState from '../components/EmptyState.svelte';
-  import CopyableIdentifier from '../components/CopyableIdentifier.svelte';
+  import Copyable from '../components/Copyable.svelte';
   import CappedList from '../components/CappedList.svelte';
   import DeliveryLead from '../components/DeliveryLead.svelte';
   import PublishFigure from '../components/figure/PublishFigure.svelte';
@@ -167,7 +167,7 @@
                       {:else if r.stage}{@const where = r.namespace ? `${r.namespace}/${r.stage}` : r.stage}<span class="t-meta">on <bdi class="pv-stage" title={where}>{where}</bdi></span>{/if}
                       {#if r.check === 'member'}<span class="badge badge-err" title={[r.code, r.digest].filter(Boolean).join(', ') || undefined}>Refused on a member</span>{:else if r.requiredBump}<span class="badge badge-err">Needs {BUMPS[r.requiredBump] ?? r.requiredBump}</span>{:else if r.check === 'manifests'}<span class="badge badge-err" title={[r.code, r.digest].filter(Boolean).join(', ') || undefined}>Refused promote</span>{:else}<span class="badge badge-err">Refused: {r.check}</span>{/if}
                       {#if r.verified}<span class="badge badge-ok">Signed record</span>{/if}
-                      {#if r.record}<CopyableIdentifier value={r.record} label="operation record id" iconOnly={true} />{/if}
+                      {#if r.record}<Copyable value={r.record} label="operation record id" iconOnly={true} />{/if}
                     </div>
                     <p class="t-body-2">{r.check === 'member' ? memberRefusalLine(r) : sentence(r.reason)}{#if r.baseline}{' '}Compared with {r.baseline}.{/if}</p>
                     <p class="t-meta">{#if r.actor}By <Person user={r.actor} />,{' '}{/if}<time datetime={r.at}>{timeLabel(r.at)}</time></p>
@@ -228,8 +228,8 @@
                 <div class="pv-head" class:pv-sigcol={sigMixed}>
                   <strong class="pv-ver" title={v.version || undefined}>{#if v.revision && v.version}<a href={fleetEntityUrl('revision', v.revision)}>{v.version}</a>{:else}{v.version ?? ''}{/if}</strong>
                   {#if sigMixed}<span class="pv-sig">{#if sigOf(v) !== sigCommon}<span class="badge {SIG[sigOf(v)].tone}">{SIG[sigOf(v)].mark}</span>{/if}</span>{/if}
-                  <CopyableIdentifier value={v.digest} display={shortDigest(v.digest)} label="digest" />
-                  {#if v.contract}<span class="t-meta pv-contract">Contract <CopyableIdentifier value={v.contract} display={contractShort(v.contract)} label="contract reference" /></span>{:else}<span></span>{/if}
+                  <Copyable value={v.digest} display={shortDigest(v.digest)} label="digest" />
+                  {#if v.contract}<span class="t-meta pv-contract">Contract <Copyable value={v.contract} display={contractShort(v.contract)} label="contract reference" /></span>{:else}<span></span>{/if}
                   <span class="pv-acts">
                     {#if stages.length}
                       {@const running = stages.filter((on) => on.running).length}

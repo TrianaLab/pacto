@@ -28,7 +28,7 @@
   import FieldProvenanceFold from '../../components/FieldProvenanceFold.svelte';
   import LifecycleBadge from '../../components/LifecycleBadge.svelte';
   import ResourceList from '../../components/ResourceList.svelte';
-  import CopyableIdentifier from '../../components/CopyableIdentifier.svelte';
+  import Copyable from '../../components/Copyable.svelte';
   import ServiceRevisionsFigure from '../../components/figure/ServiceRevisionsFigure.svelte';
   import GoldenPathFigure from '../../components/figure/GoldenPathFigure.svelte';
   import CreationFigure from '../../components/figure/CreationFigure.svelte';
@@ -331,13 +331,13 @@
         {#if gp.instantiate}
           <div class="se-cmd">
             <span class="se-k">CLI</span>
-            <CopyableIdentifier value={gp.instantiate.cli} label="CLI command" iconOnly />
+            <Copyable value={gp.instantiate.cli} label="CLI command" iconOnly />
           </div>
           <!-- svelte-ignore a11y_no_noninteractive_tabindex (a long digest-pinned command scrolls sideways; focus lets a keyboard reader scroll it) -->
           <pre class="se-snippet" tabindex="0"><code>{gp.instantiate.cli}</code></pre>
           <div class="se-cmd">
             <span class="se-k">MCP</span>
-            <CopyableIdentifier value={gp.instantiate.mcp} label="MCP call" iconOnly />
+            <Copyable value={gp.instantiate.mcp} label="MCP call" iconOnly />
           </div>
           <!-- svelte-ignore a11y_no_noninteractive_tabindex (a long digest-pinned command scrolls sideways; focus lets a keyboard reader scroll it) -->
           <pre class="se-snippet" tabindex="0"><code>{gp.instantiate.mcp}</code></pre>

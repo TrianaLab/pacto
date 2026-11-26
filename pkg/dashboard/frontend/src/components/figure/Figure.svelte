@@ -18,6 +18,7 @@
   import { play, resolve, claimAutoplay, finalMode, sessionKey, tokenOffsets } from '../../lib/narrate.ts';
   import { prefersReducedMotion } from '../../lib/motion.ts';
   import Wire from './Wire.svelte';
+  import HowToRead from '../HowToRead.svelte';
 
   // A rail walk (`walk`) takes one step per station reached (A1b) and may carry a token
   // that travels them (`token`). `rowMin` is the width under which a row of steps turns
@@ -26,8 +27,8 @@
   // the aside and caption, and is remembered per figure. `narrow` marks a drawing that
   // needs little width (a stack, a posture column): its aside sits beside it whenever
   // both fit, so the card's right half is never left empty (L1).
-  /** @type {{ id: string, question: string, kind?: 'data' | 'explain', alt?: string, wires?: import('../../lib/figure.ts').WireDef[], steps?: import('../../lib/narrate.ts').Step[], walk?: boolean, token?: import('../../lib/narrate.ts').TokenWalk | null, rowMin?: number, autoplay?: boolean, autoKey?: unknown, compact?: boolean, narrow?: boolean, testid?: string, stage: import('svelte').Snippet, aside?: import('svelte').Snippet | null, foot?: import('svelte').Snippet | null, caption: import('svelte').Snippet }} */
-  let { id, question, kind = 'data', alt = '', wires = [], steps = [], walk = false, token = null, rowMin = 0, autoplay = false, autoKey = null, compact = false, narrow = false, testid = undefined, stage, aside = null, foot = null, caption } = $props();
+  /** @type {{ id: string, question: string, kind?: 'data' | 'explain', alt?: string, wires?: import('../../lib/figure.ts').WireDef[], steps?: import('../../lib/narrate.ts').Step[], walk?: boolean, token?: import('../../lib/narrate.ts').TokenWalk | null, rowMin?: number, autoplay?: boolean, autoKey?: unknown, compact?: boolean, narrow?: boolean, testid?: string, key?: import('svelte').ComponentProps<typeof HowToRead>['items'], stage: import('svelte').Snippet, aside?: import('svelte').Snippet | null, foot?: import('svelte').Snippet | null, caption: import('svelte').Snippet }} */
+  let { id, question, kind = 'data', alt = '', wires = [], steps = [], walk = false, token = null, rowMin = 0, autoplay = false, autoKey = null, compact = false, narrow = false, testid = undefined, key = [], stage, aside = null, foot = null, caption } = $props();
 
   const COMPACT = 'pacto-fig-compact';
   /** @returns {string[]} */
@@ -204,5 +205,5 @@
     {#if reduced && k}<p class="step-now t-meta">{steps[k - 1]?.cap ?? ''}</p>{/if}
   {/if}
   {#if foot}<div class="fig-foot">{@render foot()}</div>{/if}
-  <figcaption>{@render caption()}</figcaption>
+  <figcaption>{@render caption()}<HowToRead items={key} /></figcaption>
 </figure>

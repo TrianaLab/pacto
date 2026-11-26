@@ -1,3 +1,4 @@
+import { PENDING_REDRAW, LEGACY_VIEWS } from '../src/lib/pendingRedraw';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { settle } from './ready';
 
@@ -2497,6 +2498,23 @@ export async function layoutProblems(page: Page): Promise<string[]> {
  * either leaves the list's first row (a table header or a list row) within 600px of the
  * page top or offers a Compact toggle (aria-pressed) that folds the drawing away.
  */
+/**
+ * noDefaultTable (#600 Decision 15): a page shows no table until the reader opens its
+ * "Search / table view" toggle, so the default state of every route has no visible
+ * table outside an opened TableToggle. The pages still to redraw (PENDING_REDRAW, by
+ * the page id App.svelte sets on <main data-page>) and the offline export's own views
+ * are exempt until their phase.
+ */
+export async function tableProblems(page: Page): Promise<string[]> {
+  return page.evaluate(({ pending, legacy }) => {
+    const id = document.querySelector('main[data-page]')?.getAttribute('data-page') ?? '';
+    if (pending.includes(id) || legacy.includes(id)) return [];
+    return [...document.querySelectorAll('#app table')]
+      .filter((t) => (t as HTMLElement).checkVisibility?.() !== false && t.getClientRects().length > 0 && !t.closest('[data-table-toggle][data-open]'))
+      .map((t) => `noDefaultTable: a table shows by default on ${id}: "${(t.querySelector('caption')?.textContent ?? t.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 48)}"`);
+  }, { pending: Object.keys(PENDING_REDRAW), legacy: LEGACY_VIEWS });
+}
+
 export async function densityProblems(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const fig = document.querySelector('main [data-fig].fig--data');

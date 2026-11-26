@@ -25,7 +25,7 @@
   import { OUTCOMES, EFFECTS, EFFECT_META, effectOf } from '../lib/impactFigure.ts';
   import { formatRelative } from '../lib/dateFormat.ts';
   import ProvenanceMark from '../components/ProvenanceMark.svelte';
-  import CopyableIdentifier from '../components/CopyableIdentifier.svelte';
+  import Copyable from '../components/Copyable.svelte';
   import { advisoryText, breakText, rangesLine, unknownRanges } from '../lib/acceptance.ts';
 
   // The Change analysis workspace: ONE screen for the two halves of a single question --
@@ -683,7 +683,7 @@
         {#if result.pin}
           <details class="disclosure ca-pin" data-testid="changes-pin">
             <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span>Pin a range</summary>
-            <div class="ca-pin-head"><span>For a consumer that declares no range, in its pacto.yaml:</span> <CopyableIdentifier value={result.pin} label="range pin" iconOnly /></div>
+            <div class="ca-pin-head"><span>For a consumer that declares no range, in its pacto.yaml:</span> <Copyable value={result.pin} label="range pin" iconOnly /></div>
             <!-- svelte-ignore a11y_no_noninteractive_tabindex (a long snippet scrolls sideways; focus lets a keyboard reader scroll it) -->
             <pre class="ca-pin-snippet" tabindex="0"><code>{result.pin}</code></pre>
           </details>

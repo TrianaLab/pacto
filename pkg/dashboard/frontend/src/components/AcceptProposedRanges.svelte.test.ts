@@ -43,7 +43,7 @@ describe('AcceptProposedRanges', () => {
     expect(text(plan)).toContain('dependencies[ledger].compatibility ^2.3.0 from snapshot:ghcr.io/acme/s@sha256:2');
     expect(text(plan)).toContain('ana@acme.com (the DRI of reports)');
     expect(plan.querySelector(`[title="${COMMAND}"]`)).toBeTruthy();
-    expect(plan.querySelector('button[aria-label="Copy command"]')).toBeTruthy();
+    expect(plan.querySelector('button[aria-label^="Copy command: "]')).toBeTruthy();
     // Only the routed record is a muted line; a counted one is not listed as waiting.
     const waiting = [...plan.querySelectorAll('[data-testid="accept-waiting"]')];
     expect(waiting).toHaveLength(1);

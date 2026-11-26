@@ -3,7 +3,7 @@
   import { rangeRows, draftLine, draftMark, signUrl, signReturn, moved, completenessLine, claimId, claimFieldError, offeringFieldError, openPaths, isTemplateKey } from '../lib/declare.ts';
   import { formatCount } from '../lib/format.ts';
   import { hostSignsIn, signIn } from '../lib/session.svelte.ts';
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Copyable from './Copyable.svelte';
   import FieldProvenanceRow from './FieldProvenanceRow.svelte';
   import Fold from './Fold.svelte';
   import ProvenanceMark from './ProvenanceMark.svelte';
@@ -266,7 +266,7 @@
         <ul class="dp-list" data-testid="offering-open-paths" aria-label="Open paths">{#each paths as path, i (i)}<li><bdi>{path}</bdi></li>{/each}</ul>
       {/if}
       {#if answer.refusal.command && answer.refusal.command !== answer.command}
-        <div class="dp-command" data-testid="declare-refusal-command"><span class="t-meta">Next</span> <CopyableIdentifier value={answer.refusal.command} label="command" /></div>
+        <div class="dp-command" data-testid="declare-refusal-command"><span class="t-meta">Next</span> <Copyable value={answer.refusal.command} label="command" /></div>
       {/if}
     {/if}
     {#if p}
@@ -323,18 +323,18 @@
         <p class="dp-p" role="status" data-testid="declare-result">
           {#if result.draft}Saved <bdi>{result.tag}</bdi>. {claim ? 'A default approver accepts it' : offering ? 'A person who may update its source object accepts it' : template ? 'A person who may update pactos in the installation namespace accepts it' : 'A person who may update the workload accepts it'} from the drafts below or with the command.{:else}Published <bdi>{result.tag}</bdi>{#if result.signed}, signed by you as <bdi>{signing.identity}</bdi>{/if}.{/if}
         </p>
-        {#if result.draft && result.command}<div class="dp-command" data-testid="declare-accept-command"><span class="t-meta">Accept it with</span> <CopyableIdentifier value={result.command} label="command" /></div>{/if}
+        {#if result.draft && result.command}<div class="dp-command" data-testid="declare-accept-command"><span class="t-meta">Accept it with</span> <Copyable value={result.command} label="command" /></div>{/if}
       {/if}
       {#if refusal}
         <RefusalNotice error={refusal} />
-        {#if refusal.command}<CopyableIdentifier value={refusal.command} label="command" />{/if}
+        {#if refusal.command}<Copyable value={refusal.command} label="command" />{/if}
       {/if}
     {/if}
     {#if answer.command}
-      <div class="dp-command" data-testid="declare-command"><span class="t-meta">Or run</span> <CopyableIdentifier value={answer.command} label="command" /></div>
+      <div class="dp-command" data-testid="declare-command"><span class="t-meta">Or run</span> <Copyable value={answer.command} label="command" /></div>
     {/if}
     {#if answer.prCli}
-      <div class="dp-command" data-testid="declare-pr-cli"><span class="t-meta">Open a pull request with your own Git token from your machine:</span> <CopyableIdentifier value={answer.prCli} label="pull request command" /></div>
+      <div class="dp-command" data-testid="declare-pr-cli"><span class="t-meta">Open a pull request with your own Git token from your machine:</span> <Copyable value={answer.prCli} label="pull request command" /></div>
     {/if}
     {#if p}
       <Fold title="pacto.yaml" level={3} meta={p.contract?.truncated ? 'truncated' : ''} testid="declare-contract">

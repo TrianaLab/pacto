@@ -1,5 +1,5 @@
 <script>
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Copyable from './Copyable.svelte';
   import DigestText from './DigestText.svelte';
   import { miraLink, verdictBadge, unknownHelp, gateLabel, UNKNOWN_DOCS, timeLabel } from '../lib/delivery.ts';
   import { fleetEntityUrl } from '../lib/router.ts';
@@ -74,13 +74,13 @@
                     <a {href} target="_blank" rel="noopener noreferrer" data-testid="mira-link">Open the spans in Mira</a>
                     {#if v.citation.from}<span class="t-meta">(window {v.citation.from} to {v.citation.to})</span>{/if}
                   {:else}
-                    <span>Mira query:</span> <CopyableIdentifier value={v.citation.query} label="Mira query" />
+                    <span>Mira query:</span> <Copyable value={v.citation.query} label="Mira query" />
                   {/if}
                 </p>
               {/if}
             {/if}
             {#if v.rerun}
-              <p class="vl-proof t-body-2"><span>Run it again:</span> <CopyableIdentifier value={v.rerun} label="command" /></p>
+              <p class="vl-proof t-body-2"><span>Run it again:</span> <Copyable value={v.rerun} label="command" /></p>
             {/if}
           </details>
         {/if}

@@ -2,7 +2,7 @@
   import { api } from '../lib/api.ts';
   import { acceptSignUrl } from '../lib/declare.ts';
   import { session } from '../lib/session.svelte.ts';
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Copyable from './Copyable.svelte';
   import ProvenanceMark from './ProvenanceMark.svelte';
   import RefusalNotice from './RefusalNotice.svelte';
 
@@ -114,7 +114,7 @@
 <div class="apr t-meta" data-testid="accept-proposed">
   {#if !canPlan || refused}
     <p class="apr-note" data-testid="accept-sign-in">Sign in to plan accepting the proposed ranges for <bdi>{service}</bdi>, or plan it with the CLI:</p>
-    <CopyableIdentifier value={DRY_RUN} label="command" />
+    <Copyable value={DRY_RUN} label="command" />
   {:else}
   <button type="button" class="apr-action" onclick={() => plan()} aria-expanded={open} aria-controls={planId}>
     Accept all proposed ranges for <bdi>{service}</bdi>
@@ -128,7 +128,7 @@
         <p class="apr-error" role="alert">{error}</p>
       {:else if answer?.refusal}
         <p class="apr-text" data-testid="accept-refusal">{answer.refusal.message}</p>
-        {#if answer.refusal.command}<CopyableIdentifier value={answer.refusal.command} label="command" />{/if}
+        {#if answer.refusal.command}<Copyable value={answer.refusal.command} label="command" />{/if}
       {:else if answer?.plan}
         <p class="apr-text">Signs one record for <bdi title={answer.plan.subject}>{answer.plan.subject}</bdi>. {answer.plan.whoMayAccept}</p>
         <ul class="apr-list">
@@ -167,15 +167,15 @@
             <p class="apr-text" role="status" data-testid="accept-result">
               {#if result.draft}Saved <bdi title={result.draft}>{result.draft}</bdi>. The owner accepts it from the drafts below or with the command.{:else}Attached <bdi title={result.record}>{result.record}</bdi>, signed by you{#if result.state}: {result.state}{/if}.{/if}
             </p>
-            {#if result.command}<CopyableIdentifier value={result.command} label="command" />{/if}
+            {#if result.command}<Copyable value={result.command} label="command" />{/if}
           {/if}
           {#if failure}
             <RefusalNotice error={failure} />
-            {#if failure.command}<CopyableIdentifier value={failure.command} label="command" />{/if}
+            {#if failure.command}<Copyable value={failure.command} label="command" />{/if}
           {/if}
         {/if}
         <p class="apr-text">Run this to sign it with your Sigstore login:</p>
-        <CopyableIdentifier value={answer.command} label="command" />
+        <Copyable value={answer.command} label="command" />
         {#if drafts.length}
           <details class="disclosure" data-testid="accept-drafts">
             <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span>Drafts ({answer.plan.draftsTotal ?? drafts.length})</summary>

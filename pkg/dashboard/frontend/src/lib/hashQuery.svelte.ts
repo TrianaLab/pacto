@@ -13,6 +13,11 @@ export function hashParam(key: string): string {
   return i === -1 ? '' : new URLSearchParams(current.slice(i + 1)).get(key) ?? '';
 }
 
+/** hashHref is the current route with query keys set (null drops one), reactively. */
+export function hashHref(patch: Record<string, string | number | null | undefined>): string {
+  return hashWith(current, patch);
+}
+
 /**
  * listState is the page a client-held list is on, read from the URL. prefix
  * keeps two lists on one page apart. href builds the link to another page or

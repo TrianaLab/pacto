@@ -3,7 +3,7 @@
   import { retrievabilityLabel, retrievabilityTone } from '../../lib/entityLabels.ts';
   import EntityLink from '../../components/EntityLink.svelte';
   import OwnershipFact from '../../components/OwnershipFact.svelte';
-  import CopyableIdentifier from '../../components/CopyableIdentifier.svelte';
+  import Copyable from '../../components/Copyable.svelte';
   import IdentityBadge from '../../components/IdentityBadge.svelte';
   import PreviewSection from '../../components/PreviewSection.svelte';
   import RevisionDocs from '../../components/RevisionDocs.svelte';
@@ -229,9 +229,9 @@
     <details class="re-identity disclosure" data-testid="revision-identity">
       <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span>Content identity</summary>
       <div class="re-idrows">
-        {#if id.digest}<div class="re-idrow"><span class="re-k">Digest</span><CopyableIdentifier value={id.digest} /></div>{/if}
-        {#if id.resolvedRef}<div class="re-idrow"><span class="re-k">Resolved ref</span><CopyableIdentifier value={id.resolvedRef} /></div>{/if}
-        {#if id.requestedRef && id.requestedRef !== id.resolvedRef}<div class="re-idrow"><span class="re-k">Requested ref</span><CopyableIdentifier value={id.requestedRef} /></div>{/if}
+        {#if id.digest}<div class="re-idrow"><span class="re-k">Digest</span><Copyable value={id.digest} /></div>{/if}
+        {#if id.resolvedRef}<div class="re-idrow"><span class="re-k">Resolved ref</span><Copyable value={id.resolvedRef} /></div>{/if}
+        {#if id.requestedRef && id.requestedRef !== id.resolvedRef}<div class="re-idrow"><span class="re-k">Requested ref</span><Copyable value={id.requestedRef} /></div>{/if}
       </div>
     </details>
   {/if}
@@ -252,7 +252,7 @@
         {#each o.contacts.items as c, i (`${c.type}:${c.value}:${c.purpose ?? ''}:${i}`)}
           <li class="re-contactrow">
             <span class="re-k">{c.type || 'contact'}</span>
-            <CopyableIdentifier value={c.value} />
+            <Copyable value={c.value} />
             {#if c.purpose}<span class="re-cpurpose">{c.purpose}</span>{/if}
           </li>
         {/each}
@@ -362,7 +362,7 @@
           </div>
           {#if i.lifecycle}<p class="ri-note ri-lifecycle">{lifecycleText(i.lifecycle)}</p>{/if}
           {#if i.guarantees}<div class="ri-ref"><span class="re-k">Guarantees</span><GuaranteeTerms guarantees={i.guarantees} label={`Guarantees of ${i.name}`} /></div>{/if}
-          {#if i.ref}<div class="ri-ref"><span class="re-k">Document</span><CopyableIdentifier value={i.ref} /></div>{/if}
+          {#if i.ref}<div class="ri-ref"><span class="re-k">Document</span><Copyable value={i.ref} /></div>{/if}
           {#if (i.operations?.count ?? 0) > 0}
             <!-- The operations were derived from the referenced document at build time,
                  so this is the real API surface, not a restatement of the declaration.

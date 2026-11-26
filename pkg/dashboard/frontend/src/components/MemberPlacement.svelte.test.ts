@@ -160,7 +160,7 @@ describe('MemberPlacement', () => {
     expect(tip.textContent).toContain('Proposed from advertised environments');
     const btn = [...t.querySelectorAll('button')].find((b) => b.textContent === 'Confirm placement') as HTMLButtonElement;
     btn.click(); flushSync();
-    (t.querySelector('button[aria-label="Copy command"]') as HTMLButtonElement).click();
+    (t.querySelector('button[aria-label^="Copy command: "]') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(NEXT));
   });
 

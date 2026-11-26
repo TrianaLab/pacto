@@ -10,7 +10,7 @@
   import { hashParam, setHashParams } from '../lib/hashQuery.svelte.ts';
   import ShowAll from './ShowAll.svelte';
   import ProvenanceMark from './ProvenanceMark.svelte';
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Copyable from './Copyable.svelte';
   import StaleRefreshNotice from './StaleRefreshNotice.svelte';
 
   // What Pacto found in the clusters it reads (509-S2): per row the provider, the
@@ -97,7 +97,7 @@
                   <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span>More details</summary>
                   {#if why(r)}<ul class="t-meta">{#each r.limitations as l}<li>{l.message}</li>{/each}</ul>{/if}
                   {#if r.details?.length}<ul class="t-meta">{#each r.details as d}<li><bdi>{d}</bdi></li>{/each}</ul>{/if}
-                  {#if r.hint}<p class="dp-hint t-meta">Proposal to review: <CopyableIdentifier value={r.hint} label="proposal" /></p>{/if}
+                  {#if r.hint}<p class="dp-hint t-meta">Proposal to review: <Copyable value={r.hint} label="proposal" /></p>{/if}
                 </details>
               {/if}
             {:else if why(r)}

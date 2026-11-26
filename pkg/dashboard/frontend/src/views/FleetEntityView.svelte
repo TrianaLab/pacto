@@ -13,7 +13,7 @@
   import KnowledgeBanner from '../components/KnowledgeBanner.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import PageToc from '../components/PageToc.svelte';
-  import CopyableIdentifier from '../components/CopyableIdentifier.svelte';
+  import Copyable from '../components/Copyable.svelte';
   import ProductEmptyState from '../components/ProductEmptyState.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import TargetKeyChooser from '../components/TargetKeyChooser.svelte';
@@ -238,7 +238,7 @@
         <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span>Identifier</summary>
         <div class="ev-key">
           <span class="ev-key-label">Canonical key</span>
-          <CopyableIdentifier value={detail.entity.key} />
+          <Copyable value={detail.entity.key} />
         </div>
         <p class="ev-key-hint">The identity Pacto uses for this {kindLabel(kind).toLowerCase()} everywhere: in the API, the CLI and shared links.</p>
       </details>

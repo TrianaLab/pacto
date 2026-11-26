@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, posix } from 'node:path';
 import { parse } from 'svelte/compiler';
+import { PENDING_REDRAW, isLegacyFile } from './pendingRedraw.ts';
 
 /**
  * Architecture guard (ADR-6): the generated OpenAPI SDK is
@@ -949,5 +950,171 @@ describe('hatch never behind text', () => {
     expect(textInside('<span class="badge" class:hatch={x}>{label}</span>')).toHaveLength(1);
     expect(textInside('<span class="badge"><span class="sv-hatch hatch" aria-hidden="true"></span>unknown</span>')).toEqual([]);
     expect(textInside('<i class="t-x" class:hatch={h} onmouseenter={() => go()}></i>')).toEqual([]);
+  });
+});
+
+/**
+ * #600 P11: tables only behind "Search / table view", every count with its items,
+ * every figure with its key and its summary, every status glyph with its word. A page
+ * comes under these rules from the commit that redraws it: until then PENDING_REDRAW
+ * (pendingRedraw.ts) exempts its files and the components only it reaches, and the
+ * offline export's own views are exempt by path (Out of scope).
+ */
+describe('the no-table rule and the figure rules', () => {
+  type El = { type: string; name?: string; data?: string; attributes?: { type: string; name?: string; value?: unknown }[]; fragment?: { nodes: El[] } };
+  const ELEMENT = new Set(['RegularElement', 'Component', 'SvelteElement', 'SvelteComponent']);
+  const parsed = new Map<string, unknown>(); // each rule walks the same files: parse once
+  /** visit calls fn on every element and component with its element ancestors, innermost last. */
+  const visit = (source: string, fn: (n: El, anc: El[]) => void) => {
+    const walk = (node: unknown, anc: El[]) => {
+      if (Array.isArray(node)) { for (const x of node) walk(x, anc); return; }
+      if (!node || typeof node !== 'object') return;
+      const n = node as El;
+      const el = ELEMENT.has(n.type);
+      if (el) fn(n, anc);
+      const next = el ? [...anc, n] : anc;
+      for (const v of Object.values(n)) if (v && typeof v === 'object') walk(v, next);
+    };
+    if (!parsed.has(source)) parsed.set(source, parse(source, { modern: true }).fragment);
+    walk(parsed.get(source), []);
+  };
+  const has = (n: El, attr: string) => (n.attributes ?? []).some((a) => a.name === attr || (a.type === 'SnippetBlock' && a.name === attr));
+  const snippetNamed = (n: El, name: string) => (n.fragment?.nodes ?? []).some((c) => c.type === 'SnippetBlock' && (c as unknown as { expression: { name: string } }).expression?.name === name);
+
+  const svelteFiles = files.filter((f) => f.rel.endsWith('.svelte'));
+  const importers = new Map<string, string[]>();
+  for (const f of files) {
+    for (const m of f.body.matchAll(/(?:from\s+|import\(\s*)'(\.{1,2}\/[^']+)'/g)) {
+      const to = posix.normalize(posix.join(posix.dirname(f.rel), m[1]));
+      importers.set(to, [...(importers.get(to) ?? []), f.rel]);
+    }
+  }
+  const pendingFiles = new Set(Object.values(PENDING_REDRAW).flatMap((p) => p.files));
+  /** exempt: legacy, a page still to redraw, or a component such a page reaches. */
+  const exempt = (rel: string) => {
+    const seen = new Set<string>();
+    const queue = [rel];
+    while (queue.length) {
+      const x = queue.shift()!;
+      if (seen.has(x)) continue;
+      seen.add(x);
+      if (isLegacyFile(x) || pendingFiles.has(x)) return true;
+      queue.push(...(importers.get(x) ?? []));
+    }
+    return false;
+  };
+  const checked = svelteFiles.filter((f) => !exempt(f.rel));
+  const base = (rel: string) => rel.split('/').pop()!.replace(/\.svelte$/, '');
+
+  it('names real files in PENDING_REDRAW, each with its phase', () => {
+    for (const [page, p] of Object.entries(PENDING_REDRAW)) {
+      expect(p.phase, page).toMatch(/^P(1[4-9]|2\d|3[01])a?$/);
+      for (const rel of p.files) expect(files.some((f) => f.rel === rel), `${page}: ${rel}`).toBe(true);
+    }
+  });
+
+  // A component renders a table when its own markup has one, or a table component, outside
+  // a TableToggle. The closure runs to a fixed point, so a wrapper of a table is one too.
+  const rawTable = (source: string, tables: Set<string>) => {
+    let found = false;
+    visit(source, (n, anc) => {
+      const table = (n.type === 'RegularElement' && n.name === 'table') || (n.type === 'Component' && tables.has(n.name ?? ''));
+      if (table && !anc.some((a) => a.type === 'Component' && a.name === 'TableToggle')) found = true;
+    });
+    return found;
+  };
+  const tableComponents = (() => {
+    const t = new Set(['GroupTable', 'ServicesTable', 'DiffChangesTable']);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const f of svelteFiles) {
+        if (f.rel.startsWith('views/') || t.has(base(f.rel)) || !rawTable(f.body, t)) continue;
+        t.add(base(f.rel));
+        grew = true;
+      }
+    }
+    return t;
+  })();
+
+  it('tableOnlyInsideToggle: shows a table on a page only behind its Search / table view toggle', () => {
+    const offenders = checked.filter((f) => f.rel.startsWith('views/') && rawTable(f.body, tableComponents)).map((f) => f.rel);
+    expect(offenders, 'a page shows a table by default: put it inside <TableToggle>').toEqual([]);
+  });
+
+  it('tableOnlyInsideToggle catches a bare table and a table component, and lets a toggled one through', () => {
+    const t = new Set(['GroupTable']);
+    expect(rawTable('<table><tbody></tbody></table>', t)).toBe(true);
+    expect(rawTable('<div><GroupTable /></div>', t)).toBe(true);
+    expect(rawTable('<TableToggle count={3}><div><table></table></div></TableToggle>', t)).toBe(false);
+    expect(rawTable('<TableToggle count={3}><GroupTable /></TableToggle>', t)).toBe(false);
+    expect(tableComponents.has('DiffChangesTable')).toBe(true);
+  });
+
+  const missing = (source: string, component: string, need: (n: El) => boolean) => {
+    let n = 0;
+    visit(source, (el) => { if (el.type === 'Component' && el.name === component && !need(el)) n++; });
+    return n;
+  };
+  const countTile = (n: El) => has(n, 'href') && has(n, 'title');
+
+  it('countTileNeedsItems: links every count tile to its items and states its denominator', () => {
+    const offenders = checked.filter((f) => missing(f.body, 'CountTile', countTile)).map((f) => f.rel);
+    expect(offenders, 'a CountTile needs href (its items) and title (its denominator)').toEqual([]);
+    expect(missing('<CountTile more={3} href={h} />', 'CountTile', countTile)).toBe(1);
+    expect(missing('<CountTile more={3} href={h} title="services = declared + inferred" />', 'CountTile', countTile)).toBe(0);
+  });
+
+  const figure = (n: El) => has(n, 'key') && (has(n, 'summary') || snippetNamed(n, 'caption'));
+
+  it('figureHasKeyAndSummary: gives every figure its How to read this key and a summary in words', () => {
+    const offenders = checked.flatMap((f) => ['Figure', 'FocusFigure'].filter((c) => missing(f.body, c, figure)).map((c) => `${f.rel}: <${c}>`));
+    expect(offenders, 'a figure needs key and summary (or its caption snippet)').toEqual([]);
+    expect(missing('<FocusFigure id="a" question="q" center={c} />', 'FocusFigure', figure)).toBe(1);
+    expect(missing('<FocusFigure id="a" question="q" summary="s" key={k} center={c} />', 'FocusFigure', figure)).toBe(0);
+    expect(missing('<Figure id="a" question="q" key={k}>{#snippet caption()}s{/snippet}</Figure>', 'Figure', figure)).toBe(0);
+  });
+
+  // A Node with a state glyph is decoration (aria-hidden): something beside it says the
+  // state in words. An element whose only text is a status glyph is named starting with it.
+  const GLYPH_ONLY = /^\s*[✕▲?✓]\s*$/;
+  const bareGlyphs = (source: string) => {
+    const out: string[] = [];
+    visit(source, (n, anc) => {
+      if (n.type === 'Component' && n.name === 'Node' && has(n, 'glyph')) {
+        const parent = anc[anc.length - 1];
+        const siblings = (parent?.fragment?.nodes ?? []).filter((c) => c !== n && !(c.type === 'Text' && !String(c.data).trim()));
+        if (parent && !siblings.length) out.push('<Node glyph> alone');
+      }
+      if (n.type === 'RegularElement') {
+        const kids = n.fragment?.nodes ?? [];
+        if (kids.length !== 1 || kids[0].type !== 'Text' || !GLYPH_ONLY.test(String(kids[0].data))) return;
+        const hidden = (n.attributes ?? []).some((a) => a.name === 'aria-hidden');
+        const label = (n.attributes ?? []).find((a) => a.name === 'aria-label');
+        const first = Array.isArray(label?.value) ? (label!.value as El[])[0] : null;
+        const glyph = String(kids[0].data).trim();
+        if (!hidden && !(first && (first.type !== 'Text' || String(first.data).startsWith(glyph)))) out.push(`<${n.name}>${glyph}</${n.name}>`);
+      }
+    });
+    return out;
+  };
+
+  it('glyphHasWord: never shows a status glyph without its word or a name that starts with it', () => {
+    const offenders = checked.flatMap((f) => bareGlyphs(f.body).map((g) => `${f.rel}: ${g}`));
+    expect(offenders).toEqual([]);
+    expect(bareGlyphs('<span><Node glyph="err" /></span>')).toHaveLength(1);
+    expect(bareGlyphs('<span><Node glyph="err" /> Not compliant</span>')).toEqual([]);
+    expect(bareGlyphs('<a href="#">✕</a>')).toHaveLength(1);
+    expect(bareGlyphs('<a href="#" aria-label="✕ billing range excludes 2.7: explain cause">✕</a>')).toEqual([]);
+    expect(bareGlyphs('<span aria-hidden="true">✕</span>')).toEqual([]);
+  });
+
+  it('noFixedTextWidth: keeps the shared visual forms under the responsive rules', () => {
+    // The responsive describe above scans every .svelte and .css under src; these are in it.
+    for (const rel of ['components/figure/FocusFigure.svelte', 'components/CardList.svelte', 'components/SegFilter.svelte', 'components/TableToggle.svelte', 'components/HowToRead.svelte', 'components/Copyable.svelte']) {
+      const f = svelteFiles.find((x) => x.rel === rel);
+      expect(f, rel).toBeTruthy();
+      expect(f!.body, rel).toMatch(/<style>/);
+      expect(f!.body, `${rel} sizes text from the viewport`).not.toMatch(/\d\s*vw\b/);
+    }
   });
 });

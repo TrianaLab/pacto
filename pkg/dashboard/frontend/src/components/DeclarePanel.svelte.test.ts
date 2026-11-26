@@ -158,7 +158,7 @@ describe('DeclarePanel', () => {
     const line = q('[data-testid="declare-pr-cli"]');
     expect(text(line)).toContain('Open a pull request with your own Git token from your machine:');
     expect(text(line)).toContain(PR);
-    expect(line?.querySelector('button[aria-label="Copy pull request command"]')).toBeTruthy();
+    expect(line?.querySelector('button[aria-label^="Copy pull request command: "]')).toBeTruthy();
     unmount(comp!); comp = null;
     planFn.mockResolvedValue(answer());
     await render();

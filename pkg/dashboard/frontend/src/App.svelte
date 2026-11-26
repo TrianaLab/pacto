@@ -422,7 +422,8 @@
   {/if}
 {/snippet}
 
-<main class="container" tabindex="-1" bind:this={mainEl}>
+<!-- data-page: the page id the layout gate reads against PENDING_REDRAW (lib/pendingRedraw.ts). -->
+<main class="container" tabindex="-1" bind:this={mainEl} data-page={route.view === 'fleet-entity' ? `fleet-entity:${route.params.kind}` : route.view}>
   {#if linkIgnored && !gated}
     <p class="t-body-2" role="status" data-testid="sign-in-link-ignored">The sign-in link was not used: you are already signed in{session?.user ? ` as ${personLabel(session.user)}` : ''}. Sign out to use it.</p>
   {/if}

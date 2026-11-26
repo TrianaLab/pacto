@@ -6,7 +6,7 @@
     versionLabel, isBreaking, andList, authTimeText, timeLabel, UNKNOWN_DOCS, APPROVING_DOCS, cannotApproveHere, samePerson, TRUST_TYPE } from '../lib/delivery.ts';
   import { formatCount } from '../lib/format.ts';
   import { formatRelative } from '../lib/dateFormat.ts';
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Copyable from './Copyable.svelte';
   import RefusalNotice from './RefusalNotice.svelte';
   import SignInLink from './SignInLink.svelte';
   import MoveFirstList from './MoveFirstList.svelte';
@@ -229,7 +229,7 @@
           <p id="dp-fresh-why">{staleLine || needs} Your choice and note are kept, and nothing is sent until you confirm it when you come back.</p>
           {#if freshToken}
             <p>Log in again at your identity provider (a cached or refreshed token keeps the old sign-in time), then paste the new token. Or decide from the command line:</p>
-            <CopyableIdentifier value={cliDecision(ns, name, needsFresh.decision)} label="command" />
+            <Copyable value={cliDecision(ns, name, needsFresh.decision)} label="command" />
           {/if}
           <div class="dp-fresh-actions">
             <button type="button" class="btn btn-primary" data-testid="fresh-login-go" onclick={signInAgain}>{freshToken ? 'Sign out to paste a new token' : `Sign in again to ${verb(needsFresh.decision)}`}</button>
@@ -268,7 +268,7 @@
       <!-- the buttons are in the cards above -->
     {:else if s?.mode === 'local'}
       <p class="t-body-2" data-testid="decide-cli">On your own machine, any program could act as you in the dashboard, so you decide from the command line:</p>
-      <CopyableIdentifier value={cliDecision(ns, name, asked)} label="command" />
+      <Copyable value={cliDecision(ns, name, asked)} label="command" />
     {:else if s && !s.signedIn}
       <p class="t-body-2">Sign in to decide.</p>
       <SignInLink hash={location.hash} class="btn btn-sm btn-primary">Sign in</SignInLink>

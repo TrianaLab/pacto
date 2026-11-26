@@ -12,7 +12,7 @@
   import IdentityBadge from '../../components/IdentityBadge.svelte';
   import OwnershipFact from '../../components/OwnershipFact.svelte';
   import PreviewSection from '../../components/PreviewSection.svelte';
-  import CopyableIdentifier from '../../components/CopyableIdentifier.svelte';
+  import Copyable from '../../components/Copyable.svelte';
   import LifecycleBadge from '../../components/LifecycleBadge.svelte';
   import GuaranteeTerms from '../../components/GuaranteeTerms.svelte';
   import ConfigurationList from '../../components/ConfigurationList.svelte';
@@ -117,7 +117,7 @@
             {#if p.consume?.yaml}
               <div class="oe-row">
                 <span class="oe-caption">Add this to your contract to consume {key} from {self}.</span>
-                <CopyableIdentifier value={p.consume.yaml} label="consume snippet" iconOnly />
+                <Copyable value={p.consume.yaml} label="consume snippet" iconOnly />
               </div>
               <!-- svelte-ignore a11y_no_noninteractive_tabindex (a long snippet scrolls sideways; focus lets a keyboard reader scroll it) -->
               <pre class="consume-snippet" tabindex="0"><code>{p.consume.yaml}</code></pre>

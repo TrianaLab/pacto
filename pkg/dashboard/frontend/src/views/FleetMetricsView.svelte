@@ -19,7 +19,7 @@
   import FleetFigures from '../components/FleetFigures.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import EmptyState from '../components/EmptyState.svelte';
-  import CopyableIdentifier from '../components/CopyableIdentifier.svelte';
+  import Copyable from '../components/Copyable.svelte';
   import Select from '../components/Select.svelte';
   import Pager from '../components/Pager.svelte';
   import LimitationsList from '../components/LimitationsList.svelte';
@@ -219,11 +219,11 @@
   {#snippet recordingLines()}
     <dl class="mx-lines">
       <dt class="t-meta">In CI, before pacto diff, impact and publish</dt>
-      <dd><CopyableIdentifier value={CI_LINE} label="CI line" /></dd>
+      <dd><Copyable value={CI_LINE} label="CI line" /></dd>
       <dt class="t-meta">Then start the dashboard</dt>
-      <dd><CopyableIdentifier value={DASHBOARD_LINE} label="dashboard command" /></dd>
+      <dd><Copyable value={DASHBOARD_LINE} label="dashboard command" /></dd>
       <dt class="t-meta">The same numbers in a terminal</dt>
-      <dd><CopyableIdentifier value={STATS_LINE} label="stats command" /></dd>
+      <dd><Copyable value={STATS_LINE} label="stats command" /></dd>
     </dl>
   {/snippet}
 

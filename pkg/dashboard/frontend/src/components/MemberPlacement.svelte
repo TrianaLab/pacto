@@ -1,5 +1,5 @@
 <script>
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Copyable from './Copyable.svelte';
   import ProvenanceMark from './ProvenanceMark.svelte';
   import { fleetServicesUrl } from '../lib/router.ts';
   import { shortDigest, timeLabel, sentence, memberStateLabel, placementSourceLabel } from '../lib/delivery.ts';
@@ -71,7 +71,7 @@
         {#each (p.members ?? []).filter((m) => shown(p, m)) as m (m.uid)}
           <div class="mp-detail" id={`${id}-${p.environment}-${m.uid}`} data-testid="member-detail">
             <p class="mp-text"><bdi>{m.name}</bdi>: {memberStateLabel(m.state)}{m.reason ? `: ${m.reason.trim().replace(/\.$/, '')}.` : '.'}</p>
-            {#if m.next}<CopyableIdentifier value={m.next} label="command" />{/if}
+            {#if m.next}<Copyable value={m.next} label="command" />{/if}
           </div>
         {/each}
         {#if p.placement.unplaced?.length}
@@ -84,7 +84,7 @@
             onclick={() => (confirming = confirming === p.environment ? '' : p.environment)}>Confirm placement</button>
           {#if confirming === p.environment}
             <div class="mp-panel" id={`${id}-${p.environment}-confirm`}>
-              <CopyableIdentifier value={p.next} label="command" />
+              <Copyable value={p.next} label="command" />
               <p class="mp-text">Confirming signs one request per member as you. Each member checks it with its own trust and RBAC, then treats it as a proposal its own gates decide.</p>
             </div>
           {/if}
