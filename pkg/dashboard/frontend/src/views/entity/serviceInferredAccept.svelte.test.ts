@@ -166,7 +166,18 @@ describe('service page: accept all proposed ranges here', () => {
     expect((fact(target, 'service-inferred')!.querySelector('details') as HTMLDetailsElement).open).toBe(true);
     expect(acceptFn).toHaveBeenCalledWith(KEY, 'pacto-accept-draft-2');
     executeFn.mockResolvedValue({ record: 'ghcr.io/acme/reports@sha256:r', state: 'counted' });
-    (fact(target, 'accept-execute')!.querySelector('button.btn-primary') as HTMLButtonElement).click();
+    // Attaching confirms the plan, then holds the request for the ten-second undo window.
+    vi.useFakeTimers();
+    try {
+      (fact(target, 'accept-execute')!.querySelector('button.btn-primary') as HTMLButtonElement).click();
+      flushSync();
+      (target.querySelector('[data-testid="confirm-go"]') as HTMLButtonElement).click();
+      flushSync();
+      expect(executeFn).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(10_000);
+    } finally {
+      vi.useRealTimers();
+    }
     await vi.waitFor(() => expect(fact(target, 'accept-result')).toBeTruthy());
     expect(executeFn).toHaveBeenCalledWith({ serviceKey: KEY, intentDigest: 'sha256:d', mode: 'sign', fromDraft: 'pacto-accept-draft-2' });
     expect(text(fact(target, 'accept-result'))).toContain('Attached ghcr.io/acme/reports@sha256:r, signed by you: counted');

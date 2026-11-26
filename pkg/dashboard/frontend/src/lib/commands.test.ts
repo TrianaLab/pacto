@@ -95,7 +95,9 @@ describe('buildCommands — capability-aware views (Part 1: one destination per 
     expect(entityCommands(refs, href, '3').map((c) => c.label)).toEqual(['payments-api 3.1.0']);
     const ext = entityCommands([{ kind: 'external', key: 'stripe', label: 'stripe' }], href);
     expect(ext.map((c) => [c.label, c.href])).toEqual([['stripe', '#/fleet/externals/stripe'], ['Claim stripe', '#/fleet/externals/stripe?declare=1']]);
-    expect(entityCommands(Array.from({ length: 20 }, (_, i) => ({ kind: 'service', key: `s${i}` })), href)).toHaveLength(8);
+    expect(entityCommands(Array.from({ length: 20 }, (_, i) => ({ kind: 'service', key: `s${i}` })), href)).toHaveLength(3);
+    const mixed = ['service', 'owner', 'domain', 'offering', 'revision'].flatMap((kind) => Array.from({ length: 5 }, (_, i) => ({ kind, key: `${kind}${i}` })));
+    expect(entityCommands(mixed, href)).toHaveLength(12);
   });
 
   /**

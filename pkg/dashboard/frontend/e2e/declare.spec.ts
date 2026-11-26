@@ -129,6 +129,7 @@ test.describe('declare an inferred service', () => {
 
     // 508-S7's "Accept all proposed ranges", carried out from the service page.
     test('accept execution: a saved draft, a signed record and a refused draft', async ({ page }) => {
+      test.setTimeout(90_000); // two ten-second undo windows
       await acceptPlanRoute('execute')(page);
       const block = page.getByTestId('service-inferred');
       await expect(block.getByTestId('accept-result')).toContainText('Saved ');

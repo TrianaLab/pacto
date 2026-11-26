@@ -6,15 +6,29 @@
   import { formatDateTime } from '../lib/dateFormat.ts';
 
   const shown = $derived(live.pending > 0 && !live.later);
+
+  // Apply and Later leave with the bar, so focus goes back to where the reader was
+  // reading instead of falling to the page body.
+  /** @type {HTMLElement | null} */ let bar = $state(null);
+  /** @type {HTMLElement | null} */ let back = null;
+  /** @param {FocusEvent} e */
+  function track(e) { if (e.target instanceof HTMLElement && !bar?.contains(e.target)) back = e.target; }
+  /** @param {() => void} act */
+  function leave(act) {
+    act();
+    if (back?.isConnected) back.focus();
+  }
 </script>
 
+<svelte:window onfocusin={track} />
+
 {#if shown}
-  <div class="ub" data-testid="update-bar">
+  <div class="ub" data-testid="update-bar" bind:this={bar}>
     <p class="ub-text">
       {live.pending} {live.pending === 1 ? 'update' : 'updates'} waiting where you are reading{#if live.asOf}<span class="t-meta"> · as of {formatDateTime(live.asOf)}</span>{/if}
     </p>
-    <button type="button" class="btn btn-primary btn-sm" onclick={applyUpdates}>Apply</button>
-    <button type="button" class="btn btn-sm" onclick={later}>Later</button>
+    <button type="button" class="btn btn-primary btn-sm" onclick={() => leave(applyUpdates)}>Apply</button>
+    <button type="button" class="btn btn-sm" onclick={() => leave(later)}>Later</button>
   </div>
 {/if}
 <p class="visually-hidden" aria-live="polite" data-testid="live-announce">{live.announced}</p>

@@ -187,14 +187,19 @@ export function versionQuery(q: string): { text: string; version: string } {
 type Ref = { kind: string; key: string; label?: string; name?: string; version?: string; href?: string };
 
 /**
- * entityCommands turns entity refs into palette rows, keeping only the revisions whose
- * version starts with a version search's prefix. An external system the reader may
+ * entityCommands turns entity refs into palette rows, at most perKind of each kind, keeping
+ * only the revisions whose version starts with a version search's prefix. An external system the reader may
  * claim gains a "Claim <name>" row (its page opens the claim).
  */
-export function entityCommands(refs: Ref[], href: (r: Ref) => string, version = '', limit = 8): Command[] {
+export function entityCommands(refs: Ref[], href: (r: Ref) => string, version = '', limit = 12, perKind = 3): Command[] {
   const out: Command[] = [];
+  const seen = new Map<string, number>();
   for (const r of refs) {
     if (version && (r.kind !== 'revision' || !(r.version ?? '').startsWith(version))) continue;
+    // A few of each kind, so one kind's many matches never hide another's.
+    const n = seen.get(r.kind) ?? 0;
+    if (!version && n >= perKind) continue;
+    seen.set(r.kind, n + 1);
     const label = r.label || r.name || r.key;
     out.push({ kind: 'entity', label: r.kind === 'revision' && r.version && !label.includes(r.version) ? `${label} ${r.version}` : label, hint: r.kind, href: href(r), glyph: r.kind });
     if (r.kind === 'external') out.push({ kind: 'action', label: `Claim ${label}`, hint: 'External system', href: `${href(r)}?declare=1` });

@@ -113,7 +113,7 @@
 
 <style>
   .ca {
-    inline-size: min(32rem, calc(100vw - 2 * var(--sp-3))); padding: var(--sp-4);
+    margin: auto; inline-size: min(32rem, calc(100vw - 2 * var(--sp-3))); padding: var(--sp-4);
     border: 1px solid var(--c-border); border-radius: var(--radius-md);
     background: var(--c-surface-raised); color: var(--c-text); box-shadow: var(--shadow-md);
   }
