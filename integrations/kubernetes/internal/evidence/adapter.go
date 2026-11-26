@@ -269,7 +269,9 @@ func (a *Adapter) managedTrust(key ed25519.PrivateKey, cfg Config) map[string][]
 }
 
 // contractRepos are the bare repository prefixes of cfg's subjects (their
-// repository) and subject prefixes, sorted and unique.
+// repository) and subject prefixes, sorted and unique. A subject prefix ends
+// in "/" and a contract-repo grant matches on segment boundaries, so the "/"
+// is dropped: kept, the grant would match no repository.
 func contractRepos(cfg Config) []string {
 	out := make([]string, 0, len(cfg.Subjects)+len(cfg.SubjectPrefixes))
 	for _, s := range cfg.Subjects {
@@ -277,7 +279,7 @@ func contractRepos(cfg Config) []string {
 		out = append(out, repo)
 	}
 	for _, p := range cfg.SubjectPrefixes {
-		out = append(out, strings.TrimPrefix(p, "oci://"))
+		out = append(out, strings.TrimSuffix(strings.TrimPrefix(p, "oci://"), "/"))
 	}
 	sort.Strings(out)
 	return slices.Compact(out)

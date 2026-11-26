@@ -180,7 +180,7 @@ func TestManagedTrustEntryScopesAdapter(t *testing.T) {
 		k.ProducerID != "crossplane-adapter" || k.PublicKeyFile != managedPubFile ||
 		!slices.Equal(k.AllowedObservationKinds, []string{"ResourceProvisioned"}) ||
 		!slices.Equal(k.AllowedProviderRepos, []string{"ghcr.io/acme"}) ||
-		!slices.Equal(k.AllowedContractRepos, []string{"ghcr.io/acme/", strings.TrimPrefix(strings.Split(testSubject, "@")[0], "oci://")}) ||
+		!slices.Equal(k.AllowedContractRepos, []string{"ghcr.io/acme", strings.TrimPrefix(strings.Split(testSubject, "@")[0], "oci://")}) ||
 		len(s.Data[managedPubFile]) == 0 {
 		t.Errorf("managed trust = %+v", cfg)
 	}
