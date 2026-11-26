@@ -3,10 +3,12 @@ package delivery
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/lock"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -79,7 +81,29 @@ func pullContract(ctx context.Context, reg Registry, r *Revision, timedOut func(
 		return
 	}
 	r.Bundle = b
-	r.ConfigRefs, _ = validation.ResolveConfigRefs(ctx, b.Contract, b.FS, validation.ConfigRefOptions{Resolver: registryResolver{reg}})
+	r.ConfigRefs, _ = validation.ResolveConfigRefs(ctx, lockPinned(b), b.FS, validation.ConfigRefOptions{Resolver: registryResolver{reg}})
+}
+
+// lockPinned is b's contract with each configuration reference its own
+// pacto.lock pins moved to the locked digest, so a reference by tag resolves
+// to the content the consumer locked, never to whatever the tag names now.
+// Only a root entry of the lock that records this very reference pins it; a
+// lock Pacto cannot read pins nothing.
+func lockPinned(b *contract.Bundle) *contract.Contract {
+	l, _ := lock.ReadFS(b.FS) //nolint:errcheck // an unreadable lockfile is no lock
+	if l == nil {
+		return b.Contract
+	}
+	c := *b.Contract
+	c.Configurations = slices.Clone(c.Configurations)
+	for i, cfg := range c.Configurations {
+		e, ok := l.RootReference("config", cfg.Name)
+		repo, _, digest := contract.SplitOCIRef(cfg.Ref)
+		if ok && e.Ref == cfg.Ref && e.Digest != "" && digest == "" {
+			c.Configurations[i].Ref = repo + "@" + e.Digest
+		}
+	}
+	return &c
 }
 
 // ResolveContract reads the contract a digest-pinned contract reference
