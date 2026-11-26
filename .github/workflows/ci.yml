@@ -70,6 +70,9 @@ jobs:
               # filter: a change there alone must still run the operator's unit
               # tests, coverage gate, chart checks and envtest.
               # TestPathFiltersCoverTheOperatorImports keeps both lists whole.
+              # The provider-adapter conformance fixture the operator's
+              # Crossplane adapter test runs.
+              - 'tests/provideradapter/**'
               - 'pkg/memberlink/**'
               - 'pkg/probe/**'
               - 'pkg/runtimefacts/**'

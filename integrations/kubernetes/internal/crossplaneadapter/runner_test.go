@@ -114,37 +114,7 @@ func newAdapterEnv(t *testing.T, objs ...runtime.Object) *adapterEnv {
 	e.trustDir = t.TempDir()
 	e.writeTrust(SignerFile, e.key, nil)
 
-	v2 := xrd(t, "xrd-v2.yaml")
-	e.dyn = dynfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{
-		xrdV2: "CompositeResourceDefinitionList", xrdV1: "CompositeResourceDefinitionList", xrGVR: "PostgreSQLInstanceList",
-	}, append([]runtime.Object{&v2}, objs...)...)
-	// The API server records the field manager of a create; Crossplane marks
-	// the object Ready.
-	e.dyn.PrependReactor("create", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
-		ca := a.(k8stesting.CreateActionImpl)
-		u := ca.GetObject().(*unstructured.Unstructured)
-		u.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: ca.CreateOptions.FieldManager, Operation: metav1.ManagedFieldsOperationUpdate}})
-		if e.ready {
-			markReady(u)
-		}
-		return false, nil, nil
-	})
-	// Server-side apply, as far as the adapter needs it: the applied object
-	// replaces the one stored, which keeps its field managers.
-	e.dyn.PrependReactor("patch", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
-		pa := a.(k8stesting.PatchActionImpl)
-		if pa.GetPatchType() != types.ApplyPatchType {
-			return false, nil, nil
-		}
-		old, err := e.dyn.Tracker().Get(xrGVR, pa.GetNamespace(), pa.GetName())
-		if err != nil {
-			return true, nil, err
-		}
-		u := &unstructured.Unstructured{}
-		must(t, json.Unmarshal(pa.GetPatch(), &u.Object))
-		u.SetManagedFields(old.(*unstructured.Unstructured).GetManagedFields())
-		return true, u, e.dyn.Tracker().Update(xrGVR, u, pa.GetNamespace())
-	})
+	e.dyn = fakeCluster(t, func() bool { return e.ready }, objs...)
 	e.kube = fake.NewClientBuilder().WithObjects(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: adapterNS, Name: stateName}}).Build()
 
 	e.evidence = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -166,6 +136,46 @@ func newAdapterEnv(t *testing.T, objs ...runtime.Object) *adapterEnv {
 	t.Cleanup(e.evidence.Close)
 	e.runner = e.newRunner()
 	return e
+}
+
+// fakeCluster is a cluster serving the v2 PostgreSQLInstance XRD whose API
+// server records the field manager of a create and server-side applies as
+// far as the adapter needs, and where Crossplane marks a created object Ready
+// while ready holds.
+func fakeCluster(t *testing.T, ready func() bool, objs ...runtime.Object) *dynfake.FakeDynamicClient {
+	t.Helper()
+	v2 := xrd(t, "xrd-v2.yaml")
+	dyn := dynfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{
+		xrdV2: "CompositeResourceDefinitionList", xrdV1: "CompositeResourceDefinitionList", xrGVR: "PostgreSQLInstanceList",
+	}, append([]runtime.Object{&v2}, objs...)...)
+	// The API server records the field manager of a create; Crossplane marks
+	// the object Ready.
+	dyn.PrependReactor("create", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		ca := a.(k8stesting.CreateActionImpl)
+		u := ca.GetObject().(*unstructured.Unstructured)
+		u.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: ca.CreateOptions.FieldManager, Operation: metav1.ManagedFieldsOperationUpdate}})
+		if ready() {
+			markReady(u)
+		}
+		return false, nil, nil
+	})
+	// Server-side apply, as far as the adapter needs it: the applied object
+	// replaces the one stored, which keeps its field managers.
+	dyn.PrependReactor("patch", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		pa := a.(k8stesting.PatchActionImpl)
+		if pa.GetPatchType() != types.ApplyPatchType {
+			return false, nil, nil
+		}
+		old, err := dyn.Tracker().Get(xrGVR, pa.GetNamespace(), pa.GetName())
+		if err != nil {
+			return true, nil, err
+		}
+		u := &unstructured.Unstructured{}
+		must(t, json.Unmarshal(pa.GetPatch(), &u.Object))
+		u.SetManagedFields(old.(*unstructured.Unstructured).GetManagedFields())
+		return true, u, dyn.Tracker().Update(xrGVR, u, pa.GetNamespace())
+	})
+	return dyn
 }
 
 // newRunner is a fresh runner of the env, as after a restart.
