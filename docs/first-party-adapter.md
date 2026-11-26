@@ -65,13 +65,16 @@ also previews the provisioning it would cause.
 | Gate | Passes when | Code when it fails |
 |---|---|---|
 | `pacto.provisionTarget` | The revision to provision is the one running in the environment | `ProvisionNotRunning` |
-| `pacto.offering` | The reference pins a digest, and the offering is declared, accepted, in the dependency's range and meets what the dependency requires | `OfferingNotAccepted`, `ProviderCannotSatisfy` |
+| `pacto.offering` | The reference or the consumer's `pacto.lock` pins a digest, and the offering is declared, accepted, in the dependency's range and meets what the dependency requires | `OfferingNotAccepted`, `ProviderCannotSatisfy` |
 | `pacto.parameters` | Every value is inside the offering's parameters | `ParameterOutOfRange` and the other parameter codes, or `ENVIRONMENT_VALUES_INVALID` for an untiered offering |
 | `pacto.impact` | No other consumer's current report names the resource; a delete or replace also needs a current report of the resource itself | none: it asks the other consumer's owners |
 | `pacto.destructive` | No change deletes, replaces or shrinks a stateful resource | `DestructiveNeedsPerson` (Unknown) |
 
 A gate that cannot tell reads Unknown and asks a person. A destructive change
-or a production environment always asks a person, at any autonomy level. A
+or a production environment always asks a person, at any autonomy level.
+Production is a rung that ends the installation ladder, or any environment
+whose name has a `prod` or `production` part, such as `eu-prod`. With no ladder to read, any environment other than
+development, staging or a temporary one asks a person too. A
 refused provision is kept as a signed `provision-refusal/v1` record, listed by
 `pacto delivery refusals`, `pacto_delivery_refusals` and the refused list on
 the dashboard's Publish page, each with its code and a `Next:` command.
@@ -80,7 +83,7 @@ the dashboard's Publish page, each with its code and a `Next:` command.
 
 An approved provision Operation plans again before it concludes; a different
 plan or a gate that no longer passes stops it. It then concludes `Succeeded`
-with verification `Unknown`: the recorder pushed a signed provision intent,
+with verification `Unverified`: the recorder pushed a signed provision intent,
 and the change is handed off, not yet reported. The adapter verifies the
 intent with the recorder's provision-scoped key and applies it:
 
@@ -99,7 +102,8 @@ reports no usage.
 
 Publishing never deletes anything. A delete is planned only when the revision
 running in an environment no longer uses the offering, or when the environment
-is retired, and it always waits for a person. A stateful resource keeps its
+is retired, and it always waits for a person. A retiring environment keeps its
+Stage until that delete is decided. A stateful resource keeps its
 data: the adapter deletes its XR with an orphaning delete, so the composed
 resources stay. A legacy Claim of a stateful offering cannot keep them, so
 the adapter refuses that delete and asks you to delete it in Crossplane.
