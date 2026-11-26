@@ -2,17 +2,16 @@ import { test, expect, type Page } from '@playwright/test';
 import { appReady } from './ready';
 import { installMyWorkFixture } from './myWorkFixture';
 
-// Home with the scope My teams (#600 P15) against the built WASM demo: what needs you
-// first beside the map scoped to you, the scope switch changing the map, a decision
-// approved through the confirm dialog and the all clear of a team that owns nothing broken.
+// Home showing a team (#600 P15, amendment 26g) against the built WASM demo: what needs
+// the team first beside the map narrowed to it, the Showing filter changing the map, a
+// decision approved through the confirm dialog and the all clear of a team that owns
+// nothing broken. Nobody signs in to the demo, so the team comes from the URL filter.
 const T = 30_000;
 const TEAM = 'team:payments-team';
 
-/** Opens Home with My teams chosen in this browser, as a reader with no sign-in does. */
+/** Opens Home showing one team, as a reader with no sign-in does. */
 async function asTeam(page: Page, team: string, held = true, complete = false) {
   await page.addInitScript((t) => {
-    localStorage.setItem('pacto.scope', 'teams');
-    localStorage.setItem('pacto.teams', t);
     (window as unknown as { __mwTeam?: string }).__mwTeam = t.replace(/^team:/, '');
     // Every map read, so a test can say which scope it asked for.
     const w = window as unknown as { __maps?: string[]; __pactoServe?: unknown };
@@ -30,15 +29,17 @@ async function asTeam(page: Page, team: string, held = true, complete = false) {
   }, team);
   await page.addInitScript(([h, c]) => { Object.assign(window, { __mwHeld: h, __mwComplete: c }); }, [held, complete]);
   if (held || complete) await page.addInitScript(installMyWorkFixture);
-  await appReady(page, '/#/fleet');
+  await appReady(page, `/#/fleet?showing=${encodeURIComponent(team)}`);
 }
 
-test.describe('Home scoped to my teams', () => {
+test.describe('Home showing a team', () => {
   test.beforeEach(async ({ page }) => { await page.setViewportSize({ width: 1440, height: 900 }); });
 
   test('lands on what needs you, and its first item opens its page', async ({ page }) => {
     await asTeam(page, TEAM);
-    await expect(page.getByTestId('mywork-answer')).toContainText('needs you:', { timeout: T });
+    await expect(page.getByTestId('mywork-answer')).toContainText('needs attention:', { timeout: T });
+    await expect(page.getByTestId('waiting-for-you')).toBeVisible();
+    await expect(page.getByTestId('scope-switch')).toHaveCount(0);
     const queue = page.getByTestId('mywork-queue');
     await expect(queue.getByText('Most important')).toBeVisible();
     const first = queue.getByTestId('mywork-item').first();
@@ -47,12 +48,17 @@ test.describe('Home scoped to my teams', () => {
     await expect(page).toHaveURL(new RegExp(`${href.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
   });
 
-  test('the scope switch changes the map and the page', async ({ page }) => {
+  test('the Showing filter changes the map and the page, and keeps it in the URL', async ({ page }) => {
     await asTeam(page, TEAM);
     await expect(page.getByTestId('mywork-map')).toBeVisible({ timeout: T });
     await expect.poll(() => page.evaluate(() => (window as unknown as { __maps: string[] }).__maps.some((p) => p.includes('scope=teams'))), { timeout: T }).toBe(true);
-    await page.locator('.navbar-right').getByTestId('scope-switch').getByRole('button', { name: 'Fleet' }).click();
+    // Emptying the filter goes back to the role default: everything for a reader with no team.
+    const field = page.getByTestId('showing-chip').getByLabel('Showing:');
+    if (await field.evaluate((e) => e.tagName === 'SELECT')) await field.selectOption('');
+    else { await field.fill(''); await field.press('Enter'); }
+    await expect(page).toHaveURL(/#\/fleet$/, { timeout: T });
     await expect(page.getByTestId('overview-answer')).toBeVisible({ timeout: T });
+    await expect(page.getByTestId('waiting-for-you')).toBeVisible();
     await expect(page.getByTestId('mywork-answer')).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => (window as unknown as { __maps: string[] }).__maps.some((p) => !p.includes('scope='))), { timeout: T }).toBe(true);
   });

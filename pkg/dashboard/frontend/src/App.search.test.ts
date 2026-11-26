@@ -126,7 +126,7 @@ describe('App — search, palette and keys (A4)', () => {
     unmount(component); document.body.removeChild(target);
   });
 
-  it('"?" opens the keyboard shortcuts; "g" then "o" goes Home', async () => {
+  it('"?" opens the keyboard shortcuts; "g" then "o" goes Home showing everything, "g" then "m" Home by role', async () => {
     const { target, component } = mountApp();
     await ready(target);
     press('?');
@@ -135,6 +135,9 @@ describe('App — search, palette and keys (A4)', () => {
     await vi.waitFor(() => expect(helpOpen(target)).toBe(false));
     location.hash = '#/metrics';
     press('g'); press('o');
+    expect(location.hash).toBe('#/fleet?showing=all');
+    location.hash = '#/metrics';
+    press('g'); press('m');
     expect(location.hash).toBe('#/fleet');
     unmount(component); document.body.removeChild(target);
   });

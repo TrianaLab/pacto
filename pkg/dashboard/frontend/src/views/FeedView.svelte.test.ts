@@ -1,5 +1,5 @@
 /**
- * FeedView: every change in the reader's scope, newest first under day headings, each
+ * FeedView: every change the reader may see, newest first under day headings, each
  * opening its entity; the window and the type read from the URL; a feed that remembers
  * less than the window says so in words; the table only behind its toggle.
  */
@@ -12,7 +12,6 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
   return { ...actual, api: { fleetFeed: (...a: unknown[]) => feedFn(...a) } };
 });
 
-import { scope } from '../lib/scope.svelte.ts';
 // @ts-expect-error — Svelte component has no declaration file
 import FeedView from './FeedView.svelte';
 
@@ -34,7 +33,7 @@ async function view(params: Record<string, string> = {}) {
   flushSync();
 }
 
-beforeEach(() => { feedFn.mockReset(); scope.value = 'fleet'; });
+beforeEach(() => { feedFn.mockReset(); });
 afterEach(() => { if (cmp) unmount(cmp); cmp = null; target?.remove(); });
 
 describe('FeedView', () => {
@@ -54,12 +53,12 @@ describe('FeedView', () => {
     expect(target.querySelector('[data-testid="feed-table"] button')?.textContent).toMatch(/3 rows/);
   });
 
-  it('reads the window, the type and the scope it is given', async () => {
+  it('reads the window and the type it is given, and no team filter (amendment 26g)', async () => {
     feedFn.mockResolvedValue(answer({ window: '7d', events: [], total: 0 }));
-    scope.value = 'teams';
-    scope.chosen = ['team:payments'];
-    await view({ window: '7d', type: 'publish' });
-    expect(feedFn.mock.calls[0][0]).toMatchObject({ window: '7d', type: 'publish', scope: 'teams', teams: 'team:payments' });
+    await view({ window: '7d', type: 'publish', showing: 'team:payments' });
+    expect(feedFn.mock.calls[0][0]).toMatchObject({ window: '7d', type: 'publish' });
+    expect(feedFn.mock.calls[0][0]).not.toHaveProperty('scope');
+    expect(feedFn.mock.calls[0][0]).not.toHaveProperty('teams');
     expect(target.querySelector('[data-testid="feed-empty"]')?.textContent).toMatch(/No change of this type in this window/);
   });
 

@@ -1,8 +1,8 @@
 <script>
   import { onMount } from 'svelte';
   import { finishNarrations } from './lib/narrate.ts';
-  import { parseHash, legacyRedirectTarget, replaceHash, fleetOverviewUrl, interimTarget, landingHash } from './lib/router.ts';
-  import { loadMe, setScope, canScope, scope } from './lib/scope.svelte.ts';
+  import { parseHash, legacyRedirectTarget, replaceHash, fleetOverviewUrl, interimTarget } from './lib/router.ts';
+  import { loadMe, scope, showingOf } from './lib/scope.svelte.ts';
   import { syncFromHash } from './lib/filters.svelte.ts';
   import { toggleTheme } from './lib/theme.svelte.ts';
   import { initTooltipPlacement } from './lib/tooltips.ts';
@@ -251,17 +251,11 @@
   $effect(() => {
     const _ = route; // re-run on every navigation
     if (capabilities?.fleet !== true) return;
-    // Who is looking decides what Home shows under Me and My teams; read once.
+    // Who is looking decides what Home shows by default (their teams, else everything); read once.
     loadMe();
-    // An empty URL opens Home scoped to me when a team is mine, else Home (Decision 6).
-    // A bare #/ stays the overview.
-    if (location.hash === '' || location.hash === '#') {
-      loadMe().then((m) => { if (location.hash === '' || location.hash === '#') replaceHash(landingHash(m?.teams?.length ?? 0)); });
-      return;
-    }
-    // #/me is Home scoped to me (My work and the Overview are one page, amendment 2026-11-25m).
-    if (route.view === 'me') {
-      loadMe().then(() => { if (canScope('me')) setScope('me'); replaceHash(fleetOverviewUrl()); });
+    // An empty URL and the old #/me open Home, which starts by role (amendment 26g).
+    if (location.hash === '' || location.hash === '#' || route.view === 'me') {
+      replaceHash(fleetOverviewUrl());
       return;
     }
     const target = legacyRedirectTarget(location.hash) ?? interimTarget(route);
@@ -275,7 +269,7 @@
     paletteOpen = true;
   }
 
-  // "g then m" and "g then o" go Home, scoped to me or as it is.
+  // "g then m" goes Home showing your teams (the role default), "g then o" Home showing everything.
   let gAt = 0;
   function handlePaletteKeydown(e) {
     if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
@@ -292,8 +286,7 @@
     if (e.key === 'g') { gAt = Date.now(); return; }
     if (Date.now() - gAt < 1200 && (e.key === 'm' || e.key === 'o')) {
       gAt = 0;
-      if (e.key === 'm' && canScope('me')) setScope('me');
-      location.hash = fleetOverviewUrl();
+      location.hash = e.key === 'o' ? `${fleetOverviewUrl()}?showing=all` : fleetOverviewUrl();
     }
   }
 
@@ -517,8 +510,10 @@
   {:else if route.view === 'build'}
     <LazyView load={loadBuildView} delivery={capabilities?.delivery === true} />
   {:else if route.view === 'fleet-overview'}
-    <!-- Home: the scope decides between what needs you and the whole fleet (amendment 2026-11-25m). -->
-    {#if scope.value !== 'fleet' && canScope(scope.value)}
+    <!-- Home: the Showing filter decides between what needs a team and the whole fleet (amendment 26g). -->
+    {#if !route.params.showing && !scope.loaded}
+      {@render migrating()}
+    {:else if showingOf(route.params.showing) !== 'all'}
       <LazyView load={loadMyWorkView} params={route.params} {refreshTick} delivery={capabilities?.delivery === true} />
     {:else}
       <LazyView load={loadFleetOverview} params={route.params} {refreshTick} delivery={capabilities?.delivery === true} />

@@ -1,16 +1,18 @@
 <script>
-  // Home with the scope Me or My teams (D8, amendment 2026-11-25m): what needs you first,
-  // beside the fleet map scoped to you. The one most important item heads the page in one
-  // sentence with its asOf and sources; "What needs you" lists the rest in three groups:
-  // Fix (the attention items of your services), Decide (the held changes your teams may
-  // answer) and Review (what Pacto cannot tell and what changed since your last visit).
+  // Home showing a team (D8, amendment 26g): what needs that team first, beside the fleet
+  // map narrowed to it. The Showing filter (URL key `showing`) starts on your teams; it
+  // may name another team, and then "Waiting for you" stays on top of the page. The one
+  // most important item heads the page in one sentence with its asOf and sources; the
+  // queue lists the rest in three groups: Fix (the attention items of the team's
+  // services), Decide (the held changes the team may answer) and Review (what Pacto
+  // cannot tell and what changed since your last visit).
   // Fix leads when something of yours is broken, otherwise the decisions others wait on
   // lead. j and k move through the list; the map follows the focused problem. When nothing
   // needs you the map dims and "All clear" is the only text. Unknown is never all clear: a
   // partial snapshot or an item Pacto cannot judge withholds it.
   import { untrack } from 'svelte';
   import { api } from '../lib/api.ts';
-  import { scope, scopeQuery } from '../lib/scope.svelte.ts';
+  import { scope, showingOf, showingQuery, teamNames, heldFor } from '../lib/scope.svelte.ts';
   import { isNew } from '../lib/lastVisit.ts';
   import { snapshotKnowledge, degradedSourceSummary } from '../lib/knowledgeState.ts';
   import { formatCount, countOf } from '../lib/format.ts';
@@ -24,6 +26,8 @@
   import LazyView from '../components/LazyView.svelte';
   import ProblemGlyph from '../components/ProblemGlyph.svelte';
   import ConfirmAction from '../components/ConfirmAction.svelte';
+  import ShowingChip from '../components/ShowingChip.svelte';
+  import WaitingStrip from '../components/WaitingStrip.svelte';
 
   let { params = {}, refreshTick = 0, delivery = false } = $props();
 
@@ -31,8 +35,11 @@
   const SHOWN = 3;
   const TONE = { error: 'err', warning: 'warn' };
 
-  // Through a string, so who-is-looking arriving with the same scope reads nothing again.
-  const sqKey = $derived(JSON.stringify(scopeQuery()));
+  const showing = $derived(showingOf(params.showing));
+  const mine = $derived(showing === 'mine');
+  const scoped = $derived(showingQuery(showing));
+  // Through a string, so who-is-looking arriving with the same filter reads nothing again.
+  const sqKey = $derived(JSON.stringify(scoped));
   let attn = $state.raw(null);
   let held = $state.raw(null);
   let feed = $state.raw(null);
@@ -42,13 +49,14 @@
 
   async function load(key) {
     const sq = JSON.parse(key);
-    const mine = ++seq;
+    const at = ++seq;
     const [a, h, f] = await Promise.allSettled([
       api.fleetAttention({ ...sq, limit: 50 }),
       delivery ? api.deliveryInbox({ limit: 50 }) : Promise.resolve(null),
-      api.fleetFeed({ ...sq, window: '24h', pageSize: 200 }),
+      // The feed has no filter (amendment 26g), so the changes count what the feed page shows.
+      api.fleetFeed({ window: '24h', pageSize: 200 }),
     ]);
-    if (mine !== seq) return;
+    if (at !== seq) return;
     attn = a.status === 'fulfilled' ? a.value : null;
     error = a.status === 'rejected' ? a.reason : null;
     // A failed inbox or feed read costs only its group.
@@ -65,11 +73,10 @@
     return '';
   }
 
-  // The teams whose decisions are yours: derived from contracts, the owner policy and
-  // session groups, or chosen in this browser. A held change no team may answer is nobody's.
-  const teamNames = $derived(new Set([...(scope.me?.teams ?? []).map((t) => t.ownerKey), ...scope.chosen]
-    .map((k) => k.replace(/^team:/, '').toLowerCase())));
-  const decisions = $derived((held ?? []).filter((d) => (d.owners ?? []).some((o) => teamNames.has(o.toLowerCase()))));
+  // The teams whose decisions show: yours (from contracts, the owner policy and session
+  // groups) or the one the filter names.
+  const names = $derived(teamNames(mine ? (scope.me?.teams ?? []).map((t) => t.ownerKey) : [showing]));
+  const decisions = $derived(heldFor(held ?? [], names));
 
   const sev = $derived(attn?.severities ?? { errors: 0, warnings: 0, infos: 0, unknown: 0 });
   const fixTotal = $derived(sev.errors + sev.warnings);
@@ -90,7 +97,7 @@
   const reviewRows = $derived([
     ...(unknownTotal ? [{ key: 'review|unknown', tone: 'unknown', subject: countOf(unknownTotal, 'item'), title: 'Pacto cannot judge', why: 'A missing source or evidence: unknown, never fine', cmd: '', href: fleetAttentionUrl({}) }] : []),
     ...(infoTotal ? [{ key: 'review|info', tone: 'info', subject: countOf(infoTotal, 'item'), title: 'worth a look', why: 'Gaps in what the contracts say', cmd: '', href: fleetAttentionUrl({ severity: 'info' }) }] : []),
-    ...(changed ? [{ key: 'review|changed', tone: 'info', subject: countOf(changed, 'change'), title: 'since your last visit', why: 'In your scope, the last 24 hours', cmd: '', href: fleetFeedUrl() }] : []),
+    ...(changed ? [{ key: 'review|changed', tone: 'info', subject: countOf(changed, 'change'), title: 'since your last visit', why: 'Across the fleet, the last 24 hours', cmd: '', href: fleetFeedUrl() }] : []),
   ]);
   // Serial position: Fix leads when something you own is broken, else the decisions lead.
   const groups = $derived.by(() => {
@@ -154,7 +161,9 @@
 <svelte:window onkeydown={onKey} />
 
 <ListPage view="me" {asOf} backdrop={loaded}>
+  {#snippet chips()}<ShowingChip showing={params.showing} />{/snippet}
   {#snippet headline()}
+    {#if !mine}<WaitingStrip {delivery} {refreshTick} />{/if}
     <div class="mw-answer" data-testid="mywork-answer">
       {#if !loaded}
         <p class="page-answer t-body" role="status">Reading what needs you…</p>
@@ -165,7 +174,7 @@
       {:else if top}
         <p class="page-answer t-body">
           {#if top.drill}<ProblemGlyph state={top.tone} subject={top.subject} reason={top.reason} href={top.drill} />{/if}
-          <a href={top.href}><bdi>{top.subject}</bdi></a> needs you: {top.title}
+          <a href={top.href}><bdi>{top.subject}</bdi></a> {mine ? 'needs you' : 'needs attention'}: {top.title}
           <span class="t-meta">· as of {formatDateTime(asOf)}{#if counts?.total} · <a href={fleetSourcesUrl()}>{formatCount(counts.available ?? 0)} of {formatCount(counts.total)} sources current</a>{/if}</span>
         </p>
       {:else}
@@ -181,7 +190,7 @@
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions (focusin only follows the focused row on the map) -->
         <section class="mq" aria-labelledby="mq-h" data-testid="mywork-queue" bind:this={listEl} onfocusin={onFocusIn}>
           <div class="mq-head">
-            <h2 id="mq-h" class="t-subsection-title">What needs you <span class="t-meta" data-nofilter>{formatCount(pending)}</span></h2>
+            <h2 id="mq-h" class="t-subsection-title">{mine ? 'Waiting for you' : 'What needs this team'} <span class="t-meta" data-nofilter>{formatCount(pending)}</span></h2>
             <p class="t-meta mq-pos" data-testid="mywork-pos">{formatCount(Math.min(cur, flat.length - 1) + 1)} of {formatCount(flat.length)} · j and k also move</p>
           </div>
           {#each groups as [k, label, rows, total, more] (k)}
@@ -215,7 +224,7 @@
         </section>
       {/if}
       <div class="mw-map" data-testid="mywork-map">
-        <LazyView load={loadFleetMap} variant="embedded" params={mapParams} onparams={onMapParams} {delivery} />
+        <LazyView load={loadFleetMap} variant="embedded" params={mapParams} onparams={onMapParams} {delivery} {scoped} />
       </div>
     </div>
     {#if deciding}

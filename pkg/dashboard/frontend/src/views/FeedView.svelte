@@ -1,13 +1,12 @@
 <script>
-  // The change feed (#600 P15, Decision 9): every change in your scope, newest first and
+  // The change feed (#600 P15, Decision 9): every change you may see, newest first and
   // grouped by day with full dates (serial position). The window (24 hours, 1 hour or
-  // 7 days) and the type are URL keys; the scope is the header's switch. Each change
+  // 7 days) and the type are URL keys; the feed has no team filter (amendment 26g). Each change
   // opens its entity. The changes after your last visit carry "new". The dashboard keeps
   // 24 hours of snapshot changes from when it started, and a delivery history it could not
   // read is a limitation: the page says so in words instead of claiming a quiet fleet.
   import { untrack } from 'svelte';
   import { api } from '../lib/api.ts';
-  import { scopeQuery } from '../lib/scope.svelte.ts';
   import { lastVisit, isNew } from '../lib/lastVisit.ts';
   import { formatCount, countOf } from '../lib/format.ts';
   import { formatDate, formatDateTime } from '../lib/dateFormat.ts';
@@ -24,7 +23,7 @@
   const win = $derived(WINDOWS.some((w) => w.value === params.window) ? params.window : '24h');
   const type = $derived(TYPES.includes(params.type) ? params.type : '');
 
-  const key = $derived(JSON.stringify([win, type, scopeQuery()]));
+  const key = $derived(JSON.stringify([win, type]));
   let answer = $state.raw(null);
   let events = $state.raw([]);
   let error = $state(null);
@@ -32,11 +31,11 @@
   let seq = 0;
 
   async function load(k, cursor = '') {
-    const [w, t, sq] = JSON.parse(k);
+    const [w, t] = JSON.parse(k);
     const mine = ++seq;
     more = !!cursor;
     try {
-      const a = await api.fleetFeed({ ...sq, window: w, type: t || undefined, cursor: cursor || undefined });
+      const a = await api.fleetFeed({ window: w, type: t || undefined, cursor: cursor || undefined });
       if (mine !== seq) return;
       answer = a;
       events = cursor ? [...events, ...(a.events ?? [])] : (a.events ?? []);

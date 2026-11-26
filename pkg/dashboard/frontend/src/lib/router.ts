@@ -28,8 +28,8 @@ export interface Route {
     | 'delivery-history'      // /delivery/history[?namespace=&stage=]
     | 'delivery-publish'      // /delivery/publish
     | 'metrics'               // /metrics[?window=&metric=&environment=&offset=&limit=&servicesOffset=&servicesLimit=&depth=]
-    // The #600 frame (P10). Home is the overview driven by the scope switch: /me opens it
-    // scoped to me. The pages a later phase draws open their closest page meanwhile
+    // The #600 frame (P10). Home is the overview with its own Showing filter (amendment
+    // 26g): /me opens it. The pages a later phase draws open their closest page meanwhile
     // (interimTarget).
     | 'me'                    // /me
     | 'fleet-feed'            // /fleet/feed
@@ -175,7 +175,7 @@ export function parseHash(hash: string | null | undefined): Route {
 const MAP_QUERY = ['groupBy', 'lens', 'only', 'gaps', 'missing', 'env', 'focus', 'hops', 'rail'] as const;
 const RAIL_QUERY = ['category', 'owner', 'ownerKey', 'source', 'service', 'businessDomain', 'severity', 'status', 'staleOnly'] as const;
 // Home's own state: whether More details is open.
-const HOME_QUERY = ['more'] as const;
+const HOME_QUERY = ['more', 'showing'] as const;
 
 function parseFleet(path: string, query: string): Route {
   if (path === 'fleet') return { view: 'fleet-overview', params: pick(query, [...MAP_QUERY, ...RAIL_QUERY, ...HOME_QUERY]) };
@@ -824,7 +824,6 @@ export function deliveryChangeUrl(namespace: string, name: string): string {
 
 // ── the #600 frame (P10) ─────────────────────────────────────────────────────
 
-export function meUrl(): string { return '#/me'; }
 /** The change feed, in a window (1h, 24h or 7d) and of one type when given. */
 export function fleetFeedUrl(opts: { window?: string; type?: string } = {}): string {
   const q = new URLSearchParams(Object.entries(opts).filter(([, v]) => v) as [string, string][]).toString();
@@ -864,13 +863,4 @@ export function interimTarget(route: Route): string | null {
     default:
       return null;
   }
-}
-
-/**
- * landingHash is where an empty URL opens (Decision 6, maintainer answer Q5): Home
- * scoped to me when the signed-in person belongs to a team, else Home over the fleet.
- * A bare #/ stays the overview.
- */
-export function landingHash(teams: number): string {
-  return teams > 0 ? meUrl() : fleetOverviewUrl();
 }

@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import type { ProductAttentionList } from '../lib/api';
+  import type { MapScope } from '../lib/fleetMap/store.svelte';
   export type RailItem = NonNullable<ProductAttentionList['items']>[number];
   /** The attention filters a deep link may carry. */
   export const RAIL_FILTERS = ['category', 'severity', 'status', 'owner', 'ownerKey', 'source', 'service', 'businessDomain', 'staleOnly'] as const;
@@ -26,7 +27,6 @@
   import { countOf, formatCount, statusLabel } from '../lib/format';
   import { SEVERITY_GLYPH } from '../lib/fleetMap/render';
   import { deliveryChangeUrl, deliveryInboxUrl, hashForHref } from '../lib/router';
-  import { scopeQuery } from '../lib/scope.svelte';
   import { ownerKeyLabel, ownerKeyKind } from '../lib/owners';
   import { degradedSourceSummary, snapshotKnowledge } from '../lib/knowledgeState';
 
@@ -47,6 +47,7 @@
     onfocus = () => {},
     onclear = () => {},
     delivery = false,
+    scoped = {},
   }: {
     open?: boolean;
     filters?: Record<string, string>;
@@ -54,6 +55,8 @@
     ontoggle?: (open: boolean) => void;
     onfocus?: (service: string, item: RailItem) => void;
     onclear?: () => void;
+    /** The team the page shows (its Showing filter); empty reads everything. */
+    scoped?: MapScope;
     delivery?: boolean;
   } = $props();
 
@@ -63,9 +66,6 @@
   let seq = 0;
 
   const active = $derived(RAIL_FILTERS.filter((k) => filters[k]).map((k) => [k, filters[k]] as const));
-  // Through a string, so who-is-looking arriving with the same scope asks nothing again.
-  const scopedKey = $derived(JSON.stringify(scopeQuery()));
-  const scoped = $derived(JSON.parse(scopedKey) as Record<string, string>);
   const filterKey = $derived([...active, ...Object.entries(scoped)].map(([k, v]) => `${k}=${v}`).join('&'));
 
   // A new filter starts from the first thirty again.
@@ -86,7 +86,7 @@
   type Held = NonNullable<Awaited<ReturnType<typeof api.deliveryInbox>>['held']>[number];
   $effect(() => {
     if (!delivery || !open) return;
-    void scopedKey;
+    void scoped;
     api.deliveryInbox({ limit: DECISIONS })
       .then((r) => { decisions = { held: (r.held ?? []).slice(0, DECISIONS), total: r.heldPage?.total ?? r.held?.length ?? 0 }; })
       .catch(() => { decisions = null; });

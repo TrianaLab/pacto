@@ -3060,18 +3060,16 @@ function openCandidates(mode: 'candidates' | 'candidates-zero' | 'candidates-fai
   };
 }
 
-// #600 P15: Home with My teams chosen in this browser, as a reader with no sign-in does;
+// #600 P15: Home showing one team through its URL filter, as a reader with no sign-in does;
 // held adds the one decision that team may answer, complete every source current (myWorkFixture.ts).
 function openMyWork(team: string, held = false, complete = false): (page: Page) => Promise<void> {
   return async (page) => {
     await page.addInitScript((t) => {
-      localStorage.setItem('pacto.scope', 'teams');
-      localStorage.setItem('pacto.teams', t);
       (window as unknown as { __mwTeam?: string }).__mwTeam = t.replace(/^team:/, '');
     }, team);
     await page.addInitScript(([h, c]) => { Object.assign(window, { __mwHeld: h, __mwComplete: c }); }, [held, complete]);
     if (held || complete) await page.addInitScript(installMyWorkFixture);
-    await page.goto('/#/fleet');
+    await page.goto(`/#/fleet?showing=${encodeURIComponent(team)}`);
     await page.reload(); // the init scripts only run on a new document
     await expect(page.getByTestId('mywork-answer')).not.toContainText('Reading', { timeout: 30_000 });
   };

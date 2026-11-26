@@ -26,9 +26,8 @@
   import FleetMapSearch from './FleetMapSearch.svelte';
   import { edgeTip, focusView, hitFocus, layoutFocus, renderFocus, type EdgeTip, type FocusAnswer, type FocusFrame, type FocusLayout } from '../lib/fleetMap/focus';
   import { fleetEntityUrl } from '../lib/router';
-  import { scopeQuery } from '../lib/scope.svelte';
   import { MOTION, prefersReducedMotion } from '../lib/motion';
-  import { FleetMapStore, type GroupBy } from '../lib/fleetMap/store.svelte';
+  import { FleetMapStore, type GroupBy, type MapScope } from '../lib/fleetMap/store.svelte';
   import { LENSES, attentionWords, groupCount, levelSummary, mapNote, rankGroups, summary, type Lens } from '../lib/fleetMap/lens';
   import { formatRelative } from '../lib/dateFormat';
   import { GAP_KINDS, MISSING_SECTIONS, environmentChoices, gapCount, modeFrom, modeParams, toggleGap, type GapKind, type Mode } from '../lib/fleetMap/modes';
@@ -54,7 +53,8 @@
     store = new FleetMapStore(),
     onparams = replaceHashParams,
     delivery = false,
-  }: { variant?: 'embedded' | 'full'; params?: Record<string, string>; store?: FleetMapStore; onparams?: (patch: Patch) => void; delivery?: boolean } = $props();
+    scoped = {},
+  }: { variant?: 'embedded' | 'full'; params?: Record<string, string>; store?: FleetMapStore; onparams?: (patch: Patch) => void; delivery?: boolean; scoped?: MapScope } = $props();
 
   const GROUPINGS: readonly GroupBy[] = ['domain', 'team', 'environment'];
   const GROUP_WORDS: Record<GroupBy, string> = { domain: 'Domain', team: 'Owner team', environment: 'Environment' };
@@ -146,11 +146,10 @@
   const byKey = $derived(new Map(groups.map((g) => [g.key, g])));
   const fitZoom = () => (layout ? focusView(layout, vpr()).k : answer ? fitK(answer.bounds, vpr()) : 1);
 
-  // The scope is read with who is looking, which arrives later: a read that asks the
-  // same question again is skipped.
+  // The team the page shows (its Showing filter); a read that asks the same question again is skipped.
   let asked = '';
   $effect(() => {
-    const g = groupBy, env = environment, sq = scopeQuery();
+    const g = groupBy, env = environment, sq = scoped;
     const q = `${g}|${env}|${sq.scope ?? ''}|${sq.teams ?? ''}`;
     if (q === asked) return;
     asked = q;
@@ -804,7 +803,7 @@
       {#each etip.tip.lines as line (line)}<span>{line}</span>{/each}
     </div>
   {/if}
-  <FleetMapRail {delivery} open={railShown} filters={railFilters} current={focusItem} ontoggle={railToggle} onclear={clearRail}
+  <FleetMapRail {delivery} {scoped} open={railShown} filters={railFilters} current={focusItem} ontoggle={railToggle} onclear={clearRail}
     onfocus={(service, item) => focusService(service, item, hops)} />
   <div class="visually-hidden" aria-live="polite" data-testid="fleet-map-live">{live}</div>
 </div>

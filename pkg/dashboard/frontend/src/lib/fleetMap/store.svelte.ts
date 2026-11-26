@@ -21,7 +21,7 @@ export const PAGE_LIMIT = 1000;
 
 export type GroupBy = 'domain' | 'team' | 'environment';
 
-/** The reader scope a map is read in (scope.svelte.ts scopeQuery). */
+/** The team a map is read for: the page's Showing filter (scope.svelte.ts showingQuery). */
 export interface MapScope { scope?: 'me' | 'teams' | 'fleet'; teams?: string }
 
 export interface Fetchers {

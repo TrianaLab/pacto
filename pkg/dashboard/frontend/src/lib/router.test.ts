@@ -6,8 +6,8 @@ import {
   fleetEntityUrl, fleetGraphFocusUrl, fleetAttentionUrl, fleetChangesUrl,
   legacyRedirectTarget, replaceHash, fleetEntityListUrl, fleetGoldenPathsUrl, goldenPathDeclareUrl, fleetOfferingsUrl, fleetExternalsUrl, serviceChangesUrl, serviceDeclareUrl,
   deliveryHistoryUrl, metricsUrl,
-  meUrl, fleetFeedUrl, glossaryUrl, buildUrl, metricsRunsUrl, fleetPersonUrl, fleetClusterUrl, deliveryStageUrl, repositoryUrl,
-  interimTarget, landingHash,
+  fleetFeedUrl, glossaryUrl, buildUrl, metricsRunsUrl, fleetPersonUrl, fleetClusterUrl, deliveryStageUrl, repositoryUrl,
+  interimTarget,
 } from './router.ts';
 
 describe('parseHash', () => {
@@ -979,7 +979,7 @@ describe('serviceDeclareUrl', () => {
 describe('the #600 frame routes (P10)', () => {
   // Every new route parses and its builder round-trips, keys with slashes and spaces too.
   it.each([
-    [meUrl(), { view: 'me', params: {} }],
+    ['#/me', { view: 'me', params: {} }],
     [fleetFeedUrl(), { view: 'fleet-feed', params: {} }],
     [fleetFeedUrl({ window: '7d', type: 'publish' }), { view: 'fleet-feed', params: { window: '7d', type: 'publish' } }],
     [glossaryUrl(), { view: 'glossary', params: {} }],
@@ -1005,14 +1005,11 @@ describe('the #600 frame routes (P10)', () => {
     expect(interimTarget(parseHash(fleetClusterUrl('us-west')))).toBe('#/fleet/sources');
     expect(interimTarget(parseHash(deliveryStageUrl('billing', 'production')))).toBe(deliveryHistoryUrl({ namespace: 'billing', stage: 'production' }));
     expect(interimTarget(parseHash(metricsRunsUrl()))).toBe('#/metrics');
-    for (const h of [glossaryUrl(), buildUrl(), meUrl(), fleetFeedUrl(), '#/fleet', '#/metrics', '#/delivery/changes/a/b']) expect(interimTarget(parseHash(h))).toBeNull();
+    for (const h of [glossaryUrl(), buildUrl(), '#/me', fleetFeedUrl(), '#/fleet', '#/metrics', '#/delivery/changes/a/b']) expect(interimTarget(parseHash(h))).toBeNull();
   });
 
-  // Decision 6, maintainer answer Q5: an empty URL opens Home scoped to me when a team is
-  // mine, else Home; a bare #/ stays the overview.
-  it('lands an empty URL on Home scoped to me only with a team', () => {
-    expect(landingHash(2)).toBe('#/me');
-    expect(landingHash(0)).toBe('#/fleet');
+  // Amendment 26g: an empty URL and the old #/me open Home, which starts by role; a bare #/ stays Home.
+  it('keeps a bare #/ on Home', () => {
     expect(legacyRedirectTarget('#/')).toBe('#/fleet');
   });
 });

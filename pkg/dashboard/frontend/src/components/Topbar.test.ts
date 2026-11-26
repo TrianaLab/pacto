@@ -118,11 +118,8 @@ describe('Topbar — scope, live, agents and theme', () => {
     return { target, done: () => { unmount(component); document.body.removeChild(target); } };
   }
 
-  it('carries the scope switch on a Fleet host only', () => {
-    let m = mountWith();
-    expect(m.target.querySelector('.navbar-right [data-testid="scope-switch"]')).not.toBeNull();
-    m.done();
-    m = mountWith({ capabilities: { fleet: false } });
+  it('carries no scope control: a page filters itself (amendment 26g)', () => {
+    const m = mountWith();
     expect(m.target.querySelector('[data-testid="scope-switch"]')).toBeNull();
     m.done();
   });

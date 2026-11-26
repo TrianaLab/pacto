@@ -1,64 +1,31 @@
 /**
- * Whose work Home shows (Decision 8): the person looking (me), their teams (teams) or
- * the whole fleet. The choice is kept in this browser. Every read that narrows to it
- * appends scopeQuery(), so the server does the filtering. Teams come from GET /api/me
- * (contracts, owner policy, session groups). With nobody signed in, the reader may
- * choose teams: they are kept here, labelled "chosen by you" and sent only as a filter,
- * never as an identity.
+ * Who is looking, and the per-page "Showing" filter (amendment 26g): Home, Delivery and
+ * Metrics narrow to a team through the URL key `showing`; no other page filters. With no
+ * key the page shows the role default: the teams of a person who has one, else
+ * everything. `showing=all` is everything, `showing=mine` your teams, any other value one
+ * canonical owner key. A team picked here only filters, it never identifies the reader.
+ * Teams come from GET /api/me (contracts, owner policy, session groups).
  */
 import { api, type MeAnswer } from './api.ts';
 
-export type Scope = 'me' | 'teams' | 'fleet';
+export const scope = $state<{ me: MeAnswer | null; loaded: boolean }>({ me: null, loaded: false });
 
-const KEY = 'pacto.scope';
-const TEAMS_KEY = 'pacto.teams';
-
-function read(key: string): string | null {
-  try { return localStorage.getItem(key); } catch { return null; }
-}
-function write(key: string, v: string): void {
-  try { localStorage.setItem(key, v); } catch { /* private mode: the choice lasts this page */ }
+/** myTeams says whether the person looking belongs to a team. */
+export function myTeams(me: MeAnswer | null = scope.me): boolean {
+  return (me?.teams?.length ?? 0) > 0;
 }
 
-function storedScope(): Scope | null {
-  const v = read(KEY);
-  return v === 'me' || v === 'teams' || v === 'fleet' ? v : null;
+/** showingOf resolves the URL value to all, mine or an owner key; absent or unusable is the role default. */
+export function showingOf(v: string | undefined, me: MeAnswer | null = scope.me): string {
+  if (v === 'all' || (v && v !== 'mine')) return v;
+  return myTeams(me) ? 'mine' : 'all';
 }
 
-export const scope = $state<{ value: Scope; chosen: string[]; me: MeAnswer | null }>({
-  value: storedScope() ?? 'fleet',
-  chosen: (read(TEAMS_KEY) ?? '').split(',').filter(Boolean),
-  me: null,
-});
-
-export function setScope(v: Scope): void {
-  scope.value = v;
-  write(KEY, v);
-}
-
-/** setChosenTeams keeps the teams a reader with no sign-in chose (canonical owner keys). */
-export function setChosenTeams(keys: string[]): void {
-  scope.chosen = [...new Set(keys)];
-  write(TEAMS_KEY, scope.chosen.join(','));
-}
-
-/** canScope says whether a scope can be resolved: me needs a signed-in person, teams one with a team or a choice. */
-export function canScope(v: Scope, me: MeAnswer | null = scope.me, chosen: string[] = scope.chosen): boolean {
-  if (v === 'fleet') return true;
-  if (!me?.signedIn) return v === 'teams' && chosen.length > 0;
-  return v === 'me' || (me.teams?.length ?? 0) > 0 || chosen.length > 0;
-}
-
-/**
- * scopeQuery is what a read appends: nothing for the fleet; scope=me; scope=teams with
- * the chosen teams when the reader chose any (the server derives them otherwise). A
- * scope this reader cannot resolve reads the fleet.
- */
-export function scopeQuery(): { scope?: Scope; teams?: string } {
-  const v = scope.value;
-  if (v === 'fleet' || !canScope(v)) return {};
-  if (v === 'teams' && scope.chosen.length && !scope.me?.teams?.length) return { scope: v, teams: scope.chosen.join(',') };
-  return { scope: v };
+/** showingQuery is what a read appends for a showing value: nothing for everything. */
+export function showingQuery(showing: string): { scope?: 'teams'; teams?: string } {
+  if (showing === 'all') return {};
+  if (showing === 'mine') return { scope: 'teams' };
+  return { scope: 'teams', teams: showing };
 }
 
 let inflight: Promise<MeAnswer | null> | null = null;
@@ -66,7 +33,16 @@ let inflight: Promise<MeAnswer | null> | null = null;
 /** loadMe reads who is looking once, again when forced (a sign-in or a person switch); a failure is no team. */
 export function loadMe(force = false): Promise<MeAnswer | null> {
   if (force) inflight = null;
-  inflight ??= Promise.resolve().then(() => api.me()).catch(() => null).then((m) => { scope.me = m; return m; });
+  inflight ??= Promise.resolve().then(() => api.me()).catch(() => null).then((m) => { scope.me = m; scope.loaded = true; return m; });
   return inflight;
 }
 
+/** teamNames is the set of owner names a held change's owners are matched against: keys without "team:", lower case. */
+export function teamNames(keys: string[]): Set<string> {
+  return new Set(keys.map((k) => k.replace(/^team:/, '').toLowerCase()));
+}
+
+/** heldFor keeps the held changes one of these teams may answer; a held change no team may answer is nobody's. */
+export function heldFor<T extends { owners?: string[] | null }>(held: T[], names: Set<string>): T[] {
+  return held.filter((d) => (d.owners ?? []).some((o) => names.has(o.toLowerCase())));
+}

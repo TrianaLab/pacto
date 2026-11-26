@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { appReady } from './ready';
 
 // The #600 frame (P10) against the built WASM demo: the sidebar of the approved mockup,
-// the scope switch kept across reloads, the "?" dialog, "/" on every page and the old
+// no scope control in the top bar and Home's own filter kept across reloads, the "?" dialog, "/" on every page and the old
 // routes that left the sidebar still opening their pages.
 const T = 20_000;
 const primary = (page: Page) => page.getByRole('navigation', { name: 'Primary' }).first();
@@ -39,26 +39,33 @@ test.describe('the app frame', () => {
     await expect(page.getByTestId('sidebar')).toHaveAttribute('data-rail', 'rail');
   });
 
-  test('the scope switch keeps its choice across reloads', async ({ page }) => {
+  test('the top bar has no scope control; Home filters itself and keeps it across reloads (amendment 26g)', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await appReady(page, '/#/fleet');
-    const sw = page.locator('.navbar-right').getByTestId('scope-switch');
-    await expect(sw.getByRole('button', { name: 'Fleet' })).toHaveAttribute('aria-pressed', 'true');
-    const teams = sw.getByRole('button', { name: 'My teams' });
-    if (await teams.getAttribute('popovertarget')) {
-      // Nobody's team: the reader chooses one, kept in this browser.
-      await teams.click();
-      const pop = page.locator('#scope-teams');
-      await expect(pop).toContainText('chosen by you');
-      await pop.getByRole('checkbox').first().check();
-      await pop.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByTestId('scope-switch')).toHaveCount(0);
+    // Nobody is signed in in the demo: Home starts on everything, with what waits for you on top.
+    const chip = page.getByTestId('showing-chip');
+    // A short list is a select, a long one a search field over the same options.
+    const field = chip.getByLabel('Showing:');
+    await expect(field).toBeVisible({ timeout: T });
+    await expect(page.getByTestId('waiting-for-you')).toBeVisible();
+    if (await field.evaluate((e) => e.tagName === 'SELECT')) {
+      await expect(field).toHaveValue('');
+      await field.selectOption({ index: 1 });
     } else {
-      await teams.click();
+      await expect(field).toHaveAttribute('placeholder', 'Everything');
+      const team = (await chip.locator('datalist option').first().getAttribute('value'))!;
+      await field.fill(team);
+      await field.press('Enter');
     }
-    await expect(teams).toHaveAttribute('aria-pressed', 'true');
+    await expect(page).toHaveURL(/[?&]showing=/, { timeout: T });
+    await expect(page.getByTestId('mywork-answer')).toBeVisible({ timeout: T });
     await page.reload();
-    await expect(page.locator('.navbar-right').getByTestId('scope-switch').getByRole('button', { name: 'My teams' })).toHaveAttribute('aria-pressed', 'true', { timeout: T });
-    expect(await page.evaluate(() => localStorage.getItem('pacto.scope'))).toBe('teams');
+    await expect(page.getByTestId('mywork-answer')).toBeVisible({ timeout: T });
+    await expect(page.getByTestId('waiting-for-you')).toBeVisible();
+    await page.getByTestId('showing-clear').click();
+    await expect(page).toHaveURL(/#\/fleet$/, { timeout: T });
+    await expect(page.getByTestId('overview-answer')).toBeVisible({ timeout: T });
   });
 
   test('"?" opens the shortcuts, keeps focus inside and gives it back', async ({ page }) => {

@@ -7,7 +7,6 @@
   import SourceDot from './SourceDot.svelte';
   import IdentityBar from './IdentityBar.svelte';
   import NavList from './NavList.svelte';
-  import ScopeSwitch from './ScopeSwitch.svelte';
   import LazyView from './LazyView.svelte';
 
   let {
@@ -174,7 +173,6 @@
     <button type="button" class="btn-ghost" class:spinning={refreshing} onclick={onRefresh} aria-label="Refresh" data-tip="Refresh data" data-tip-align="right">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
     </button>
-    {#if fleetUI}<ScopeSwitch />{/if}
     <button type="button" class="live" aria-pressed={autoReload} onclick={onToggleAutoReload} data-testid="live-toggle"
       title={autoReload ? 'New data lands as it arrives. Press to pause.' : 'Press to resume live updates.'}>{autoReload ? 'Live' : 'Live updates paused'}</button>
     {#if mcp}
@@ -241,7 +239,6 @@
         {themeLabel}
       </button>
     </div>
-    {#if fleetUI}<div class="mobile-drawer-section"><ScopeSwitch idPrefix="scope-d" /></div>{/if}
   </div>
 {/if}
 

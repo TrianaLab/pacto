@@ -9,8 +9,8 @@
   const KEYS: [string, string][] = [
     [`${isMac ? '⌘' : 'Ctrl'} + K, or /`, 'Search and commands'],
     ['?', 'This list'],
-    ['g then m', 'Home, scoped to you'],
-    ['g then o', 'Home'],
+    ['g then m', 'Home, showing your teams'],
+    ['g then o', 'Home, showing everything'],
     ['[', 'Collapse or expand the sidebar'],
     ['Enter or Space', 'Open the selected map node'],
     ['Esc', 'Close a dialog, or step back on the map'],

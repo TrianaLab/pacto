@@ -3,7 +3,7 @@
   import { buildCommands, flattenCommands, entityCommands, versionQuery } from './lib/commands.ts';
   import { createEntitySuggest } from './lib/entitySuggest.svelte.ts';
   import { hashForHref, fleetEntityUrl } from './lib/router.ts';
-  import { scopeQuery } from './lib/scope.svelte.ts';
+  import { myTeams } from './lib/scope.svelte.ts';
   import Glyph from './components/figure/Glyph.svelte';
 
   let { open = false, services = [], fleet = false, delivery = false, onClose, onAction } = $props();
@@ -14,17 +14,17 @@
   let prevFocus = null;
 
   // On a Fleet host the palette finds entities itself (#600 P12): the reader's own first
-  // (their scope, when it is not the fleet), then every kind. "name@3" or "name@1.3.9"
+  // (their teams' entities, when they have a team), then every kind. "name@3" or "name@1.3.9"
   // finds that service's contract versions.
   const KINDS = ['service', 'revision', 'owner', 'domain', 'offering', 'external', 'target'];
   const found = createEntitySuggest({ kinds: KINDS, limit: 25 });
-  const mine = createEntitySuggest({ kinds: KINDS, limit: 25, query: () => { const q = scopeQuery(); return { viewScope: q.scope, teams: q.teams }; } });
+  const mine = createEntitySuggest({ kinds: KINDS, limit: 25, query: () => ({ viewScope: 'teams' }) });
   onDestroy(() => { found.destroy(); mine.destroy(); });
   const vq = $derived(versionQuery(query));
   $effect(() => {
     const text = fleet ? vq.text : '';
     found.search(text);
-    if (scopeQuery().scope) mine.search(text); else mine.clear();
+    if (myTeams()) mine.search(text); else mine.clear();
   });
   const hrefFor = (r) => (r.href ? hashForHref(r.href) : fleetEntityUrl(r.kind, r.key));
   const mineRows = $derived(entityCommands(mine.results, hrefFor, vq.version, 5));

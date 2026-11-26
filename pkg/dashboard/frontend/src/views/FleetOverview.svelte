@@ -21,6 +21,8 @@
   import { ROUTE_REGISTRY } from '../lib/routes.ts';
   import Fold from '../components/Fold.svelte';
   import TableToggle from '../components/TableToggle.svelte';
+  import ShowingChip from '../components/ShowingChip.svelte';
+  import WaitingStrip from '../components/WaitingStrip.svelte';
   import HelpTip from '../components/HelpTip.svelte';
   import PostureBars from '../components/viz/PostureBars.svelte';
   import DistributionBar from '../components/viz/DistributionBar.svelte';
@@ -260,7 +262,10 @@
     {#if v > 0}<a href={href}>{formatCount(v)}</a>{:else}{formatCount(v || 0)}{/if}
   {/snippet}
   {#snippet ask()}<span class="ov-q">Is anything wrong?</span>{' '}{/snippet}
+  <!-- Home showing everything (amendment 26g): the filter, and what waits for you on top. -->
+  {#snippet chips()}<ShowingChip showing={params.showing} />{/snippet}
   {#snippet headline()}
+  <WaitingStrip {delivery} {refreshTick} />
   {#if pageState.kind !== 'ready'}
     <ProductEmptyState state={pageState} noun="operational data" onRetry={load} />
   {:else}

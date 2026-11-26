@@ -99,7 +99,7 @@ entries:
     question: Is anything wrong in the fleet, and where?
     users: [any]
     decision: keep
-    destination: Home (P14), driven by the Me, My teams and Fleet scope switch (amendment 2026-11-25m); an empty hash lands on it scoped to me when the person belongs to a team
+    destination: Home (P14, P15), with its own Showing filter that starts by role and Waiting for you on top (amendment 26g); an empty hash and the old #/me land on it
     cli: fleet overview
     mcp: pacto_fleet_overview
     withPortal: keep
@@ -881,7 +881,7 @@ entries:
     question: Where can I go?
     users: [any]
     decision: keep
-    destination: sidebar with scope switch, badges with units and Connect an agent in its footer (P10)
+    destination: sidebar with badges with units and Connect an agent in its footer (P10)
     reason: navigation of the dashboard itself; pacto --help lists the CLI's commands and MCP lists its tools
     withPortal: keep
     mockup: '#/'
@@ -1108,7 +1108,7 @@ entries:
     question: Which items need attention, in order?
     users: [service-owner, platform-engineer]
     decision: keep
-    destination: the rail beside the map, scoped to me, my teams or the fleet, with decisions too (P14)
+    destination: the rail beside the map, narrowed by the Showing filter of Home, with decisions too (P14, amendment 26g)
     cli: fleet attention
     mcp: pacto_fleet_attention
     withPortal: keep
@@ -1791,7 +1791,7 @@ entries:
     question: How do I narrow the inbox?
     users: [approver]
     decision: keep
-    destination: scope switch and filter of the Delivery area (P10, P29)
+    destination: the Showing filter of the Delivery area (P29, amendment 26g)
     cli: delivery inbox
     mcp: pacto_delivery_inbox
     withPortal: keep

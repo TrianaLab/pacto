@@ -1,5 +1,6 @@
 /**
- * MyWorkView: Home with the scope Me or My teams. All clear says only that, over a dimmed
+ * MyWorkView: Home showing a team (amendment 26g): your teams by default, another one
+ * through the Showing filter, with "Waiting for you" on top. All clear says only that, over a dimmed
  * map; one problem heads the page in one sentence; a large backlog shows three rows a group
  * and "n more"; j and k move through the list; a partial snapshot is never all clear.
  */
@@ -9,7 +10,7 @@ import { mount, unmount, flushSync } from 'svelte';
 const { attentionFn, inboxFn, feedFn } = vi.hoisted(() => ({ attentionFn: vi.fn(), inboxFn: vi.fn(), feedFn: vi.fn() }));
 vi.mock('../lib/api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/api.ts')>();
-  return { ...actual, api: { fleetAttention: (...a: unknown[]) => attentionFn(...a), deliveryInbox: (...a: unknown[]) => inboxFn(...a), fleetFeed: (...a: unknown[]) => feedFn(...a) } };
+  return { ...actual, api: { fleetAttention: (...a: unknown[]) => attentionFn(...a), deliveryInbox: (...a: unknown[]) => inboxFn(...a), fleetFeed: (...a: unknown[]) => feedFn(...a), fleetEntities: () => Promise.resolve({ entities: [] }) } };
 });
 // The map is the fleet map's own business (FleetMap.svelte.test.ts): here it never arrives.
 vi.mock('../lib/lazyFigures.ts', () => ({ loadFleetMap: () => new Promise(() => {}) }));
@@ -28,10 +29,10 @@ const held = (i: number) => ({ namespace: 'payments', name: `promote-${i}`, stag
 
 let target: HTMLElement;
 let cmp: ReturnType<typeof mount> | null = null;
-async function view(delivery = true) {
+async function view(delivery = true, params: Record<string, string> = {}) {
   target = document.createElement('div');
   document.body.appendChild(target);
-  cmp = mount(MyWorkView, { target, props: { params: {}, refreshTick: 0, delivery } });
+  cmp = mount(MyWorkView, { target, props: { params, refreshTick: 0, delivery } });
   for (let i = 0; i < 5; i++) await Promise.resolve();
   await new Promise((r) => setTimeout(r));
   flushSync();
@@ -41,8 +42,8 @@ beforeEach(() => {
   attentionFn.mockReset(); inboxFn.mockReset(); feedFn.mockReset();
   inboxFn.mockResolvedValue({ held: [] });
   feedFn.mockResolvedValue({ meta: meta(), window: '24h', since: '2026-11-25T09:40:00Z', complete: true, counts: {}, events: [], total: 0 });
-  scope.value = 'teams';
-  scope.chosen = ['team:payments'];
+  scope.me = { signedIn: true, identity: { login: 'ana' }, teams: [{ ownerKey: 'team:payments', label: 'payments' }] } as never;
+  scope.loaded = true;
 });
 afterEach(() => { if (cmp) unmount(cmp); cmp = null; target?.remove(); });
 
@@ -53,8 +54,25 @@ describe('MyWorkView', () => {
     expect(target.querySelector('[data-testid="mywork-all-clear"]')?.textContent).toMatch(/All clear\s*· as of/);
     expect(target.querySelector('[data-testid="mywork-queue"]')).toBeNull();
     expect(target.querySelector('.mw.mw-calm')).not.toBeNull();
-    // The read narrows to the reader's scope on the server.
-    expect(attentionFn.mock.calls[0][0]).toMatchObject({ scope: 'teams', teams: 'team:payments' });
+    // The read narrows to the reader's teams on the server; the queue is what waits for you, so no strip.
+    expect(attentionFn.mock.calls[0][0]).toEqual({ scope: 'teams', limit: 50 });
+    expect(target.querySelector('[data-testid="waiting-for-you"]')).toBeNull();
+    // The feed has no filter.
+    expect(feedFn.mock.calls[0][0]).not.toHaveProperty('scope');
+  });
+
+  it('showing another team: its queue, its decisions and "Waiting for you" on top', async () => {
+    attentionFn.mockResolvedValue(attention([item(1)], 1));
+    inboxFn.mockResolvedValue({ held: [held(1), { ...held(2), owners: ['orders'] }] });
+    await view(true, { showing: 'team:orders' });
+    expect(attentionFn.mock.calls.map((c) => c[0])).toContainEqual({ scope: 'teams', teams: 'team:orders', limit: 50 });
+    expect(target.querySelector('#mq-h')?.textContent).toMatch(/^What needs this team/);
+    expect(target.querySelector('[data-testid="mywork-answer"]')?.textContent).toMatch(/svc-1\s*needs attention:/);
+    expect([...target.querySelectorAll('[data-testid="mywork-decide"] .mq-t')].map((e) => e.textContent)).toEqual(['payments-2 1.5.0 to production waits for a decision']);
+    // The strip reads with who you are: the payments decision waits for you, not the orders one.
+    const strip = target.querySelector('[data-testid="waiting-for-you"]')!;
+    expect(strip.textContent).toContain('payments-1 1.5.0 to production waits for your decision');
+    expect(strip.textContent).not.toContain('payments-2');
   });
 
   it('a partial snapshot with nothing found is never all clear', async () => {
