@@ -1,0 +1,289 @@
+/*
+Copyright 2026 TrianaLab.
+
+Licensed under the MIT License.
+See LICENSE file in the project root for full license text.
+*/
+
+package crossplaneadapter
+
+import (
+	"context"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+)
+
+// A wrapped workload ran before Pacto: its offering's composition renders
+// the Helm Release or the Objects it runs as, observe only, each annotated
+// AnnotationWrapPhase observe. The adapter compares what they would apply
+// with what runs and reports it; it moves the workload to managed only on a
+// provision update whose Wrap is manage, by annotating the composite
+// WrapManaged, which the composition copies to each composed resource's
+// annotation and managementPolicies (never Delete, so a delete orphans).
+const (
+	AnnotationWrapPhase = "pacto.trianalab.io/wrap-phase"
+	WrapObserve         = "observe"
+	WrapManaged         = "managed"
+)
+
+// The annotations that let the adapter report about an object between
+// intents: the consumer revision and the offering reference that wrote it.
+const (
+	AnnotationRevision    = "pacto.trianalab.io/revision"
+	AnnotationOfferingRef = "pacto.trianalab.io/offering-ref"
+)
+
+// wrapMatches is how many reads in a row must find the render equal to what
+// runs before the report says ready-to-manage.
+const wrapMatches = 3
+
+// wrapReportEvery is how often an unchanged wrap state is reported again,
+// so its report never goes stale.
+const wrapReportEvery = time.Hour
+
+// compositionResourceName is the annotation Crossplane sets on a composed
+// resource: the name of its entry in the composition.
+const compositionResourceName = "crossplane.io/composition-resource-name"
+
+// wrapTrack is what the adapter remembers of one wrapped workload: the
+// matches in a row and the state it last reported, and when.
+type wrapTrack struct {
+	matches int
+	sig     string
+	at      time.Time
+}
+
+// wrapState is what the composed resources of one composite say: whether
+// any is wrapped, whether any is still observe-only, whether the provider
+// observed every observe-only one, and where they differ from what runs.
+type wrapState struct {
+	wrapped, observing, observed bool
+	diffs                        []string
+}
+
+// observeWraps compares every observe-only wrapped workload the adapter
+// wrote with what runs and reports it. A failed read is logged and read
+// again on the next tick.
+//
+// ponytail: every XR the adapter labelled is read on every tick; watch them
+// if a cluster holds more than a few hundred.
+func (r *Runner) observeWraps(ctx context.Context) {
+	xrds, err := r.xrds(ctx)
+	if err != nil {
+		r.Log.Error(err, "wrapped workloads not compared; retrying on the next tick")
+		return
+	}
+	for i := range xrds {
+		f, err := formOfXRD(&xrds[i])
+		if err != nil || !slices.Equal(f.compositionRef, xrCompositionRef) {
+			continue // a wrap composes from a namespaced XR only
+		}
+		list, err := r.Dynamic.Resource(f.gvr).List(ctx, metav1.ListOptions{LabelSelector: LabelService})
+		if err != nil {
+			r.Log.Error(err, "wrapped workloads not compared; retrying on the next tick", "kind", f.kind)
+			continue
+		}
+		for j := range list.Items {
+			r.observeWrap(ctx, &list.Items[j], f.kind)
+		}
+	}
+}
+
+// observeWrap compares one composite's wrapped workload with what runs and
+// reports a change of state, or the same state once wrapReportEvery passed.
+func (r *Runner) observeWrap(ctx context.Context, xr *unstructured.Unstructured, kind string) {
+	key := xr.GetNamespace() + "/" + xr.GetName()
+	st, err := r.wrapState(ctx, xr, r.sensitiveOf(ctx, xr))
+	if err != nil {
+		r.Log.Error(err, "wrapped workload not compared; retrying on the next tick", "resource", key)
+		return
+	}
+	if !st.observing || !st.observed {
+		delete(r.wraps, key) // managed, no wrap, or nothing observed yet: the count starts again
+		return
+	}
+	if r.wraps == nil {
+		r.wraps = map[string]*wrapTrack{}
+	}
+	t := r.wraps[key]
+	if t == nil {
+		t = &wrapTrack{}
+		r.wraps[key] = t
+	}
+	o := outcome{phase: Phase(xr), ref: fleet.ManagedObjectRef(kind, xr.GetNamespace(), xr.GetName()), wrap: evidence.WrapObserve, mismatches: st.diffs}
+	t.matches++
+	if len(st.diffs) > 0 {
+		t.matches = 0
+		r.Log.Info("the wrapped workload stays observe-only: managing it would change what runs",
+			"code", finding.CodeWrapWouldChangeWorkload, "resource", key, "paths", st.diffs)
+	}
+	if t.matches >= wrapMatches {
+		o.wrap = evidence.WrapReadyToManage
+	}
+	sig := o.wrap + " " + strings.Join(st.diffs, ",")
+	if sig == t.sig && r.now().Sub(t.at) < wrapReportEvery {
+		return
+	}
+	t.sig, t.at = sig, r.now()
+	p, c := wrapContext(xr)
+	r.report(p, c, o)
+}
+
+// wrapContext is the intent and change a report about xr names, read from
+// the labels and annotations the adapter wrote on it.
+func wrapContext(xr *unstructured.Unstructured) (delivery.ProvisionIntent, delivery.ProvisionIntentChange) {
+	labels, ann := xr.GetLabels(), xr.GetAnnotations()
+	seq, _ := strconv.ParseInt(ann[AnnotationIntentSeq], 10, 64)
+	repo, digest, _ := strings.Cut(ann[AnnotationOfferingRef], "@")
+	return delivery.ProvisionIntent{Seq: seq, Revision: ann[AnnotationRevision], Environment: labels[LabelEnvironment]},
+		delivery.ProvisionIntentChange{ProvisionChange: delivery.ProvisionChange{Configuration: labels[LabelConfiguration],
+			Offering: labels[LabelOffering], OfferingRepository: repo, OfferingDigest: digest, Namespace: xr.GetNamespace(), Name: xr.GetName()}}
+}
+
+// sensitiveOf is the sensitive paths of the offering xr renders, none when
+// the adapter cannot read it: the compare lists paths only either way.
+func (r *Runner) sensitiveOf(ctx context.Context, xr *unstructured.Unstructured) map[string]bool {
+	_, c := wrapContext(xr)
+	if c.OfferingDigest == "" {
+		return nil
+	}
+	sch, why, err := r.offering(ctx, c)
+	if why != "" || err != nil {
+		return nil
+	}
+	return sch.sensitive
+}
+
+// mayManage says why the wrapped workload of existing (Writable checked it
+// exists and is the adapter's) may not move to managed: it is no wrapped
+// workload, the provider has not observed it, or
+// its render differs from what runs (WrapWouldChangeWorkload). One already
+// managed may.
+func (r *Runner) mayManage(ctx context.Context, existing *unstructured.Unstructured, kind string, sch offeringSchema) (string, error) {
+	st, err := r.wrapState(ctx, existing, sch.sensitive)
+	switch {
+	case err != nil:
+		return "", err
+	case !st.wrapped:
+		return "the object is no wrapped workload", nil
+	case !st.observing:
+		return "", nil
+	case !st.observed:
+		return "the provider has not observed the wrapped workload yet; it stays observe-only", nil
+	case len(st.diffs) > 0:
+		r.Log.Info("the wrapped workload stays observe-only: managing it would change what runs", "code", finding.CodeWrapWouldChangeWorkload,
+			"resource", fleet.ManagedObjectRef(kind, existing.GetNamespace(), existing.GetName()), "paths", st.diffs)
+		return string(finding.CodeWrapWouldChangeWorkload) + ": managing it would change " + strings.Join(st.diffs, ", ") + "; it stays observe-only", nil
+	}
+	return "", nil
+}
+
+// wrapped reports whether xr composes a wrapped workload, observe-only or
+// managed.
+func (r *Runner) wrapped(ctx context.Context, xr *unstructured.Unstructured) (bool, error) {
+	st, err := r.wrapState(ctx, xr, nil)
+	return st.wrapped, err
+}
+
+// wrapState reads the composed resources xr references. One not created
+// yet is skipped; any other failed read is an error.
+//
+// ponytail: the resource is the kind lowercased plus s, which holds for the
+// Release and Object a wrap composes; read the RESTMapper if it composes more.
+func (r *Runner) wrapState(ctx context.Context, xr *unstructured.Unstructured, sensitive map[string]bool) (wrapState, error) {
+	refs, _, _ := unstructured.NestedSlice(xr.Object, "spec", "crossplane", "resourceRefs")
+	st := wrapState{observed: true}
+	for _, ref := range refs {
+		m, _ := ref.(map[string]any)
+		apiVersion, _ := m["apiVersion"].(string)
+		kind, _ := m["kind"].(string)
+		name, _ := m["name"].(string)
+		gv, err := schema.ParseGroupVersion(apiVersion)
+		if err != nil || kind == "" || name == "" {
+			continue
+		}
+		u, err := r.Dynamic.Resource(gv.WithResource(strings.ToLower(kind)+"s")).Namespace(xr.GetNamespace()).Get(ctx, name, metav1.GetOptions{})
+		if apierrors.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return wrapState{}, err
+		}
+		phase, ok := u.GetAnnotations()[AnnotationWrapPhase]
+		st.wrapped = st.wrapped || ok
+		if phase != WrapObserve {
+			continue
+		}
+		st.observing = true
+		diffs, observed := ComposedDiff(u, sensitive)
+		st.observed = st.observed && observed
+		st.diffs = append(st.diffs, diffs...)
+	}
+	slices.Sort(st.diffs)
+	st.diffs = st.diffs[:min(len(st.diffs), evidence.MaxProvisionMismatches)]
+	return st, nil
+}
+
+// ComposedDiff is where one composed resource of a wrap would change what
+// runs, in the wrap's choice paths, and false when its provider has not
+// observed what runs yet. An Object compares the manifest it would apply
+// with the one its provider observed, each path under its composition
+// entry's name. A Release's provider reports no values: its own compare
+// (status.synced) stands for them as values, and a chart version other than
+// the deployed one is chart.version. Any other kind is never observed, so
+// it never reads ready.
+func ComposedDiff(u *unstructured.Unstructured, sensitive map[string]bool) ([]string, bool) {
+	switch u.GetKind() {
+	case "Object":
+		running, ok, _ := unstructured.NestedMap(u.Object, "status", "atProvider", "manifest")
+		if !ok {
+			return nil, false
+		}
+		rendered, _, _ := unstructured.NestedMap(u.Object, "spec", "forProvider", "manifest")
+		entry := u.GetAnnotations()[compositionResourceName]
+		var out []string
+		for _, p := range WrapDiff(rendered, running, scoped(sensitive, entry+".")) {
+			out = append(out, cleanPath(entry+"."+p))
+		}
+		return out, true
+	case "Release":
+		state, _, _ := unstructured.NestedString(u.Object, "status", "atProvider", "state")
+		if state == "" {
+			return nil, false
+		}
+		var out []string
+		want, _, _ := unstructured.NestedString(u.Object, "spec", "forProvider", "chart", "version")
+		got, _, _ := unstructured.NestedString(u.Object, "status", "atProvider", "version")
+		if want != got {
+			out = append(out, "chart.version")
+		}
+		if synced, _, _ := unstructured.NestedBool(u.Object, "status", "synced"); !synced || state != "deployed" {
+			out = append(out, "values")
+		}
+		return out, true
+	}
+	return nil, false
+}
+
+// scoped is the paths of sensitive under prefix, the prefix removed.
+func scoped(sensitive map[string]bool, prefix string) map[string]bool {
+	out := map[string]bool{}
+	for p := range sensitive {
+		if rest, ok := strings.CutPrefix(p, prefix); ok {
+			out[rest] = true
+		}
+	}
+	return out
+}

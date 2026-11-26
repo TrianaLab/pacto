@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/finding"
 )
 
 // Provisioning attention codes.
@@ -81,6 +83,9 @@ func (q *Query) provisioningItem(k provisioningUseKey, st ProvisioningStatus, cu
 	switch {
 	case st.Phase == "Failed":
 		it.Severity, it.Code, it.Summary, state = severityError, codeProvisioningFailed, "Resource failed to provision", " is Failed"
+	case st.Conformance == conformanceMismatch && st.Wrap != "":
+		it.Severity, it.Code, it.Summary, state = severityWarning, string(finding.CodeWrapWouldChangeWorkload), "Wrapped workload would change",
+			" stays observe-only: managing it would change "+strings.Join(st.Mismatches, ", ")
 	case st.Conformance == conformanceMismatch:
 		it.Severity, it.Code, it.Summary, state = severityWarning, codeProvisioningNonconformant, "Resource differs from its request",
 			" differs from its request at "+strings.Join(st.Mismatches, ", ")

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
@@ -455,5 +456,47 @@ func TestProvisionPlanDigestBindsPlan(t *testing.T) {
 	v := verdictOf(t, planOf(in), GateProvisionTarget)
 	if v.Result != Fail || v.Citation["code"] != "PlanStale" {
 		t.Fatalf("other changes: got %+v", v)
+	}
+}
+
+// wrapIn keeps a stateless postgresql in staging whose adapter reports the
+// wrapped workload in state wrap.
+func wrapIn(wrap string) PlanInput {
+	ref := offeringRef(c3, pgSchema, false)
+	in := provisionIn(consumer(c1, "", ref), consumer(c2, "", ref))
+	r := reportOf("invoices", "team-billing/invoices-database-staging")
+	r.Wrap = wrap
+	in.Snapshot.Provisioning = []fleet.ProvisioningRecord{r}
+	return in
+}
+
+func TestWrapSwitchIsAGatedUpdate(t *testing.T) {
+	p := planOf(wrapIn(evidence.WrapReadyToManage))
+	if p.Provision == nil || len(p.Provision.Changes) != 1 {
+		t.Fatalf("got %+v", p.Provision)
+	}
+	c := p.Provision.Changes[0]
+	if c.Action != ProvisionUpdate || c.Wrap != WrapManage || c.Destructive || c.Name != "invoices-database-staging" {
+		t.Fatalf("change = %+v", c)
+	}
+	if len(p.Verdicts) != 5 || p.Predicted != PredictProceeds {
+		t.Fatalf("verdicts %+v predicted %s", p.Verdicts, p.Predicted)
+	}
+	in := wrapIn(evidence.WrapReadyToManage)
+	in.Stage.Environment, in.Status.Level = "prod", LevelAutonomous
+	in.Snapshot.Provisioning[0].ExternalRef = fleet.ManagedObjectRef("PostgreSQLInstance", "team-billing", "invoices-database-prod")
+	if p := planOf(in); !p.Floor.Human || p.Predicted != PredictHeld || len(p.Provision.Changes) != 1 {
+		t.Fatalf("production: %+v", p)
+	}
+	// Still observing, or a newer report that says nothing of the wrap: no switch.
+	if p := planOf(wrapIn(evidence.WrapObserve)); len(p.Provision.Changes) != 0 {
+		t.Errorf("observe planned %+v", p.Provision.Changes)
+	}
+	in = wrapIn(evidence.WrapReadyToManage)
+	newer := reportOf("invoices", "team-billing/invoices-database-staging")
+	newer.ObservedAt = now.Add(time.Minute)
+	in.Snapshot.Provisioning = append(in.Snapshot.Provisioning, newer)
+	if p := planOf(in); len(p.Provision.Changes) != 0 {
+		t.Errorf("managed planned %+v", p.Provision.Changes)
 	}
 }

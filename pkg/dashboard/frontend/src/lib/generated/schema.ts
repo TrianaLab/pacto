@@ -2903,6 +2903,11 @@ export interface components {
             offeringRepository?: string;
             /** @description True when the offering declares stateful state */
             stateful?: boolean;
+            /**
+             * @description manage on the update that moves a wrapped workload from observe-only to managed, once the provider's newest signed report says its render matches what runs
+             * @enum {string}
+             */
+            wrap?: "manage";
         };
         "Delivery.ProvisionPlan": {
             /** @description The resource changes, by configuration */
@@ -6219,6 +6224,7 @@ export interface components {
             sourceKind?: string;
             usageNotReported?: boolean;
             verified: boolean;
+            wrap?: string;
         };
         "Fleet.ProvisioningStatus": {
             /** Format: date-time */
@@ -6250,6 +6256,11 @@ export interface components {
             /** @description One step a person may take when nothing reported provisioning: accept Crossplane's inferred offerings, or write an adapter. Empty when nothing is known for certain */
             suggestion?: string;
             verified: boolean;
+            /**
+             * @description For a wrapped workload adopted read-only: observe while its render differs from what runs (mismatches lists the paths) or has not matched long enough, ready-to-manage once it matched; empty for any other resource
+             * @enum {string}
+             */
+            wrap?: "observe" | "ready-to-manage";
         };
         "Fleet.RangeTally": {
             /** Format: int64 */
@@ -8806,6 +8817,11 @@ export interface components {
             /** @description One step a person may take when nothing reported provisioning: accept Crossplane's inferred offerings, or write an adapter. Empty when nothing is known for certain */
             suggestion?: string;
             verified: boolean;
+            /**
+             * @description For a wrapped workload adopted read-only: observe while its render differs from what runs (mismatches lists the paths) or has not matched long enough, ready-to-manage once it matched; empty for any other resource
+             * @enum {string}
+             */
+            wrap?: "observe" | "ready-to-manage";
         };
         ProductRef: {
             /** @enum {string} */

@@ -589,6 +589,14 @@ spec:
                               type: string
                             stateful:
                               type: boolean
+                            wrap:
+                              description: |-
+                                Wrap is manage on the update that moves a wrapped workload from
+                                observe-only to managed, planned only once the provider's newest
+                                verified report says its render matches what runs.
+                              enum:
+                              - manage
+                              type: string
                           required:
                           - action
                           - configuration
@@ -1651,6 +1659,14 @@ spec:
                               type: string
                             stateful:
                               type: boolean
+                            wrap:
+                              description: |-
+                                Wrap is manage on the update that moves a wrapped workload from
+                                observe-only to managed, planned only once the provider's newest
+                                verified report says its render matches what runs.
+                              enum:
+                              - manage
+                              type: string
                           required:
                           - action
                           - configuration

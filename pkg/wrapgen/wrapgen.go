@@ -194,11 +194,27 @@ func (w *wrap) fail(code finding.Code, path, msg string) (*wrap, bool) {
 }
 
 // observed is the metadata and spec every composed resource starts with:
-// observe only, and orphaned on delete.
+// observe only. A namespaced managed resource has no deletionPolicy: one
+// whose managementPolicies leave out Delete is orphaned on delete, and
+// neither phase lists Delete.
 func observed(apiVersion, kind string, annotations map[string]any, forProvider map[string]any) map[string]any {
 	annotations[phaseAnnotation] = "observe"
 	return map[string]any{"apiVersion": apiVersion, "kind": kind, "metadata": map[string]any{"annotations": annotations},
-		"spec": map[string]any{"managementPolicies": []any{"Observe"}, "deletionPolicy": "Orphan", "forProvider": forProvider}}
+		"spec": map[string]any{"managementPolicies": []any{"Observe"}, "forProvider": forProvider}}
+}
+
+// phasePatches copy the composite's wrap phase to a composed resource: its
+// annotation, and its managementPolicies through a map, so the provider's
+// adapter moves a wrapped workload to managed by annotating the composite
+// alone (Crossplane re-renders the composed resources from the composition,
+// so a write to them would not last). With no annotation on the composite
+// the base, observe only, stays.
+func phasePatches() []any {
+	from := "metadata.annotations[" + phaseAnnotation + "]"
+	policies := patch(from, "spec.managementPolicies")
+	policies["transforms"] = []any{map[string]any{"type": "map", "map": map[string]any{
+		"observe": []any{"Observe"}, "managed": []any{"Observe", "Create", "Update", "LateInitialize"}}}}
+	return []any{patch(from, from), policies}
 }
 
 // helm builds the one Release a Helm source composes.
@@ -210,7 +226,7 @@ func (w *wrap) helm() {
 	fp := map[string]any{"chart": map[string]any{"name": w.src.Chart, "repository": w.src.Repository, "version": w.src.ChartVersion},
 		"namespace": w.src.Namespace, "values": w.src.Values}
 	r := &resource{name: "release", target: "spec.forProvider.values", ns: w.src.Namespace,
-		base: observed("helm.crossplane.io/v1beta1", "Release", map[string]any{"crossplane.io/external-name": w.src.Name}, fp)}
+		base: observed("helm.m.crossplane.io/v1beta1", "Release", map[string]any{"crossplane.io/external-name": w.src.Name}, fp)}
 	w.res, w.byKey[""] = []*resource{r}, r
 }
 
@@ -251,7 +267,7 @@ func (w *wrap) objects() {
 		}
 		w.tree[key] = o
 		r := &resource{name: key, target: "spec.forProvider.manifest", ns: ns,
-			base: observed("kubernetes.crossplane.io/v1alpha2", "Object", map[string]any{}, map[string]any{"manifest": o})}
+			base: observed("kubernetes.m.crossplane.io/v1alpha1", "Object", map[string]any{}, map[string]any{"manifest": o})}
 		w.res, w.byKey[key] = append(w.res, r), r
 	}
 }
@@ -749,7 +765,7 @@ func (w *wrap) composition() map[string]any {
 		default:
 			spec["references"] = r.refs
 		}
-		rs = append(rs, map[string]any{"name": r.name, "base": r.base, "patches": append(append([]any{}, r.patches...), r.secrets...)})
+		rs = append(rs, map[string]any{"name": r.name, "base": r.base, "patches": slices.Concat(r.patches, phasePatches(), r.secrets)})
 	}
 	return map[string]any{"apiVersion": "apiextensions.crossplane.io/v1", "kind": "Composition",
 		"metadata": map[string]any{"name": w.class},

@@ -2055,6 +2055,9 @@ type ProvisioningRecord struct {
 	// apply differs from the request.
 	UsageNotReported bool     `json:"usageNotReported,omitempty"`
 	Mismatches       []string `json:"mismatches,omitempty"`
+	// Wrap is the report's wrap state for a wrapped workload adopted
+	// read-only (evidence.WrapObserve or WrapReadyToManage).
+	Wrap string `json:"wrap,omitempty"`
 	// cluster is, in a restricted snapshot, the cluster Restrict attributed
 	// the report to from the unrestricted snapshot (see reportCluster).
 	cluster string

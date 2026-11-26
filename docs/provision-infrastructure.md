@@ -194,9 +194,10 @@ applies.
 
 ### Use the first-party adapter
 
-Under profile `idp`, the operator can run Pacto's Crossplane adapter, which
-applies each change through a gated `provision` Operation; see
-[Provision with the first-party adapter](first-party-adapter.md).
+Under profile `idp`, Pacto's Crossplane adapter applies each change through a
+gated `provision` Operation and adopts
+[wrapped workloads](first-party-adapter.md#adopt-a-wrapped-workload)
+observe-only; see [Provision with the first-party adapter](first-party-adapter.md).
 
 ## Follow provisioning status
 

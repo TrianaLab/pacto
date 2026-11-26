@@ -36,6 +36,10 @@ const (
 	ProvisionDelete  = "delete"
 )
 
+// WrapManage is the Wrap of the update that moves a wrapped workload the
+// provider adopted read-only to managed.
+const WrapManage = "manage"
+
 // The deletion policies of a provisioned resource.
 const (
 	DeletionOrphan = "Orphan" // the resource's data outlives the delete
@@ -71,6 +75,12 @@ type ProvisionChange struct {
 	Destructive bool `json:"destructive,omitempty" doc:"True for a delete, replace or shrink of a stateful offering: a person decides"`
 	// +kubebuilder:validation:Enum=Orphan;Delete
 	DeletionPolicy string `json:"deletionPolicy" enum:"Orphan,Delete" doc:"Orphan for a stateful offering, whose data outlives a delete; Delete otherwise"`
+	// Wrap is manage on the update that moves a wrapped workload from
+	// observe-only to managed, planned only once the provider's newest
+	// verified report says its render matches what runs.
+	// +optional
+	// +kubebuilder:validation:Enum=manage
+	Wrap string `json:"wrap,omitempty" enum:"manage" doc:"manage on the update that moves a wrapped workload from observe-only to managed, once the provider's newest signed report says its render matches what runs"`
 }
 
 // ProvisionPlan is the resource changes a consumer's running revision asks
@@ -198,10 +208,13 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 			continue
 		}
 		c, changed := classifyChange(old, cur)
+		c.Namespace, c.Name = in.Namespace, ResourceName(in.Service.Domain, in.Service.Name, name, in.Environment)
+		if !changed && wrapReady(in.Snapshot, in.Service.Name, c.Namespace+"/"+c.Name) {
+			c.Action, c.Wrap, changed = ProvisionUpdate, WrapManage, true
+		}
 		if !changed {
 			continue
 		}
-		c.Namespace, c.Name = in.Namespace, ResourceName(in.Service.Domain, in.Service.Name, name, in.Environment)
 		c.Kind = changeKind(in.Snapshot, cmp.Or(to[name], from[name]).provider)
 		p.Changes = append(p.Changes, c)
 	}
@@ -419,6 +432,23 @@ func leaf(m map[string]any, path string) any {
 		v = next[seg]
 	}
 	return v
+}
+
+// wrapReady reports whether the newest verified, current report of service
+// about object says the wrapped workload there is ready to manage: its
+// render matched what runs. A report about any other use, or a newer one
+// that says nothing of the wrap (the switch ran), plans nothing.
+func wrapReady(snap *fleet.FleetSnapshot, service, object string) bool {
+	if snap == nil {
+		return false
+	}
+	var newest *fleet.ProvisioningRecord
+	for _, r := range currentReports(snap, object) {
+		if r.Service == service && (newest == nil || r.ObservedAt.After(newest.ObservedAt)) {
+			newest = &r
+		}
+	}
+	return newest != nil && newest.Wrap == evidence.WrapReadyToManage
 }
 
 // changeKind is the kind the newest verified, current Observed report from

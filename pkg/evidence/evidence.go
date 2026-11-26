@@ -180,7 +180,18 @@ type ProvisionedObservation struct {
 	Environment      string         `json:"environment,omitempty"`
 	UsageNotReported bool           `json:"usageNotReported,omitempty"`
 	Mismatches       []string       `json:"mismatches,omitempty"`
+	// Wrap is set on a report about a wrapped workload the provider adopted
+	// read-only: WrapObserve while its render differs from what runs
+	// (Mismatches holds the paths) or has matched fewer times than the
+	// provider needs, WrapReadyToManage once it matched every time.
+	Wrap string `json:"wrap,omitempty"`
 }
+
+// The wrap states of a provisioning report about a wrapped workload.
+const (
+	WrapObserve       = "observe"
+	WrapReadyToManage = "ready-to-manage"
+)
 
 // MaxProvisionMismatches bounds the mismatch paths of one provisioning report.
 const MaxProvisionMismatches = 20
@@ -234,6 +245,8 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 		return fmt.Errorf("unknown phase %q", p.Phase)
 	case len(p.Mismatches) > MaxProvisionMismatches:
 		return fmt.Errorf("%d mismatches exceed the limit of %d", len(p.Mismatches), MaxProvisionMismatches)
+	case p.Wrap != "" && p.Wrap != WrapObserve && p.Wrap != WrapReadyToManage:
+		return fmt.Errorf("unknown wrap state %q", p.Wrap)
 	}
 	for _, m := range p.Mismatches {
 		if !mismatchPath.MatchString(m) {

@@ -139,22 +139,23 @@ func TestEveryAdoptionAttentionCodeSetsNextAction(t *testing.T) {
 // preAdoptionCodes are the attention codes on main before #508 that carry no
 // action, each with the reason. Edit codes are in editCodes.
 var preAdoptionCodes = map[string]string{
-	"NON_COMPLIANT":                      "a person reads the findings",
-	"STALE_EVIDENCE":                     "the evidence source is refreshed, never the contract",
-	"UNRESOLVED_DEPENDENCY":              "the dependency is published, which no contract edit does",
-	string(finding.CodeHealthFailing):    "the workload is fixed, never the contract",
-	"DEPENDENCY_SERVICE_DEPRECATED":      "the move to a supported version is a code change",
-	"DEPENDENCY_SERVICE_SUNSET":          "the move to a supported version is a code change, unless the step widens a range (editCodes rule)",
-	codeProvisioningFailed:               "the provider fixes the resource",
-	codeProvisioningStale:                "the provider reports again",
-	codeProvisioningNonconformant:        "the provider's adapter reconciles the resource to the request; no contract edit answers it",
-	codeCrossEnvironmentCall:             "a person finds out why the workload calls across environments; no contract edit stops the call",
-	codeCrossEnvironmentPreviewCall:      "a person finds out why the workload calls a preview; no contract edit stops the call",
-	CodeClusterIssuerDiffers:             "a person approves a group mapping with pacto cluster map-groups; no contract edit answers it",
-	string(finding.CodeCapabilityAbsent): "the producer that reports the extension absent is asked, or the capability fixed; no contract edit answers it",
-	codeExtensionUnreported:              "the producer reports again; no contract edit answers it",
-	AttentionExternalChanged:             "a person reviews the consumers with pacto impact; no contract edit changes the vendor",
-	codeManagedGroupUnread:               "a person runs the row's helm upgrade; no Pacto command grants the operator a read",
+	"NON_COMPLIANT":                             "a person reads the findings",
+	"STALE_EVIDENCE":                            "the evidence source is refreshed, never the contract",
+	"UNRESOLVED_DEPENDENCY":                     "the dependency is published, which no contract edit does",
+	string(finding.CodeHealthFailing):           "the workload is fixed, never the contract",
+	"DEPENDENCY_SERVICE_DEPRECATED":             "the move to a supported version is a code change",
+	"DEPENDENCY_SERVICE_SUNSET":                 "the move to a supported version is a code change, unless the step widens a range (editCodes rule)",
+	codeProvisioningFailed:                      "the provider fixes the resource",
+	codeProvisioningStale:                       "the provider reports again",
+	codeProvisioningNonconformant:               "the provider's adapter reconciles the resource to the request; no contract edit answers it",
+	string(finding.CodeWrapWouldChangeWorkload): "the wrapped offering's render is fixed until it matches what runs; no contract edit answers it",
+	codeCrossEnvironmentCall:                    "a person finds out why the workload calls across environments; no contract edit stops the call",
+	codeCrossEnvironmentPreviewCall:             "a person finds out why the workload calls a preview; no contract edit stops the call",
+	CodeClusterIssuerDiffers:                    "a person approves a group mapping with pacto cluster map-groups; no contract edit answers it",
+	string(finding.CodeCapabilityAbsent):        "the producer that reports the extension absent is asked, or the capability fixed; no contract edit answers it",
+	codeExtensionUnreported:                     "the producer reports again; no contract edit answers it",
+	AttentionExternalChanged:                    "a person reviews the consumers with pacto impact; no contract edit changes the vendor",
+	codeManagedGroupUnread:                      "a person runs the row's helm upgrade; no Pacto command grants the operator a read",
 }
 
 // dynamicCodeProducers are the functions that set a computed code, each with
@@ -166,9 +167,10 @@ var dynamicCodeProducers = map[string]string{
 
 // selectorCodes resolves the string(pkg.X) codes the walk meets.
 var selectorCodes = map[string]string{
-	"finding.CodeHealthFailing":        string(finding.CodeHealthFailing),
-	"finding.CodeDependencyUndeclared": string(finding.CodeDependencyUndeclared),
-	"finding.CodeCapabilityAbsent":     string(finding.CodeCapabilityAbsent),
+	"finding.CodeHealthFailing":           string(finding.CodeHealthFailing),
+	"finding.CodeDependencyUndeclared":    string(finding.CodeDependencyUndeclared),
+	"finding.CodeCapabilityAbsent":        string(finding.CodeCapabilityAbsent),
+	"finding.CodeWrapWouldChangeWorkload": string(finding.CodeWrapWouldChangeWorkload),
 }
 
 // attentionCodes walks the production files of dir and returns every code

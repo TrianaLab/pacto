@@ -176,6 +176,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `UNSUPPORTED_PACTO_VERSION` | `InvalidVersion` |
 | `VALUES_WITHOUT_SCHEMA` | `MissingConfiguration` |
 | `WORKLOAD_MISMATCH` | `RuntimeDrift` |
+| `WrapWouldChangeWorkload` | `ConfigurationViolation` |
 | `YAML_PARSE_ERROR` | `SchemaViolation` |
 
 ### Severity `warning`

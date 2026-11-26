@@ -426,10 +426,26 @@ func TestWrapStartsObserveOnly(t *testing.T) {
 		for _, r := range resources(t, d) {
 			b := at(r, "base")
 			if !reflect.DeepEqual(at(b, "spec", "managementPolicies"), []any{"Observe"}) ||
-				at(b, "spec", "deletionPolicy") != "Orphan" ||
 				at(b, "metadata", "annotations", "pacto.trianalab.io/wrap-phase") != "observe" {
 				t.Errorf("%s: %v", src.Kind, b)
 			}
+			// orphaned on delete: no phase lists Delete
+			if !strings.Contains(at(b, "apiVersion").(string), ".m.crossplane.io/") || at(b, "spec", "deletionPolicy") != nil {
+				t.Errorf("%s: not a namespaced managed resource: %v", src.Kind, b)
+			}
+			phase := map[string]bool{}
+			for _, p := range at(r, "patches").([]any) {
+				if at(p, "fromFieldPath") != "metadata.annotations[pacto.trianalab.io/wrap-phase]" {
+					continue
+				}
+				phase[at(p, "toFieldPath").(string)] = true
+				if m := at(p, "transforms", 0, "map"); m != nil {
+					eq(t, "managed", at(m, "managed"), []any{"Observe", "Create", "Update", "LateInitialize"})
+					eq(t, "observe", at(m, "observe"), []any{"Observe"})
+				}
+			}
+			eq(t, src.Kind+" phase patches", phase, map[string]bool{"spec.managementPolicies": true,
+				"metadata.annotations[pacto.trianalab.io/wrap-phase]": true})
 		}
 	}
 }

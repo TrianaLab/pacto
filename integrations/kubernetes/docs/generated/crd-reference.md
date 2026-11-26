@@ -192,6 +192,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision.changes[].offeringDigest` | `string` | no |  |  |  |
 | `status.plan.provision.changes[].offeringRepository` | `string` | no |  |  |  |
 | `status.plan.provision.changes[].stateful` | `boolean` | no |  |  |  |
+| `status.plan.provision.changes[].wrap` | `string` | no |  | `manage` | Wrap is manage on the update that moves a wrapped workload from observe-only to managed, planned only once the provider's newest verified report says its render matches what runs. |
 | `status.plan.provision.environment` | `string` | yes |  |  |  |
 | `status.plan.provision.revision` | `string` | no |  |  | Revision is the consumer contract reference the changes render. |
 | `status.plan.provision.unknown` | `[]string` | no |  |  | Unknown says why the changes may be incomplete. |

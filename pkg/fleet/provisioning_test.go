@@ -606,3 +606,29 @@ func TestEvidenceOffHintNamesReason(t *testing.T) {
 		t.Errorf("no slot: %+v", st)
 	}
 }
+
+func TestWrapMismatchRaisesWrapFinding(t *testing.T) {
+	q := NewQuery(provisioningSnap(t, 0, ordersFleet(), []RawProvisioning{report(func(r *RawProvisioning) {
+		r.Mismatches, r.Wrap = []string{"spec.replicas"}, "observe"
+	})}))
+	u, _ := use(t, q, "orders", "postgresql", RelationshipConfigRef)
+	if st := u.Provisioning[0]; st.Wrap != "observe" || st.Conformance != "mismatch" {
+		t.Fatalf("status = %+v", st)
+	}
+	items := provisioningItems(t, q)
+	if len(items) != 1 || items[0].Code != "WrapWouldChangeWorkload" ||
+		items[0].Label != "orders: postgresql in production stays observe-only: managing it would change spec.replicas" {
+		t.Errorf("items = %+v", items)
+	}
+	// A wrap that matches raises nothing; a wrap state on a report with no payload drops it.
+	q = NewQuery(provisioningSnap(t, 0, ordersFleet(), []RawProvisioning{report(func(r *RawProvisioning) { r.Wrap = "ready-to-manage" })}))
+	if items := provisioningItems(t, q); len(items) != 0 {
+		t.Errorf("ready items = %+v", items)
+	}
+	snap := provisioningSnap(t, 0, ordersFleet(), []RawProvisioning{report(func(r *RawProvisioning) {
+		r.Outcome, r.Phase, r.Provider, r.ExternalRef, r.Wrap = "Failed", "", "", "", "observe"
+	})})
+	if len(snap.Provisioning) != 0 {
+		t.Errorf("kept %+v", snap.Provisioning)
+	}
+}

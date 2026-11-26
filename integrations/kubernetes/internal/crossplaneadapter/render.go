@@ -131,6 +131,11 @@ func formOf(offering string, xrds []unstructured.Unstructured) (form, error) {
 	if err != nil {
 		return form{}, err
 	}
+	return formOfXRD(xrd)
+}
+
+// formOfXRD is the form xrd makes Render write.
+func formOfXRD(xrd *unstructured.Unstructured) (form, error) {
 	f, err := shape(xrd)
 	if err != nil {
 		return form{}, err

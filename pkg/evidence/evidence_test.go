@@ -655,3 +655,14 @@ func TestProvisionedUsageNotReportedRoundTrip(t *testing.T) {
 		t.Errorf("unset fields serialized: %s", plain)
 	}
 }
+
+func TestProvisionedWrapState(t *testing.T) {
+	for _, w := range []string{"", WrapObserve, WrapReadyToManage} {
+		if err := ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, Wrap: w}); err != nil {
+			t.Errorf("wrap %q refused: %v", w, err)
+		}
+	}
+	if ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, Wrap: "managed"}) == nil {
+		t.Error("an unknown wrap state accepted")
+	}
+}

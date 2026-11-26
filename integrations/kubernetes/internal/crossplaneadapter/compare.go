@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
+	"strconv"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
@@ -61,10 +62,53 @@ func diff(prefix string, declared, observed map[string]any, sensitive map[string
 			diff(path, m, o, sensitive, out)
 			continue
 		}
+		if l, ok := v.([]any); ok && allMaps(l) {
+			diffList(path, l, observed[k], sensitive, out)
+			continue
+		}
 		if o, ok := observed[k]; !ok || !jsonEqual(v, o) {
 			*out = append(*out, cleanPath(path))
 		}
 	}
+}
+
+// allMaps reports whether l is a non-empty list of objects, such as a
+// container list, compared element by element.
+func allMaps(l []any) bool {
+	for _, e := range l {
+		if _, ok := e.(map[string]any); !ok {
+			return false
+		}
+	}
+	return len(l) > 0
+}
+
+// diffList appends the paths where observed, a list of the same length,
+// differs from each object of declared; a list of another length differs
+// as a whole.
+func diffList(path string, declared []any, observed any, sensitive map[string]bool, out *[]string) {
+	o, _ := observed.([]any)
+	if len(o) != len(declared) {
+		*out = append(*out, cleanPath(path))
+		return
+	}
+	for i, e := range declared {
+		om, _ := o[i].(map[string]any)
+		diff(path+"["+strconv.Itoa(i)+"]", e.(map[string]any), om, sensitive, out)
+	}
+}
+
+// WrapDiff is the dot paths, sorted and at most
+// evidence.MaxProvisionMismatches, where running, what a wrapped workload
+// runs as, differs from rendered, what the wrap would apply: every value
+// rendered sets that running lacks or holds unequal (a field the cluster
+// defaults is no difference). Only paths, never values; a path sensitive
+// marks, and everything under it, is skipped, the same rule as Mismatches.
+func WrapDiff(rendered, running map[string]any, sensitive map[string]bool) []string {
+	var out []string
+	diff("", rendered, running, sensitive, &out)
+	slices.Sort(out)
+	return out[:min(len(out), evidence.MaxProvisionMismatches)]
 }
 
 // jsonEqual reports whether a and b encode to the same JSON, so 3, int64(3)

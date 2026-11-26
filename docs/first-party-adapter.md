@@ -112,6 +112,27 @@ with the spec it observes and reports the paths that differ, never their
 values. A difference raises `PROVISIONING_NONCONFORMANT` in the provisioning
 attention category and shows under the status on the Resources section.
 
+## Adopt a wrapped workload
+
+A workload that ran before Pacto, such as a Helm release or a group of plain
+Kubernetes objects, can become an offering that renders what runs today. Its
+composition renders a Helm `Release` or one `Object` per manifest with
+`managementPolicies: ["Observe"]`, so adopting it changes nothing that runs.
+
+The adapter compares what the composition would apply with what the provider
+observed. A difference stays observe-only and the adapter's report lists the
+paths, never the values, which raises `WrapWouldChangeWorkload` in the
+provisioning attention. Once the render matches on three reads in a row, the
+report says `ready-to-manage`.
+
+The switch to managed is a planned `provision` update with `wrap: manage`. It
+passes the same gates and approval floor as any other update, so a production
+environment waits for a person. The adapter checks the render once more,
+annotates the composite and the composition moves each resource to
+`["Observe", "Create", "Update", "LateInitialize"]`. No policy lists `Delete`
+and the adapter deletes a wrapped composite with an orphaning delete, so the
+workload outlives its offering (`deletionPolicy: Orphan`).
+
 ## Replace it
 
 Set `crossplane.adapter.enabled=false` to remove the Deployment. Every XR and

@@ -104,6 +104,7 @@ type Runner struct {
 	offerings map[string]offeringSchema
 	pending   []evidenceenvelope.Envelope
 	seq       uint64
+	wraps     map[string]*wrapTrack
 }
 
 // outcome is what one change came to: a phase and the object it is about,
@@ -112,6 +113,7 @@ type outcome struct {
 	phase      evidence.ProvisionPhase
 	ref        string
 	mismatches []string
+	wrap       string
 	why        string
 }
 
@@ -134,10 +136,21 @@ func (r *Runner) Start(ctx context.Context) error {
 
 // Tick posts the reports a previous tick could not, then applies the intents
 // above the last applied seq in seq order, recording each seq once its
-// changes ran. An error leaves the seq where it was, so the intent runs
+// changes ran, and compares every wrapped workload still observe-only with
+// what runs. An error leaves the seq where it was, so the intent runs
 // again; what an earlier run already wrote it recognizes by its intent-seq.
 func (r *Runner) Tick(ctx context.Context) error {
 	r.flush(ctx)
+	if err := r.applyIntents(ctx); err != nil {
+		return err
+	}
+	r.observeWraps(ctx)
+	r.flush(ctx)
+	return nil
+}
+
+// applyIntents applies the intents above the last applied seq.
+func (r *Runner) applyIntents(ctx context.Context) error {
 	last, err := r.lastSeq(ctx)
 	if err != nil {
 		return err
@@ -169,7 +182,6 @@ func (r *Runner) Tick(ctx context.Context) error {
 			return err
 		}
 	}
-	r.flush(ctx)
 	return nil
 }
 
@@ -201,7 +213,7 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 		return outcome{why: why}, err
 	}
 	if existing == nil || !appliedBy(existing, p, c) {
-		if why, err := r.write(ctx, ri, existing, p, c, sch, xrds); why != "" || err != nil {
+		if why, err := r.write(ctx, ri, existing, p, c, sch, xrds, kind); why != "" || err != nil {
 			return outcome{why: why}, err
 		}
 	}
@@ -219,7 +231,7 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 // write creates or server-side applies the object c asks for, when Writable
 // allows it.
 func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existing *unstructured.Unstructured,
-	p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, sch offeringSchema, xrds []unstructured.Unstructured) (string, error) {
+	p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, sch offeringSchema, xrds []unstructured.Unstructured, kind string) (string, error) {
 	if ok, why := Writable(existing, c.Action, c.ProvisionChange, p.Service, p.Environment, p.Seq); !ok {
 		return why, nil
 	}
@@ -227,6 +239,18 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 	if err != nil {
 		return err.Error(), nil
 	}
+	ann := obj.GetAnnotations()
+	ann[AnnotationRevision], ann[AnnotationOfferingRef] = p.Revision, c.OfferingRepository+"@"+c.OfferingDigest
+	if existing != nil && existing.GetAnnotations()[AnnotationWrapPhase] == WrapManaged {
+		ann[AnnotationWrapPhase] = WrapManaged // a later update keeps the switch: an apply that left it out would drop it
+	}
+	if c.Wrap == delivery.WrapManage {
+		if why, err := r.mayManage(ctx, existing, kind, sch); why != "" || err != nil {
+			return why, err
+		}
+		ann[AnnotationWrapPhase] = WrapManaged
+	}
+	obj.SetAnnotations(ann)
 	if c.Action == delivery.ProvisionCreate {
 		_, err = ri.Create(ctx, obj, metav1.CreateOptions{FieldManager: FieldManager})
 		if apierrors.IsAlreadyExists(err) {
@@ -253,6 +277,14 @@ func (r *Runner) delete(ctx context.Context, ri dynamic.ResourceInterface, exist
 	opts, refuse := DeleteOptions(existing, c.ProvisionChange)
 	if refuse != "" {
 		return outcome{why: refuse}, nil
+	}
+	wrapped, err := r.wrapped(ctx, existing)
+	if err != nil {
+		return outcome{}, err
+	}
+	if wrapped {
+		orphan := metav1.DeletePropagationOrphan // a wrapped workload ran before Pacto and outlives it
+		opts.PropagationPolicy = &orphan
 	}
 	if err := ri.Delete(ctx, c.Name, opts); err != nil && !apierrors.IsNotFound(err) {
 		return outcome{}, err
@@ -351,7 +383,7 @@ func (r *Runner) envelope(p delivery.ProvisionIntent, c delivery.ProvisionIntent
 	var obs evidence.Observation
 	if o.why == "" {
 		obs = evidence.NewResourceProvisioned(use, evidence.ProvisionedObservation{Provider: provider(c), ExternalRef: o.ref,
-			Phase: o.phase, Environment: p.Environment, UsageNotReported: true, Mismatches: o.mismatches}, prov)
+			Phase: o.phase, Environment: p.Environment, UsageNotReported: true, Mismatches: o.mismatches, Wrap: o.wrap}, prov)
 	} else {
 		use.Environment = p.Environment
 		obs, _ = evidence.NewUnobserved(evidence.ResourceProvisioned, use, evidence.Insufficient, prov) // never Observed: no error

@@ -311,3 +311,12 @@ func TestHealthFailingIsFamily2(t *testing.T) {
 		}
 	}
 }
+
+func TestWrapFindingCode(t *testing.T) {
+	if CodeWrapWouldChangeWorkload != "WrapWouldChangeWorkload" {
+		t.Fatalf("code = %q", CodeWrapWouldChangeWorkload)
+	}
+	if CategoryFor(CodeWrapWouldChangeWorkload, true) != CategoryConfigurationViolation || SeverityFor(CodeWrapWouldChangeWorkload, true) != SeverityError {
+		t.Errorf("meta row = %s %s", CategoryFor(CodeWrapWouldChangeWorkload, true), SeverityFor(CodeWrapWouldChangeWorkload, true))
+	}
+}

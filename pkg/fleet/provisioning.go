@@ -50,6 +50,7 @@ type ProvisioningStatus struct {
 	Suggestion    string     `json:"suggestion,omitempty" doc:"One step a person may take when nothing reported provisioning: accept Crossplane's inferred offerings, or write an adapter. Empty when nothing is known for certain"`
 	Conformance   string     `json:"conformance,omitempty" enum:"mismatch" doc:"mismatch when the current signed report lists paths where the resource differs from the request; empty when no such report says so"`
 	Mismatches    []string   `json:"mismatches,omitempty" doc:"The paths the current signed report found different after apply, never values"`
+	Wrap          string     `json:"wrap,omitempty" enum:"observe,ready-to-manage" doc:"For a wrapped workload adopted read-only: observe while its render differs from what runs (mismatches lists the paths) or has not matched long enough, ready-to-manage once it matched; empty for any other resource"`
 	// usageNotReportedBy is the producer of the current signed report when it
 	// states it reports no usage; never serialized.
 	usageNotReportedBy string
@@ -97,7 +98,7 @@ func ingestProvisioning(snap *FleetSnapshot, src Source, raws []RawProvisioning,
 			Provider: raw.Provider, ExternalRef: raw.ExternalRef, Phase: raw.Phase, Outcome: raw.Outcome,
 			Producer: raw.Producer, ProducerKeyID: raw.ProducerKeyID, ObservedAt: raw.ObservedAt,
 			AcceptedAt: copyTime(raw.AcceptedAt), Verified: raw.Verified, Source: src.ID(), SourceKind: src.Kind(),
-			UsageNotReported: raw.UsageNotReported, Mismatches: slices.Clone(raw.Mismatches),
+			UsageNotReported: raw.UsageNotReported, Mismatches: slices.Clone(raw.Mismatches), Wrap: raw.Wrap,
 		})
 	}
 	if invalid == 0 {
@@ -130,13 +131,13 @@ func validProvisioning(raw RawProvisioning, now time.Time) bool {
 		return unobservedProvisioning(raw)
 	}
 	return evidence.ValidateProvisioned(evidence.ProvisionedObservation{Provider: raw.Provider, ExternalRef: raw.ExternalRef,
-		Phase: evidence.ProvisionPhase(raw.Phase), Environment: raw.Environment, UsageNotReported: raw.UsageNotReported, Mismatches: raw.Mismatches}) == nil
+		Phase: evidence.ProvisionPhase(raw.Phase), Environment: raw.Environment, UsageNotReported: raw.UsageNotReported, Mismatches: raw.Mismatches, Wrap: raw.Wrap}) == nil
 }
 
 // unobservedProvisioning reports whether raw, a non-Observed report, carries
 // no payload; the environment it is about still names its row.
 func unobservedProvisioning(raw RawProvisioning) bool {
-	return raw.Provider == "" && raw.ExternalRef == "" && raw.Phase == "" && !raw.UsageNotReported && raw.Mismatches == nil &&
+	return raw.Provider == "" && raw.ExternalRef == "" && raw.Phase == "" && !raw.UsageNotReported && raw.Mismatches == nil && raw.Wrap == "" &&
 		(raw.Environment == "" || evidence.ValidEnvironment(raw.Environment))
 }
 
@@ -673,7 +674,7 @@ func (st *ProvisioningStatus) readStatements(rec *ProvisioningRecord) {
 	if !rec.Verified {
 		return
 	}
-	st.Mismatches = slices.Clone(rec.Mismatches)
+	st.Mismatches, st.Wrap = slices.Clone(rec.Mismatches), rec.Wrap
 	if len(st.Mismatches) > 0 {
 		st.Conformance = conformanceMismatch
 	}
