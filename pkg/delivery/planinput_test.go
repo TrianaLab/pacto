@@ -242,3 +242,24 @@ func TestAssemblePlanInputProvisionReadsOnlyItsOwnRevisions(t *testing.T) {
 		t.Error("an unlisted provision history planned anyway")
 	}
 }
+
+// TestProvisionBase: the base is the revision a promote moves from when the
+// last provision handed it off (not read again), another one read when it
+// differs, and unknown when the provisions cannot be listed.
+func TestProvisionBase(t *testing.T) {
+	from := consumer(c1, "", offeringRef(c3, pgSchema, true))
+	older := consumer(c2, "", offeringRef(c3, pgSchema, true))
+	src := &fakeSources{contracts: map[string]Revision{older.ContractRef: older}, lastProvisioned: from.ContractRef}
+	got, why := provisionBase(context.Background(), src, StageObject{}, from)
+	if why != "" || got == nil || got.ContractRef != from.ContractRef || len(src.read) != 0 {
+		t.Fatalf("same: got %+v %q, read %v", got, why, src.read)
+	}
+	src.lastProvisioned = older.ContractRef
+	if got, why = provisionBase(context.Background(), src, StageObject{}, from); why != "" || got.ContractRef != older.ContractRef {
+		t.Fatalf("older: got %+v %q", got, why)
+	}
+	src.lastErr = errors.New("forbidden")
+	if got, why = provisionBase(context.Background(), src, StageObject{}, from); got != nil || !strings.Contains(why, "forbidden") {
+		t.Fatalf("unlisted: got %+v %q", got, why)
+	}
+}

@@ -219,6 +219,12 @@ func TestProvisionQuantityShrinkIsDestructive(t *testing.T) {
 	if _, ok := quantity("fast"); ok {
 		t.Error("a word is a quantity")
 	}
+	if n, ok := quantity("100"); !ok || n != 100 {
+		t.Errorf("a bare number string: got %v %v", n, ok)
+	}
+	if !shrinks(map[string]any{"storageGi": 100.0}, map[string]any{}, []string{"storageGi"}) {
+		t.Error("a value set then dropped is not a shrink")
+	}
 }
 
 func TestPlanProvisionStatelessDeleteNotDestructive(t *testing.T) {

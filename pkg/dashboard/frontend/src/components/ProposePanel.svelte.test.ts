@@ -48,12 +48,12 @@ describe('ProposePanel', () => {
         { action: 'delete', configuration: 'database', deletionPolicy: 'Orphan', destructive: true, stateful: true, kind: 'XPostgreSQL', name: 'invoices-database-staging', namespace: 'billing', offering: 'postgresql', class: 'small' },
       ] },
     });
-    const v = render();
+    const v = render({ request: { ...request, type: 'delivery.pacto.trianalab.io/provision' } });
     await settle();
     const fold = v.target.querySelector('[data-testid="provision-changes"]') as HTMLDetailsElement;
     expect(fold.tagName).toBe('DETAILS');
     expect(fold.open).toBe(false);
-    expect(fold.querySelector('summary')!.textContent!.replace(/\s+/g, ' ')).toContain('Provisioning 2 resource changes in staging');
+    expect(fold.querySelector('summary')!.textContent!.replace(/\s+/g, ' ')).toContain('Provisioning 2 resource changes known, more may follow in staging');
     const rows = [...fold.querySelectorAll('[data-testid="provision-change"]')];
     expect(rows[0].textContent).toContain('billing/invoices-database-staging');
     expect(rows[0].textContent).toContain('A person decides: delete of a stateful resource (deletionPolicy Orphan).');

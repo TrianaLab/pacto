@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -21,6 +22,8 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
 
 // provisionRecEnv is a recorder whose registry holds payments 1.0.0 (c1)
@@ -143,6 +146,21 @@ func TestRecorderPushesNoIntentForUnapprovedPlan(t *testing.T) {
 	}
 	if last := lastProvisioned([]dv1.Operation{*v1, *re.getOp("v2")}); last != "" {
 		t.Errorf("a provision with no intent is what the next one plans from: %q", last)
+	}
+}
+
+// TestRecorderRetriesAnUnmarkedUnapprovedPlan: a mark that cannot be
+// written holds the record, so no refusal is signed for an operation that
+// would still look handed off.
+func TestRecorderRetriesAnUnmarkedUnapprovedPlan(t *testing.T) {
+	re := provisionRecEnv(t)
+	v1 := re.provisionConcluded("v1", 1, delivery.Succeeded, func(o *dv1.Operation) { o.Status.Plan.Provision.Changes[0].Class = "large" })
+	re.rec.Client = interceptor.NewClient(re.c, interceptor.Funcs{Patch: func(context.Context, client.WithWatch, client.Object, client.Patch, ...client.PatchOption) error {
+		return errors.New("conflict")
+	}})
+	w := &writer{Recorder: re.rec, stage: re.getStage()}
+	if err := w.provision(context.Background(), v1, &stored{ID: "rec"}); err == nil || len(re.provisionRefusals()) != 0 {
+		t.Fatalf("an unwritten mark was no error: %v", err)
 	}
 }
 

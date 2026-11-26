@@ -9,9 +9,13 @@ package delivery
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
+
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -31,6 +35,19 @@ func TestPlanSourcesContractReadsThroughApplyRegistry(t *testing.T) {
 	s.Spec.ApplyRef.Name = "gone"
 	if r := (planSources{e.op.Cluster}).Contract(context.Background(), s, contractRef(c1)); r.Bundle != nil || !strings.HasPrefix(r.Err, "the applier: ") {
 		t.Fatalf("unreadable applier: %+v", r)
+	}
+}
+
+// TestPlanSourcesLastProvisionedUnlisted: operations the promoter cannot
+// list are an error, never "nothing was provisioned".
+func TestPlanSourcesLastProvisionedUnlisted(t *testing.T) {
+	e := baseEnv(t, nil)
+	c := e.op.Cluster
+	c.Client = interceptor.NewClient(e.c, interceptor.Funcs{List: func(context.Context, client.WithWatch, client.ObjectList, ...client.ListOption) error {
+		return errors.New("forbidden")
+	}})
+	if last, err := (planSources{c}).LastProvisioned(context.Background(), stageObject(e.getStage())); err == nil || last != "" {
+		t.Fatalf("got %q, %v", last, err)
 	}
 }
 
