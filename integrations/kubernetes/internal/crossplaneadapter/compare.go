@@ -128,9 +128,11 @@ func cleanPath(path string) string {
 }
 
 // Phase is the provisioning phase of observed: Deleting once it is being
-// deleted, Ready when its Ready condition is True, Failed when its Synced
-// condition is False, Requested before it reports either and Provisioning
-// otherwise.
+// deleted, Failed when its Synced condition is False, Ready when its Ready
+// condition is True for its current generation, Requested before it
+// reports either and Provisioning otherwise. A condition whose
+// observedGeneration is behind metadata.generation speaks of an earlier
+// spec, so it never reads Ready.
 func Phase(observed *unstructured.Unstructured) evidence.ProvisionPhase {
 	if observed.GetDeletionTimestamp() != nil {
 		return evidence.PhaseDeleting
@@ -139,25 +141,33 @@ func Phase(observed *unstructured.Unstructured) evidence.ProvisionPhase {
 	ready, hasReady := conds["Ready"]
 	synced, hasSynced := conds["Synced"]
 	switch {
-	case ready == "True":
-		return evidence.PhaseReady
-	case synced == "False":
+	case synced.status == "False" && synced.current:
 		return evidence.PhaseFailed
+	case ready.status == "True" && ready.current && (!hasSynced || synced.current):
+		return evidence.PhaseReady
 	case !hasReady && !hasSynced:
 		return evidence.PhaseRequested
 	}
 	return evidence.PhaseProvisioning
 }
 
-// conditions are observed's status conditions, type to status.
-func conditions(observed *unstructured.Unstructured) map[string]string {
+// condition is one status condition: its status, and whether it speaks of
+// the object's current generation (it names none, or one not behind).
+type condition struct {
+	status  string
+	current bool
+}
+
+// conditions are observed's status conditions by type.
+func conditions(observed *unstructured.Unstructured) map[string]condition {
 	list, _, _ := unstructured.NestedSlice(observed.Object, "status", "conditions")
-	out := map[string]string{}
+	out := map[string]condition{}
 	for _, c := range list {
 		m, _ := c.(map[string]any)
 		t, _ := m["type"].(string)
 		s, _ := m["status"].(string)
-		out[t] = s
+		gen, has, _ := unstructured.NestedInt64(m, "observedGeneration")
+		out[t] = condition{status: s, current: !has || gen >= observed.GetGeneration()}
 	}
 	return out
 }

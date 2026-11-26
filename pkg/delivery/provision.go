@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -116,12 +117,19 @@ var dnsInvalid = regexp.MustCompile(`[^a-z0-9-]+`)
 // configuration of a service asks for in one environment:
 // <service>-<configuration>-<environment>, plus an 8-hex hash of
 // domain/service when the service has a domain, so two services named alike
-// in one namespace never collide. A name over 63 characters keeps its first
-// 54 and an 8-hex hash of the whole.
+// in one namespace never collide. With no domain, a service or
+// configuration name holding a dash adds an 8-hex hash of
+// service/configuration, so orders-db/main and orders/db-main never render
+// one name. A name over 63 characters keeps its first 54 and an 8-hex hash
+// of the whole.
 func ResourceName(domain, service, configuration, environment string) string {
-	name := strings.Trim(dnsInvalid.ReplaceAllString(strings.ToLower(service+"-"+configuration+"-"+environment), "-"), "-")
-	if domain != "" {
+	label := func(s string) string { return dnsInvalid.ReplaceAllString(strings.ToLower(s), "-") }
+	name := strings.Trim(label(service+"-"+configuration+"-"+environment), "-")
+	switch {
+	case domain != "":
 		name += "-" + hex8(domain+"/"+service)
+	case strings.Contains(label(service), "-") || strings.Contains(label(configuration), "-"):
+		name += "-" + hex8(service+"/"+configuration)
 	}
 	if len(name) > 63 {
 		name = strings.TrimRight(name[:54], "-") + "-" + hex8(name)
@@ -413,16 +421,46 @@ func changedPaths(a, b map[string]any, prefix string) []string {
 	return out
 }
 
-// shrinks reports whether a changed field holds a lower number than before.
+// shrinks reports whether a changed field holds a lower number or quantity
+// than before, or no value where it held one: the provider's default may be
+// smaller, and Pacto cannot tell.
 func shrinks(old, cur map[string]any, fields []string) bool {
 	for _, f := range fields {
-		a, oka := leaf(old, f).(float64)
-		b, okb := leaf(cur, f).(float64)
+		va, vb := leaf(old, f), leaf(cur, f)
+		if va != nil && vb == nil {
+			return true
+		}
+		a, oka := quantity(va)
+		b, okb := quantity(vb)
 		if oka && okb && b < a {
 			return true
 		}
 	}
 	return false
+}
+
+// quantitySuffix is the multiplier of each Kubernetes quantity suffix.
+var quantitySuffix = map[string]float64{"": 1, "m": 1e-3, "k": 1e3, "M": 1e6, "G": 1e9, "T": 1e12, "P": 1e15, "E": 1e18,
+	"Ki": 1 << 10, "Mi": 1 << 20, "Gi": 1 << 30, "Ti": 1 << 40, "Pi": 1 << 50, "Ei": 1 << 60}
+
+// quantity is v as a number: a JSON number, or a string holding a number
+// with a Kubernetes quantity suffix (100Gi, 1.5T, 500m); false otherwise.
+//
+// ponytail: no exponent forms (1e3); add them if an offering writes them.
+func quantity(v any) (float64, bool) {
+	switch x := v.(type) {
+	case float64:
+		return x, true
+	case string:
+		i := strings.IndexFunc(x, func(r rune) bool { return (r < '0' || r > '9') && r != '.' })
+		if i < 0 {
+			i = len(x)
+		}
+		n, err := strconv.ParseFloat(x[:i], 64)
+		mult, ok := quantitySuffix[x[i:]]
+		return n * mult, err == nil && ok
+	}
+	return 0, false
 }
 
 func leaf(m map[string]any, path string) any {

@@ -3,6 +3,7 @@ package delivery
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,9 +36,19 @@ type fakeSources struct {
 	offeringRefs   []string
 	provisioned    []fleet.RawProvisioning
 	provisionedWhy string
+	// lastProvisioned and lastErr are what LastProvisioned answers; read
+	// lists every reference Contract was asked.
+	lastProvisioned string
+	lastErr         error
+	read            []string
+}
+
+func (f *fakeSources) LastProvisioned(context.Context, StageObject) (string, error) {
+	return f.lastProvisioned, f.lastErr
 }
 
 func (f *fakeSources) Contract(_ context.Context, _ StageObject, ref string) Revision {
+	f.read = append(f.read, ref)
 	if r, ok := f.contracts[ref]; ok {
 		return r
 	}
@@ -146,7 +157,7 @@ func TestAssemblePlanInputProvisionReadsBothSides(t *testing.T) {
 	src := &fakeSources{contracts: map[string]Revision{from.ContractRef: from, to.ContractRef: to},
 		pactos:         []PactoView{labelledPacto("invoices", "team-billing", "staging", "invoices", to.ContractRef, c2)},
 		offerings:      []OfferingRevision{{Ref: "x"}},
-		provisionedWhy: "the Evidence Server did not answer"}
+		provisionedWhy: "the Evidence Server did not answer", lastProvisioned: from.ContractRef}
 	spec := OperationSpec{Type: TypeProvision, Facet: FacetProvision, Params: Params{From: from.ContractRef, To: to.ContractRef}}
 	in, err := AssemblePlanInput(context.Background(), src, spec, stage, ClassController, now, false)
 	if err != nil || in.From.Bundle != from.Bundle || in.To.Bundle != to.Bundle || in.Running != to.ContractRef || in.RunningWhy != "" {
@@ -181,7 +192,7 @@ func TestAssemblePlanInputProvisionRetiringReadsNoTo(t *testing.T) {
 	stage := StageObject{Metadata: ObjectMeta{Namespace: "team-billing", Name: "invoices-staging",
 		Annotations: map[string]string{RetiringSinceAnnotation: "2026-11-20T00:00:00Z"}},
 		Spec: StageSpec{Service: ServiceRef{Name: "invoices"}, Environment: "staging"}}
-	src := &fakeSources{contracts: map[string]Revision{from.ContractRef: from}}
+	src := &fakeSources{contracts: map[string]Revision{from.ContractRef: from}, lastProvisioned: from.ContractRef}
 	spec := OperationSpec{Type: TypeProvision, Facet: FacetProvision, Params: Params{From: from.ContractRef}}
 	in, err := AssemblePlanInput(context.Background(), src, spec, stage, ClassController, now, false)
 	if err != nil || in.To.Err != "" || in.To.Bundle != nil || in.Running != "" || in.RunningWhy != "" {
@@ -193,5 +204,41 @@ func TestAssemblePlanInputProvisionRetiringReadsNoTo(t *testing.T) {
 	}
 	if v := verdictOf(t, p, GateProvisionTarget); v.Result != Pass {
 		t.Errorf("target: %+v", v)
+	}
+}
+
+// TestAssemblePlanInputProvisionReadsOnlyItsOwnRevisions: a provision reads
+// a reference with the reader's own registry credentials, so a To that is
+// not the running revision and a From that is not the one the last
+// provision handed off are never read, and the plan refuses them.
+func TestAssemblePlanInputProvisionReadsOnlyItsOwnRevisions(t *testing.T) {
+	from := consumer(c1, "", offeringRef(c3, pgSchema, true))
+	to := consumer(c2, "", offeringRef(dC, pgSchema, true))
+	secret := "oci://reg.example/team-secret/ledger@sha256:" + strings.Repeat("9", 64)
+	stage := StageObject{Metadata: ObjectMeta{Namespace: "team-billing", Name: "invoices-staging"},
+		Spec: StageSpec{Service: ServiceRef{Name: "invoices"}, Environment: "staging"}}
+	src := &fakeSources{contracts: map[string]Revision{from.ContractRef: from, to.ContractRef: to},
+		pactos:          []PactoView{labelledPacto("invoices", "team-billing", "staging", "invoices", to.ContractRef, c2)},
+		lastProvisioned: from.ContractRef}
+	for name, params := range map[string]Params{
+		"to elsewhere":   {From: from.ContractRef, To: secret},
+		"from elsewhere": {From: secret, To: to.ContractRef},
+		"forged from":    {From: to.ContractRef, To: to.ContractRef},
+	} {
+		src.read = nil
+		spec := OperationSpec{Type: TypeProvision, Facet: FacetProvision, Params: params}
+		in, err := AssemblePlanInput(context.Background(), src, spec, stage, ClassAgent, now, false)
+		if err != nil || slices.Contains(src.read, secret) {
+			t.Fatalf("%s: read %v, %v", name, src.read, err)
+		}
+		p := PlanFor(context.Background(), in)
+		if p.Predicted != PredictRejected || p.Provision != nil && len(p.Provision.Changes) > 0 {
+			t.Errorf("%s: got %+v", name, p)
+		}
+	}
+	src.lastErr = errors.New("forbidden")
+	spec := OperationSpec{Type: TypeProvision, Facet: FacetProvision, Params: Params{From: from.ContractRef, To: to.ContractRef}}
+	if _, err := AssemblePlanInput(context.Background(), src, spec, stage, ClassAgent, now, false); err == nil {
+		t.Error("an unlisted provision history planned anyway")
 	}
 }

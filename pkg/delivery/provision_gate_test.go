@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -33,13 +34,22 @@ func provisionIn(from, to Revision) PlanInput {
 			Params: Params{From: from.ContractRef, To: to.ContractRef}, Actor: Actor{User: "system:serviceaccount:pacto:promoter"}},
 		Stage:     StageSpec{Service: ServiceRef{Name: "invoices"}, Environment: "staging", ApplyRef: ApplyRef{Name: "invoices"}},
 		Status:    StageStatus{Level: LevelAutoNonBreaking},
-		Namespace: "team-billing", From: from, To: to, Class: ClassController, Running: to.ContractRef,
+		Namespace: "team-billing", From: from, To: to, Class: ClassController, Running: to.ContractRef, LastProvisioned: from.ContractRef,
 		Snapshot: &fleet.FleetSnapshot{GeneratedAt: now, Services: map[fleet.ServiceKey]*fleet.ServiceRecord{}},
 	}
 	for _, r := range to.ConfigRefs {
 		in.Offerings = append(in.Offerings, OfferingRevision{Ref: r.Ref, Signature: acceptedSignature()})
 	}
 	return in
+}
+
+// declareEnvironment moves in to the Stage environment env, which To's
+// contract declares.
+func declareEnvironment(in *PlanInput, env string) {
+	in.Stage.Environment = env
+	if c := in.To.Bundle.Contract; !slices.ContainsFunc(c.Environments, func(e contract.Environment) bool { return e.Name == env }) {
+		c.Environments = append(c.Environments, contract.Environment{Name: env})
+	}
 }
 
 // createIn provisions a first stateless postgresql in staging.
@@ -59,6 +69,22 @@ func verdictOf(t *testing.T, p Plan, gate string) Verdict {
 }
 
 func planOf(in PlanInput) Plan { return PlanFor(context.Background(), in) }
+
+// TestProvisionEnvironmentNotDeclaredRefused: a contract that declares
+// environments but not the Stage's is refused, since no report of what is
+// provisioned there would be accepted.
+func TestProvisionEnvironmentNotDeclaredRefused(t *testing.T) {
+	in := createIn()
+	in.Stage.Environment = "qa"
+	p := planOf(in)
+	if v := verdictOf(t, p, GateProvisionTarget); v.Result != Fail || v.Citation["code"] != CodeEnvironmentNotDeclared {
+		t.Fatalf("got %+v", v)
+	}
+	in.To.Bundle.Contract.Environments = nil
+	if v := verdictOf(t, planOf(in), GateProvisionTarget); v.Result != Pass {
+		t.Fatalf("a contract with no environments: got %+v", v)
+	}
+}
 
 func TestProvisionNonDestructiveStagingAutoProceeds(t *testing.T) {
 	p := planOf(createIn())
@@ -243,6 +269,40 @@ func TestProvisionImpactNoCoverageIsUnknown(t *testing.T) {
 	}
 }
 
+// TestProvisionImpactRetireKnowsItsOwnReport: as the environment retires a
+// provision has no To, and the service's own report, which carries its
+// domain, is still its own, never another consumer.
+func TestProvisionImpactRetireKnowsItsOwnReport(t *testing.T) {
+	in := deleteIn()
+	in.Spec.Params.To, in.To = "", Revision{}
+	own := reportOf("invoices", "team-billing/invoices-database-staging")
+	own.Domain = contract.OCIDomain(in.Spec.Params.From)
+	in.Snapshot.Provisioning = []fleet.ProvisioningRecord{own}
+	in.Snapshot.Services[own.ServiceKey] = &fleet.ServiceRecord{Name: "invoices", Owner: contract.Owner{Team: "team-invoices"}}
+	if own.Domain == "" {
+		t.Fatal("the fixture names no domain")
+	}
+	if v := verdictOf(t, planOf(in), GateImpact); v.Result != Pass {
+		t.Fatalf("got %+v", v)
+	}
+}
+
+// TestProvisionImpactStaleOtherConsumerIsUnknown: another consumer's stale
+// report naming the resource is unknown, never "no other consumer".
+func TestProvisionImpactStaleOtherConsumerIsUnknown(t *testing.T) {
+	in := createIn()
+	stale := reportOf("reports", "team-billing/invoices-database-staging")
+	stale.ObservedAt = now.Add(-30 * 24 * time.Hour)
+	in.Snapshot.Provisioning = []fleet.ProvisioningRecord{stale}
+	in.Snapshot.Services[stale.ServiceKey] = &fleet.ServiceRecord{Name: "reports", Owner: contract.Owner{Team: "team-reports"}}
+	if !in.Snapshot.ReportStale(stale.ObservedAt) {
+		t.Fatal("the fixture is not stale")
+	}
+	if v := verdictOf(t, planOf(in), GateImpact); v.Result != Unknown || !strings.Contains(v.Message, "reports naming it is stale") {
+		t.Fatalf("got %+v", v)
+	}
+}
+
 // destructiveIn deletes a stateful postgresql in staging that reports.
 func destructiveIn() PlanInput {
 	from := consumer(c1, "", offeringRef(c3, pgSchema, true))
@@ -272,7 +332,8 @@ func TestProvisionFloorIgnoresAutonomyForDestructive(t *testing.T) {
 
 func TestProvisionFloorProductionAlwaysPerson(t *testing.T) {
 	in := createIn()
-	in.Stage.Environment, in.Status.Level = "prod", LevelAutonomous
+	in.Status.Level = LevelAutonomous
+	declareEnvironment(&in, "prod")
 	p := planOf(in)
 	if !p.Floor.Human || p.Predicted != PredictHeld || !strings.Contains(p.Question, "prod is production") {
 		t.Fatalf("got %+v", p)
@@ -283,19 +344,29 @@ func TestProvisionFloorLastRungIsProduction(t *testing.T) {
 	in := createIn()
 	view := &EnvironmentsView{Declared: []LadderRung{{Name: "dev"}, {Name: "staging", Upstream: "dev"}, {Name: "live", Upstream: "staging"}},
 		Confirmed: []LadderRung{{Name: "preview"}}}
-	in.Production, in.Status.Level = view.Production(), LevelAutonomous
+	in.Production, in.Ladder, in.Status.Level = view.Production(), view.Rungs(), LevelAutonomous
 	if p := planOf(in); p.Floor.Human {
 		t.Fatalf("staging held: %+v", p)
 	}
+	// An environment the known ladder does not name is one Pacto cannot
+	// tell is not production.
+	for _, env := range []string{"customer-acme", "eu-live"} {
+		declareEnvironment(&in, env)
+		if p := planOf(in); !p.Floor.Human || !strings.Contains(p.Question, "cannot tell it is not") {
+			t.Fatalf("%s, off the ladder, proceeds: %+v", env, p)
+		}
+	}
+	in.Stage.Environment = "staging"
 	for _, env := range []string{"live", "preview"} {
-		in.Stage.Environment = env
+		declareEnvironment(&in, env)
 		if p := planOf(in); !p.Floor.Human {
 			t.Fatalf("%s, a rung that ends the ladder, proceeds: %+v", env, p)
 		}
 	}
 	view.LadderUnread = "more than 64 ladder records"
-	in.Stage.Environment, in.Production = "qa", view.Production()
-	if p := planOf(in); in.Production != nil || !p.Floor.Human {
+	in.Production, in.Ladder = view.Production(), view.Rungs()
+	declareEnvironment(&in, "qa")
+	if p := planOf(in); in.Production != nil || in.Ladder != nil || !p.Floor.Human {
 		t.Fatalf("a ladder read in part is unknown, so qa asks a person: %+v", p)
 	}
 	if (*EnvironmentsView)(nil).Production() != nil || (&EnvironmentsView{}).Production() != nil {
@@ -317,7 +388,8 @@ func TestProvisionFloorProdSegmentIsProduction(t *testing.T) {
 		t.Error("unclear only with no ladder, outside development, staging and temporary environments")
 	}
 	in := createIn()
-	in.Stage.Environment, in.Status.Level = "live", LevelAutonomous
+	in.Status.Level = LevelAutonomous
+	declareEnvironment(&in, "live")
 	if p := planOf(in); !p.Floor.Human {
 		t.Fatalf("live with no ladder proceeds: %+v", p)
 	}
@@ -495,7 +567,8 @@ func TestWrapSwitchIsAGatedUpdate(t *testing.T) {
 		t.Fatalf("verdicts %+v predicted %s", p.Verdicts, p.Predicted)
 	}
 	in := wrapIn(evidence.WrapReadyToManage)
-	in.Stage.Environment, in.Status.Level = "prod", LevelAutonomous
+	in.Status.Level = LevelAutonomous
+	declareEnvironment(&in, "prod")
 	in.Snapshot.Provisioning[0].ExternalRef = fleet.ManagedObjectRef("PostgreSQLInstance", "team-billing", "invoices-database-prod")
 	if p := planOf(in); !p.Floor.Human || p.Predicted != PredictHeld || len(p.Provision.Changes) != 1 {
 		t.Fatalf("production: %+v", p)

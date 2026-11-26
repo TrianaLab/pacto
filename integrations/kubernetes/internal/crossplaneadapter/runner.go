@@ -105,6 +105,10 @@ type Runner struct {
 	pending   []evidenceenvelope.Envelope
 	seq       uint64
 	wraps     map[string]*wrapTrack
+	// failedSeq is the intent the last ticks failed on, failedTries how
+	// many in a row.
+	failedSeq   int64
+	failedTries int
 }
 
 // outcome is what one change came to: a phase and the object it is about,
@@ -171,18 +175,49 @@ func (r *Runner) applyIntents(ctx context.Context) error {
 		return err
 	}
 	for _, si := range intents {
-		for _, c := range si.Intent.Changes {
+		outcomes := make([]outcome, len(si.Intent.Changes))
+		for i, c := range si.Intent.Changes {
 			o, err := r.change(ctx, si.Intent, c, xrds)
 			if err != nil {
-				return err
+				if o, err = r.giveUp(si.Intent.Seq, err); err != nil {
+					return err
+				}
 			}
-			r.report(si.Intent, c, o)
+			outcomes[i] = o
+		}
+		// Reported once the whole intent ran, so a retried intent never
+		// reports the changes that already ran twice.
+		for i, c := range si.Intent.Changes {
+			r.report(si.Intent, c, outcomes[i])
 		}
 		if err := r.setLastSeq(ctx, si.Intent.Seq); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// MaxIntentTries is how many ticks in a row one intent may fail before the
+// adapter reports its failing change Insufficient and moves on: a pinned
+// offering the registry deleted or a kind the adapter may not write never
+// blocks the intents after it.
+const MaxIntentTries = 10
+
+// giveUp is what a change that failed with err comes to: retried (err
+// returned) until the intent at seq failed MaxIntentTries ticks in a row,
+// or at once when the API refused the request itself, and then why.
+func (r *Runner) giveUp(seq int64, err error) (outcome, error) {
+	if r.failedSeq != seq {
+		r.failedSeq, r.failedTries = seq, 0
+	}
+	r.failedTries++
+	switch {
+	case apierrors.IsInvalid(err) || apierrors.IsBadRequest(err) || apierrors.IsMethodNotSupported(err):
+		return outcome{why: "the API refused it: " + err.Error()}, nil
+	case r.failedTries >= MaxIntentTries:
+		return outcome{why: fmt.Sprintf("failed %d ticks in a row: %v", r.failedTries, err)}, nil
+	}
+	return outcome{}, err
 }
 
 // change applies one change of p, or says why it may not. An error is one

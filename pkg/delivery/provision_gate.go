@@ -29,6 +29,9 @@ const (
 	// CodeProvisionNotRunning: the revision to provision is not the one
 	// running in the Stage's environment.
 	CodeProvisionNotRunning = "ProvisionNotRunning"
+	// CodeEnvironmentNotDeclared: the consumer contract declares
+	// environments, but not the Stage's.
+	CodeEnvironmentNotDeclared = "EnvironmentNotDeclared"
 )
 
 // OfferingRevision is the signature check of the offering one configuration
@@ -126,6 +129,13 @@ func provisionTargetGate(in PlanInput, plan ProvisionPlan) Verdict {
 	case !sameRef(in.Spec.Params.To, in.Running):
 		notes = append(notes, note{Fail, CodeProvisionNotRunning, "pacto delivery rollback " + stage,
 			short(in.Spec.Params.To) + " is not the revision running in " + in.Stage.Environment + " (" + short(in.Running) + "); provisioning follows the running revision, so roll the consumer back and provisioning follows"})
+	}
+	if c := in.To.Bundle; c != nil && c.Contract != nil && len(c.Contract.Environments) > 0 &&
+		!slices.ContainsFunc(c.Contract.Environments, func(e contract.Environment) bool { return e.Name == in.Stage.Environment }) {
+		// The Evidence Server refuses a report about an environment the
+		// contract does not declare, so nothing provisioned here would show.
+		notes = append(notes, note{Fail, CodeEnvironmentNotDeclared, "declare environment " + in.Stage.Environment + " in the contract of " + in.Stage.Service.Name,
+			short(in.Spec.Params.To) + " declares environments but not " + in.Stage.Environment + ", so no report of what is provisioned there would be accepted"})
 	}
 	if want := in.Spec.Params.PlanDigest; want != "" && want != ProvisionPlanDigest(plan.Changes) {
 		notes = append(notes, note{Fail, "PlanStale", "plan the provision again and review the new changes",
@@ -284,9 +294,15 @@ func objectOf(externalRef string) string {
 // currentReports is every verified, current, Observed provisioning report
 // in snap naming the object namespace/name.
 func currentReports(snap *fleet.FleetSnapshot, object string) []fleet.ProvisioningRecord {
+	return slices.DeleteFunc(observedReports(snap, object), func(r fleet.ProvisioningRecord) bool { return snap.ReportStale(r.ObservedAt) })
+}
+
+// observedReports is every verified, Observed provisioning report in snap
+// naming the object namespace/name, stale ones included.
+func observedReports(snap *fleet.FleetSnapshot, object string) []fleet.ProvisioningRecord {
 	var out []fleet.ProvisioningRecord
 	for _, r := range snap.Provisioning {
-		if r.Verified && r.Outcome == string(evidence.Observed) && !snap.ReportStale(r.ObservedAt) && objectOf(r.ExternalRef) == object {
+		if r.Verified && r.Outcome == string(evidence.Observed) && objectOf(r.ExternalRef) == object {
 			out = append(out, r)
 		}
 	}
@@ -312,27 +328,38 @@ func provisionImpactGate(in PlanInput, plan ProvisionPlan) Verdict {
 	return gateVerdict(GateImpact, "no other consumer's report names these resources", notes)
 }
 
-// changeImpact is the impact of one change.
+// changeImpact is the impact of one change. Another consumer's stale report
+// naming the resource is unknown: Pacto cannot tell whether it still uses it.
 func changeImpact(in PlanInput, c ProvisionChange) []note {
 	object := c.Namespace + "/" + c.Name
-	own, others, owners := false, []string{}, []string{}
-	for _, r := range currentReports(in.Snapshot, object) {
-		if r.Service == in.Stage.Service.Name && (r.Domain == "" || r.Domain == contract.OCIDomain(in.Spec.Params.To)) {
-			own = true
+	// The service's own domain, from To or, as its environment retires,
+	// From: a retire has no To.
+	domain := contract.OCIDomain(cmp.Or(in.Spec.Params.To, in.Spec.Params.From))
+	own, others, stale, owners := false, []string{}, []string{}, []string{}
+	for _, r := range observedReports(in.Snapshot, object) {
+		current := !in.Snapshot.ReportStale(r.ObservedAt)
+		if r.Service == in.Stage.Service.Name && (r.Domain == "" || r.Domain == domain) {
+			own = own || current
 			continue
 		}
 		// A consumer outside the caller's view is counted, never named.
-		s := in.Snapshot.Services[r.ServiceKey]
-		if s == nil {
-			others = appendNew(others, "another consumer you may not see")
+		name, owner := "another consumer you may not see", ""
+		if s := in.Snapshot.Services[r.ServiceKey]; s != nil {
+			name, owner = r.Service, s.Owner.DisplayString()
+		}
+		if !current {
+			stale = appendNew(stale, name)
 			continue
 		}
-		others, owners = appendNew(others, r.Service), appendNew(owners, s.Owner.DisplayString())
+		others, owners = appendNew(others, name), appendNew(owners, owner)
 	}
 	switch {
 	case len(others) > 0:
 		return []note{{Fail, "", "ask " + cmp.Or(strings.Join(owners, ", "), "the other consumer's team") + " whether it still uses " + object,
 			c.Action + " " + object + ": " + strings.Join(others, ", ") + " reports using it too"}}
+	case len(stale) > 0:
+		return []note{{result: Unknown, next: "read the provisioning reports again once their source answers",
+			msg: c.Action + " " + object + ": the last report of " + strings.Join(stale, ", ") + " naming it is stale, so Pacto cannot tell whether it still uses it"}}
 	case !own && (c.Action == ProvisionDelete || c.Action == ProvisionReplace):
 		return []note{{result: Unknown, msg: c.Action + " " + object + ": no current report shows this resource, so Pacto cannot tell who else uses it"}}
 	}
@@ -369,11 +396,12 @@ func ProductionEnvironment(name string, production []string) bool {
 	return slices.ContainsFunc(production, func(p string) bool { return SameEnvironment(p, name) })
 }
 
-// productionUnclear reports whether, with no installation ladder known,
-// Pacto cannot tell the environment is not production: it is neither
-// temporary nor canonically development or staging.
-func productionUnclear(name, lifetime string, ladderKnown bool) bool {
-	if ladderKnown || lifetime == contract.EnvironmentTemporary {
+// productionUnclear reports whether, with the environment on no known
+// installation ladder rung (no ladder, or one that does not name it), Pacto
+// cannot tell the environment is not production: it is neither temporary
+// nor canonically development or staging.
+func productionUnclear(name, lifetime string, onLadder bool) bool {
+	if onLadder || lifetime == contract.EnvironmentTemporary {
 		return false
 	}
 	c := canonicalEnvironment(name)
@@ -409,7 +437,8 @@ func provisionInProduction(in PlanInput) bool {
 	if in.To.Bundle != nil && in.To.Bundle.Contract != nil {
 		lifetime = environment(in.To, env).Lifetime
 	}
-	return ProductionEnvironment(env, in.Production) || productionUnclear(env, lifetime, in.Production != nil)
+	onLadder := slices.ContainsFunc(in.Ladder, func(r string) bool { return SameEnvironment(r, env) })
+	return ProductionEnvironment(env, in.Production) || productionUnclear(env, lifetime, onLadder)
 }
 
 // provisionQuestion asks a person about the changes, destructive ones first,

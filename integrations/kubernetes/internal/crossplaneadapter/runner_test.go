@@ -692,6 +692,34 @@ func TestRunnerRetriesWhatFails(t *testing.T) {
 	}
 }
 
+// TestRunnerGivesUpOnAnIntentThatKeepsFailing: an intent whose offering the
+// registry never serves is reported Insufficient after MaxIntentTries ticks
+// and the intents after it run; an API refusal of the request itself gives
+// up at once.
+func TestRunnerGivesUpOnAnIntentThatKeepsFailing(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.runner.Pull = failingPull
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	for i := 1; i < MaxIntentTries; i++ {
+		if err := e.runner.Tick(t.Context()); err == nil || e.lastSeq() != "" || len(e.reports()) != 0 {
+			t.Fatalf("tick %d: %v, state %q, %d reports", i, err, e.lastSeq(), len(e.reports()))
+		}
+	}
+	must(t, e.runner.Tick(t.Context()))
+	if r := e.reports(); e.lastSeq() != "1" || len(r) != 1 || r[0].Outcome != evidence.Insufficient {
+		t.Fatalf("state %q, reports %+v", e.lastSeq(), r)
+	}
+	invalid := newAdapterEnv(t)
+	invalid.dyn.PrependReactor("create", "postgresqlinstances", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewInvalid(schema.GroupKind{Group: xrGVR.Group, Kind: "PostgreSQLInstance"}, "x", nil)
+	})
+	invalid.push(invalid.key, intent(1, delivery.ProvisionCreate, values(20)))
+	must(t, invalid.runner.Tick(t.Context()))
+	if invalid.lastSeq() != "1" {
+		t.Fatalf("an invalid request was retried: state %q", invalid.lastSeq())
+	}
+}
+
 func failingPull(context.Context, string) (*contract.Bundle, error) {
 	return nil, errors.New("registry down")
 }

@@ -726,17 +726,24 @@ func (w *writer) provision(ctx context.Context, op *dv1.Operation, rec *stored) 
 	obj := delivery.OperationObject{Metadata: delivery.ObjectMeta{Name: op.Name, Namespace: op.Namespace, UID: string(op.UID)},
 		Spec: op.Spec, Status: op.Status}
 	if op.Status.Outcome == delivery.Succeeded {
-		return w.provisionIntent(ctx, obj, rec)
+		return w.provisionIntent(ctx, op, obj, rec)
 	}
-	return w.provisionRefusal(ctx, obj, rec)
+	r, ok := delivery.ProvisionRefusalOf(w.stage.Spec.Service, obj)
+	if !ok {
+		return nil
+	}
+	return w.provisionRefusal(ctx, r, rec)
 }
 
 // provisionIntent pushes the intent of the succeeded provision op once, at
 // the next seq of the cluster's intent stream. Its changes are the approved
-// plan's and its values what the running revision renders for them now; when
-// that no longer matches the plan its approval covered, no intent is pushed
-// and the log says why: the adapter is never asked for what nobody approved.
-func (w *writer) provisionIntent(ctx context.Context, op delivery.OperationObject, rec *stored) error {
+// plan's and its values what the running revision renders for them now. A
+// revision the registry does not answer for is an error, retried. When it no
+// longer matches the plan its approval covered, no intent is pushed: the
+// adapter is never asked for what nobody approved. The operation is then
+// marked NoIntentAnnotation, so the next provision plans from what was
+// handed off before, and a signed refusal says why.
+func (w *writer) provisionIntent(ctx context.Context, live *dv1.Operation, op delivery.OperationObject, rec *stored) error {
 	w.intentMu.Lock()
 	defer w.intentMu.Unlock()
 	stream := delivery.ProvisionIntentStream(w.ClusterID)
@@ -750,11 +757,26 @@ func (w *writer) provisionIntent(ctx context.Context, op delivery.OperationObjec
 	var to delivery.Revision
 	if op.Spec.Params.To != "" {
 		to = planSources{w.Cluster}.Contract(ctx, stageObject(w.stage), op.Spec.Params.To)
+		if to.Err != "" {
+			return fmt.Errorf("read %s for the intent of %s: %s", op.Spec.Params.To, op.Metadata.Name, to.Err)
+		}
 	}
 	p, err := delivery.ProvisionIntentOf(w.ClusterID, w.stage.Spec.Service, op, to)
 	if err != nil {
 		ctrl.LoggerFrom(ctx).Info("no provision intent", "operation", op.Metadata.Name, "why", err.Error())
-		return nil
+		if live.Annotations[delivery.NoIntentAnnotation] == "" {
+			if err := mergePatch(ctx, w.Client, live, map[string]any{"metadata": map[string]any{
+				"annotations": map[string]any{delivery.NoIntentAnnotation: err.Error()}}}); err != nil {
+				return err
+			}
+		}
+		r := delivery.ProvisionRefusal{Service: w.stage.Spec.Service, Stage: op.Spec.Stage, Namespace: op.Metadata.Namespace,
+			Revision: op.Spec.Params.To, Codes: []string{"PlanStale"}, Refused: []string{err.Error()},
+			Next: "plan the provision again and review the new changes", Message: op.Status.Message, Operation: op.Metadata.Name, At: op.Status.Times.Finished}
+		if op.Status.Plan != nil && op.Status.Plan.Provision != nil {
+			r.Environment = op.Status.Plan.Provision.Environment
+		}
+		return w.provisionRefusal(ctx, r, rec)
 	}
 	p.Seq, p.Record = w.intentSeq+1, rec.ID
 	bundle, _, err := delivery.SignProvisionIntent(ctx, w.Signer, delivery.NewProvisionIntentStatement(p))
@@ -792,15 +814,11 @@ func (w *writer) readIntents(ctx context.Context, at *place) error {
 	}
 }
 
-// provisionRefusal pushes the refusal of the provision op its gates rejected,
-// citing its record rec, once per operation: a retry or a restart finds it on
-// the service's stream.
-func (w *writer) provisionRefusal(ctx context.Context, op delivery.OperationObject, rec *stored) error {
+// provisionRefusal pushes the refusal r of a provision, citing its record
+// rec, once per operation: a retry or a restart finds it on the service's
+// stream.
+func (w *writer) provisionRefusal(ctx context.Context, r delivery.ProvisionRefusal, rec *stored) error {
 	svc := w.stage.Spec.Service
-	r, ok := delivery.ProvisionRefusalOf(svc, op)
-	if !ok {
-		return nil
-	}
 	r.Record = rec.ID
 	stream := delivery.ProvisionRefusalStream(svc)
 	at, err := w.Store.anchorIn(ctx, w.Store.Streams, stream)

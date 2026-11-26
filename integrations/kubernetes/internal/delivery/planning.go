@@ -85,7 +85,7 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 	}
 	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra = r.Policy.RequireOwnerTeam, r.Gates, r.Policy.RefuseRawInfra
 	if op.Spec.Type == delivery.TypeProvision {
-		in.Production = r.Environments.production(ctx)
+		in.Production, in.Ladder = r.Environments.ladder(ctx)
 	}
 	if op.Spec.Type == delivery.TypePromote {
 		// The promoter never plans a promote on a stale detection: the
@@ -139,6 +139,15 @@ func (p planSources) Contract(ctx context.Context, stage delivery.StageObject, r
 		return delivery.Revision{ContractRef: ref, Err: "the applier: " + err.Error()}
 	}
 	return delivery.ResolveContract(ctx, p.c.registryFor(a.src()), ref)
+}
+
+// LastProvisioned is what the Stage's last succeeded provision handed off.
+func (p planSources) LastProvisioned(ctx context.Context, stage delivery.StageObject) (string, error) {
+	ops, err := stageOps(ctx, p.c.Client, stage.Metadata.Namespace, stage.Metadata.Name)
+	if err != nil {
+		return "", err
+	}
+	return lastProvisioned(ops), nil
 }
 
 // noProvisioningReports is why the promoter reads no provisioning reports.

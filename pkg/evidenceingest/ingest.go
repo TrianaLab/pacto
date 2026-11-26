@@ -518,7 +518,10 @@ func checkProvisionedObservation(c contract.Contract, o evidence.Observation, sc
 	if o.Kind == evidence.ResourceUsage {
 		env = o.UsageEnvironment()
 	}
-	if env != "" && !slices.ContainsFunc(c.Environments, func(e contract.Environment) bool { return e.Name == env }) {
+	// A contract that declares no environments takes the ones its Stages
+	// run in, so a report about any of them stands; one that declares some
+	// is held to them, as the provision planner holds a provision.
+	if env != "" && len(c.Environments) > 0 && !slices.ContainsFunc(c.Environments, func(e contract.Environment) bool { return e.Name == env }) {
 		return fmt.Errorf("the contract declares no environment %q", env)
 	}
 	return nil

@@ -80,6 +80,11 @@ func ProvisionIntentStream(clusterUID string) string {
 	return "provisions/" + url.PathEscape(clusterUID)
 }
 
+// NoIntentAnnotation, on a succeeded provision operation, says why the
+// recorder pushed no intent for it: the adapter was never asked, so the next
+// provision plans from what was handed off before it.
+const NoIntentAnnotation = "delivery.pacto.trianalab.io/no-intent"
+
 // ProvisionIntentOf is the intent op, a provision of svc that concluded
 // Succeeded, owes in cluster: the changes of its approved plan, which must
 // hash to Params.PlanDigest, each with the values to, the revision it

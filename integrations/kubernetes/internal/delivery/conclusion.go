@@ -330,12 +330,23 @@ func (r *OperationReconciler) expire(ctx context.Context, op *dv1.Operation) (re
 	return reconcile.Result{}, client.IgnoreNotFound(r.Delete(ctx, op))
 }
 
-// lastProvision reports whether op is its Stage's last succeeded provision.
+// lastProvision reports whether op is its Stage's last succeeded provision,
+// or its newest concluded provision other than superseded: a person's reject
+// or a gate's refusal stands (raisedBefore) only while that operation is
+// there to say so.
 func (r *OperationReconciler) lastProvision(ctx context.Context, op *dv1.Operation) (bool, error) {
-	if op.Spec.Type != delivery.TypeProvision || op.Status.Outcome != delivery.Succeeded {
+	if op.Spec.Type != delivery.TypeProvision || op.Status.Outcome == delivery.Superseded {
 		return false, nil
 	}
 	ops, err := stageOps(ctx, r.Client, op.Namespace, op.Spec.Stage)
-	last := lastSucceededProvision(ops)
-	return last != nil && last.UID == op.UID, err
+	if err != nil {
+		return false, err
+	}
+	if last := lastSucceededProvision(ops); last != nil && last.UID == op.UID {
+		return true, nil
+	}
+	return !slices.ContainsFunc(ops, func(o dv1.Operation) bool {
+		return o.Spec.Type == delivery.TypeProvision && o.Status.Phase == delivery.PhaseConcluded &&
+			o.Status.Outcome != delivery.Superseded && o.Status.Seq > op.Status.Seq
+	}), nil
 }

@@ -457,7 +457,7 @@ func (d *Delivery) plan(ctx context.Context, req delivery.Request) (delivery.Pla
 		// A ladder the caller cannot read is unknown: the floor then asks a
 		// person, as the promoter does without one.
 		view, _ := d.ladderView(ctx, cmp.Or(d.PolicyNamespace, delivery.PolicyNamespace)) //nolint:errcheck // unknown, never an error
-		in.Production = view.Production()
+		in.Production, in.Ladder = view.Production(), view.Rungs()
 	}
 	plan := delivery.PlanFor(ctx, in)
 	if spec.Type == delivery.TypeProvision && plan.Provision != nil && spec.Params.PlanDigest == "" {
@@ -512,6 +512,26 @@ func (p planSources) Pactos(ctx context.Context) ([]delivery.PactoView, error) {
 
 // Contract reads a consumer contract reference with the registry client of
 // the Stage's apply repository, as the promoter does.
+// LastProvisioned is what the Stage's last succeeded provision handed off.
+func (p planSources) LastProvisioned(ctx context.Context, stage delivery.StageObject) (string, error) {
+	ops, err := p.d.operationsWhere(ctx, stage.Metadata.Namespace, fields.AndSelectors(
+		fields.OneTermEqualSelector("spec.stage", stage.Metadata.Name), fields.OneTermEqualSelector("status.outcome", string(delivery.Succeeded))),
+		func(o delivery.OperationObject) bool {
+			return o.Spec.Stage == stage.Metadata.Name && o.Status.Outcome == delivery.Succeeded && o.Spec.Type == delivery.TypeProvision &&
+				o.Metadata.Annotations[delivery.NoIntentAnnotation] == ""
+		})
+	if err != nil {
+		return "", err
+	}
+	last, seq := "", int64(-1)
+	for _, o := range ops {
+		if o.Status.Seq > seq {
+			last, seq = o.Spec.Params.To, o.Status.Seq
+		}
+	}
+	return last, nil
+}
+
 func (p planSources) Contract(ctx context.Context, stage delivery.StageObject, ref string) delivery.Revision {
 	_, reg, err := p.d.applyRegistry(ctx, &stage)
 	if err != nil {
@@ -744,25 +764,16 @@ func (d *Delivery) provisionParams(ctx context.Context, req delivery.Request, st
 			why += "; the Pactos could not be listed: " + err.Error()
 		}
 		if why != "" {
-			return p, fmt.Errorf("the revision running in %s is unknown: %s; name it with --to <repository>@sha256:<digest>", stage.Spec.Environment, why)
+			return p, fmt.Errorf("the revision running in %s is unknown: %s; name it with to <repository>@sha256:<digest> (--to on the CLI)", stage.Spec.Environment, why)
 		}
 		p.To = running
 	}
 	if p.From == "" {
-		ops, err := d.operationsWhere(ctx, stage.Metadata.Namespace, fields.AndSelectors(
-			fields.OneTermEqualSelector("spec.stage", stage.Metadata.Name), fields.OneTermEqualSelector("status.outcome", string(delivery.Succeeded))),
-			func(o delivery.OperationObject) bool {
-				return o.Spec.Stage == stage.Metadata.Name && o.Status.Outcome == delivery.Succeeded && o.Spec.Type == delivery.TypeProvision
-			})
+		from, err := planSources{d}.LastProvisioned(ctx, *stage)
 		if err != nil {
 			return p, err
 		}
-		var seq int64 = -1
-		for _, o := range ops {
-			if o.Status.Seq > seq {
-				p.From, seq = o.Spec.Params.To, o.Status.Seq
-			}
-		}
+		p.From = from
 	}
 	return p, nil
 }

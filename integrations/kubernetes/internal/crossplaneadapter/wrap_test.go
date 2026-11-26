@@ -66,11 +66,11 @@ func wrapEnv(t *testing.T, obj *unstructured.Unstructured) *adapterEnv {
 
 // compose references obj from the XR, as Crossplane does: a field the
 // adapter's apply leaves to Crossplane, which the fake apply drops.
-func (e *adapterEnv) compose(obj *unstructured.Unstructured) {
+func (e *adapterEnv) compose(obj *unstructured.Unstructured, extra ...any) {
 	e.t.Helper()
 	u := e.object()
-	_ = unstructured.SetNestedSlice(u.Object, []any{map[string]any{"apiVersion": obj.GetAPIVersion(), "kind": obj.GetKind(), "name": obj.GetName()},
-		map[string]any{"apiVersion": "v1", "kind": "ConfigMap", "name": "gone"}, map[string]any{"apiVersion": "a/b/c", "kind": "X", "name": "y"}},
+	_ = unstructured.SetNestedSlice(u.Object, append([]any{map[string]any{"apiVersion": obj.GetAPIVersion(), "kind": obj.GetKind(), "name": obj.GetName()},
+		map[string]any{"apiVersion": "a/b/c", "kind": "X", "name": "y"}}, extra...),
 		"spec", "crossplane", "resourceRefs")
 	must(e.t, e.dyn.Tracker().Update(xrGVR, u, "team-billing"))
 }
@@ -209,6 +209,25 @@ func TestWrapReadyAfterThreeMatches(t *testing.T) {
 	e.tick()
 	if len(e.wrapReports()) != 3 || e.runner.wraps["team-billing/"+change("").Name] != nil {
 		t.Fatalf("unobserved reported %+v", e.wrapReports())
+	}
+}
+
+// TestWrapNeverReadyWithAComposedResourceMissing: a composed resource not
+// created yet was never compared with what runs, so the wrap is never
+// ready to manage on the ones that exist.
+func TestWrapNeverReadyWithAComposedResourceMissing(t *testing.T) {
+	obj := composedObject(WrapObserve, deployment(3, "web:1"), deployment(3, "web:1"))
+	e := wrapEnv(t, obj)
+	e.compose(obj, map[string]any{"apiVersion": "v1", "kind": "ConfigMap", "name": "gone"})
+	for range wrapMatches + 1 {
+		e.tick()
+	}
+	if r := e.wrapReports(); len(r) != 0 {
+		t.Fatalf("reports %+v", r)
+	}
+	st, err := e.runner.wrapState(t.Context(), e.object(), nil)
+	if err != nil || st.observed || !st.wrapped {
+		t.Fatalf("state %+v, %v", st, err)
 	}
 }
 

@@ -363,6 +363,11 @@ func TestPhaseFromConditions(t *testing.T) {
 		}
 		return &unstructured.Unstructured{Object: map[string]any{"status": map[string]any{"conditions": list}}}
 	}
+	behind := cond("Synced", "True", "Ready", "True")
+	behind.SetGeneration(4)
+	for _, c := range behind.Object["status"].(map[string]any)["conditions"].([]any) {
+		c.(map[string]any)["observedGeneration"] = int64(3)
+	}
 	deleting := cond("Ready", "True")
 	now := metav1.Now()
 	deleting.SetDeletionTimestamp(&now)
@@ -370,11 +375,13 @@ func TestPhaseFromConditions(t *testing.T) {
 		obj  *unstructured.Unstructured
 		want evidence.ProvisionPhase
 	}{
-		"ready":         {cond("Synced", "True", "Ready", "True"), evidence.PhaseReady},
-		"synced false":  {cond("Synced", "False", "Ready", "False"), evidence.PhaseFailed},
-		"absent":        {cond(), evidence.PhaseRequested},
-		"creating":      {cond("Synced", "True", "Ready", "False"), evidence.PhaseProvisioning},
-		"being deleted": {deleting, evidence.PhaseDeleting},
+		"ready":                           {cond("Synced", "True", "Ready", "True"), evidence.PhaseReady},
+		"synced false":                    {cond("Synced", "False", "Ready", "False"), evidence.PhaseFailed},
+		"absent":                          {cond(), evidence.PhaseRequested},
+		"ready, synced false":             {cond("Synced", "False", "Ready", "True"), evidence.PhaseFailed},
+		"ready for an earlier generation": {behind, evidence.PhaseProvisioning},
+		"creating":                        {cond("Synced", "True", "Ready", "False"), evidence.PhaseProvisioning},
+		"being deleted":                   {deleting, evidence.PhaseDeleting},
 	} {
 		if got := Phase(tc.obj); got != tc.want {
 			t.Errorf("%s: %s, want %s", name, got, tc.want)

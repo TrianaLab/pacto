@@ -3,6 +3,7 @@ package delivery
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -35,6 +36,9 @@ type PlanSources interface {
 	// (ResolveContract), with the registry client the Stage's apply
 	// repository is read with; Err set when it could not be read.
 	Contract(ctx context.Context, stage StageObject, ref string) Revision
+	// LastProvisioned is the consumer contract reference the Stage's last
+	// succeeded provision handed off, "" for none.
+	LastProvisioned(ctx context.Context, stage StageObject) (string, error)
 	// Offerings checks, under the installation's publisher rules, the
 	// signature of the offering each configuration reference in refs names.
 	Offerings(ctx context.Context, stage StageObject, refs []string) []OfferingRevision
@@ -83,6 +87,9 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 		}
 	}
 	in.From, in.To = src.Revisions(ctx, stage, spec.Params.From, spec.Params.To)
+	if spec.Type == TypePromote {
+		in.ProvisionBase, in.ProvisionBaseWhy = provisionBase(ctx, src, stage, in.From)
+	}
 	pactos, listErr := src.Pactos(ctx)
 	in.Stages, in.StagesErr = src.Stages(ctx)
 	ks, ksErr := src.Kustomizations(ctx)
@@ -90,6 +97,23 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 	in.Candidates = src.Describe
 	in.Snapshot, err = Snapshot(ctx, pactos, listErr, []Revision{in.From, in.To}, now, src.Members(ctx, stage.Spec.Environment, KnownEnvironments(in.Stages)))
 	return in, err
+}
+
+// provisionBase is the revision the Stage's last succeeded provision handed
+// off, read (from when it is the same one, empty for none), or why it is
+// unknown: the provision a promote raises plans from it.
+func provisionBase(ctx context.Context, src PlanSources, stage StageObject, from Revision) (*Revision, string) {
+	last, err := src.LastProvisioned(ctx, stage)
+	switch {
+	case err != nil:
+		return nil, "the provisions of Stage " + stage.Metadata.Name + " could not be listed: " + err.Error()
+	case last == "":
+		return &Revision{}, ""
+	case sameRef(last, from.ContractRef):
+		return &from, ""
+	}
+	r := src.Contract(ctx, stage, last)
+	return &r, ""
 }
 
 // assembleAutonomy gathers a change of level's input: a raise asks the team
@@ -116,14 +140,14 @@ const ProvisionedSourceID = "provisioning"
 // through their own repositories, the revision running in the Stage's
 // environment, the offerings' signature checks and the provisioning reports
 // folded into the snapshot (partial, with why, when they are read in part).
+//
+// A contract reference is read with the reader's own registry credentials,
+// so only the two the Stage provisions are read: To when it is the revision
+// running there and From when it is the one the last succeeded provision
+// handed off. Any other reference is never read; the plan refuses it
+// (refusal, provisionTargetGate).
 func assembleProvision(ctx context.Context, src PlanSources, in PlanInput, stage StageObject, now time.Time) (PlanInput, error) {
 	in.From, in.To = Revision{}, Revision{}
-	if in.Spec.Params.To != "" { // none while the environment retires
-		in.To = src.Contract(ctx, stage, in.Spec.Params.To)
-	}
-	if in.Spec.Params.From != "" {
-		in.From = src.Contract(ctx, stage, in.Spec.Params.From)
-	}
 	pactos, listErr := src.Pactos(ctx)
 	var pointer Revision
 	if stage.Status.Pointer != "" {
@@ -133,6 +157,23 @@ func assembleProvision(ctx context.Context, src PlanSources, in PlanInput, stage
 	if in.RunningWhy != "" && listErr != nil {
 		in.RunningWhy += "; the Pactos could not be listed: " + listErr.Error()
 	}
+	last, err := src.LastProvisioned(ctx, stage)
+	if err != nil {
+		return in, fmt.Errorf("the provisions of Stage %s could not be listed: %w", stage.Metadata.Name, err)
+	}
+	in.LastProvisioned = last
+	if to := in.Spec.Params.To; to != "" { // none while the environment retires
+		in.To = Revision{ContractRef: to, Err: "not read: only the revision running in " + stage.Spec.Environment + " is"}
+		if in.RunningWhy == "" && sameRef(to, in.Running) {
+			in.To = src.Contract(ctx, stage, to)
+		}
+	}
+	if from := in.Spec.Params.From; from != "" {
+		in.From = Revision{ContractRef: from, Err: "not read: only the revision the last provision handed off is"}
+		if sameRef(from, last) {
+			in.From = src.Contract(ctx, stage, from)
+		}
+	}
 	in.Stages, in.StagesErr = src.Stages(ctx)
 	in.Offerings = src.Offerings(ctx, stage, offeringRefs(in.From, in.To))
 	raws, why := src.Provisioned(ctx)
@@ -140,7 +181,6 @@ func assembleProvision(ctx context.Context, src PlanSources, in PlanInput, stage
 	if in.ProvisionedWhy = why; why != "" {
 		col.Limitations = []fleet.Limitation{{Code: "PROVISIONING_UNREADABLE", Source: ProvisionedSourceID, Message: "the provisioning reports were read in part: " + why}}
 	}
-	var err error
 	in.Snapshot, err = Snapshot(ctx, pactos, listErr, []Revision{in.From, in.To}, now, Members{},
 		fleet.NewMemorySource(ProvisionedSourceID, fleet.SourceKindEvidenceHTTP, col))
 	return in, err

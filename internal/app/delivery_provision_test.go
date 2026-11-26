@@ -117,7 +117,7 @@ func TestDeliveryPlanProvisionRefusesUnknownRunning(t *testing.T) {
 	c.PrependReactor("list", "pactos", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("pactos down") })
 	_, _, err := d.Plan(ctx, delivery.Request{Namespace: "prod", Stage: "payments-prod", Type: delivery.TypeProvision})
 	if err == nil || !strings.Contains(err.Error(), "the revision running in prod is unknown") || !strings.Contains(err.Error(), "pactos down") ||
-		!strings.Contains(err.Error(), "--to <repository>@sha256:<digest>") {
+		!strings.Contains(err.Error(), "name it with to <repository>@sha256:<digest> (--to on the CLI)") {
 		t.Fatalf("unknown running: %v", err)
 	}
 	c.PrependReactor("list", "operations", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("operations down") })

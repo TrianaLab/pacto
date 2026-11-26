@@ -100,6 +100,15 @@ func TestResourceNameIncludesDomainHash(t *testing.T) {
 	}
 }
 
+// TestResourceNameDashesNeverCollide: with no domain, orders-db/main and
+// orders/db-main in one environment render two names.
+func TestResourceNameDashesNeverCollide(t *testing.T) {
+	a, b := ResourceName("", "orders-db", "main", "prod"), ResourceName("", "orders", "db-main", "prod")
+	if a == b || !strings.HasPrefix(a, "orders-db-main-prod-") || !strings.HasPrefix(b, "orders-db-main-prod-") {
+		t.Fatalf("got %q and %q", a, b)
+	}
+}
+
 func TestConnectionSecretNameIncludesEnvironment(t *testing.T) {
 	to := consumer(c2, "", offeringRef(c3, pgSchema, true))
 	staging := onlyChange(t, planProvision(Revision{}, to, nil))
@@ -186,6 +195,29 @@ func TestProvisionShrinkIsDestructive(t *testing.T) {
 	statelessTo := consumer(c2, "database:\n  storageGi: 20\n", offeringRef(c3, pgSchema, false))
 	if c := onlyChange(t, planProvision(statelessFrom, statelessTo, nil)); c.Destructive {
 		t.Errorf("a stateless shrink is not destructive: %+v", c)
+	}
+}
+
+// TestProvisionQuantityShrinkIsDestructive: a quantity string that gets
+// smaller and a value dropped on a stateful offering are shrinks; a larger
+// quantity is not.
+func TestProvisionQuantityShrinkIsDestructive(t *testing.T) {
+	from := consumer(c1, "database:\n  storageGi: 100Gi\n  labels: {tier: gold}\n", offeringRef(c3, pgSchema, true))
+	for name, values := range map[string]string{
+		"quantity": "database:\n  storageGi: 20Gi\n  labels: {tier: gold}\n",
+		"unit":     "database:\n  storageGi: 200Mi\n  labels: {tier: gold}\n",
+		"dropped":  "database:\n  labels: {tier: gold}\n",
+	} {
+		if c := onlyChange(t, planProvision(from, consumer(c2, values, offeringRef(c3, pgSchema, true)), nil)); !c.Destructive {
+			t.Errorf("%s: got %+v", name, c)
+		}
+	}
+	grow := consumer(c2, "database:\n  storageGi: 1Ti\n  labels: {tier: gold}\n", offeringRef(c3, pgSchema, true))
+	if c := onlyChange(t, planProvision(from, grow, nil)); c.Destructive {
+		t.Errorf("a growth is not destructive: %+v", c)
+	}
+	if _, ok := quantity("fast"); ok {
+		t.Error("a word is a quantity")
 	}
 }
 

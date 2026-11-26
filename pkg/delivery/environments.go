@@ -206,6 +206,19 @@ func (v *EnvironmentsView) Production() []string {
 	return out
 }
 
+// Rungs are the names of every rung of the installation ladder v publishes,
+// declared or confirmed; nil under the same conditions as Production.
+func (v *EnvironmentsView) Rungs() []string {
+	if v == nil || v.LadderUnread != "" {
+		return nil
+	}
+	var out []string
+	for _, r := range slices.Concat(v.Declared, v.Confirmed) {
+		out = append(out, r.Name)
+	}
+	return out
+}
+
 // HostedRungs are the installation ladder rungs this cluster hosts: when its
 // name advertises environments (AdvertisedEnvironments over the name alone),
 // only the rungs they canonicalize to (eu-prod hosts production); otherwise

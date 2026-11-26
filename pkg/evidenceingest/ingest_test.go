@@ -808,6 +808,21 @@ func provisioningAcceptor(t *testing.T, kinds []string) (*Acceptor, ed25519.Priv
 	return NewAcceptor(trust, fakeResolver{c: ordersContract()}, NewMemoryStore(), fixedNow), priv
 }
 
+// TestAcceptProvisioningWithNoEnvironmentsDeclared: a contract that
+// declares no environments takes a provisioning report about any of them,
+// as the provision planner provisions there.
+func TestAcceptProvisioningWithNoEnvironmentsDeclared(t *testing.T) {
+	pub, priv := testKeypair()
+	trust := evidenceenvelope.MapTrustStore{keyID: evidenceenvelope.TrustEntry{PublicKey: pub, ProducerID: "env-a", AllowedObservationKinds: []string{string(evidence.ResourceProvisioned)}}}
+	c := ordersContract()
+	c.Environments = nil
+	a := NewAcceptor(trust, fakeResolver{c: c}, NewMemoryStore(), fixedNow)
+	set := provisionedSet("ghcr.io/a/orders/staging/db", fixedNow().Add(-time.Minute), provisioned("configuration", "db", "staging"))
+	if _, err := a.Accept(context.Background(), signedEnvelopeBytes(t, priv, 1, "e1", set)); err != nil {
+		t.Fatalf("Accept = %v", err)
+	}
+}
+
 func TestAcceptProvisioning(t *testing.T) {
 	grant := []string{string(evidence.ResourceProvisioned)}
 	before := fixedNow().Add(-time.Minute)

@@ -198,7 +198,8 @@ func (r *Runner) wrapped(ctx context.Context, xr *unstructured.Unstructured) (bo
 }
 
 // wrapState reads the composed resources xr references. One not created
-// yet is skipped; any other failed read is an error.
+// yet was never compared with what runs, so the wrap is not observed in
+// whole; any other failed read is an error.
 //
 // ponytail: the resource is the kind lowercased plus s, which holds for the
 // Release and Object a wrap composes; read the RESTMapper if it composes more.
@@ -216,6 +217,7 @@ func (r *Runner) wrapState(ctx context.Context, xr *unstructured.Unstructured, s
 		}
 		u, err := r.Dynamic.Resource(gv.WithResource(strings.ToLower(kind)+"s")).Namespace(xr.GetNamespace()).Get(ctx, name, metav1.GetOptions{})
 		if apierrors.IsNotFound(err) {
+			st.observed = false
 			continue
 		}
 		if err != nil {

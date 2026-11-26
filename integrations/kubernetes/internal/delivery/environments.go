@@ -236,22 +236,23 @@ func (r *EnvironmentReconciler) writeView(ctx context.Context, v delivery.Enviro
 	return r.writeConfigMap(ctx, delivery.EnvironmentsConfigMap, map[string]string{"view.json": string(b)})
 }
 
-// production is the rungs that end the installation ladder this reconciler
-// publishes (delivery.EnvironmentsView.Production); nil with no reconciler or
-// a view it cannot read, and then the provision floor asks a person.
-func (r *EnvironmentReconciler) production(ctx context.Context) []string {
+// ladder is the rungs that end the installation ladder this reconciler
+// publishes and every rung of it (delivery.EnvironmentsView.Production and
+// Rungs); nil with no reconciler or a view it cannot read, and then the
+// provision floor asks a person.
+func (r *EnvironmentReconciler) ladder(ctx context.Context) (production, rungs []string) {
 	if r == nil {
-		return nil
+		return nil, nil
 	}
 	cm := &corev1.ConfigMap{}
 	if r.APIReader.Get(ctx, client.ObjectKey{Namespace: r.Namespace, Name: delivery.EnvironmentsConfigMap}, cm) != nil {
-		return nil
+		return nil, nil
 	}
 	var v delivery.EnvironmentsView
 	if json.Unmarshal([]byte(cm.Data["view.json"]), &v) != nil {
-		return nil
+		return nil, nil
 	}
-	return v.Production()
+	return v.Production(), v.Rungs()
 }
 
 // writeConfigMap creates the ConfigMap name in the delivery namespace holding

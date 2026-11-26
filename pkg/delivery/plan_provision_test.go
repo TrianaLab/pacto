@@ -31,3 +31,27 @@ func TestPromotePlanCarriesProvisionPreview(t *testing.T) {
 		t.Errorf("an unread version previews %+v", p.Provision)
 	}
 }
+
+// TestPromotePreviewPlansFromTheLastProvision: the provision a promote
+// raises plans from the revision the last succeeded provision handed off,
+// so the preview does too; with that revision unknown it says so.
+func TestPromotePreviewPlansFromTheLastProvision(t *testing.T) {
+	from := consumer(dA, "", offeringRef(c3, pgSchema, true))
+	to := consumer(dB, "", offeringRef(c3, pgSchema, true))
+	from.Digest, to.Digest = dA, dB
+	in := PlanInput{Spec: promote(dA, dB), Stage: StageSpec{Service: ServiceRef{Name: "invoices"}, Environment: "staging",
+		ApplyRef: ApplyRef{Name: "invoices"}}, Status: StageStatus{Pointer: dA, Published: []string{dB}},
+		Namespace: "team-billing", From: from, To: to, Class: ClassAgent}
+	if p := autonomousPlan(in); p.Provision != nil {
+		t.Fatalf("no change from the pointer previews %+v", p.Provision)
+	}
+	// The pointer's own provision was rejected: nothing was provisioned yet.
+	in.ProvisionBase = &Revision{}
+	if p := autonomousPlan(in); p.Provision == nil || len(p.Provision.Changes) != 1 || p.Provision.Changes[0].Action != ProvisionCreate {
+		t.Fatalf("want the create the provision will ask for, got %+v", p.Provision)
+	}
+	in.ProvisionBase, in.ProvisionBaseWhy = nil, "forbidden"
+	if p := autonomousPlan(in); p.Provision == nil || len(p.Provision.Unknown) != 1 {
+		t.Errorf("an unknown base previews %+v", p.Provision)
+	}
+}

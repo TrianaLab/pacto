@@ -115,7 +115,8 @@ func lastSucceededProvision(ops []dv1.Operation) *dv1.Operation {
 	var last *dv1.Operation
 	for i := range ops {
 		o := &ops[i]
-		if o.Spec.Type == delivery.TypeProvision && o.Status.Outcome == delivery.Succeeded && (last == nil || o.Status.Seq > last.Status.Seq) {
+		if o.Spec.Type == delivery.TypeProvision && o.Status.Outcome == delivery.Succeeded && o.Annotations[delivery.NoIntentAnnotation] == "" &&
+			(last == nil || o.Status.Seq > last.Status.Seq) {
 			last = o
 		}
 	}

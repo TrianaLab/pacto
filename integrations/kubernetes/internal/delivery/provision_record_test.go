@@ -123,8 +123,9 @@ func TestRecorderPushesProvisionIntentOnce(t *testing.T) {
 }
 
 // TestRecorderPushesNoIntentForUnapprovedPlan: a provision whose revision no
-// longer renders the approved changes leaves no intent, and the operation
-// is released.
+// longer renders the approved changes leaves no intent but a signed
+// refusal, is marked so the next provision plans from what was handed off
+// before, and is released.
 func TestRecorderPushesNoIntentForUnapprovedPlan(t *testing.T) {
 	re := provisionRecEnv(t)
 	re.provisionConcluded("v1", 1, delivery.Succeeded, func(o *dv1.Operation) { o.Status.Plan.Provision.Changes[0].Class = "large" })
@@ -133,8 +134,37 @@ func TestRecorderPushesNoIntentForUnapprovedPlan(t *testing.T) {
 	if n := len(re.intents()); n != 0 {
 		t.Fatalf("an intent for a plan nobody approved: %d", n)
 	}
-	if re.getOp("v1").Status.Record == nil {
-		t.Fatal("the operation was held")
+	v1 := re.getOp("v1")
+	if v1.Status.Record == nil || v1.Annotations[delivery.NoIntentAnnotation] == "" {
+		t.Fatalf("the operation was held or left unmarked: %+v", v1.ObjectMeta)
+	}
+	if got := re.provisionRefusals(); len(got) != 2 || got[0].Refusal.Codes[0] != "PlanStale" {
+		t.Fatalf("refusals %+v", got)
+	}
+	if last := lastProvisioned([]dv1.Operation{*v1, *re.getOp("v2")}); last != "" {
+		t.Errorf("a provision with no intent is what the next one plans from: %q", last)
+	}
+}
+
+// TestRecorderRetriesAnUnreadProvisionRevision: a revision the registry does
+// not answer for when the intent is due holds the record, never a
+// succeeded provision with no intent.
+func TestRecorderRetriesAnUnreadProvisionRevision(t *testing.T) {
+	re := provisionRecEnv(t)
+	v1 := re.provisionConcluded("v1", 1, delivery.Succeeded)
+	w := &writer{Recorder: re.rec, stage: re.getStage()}
+	bundle := re.env.reg.bundles[contractRef(c1)]
+	delete(re.env.reg.bundles, contractRef(c1))
+	if err := w.provision(context.Background(), v1, &stored{ID: "rec"}); err == nil || len(re.intents()) != 0 {
+		t.Fatalf("an unread revision was no error: %v", err)
+	}
+	if re.getOp("v1").Annotations[delivery.NoIntentAnnotation] != "" {
+		t.Fatal("a transient read marked the operation")
+	}
+	re.env.reg.bundles[contractRef(c1)] = bundle
+	must(t, w.provision(context.Background(), v1, &stored{ID: "rec"}))
+	if n := len(re.intents()); n != 1 {
+		t.Fatalf("intents %d", n)
 	}
 }
 

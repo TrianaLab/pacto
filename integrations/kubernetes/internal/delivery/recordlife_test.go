@@ -337,3 +337,34 @@ func TestPromoterKeepsLastSucceededProvision(t *testing.T) {
 		t.Fatalf("p-last gone %v, p-old gone %v", gone("p-last"), gone("p-old"))
 	}
 }
+
+// TestPromoterKeepsTheStandingProvisionDecision: past its TTL, a rejected
+// provision that is the Stage's newest concluded one is kept, so the same
+// pair is never raised again; once a newer provision concludes it goes.
+func TestPromoterKeepsTheStandingProvisionDecision(t *testing.T) {
+	e := newEnv(t, stageObj(dA))
+	e.op.RecordedTTL = time.Hour
+	conclude := func(name string, seq int64, outcome delivery.Outcome) {
+		o := opObj(name, delivery.TypeProvision, "", contractRef(c1), bot)
+		o.Finalizers = nil
+		e.create(o)
+		o.Status = delivery.OperationStatus{Phase: delivery.PhaseConcluded, Outcome: outcome, Seq: seq, Times: delivery.Times{Finished: ts(e.now.Add(-2 * time.Hour))},
+			Record: &delivery.RecordRef{Digest: "sha256:r", Seq: seq, Kind: delivery.RecordOperation}}
+		must(t, e.c.Status().Update(context.Background(), o))
+	}
+	gone := func(name string) bool {
+		return e.c.Get(context.Background(), types.NamespacedName{Namespace: ns, Name: name}, &dv1.Operation{}) != nil
+	}
+	conclude("p-rejected", 1, delivery.Rejected)
+	e.reconcileOp("p-rejected")
+	if gone("p-rejected") {
+		t.Fatal("the standing reject expired, so the same provision would be raised again")
+	}
+	conclude("p-superseded", 2, delivery.Superseded)
+	conclude("p-next", 3, delivery.Rejected)
+	e.reconcileOp("p-superseded")
+	e.reconcileOp("p-rejected")
+	if !gone("p-rejected") || !gone("p-superseded") || gone("p-next") {
+		t.Fatalf("rejected gone %v, superseded gone %v, next gone %v", gone("p-rejected"), gone("p-superseded"), gone("p-next"))
+	}
+}
