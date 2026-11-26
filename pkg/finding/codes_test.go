@@ -97,6 +97,7 @@ func expectedSeverities() map[Code]Severity {
 		CodeConfigRefNotEnforced:        SeverityWarning,
 		CodeEnvironmentValuesUnverified: SeverityWarning,
 		CodeDependencyUndeclared:        SeverityWarning,
+		CodePublishBuildDeprecated:      SeverityWarning,
 		// Info: a fact that never fails a run.
 		CodeContractBehind: SeverityInfo,
 		// Family 2 — uncertainty -> Unknown.
