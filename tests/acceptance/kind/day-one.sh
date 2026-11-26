@@ -50,7 +50,11 @@
 #      installation advertises, which equal the chart's;
 #  15. still no Pacto CR, every Stage and Flux object is the promoter's, and
 #      the one harness write to a Flux object is the break-glass drop of
-#      spec.verify in step 12.
+#      spec.verify in step 12;
+#  16. agent mode: the apiserver's audit log holds carol's approval, no write
+#      by the agent's ServiceAccount (direct or impersonated) and no write by
+#      the dashboard's ServiceAccount while the agent called /mcp, review
+#      resources aside.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-day-one}"
 NS=pacto-system
@@ -69,7 +73,58 @@ source "$HERE/lib.sh"
 # shellcheck source=tests/acceptance/kind/delivery-lib.sh
 source "$HERE/delivery-lib.sh"
 
-[ "$MODE" = person ] || fail "DAY_ONE_MODE=$MODE: only the person run exists so far"
+case "$MODE" in person | agent) ;; *) fail "DAY_ONE_MODE=$MODE: want person or agent" ;; esac
+
+# --- agent mode: the MCP surface the agent drives ----------------------------
+# The tool names live here and in agent_create_contract only, so renaming a
+# tool is one edit. AGENT_FLEET_TOOLS must be listed before delivery is on,
+# AGENT_TOOLS after it, and AGENT_WRITE_TOOLS is exactly the set of listed
+# tools whose readOnlyHint is not true: the authoring write tool, the declare
+# planner the base serves over /mcp and the two delivery write tools an agent
+# gets. No tool may be named override or unfreeze.
+AGENT_FLEET_TOOLS=(pacto_fleet_search pacto_fleet_get pacto_create pacto_check)
+AGENT_TOOLS=(pacto_fleet_search pacto_fleet_get pacto_create pacto_check pacto_delivery_caller pacto_delivery_status)
+AGENT_WRITE_TOOLS=(pacto_create pacto_declare pacto_delivery_cancel pacto_delivery_operation_propose)
+AGENT_SA=day-one-agent
+AGENT_USER="system:serviceaccount:agents:$AGENT_SA"
+AGENT_TOKEN=
+# agent NAME ARGS — one tool call as the agent over /mcp; prints its text
+# answer, "ERROR: <text>" for a refusal, and records the tool in the run log.
+agent() {
+  echo "$1" >> "$WORK/agent-calls"
+  mcp_tool "$MCP" "$AGENT_TOKEN" "$1" "$2"
+}
+# agent_ok NAME ARGS — agent, failing on a refusal or an empty answer.
+agent_ok() {
+  local out
+  out="$(agent "$1" "$2")"
+  [ -n "$out" ] && [[ "$out" != ERROR:* ]] || fail "$1 refused the agent or answered nothing: ${out:-empty}"
+  echo "$out"
+}
+# agent_tool_list NAME... — tools/list as the agent: every NAME listed and no
+# tool named override or unfreeze (any case); prints the list.
+agent_tool_list() {
+  local list names
+  echo tools/list >> "$WORK/agent-calls"
+  list="$(mcp_rpc "$MCP" "$AGENT_TOKEN" tools/list '{}')"
+  names="$(jq -c '[.result.tools[]?.name] | sort' <<<"$list" 2>/dev/null || true)"
+  [ -n "$names" ] && [ "$names" != "[]" ] || fail "tools/list answered the agent no tool: $list"
+  jq -e '[.[] | select(test("override|unfreeze"; "i"))] == []' <<<"$names" >/dev/null || fail "the agent is offered an override or unfreeze tool: $names"
+  local missing
+  missing="$(jq -nc --argjson n "$names" '$ARGS.positional - $n' --args "$@")"
+  [ "$missing" = "[]" ] || fail "tools/list does not offer the agent $missing: $names"
+  echo "$list"
+}
+# agent_create_contract OWNER — the agent writes payments/pacto.yaml from the
+# contract document the authoring tool answers for a service with only a name
+# and an owner, in its declarations field (the pacto.yaml text).
+agent_create_contract() {
+  local out doc
+  out="$(agent_ok pacto_create "$(jq -nc --arg o "$1" '{name: "payments", owner: $o, dry_run: true}')")"
+  doc="$(jq -r '.declarations // empty' <<<"$out" 2>/dev/null || true)"
+  [ -n "$doc" ] || fail "pacto_create answered no pacto.yaml text for {name: payments, owner: $1}: $out"
+  printf '%s\n' "$doc" > "$REPO/payments/pacto.yaml"
+}
 
 REG_PF_PID=
 DASH_PF_PID=
@@ -245,10 +300,41 @@ sign_in() {
   DASH_PF_PID="$(pf "$LOCAL_DASH_PORT" svc/pacto-dashboard 3000)"
   SESSION="$(dash_token_login "$LOCAL_DASH_PORT" "$("${mint_cmd[@]}")" link)"
   [[ -n "$SESSION" && "$SESSION" != *" "* ]] || fail "the NOTES link did not sign in: $SESSION"
+  [ "$MODE" = agent ] || return 0
+  # The agent's own token, for the dashboard and the cluster's own audience,
+  # as the MCP docs tell an agent that proposes: a pacto-dashboard token alone
+  # reads the fleet only and is offered no delivery tool.
+  AGENT_TOKEN="$(kubectl -n agents create token "$AGENT_SA" --audience pacto-dashboard --audience "$API_AUD" --duration 1h)"
 }
+if [ "$MODE" = agent ]; then
+  grep -qF '"url": "http://127.0.0.1:3000/mcp"' <<<"$NOTES" || { echo "$NOTES" >&2; fail "NOTES print no MCP client snippet for the dashboard's /mcp"; }
+  # Platform setup: the agent's ServiceAccount reads staging and production
+  # (view, and the chart's Pacto viewer role), never finance or orders, and
+  # holds no write role.
+  kubectl create namespace agents --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n agents create serviceaccount "$AGENT_SA" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  for n in staging production; do
+    for r in view pacto-operator-viewer; do
+      kubectl -n "$n" create rolebinding "$AGENT_SA-$r" --clusterrole="$r" --serviceaccount="agents:$AGENT_SA" --dry-run=client -o yaml \
+        | kubectl apply -f - >/dev/null
+    done
+  done
+  API_AUD="$(kubectl -n agents create token "$AGENT_SA" --duration 10m |
+    jq -rR 'split(".")[1] | gsub("-";"+") | gsub("_";"/") | @base64d | fromjson | .aud[0]')"
+  [ -n "$API_AUD" ] || fail "could not read the cluster's API audience from a ServiceAccount token"
+  pass "platform setup: agents/$AGENT_SA reads staging and production through view and pacto-operator-viewer"
+fi
 sign_in
 T0=$SECONDS
 pass "signed in with the token NOTES mint for pacto-viewer"
+if [ "$MODE" = agent ]; then
+  MCP="$DASH/mcp"
+  : > "$WORK/agent-calls"
+  # Fixed six-digit fractions, as the audit log writes requestReceivedTimestamp.
+  AGENT_T0="$(date -u +%Y-%m-%dT%H:%M:%S.000000Z)"
+  agent_tool_list "${AGENT_FLEET_TOOLS[@]}" >/dev/null
+  pass "the agent's tools/list at $MCP offers ${AGENT_FLEET_TOOLS[*]} and no override or unfreeze tool"
+fi
 
 # services — GET /api/fleet/services as the signed-in viewer; fails on an
 # answer with no asOf or completeness, which no reader may take as complete.
@@ -275,6 +361,26 @@ done
 FLEET="$(services)" || fail "the fleet answer carries no asOf or completeness"
 no_pacto_cr
 pass "payments inferred after ${ELAPSED}s (at most 45), orders and ledger too, asOf $(jq -r .meta.asOf <<<"$FLEET") completeness $(jq -r .meta.completeness <<<"$FLEET")"
+if [ "$MODE" = agent ]; then
+  # agent_search TEXT — pacto_fleet_search as the agent; fails on an answer
+  # with no asOf or completeness.
+  agent_search() {
+    local out
+    out="$(agent_ok pacto_fleet_search "$(jq -nc --arg t "$1" '{text: $t}')")"
+    jq -e '.meta.asOf and .meta.completeness' >/dev/null <<<"$out" || fail "pacto_fleet_search carries no asOf or completeness: $out"
+    echo "$out"
+  }
+  agent_sees_inferred() {
+    agent_search payments | jq -e 'any(.services[]; .name == "k8s:staging/Deployment/payments" and .declaration == "inferred")' >/dev/null
+  }
+  eventually 20 agent_sees_inferred || fail "pacto_fleet_search never named payments inferred to the agent: $(agent_search payments)"
+  SEARCH="$(agent_search payments)"
+  # The negative control: the viewer above sees finance/ledger, the agent,
+  # with no grant in finance, never does.
+  LEDGER="$(agent_search ledger)"
+  jq -e '.services == [] and ((.externals // []) == [])' <<<"$LEDGER" >/dev/null || fail "the agent sees ledger, in finance: $LEDGER"
+  pass "the agent's pacto_fleet_search names payments inferred (asOf $(jq -r .meta.asOf <<<"$SEARCH"), completeness $(jq -r .meta.completeness <<<"$SEARCH")) and finds no ledger, which the viewer sees in finance"
+fi
 
 section "STEP 6: registry is the one delivery value, and no promoter runs"
 helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set registry="$REG_HOST/acme" --wait --timeout 300s >/dev/null \
@@ -312,12 +418,22 @@ mkdir -p "$REPO/.github"
 # team: the installation ladder refuses a namespace whose workload has no
 # known owner (pkg/delivery placementRefusal), and the owner is the team whose
 # approval counts. Both fit the two lines in flow style.
-printf 'service:\n  {name: payments, owner: {team: team-payments}}\n' > "$REPO/payments/pacto.yaml"
+if [ "$MODE" = agent ]; then
+  agent_create_contract team-payments
+  # pacto_check reads the folder named by path, the agent's checkout.
+  CHECKED_CONTRACT="$(agent_ok pacto_check '{"path":"payments"}')"
+  jq -e '.valid == true' <<<"$CHECKED_CONTRACT" >/dev/null || fail "pacto_check does not read the agent's pacto.yaml valid: $CHECKED_CONTRACT"
+else
+  printf 'service:\n  {name: payments, owner: {team: team-payments}}\n' > "$REPO/payments/pacto.yaml"
+fi
 "$PACTO" ci init "$REPO" >/dev/null || fail "pacto ci init failed"
 cmp -s "$REPO/.github/workflows/pacto.yml" "$_PACTO_ROOT/examples/ci/github/pacto.yml" \
   || fail "the caller pacto ci init wrote differs from examples/ci/github/pacto.yml"
 budget contract "$REPO/payments/pacto.yaml"
 budget caller "$REPO/.github/workflows/pacto.yml"
+# MCP has no tool for pacto ci init: a person runs it once per repository,
+# and it is no step the developer repeats.
+[ "$MODE" = person ] || pass "the agent wrote payments/pacto.yaml through pacto_create and pacto_check read it valid; the caller is the file a person's one pacto ci init writes"
 git -C "$REPO" add -A
 git -C "$REPO" -c user.email=ci@e.com -c user.name=ci commit -qm "payments"
 
@@ -380,6 +496,14 @@ declared() {
 eventually 90 declared || fail "payments never read declared at 1.0.0 with an image-digest link and no inferred row left: $(services) $(detail payments)"
 no_pacto_cr
 pass "payments declared at 1.0.0, linked by image digest, no inferred row left and no Pacto CR"
+if [ "$MODE" = agent ]; then
+  agent_sees_declared() {
+    agent_ok pacto_fleet_get '{"service":"payments"}' | jq -e '.meta.asOf and .meta.completeness
+      and .service.declaration == "declared" and any(.revisions[]; .version == "1.0.0")' >/dev/null
+  }
+  eventually 30 agent_sees_declared || fail "pacto_fleet_get never read payments declared at 1.0.0 for the agent: $(agent pacto_fleet_get '{"service":"payments"}')"
+  pass "the agent's pacto_fleet_get reads payments declared at 1.0.0, with asOf and completeness"
+fi
 
 section "STEP 10: delivery on with the opt-in: profile idp and its Flux"
 # No recorder key: with delivery.recorder.enabled unset, profile idp and no
@@ -402,8 +526,25 @@ jq -e 'index("--publishers-registry=ghcr.io/acme")' <<<"$dl_args" >/dev/null \
   || fail "the promoter does not judge publishers against the rule derived from ghcr.io/acme: $dl_args"
 [ -z "$(kubectl -n "$DNS" get deploy -l app.kubernetes.io/component=delivery-recorder -o name 2>/dev/null)" ] \
   || fail "a recorder runs with no signing method"
+# The operator, after helm's wait, rolls the dashboard out again with the
+# delivery namespace; signing in before that loses the forward.
+dash_has_delivery() {
+  kubectl -n "$NS" get deploy pacto-dashboard -o json \
+    | jq -e --arg n "$DNS" 'any(.spec.template.spec.containers[0].env[]?; .name == "PACTO_DASHBOARD_DELIVERY_NAMESPACE" and .value == $n)' >/dev/null
+}
+eventually 40 dash_has_delivery || fail "the operator never gave the dashboard the delivery namespace $DNS"
 sign_in
 pass "the promoter runs with --publishers-registry=ghcr.io/acme and no recorder"
+if [ "$MODE" = agent ]; then
+  CALLER="$(agent_ok pacto_delivery_caller '{}')"
+  jq -e --arg u "$AGENT_USER" '.user == $u and .class == "agent" and .classSource == "service-account"' <<<"$CALLER" >/dev/null \
+    || fail "pacto_delivery_caller does not read $AGENT_USER as class agent by ServiceAccount: $CALLER"
+  TOOLS="$(agent_tool_list "${AGENT_TOOLS[@]}")"
+  WRITES="$(jq -c '[.result.tools[] | select((.annotations.readOnlyHint // false) | not) | .name] | sort' <<<"$TOOLS")"
+  WANT_WRITES="$(jq -nc '$ARGS.positional | sort' --args "${AGENT_WRITE_TOOLS[@]}")"
+  [ "$WRITES" = "$WANT_WRITES" ] || fail "the agent's write tools are $WRITES, want exactly $WANT_WRITES"
+  pass "the agent is $AGENT_USER, class agent by ServiceAccount; it is offered ${AGENT_TOOLS[*]}, no override or unfreeze tool, and the write tools $WRITES"
+fi
 
 section "STEP 11: people: carol, of team-payments, approves in staging and production"
 # Written out, not `kubectl create clusterrole`, as delivery-idp-flux.sh does.
@@ -440,6 +581,34 @@ done
 eventually 90 published_in staging payments-staging "$DEPLOY" || fail "payments 1.0.0 never reached status.published of payments-staging"
 OP="$(wait_op staging payments-staging "$DEPLOY")"
 eventually 60 held staging "$OP" || fail "staging/$OP was never held for a person: $(field staging "$OP" phase) $(field staging "$OP" reason)"
+if [ "$MODE" = agent ]; then
+  # agent_status SERVICE NAMESPACE — pacto_delivery_status as the agent, in
+  # the one namespace it names (its grants are per namespace); fails on an
+  # answer with no asOf or completeness.
+  agent_status() {
+    local out
+    out="$(agent_ok pacto_delivery_status "$(jq -nc --arg s "$1" --arg n "$2" '{service: $s, namespace: $n}')")"
+    jq -e '.asOf and .completeness' >/dev/null <<<"$out" || fail "pacto_delivery_status carries no asOf or completeness: $out"
+    echo "$out"
+  }
+  agent_sees_held() { agent_status payments "$1" | jq -e --arg s "payments-$1" 'any(.stages[]; .stage == $s and .held > 0)' >/dev/null; }
+  eventually 30 agent_sees_held staging || fail "pacto_delivery_status never showed the agent the held promote of payments-staging: $(agent_status payments staging)"
+  echo "  the agent's pacto_delivery_status shows the promote of payments-staging held for a person"
+  # Both write tools the agent is offered are refused: it holds view only.
+  PROPOSAL="$(jq -nc --arg d "$DEPLOY" '{namespace: "staging", stage: "payments-staging", to: $d,
+    reason: "day-one: the agent asks for what carol decides", on_behalf_of: "dana"}')"
+  PLANNED="$(agent_ok pacto_delivery_operation_plan "$PROPOSAL")"
+  INTENT="$(jq -r '.intentDigest // empty' <<<"$PLANNED")"
+  [ -n "$INTENT" ] || fail "the agent's plan of a promote in staging has no intent digest: $PLANNED"
+  REFUSED="$(agent pacto_delivery_operation_propose "$(jq -c --arg i "$INTENT" '. + {intent_digest: $i, name: "day-one-agent-promote"}' <<<"$PROPOSAL")")"
+  [[ "$REFUSED" == ERROR:*forbidden* ]] || fail "pacto_delivery_operation_propose was not refused to the agent as forbidden: $REFUSED"
+  ! kubectl -n staging get operation day-one-agent-promote >/dev/null 2>&1 || fail "the agent's refused proposal left staging/day-one-agent-promote"
+  echo "  refused propose: $(tr -s "\n " " " <<<"${REFUSED:0:300}")"
+  REFUSED="$(agent pacto_delivery_cancel "$(jq -nc --arg o "$OP" '{namespace: "staging", name: $o}')")"
+  [[ "$REFUSED" == ERROR:*forbidden* ]] || fail "pacto_delivery_cancel of staging/$OP was not refused to the agent as forbidden: $REFUSED"
+  held staging "$OP" || fail "staging/$OP is no longer held after the agent's refused cancel: $(field staging "$OP" phase)"
+  echo "  refused cancel: $(tr -s "\n " " " <<<"${REFUSED:0:300}")"
+fi
 approve carol team-payments staging "$OP"
 echo "  carol approved staging/$OP, the one approval a person gives in this run"
 confirmed() { [ "$(kubectl -n staging get stage payments-staging -o jsonpath='{.metadata.annotations.delivery\.pacto\.trianalab\.io/placement-confirmed-by}')" = carol ]; }
@@ -478,12 +647,16 @@ runs_pinned() {
     [ "$(kubectl -n staging get deploy payments -o jsonpath='{.spec.template.spec.containers[0].image}')" = "$PAY_IMAGE" ]
 }
 eventually 30 runs_pinned || fail "payments does not run $PAY_IMAGE in staging"
-# The CLI reads the version from the deploy artifact, so it reaches the
-# registry as the cluster does.
-STATUS="$(KUBECONFIG="$(person_kubeconfig carol team-payments)" reg "$PACTO" delivery status --service payments -n staging --output-format json)" \
-  || fail "pacto delivery status failed as carol: $STATUS"
+if [ "$MODE" = agent ]; then
+  STATUS="$(agent_status payments staging)"
+else
+  # The CLI reads the version from the deploy artifact, so it reaches the
+  # registry as the cluster does.
+  STATUS="$(KUBECONFIG="$(person_kubeconfig carol team-payments)" reg "$PACTO" delivery status --service payments -n staging --output-format json)" \
+    || fail "pacto delivery status failed as carol: $STATUS"
+fi
 jq -e --arg d "$DEPLOY" '.completeness and any(.stages[]; .stage == "payments-staging" and .version == "1.0.0" and .verified and .pointer == $d)' \
-  <<<"$STATUS" >/dev/null || fail "pacto delivery status does not read payments-staging at 1.0.0 verified: $STATUS"
+  <<<"$STATUS" >/dev/null || fail "the $MODE's delivery status does not read payments-staging at 1.0.0 verified: $STATUS"
 # Inferred never clears a gate (Decision 16): orders stays inferred and
 # nothing delivers it.
 inferred orders orders || fail "orders no longer reads inferred: $(services)"
@@ -506,6 +679,14 @@ jq -e 'length > 0 and all(.[]; .result == "Unknown" and .citation.code == "READI
 STAGES="$(kubectl get stages.delivery.pacto.trianalab.io -A -o json)"
 jq -e '(.items | length) > 0 and ([.items[].status.conditions[]? | select(.type == "DeliveryPaused" and .status == "True")] | length == 0)' \
   <<<"$STAGES" >/dev/null || fail "a Stage reads DeliveryPaused=True: $(jq -c '[.items[] | {n: .metadata.name, c: .status.conditions}]' <<<"$STAGES")"
+if [ "$MODE" = agent ]; then
+  eventually 30 agent_sees_held production || fail "pacto_delivery_status never showed the agent the held promote of payments-production: $(agent_status payments production)"
+  # Nothing in finance reaches the agent through delivery either.
+  LEDGER="$(agent pacto_delivery_status '{"service":"ledger","namespace":"finance"}')"
+  [[ "$LEDGER" == ERROR:*forbidden* ]] || fail "the agent's delivery status in finance was not refused as forbidden: $LEDGER"
+  AGENT_T1="$(date -u +%Y-%m-%dT%H:%M:%S.999999Z)"
+  echo "  the agent's pacto_delivery_status shows payments-production held and nothing of ledger or finance"
+fi
 pass "production/$OP_PROD is held with readiness $(jq -r '.[0].result + " (" + .[0].citation.code + ", " + .[0].citation.status + ")"' <<<"$READINESS"), payments-production runs nothing and no Stage reads DeliveryPaused=True"
 
 section "STEP 14: every cluster-side registry write sits under the advertised prefixes"
@@ -541,3 +722,28 @@ UNMANAGED="$(kubectl get stages.delivery.pacto.trianalab.io,ocirepositories.sour
   | jq -c '[.items[] | select(.metadata.labels["delivery.pacto.trianalab.io/managed-by"] != "pacto") | "\(.kind) \(.metadata.namespace)/\(.metadata.name)"]')"
 [ "$UNMANAGED" = "[]" ] || fail "objects the promoter did not create: $UNMANAGED"
 pass "no Pacto CR; every Stage, OCIRepository and Kustomization carries delivery.pacto.trianalab.io/managed-by=pacto; the one harness write to a Flux object was the break-glass drop of spec.verify"
+
+[ "$MODE" = agent ] || exit 0
+section "STEP 16: the audit log: the agent wrote nothing, and nobody wrote for it"
+docker exec "${CLUSTER}-control-plane" cat /var/log/kubernetes/audit/audit.log > "$WORK/audit.log" || fail "could not read the apiserver's audit log"
+[ -s "$WORK/audit.log" ] || fail "the apiserver's audit log is empty"
+# A 2xx write; the review resources persist nothing, and the dashboard creates
+# them as the caller.
+WRITE_2XX='select((.verb | IN("create", "update", "patch", "delete", "deletecollection"))
+  and (.responseStatus.code // 0) >= 200 and (.responseStatus.code // 0) < 300)'
+NOT_REVIEW='select((.objectRef.resource // "") | IN("selfsubjectaccessreviews", "subjectaccessreviews", "selfsubjectreviews", "tokenreviews") | not)'
+# approve writes through the admin certificate as carol.
+# A create carries no object name in its URL, so the namespace names it.
+CAROL="$(jq -r "$WRITE_2XX"' | select(.verb == "create" and .objectRef.resource == "approvals"
+  and (.impersonatedUser.username // .user.username) == "carol") | .objectRef.namespace' "$WORK/audit.log" | head -n 1)"
+[ -n "$CAROL" ] || fail "the audit log holds no create of carol's approval, so it cannot show what the agent did"
+AGENT_WRITES="$(jq -c --arg u "$AGENT_USER" "$WRITE_2XX | $NOT_REVIEW"' | select(.user.username == $u or .impersonatedUser.username == $u)
+  | {verb, resource: .objectRef.resource, namespace: .objectRef.namespace, name: .objectRef.name, user: .user.username, as: .impersonatedUser.username}' "$WORK/audit.log")"
+[ -z "$AGENT_WRITES" ] || fail "the agent $AGENT_USER wrote cluster objects: $AGENT_WRITES"
+DASH_SA="system:serviceaccount:$NS:pacto-dashboard"
+DASH_WRITES="$(jq -c --arg u "$DASH_SA" --arg t0 "$AGENT_T0" --arg t1 "$AGENT_T1" "$WRITE_2XX | $NOT_REVIEW"' | select(.user.username == $u
+  and .requestReceivedTimestamp >= $t0 and .requestReceivedTimestamp <= $t1)
+  | {verb, resource: .objectRef.resource, namespace: .objectRef.namespace, name: .objectRef.name, at: .requestReceivedTimestamp}' "$WORK/audit.log")"
+[ -z "$DASH_WRITES" ] || fail "the dashboard's $DASH_SA wrote cluster objects while the agent called /mcp ($AGENT_T0 to $AGENT_T1): $DASH_WRITES"
+CALLS="$(sort -u "$WORK/agent-calls" | tr '\n' ' ' | sed 's/ $//')"
+pass "the audit log ($(wc -l < "$WORK/audit.log" | tr -d ' ') writes) holds carol's approval in $CAROL, no write by $AGENT_USER and none by $DASH_SA from $AGENT_T0 to $AGENT_T1; the agent called $CALLS"
