@@ -1,0 +1,847 @@
+/*
+Copyright 2026 TrianaLab.
+
+Licensed under the MIT License.
+See LICENSE file in the project root for full license text.
+*/
+
+package crossplaneadapter
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"io"
+	"log"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/go-logr/logr/funcr"
+	"github.com/google/go-containerregistry/pkg/registry"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
+	dynfake "k8s.io/client-go/dynamic/fake"
+	k8stesting "k8s.io/client-go/testing"
+	"oras.land/oras-go/v2/registry/remote"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
+	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v4/pkg/signing"
+)
+
+const (
+	cid          = "cid"
+	adapterNS    = "pacto-system"
+	stateName    = "pacto-crossplane-adapter-state"
+	offeringRepo = "ghcr.io/acme/offerings/postgresql"
+	offeringDig  = "sha256:4b2a000000000000000000000000000000000000000000000000000000000000"
+	consumerRef  = "ghcr.io/acme/invoices@sha256:7c1e000000000000000000000000000000000000000000000000000000000000"
+)
+
+var xrGVR = schema.GroupVersionResource{Group: "database.acme.io", Version: "v1beta1", Resource: "postgresqlinstances"}
+
+// offeringSchemaJSON is the postgresql offering: a class enum, a size and a
+// password the adapter never lists.
+const offeringSchemaJSON = `{"type":"object","properties":{
+  "class":{"type":"string","enum":["small","large"]},
+  "storageGB":{"type":"integer"},
+  "password":{"type":"string","format":"password"},
+  "auth":{"type":"object","properties":{"token":{"type":"string","writeOnly":true}}}}}`
+
+func offeringBundle(schemaJSON string) *contract.Bundle {
+	return &contract.Bundle{
+		Contract: &contract.Contract{Configurations: []contract.Configuration{{Name: "values"}, {Name: "provisioning", Schema: "configuration/schema.json"}}},
+		FS:       fstest.MapFS{"configuration/schema.json": {Data: []byte(schemaJSON)}},
+	}
+}
+
+// adapterEnv is a runner over an in-process registry, a fake cluster with
+// the v2 PostgreSQLInstance XRD and an Evidence Server that keeps what it
+// takes.
+type adapterEnv struct {
+	t        *testing.T
+	repo     *remote.Repository
+	key      ed25519.PrivateKey // the recorder's key
+	trustDir string
+	dyn      *dynfake.FakeDynamicClient
+	kube     client.Client
+	runner   *Runner
+	evidence *httptest.Server
+	status   int // what the Evidence Server answers; 0 is 202
+	mu       sync.Mutex
+	got      []evidenceenvelope.Envelope
+	logs     []string
+	ready    bool // created objects report Ready
+	adapter  ed25519.PrivateKey
+}
+
+func newAdapterEnv(t *testing.T, objs ...runtime.Object) *adapterEnv {
+	t.Helper()
+	e := &adapterEnv{t: t, ready: true}
+	inner := registry.New(registry.WithReferrersSupport(true), registry.Logger(log.New(io.Discard, "", 0)))
+	srv := httptest.NewServer(inner)
+	t.Cleanup(srv.Close)
+	var err error
+	e.repo, err = ocireferrer.Open(strings.TrimPrefix(srv.URL, "http://")+"/records", ocireferrer.Options{})
+	must(t, err)
+	must(t, ocireferrer.Push(t.Context(), e.repo, deliveryrecord.Anchor(delivery.ProvisionIntentStream(cid))))
+	_, e.key, _ = ed25519.GenerateKey(rand.Reader)
+	_, e.adapter, _ = ed25519.GenerateKey(rand.Reader)
+	e.trustDir = t.TempDir()
+	e.writeTrust(SignerFile, e.key, nil)
+
+	v2 := xrd(t, "xrd-v2.yaml")
+	e.dyn = dynfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{
+		xrdV2: "CompositeResourceDefinitionList", xrdV1: "CompositeResourceDefinitionList", xrGVR: "PostgreSQLInstanceList",
+	}, append([]runtime.Object{&v2}, objs...)...)
+	// The API server records the field manager of a create; Crossplane marks
+	// the object Ready.
+	e.dyn.PrependReactor("create", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		ca := a.(k8stesting.CreateActionImpl)
+		u := ca.GetObject().(*unstructured.Unstructured)
+		u.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: ca.CreateOptions.FieldManager, Operation: metav1.ManagedFieldsOperationUpdate}})
+		if e.ready {
+			markReady(u)
+		}
+		return false, nil, nil
+	})
+	// Server-side apply, as far as the adapter needs it: the applied object
+	// replaces the one stored, which keeps its field managers.
+	e.dyn.PrependReactor("patch", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		pa := a.(k8stesting.PatchActionImpl)
+		if pa.GetPatchType() != types.ApplyPatchType {
+			return false, nil, nil
+		}
+		old, err := e.dyn.Tracker().Get(xrGVR, pa.GetNamespace(), pa.GetName())
+		if err != nil {
+			return true, nil, err
+		}
+		u := &unstructured.Unstructured{}
+		must(t, json.Unmarshal(pa.GetPatch(), &u.Object))
+		u.SetManagedFields(old.(*unstructured.Unstructured).GetManagedFields())
+		return true, u, e.dyn.Tracker().Update(xrGVR, u, pa.GetNamespace())
+	})
+	e.kube = fake.NewClientBuilder().WithObjects(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: adapterNS, Name: stateName}}).Build()
+
+	e.evidence = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/evidence/v1/envelopes" {
+			http.NotFound(w, r)
+			return
+		}
+		var env evidenceenvelope.Envelope
+		must(t, json.NewDecoder(r.Body).Decode(&env))
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if e.status != 0 {
+			http.Error(w, "nope", e.status)
+			return
+		}
+		e.got = append(e.got, env)
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	t.Cleanup(e.evidence.Close)
+	e.runner = e.newRunner()
+	return e
+}
+
+// newRunner is a fresh runner of the env, as after a restart.
+func (e *adapterEnv) newRunner() *Runner {
+	verify, err := LoadVerifier(e.trustDir, cid)
+	must(e.t, err)
+	adapterKey := e.adapter
+	return &Runner{Repo: e.repo, Verify: verify, Cluster: cid, Dynamic: e.dyn, Client: e.kube, Namespace: adapterNS, State: stateName,
+		Pull: func(_ context.Context, ref string) (*contract.Bundle, error) {
+			if ref != offeringRepo+"@"+offeringDig {
+				return nil, errors.New("no such offering " + ref)
+			}
+			return offeringBundle(offeringSchemaJSON), nil
+		},
+		EvidenceURL: e.evidence.URL + "/", Key: adapterKey, KeyID: KeyID(adapterKey), ReadyBound: time.Nanosecond,
+		Log: funcr.New(func(_, args string) { e.mu.Lock(); e.logs = append(e.logs, args); e.mu.Unlock() }, funcr.Options{})}
+}
+
+// writeTrust writes a trust file trusting key's public key for streams.
+func (e *adapterEnv) writeTrust(name string, key ed25519.PrivateKey, streams []string) {
+	e.t.Helper()
+	der, _ := x509.MarshalPKIXPublicKey(key.Public())
+	b, _ := json.Marshal(delivery.TrustConfig{Keys: []delivery.TrustedKey{{
+		PublicKey: string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})), Streams: streams}}})
+	must(e.t, os.WriteFile(filepath.Join(e.trustDir, name), b, 0o600))
+}
+
+func markReady(u *unstructured.Unstructured) {
+	_ = unstructured.SetNestedSlice(u.Object, []any{map[string]any{"type": "Ready", "status": "True"}}, "status", "conditions")
+}
+
+// intent is invoices' intent at seq with one change of action.
+func intent(seq int64, action string, values map[string]any) delivery.ProvisionIntent {
+	c := change(action)
+	c.OfferingRepository, c.OfferingDigest = offeringRepo, offeringDig
+	if action == delivery.ProvisionDelete {
+		values = nil
+	}
+	return delivery.ProvisionIntent{Cluster: cid, Seq: seq, Stage: "invoices-staging", Namespace: "team-billing", Environment: "staging",
+		Service: svc, Revision: consumerRef, PlanDigest: delivery.ProvisionPlanDigest([]delivery.ProvisionChange{c}),
+		Changes: []delivery.ProvisionIntentChange{{ProvisionChange: c, Values: values}}, Record: "rec-" + string(rune('0'+seq))}
+}
+
+func values(storage int) map[string]any {
+	return map[string]any{"class": "small", "storageGB": storage, "password": "s3cret"}
+}
+
+// push signs p with key and pushes it on cid's stream; raw pushes it
+// without the cluster check PushProvisionIntent makes.
+func (e *adapterEnv) push(key ed25519.PrivateKey, p delivery.ProvisionIntent) {
+	e.t.Helper()
+	kp, _ := signing.FromPrivateKey(key)
+	b, _, err := delivery.SignProvisionIntent(e.t.Context(), signing.Keyed(kp, ""), delivery.NewProvisionIntentStatement(p))
+	must(e.t, err)
+	_, err = deliveryrecord.Push(e.t.Context(), e.repo, delivery.ProvisionIntentStream(cid), capabilities.ReferrersNative,
+		delivery.PredicateProvisionIntent, b, map[string]string{deliveryrecord.AnnUID: p.Record})
+	must(e.t, err)
+}
+
+func (e *adapterEnv) tick() {
+	e.t.Helper()
+	must(e.t, e.runner.Tick(e.t.Context()))
+}
+
+func (e *adapterEnv) object() *unstructured.Unstructured {
+	e.t.Helper()
+	u, err := e.dyn.Resource(xrGVR).Namespace("team-billing").Get(e.t.Context(), change("").Name, metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	must(e.t, err)
+	return u
+}
+
+func (e *adapterEnv) lastSeq() string {
+	cm := &corev1.ConfigMap{}
+	must(e.t, e.kube.Get(e.t.Context(), client.ObjectKey{Namespace: adapterNS, Name: stateName}, cm))
+	return cm.Data[StateKey]
+}
+
+// reports are the observations the Evidence Server took, each verified
+// with the runner's key.
+func (e *adapterEnv) reports() []evidence.Observation {
+	e.t.Helper()
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	ts := evidenceenvelope.MapTrustStore{e.runner.KeyID: {PublicKey: e.runner.Key.Public().(ed25519.PublicKey), ProducerID: ProducerID,
+		AllowedObservationKinds: []string{string(evidence.ResourceProvisioned)}}}
+	var out []evidence.Observation
+	for _, env := range e.got {
+		if err := evidenceenvelope.Verify(env, ts, time.Now()); err != nil {
+			e.t.Fatalf("report does not verify: %v", err)
+		}
+		if env.EvidenceSet.ContractRef != "oci://"+consumerRef || env.EvidenceSet.Subject.Name != "ghcr.io/acme/invoices/staging/configuration/database" {
+			e.t.Fatalf("report set %+v", env.EvidenceSet)
+		}
+		out = append(out, env.EvidenceSet.Observations...)
+	}
+	return out
+}
+
+func (e *adapterEnv) logged(s string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, l := range e.logs {
+		if strings.Contains(l, s) {
+			return true
+		}
+	}
+	return false
+}
+
+func provisioned(t *testing.T, o evidence.Observation) evidence.ProvisionedObservation {
+	t.Helper()
+	p, err := o.GetProvisionedObservation()
+	if err != nil {
+		t.Fatalf("not an observed report: %+v %v", o, err)
+	}
+	return p
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRunnerAppliesVerifiedIntent(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	u := e.object()
+	if u == nil || u.GetAnnotations()[AnnotationIntentSeq] != "1" || u.GetAnnotations()[AnnotationIntentRecord] != "rec-1" ||
+		u.GetLabels()[LabelService] != "invoices" || e.lastSeq() != "1" {
+		t.Fatalf("object %+v, state %q", u, e.lastSeq())
+	}
+	if r := e.reports(); len(r) != 1 || r[0].Outcome != evidence.Observed {
+		t.Fatalf("reports %+v", r)
+	}
+	// A second tick finds nothing new.
+	e.tick()
+	if len(e.reports()) != 1 {
+		t.Fatal("an applied intent ran twice")
+	}
+}
+
+func TestRunnerReportsReadyWithUsageNotReported(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	p := provisioned(t, e.reports()[0])
+	if p.Phase != evidence.PhaseReady || !p.UsageNotReported || p.Provider != "postgresql" || p.Environment != "staging" ||
+		p.ExternalRef != "PostgreSQLInstance team-billing/"+change("").Name || len(p.Mismatches) != 0 {
+		t.Fatalf("report %+v", p)
+	}
+}
+
+func TestRunnerReportsMismatch(t *testing.T) {
+	e := newAdapterEnv(t)
+	// The composition defaults the size: the object reads 10, not 20.
+	e.dyn.PrependReactor("get", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		u, err := e.dyn.Tracker().Get(xrGVR, "team-billing", a.(k8stesting.GetAction).GetName())
+		if err != nil {
+			return true, nil, err
+		}
+		o := u.(*unstructured.Unstructured).DeepCopy()
+		_ = unstructured.SetNestedField(o.Object, int64(10), "spec", "storageGB")
+		_ = unstructured.SetNestedField(o.Object, "other", "spec", "password")
+		return true, o, nil
+	})
+	v := values(20)
+	v["auth"] = map[string]any{"token": "t"}
+	e.push(e.key, intent(1, delivery.ProvisionCreate, v))
+	e.tick()
+	if p := provisioned(t, e.reports()[0]); strings.Join(p.Mismatches, ",") != "storageGB" {
+		t.Fatalf("mismatches %v", p.Mismatches)
+	}
+}
+
+func TestRunnerWaitsForReady(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.ready = false
+	gets := 0
+	e.dyn.PrependReactor("get", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		if gets++; gets == 3 { // the existence check, one read Provisioning, then Ready
+			u, _ := e.dyn.Tracker().Get(xrGVR, "team-billing", a.(k8stesting.GetAction).GetName())
+			markReady(u.(*unstructured.Unstructured))
+			must(t, e.dyn.Tracker().Update(xrGVR, u, "team-billing"))
+		}
+		return false, nil, nil
+	})
+	e.runner.ReadyBound, e.runner.ReadyPoll = time.Minute, time.Millisecond
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	if p := provisioned(t, e.reports()[0]); p.Phase != evidence.PhaseReady {
+		t.Fatalf("phase %s", p.Phase)
+	}
+	// Past the bound it reports what it saw.
+	e2 := newAdapterEnv(t)
+	e2.ready = false
+	clock := time.Now().Add(-time.Hour)
+	e2.runner.ReadyBound, e2.runner.ReadyPoll = time.Second, time.Millisecond
+	e2.runner.Now = func() time.Time { clock = clock.Add(400 * time.Millisecond); return clock }
+	e2.push(e2.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e2.tick()
+	if p := provisioned(t, e2.reports()[0]); p.Phase != evidence.PhaseRequested {
+		t.Fatalf("phase %s", p.Phase)
+	}
+	// A tick whose context ends while it waits applies nothing more.
+	e3 := newAdapterEnv(t)
+	e3.ready = false
+	e3.runner.ReadyBound, e3.runner.ReadyPoll = time.Minute, time.Hour
+	e3.push(e3.key, intent(1, delivery.ProvisionCreate, values(20)))
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	if err := e3.runner.Tick(ctx); !errors.Is(err, context.DeadlineExceeded) || e3.lastSeq() != "" {
+		t.Fatalf("tick %v, state %q", err, e3.lastSeq())
+	}
+}
+
+func TestAdapterRefusesUnverifiedIntent(t *testing.T) {
+	e := newAdapterEnv(t)
+	_, other, _ := ed25519.GenerateKey(rand.Reader)
+	e.push(other, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	if e.object() != nil || e.lastSeq() != "" || len(e.reports()) != 0 {
+		t.Fatal("an intent no trusted key signed was applied")
+	}
+}
+
+func TestAdapterRefusesIntentFromUnscopedRecorderKey(t *testing.T) {
+	e := newAdapterEnv(t)
+	_, extra, _ := ed25519.GenerateKey(rand.Reader)
+	e.writeTrust(RecordTrustFile, extra, nil) // a delivery.recorder.trust key for every stream
+	e.runner = e.newRunner()
+	e.push(extra, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	if e.object() != nil {
+		t.Fatal("a record key that signs every stream minted an intent")
+	}
+}
+
+func TestAdapterRefusesIntentFromOtherClusterRecorder(t *testing.T) {
+	e := newAdapterEnv(t)
+	_, other, _ := ed25519.GenerateKey(rand.Reader)
+	e.writeTrust(RecordTrustFile, other, []string{delivery.ProvisionIntentStream("other")})
+	e.runner = e.newRunner()
+	e.push(other, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	if e.object() != nil {
+		t.Fatal("another cluster's recorder minted an intent")
+	}
+	// The same key scoped to this cluster's stream may.
+	e.writeTrust(RecordTrustFile, other, []string{delivery.ProvisionIntentStream(cid)})
+	e.runner = e.newRunner()
+	e.tick()
+	if e.object() == nil {
+		t.Fatal("a key scoped to this cluster's stream was refused")
+	}
+}
+
+func TestAdapterRefusesOtherClusterIntent(t *testing.T) {
+	e := newAdapterEnv(t)
+	p := intent(1, delivery.ProvisionCreate, values(20))
+	p.Cluster = "other"
+	e.push(e.key, p)
+	e.tick()
+	if e.object() != nil {
+		t.Fatal("another cluster's intent was applied")
+	}
+}
+
+func TestAdapterRefusesIntentWithWrongPlanDigest(t *testing.T) {
+	e := newAdapterEnv(t)
+	p := intent(1, delivery.ProvisionCreate, values(20))
+	p.Changes[0].Class = "large" // not the change the approval covered
+	e.push(e.key, p)
+	e.tick()
+	if e.object() != nil {
+		t.Fatal("an intent whose changes are not its plan digest's was applied")
+	}
+}
+
+func TestAdapterRefusesReplayedOlderIntent(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.push(e.key, intent(2, delivery.ProvisionUpdate, values(30)))
+	e.tick()
+	if u := e.object(); u.GetAnnotations()[AnnotationIntentSeq] != "2" {
+		t.Fatalf("object %+v", u)
+	}
+	// The state is lost: both intents are read again and neither writes.
+	cm := &corev1.ConfigMap{}
+	must(t, e.kube.Get(t.Context(), client.ObjectKey{Namespace: adapterNS, Name: stateName}, cm))
+	cm.Data = nil
+	must(t, e.kube.Update(t.Context(), cm))
+	e.runner = e.newRunner()
+	e.tick()
+	u := e.object()
+	if got, _, _ := unstructured.NestedFieldNoCopy(u.Object, "spec", "storageGB"); u.GetAnnotations()[AnnotationIntentSeq] != "2" || got != float64(30) {
+		t.Fatalf("a replayed intent wrote: %+v", u)
+	}
+	r := e.reports()
+	if len(r) != 4 || r[2].Outcome != evidence.Insufficient || r[3].Outcome != evidence.Observed {
+		t.Fatalf("reports %+v", r)
+	}
+	if !e.logged(notOurs) {
+		t.Fatal("the refused create was not logged")
+	}
+}
+
+func TestRunnerReportsGapBeyondListingCap(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.push(e.key, intent(2, delivery.ProvisionCreate, values(20))) // intent 1 never arrives
+	e.tick()
+	if !e.logged("provision intents are missing") || e.lastSeq() != "2" {
+		t.Fatalf("gap not logged: %v", e.logs)
+	}
+}
+
+func TestRunnerReportsInsufficientForForeignManager(t *testing.T) {
+	existing := render(t, change(delivery.ProvisionUpdate), "staging", 1)
+	existing.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: FieldManager}})
+	existing.SetAnnotations(map[string]string{AnnotationIntentSeq: "1", "argocd.argoproj.io/tracking-id": "app:database.acme.io/PostgreSQLInstance:team-billing/x"})
+	e := newAdapterEnv(t, existing)
+	e.push(e.key, intent(2, delivery.ProvisionUpdate, values(30)))
+	e.tick()
+	if r := e.reports(); len(r) != 1 || r[0].Outcome != evidence.Insufficient || !e.logged("managed by") {
+		t.Fatalf("reports %+v, logs %v", r, e.logs)
+	}
+	if u := e.object(); u.GetAnnotations()[AnnotationIntentSeq] != "1" {
+		t.Fatal("an object another manager owns was written")
+	}
+}
+
+func TestRunnerNoEvidenceURLPostsNothing(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.runner.EvidenceURL = ""
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	if e.object() == nil || len(e.reports()) != 0 || len(e.runner.pending) != 0 || !e.logged("no Evidence Server") {
+		t.Fatal("a report was kept or posted with no Evidence Server")
+	}
+}
+
+func TestRunnerResumesFromLastSeq(t *testing.T) {
+	e := newAdapterEnv(t)
+	cm := &corev1.ConfigMap{}
+	must(t, e.kube.Get(t.Context(), client.ObjectKey{Namespace: adapterNS, Name: stateName}, cm))
+	cm.Data = map[string]string{StateKey: "1"}
+	must(t, e.kube.Update(t.Context(), cm))
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.push(e.key, intent(2, delivery.ProvisionCreate, values(30)))
+	e.tick()
+	u := e.object()
+	if u.GetAnnotations()[AnnotationIntentSeq] != "2" || e.lastSeq() != "2" || len(e.reports()) != 1 {
+		t.Fatalf("object %+v, state %q", u, e.lastSeq())
+	}
+}
+
+func TestRunnerRecognizesItsOwnWriteAfterACrash(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	// The seq was never recorded: the create runs again and finds its write.
+	cm := &corev1.ConfigMap{}
+	must(t, e.kube.Get(t.Context(), client.ObjectKey{Namespace: adapterNS, Name: stateName}, cm))
+	cm.Data = nil
+	must(t, e.kube.Update(t.Context(), cm))
+	e.runner = e.newRunner()
+	e.tick()
+	if r := e.reports(); len(r) != 2 || r[1].Outcome != evidence.Observed {
+		t.Fatalf("reports %+v", r)
+	}
+}
+
+func TestRunnerDeletes(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	var opts metav1.DeleteOptions
+	e.dyn.PrependReactor("delete", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		opts = a.(k8stesting.DeleteActionImpl).DeleteOptions
+		return false, nil, nil
+	})
+	e.push(e.key, intent(2, delivery.ProvisionDelete, nil))
+	e.tick()
+	if e.object() != nil || opts.PropagationPolicy == nil || *opts.PropagationPolicy != metav1.DeletePropagationOrphan {
+		t.Fatalf("stateful delete %+v", opts)
+	}
+	if p := provisioned(t, e.reports()[1]); p.Phase != evidence.PhaseDeleting {
+		t.Fatalf("phase %s", p.Phase)
+	}
+	// Deleting what is gone is done.
+	e.push(e.key, intent(3, delivery.ProvisionDelete, nil))
+	e.tick()
+	if p := provisioned(t, e.reports()[2]); p.Phase != evidence.PhaseDeleting {
+		t.Fatalf("phase %s", p.Phase)
+	}
+}
+
+func TestRunnerRefusesDeletes(t *testing.T) {
+	// A foreign object, and one whose kind cannot keep its resources.
+	foreign := render(t, change(delivery.ProvisionDelete), "staging", 1)
+	e := newAdapterEnv(t, foreign)
+	e.push(e.key, intent(1, delivery.ProvisionDelete, nil))
+	e.tick()
+	if e.object() == nil || e.reports()[0].Outcome != evidence.Insufficient {
+		t.Fatal("a delete of a foreign object ran")
+	}
+	own := foreign.DeepCopy()
+	own.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: FieldManager}})
+	unstructured.RemoveNestedField(own.Object, "spec", "crossplane")
+	e2 := newAdapterEnv(t, own)
+	e2.push(e2.key, intent(2, delivery.ProvisionDelete, nil))
+	e2.tick()
+	if e2.object() == nil || !e2.logged("cannot keep its resources") {
+		t.Fatal("a delete that cannot orphan ran")
+	}
+}
+
+// TestRunnerChangesItCannotApply covers every change the runner reports
+// Insufficient instead of writing.
+func TestRunnerChangesItCannotApply(t *testing.T) {
+	cases := map[string]func(*adapterEnv, *delivery.ProvisionIntent){
+		"the intent pins no offering digest": func(_ *adapterEnv, p *delivery.ProvisionIntent) { p.Changes[0].OfferingDigest = "" },
+		"no XRD maps to the offering":        func(_ *adapterEnv, p *delivery.ProvisionIntent) { p.Changes[0].Offering = "redis" },
+		"is not in the offering's class enum": func(_ *adapterEnv, p *delivery.ProvisionIntent) {
+			p.Changes[0].Class = "huge"
+		},
+		"the offering declares no configuration schema": func(e *adapterEnv, _ *delivery.ProvisionIntent) {
+			e.runner.Pull = func(context.Context, string) (*contract.Bundle, error) {
+				return &contract.Bundle{Contract: &contract.Contract{}}, nil
+			}
+		},
+		"unexpected end of JSON input": func(e *adapterEnv, _ *delivery.ProvisionIntent) {
+			e.runner.Pull = func(context.Context, string) (*contract.Bundle, error) { return offeringBundle("{"), nil }
+		},
+		"does not exist": func(_ *adapterEnv, p *delivery.ProvisionIntent) { p.Changes[0].Action = delivery.ProvisionUpdate },
+	}
+	for want, edit := range cases {
+		e := newAdapterEnv(t)
+		p := intent(1, delivery.ProvisionCreate, values(20))
+		edit(e, &p)
+		p.PlanDigest = delivery.ProvisionPlanDigest([]delivery.ProvisionChange{p.Changes[0].ProvisionChange})
+		e.push(e.key, p)
+		e.tick()
+		if e.object() != nil || e.lastSeq() != "1" || len(e.reports()) != 1 || !e.logged(want) {
+			t.Errorf("%s: object %v, logs %v", want, e.object(), e.logs)
+		}
+	}
+	// A create meeting an object that appeared meanwhile.
+	e := newAdapterEnv(t)
+	e.dyn.PrependReactor("create", "postgresqlinstances", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewAlreadyExists(xrGVR.GroupResource(), "x")
+	})
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	if !e.logged(notOurs) {
+		t.Fatal("a create race was not refused")
+	}
+}
+
+// TestRunnerRetriesWhatFails: an API, registry or state failure stops the
+// tick before the intent's seq is recorded.
+func TestRunnerRetriesWhatFails(t *testing.T) {
+	boom := errors.New("boom")
+	fail := func(verb, resource string) func(*adapterEnv) {
+		return func(e *adapterEnv) {
+			e.dyn.PrependReactor(verb, resource, func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, boom })
+		}
+	}
+	cases := map[string]struct {
+		action string
+		edit   func(*adapterEnv)
+	}{
+		"list xrds":     {delivery.ProvisionCreate, fail("list", "compositeresourcedefinitions")},
+		"get":           {delivery.ProvisionCreate, fail("get", "postgresqlinstances")},
+		"create":        {delivery.ProvisionCreate, fail("create", "postgresqlinstances")},
+		"delete":        {delivery.ProvisionDelete, fail("delete", "postgresqlinstances")},
+		"read offering": {delivery.ProvisionCreate, func(e *adapterEnv) { e.runner.Pull = nil; e.runner.Pull = failingPull }},
+		"ready read": {delivery.ProvisionCreate, func(e *adapterEnv) {
+			n := 0
+			e.dyn.PrependReactor("get", "postgresqlinstances", func(k8stesting.Action) (bool, runtime.Object, error) {
+				if n++; n == 2 {
+					return true, nil, boom
+				}
+				return false, nil, nil
+			})
+		}},
+	}
+	for name, c := range cases {
+		own := render(t, change(delivery.ProvisionDelete), "staging", 1)
+		own.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: FieldManager}})
+		objs := []runtime.Object{}
+		if c.action == delivery.ProvisionDelete {
+			objs = append(objs, own)
+		}
+		e := newAdapterEnv(t, objs...)
+		c.edit(e)
+		e.push(e.key, intent(2, c.action, values(20)))
+		if err := e.runner.Tick(t.Context()); err == nil || e.lastSeq() != "" {
+			t.Errorf("%s: tick %v, state %q", name, err, e.lastSeq())
+		}
+	}
+	// An update whose apply fails.
+	own := render(t, change(delivery.ProvisionUpdate), "staging", 1)
+	own.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: FieldManager}})
+	e := newAdapterEnv(t, own)
+	fail("patch", "postgresqlinstances")(e)
+	e.push(e.key, intent(2, delivery.ProvisionUpdate, values(20)))
+	if err := e.runner.Tick(t.Context()); err == nil {
+		t.Error("a failed apply was no error")
+	}
+}
+
+func failingPull(context.Context, string) (*contract.Bundle, error) {
+	return nil, errors.New("registry down")
+}
+
+func TestRunnerReadsXRDsAtV1OnACrossplaneV1Cluster(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.dyn.PrependReactor("list", "compositeresourcedefinitions", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		if a.GetResource().Version == "v2" {
+			return true, nil, apierrors.NewNotFound(xrdV2.GroupResource(), "")
+		}
+		return false, nil, nil
+	})
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick() // no v1 XRD maps to the offering: refused, never an error
+	if e.lastSeq() != "1" || !e.logged("no XRD maps") {
+		t.Fatalf("logs %v", e.logs)
+	}
+}
+
+func TestRunnerState(t *testing.T) {
+	e := newAdapterEnv(t)
+	cm := &corev1.ConfigMap{}
+	must(t, e.kube.Get(t.Context(), client.ObjectKey{Namespace: adapterNS, Name: stateName}, cm))
+	cm.Data = map[string]string{StateKey: "x"}
+	must(t, e.kube.Update(t.Context(), cm))
+	if err := e.runner.Tick(t.Context()); err == nil || !strings.Contains(err.Error(), "holds no seq") {
+		t.Fatalf("an unreadable seq: %v", err)
+	}
+	e.runner.State = "missing"
+	if err := e.runner.Tick(t.Context()); err == nil {
+		t.Fatal("a missing state ConfigMap was no error")
+	}
+	// A state that cannot be recorded.
+	e2 := newAdapterEnv(t)
+	e2.runner.Client = interceptor.NewClient(e2.kube.(client.WithWatch), interceptor.Funcs{
+		Update: func(context.Context, client.WithWatch, client.Object, ...client.UpdateOption) error {
+			return errors.New("denied")
+		},
+	})
+	e2.push(e2.key, intent(1, delivery.ProvisionCreate, values(20)))
+	if err := e2.runner.Tick(t.Context()); err == nil || !strings.Contains(err.Error(), "record the adapter state") {
+		t.Fatalf("an unrecordable state: %v", err)
+	}
+	// A state that vanishes once the intent ran.
+	e3 := newAdapterEnv(t)
+	gets := 0
+	e3.runner.Client = interceptor.NewClient(e3.kube.(client.WithWatch), interceptor.Funcs{
+		Get: func(ctx context.Context, c client.WithWatch, k client.ObjectKey, o client.Object, opts ...client.GetOption) error {
+			if gets++; gets > 1 {
+				return errors.New("gone")
+			}
+			return c.Get(ctx, k, o, opts...)
+		},
+	})
+	e3.push(e3.key, intent(1, delivery.ProvisionCreate, values(20)))
+	if err := e3.runner.Tick(t.Context()); err == nil {
+		t.Fatal("a vanished state was no error")
+	}
+	// The registry cannot be listed.
+	e4 := newAdapterEnv(t)
+	e4.runner.Repo, _ = ocireferrer.Open("127.0.0.1:1/records", ocireferrer.Options{})
+	if err := e4.runner.Tick(t.Context()); err == nil {
+		t.Fatal("an unreachable registry was no error")
+	}
+}
+
+func TestRunnerPostsInOrderAndRetries(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.status = http.StatusServiceUnavailable
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	if len(e.runner.pending) != 1 || !e.logged("report not posted") {
+		t.Fatal("a refused report was not kept")
+	}
+	e.status = 0
+	e.tick()
+	if len(e.runner.pending) != 0 || len(e.reports()) != 1 {
+		t.Fatal("the kept report was not posted")
+	}
+	// A conflict is a report the server already took.
+	e.status = http.StatusConflict
+	e.runner.pending = []evidenceenvelope.Envelope{{ID: "x"}}
+	e.tick()
+	if len(e.runner.pending) != 0 {
+		t.Fatal("a conflict was retried")
+	}
+	// An unreachable server, and a URL no request can be made of.
+	e.runner.EvidenceURL = "http://127.0.0.1:1"
+	e.runner.pending = []evidenceenvelope.Envelope{{ID: "x"}}
+	e.tick()
+	e.runner.EvidenceURL = "http://bad\x7f"
+	e.tick()
+	if len(e.runner.pending) != 1 {
+		t.Fatal("an unposted report was dropped")
+	}
+	// The queue is bounded.
+	e.runner.pending = make([]evidenceenvelope.Envelope, maxPending)
+	e.runner.report(intent(9, delivery.ProvisionCreate, nil), intent(9, delivery.ProvisionCreate, nil).Changes[0], outcome{why: "x"})
+	if len(e.runner.pending) != maxPending || !e.logged("the oldest is dropped") {
+		t.Fatal("the queue grew past its bound")
+	}
+}
+
+func TestRunnerReportEdges(t *testing.T) {
+	e := newAdapterEnv(t)
+	p := intent(1, delivery.ProvisionCreate, nil)
+	p.Revision = ""
+	e.runner.report(p, p.Changes[0], outcome{phase: evidence.PhaseReady})
+	p = intent(1, delivery.ProvisionCreate, nil)
+	p.Environment = "Not A Slug"
+	e.runner.report(p, p.Changes[0], outcome{phase: evidence.PhaseReady})
+	if len(e.runner.pending) != 0 || !e.logged("no consumer revision") || !e.logged("report not signed") {
+		t.Fatalf("logs %v", e.logs)
+	}
+	p = intent(1, delivery.ProvisionCreate, nil)
+	p.Changes[0].OfferingRepository = ""
+	if provider(p.Changes[0]) != "postgresqlinstance" {
+		t.Fatal("an offering with no repository reports no provider")
+	}
+	if (&Runner{}).now().IsZero() {
+		t.Fatal("no clock")
+	}
+}
+
+func TestRunnerStartTicksUntilDone(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.runner.State = "missing" // every tick fails, and is logged
+	e.runner.Interval = time.Millisecond
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Millisecond)
+	defer cancel()
+	if err := e.runner.Start(ctx); err != nil || !e.logged("retrying on the next tick") {
+		t.Fatalf("start %v", err)
+	}
+}
+
+func TestKeysNeverCreatesSecret(t *testing.T) {
+	c := fake.NewClientBuilder().Build()
+	if _, _, err := LoadKey(t.Context(), c, adapterNS, "pacto-crossplane-adapter-key"); err == nil {
+		t.Fatal("a missing key Secret was read")
+	}
+	if err := c.Get(t.Context(), client.ObjectKey{Namespace: adapterNS, Name: "pacto-crossplane-adapter-key"}, &corev1.Secret{}); !apierrors.IsNotFound(err) {
+		t.Fatalf("the adapter created its key Secret: %v", err)
+	}
+	_, k, _ := ed25519.GenerateKey(rand.Reader)
+	der, _ := x509.MarshalPKCS8PrivateKey(k)
+	must(t, c.Create(t.Context(), &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: adapterNS, Name: "pacto-crossplane-adapter-key"},
+		Data: map[string][]byte{"key.pem": pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})}}))
+	got, id, err := LoadKey(t.Context(), c, adapterNS, "pacto-crossplane-adapter-key")
+	if err != nil || !k.Equal(got) || !strings.HasPrefix(id, "crossplane-adapter-") || len(id) != len("crossplane-adapter-")+8 {
+		t.Fatalf("key %q %v", id, err)
+	}
+}
+
+func TestLoadVerifier(t *testing.T) {
+	if _, err := LoadVerifier(t.TempDir(), cid); err == nil {
+		t.Fatal("no trust file trusted something")
+	}
+	dir := t.TempDir()
+	must(t, os.Mkdir(filepath.Join(dir, SignerFile), 0o700)) // unreadable as a file
+	if _, err := LoadVerifier(dir, cid); err == nil {
+		t.Fatal("an unreadable trust file was no error")
+	}
+}

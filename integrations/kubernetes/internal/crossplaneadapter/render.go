@@ -23,6 +23,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	k8svalidation "k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/xrdoffering"
@@ -81,20 +82,12 @@ var (
 // record that wrote it, and names its connection Secret like the resource.
 func Render(change delivery.ProvisionChange, values map[string]any, classes []string, svc delivery.ServiceRef,
 	env string, seq int64, record string, xrds []unstructured.Unstructured) (*unstructured.Unstructured, error) {
-	xrd, err := xrdFor(change.Offering, xrds)
+	f, err := formOf(change.Offering, xrds)
 	if err != nil {
 		return nil, err
 	}
 	if !slices.Contains(classes, change.Class) {
 		return nil, fmt.Errorf("%w: %q", ErrClassNotOffered, change.Class)
-	}
-	kind, compositionRef, secretRef, err := shape(xrd)
-	if err != nil {
-		return nil, err
-	}
-	version := referenceableVersion(xrd)
-	if version == "" {
-		return nil, fmt.Errorf("%w: %s", ErrNoVersion, xrd.GetName())
 	}
 	spec := map[string]any{}
 	for k, v := range values {
@@ -103,19 +96,52 @@ func Render(change delivery.ProvisionChange, values map[string]any, classes []st
 		}
 	}
 	obj := &unstructured.Unstructured{Object: map[string]any{"spec": spec}}
-	group, _, _ := unstructured.NestedString(xrd.Object, "spec", "group")
-	obj.SetAPIVersion(group + "/" + version)
-	obj.SetKind(kind)
+	obj.SetAPIVersion(f.gvr.GroupVersion().String())
+	obj.SetKind(f.kind)
 	obj.SetNamespace(change.Namespace)
 	obj.SetName(change.Name)
 	obj.SetLabels(Labels(change, svc, env))
 	obj.SetAnnotations(map[string]string{AnnotationDeletionPolicy: change.DeletionPolicy,
 		AnnotationIntentSeq: strconv.FormatInt(seq, 10), AnnotationIntentRecord: record})
 	// The paths are fixed and spec is a map, so setting a string never fails.
-	_ = unstructured.SetNestedField(obj.Object, change.Class, compositionRef...)
+	_ = unstructured.SetNestedField(obj.Object, change.Class, f.compositionRef...)
 	_ = unstructured.SetNestedField(obj.Object,
-		delivery.ResourceName(svc.Domain, svc.Name, change.Configuration, env), secretRef...)
+		delivery.ResourceName(svc.Domain, svc.Name, change.Configuration, env), f.secretRef...)
 	return obj, nil
+}
+
+// Resource is the API resource and kind of the object Render writes for
+// offering, the one its update and delete read.
+func Resource(offering string, xrds []unstructured.Unstructured) (schema.GroupVersionResource, string, error) {
+	f, err := formOf(offering, xrds)
+	return f.gvr, f.kind, err
+}
+
+// form is what the XRD of an offering makes Render write: the resource and
+// kind, and the Composition and connection Secret paths.
+type form struct {
+	gvr                       schema.GroupVersionResource
+	kind                      string
+	compositionRef, secretRef []string
+}
+
+// formOf is the form of the one XRD that maps to offering.
+func formOf(offering string, xrds []unstructured.Unstructured) (form, error) {
+	xrd, err := xrdFor(offering, xrds)
+	if err != nil {
+		return form{}, err
+	}
+	f, err := shape(xrd)
+	if err != nil {
+		return form{}, err
+	}
+	version := referenceableVersion(xrd)
+	if version == "" {
+		return form{}, fmt.Errorf("%w: %s", ErrNoVersion, xrd.GetName())
+	}
+	f.gvr.Group, _, _ = unstructured.NestedString(xrd.Object, "spec", "group")
+	f.gvr.Version = version
+	return f, nil
 }
 
 // xrdFor is the one XRD whose slug is offering.
@@ -135,18 +161,22 @@ func xrdFor(offering string, xrds []unstructured.Unstructured) (*unstructured.Un
 	return nil, fmt.Errorf("%w %q", ErrAmbiguousSlug, offering)
 }
 
-// shape is the kind to render for xrd and its Composition and connection
-// Secret paths.
-func shape(xrd *unstructured.Unstructured) (kind string, compositionRef, secretRef []string, err error) {
+// shape is the kind and resource to render for xrd and its Composition and
+// connection Secret paths; the caller fills the group and version.
+func shape(xrd *unstructured.Unstructured) (form, error) {
 	if claim, _, _ := unstructured.NestedString(xrd.Object, "spec", "claimNames", "kind"); claim != "" {
-		return claim, claimCompositionRef, claimSecretRef, nil
+		plural, _, _ := unstructured.NestedString(xrd.Object, "spec", "claimNames", "plural")
+		return form{gvr: schema.GroupVersionResource{Resource: plural}, kind: claim,
+			compositionRef: claimCompositionRef, secretRef: claimSecretRef}, nil
 	}
 	scope, _, _ := unstructured.NestedString(xrd.Object, "spec", "scope")
 	if xrd.GetAPIVersion() != "apiextensions.crossplane.io/v2" || (scope != "" && scope != "Namespaced") {
-		return "", nil, nil, fmt.Errorf("%w: %s", ErrNotNamespaced, xrd.GetName())
+		return form{}, fmt.Errorf("%w: %s", ErrNotNamespaced, xrd.GetName())
 	}
-	kind, _, _ = unstructured.NestedString(xrd.Object, "spec", "names", "kind")
-	return kind, xrCompositionRef, xrSecretRef, nil
+	kind, _, _ := unstructured.NestedString(xrd.Object, "spec", "names", "kind")
+	plural, _, _ := unstructured.NestedString(xrd.Object, "spec", "names", "plural")
+	return form{gvr: schema.GroupVersionResource{Resource: plural}, kind: kind,
+		compositionRef: xrCompositionRef, secretRef: xrSecretRef}, nil
 }
 
 // referenceableVersion is the name of the XRD version that is served and

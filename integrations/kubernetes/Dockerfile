@@ -86,11 +86,19 @@ RUN set -eu; \
       retry env GOWORK=off GOFLAGS=-mod=mod GOPROXY=https://proxy.golang.org,direct GOPRIVATE='github.com/trianalab/*' GONOSUMDB='github.com/trianalab/*' go mod download; \
       CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} GOWORK=off GOFLAGS=-mod=mod GOPROXY=https://proxy.golang.org,direct GOPRIVATE='github.com/trianalab/*' GONOSUMDB='github.com/trianalab/*' \
         go build -tags "${GO_TAGS}" -ldflags "${LDFLAGS}" -o /workspace/manager "./${CMD}"; \
+      if [ "${CMD}" = "cmd/delivery" ]; then \
+        CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} GOWORK=off GOFLAGS=-mod=mod GOPROXY=https://proxy.golang.org,direct GOPRIVATE='github.com/trianalab/*' GONOSUMDB='github.com/trianalab/*' \
+          go build -ldflags "${LDFLAGS}" -o /workspace/crossplane-adapter ./cmd/crossplane-adapter; \
+      fi; \
     else \
       echo "workspace build: go.work resolves the local core"; \
       retry go mod download all; \
       CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} \
         go build -tags "${GO_TAGS}" -ldflags "${LDFLAGS}" -o /workspace/manager "./integrations/kubernetes/${CMD}"; \
+      if [ "${CMD}" = "cmd/delivery" ]; then \
+        CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} \
+          go build -ldflags "${LDFLAGS}" -o /workspace/crossplane-adapter ./integrations/kubernetes/cmd/crossplane-adapter; \
+      fi; \
     fi
 
 FROM gcr.io/distroless/static:nonroot AS operator
@@ -100,11 +108,13 @@ USER 65532:65532
 ENTRYPOINT ["/manager"]
 
 # The delivery image (`--target delivery`, with CMD=cmd/delivery) is the same
-# single binary: the recorder signs with sigstore-go, so it needs no cosign.
-# It carries the license text and source location of every module the
-# binary links with GO_TAGS=kms, MPL-2.0 ones included; internal/guards keeps
-# the file current.
+# binary, plus /crossplane-adapter, the provider adapter its own Deployment
+# runs: the recorder signs with sigstore-go, so it needs no cosign.
+# It carries the license text and source location of every module either
+# binary links (the delivery one with GO_TAGS=kms), MPL-2.0 ones included;
+# internal/guards keeps the file current.
 FROM operator AS delivery
+COPY --from=builder /workspace/crossplane-adapter /crossplane-adapter
 COPY integrations/kubernetes/cmd/delivery/THIRD_PARTY_NOTICES /THIRD_PARTY_NOTICES
 
 # The default target stays the operator image.

@@ -19,7 +19,8 @@ import (
 // UPDATE_NOTICES=1 go test ./internal/guards/.
 const notices = "../../cmd/delivery/THIRD_PARTY_NOTICES"
 
-// The delivery image builds with GO_TAGS=kms (see the Dockerfile), which links
+// The delivery image carries cmd/delivery and cmd/crossplane-adapter; it
+// builds with GO_TAGS=kms (see the Dockerfile), which links
 // MPL-2.0 code (hashicorp/vault/api and its helpers) besides the usual MIT, BSD
 // and Apache-2.0 modules. Every one of those licenses asks that a binary carry
 // its text, and MPL-2.0 also that recipients learn where the source is, so the
@@ -28,7 +29,7 @@ func TestDeliveryImageCarriesEveryLinkedLicense(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "go", "list", "-deps", "-tags", "kms",
-		"-f", "{{with .Module}}{{.Path}}\t{{.Version}}\t{{.Dir}}{{end}}", "../../cmd/delivery")
+		"-f", "{{with .Module}}{{.Path}}\t{{.Version}}\t{{.Dir}}{{end}}", "../../cmd/delivery", "../../cmd/crossplane-adapter")
 	// The image is linux (amd64 and arm64 link the same modules); pin it so a
 	// darwin host renders what the image links, not what the host links.
 	cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH=amd64")
@@ -70,7 +71,7 @@ func TestDeliveryImageCarriesEveryLinkedLicense(t *testing.T) {
 		t.Error("THIRD_PARTY_NOTICES must list what the linux image links, including github.com/prometheus/procfs")
 	}
 	if !bytes.Equal(got, want) {
-		t.Fatalf("%s is stale for what cmd/delivery links with -tags kms: run UPDATE_NOTICES=1 go test ./internal/guards/", notices)
+		t.Fatalf("%s is stale for what cmd/delivery and cmd/crossplane-adapter link with -tags kms: run UPDATE_NOTICES=1 go test ./internal/guards/", notices)
 	}
 }
 

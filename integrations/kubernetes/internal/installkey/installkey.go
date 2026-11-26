@@ -75,6 +75,17 @@ func Ensure(ctx context.Context, r client.Reader, w client.Client, namespace, na
 	}
 }
 
+// Read returns the key in Secret namespace/name, which Ensure created: a
+// reader that may not create Secrets waits for the operator to.
+func Read(ctx context.Context, r client.Reader, namespace, name string) (ed25519.PrivateKey, error) {
+	key := client.ObjectKey{Namespace: namespace, Name: name}
+	k, err := read(ctx, r, key)
+	if apierrors.IsNotFound(err) {
+		return nil, fmt.Errorf("the key Secret %s does not exist yet: the operator creates it", key)
+	}
+	return k, err
+}
+
 // read loads and parses the key in Secret key. A missing Secret returns the
 // API's NotFound unwrapped, so Ensure can create it.
 func read(ctx context.Context, r client.Reader, key client.ObjectKey) (ed25519.PrivateKey, error) {
