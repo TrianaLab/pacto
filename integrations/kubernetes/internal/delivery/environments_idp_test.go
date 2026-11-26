@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
@@ -284,8 +285,47 @@ func TestNoFluxObjectsWithoutDeployArtifact(t *testing.T) {
 	}
 	c := idpContract(contract.ArtifactManifests)
 	c.Publish.Deploy = "image"
-	if deployInput(c, &idpID) != nil {
+	if a, ok := deployArtifact(c, nil); !ok || deployInput("payments", a, &idpID) != nil {
 		t.Fatal("an image is no deploy artifact")
+	}
+	c.Publish.Deploy = "missing"
+	if a, ok := deployArtifact(c, nil); !ok || deployInput("payments", a, &idpID) != nil {
+		t.Fatal("a deploy artifact the contract does not list builds no Flux objects")
+	}
+	c.Publish.Deploy = ""
+	if _, ok := deployArtifact(c, nil); ok {
+		t.Fatal("a publish section with no deploy publishes no deploy artifact")
+	}
+}
+
+// TestDerivedPublishGetsFluxObjects: a contract that declares no publish
+// section gets the Flux objects of the deploy artifact its derived section
+// published, which its bundle's record names; with no such field it is
+// not delivered.
+func TestDerivedPublishGetsFluxObjects(t *testing.T) {
+	c := idpContract(contract.ArtifactManifests)
+	c.Publish = nil
+	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat, Fields: []contract.Inferred{{Field: contract.DeployArtifactField(contract.ArtifactManifests),
+		Value: "oci://ghcr.io/acme/deploy/payments", Source: "registry:ghcr.io/acme/deploy/payments", Confidence: contract.ConfidenceLikely}}}
+	pe := newPlaceEnv(t, interceptor.Funcs{}, namespace("staging"), namespace("production"))
+	pe.r.CreateAppliers, pe.r.DeployerRole = true, deployerRole
+	pe.publish(t, "payments", c, fstest.MapFS{contract.InferredRecordFile: {Data: rec.Marshal()}})
+	id := idpID
+	pe.accepted["payments"].Identity = &id
+	pe.pass(t)
+	ns := rowOf(t, pe.rows(t), "payments", "staging").Placement.Namespace
+	ptr := pe.flux(t, "OCIRepository", ns, "payments-staging")
+	if url, _, _ := unstructured.NestedString(ptr.Object, "spec", "url"); url != "oci://ghcr.io/acme/deploy/payments" {
+		t.Fatalf("pointer %v", ptr.Object)
+	}
+	pe.flux(t, "Kustomization", ns, "payments-staging")
+
+	bare := newPlaceEnv(t, interceptor.Funcs{}, namespace("staging"), namespace("production"))
+	bare.r.CreateAppliers, bare.r.DeployerRole = true, deployerRole
+	bare.publish(t, "payments", c, nil)
+	bare.pass(t)
+	if rows := bare.rows(t); len(rows) != 0 {
+		t.Fatalf("a contract with no deploy artifact is placed: %+v", rows)
 	}
 }
 

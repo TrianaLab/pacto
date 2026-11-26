@@ -289,7 +289,14 @@ func deriveSection(ctx context.Context, dir string, b *contract.Bundle, opts Pub
 		err = d.addDeploy(dir, sc, bp, findings, opts.Image)
 	}
 	if err == nil && opts.Image != "" {
-		b, err = suppliedImage(b, opts.Image, in)
+		b, err = withField(b, in, contract.Inferred{Field: "publish.build", Value: "image supplied, not built by Pacto: " + opts.Image,
+			Source: "flag:--image", Confidence: contract.ConfidenceLikely})
+	}
+	if err == nil && d.pub.Deploy != "" {
+		// The bundle keeps no publish section, so its record names the deploy
+		// artifact for the promoter that places the service.
+		b, err = withField(b, in, contract.Inferred{Field: contract.DeployArtifactField(d.pub.Deploy), Value: contract.OCIScheme + d.deploy,
+			Source: "registry:" + d.deploy, Confidence: contract.ConfidenceLikely})
 	}
 	return b, d, err
 }
@@ -312,16 +319,14 @@ func deriveRegistry(opts PublishOptions, bp discover.BuildPlan) (string, error) 
 	return v.Value, nil
 }
 
-// suppliedImage is b with its record saying the image is supplied by
-// --image, not built by Pacto.
-func suppliedImage(b *contract.Bundle, ref string, in contract.InferredInputs) (*contract.Bundle, error) {
+// withField is b with f in its record, in place of any field of the same
+// name.
+func withField(b *contract.Bundle, in contract.InferredInputs, f contract.Inferred) (*contract.Bundle, error) {
 	rec, err := recordOf(b.FS, in)
 	if err != nil {
 		return nil, err
 	}
-	rec.Fields = slices.DeleteFunc(rec.Fields, func(f contract.Inferred) bool { return f.Field == "publish.build" })
-	rec.Fields = append(rec.Fields, contract.Inferred{Field: "publish.build", Value: "image supplied, not built by Pacto: " + ref,
-		Source: "flag:--image", Confidence: contract.ConfidenceLikely})
+	rec.Fields = append(slices.DeleteFunc(rec.Fields, func(x contract.Inferred) bool { return x.Field == f.Field }), f)
 	return &contract.Bundle{Contract: b.Contract, RawYAML: b.RawYAML, FS: contract.WithInferredRecord(b.FS, rec.Marshal())}, nil
 }
 
