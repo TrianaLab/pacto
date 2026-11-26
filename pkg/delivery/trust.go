@@ -316,6 +316,23 @@ func (t TrustConfig) PinKeys() TrustConfig {
 	return out
 }
 
+// ProvisionKeys are the record keys that may sign the provision intents of
+// one cluster on behalf of its recorder: keys that list that cluster's
+// intent stream (ProvisionIntentStream) explicitly and are not revoked. A
+// key with no streams, or one scoped by a pattern, is left out: a remote or
+// rotated recorder key never mints an intent by accident.
+func (t TrustConfig) ProvisionKeys(clusterUID string) TrustConfig {
+	stream := ProvisionIntentStream(clusterUID)
+	var out TrustConfig
+	for _, k := range t.Keys {
+		if k.Role == "" && k.UntilSeq == 0 && k.UntilRecord == "" && slices.Contains(k.Streams, stream) {
+			k.Streams = []string{stream}
+			out.Keys = append(out.Keys, k)
+		}
+	}
+	return out
+}
+
 // HasTemplateKeys reports whether the config names any template key. One
 // that names none says nothing about golden paths.
 func (t TrustConfig) HasTemplateKeys() bool {

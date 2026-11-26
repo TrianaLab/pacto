@@ -481,14 +481,22 @@ func runRecorder(args []string) error {
 	if err != nil {
 		return err
 	}
+	intentVerify, err := delivery.ProvisionIntentVerifier(own, *trustFile, clusterID)
+	if err != nil {
+		return err
+	}
 	approvalsRepo := cmp.Or(*approvals, *streams+"-approvals")
 	scope, keychain := writerScope(*registry, *streams, approvalsRepo)
 	store := &delivery.RecordStore{Streams: *streams, Approvals: approvalsRepo, Verify: verify,
 		Options: ocireferrer.Options{Keychain: keychain, Insecure: oci.EnvInsecureRegistries(), Scope: scope}}
-	cluster := delivery.Cluster{Client: mgr.GetClient()}
+	// The registry reads the revision a provision renders, for the values
+	// its intent carries.
+	cluster := delivery.Cluster{Client: mgr.GetClient(), Registry: func(hosts ...string) core.Registry {
+		return oci.NewClient(keychain, oci.WithInsecureRegistries(slices.Concat(oci.EnvInsecureRegistries(), hosts)...))
+	}}
 	recorder := &delivery.Recorder{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), Cluster: cluster, Store: store,
 		Signer: signer, Trust: trust.Digest(), ClusterID: clusterID, Now: time.Now, Poll: *poll, GapGrace: time.Minute,
-		AdmissionPolicies: delivery.SplitList(*admissionPolicies), Policy: policy}
+		AdmissionPolicies: delivery.SplitList(*admissionPolicies), Policy: policy, IntentVerify: intentVerify}
 	if *sink != "" {
 		recorder.Events = &delivery.Events{Sink: *sink, Source: "/pacto-delivery/" + clusterID}
 	}

@@ -9,6 +9,7 @@ package delivery
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -151,4 +152,25 @@ func RecorderTrust(own delivery.TrustedKey, file string) (delivery.TrustConfig, 
 	}
 	_, err := signing.TrustVerifier(t)
 	return t, err
+}
+
+// ProvisionIntentVerifier verifies the provision intents of cluster
+// clusterUID as the provider's adapter does (delivery.ProvisionTrust): own,
+// the recorder's key, and the keys file lists for that cluster's intent
+// stream by name. The recorder counts only the intents an adapter would act
+// on, so the seq it pushes next leaves the adapter no gap.
+func ProvisionIntentVerifier(own delivery.TrustedKey, file, clusterUID string) (delivery.Verifier, error) {
+	signer, _ := json.Marshal(delivery.TrustConfig{Keys: []delivery.TrustedKey{own}}) // strings only; marshalling cannot fail
+	var extra []byte
+	if file != "" {
+		var err error
+		if extra, err = os.ReadFile(file); err != nil {
+			return nil, err
+		}
+	}
+	t, err := delivery.ProvisionTrust(signer, extra, clusterUID)
+	if err != nil {
+		return nil, err
+	}
+	return signing.TrustVerifier(t)
 }
