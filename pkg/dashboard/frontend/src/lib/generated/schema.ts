@@ -7260,6 +7260,19 @@ export interface components {
             total: number;
             truncated: boolean;
         };
+        "Impact.ClusterTally": {
+            /** @description Those consumers by their outcome on this cluster, only the outcomes some consumer has */
+            byOutcome: components["schemas"]["Impact.TallyBucket"][] | null;
+            /** @description The cluster's display name; never an identity */
+            cluster: string;
+            /**
+             * Format: int64
+             * @description The consumers that run on this cluster
+             */
+            consumers: number;
+            /** @description Pacto cannot see this cluster right now: a consumer there whose range accepts the change counts as unknown */
+            unseen?: boolean;
+        };
         "Impact.ConsumerIndex": {
             /** @description Whether a target snapshot was there to check the index against: only a target snapshot adds the running revisions with their declared dependencies */
             checked: boolean;
@@ -8471,7 +8484,7 @@ export interface components {
             service: components["schemas"]["ProductRef"];
             /** @description For an external answer: where each use of the external system was seen; inferred is a call seen from an inferred service */
             sources?: ("declared" | "observed" | "inferred" | "pod-spec" | "repository")[] | null;
-            /** @description The keys of the listed targets whose evidence is older than 24h before asOf, has no time, is marked stale by its source or is missing from the snapshot */
+            /** @description The keys of the listed targets whose evidence is older than 24h before asOf, has no time, is marked stale by its source, is missing from the snapshot or sits on a cluster Pacto cannot see right now */
             staleTargets?: string[] | null;
             targets?: components["schemas"]["ProductRef"][] | null;
             /**
@@ -8482,16 +8495,25 @@ export interface components {
             /** @description A runtime caller no contract describes: its service reference names no page */
             uncontracted?: boolean;
             unmet?: components["schemas"]["Contract.Mismatch"][] | null;
+            /** @description The consumer runs on a cluster Pacto cannot see right now (its sources are stale or unavailable), so a range that accepts the change counts as unknown */
+            unseen?: boolean;
             /** @description The edge types that make this service a consumer: dependency, configuration_reference, policy_reference, observed or inferred (named by the consumer's inferred record, never with a known verdict) */
             via?: string[] | null;
         };
         ProductImpactConsumersPage: {
             /** Format: int64 */
             beyondRanking: number;
+            /** @description The consumers by the named cluster they run on and their outcome there, worst first, at most 8 */
+            byCluster?: components["schemas"]["Impact.ClusterTally"][] | null;
             byConfidence: components["schemas"]["Impact.TallyBucket"][] | null;
             byOutcome: components["schemas"]["Impact.TallyBucket"][] | null;
             byOwner: components["schemas"]["Impact.OwnerTally"][] | null;
             byVerdict: components["schemas"]["Impact.TallyBucket"][] | null;
+            /**
+             * Format: int64
+             * @description The named clusters past byCluster's bound
+             */
+            clustersBeyond?: number;
             /** Format: int64 */
             count: number;
             /** Format: int64 */
@@ -8504,6 +8526,11 @@ export interface components {
             limit: number;
             /** Format: int64 */
             matching: number;
+            /**
+             * Format: int64
+             * @description The most hops from the changed service to any consumer; 1 when every consumer calls it directly
+             */
+            maxDepth?: number;
             /** Format: int64 */
             nextOffset?: number;
             /** Format: int64 */
@@ -8518,6 +8545,11 @@ export interface components {
             /** Format: int64 */
             total: number;
             truncated: boolean;
+            /**
+             * Format: int64
+             * @description The consumers whose range accepts the change that byOutcome counts unknown because they run on a cluster Pacto cannot see right now
+             */
+            unseen?: number;
         };
         ProductInferredOffering: {
             offering: components["schemas"]["ProductRef"];
