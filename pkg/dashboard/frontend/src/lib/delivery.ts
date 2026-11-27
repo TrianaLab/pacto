@@ -288,15 +288,6 @@ export function miraServiceLink(name: string, miraURL: string | undefined, range
   return `${base}/#/traces?q=${encodeURIComponent(`service.name="${name}"`)}&range=${encodeURIComponent(range)}`;
 }
 
-/**
- * entityMiraURL is the Mira address a service page may link to: only for a
- * caller whose permissions hide nothing. Mira has no sign-in and matches by
- * name, so a hidden same-named service would be one click away.
- */
-export function entityMiraURL(caps: { miraURL?: string; auth?: { hidden?: boolean } } | null | undefined): string {
-  return caps && !caps.auth?.hidden ? caps.miraURL ?? '' : '';
-}
-
 export const OUTCOMES: Record<string, string> = { Succeeded: 'succeeded', Failed: 'failed', Rejected: 'was rejected', Errored: 'could not finish' };
 export const VERIFICATIONS: Record<string, string> = { Verified: 'verified', Unverified: 'not verified', AcceptedUnknown: 'a person accepted the unknown' };
 export const PHASES: Record<string, string> = { Held: 'waits for a person', Pending: 'waits its turn', Running: 'is running', Verifying: 'is being checked', '': 'is not admitted yet' };

@@ -8,7 +8,7 @@
   import { syncPageTitle } from './lib/pageTitle.ts';
   import { initScrollRestore } from './lib/scrollRestore.ts';
   import { api } from './lib/api.ts';
-  import { entityMiraURL } from './lib/delivery.ts';
+  import { entityMiraURL } from './lib/mira.ts';
   import { createQueryOf } from './lib/createService.ts';
   import { session as auth, me, loadSession, hostSignsIn, teamGroups, personLabel } from './lib/session.svelte.ts';
   import { consumeSignInLink } from './lib/signInLink.ts';
