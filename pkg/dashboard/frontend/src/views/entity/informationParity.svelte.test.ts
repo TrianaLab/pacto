@@ -244,7 +244,7 @@ describe('revision detail keeps the whole contract inspectable', () => {
     expect(text()).toContain('30 packages');
     expect(text()).toContain('unspecified');
     // The long tail is named rather than dropped from a chart that claims coverage.
-    expect(text()).toContain('Less common licenses');
+    expect(text()).toContain('Less common licences');
     unmount(component); target.remove();
   });
 

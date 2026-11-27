@@ -41,7 +41,7 @@
         {#if c.content?.unavailable}
           <p class="cc-note" data-testid="config-unavailable"><span aria-hidden="true">? </span>Keys unknown: {c.content.unavailable}</p>
         {:else if c.content}
-          <p class="cc-note">{countOf(c.content.properties?.length ?? 0, 'key')} in its schema{#if c.content.truncated}; the schema holds {formatCount(c.content.total ?? 0)}, cut short here{/if}</p>
+          <p class="cc-note">{#if c.content.title}<bdi>{c.content.title}</bdi>: {/if}{countOf(c.content.properties?.length ?? 0, 'key')} in its schema{#if c.content.truncated}; the schema holds {formatCount(c.content.total ?? 0)}, cut short here{/if}</p>
         {/if}
       </li>
     {/each}

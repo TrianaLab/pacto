@@ -45,7 +45,7 @@ const caps = [
 describe('RevisionEntity, extension checks', () => {
   it('names each extension by its ref and says who checks it', () => {
     comp = mount(RevisionEntity, { target, props: { detail: detail({ capabilities: preview(caps) }) } });
-    const rows = [...open('Capabilities').querySelectorAll('.re-caps li')] as HTMLElement[];
+    const rows = [...open('Workload, state and capabilities').querySelectorAll('.re-caps li')] as HTMLElement[];
     expect(rows.length).toBe(5);
     expect(rows.slice(0, 4).map((r) => r.querySelector('.ri-name')!.textContent)).toEqual(
       ['x.acme.io/backup', 'x.acme.io/restore', 'x.acme.io/audit', 'x.acme.io/quota']);
@@ -82,7 +82,7 @@ describe('RevisionEntity, extension checks', () => {
     const unanswered = [{ type: 'extension', ref: 'x.acme.io/backup', check: { ref: 'x.acme.io/backup', state: 'unknown', producer: 'acme-backup', producerKeyId: 'k1',
       asOf: '2026-11-22T03:00:00Z', source: 'evidence-prod', reason: 'reported unsupported by acme-backup', provenance: 'observed' } }];
     comp = mount(RevisionEntity, { target, props: { detail: detail({ capabilities: preview(unanswered) }) } });
-    const row = open('Capabilities').querySelector('.re-caps li') as HTMLElement;
+    const row = open('Workload, state and capabilities').querySelector('.re-caps li') as HTMLElement;
     expect(row.querySelector('.prov-mark [role="note"]')!.textContent).toMatch(/^Reported unsupported by acme-backup\. Last report: acme-backup \(key k1\) /);
   });
 
@@ -92,7 +92,7 @@ describe('RevisionEntity, extension checks', () => {
       { type: 'extension', ref: 'x.acme.io/audit', check: { ref: 'x.acme.io/audit', state: 'unknown', producer: 'dr-audit', source: 'evidence-prod', provenance: 'observed' } },
     ];
     comp = mount(RevisionEntity, { target, props: { detail: detail({ capabilities: preview(fallback) }) } });
-    const rows = [...open('Capabilities').querySelectorAll('.re-caps li')] as HTMLElement[];
+    const rows = [...open('Workload, state and capabilities').querySelectorAll('.re-caps li')] as HTMLElement[];
     expect(rows[0].querySelector('[data-testid="ext-check"]')!.textContent!.trim()).toBe('Reported absent by acme-backup');
     expect(rows[1].querySelector('.prov-mark [role="note"]')!.textContent).toBe('Last report: dr-audit. Source: evidence-prod.');
   });

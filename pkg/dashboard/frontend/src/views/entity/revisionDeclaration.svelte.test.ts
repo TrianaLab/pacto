@@ -1,6 +1,6 @@
 /**
- * Who declared a revision, on the revision page: one muted line in the Inferred block
- * with one mark, shown even when every cluster field was dropped, naming no subject for
+ * Who declared a revision, on the revision page: one muted line above the folds with
+ * one mark, shown even when every cluster field was dropped, naming no subject for
  * an unverified signer and no namespace the viewer may not read.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -37,10 +37,10 @@ describe('RevisionEntity, declaration', () => {
     expect(line()).toBeNull();
   });
 
-  it('shows one line with one mark inside the Inferred block, the long subject inside bdi', () => {
+  it('shows one line with one mark above the folds, the long subject inside bdi', () => {
     render({ inferred: [field], inferredTotal: 1, declaration: signed, inferredCoverage: [{ source: 'cluster:x', state: 'complete' }] });
     const l = line()!;
-    expect(l.closest('[data-testid="revision-inferred"]')).toBeTruthy();
+    expect(l.closest('details')).toBeNull();
     expect(l.querySelectorAll('.prov-mark').length).toBe(1);
     expect(l.querySelector('button[aria-label="About this declaration"]')).toBeTruthy();
     expect(l.querySelector('bdi')!.textContent).toContain(LONG);

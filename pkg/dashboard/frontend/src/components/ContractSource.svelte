@@ -18,7 +18,7 @@
   $effect(() => {
     const key = revisionKey;
     doc = null; error = null;
-    Promise.resolve().then(() => api.fleetRevisionDocument(key, 'pacto.yaml')).then((d) => { if (key === revisionKey) doc = d.document; }, (e) => { error = e; });
+    Promise.resolve().then(() => api.fleetRevisionDocument(key, 'pacto.yaml')).then((d) => { if (key === revisionKey) doc = d.document; }).catch((e) => { if (key === revisionKey) error = e; });
   });
   const PER = 120;
   // Split on \n only, so the lines joined with \n are the bytes the bundle holds.
