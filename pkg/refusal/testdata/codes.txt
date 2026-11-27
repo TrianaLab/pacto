@@ -81,6 +81,8 @@ ParameterSensitive
 ClassNotOffered
 TierNotTunable
 OfferingAcceptanceUnknown
+ParameterRequired
+BlockSignatureUnverified
 NoPrincipal
 SelfPrincipal
 NotAPerson

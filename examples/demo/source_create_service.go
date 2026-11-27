@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -12,11 +13,11 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/internal/shellquote"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // demoPathConfigurations names the configuration of the demo's golden path
@@ -180,23 +181,41 @@ func demoCreateRefusals(p dashboard.CreateServicePath, in dashboard.CreateServic
 		}
 		cfg := cmp.Or(demoPathConfigurations[pick.Offering], pick.Offering)
 		schema, _ := p.View.OfferingSchema(prov.Revision.Key, demoProviderConfiguration(prov))
-		for _, r := range validation.CheckOfferingValues(schema, pick.Values, nil) {
-			key := strings.TrimPrefix(r.Field, "values.")
-			code, _ := refusal.Parse(string(r.Code)) // ponytail: every value check code is a catalog code
-			rf := refusal.New(code, "configurations["+cfg+"].values."+key, r.Message).WithCLI(initCLI)
-			if r.Closest != nil {
-				rf = rf.WithClosest(fmt.Sprint(r.Closest)).WithCLI(initCLI + " --set " + shellquote.Quote(fmt.Sprintf("configurations[%s].values.%s=%v", cfg, key, r.Closest)))
-				data, _ := json.Marshal(map[string]any{"offerings": []dashboard.CreateServiceOffering{{Offering: pick.Offering, Values: map[string]any{key: r.Closest}}}}) // ponytail: decoded values always marshal
+		in := block.Input{Block: block.Block{Kind: block.KindOffering, Name: pick.Offering, Params: schema}, Values: pick.Values}
+		for _, r := range block.Check(context.Background(), in) {
+			if r.Code == refusal.ParameterRequired {
+				// ponytail: the demo checks the pick alone and the golden path
+				// sets the rest (size); the real create judges them merged.
+				continue
+			}
+			key := strings.TrimPrefix(r.Path, "values.")
+			rf := refusal.New(r.Code, "configurations["+cfg+"].values."+key, r.Message).WithCLI(initCLI)
+			if r.Closest != "" {
+				closest := demoTyped(r.Closest)
+				rf = rf.WithClosest(r.Closest).WithCLI(initCLI + " --set " + shellquote.Quote(fmt.Sprintf("configurations[%s].values.%s=%s", cfg, key, r.Closest)))
+				data, _ := json.Marshal(map[string]any{"offerings": []dashboard.CreateServiceOffering{{Offering: pick.Offering, Values: map[string]any{key: closest}}}}) // ponytail: decoded values always marshal
 				rf = rf.WithMCP(string(data))
 			}
 			ref := dashboard.CreateRefused(rf)
-			for _, a := range r.Allowed {
-				ref.Allowed = append(ref.Allowed, fmt.Sprint(a))
+			if props, _ := schema["properties"].(map[string]any); r.Closest != "" {
+				enum, _ := props[key].(map[string]any)["enum"].([]any)
+				for _, a := range enum {
+					ref.Allowed = append(ref.Allowed, fmt.Sprint(a))
+				}
 			}
 			out = append(out, ref)
 		}
 	}
 	return out
+}
+
+// demoTyped is a closest value as the JSON value it reads as, else the text.
+func demoTyped(s string) any {
+	var v any
+	if json.Unmarshal([]byte(s), &v) != nil {
+		return s
+	}
+	return v
 }
 
 // demoProviderConfiguration is the provider's configuration the parameters

@@ -16,7 +16,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -231,7 +233,7 @@ func TestWrapParamsClosedAndTiered(t *testing.T) {
 		if open := schemax.OpenPaths(s); len(open) != 0 {
 			t.Errorf("%s: open paths %v", src.Kind, open)
 		}
-		if refused := validation.CheckOfferingValues(s, nil, nil); len(refused) != 0 {
+		if refused := block.Check(t.Context(), block.Input{Block: block.Block{Params: s}}); len(refused) != 1 || refused[0].Code != refusal.ParameterRequired {
 			t.Errorf("%s: %+v", src.Kind, refused)
 		}
 		if !schemax.Tiered(s) {

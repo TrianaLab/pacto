@@ -1,0 +1,92 @@
+// Package block is the kernel every building block goes through: one
+// description of a block (its kind, closed parameters, outputs,
+// requirements, suite and provenance), the facts of the installation it is
+// checked against and the one validator, Check. It is Kubernetes-free and
+// never imports pkg/delivery, internal/* or an adapter: the delivery gate,
+// the CLI and the create path call it, never the reverse.
+package block
+
+import (
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
+)
+
+// Kind names what a block is. Kinds are data: each is a row of Kinds().
+type Kind string
+
+// The block kinds. Rows land in Kinds() with the story that plans the kind.
+const (
+	KindService             Kind = "service"
+	KindOffering            Kind = "offering"
+	KindGoldenPath          Kind = "golden-path"
+	KindEnvironmentOffering Kind = "environment-offering"
+	KindSettings            Kind = "settings"
+	KindPolicy              Kind = "policy"
+	KindAgentAccess         Kind = "agent-access"
+	KindAdoption            Kind = "adoption"
+)
+
+// Origin says where a block's draft came from.
+type Origin string
+
+// The origins of a block.
+const (
+	OriginAuthored Origin = "authored"
+	OriginInferred Origin = "inferred"
+	OriginWrapped  Origin = "wrapped"
+	OriginCatalog  Origin = "catalog"
+	OriginImported Origin = "imported"
+)
+
+// Ref is a block's published reference; Digest is set once resolved.
+type Ref struct{ Repo, Version, Digest string }
+
+// Block is one building block as the kernel reads it.
+type Block struct {
+	Ref  Ref
+	Kind Kind
+	// Name is the name consumers know the block by: service.offering for an
+	// offering, the service name otherwise.
+	Name string
+	// Params is the block's closed parameter schema, tiers included.
+	Params     schemax.Doc
+	Produces   []Output
+	Requires   []Requirement
+	Suite      []contract.Check
+	Provenance Provenance
+}
+
+// Output is one thing a block produces: an interface, a capability or a
+// connection key, by name.
+type Output struct{ Kind, Name string }
+
+// Requirement is one thing a block needs from elsewhere: a dependency, an
+// external system or a provider configuration.
+type Requirement struct{ Kind, Name, Ref string }
+
+// Provenance is who published a block and where it came from.
+type Provenance struct {
+	Origin            Origin
+	Signer, Publisher string
+}
+
+// Facts are the installation facts a check reads, given explicitly so the
+// same input gives the same answer on every surface.
+type Facts struct {
+	// Consumable is the offerings the caller may consume, by name; nil when
+	// the caller does not judge acceptance (pacto check reads no installation).
+	Consumable []string
+	// Read is whether the facts were read whole. A rule that needs a fact
+	// the read missed answers its Unknown code, never a pass.
+	Read    bool
+	Profile string
+}
+
+// Input is everything one check needs: the block, the values a consumer
+// sets once and per environment, and the facts.
+type Input struct {
+	Block        Block
+	Values       map[string]any
+	Environments map[string]map[string]any
+	Facts        Facts
+}

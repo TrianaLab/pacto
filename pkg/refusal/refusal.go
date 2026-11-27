@@ -28,11 +28,15 @@ const (
 	FamilyMember     Family = "member"
 	FamilySignIn     Family = "sign-in"
 	FamilyCall       Family = "call"
+	// FamilyInfo holds notes a check reports beside the rules that refuse:
+	// a note is never a refusal (New panics on one) and no refusal schema
+	// lists it.
+	FamilyInfo Family = "info"
 )
 
 // Families are the families in reference order.
 var Families = []Family{FamilyWrite, FamilyPublish, FamilyApply, FamilyProvision, FamilyParameters,
-	FamilyDelivery, FamilyMember, FamilySignIn, FamilyCall}
+	FamilyDelivery, FamilyMember, FamilySignIn, FamilyCall, FamilyInfo}
 
 // CatalogVersion names this catalog. It changes only when the catalog's
 // format does; new codes keep it.
@@ -80,11 +84,13 @@ func (r *Refusal) Error() string {
 func Catalog() []Entry { return slices.Clone(catalog) }
 
 // CodeSchema is the JSON Schema of a refusal code: the catalog's codes as an
-// enum, in catalog order.
+// enum, in catalog order, notes (family info) left out.
 func CodeSchema() map[string]any {
-	codes := make([]string, len(catalog))
-	for i, e := range catalog {
-		codes[i] = string(e.Code)
+	var codes []string
+	for _, e := range catalog {
+		if e.Family != FamilyInfo {
+			codes = append(codes, string(e.Code))
+		}
 	}
 	return map[string]any{"type": "string", "enum": codes,
 		"description": "a code from " + CatalogVersion + "; meanings at pacto://refusals and docs/refusal-reference.md"}
@@ -122,8 +128,8 @@ func Lookup(c Code) (Entry, bool) {
 // one, and the architecture tests forbid it outside this package.
 func New(code Code, path, message string) *Refusal {
 	e, ok := Lookup(code)
-	if !ok {
-		panic("refusal: " + string(code) + " is not in " + CatalogVersion)
+	if !ok || e.Family == FamilyInfo {
+		panic("refusal: " + string(code) + " is not a refusal in " + CatalogVersion)
 	}
 	return &Refusal{Code: code, Path: path, Message: message, CLI: e.Next, MCP: e.MCP}
 }

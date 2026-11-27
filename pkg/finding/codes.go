@@ -85,6 +85,7 @@ const (
 	CodeParameterNotDeclared Code = Code(refusal.ParameterNotDeclared) // a field the offering's schema does not declare
 	CodeClassNotOffered      Code = Code(refusal.ClassNotOffered)      // a class the offering does not offer
 	CodeParameterSensitive   Code = Code(refusal.ParameterSensitive)   // a literal value for a writeOnly or sensitive-named field, which a Secret reference sets
+	CodeParameterRequired    Code = Code(refusal.ParameterRequired)    // a parameter the offering requires is missing
 	// A wrapped workload whose render differs from what runs: managing it
 	// would change the running workload, so it stays observe-only.
 	CodeWrapWouldChangeWorkload Code = Code(refusal.WrapWouldChangeWorkload)
@@ -203,6 +204,7 @@ var registry = map[Code]codeMeta{
 	CodeParameterNotDeclared:           {CategoryConfigurationViolation, SeverityError},
 	CodeClassNotOffered:                {CategoryConfigurationViolation, SeverityError},
 	CodeParameterSensitive:             {CategoryConfigurationViolation, SeverityError},
+	CodeParameterRequired:              {CategoryMissingConfiguration, SeverityError},
 	CodeWrapWouldChangeWorkload:        {CategoryConfigurationViolation, SeverityError},
 	CodeInferredRecordInvalid:          {CategoryInvalidFile, SeverityError},
 	CodeDeclarationRangeNotAccepted:    {CategoryInvalidFile, SeverityError},

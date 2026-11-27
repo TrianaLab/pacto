@@ -42,6 +42,7 @@ import (
 var corePackages = []string{
 	"github.com/trianalab/pacto/v4/internal/fleetgen",
 	"github.com/trianalab/pacto/v4/pkg/backstage/...",
+	"github.com/trianalab/pacto/v4/pkg/block/...",
 	"github.com/trianalab/pacto/v4/pkg/catalog/...",
 	"github.com/trianalab/pacto/v4/pkg/contract/...",
 	"github.com/trianalab/pacto/v4/pkg/contractview/...",
@@ -258,6 +259,21 @@ func TestRefusalIsALeaf(t *testing.T) {
 	}
 	if got := strings.TrimSpace(string(out)); got != "github.com/trianalab/pacto/v4/pkg/refusal" {
 		t.Errorf("boundary violation: pkg/refusal reaches %q; it imports only the standard library", got)
+	}
+}
+
+// TestBlockImportsNoDelivery keeps the block kernel below every caller:
+// pkg/delivery's gates, the CLI and the adapters call block.Check, so
+// pkg/block reaching pkg/delivery, internal/* or an adapter would invert
+// the layering (one validator, called from every layer).
+func TestBlockImportsNoDelivery(t *testing.T) {
+	const mod = "github.com/trianalab/pacto/v4/"
+	for _, dep := range deps(t, mod+"pkg/block/...") {
+		for _, bad := range []string{mod + "pkg/delivery", mod + "internal/", mod + "pkg/wrapgen", mod + "pkg/managedres", "github.com/trianalab/pacto/integrations/"} {
+			if strings.HasPrefix(dep, bad) {
+				t.Errorf("boundary violation: pkg/block reaches %q; the kernel imports no delivery, internal package or adapter", dep)
+			}
+		}
 	}
 }
 

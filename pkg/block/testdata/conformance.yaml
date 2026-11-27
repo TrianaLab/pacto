@@ -1,0 +1,118 @@
+# The cross-layer conformance table: one row per mistake, the fixture that
+# makes it (a folder under conformance/, consuming the offering in
+# conformance/pg), the invalid input and the code each layer answers.
+# n/a marks a layer that cannot see the mistake. Drivers: check
+# (TestConformanceCheck), plan, admission, after_apply, mcp, form and kind
+# land with the stories that own them; a story that adds a code appends its
+# row.
+rows:
+  - name: out of range
+    fixture: out-of-range
+    input: "storageGi: 900 against a maximum of 500, inline and in environments/production.yaml"
+    form: ParameterOutOfRange
+    mcp: ParameterOutOfRange
+    check: ParameterOutOfRange
+    plan: ParameterOutOfRange
+    admission: n/a
+    after_apply: ParameterOutOfRange
+    kind: ParameterOutOfRange
+  - name: unknown key
+    fixture: unknown-key
+    input: "storegeGi: 20, a key the offering does not declare"
+    form: ParameterNotDeclared
+    mcp: ParameterNotDeclared
+    check: ParameterNotDeclared
+    plan: ParameterNotDeclared
+    admission: n/a
+    after_apply: n/a
+    kind: ParameterNotDeclared
+  - name: class not offered
+    fixture: class
+    input: "class: xl, not in the offering's classes"
+    form: ClassNotOffered
+    mcp: ClassNotOffered
+    check: ClassNotOffered
+    plan: ClassNotOffered
+    admission: n/a
+    after_apply: n/a
+    kind: ClassNotOffered
+  - name: contract field per environment
+    fixture: tier
+    input: "engine set in environments/production.yaml; the offering does not mark it tunable"
+    form: n/a
+    mcp: TierNotTunable
+    check: TierNotTunable
+    plan: TierNotTunable
+    admission: n/a
+    after_apply: n/a
+    kind: TierNotTunable
+  - name: sensitive value inline
+    fixture: sensitive
+    input: "password: <literal>, a writeOnly parameter"
+    form: ParameterSensitive
+    mcp: ParameterSensitive
+    check: ParameterSensitive
+    plan: ParameterSensitive
+    admission: n/a
+    after_apply: n/a
+    kind: ParameterSensitive
+  - name: required parameter missing
+    fixture: required
+    input: "no region, a parameter the offering requires"
+    form: ParameterRequired
+    mcp: ParameterRequired
+    check: ParameterRequired
+    plan: ParameterRequired
+    admission: n/a
+    after_apply: n/a
+    kind: ParameterRequired
+  - name: offering not accepted
+    fixture: ""
+    input: "an offering the caller may not consume, inferred, hidden or absent"
+    form: OfferingNotAccepted
+    mcp: OfferingNotAccepted
+    check: n/a
+    plan: OfferingNotAccepted
+    admission: n/a
+    after_apply: n/a
+    kind: OfferingNotAccepted
+  - name: offering acceptance unknown
+    fixture: ""
+    input: "the offerings list was read partially and does not name the offering"
+    form: OfferingAcceptanceUnknown
+    mcp: OfferingAcceptanceUnknown
+    check: n/a
+    plan: OfferingAcceptanceUnknown
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: unknown environment
+    fixture: ""
+    input: "values for an environment the contract does not declare"
+    form: EnvironmentNotDeclared
+    mcp: EnvironmentNotDeclared
+    check: n/a
+    plan: EnvironmentNotDeclared
+    admission: n/a
+    after_apply: n/a
+    kind: EnvironmentNotDeclared
+  - name: raw claim in the deploy artifact
+    fixture: ""
+    input: "a Crossplane claim written into the manifests the applier applies"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: RawInfraInArtifact
+    admission: n/a
+    after_apply: n/a
+    kind: RawInfraInArtifact
+  - name: golden path signature unverified
+    fixture: ""
+    input: "a create from a golden path no template key of the trust config verifies"
+    form: n/a
+    mcp: BlockSignatureUnverified
+    check: n/a
+    plan: BlockSignatureUnverified
+    admission: n/a
+    after_apply: n/a
+    kind: n/a

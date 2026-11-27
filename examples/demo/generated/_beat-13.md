@@ -14,11 +14,12 @@ PASS cross-field
 PASS policy
 PASS configuration-refs
 FAIL environments
+  examples/demo/bundles/storefront-web/v1.2.1/environments/preview.yaml:4:3: ERROR [TierNotTunable] environments[2].file: environment preview: platform.region is contract-tier in offering platform-app-config 1.0.1, so it cannot change per environment. Next: set it once in configurations[0].values, or ask platform-foundations to mark it x-pacto-tier: tunable
   examples/demo/bundles/storefront-web/v1.2.1/environments/production.yaml:5:3: ERROR [ENVIRONMENT_VALUES_INVALID] environments[1].file: environment production: configuration chart at /chart/ingress: missing property 'host'
 SKIP guarantees         no dependency declares requires
 SKIP readiness          not requested (--readiness)
 SKIP closure            not requested (--closure)
 Completeness: 62% (5 of 8): missing summary, runtime, readiness
-Next: fix environments[1].file at examples/demo/bundles/storefront-web/v1.2.1/environments/production.yaml:5:3 [ENVIRONMENT_VALUES_INVALID], then run pacto validate examples/demo/bundles/storefront-web/v1.2.1
-validation failed with 1 error(s)
+Next: fix environments[2].file at examples/demo/bundles/storefront-web/v1.2.1/environments/preview.yaml:4:3 [TierNotTunable], then run pacto validate examples/demo/bundles/storefront-web/v1.2.1
+validation failed with 2 error(s)
 ```

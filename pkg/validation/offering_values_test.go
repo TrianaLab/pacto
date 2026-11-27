@@ -56,7 +56,7 @@ func short(rs []OfferingValueRefusal) []wantRefusal {
 	return out
 }
 
-func TestCheckOfferingValues(t *testing.T) {
+func TestBlockFindings(t *testing.T) {
 	schema := decodeSchema(t, offeringValuesSchema)
 	for _, tc := range []struct {
 		name   string
@@ -89,7 +89,10 @@ func TestCheckOfferingValues(t *testing.T) {
 		{"untiered per environment reads contract", nil, map[string]map[string]any{"prod": {"engine": "postgres"}},
 			[]wantRefusal{{finding.CodeTierNotTunable, "environments[prod].values.engine", nil, nil}}},
 		{"tunable per environment passes", nil, map[string]map[string]any{"prod": {"storageGi": 50}}, nil},
-		{"a missing required value is left to the contract", map[string]any{"tls": map[string]any{}}, nil, nil},
+		{"a missing required value", map[string]any{"tls": map[string]any{}}, nil,
+			[]wantRefusal{{finding.CodeParameterRequired, "values.tls.mode", nil, nil}}},
+		{"a required value an environment sets is judged merged", map[string]any{"tls": map[string]any{}}, map[string]map[string]any{"prod": {"tls": map[string]any{"mode": "require"}}},
+			[]wantRefusal{{finding.CodeTierNotTunable, "environments[prod].values.tls.mode", nil, nil}}},
 		{"valid set", map[string]any{"class": "large", "storageGi": 100, "engine": "postgres", "backups": true}, nil, nil},
 		{"several bad values in field order", map[string]any{"zzz": 1, "class": "medium", "storageGi": 900},
 			map[string]map[string]any{"prod": {"storageGi": 1}, "dev": {"engine": "postgres"}},
@@ -102,7 +105,7 @@ func TestCheckOfferingValues(t *testing.T) {
 			}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := short(CheckOfferingValues(schema, tc.values, tc.perEnv))
+			got := short(BlockFindings(schema, tc.values, tc.perEnv))
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("got %#v\nwant %#v", got, tc.want)
 			}
@@ -112,7 +115,7 @@ func TestCheckOfferingValues(t *testing.T) {
 
 func TestCheckOfferingValuesMessages(t *testing.T) {
 	schema := decodeSchema(t, offeringValuesSchema)
-	got := CheckOfferingValues(schema, map[string]any{"storageGi": 900, "class": "medium", "zzz": 1},
+	got := BlockFindings(schema, map[string]any{"storageGi": 900, "class": "medium", "zzz": 1},
 		map[string]map[string]any{"prod": {"engine": "postgres"}})
 	for i, want := range []string{
 		"environments[prod].values.engine is contract-tier in this offering, so it cannot change per environment: set it once in values, or ask the offering owner to mark it x-pacto-tier: tunable",
@@ -128,7 +131,7 @@ func TestCheckOfferingValuesMessages(t *testing.T) {
 
 func TestCheckOfferingValuesRefusesSensitiveLiteral(t *testing.T) {
 	schema := decodeSchema(t, offeringValuesSchema)
-	got := CheckOfferingValues(schema, map[string]any{
+	got := BlockFindings(schema, map[string]any{
 		"password": 12345, "admin": map[string]any{"user": "root-secret"}, "dbPassword": "s3cr3t", "unsetPassword": nil,
 	}, map[string]map[string]any{"prod": {"password": "hunter2"}})
 	want := []wantRefusal{
@@ -155,7 +158,7 @@ func TestCheckOfferingValuesRefusesSensitiveLiteral(t *testing.T) {
 
 func TestCheckOfferingValuesNested(t *testing.T) {
 	schema := decodeSchema(t, offeringValuesSchema)
-	got := short(CheckOfferingValues(schema, map[string]any{"tls": map[string]any{"mode": "strict", "mdoe": "x"}}, nil))
+	got := short(BlockFindings(schema, map[string]any{"tls": map[string]any{"mode": "strict", "mdoe": "x"}}, nil))
 	want := []wantRefusal{
 		{finding.CodeParameterNotDeclared, "values.tls.mdoe", "mode", nil},
 		{finding.CodeParameterOutOfRange, "values.tls.mode", "off", []any{"off", "require"}},
@@ -166,7 +169,7 @@ func TestCheckOfferingValuesNested(t *testing.T) {
 	// A violation of the whole set names the values themselves.
 	root := decodeSchema(t, `{"type": "object", "additionalProperties": false, "maxProperties": 1,
 	  "properties": {"a": {"type": "string"}, "b": {"type": "string"}}}`)
-	if got := short(CheckOfferingValues(root, map[string]any{"a": "x", "b": "y"}, nil)); !reflect.DeepEqual(got, []wantRefusal{{finding.CodeParameterOutOfRange, "values", nil, nil}}) {
+	if got := short(BlockFindings(root, map[string]any{"a": "x", "b": "y"}, nil)); !reflect.DeepEqual(got, []wantRefusal{{finding.CodeParameterOutOfRange, "values", nil, nil}}) {
 		t.Fatalf("root: got %#v", got)
 	}
 }
@@ -177,7 +180,7 @@ func TestCheckOfferingValuesOpenSchemaRefusesAll(t *testing.T) {
 		"unreadable": `{"type": "object", "additionalProperties": false, "properties": {"size": {"type": "string", "pattern": "("}}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := CheckOfferingValues(decodeSchema(t, text), map[string]any{"storageGi": 20}, nil)
+			got := BlockFindings(decodeSchema(t, text), map[string]any{"storageGi": 20}, nil)
 			if len(got) != 1 || got[0].Code != "OfferingSchemaOpen" || got[0].Field != "values" ||
 				!strings.HasSuffix(got[0].Message, ": its owner closes it before anyone consumes it") {
 				t.Fatalf("got %#v", got)

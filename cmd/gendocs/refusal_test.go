@@ -37,3 +37,13 @@ func TestCodeCell(t *testing.T) {
 		t.Fatal(code("pacto a|b"))
 	}
 }
+
+// TestRefusalReferenceSkipsEmptyFamilies: a family that holds no code yet
+// (info, until a note lands) gets no section.
+func TestRefusalReferenceSkipsEmptyFamilies(t *testing.T) {
+	var b bytes.Buffer
+	_ = writeRefusalReference(&b)
+	if strings.Contains(b.String(), "## Notes Pacto reports") {
+		t.Fatal("an empty family has a section")
+	}
+}

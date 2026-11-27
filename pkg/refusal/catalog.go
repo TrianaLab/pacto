@@ -96,6 +96,8 @@ const (
 	ClassNotOffered           Code = "ClassNotOffered"
 	TierNotTunable            Code = "TierNotTunable"
 	OfferingAcceptanceUnknown Code = "OfferingAcceptanceUnknown"
+	ParameterRequired         Code = "ParameterRequired"
+	BlockSignatureUnverified  Code = "BlockSignatureUnverified"
 
 	// Delivery family: operations, decisions, principals and the dashboard's
 	// delivery API.
@@ -310,6 +312,8 @@ var catalog = []Entry{
 	{Code: ClassNotOffered, Family: FamilyParameters, Meaning: "Pacto checked the class against the offering's classes and it is not offered", Next: "pick a class the offering offers", MCP: "pacto_check"},
 	{Code: TierNotTunable, Family: FamilyParameters, Meaning: "Pacto checked the field an environment sets and the offering does not mark it tunable", Next: "set the field in configurations[].values and publish a new version", MCP: "pacto_check"},
 	{Code: OfferingAcceptanceUnknown, Family: FamilyParameters, Meaning: "Pacto checked the offerings you may consume and the list it read was partial: the offering may exist", Next: "pacto fleet offerings", MCP: "pacto_fleet_search"},
+	{Code: ParameterRequired, Family: FamilyParameters, Meaning: "Pacto checked the values against the offering's parameter schema and a required parameter is missing", Next: "set the parameter the path names", MCP: "pacto_check"},
+	{Code: BlockSignatureUnverified, Family: FamilyParameters, Meaning: "Pacto checked the block's signature and could not verify it, so a person decides whether to use it", Next: "add a template key that signs the block to the trust config (pacto init --from <ref> --trust <file>)", MCP: "pacto_block_get", Person: true},
 
 	// delivery
 	{Code: NoPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked that an agent names the person it acts for and it names none", Next: "propose again with --on-behalf-of <person>", MCP: readOnly, Person: true},

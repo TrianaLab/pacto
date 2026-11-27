@@ -129,7 +129,7 @@ func checkEnvironment(c *contract.Contract, i int, env contract.Environment, bun
 		if !valuesChecked(c, cfg, ok) {
 			continue
 		}
-		schema, doc, tiered, err := environmentSchema(cfg, bundleFS, refs)
+		schema, doc, offering, err := environmentSchema(cfg, bundleFS, refs)
 		if err != nil {
 			r.AddWarning(path, "ENVIRONMENT_VALUES_UNVERIFIED", fmt.Sprintf("environment %s: cannot check the values for configuration %s: %v", env.Name, cfg.Name, err))
 			unverified = append(unverified, env.Name+"/"+cfg.Name)
@@ -146,7 +146,7 @@ func checkEnvironment(c *contract.Contract, i int, env contract.Environment, bun
 		o := offeringParams{r: refs[cfg.Name], doc: doc, cfgIdx: j, subject: func(p []string) string {
 			return "environment " + env.Name + ": " + strings.Join(append([]string{cfg.Name}, p...), ".")
 		}}
-		for _, f := range valuesFindings(o, schema, tiered, cfg.Values, given, legacy) {
+		for _, f := range valuesFindings(o, schema, offering, cfg.Values, given, legacy) {
 			fail(f.code, append([]string{cfg.Name}, f.path...), raw, f.msg)
 		}
 	}
@@ -180,18 +180,18 @@ func valuesChecked(c *contract.Contract, cfg contract.Configuration, given bool)
 }
 
 // environmentSchema is the schema environment values for cfg are checked
-// against and, when it comes from a tiered offering, that offering's schema
-// decoded (see [tieredOffering]).
+// against and, when it comes from an offering, that offering's schema
+// decoded (see [offeringDoc]).
 func environmentSchema(cfg contract.Configuration, bundleFS fs.FS, refs ConfigRefs) (*jsonschema.Schema, any, bool, error) {
 	schema, err := loadConfigSchema(cfg, bundleFS, refs)
 	if err != nil {
 		return nil, nil, false, err
 	}
-	doc, tiered, why := tieredOffering(refs[cfg.Name])
+	doc, offering, why := offeringDoc(refs[cfg.Name])
 	if why != "" {
 		return nil, nil, false, errors.New(why)
 	}
-	return schema, doc, tiered, nil
+	return schema, doc, offering, nil
 }
 
 // loadConfigSchema compiles a configuration's schema from the bundle, or

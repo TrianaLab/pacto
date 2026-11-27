@@ -249,7 +249,7 @@ here and in the offerings you may consume, and never names them; see
 
 ## Environment values
 
-A consumer's environment files change only `tunable` fields of a tiered
-offering schema (`x-pacto-tier`);
+A consumer's environment files change only `tunable` fields of an
+offering schema (`x-pacto-tier`; a field with no tier is `contract`);
 [Offering parameters](contract-reference/environments.md#offering-parameters)
 lists the refusal codes.

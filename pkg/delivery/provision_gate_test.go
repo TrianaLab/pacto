@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -584,5 +585,27 @@ func TestWrapSwitchIsAGatedUpdate(t *testing.T) {
 	in.Snapshot.Provisioning = append(in.Snapshot.Provisioning, newer)
 	if p := planOf(in); len(p.Provision.Changes) != 0 {
 		t.Errorf("managed planned %+v", p.Provision.Changes)
+	}
+}
+
+// TestParameterNotesThroughBlockCheck: the parameters gate judges an
+// environment's values with block.Check, one Fail per refusal with its
+// catalog code; values that replace the configuration whole are
+// TierNotTunable, and values it cannot check are Unknown.
+func TestParameterNotesThroughBlockCheck(t *testing.T) {
+	r := offeringRef(c3, strictSchema, true)
+	if n := parameterNotes(r, nil, map[string]any{"storageGi": 500}, "staging"); len(n) != 1 || n[0].result != Fail || n[0].code != refusal.ParameterOutOfRange ||
+		!strings.HasPrefix(n[0].msg, "configuration database: environments[staging].values.storageGi: ") {
+		t.Fatalf("out of range: %+v", n)
+	}
+	if n := parameterNotes(r, nil, "large", "staging"); len(n) != 1 || n[0].code != refusal.TierNotTunable {
+		t.Fatalf("whole: %+v", n)
+	}
+	if n := parameterNotes(r, map[string]any{"class": "small"}, nil, "staging"); len(n) != 0 {
+		t.Fatalf("defaults alone: %+v", n)
+	}
+	r.Err, r.Schema = errors.New("registry down"), nil
+	if n := parameterNotes(r, nil, nil, "staging"); len(n) != 1 || n[0].result != Unknown || !strings.Contains(n[0].msg, "registry down") {
+		t.Fatalf("unknown: %+v", n)
 	}
 }

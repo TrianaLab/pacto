@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -23,6 +24,7 @@ var familyTitles = map[refusal.Family]string{
 	refusal.FamilyMember:     "Member clusters",
 	refusal.FamilySignIn:     "Sign-in",
 	refusal.FamilyCall:       "Call failures",
+	refusal.FamilyInfo:       "Notes Pacto reports",
 }
 
 // writeRefusalPage writes the refusal reference page when the run is the
@@ -46,7 +48,8 @@ func writeRefusalPage(defaultRun bool) error {
 }
 
 // writeRefusalReference writes the refusal reference page from the catalog:
-// one section per family, family call last under "Call failures".
+// one section per family that holds a code, family call under "Call
+// failures" and the notes of family info last.
 func writeRefusalReference(w io.Writer) error {
 	var b strings.Builder
 	b.WriteString("# Refusal reference\n\n")
@@ -57,6 +60,9 @@ func writeRefusalReference(w io.Writer) error {
 		refusal.CatalogVersion)
 	entries := refusal.Catalog()
 	for _, f := range refusal.Families {
+		if !slices.ContainsFunc(entries, func(e refusal.Entry) bool { return e.Family == f }) {
+			continue
+		}
 		fmt.Fprintf(&b, "## %s\n\n", familyTitles[f])
 		if f == refusal.FamilyCall {
 			b.WriteString("These codes say Pacto could not finish a call; a call that fails may or may not have written something, so read back before you retry.\n\n")

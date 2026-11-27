@@ -26,6 +26,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/discover"
 	"github.com/trianalab/pacto/v4/internal/pactify"
 	"github.com/trianalab/pacto/v4/internal/shellquote"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -136,14 +137,15 @@ const maxRevisionBytes = 128
 
 // The words of a create's refusals and notes.
 const (
-	createdNote       = "a created service: every value comes from the golden path %s and the values set here; review pacto.yaml"
-	createdDraftNote  = "a created service: every value comes from the golden path %s and the values the agent set; review pacto.yaml"
-	createdDraftCLI   = "%s:%s is a created-service draft: review and sign it in the dashboard's Create service, or create the service yourself with pacto init --from"
-	createdDraftExtra = "%s:%s holds content its golden path and values do not produce: create the service again"
-	partialNote       = "the offerings list is partial: an offering not listed may exist"
-	serviceExistsText = "%s is already taken in this registry: pick another name, or adopt your own service with pacto declare"
-	noWorkloadYet     = "a created service has no workload yet"
-	envValuesNote     = "pacto init sets no per-environment value: the environment files this plan publishes hold them, and the published files (the zip or pacto pull) carry them"
+	createdNote        = "a created service: every value comes from the golden path %s and the values set here; review pacto.yaml"
+	createdDraftNote   = "a created service: every value comes from the golden path %s and the values the agent set; review pacto.yaml"
+	createdDraftCLI    = "%s:%s is a created-service draft: review and sign it in the dashboard's Create service, or create the service yourself with pacto init --from"
+	createdDraftExtra  = "%s:%s holds content its golden path and values do not produce: create the service again"
+	partialNote        = "the offerings list is partial: an offering not listed may exist"
+	serviceExistsText  = "%s is already taken in this registry: pick another name, or adopt your own service with pacto declare"
+	noWorkloadYet      = "a created service has no workload yet"
+	unverifiedPathNote = "the golden path's signature is not verified (" + string(refusal.BlockSignatureUnverified) + "): it is held for a person, who reviews and signs what it creates; an agent's create stays a draft"
+	envValuesNote      = "pacto init sets no per-environment value: the environment files this plan publishes hold them, and the published files (the zip or pacto pull) carry them"
 )
 
 // fromGoldenPath writes the created service's folder: the golden path run
@@ -183,6 +185,9 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 	pl.plan.Create = &CreatePlan{Path: c.Path, Signature: signatureStep(r.Steps), Namespace: c.Namespace, Revision: c.Revision,
 		InitCLI: pl.req.command(""), ValuesFile: valuesFile, ConsumableAsOf: c.ConsumableAsOf, ConsumableCompleteness: string(fleet.CompletenessComplete)}
 	pl.plan.Notes = append(pl.plan.Notes, fmt.Sprintf(createdNote, c.Path))
+	if pl.plan.Create.Signature.Status != fleet.StepStatusDone {
+		pl.plan.Notes = append(pl.plan.Notes, unverifiedPathNote)
+	}
 	if slices.ContainsFunc(c.Offerings, func(p OfferingPick) bool { return len(p.Environments) > 0 }) {
 		pl.plan.Notes = append(pl.plan.Notes, envValuesNote)
 	}
@@ -527,9 +532,10 @@ func (d *createDoc) notConsumable(name string) CreateRefusal {
 
 // check judges every configuration whose ref reaches an offering against
 // the schema that ref selects (the revision and provider configuration the
-// contract names), its values once and per environment. A ref that reaches
-// no offering, such as a shared schema library, is the contract validator's;
-// one that does not read is unknown and refused.
+// contract names), its values once and per environment, through
+// block.Check. A ref that reaches no offering, such as a shared schema
+// library, is the contract validator's; one that does not read is unknown
+// and refused.
 func (d *createDoc) check(refs validation.ConfigRefs, initCLI string) {
 	refuse := func(r CreateRefusal) {
 		if !slices.ContainsFunc(d.refusals, func(x CreateRefusal) bool { return x.Path == r.Path }) {
@@ -550,17 +556,15 @@ func (d *createDoc) check(refs validation.ConfigRefs, initCLI string) {
 			continue
 		}
 		name := r.Offering.Service.Offering
-		o, ok := d.c.Consumable[name]
-		if !ok || r.Provider == r.Offering && !o.provides(repo) {
+		o, accepted := d.c.Consumable[name]
+		switch schema, err := refSchema(r); {
+		case accepted && r.Provider == r.Offering && !o.provides(repo):
 			refuse(d.notConsumable(name))
-			continue
-		}
-		schema, err := refSchema(r)
-		if err != nil {
+		case accepted && err != nil:
 			refuse(*refusal.New(refusal.OfferingAcceptanceUnknown, "configurations["+cfgName+"]", "Pacto could not read the schema configuration "+cfgName+" selects in offering "+name+", so its values are not checked: try again"))
-			continue
+		default:
+			d.checkConfiguration(i, cfgName, name, schema, cfg, initCLI, refuse)
 		}
-		d.checkConfiguration(i, cfgName, name, schema, cfg, initCLI)
 	}
 }
 
@@ -576,10 +580,12 @@ func refSchema(r validation.ResolvedConfigRef) (map[string]any, error) {
 }
 
 // checkConfiguration checks configuration i (named cfgName, of offering
-// name) against schema and rewrites each refusal's field into its stable
-// form. Only a configuration the golden path itself declares gets a pacto
-// init fix: an appended one is not in the folder pacto init writes.
-func (d *createDoc) checkConfiguration(i int, cfgName, name string, schema, cfg map[string]any, initCLI string) {
+// name) with block.Check, the offerings the caller may consume as its
+// facts: an acceptance refusal goes to refuse as it is, and each value
+// refusal is rewritten into its stable form. Only a configuration the
+// golden path itself declares gets a pacto init fix: an appended one is not
+// in the folder pacto init writes.
+func (d *createDoc) checkConfiguration(i int, cfgName, name string, schema, cfg map[string]any, initCLI string, refuse func(CreateRefusal)) {
 	values, _ := cfg["values"].(map[string]any)
 	perEnv := map[string]map[string]any{}
 	for env, file := range d.envFiles {
@@ -590,54 +596,55 @@ func (d *createDoc) checkConfiguration(i int, cfgName, name string, schema, cfg 
 	if i >= d.pathConfigs {
 		initCLI = ""
 	}
-	for _, r := range validation.CheckOfferingValues(schema, values, perEnv) {
+	in := block.Input{Block: block.Block{Kind: block.KindOffering, Name: name, Params: schema}, Values: values, Environments: perEnv,
+		Facts: block.Facts{Consumable: slices.AppendSeq([]string{}, maps.Keys(d.c.Consumable)), Read: !d.c.ConsumablePartial}}
+	for _, r := range block.Check(context.Background(), in) {
+		if r.Path == "offerings["+name+"]" {
+			refuse(r)
+			continue
+		}
 		d.refusals = append(d.refusals, createRefusal(r, i, cfgName, name, initCLI))
 	}
 }
 
-// createRefusal is a value check's refusal of configuration i (named
-// cfgName, of offering) in the stable field form, with both fixes. The CLI
+// createRefusal is block.Check's refusal r of configuration i (named
+// cfgName, of offering) in the stable path form, with both fixes. The CLI
 // fix is set only when it runs as given: a closest value for a value the
 // golden path's folder holds (initCLI is "" otherwise), never a values file.
-func createRefusal(r validation.OfferingValueRefusal, i int, cfgName, offering, initCLI string) CreateRefusal {
-	code, ok := refusal.Parse(string(r.Code))
-	if !ok {
-		code = refusal.ParameterOutOfRange // ponytail: every value check code is a catalog code; a new one reads as out of range
-	}
-	key, inValues := strings.CutPrefix(r.Field, "values.")
-	env, envKey, inEnv := envField(r.Field)
-	var path, cli, mcp string
+func createRefusal(r refusal.Refusal, i int, cfgName, offering, initCLI string) CreateRefusal {
+	key, inValues := strings.CutPrefix(r.Path, "values.")
+	env, envKey, inEnv := envField(r.Path)
+	var cli, mcp string
 	switch {
 	case inValues:
-		path = "configurations[" + cfgName + "].values." + key
-		if r.Closest != nil && initCLI != "" {
-			cli = initCLI + " --set " + shellquote.Quote(fmt.Sprintf("configurations[%d].values.%s=%v", i, key, r.Closest))
+		r.Path = "configurations[" + cfgName + "].values." + key
+		if r.Closest != "" && initCLI != "" {
+			cli = initCLI + " --set " + shellquote.Quote(fmt.Sprintf("configurations[%d].values.%s=%s", i, key, r.Closest))
 		}
-		if r.Closest != nil {
-			mcp = mcpPick(OfferingPick{Offering: offering, Values: nested(key, r.Closest)})
+		if r.Closest != "" {
+			mcp = mcpPick(OfferingPick{Offering: offering, Values: nested(key, typedValue(r.Closest))})
 		}
 	case inEnv:
-		path = "environments[" + env + "]." + cfgName + "." + envKey
-		if r.Closest != nil {
-			mcp = mcpPick(OfferingPick{Offering: offering, Environments: map[string]map[string]any{env: nested(envKey, r.Closest)}})
+		r.Path = "environments[" + env + "]." + cfgName + "." + envKey
+		if r.Closest != "" {
+			mcp = mcpPick(OfferingPick{Offering: offering, Environments: map[string]map[string]any{env: nested(envKey, typedValue(r.Closest))}})
 		}
 	default:
-		path = "configurations[" + cfgName + "]"
+		r.Path = "configurations[" + cfgName + "]"
 	}
-	return *refusal.New(code, path, r.Message).WithClosest(closestOf(r)).WithCLI(cli).WithMCP(mcp)
+	return *r.WithCLI(cli).WithMCP(mcp)
 }
 
-// closestOf is a value check's closest value as text, or the values an
-// enum or class allows when it names none.
-func closestOf(r validation.OfferingValueRefusal) string {
-	if r.Closest != nil {
-		return fmt.Sprint(r.Closest)
+// typedValue is a closest value as the JSON value it reads as (500 a
+// number, true a boolean), else the text itself.
+// ponytail: a string enum value that reads as a number ("16") becomes one
+// in the MCP fix; a typed closest on refusal.Refusal if an offering needs it.
+func typedValue(s string) any {
+	var v any
+	if json.Unmarshal([]byte(s), &v) != nil {
+		return s
 	}
-	vals := make([]string, len(r.Allowed))
-	for i, v := range r.Allowed {
-		vals[i] = fmt.Sprint(v)
-	}
-	return strings.Join(vals, ", ")
+	return v
 }
 
 // envField splits environments[<env>].values.<key>.

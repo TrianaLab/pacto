@@ -83,13 +83,14 @@ func TestManifestsGateCitesCatalogCode(t *testing.T) {
 // TestParameterRefusalCitesCatalogCode: the first parameter-space code is
 // the catalog's; other codes refuse nothing.
 func TestParameterRefusalCitesCatalogCode(t *testing.T) {
-	for _, c := range []refusal.Code{refusal.TierNotTunable, refusal.ParameterOutOfRange, refusal.ParameterNotDeclared, refusal.ClassNotOffered} {
+	for _, c := range []refusal.Code{refusal.TierNotTunable, refusal.ParameterOutOfRange, refusal.ParameterNotDeclared, refusal.ClassNotOffered,
+		refusal.ParameterRequired, refusal.ParameterSensitive} {
 		if got, ok := parameterRefusal([]string{"ENVIRONMENT_VALUES_INVALID", string(c)}); !ok || got != c {
 			t.Errorf("%s: %q %v", c, got, ok)
 		}
 	}
-	if got, ok := parameterRefusal([]string{string(refusal.ParameterSensitive)}); ok || got != "" {
-		t.Errorf("a sensitive literal refused the space: %q", got)
+	if got, ok := parameterRefusal([]string{"ENVIRONMENT_VALUES_INVALID", string(refusal.OfferingAcceptanceUnknown)}); ok || got != "" {
+		t.Errorf("a code outside the parameter space refused it: %q", got)
 	}
 }
 

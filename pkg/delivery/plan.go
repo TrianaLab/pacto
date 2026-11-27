@@ -702,7 +702,7 @@ func chartConfiguration(c *contract.Contract) (string, bool) {
 	return names[0], true
 }
 
-// parameterRefusal is the first of codes that refuses values outside a tiered
+// parameterRefusal is the first of codes that refuses values outside an
 // offering's parameter space, and whether there is one.
 func parameterRefusal(codes []string) (refusal.Code, bool) {
 	for _, c := range codes {
@@ -713,9 +713,10 @@ func parameterRefusal(codes []string) (refusal.Code, bool) {
 	return "", false
 }
 
-// spaceCodes are the codes of values outside a tiered offering's parameter
-// space.
-var spaceCodes = []refusal.Code{refusal.TierNotTunable, refusal.ParameterOutOfRange, refusal.ParameterNotDeclared, refusal.ClassNotOffered}
+// spaceCodes are the codes of values outside an offering's parameter space,
+// the ones block.Check gives.
+var spaceCodes = []refusal.Code{refusal.TierNotTunable, refusal.ParameterOutOfRange, refusal.ParameterNotDeclared, refusal.ClassNotOffered,
+	refusal.ParameterRequired, refusal.ParameterSensitive}
 
 // environmentFindings runs the environments stage on a contract and returns
 // the errors, located in their values file, with their codes, and the

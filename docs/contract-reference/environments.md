@@ -212,13 +212,16 @@ contract; see [Secret references](configuration-and-policy.md#secret-references)
 
 ### Offering parameters
 
-When a configuration's `ref` reaches a [platform offering](../platform-offerings.md#environment-values)
-whose schema declares tiers (`x-pacto-tier`), an environment may change only
-its `tunable` fields, within the offering's bounds, enums and classes. An
-untiered field of such a schema is `contract`: set it once in
-`configurations[].values`, which apply everywhere and are never tier-checked.
-An untiered offering keeps the plain schema check, and an inferred one leaves
-the values `ENVIRONMENT_VALUES_UNVERIFIED`.
+When a configuration's `ref` reaches a [platform offering](../platform-offerings.md#environment-values),
+an environment may change only the fields its schema marks `tunable`
+(`x-pacto-tier`), within the offering's bounds, enums and classes. A field
+with no tier is `contract`, in a tiered and an untiered offering alike: set it
+once in `configurations[].values`, which apply everywhere and are never
+tier-checked. The values in `configurations[].values` get the same parameter
+codes. An inferred offering leaves the values `ENVIRONMENT_VALUES_UNVERIFIED`.
+The generic codes (`CONFIG_VALUES_VALIDATION_FAILED`,
+`ENVIRONMENT_VALUES_INVALID` and `ENVIRONMENT_VALUES_MISSING`) stay for a
+service's own configuration schema.
 
 Pacto's principle:
 infrastructure only through offerings; every change planned and checked before it applies.
@@ -232,6 +235,8 @@ step, and no approval clears the plan's refusal.
 | `ParameterOutOfRange` | `database.replicas is outside the parameters of offering postgresql 16.2.0. Next: use a value of type integer, >= 1, <= 5; pacto fleet get postgresql lists the parameters` |
 | `ParameterNotDeclared` | `database.replica is not a parameter of offering postgresql 16.2.0. Next: remove it (did you mean "replicas"?); pacto fleet get postgresql lists the parameters` |
 | `ClassNotOffered` | `database.class names a class offering postgresql 16.2.0 does not offer. Next: use one of small, medium, large (did you mean "large"?)` |
+| `ParameterRequired` | `database.region is required by offering postgresql 16.2.0 and has no value. Next: set it; pacto fleet get postgresql lists the parameters` |
+| `ParameterSensitive` | `database.password is writeOnly in offering postgresql 16.2.0, so a literal value is refused. Next: set it from a Secret reference, never a literal` |
 
 ### Catch a chart change that breaks an environment
 

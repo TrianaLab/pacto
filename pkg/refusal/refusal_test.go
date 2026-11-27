@@ -3,6 +3,7 @@ package refusal
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"regexp"
 	"slices"
 	"strings"
@@ -164,5 +165,40 @@ func TestMeaningsDocumentCoversCatalog(t *testing.T) {
 			c["family"] != e.Family || c["person"] != e.Person {
 			t.Errorf("%v", c)
 		}
+	}
+}
+
+// TestInfoCodesNeverRefuse: a note of family info never builds a refusal
+// and no refusal schema lists it.
+func TestInfoCodesNeverRefuse(t *testing.T) {
+	saved := catalog
+	t.Cleanup(func() { catalog = saved })
+	catalog = append(slices.Clone(saved), Entry{Code: "SOME_NOTE", Family: FamilyInfo, Meaning: "Pacto checked a list it could not read", Next: "read the list"})
+	if slices.Contains(CodeSchema()["enum"].([]string), "SOME_NOTE") {
+		t.Error("CodeSchema lists a note")
+	}
+	defer func() {
+		if recover() == nil {
+			t.Error("New built a refusal from a note")
+		}
+	}()
+	_ = New("SOME_NOTE", "p", "m")
+}
+
+// TestNoRemovedCode: the codes one code per mistake removed (they were
+// never released) appear nowhere in the tree, CHANGELOGs aside.
+func TestNoRemovedCode(t *testing.T) {
+	removed := []string{"Offering" + "NotConsumable", "OFFERING_" + "NOT_CONSUMABLE", "Offering" + "Unknown", "Environment" + "NotFound", "DNSZone" + "NotAllowed"}
+	args := []string{"-C", "../..", "grep", "-n", "-w"}
+	for _, c := range removed {
+		args = append(args, "-e", c)
+	}
+	args = append(args, "--", "pkg", "internal", "examples", "docs", "tests", ":!**/CHANGELOG.md")
+	out, err := exec.Command("git", args...).CombinedOutput()
+	if err == nil {
+		t.Fatalf("removed codes are still used:\n%s", out)
+	}
+	if code := err.(*exec.ExitError).ExitCode(); code != 1 {
+		t.Fatalf("git grep: %v\n%s", err, out)
 	}
 }

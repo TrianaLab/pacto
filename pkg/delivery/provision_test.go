@@ -17,11 +17,11 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
-const pgSchema = `{"type":"object","properties":{
+const pgSchema = `{"type":"object","additionalProperties":false,"properties":{
   "class":{"type":"string","enum":["small","large"],"x-pacto-tier":"contract"},
   "storageGi":{"type":"integer","x-pacto-tier":"tunable"},
   "version":{"type":"string","x-pacto-tier":"contract"},
-  "labels":{"type":"object","x-pacto-tier":"tunable"}}}`
+  "labels":{"type":"object","x-pacto-tier":"tunable","additionalProperties":false,"properties":{"team":{"type":"string"},"tier":{"type":"string"}}}}}`
 
 // offeringRef is what a configuration ref to the postgresql offering at
 // digest resolved to: a stateful offering whose schema is schema.

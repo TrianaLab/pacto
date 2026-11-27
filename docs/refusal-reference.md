@@ -111,6 +111,8 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `ClassNotOffered` | Pacto checked the class against the offering's classes and it is not offered | pick a class the offering offers | `pacto_check` |
 | `TierNotTunable` | Pacto checked the field an environment sets and the offering does not mark it tunable | set the field in configurations[].values and publish a new version | `pacto_check` |
 | `OfferingAcceptanceUnknown` | Pacto checked the offerings you may consume and the list it read was partial: the offering may exist | `pacto fleet offerings` | `pacto_fleet_search` |
+| `ParameterRequired` | Pacto checked the values against the offering's parameter schema and a required parameter is missing | set the parameter the path names | `pacto_check` |
+| `BlockSignatureUnverified` | Pacto checked the block's signature and could not verify it, so a person decides whether to use it | add a template key that signs the block to the trust config (pacto init --from &lt;ref&gt; --trust &lt;file&gt;) | `pacto_block_get` |
 
 ## Delivery
 

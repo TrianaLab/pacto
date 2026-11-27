@@ -2,14 +2,15 @@ package delivery
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"io/fs"
 	"slices"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
-	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -246,7 +247,8 @@ func rangeNote(d contract.Dependency, slug, version string) (note, bool) {
 }
 
 // parametersGate refuses values outside an offering's closed parameters,
-// every code at once; values Pacto cannot check ask a person.
+// every code at once, through block.Check, the validator every surface
+// uses; values Pacto cannot check ask a person.
 func parametersGate(in PlanInput, plan ProvisionPlan) Verdict {
 	refs := planned(in, plan)
 	var notes []note
@@ -254,16 +256,34 @@ func parametersGate(in PlanInput, plan ProvisionPlan) Verdict {
 		given, _ := environmentValues(in.To, in.Stage.Environment) // read by PlanProvision already: an error left it no change
 		for _, r := range refs {
 			i := slices.IndexFunc(in.To.Bundle.Contract.Configurations, func(c contract.Configuration) bool { return c.Name == r.Name })
-			for _, f := range validation.OfferingFindings(r, in.To.Bundle.Contract.Configurations[i].Values, given[r.Name]) {
-				n := note{Fail, citedCode(string(f.Code), refusal.FamilyParameters), "change the values of configuration " + r.Name + " in environment " + in.Stage.Environment, f.Message}
-				if f.Severity == finding.SeverityUnknown {
-					n = note{result: Unknown, msg: f.Message}
-				}
-				notes = append(notes, n)
-			}
+			notes = append(notes, parameterNotes(r, in.To.Bundle.Contract.Configurations[i].Values, given[r.Name], in.Stage.Environment)...)
 		}
 	}
 	return gateVerdict(GateParameters, "every value is inside its offering's parameters", notes)
+}
+
+// parameterNotes judges the values environment env gives (given) the
+// configuration r resolved, over its defaults: a Fail per refusal, or one
+// Unknown when the values cannot be checked.
+func parameterNotes(r validation.ResolvedConfigRef, defaults map[string]any, given any, env string) []note {
+	subject, next := "configuration "+r.Name, "change the values of configuration "+r.Name+" in environment "+env
+	doc, why := validation.OfferingSchema(r)
+	if why != "" {
+		return []note{{result: Unknown, msg: "cannot check the values of " + subject + ": " + why}}
+	}
+	values, isMap := given.(map[string]any)
+	if given != nil && !isMap {
+		return []note{{Fail, refusal.TierNotTunable, next, subject + ": environment " + env + " replaces the values whole, and an environment changes only tunable fields"}}
+	}
+	input := block.Input{Block: block.Block{Kind: block.KindOffering, Name: r.Offering.Service.Offering, Params: doc}, Values: defaults}
+	if values != nil {
+		input.Environments = map[string]map[string]any{env: values}
+	}
+	var out []note
+	for _, f := range block.Check(context.Background(), input) {
+		out = append(out, note{Fail, f.Code, next, subject + ": " + f.Error()})
+	}
+	return out
 }
 
 // objectOf is the namespace/name part of an external reference

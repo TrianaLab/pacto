@@ -1041,15 +1041,14 @@ func TestCreateHelpers(t *testing.T) {
 	if _, _, ok := envField("values.x"); ok {
 		t.Fatal("not an environment field")
 	}
-	if r := createRefusal(validationRefusal("values", nil), 0, "db", "pg", "pacto init"); r.Path != "configurations[db]" || strings.HasPrefix(r.CLI, "pacto init") {
+	if r := createRefusal(validationRefusal("values", ""), 0, "db", "pg", "pacto init"); r.Path != "configurations[db]" || strings.HasPrefix(r.CLI, "pacto init") {
 		t.Fatalf("%+v", r)
 	}
-	if r := createRefusal(validationRefusal("environments[prod].values.size", 5), 0, "db", "pg", "x"); r.Path != "environments[prod].db.size" ||
+	if r := createRefusal(validationRefusal("environments[prod].values.size", "5"), 0, "db", "pg", "x"); r.Path != "environments[prod].db.size" ||
 		r.MCP != `{"offerings":[{"offering":"pg","environments":{"prod":{"size":5}}}]}` {
 		t.Fatalf("%+v", r)
 	}
-	unknown := validation.OfferingValueRefusal{Code: "NOT_A_CATALOG_CODE", Field: "values.size", Allowed: []any{"s", "m"}}
-	if r := createRefusal(unknown, 0, "db", "pg", "x"); r.Code != refusal.ParameterOutOfRange || r.Closest != "s, m" {
+	if r := createRefusal(validationRefusal("values.size", "small"), 0, "db", "pg", "x"); r.MCP != `{"offerings":[{"offering":"pg","values":{"size":"small"}}]}` {
 		t.Fatalf("%+v", r)
 	}
 	first := refusal.New(refusal.ServiceExists, "service", "taken")
@@ -1059,9 +1058,9 @@ func TestCreateHelpers(t *testing.T) {
 	}
 }
 
-// validationRefusal is a value check's refusal at field.
-func validationRefusal(field string, closest any) validation.OfferingValueRefusal {
-	return validation.OfferingValueRefusal{Code: "OfferingSchemaOpen", Field: field, Closest: closest}
+// validationRefusal is block.Check's refusal at field.
+func validationRefusal(field, closest string) refusal.Refusal {
+	return *refusal.New(refusal.ParameterOutOfRange, field, "m").WithClosest(closest)
 }
 
 func TestCreateRefusesRepositoryAndRevisionInPlan(t *testing.T) {
@@ -1253,19 +1252,29 @@ func TestCreatePublishRefusesOtherSigner(t *testing.T) {
 	}
 }
 
-// TestCreateRefusesUnverifiedPathWithTemplateKey: with a template key
-// configured, an unsigned golden path is refused.
-func TestCreateRefusesUnverifiedPathWithTemplateKey(t *testing.T) {
+// TestCreateUnverifiedPathHeld: with a template key configured, a golden
+// path no key verifies is refused with BlockSignatureUnverified, a person
+// code, and nothing is written; with none, the plan says the path is held
+// for a person.
+func TestCreateUnverifiedPathHeld(t *testing.T) {
 	e := newCreateEnv(t, nil)
 	pub, _, _ := ed25519.GenerateKey(rand.Reader)
 	req := e.createReq(t)
 	req.Create.Trust = &delivery.TrustConfig{Keys: []delivery.TrustedKey{templateKey(t, "platform", pub)}}
 	p, _, err := e.svc.PlanDeclare(t.Context(), req)
-	if err == nil || !strings.Contains(err.Error(), "no template key the trust config names verifies its signature") || (p != nil && p.IntentDigest != "") {
+	r, ok := refusal.As(err)
+	if !ok || r.Code != refusal.BlockSignatureUnverified || !strings.Contains(r.Message, "no template key the trust config names verifies its signature") || (p != nil && p.IntentDigest != "") {
 		t.Fatalf("planned %+v: %v", p, err)
+	}
+	if entry, _ := refusal.Lookup(r.Code); !entry.Person {
+		t.Fatal("BlockSignatureUnverified is a person code")
 	}
 	if len(e.tags(t)) != 0 {
 		t.Fatal(e.tags(t))
+	}
+	held, _ := e.plan(t, e.createReq(t))
+	if !slices.Contains(held.Notes, unverifiedPathNote) || !strings.Contains(unverifiedPathNote, "BlockSignatureUnverified") {
+		t.Fatalf("%v", held.Notes)
 	}
 }
 
