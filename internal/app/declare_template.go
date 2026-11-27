@@ -42,7 +42,7 @@ func (s *Service) InferredTemplate(ctx context.Context, baseURL, token, subject 
 		return nil, refusal.New(refusal.TemplateNameInvalid, subject, fmt.Sprintf("%q is no name a contract can carry: a golden path is named in lower-case letters, digits and dashes", name))
 	}
 	if baseURL == "" {
-		return nil, refusal.New(refusal.TemplateCatalogUnset, "--backstage-url", "accepting a template reads the Backstage catalog: pass --backstage-url (the reader token comes from PACTO_BACKSTAGE_TOKEN)").WithCLI("pacto declare " + subject + " --backstage-url <backstage-url> --registry <registry>")
+		return nil, refusal.New(refusal.TemplateCatalogUnset, "--backstage-url", "accepting a template reads the Backstage catalog: pass --backstage-url (the reader token comes from PACTO_BACKSTAGE_TOKEN)").WithCLI(DeclareRequest{TemplateSubject: subject, Service: name}.templateCommand(""))
 	}
 	src, err := fleetsrc.NewBackstageSource(backstage.SourceKind, baseURL, token, s.env().now)
 	if err != nil {
@@ -121,15 +121,11 @@ func templateContract(t *fleet.InferredTemplate) []byte {
 	return fmt.Appendf(nil, "pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n%s  template: {}\n", discover.Quote(t.Name), firstDeclaration, summary)
 }
 
-// templateCommand is the pacto declare that replays a template: subject:
-// the catalog, the registry, the draft accepted and intent.
+// templateCommand is the pacto block command that replays a template's
+// acceptance as a golden path: the catalog, the registry, the draft
+// accepted and intent.
 func (req DeclareRequest) templateCommand(intent string) string {
-	parts := []string{"pacto declare", req.TemplateSubject, "--backstage-url", cmp.Or(req.BackstageURL, "<backstage-url>"), "--registry", cmp.Or(req.Registry, "<registry>")}
-	if req.FromDraft != "" {
-		parts = append(parts, "--from-draft", req.FromDraft)
-	}
-	if intent != "" {
-		parts = append(parts, "--intent", intent)
-	}
-	return strings.Join(parts, " ")
+	ref, _ := strings.CutPrefix(req.TemplateSubject, fleet.TemplateSubjectPrefix)
+	return blockCommand(intent, "golden-path/"+req.Service, "inferred:"+ref, "--backstage-url", cmp.Or(req.BackstageURL, "<backstage-url>"),
+		"--registry", cmp.Or(req.Registry, "<registry>"), "--from-draft", req.FromDraft)
 }

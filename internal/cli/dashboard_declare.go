@@ -438,16 +438,14 @@ func sameSource(a, b string) bool {
 // plan never signs, so it is never called.
 func plannedLogin(context.Context) (string, error) { return "", errors.New("a plan never signs") }
 
-// declareCommand is the pacto declare a person runs for req: accepting its
-// draft with the ranges it accepts, or the plan replayed with intent.
+// declareCommand is the pacto declare a person runs for req (pacto block
+// for an offering or a template): accepting its draft with the ranges it
+// accepts, or the plan replayed with intent.
 func declareCommand(req app.DeclareRequest, intent string) string {
-	if strings.HasPrefix(req.Service, fleet.OfferingSubjectPrefix) {
+	if strings.HasPrefix(req.Service, fleet.OfferingSubjectPrefix) || req.TemplateSubject != "" {
 		return req.Command(intent)
 	}
 	cmd := "pacto declare " + req.Service + " --namespace " + req.Namespace + " --registry " + req.Registry
-	if req.TemplateSubject != "" {
-		cmd = "pacto declare " + req.TemplateSubject + " --backstage-url " + cmp.Or(req.BackstageURL, "<backstage-url>") + " --registry " + req.Registry
-	}
 	if id, ok := fleet.ParseExternalSubject(req.Service); ok {
 		cmd = "pacto claim " + string(id)
 		if req.Owner != "" || req.FromDraft == "" {

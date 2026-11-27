@@ -86,7 +86,7 @@ $ pacto fleet offerings --inferred --detected k8s:pacto-system/pacto-operator-de
 OFFERING  PROVENANCE  FROM                                                        CLASSES       ASOF
 xbucket   inferred    CompositeResourceDefinition xbuckets.storage.acme.io gen 2  large, small  2026-11-23T10:02:00Z
                       producer crossplane-6f1c
-          accept: pacto declare offering:xbucket --from oci://ghcr.io/acme/pacto-inferred/crossplane-6f1c/services:xbucket_0.0.0-inferred.2.0 --detected k8s:pacto-system/pacto-operator-detected --registry <registry> --version <version> --owner <team>
+          accept: pacto block plan offering/xbucket --start inferred:ghcr.io/acme/pacto-inferred/crossplane-6f1c/services:xbucket_0.0.0-inferred.2.0 --detected k8s:pacto-system/pacto-operator-detected --registry <registry> --version <version> --owner <team>
 asOf 2026-11-23T10:05:00Z  completeness complete
 ```
 
@@ -104,26 +104,27 @@ key verifies them.
 
 ## Accept an inferred offering
 
-`pacto declare offering:<name>` turns an inferred offering into a declared
-one. Without `--yes` it prints the plan and writes nothing:
+`pacto block plan offering/<name> --start inferred:<ref>` turns an inferred
+offering into a declared one. It prints the plan and writes nothing:
 
 ```sh
-pacto declare offering:xbucket \
-  --from oci://ghcr.io/acme/pacto-inferred/crossplane-6f1c/services:xbucket_0.0.0-inferred.2.0 \
+pacto block plan offering/xbucket \
+  --start inferred:ghcr.io/acme/pacto-inferred/crossplane-6f1c/services:xbucket_0.0.0-inferred.2.0 \
   --detected k8s:pacto-system/pacto-operator-detected \
   --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-storage
 ```
 
 `--detected` names the operator detection whose installation key must verify
-`--from`. For a third-party producer, `--contribution-trust` names the
+the contribution `inferred:` names. For a third-party producer, `--contribution-trust` names the
 contribution trust config that grants it instead. Content no key verified is
 refused with `OfferingSourceUnverified`.
 `--version` is the version you publish, above the newest declared one.
 `--owner` is required on the first acceptance. The offering is published to
 `<registry>/<name>`, never under `pacto-inferred`, signed by your Sigstore
 login, with a [declaration](contract-reference/inferred-record.md#declaration)
-that names `inferredFrom: offering:<producer>/<service>@<digest>`. Run it
-again with `--yes --intent <digest>` to publish. A later acceptance keeps the
+that names `inferredFrom: offering:<producer>/<service>@<digest>`. Run
+`pacto block publish` with the same arguments and `--intent <digest>` to
+publish. A later acceptance keeps the
 summary, the lifecycle and the owner you set before. Without `--dir` its
 schema comes from the new contribution, so tier marks you set reset; the plan
 names each schema that changed.
@@ -146,16 +147,17 @@ The untyped members of a `oneOf`, `anyOf` or `allOf` beside a type, such as
 not open.
 
 ```text
-$ pacto declare offering:xbucket --from oci://ghcr.io/acme/pacto-inferred/crossplane-6f1c/services:xbucket_0.0.0-inferred.2.0 \
+$ pacto block plan offering/xbucket --start inferred:ghcr.io/acme/pacto-inferred/crossplane-6f1c/services:xbucket_0.0.0-inferred.2.0 \
     --detected k8s:pacto-system/pacto-operator-detected --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-storage
 refused: OfferingSchemaOpen
   offering:xbucket: the offering's parameters are not a closed space, open at provisioning: schema.properties.backups, provisioning: schema.properties.tags: close each path in a folder (additionalProperties: false, a type, a class enum) and accept it with --dir
-  Next: pacto declare offering:xbucket --from oci://ghcr.io/acme/pacto-inferred/crossplane-6f1c/services:xbucket_0.0.0-inferred.2.0 --detected k8s:pacto-system/pacto-operator-detected --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-storage
+  Next: pacto block plan offering/xbucket --start inferred:ghcr.io/acme/pacto-inferred/crossplane-6f1c/services:xbucket_0.0.0-inferred.2.0 --detected k8s:pacto-system/pacto-operator-detected --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-storage
 ```
 
-Pull the bundle with `pacto pull <from> -o xbucket`, close each path in
+Pull the bundle with `pacto pull oci://<ref> -o xbucket`, close each path in
 `configuration/provisioning.schema.json` and run the same command with
-`--dir xbucket`. The producer signature is still checked against `--from`.
+`--dir xbucket`. The producer signature is still checked against the
+contribution `inferred:` names.
 
 ## Drift
 

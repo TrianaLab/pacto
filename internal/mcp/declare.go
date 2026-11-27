@@ -72,7 +72,7 @@ func registerDeclare(server *mcpsdk.Server, d Declarer, remote bool) {
 			"joining an offering another team provides writes a draft that team accepts. A claim takes only owner, name, offering, registry, draft and intent; over HTTP a claim is only planned. " +
 			"With service offering:<name>, from (an inferred offering's contribution ref: inferredOffering.ref on a pacto_fleet_entities row with kind offering and declaration inferred), " +
 			"version and owner it plans accepting that inferred offering as a declared offering; a person accepts the draft with the exact command its result names " +
-			"in acceptCLI (pacto declare offering:<name> --from <ref> --detected <detection> --registry <registry> --version <version> --from-draft draft-<n> --yes). " +
+			"in acceptCLI (pacto block plan offering/<name> --start inferred:<ref> --detected <detection> --registry <registry> --version <version> --from-draft draft-<n>, then pacto block publish with the same arguments and --intent). " +
 			"An acceptance takes only owner, version, from, registry, draft and intent; over HTTP it is only planned. " +
 			"With service template:<namespace>/<name> it accepts a golden path a catalog holds as a contract-only golden path: " +
 			"it takes only registry, draft and intent, and a person accepts the draft.",

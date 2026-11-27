@@ -25,7 +25,7 @@ func newFleetOfferingsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 		Long: "Lists the declared platform offerings, with a drift line under an offering accepted from an inferred one whose " +
 			"source changed or that Pacto cannot check, and how many inferred offerings --inferred lists. With --inferred it lists " +
 			"the inferred offerings producers contributed instead: never declared, never consumable and never a gate, each with " +
-			"its source object, producer, classes and the pacto declare offering:<name> command a person runs to accept it. " +
+			"its source object, producer, classes and the pacto block plan offering/<name> command a person runs to accept it. " +
 			"With --consumable it lists the offerings you may consume: accepted, with a closed parameter schema and visible to you, " +
 			"each provider with its version, digest, publisher, classes, contract fields (set once, the same in every environment), " +
 			"tunable fields with their bounds, guarantees and a snippet (in --output-format json) to add to a contract. " +
@@ -240,8 +240,7 @@ func printInferredOffering(w io.Writer, o fleetOffering, f *fleet.InferredOfferi
 	classes := orDash(strings.Join(f.Classes, ", "))
 	_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", f.Offering, fleet.DeclarationInferred, from, classes, timeText(f.AsOf))
 	_, _ = fmt.Fprintf(w, "\t\tproducer %s\n", f.Producer)
-	accept := "pacto declare offering:" + f.Offering + " --from " + cmp.Or(o.From, "<contribution>") + " --detected " +
-		cmp.Or(detected, "k8s:<namespace>/<configmap>") + " --registry <registry> --version <version>"
+	accept := app.DeclareRequest{Service: fleet.OfferingSubjectPrefix + f.Offering, From: o.From, Detected: cmp.Or(detected, "k8s:<namespace>/<configmap>")}.Command("")
 	if f.AcceptedAs != nil {
 		_, _ = fmt.Fprintf(w, "\taccepted as %s; accept again: %s\n", f.AcceptedAs.Key, accept)
 		return

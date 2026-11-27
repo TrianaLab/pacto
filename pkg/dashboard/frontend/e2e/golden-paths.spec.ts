@@ -125,7 +125,7 @@ test.describe('WASM demo — golden paths', () => {
     const block = page.getByTestId('golden-path-accept');
     await expect(block.getByRole('heading', { name: 'Accept springboot-service as a golden path' })).toBeFocused();
     const panel = block.getByTestId('declare');
-    await expect(panel.getByTestId('declare-command')).toContainText('pacto declare template:default/springboot-service', { timeout: T });
+    await expect(panel.getByTestId('declare-command')).toContainText('pacto block publish golden-path/springboot-service --start inferred:default/springboot-service', { timeout: T });
     await expect(panel.getByTestId('declare-signer')).toContainText('the demo has no sign-in');
     await panel.getByTestId('declare-save-draft').click();
     await expect(panel.getByTestId('declare-result')).toContainText('Saved draft-1', { timeout: T });

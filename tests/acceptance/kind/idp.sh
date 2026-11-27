@@ -30,7 +30,7 @@
 #      restart; the bundle keeps the bounds, the class enum and closes every
 #      object; the dashboard lists it with declaration=inferred, its producer
 #      row reads available and the declared offering list leaves it out;
-#      pacto declare offering:xdatabase plans the acceptance with --detected
+#      pacto block plan offering/xdatabase plans the acceptance with --detected
 #      and writes nothing, and without --detected is refused
 #      OfferingSourceUnverified; a second XRD revision pushes
 #      xdatabase_0.0.0-inferred.2.0.
@@ -282,17 +282,16 @@ eventually 120 inferred_listed || fail "GET /api/fleet/entities?kinds=offering&d
 eventually 60 producer_available || fail "the producer row producer/crossplane-$CLUSTER_ID does not read available"
 declared_leaves_out || fail "the declared offering list lists the inferred offering xdatabase"
 pass "the dashboard lists xdatabase as inferred, producer/crossplane-$CLUSTER_ID reads available and the declared list leaves it out"
-FROM="oci://$REG_HOST/$REPO:$TAG1"
-DECL=(declare offering:xdatabase --from "$FROM" --registry "$REG_HOST/acme/offerings" --version 1.0.0 --owner team-data --output-format json)
+FROM="$REG_HOST/$REPO:$TAG1"
+DECL=(block plan offering/xdatabase --start "inferred:$FROM" --registry "$REG_HOST/acme/offerings" --version 1.0.0 --owner team-data -o json)
 plan="$(reg_pacto "${DECL[@]}" --detected "k8s:$NS/$DETECTED" 2>/dev/null)" \
-  || fail "pacto declare offering:xdatabase --detected did not plan: $plan"
-jq -e --arg repo "$REG_HOST/acme/offerings/xdatabase" --arg p "offering:crossplane-$CLUSTER_ID/xdatabase@sha256:" \
-  '.bundleRepo == $repo and (.inferredFrom | startswith($p)) and .refusal == null' <<<"$plan" >/dev/null \
-  || fail "the acceptance plan does not name $REG_HOST/acme/offerings/xdatabase and an offering inferredFrom: $plan"
+  || fail "pacto block plan offering/xdatabase --detected did not plan: $plan"
+jq -e '(.declarations | contains("offering: xdatabase")) and (.intentDigest | startswith("sha256:")) and .exit == null' <<<"$plan" >/dev/null \
+  || fail "the acceptance plan does not declare offering xdatabase with an intent digest: $plan"
 ! curl -fsS "http://$LREG/v2/acme/offerings/xdatabase/tags/list" >/dev/null 2>&1 || fail "planning the acceptance wrote acme/offerings/xdatabase"
-pass "pacto declare offering:xdatabase plans $(jq -r .inferredFrom <<<"$plan") and writes nothing"
+pass "pacto block plan offering/xdatabase plans $(jq -r .intentDigest <<<"$plan") and writes nothing"
 refused="$(reg_pacto "${DECL[@]}" 2>/dev/null || true)"
-jq -e '.refusal.code == "OfferingSourceUnverified"' <<<"$refused" >/dev/null \
+jq -e '.exit.refusal.code == "OfferingSourceUnverified"' <<<"$refused" >/dev/null \
   || fail "accepting with no --detected was not refused OfferingSourceUnverified: $refused"
 pass "without --detected the acceptance is refused OfferingSourceUnverified"
 kubectl apply -f "$FIX/xdatabase-xrd-v2.yaml" >/dev/null || fail "the second revision of $DB_XRD was refused"

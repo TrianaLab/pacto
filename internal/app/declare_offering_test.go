@@ -291,7 +291,7 @@ func TestAcceptOfferingSourceInvalid(t *testing.T) {
 	t.Parallel()
 	w := newOfferingWorld(t)
 	for _, from := range []string{"", "oci://" + w.host + "/acme/xbucket:1.0.0"} {
-		if de := w.planRefusal(t, w.offerReq(from)); de.Code != refusal.OfferingSourceInvalid || !strings.Contains(de.CLI, "--from <contribution>") && from == "" {
+		if de := w.planRefusal(t, w.offerReq(from)); de.Code != refusal.OfferingSourceInvalid || !strings.Contains(de.CLI, "--start inferred:<contribution>") && from == "" {
 			t.Errorf("%q: %+v", from, de)
 		}
 	}
@@ -347,7 +347,7 @@ func TestAcceptOfferingOwnerRequiredFirstTime(t *testing.T) {
 	from, _ := w.xbucket(t, 2)
 	req := w.offerReq(from)
 	req.Owner = ""
-	if de := w.planRefusal(t, req); de.Code != refusal.OwnerRequired || !strings.Contains(de.CLI, "pacto declare offering:xbucket") {
+	if de := w.planRefusal(t, req); de.Code != refusal.OwnerRequired || !strings.Contains(de.CLI, "pacto block plan offering/xbucket") {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -426,7 +426,7 @@ func TestAcceptOfferingAgentDrafts(t *testing.T) {
 	req := w.offerReq(from)
 	req.Agent, req.OnBehalfOf = true, "ana"
 	res := w.declare(t, req)
-	if !res.Draft || res.Tag != "draft-1" || !strings.HasPrefix(res.Plan.AcceptCLI, "pacto declare offering:xbucket --from "+from) ||
+	if !res.Draft || res.Tag != "draft-1" || !strings.HasPrefix(res.Plan.AcceptCLI, "pacto block plan offering/xbucket --start inferred:"+contract.TrimOCIScheme(from)) ||
 		!strings.HasSuffix(res.Plan.AcceptCLI, "--version 1.0.0 --from-draft draft-1") {
 		t.Fatalf("%+v", res)
 	}
@@ -462,7 +462,7 @@ func TestAcceptOfferingFromDraftNotOffered(t *testing.T) {
 	from, _ := w.xbucket(t, 2)
 	req := w.offerReq(from)
 	req.FromDraft = "draft-1"
-	if de := w.planRefusal(t, req); de.Code != refusal.DraftNotFound || !strings.HasPrefix(de.CLI, "pacto declare offering:xbucket --from") {
+	if de := w.planRefusal(t, req); de.Code != refusal.DraftNotFound || !strings.HasPrefix(de.CLI, "pacto block plan offering/xbucket --start inferred:") {
 		t.Fatalf("%+v", de)
 	}
 	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat, Inputs: contract.InferredInputs{Pacto: "dev"}, Fields: []contract.Inferred{},
@@ -582,17 +582,17 @@ func TestAcceptOfferingCommandAndAcceptCLI(t *testing.T) {
 	t.Parallel()
 	req := DeclareRequest{Service: "offering:xbucket", From: "oci://r/acme/pacto-inferred/p/services:xbucket_0.0.0-inferred.2.0",
 		Detected: "k8s:pacto-system/pacto-operator-detected", Registry: "r/acme/offerings", Version: "1.0.0", Owner: "team-storage", Dir: "/tmp/x"}
-	want := "pacto declare offering:xbucket --from " + req.From + " --detected k8s:pacto-system/pacto-operator-detected --dir /tmp/x " +
+	want := "pacto block publish offering/xbucket --start inferred:r/acme/pacto-inferred/p/services:xbucket_0.0.0-inferred.2.0 --detected k8s:pacto-system/pacto-operator-detected --dir /tmp/x " +
 		"--registry r/acme/offerings --version 1.0.0 --owner team-storage --intent sha256:x"
 	if got := req.Command("sha256:x"); got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
-	want = "pacto declare offering:xbucket --from " + req.From + " --detected k8s:pacto-system/pacto-operator-detected " +
+	want = "pacto block plan offering/xbucket --start inferred:r/acme/pacto-inferred/p/services:xbucket_0.0.0-inferred.2.0 --detected k8s:pacto-system/pacto-operator-detected " +
 		"--registry r/acme/offerings --version 1.0.0 --from-draft draft-2"
 	if got := req.AcceptCLI("xbucket", "draft-2"); got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
-	if got := (DeclareRequest{Service: "offering:xbucket"}).command(""); got != "pacto declare offering:xbucket --from <contribution> --registry <registry> --version <version>" {
+	if got := (DeclareRequest{Service: "offering:xbucket"}).command(""); got != "pacto block plan offering/xbucket --start inferred:<contribution> --registry <registry> --version <version>" {
 		t.Fatal(got)
 	}
 }

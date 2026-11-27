@@ -511,7 +511,7 @@ func TestDeclareArgsCommandClaimCarriesOnlyClaimFlags(t *testing.T) {
 // draft and intent only, and its command names the catalog to read it from.
 func TestDeclareArgsTemplate(t *testing.T) {
 	a := DeclareArgs{Service: "template:default/springboot-service", Registry: "ghcr.io/acme/paths"}
-	if a.ArgsRefused() != nil || a.Command("sha256:i") != "pacto declare template:default/springboot-service --backstage-url <backstage-url> --registry ghcr.io/acme/paths --intent sha256:i" {
+	if a.ArgsRefused() != nil || a.Command("sha256:i") != "pacto block publish golden-path/springboot-service --start inferred:default/springboot-service --backstage-url <backstage-url> --registry ghcr.io/acme/paths --intent sha256:i" {
 		t.Fatalf("%+v %q", a.ArgsRefused(), a.Command("sha256:i"))
 	}
 	for _, bad := range []DeclareArgs{{Namespace: "x"}, {Dir: "x"}, {Accept: []string{"x"}}, {MaxItems: 3}, {CallWindow: "1h"}, {PR: true}, {Repository: "x"}, {Folder: "x"}, {RepoMap: "x"}, {Owner: "x"}, {Name: "x"}, {Offering: "x"}} {

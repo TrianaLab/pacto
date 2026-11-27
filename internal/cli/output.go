@@ -640,7 +640,7 @@ func printExplainDeclaration(w io.Writer, result *app.ExplainResult) {
 	case d.State == contract.DeclarationDraft:
 		from, accept := declarationFrom(d.InferredFrom), "pacto declare "+result.Name
 		if _, _, _, ok := contract.InferredFromOffering(d.InferredFrom); ok {
-			accept = "pacto declare " + fleet.OfferingSubjectPrefix + result.Name
+			accept = "pacto block plan offering/" + result.Name + " --start inferred:<ref>"
 		}
 		if id, ok := contract.InferredFromExternal(d.InferredFrom); ok {
 			accept = "pacto claim " + id

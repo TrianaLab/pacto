@@ -167,7 +167,7 @@ func offeringNotes(in PlanInput, r validation.ResolvedConfigRef) []note {
 	}
 	for _, fsys := range []fs.FS{r.OfferingFS, r.ProviderFS} {
 		if inferredBundle(fsys) {
-			return []note{{Fail, refusal.OfferingNotAccepted, "pacto declare offering:" + slug,
+			return []note{{Fail, refusal.OfferingNotAccepted, "pacto block plan offering/" + slug + " --start inferred:<ref>",
 				"offering " + slug + " of configuration " + r.Name + " is inferred, so nobody accepted its parameters"}}
 		}
 	}
@@ -194,7 +194,7 @@ func acceptanceNotes(in PlanInput, r validation.ResolvedConfigRef, slug string) 
 	subject := "offering " + slug + " (" + short(r.Ref) + ")"
 	switch reason {
 	case fleet.ConsumableExcludedNotAccepted:
-		return []note{{Fail, refusal.OfferingNotAccepted, "pacto declare offering:" + slug, subject + " is not accepted: " + why}}
+		return []note{{Fail, refusal.OfferingNotAccepted, "pacto block plan offering/" + slug + " --start inferred:<ref>", subject + " is not accepted: " + why}}
 	case fleet.ConsumableExcludedAcceptanceUnknown:
 		return []note{{result: Unknown, next: fix, msg: "Pacto cannot tell whether " + subject + " is accepted: " + why}}
 	}

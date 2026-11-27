@@ -29,7 +29,7 @@ func TestMCPDeclareOfferingArgsAccepted(t *testing.T) {
 		var plans []DeclareArgs
 		out, _ := callDeclare(t, stubDeclarer{plans: &plans}, args)
 		if len(plans) != 0 || out.Refusal == nil || out.Refusal.Code != refusal.FieldNotAcceptable ||
-			!strings.HasPrefix(out.Refusal.CLI, "pacto declare offering:xbucket --from "+offeringFrom) {
+			!strings.HasPrefix(out.Refusal.CLI, "pacto block plan offering/xbucket --start inferred:"+strings.TrimPrefix(offeringFrom, "oci://")) {
 			t.Errorf("%s: %+v", k, out)
 		}
 	}
@@ -74,15 +74,15 @@ func TestMCPDeclareOfferingSchemaRefusesBadName(t *testing.T) {
 
 func TestMCPDeclareOfferingVerbAndCommand(t *testing.T) {
 	a := DeclareArgs{Service: "offering:xbucket", From: offeringFrom, Version: "1.0.0", Owner: "team-storage", Registry: "ghcr.io/acme/offerings"}
-	want := "pacto declare offering:xbucket --from " + offeringFrom + " --detected k8s:<namespace>/<configmap> --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-storage"
-	if got := a.Command(planDigest); got != want+" --intent "+planDigest {
+	want := "pacto block plan offering/xbucket --start inferred:" + strings.TrimPrefix(offeringFrom, "oci://") + " --detected k8s:<namespace>/<configmap> --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-storage"
+	if got := a.Command(planDigest); got != strings.Replace(want, "block plan", "block publish", 1)+" --intent "+planDigest {
 		t.Fatal(got)
 	}
 	if got := (DeclareArgs{Service: "offering:xbucket"}).Command(""); got !=
-		"pacto declare offering:xbucket --from <contribution> --detected k8s:<namespace>/<configmap> --registry <registry> --version <version>" {
+		"pacto block plan offering/xbucket --start inferred:<contribution> --detected k8s:<namespace>/<configmap> --registry <registry> --version <version>" {
 		t.Fatal(got)
 	}
-	if name, ok := a.AcceptedOffering(); !ok || name != "xbucket" || a.Verb() != "pacto declare" {
+	if name, ok := a.AcceptedOffering(); !ok || name != "xbucket" || a.Verb() != "pacto block plan" {
 		t.Fatal(name, ok, a.Verb())
 	}
 }
@@ -90,7 +90,7 @@ func TestMCPDeclareOfferingVerbAndCommand(t *testing.T) {
 func TestDeclareToolNamesOffering(t *testing.T) {
 	tool := listTools(t, mustNew("test", Authoring{Declare: stubDeclarer{}}, Modes{}))["pacto_declare"]
 	schema, _ := json.Marshal(tool.InputSchema)
-	if !strings.Contains(tool.Description, "acceptCLI (pacto declare offering:<name> --from <ref> --detected <detection> --registry <registry> --version <version> --from-draft draft-<n> --yes)") || !strings.Contains(string(schema), `"version"`) ||
+	if !strings.Contains(tool.Description, "acceptCLI (pacto block plan offering/<name> --start inferred:<ref> --detected <detection> --registry <registry> --version <version> --from-draft draft-<n>, then pacto block publish") || !strings.Contains(string(schema), `"version"`) ||
 		!strings.Contains(string(schema), `"from"`) {
 		t.Fatalf("%s\n%s", tool.Description, schema)
 	}

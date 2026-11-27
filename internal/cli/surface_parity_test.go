@@ -95,7 +95,7 @@ const (
 // surfaceRows maps every CLI flag, MCP argument and dashboard parameter of
 // the fleet, delivery, impact and contract surfaces to its concept. A story
 // that adds one adds its row here in the same commit.
-var surfaceRows = slices.Concat(fleetRows(), fleetDetailRows(), impactRows(), deliveryRows(), deliveryWriteRows(), deliveryViewRows(), authoringRows(), statsRows(), publishRows(), evidenceRows(), ciRows(), declareRows(), claimRows(), offeringRows(), acceptRows(), clusterRows(), createServiceRows())
+var surfaceRows = slices.Concat(fleetRows(), fleetDetailRows(), impactRows(), deliveryRows(), deliveryWriteRows(), deliveryViewRows(), authoringRows(), statsRows(), publishRows(), evidenceRows(), ciRows(), declareRows(), claimRows(), offeringRows(), acceptRows(), clusterRows(), createServiceRows(), blockRows())
 
 func fleetRows() []surfaceRow {
 	return slices.Concat(
@@ -434,7 +434,6 @@ func declareRows() []surfaceRow {
 			{"declare --dir", "pacto_declare.dir", "", "the dashboard declares a workload the fleet sees, never a folder; over MCP dir is stdio only"},
 			{"", "pacto_declare.on_behalf_of", "", "an MCP caller is an agent and names the person it acts for (over HTTP the caller the server reviewed); the CLI and the dashboard run as that person"},
 			{"declare --delivery-trust", "", "", "stdio pacto_declare and the dashboard read the server's own --delivery-trust"},
-			{"declare --backstage-url", "", "", "the dashboard and HTTP MCP read the catalog the installation configured; stdio pacto_declare reads the server's own --backstage-url"},
 			{"declare --draft", "pacto_declare.draft", "", "the dashboard Declare panel writes drafts through POST /api/fleet/declare/accept mode draft; over HTTP MCP every write is a draft, written only when the server has --registry"},
 		},
 		alike("declare", "pacto_declare", "", "the dashboard reads the workload's namespace from the snapshot, declares into its own --registry and reads the cluster as the person",
@@ -475,8 +474,9 @@ func claimRows() []surfaceRow {
 }
 
 // offeringRows map pacto fleet offerings and the acceptance of an inferred
-// offering: pacto declare offering:<name> is pacto_declare with service
-// offering:<name> (pacto_declare.service, the declare <service> row).
+// offering: pacto block plan offering/<name> --start inferred:<ref> is
+// pacto_declare with service offering:<name> (pacto_declare.service, the
+// declare <service> row).
 func offeringRows() []surfaceRow {
 	const why = "pacto_fleet_entities and GET /api/fleet/entities list the inferred offerings with kind offering and declaration inferred (the fleet entities --declaration row)"
 	const whyPage = "pacto_fleet_entities and GET /api/fleet/entities page the same list (the fleet entities --limit and --offset rows)"
@@ -485,14 +485,41 @@ func offeringRows() []surfaceRow {
 		{"fleet offerings --inferred", "", "", why},
 		{"fleet offerings --limit", "", "", whyPage},
 		{"fleet offerings --offset", "", "", whyPage},
-		{"declare --version", "pacto_declare.version", "", whyDash},
-		{"declare --from", "pacto_declare.from", "", whyDash},
-		{"declare --owner", "", "", "pacto_declare.owner and the declare routes' body.owner, the claim --owner row, also name an offering's owner"},
-		{"declare --detected", "", "", "stdio pacto_declare verifies with the server's own --detected; over HTTP the server's --detected is read with the caller's own cluster credentials"},
-		{"declare --contribution-trust", "", "", "a third-party producer's grant is a file on the person's machine; pacto_declare and the dashboard verify with their detection and name this flag in the CLI a refusal prints"},
+		{"block plan --version", "pacto_declare.version", "", whyDash},
+		{"block plan --start", "pacto_declare.from", "", whyDash + "; the CLI names the contribution as --start inferred:<ref>"},
+		{"block plan --owner", "", "", "pacto_declare.owner and the declare routes' body.owner, the claim --owner row, also name an offering's owner"},
+		{"block plan --detected", "", "", "stdio pacto_declare verifies with the server's own --detected; over HTTP the server's --detected is read with the caller's own cluster credentials"},
+		{"block plan --contribution-trust", "", "", "a third-party producer's grant is a file on the person's machine; pacto_declare and the dashboard verify with their detection and name this flag in the CLI a refusal prints"},
+		{"block plan --backstage-url", "", "", "the dashboard and HTTP MCP read the catalog the installation configured; stdio pacto_declare reads the server's own --backstage-url"},
 		{"", "", "POST /api/fleet/declare body.offeringAcceptance", "the dashboard's offering input holds the version, owner and registry declare --version, --owner and --registry name; the server takes --from from the viewer's fleet and --detected from its own"},
 		{"", "", "POST /api/fleet/declare/accept body.offeringAcceptance", "the accept route carries out the plan with the offering input it named"},
 	}
+}
+
+// blockRows map the pacto block family. The pacto_block_* tools and the
+// /api/block routes land with 510-S10; until then each row says so.
+func blockRows() []surfaceRow {
+	const why = "covered by 510-S10: pacto_block_* and /api/block/* land there"
+	const whyLocal = "a person's local signing: MCP callers are agents and never sign a published block"
+	return slices.Concat(
+		[]surfaceRow{
+			{"block list", "", "", why},
+			{"block get <oci://repo:version@digest>", "", "", why},
+			{"block check [dir", "", "", why + "; pacto_check checks the same document"},
+			{"block plan <kind>[/<name>]", "", "", why},
+			{"block publish [<kind>[/<name>]]", "", "", why},
+			{"block test <oci://repo:version@digest>", "", "", why},
+		},
+		alike("block list", "", "", why, "registry", "kind", "cursor", "limit", "output"),
+		alike("block get", "", "", why, "output"),
+		alike("block test", "", "", why, "output"),
+		alike("block check", "", "", why, "readiness", "closure", "set", "values"),
+		alike("block plan", "", "", why, "values", "values-json", "environment-values", "output", "registry", "namespace", "dir", "offering", "from-draft"),
+		alike("block publish", "", "", why, "start", "values", "values-json", "environment-values", "output", "registry", "namespace", "dir", "version",
+			"owner", "offering", "detected", "contribution-trust", "backstage-url", "from-draft", "plan", "intent", "draft", "on-behalf-of", "delivery-trust"),
+		alike("block publish", "", "", whyLocal, "sign-key", "oidc-issuer-url", "oidc-client-id", "device", "fulcio-url", "timestamp-url",
+			"rekor-url", "trusted-root"),
+	)
 }
 
 // acceptRows map pacto accept and pacto_accept, the agent write contract's
@@ -1085,6 +1112,12 @@ func TestUsageErrorsEmitOneJSONDocument(t *testing.T) {
 // fails the test, so the table is deny-by-default too.
 var jsonRuns = map[string][]string{
 	"accept":                  {"--dry-run", "does-not-exist"},
+	"block check":             {"does-not-exist"},
+	"block get":               {"oci://127.0.0.1:1/acme/x:1.0.0"},
+	"block list":              {},
+	"block plan":              {"service", "--start", "external:stripe"},
+	"block publish":           {"service", "--start", "external:stripe"},
+	"block test":              {"oci://127.0.0.1:1/acme/x:1.0.0"},
 	"ci":                      {"."},
 	"cluster list":            {"--registry", "127.0.0.1:1/acme/pacto-targets"},
 	"cluster install":         {"--from", "argocd", "--registry", "127.0.0.1:1/acme/pacto-targets"},

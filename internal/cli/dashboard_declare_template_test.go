@@ -132,10 +132,10 @@ func TestDashboardDeclareTemplateAcceptSignsOrDrafts(t *testing.T) {
 	p := h.templatePlan(t, tw)
 	expect(t, p.Plan.Service == "springboot-service" && p.Plan.BundleRepo == h.w.host+"/acme/springboot-service" && p.Plan.InferredFrom == "" &&
 		strings.Contains(p.Plan.Contract.Text, "template: {}") && p.PRCLI == "", "plan %+v pr %q", p.Plan, p.PRCLI)
-	expect(t, strings.HasPrefix(p.Command, "pacto declare template:default/springboot-service --backstage-url https://catalog.acme.io --registry "), "command %q", p.Command)
+	expect(t, strings.HasPrefix(p.Command, "pacto block publish golden-path/springboot-service --start inferred:default/springboot-service --backstage-url https://catalog.acme.io --registry "), "command %q", p.Command)
 	out := h.accept(t, tw, dashboard.DeclareAcceptInput{IntentDigest: p.Plan.IntentDigest, Mode: "draft"})
 	expect(t, out.Refusal == nil && out.Tag == "draft-1" && out.Draft && !out.Signed, "draft %+v", out)
-	expect(t, strings.Contains(out.Command, "template:default/springboot-service") && strings.Contains(out.Command, "--from-draft draft-1"), "accept command %q", out.Command)
+	expect(t, strings.Contains(out.Command, "inferred:default/springboot-service") && strings.Contains(out.Command, "--from-draft draft-1"), "accept command %q", out.Command)
 	// The draft is listed again in the next plan, and a fresh login signs.
 	h.freshLogin(t, personToken())
 	p = h.templatePlan(t, tw)

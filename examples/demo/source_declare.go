@@ -155,12 +155,11 @@ func (d *demoDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in d
 
 func draftAnswer(w dashboard.DeclareWorkload, dr demoDraft) *dashboard.DeclareAcceptAnswer {
 	repo := demoDeclareRegistry + "/" + w.Name
-	subject := w.Name
+	cmd := "pacto declare " + w.Name + " --registry " + demoDeclareRegistry
 	if w.Template != nil {
-		subject = w.Key + " --backstage-url " + demoBackstageBase
+		cmd = templateCommand(w, "")
 	}
-	return &dashboard.DeclareAcceptAnswer{Published: repo + "@" + dr.digest, Tag: dr.tag, Draft: true,
-		Command: "pacto declare " + subject + " --registry " + demoDeclareRegistry + " --from-draft " + dr.tag}
+	return &dashboard.DeclareAcceptAnswer{Published: repo + "@" + dr.digest, Tag: dr.tag, Draft: true, Command: cmd + " --from-draft " + dr.tag}
 }
 
 // AcceptOffer implements dashboard.Declarer: the demo plans no
@@ -223,13 +222,12 @@ func requested(accept []string, props []demoProposal) []string {
 }
 
 // demoCommand is the pacto declare a person runs for w with accept and
-// intent: a golden path by its template:<namespace>/<name> subject.
+// intent: a golden path is a pacto block command on its template.
 func demoCommand(w dashboard.DeclareWorkload, accept []string, intent string) string {
-	cmd := "pacto declare " + w.Name + " --namespace " + w.Namespace + " --registry " + demoDeclareRegistry
 	if w.Template != nil {
-		// A template is read from the catalog: the real CLI needs its URL.
-		cmd = "pacto declare " + w.Key + " --backstage-url " + demoBackstageBase + " --registry " + demoDeclareRegistry
+		return templateCommand(w, intent)
 	}
+	cmd := "pacto declare " + w.Name + " --namespace " + w.Namespace + " --registry " + demoDeclareRegistry
 	for _, a := range accept {
 		cmd += " --accept " + a
 	}
@@ -237,6 +235,18 @@ func demoCommand(w dashboard.DeclareWorkload, accept []string, intent string) st
 		cmd += " --intent " + intent
 	}
 	return cmd
+}
+
+// templateCommand is the pacto block command that plans accepting the
+// template w as a golden path, or with intent publishes it. A template is
+// read from the catalog: the real CLI needs its URL.
+func templateCommand(w dashboard.DeclareWorkload, intent string) string {
+	verb := "plan"
+	if intent != "" {
+		verb, intent = "publish", " --intent "+intent
+	}
+	return "pacto block " + verb + " golden-path/" + w.Name + " --start inferred:" + strings.TrimPrefix(w.Key, "template:") +
+		" --backstage-url " + demoBackstageBase + " --registry " + demoDeclareRegistry + intent
 }
 
 func digestOf(s string) string {

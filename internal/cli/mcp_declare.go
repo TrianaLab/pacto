@@ -110,6 +110,12 @@ func (m mcpDeclarer) request(a pactomcp.DeclareArgs) (app.DeclareRequest, error)
 		req.Service, req.Owner, req.Name, req.Offering = a.Service, a.Owner, a.Name, a.Offering
 		return req, nil
 	}
+	// A golden path a catalog holds is read from it, never from a workload.
+	if ref, ok := strings.CutPrefix(a.Service, fleet.TemplateSubjectPrefix); ok {
+		_, name, _ := strings.Cut(ref, "/")
+		req.TemplateSubject, req.Service = a.Service, name
+		return req, nil
+	}
 	// An offering acceptance reads its contribution, never a workload.
 	if _, ok := a.AcceptedOffering(); ok {
 		req.Service, req.Owner, req.Version, req.From = a.Service, a.Owner, a.Version, a.From

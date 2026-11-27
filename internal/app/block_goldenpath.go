@@ -8,12 +8,14 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // goldenPathPlanner plans the golden-path kind: a service created from the
-// golden path its start pins, through the create path of the declare
-// engine.
+// golden path its start pins (start golden-path), and a golden path
+// accepted from a template a catalog holds (start inferred, the template's
+// <namespace>/<name>, read by the caller), both through the declare engine.
 type goldenPathPlanner struct{ s *Service }
 
 // Plan plans the created service c names.
@@ -36,10 +38,17 @@ func (pl goldenPathPlanner) Publish(ctx context.Context, p block.Plan, a block.A
 // the values c's edit sets per offering (values: offering -> values;
 // environments: environment -> offering -> values).
 func goldenPathRequest(ctx context.Context, c block.Change) (DeclareRequest, error) {
-	if c.Start.Name() != "golden-path" {
+	req := blockCaller(ctx).Declare
+	req.Registry, req.OnBehalfOf = cmp.Or(c.Registry, req.Registry), cmp.Or(c.OnBehalfOf, req.OnBehalfOf)
+	switch c.Start.Name() {
+	case "inferred":
+		_, name, _ := strings.Cut(c.Start.Inferred.Repo, "/")
+		req.TemplateSubject, req.Service = fleet.TemplateSubjectPrefix+c.Start.Inferred.Repo, cmp.Or(c.Name, name)
+		return req, nil
+	case "golden-path":
+	default:
 		return DeclareRequest{}, block.NoStart(c)
 	}
-	req := blockCaller(ctx).Declare
 	var from CreateFrom
 	if req.Create != nil {
 		from = *req.Create
@@ -50,7 +59,6 @@ func goldenPathRequest(ctx context.Context, c block.Change) (DeclareRequest, err
 	}
 	from.Path, from.Owner, from.Offerings = contract.OCIScheme+c.Start.GoldenPath.String(), cmp.Or(c.Owner, from.Owner), picks
 	req.Service, req.Create = c.Name, &from
-	req.Registry, req.OnBehalfOf = cmp.Or(c.Registry, req.Registry), cmp.Or(c.OnBehalfOf, req.OnBehalfOf)
 	return req, nil
 }
 

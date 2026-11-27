@@ -119,7 +119,7 @@ func TestProvisionNotAcceptedRejected(t *testing.T) {
 	in := createIn()
 	in.Offerings[0].Signature = &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnverified, Source: fleet.SignatureSourceOperator}}
 	v := verdictOf(t, planOf(in), GateOffering)
-	if v.Result != Fail || v.Citation["code"] != string(refusal.OfferingNotAccepted) || !strings.Contains(v.Citation["next"], "pacto declare offering:postgresql") {
+	if v.Result != Fail || v.Citation["code"] != string(refusal.OfferingNotAccepted) || !strings.Contains(v.Citation["next"], "pacto block plan offering/postgresql") {
 		t.Fatalf("got %+v", v)
 	}
 }

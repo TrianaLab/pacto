@@ -158,15 +158,6 @@ func TestClaimCommandFlags(t *testing.T) {
 	}
 }
 
-func TestDeclareRefusesExternalSubject(t *testing.T) {
-	noKube(t)
-	var got app.DeclareRequest
-	_, _, err := runRoot(t, declareDeps(t, &got, declarePlanFixture(), nil, nil), nil, "declare", "external:stripe")
-	if err == nil || err.Error() != "claim an external system with pacto claim stripe --owner <team>" {
-		t.Fatal(err)
-	}
-}
-
 // A claim reads no workload: with no kubeconfig it still plans, and a client
 // that is there reads the installation signer policy.
 func TestClaimCommandNoKubeconfigStillPlans(t *testing.T) {

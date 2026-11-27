@@ -81,7 +81,7 @@ func TestFleetOfferingsInferredListsInferredRows(t *testing.T) {
 	from := "oci://ghcr.io/acme/pacto-inferred/crossplane-6f1c/services:xbucket_0.0.0-inferred.2.0"
 	wantLines(t, got, "xbucket   inferred", "CompositeResourceDefinition xbuckets.storage.acme.io gen 2", "large, small", "2026-11-23T10:02:00Z",
 		"producer crossplane-6f1c",
-		"accept: pacto declare offering:xbucket --from "+from+" --detected k8s:pacto-system/pacto-operator-detected --registry <registry> --version <version> --owner <team>",
+		"accept: pacto block plan offering/xbucket --start inferred:"+strings.TrimPrefix(from, "oci://")+" --detected k8s:pacto-system/pacto-operator-detected --registry <registry> --version <version> --owner <team>",
 		"asOf 2026-11-23T10:05:00Z  completeness complete\n")
 	if strings.Contains(got, "(+") {
 		t.Errorf("the inferred list points at itself:\n%s", got)
@@ -90,7 +90,7 @@ func TestFleetOfferingsInferredListsInferredRows(t *testing.T) {
 	// Accepted already: the declared offering, and the command without an owner.
 	res.Entities = []fleet.EntityRef{row(&fleet.EntityRef{Kind: fleet.KindService, Key: "ghcr.io/acme/offerings/xbucket"})}
 	got = offeringsText(t, res, "inferred", "")
-	wantLines(t, got, "accepted as ghcr.io/acme/offerings/xbucket; accept again: pacto declare offering:xbucket --from "+from+
+	wantLines(t, got, "accepted as ghcr.io/acme/offerings/xbucket; accept again: pacto block plan offering/xbucket --start inferred:"+strings.TrimPrefix(from, "oci://")+
 		" --detected k8s:<namespace>/<configmap> --registry <registry> --version <version>\n")
 
 	// JSON: one document with the offerings, asOf and completeness.

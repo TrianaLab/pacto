@@ -239,6 +239,224 @@ pacto agent [flags]
 
 ---
 
+## `pacto block`
+
+Every building block (a service, an offering, a golden path) goes through
+one kernel: pacto block lists and reads published blocks, checks a block's
+document, plans a change from a start or an edit, publishes the plan a person
+reviewed and runs a block's conformance suite. pacto declare, pacto accept and
+pacto validate call the same kernel.
+
+```
+pacto block [flags]
+```
+
+**Flags:**
+
+```
+  -h, --help[=true|false]   help for block
+```
+
+### `pacto block check`
+
+Validates a pacto.yaml in the given directory (or oci:// reference) against the specification, running the three validation layers: structural, cross-field and policy.
+
+The output has one PASS, FAIL or SKIP line per stage, in order: load, lock, structural, cross-field, policy, configuration-refs, environments, guarantees, readiness and closure. The configuration-refs stage fetches the contract each configuration ref names and checks the values against its configuration schema; a ref that cannot be fetched fails it when values depend on it. The environments stage checks each environment's file against the schema of every configuration it names. Each error sits under its stage with its file:line:column when Pacto can locate it. A failed load or lock stage skips every stage after it, and a failed structural, cross-field or policy stage skips the stages after it up to environments. A failed configuration-refs stage skips nothing. The guarantees, readiness and closure stages run even when an earlier stage fails. The last line, Next:, names the one command to run now. With --output-format json the same comes as stages and next.
+
+```
+pacto block check [dir | oci://ref] [flags]
+```
+
+**Examples:**
+
+```
+  # Check the block in the current folder
+  pacto block check
+
+  # Check a published block
+  pacto block check oci://ghcr.io/acme/offerings/postgresql:1.0.0
+```
+
+**Flags:**
+
+```
+      --closure[=true|false]     also check every contract in the dependency closure against the policies this contract resolves. Fails when a dependency cannot be resolved and warns about deprecated interfaces of direct dependencies. Fetches each dependency once
+  -h, --help[=true|false]        help for check
+      --readiness[=true|false]   also check the readiness gate: fail if the derived readiness score is below the declared (or default 100) minScore. Opt-in because gate evaluation is time-dependent (check expiry is compared against the run time), which would otherwise make plain validation non-deterministic
+      --set stringArray          set a contract value (e.g. --set service.version=2.0.0)
+  -f, --values stringArray       values file to merge into the contract (can be repeated; last wins)
+```
+
+### `pacto block get`
+
+Read one published block: its kind, parameters, outputs, requirements and setup steps
+
+```
+pacto block get <oci://repo:version@digest> [flags]
+```
+
+**Flags:**
+
+```
+  -h, --help[=true|false]   help for get
+  -o, --output string       output: text or json (default "text")
+```
+
+### `pacto block list`
+
+List the blocks a registry's organization index holds, one page at a time
+
+```
+pacto block list [flags]
+```
+
+**Examples:**
+
+```
+  # The offerings ghcr.io/acme publishes
+  pacto block list --registry ghcr.io/acme --kind offering
+```
+
+**Flags:**
+
+```
+      --cursor string       the cursor the previous page printed
+  -h, --help[=true|false]   help for list
+      --kind string         list only blocks of this kind (service, offering, golden-path)
+      --limit int           the most blocks on one page (at most 50)
+  -o, --output string       output: text or json (default "text")
+      --registry string     the registry whose organization index is listed, as host/path
+```
+
+### `pacto block plan`
+
+Plans one change of a block through the kernel and writes nothing: the
+declarations it would publish, the codes that need a person and the intent
+digest pacto block publish binds to. The kind is service, offering or
+golden-path; the name is the block's.
+
+Starts: workload:&lt;name&gt; declares a workload the cluster runs (as pacto
+declare does), external:&lt;identity&gt; claims an external system, inferred:&lt;ref&gt;
+accepts an inferred offering (its contribution ref) or a golden path from a
+Backstage template (&lt;namespace&gt;/&lt;name&gt;), wrap:&lt;file&gt; drafts an offering from
+a running workload read into a file, golden-path:&lt;ref&gt; creates a service from
+a golden path. Values are typed: a file or a JSON object, never key=value.
+
+```
+pacto block plan <kind>[/<name>] [flags]
+```
+
+**Examples:**
+
+```
+  # Plan accepting the inferred offering postgresql
+  pacto block plan offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform
+
+  # Plan creating invoices from a golden path, with its offering values
+  pacto block plan golden-path/invoices --start golden-path:ghcr.io/acme/paths/http:1.0.0@sha256:... --registry ghcr.io/acme --values values.yaml
+
+  # The declarations alone
+  pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
+```
+
+**Flags:**
+
+```
+      --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
+      --contribution-trust string        with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
+      --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref: k8s:<namespace>/<name> or a file
+      --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft
+      --environment-values stringArray   an environment's values as <environment>=<file>; repeat it for more
+      --from-draft string                accept this draft-<n> tag, signed by you
+  -h, --help[=true|false]                help for plan
+      --namespace string                 with workload:, the namespace of the workload
+      --offering string                  with external:, the platform offering the external system joins
+  -o, --output string                    output: text, yaml (the declarations alone) or json (default "text")
+      --owner string                     the team that owns the block; required on an offering's first acceptance and on a claim
+      --registry string                  the registry the block is published to, as host/path
+      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref> or import:<ref>
+      --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
+      --values-json string               the values the change sets, as one JSON object
+      --version string                   the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
+```
+
+### `pacto block publish`
+
+Publishes the plan pacto block plan printed: --plan reads its JSON (-o json),
+or the same arguments with --intent name it. The engine plans again and
+refuses a plan that moved since it was reviewed. Only a person's interactive
+Sigstore login signs a published version; a key, an ambient OIDC token or
+--draft writes a draft a person accepts.
+
+```
+pacto block publish [<kind>[/<name>]] [flags]
+```
+
+**Examples:**
+
+```
+  # Publish the plan you reviewed
+  pacto block publish offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform --intent sha256:...
+
+  # Publish a plan saved with -o json
+  pacto block publish --plan plan.json --registry ghcr.io/acme/offerings
+```
+
+**Flags:**
+
+```
+      --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
+      --contribution-trust string        with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
+      --delivery-trust string            the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
+      --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref: k8s:<namespace>/<name> or a file
+      --device[=true|false]              log in with a device code instead of a browser
+      --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft
+      --draft[=true|false]               write a draft a person accepts later, without a person's login
+      --environment-values stringArray   an environment's values as <environment>=<file>; repeat it for more
+      --from-draft string                accept this draft-<n> tag, signed by you
+      --fulcio-url string                Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
+  -h, --help[=true|false]                help for publish
+      --intent string                    the intent digest of the plan you reviewed: a different plan is refused
+      --namespace string                 with workload:, the namespace of the workload
+      --offering string                  with external:, the platform offering the external system joins
+      --oidc-client-id string            OpenID Connect client of the Sigstore login (default "sigstore")
+      --oidc-issuer-url string           OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
+      --on-behalf-of string              with --draft, the person the draft is written for
+  -o, --output string                    output: text, yaml (the declarations alone) or json (default "text")
+      --owner string                     the team that owns the block; required on an offering's first acceptance and on a claim
+      --plan string                      the plan pacto block plan -o json printed
+      --registry string                  the registry the block is published to, as host/path
+      --rekor-url string                 Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
+      --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
+      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref> or import:<ref>
+      --timestamp-url string             timestamp authority to date the signature with
+      --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
+      --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
+      --values-json string               the values the change sets, as one JSON object
+      --version string                   the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
+```
+
+### `pacto block test`
+
+Runs the conformance suite on the block the reference pins: its identity and
+signature, a closed and bounded parameter space, tiers, defaults, sensitive
+values, outputs and requirements, composition and the block's own checks. A
+check that does not run yet keeps the verdict incomplete, never passed. A
+failed check exits 1.
+
+```
+pacto block test <oci://repo:version@digest> [flags]
+```
+
+**Flags:**
+
+```
+  -h, --help[=true|false]   help for test
+  -o, --output string       output: text or json (default "text")
+```
+
+---
+
 ## `pacto ci`
 
 Walks root (default .) for pacto.yaml, skipping the folders the root .pactoignore names, and prints one plan: the CI platform, the registry and the base, each with its source, then one row per service: whether it changed against its published baseline, the version it would publish, the classification of the change and its impact on the consumers the fleet source flags name.
@@ -723,6 +941,11 @@ instead, and the output names the command a person runs to accept it with
 --from-draft. --intent refuses the run when the plan differs from the one you
 reviewed.
 
+The plan is drafted by the same kernel as pacto block plan service --start
+workload:&lt;name&gt;, so both print the same declarations and intent digest. An
+inferred offering, a golden path and an external system are planned with
+pacto block plan offering|golden-path|service --start inferred:|golden-path:|external:.
+
 Setting, changing or removing service.owner (in a --dir folder or an
 accepted draft) takes a person who belongs to the current owner, declared or
 attested, or a default approver of the installation's owner policy; anyone
@@ -730,13 +953,6 @@ else is refused before anything is pushed. The owner policy is read from
 the signed target snapshots in &lt;registry&gt;/pacto-targets, verified with
 --delivery-trust. An owner read from the workload's team label stays in
 pacto.inferred.yaml as inferred.
-
-A golden path a Backstage catalog holds is accepted as
-template:&lt;namespace&gt;/&lt;name&gt;: the template is read from --backstage-url (the
-reader token comes from PACTO_BACKSTAGE_TOKEN) and the plan drafts a
-contract-only golden path at &lt;registry&gt;/&lt;name&gt; that declares service.template.
-Backstage keeps the template's steps and skeleton. Only a repository that holds
-no version yet is accepted into.
 
 ```
 pacto declare <service> [flags]
@@ -753,45 +969,36 @@ pacto declare <service> [flags]
 
   # Accept a draft an agent wrote
   pacto declare invoices --registry ghcr.io/acme --from-draft draft-3 --yes
-
-  # What accepting a Backstage template as a golden path would publish
-  pacto declare template:default/springboot-service --registry ghcr.io/acme/paths --backstage-url https://catalog.acme.io
 ```
 
 **Flags:**
 
 ```
-      --accept strings              a dependency whose proposed range you accept as declared; repeat it for more
-      --backstage-url string        base URL of the Backstage catalog a template:<namespace>/<name> subject is read from; the reader token comes from PACTO_BACKSTAGE_TOKEN
-      --call-window duration        how far back a call counts as a dependency (at least 1m, default 24h)
-      --contribution-trust string   with offering:<name>, a contribution trust config (pacto.dev/evidence-trust/v1) whose grant to a third-party producer verifies --from
-      --delivery-trust string       the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
-      --detected string             with offering:<name>, the detection whose installation key verifies --from: k8s:<namespace>/<name> of the operator's <release>-detected ConfigMap, or a file holding the same JSON
-      --device[=true|false]         log in with a device code instead of a browser
-      --dir string                  a folder pacto init --cluster wrote, declared instead of a new draft
-      --draft[=true|false]          write a draft-<n> a person accepts later, without a person's login: signed only by --sign-key or an ambient OIDC token when one is set
-      --folder string               the folder of the repository the contract lives in (default: the folder a source names, else the root)
-      --from string                 with offering:<name>, the inferred offering's contribution ref (oci://<registry>/pacto-inferred/<producer>/services:<tag>), as pacto fleet offerings --inferred prints it
-      --from-draft string           accept this draft-<n> tag, signed by you (a workload draft reads the workload again)
-      --fulcio-url string           Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
-      --git-host string             the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
-  -h, --help[=true|false]           help for declare
-      --intent string               the intent digest of the plan you reviewed: a different plan is refused
-      --max-items int               the most items read per kind of object; a kind cut short reads as partial (default 10000)
-  -n, --namespace string            the namespace of the workload (default: every namespace the name is found in)
-      --oidc-client-id string       OpenID Connect client of the Sigstore login (default "sigstore")
-      --oidc-issuer-url string      OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
-      --owner string                with offering:<name>, the team that owns the offering; required on its first acceptance
-      --pr[=true|false]             open a pull request with your own Git token after the bundle is written; needs --yes to write
-      --registry string             the registry the contract is published to, as host/path
-      --rekor-url string            Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
-      --repo-map string             a YAML file mapping service names to {repository, folder}; read only with --pr
-      --repository string           the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
-      --sign-key string             sign with this key file: a key names no person, so the run writes a draft
-      --timestamp-url string        timestamp authority to date the signature with
-      --trusted-root string         Sigstore trusted root JSON to verify with (default: public-good Sigstore)
-      --version string              with offering:<name>, the version you publish (MAJOR.MINOR.PATCH, above the newest declared)
-      --yes[=true|false]            publish the plan (or write a draft) after printing it
+      --accept strings           a dependency whose proposed range you accept as declared; repeat it for more
+      --call-window duration     how far back a call counts as a dependency (at least 1m, default 24h)
+      --delivery-trust string    the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
+      --device[=true|false]      log in with a device code instead of a browser
+      --dir string               a folder pacto init --cluster wrote, declared instead of a new draft
+      --draft[=true|false]       write a draft-<n> a person accepts later, without a person's login: signed only by --sign-key or an ambient OIDC token when one is set
+      --folder string            the folder of the repository the contract lives in (default: the folder a source names, else the root)
+      --from-draft string        accept this draft-<n> tag, signed by you (a workload draft reads the workload again)
+      --fulcio-url string        Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
+      --git-host string          the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
+  -h, --help[=true|false]        help for declare
+      --intent string            the intent digest of the plan you reviewed: a different plan is refused
+      --max-items int            the most items read per kind of object; a kind cut short reads as partial (default 10000)
+  -n, --namespace string         the namespace of the workload (default: every namespace the name is found in)
+      --oidc-client-id string    OpenID Connect client of the Sigstore login (default "sigstore")
+      --oidc-issuer-url string   OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
+      --pr[=true|false]          open a pull request with your own Git token after the bundle is written; needs --yes to write
+      --registry string          the registry the contract is published to, as host/path
+      --rekor-url string         Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
+      --repo-map string          a YAML file mapping service names to {repository, folder}; read only with --pr
+      --repository string        the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
+      --sign-key string          sign with this key file: a key names no person, so the run writes a draft
+      --timestamp-url string     timestamp authority to date the signature with
+      --trusted-root string      Sigstore trusted root JSON to verify with (default: public-good Sigstore)
+      --yes[=true|false]         publish the plan (or write a draft) after printing it
 ```
 
 ---
@@ -1929,7 +2136,7 @@ pacto fleet neighborhood <service> [flags]
 
 ### `pacto fleet offerings`
 
-Lists the declared platform offerings, with a drift line under an offering accepted from an inferred one whose source changed or that Pacto cannot check, and how many inferred offerings --inferred lists. With --inferred it lists the inferred offerings producers contributed instead: never declared, never consumable and never a gate, each with its source object, producer, classes and the pacto declare offering:&lt;name&gt; command a person runs to accept it. With --consumable it lists the offerings you may consume: accepted, with a closed parameter schema and visible to you, each provider with its version, digest, publisher, classes, contract fields (set once, the same in every environment), tunable fields with their bounds, guarantees and a snippet (in --output-format json) to add to a contract. Acceptance covers the listed digest; run pacto lock to pin it. A partial answer leaves a missing offering unknown.
+Lists the declared platform offerings, with a drift line under an offering accepted from an inferred one whose source changed or that Pacto cannot check, and how many inferred offerings --inferred lists. With --inferred it lists the inferred offerings producers contributed instead: never declared, never consumable and never a gate, each with its source object, producer, classes and the pacto block plan offering/&lt;name&gt; command a person runs to accept it. With --consumable it lists the offerings you may consume: accepted, with a closed parameter schema and visible to you, each provider with its version, digest, publisher, classes, contract fields (set once, the same in every environment), tunable fields with their bounds, guarantees and a snippet (in --output-format json) to add to a contract. Acceptance covers the listed digest; run pacto lock to pin it. A partial answer leaves a missing offering unknown.
 
 ```
 pacto fleet offerings [flags]

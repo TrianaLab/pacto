@@ -4873,7 +4873,7 @@ export interface components {
             offering: string;
             /** @description The producer that contributed the inferred offering */
             producer: string;
-            /** @description The oci:// ref of the newest record: the from an acceptance (pacto declare offering:<name> --from, pacto_declare from) takes */
+            /** @description The oci:// ref of the newest record: the start an acceptance takes (pacto block plan offering/<name> --start inferred:<ref>, pacto_declare from) */
             ref?: string;
         };
         "Fleet.InferredPort": {

@@ -82,7 +82,7 @@ func TestMCPDeclareTemplateAgentWritesDraft(t *testing.T) {
 	var res app.DeclareResult
 	_ = json.Unmarshal(raw, &res)
 	expect(t, err == nil && refused == nil && res.Draft && !res.Signed && res.Tag == "draft-1", "%s %+v %v", raw, refused, err)
-	expect(t, strings.Contains(res.Plan.AcceptCLI, springSubject+" --backstage-url ") && strings.Contains(res.Plan.AcceptCLI, "--from-draft draft-1"), "accept %q", res.Plan.AcceptCLI)
+	expect(t, strings.Contains(res.Plan.AcceptCLI, "--start inferred:"+strings.TrimPrefix(springSubject, "template:")+" --backstage-url ") && strings.Contains(res.Plan.AcceptCLI, "--from-draft draft-1"), "accept %q", res.Plan.AcceptCLI)
 	d := springPulled(t, w, "draft-1").Declaration
 	expect(t, d.State == contract.DeclarationDraft && d.Asker.Class == contract.SignerClassAgent && d.InferredFrom == "", "%+v", d)
 }
@@ -98,7 +98,7 @@ func TestMCPDeclareTemplateHTTPResolvesFromView(t *testing.T) {
 		AcceptCLI string `json:"acceptCLI"`
 	}
 	_ = json.Unmarshal(raw, &run)
-	expect(t, refused == nil && run.Tag == "draft-1" && strings.Contains(run.AcceptCLI, springSubject), "%s %+v", raw, refused)
+	expect(t, refused == nil && run.Tag == "draft-1" && strings.Contains(run.AcceptCLI, "inferred:"+strings.TrimPrefix(springSubject, "template:")), "%s %+v", raw, refused)
 	expect(t, springPulled(t, w, "draft-1").Declaration.OnBehalfOf == "alice", "on behalf")
 	// Plan and write each asked update pactos in the installation namespace.
 	expect(t, len(s.asked) == 2 && s.asked[0]["resource"] == "pactos" && s.asked[0]["verb"] == "update" && s.asked[0]["namespace"] == "pacto-system", "asked %v", s.asked)

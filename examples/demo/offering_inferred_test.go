@@ -149,7 +149,7 @@ func TestDemoAcceptOfferingPlan(t *testing.T) {
 		!strings.Contains(p.Contract.Text, "offering: xbucket") || !strings.Contains(p.Record.Text, want) {
 		t.Errorf("plan = %+v", p)
 	}
-	if a.Signing.Mode != "none" || a.NoDraft == "" || !strings.HasPrefix(a.Command, "pacto declare offering:xbucket --from oci://"+demoOfferingRepository+"@") ||
+	if a.Signing.Mode != "none" || a.NoDraft == "" || !strings.HasPrefix(a.Command, "pacto block publish offering/xbucket --start inferred:"+demoOfferingRepository+"@") ||
 		!strings.HasSuffix(a.Command, "--intent "+p.IntentDigest) {
 		t.Errorf("answer = %+v", a)
 	}

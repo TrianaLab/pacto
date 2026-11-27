@@ -19,6 +19,13 @@ import (
 
 const templateSubject = "template:default/springboot-service"
 
+// templatePlan and templatePublish start the pacto block commands that
+// replay templateSubject's acceptance.
+const (
+	templatePlan    = "pacto block plan golden-path/springboot-service --start inferred:default/springboot-service"
+	templatePublish = "pacto block publish golden-path/springboot-service --start inferred:default/springboot-service"
+)
+
 // springboot is the inferred golden path a configured catalog read.
 func springboot() *fleet.InferredTemplate {
 	at := time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC)
@@ -136,7 +143,7 @@ func TestDeclareTemplateKeyWritesDraft(t *testing.T) {
 	req := e.templateReq()
 	req.Signing.Key, req.OnBehalfOf = filepath.Join(dir, "cosign.key"), "ana"
 	res := e.declare(t, req)
-	want := "pacto declare " + templateSubject + " --backstage-url https://catalog.acme.io --registry " + e.host + "/acme --from-draft draft-1"
+	want := templatePlan + " --backstage-url https://catalog.acme.io --registry " + e.host + "/acme --from-draft draft-1"
 	if !res.Draft || !res.Signed || res.Tag != "draft-1" || res.Plan.AcceptCLI != want {
 		t.Fatalf("%+v", res)
 	}
@@ -213,7 +220,7 @@ func TestDeclareTemplateCatalogUnset(t *testing.T) {
 	t.Parallel()
 	_, err := (&Service{}).InferredTemplate(t.Context(), "", "", templateSubject)
 	if de := refusalOf(t, err); de.Code != refusal.TemplateCatalogUnset || !strings.Contains(de.Message, "pass --backstage-url") ||
-		de.CLI != "pacto declare "+templateSubject+" --backstage-url <backstage-url> --registry <registry>" {
+		de.CLI != templatePlan+" --backstage-url <backstage-url> --registry <registry>" {
 		t.Fatalf("%+v", de)
 	}
 	// A URL the source refuses: the token never travels in clear text.
@@ -299,7 +306,7 @@ func TestDeclareTemplateFromDraftOtherSubject(t *testing.T) {
 	}
 	req.FromDraft = "draft-9"
 	_, _, err := e.svc.PlanDeclare(t.Context(), req)
-	if de := refusalOf(t, err); de.Code != refusal.DraftNotFound || de.CLI != "pacto declare "+templateSubject+" --backstage-url https://catalog.acme.io --registry "+e.host+"/acme" {
+	if de := refusalOf(t, err); de.Code != refusal.DraftNotFound || de.CLI != templatePlan+" --backstage-url https://catalog.acme.io --registry "+e.host+"/acme" {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -339,23 +346,23 @@ func TestDeclareTemplateCommandsKeepSubject(t *testing.T) {
 	e := newDeclareEnv(t)
 	req := e.templateReq()
 	reg := e.host + "/acme"
-	if got := req.command("sha256:x"); got != "pacto declare "+templateSubject+" --backstage-url https://catalog.acme.io --registry "+reg+" --intent sha256:x" {
+	if got := req.command("sha256:x"); got != templatePublish+" --backstage-url https://catalog.acme.io --registry "+reg+" --intent sha256:x" {
 		t.Fatal(got)
 	}
 	noReg := e.templateReq()
 	noReg.Registry, noReg.BackstageURL = "", ""
-	if _, _, err := e.svc.PlanDeclare(t.Context(), noReg); refusalOf(t, err).CLI != "pacto declare "+templateSubject+" --backstage-url <backstage-url> --registry <registry>" {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), noReg); refusalOf(t, err).CLI != templatePlan+" --backstage-url <backstage-url> --registry <registry>" {
 		t.Fatal(err)
 	}
 	noTpl := e.templateReq()
 	noTpl.Template = nil
 	_, _, err := e.svc.PlanDeclare(t.Context(), noTpl)
-	if de := refusalOf(t, err); de.Code != refusal.TemplateNotFound || !strings.Contains(de.CLI, templateSubject) || !strings.Contains(de.CLI, "--backstage-url") {
+	if de := refusalOf(t, err); de.Code != refusal.TemplateNotFound || !strings.Contains(de.CLI, templatePlan) || !strings.Contains(de.CLI, "--backstage-url") {
 		t.Fatalf("%+v", de)
 	}
 	t.Setenv("SIGSTORE_ID_TOKEN", ciWorkflowToken())
 	p, _ := e.plan(t, e.templateReq())
-	want := "pacto declare " + templateSubject + " --backstage-url https://catalog.acme.io --registry " + reg + " --from-draft <tag>"
+	want := templatePlan + " --backstage-url https://catalog.acme.io --registry " + reg + " --from-draft <tag>"
 	if p.AcceptCLI != want || !slices.ContainsFunc(p.Notes, func(n string) bool { return strings.HasSuffix(n, want) }) {
 		t.Fatalf("%s %v", p.AcceptCLI, p.Notes)
 	}

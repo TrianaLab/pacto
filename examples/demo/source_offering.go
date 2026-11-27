@@ -210,7 +210,11 @@ func planOffering(w dashboard.DeclareWorkload, in *dashboard.OfferingInput) *das
 	name := cmp.Or(in.Name, w.Offering)
 	registry := cmp.Or(in.Registry, demoDeclareRegistry)
 	command := func(intent string) string {
-		parts := []string{"pacto declare", "offering:" + name, "--from", contract.OCIScheme + w.From,
+		verb := "plan"
+		if intent != "" {
+			verb = "publish"
+		}
+		parts := []string{"pacto block " + verb, "offering/" + name, "--start", "inferred:" + w.From,
 			"--detected", "k8s:pacto-system/pacto-operator-detected", "--registry", registry, "--version", cmp.Or(in.Version, "<version>")}
 		if in.Owner != "" {
 			parts = append(parts, "--owner", in.Owner)
@@ -250,7 +254,7 @@ func offeringRecord(inferredFrom string) []byte {
 }
 
 // demoOfferingPlanner plans, for the block kernel, the acceptance of an
-// inferred offering the tab read: the checks pacto declare offering:<name>
+// inferred offering the tab read: the checks pacto block plan offering/<name>
 // runs, in its order (a release version, a contribution, the name it
 // offers, a closed schema, a version above the declared one, an owner the
 // first time), with the tab's inferred offerings as the source.

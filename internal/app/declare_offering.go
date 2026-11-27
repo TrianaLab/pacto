@@ -409,22 +409,29 @@ func (pl *declarePlanner) offeringVersion() (string, error) {
 	return pl.req.Version, nil
 }
 
-// offeringCommand is the pacto declare that replays an offering acceptance.
+// offeringCommand is the pacto block command that replays an offering
+// acceptance: the plan, or with intent the publish bound to it.
 func (req DeclareRequest) offeringCommand(intent string) string {
-	parts := []string{"pacto declare", req.Service}
-	add := func(flag, v string) {
-		if v != "" {
-			parts = append(parts, flag, v)
+	name, _ := strings.CutPrefix(req.Service, fleet.OfferingSubjectPrefix)
+	return blockCommand(intent, "offering/"+name, "inferred:"+cmp.Or(contract.TrimOCIScheme(req.From), "<contribution>"),
+		"--detected", req.Detected, "--contribution-trust", req.ContributionTrust, "--dir", req.Dir, "--registry", cmp.Or(req.Registry, "<registry>"),
+		"--version", cmp.Or(req.Version, "<version>"), "--owner", req.Owner, "--from-draft", req.FromDraft)
+}
+
+// blockCommand is pacto block plan <subject> --start <start> with each
+// flag whose value is set, or with intent pacto block publish bound to it.
+func blockCommand(intent, subject, start string, flags ...string) string {
+	parts := []string{"pacto block plan", subject, "--start", start}
+	if intent != "" {
+		parts[0] = "pacto block publish"
+	}
+	for i := 0; i+1 < len(flags); i += 2 {
+		if flags[i+1] != "" {
+			parts = append(parts, flags[i], flags[i+1])
 		}
 	}
-	add("--from", cmp.Or(req.From, "<contribution>"))
-	add("--detected", req.Detected)
-	add("--contribution-trust", req.ContributionTrust)
-	add("--dir", req.Dir)
-	add("--registry", cmp.Or(req.Registry, "<registry>"))
-	add("--version", cmp.Or(req.Version, "<version>"))
-	add("--owner", req.Owner)
-	add("--from-draft", req.FromDraft)
-	add("--intent", intent)
+	if intent != "" {
+		parts = append(parts, "--intent", intent)
+	}
 	return strings.Join(parts, " ")
 }

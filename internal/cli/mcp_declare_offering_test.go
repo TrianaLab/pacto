@@ -128,7 +128,7 @@ func TestMCPDeclareOfferingWritesDraft(t *testing.T) {
 	from, detected := w.offeringContribution(t)
 	out := declareTwice(t, func() *mcpsdk.Server { return stdioOfferingServer(t, detected) }, w.offeringArgs(from))
 	if !out.Executed || out.Draft == nil || out.Draft.Tag != "draft-1" || out.Draft.Signed ||
-		!strings.HasPrefix(out.AcceptCLI, "pacto declare offering:xbucket --from "+from) {
+		!strings.HasPrefix(out.AcceptCLI, "pacto block plan offering/xbucket --start inferred:"+strings.TrimPrefix(from, "oci://")) {
 		t.Fatalf("%+v", out)
 	}
 	b := w.pulledClaim(t, "offerings/xbucket", "draft-1")
@@ -231,7 +231,7 @@ func TestRemoteDeclareOfferingExecuteWritesNothing(t *testing.T) {
 	a := pactomcp.DeclareArgs{Service: "offering:xbucket", From: "oci://" + ref, Version: "1.0.0", Owner: "team-storage",
 		Registry: "ghcr.io/acme/offerings", IntentDigest: "sha256:intent"}
 	raw, refused, err := httpWriting(rd).Execute(remoteCtx(nil), a)
-	if err != nil || raw != nil || refused == nil || refused.Code != refusal.ExecuteNeedsStdio || !strings.Contains(refused.CLI, "pacto declare offering:xbucket") {
+	if err != nil || raw != nil || refused == nil || refused.Code != refusal.ExecuteNeedsStdio || !strings.Contains(refused.CLI, "pacto block publish offering/xbucket") {
 		t.Fatalf("%s %+v %v", raw, refused, err)
 	}
 }

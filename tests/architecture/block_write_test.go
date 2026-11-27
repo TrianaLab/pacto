@@ -25,8 +25,6 @@ var legacyWriteCallers = map[string]string{
 	"internal/cli/mcp_accept.go":     "removed by 510-S10: pacto_accept, replaced by pacto_block_publish",
 	"internal/cli/mcp_create_service.go": "removed by 510-S10: pacto_create_service, replaced by pacto_block_plan " +
 		"with a golden-path start",
-	"internal/cli/root.go":    "removed by 510-S10: pacto declare and pacto accept, replaced by pacto block (coherence 11.8)",
-	"internal/cli/declare.go": "removed by 510-S10: pacto declare, replaced by pacto block (coherence 11.8)",
 	"internal/cli/dashboard_declare.go": "removed by 510-S10 as a direct caller: the released declare routes " +
 		"stay and call the kernel",
 	"internal/cli/dashboard_accept.go": "removed by 510-S10 as a direct caller: the released accept routes " +

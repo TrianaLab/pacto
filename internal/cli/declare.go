@@ -23,13 +23,6 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
-// planDeclare is app's PlanDeclare as a deps function: the CLI reads only
-// the plan.
-func planDeclare(svc *app.Service, ctx context.Context, req app.DeclareRequest) (*app.DeclarePlan, error) {
-	p, _, err := svc.PlanDeclare(ctx, req)
-	return p, err
-}
-
 func newDeclareCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	var req app.DeclareRequest
 	var yes bool
@@ -57,20 +50,18 @@ instead, and the output names the command a person runs to accept it with
 --from-draft. --intent refuses the run when the plan differs from the one you
 reviewed.
 
+The plan is drafted by the same kernel as pacto block plan service --start
+workload:<name>, so both print the same declarations and intent digest. An
+inferred offering, a golden path and an external system are planned with
+pacto block plan offering|golden-path|service --start inferred:|golden-path:|external:.
+
 Setting, changing or removing service.owner (in a --dir folder or an
 accepted draft) takes a person who belongs to the current owner, declared or
 attested, or a default approver of the installation's owner policy; anyone
 else is refused before anything is pushed. The owner policy is read from
 the signed target snapshots in <registry>/pacto-targets, verified with
 --delivery-trust. An owner read from the workload's team label stays in
-pacto.inferred.yaml as inferred.
-
-A golden path a Backstage catalog holds is accepted as
-template:<namespace>/<name>: the template is read from --backstage-url (the
-reader token comes from PACTO_BACKSTAGE_TOKEN) and the plan drafts a
-contract-only golden path at <registry>/<name> that declares service.template.
-Backstage keeps the template's steps and skeleton. Only a repository that holds
-no version yet is accepted into.`,
+pacto.inferred.yaml as inferred.`,
 		Example: `  # What declaring invoices would publish
   pacto declare billing/invoices --registry ghcr.io/acme
 
@@ -78,19 +69,10 @@ no version yet is accepted into.`,
   pacto declare billing/invoices --registry ghcr.io/acme --accept ledger --yes
 
   # Accept a draft an agent wrote
-  pacto declare invoices --registry ghcr.io/acme --from-draft draft-3 --yes
-
-  # What accepting a Backstage template as a golden path would publish
-  pacto declare template:default/springboot-service --registry ghcr.io/acme/paths --backstage-url https://catalog.acme.io`,
+  pacto declare invoices --registry ghcr.io/acme --from-draft draft-3 --yes`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := declareSubject(&req, args[0]); err != nil {
-				return err
-			}
-			if err := subjectFlags(cmd, req.Service); err != nil {
-				return err
-			}
-			if err := templateFlags(cmd.Flags(), req); err != nil {
 				return err
 			}
 			if req.Draft && req.FromDraft != "" {
@@ -101,12 +83,6 @@ no version yet is accepted into.`,
 				return err
 			}
 			req.Dynamic = dyn
-			if req.TemplateSubject != "" && req.Registry != "" {
-				req.Template, err = svc.InferredTemplate(cmd.Context(), req.BackstageURL, os.Getenv(backstageTokenEnv), req.TemplateSubject)
-				if err != nil {
-					return printDeclare(cmd, v.GetString(outputFormatKey) == "json", nil, nil, err)
-				}
-			}
 			return declareRun(cmd, svc, v, d, req, yes)
 		},
 	}
@@ -120,15 +96,7 @@ no version yet is accepted into.`,
 	f.StringVar(&req.Repository, "repository", "", "the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr")
 	f.StringVar(&req.Folder, "folder", "", "the folder of the repository the contract lives in (default: the folder a source names, else the root)")
 	f.StringVar(&req.RepoMap, "repo-map", "", "a YAML file mapping service names to {repository, folder}; read only with --pr")
-	f.StringVar(&req.BackstageURL, "backstage-url", "", "base URL of the Backstage catalog a template:<namespace>/<name> subject is read from; the reader token comes from "+backstageTokenEnv)
 	f.StringVar(&req.GitHost, "git-host", "", "the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)")
-	// Owner is also pacto claim's flag: an offering's are on this command
-	// alone, never in the flags both share.
-	f.StringVar(&req.Owner, "owner", "", "with offering:<name>, the team that owns the offering; required on its first acceptance")
-	f.StringVar(&req.From, "from", "", "with offering:<name>, the inferred offering's contribution ref (oci://<registry>/pacto-inferred/<producer>/services:<tag>), as pacto fleet offerings --inferred prints it")
-	f.StringVar(&req.Version, "version", "", "with offering:<name>, the version you publish (MAJOR.MINOR.PATCH, above the newest declared)")
-	f.StringVar(&req.Detected, "detected", "", "with offering:<name>, the detection whose installation key verifies --from: k8s:<namespace>/<name> of the operator's <release>-detected ConfigMap, or a file holding the same JSON")
-	f.StringVar(&req.ContributionTrust, "contribution-trust", "", "with offering:<name>, a contribution trust config (pacto.dev/evidence-trust/v1) whose grant to a third-party producer verifies --from")
 	declareFlags(f, &req, &yes)
 	return cmd
 }
@@ -179,6 +147,12 @@ func declareFlags(f *pflag.FlagSet, req *app.DeclareRequest, yes *bool) {
 	f.StringVar(&req.IntentDigest, "intent", "", "the intent digest of the plan you reviewed: a different plan is refused")
 	f.BoolVar(&req.Draft, "draft", false, "write a draft-<n> a person accepts later, without a person's login: signed only by --sign-key or an ambient OIDC token when one is set")
 	f.StringVar(&req.FromDraft, "from-draft", "", "accept this draft-<n> tag, signed by you (a workload draft reads the workload again)")
+	signerFlags(f, req)
+}
+
+// signerFlags registers who signs a declared version or a draft, and the
+// trust the owner policy is verified with.
+func signerFlags(f *pflag.FlagSet, req *app.DeclareRequest) {
 	f.StringVar(&req.Signing.Key, "sign-key", "", "sign with this key file: a key names no person, so the run writes a draft")
 	f.StringVar(&req.Signing.OIDCIssuer, "oidc-issuer-url", "https://oauth2.sigstore.dev/auth", "OpenID Connect issuer of the Sigstore login")
 	f.StringVar(&req.Signing.OIDCClient, "oidc-client-id", "sigstore", "OpenID Connect client of the Sigstore login")
@@ -191,88 +165,59 @@ func declareFlags(f *pflag.FlagSet, req *app.DeclareRequest, yes *bool) {
 		"a YAML file with a key scoped to each cluster (default $"+app.TrustEnv+")")
 }
 
-// declareSubject reads the argument into req: a workload (name, ns/name,
-// ns/Kind/name or k8s:ns/Kind/name), an inferred offering to accept
-// (offering:<name>) or a golden path a catalog holds
-// (template:<namespace>/<name>, its name becoming Service). An external
-// system is claimed with pacto claim; any other <kind>: subject is refused.
+// declareSubject reads the workload argument into req: name, ns/name,
+// ns/Kind/name or k8s:ns/Kind/name. Any other <kind>: subject is refused,
+// naming the pacto block plan start that plans it.
 func declareSubject(req *app.DeclareRequest, arg string) error {
 	if kind, rest, ok := strings.Cut(arg, ":"); ok {
-		switch kind + ":" {
-		case fleet.ExternalSubjectPrefix:
-			return errors.New("claim an external system with pacto claim " + rest + " --owner <team>")
-		case fleet.OfferingSubjectPrefix:
-			req.Service = arg
-			return nil
-		case fleet.TemplateSubjectPrefix:
-			_, name, _ := strings.Cut(rest, "/")
-			req.TemplateSubject, req.Service = arg, name
-			return nil
-		case "k8s:":
-			arg = rest
-		default:
-			return fmt.Errorf("pacto declare reads a workload, an offering:<name> or a golden path (template:<namespace>/<name>), not %s", kind+":")
+		if kind != "k8s" {
+			return refusal.New(refusal.ArgumentInvalid, "<service>", "pacto declare reads a workload (name, namespace/name or k8s:namespace/Kind/name), not "+kind+":").
+				WithCLI(subjectStart(kind, rest))
 		}
+		arg = rest
 	}
 	req.Service = arg
 	return nil
 }
 
-// subjectFlags refuses a flag the subject takes not, as pacto_declare
-// refuses the argument: an offering acceptance's on a workload, a workload's
-// on an offering acceptance.
-func subjectFlags(cmd *cobra.Command, service string) error {
-	flags, why := []string{"owner", "from", "version", "detected", "contribution-trust"}, "is an offering acceptance's (offering:<name>): run again without it"
-	if strings.HasPrefix(service, fleet.OfferingSubjectPrefix) {
-		flags, why = []string{"namespace", "accept", "max-items", "call-window", "pr", "repository", "folder", "repo-map", "git-host"},
-			"is a workload's: accepting an offering takes --from, --version, --owner, --detected, --contribution-trust, --dir and --registry"
+// subjectStart is the pacto block plan command that plans what a removed
+// declare subject named.
+func subjectStart(kind, rest string) string {
+	switch kind {
+	case "offering":
+		return "pacto block plan offering/" + rest + " --start inferred:<ref>"
+	case "template":
+		return "pacto block plan golden-path/<name> --start inferred:" + rest
+	case "external":
+		return "pacto block plan service/<name> --start external:" + rest
 	}
-	for _, name := range flags {
-		if cmd.Flags().Changed(name) {
-			return fmt.Errorf("--%s %s", name, why)
-		}
-	}
-	return nil
-}
-
-// templateFlags refuses, before anything is read, a template: subject with
-// a flag that names a workload, and --backstage-url with a workload.
-func templateFlags(f *pflag.FlagSet, req app.DeclareRequest) error {
-	if req.TemplateSubject == "" {
-		if req.BackstageURL != "" {
-			return errors.New("--backstage-url reads a template:<namespace>/<name> subject; a workload is read from the cluster")
-		}
-		return nil
-	}
-	// The same set pacto_declare refuses (DeclareArgs.workloadArgs): a golden
-	// path names no workload, repository or pull request.
-	for _, name := range []string{"dir", "namespace", "accept", "max-items", "call-window", "pr", "repository", "folder", "repo-map", "git-host"} {
-		if f.Changed(name) {
-			return fmt.Errorf("--%s names a workload, and %s is a golden path a catalog holds: drop --%s", name, req.TemplateSubject, name)
-		}
-	}
-	return nil
+	return "pacto block plan --help"
 }
 
 // declareDynamic is the kubeconfig client the declaration reads the cluster
 // with. A run without a registry is refused before any read, so it builds
-// none; a --dir run, a claim or a golden path whose client fails declares
-// with its cluster facts dropped (a claim and a golden path read only the
-// installation signer policy there). An offering acceptance needs one only
-// to read a k8s: detection.
+// none; a --dir run or a claim whose client fails declares with its cluster
+// facts dropped (a claim reads only the installation signer policy there).
 func declareDynamic(req app.DeclareRequest) (dynamic.Interface, error) {
-	if req.Registry == "" {
+	need := ""
+	if req.Dir == "" && !strings.HasPrefix(req.Service, fleet.ExternalSubjectPrefix) {
+		need = "declaring a workload"
+	}
+	return clusterDynamic(req.Registry, need)
+}
+
+// clusterDynamic is the kubeconfig client a plan reads the cluster with:
+// none without a registry (the plan is refused before any read), and none
+// when the client fails, unless need names the read that cannot go without.
+func clusterDynamic(registry, need string) (dynamic.Interface, error) {
+	if registry == "" {
 		return nil, nil
 	}
 	dyn, err := initDynamic()
-	offer := strings.HasPrefix(req.Service, fleet.OfferingSubjectPrefix)
 	switch {
-	case err != nil && offer && strings.HasPrefix(req.Detected, "k8s:"):
-		return nil, fmt.Errorf("reading the detection %s needs the cluster: %w", req.Detected, err)
-	case err != nil && req.Dir == "" && req.TemplateSubject == "" && !strings.HasPrefix(req.Service, fleet.ExternalSubjectPrefix) && !offer:
-		return nil, fmt.Errorf("declaring a workload reads the cluster: %w", err)
-	}
-	if err != nil {
+	case err != nil && need != "":
+		return nil, fmt.Errorf("%s reads the cluster: %w", need, err)
+	case err != nil:
 		return nil, nil
 	}
 	return dyn, nil
@@ -603,7 +548,7 @@ func printClaimResult(w io.Writer, res *app.DeclareResult, id string) {
 func printOfferingResult(w io.Writer, res *app.DeclareResult) {
 	p := res.Plan
 	if res.Draft {
-		_, _ = fmt.Fprintf(w, "wrote %s of %s%s (%s): a person accepts it with %s --yes\n", res.Tag, fleet.OfferingSubjectPrefix, p.Service, res.Published, p.AcceptCLI)
+		_, _ = fmt.Fprintf(w, "wrote %s of %s%s (%s): a person accepts it with %s\n", res.Tag, fleet.OfferingSubjectPrefix, p.Service, res.Published, p.AcceptCLI)
 		return
 	}
 	_, _ = fmt.Fprintf(w, "declared %s%s -> oci://%s:%s\n", fleet.OfferingSubjectPrefix, p.Service, p.BundleRepo, p.Version)

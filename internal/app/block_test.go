@@ -90,6 +90,18 @@ func TestBlockStartParity(t *testing.T) {
 			t.Fatalf("%+v %v", r, err)
 		}
 	})
+	t.Run("template", func(t *testing.T) {
+		e := newDeclareEnv(t)
+		base := e.templateReq()
+		legacy := base
+		base.Service, base.TemplateSubject = "", ""
+		c := block.Change{Kind: block.KindGoldenPath, Registry: e.host + "/acme", Start: &block.Start{Inferred: &block.Ref{Repo: "default/springboot-service"}}}
+		p, err := e.svc.BlockKernel().PlanChange(kernelCtx(t.Context(), base), c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantParity(t, e.svc, legacy, p)
+	})
 	t.Run("inferred offering", func(t *testing.T) {
 		w := newOfferingWorld(t)
 		w.withOwnerPolicy(t)
@@ -314,5 +326,81 @@ func TestBlockRegistryList(t *testing.T) {
 	}
 	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/other/x"}); page.Partial == "" {
 		t.Fatalf("absent index: %+v", page)
+	}
+}
+
+// TestKernelDeclareEntryPoints: pacto declare's and pacto claim's plan and
+// run go through the kernel: the declare plan comes back whole, an agent's
+// run writes a draft, a reviewed intent that moved is refused, and a plan
+// with nothing new writes nothing.
+func TestKernelDeclareEntryPoints(t *testing.T) {
+	e := newDeclareEnv(t)
+	e.withOwnerPolicy(t)
+	if p, err := e.svc.KernelPlanDeclare(t.Context(), e.req()); err != nil || p.Service != "invoices" || p.IntentDigest == "" {
+		t.Fatalf("%+v %v", p, err)
+	}
+	req := e.claimReq("team-platform")
+	p, err := e.svc.KernelPlanDeclare(t.Context(), req)
+	if err != nil || p.Service != "stripe" {
+		t.Fatalf("%+v %v", p, err)
+	}
+	agent := req
+	agent.Agent, agent.OnBehalfOf = true, "ana"
+	if res, err := e.svc.KernelDeclare(t.Context(), agent); err != nil || !res.Draft || res.Tag != "draft-1" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	moved := req
+	moved.IntentDigest = "sha256:00"
+	testKernelDeclareRuns(t, e, req, moved)
+}
+
+// testKernelDeclareRuns: a moved intent is refused, a person's login
+// publishes, the same run again writes nothing and a refused plan answers
+// with the result it planned.
+func testKernelDeclareRuns(t *testing.T, e *declareEnv, req, moved DeclareRequest) {
+	t.Helper()
+	if _, err := e.svc.KernelDeclare(t.Context(), moved); refusalOf(t, err).Code != refusal.PlanStale {
+		t.Fatal(err)
+	}
+	e.login(personToken("admin@acme.com"))
+	if res, err := e.svc.KernelDeclare(t.Context(), req); err != nil || res.Tag != firstDeclaration || !res.Signed {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if res, err := e.svc.KernelDeclare(t.Context(), req); err != nil || res.Plan.Unchanged == "" || res.Executed {
+		t.Fatalf("unchanged: %+v %v", res, err)
+	}
+	gone := e.req()
+	gone.Service = "nope"
+	if res, err := e.svc.KernelDeclare(t.Context(), gone); refusalOf(t, err).Code != refusal.WorkloadNotFound || res == nil {
+		t.Fatalf("%+v %v", res, err)
+	}
+	noReg := req
+	noReg.Registry = ""
+	if res, err := e.svc.KernelDeclare(t.Context(), noReg); refusalOf(t, err).Code != refusal.NoRegistry || res.Plan.Service != "" {
+		t.Fatalf("%+v %v", res, err)
+	}
+}
+
+// TestKernelAcceptEntryPoints: pacto accept's plan and run go through the
+// kernel's accept edit, fields and an intent the caller reviewed included.
+func TestKernelAcceptEntryPoints(t *testing.T) {
+	e := newAcceptEnv(t, false)
+	opts := e.proposedOpts()
+	opts.Fields = []string{"dependencies[ledger].compatibility=^2.4.0"}
+	p, err := e.svc.KernelPlanAccept(t.Context(), opts)
+	if err != nil || p.Service != e.key("reports") || p.IntentDigest == "" {
+		t.Fatalf("%+v %v", p, err)
+	}
+	opts.Agent, opts.OnBehalfOf = true, "ana"
+	if res, err := e.svc.KernelAccept(t.Context(), opts); err != nil || res.Draft != e.repo+":pacto-accept-draft-1" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	opts.Intent = "sha256:00"
+	if _, err := e.svc.KernelAccept(t.Context(), opts); refusalOf(t, err).Code != refusal.PlanStale {
+		t.Fatal(err)
+	}
+	opts.Intent, opts.Ref = "", e.host+"/acme/none"
+	if res, err := e.svc.KernelAccept(t.Context(), opts); err == nil || res == nil {
+		t.Fatalf("%+v %v", res, err)
 	}
 }

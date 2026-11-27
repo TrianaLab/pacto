@@ -51,11 +51,6 @@ var deadCodeAllowlist = map[string]string{
 		"code, and deleting the table to satisfy this gate would delete the coverage proof " +
 		"with it",
 
-	"internal/app.BlockKernel": "the kernel's door for the surfaces; its first production caller is " +
-		"pacto block (512-S7 P9c), and 510-S10 adds the MCP and HTTP callers",
-	"internal/app.WithBlockCaller": "how a surface hands the kernel's planners its caller; its first " +
-		"production caller is pacto block (512-S7 P9c)",
-
 	"pkg/signing.GetHashAlgorithm":    sigstoreKeypair,
 	"pkg/signing.GetKeyAlgorithm":     sigstoreKeypair,
 	"pkg/signing.GetPublicKeyPem":     sigstoreKeypair,

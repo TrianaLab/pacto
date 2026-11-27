@@ -10,6 +10,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 
+	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/externalid"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
@@ -156,11 +157,15 @@ func (a DeclareArgs) template() bool {
 	return strings.HasPrefix(a.Service, fleet.TemplateSubjectPrefix)
 }
 
-// Verb is the command a person runs for a: pacto claim for a claim, else
-// pacto declare.
+// Verb is the command a person runs for a: pacto claim for a claim, pacto
+// block plan for an offering or a template, else pacto declare.
 func (a DeclareArgs) Verb() string {
-	if _, ok := a.Claim(); ok {
+	_, offer := a.AcceptedOffering()
+	switch _, claim := a.Claim(); {
+	case claim:
 		return "pacto claim"
+	case offer || a.template():
+		return "pacto block plan"
 	}
 	return "pacto declare"
 }
@@ -251,10 +256,11 @@ func (a DeclareArgs) Command(intent string) string {
 	if id, ok := a.Claim(); ok {
 		return a.claimCommand(id, reg, intent)
 	}
-	parts := []string{"pacto declare", a.Service}
 	if a.template() {
-		parts = append(parts, "--backstage-url", "<backstage-url>")
+		_, name, _ := strings.Cut(a.Service, "/")
+		return app.DeclareRequest{TemplateSubject: a.Service, Service: name, Registry: reg}.Command(intent)
 	}
+	parts := []string{"pacto declare", a.Service}
 	if a.Namespace != "" {
 		parts = append(parts, "--namespace", a.Namespace)
 	}
@@ -348,18 +354,11 @@ type declaredRun struct {
 	} `json:"repository"`
 }
 
-// offeringCommand is the pacto declare offering:<name> a person runs for a,
-// with the flags that command defines. The --detected whose installation
-// key verifies from is the person's own: a stdio server's is its own
+// offeringCommand is the pacto block command a person runs for a, with
+// the flags that command defines. The --detected whose installation key
+// verifies from is the person's own: a stdio server's is its own
 // --detected, which a person's machine may not read.
 func (a DeclareArgs) offeringCommand(reg, intent string) string {
-	parts := []string{"pacto declare", a.Service, "--from", cmp.Or(a.From, "<contribution>"), "--detected", "k8s:<namespace>/<configmap>",
-		"--registry", reg, "--version", cmp.Or(a.Version, "<version>")}
-	if a.Owner != "" {
-		parts = append(parts, "--owner", a.Owner)
-	}
-	if intent != "" {
-		parts = append(parts, "--intent", intent)
-	}
-	return strings.Join(parts, " ")
+	return app.DeclareRequest{Service: a.Service, From: a.From, Detected: "k8s:<namespace>/<configmap>", Registry: reg, Version: cmp.Or(a.Version, "<version>"),
+		Owner: a.Owner}.Command(intent)
 }

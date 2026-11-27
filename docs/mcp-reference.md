@@ -261,8 +261,8 @@ running workload.
   [inferred offering](inferred-offerings.md#accept-an-inferred-offering) and
   takes `version`, `owner`, `from`, `registry`, `draft` and `intent_digest`.
   The producer signature is verified with the detection the server runs with
-  (`--detected`). The draft is accepted with the `pacto declare offering:<name>
-  --from-draft` command in `acceptCLI`.
+  (`--detected`). The draft is accepted with the `pacto block plan offering/<name>
+  --from-draft` command in `acceptCLI`, then `pacto block publish`.
 - `service` also takes `template:<namespace>/<name>`, a Backstage template
   to [accept as a golden path](backstage-catalog.md#accept-a-template-as-a-golden-path).
   A stdio server reads it from its own `--backstage-url`. Over HTTP the

@@ -19,6 +19,7 @@ type servicePlanner struct{ s *Service }
 func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	if accepts(c) {
 		p, err := pl.s.AcceptPlan(ctx, acceptOptions(ctx, c))
+		seen(ctx).AcceptPlan = p
 		if err != nil {
 			return block.Plan{}, err
 		}
@@ -41,14 +42,16 @@ func (pl servicePlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 	opts := acceptOptions(ctx, p.Change)
 	opts.Intent, opts.Agent, opts.OnBehalfOf = p.IntentDigest, opts.Agent || a.Agent, cmp.Or(a.OnBehalfOf, opts.OnBehalfOf)
 	res, err := pl.s.Accept(ctx, opts)
+	seen(ctx).Accepted = res
 	if err != nil {
 		return block.Ref{}, err
 	}
 	return block.ParseRef(cmp.Or(res.Record, res.Draft)), nil
 }
 
-// accepts says c is an accept edit.
-func accepts(c block.Change) bool { return c.Edit != nil && len(c.Edit.Accept) > 0 }
+// accepts says c is an accept edit: its ranges are set, even empty when
+// the caller's options name what is accepted (a break or a draft).
+func accepts(c block.Change) bool { return c.Edit != nil && c.Edit.Accept != nil }
 
 // acceptOptions is the caller's accept options for c: the accepting
 // service is c's name (its bundle repository) and each range a field
