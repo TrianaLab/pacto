@@ -73,7 +73,7 @@ type CreateServiceAcceptInput struct {
 type CreateServiceRefusal struct {
 	refusal.Refusal
 	Field   string   `json:"field,omitempty" doc:"Kept for compatibility; read path"`
-	Allowed []string `json:"allowed,omitempty" doc:"The values an enum or class allows"`
+	Allowed []string `json:"allowed,omitempty" doc:"Kept for compatibility and left empty: closest names the valid value or values"`
 }
 
 // CreateRefused is r as one refused input of a create.

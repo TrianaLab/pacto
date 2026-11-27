@@ -103,6 +103,17 @@ func TestDemoCreatorSavesDraft(t *testing.T) {
 	}
 }
 
+// TestDemoCreatorEnumRefusalMatchesServer: a size outside postgresql's enum
+// answers as the real dashboard does: the closest value and no allowed list,
+// which the server never fills.
+func TestDemoCreatorEnumRefusalMatchesServer(t *testing.T) {
+	var ans dashboard.CreateServiceAnswer
+	post(t, createDemo(t), "/api/fleet/services", createInput(map[string]any{"size": "smal"}), &ans)
+	if len(ans.Refusals) != 1 || ans.Refusals[0].Closest == "" || ans.Refusals[0].Allowed != nil {
+		t.Fatalf("refusals = %+v", ans.Refusals)
+	}
+}
+
 // TestDemoCreatorRefusesOutOfRange: storageGi 2000 is outside postgresql
 // 17.0.0's closed schema, refused at its field with the closest value 1000
 // and both fixes, and nothing can be saved from it.

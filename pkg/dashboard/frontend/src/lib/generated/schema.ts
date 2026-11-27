@@ -1977,7 +1977,7 @@ export interface components {
             version: string;
         };
         CreateServiceRefusal: {
-            /** @description The values an enum or class allows */
+            /** @description Kept for compatibility and left empty: closest names the valid value or values */
             allowed?: string[] | null;
             cli: string;
             closest?: string;

@@ -196,14 +196,7 @@ func demoCreateRefusals(p dashboard.CreateServicePath, in dashboard.CreateServic
 				data, _ := json.Marshal(map[string]any{"offerings": []dashboard.CreateServiceOffering{{Offering: pick.Offering, Values: map[string]any{key: closest}}}}) // ponytail: decoded values always marshal
 				rf = rf.WithMCP(string(data))
 			}
-			ref := dashboard.CreateRefused(rf)
-			if props, _ := schema["properties"].(map[string]any); r.Closest != "" {
-				enum, _ := props[key].(map[string]any)["enum"].([]any)
-				for _, a := range enum {
-					ref.Allowed = append(ref.Allowed, fmt.Sprint(a))
-				}
-			}
-			out = append(out, ref)
+			out = append(out, dashboard.CreateRefused(rf))
 		}
 	}
 	return out
