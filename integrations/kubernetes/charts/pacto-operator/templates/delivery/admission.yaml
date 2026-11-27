@@ -376,7 +376,10 @@ spec:
 # delivery.publishers.trustedRoot into a Secret pacto-trusted-root in each
 # namespace it creates a pointer in. Only the promoter or break-glass writes
 # it, so a namespace editor cannot swap the root without touching the
-# pointer.
+# pointer; the namespace controller and the garbage collector may delete it,
+# so deleting the namespace does not hang on it. It is guarded by name, not
+# by label: an unlabelled Secret of that name created first would otherwise
+# be the root a pointer verifies against.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -397,7 +400,8 @@ spec:
   validations:
     - expression: >-
         request.userInfo.username == '{{ $controller }}' ||
-        request.userInfo.groups.exists(g, g in {{ $breakGlass }})
+        request.userInfo.groups.exists(g, g in {{ $breakGlass }}) ||
+        (request.operation == 'DELETE' && request.userInfo.username in ['system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector'])
       message: {{ include "pacto-operator.refusal.PointerGuarded" "pacto-trusted-root is the Sigstore root Pacto delivery pointers verify against: only the promoter or break-glass changes it" | quote }}
       reason: Forbidden
 ---

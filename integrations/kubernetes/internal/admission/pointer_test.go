@@ -148,6 +148,12 @@ func TestTrustedRootSecretIsThePromoters(t *testing.T) {
 	denied(t, as("alice").Delete(ctx, s), msg)
 	allowed(t, as("root", breakGlass).Update(ctx, s))
 	allowed(t, as(controller).Delete(ctx, s))
+	// Deleting the namespace deletes it: the namespace controller and the
+	// garbage collector may, though neither may write it.
+	for _, lifecycle := range []string{nsCtrl, "system:serviceaccount:kube-system:generic-garbage-collector"} {
+		denied(t, as(lifecycle).Create(ctx, secret("pacto-trusted-root")), msg)
+		allowed(t, as(lifecycle).Delete(ctx, mustCreate(t, as(controller), secret("pacto-trusted-root"))))
+	}
 	// Any other Secret is none of delivery's business.
 	other := secret(uniq("other"))
 	allowed(t, as("alice").Create(ctx, other))

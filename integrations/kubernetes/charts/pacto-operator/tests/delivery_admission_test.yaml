@@ -811,10 +811,12 @@ tests:
       - equal:
           path: spec.matchConditions[0].expression
           value: "(request.operation == 'DELETE' ? oldObject : object).metadata.name == 'pacto-trusted-root'"
-      # A namespace editor (the built-in edit role writes Secrets) is neither.
+      # A namespace editor (the built-in edit role writes Secrets) is neither;
+      # the namespace controller and the garbage collector may delete it, so a
+      # namespace being deleted does not hang on it.
       - equal:
           path: spec.validations[0].expression
-          value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' || request.userInfo.groups.exists(g, g in ['pacto:break-glass'])"
+          value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' || request.userInfo.groups.exists(g, g in ['pacto:break-glass']) || (request.operation == 'DELETE' && request.userInfo.username in ['system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector'])"
       - equal:
           path: spec.validations[0].message
           value: "PointerGuarded: pacto-trusted-root is the Sigstore root Pacto delivery pointers verify against: only the promoter or break-glass changes it. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
