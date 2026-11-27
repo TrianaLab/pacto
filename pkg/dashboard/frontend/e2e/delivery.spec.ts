@@ -353,7 +353,8 @@ test.describe('Delivery views', () => {
     await expect(test_.getByTestId('history-source')).toHaveText('From status, partial.');
     await expect(prod.getByTestId('history-problems')).toContainText('something moved it with no record');
     await expect(prod.getByTestId('history-unreadable')).toContainText('not trusted here');
-    await expect(prod.getByRole('row', { name: /^#2 Gap/ })).toBeVisible();
+    // Unanchored: beside the sidebar the table folds to cards and each row name leads with its cell label.
+    await expect(prod.getByRole('row', { name: /#2 Gap/ })).toBeVisible();
     await expect(prod.getByRole('row', { name: /op2|Verifying/ }).first()).toContainText('Not recorded yet');
     await expect(prod.getByRole('cell', { name: 'cccccccccccc' })).toBeVisible();
     await expect(test_.getByRole('link', { name: 'Roll back' })).toHaveAttribute('href', '#/delivery/changes/test/op5');
@@ -370,8 +371,8 @@ test.describe('Delivery views', () => {
     await as(page, 'carol');
     await page.goto('/#/delivery/history?namespace=prod&stage=payments-prod');
     const prod = page.getByRole('region', { name: 'History of prod/payments-prod' });
-    await expect(prod.getByRole('row', { name: /^#3 Promote/ })).toContainText('1.4.0 → 2.0.0', { timeout: T });
-    await expect(prod.getByRole('row', { name: /^#1 Promote/ })).toContainText('pacto-delivery/pacto-operator-delivery Controller');
+    await expect(prod.getByRole('row', { name: /#3 Promote/ })).toContainText('1.4.0 → 2.0.0', { timeout: T });
+    await expect(prod.getByRole('row', { name: /#1 Promote/ })).toContainText('pacto-delivery/pacto-operator-delivery Controller');
     await prod.getByRole('button', { name: 'Who put 2.0.0 here?' }).click();
     const blame = page.getByTestId('blame-panel');
     await expect(blame).toContainText('Approve by Dave Lee', { timeout: T });
