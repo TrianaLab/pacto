@@ -56,7 +56,7 @@ test.describe('WASM demo — organizational health', () => {
     await expect(page.getByTestId('fleet-map-rail-item').first()).toContainText(first.entity.label);
     await page.goto(`/${first.entity.href.startsWith('#') ? '' : '#'}${first.entity.href}`);
     await expect(page).toHaveURL(/#\/fleet\/targets\//);
-    await expect(page.locator('.finding .f-code').filter({ hasText: 'HEALTH_FAILING' })).toBeVisible({ timeout: T });
+    await expect(page.getByTestId('target-findings').locator('.te-f-code').filter({ hasText: 'HEALTH_FAILING' })).toBeVisible({ timeout: T });
   });
 
   test('the No summary row opens the services with that gap, the same total', async ({ page }) => {
