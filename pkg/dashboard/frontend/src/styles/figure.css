@@ -142,7 +142,9 @@ a.lane-count:hover b, .lane-more:hover { text-decoration: underline; }
 /* A lane with no names to show (a rank lane) keeps no padded box that pushes its link out. */
 .lane-chips:empty { display: none; }
 .lane-more { flex: none; white-space: nowrap; font-size: var(--text-sm); color: var(--c-accent); text-decoration: none; }
-.lane.ghost { border-top: 1px dashed var(--c-border); padding-top: var(--sp-2); }
+/* A ghost names no chips and draws no bar: its node, name and count flow on one line, so
+   its name never widens the name column the other lanes share with their chips (C8a). */
+.lane.ghost { display: flex; align-items: center; gap: var(--sp-2); border-top: 1px dashed var(--c-border); padding-top: var(--sp-2); }
 .lane-sub { grid-column: 2 / -1; display: flex; gap: 6px; align-items: center; margin: -6px 0 0; overflow-wrap: anywhere; }
 .lane-sub .nd { width: 16px; height: 16px; }
 .lane-sub .nd svg { width: 16px; height: 16px; }
@@ -165,6 +167,13 @@ a.lane-count:hover b, .lane-more:hover { text-decoration: underline; }
 /* The Change analysis figure: stack, split node, lanes. */
 .impact { display: grid; grid-template-columns: 148px 20px 28px 32px minmax(0, 1fr); grid-template-areas: "name name name name name" "stack . split . lanes"; align-items: center; row-gap: var(--sp-2); }
 .fig:not([data-w="wide"]) .impact { grid-template-columns: 112px 16px 28px 24px minmax(0, 1fr); }
+/* A wide figure under 1100px (a 1280 screen beside the sidebar) leaves its chips the room
+   (C8a): the stack and split take their mid widths, the count its own width and the share
+   bar its 96px floor (S1). */
+@container fig (max-width: 1100px) {
+  .fig[data-w="wide"] .impact { grid-template-columns: 112px 16px 28px 24px minmax(0, 1fr); }
+  .fig[data-w="wide"] .impact > .lanes { grid-template-columns: 28px max-content max-content 96px 12px minmax(0, 1fr); }
+}
 .stackcell { grid-area: stack; display: grid; gap: var(--sp-2); min-width: 0; }
 .stack-name { grid-area: name; justify-self: start; font-weight: 600; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .stack-labels { display: grid; gap: 4px; font-size: var(--text-xs); line-height: 1.4; color: var(--c-text-2); }
