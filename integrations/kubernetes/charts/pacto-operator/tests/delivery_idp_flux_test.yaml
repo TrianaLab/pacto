@@ -224,7 +224,9 @@ tests:
           path: rules
           content: {apiGroups: [""], resources: [secrets], verbs: [get, list, watch]}
 
-  - it: rbac names no Secret without a trusted root
+  # The copy recorded before the root was removed still retires with the
+  # namespace's last pointer: get and delete stay, create and patch go.
+  - it: rbac only retires pacto-trusted-root without a trusted root
     set:
       profile: idp
     template: templates/delivery/rbac.yaml
@@ -236,3 +238,6 @@ tests:
       - notContains:
           path: rules
           content: {apiGroups: [""], resources: [secrets], resourceNames: [pacto-trusted-root], verbs: [get, patch, delete]}
+      - contains:
+          path: rules
+          content: {apiGroups: [""], resources: [secrets], resourceNames: [pacto-trusted-root], verbs: [get, delete]}

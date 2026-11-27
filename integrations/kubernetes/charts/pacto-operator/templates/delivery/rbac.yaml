@@ -142,18 +142,21 @@ rules:
     resources: [clusterroles]
     resourceNames: [{{ include "pacto-operator.delivery.fullname" . }}-deployer]
     verbs: [bind]
-  {{- if dig "publishers" "trustedRoot" "" .Values.delivery }}
   # The copy of delivery.publishers.trustedRoot its pointers verify against,
   # one Secret pacto-trusted-root per namespace: it reads, rotates and
   # retires that one by name (create cannot be scoped by name), and lists
-  # or watches no Secret.
-  - apiGroups: [""]
-    resources: [secrets]
-    verbs: [create]
+  # or watches no Secret. Reading and retiring stay once the root is
+  # removed, so the last pointer of a namespace still retires the copy it
+  # recorded.
+  {{- $trustedRoot := dig "publishers" "trustedRoot" "" .Values.delivery }}
   - apiGroups: [""]
     resources: [secrets]
     resourceNames: [pacto-trusted-root]
-    verbs: [get, patch, delete]
+    verbs: [get, {{ if $trustedRoot }}patch, {{ end }}delete]
+  {{- if $trustedRoot }}
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
   {{- end }}
   {{- end }}
   {{- end }}
