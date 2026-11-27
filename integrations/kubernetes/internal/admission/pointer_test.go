@@ -90,3 +90,66 @@ func TestPointerGuardsWhatRuns(t *testing.T) {
 		})
 	}
 }
+
+// spec.verify decides whose signature a pointer accepts: only break-glass
+// changes it, the GitOps controller included. The promoter sets or clears
+// exactly spec.verify.trustedRootSecretRef, and only on a pointer it created.
+func TestPointerGuardsVerify(t *testing.T) {
+	ctx := context.Background()
+	const msg = "decide what the Pacto delivery pointer runs and whose signature it accepts"
+	mk := func(managed bool) *unstructured.Unstructured {
+		u := ociRepo(uniq("v"))
+		u.Object["spec"].(map[string]any)["verify"] = map[string]any{"provider": "cosign"}
+		if managed {
+			u.SetLabels(map[string]string{applyRef: "payments", "delivery.pacto.trianalab.io/managed-by": "pacto"})
+		}
+		return mustCreate(t, as(fluxUser), u)
+	}
+	edit := func(u *unstructured.Unstructured, f func(v map[string]any)) *unstructured.Unstructured {
+		c := u.DeepCopy()
+		f(c.Object["spec"].(map[string]any)["verify"].(map[string]any))
+		return c
+	}
+	provider := func(v map[string]any) { v["provider"] = "notation" }
+	root := func(v map[string]any) { v["trustedRootSecretRef"] = map[string]any{"name": "pacto-trusted-root"} }
+
+	theirs := mk(false)
+	denied(t, as("alice").Update(ctx, edit(theirs, provider)), msg)
+	denied(t, as(fluxUser).Update(ctx, edit(theirs, provider)), msg)
+	// promoter-writes refuses it too: either policy may answer first.
+	denied(t, as(controller).Update(ctx, edit(theirs, root)), "is forbidden")
+
+	mine := mk(true)
+	denied(t, as(controller).Update(ctx, edit(mine, provider)), msg)
+	denied(t, as("alice").Update(ctx, edit(mine, root)), msg)
+	withRoot := edit(mine, root)
+	allowed(t, as(controller).Update(ctx, withRoot))
+	cleared := edit(withRoot, func(v map[string]any) { delete(v, "trustedRootSecretRef") })
+	allowed(t, as(controller).Update(ctx, cleared))
+	allowed(t, as("root", breakGlass).Update(ctx, edit(cleared, provider)))
+}
+
+// pacto-trusted-root is written only by the promoter or break-glass: a
+// namespace editor cannot swap the root a pointer verifies against.
+func TestTrustedRootSecretIsThePromoters(t *testing.T) {
+	ctx := context.Background()
+	const msg = "only the promoter or break-glass changes it"
+	secret := func(name string) *unstructured.Unstructured {
+		u := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Secret",
+			"stringData": map[string]any{"trusted_root.json": "{}"}}}
+		u.SetNamespace(ns)
+		u.SetName(name)
+		return u
+	}
+	denied(t, as("alice").Create(ctx, secret("pacto-trusted-root")), msg)
+	s := mustCreate(t, as(controller), secret("pacto-trusted-root"))
+	s.Object["stringData"] = map[string]any{"trusted_root.json": `{"attacker":true}`}
+	denied(t, as("alice").Update(ctx, s), msg)
+	denied(t, as("alice").Delete(ctx, s), msg)
+	allowed(t, as("root", breakGlass).Update(ctx, s))
+	allowed(t, as(controller).Delete(ctx, s))
+	// Any other Secret is none of delivery's business.
+	other := secret(uniq("other"))
+	allowed(t, as("alice").Create(ctx, other))
+	allowed(t, as("alice").Delete(ctx, other))
+}

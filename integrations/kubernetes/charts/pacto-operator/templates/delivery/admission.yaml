@@ -19,6 +19,7 @@ replaces. Each is false, never an error, on the operation without it. */}}
 a service no applier runs, labelled managed-by=pacto, and unsuspends them on
 their first approved promote. */}}
 {{- $createAppliers := include "pacto-operator.delivery.createAppliers" . }}
+{{- $trustedRoot := dig "publishers" "trustedRoot" "" .Values.delivery }}
 {{- $promoterManaged := printf "request.userInfo.username == '%s' && (%s || %s)" $controller $managed $wasManaged }}
 {{- $applierLifecycle := $lifecycleRule }}
 {{- if $createAppliers }}{{ $applierLifecycle = printf "%s ||\n        (%s)" $lifecycleRule $promoterManaged }}{{ end }}
@@ -290,8 +291,12 @@ spec:
 # The pointer: on an OCIRepository a Stage applies through (label it
 # delivery.pacto.trianalab.io/apply-ref), spec.ref.digest changes only by the
 # promoter or break-glass. spec.url, spec.layerSelector and spec.ignore, which
-# also decide what runs, and the label itself change only by break-glass, so
-# nobody can unlabel the object and then move the pointer unguarded. Deleting
+# also decide what runs, spec.verify, which decides whose signature it
+# accepts, and the label itself change only by break-glass, so nobody can
+# unlabel the object and then move the pointer unguarded. The one exemption:
+# on a pointer it created (managed-by=pacto) the promoter sets or clears
+# spec.verify.trustedRootSecretRef, so a trusted root configured or removed
+# later reaches every pointer Pacto created. Deleting
 # a labelled one, or creating one with the label, is an edit too: only
 # break-glass or the GitOps controller (admissionPolicies.gitopsUsers) does
 # it. Every other field, and Flux's own writes, pass.
@@ -320,6 +325,15 @@ spec:
       expression: "has(oldObject.spec.ref) && has(oldObject.spec.ref.digest) ? oldObject.spec.ref.digest : ''"
     - name: breakGlass
       expression: "request.userInfo.groups.exists(g, g in {{ $breakGlass }})"
+    - name: verify
+      expression: "has(object.spec.verify) ? object.spec.verify : {}"
+    - name: oldVerify
+      expression: "has(oldObject.spec.verify) ? oldObject.spec.verify : {}"
+    # spec.verify and the old one are equal but for trustedRootSecretRef.
+    - name: verifyNoRoot
+      expression: >-
+        variables.verify.all(k, k == 'trustedRootSecretRef' || (k in variables.oldVerify && variables.verify[k] == variables.oldVerify[k])) &&
+        variables.oldVerify.all(k, k == 'trustedRootSecretRef' || k in variables.verify)
   validations:
     - expression: >-
         {{ $applierLifecycle }}
@@ -341,8 +355,9 @@ spec:
         request.operation != 'UPDATE' || variables.breakGlass || (
         (has(object.spec.url) ? object.spec.url : '') == (has(oldObject.spec.url) ? oldObject.spec.url : '') &&
         (has(object.spec.layerSelector) ? object.spec.layerSelector : {}) == (has(oldObject.spec.layerSelector) ? oldObject.spec.layerSelector : {}) &&
-        (has(object.spec.ignore) ? object.spec.ignore : '') == (has(oldObject.spec.ignore) ? oldObject.spec.ignore : ''))
-      message: "spec.url, spec.layerSelector and spec.ignore decide what the Pacto delivery pointer runs: only break-glass changes them"
+        (has(object.spec.ignore) ? object.spec.ignore : '') == (has(oldObject.spec.ignore) ? oldObject.spec.ignore : '') &&
+        ((request.userInfo.username == '{{ $controller }}' && {{ $wasManaged }}) ? variables.verifyNoRoot : variables.verify == variables.oldVerify))
+      message: "spec.url, spec.layerSelector, spec.ignore and spec.verify decide what the Pacto delivery pointer runs and whose signature it accepts: only break-glass changes them"
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1
@@ -354,6 +369,48 @@ metadata:
 spec:
   policyName: {{ $fullname }}-pointer
   validationActions: [Deny]
+{{- if $trustedRoot }}
+---
+# The Sigstore root the pointers Pacto created verify against
+# (spec.verify.trustedRootSecretRef): the promoter copies
+# delivery.publishers.trustedRoot into a Secret pacto-trusted-root in each
+# namespace it creates a pointer in. Only the promoter or break-glass writes
+# it, so a namespace editor cannot swap the root without touching the
+# pointer.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $fullname }}-trusted-root
+  labels:
+    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [secrets]
+  matchConditions:
+    - name: trustedRoot
+      expression: "(request.operation == 'DELETE' ? oldObject : object).metadata.name == 'pacto-trusted-root'"
+  validations:
+    - expression: >-
+        request.userInfo.username == '{{ $controller }}' ||
+        request.userInfo.groups.exists(g, g in {{ $breakGlass }})
+      message: "pacto-trusted-root is the Sigstore root Pacto delivery pointers verify against: only the promoter or break-glass changes it"
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $fullname }}-trusted-root
+  labels:
+    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
+spec:
+  policyName: {{ $fullname }}-trusted-root
+  validationActions: [Deny]
+{{- end }}
 {{- if include "pacto-operator.delivery.argocd" . }}
 ---
 # The pointer on Argo CD: on an Application a Stage applies through (label it
@@ -795,6 +852,12 @@ spec:
         apiVersions: ["*"]
         operations: [CREATE, UPDATE, DELETE]
         resources: [rolebindings]
+      {{- if $trustedRoot }}
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [secrets]
+      {{- end }}
       {{- end }}
   matchConditions:
     - name: promoter
@@ -817,6 +880,12 @@ spec:
         request.operation == 'CREATE' || variables.wasManaged || variables.pointerWrite
       message: "the promoter updates and deletes only objects labelled delivery.pacto.trianalab.io/managed-by=pacto"
       reason: Forbidden
+    {{- if and $createAppliers $trustedRoot }}
+    - expression: >-
+        request.resource.resource != 'secrets' || (request.operation == 'DELETE' ? oldObject : object).metadata.name == 'pacto-trusted-root'
+      message: "the promoter writes only the pacto-trusted-root Secret"
+      reason: Forbidden
+    {{- end }}
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding

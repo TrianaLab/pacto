@@ -193,16 +193,21 @@ func (r *EnvironmentReconciler) provisionOpen(ctx context.Context, s managedObje
 }
 
 // dependents are the objects Pacto created for the managed Stage s: its Flux
-// objects and, when s is its service's last Stage in its namespace, the
-// deployer identity there.
+// objects, when s is its service's last Stage in its namespace the deployer
+// identity there, and when its pointer is the last one Pacto created in that
+// namespace, of any service, the shared trusted root Secret.
 func (s managedState) dependents(stage managedObject) []managedObject {
 	same := func(o managedObject) bool {
 		return o.Namespace == stage.Namespace && o.Service == stage.Service && o.Domain == stage.Domain
 	}
 	last := !slices.ContainsFunc(s.Objects, func(o managedObject) bool { return o.Kind == kindStage && o.UID != stage.UID && same(o) })
+	lastPointer := !slices.ContainsFunc(s.Objects, func(o managedObject) bool {
+		return o.Kind == delivery.ApplierFlux && o.Namespace == stage.Namespace && o.Name != stage.Name
+	})
 	out := s.fluxObjects(stage.Namespace, stage.Name)
 	for _, o := range s.Objects {
-		if last && same(o) && (o.Kind == kindServiceAccount || o.Kind == kindRoleBinding) {
+		if last && same(o) && (o.Kind == kindServiceAccount || o.Kind == kindRoleBinding) ||
+			lastPointer && o.Kind == kindSecret && o.Namespace == stage.Namespace {
 			out = append(out, o)
 		}
 	}
@@ -236,7 +241,7 @@ func ownedGVK(kind string) schema.GroupVersionKind {
 	switch kind {
 	case kindStage:
 		return dv1.GroupVersion.WithKind(kindStage)
-	case kindServiceAccount:
+	case kindServiceAccount, kindSecret:
 		return corev1.SchemeGroupVersion.WithKind(kind)
 	case kindRoleBinding:
 		return rbacv1.SchemeGroupVersion.WithKind(kind)

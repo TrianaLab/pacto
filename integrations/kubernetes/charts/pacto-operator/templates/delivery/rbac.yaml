@@ -142,6 +142,19 @@ rules:
     resources: [clusterroles]
     resourceNames: [{{ include "pacto-operator.delivery.fullname" . }}-deployer]
     verbs: [bind]
+  {{- if dig "publishers" "trustedRoot" "" .Values.delivery }}
+  # The copy of delivery.publishers.trustedRoot its pointers verify against,
+  # one Secret pacto-trusted-root per namespace: it reads, rotates and
+  # retires that one by name (create cannot be scoped by name), and lists
+  # or watches no Secret.
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [pacto-trusted-root]
+    verbs: [get, patch, delete]
+  {{- end }}
   {{- end }}
   {{- end }}
 ---

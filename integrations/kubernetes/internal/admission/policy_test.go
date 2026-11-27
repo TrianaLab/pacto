@@ -173,7 +173,8 @@ func newestAssets() string {
 }
 
 // setup grants every user write access, renders the chart's admission
-// policies (Argo CD, Flux HelmReleases and the recorder on) and waits until
+// policies (Argo CD, Flux HelmReleases, the recorder and a private trusted
+// root on) and waits until
 // they deny.
 func setup() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -186,6 +187,7 @@ func setup() error {
 		"--set", "delivery.enabled=true", "--set", "delivery.argocd.enabled=true", "--set", "delivery.flux.enabled=true",
 		"--set", "delivery.recorder.enabled=true", "--set", "delivery.recorder.streamsRepository=reg.example/streams",
 		"--set", "delivery.recorder.signing.kms=awskms://k",
+		"--set", "delivery.publishers.trustedRoot=trusted-root-json",
 		"--api-versions", "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

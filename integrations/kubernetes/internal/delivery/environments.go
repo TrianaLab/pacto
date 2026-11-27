@@ -96,6 +96,11 @@ type EnvironmentReconciler struct {
 	// deployer identity, bound to the ClusterRole DeployerRole.
 	CreateAppliers bool
 	DeployerRole   string
+	// TrustedRoot is delivery.publishers.trustedRoot, the private Sigstore
+	// root the pointers it creates verify against through the Secret
+	// delivery.TrustedRootSecretName in their namespace. Empty uses
+	// public-good Sigstore and writes no Secret.
+	TrustedRoot []byte
 	// CreateNamespaces creates the namespace a service is placed in when it
 	// does not exist: at once for a declared or observed placement, once a
 	// person's ladder record allows it for any other.

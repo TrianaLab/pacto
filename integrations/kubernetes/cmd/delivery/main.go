@@ -224,7 +224,7 @@ func runPromoter(args []string) error {
 	if err != nil {
 		return err
 	}
-	pubs, err := publishers(*pubRegistry, *pubBranch, *pubRoot, keychain, insecure, *resync)
+	pubs, rootJSON, err := publishers(*pubRegistry, *pubBranch, *pubRoot, keychain, insecure, *resync)
 	if err != nil {
 		return err
 	}
@@ -246,6 +246,7 @@ func runPromoter(args []string) error {
 		RecordOptions: recordOpts, Registry: *registry, Cluster: cluster,
 		Accepted: pubs.NewestAccepted, Placement: pubs.VerifiedPlacement, Peers: peers,
 		CreateAppliers: *createAppliers, DeployerRole: *deployerRole, CreateNamespaces: *createNamespaces,
+		TrustedRoot: rootJSON,
 		RetireAfter: *retireAfter, CDEvents: cdevents(*sink, clusterID),
 		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder(), as cmd/main.go
 		Events: mgr.GetEventRecorderFor("pacto-delivery")}
@@ -615,18 +616,21 @@ func loadManagers(file string) (workloadmanager.Detector, error) {
 
 // publishers is the registry watch of the Stages with candidates.registry,
 // judging against the rule derived from registry, or nil when registry is
-// empty. A trusted root file that cannot be read fails startup.
+// empty, and the content of the trusted root file, read once: the pointers
+// Pacto creates verify against the same root. A trusted root file that
+// cannot be read fails startup.
 func publishers(registry, branch, trustedRoot string, keychain authn.Keychain, insecure []string,
-	resync time.Duration) (*delivery.Publishers, error) {
+	resync time.Duration) (*delivery.Publishers, []byte, error) {
 	fetch := func() (root.TrustedMaterial, error) { return signing.PublicGoodRootReadOnly(tuf.DefaultMirror) }
+	var raw []byte
 	if trustedRoot != "" {
-		raw, err := os.ReadFile(trustedRoot)
-		if err != nil {
-			return nil, err
+		var err error
+		if raw, err = os.ReadFile(trustedRoot); err != nil {
+			return nil, nil, err
 		}
 		tr, err := root.NewTrustedRootFromJSON(raw)
 		if err != nil {
-			return nil, fmt.Errorf("--publishers-trusted-root: %w", err)
+			return nil, nil, fmt.Errorf("--publishers-trusted-root: %w", err)
 		}
 		fetch = func() (root.TrustedMaterial, error) { return tr, nil }
 	}
@@ -635,7 +639,7 @@ func publishers(registry, branch, trustedRoot string, keychain authn.Keychain, i
 	return &delivery.Publishers{Root: fetch, Rule: rule, HasRule: why == "", NoRule: why, Resync: resync, Now: time.Now,
 		Reg: func(hosts ...string) publish.Registry {
 			return publish.NewClient(keychain, slices.Concat(insecure, hosts)...)
-		}}, nil
+		}}, raw, nil
 }
 
 // trustSources sets what the registry watch reads beside the derived rule:

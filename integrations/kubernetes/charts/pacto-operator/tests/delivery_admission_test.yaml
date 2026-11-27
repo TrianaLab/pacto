@@ -250,20 +250,20 @@ tests:
           path: 'spec.validations[?(@.message == "spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass")].message'
           value: "spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass"
 
-  - it: keeps the label, the url and the layer selector of a labelled OCIRepository to break-glass
+  - it: keeps the label, the url, the layer selector and spec.verify of a labelled OCIRepository to break-glass
     capabilities:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     documentSelector:
-      path: 'spec.validations[?(@.message == "spec.url, spec.layerSelector and spec.ignore decide what the Pacto delivery pointer runs: only break-glass changes them")].message'
-      value: "spec.url, spec.layerSelector and spec.ignore decide what the Pacto delivery pointer runs: only break-glass changes them"
+      path: 'spec.validations[?(@.message == "spec.url, spec.layerSelector, spec.ignore and spec.verify decide what the Pacto delivery pointer runs and whose signature it accepts: only break-glass changes them")].message'
+      value: "spec.url, spec.layerSelector, spec.ignore and spec.verify decide what the Pacto delivery pointer runs and whose signature it accepts: only break-glass changes them"
     asserts:
       - equal:
           path: 'spec.validations[?(@.message == "the delivery.pacto.trianalab.io/apply-ref label guards the Pacto delivery pointer: only break-glass removes it")].expression'
           value: "request.operation != 'UPDATE' || variables.breakGlass || has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "spec.url, spec.layerSelector and spec.ignore decide what the Pacto delivery pointer runs: only break-glass changes them")].expression'
-          pattern: "object\\.spec\\.url.*object\\.spec\\.layerSelector.*object\\.spec\\.ignore"
+          path: 'spec.validations[?(@.message == "spec.url, spec.layerSelector, spec.ignore and spec.verify decide what the Pacto delivery pointer runs and whose signature it accepts: only break-glass changes them")].expression'
+          pattern: "object\\.spec\\.url.*object\\.spec\\.layerSelector.*object\\.spec\\.ignore.*variables\\.verify == variables\\.oldVerify"
 
   - it: keeps the rest of an Argo CD Application's source and its label to break-glass
     capabilities:
@@ -756,6 +756,109 @@ tests:
       - matchRegex:
           path: 'spec.validations[?(@.message == "names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust- or -provision- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name")].expression'
           pattern: -\(auto\|witnessed\|trust\|provision\)-\[0-9a-f\]\{10\}\$
+
+  - it: pointer guards spec.verify
+    documentSelector:
+      path: spec.validations[0].message
+      value: "the delivery.pacto.trianalab.io/apply-ref label marks a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one"
+    asserts:
+      - equal:
+          path: 'spec.variables[?(@.name == "verify")].expression'
+          value: "has(object.spec.verify) ? object.spec.verify : {}"
+      - equal:
+          path: 'spec.variables[?(@.name == "oldVerify")].expression'
+          value: "has(oldObject.spec.verify) ? oldObject.spec.verify : {}"
+      # Anyone but the promoter on a pointer it created compares it in full.
+      - matchRegex:
+          path: 'spec.validations[?(@.message == "spec.url, spec.layerSelector, spec.ignore and spec.verify decide what the Pacto delivery pointer runs and whose signature it accepts: only break-glass changes them")].expression'
+          pattern: "request.operation != 'UPDATE' \\|\\| variables.breakGlass \\|\\| \\("
+
+  - it: promoter may set only trustedRootSecretRef
+    documentSelector:
+      path: spec.validations[0].message
+      value: "the delivery.pacto.trianalab.io/apply-ref label marks a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one"
+    asserts:
+      - equal:
+          path: 'spec.variables[?(@.name == "verifyNoRoot")].expression'
+          value: "variables.verify.all(k, k == 'trustedRootSecretRef' || (k in variables.oldVerify && variables.verify[k] == variables.oldVerify[k])) && variables.oldVerify.all(k, k == 'trustedRootSecretRef' || k in variables.verify)"
+      - matchRegex:
+          path: 'spec.validations[?(@.message == "spec.url, spec.layerSelector, spec.ignore and spec.verify decide what the Pacto delivery pointer runs and whose signature it accepts: only break-glass changes them")].expression'
+          pattern: "\\(\\(request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && request.operation != 'CREATE' && has\\(oldObject.metadata.labels\\) && 'delivery.pacto.trianalab.io/managed-by' in oldObject.metadata.labels && oldObject.metadata.labels\\['delivery.pacto.trianalab.io/managed-by'\\] == 'pacto'\\) \\? variables.verifyNoRoot : variables.verify == variables.oldVerify\\)\\)$"
+
+  - it: gitops controller cannot change spec.verify
+    set:
+      delivery.admissionPolicies.gitopsUsers: [system:serviceaccount:flux-system:kustomize-controller]
+    documentSelector:
+      path: spec.validations[0].message
+      value: "the delivery.pacto.trianalab.io/apply-ref label marks a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one"
+    asserts:
+      # The GitOps controller is exempt only on create and delete.
+      - notMatchRegex:
+          path: 'spec.validations[?(@.message == "spec.url, spec.layerSelector, spec.ignore and spec.verify decide what the Pacto delivery pointer runs and whose signature it accepts: only break-glass changes them")].expression'
+          pattern: "kustomize-controller"
+
+  - it: only the promoter writes pacto-trusted-root
+    set:
+      profile: idp
+      delivery.publishers.trustedRoot: trusted-root-json
+    documentSelector:
+      path: spec.validations[0].message
+      value: "pacto-trusted-root is the Sigstore root Pacto delivery pointers verify against: only the promoter or break-glass changes it"
+    asserts:
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content: {apiGroups: [""], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [secrets]}
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: "(request.operation == 'DELETE' ? oldObject : object).metadata.name == 'pacto-trusted-root'"
+      # A namespace editor (the built-in edit role writes Secrets) is neither.
+      - equal:
+          path: spec.validations[0].expression
+          value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' || request.userInfo.groups.exists(g, g in ['pacto:break-glass'])"
+      - equal:
+          path: spec.validations[0].message
+          value: "pacto-trusted-root is the Sigstore root Pacto delivery pointers verify against: only the promoter or break-glass changes it"
+
+  - it: binds the trusted-root policy with Deny
+    set:
+      profile: idp
+      delivery.publishers.trustedRoot: trusted-root-json
+    documentSelector:
+      path: spec.policyName
+      value: d-pacto-operator-delivery-trusted-root
+    asserts:
+      - equal:
+          path: spec.validationActions
+          value: [Deny]
+
+  - it: promoter deletes only pacto-trusted-root
+    set:
+      profile: idp
+      delivery.publishers.trustedRoot: trusted-root-json
+    documentSelector:
+      path: spec.validations[0].message
+      value: "the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto"
+    asserts:
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content: {apiGroups: [""], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [secrets]}
+      - equal:
+          path: 'spec.validations[?(@.message == "the promoter writes only the pacto-trusted-root Secret")].expression'
+          value: "request.resource.resource != 'secrets' || (request.operation == 'DELETE' ? oldObject : object).metadata.name == 'pacto-trusted-root'"
+
+  - it: trusted-root policy absent without a root
+    set:
+      profile: idp
+    asserts:
+      - notEqual:
+          path: metadata.name
+          value: d-pacto-operator-delivery-trusted-root
+      - notContains:
+          path: spec.matchConstraints.resourceRules
+          content: {apiGroups: [""], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [secrets]}
+        documentSelector:
+          path: spec.validations[0].message
+          value: "the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto"
 
 ---
 suite: node agent admission policy tests

@@ -206,3 +206,33 @@ tests:
   - it: no Flux object and no pacto-applier object in hardened+idp
     set: {profile: [idp, hardened], controller.watchNamespaces: [payments]}
     asserts: *tripwire
+
+  - it: rbac reads only pacto-trusted-root
+    set:
+      profile: idp
+      delivery.publishers.trustedRoot: trusted-root-json
+    template: templates/delivery/rbac.yaml
+    documentIndex: 1
+    asserts:
+      - contains:
+          path: rules
+          content: {apiGroups: [""], resources: [secrets], verbs: [create]}
+      - contains:
+          path: rules
+          content: {apiGroups: [""], resources: [secrets], resourceNames: [pacto-trusted-root], verbs: [get, patch, delete]}
+      - notContains:
+          path: rules
+          content: {apiGroups: [""], resources: [secrets], verbs: [get, list, watch]}
+
+  - it: rbac names no Secret without a trusted root
+    set:
+      profile: idp
+    template: templates/delivery/rbac.yaml
+    documentIndex: 1
+    asserts:
+      - notContains:
+          path: rules
+          content: {apiGroups: [""], resources: [secrets], verbs: [create]}
+      - notContains:
+          path: rules
+          content: {apiGroups: [""], resources: [secrets], resourceNames: [pacto-trusted-root], verbs: [get, patch, delete]}

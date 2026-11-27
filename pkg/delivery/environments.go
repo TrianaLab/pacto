@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -432,11 +433,28 @@ func PlacementQuestion(service string, p Placement) string {
 // publish.deploy names (its oci:// ref and whether it is a chart) and the
 // keyless identity of its accepted publisher. Insecure says the registry
 // the URL names is reached over plain HTTP, as the promoter reaches it.
+// TrustedRootSecret, when set, names the Secret in Namespace holding the
+// private Sigstore root the pointer verifies against (TrustedRootObject).
 type FluxApplierInput struct {
 	Service, Environment, Namespace string
 	URL                             string
 	Chart, Insecure                 bool
 	Publisher                       PublisherIdentity
+	TrustedRootSecret               string
+}
+
+// TrustedRootSecretName is the Secret Pacto writes, in each namespace it
+// creates a pointer in, with delivery.publishers.trustedRoot: Flux reads a
+// pointer's trusted root from its own namespace.
+const TrustedRootSecretName = "pacto-trusted-root"
+
+// TrustedRootObject is the Secret TrustedRootSecretName in namespace holding
+// root, the public Sigstore trusted root, under the key Flux reads.
+func TrustedRootObject(namespace string, root []byte) map[string]any {
+	return map[string]any{"apiVersion": "v1", "kind": "Secret",
+		"metadata": map[string]any{"name": TrustedRootSecretName, "namespace": namespace,
+			"labels": map[string]any{ManagedLabel: ManagedBy}},
+		"data": map[string]any{"trusted_root.json": base64.StdEncoding.EncodeToString(root)}}
 }
 
 // deployerName is the account the Flux objects of service apply as.
@@ -457,8 +475,10 @@ const (
 // no ref at all, whatever the placement's provenance: nothing applies until
 // the promoter's first approved promote writes a digest and unsuspends them.
 // The pointer verifies the accepted publisher's keyless signature, over plain
-// HTTP when the input says its registry is insecure; the applier runs as deployerName in its own namespace, and a Kustomization
-// orphans what it applied when it is deleted.
+// HTTP when the input says its registry is insecure, and against the
+// trusted root in TrustedRootSecret when one is set; the applier runs as
+// deployerName in its own namespace, and a Kustomization orphans what it
+// applied when it is deleted.
 func FluxApplierObjects(in FluxApplierInput) []map[string]any {
 	name := in.Service + "-" + in.Environment
 	meta := func() map[string]any {
@@ -472,6 +492,9 @@ func FluxApplierObjects(in FluxApplierInput) []map[string]any {
 			"subject": "^" + regexp.QuoteMeta(in.Publisher.Subject) + "$"}}}}
 	if in.Insecure {
 		pointer["insecure"] = true
+	}
+	if in.TrustedRootSecret != "" {
+		pointer["verify"].(map[string]any)["trustedRootSecretRef"] = map[string]any{"name": in.TrustedRootSecret}
 	}
 	source := map[string]any{"kind": "OCIRepository", "name": name}
 	applier := map[string]any{"interval": "10m", "suspend": true, "targetNamespace": in.Namespace,
