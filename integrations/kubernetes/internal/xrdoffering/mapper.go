@@ -75,7 +75,7 @@ func Version(generation, k int64) string {
 // Pacto that mapped it. An XRD whose slug is no DNS label or that serves no
 // referenceable version is an error: it is skipped and counted.
 func Map(xrd *unstructured.Unstructured, compositions []unstructured.Unstructured, pacto string) (Offering, error) {
-	slug := slugOf(xrd)
+	slug := Slug(xrd)
 	if !contract.ValidServiceName(slug) {
 		return Offering{}, fmt.Errorf("XRD %s: slug %q is no DNS label", xrd.GetName(), slug)
 	}
@@ -117,9 +117,10 @@ func (o Offering) At(version string) Offering {
 	return o
 }
 
-// slugOf is the lowercased claim kind when the XRD names one, else its kind,
-// so the slug stays the same whichever API version lists the XRD.
-func slugOf(xrd *unstructured.Unstructured) string {
+// Slug is the offering slug of an XRD: the lowercased claim kind when the
+// XRD names one, else its kind, so the slug stays the same whichever API
+// version lists the XRD.
+func Slug(xrd *unstructured.Unstructured) string {
 	kind, _, _ := unstructured.NestedString(xrd.Object, "spec", "claimNames", "kind")
 	if kind == "" {
 		kind, _, _ = unstructured.NestedString(xrd.Object, "spec", "names", "kind")

@@ -208,7 +208,7 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 		Cluster:      prodCluster,
 		Providers:    []fleet.Provider{crdRow, demoKernelEgressRow()},
 		Targets:      targets,
-		Provisioning: append(demoProvisioning(src), demoManagedProvisioning(src)),
+		Provisioning: append(demoProvisioning(src), demoManagedProvisioning(src), demoAdapterProvisioning(src)),
 		Extensions:   demoExtensionRecords(src),
 		Usage:        demoUsage(src),
 		ExternalUses: demoExternalUses(demoNow()),

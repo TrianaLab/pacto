@@ -1106,7 +1106,7 @@ pacto delivery plan [flags]
       --cause-verdict pacto delivery explain --output-format json   a verdict (JSON, as pacto delivery explain --output-format json prints it) you cite as the cause; the promoter runs it again and refuses a cause that does not hold
       --correlation-id string                                       an id that ties this change to an incident or another change, such as a ticket; kept with the change and its record, filtered by pacto delivery history --correlation-id
       --environment string                                          member mode: the environment to promote it in
-      --from string                                                 where the Stage is now: a digest, or a level for delivery.pacto.trianalab.io/autonomy (defaults to its pointer, or to its current level)
+      --from string                                                 where the Stage is now: a digest, a level for delivery.pacto.trianalab.io/autonomy or a contract reference for delivery.pacto.trianalab.io/provision (defaults to its pointer, its current level or the revision the last provision handed off)
   -h, --help[=true|false]                                           help for plan
       --member stringArray                                          member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)
       --on-behalf-of string                                         the person an agent acts for, as the Kubernetes username the cluster authenticates them as (what kubectl auth whoami prints for them, any OIDC prefix included); asserted, not verified; required when an agent proposes, never a service account or other system user, and that person may not approve the change
@@ -1115,8 +1115,8 @@ pacto delivery plan [flags]
       --registry string                                             member mode: the registry the members publish to, or its pacto-targets repository
       --service string                                              member mode: the service to promote on the members of this hub, with --environment and a sha256: --to
       --stage string                                                the Stage to change; or name --service and --environment to request a promote on the hub's members
-      --to string                                                   where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); for delivery.pacto.trianalab.io/autonomy a level (observe, advise, auto-nonbreaking or autonomous)
-      --type string                                                 operation type (default "delivery.pacto.trianalab.io/promote")
+      --to string                                                   where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); for delivery.pacto.trianalab.io/autonomy a level (observe, advise, auto-nonbreaking or autonomous); for delivery.pacto.trianalab.io/provision a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)
+      --type string                                                 operation type (promote, rollback, override, unfreeze, freeze, autonomy, acknowledge, trust, provision; see pacto delivery types); provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off (default "delivery.pacto.trianalab.io/promote")
       --undoes string                                               for a rollback: the name of the operation it undoes
 ```
 
@@ -1135,7 +1135,7 @@ pacto delivery propose [flags]
       --confirm[=true|false]                                        member mode: sign one request per member as you, after a fresh login in your browser
       --correlation-id string                                       an id that ties this change to an incident or another change, such as a ticket; kept with the change and its record, filtered by pacto delivery history --correlation-id
       --environment string                                          member mode: the environment to promote it in
-      --from string                                                 where the Stage is now: a digest, or a level for delivery.pacto.trianalab.io/autonomy (defaults to its pointer, or to its current level)
+      --from string                                                 where the Stage is now: a digest, a level for delivery.pacto.trianalab.io/autonomy or a contract reference for delivery.pacto.trianalab.io/provision (defaults to its pointer, its current level or the revision the last provision handed off)
       --fulcio-url string                                           member mode: Fulcio to get the signing certificate from, when the hub's signer names none
   -h, --help[=true|false]                                           help for propose
       --intent-digest string                                        the intent digest from your plan; propose refuses if it no longer matches, so pass the same --to, --reason and --on-behalf-of
@@ -1149,8 +1149,8 @@ pacto delivery propose [flags]
       --service string                                              member mode: the service to promote on the members of this hub, with --environment and a sha256: --to
       --stage string                                                the Stage to change; or name --service and --environment to request a promote on the hub's members
       --timestamp-url string                                        member mode: timestamp authority to date the signature with, when the hub's signer names none
-      --to string                                                   where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); for delivery.pacto.trianalab.io/autonomy a level (observe, advise, auto-nonbreaking or autonomous)
-      --type string                                                 operation type (default "delivery.pacto.trianalab.io/promote")
+      --to string                                                   where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); for delivery.pacto.trianalab.io/autonomy a level (observe, advise, auto-nonbreaking or autonomous); for delivery.pacto.trianalab.io/provision a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)
+      --type string                                                 operation type (promote, rollback, override, unfreeze, freeze, autonomy, acknowledge, trust, provision; see pacto delivery types); provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off (default "delivery.pacto.trianalab.io/promote")
       --undoes string                                               for a rollback: the name of the operation it undoes
 ```
 
@@ -1225,7 +1225,7 @@ pacto delivery record verify [<ref>] [flags]
 
 ### `pacto delivery refusals`
 
-Recent publishes and promotes Pacto refused, newest first, with the check that refused each, the version bump a refused publish needs and the namespace, Stage, digest and operation record of a refused promote (check manifests: the manifest inspector refused what the version applies). On a hub, the requests its members refused or whose promote their gates rejected (check member, with the member in cluster). recorded false means this cluster keeps no record of refused publishes or promotes, so an empty list proves nothing.
+Recent publishes and promotes Pacto refused, newest first, with the check that refused each, the version bump a refused publish needs and the namespace, Stage, digest and operation record of a refused promote (check manifests: the manifest inspector refused what the version applies). provision lists the provisions their gates refused, each with every code and next, the command that unblocks it. On a hub, the requests its members refused or whose promote their gates rejected (check member, with the member in cluster). recorded false means this cluster keeps no record of refused publishes or promotes, so an empty list there is unknown.
 
 It runs the dashboard's own refusals view with your kubeconfig identity, so the apiserver decides what you see. Without -n it reads the namespaces you may list Stages in and leaves out, without naming them, those outside your permissions; a namespace that refuses the list makes the answer partial and is named in unreadable. The answer is the dashboard's JSON in every output format.
 
@@ -1491,18 +1491,20 @@ pacto evidence provisioned [flags]
 **Flags:**
 
 ```
-      --collector string       collector id recorded as provenance (defaults to pacto)
-      --configuration string   consumer configuration (with a ref) that asked for the resource
-      --contract string        consumer contract revision: oci://<repo>@sha256:<digest>
-      --dependency string      consumer dependency that asked for the resource
-      --environment string     consumer environment the resource serves
-      --external-ref string    opaque handle of the resource at the provider (at most 253 printable bytes)
-  -h, --help[=true|false]      help for provisioned
-      --observed-at string     observation timestamp (RFC3339; defaults to now)
-      --outcome string         collection outcome: Observed, Unsupported, Failed, Stale or Insufficient; anything but Observed carries no phase (default "Observed")
-      --phase string           provisioning phase: Requested, Provisioning, Ready, Failed or Deleting
-      --provider string        provider slug (lowercase letters, digits and hyphens)
-      --subject string         EvidenceSet subject (defaults to <repository>/<environment or default>/<kind>/<name>)
+      --collector string                  collector id recorded as provenance (defaults to pacto)
+      --configuration string              consumer configuration (with a ref) that asked for the resource
+      --contract string                   consumer contract revision: oci://<repo>@sha256:<digest>
+      --dependency string                 consumer dependency that asked for the resource
+      --environment string                consumer environment the resource serves
+      --external-ref string               opaque handle of the resource at the provider (at most 253 printable bytes)
+  -h, --help[=true|false]                 help for provisioned
+      --mismatch-path stringArray         dot path where the resource observed after apply differs from the request (repeatable, at most 20; paths only, a value with a colon, an equals sign or a space is refused)
+      --observed-at string                observation timestamp (RFC3339; defaults to now)
+      --outcome string                    collection outcome: Observed, Unsupported, Failed, Stale or Insufficient; anything but Observed carries no phase (default "Observed")
+      --phase string                      provisioning phase: Requested, Provisioning, Ready, Failed or Deleting
+      --provider string                   provider slug (lowercase letters, digits and hyphens)
+      --subject string                    EvidenceSet subject (defaults to <repository>/<environment or default>/<kind>/<name>)
+      --usage-not-reported[=true|false]   state that this adapter reports no usage for the resource, so readers tell it apart from a gap
 ```
 
 ### `pacto evidence send`
@@ -1541,6 +1543,7 @@ pacto evidence serve [flags]
       --subject stringArray          exact contract revision evidence is stored on: oci://<repo>@sha256:<digest> (repeatable; set --subject or --subject-prefix)
       --subject-prefix stringArray   registry prefix whose immutable revisions evidence may be stored on: oci://<registry>/<path>/ (repeatable)
       --trust string                 trust store: a public-key file or a directory of <keyId>.pub files
+      --trust-managed string         directory of the trust config Pacto writes for the keys it issues (trust.yaml), merged with --trust; a key id in both is refused
 ```
 
 ### `pacto evidence sign`

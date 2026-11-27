@@ -14,6 +14,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ignore"
 	"github.com/trianalab/pacto/v4/pkg/impact"
@@ -737,5 +738,125 @@ func TestDemoLinked(t *testing.T) {
 	}
 	if !slices.ContainsFunc(l.Items, func(it fleet.AttentionItem) bool { return it.Code == "INFERRED_REPLACED" }) {
 		t.Errorf("no INFERRED_REPLACED item for %s: %+v", to, l.Items)
+	}
+}
+
+// demoNarrativeFleet is the browser demo's narrative fleet and the index it
+// is built from.
+func demoNarrativeFleet(t *testing.T) (*EmbedSource, *fleet.FleetSnapshot) {
+	t.Helper()
+	src := bundlesFS(t)
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, _, err := buildDemoFleet(src, partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return src, snap
+}
+
+// giftCardsDatabase is gift-cards' configuration-reference use of postgresql.
+func giftCardsDatabase(t *testing.T, snap *fleet.FleetSnapshot) fleet.OfferingUse {
+	t.Helper()
+	d, err := fleet.NewQuery(snap).EntityDetail(fleet.KindService, "gift-cards")
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(d.Service.ConsumedOfferings.Items, func(u fleet.OfferingUse) bool {
+		return u.Via == fleet.RelationshipConfigRef && u.Provider.Key == "postgresql"
+	})
+	if i < 0 {
+		t.Fatalf("gift-cards uses %+v", d.Service.ConsumedOfferings.Items)
+	}
+	return d.Service.ConsumedOfferings.Items[i]
+}
+
+// TestDemoProvisioningReport: the provider's adapter reports gift-cards
+// 0.1.0's database Ready in production, signed, and says it reports no
+// usage, so the consumption line names it instead of reading as a gap.
+func TestDemoProvisioningReport(t *testing.T) {
+	_, snap := demoNarrativeFleet(t)
+	use := giftCardsDatabase(t, snap)
+	if len(use.Provisioning) != 1 || len(use.Consumption) != 1 {
+		t.Fatalf("gift-cards postgresql use = %+v", use)
+	}
+	st, c := use.Provisioning[0], use.Consumption[0]
+	type pinned struct {
+		phase, producer, env string
+		verified             bool
+	}
+	got, want := pinned{st.Phase, st.Producer, st.Environment, st.Verified}, pinned{"Ready", demoAdapter, "production", true}
+	if got != want || !strings.HasPrefix(st.ExternalRef, "PostgreSQLInstance prod/") {
+		t.Errorf("status = %+v", st)
+	}
+	if c.State != "not-reported" || c.Reason != "not reported by "+demoAdapter {
+		t.Errorf("consumption = %+v", c)
+	}
+}
+
+// heldProvision is the one operation gift-cards' test Stage holds once
+// the demo wires provisioning, and the delivery that holds it.
+func heldProvision(t *testing.T) (*demoDelivery, delivery.OperationObject) {
+	t.Helper()
+	src, snap := demoNarrativeFleet(t)
+	dd, err := newDemoDelivery(time.Now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dd.provisioning(src, snap)
+	ops, _ := dd.Operations(t.Context(), demoProvisionEnv)
+	ops = slices.DeleteFunc(ops, func(o delivery.OperationObject) bool { return o.Spec.Type != delivery.TypeProvision })
+	if len(ops) != 1 {
+		t.Fatalf("provision operations in %s = %d, want 1", demoProvisionEnv, len(ops))
+	}
+	return dd, ops[0]
+}
+
+// TestDemoProvisionPlanHeld: gift-cards' test Stage holds one provision
+// Operation, planned by PlanFor over the real bundles: it creates the
+// database with the kind the adapter reported, and waits for a person
+// because nothing in the browser checks the offering's signature.
+func TestDemoProvisionPlanHeld(t *testing.T) {
+	_, o := heldProvision(t)
+	p := o.Status.Plan
+	if o.Spec.Type != delivery.TypeProvision || o.Status.Phase != delivery.PhaseHeld || p == nil || p.Predicted != delivery.PredictHeld || p.Provision == nil {
+		t.Fatalf("operation %s = %+v", o.Metadata.Name, o.Status)
+	}
+	if !strings.HasPrefix(o.Metadata.Name, "gift-cards-provision-") || o.Spec.Params.PlanDigest != delivery.ProvisionPlanDigest(p.Provision.Changes) {
+		t.Errorf("name %s, plan digest %s", o.Metadata.Name, o.Spec.Params.PlanDigest)
+	}
+	want := delivery.ProvisionChange{Action: delivery.ProvisionCreate, Kind: "PostgreSQLInstance", Namespace: demoProvisionEnv,
+		Name: delivery.ResourceName("commerce", "gift-cards", "database", demoProvisionEnv), Offering: "postgresql", Stateful: true}
+	if ch := p.Provision.Changes; len(ch) != 1 || !provisionChangeIs(ch[0], want) {
+		t.Errorf("changes = %+v", ch)
+	}
+	if !p.Floor.Human || !strings.Contains(p.Question, "cannot tell whether offering postgresql") {
+		t.Errorf("floor %+v question %q", p.Floor, p.Question)
+	}
+}
+
+// provisionChangeIs compares the fields the demo pins.
+func provisionChangeIs(c, want delivery.ProvisionChange) bool {
+	return c.Action == want.Action && c.Kind == want.Kind && c.Namespace == want.Namespace && c.Name == want.Name &&
+		c.Offering == want.Offering && c.Stateful == want.Stateful && c.Destructive == want.Destructive
+}
+
+// TestDemoProvisionRefused: the demo's one refused provision is a signed
+// record read back with the tab's key, citing the offering's own parameter
+// check: postgresql is untiered, so ENVIRONMENT_VALUES_INVALID.
+func TestDemoProvisionRefused(t *testing.T) {
+	dd, _ := heldProvision(t)
+	refusals, err := dd.PublishRefusals(t.Context(), "")
+	if err != nil || len(refusals.Provision) != 1 {
+		t.Fatalf("refusals = %+v, %v", refusals, err)
+	}
+	r := refusals.Provision[0]
+	if !r.Verified || r.Record == "" || !slices.Equal(r.Codes, []string{"ENVIRONMENT_VALUES_INVALID"}) || r.Next == "" {
+		t.Errorf("refused provision = %+v", r)
+	}
+	if len(r.Refused) != 1 || !strings.Contains(r.Refused[0], "1,000") {
+		t.Errorf("refused = %v", r.Refused)
 	}
 }

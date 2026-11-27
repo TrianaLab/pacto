@@ -1,0 +1,464 @@
+package delivery
+
+import (
+	"cmp"
+	"encoding/json"
+	"io/fs"
+	"slices"
+	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/validation"
+)
+
+// The provision refusal codes. Each Fail citation carries one or more of
+// them as "code" and the command that unblocks it as "next".
+const (
+	// CodeOfferingNotAccepted: the offering is inferred, refused by the
+	// installation's acceptance rule or outside the dependency's range.
+	CodeOfferingNotAccepted = "OfferingNotAccepted"
+	// CodeDestructiveNeedsPerson: a delete, replace or shrink of a stateful
+	// offering, which only a person decides.
+	CodeDestructiveNeedsPerson = "DestructiveNeedsPerson"
+	// CodeProviderCannotSatisfy: the offering does not meet what the
+	// dependency requires of it.
+	CodeProviderCannotSatisfy = "ProviderCannotSatisfy"
+	// CodeProvisionNotRunning: the revision to provision is not the one
+	// running in the Stage's environment.
+	CodeProvisionNotRunning = "ProvisionNotRunning"
+	// CodeEnvironmentNotDeclared: the consumer contract declares
+	// environments, but not the Stage's.
+	CodeEnvironmentNotDeclared = "EnvironmentNotDeclared"
+)
+
+// OfferingRevision is the signature check of the offering one configuration
+// reference names: Ref as the consumer resolved it, Digest the digest it
+// pins, Signature what the installation's publisher rules made of its
+// signature (nil when nothing checked it) and Err why it could not be read.
+type OfferingRevision struct {
+	Ref       string
+	Digest    string
+	Signature *fleet.BundleProvenance
+	Err       string
+}
+
+// ProvisionPlanDigest is the sha256 of the canonical JSON of changes, the
+// digest a provision operation's Params.PlanDigest carries so that every
+// approval covers the exact changes, offering digests included.
+func ProvisionPlanDigest(changes []ProvisionChange) string {
+	b, _ := json.Marshal(changes) // ponytail: strings, bools and string slices only, Marshal cannot fail
+	return sha256Hex(b)
+}
+
+// note is one gate finding: its result, codes and next step when it fails
+// or is unknown, and its words.
+type note struct {
+	result     Result
+	code, next string
+	msg        string
+}
+
+// gateVerdict folds notes into gate's verdict: Fail when any note fails,
+// else Unknown when any is unknown, else Pass with pass as its message. The
+// citation lists every code and next step of the notes of that result.
+func gateVerdict(gate, pass string, notes []note) Verdict {
+	v := Verdict{Gate: gate, Phase: "pre", Result: Pass, Message: pass}
+	for _, r := range []Result{Fail, Unknown} {
+		var codes, nexts, msgs []string
+		for _, n := range notes {
+			if n.result != r {
+				continue
+			}
+			codes, nexts, msgs = appendNew(codes, n.code), appendNew(nexts, n.next), append(msgs, n.msg)
+		}
+		if len(msgs) == 0 {
+			continue
+		}
+		v.Result, v.Message = r, strings.Join(msgs, "; ")
+		for k, list := range map[string][]string{"code": codes, "next": nexts} {
+			if len(list) > 0 {
+				if v.Citation == nil {
+					v.Citation = map[string]string{}
+				}
+				v.Citation[k] = strings.Join(list, map[string]string{"code": ",", "next": "; "}[k])
+			}
+		}
+		return v
+	}
+	return v
+}
+
+// appendNew appends s to list unless it is empty or already there.
+func appendNew(list []string, s string) []string {
+	if s == "" || slices.Contains(list, s) {
+		return list
+	}
+	return append(list, s)
+}
+
+// planProvisionOp plans a provision operation: the resource changes, the
+// five gates, the floor and the question.
+func planProvisionOp(in PlanInput, p *Plan) {
+	plan := PlanProvision(ProvisionInput{Environment: in.Stage.Environment, Namespace: in.Namespace, Service: in.Stage.Service,
+		From: in.From, To: in.To, Snapshot: in.Snapshot})
+	p.Provision = &plan
+	p.Verdicts = append(p.Verdicts, provisionTargetGate(in, plan), offeringGate(in, plan), parametersGate(in, plan),
+		provisionImpactGate(in, plan), destructiveGate(plan))
+	p.Floor = provisionFloor(in, p.Verdicts)
+	if p.Floor.Human {
+		p.Question = provisionQuestion(in, plan, p.Verdicts)
+	}
+}
+
+// sameRef reports whether two contract references name one revision.
+func sameRef(a, b string) bool {
+	return contract.TrimOCIScheme(a) == contract.TrimOCIScheme(b)
+}
+
+// provisionTargetGate admits only the revision running in the Stage's
+// environment, read in whole, with no more changes than one plan carries.
+func provisionTargetGate(in PlanInput, plan ProvisionPlan) Verdict {
+	stage := in.Spec.Stage
+	var notes []note
+	switch {
+	case in.RunningWhy != "":
+		notes = append(notes, note{result: Unknown, msg: "Pacto cannot tell the revision running in " + in.Stage.Environment + ": " + in.RunningWhy})
+	case !sameRef(in.Spec.Params.To, in.Running):
+		notes = append(notes, note{Fail, CodeProvisionNotRunning, "pacto delivery rollback " + stage,
+			short(in.Spec.Params.To) + " is not the revision running in " + in.Stage.Environment + " (" + short(in.Running) + "); provisioning follows the running revision, so roll the consumer back and provisioning follows"})
+	}
+	if c := in.To.Bundle; c != nil && c.Contract != nil && len(c.Contract.Environments) > 0 &&
+		!slices.ContainsFunc(c.Contract.Environments, func(e contract.Environment) bool { return e.Name == in.Stage.Environment }) {
+		// The Evidence Server refuses a report about an environment the
+		// contract does not declare, so nothing provisioned here would show.
+		notes = append(notes, note{Fail, CodeEnvironmentNotDeclared, "declare environment " + in.Stage.Environment + " in the contract of " + in.Stage.Service.Name,
+			short(in.Spec.Params.To) + " declares environments but not " + in.Stage.Environment + ", so no report of what is provisioned there would be accepted"})
+	}
+	if want := in.Spec.Params.PlanDigest; want != "" && want != ProvisionPlanDigest(plan.Changes) {
+		notes = append(notes, note{Fail, "PlanStale", "plan the provision again and review the new changes",
+			"the resource changes differ from the ones this operation was raised and approved for (" + short(want) + ")"})
+	}
+	for _, u := range plan.Unknown {
+		if strings.HasPrefix(u, CodeProvisionTooLarge) {
+			notes = append(notes, note{Fail, CodeProvisionTooLarge, "ask a person to split the contract's configurations", u})
+			continue
+		}
+		notes = append(notes, note{result: Unknown, msg: u})
+	}
+	return gateVerdict(GateProvisionTarget, short(in.Spec.Params.To)+" runs in "+in.Stage.Environment, notes)
+}
+
+// planned is every change of plan that renders an offering, each with the
+// configuration reference of To it renders: deletes render none.
+func planned(in PlanInput, plan ProvisionPlan) []validation.ResolvedConfigRef {
+	var out []validation.ResolvedConfigRef
+	for _, c := range plan.Changes {
+		if c.Action != ProvisionDelete {
+			out = append(out, in.To.ConfigRefs[c.Configuration])
+		}
+	}
+	return out
+}
+
+// offeringGate admits each offering a change renders only when the
+// reference pins a digest, the offering is declared rather than inferred,
+// the installation accepts it, its version is inside the dependency's range
+// and it meets what the dependency requires.
+func offeringGate(in PlanInput, plan ProvisionPlan) Verdict {
+	var notes []note
+	for _, r := range planned(in, plan) {
+		notes = append(notes, offeringNotes(in, r)...)
+	}
+	return gateVerdict(GateOffering, "every offering is pinned, accepted and in range", notes)
+}
+
+// offeringNotes judges the offering r resolved to.
+func offeringNotes(in PlanInput, r validation.ResolvedConfigRef) []note {
+	slug := r.Offering.Service.Offering
+	if _, _, digest := contract.SplitOCIRef(r.Ref); digest == "" {
+		return []note{{result: Unknown, code: "", next: "pacto lock",
+			msg: "configuration " + r.Name + " names offering " + slug + " by " + r.Ref + ", which pins no digest; run pacto lock"}}
+	}
+	for _, fsys := range []fs.FS{r.OfferingFS, r.ProviderFS} {
+		if inferredBundle(fsys) {
+			return []note{{Fail, CodeOfferingNotAccepted, "pacto declare offering:" + slug,
+				"offering " + slug + " of configuration " + r.Name + " is inferred, so nobody accepted its parameters"}}
+		}
+	}
+	out := acceptanceNotes(in, r, slug)
+	return append(out, dependencyNotes(in, r, slug)...)
+}
+
+// inferredBundle reports whether fsys holds an inferred record, or one Pacto
+// cannot read: an accepted offering ships none (pacto declare drops it).
+func inferredBundle(fsys fs.FS) bool {
+	rec, err := contract.ReadInferredRecord(fsys)
+	return rec != nil || err != nil
+}
+
+// acceptanceNotes judges the signature check of the offering r names with
+// the consumable list's acceptance rule: refused Fails, unknown asks a
+// person.
+func acceptanceNotes(in PlanInput, r validation.ResolvedConfigRef, slug string) []note {
+	rev := &fleet.ContractRevision{}
+	if i := slices.IndexFunc(in.Offerings, func(o OfferingRevision) bool { return sameRef(o.Ref, r.Ref) }); i >= 0 {
+		rev.Provenance = in.Offerings[i].Signature
+	}
+	_, _, reason, why, fix := fleet.OfferingAcceptance(rev)
+	subject := "offering " + slug + " (" + short(r.Ref) + ")"
+	switch reason {
+	case fleet.ConsumableExcludedNotAccepted:
+		return []note{{Fail, CodeOfferingNotAccepted, "pacto declare offering:" + slug, subject + " is not accepted: " + why}}
+	case fleet.ConsumableExcludedAcceptanceUnknown:
+		return []note{{result: Unknown, next: fix, msg: "Pacto cannot tell whether " + subject + " is accepted: " + why}}
+	}
+	return nil
+}
+
+// dependencyNotes judges the offering r resolved to against every
+// dependency of the consumer on its repository: its version must be inside
+// the dependency's range, and it must meet every guarantee the dependency
+// requires, all of them listed at once.
+func dependencyNotes(in PlanInput, r validation.ResolvedConfigRef, slug string) []note {
+	c := in.To.Bundle.Contract
+	repo, _, _ := contract.SplitOCIRef(r.Ref)
+	version := r.Offering.Service.Version
+	var out []note
+	for _, d := range c.Dependencies {
+		if dRepo, _, _ := contract.SplitOCIRef(d.Ref); d.Ref == "" || dRepo != repo {
+			continue
+		}
+		if n, ok := rangeNote(d, slug, version); ok {
+			out = append(out, n)
+		}
+		if unmet := contract.Unmet(c.Service.Name, d, cmp.Or(r.Provider, r.Offering)); len(unmet) > 0 {
+			parts := make([]string, len(unmet))
+			for i, m := range unmet {
+				parts[i] = m.String()
+			}
+			out = append(out, note{Fail, CodeProviderCannotSatisfy, "pick an offering whose interfaces meet what dependency " + d.Name + " requires",
+				"offering " + slug + " cannot satisfy dependency " + d.Name + ": " + strings.Join(parts, "; ")})
+		}
+	}
+	return out
+}
+
+// rangeNote is d's range judged on version, false when d declares none.
+func rangeNote(d contract.Dependency, slug, version string) (note, bool) {
+	if d.Compatibility == "" {
+		return note{}, false
+	}
+	rng, err := contract.ParseRange(d.Compatibility)
+	if err != nil {
+		return note{result: Unknown, next: "declare a compatibility range on dependency " + d.Name,
+			msg: "dependency " + d.Name + " declares no range " + slug + " " + version + " can be checked against (" + contract.RangeLabel(d.Compatibility) + ")"}, true
+	}
+	if ok, _ := rng.Check(version); !ok {
+		return note{Fail, CodeOfferingNotAccepted, "pin a version of " + slug + " inside " + d.Compatibility + " with pacto lock",
+			"offering " + slug + " " + version + " is outside the range " + d.Compatibility + " dependency " + d.Name + " accepts"}, true
+	}
+	return note{}, false
+}
+
+// parametersGate refuses values outside an offering's closed parameters,
+// every code at once; values Pacto cannot check ask a person.
+func parametersGate(in PlanInput, plan ProvisionPlan) Verdict {
+	refs := planned(in, plan)
+	var notes []note
+	if len(refs) > 0 {
+		given, _ := environmentValues(in.To, in.Stage.Environment) // read by PlanProvision already: an error left it no change
+		for _, r := range refs {
+			i := slices.IndexFunc(in.To.Bundle.Contract.Configurations, func(c contract.Configuration) bool { return c.Name == r.Name })
+			for _, f := range validation.OfferingFindings(r, in.To.Bundle.Contract.Configurations[i].Values, given[r.Name]) {
+				n := note{Fail, string(f.Code), "change the values of configuration " + r.Name + " in environment " + in.Stage.Environment, f.Message}
+				if f.Severity == finding.SeverityUnknown {
+					n = note{result: Unknown, msg: f.Message}
+				}
+				notes = append(notes, n)
+			}
+		}
+	}
+	return gateVerdict(GateParameters, "every value is inside its offering's parameters", notes)
+}
+
+// objectOf is the namespace/name part of an external reference
+// (fleet.ManagedObjectRef: "<kind> <namespace>/<name>").
+func objectOf(externalRef string) string {
+	_, obj, _ := strings.Cut(externalRef, " ")
+	return obj
+}
+
+// currentReports is every verified, current, Observed provisioning report
+// in snap naming the object namespace/name.
+func currentReports(snap *fleet.FleetSnapshot, object string) []fleet.ProvisioningRecord {
+	return slices.DeleteFunc(observedReports(snap, object), func(r fleet.ProvisioningRecord) bool { return snap.ReportStale(r.ObservedAt) })
+}
+
+// observedReports is every verified, Observed provisioning report in snap
+// naming the object namespace/name, stale ones included.
+func observedReports(snap *fleet.FleetSnapshot, object string) []fleet.ProvisioningRecord {
+	var out []fleet.ProvisioningRecord
+	for _, r := range snap.Provisioning {
+		if r.Verified && r.Outcome == string(evidence.Observed) && objectOf(r.ExternalRef) == object {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// provisionImpactGate refuses a change to a resource another consumer's
+// current report names, routed to its owners; with the reports read in part
+// it is unknown. A delete or replace passes only when a current report of
+// the resource itself shows reporting works.
+func provisionImpactGate(in PlanInput, plan ProvisionPlan) Verdict {
+	if in.Snapshot == nil && in.ProvisionedWhy == "" {
+		in.ProvisionedWhy = "no operational graph was read"
+	}
+	if in.ProvisionedWhy != "" && len(plan.Changes) > 0 {
+		return gateVerdict(GateImpact, "", []note{{result: Unknown, next: "read the provisioning reports again once their source answers",
+			msg: "Pacto cannot tell who else uses these resources: " + in.ProvisionedWhy}})
+	}
+	var notes []note
+	for _, c := range plan.Changes {
+		notes = append(notes, changeImpact(in, c)...)
+	}
+	return gateVerdict(GateImpact, "no other consumer's report names these resources", notes)
+}
+
+// changeImpact is the impact of one change. Another consumer's stale report
+// naming the resource is unknown: Pacto cannot tell whether it still uses it.
+func changeImpact(in PlanInput, c ProvisionChange) []note {
+	object := c.Namespace + "/" + c.Name
+	// The service's own domain, from To or, as its environment retires,
+	// From: a retire has no To.
+	domain := contract.OCIDomain(cmp.Or(in.Spec.Params.To, in.Spec.Params.From))
+	own, others, stale, owners := false, []string{}, []string{}, []string{}
+	for _, r := range observedReports(in.Snapshot, object) {
+		current := !in.Snapshot.ReportStale(r.ObservedAt)
+		if r.Service == in.Stage.Service.Name && (r.Domain == "" || r.Domain == domain) {
+			own = own || current
+			continue
+		}
+		// A consumer outside the caller's view is counted, never named.
+		name, owner := "another consumer you may not see", ""
+		if s := in.Snapshot.Services[r.ServiceKey]; s != nil {
+			name, owner = r.Service, s.Owner.DisplayString()
+		}
+		if !current {
+			stale = appendNew(stale, name)
+			continue
+		}
+		others, owners = appendNew(others, name), appendNew(owners, owner)
+	}
+	switch {
+	case len(others) > 0:
+		return []note{{Fail, "", "ask " + cmp.Or(strings.Join(owners, ", "), "the other consumer's team") + " whether it still uses " + object,
+			c.Action + " " + object + ": " + strings.Join(others, ", ") + " reports using it too"}}
+	case len(stale) > 0:
+		return []note{{result: Unknown, next: "read the provisioning reports again once their source answers",
+			msg: c.Action + " " + object + ": the last report of " + strings.Join(stale, ", ") + " naming it is stale, so Pacto cannot tell whether it still uses it"}}
+	case !own && (c.Action == ProvisionDelete || c.Action == ProvisionReplace):
+		return []note{{result: Unknown, msg: c.Action + " " + object + ": no current report shows this resource, so Pacto cannot tell who else uses it"}}
+	}
+	return nil
+}
+
+// destructiveGate asks a person for every destructive change; it never
+// passes one.
+func destructiveGate(plan ProvisionPlan) Verdict {
+	var notes []note
+	for _, c := range plan.Changes {
+		if c.Destructive {
+			notes = append(notes, note{Unknown, CodeDestructiveNeedsPerson, "approve it as a person",
+				changeText(c) + " (stateful, deletionPolicy " + c.DeletionPolicy + ")"})
+		}
+	}
+	return gateVerdict(GateDestructive, "no change deletes, replaces or shrinks a stateful resource", notes)
+}
+
+// changeText is a change in words: action, kind or the adapter's, object.
+func changeText(c ProvisionChange) string {
+	return c.Action + " " + cmp.Or(c.Kind, "resource") + " " + c.Namespace + "/" + c.Name
+}
+
+// productionUnclear reports whether, with the environment on no known
+// installation ladder rung (no ladder, or one that does not name it), Pacto
+// cannot tell the environment is not production: it is neither temporary
+// nor canonically development or staging.
+func productionUnclear(name, lifetime string, onLadder bool) bool {
+	if onLadder || lifetime == contract.EnvironmentTemporary {
+		return false
+	}
+	c := canonicalEnvironment(name)
+	return c != "development" && c != "staging"
+}
+
+// provisionFloor is when a provision needs a person: a gate Pacto cannot
+// answer (pacto.destructive among them), production or an environment Pacto
+// cannot tell is not, and a Stage whose level is not automatic. It decides
+// the first three before it reads the level, so no autonomy level lifts
+// them.
+func provisionFloor(in PlanInput, verdicts []Verdict) Floor {
+	person := Floor{Human: true, Decision: Approve, Owners: serviceTeam(in)}
+	if slices.ContainsFunc(verdicts, func(v Verdict) bool { return v.Result == Unknown && v.Gate != GateDestructive }) {
+		person.Decision = AcceptUnknown
+	}
+	switch {
+	case slices.ContainsFunc(verdicts, func(v Verdict) bool { return v.Result == Unknown }):
+		return person
+	case provisionInProduction(in):
+		return person
+	case !CurrentLevel(in.Stage, in.Status).Automatic():
+		return person
+	}
+	return Floor{Owners: person.Owners}
+}
+
+// provisionInProduction reports whether the Stage's environment is
+// production, a rung that ends the ladder, or cannot be told apart from it.
+func provisionInProduction(in PlanInput) bool {
+	env := in.Stage.Environment
+	lifetime := ""
+	if in.To.Bundle != nil && in.To.Bundle.Contract != nil {
+		lifetime = environment(in.To, env).Lifetime
+	}
+	onLadder := slices.ContainsFunc(in.Ladder, func(r string) bool { return SameEnvironment(r, env) })
+	return ProductionEnvironment(env, in.Production) || productionUnclear(env, lifetime, onLadder)
+}
+
+// provisionQuestion asks a person about the changes, destructive ones first,
+// then why Pacto cannot answer.
+func provisionQuestion(in PlanInput, plan ProvisionPlan, verdicts []Verdict) string {
+	changes := slices.Clone(plan.Changes)
+	slices.SortStableFunc(changes, func(a, b ProvisionChange) int {
+		return cmp.Compare(rankChange(a), rankChange(b))
+	})
+	parts := make([]string, len(changes))
+	for i, c := range changes {
+		parts[i] = changeText(c)
+	}
+	q := "Provision " + in.Stage.Service.Name + " " + short(in.Spec.Params.To) + " in " + in.Stage.Environment + ": " + cmp.Or(strings.Join(parts, "; "), "no change") + "."
+	for _, v := range verdicts {
+		if v.Result == Unknown {
+			q += " " + v.Gate + ": " + v.Message + "."
+		}
+	}
+	if provisionInProduction(in) {
+		q += " " + in.Stage.Environment + " is production, or Pacto cannot tell it is not."
+	}
+	return q + " Approve?"
+}
+
+// rankChange puts destructive changes first, then deletes.
+func rankChange(c ProvisionChange) int {
+	switch {
+	case c.Destructive:
+		return 0
+	case c.Action == ProvisionDelete:
+		return 1
+	}
+	return 2
+}

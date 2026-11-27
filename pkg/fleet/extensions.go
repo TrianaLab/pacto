@@ -218,7 +218,7 @@ func extensionCheck(snap *FleetSnapshot, recs []*extensionRecord, r *ContractRev
 	}
 	if len(own) > 0 {
 		latest := latestReports(own)
-		if current := slices.DeleteFunc(slices.Clone(latest), func(rec *extensionRecord) bool { return snap.reportStale(rec.observedAt) }); len(current) > 0 {
+		if current := slices.DeleteFunc(slices.Clone(latest), func(rec *extensionRecord) bool { return snap.ReportStale(rec.observedAt) }); len(current) > 0 {
 			return currentExtensionCheck(ref, current)
 		}
 		chk := checkFrom(ref, ExtensionUnknown, newestReport(latest))

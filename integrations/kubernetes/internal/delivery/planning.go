@@ -17,6 +17,7 @@ import (
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
 // notPublished starts the refusal of a version the published gate failed.
@@ -91,6 +92,9 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 		}
 		in.Owned = func(s delivery.StageObject) bool { return owns(types.UID(s.Metadata.UID)) }
 	}
+	if op.Spec.Type == delivery.TypeProvision {
+		in.Production, in.Ladder = r.Environments.ladder(ctx)
+	}
 	if op.Spec.Type == delivery.TypePromote {
 		// The promoter never plans a promote on a stale detection: the
 		// workloads may have changed hands since the Stage last reconciled.
@@ -101,7 +105,7 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 }
 
 func stageObject(s *dv1.Stage) delivery.StageObject {
-	return delivery.StageObject{Metadata: delivery.ObjectMeta{Name: s.Name, Namespace: s.Namespace, UID: string(s.UID)}, Spec: s.Spec, Status: s.Status}
+	return delivery.StageObject{Metadata: delivery.ObjectMeta{Name: s.Name, Namespace: s.Namespace, UID: string(s.UID), Annotations: s.Annotations}, Spec: s.Spec, Status: s.Status}
 }
 
 // planSources is delivery.PlanSources over the promoter's own clients, for
@@ -133,6 +137,46 @@ func (p planSources) Manifests(ctx context.Context, stage delivery.StageObject, 
 	target := delivery.ManifestTargetOf(stage, a.object().Object, ks, ksErr)
 	target.Infra = p.c.Infra
 	return delivery.InspectRevision(ctx, p.c.registryFor(s), s.repo, digest, target, scopeFrom(p.c.Client.RESTMapper()))
+}
+
+// Contract reads a consumer contract reference with the registry client of
+// the Stage's apply repository, as Revisions reads the contracts it names.
+func (p planSources) Contract(ctx context.Context, stage delivery.StageObject, ref string) delivery.Revision {
+	a, err := p.c.applier(ctx, stage.Metadata.Namespace, stage.Spec.ApplyRef)
+	if err != nil {
+		return delivery.Revision{ContractRef: ref, Err: "the applier: " + err.Error()}
+	}
+	return delivery.ResolveContract(ctx, p.c.registryFor(a.src()), ref)
+}
+
+// LastProvisioned is what the Stage's last succeeded provision handed off.
+func (p planSources) LastProvisioned(ctx context.Context, stage delivery.StageObject) (string, error) {
+	ops, err := stageOps(ctx, p.c.Client, stage.Metadata.Namespace, stage.Metadata.Name)
+	if err != nil {
+		return "", err
+	}
+	return lastProvisioned(ops), nil
+}
+
+// noProvisioningReports is why the promoter reads no provisioning reports.
+const noProvisioningReports = "the promoter reads no provisioning reports, so the Evidence Server is off or not wired to it"
+
+// Offerings checks the offerings' signatures with Cluster.Offerings; with
+// none configured it checks nothing, which reads acceptance unknown.
+func (p planSources) Offerings(ctx context.Context, _ delivery.StageObject, refs []string) []delivery.OfferingRevision {
+	if p.c.Offerings == nil || len(refs) == 0 {
+		return nil
+	}
+	return p.c.Offerings(ctx, refs)
+}
+
+// Provisioned reads the provisioning reports with Cluster.Provisioned;
+// with none configured they are unread, never an empty complete answer.
+func (p planSources) Provisioned(ctx context.Context) ([]fleet.RawProvisioning, string) {
+	if p.c.Provisioned == nil {
+		return nil, noProvisioningReports
+	}
+	return p.c.Provisioned(ctx)
 }
 
 func (p planSources) Pactos(ctx context.Context) ([]delivery.PactoView, error) {

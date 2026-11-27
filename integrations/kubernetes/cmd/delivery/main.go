@@ -184,6 +184,8 @@ func runPromoter(args []string) error {
 	linked := fs.String("linked-configmap", "",
 		"The operator's detection ConfigMap (namespace/name): the pacto.contract and pacto.runtime gates read the "+
 			"workloads its linker linked by image digest with no Pacto. Empty reads none.")
+	evidenceURL := fs.String("evidence-url", "", "The Evidence Server whose provisioning reports a provision plan "+
+		"reads (pacto.impact). Empty reads none, so pacto.impact is unknown and a person decides.")
 	zopts := zap.Options{}
 	zopts.BindFlags(fs)
 	_ = fs.Parse(args)
@@ -240,6 +242,7 @@ func runPromoter(args []string) error {
 	if err != nil {
 		return err
 	}
+	provisionSources(&cluster, pubs, *evidenceURL)
 	recordOpts := ocireferrer.Options{Keychain: keychain, Insecure: insecure, Scope: scope}
 	if err := trustSources(pubs, policy, recordOpts, *records, *pubPolicy, *pubPolicySigners,
 		*recordsRepo, *pinSignerConfig, *recordTrustConfig); err != nil {
@@ -293,6 +296,16 @@ func namespacedName(s string) (types.NamespacedName, error) {
 		return types.NamespacedName{}, fmt.Errorf("%q is not namespace/name", s)
 	}
 	return types.NamespacedName{Namespace: ns, Name: name}, nil
+}
+
+// provisionSources sets what a provision plan reads: the offerings'
+// signatures judged by the registry watch, and the provisioning reports of
+// the Evidence Server at evidenceURL (none when it is empty).
+func provisionSources(c *delivery.Cluster, pubs *delivery.Publishers, evidenceURL string) {
+	c.Offerings = pubs.Offerings
+	if evidenceURL != "" {
+		c.Provisioned = delivery.EvidenceProvisioned(evidenceURL, &http.Client{Timeout: 10 * time.Second})
+	}
 }
 
 // checkAppliers refuses --environment-create-appliers without
@@ -481,6 +494,9 @@ func runRecorder(args []string) error {
 	identities := fs.String("identities", "",
 		"The identity policy as JSON, the one the promoter reads: its approver signers are the issuers whose keyless "+
 			"approval records the recorder views. Empty views none.")
+	signerCM := fs.String("signer-configmap", "",
+		"namespace/name of the ConfigMap the recorder publishes its public identity and --trust-config in, "+
+			"for a provider adapter to verify this cluster's provision intents. Empty publishes none.")
 	zopts := zap.Options{}
 	zopts.BindFlags(fs)
 	_ = fs.Parse(args)
@@ -513,14 +529,22 @@ func runRecorder(args []string) error {
 	if err != nil {
 		return err
 	}
+	intentVerify, err := delivery.ProvisionIntentVerifier(own, *trustFile, clusterID)
+	if err != nil {
+		return err
+	}
 	approvalsRepo := cmp.Or(*approvals, *streams+"-approvals")
 	scope, keychain := writerScope(*registry, *streams, approvalsRepo)
 	store := &delivery.RecordStore{Streams: *streams, Approvals: approvalsRepo, Verify: verify,
 		Options: ocireferrer.Options{Keychain: keychain, Insecure: oci.EnvInsecureRegistries(), Scope: scope}}
-	cluster := delivery.Cluster{Client: mgr.GetClient()}
+	// The registry reads the revision a provision renders, for the values
+	// its intent carries.
+	cluster := delivery.Cluster{Client: mgr.GetClient(), Registry: func(hosts ...string) core.Registry {
+		return oci.NewClient(keychain, oci.WithInsecureRegistries(slices.Concat(oci.EnvInsecureRegistries(), hosts)...))
+	}}
 	recorder := &delivery.Recorder{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), Cluster: cluster, Store: store,
 		Signer: signer, Trust: trust.Digest(), ClusterID: clusterID, Now: time.Now, Poll: *poll, GapGrace: time.Minute,
-		AdmissionPolicies: delivery.SplitList(*admissionPolicies), Policy: policy}
+		AdmissionPolicies: delivery.SplitList(*admissionPolicies), Policy: policy, IntentVerify: intentVerify}
 	if *sink != "" {
 		recorder.Events = &delivery.Events{Sink: *sink, Source: "/pacto-delivery/" + clusterID}
 	}
@@ -541,6 +565,7 @@ func runRecorder(args []string) error {
 	}); err != nil {
 		return err
 	}
+	publishSigner(ctx, *signerCM, own, *trustFile)
 	ctrl.Log.Info("starting the Pacto delivery recorder", "version", version, "streams", *streams)
 	return mgr.Start(ctrl.SetupSignalHandler())
 }
@@ -566,6 +591,23 @@ func runUninstall(args []string) error {
 	_, err = (&delivery.Uninstall{Client: c, Namespace: *namespace, Wait: *wait, Poll: 5 * time.Second,
 		DeleteNamespaces: *deleteNamespaces, Log: log, Now: time.Now}).Run(ctrl.SetupSignalHandler())
 	return err
+}
+
+// publishSigner publishes the recorder's public identity into ConfigMap ref
+// (namespace/name), when set. A failure is logged and never stops the
+// recorder: only the provider adapter needs it, and it stays off until it reads it.
+func publishSigner(ctx context.Context, ref string, own core.TrustedKey, trustFile string) {
+	ns, name, ok := strings.Cut(ref, "/")
+	if !ok {
+		return
+	}
+	c, err := client.New(ctrl.GetConfigOrDie(), client.Options{})
+	if err == nil {
+		err = delivery.PublishProvisionSigner(ctx, c, ns, name, own, trustFile)
+	}
+	if err != nil {
+		ctrl.Log.Error(err, "publishing the recorder's identity for the provider adapter failed", "configmap", ref)
+	}
 }
 
 // newScheme is the delivery binaries' scheme: client-go's kinds and delivery's.

@@ -1902,7 +1902,7 @@ func (q *Query) offeringUsesIn(edges []Relationship, match func(provider *Servic
 		if provisioning && k.via != RelationshipPolicyRef {
 			var conflicts, usageConflicts []Limitation
 			uses[j].Provisioning, conflicts = q.provisioningFor(uses[j], rels[k], keptRev[k], idx, hint)
-			uses[j].Consumption, usageConflicts = q.usageFor(uses[j], rels[k], keptRev[k], uidx)
+			uses[j].Consumption, usageConflicts = q.usageFor(uses[j], rels[k], keptRev[k], uidx, uses[j].Provisioning)
 			lims = append(append(lims, conflicts...), usageConflicts...)
 		}
 	}

@@ -37,6 +37,9 @@ var ownObjectAppliers = map[string]string{
 	"integrations/kubernetes/internal/detection/detector.go":   "the detected-providers ConfigMap",
 	"integrations/kubernetes/internal/linker/linker.go":        "the linker's ConfigMap",
 	"internal/runtimewatch/kubesink/kubesink.go":               "the node's NodeRuntimeObservation and its Lease",
+	// The adapter renders each object itself from a signed provision intent
+	// and the accepted offering it pins: a version carries none of it.
+	"integrations/kubernetes/internal/crossplaneadapter/runner.go": "the XRs and Claims the Crossplane adapter renders from signed provision intents",
 }
 
 // isApplierScanPath reports whether a repository-relative file is production

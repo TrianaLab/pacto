@@ -185,3 +185,20 @@ func mustRSA(t *testing.T) *rsa.PrivateKey {
 	}
 	return k
 }
+
+func TestReadNeverCreates(t *testing.T) {
+	c := fake.NewClientBuilder().Build()
+	if _, err := Read(context.Background(), c, ns, name); err == nil || !strings.Contains(err.Error(), "the operator creates it") {
+		t.Fatalf("a missing Secret: %v", err)
+	}
+	if err := c.Get(context.Background(), client.ObjectKey{Namespace: ns, Name: name}, &corev1.Secret{}); !apierrors.IsNotFound(err) {
+		t.Fatalf("Read created the Secret: %v", err)
+	}
+	k, err := Ensure(context.Background(), c, c, ns, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Read(context.Background(), c, ns, name); err != nil || !k.Equal(got) {
+		t.Fatalf("Read: %v", err)
+	}
+}

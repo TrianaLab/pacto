@@ -316,8 +316,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Publishes and promotes Pacto refused
-         * @description Recent publishes and promotes Pacto refused, newest first, with the check that refused each, the version bump a refused publish needs and the namespace, Stage, digest and operation record of a refused promote (check manifests: the manifest inspector refused what the version applies). On a hub, the requests its members refused or whose promote their gates rejected (check member, with the member in cluster). recorded false means this cluster keeps no record of refused publishes or promotes, so an empty list proves nothing.
+         * Publishes, promotes and provisions Pacto refused
+         * @description Recent publishes and promotes Pacto refused, newest first, with the check that refused each, the version bump a refused publish needs and the namespace, Stage, digest and operation record of a refused promote (check manifests: the manifest inspector refused what the version applies). provision lists the provisions their gates refused, each with every code and next, the command that unblocks it. On a hub, the requests its members refused or whose promote their gates rejected (check member, with the member in cluster). recorded false means this cluster keeps no record of refused publishes or promotes, so an empty list there is unknown.
          */
         get: operations["delivery-refusals"];
         put?: never;
@@ -2753,6 +2753,7 @@ export interface components {
         };
         "Delivery.Params": {
             from?: string;
+            planDigest?: string;
             publisher?: components["schemas"]["Delivery.PublisherIdentity"];
             record?: string;
             stages?: string[] | null;
@@ -2796,6 +2797,7 @@ export interface components {
             order?: components["schemas"]["Delivery.Order"];
             precedent?: components["schemas"]["Delivery.Precedent"];
             predicted: string;
+            provision?: components["schemas"]["Delivery.ProvisionPlan"];
             question?: string;
             to?: string;
             toVersion?: string;
@@ -2813,6 +2815,7 @@ export interface components {
             order?: components["schemas"]["Delivery.Order"];
             precedent?: components["schemas"]["Delivery.Precedent"];
             predicted: string;
+            provision?: components["schemas"]["Delivery.ProvisionPlan"];
             question?: string;
             to?: string;
             toVersion?: string;
@@ -2876,6 +2879,55 @@ export interface components {
             /** @description What to do, often a command to copy */
             fix?: string;
             message: string;
+        };
+        "Delivery.ProvisionChange": {
+            /**
+             * @description What happens to the resource: create, update, replace (a class or contract-tier change) or delete
+             * @enum {string}
+             */
+            action: "create" | "update" | "replace" | "delete";
+            /** @description The class the consumer requests */
+            class?: string;
+            /** @description The consumer configuration that names the offering */
+            configuration: string;
+            /**
+             * @description Orphan for a stateful offering, whose data outlives a delete; Delete otherwise
+             * @enum {string}
+             */
+            deletionPolicy: "Orphan" | "Delete";
+            /** @description True for a delete, replace or shrink of a stateful offering: a person decides */
+            destructive?: boolean;
+            /** @description The changed value paths of an update or replace, sorted; offering when the offering digest changed */
+            fields?: string[] | null;
+            /** @description The resource kind the provider's adapter last reported for this offering; empty before its first report, when the adapter sets it */
+            kind?: string;
+            /** @description The name of the resource and of its connection Secret */
+            name: string;
+            /** @description The namespace of the resource: the Stage's namespace */
+            namespace: string;
+            /** @description The offering kind (service.offering of the offering contract) */
+            offering: string;
+            /** @description The offering contract digest the change renders; empty when the reference pins none */
+            offeringDigest?: string;
+            /** @description The repository of the offering contract */
+            offeringRepository?: string;
+            /** @description True when the offering declares stateful state */
+            stateful?: boolean;
+            /**
+             * @description manage on the update that moves a wrapped workload from observe-only to managed, once the provider's newest signed report says its render matches what runs
+             * @enum {string}
+             */
+            wrap?: "manage";
+        };
+        "Delivery.ProvisionPlan": {
+            /** @description The resource changes, by configuration */
+            changes?: components["schemas"]["Delivery.ProvisionChange"][] | null;
+            /** @description The environment the changes apply in */
+            environment: string;
+            /** @description The consumer contract reference the changes render */
+            revision?: string;
+            /** @description Why the changes may be incomplete; empty when Pacto read both revisions */
+            unknown?: string[] | null;
         };
         "Delivery.PublisherIdentity": {
             /** @description The certificate is a CI workload identity: it attests a source repository */
@@ -6176,6 +6228,7 @@ export interface components {
             externalRef?: string;
             /** @enum {string} */
             kind: "configuration" | "dependency";
+            mismatches?: string[] | null;
             name: string;
             /** Format: date-time */
             observedAt: string;
@@ -6188,15 +6241,24 @@ export interface components {
             serviceKey: string;
             source: string;
             sourceKind?: string;
+            usageNotReported?: boolean;
             verified: boolean;
+            wrap?: string;
         };
         "Fleet.ProvisioningStatus": {
             /** Format: date-time */
             asOf?: string;
             conflict?: string[] | null;
+            /**
+             * @description mismatch when the current signed report lists paths where the resource differs from the request; empty when no such report says so
+             * @enum {string}
+             */
+            conformance?: "mismatch";
             entry?: string;
             environment?: string;
             externalRef?: string;
+            /** @description The paths the current signed report found different after apply, never values */
+            mismatches?: string[] | null;
             /** @enum {string} */
             phase: "Requested" | "Provisioning" | "Ready" | "Failed" | "Deleting" | "Unknown";
             producer?: string;
@@ -6213,6 +6275,11 @@ export interface components {
             /** @description One step a person may take when nothing reported provisioning: accept Crossplane's inferred offerings, or write an adapter. Empty when nothing is known for certain */
             suggestion?: string;
             verified: boolean;
+            /**
+             * @description For a wrapped workload adopted read-only: observe while its render differs from what runs (mismatches lists the paths) or has not matched long enough, ready-to-manage once it matched; empty for any other resource
+             * @enum {string}
+             */
+            wrap?: "observe" | "ready-to-manage";
         };
         "Fleet.RangeTally": {
             /** Format: int64 */
@@ -8750,9 +8817,16 @@ export interface components {
             /** Format: date-time */
             asOf?: string;
             conflict?: string[] | null;
+            /**
+             * @description mismatch when the current signed report lists paths where the resource differs from the request; empty when no such report says so
+             * @enum {string}
+             */
+            conformance?: "mismatch";
             entry?: string;
             environment?: string;
             externalRef?: string;
+            /** @description The paths the current signed report found different after apply, never values */
+            mismatches?: string[] | null;
             /** @enum {string} */
             phase: "Requested" | "Provisioning" | "Ready" | "Failed" | "Deleting" | "Unknown";
             producer?: string;
@@ -8769,6 +8843,11 @@ export interface components {
             /** @description One step a person may take when nothing reported provisioning: accept Crossplane's inferred offerings, or write an adapter. Empty when nothing is known for certain */
             suggestion?: string;
             verified: boolean;
+            /**
+             * @description For a wrapped workload adopted read-only: observe while its render differs from what runs (mismatches lists the paths) or has not matched long enough, ready-to-manage once it matched; empty for any other resource
+             * @enum {string}
+             */
+            wrap?: "observe" | "ready-to-manage";
         };
         ProductRef: {
             /** @enum {string} */
@@ -9212,6 +9291,22 @@ export interface components {
             operation: components["schemas"]["Delivery.OperationObject"];
             plan: components["schemas"]["Delivery.PlanAnswer"];
         };
+        ProvisionRefusal: {
+            at: string;
+            codes: string[] | null;
+            environment?: string;
+            message: string;
+            namespace: string;
+            next?: string;
+            operation: string;
+            record: string;
+            refused: string[] | null;
+            revision?: string;
+            service: components["schemas"]["Delivery.ServiceRef"];
+            stage: string;
+            /** @description The signed record of the refusal was verified */
+            verified: boolean;
+        };
         PublishRefusal: {
             /** @description Who ran the publish, as the cluster or the record names them */
             actor?: string;
@@ -9469,7 +9564,14 @@ export interface components {
             hidden?: number;
             /** @description Where the refusals were read and what may be missing */
             note?: string;
-            /** @description This cluster keeps a record of refused publishes or promotes; false means an empty list proves nothing */
+            /** @description Provisions their gates refused before anything reached a provider's adapter, newest first, at most 20 */
+            provision: components["schemas"]["ProvisionRefusal"][] | null;
+            /**
+             * Format: int64
+             * @description How many provision refusals were read; provision holds the newest 20
+             */
+            provisionTotal: number;
+            /** @description This cluster keeps a record of refused publishes or promotes; false means an empty list is unknown */
             recorded: boolean;
             refusals: components["schemas"]["PublishRefusal"][] | null;
             /**

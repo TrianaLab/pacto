@@ -1,7 +1,9 @@
 package validation
 
 import (
+	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -422,5 +424,65 @@ func TestTierNotTunableField(t *testing.T) {
 	}
 	if got := TierNotTunableField("environment production: database.replicas is outside the parameters"); got != "" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// TestOfferingFindingsExported: the export finds what pacto validate finds
+// over the same values, code for code, and says unknown when the values
+// cannot be checked.
+func TestOfferingFindingsExported(t *testing.T) {
+	prod := "database: {replicas: 9, storageGB: 100, replica: 2, class: medim}\n"
+	c, fsys := offeringConsumer(baseValues(), "{}\n", prod)
+	refs, _ := ResolveConfigRefs(t.Context(), c, fsys, ConfigRefOptions{Resolver: pgResolver(map[string]*contract.Bundle{offeringRef: pg()}), Strict: true})
+	st := EnvironmentStageWith(c, fsys, refs)
+	given := map[string]any{"replicas": 9, "storageGB": 100, "replica": 2, "class": "medim"}
+	got := OfferingFindings(refs["database"], baseValues(), given)
+	var gotCodes []string
+	for _, f := range got {
+		gotCodes = append(gotCodes, string(f.Code))
+		if f.Severity != finding.SeverityError || !strings.Contains(f.Message, "Next: ") {
+			t.Errorf("finding %+v", f)
+		}
+	}
+	want := strings.Split(codes(st), ",")
+	slices.Sort(gotCodes)
+	slices.Sort(want)
+	if !slices.Equal(gotCodes, want) || len(got) != 4 {
+		t.Fatalf("export %v, validate %v", gotCodes, want)
+	}
+	if i := slices.IndexFunc(got, func(f finding.Finding) bool { return f.Code == finding.CodeTierNotTunable }); !strings.Contains(got[i].Message, "set it once in the values of configuration database") {
+		t.Errorf("tier next step = %q", got[len(got)-1].Message)
+	}
+	if len(OfferingFindings(refs["database"], baseValues(), map[string]any{"replicas": 2})) != 0 {
+		t.Error("values inside the parameters give findings")
+	}
+}
+
+// TestOfferingFindingsOtherCodes: a violation no parameter code covers
+// keeps the configuration's code, an untiered offering judges plain schema
+// violations and values that cannot be checked are unknown.
+func TestOfferingFindingsOtherCodes(t *testing.T) {
+	c, fsys := offeringConsumer(baseValues(), "{}\n", "{}\n")
+	// A violation no parameter code covers keeps the configuration's code.
+	required := offeringBundle("postgresql", "postgresql", strings.Replace(offeringSchema, `"additionalProperties":false,"properties"`, `"additionalProperties":false,"required":["zone"],"properties"`, 1), nil)
+	refs, _ := ResolveConfigRefs(t.Context(), c, fsys, ConfigRefOptions{Resolver: pgResolver(map[string]*contract.Bundle{offeringRef: required})})
+	if f := OfferingFindings(refs["database"], baseValues(), nil); len(f) != 1 || f[0].Code != finding.CodeEnvironmentValuesInvalid {
+		t.Errorf("required = %+v", f)
+	}
+	// An untiered offering judges plain schema violations.
+	plain := offeringBundle("postgresql", "postgresql", `{"type":"object","properties":{"storageGB":{"type":"integer"}}}`, nil)
+	refs, _ = ResolveConfigRefs(t.Context(), c, fsys, ConfigRefOptions{Resolver: pgResolver(map[string]*contract.Bundle{offeringRef: plain})})
+	if f := OfferingFindings(refs["database"], nil, map[string]any{"storageGB": "x"}); len(f) != 1 || f[0].Code != finding.CodeEnvironmentValuesInvalid {
+		t.Errorf("untiered = %+v", f)
+	}
+	// Unknown: an unresolved ref and an inferred offering.
+	for name, r := range map[string]ResolvedConfigRef{
+		"unresolved": {Name: "database", Ref: offeringRef, Offering: pg().Contract, Err: errors.New("registry down")},
+		"inferred": {Name: "database", Ref: offeringRef, Offering: pg().Contract, Schema: refs["database"].Schema,
+			OfferingFS: fstest.MapFS{contract.InferredRecordFile: {Data: []byte("format: pacto.inferred/v1\n")}}},
+	} {
+		if f := OfferingFindings(r, nil, nil); len(f) != 1 || f[0].Severity != finding.SeverityUnknown || f[0].Code != finding.CodeEnvironmentValuesUnverified {
+			t.Errorf("%s = %+v", name, f)
+		}
 	}
 }

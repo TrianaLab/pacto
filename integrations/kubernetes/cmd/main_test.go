@@ -137,12 +137,14 @@ var registryFlags = map[string]string{
 	"stats-repository":     "push",
 	"publishers-registry": "read: the promoter only reads publisher signatures there; " +
 		"the pins it confirms go to the streams repository",
-	"records-repository":                "read: the promoter reads the recorder's pins from the streams repository",
-	"dashboard-stats-registry":          "read: the dashboard only reads run records",
-	"ladder-repository":                 "read: the promoter only reads ladder records from the approvals repository",
-	"member-streams-repository":         "read: names the repository the join block advertises",
-	"targets-repository":                "read: the promoter reads peer join records and snapshots",
-	"dashboard-registry":                "push",
+	"records-repository":        "read: the promoter reads the recorder's pins from the streams repository",
+	"dashboard-stats-registry":  "read: the dashboard only reads run records",
+	"ladder-repository":         "read: the promoter only reads ladder records from the approvals repository",
+	"member-streams-repository": "read: names the repository the join block advertises",
+	"targets-repository":        "read: the promoter reads peer join records and snapshots",
+	"dashboard-registry":        "push",
+	"crossplane-adapter-records-repository": "read: the operator hands it to the provider adapter, " +
+		"which only reads provision intents there",
 	"dashboard-declare-registry-secret": "push",
 }
 

@@ -52,6 +52,12 @@ const noApprove = " There is no approve tool: when a person must decide, the pla
 const checkedPass = " A pacto.diff, pacto.impact or pacto.environment verdict passes once it ran; read its message (for example " +
 	"breaks payments) and the plan's floor to learn whether it holds the change. The dashboard and the CLI show it as Checked."
 
+const provisionNote = " With type delivery.pacto.trianalab.io/provision it plans the resources the revision running on the Stage asks of " +
+	"its offerings: provision lists every create, update, replace and delete (deletes and destructive changes first), judged by five gates, " +
+	"pacto.provisionTarget, pacto.offering, pacto.parameters, pacto.impact and pacto.destructive; a destructive change always waits for a person. " +
+	"to and from default to the running contract revision and the one the last provision handed off. A provision that concludes Succeeded " +
+	"was handed off, not yet reported: its intent was recorded, which does not mean the resource exists."
+
 const deliveryInstructions = "Pacto delivery decides which version each environment (a Stage) runs. Use " +
 	"pacto_delivery_status to see where each Stage of a service stands and what you may ask for there, " +
 	"pacto_delivery_operation_types to learn what you may propose (with a type, what it checks), " +
@@ -131,7 +137,7 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 			"asks nobody anything; its failing verdict says what to do first. With service, environment and a sha256 to instead of a Stage, on a hub, " +
 			"members answers the placement over its members (which members, from a signed placement rule (policy), confirmed by a person's signed request " +
 			"(advertised) or only the environments they take requests for (unconfirmed)), each member's state, asOf and completeness, and next, the command a person runs to sign the requests. " +
-			"Read-only." + checkedPass + manifestsNote + noApprove,
+			"Read-only." + checkedPass + manifestsNote + provisionNote + noApprove,
 		InputSchema: requestSchema(),
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a requestArgs) (*mcpsdk.CallToolResult, any, error) {
 		req, err := a.request()
@@ -145,7 +151,8 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 		Name:        "pacto_delivery_get",
 		Annotations: readOnly(true),
 		Description: "Read an operation: phase, outcome, verdicts and the question a person is asked while it is held. While it " +
-			"is held, next says what happens if nobody decides by the approval deadline." + clusterDoc + " Read-only." + checkedPass + noApprove,
+			"is held, next says what happens if nobody decides by the approval deadline; on a provision that concluded Succeeded, next says it was " +
+			"handed off, not yet reported: the intent was recorded, not that the resource exists." + clusterDoc + " Read-only." + checkedPass + noApprove,
 		InputSchema: clusterNameSchema(),
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a clusterNameArgs) (*mcpsdk.CallToolResult, any, error) {
 		op, err := operationIn(ctx, api, reads, a)
@@ -300,7 +307,7 @@ func registerDeliveryWrites(server *mcpsdk.Server, api DeliveryAPI) {
 		Description: "Propose an operation on a Stage (a member request is refused with MemberRequestNeedsPerson and the command a person runs). Pass the intent_digest from your plan with the same to, reason and on_behalf_of: " +
 			"the digest binds them and the Stage's state, so if one differs or anything moved since, it fails with PlanStale, " +
 			"says which parameter differs when it can tell, and returns the fresh plan instead of proposing something you did " +
-			"not review. Pass correlation_id to tie it to an incident; it does not change the intent digest." + noApprove,
+			"not review. Pass correlation_id to tie it to an incident; it does not change the intent digest." + provisionNote + noApprove,
 		InputSchema: requestSchema("intent_digest", "name"),
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a requestArgs) (*mcpsdk.CallToolResult, any, error) {
 		req, err := a.request()
@@ -417,11 +424,11 @@ func requestSchema(extra ...string) map[string]any {
 		"environment": {Type: "string", Description: "Member mode: the environment to promote the service in; the answer's members says which members it is " +
 			"placed on, where that placement came from (policy, advertised or unconfirmed) and what each member did with the newest request"},
 		"members": {Type: "array", Items: "string", Description: "Member mode: the member uids to plan for; empty is every placed member"},
-		"type":    {Type: "string", Description: "Operation type (default delivery.pacto.trianalab.io/promote)"},
+		"type":    {Type: "string", Description: "Operation type (default delivery.pacto.trianalab.io/promote); delivery.pacto.trianalab.io/provision plans the resources the running revision asks of its offerings"},
 		"to": {Type: "string", Description: "The version to move to: a version (3.0.0), a tag or an artifact digest (sha256:...). " +
 			"A version or tag must name exactly one version pacto publish published that this Stage may take, or it is refused; " +
-			"pacto_delivery_candidates lists them. For an autonomy operation, the level"},
-		"from":         {Type: "string", Description: "Digest the Stage runs now (defaults to its pointer)"},
+			"pacto_delivery_candidates lists them. For an autonomy operation, the level; for a provision, a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)"},
+		"from":         {Type: "string", Description: "Digest the Stage runs now (defaults to its pointer); for a provision, the contract reference the last provision handed off (its default)"},
 		"undoes":       {Type: "string", Description: "For a rollback: the name of the operation it undoes"},
 		"reason":       {Type: "string", Description: "Why, for the record"},
 		"on_behalf_of": {Type: "string", Description: "The person an agent acts for, as the Kubernetes username the cluster authenticates them as (what kubectl auth whoami prints for them, any OIDC prefix included); asserted, not verified; required when an agent proposes, never a service account or other system user, and that person may not approve the change"},

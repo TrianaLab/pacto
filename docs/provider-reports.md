@@ -13,7 +13,7 @@ A provider adapter reports the state of a resource with the
 `ResourceProvisioned` observation kind. The report is about the consumer's
 contract revision, and its observation subject is the consumer's
 `configuration` or `dependency` that asked for the resource. Decoding rejects
-any key beyond these four:
+any key beyond these seven:
 
 | Key | Meaning |
 |-----|---------|
@@ -21,6 +21,9 @@ any key beyond these four:
 | `externalRef` | Optional. An opaque handle of the resource at the provider, at most 253 printable bytes. Viewers of the consumer see it; a URL with credentials is rejected. |
 | `phase` | `Requested`, `Provisioning`, `Ready`, `Failed` or `Deleting`. |
 | `environment` | Optional. The consumer environment the resource serves, a lowercase slug. |
+| `usageNotReported` | Optional. `true` when this adapter reports no usage for the resource by design. Resources then reads "not reported by" and the producer instead of a gap. |
+| `mismatches` | Optional. At most 20 dot paths where the resource observed after apply differs from the request, such as `spec.storageGi`. Paths only: a value with a colon, an equals sign or a space is rejected. A current signed report with mismatches raises `PROVISIONING_NONCONFORMANT`. |
+| `wrap` | Optional. On a report about a [wrapped workload](first-party-adapter.md#adopt-a-wrapped-workload) adopted read-only: `observe` while its render differs from what runs (`mismatches` lists the paths and raises `WrapWouldChangeWorkload` instead) or has matched too few times, `ready-to-manage` once it matched. A `ready-to-manage` report plans the switch to managed. |
 
 Any other outcome carries no payload; the observation's
 `subject.environment` names its environment. `pacto evidence
@@ -33,6 +36,10 @@ pacto evidence provisioned \
   --provider my-platform --phase Ready \
   --external-ref databases/orders-production > report.json
 ```
+
+`--usage-not-reported` sets `usageNotReported`, and each `--mismatch-path`
+adds a path to `mismatches`. An Evidence Server older than these fields
+rejects them, so upgrade the server first.
 
 The subject defaults to `<repository>/<environment or default>/<kind>/<name>`,
 one per resource: the server keeps the latest report per producer and subject.

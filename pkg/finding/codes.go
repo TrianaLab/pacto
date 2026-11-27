@@ -84,6 +84,9 @@ const (
 	CodeParameterNotDeclared Code = "ParameterNotDeclared" // a field the offering's schema does not declare
 	CodeClassNotOffered      Code = "ClassNotOffered"      // a class the offering does not offer
 	CodeParameterSensitive   Code = "ParameterSensitive"   // a literal value for a writeOnly or sensitive-named field, which a Secret reference sets
+	// A wrapped workload whose render differs from what runs: managing it
+	// would change the running workload, so it stays observe-only.
+	CodeWrapWouldChangeWorkload Code = "WrapWouldChangeWorkload"
 
 	// Family 1 — confirmed violations (emitted only by Evaluate). Registry: {RuntimeDrift, Error}.
 	CodeWorkloadMismatch      Code = "WORKLOAD_MISMATCH"
@@ -200,6 +203,7 @@ var registry = map[Code]codeMeta{
 	CodeParameterNotDeclared:           {CategoryConfigurationViolation, SeverityError},
 	CodeClassNotOffered:                {CategoryConfigurationViolation, SeverityError},
 	CodeParameterSensitive:             {CategoryConfigurationViolation, SeverityError},
+	CodeWrapWouldChangeWorkload:        {CategoryConfigurationViolation, SeverityError},
 	CodeInferredRecordInvalid:          {CategoryInvalidFile, SeverityError},
 	CodeDeclarationRangeNotAccepted:    {CategoryInvalidFile, SeverityError},
 	CodeDeclarationAcceptedMismatch:    {CategoryInvalidFile, SeverityError},

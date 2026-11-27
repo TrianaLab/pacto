@@ -220,6 +220,23 @@ describe('inbox', () => {
     r.destroy();
   });
 
+  it('provision refusal shows its Next command', async () => {
+    fns.published.mockResolvedValue({ ...listing, page: { total: 0, offset: 0, limit: 10 }, services: [] });
+    fns.refusals.mockResolvedValue({ asOf: listing.asOf, recorded: true, completeness: 'complete', total: 0, refusals: [],
+      provision: [{ service: { name: 'invoices' }, stage: 'invoices', namespace: 'billing', environment: 'staging', codes: ['DestructiveNeedsPerson'],
+        refused: ['pacto.destructive: delete'], message: 'a person rejected the delete', next: 'pacto delivery propose --type provision', record: 'rec-1', operation: 'op-1', at: '2026-11-20T10:00:00Z', verified: true }] });
+    const { target, destroy } = render(DeliveryPublishView);
+    await settle();
+    const row = target.querySelector('[data-testid="refused-provision"]') as HTMLElement;
+    expect(text(row)).toContain('invoices');
+    expect(text(row)).toContain('billing/invoices');
+    expect(text(row)).toContain('DestructiveNeedsPerson');
+    expect(text(row.querySelector('[data-testid="refused-next"]') as HTMLElement)).toBe('Next: pacto delivery propose --type provision');
+    expect(text(target.querySelector('[data-testid="page-answer"]') as HTMLElement)).toContain('1 refused lately.');
+    expect(text(target.querySelector('[data-testid="refused-publishes"] summary') as HTMLElement)).toContain('Refused publishes, promotes and provisions 1');
+    destroy();
+  });
+
   it('says when nothing matches the filter', async () => {
     fns.inbox.mockResolvedValue({ ...listing, held: [], frozen: [], errored: [] });
     const { target, destroy } = render(DeliveryInboxView, { q: 'zzz' });

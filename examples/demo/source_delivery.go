@@ -70,7 +70,10 @@ type demoDelivery struct {
 	approvals map[string]delivery.ApprovalSpec
 	streams   map[string]*stream
 	pins      map[string][]delivery.IdentityPin // the signed identity pins, by service, newest first
-	n         int
+	// provisionRefused are the refused provisions the cluster's records
+	// hold (source_provisioning.go).
+	provisionRefused []dashboard.ProvisionRefusal
+	n                int
 
 	key     ed25519.PrivateKey
 	keyHint string
@@ -1412,13 +1415,17 @@ func (d *demoDelivery) Describe(_ context.Context, st *delivery.StageObject, dig
 // and nothing here signed or checked that refusal. The refused promote shows
 // the row a cluster lists for a version the manifest inspector refused: it is
 // simulated, so it names no record (the tab keeps none for it) and says it is
-// not verified. All three are fixed data.
+// not verified. All three are fixed data. Beside them, the refused provision
+// of the narrative fleet (refusedProvision), once main wires it.
 func (d *demoDelivery) PublishRefusals(context.Context, string) (*dashboard.PublishRefusals, error) {
 	base, _ := story.Bundle("payments", "2.4.2")
 	tried, _ := story.Bundle("payments", "2.4.3")
 	c := diff.Compare(context.Background(), base.Contract, tried.Contract, base.FS, tried.FS).Classification
 	bump := diff.RequiredBump(c, "2.4.2")
-	return &dashboard.PublishRefusals{Completeness: "complete",
+	d.mu.Lock()
+	provision := clone(d.provisionRefused)
+	d.mu.Unlock()
+	return &dashboard.PublishRefusals{Completeness: "complete", Provision: provision,
 		Note: "Simulated: one fixed refused publish, one fixed refused promote and one fixed promote a member rejected, from the payments story; a cluster reads refused publishes and promotes from each service's contract bundle repository and delivery record stream, and a hub reads what its members refused from their request streams. " +
 			"The bump is computed by Pacto's diff; nothing here signed or checked the refused publish or the member's answer, and the refused promote is simulated with no record kept here.",
 		Refusals: []dashboard.PublishRefusal{{Service: "payments", Version: "2.4.3", Check: "version", Baseline: "2.4.2",

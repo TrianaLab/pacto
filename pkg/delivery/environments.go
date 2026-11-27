@@ -203,6 +203,43 @@ type EnvironmentsView struct {
 	CompletenessReason string             `json:"completenessReason,omitempty"`
 }
 
+// Production are the rungs that end the installation ladder v publishes,
+// declared or confirmed by a person: those no other rung takes its versions
+// from. A confirmed rung is a leaf and ends a chain too, so it counts as
+// production, which asks a person more often, never less. nil when there is
+// no ladder or its records were read in part, so a partial ladder is never
+// taken for the whole one.
+func (v *EnvironmentsView) Production() []string {
+	if v == nil || v.LadderUnread != "" {
+		return nil
+	}
+	ladder := slices.Concat(v.Declared, v.Confirmed)
+	fed := map[string]bool{}
+	for _, r := range ladder {
+		fed[r.Upstream] = true
+	}
+	var out []string
+	for _, r := range ladder {
+		if !fed[r.Name] {
+			out = append(out, r.Name)
+		}
+	}
+	return out
+}
+
+// Rungs are the names of every rung of the installation ladder v publishes,
+// declared or confirmed; nil under the same conditions as Production.
+func (v *EnvironmentsView) Rungs() []string {
+	if v == nil || v.LadderUnread != "" {
+		return nil
+	}
+	var out []string
+	for _, r := range slices.Concat(v.Declared, v.Confirmed) {
+		out = append(out, r.Name)
+	}
+	return out
+}
+
 // HostedRungs are the installation ladder rungs this cluster hosts: when its
 // name advertises environments (AdvertisedEnvironments over the name alone),
 // only the rungs they canonicalize to (eu-prod hosts production); otherwise

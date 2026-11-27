@@ -7,6 +7,11 @@ import { api } from './api.ts';
 import type { DeliveryDecision, DeliveryEnvironments, DeliveryInbox, DeliveryOffer, DeliveryOperation } from './api.ts';
 import { formatCount } from './format.ts';
 
+/** The operation type that hands resource changes to a provider's adapter. */
+export const PROVISION_TYPE = 'delivery.pacto.trianalab.io/provision';
+/** isProvision: an operation of type provisions, so an Unknown speaks of resource reports (unknownHelp); a promote's provision preview never does. */
+export const isProvision = (type?: string): boolean => type === PROVISION_TYPE;
+
 /** The operation type that asks a person to confirm a new publisher. */
 export const TRUST_TYPE = 'delivery.pacto.trianalab.io/trust';
 /** The promoter's one service-wide autonomy raise: one inbox item for every Stage it lifts. */
@@ -22,6 +27,7 @@ const TYPE_LABELS: Record<string, string> = {
   'delivery.pacto.trianalab.io/acknowledge': 'Acknowledge upstream',
   [TRUST_TYPE]: 'Confirm publisher',
   [RAMP_TYPE]: 'Service-wide raise',
+  [PROVISION_TYPE]: 'Provision',
 };
 
 /** typeLabel names an operation type in plain words. */
@@ -47,7 +53,7 @@ export const cannotApproveHere = (caller?: { class?: string; authTime?: string }
  * and what makes it see it next time. Unknown is never a yes: until it can
  * see, a person accepts the unknown or rejects the change.
  */
-export function unknownHelp(v: { gate?: string; citation?: Record<string, string> }): string {
+export function unknownHelp(v: { gate?: string; citation?: Record<string, string> }, provision = false): string {
   if (v.citation?.provider === 'mira') {
     return 'Pacto could not read enough traces to judge the release. Send the service\'s spans to Mira and keep the verify window long enough to collect them.';
   }
@@ -60,7 +66,14 @@ export function unknownHelp(v: { gate?: string; citation?: Record<string, string
     case 'pacto.readiness':
       return 'Pacto could not read a readiness for this version. Declare readiness in the contract, or renew readiness.expires, and publish it again.';
     case 'pacto.impact':
+      if (provision) return 'Pacto could not see every report about this resource; a person decides.';
       return 'Pacto could not tell which services this affects. Publish a contract for each service that calls this one, with the versions it accepts.';
+    case 'pacto.destructive':
+      return 'Deleting or shrinking a stateful resource waits for a person.';
+    case 'pacto.offering':
+      return 'Accept the offering or pin it with pacto lock.';
+    case 'pacto.parameters':
+      return 'The offering schema could not be read.';
     default:
       return 'Pacto could not get an answer from this check. Check that it is configured and reachable.';
   }
@@ -479,6 +492,10 @@ const GATE_LABELS: Record<string, string> = {
   'pacto.applier': 'Applier owns the workloads',
   'pacto.manifests': 'Objects stay in the Stage namespace',
   'pacto.readiness': 'Production readiness',
+  'pacto.provisionTarget': 'Provisions the running revision',
+  'pacto.offering': 'Offering accepted and pinned',
+  'pacto.parameters': 'Values inside the offering parameters',
+  'pacto.destructive': 'Destructive changes need a person',
 };
 
 // ── Who applies a Stage's workloads ─────────────────────────────────────────
@@ -898,4 +915,18 @@ export function placementSourceLabel(p: Pick<MemberPlanOf['placement'], 'source'
 export function memberRefusalLine(r: { code?: string; reason: string }): string {
   if (r.code === 'Rejected') return `The member's gates rejected the promote: ${r.reason}.`.replace(/\.\.$/, '.');
   return `The member refused the request${r.code ? ` (${r.code})` : ''}: ${r.reason}.`.replace(/\.\.$/, '.');
+}
+
+/**
+ * refusalRows merges refused publishes and promotes with refused provisions into one list,
+ * newest first, each tagged with its kind; an unreadable time sorts last and ties keep the
+ * server's order.
+ */
+export function refusalRows<P extends { at?: string }, Q extends { at?: string }>(publish: P[] = [], provision: Q[] = []):
+  ({ kind: 'publish'; r: P } | { kind: 'provision'; r: Q })[] {
+  const at = (s?: string) => Date.parse(s ?? '') || 0;
+  return [
+    ...publish.map((r) => ({ kind: 'publish' as const, r })),
+    ...provision.map((r) => ({ kind: 'provision' as const, r })),
+  ].sort((a, b) => at(b.r.at) - at(a.r.at));
 }

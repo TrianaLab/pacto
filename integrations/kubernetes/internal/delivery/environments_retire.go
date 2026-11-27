@@ -159,6 +159,12 @@ func (r *EnvironmentReconciler) retireManaged(ctx context.Context, st *placement
 // namespace or a workload. Flux's deletionPolicy Orphan keeps what they
 // applied. A delete that fails keeps s for the next pass.
 func (r *EnvironmentReconciler) retire(ctx context.Context, st *placementState, s managedObject) {
+	if held, err := r.provisionOpen(ctx, s); err != nil || held {
+		if err != nil {
+			st.missed = append(st.missed, "the Stage "+s.Namespace+"/"+s.Name+" could not be retired: "+err.Error())
+		}
+		return
+	}
 	for _, o := range append(st.state.dependents(s), s) {
 		if err := r.deleteOwned(ctx, o); err != nil {
 			st.missed = append(st.missed, "the "+o.Kind+" "+o.Namespace+"/"+o.Name+" could not be retired: "+err.Error())
@@ -169,6 +175,21 @@ func (r *EnvironmentReconciler) retire(ctx context.Context, st *placementState, 
 	if s.Stream != "" {
 		st.events = append(st.events, envEvent{stage: s.stage()})
 	}
+}
+
+// provisionOpen reports whether a provision operation on the managed Stage s
+// is still open. The delete of what the environment provisioned waits for a
+// person there, and retiring the Stage first would conclude it NoStage and
+// leave the resources behind, so the Stage retires on a pass after it
+// concludes.
+//
+// ponytail: a provision the promoter has not raised yet is not waited for;
+// the grace (DefaultRetireAfter) leaves it days to raise one.
+func (r *EnvironmentReconciler) provisionOpen(ctx context.Context, s managedObject) (bool, error) {
+	ops, err := stageOps(ctx, r.Client, s.Namespace, s.Name)
+	return slices.ContainsFunc(ops, func(o dv1.Operation) bool {
+		return o.Spec.Type == delivery.TypeProvision && o.Status.Phase != delivery.PhaseConcluded
+	}), err
 }
 
 // dependents are the objects Pacto created for the managed Stage s: its Flux

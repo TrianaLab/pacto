@@ -1,0 +1,18 @@
+# The two Functions the Compositions run, pinned by digest: the tag only names
+# the release the digest was read from (crane digest, 2026-11-26). Crossplane
+# pulls each package and runs it as its own Deployment.
+apiVersion: pkg.crossplane.io/v1
+kind: Function
+metadata:
+  name: function-patch-and-transform
+spec:
+  # v0.11.3
+  package: xpkg.crossplane.io/crossplane-contrib/function-patch-and-transform@sha256:66a95d9bda6639278b8cb65eeb6ae56a4514655cd28908b14ff24dddbaf821aa
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Function
+metadata:
+  name: function-auto-ready
+spec:
+  # v0.7.4
+  package: xpkg.crossplane.io/crossplane-contrib/function-auto-ready@sha256:e036ffcff76f2603a003bb0e739bb7ea75e945cf7a59f71c66845b0dd7472558

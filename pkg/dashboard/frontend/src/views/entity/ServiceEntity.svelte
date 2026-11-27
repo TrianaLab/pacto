@@ -520,7 +520,7 @@
   </PreviewSection>
   {#snippet hiddenProvidersNote()}<p class="se-hidden t-body-2" data-testid="hidden-providers">At least {countOf(hiddenProviders, 'resource')} from providers you may not see.</p>{/snippet}
   {#if hiddenProviders > 0 && (used.count ?? 0) > 0}{@render hiddenProvidersNote()}{/if}
-  <p class="se-hidden t-body-2" data-testid="resources-footer">Resize or delete runs in the provider's tools. pacto_edit refuses a request the provider's schema rejects, and pacto validate and push fail on it. <a href={DOCS} target="_blank" rel="noopener noreferrer">Provision infrastructure through contracts</a></p>
+  <p class="se-hidden t-body-2" data-testid="resources-footer">Where a provider's adapter runs, a resize or delete follows the new revision through a provision Operation and a stateful delete or shrink waits for a person; elsewhere it runs in the provider's tools. pacto_edit refuses a request the provider's schema rejects, and pacto validate and push fail on it. <a href={DOCS} target="_blank" rel="noopener noreferrer">Provision infrastructure through contracts</a></p>
 
   <!-- Inventory: WHAT this service is made of. It answers a navigation question, not an
        operational one, so it comes after the summary and the findings.

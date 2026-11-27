@@ -230,5 +230,5 @@ tests:
           path: spec.validations[?(@.message == "only the Pacto delivery promoter raises a trust operation")].expression
           pattern: "object.spec.type != 'delivery.pacto.trianalab.io/trust' \\|\\| request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery'"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust- or -ramp- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name")].expression'
-          pattern: -\(auto\|witnessed\|trust\|ramp\)-\[0-9a-f\]\{10\}\$
+          path: 'spec.validations[?(@.message == "names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust-, -ramp- or -provision- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name")].expression'
+          pattern: -\(auto\|witnessed\|trust\|ramp\|provision\)-\[0-9a-f\]\{10\}\$

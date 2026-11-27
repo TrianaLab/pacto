@@ -1,0 +1,20 @@
+# The accepted xpostgresql offering: the contract a platform team publishes
+# for the XRD in xrd.yaml. Its class enum names the two Compositions and its
+# state is stateful, so a delete orphans what the XR composed. Consumers pin
+# it by digest.
+pactoVersion: "2.6"
+service:
+  name: xpostgresql
+  version: 1.0.0
+  offering: xpostgresql
+  summary: PostgreSQL databases for one service
+  owner: {team: team-data, dri: d, contacts: [{type: email, value: data@e.com, purpose: escalation}]}
+workload: service
+state:
+  type: stateful
+  persistence: {scope: shared, durability: persistent}
+  dataCriticality: high
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true

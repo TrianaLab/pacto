@@ -110,8 +110,8 @@ func (id *dashboardIdentity) remote(ctx context.Context, cfg *rest.Config, c fle
 	if err != nil {
 		return dashboard.RemoteDelivery{Cluster: c, Err: err}
 	}
-	act := &app.Delivery{Dynamic: dyn, Registry: id.registry, Records: id.records, Trust: id.trust,
-		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: id.policyNS, Now: id.now, Streams: &id.streams}
+	act := (&app.Delivery{Dynamic: dyn, Registry: id.registry, Records: id.records, Trust: id.trust,
+		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: id.policyNS, Now: id.now, Streams: &id.streams}).CheckOfferings()
 	api := dashboard.DeliveryAPI(newDashDelivery(id, act, ""))
 	if id.viewer != nil {
 		api = &reviewedDelivery{inner: api, viewer: id.viewer, person: p, cluster: c, context: kubeContext, stagesAll: all, denied: map[string]bool{}}

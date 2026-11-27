@@ -26,7 +26,11 @@ import (
 // (which briefly runs two) could let a replay through the gap. Readiness gates on
 // the registry being readable; liveness is independent, so a registry outage
 // makes the server unready without restarting it.
-func deploymentAC(cfg Config) runtime.ApplyConfiguration {
+//
+// managedSecret and managedSum, when set, are the Pacto-owned trust Secret
+// the server merges with --trust-managed and its checksum, which rolls the
+// server when Pacto issues a new key.
+func deploymentAC(cfg Config, managedSecret, managedSum string) runtime.ApplyConfiguration {
 	args := make([]string, 0, 6+2*len(cfg.Subjects)+2*len(cfg.SubjectPrefixes))
 	trust := TrustMountPath
 	if cfg.TrustConfigKey != "" {
@@ -72,15 +76,17 @@ func deploymentAC(cfg Config) runtime.ApplyConfiguration {
 		)
 		// Projected as config.json so the directory IS a Docker config dir; the
 		// Secret itself keeps its standard .dockerconfigjson key.
-		volumes = append(volumes,
-			corev1ac.Volume().WithName(volumeRegistry).WithSecret(
-				corev1ac.SecretVolumeSource().
-					WithSecretName(cfg.CredentialsSecret).
-					WithItems(corev1ac.KeyToPath().
-						WithKey(corev1.DockerConfigJsonKey).WithPath("config.json")),
-			),
-		)
+		volumes = append(volumes, registryVolume(cfg.CredentialsSecret))
 		env = append(env, corev1ac.EnvVar().WithName(DockerConfigEnvVar).WithValue(RegistryMountPath))
+	}
+	template := corev1ac.PodTemplateSpec().WithLabels(Labels())
+	if managedSecret != "" {
+		args = append(args, "--trust-managed", ManagedTrustMountPath)
+		volumeMounts = append(volumeMounts,
+			corev1ac.VolumeMount().WithName(volumeManagedTrust).WithMountPath(ManagedTrustMountPath).WithReadOnly(true))
+		volumes = append(volumes, corev1ac.Volume().WithName(volumeManagedTrust).WithSecret(
+			corev1ac.SecretVolumeSource().WithSecretName(managedSecret)))
+		template.WithAnnotations(map[string]string{checksumManagedTrust: managedSum})
 	}
 
 	res := cfg.Resources.Build(DefaultResources())
@@ -125,8 +131,7 @@ func deploymentAC(cfg Config) runtime.ApplyConfiguration {
 			WithReplicas(1).
 			WithStrategy(appsv1ac.DeploymentStrategy().WithType(appsv1.RecreateDeploymentStrategyType)).
 			WithSelector(metav1ac.LabelSelector().WithMatchLabels(SelectorLabels())).
-			WithTemplate(corev1ac.PodTemplateSpec().
-				WithLabels(Labels()).
+			WithTemplate(template.
 				WithSpec(corev1ac.PodSpec().
 					WithSecurityContext(
 						corev1ac.PodSecurityContext().

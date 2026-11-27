@@ -97,8 +97,11 @@ type PlanInput struct {
 	Spec   OperationSpec
 	Stage  StageSpec
 	Status StageStatus
-	From   Revision
-	To     Revision
+	// Namespace is the Stage's namespace, where the resources it provisions
+	// live.
+	Namespace string
+	From      Revision
+	To        Revision
 	// Snapshot is the operational graph the impact pre-gate projects onto.
 	Snapshot *fleet.FleetSnapshot
 	// Class is the actor class of whoever raises the operation.
@@ -156,6 +159,36 @@ type PlanInput struct {
 	// so pacto.manifests calls it only once pacto.published did not fail and
 	// pacto.applier passed (AssemblePlanInput sets it lazily).
 	Manifests func(ctx context.Context) ManifestInspection
+	// Running is the consumer contract reference running in the Stage's
+	// environment (RunningRevision) for a provision, and RunningWhy why it
+	// is unknown.
+	Running, RunningWhy string
+	// LastProvisioned is the consumer contract reference the Stage's last
+	// succeeded provision handed off ("" for none): the only From a
+	// provision may plan from (PlanSources.LastProvisioned).
+	LastProvisioned string
+	// ProvisionBase is, on a promote, the revision the Stage's last
+	// succeeded provision handed off, read: the provision the promote
+	// raises plans from it, so its preview does too. Nil when it is unknown
+	// (ProvisionBaseWhy says why) or not read; the preview then plans from
+	// From.
+	ProvisionBase    *Revision
+	ProvisionBaseWhy string
+	// Offerings are the signature checks of the offerings a provision's
+	// configuration references name (PlanSources.Offerings).
+	Offerings []OfferingRevision
+	// ProvisionedWhy says why the provisioning reports folded into Snapshot
+	// are not complete; "" when every report source was read.
+	ProvisionedWhy string
+	// Production are the rungs that end the installation ladder
+	// (EnvironmentsView.Production), each one production; nil when the
+	// ladder is unknown, and then a provision outside development, staging
+	// and temporary environments asks a person.
+	Production []string
+	// Ladder is every rung of the installation ladder, declared or
+	// confirmed (EnvironmentsView.Rungs); nil when the ladder is unknown. An
+	// environment off the ladder is one Pacto cannot tell is not production.
+	Ladder []string
 	// Gates are the promoter's gate providers, like RequireOwnerTeam
 	// promoter configuration: the suites pre-gate reads which checks run on
 	// an eval provider. A client plans with ClassPolicy.PlanGates, the types
@@ -193,6 +226,7 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 		}
 		levelPromote(in, &p)
 		routeToServiceTeam(in, &p)
+		p.Provision = previewProvision(in)
 	case TypeAutonomy:
 		autonomyGate(in, &p)
 		routeToServiceTeam(in, &p)
@@ -203,6 +237,8 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 		trustFloor(in, &p)
 	case TypeAutonomyRamp:
 		rampGate(ctx, in, &p)
+	case TypeProvision:
+		planProvisionOp(in, &p)
 		routeToServiceTeam(in, &p)
 	}
 	holdForRecords(in, &p)
@@ -212,6 +248,32 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 		p.Floor, p.Question = Floor{}, ""
 	}
 	return p
+}
+
+// previewProvision is what provisioning will plan once the promote ships To
+// in the Stage's environment, nil when To cannot be read or asks for no
+// change.
+//
+// It plans from the revision the last succeeded provision handed off, as
+// the provision raised after the promote does, and from From when that is
+// unknown, saying so.
+func previewProvision(in PlanInput) *ProvisionPlan {
+	if in.To.Bundle == nil {
+		return nil
+	}
+	from := in.From
+	if in.ProvisionBase != nil {
+		from = *in.ProvisionBase
+	}
+	p := PlanProvision(ProvisionInput{Environment: in.Stage.Environment, Namespace: in.Namespace, Service: in.Stage.Service,
+		From: from, To: in.To, Snapshot: in.Snapshot})
+	if in.ProvisionBaseWhy != "" && len(offeringRefs(in.To)) > 0 {
+		p.Unknown = append(p.Unknown, "the revision the last provision handed off is unknown, so these are the changes from the running one: "+in.ProvisionBaseWhy)
+	}
+	if len(p.Changes) == 0 && len(p.Unknown) == 0 {
+		return nil
+	}
+	return &p
 }
 
 // rollbackImpact holds a rollback a person or agent raised that a consumer
@@ -281,6 +343,8 @@ func refusal(in PlanInput) string {
 		return fmt.Sprintf("NotPermitted: a %s actor may not raise %s", in.Class, in.Spec.Type)
 	case in.Spec.Facet == FacetPointer && in.Spec.Params.From != in.Status.Pointer:
 		return fmt.Sprintf("PointerMoved: from is %q but the Stage runs %q", in.Spec.Params.From, in.Status.Pointer)
+	case in.Spec.Facet == FacetProvision && !sameRef(in.Spec.Params.From, in.LastProvisioned):
+		return fmt.Sprintf("ProvisionFromMoved: from is %q but the last provision handed off %q", in.Spec.Params.From, in.LastProvisioned)
 	case in.Spec.Facet == FacetLevel && Level(in.Spec.Params.From) != CurrentLevel(in.Stage, in.Status):
 		return fmt.Sprintf("LevelMoved: from is %q but the Stage is on %q", in.Spec.Params.From, CurrentLevel(in.Stage, in.Status))
 	case in.Spec.Type == TypePromote && CurrentLevel(in.Stage, in.Status) == LevelObserve:

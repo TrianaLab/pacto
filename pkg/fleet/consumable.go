@@ -144,6 +144,16 @@ func acceptance(rev *ContractRevision) (how, publisher string, ex exclusion) {
 	return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: "its signature is " + p.Signature.Status}
 }
 
+// OfferingAcceptance is how rev, an offering revision, is accepted and by
+// whom (see [ConsumableProvider.Acceptance]); otherwise reason is
+// not-accepted or acceptance-unknown, why says why and fix, for some
+// unknown causes, what makes it known. The provisioning gate judges the
+// revision a consumer pinned with the rule the consumable list uses.
+func OfferingAcceptance(rev *ContractRevision) (how, publisher, reason, why, fix string) {
+	how, publisher, ex := acceptance(rev)
+	return how, publisher, ex.reason, ex.why, ex.fix
+}
+
 // noSignatureCheck is why a revision no source checked signatures of is
 // unknown, the text [declarationRejected] gives.
 const noSignatureCheck = "this source checks no signatures (a --local fleet or the Kubernetes source)"

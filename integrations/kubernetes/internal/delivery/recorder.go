@@ -103,6 +103,10 @@ type Recorder struct {
 	// Policy is the identity policy: its approver signers are the issuers
 	// whose keyless approval records the recorder views.
 	Policy delivery.ClassPolicy
+	// IntentVerify verifies the cluster's provision intents as the
+	// provider's adapter does (ProvisionIntentVerifier); nil verifies them
+	// with Store.Verify.
+	IntentVerify delivery.Verifier
 
 	mu      sync.Mutex
 	missing map[gapKey]time.Time
@@ -111,9 +115,17 @@ type Recorder struct {
 	// refused are the (service, Stage, digest) whose apply refusal this
 	// process pushed or found.
 	refused map[refusalKey]bool
-	// refusals reads the apply refusal streams; a manifest read once is
-	// never fetched again.
+	// refusals reads the apply and provision refusal streams; a manifest
+	// read once is never fetched again.
 	refusals deliveryrecord.Reader
+	// intentMu holds one provision intent push at a time, so each takes the
+	// next seq of the cluster's intent stream: intentSeq is the newest seq
+	// read or pushed, intentRecords the operation records an intent cites,
+	// and intents reads the stream, each intent once.
+	intentMu      sync.Mutex
+	intentSeq     int64
+	intentRecords map[string]bool
+	intents       deliveryrecord.Reader
 }
 
 // refusalKey names one refused version on one Stage.
@@ -579,6 +591,9 @@ func (w *writer) record(ctx context.Context, it item) (time.Duration, error) {
 	if err := w.applyRefusal(ctx, op, rec); err != nil {
 		return 0, err
 	}
+	if err := w.provision(ctx, op, rec); err != nil {
+		return 0, err
+	}
 	if !it.leftover {
 		if err := w.advance(ctx, it.seq); err != nil {
 			return 0, err
@@ -699,6 +714,127 @@ func (w *writer) applyRefusal(ctx context.Context, op *dv1.Operation, rec *store
 	}
 	w.refusedOnce(key, true)
 	return nil
+}
+
+// provision writes what a concluded provision owes after its record rec:
+// the signed intent of a succeeded one, the only thing the provider's
+// adapter acts on, or the signed refusal of one its gates rejected.
+func (w *writer) provision(ctx context.Context, op *dv1.Operation, rec *stored) error {
+	if op.Spec.Type != delivery.TypeProvision {
+		return nil
+	}
+	obj := delivery.OperationObject{Metadata: delivery.ObjectMeta{Name: op.Name, Namespace: op.Namespace, UID: string(op.UID)},
+		Spec: op.Spec, Status: op.Status}
+	if op.Status.Outcome == delivery.Succeeded {
+		return w.provisionIntent(ctx, op, obj, rec)
+	}
+	r, ok := delivery.ProvisionRefusalOf(w.stage.Spec.Service, obj)
+	if !ok {
+		return nil
+	}
+	return w.provisionRefusal(ctx, r, rec)
+}
+
+// provisionIntent pushes the intent of the succeeded provision op once, at
+// the next seq of the cluster's intent stream. Its changes are the approved
+// plan's and its values what the running revision renders for them now. A
+// revision the registry does not answer for is an error, retried. When it no
+// longer matches the plan its approval covered, no intent is pushed: the
+// adapter is never asked for what nobody approved. The operation is then
+// marked NoIntentAnnotation, so the next provision plans from what was
+// handed off before, and a signed refusal says why.
+func (w *writer) provisionIntent(ctx context.Context, live *dv1.Operation, op delivery.OperationObject, rec *stored) error {
+	w.intentMu.Lock()
+	defer w.intentMu.Unlock()
+	stream := delivery.ProvisionIntentStream(w.ClusterID)
+	at, err := w.Store.anchorIn(ctx, w.Store.Streams, stream)
+	if err != nil {
+		return err
+	}
+	if err := w.readIntents(ctx, at); err != nil || w.intentRecords[rec.ID] {
+		return err
+	}
+	var to delivery.Revision
+	if op.Spec.Params.To != "" {
+		to = planSources{w.Cluster}.Contract(ctx, stageObject(w.stage), op.Spec.Params.To)
+		if to.Err != "" {
+			return fmt.Errorf("read %s for the intent of %s: %s", op.Spec.Params.To, op.Metadata.Name, to.Err)
+		}
+	}
+	p, err := delivery.ProvisionIntentOf(w.ClusterID, w.stage.Spec.Service, op, to)
+	if err != nil {
+		ctrl.LoggerFrom(ctx).Info("no provision intent", "operation", op.Metadata.Name, "why", err.Error())
+		if live.Annotations[delivery.NoIntentAnnotation] == "" {
+			if err := mergePatch(ctx, w.Client, live, map[string]any{"metadata": map[string]any{
+				"annotations": map[string]any{delivery.NoIntentAnnotation: err.Error()}}}); err != nil {
+				return err
+			}
+		}
+		r := delivery.ProvisionRefusal{Service: w.stage.Spec.Service, Stage: op.Spec.Stage, Namespace: op.Metadata.Namespace,
+			Revision: op.Spec.Params.To, Codes: []string{"PlanStale"}, Refused: []string{err.Error()},
+			Next: "plan the provision again and review the new changes", Message: op.Status.Message, Operation: op.Metadata.Name, At: op.Status.Times.Finished}
+		if op.Status.Plan != nil && op.Status.Plan.Provision != nil {
+			r.Environment = op.Status.Plan.Provision.Environment
+		}
+		return w.provisionRefusal(ctx, r, rec)
+	}
+	p.Seq, p.Record = w.intentSeq+1, rec.ID
+	bundle, _, err := delivery.SignProvisionIntent(ctx, w.Signer, delivery.NewProvisionIntentStatement(p))
+	if err != nil {
+		return fmt.Errorf("%w: %w", errSigner, err)
+	}
+	if _, err := deliveryrecord.PushProvisionIntent(ctx, at.repo, at.mode, bundle); err != nil {
+		return err
+	}
+	w.intentSeq, w.intentRecords[rec.ID] = p.Seq, true
+	return nil
+}
+
+// readIntents reads the intents pushed past intentSeq, so intentSeq is the
+// stream's newest and intentRecords holds every record they cite.
+// ponytail: a process reads the whole stream once, then only what is new; a
+// stream of many thousand intents makes a restart slow to its first push.
+func (w *writer) readIntents(ctx context.Context, at *place) error {
+	if w.intentRecords == nil {
+		w.intentRecords = map[string]bool{}
+	}
+	verify := w.IntentVerify
+	if verify == nil {
+		verify = w.Store.Verify
+	}
+	for {
+		l, _, err := w.intents.ListProvisionIntents(ctx, at.repo, w.ClusterID, verify, w.intentSeq)
+		if err != nil || len(l) == 0 {
+			return err
+		}
+		for _, i := range l {
+			w.intentRecords[i.Intent.Record] = true
+		}
+		w.intentSeq = l[len(l)-1].Intent.Seq
+	}
+}
+
+// provisionRefusal pushes the refusal r of a provision, citing its record
+// rec, once per operation: a retry or a restart finds it on the service's
+// stream.
+func (w *writer) provisionRefusal(ctx context.Context, r delivery.ProvisionRefusal, rec *stored) error {
+	svc := w.stage.Spec.Service
+	r.Record = rec.ID
+	stream := delivery.ProvisionRefusalStream(svc)
+	at, err := w.Store.anchorIn(ctx, w.Store.Streams, stream)
+	if err != nil {
+		return err
+	}
+	l, err := w.refusals.ListProvisionRefusals(ctx, at.repo, svc, func(b []byte) error { return w.Store.Verify(stream, 0, b) })
+	if err != nil || slices.ContainsFunc(l.Refusals, func(a deliveryrecord.ProvisionRefusal) bool { return a.Refusal.Record == rec.ID }) {
+		return err
+	}
+	bundle, _, err := delivery.SignProvisionRefusal(ctx, w.Signer, delivery.NewProvisionRefusalStatement(r))
+	if err != nil {
+		return fmt.Errorf("%w: %w", errSigner, err)
+	}
+	_, err = deliveryrecord.PushProvisionRefusal(ctx, at.repo, at.mode, bundle)
+	return err
 }
 
 // sign signs st and attaches it at l. A record of in whose bundle is larger

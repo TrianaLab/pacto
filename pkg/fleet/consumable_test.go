@@ -449,3 +449,18 @@ func TestEntitiesWithoutConsumableUnchanged(t *testing.T) {
 		}
 	}
 }
+
+// TestOfferingAcceptanceMatchesList: the export judges a revision as the
+// consumable list does, for an accepted, a refused and an unknown one.
+func TestOfferingAcceptanceMatchesList(t *testing.T) {
+	how, publisher, reason, _, _ := OfferingAcceptance(&ContractRevision{Provenance: csmRule()})
+	if how != AcceptancePublisher || publisher != csmRule().Signature.Signer || reason != "" {
+		t.Errorf("accepted = %q %q %q", how, publisher, reason)
+	}
+	if _, _, reason, why, _ := OfferingAcceptance(&ContractRevision{Provenance: csmProv(SignatureUnverified, SignatureSourceOperator)}); reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "operator") {
+		t.Errorf("operator-signed = %q %q", reason, why)
+	}
+	if _, _, reason, why, fix := OfferingAcceptance(&ContractRevision{}); reason != ConsumableExcludedAcceptanceUnknown || why != noSignatureCheck || fix != fixSignatureSource {
+		t.Errorf("unchecked = %q %q %q", reason, why, fix)
+	}
+}

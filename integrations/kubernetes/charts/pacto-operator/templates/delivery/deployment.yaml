@@ -146,6 +146,10 @@ spec:
             {{- if $stats.registryCredentials.secretName }}
             - --stats-docker-config=/etc/pacto/stats-registry
             {{- end }}
+            {{- /* A provision plan reads the reports the Crossplane adapter posts to the managed Evidence Server. */}}
+            {{- if include "pacto-operator.crossplaneAdapter" . }}
+            - --evidence-url=http://pacto-evidence.{{ .Release.Namespace }}.svc:8686
+            {{- end }}
           env:
             - name: POD_NAMESPACE
               valueFrom:

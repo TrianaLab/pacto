@@ -3,9 +3,10 @@
   import { api } from '../lib/api.ts';
   import { session } from '../lib/session.svelte.ts';
   import { deliveryChangeUrl } from '../lib/router.ts';
-  import { typeLabel, predictionLabel, shortDigest, sentence, timeLabel, outcomeTone } from '../lib/delivery.ts';
+  import { typeLabel, predictionLabel, shortDigest, sentence, timeLabel, outcomeTone, isProvision } from '../lib/delivery.ts';
   import VerdictList from './VerdictList.svelte';
   import RefusalNotice from './RefusalNotice.svelte';
+  import ProvisionChanges from './ProvisionChanges.svelte';
 
   // Plan first, then propose. The plan says what the promoter would do; the
   // proposal carries the plan's intent digest, so anything that moved since is
@@ -94,6 +95,7 @@
     <p class="t-body" data-testid="plan-prediction"><strong>{predictionLabel(plan.predicted)}</strong></p>
     {#if plan.question}<p class="t-body-2">The question a person would be asked: {plan.question}</p>{/if}
     {#if plan.floor?.owners?.length}<p class="t-body-2">Only {plan.floor.owners.join(' or ')} may answer it.</p>{/if}
+    <ProvisionChanges {plan} />
     {#if plan.conflicts?.length}<p class="t-body-2">In the way: {plan.conflicts.join(', ')}</p>{/if}
     {#if plan.next?.length}
       <div data-testid="plan-next"><p class="t-body-2"><strong>What happens next</strong></p>
@@ -118,7 +120,7 @@
         {#if plan.precedent.note}<p class="t-meta">{sentence(plan.precedent.note)}</p>{/if}
       </div>
     {/if}
-    <VerdictList verdicts={plan.verdicts ?? []} {miraURL} testid="plan-verdicts" />
+    <VerdictList verdicts={plan.verdicts ?? []} {miraURL} provision={isProvision(request.type)} testid="plan-verdicts" />
     {#if !preview}
     <form class="pp-form" onsubmit={propose}>
       <label class="pp-field">

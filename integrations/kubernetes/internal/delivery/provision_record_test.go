@@ -1,0 +1,308 @@
+/*
+Copyright 2026 TrianaLab.
+
+Licensed under the MIT License.
+See LICENSE file in the project root for full license text.
+*/
+
+package delivery
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+)
+
+// provisionRecEnv is a recorder whose registry holds payments 1.0.0 (c1)
+// asking the postgresql offering for 10Gi.
+func provisionRecEnv(t *testing.T) *recEnv {
+	t.Helper()
+	re := newRecEnv(t)
+	re.env.reg.bundles[offRef] = offeringBundle(true)
+	re.env.reg.bundles[contractRef(c1)] = withDatabase("1.0.0", 10)
+	re.stage(3)
+	return re
+}
+
+// provisionConcluded is a provision to c1 in staging that concluded outcome,
+// its plan the changes c1 asks for over nothing.
+func (re *recEnv) provisionConcluded(name string, seq int64, outcome delivery.Outcome, edit ...func(*dv1.Operation)) *dv1.Operation {
+	re.t.Helper()
+	to := planSources{re.rec.Cluster}.Contract(context.Background(), stageObject(re.getStage()), contractRef(c1))
+	plan := delivery.PlanProvision(delivery.ProvisionInput{Environment: "staging", Namespace: ns, Service: delivery.ServiceRef{Name: "payments"}, To: to})
+	if len(plan.Changes) != 1 {
+		re.t.Fatalf("plan %+v", plan)
+	}
+	o := re.concluded(name, seq, outcome, func(o *dv1.Operation) {
+		o.Spec.Type, o.Spec.Facet = delivery.TypeProvision, delivery.FacetProvision
+		o.Spec.Params = delivery.Params{To: contractRef(c1), PlanDigest: delivery.ProvisionPlanDigest(plan.Changes)}
+	})
+	o.Status.Plan = &delivery.Plan{Provision: &plan}
+	for _, f := range edit {
+		f(o)
+	}
+	status := o.Status
+	must(re.t, re.c.Update(context.Background(), o))
+	o.Status = status
+	must(re.t, re.c.Status().Update(context.Background(), o))
+	return o
+}
+
+// intents reads cid's provision intents, verified with the recorder's key.
+func (re *recEnv) intents() []deliveryrecord.SignedProvisionIntent {
+	re.t.Helper()
+	repo, err := ocireferrer.Open(re.rec.Store.Streams, ocireferrer.Options{})
+	must(re.t, err)
+	l, _, err := (&deliveryrecord.Reader{}).ListProvisionIntents(context.Background(), repo, "cid", re.rec.Store.Verify, 0)
+	must(re.t, err)
+	return l
+}
+
+// provisionRefusals reads payments' provision refusals.
+func (re *recEnv) provisionRefusals() []deliveryrecord.ProvisionRefusal {
+	re.t.Helper()
+	repo, err := ocireferrer.Open(re.rec.Store.Streams, ocireferrer.Options{})
+	must(re.t, err)
+	l, err := (&deliveryrecord.Reader{}).ListProvisionRefusals(context.Background(), repo, delivery.ServiceRef{Name: "payments"},
+		func(b []byte) error { return re.rec.Store.Verify("", 0, b) })
+	must(re.t, err)
+	return l.Refusals
+}
+
+// recordOf is the id of the record of the operation uid.
+func recordOf(recs []stored, uid string) string {
+	for _, r := range recs {
+		if r.Statement.Predicate.Intent.UID == uid {
+			return r.ID
+		}
+	}
+	return ""
+}
+
+// TestRecorderPushesProvisionIntentOnce: a succeeded provision leaves one
+// signed intent at the next seq of the cluster's stream, citing its record
+// and carrying the values its revision renders; a retry or a restart pushes
+// none, and the next provision takes the next seq.
+func TestRecorderPushesProvisionIntentOnce(t *testing.T) {
+	re := provisionRecEnv(t)
+	re.provisionConcluded("v1", 1, delivery.Succeeded)
+	re.concluded("p2", 2, delivery.Succeeded) // a promote owes no intent
+	re.reconcile()
+	got := re.intents()
+	if len(got) != 1 {
+		t.Fatalf("intents %+v", got)
+	}
+	p := got[0].Intent
+	recs := re.records()
+	if p.Seq != 1 || p.Cluster != "cid" || p.Operation != "v1" || p.Record != recordOf(recs, "uid-v1") || p.Revision != contractRef(c1) ||
+		len(p.Changes) != 1 || p.Changes[0].Values["storageGi"] != float64(10) {
+		t.Fatalf("intent %+v (records %+v)", p, recs)
+	}
+	// A restart forgets what it read; the stream still holds it.
+	re.rec.intentSeq, re.rec.intentRecords, re.rec.intents = 0, nil, deliveryrecord.Reader{}
+	stage := re.getStage()
+	w := &writer{Recorder: re.rec, stage: stage}
+	must(t, w.provision(context.Background(), re.getOp("v1"), &stored{ID: recordOf(recs, "uid-v1")}))
+	if n := len(re.intents()); n != 1 {
+		t.Fatalf("a restart pushed again: %d", n)
+	}
+	must(t, w.provision(context.Background(), re.getOp("v1"), &stored{ID: "another-record"}))
+	if got := re.intents(); len(got) != 2 || got[1].Intent.Seq != 2 || got[1].Intent.Record != "another-record" {
+		t.Fatalf("the next intent takes the next seq: %+v", got)
+	}
+}
+
+// TestRecorderPushesNoIntentForUnapprovedPlan: a provision whose revision no
+// longer renders the approved changes leaves no intent but a signed
+// refusal, is marked so the next provision plans from what was handed off
+// before, and is released.
+func TestRecorderPushesNoIntentForUnapprovedPlan(t *testing.T) {
+	re := provisionRecEnv(t)
+	re.provisionConcluded("v1", 1, delivery.Succeeded, func(o *dv1.Operation) { o.Status.Plan.Provision.Changes[0].Class = "large" })
+	re.provisionConcluded("v2", 2, delivery.Succeeded, func(o *dv1.Operation) { o.Spec.Params.To = "" })
+	re.reconcile()
+	if n := len(re.intents()); n != 0 {
+		t.Fatalf("an intent for a plan nobody approved: %d", n)
+	}
+	v1 := re.getOp("v1")
+	if v1.Status.Record == nil || v1.Annotations[delivery.NoIntentAnnotation] == "" {
+		t.Fatalf("the operation was held or left unmarked: %+v", v1.ObjectMeta)
+	}
+	if got := re.provisionRefusals(); len(got) != 2 || got[0].Refusal.Codes[0] != "PlanStale" {
+		t.Fatalf("refusals %+v", got)
+	}
+	if last := lastProvisioned([]dv1.Operation{*v1, *re.getOp("v2")}); last != "" {
+		t.Errorf("a provision with no intent is what the next one plans from: %q", last)
+	}
+}
+
+// TestRecorderRetriesAnUnmarkedUnapprovedPlan: a mark that cannot be
+// written holds the record, so no refusal is signed for an operation that
+// would still look handed off.
+func TestRecorderRetriesAnUnmarkedUnapprovedPlan(t *testing.T) {
+	re := provisionRecEnv(t)
+	v1 := re.provisionConcluded("v1", 1, delivery.Succeeded, func(o *dv1.Operation) { o.Status.Plan.Provision.Changes[0].Class = "large" })
+	re.rec.Client = interceptor.NewClient(re.c, interceptor.Funcs{Patch: func(context.Context, client.WithWatch, client.Object, client.Patch, ...client.PatchOption) error {
+		return errors.New("conflict")
+	}})
+	w := &writer{Recorder: re.rec, stage: re.getStage()}
+	if err := w.provision(context.Background(), v1, &stored{ID: "rec"}); err == nil || len(re.provisionRefusals()) != 0 {
+		t.Fatalf("an unwritten mark was no error: %v", err)
+	}
+}
+
+// TestRecorderRetriesAnUnreadProvisionRevision: a revision the registry does
+// not answer for when the intent is due holds the record, never a
+// succeeded provision with no intent.
+func TestRecorderRetriesAnUnreadProvisionRevision(t *testing.T) {
+	re := provisionRecEnv(t)
+	v1 := re.provisionConcluded("v1", 1, delivery.Succeeded)
+	w := &writer{Recorder: re.rec, stage: re.getStage()}
+	bundle := re.env.reg.bundles[contractRef(c1)]
+	delete(re.env.reg.bundles, contractRef(c1))
+	if err := w.provision(context.Background(), v1, &stored{ID: "rec"}); err == nil || len(re.intents()) != 0 {
+		t.Fatalf("an unread revision was no error: %v", err)
+	}
+	if re.getOp("v1").Annotations[delivery.NoIntentAnnotation] != "" {
+		t.Fatal("a transient read marked the operation")
+	}
+	re.env.reg.bundles[contractRef(c1)] = bundle
+	must(t, w.provision(context.Background(), v1, &stored{ID: "rec"}))
+	if n := len(re.intents()); n != 1 {
+		t.Fatalf("intents %d", n)
+	}
+}
+
+// TestRecorderPushesProvisionRefusal: a provision a gate rejected leaves one
+// signed refusal on the service's stream citing its record; a person's
+// reject leaves none, and a restart pushes none again.
+func TestRecorderPushesProvisionRefusal(t *testing.T) {
+	re := provisionRecEnv(t)
+	gateFail := func(o *dv1.Operation) {
+		o.Status.Verdicts = []delivery.Verdict{{Gate: delivery.GateOffering, Phase: "pre", Result: delivery.Fail, Message: "postgresql is inferred",
+			Citation: map[string]string{"code": delivery.CodeOfferingNotAccepted, "next": "pacto declare offering"}}}
+	}
+	re.provisionConcluded("v1", 1, delivery.Rejected, gateFail)
+	re.provisionConcluded("v2", 2, delivery.Rejected) // a person rejected it
+	re.reconcile()
+	got := re.provisionRefusals()
+	recs := re.records()
+	if len(got) != 1 || len(re.intents()) != 0 {
+		t.Fatalf("refusals %+v", got)
+	}
+	if r := got[0].Refusal; r.Operation != "v1" || r.Record != recordOf(recs, "uid-v1") || r.Codes[0] != delivery.CodeOfferingNotAccepted || r.Next != "pacto declare offering" {
+		t.Fatalf("refusal %+v", r)
+	}
+	w := &writer{Recorder: re.rec, stage: re.getStage()}
+	must(t, w.provision(context.Background(), re.getOp("v1"), &stored{ID: recordOf(recs, "uid-v1")}))
+	if n := len(re.provisionRefusals()); n != 1 {
+		t.Fatalf("a restart pushed again: %d", n)
+	}
+}
+
+// TestProvisionRecordFailuresHoldTheRecord: an intent or refusal that cannot
+// be signed, written or listed is an error, and the operation is held.
+func TestProvisionRecordFailuresHoldTheRecord(t *testing.T) {
+	re := provisionRecEnv(t)
+	v1 := re.provisionConcluded("v1", 1, delivery.Succeeded)
+	anchor := deliveryrecord.AnchorTag(delivery.ProvisionIntentStream("cid"))
+	re.reg.fault = func(r *http.Request) bool { return strings.Contains(r.URL.Path, "/manifests/"+anchor) }
+	re.reconcile()
+	if re.getOp(v1.Name).Status.Record != nil {
+		t.Fatal("an unwritable intent stream released the operation")
+	}
+	re.reg.fault = nil
+	w := &writer{Recorder: re.rec, stage: re.getStage()}
+	rec := &stored{ID: "rec"}
+	re.rec.Signer = failingSigner{}
+	if err := w.provision(context.Background(), v1, rec); err == nil {
+		t.Fatal("an unsignable intent was no error")
+	}
+	re.rec.Signer = edSigner(re.key)
+	re.reg.fault = func(r *http.Request) bool { return r.Method == http.MethodPut }
+	if err := w.provision(context.Background(), v1, rec); err == nil {
+		t.Fatal("an unpushable intent was no error")
+	}
+	re.reg.fault = func(r *http.Request) bool {
+		return r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/referrers/")
+	}
+	if err := w.provision(context.Background(), v1, rec); err == nil {
+		t.Fatal("an unlistable intent stream was no error")
+	}
+	re.reg.fault = nil
+
+	gateFail := func(o *dv1.Operation) {
+		o.Status.Verdicts = []delivery.Verdict{{Gate: delivery.GateDestructive, Result: delivery.Fail, Citation: map[string]string{"code": "X"}}}
+	}
+	v2 := re.provisionConcluded("v2", 2, delivery.Rejected, gateFail)
+	refusals := deliveryrecord.AnchorTag(delivery.ProvisionRefusalStream(delivery.ServiceRef{Name: "payments"}))
+	re.reg.fault = func(r *http.Request) bool { return strings.Contains(r.URL.Path, "/manifests/"+refusals) }
+	if err := w.provision(context.Background(), v2, rec); err == nil {
+		t.Fatal("an unwritable refusal stream was no error")
+	}
+	re.reg.fault = nil
+	re.rec.Signer = failingSigner{}
+	if err := w.provision(context.Background(), v2, rec); err == nil {
+		t.Fatal("an unsignable refusal was no error")
+	}
+	re.rec.Signer = edSigner(re.key)
+	re.reg.fault = func(r *http.Request) bool {
+		return r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/referrers/")
+	}
+	if err := w.provision(context.Background(), v2, rec); err == nil {
+		t.Fatal("an unlistable refusal stream was no error")
+	}
+}
+
+// TestProvisionIntentVerifierScopesKeys: the recorder counts the intents of
+// its own key and of keys listed for the cluster's stream, as the adapter
+// does; a keys file that cannot be read or holds no key is an error.
+func TestProvisionIntentVerifierScopesKeys(t *testing.T) {
+	pub, key, _ := ed25519.GenerateKey(rand.Reader)
+	_, other, _ := ed25519.GenerateKey(rand.Reader)
+	pem, _ := delivery.PublicKeyPEM(pub)
+	own := delivery.TrustedKey{Name: "recorder", PublicKey: pem}
+	verify, err := ProvisionIntentVerifier(own, "", "cid")
+	must(t, err)
+	sign := func(k ed25519.PrivateKey, cluster string) []byte {
+		c := delivery.ProvisionChange{Action: delivery.ProvisionDelete, Name: "r", DeletionPolicy: delivery.DeletionDelete}
+		p := delivery.ProvisionIntent{Cluster: cluster, Seq: 1, PlanDigest: delivery.ProvisionPlanDigest([]delivery.ProvisionChange{c}),
+			Changes: []delivery.ProvisionIntentChange{{ProvisionChange: c}}}
+		b, _, err := delivery.SignProvisionIntent(context.Background(), edSigner(k), delivery.NewProvisionIntentStatement(p))
+		must(t, err)
+		return b
+	}
+	if _, _, err := delivery.OpenProvisionIntent(sign(key, "cid"), verify); err != nil {
+		t.Fatalf("its own intent: %v", err)
+	}
+	if _, _, err := delivery.OpenProvisionIntent(sign(key, "other"), verify); err == nil {
+		t.Fatal("an intent of another cluster's stream verified")
+	}
+	if _, _, err := delivery.OpenProvisionIntent(sign(other, "cid"), verify); err == nil {
+		t.Fatal("an unknown key's intent verified")
+	}
+	file := filepath.Join(t.TempDir(), "trust.yaml")
+	if _, err := ProvisionIntentVerifier(own, file, "cid"); err == nil {
+		t.Fatal("an unreadable keys file was no error")
+	}
+	must(t, os.WriteFile(file, []byte("keys: []\n"), 0o600))
+	if _, err := ProvisionIntentVerifier(own, file, "cid"); err == nil {
+		t.Fatal("an empty keys file was no error")
+	}
+	if _, err := ProvisionIntentVerifier(delivery.TrustedKey{Name: "bad", PublicKey: "x"}, "", "cid"); err == nil {
+		t.Fatal("an unparsable own key was no error")
+	}
+}

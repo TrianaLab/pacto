@@ -518,7 +518,10 @@ func checkProvisionedObservation(c contract.Contract, o evidence.Observation, sc
 	if o.Kind == evidence.ResourceUsage {
 		env = o.UsageEnvironment()
 	}
-	if env != "" && !slices.ContainsFunc(c.Environments, func(e contract.Environment) bool { return e.Name == env }) {
+	// A contract that declares no environments takes the ones its Stages
+	// run in, so a report about any of them stands; one that declares some
+	// is held to them, as the provision planner holds a provision.
+	if env != "" && len(c.Environments) > 0 && !slices.ContainsFunc(c.Environments, func(e contract.Environment) bool { return e.Name == env }) {
 		return fmt.Errorf("the contract declares no environment %q", env)
 	}
 	return nil
@@ -902,6 +905,11 @@ type ProvisioningDTO struct {
 	Outcome       string    `json:"outcome"`
 	EvidenceAt    time.Time `json:"evidenceAt"`
 	AcceptedAt    time.Time `json:"acceptedAt"`
+	// UsageNotReported and Mismatches are the report's own statements (see
+	// evidence.ProvisionedObservation).
+	UsageNotReported bool     `json:"usageNotReported,omitempty"`
+	Mismatches       []string `json:"mismatches,omitempty"`
+	Wrap             string   `json:"wrap,omitempty"`
 }
 
 // UsageDTO is one provider-reported usage observation: what the resource a
@@ -1074,7 +1082,7 @@ func appendResourceReports(out *TargetsResponse, rec Record, budget int) int {
 			ContractRef: es.ContractRef, Producer: rec.Envelope.Producer.ID, ProducerKeyID: rec.Envelope.Producer.KeyID,
 			Kind: o.Subject.Kind, Name: o.Subject.Name, Environment: o.ProvisionedEnvironment(),
 			Provider: p.Provider, ExternalRef: p.ExternalRef, Phase: string(p.Phase), Outcome: string(o.Outcome),
-			EvidenceAt: es.ObservedAt, AcceptedAt: rec.AcceptedAt,
+			EvidenceAt: es.ObservedAt, AcceptedAt: rec.AcceptedAt, UsageNotReported: p.UsageNotReported, Mismatches: p.Mismatches, Wrap: p.Wrap,
 		})
 	}
 	return budget

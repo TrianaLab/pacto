@@ -2,6 +2,8 @@ package evidence
 
 import (
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -592,5 +594,75 @@ func TestCapabilityObservationDetailsTable(t *testing.T) {
 				t.Fatalf("error = %v, want %q", err, c.wantErr)
 			}
 		})
+	}
+}
+
+func TestProvisionedMismatchesBounded(t *testing.T) {
+	base := ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady}
+	paths := make([]string, MaxProvisionMismatches)
+	for i := range paths {
+		paths[i] = fmt.Sprintf("spec.field%d", i)
+	}
+	base.Mismatches = paths
+	if err := ValidateProvisioned(base); err != nil {
+		t.Errorf("%d mismatches refused: %v", MaxProvisionMismatches, err)
+	}
+	base.Mismatches = append(paths, "spec.one-more")
+	if err := ValidateProvisioned(base); err == nil {
+		t.Errorf("%d mismatches accepted", MaxProvisionMismatches+1)
+	}
+	base.Mismatches = []string{strings.Repeat("a", 254)}
+	if err := ValidateProvisioned(base); err == nil {
+		t.Error("a 254-byte path accepted")
+	}
+}
+
+func TestProvisionedMismatchRejectsValues(t *testing.T) {
+	for _, path := range []string{"spec.storageGi: declared 50, observed 20", "a=b", "spec.size 20", "", "spec:x"} {
+		p := ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, Mismatches: []string{path}}
+		if err := ValidateProvisioned(p); err == nil {
+			t.Errorf("mismatch %q accepted", path)
+		}
+	}
+	ok := ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, Mismatches: []string{"spec.storageGi", "spec.tags[0]", "spec.parameters.max_conn-x"}}
+	if err := ValidateProvisioned(ok); err != nil {
+		t.Errorf("dot paths refused: %v", err)
+	}
+}
+
+func TestProvisionedUsageNotReportedRoundTrip(t *testing.T) {
+	in := `{"kind":"ResourceProvisioned","subject":{"kind":"configuration","name":"db"},"outcome":"Observed",` +
+		`"value":{"provider":"acme-db","phase":"Ready","usageNotReported":true,"mismatches":["spec.storageGi"]},` +
+		`"provenance":{"collector":"c","detectedAt":"2026-01-01T00:00:00Z"}}`
+	var o Observation
+	if err := json.Unmarshal([]byte(in), &o); err != nil {
+		t.Fatal(err)
+	}
+	p, err := o.GetProvisionedObservation()
+	if err != nil || !p.UsageNotReported || !slices.Equal(p.Mismatches, []string{"spec.storageGi"}) {
+		t.Fatalf("payload = %+v, %v", p, err)
+	}
+	out, err := json.Marshal(o)
+	if err != nil || !strings.Contains(string(out), `"usageNotReported":true`) || !strings.Contains(string(out), `"mismatches":["spec.storageGi"]`) {
+		t.Errorf("round trip = %s, %v", out, err)
+	}
+	bad := strings.Replace(in, `["spec.storageGi"]`, `["a=b"]`, 1)
+	if err := json.Unmarshal([]byte(bad), &o); err == nil {
+		t.Error("a mismatch value accepted on decode")
+	}
+	plain, _ := json.Marshal(NewResourceProvisioned(SubjectRef{Kind: "configuration", Name: "db"}, ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady}, prov()))
+	if strings.Contains(string(plain), "usageNotReported") || strings.Contains(string(plain), "mismatches") {
+		t.Errorf("unset fields serialized: %s", plain)
+	}
+}
+
+func TestProvisionedWrapState(t *testing.T) {
+	for _, w := range []string{"", WrapObserve, WrapReadyToManage} {
+		if err := ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, Wrap: w}); err != nil {
+			t.Errorf("wrap %q refused: %v", w, err)
+		}
+	}
+	if ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, Wrap: "managed"}) == nil {
+		t.Error("an unknown wrap state accepted")
 	}
 }

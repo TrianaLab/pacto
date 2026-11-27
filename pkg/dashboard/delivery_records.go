@@ -160,15 +160,30 @@ type PublishRefusals struct {
 	Unreadable   []string         `json:"unreadable,omitempty" doc:"What could not be read, and why"`
 	Hidden       int              `json:"hidden,omitempty" doc:"How many members no live channel reviews for were not read for a reader whose access is restricted"`
 	Refusals     []PublishRefusal `json:"refusals"`
+	// Provision are the provisions whose gates refused them, before anything
+	// reached a provider's adapter.
+	Provision []ProvisionRefusal `json:"provision" doc:"Provisions their gates refused before anything reached a provider's adapter, newest first, at most 20"`
+}
+
+// ProvisionRefusal is one provision its gates refused, as its signed
+// provision-refusal/v1 record says: every code and the command that
+// unblocks it.
+type ProvisionRefusal struct {
+	delivery.ProvisionRefusal
+	// Verified: the recorder's signature was checked against the trust
+	// config.
+	Verified bool `json:"verified" doc:"The signed record of the refusal was verified"`
 }
 
 type refusalsOutput struct {
 	Body struct {
 		AsOf string `json:"asOf"`
 		// Recorded: this host keeps a record of refused publishes or promotes.
-		Recorded bool `json:"recorded" doc:"This cluster keeps a record of refused publishes or promotes; false means an empty list proves nothing"`
+		Recorded bool `json:"recorded" doc:"This cluster keeps a record of refused publishes or promotes; false means an empty list is unknown"`
 		PublishRefusals
 		Total int `json:"total" doc:"How many refusals were read; refusals holds the newest 20"`
+		// ProvisionTotal counts the provision refusals before the cut.
+		ProvisionTotal int `json:"provisionTotal" doc:"How many provision refusals were read; provision holds the newest 20"`
 	}
 }
 
@@ -187,7 +202,7 @@ func (s *Server) deliveryRefusals(ctx context.Context, _ *struct{}) (*refusalsOu
 	out := &refusalsOutput{}
 	out.Body.AsOf = time.Now().UTC().Format(time.RFC3339)
 	if r == nil {
-		out.Body.Completeness, out.Body.Refusals = "partial", []PublishRefusal{}
+		out.Body.Completeness, out.Body.Refusals, out.Body.Provision = "partial", []PublishRefusal{}, []ProvisionRefusal{}
 		out.Body.Note = "this cluster keeps no record of refused publishes or promotes: a refused publish is shown only to whoever ran pacto publish"
 		return out, nil
 	}
@@ -195,8 +210,14 @@ func (s *Server) deliveryRefusals(ctx context.Context, _ *struct{}) (*refusalsOu
 	slices.SortFunc(out.Body.Refusals, func(a, b PublishRefusal) int { return refusedAt(b.At).Compare(refusedAt(a.At)) })
 	out.Body.Total = len(out.Body.Refusals)
 	out.Body.Refusals = out.Body.Refusals[:min(len(out.Body.Refusals), recentRefusals)]
+	slices.SortFunc(out.Body.Provision, func(a, b ProvisionRefusal) int { return refusedAt(b.At).Compare(refusedAt(a.At)) })
+	out.Body.ProvisionTotal = len(out.Body.Provision)
+	out.Body.Provision = out.Body.Provision[:min(len(out.Body.Provision), recentRefusals)]
 	if out.Body.Refusals == nil {
 		out.Body.Refusals = []PublishRefusal{}
+	}
+	if out.Body.Provision == nil {
+		out.Body.Provision = []ProvisionRefusal{}
 	}
 	return out, nil
 }

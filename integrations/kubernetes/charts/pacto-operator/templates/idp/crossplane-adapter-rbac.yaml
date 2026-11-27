@@ -1,0 +1,117 @@
+{{- /*
+The Crossplane provider adapter's identity and privileges (profile idp,
+crossplane.adapter.enabled, the delivery recorder on; never under hardened).
+The operator applies the Deployment only while Crossplane is served and the
+Evidence Server runs; the chart renders what it runs as:
+- a ServiceAccount of its own;
+- a ClusterRole aggregating ONLY the per-XRD aggregate-to-edit ClusterRoles
+  Crossplane's RBAC manager creates for each XRD: the aggregate-to-edit label
+  AND the per-XRD label. The label alone would also select
+  crossplane:aggregate-to-edit, which grants every verb on Secrets and on
+  Crossplane packages;
+- read access to XRDs and Compositions (it maps an offering to them) and the
+  cluster identity, and get on the namespaced Helm Releases and Objects a
+  wrapped workload composes (it compares their render with what runs; it
+  never writes them);
+- get and update by name on the key Secret and state ConfigMap the operator
+  creates: no create on either;
+- in the delivery namespace, the recorder publishes its public identity in
+  <delivery fullname>-recorder-identity and the operator reads it by name.
+*/}}
+{{- if include "pacto-operator.crossplaneAdapter" . }}
+{{- $fullname := include "pacto-operator.fullname" . }}
+{{- $name := printf "%s-crossplane-adapter" $fullname }}
+{{- $labels := include "pacto-operator.labels" . }}
+{{- $deliveryNS := include "pacto-operator.delivery.namespace" . }}
+{{- $recorderTrust := printf "%s-recorder-identity" (include "pacto-operator.delivery.fullname" .) }}
+{{ include "pacto-operator.serviceAccount" (dict "name" $name "namespace" .Release.Namespace "labels" $labels "sa" dict) }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+aggregationRule:
+  clusterRoleSelectors:
+    - matchExpressions:
+        - {key: rbac.crossplane.io/aggregate-to-edit, operator: In, values: ["true"]}
+        - {key: rbac.crossplane.io/xrd, operator: Exists}
+rules: []
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}-read
+  labels:
+    {{- $labels | nindent 4 }}
+rules:
+  - apiGroups: [apiextensions.crossplane.io]
+    resources: [compositeresourcedefinitions, compositions]
+    verbs: [get, list, watch]
+  - apiGroups: [helm.m.crossplane.io, kubernetes.m.crossplane.io]
+    resources: [releases, objects]
+    verbs: [get]
+  {{- include "pacto-operator.rbac.clusterIdentityRule" . | nindent 2 }}
+---
+{{ include "pacto-operator.binding" (dict "kind" "ClusterRoleBinding" "name" $name "labels" $labels "serviceAccount" $name "serviceAccountNamespace" .Release.Namespace) }}
+---
+{{ include "pacto-operator.binding" (dict "kind" "ClusterRoleBinding" "name" (printf "%s-read" $name) "labels" $labels "serviceAccount" $name "serviceAccountNamespace" .Release.Namespace) }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- $labels | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get, update]
+    resourceNames: [{{ $name }}-key]
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, update]
+    resourceNames: [{{ $name }}-state]
+---
+{{ include "pacto-operator.binding" (dict "kind" "RoleBinding" "name" $name "namespace" .Release.Namespace "labels" $labels "serviceAccount" $name "serviceAccountNamespace" .Release.Namespace) }}
+---
+# The recorder publishes its public identity for the adapter. Kubernetes
+# cannot scope create by name, so create stays unnamed while get and update
+# name that ConfigMap only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $recorderTrust }}
+  namespace: {{ $deliveryNS }}
+  labels:
+    {{- $labels | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, update]
+    resourceNames: [{{ $recorderTrust }}]
+---
+{{ include "pacto-operator.binding" (dict "kind" "RoleBinding" "name" $recorderTrust "namespace" $deliveryNS "labels" $labels "serviceAccount" (include "pacto-operator.delivery.recorderServiceAccountName" .) "serviceAccountNamespace" $deliveryNS) }}
+---
+# The operator reads that public identity, by name only, and copies it to
+# the adapter's namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $recorderTrust }}-reader
+  namespace: {{ $deliveryNS }}
+  labels:
+    {{- $labels | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get]
+    resourceNames: [{{ $recorderTrust }}]
+---
+{{ include "pacto-operator.binding" (dict "kind" "RoleBinding" "name" (printf "%s-reader" $recorderTrust) "namespace" $deliveryNS "labels" $labels "serviceAccount" (include "pacto-operator.serviceAccountName" .) "serviceAccountNamespace" .Release.Namespace) }}
+{{- end }}

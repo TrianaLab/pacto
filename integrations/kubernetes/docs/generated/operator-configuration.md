@@ -23,6 +23,15 @@ Controller flags and their exact defaults are captured from the operator's real 
 | `-cloud-inventory` | `=cloud` |  | chart value | The cloud whose inventory to read managed resources from, written =cloud: aws (Resource Explorer), gcp (Cloud Asset Inventory), azure (Resource Graph) or off. Read only through the operator's workload identity for that cloud. off by default. |
 | `-cluster-inventory` | `bool` |  | chart value | List the candidate clusters Argo CD, Flux, Cluster API, OCM and Rancher know into the detected ConfigMap, as metadata only; nothing joins on its own. |
 | `-cluster-inventory-namespaces` | `value` |  | chart value | Comma-separated namespaces the chart grants Secret list in: the operator reads Argo CD cluster Secrets and Flux kubeconfig Secrets there, metadata only, and nowhere else. |
+| `-crossplane-adapter-auto` | `bool` |  | chart value | Profile idp: run the Crossplane provider adapter Deployment only while apiextensions.crossplane.io/v1 is served, the Evidence Server runs and the delivery recorder has published its identity. Off removes the Deployment, never an XR. |
+| `-crossplane-adapter-cpu-limit` | `string` |  | chart value | CPU limit for the Crossplane provider adapter container. Empty uses the built-in default. |
+| `-crossplane-adapter-cpu-request` | `string` |  | chart value | CPU request for the Crossplane provider adapter container. Empty uses the built-in default. |
+| `-crossplane-adapter-image` | `string` |  | chart value | The delivery image the adapter runs (/crossplane-adapter). Required with --crossplane-adapter-auto. |
+| `-crossplane-adapter-memory-limit` | `string` |  | chart value | Memory limit for the Crossplane provider adapter container. Empty uses the built-in default. |
+| `-crossplane-adapter-memory-request` | `string` |  | chart value | Memory request for the Crossplane provider adapter container. Empty uses the built-in default. |
+| `-crossplane-adapter-provider-repositories` | `string` |  | chart value | Comma-separated provider repositories the adapter's key may report ResourceProvisioned on; empty is the installation registry. |
+| `-crossplane-adapter-recorder-trust` | `string` |  | chart value | namespace/name of the ConfigMap the delivery recorder publishes its identity in. Required with --crossplane-adapter-auto. |
+| `-crossplane-adapter-records-repository` | `string` |  | chart value | The repository the delivery recorder pushes provision intents to. Required with --crossplane-adapter-auto. |
 | `-crossplane-offerings` | `bool` | `true` | chart value | Push each Crossplane XRD as an inferred offering to &lt;registry&gt;/pacto-inferred/crossplane-&lt;clusterID&gt;/services. Needs --registry and a cluster-wide operator; the operator only reads XRDs and Compositions. |
 | `-dashboard-allow-anonymous` | `bool` |  | chart value | Serve the dashboard without sign-in when neither an issuer nor token sign-in is set; everyone who reaches it reads what its ServiceAccount reads. |
 | `-dashboard-backstage-token-key` | `string` | `token` | chart value | Key of the reader token in that Secret. |

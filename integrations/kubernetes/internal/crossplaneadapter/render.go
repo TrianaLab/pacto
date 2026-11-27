@@ -1,0 +1,223 @@
+/*
+Copyright 2026 TrianaLab.
+
+Licensed under the MIT License.
+See LICENSE file in the project root for full license text.
+*/
+
+// Package crossplaneadapter holds the Crossplane rules of the provider
+// adapter: from one change of a signed provision intent and the cluster's
+// XRDs, the object to apply (Render), whether Pacto may write it (Writable),
+// how to delete it (DeleteOptions) and what differs once it is applied
+// (Mismatches, Phase). It is pure: unstructured objects in and out, no
+// client.
+package crossplaneadapter
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	k8svalidation "k8s.io/apimachinery/pkg/util/validation"
+
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/xrdoffering"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+)
+
+// FieldManager is the server-side apply field manager of every write.
+const FieldManager = "pacto-crossplane-adapter"
+
+// The labels that tie an object to the one use of an offering it serves.
+const (
+	LabelDomain        = "pacto.trianalab.io/domain"
+	LabelService       = "pacto.trianalab.io/service"
+	LabelConfiguration = "pacto.trianalab.io/configuration"
+	LabelEnvironment   = "pacto.trianalab.io/environment"
+	LabelOffering      = "pacto.trianalab.io/offering"
+)
+
+// The annotations of every object the adapter writes.
+const (
+	AnnotationDeletionPolicy = "pacto.trianalab.io/deletion-policy"
+	AnnotationIntentSeq      = "pacto.trianalab.io/intent-seq"
+	AnnotationIntentRecord   = "pacto.trianalab.io/intent-record"
+)
+
+// ponytail: the Crossplane field paths are constants; P12 Step 0 checks them
+// against the CRD Crossplane generates from the kind fixture XRD (the
+// vendored crossplane.yaml holds no CRD). Change them there if they moved.
+var (
+	// A Claim of a legacy (v1) XRD that names claimNames.
+	claimCompositionRef = []string{"spec", "compositionRef", "name"}
+	claimSecretRef      = []string{"spec", "writeConnectionSecretToRef", "name"}
+	// A namespaced XR of a v2 XRD.
+	xrCompositionRef = []string{"spec", "crossplane", "compositionRef", "name"}
+	xrSecretRef      = []string{"spec", "crossplane", "writeConnectionSecretToRef", "name"}
+)
+
+// classKey is the configuration value that selects the Composition.
+const classKey = "class"
+
+// Errors of Render.
+var (
+	ErrNoXRD           = errors.New("no XRD maps to the offering")
+	ErrAmbiguousSlug   = errors.New("two XRDs map to the offering")
+	ErrClassNotOffered = errors.New("the class is not in the offering's class enum")
+	ErrNotNamespaced   = errors.New("the XRD serves no namespaced kind")
+	ErrNoVersion       = errors.New("the XRD serves no referenceable version")
+)
+
+// Render is the object one intent change asks for: a Claim when the XRD that
+// maps to change.Offering names claimNames (legacy v1), else a namespaced XR
+// of a v2 XRD. classes is the class enum of the offering the intent pins: the
+// class selects the Composition only when it is listed there. values is the
+// rendered request; every value but the class goes under spec. The object
+// carries the labels of this use, its deletion policy and the intent seq and
+// record that wrote it, and names its connection Secret like the resource.
+func Render(change delivery.ProvisionChange, values map[string]any, classes []string, svc delivery.ServiceRef,
+	env string, seq int64, record string, xrds []unstructured.Unstructured) (*unstructured.Unstructured, error) {
+	f, err := formOf(change.Offering, xrds)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(classes, change.Class) {
+		return nil, fmt.Errorf("%w: %q", ErrClassNotOffered, change.Class)
+	}
+	spec := map[string]any{}
+	for k, v := range values {
+		if k != classKey {
+			spec[k] = runtime.DeepCopyJSONValue(v) // values are JSON-decoded from the intent
+		}
+	}
+	obj := &unstructured.Unstructured{Object: map[string]any{"spec": spec}}
+	obj.SetAPIVersion(f.gvr.GroupVersion().String())
+	obj.SetKind(f.kind)
+	obj.SetNamespace(change.Namespace)
+	obj.SetName(change.Name)
+	obj.SetLabels(Labels(change, svc, env))
+	obj.SetAnnotations(map[string]string{AnnotationDeletionPolicy: change.DeletionPolicy,
+		AnnotationIntentSeq: strconv.FormatInt(seq, 10), AnnotationIntentRecord: record})
+	// The paths are fixed and spec is a map, so setting a string never fails.
+	_ = unstructured.SetNestedField(obj.Object, change.Class, f.compositionRef...)
+	_ = unstructured.SetNestedField(obj.Object,
+		delivery.ResourceName(svc.Domain, svc.Name, change.Configuration, env), f.secretRef...)
+	return obj, nil
+}
+
+// Resource is the API resource and kind of the object Render writes for
+// offering, the one its update and delete read.
+func Resource(offering string, xrds []unstructured.Unstructured) (schema.GroupVersionResource, string, error) {
+	f, err := formOf(offering, xrds)
+	return f.gvr, f.kind, err
+}
+
+// form is what the XRD of an offering makes Render write: the resource and
+// kind, and the Composition and connection Secret paths.
+type form struct {
+	gvr                       schema.GroupVersionResource
+	kind                      string
+	compositionRef, secretRef []string
+}
+
+// formOf is the form of the one XRD that maps to offering.
+func formOf(offering string, xrds []unstructured.Unstructured) (form, error) {
+	xrd, err := xrdFor(offering, xrds)
+	if err != nil {
+		return form{}, err
+	}
+	return formOfXRD(xrd)
+}
+
+// formOfXRD is the form xrd makes Render write.
+func formOfXRD(xrd *unstructured.Unstructured) (form, error) {
+	f, err := shape(xrd)
+	if err != nil {
+		return form{}, err
+	}
+	version := referenceableVersion(xrd)
+	if version == "" {
+		return form{}, fmt.Errorf("%w: %s", ErrNoVersion, xrd.GetName())
+	}
+	f.gvr.Group, _, _ = unstructured.NestedString(xrd.Object, "spec", "group")
+	f.gvr.Version = version
+	return f, nil
+}
+
+// xrdFor is the one XRD whose slug is offering.
+func xrdFor(offering string, xrds []unstructured.Unstructured) (*unstructured.Unstructured, error) {
+	var found []*unstructured.Unstructured
+	for i := range xrds {
+		if xrdoffering.Slug(&xrds[i]) == offering {
+			found = append(found, &xrds[i])
+		}
+	}
+	switch len(found) {
+	case 0:
+		return nil, fmt.Errorf("%w %q", ErrNoXRD, offering)
+	case 1:
+		return found[0], nil
+	}
+	return nil, fmt.Errorf("%w %q", ErrAmbiguousSlug, offering)
+}
+
+// shape is the kind and resource to render for xrd and its Composition and
+// connection Secret paths; the caller fills the group and version.
+func shape(xrd *unstructured.Unstructured) (form, error) {
+	if claim, _, _ := unstructured.NestedString(xrd.Object, "spec", "claimNames", "kind"); claim != "" {
+		plural, _, _ := unstructured.NestedString(xrd.Object, "spec", "claimNames", "plural")
+		return form{gvr: schema.GroupVersionResource{Resource: plural}, kind: claim,
+			compositionRef: claimCompositionRef, secretRef: claimSecretRef}, nil
+	}
+	scope, _, _ := unstructured.NestedString(xrd.Object, "spec", "scope")
+	if xrd.GetAPIVersion() != "apiextensions.crossplane.io/v2" || (scope != "" && scope != "Namespaced") {
+		return form{}, fmt.Errorf("%w: %s", ErrNotNamespaced, xrd.GetName())
+	}
+	kind, _, _ := unstructured.NestedString(xrd.Object, "spec", "names", "kind")
+	plural, _, _ := unstructured.NestedString(xrd.Object, "spec", "names", "plural")
+	return form{gvr: schema.GroupVersionResource{Resource: plural}, kind: kind,
+		compositionRef: xrCompositionRef, secretRef: xrSecretRef}, nil
+}
+
+// referenceableVersion is the name of the XRD version that is served and
+// referenceable, the one its kind is written at.
+func referenceableVersion(xrd *unstructured.Unstructured) string {
+	versions, _, _ := unstructured.NestedSlice(xrd.Object, "spec", "versions")
+	for _, v := range versions {
+		m, _ := v.(map[string]any)
+		served, _, _ := unstructured.NestedBool(m, "served")
+		ref, _, _ := unstructured.NestedBool(m, "referenceable")
+		if served && ref {
+			name, _, _ := unstructured.NestedString(m, "name")
+			return name
+		}
+	}
+	return ""
+}
+
+// Labels are the labels of the object serving one use: the consumer's
+// domain, service, configuration and environment and the offering.
+func Labels(change delivery.ProvisionChange, svc delivery.ServiceRef, env string) map[string]string {
+	return map[string]string{
+		LabelDomain:        labelValue(svc.Domain),
+		LabelService:       labelValue(svc.Name),
+		LabelConfiguration: labelValue(change.Configuration),
+		LabelEnvironment:   labelValue(env),
+		LabelOffering:      labelValue(change.Offering),
+	}
+}
+
+// labelValue is v when it is a label value, else a 16-hex hash of it (a
+// domain such as ghcr.io/acme is no label value).
+func labelValue(v string) string {
+	if len(k8svalidation.IsValidLabelValue(v)) == 0 {
+		return v
+	}
+	sum := sha256.Sum256([]byte(v))
+	return hex.EncodeToString(sum[:8])
+}

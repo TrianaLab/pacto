@@ -4,8 +4,8 @@ A platform team publishes a contract for each kind of infrastructure it offers,
 such as a PostgreSQL database. A developer who needs one references that
 contract from the service's own contract and writes the values the provider
 lets them control. The consumer contract is the request. Pacto validates it
-against the provider's published schema, and your platform's tools provision
-the resource. Pacto then shows what those tools report back.
+against the provider's published schema, and an adapter provisions the
+resource. Pacto then shows what the adapter reports back.
 
 This guide follows the PostgreSQL offering of the [demo](examples/demo-tour.md)
 from both sides.
@@ -48,8 +48,8 @@ policies:
   Offerings page, in `pacto fleet search --offering postgresql` and in
   `pacto_fleet_search`.
 
-Publish each version with `pacto push` or `pacto publish`. Each published
-version is the platform interface consumers pin.
+Publish each version with `pacto push` or `pacto publish`: each published
+version is an interface consumers pin.
 
 ## Consume it
 
@@ -106,10 +106,11 @@ digest in `pacto.lock`, which the fleet needs to resolve the reference.
 
 Publish the consumer contract. That published revision is the request: it
 names the provider version, the selected configuration and the values for each
-environment. An adapter in your platform reads it and provisions the resource.
-Pacto itself provisions nothing. The core holds no provider code: the
-Crossplane mapper behind [inferred offerings](inferred-offerings.md) is an
-optional first-party integration of the operator.
+environment. An adapter reads it and provisions the resource. The core holds
+no provider code: the Crossplane mapper behind
+[inferred offerings](inferred-offerings.md) and the
+[first-party adapter](first-party-adapter.md) are optional parts of the
+operator.
 
 The request takes three steps: edit the contract, publish it and promote it.
 `pacto_edit` with `add_configuration_refs` returns them before anything else
@@ -191,6 +192,13 @@ Without it, the operator's Evidence Server accepts runtime evidence only.
 a program that writes files, such as the manifests your provisioning tool
 applies.
 
+### Use the first-party adapter
+
+Under profile `idp`, Pacto's Crossplane adapter applies each change through a
+gated `provision` Operation and adopts
+[wrapped workloads](first-party-adapter.md#adopt-a-wrapped-workload)
+observe-only; see [Provision with the first-party adapter](first-party-adapter.md).
+
 ## Follow provisioning status
 
 The dashboard's Offerings page, `pacto fleet entity offering postgresql` and
@@ -216,8 +224,8 @@ When no provider has reported, the status may carry one suggestion:
   view runs no Crossplane and no adapter has reported;
 - nothing when Pacto cannot tell.
 
-The CLI appends it to the status, `pacto_fleet_entity` returns it as
-`suggestion` and the dashboard shows it under the status.
+The CLI, `pacto_fleet_entity` (as `suggestion`) and the dashboard show it
+beside the status.
 
 Reports from a target-state file show as unsigned. A viewer restricted to some
 namespaces sees a provider with no Kubernetes target, its owner and versions,
@@ -245,10 +253,9 @@ reports usage and cost with [usage reports](provider-reports.md#usage-reports).
 Only one signed, fresh report about the newest revision that uses the
 resource (`revision`) reads `reported`. Any other reads `unknown`: an
 untrusted report's figures sit under `reported`, disagreeing producers under
-`conflict`. For live
-utilization, ask [Mira](investigate-a-problem.md): with Mira configured, the
-dashboard links the service to it, and the MCP instructions point at Mira's
-`query_metric`.
+`conflict`. For live utilization, ask
+[Mira](investigate-a-problem.md), which the dashboard and the MCP
+instructions point to once configured.
 
 A resource's phase is its lifecycle, never the service's health: a Failed
 resource leaves the service's compliance unchanged. It raises an item in the
@@ -286,14 +293,17 @@ See [Configuration and policy](contract-reference/configuration-and-policy.md#wh
 
 ## Update or retire
 
-To change a request, edit its values and publish the consumer contract again;
-`pacto_edit` sets environment values with `set_environment_values`. To retire
-it, remove the configuration reference with `remove_configuration_refs` and
-publish. Both edits return the same `impact`, `chain` and `executor`, also
-with `dry_run`.
+- To change a request, edit its values and publish the consumer contract
+  again; `pacto_edit` sets environment values with `set_environment_values`.
+- To retire it, remove the configuration reference with
+  `remove_configuration_refs` and publish.
 
-Resize or delete runs in the provider's tools. pacto_edit refuses a request
-the provider's schema rejects, and pacto validate and push fail on it.
+Both edits return the same `impact`, `chain` and `executor`, also with
+`dry_run`. pacto_edit refuses a request the provider's schema rejects, and
+pacto validate and push fail on it. Where the first-party adapter runs, a
+resize or delete follows the new revision through a `provision` Operation,
+and a stateful delete or shrink waits for a person; elsewhere it runs in the
+provider's tools.
 
 When the platform team ships a new provider version, `pacto impact` and
 `pacto_impact` list every consumer by dependency and by configuration

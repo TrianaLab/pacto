@@ -214,6 +214,7 @@ nav:
       - Ask questions about your organization: ask-your-organization.md
       - Investigate a problem with Mira: investigate-a-problem.md
       - Provision infrastructure through contracts: provision-infrastructure.md
+      - Provision with the first-party adapter: first-party-adapter.md
       - Create a service from a golden path: golden-paths.md
       - Export services to Backstage: backstage.md
       - Sit on top of any IDP: any-idp.md

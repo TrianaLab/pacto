@@ -68,6 +68,16 @@ may not see, never naming one. An item of another cluster is `readOnly`, with
 `pacto_delivery_undo_plan` to read one Stage or change there. A history walk
 (no `stage`) reads the server's own cluster only.
 
+## Provision plans
+
+`pacto_delivery_operation_plan` and `pacto_delivery_operation_propose` take
+`type: delivery.pacto.trianalab.io/provision`: the plan's `provision` lists the
+resource changes the revision running on the Stage asks of its offerings, and
+`pacto_delivery_refusals` lists refused provisions under `provision`, each
+with its codes and `next`. A `Succeeded` provision means its signed intent was
+recorded and handed to the provider's adapter; Resources shows what the
+adapter reported. See [Provision with the first-party adapter](first-party-adapter.md).
+
 ## Plans over a hub's members
 
 On a hub, `pacto_delivery_operation_plan` takes `service`, `environment` and

@@ -1,0 +1,514 @@
+package delivery
+
+import (
+	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"maps"
+	"reflect"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v4/pkg/validation"
+)
+
+// MaxProvisionChanges is the most resource changes one provision plan
+// carries; a plan with more is refused (CodeProvisionTooLarge).
+const MaxProvisionChanges = 20
+
+// CodeProvisionTooLarge: the running revision asks for more resource changes
+// in one environment than one plan carries.
+const CodeProvisionTooLarge = "ProvisionTooLarge"
+
+// The actions of a provision change.
+const (
+	ProvisionCreate  = "create"
+	ProvisionUpdate  = "update"
+	ProvisionReplace = "replace"
+	ProvisionDelete  = "delete"
+)
+
+// WrapManage is the Wrap of the update that moves a wrapped workload the
+// provider adopted read-only to managed.
+const WrapManage = "manage"
+
+// The deletion policies of a provisioned resource.
+const (
+	DeletionOrphan = "Orphan" // the resource's data outlives the delete
+	DeletionDelete = "Delete"
+)
+
+// ProvisionChange is one resource the running revision of a consumer asks
+// the provider's adapter to create, update, replace or delete in one
+// environment. It carries no values: it is Operation status, and the values
+// travel only on the signed provision intent.
+type ProvisionChange struct {
+	// +kubebuilder:validation:Enum=create;update;replace;delete
+	Action string `json:"action" enum:"create,update,replace,delete" doc:"What happens to the resource: create, update, replace (a class or contract-tier change) or delete"`
+	// Kind is the resource kind the provider's adapter last reported for
+	// this offering; empty before its first report.
+	// +optional
+	Kind          string `json:"kind,omitempty" doc:"The resource kind the provider's adapter last reported for this offering; empty before its first report, when the adapter sets it"`
+	Namespace     string `json:"namespace" doc:"The namespace of the resource: the Stage's namespace"`
+	Name          string `json:"name" doc:"The name of the resource and of its connection Secret"`
+	Configuration string `json:"configuration" doc:"The consumer configuration that names the offering"`
+	Offering      string `json:"offering" doc:"The offering kind (service.offering of the offering contract)"`
+	// +optional
+	OfferingRepository string `json:"offeringRepository,omitempty" doc:"The repository of the offering contract"`
+	// +optional
+	OfferingDigest string `json:"offeringDigest,omitempty" doc:"The offering contract digest the change renders; empty when the reference pins none"`
+	// +optional
+	Class string `json:"class,omitempty" doc:"The class the consumer requests"`
+	// +optional
+	Fields []string `json:"fields,omitempty" doc:"The changed value paths of an update or replace, sorted; offering when the offering digest changed"`
+	// +optional
+	Stateful bool `json:"stateful,omitempty" doc:"True when the offering declares stateful state"`
+	// +optional
+	Destructive bool `json:"destructive,omitempty" doc:"True for a delete, replace or shrink of a stateful offering: a person decides"`
+	// +kubebuilder:validation:Enum=Orphan;Delete
+	DeletionPolicy string `json:"deletionPolicy" enum:"Orphan,Delete" doc:"Orphan for a stateful offering, whose data outlives a delete; Delete otherwise"`
+	// Wrap is manage on the update that moves a wrapped workload from
+	// observe-only to managed, planned only once the provider's newest
+	// verified report says its render matches what runs.
+	// +optional
+	// +kubebuilder:validation:Enum=manage
+	Wrap string `json:"wrap,omitempty" enum:"manage" doc:"manage on the update that moves a wrapped workload from observe-only to managed, once the provider's newest signed report says its render matches what runs"`
+}
+
+// ProvisionPlan is the resource changes a consumer's running revision asks
+// for in one environment.
+type ProvisionPlan struct {
+	Environment string `json:"environment" doc:"The environment the changes apply in"`
+	// Revision is the consumer contract reference the changes render.
+	// +optional
+	Revision string `json:"revision,omitempty" doc:"The consumer contract reference the changes render"`
+	// +optional
+	// +kubebuilder:validation:MaxItems=20
+	Changes []ProvisionChange `json:"changes,omitempty" doc:"The resource changes, by configuration"`
+	// Unknown says why the changes may be incomplete.
+	// +optional
+	Unknown []string `json:"unknown,omitempty" doc:"Why the changes may be incomplete; empty when Pacto read both revisions"`
+}
+
+// ProvisionInput is what PlanProvision reads: the consumer revision that ran
+// in Environment before (From, empty for none) and the one running now
+// (To), the namespace the resources live in and the operational graph the
+// adapter's reports come from.
+type ProvisionInput struct {
+	Environment, Namespace string
+	Service                ServiceRef
+	From, To               Revision
+	Snapshot               *fleet.FleetSnapshot
+}
+
+// dnsInvalid is every run of characters a DNS-1123 label does not allow.
+var dnsInvalid = regexp.MustCompile(`[^a-z0-9-]+`)
+
+// ResourceName names the resource, and its connection Secret, that one
+// configuration of a service asks for in one environment:
+// <service>-<configuration>-<environment>, plus an 8-hex hash of
+// domain/service when the service has a domain, so two services named alike
+// in one namespace never collide. With no domain, a service or
+// configuration name holding a dash adds an 8-hex hash of
+// service/configuration, so orders-db/main and orders/db-main never render
+// one name. A name over 63 characters keeps its first 54 and an 8-hex hash
+// of the whole.
+func ResourceName(domain, service, configuration, environment string) string {
+	label := func(s string) string { return dnsInvalid.ReplaceAllString(strings.ToLower(s), "-") }
+	name := strings.Trim(label(service+"-"+configuration+"-"+environment), "-")
+	switch {
+	case domain != "":
+		name += "-" + hex8(domain+"/"+service)
+	case strings.Contains(label(service), "-") || strings.Contains(label(configuration), "-"):
+		name += "-" + hex8(service+"/"+configuration)
+	}
+	if len(name) > 63 {
+		name = strings.TrimRight(name[:54], "-") + "-" + hex8(name)
+	}
+	return name
+}
+
+func hex8(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:4])
+}
+
+// RunningRevision is the consumer contract reference running in the Stage's
+// environment: the contract of the Stage's pointer when Pacto's applier
+// moved it (pointerRev is that pointer resolved), else the one revision the
+// Pactos of the service labelled with that environment in the Stage's
+// namespace evaluated, and none ("") on a Stage whose environment retires.
+// Why says why it is unknown: no Pacto, an unevaluated one, or two that
+// disagree.
+func RunningRevision(stage StageObject, pointerRev Revision, pactos []PactoView) (ref, why string) {
+	if _, retiring := stage.Metadata.Annotations[RetiringSinceAnnotation]; retiring {
+		return "", "" // nothing runs once the environment retires, so every resource is planned for delete
+	}
+	if a := stage.Status.Applier; stage.Status.Pointer != "" && (a == nil || a.State == ApplierAdopted || a.State == ApplierUnmanaged) {
+		if pointerRev.ContractRef == "" {
+			return "", "the revision " + short(stage.Status.Pointer) + " on the Stage names no readable contract: " + cmp.Or(pointerRev.Err, "it was not published by pacto publish")
+		}
+		return pointerRev.ContractRef, ""
+	}
+	return labelledRevision(stage, pactos)
+}
+
+// labelledRevision is the one contract revision the Pactos of the Stage's
+// service labelled with its environment in its namespace evaluated.
+func labelledRevision(stage StageObject, pactos []PactoView) (ref, why string) {
+	svc, env, ns := stage.Spec.Service.Name, stage.Spec.Environment, stage.Metadata.Namespace
+	refs := map[string]bool{}
+	for _, p := range pactos {
+		if p.Metadata.Namespace != ns || p.Metadata.Labels[EnvironmentLabel] != env || p.Status.Contract == nil || p.Status.Contract.ServiceName != svc {
+			continue
+		}
+		if p.Status.EvaluatedRevision == nil || p.Status.EvaluatedRevision.ContractDigest == "" {
+			return "", "Pacto " + ns + "/" + p.Metadata.Name + " of " + svc + " has not evaluated a revision yet"
+		}
+		repo, _ := contract.SplitOCIDigest(p.Status.Contract.ResolvedRef)
+		refs[repo+"@"+p.Status.EvaluatedRevision.ContractDigest] = true
+	}
+	switch len(refs) {
+	case 0:
+		return "", "no Pacto of " + svc + " labelled with environment " + env + " in namespace " + ns + " reports an evaluated revision"
+	case 1:
+		for r := range refs {
+			return r, ""
+		}
+	}
+	return "", "the Pactos of " + svc + " in " + env + " disagree on the running revision: " + strings.Join(slices.Sorted(maps.Keys(refs)), ", ")
+}
+
+// request is what one configuration asks of an offering in one environment.
+type request struct {
+	config, offering, provider string
+	repo, digest, class        string
+	values                     map[string]any
+	doc                        any // the offering's configuration schema, nil when unreadable
+	stateful                   bool
+}
+
+// PlanProvision lists the resource changes the running revision To asks for
+// in the environment, against what From asked for: per configuration that
+// names an offering by ref, the request is the configuration defaults with
+// the environment's values merged over them. A side Pacto cannot read plans
+// nothing and says why in Unknown.
+func PlanProvision(in ProvisionInput) ProvisionPlan {
+	p := ProvisionPlan{Environment: in.Environment, Revision: in.To.ContractRef}
+	from, fromUnknown := provisionRequests(in.From, in.Environment)
+	to, toUnknown := provisionRequests(in.To, in.Environment)
+	if p.Unknown = append(fromUnknown, toUnknown...); from == nil || to == nil {
+		return p
+	}
+	for _, name := range unionKeys(from, to) {
+		old, oldSeen := from[name]
+		cur, curSeen := to[name]
+		if oldSeen && old == nil || curSeen && cur == nil {
+			continue
+		}
+		c, changed := classifyChange(old, cur)
+		c.Namespace, c.Name = in.Namespace, ResourceName(in.Service.Domain, in.Service.Name, name, in.Environment)
+		if !changed && wrapReady(in.Snapshot, in.Service.Name, c.Namespace+"/"+c.Name) {
+			c.Action, c.Wrap, changed = ProvisionUpdate, WrapManage, true
+		}
+		if !changed {
+			continue
+		}
+		c.Kind = changeKind(in.Snapshot, cmp.Or(to[name], from[name]).provider)
+		p.Changes = append(p.Changes, c)
+	}
+	if n := len(p.Changes); n > MaxProvisionChanges {
+		p.Unknown = append(p.Unknown, fmt.Sprintf("%s: %d changes, at most %d per plan; split the contract's configurations or ask a person to provision them", CodeProvisionTooLarge, n, MaxProvisionChanges))
+		p.Changes = p.Changes[:MaxProvisionChanges]
+	}
+	return p
+}
+
+// unionKeys is every key of a or b, sorted.
+func unionKeys[V any](a, b map[string]V) []string {
+	keys := slices.AppendSeq(slices.Collect(maps.Keys(a)), maps.Keys(b))
+	slices.Sort(keys)
+	return slices.Compact(keys)
+}
+
+// provisionRequests is every offering request of rev in env, by
+// configuration name: empty for no revision, nil when rev or its values
+// cannot be read. A configuration whose ref did not resolve says why in
+// unknown and maps to nil, so neither side plans it.
+func provisionRequests(rev Revision, env string) (map[string]*request, []string) {
+	if rev.Digest == "" && rev.ContractRef == "" {
+		return map[string]*request{}, nil
+	}
+	if rev.Bundle == nil || rev.Bundle.Contract == nil {
+		return nil, []string{"the revision " + short(cmp.Or(rev.Digest, rev.ContractRef)) + " could not be read: " + cmp.Or(rev.Err, "no contract")}
+	}
+	c := rev.Bundle.Contract
+	envValues, err := environmentValues(rev, env)
+	if err != nil {
+		return nil, []string{"cannot read the values of environment " + env + " of " + short(rev.Digest) + ": " + err.Error()}
+	}
+	out, unknown := map[string]*request{}, []string(nil)
+	for _, cfg := range c.Configurations {
+		r, ok := rev.ConfigRefs[cfg.Name]
+		if cfg.Ref == "" || !ok {
+			continue
+		}
+		req, why := renderRequest(cfg, r, envValues[cfg.Name], env)
+		if why != "" {
+			unknown = append(unknown, why)
+		}
+		if req != nil || why != "" {
+			out[cfg.Name] = req // nil when unknown: left out on both sides
+		}
+	}
+	return out, unknown
+}
+
+// environment is the entry of rev's contract for env: the one it declares,
+// else one with no values file.
+func environment(rev Revision, env string) contract.Environment {
+	c := rev.Bundle.Contract
+	if i := slices.IndexFunc(c.Environments, func(x contract.Environment) bool { return x.Name == env }); i >= 0 {
+		return c.Environments[i]
+	}
+	return contract.Environment{Name: env}
+}
+
+// environmentValues is the values rev's environment env gives each
+// configuration, by name.
+func environmentValues(rev Revision, env string) (map[string]any, error) {
+	_, values, err := contract.ReadEnvironmentValues(rev.Bundle.FS, environment(rev, env))
+	return values, err
+}
+
+// renderRequest is what cfg asks of the offering r resolved to in env given
+// the environment's values for it: nil for a ref that names no offering, and
+// why when the request cannot be told.
+func renderRequest(cfg contract.Configuration, r validation.ResolvedConfigRef, given any, env string) (*request, string) {
+	switch {
+	case r.Err != nil:
+		return nil, r.Err.Error()
+	case r.Offering == nil:
+		return nil, ""
+	}
+	values, ok := validation.EffectiveValues(cfg.Values, given).(map[string]any)
+	if !ok {
+		return nil, "the values of configuration " + cfg.Name + " in " + env + " are not an object"
+	}
+	repo, _, digest := contract.SplitOCIRef(r.Ref)
+	req := &request{config: cfg.Name, offering: r.Offering.Service.Offering, provider: r.Offering.Service.Name,
+		repo: repo, digest: digest, values: values, stateful: r.Offering.State != nil && r.Offering.State.Type == contract.StateStateful}
+	req.class, _ = values[schemax.ClassProperty].(string)
+	data, err := fs.ReadFile(r.ProviderFS, r.SchemaPath)
+	if err == nil {
+		err = json.Unmarshal(data, &req.doc)
+	}
+	if err != nil {
+		// ponytail: an unreadable schema reads every field as contract tier,
+		// the safe direction; P2's pacto.parameters gate turns it Unknown.
+		return req, fmt.Sprintf("cannot read the schema %s of offering %s: %v", r.SchemaPath, req.provider, err)
+	}
+	return req, ""
+}
+
+// classifyChange is the change from what one configuration asked for before
+// (old, nil for nothing) to what it asks for now (cur, nil for nothing), and
+// false when nothing changed.
+func classifyChange(old, cur *request) (ProvisionChange, bool) {
+	side := cmp.Or(cur, old)
+	c := ProvisionChange{Configuration: side.config, Offering: side.offering, OfferingRepository: side.repo,
+		OfferingDigest: side.digest, Class: side.class, Stateful: side.stateful, DeletionPolicy: DeletionDelete}
+	if c.Stateful {
+		c.DeletionPolicy = DeletionOrphan
+	}
+	switch {
+	case old == nil:
+		c.Action = ProvisionCreate
+	case cur == nil:
+		c.Action, c.Destructive = ProvisionDelete, c.Stateful
+	default:
+		c.Fields = changedPaths(old.values, cur.values, "")
+		if old.digest != cur.digest {
+			c.Fields = append([]string{"offering"}, c.Fields...)
+		}
+		if len(c.Fields) == 0 {
+			return c, false
+		}
+		c.Action = ProvisionUpdate
+		if replaces(old, cur, c.Fields) {
+			c.Action = ProvisionReplace
+		}
+		c.Destructive = c.Stateful && (c.Action == ProvisionReplace || shrinks(old.values, cur.values, c.Fields))
+		c.Fields = c.Fields[:min(len(c.Fields), MaxListedObjects)]
+	}
+	return c, true
+}
+
+// replaces reports whether moving from old to cur rebuilds the resource: a
+// different class, a changed contract-tier value or, on a new offering
+// digest, a class the new offering no longer lists or a changed
+// contract-tier node of its schema.
+func replaces(old, cur *request, fields []string) bool {
+	if old.class != cur.class {
+		return true
+	}
+	for _, f := range fields {
+		if tier, _ := schemax.TierAt(cur.doc, strings.Split(f, ".")); f != "offering" && tier == schemax.TierContract {
+			return true
+		}
+	}
+	return old.digest != cur.digest && (!slices.Contains(classes(cur.doc), any(cur.class)) || contractNodeChanged(old.doc, cur.doc))
+}
+
+// classes is the class enum of an offering's configuration schema.
+func classes(doc any) []any {
+	m, _ := doc.(map[string]any)
+	props, _ := m["properties"].(map[string]any)
+	class, _ := props[schemax.ClassProperty].(map[string]any)
+	enum, _ := class["enum"].([]any)
+	return enum
+}
+
+// contractNodeChanged reports whether a top-level property of the schema
+// other than class, of contract tier on either side, differs between old
+// and cur.
+//
+// ponytail: top-level properties only; compare nested contract-tier nodes
+// if offerings nest them.
+func contractNodeChanged(old, cur any) bool {
+	props := func(doc any) map[string]any {
+		m, _ := doc.(map[string]any)
+		p, _ := m["properties"].(map[string]any)
+		return p
+	}
+	a, b := props(old), props(cur)
+	for _, k := range unionKeys(a, b) {
+		ta, _ := schemax.TierAt(old, []string{k})
+		tb, _ := schemax.TierAt(cur, []string{k})
+		if k != schemax.ClassProperty && (ta == schemax.TierContract || tb == schemax.TierContract) && !reflect.DeepEqual(a[k], b[k]) {
+			return true
+		}
+	}
+	return false
+}
+
+// changedPaths is the dot path of every leaf value that differs between a
+// and b, sorted.
+func changedPaths(a, b map[string]any, prefix string) []string {
+	var out []string
+	for _, k := range unionKeys(a, b) {
+		va, oka := a[k]
+		vb, okb := b[k]
+		ma, isMapA := va.(map[string]any)
+		mb, isMapB := vb.(map[string]any)
+		switch {
+		case (isMapA || !oka) && (isMapB || !okb): // an object on one side, absent or an object on the other
+			out = append(out, changedPaths(ma, mb, prefix+k+".")...)
+		case oka != okb || !reflect.DeepEqual(va, vb):
+			out = append(out, prefix+k)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// shrinks reports whether a changed field holds a lower number or quantity
+// than before, or no value where it held one: the provider's default may be
+// smaller, and Pacto cannot tell.
+func shrinks(old, cur map[string]any, fields []string) bool {
+	for _, f := range fields {
+		va, vb := leaf(old, f), leaf(cur, f)
+		if va != nil && vb == nil {
+			return true
+		}
+		a, oka := quantity(va)
+		b, okb := quantity(vb)
+		if oka && okb && b < a {
+			return true
+		}
+	}
+	return false
+}
+
+// quantitySuffix is the multiplier of each Kubernetes quantity suffix.
+var quantitySuffix = map[string]float64{"": 1, "m": 1e-3, "k": 1e3, "M": 1e6, "G": 1e9, "T": 1e12, "P": 1e15, "E": 1e18,
+	"Ki": 1 << 10, "Mi": 1 << 20, "Gi": 1 << 30, "Ti": 1 << 40, "Pi": 1 << 50, "Ei": 1 << 60}
+
+// quantity is v as a number: a JSON number, or a string holding a number
+// with a Kubernetes quantity suffix (100Gi, 1.5T, 500m); false otherwise.
+//
+// ponytail: no exponent forms (1e3); add them if an offering writes them.
+func quantity(v any) (float64, bool) {
+	switch x := v.(type) {
+	case float64:
+		return x, true
+	case string:
+		i := strings.IndexFunc(x, func(r rune) bool { return (r < '0' || r > '9') && r != '.' })
+		if i < 0 {
+			i = len(x)
+		}
+		n, err := strconv.ParseFloat(x[:i], 64)
+		mult, ok := quantitySuffix[x[i:]]
+		return n * mult, err == nil && ok
+	}
+	return 0, false
+}
+
+func leaf(m map[string]any, path string) any {
+	var v any = m
+	for _, seg := range strings.Split(path, ".") {
+		next, _ := v.(map[string]any)
+		v = next[seg]
+	}
+	return v
+}
+
+// wrapReady reports whether the newest verified, current report of service
+// about object says the wrapped workload there is ready to manage: its
+// render matched what runs. A report about any other use, or a newer one
+// that says nothing of the wrap (the switch ran), plans nothing.
+func wrapReady(snap *fleet.FleetSnapshot, service, object string) bool {
+	if snap == nil {
+		return false
+	}
+	var newest *fleet.ProvisioningRecord
+	for _, r := range currentReports(snap, object) {
+		if r.Service == service && (newest == nil || r.ObservedAt.After(newest.ObservedAt)) {
+			newest = &r
+		}
+	}
+	return newest != nil && newest.Wrap == evidence.WrapReadyToManage
+}
+
+// changeKind is the kind the newest verified, current Observed report from
+// the offering provider names in its external reference, "" for none: the
+// kind is the adapter's to say, never guessed.
+func changeKind(snap *fleet.FleetSnapshot, provider string) string {
+	if snap == nil {
+		return ""
+	}
+	var newest *fleet.ProvisioningRecord
+	for i := range snap.Provisioning {
+		r := &snap.Provisioning[i]
+		if r.Provider != provider || !r.Verified || r.Outcome != string(evidence.Observed) || r.ExternalRef == "" || snap.ReportStale(r.ObservedAt) {
+			continue
+		}
+		if newest == nil || r.ObservedAt.After(newest.ObservedAt) {
+			newest = r
+		}
+	}
+	if newest == nil {
+		return ""
+	}
+	kind, _, _ := strings.Cut(newest.ExternalRef, " ")
+	return kind
+}

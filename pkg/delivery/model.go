@@ -37,6 +37,9 @@ const (
 	// the non-production Stages Pacto created for one service. It leaves
 	// every level as it is.
 	FacetRamp = "ramp"
+	// FacetProvision is the resources the running revision asks a provider
+	// for (TypeProvision).
+	FacetProvision = "provision"
 )
 
 // Result is a gate verdict.
@@ -659,7 +662,10 @@ type Recheck struct {
 }
 
 // Params are the operation parameters. On the pointer facet From and To are
-// OCI manifest digests; on the level facet they are level names.
+// OCI manifest digests; on the level facet they are level names; on the
+// provision facet they are full consumer contract references
+// (<repo>@sha256:<digest>), the revision provisioned before and the one
+// running now, never deploy-artifact digests.
 type Params struct {
 	// +optional
 	From string `json:"from,omitempty"`
@@ -680,6 +686,11 @@ type Params struct {
 	// +optional
 	// +kubebuilder:validation:MaxItems=16
 	Stages []string `json:"stages,omitempty"`
+	// PlanDigest is the ProvisionPlanDigest of the resource changes a
+	// provision operation was raised for, so its intent digest, and every
+	// approval, covers them.
+	// +optional
+	PlanDigest string `json:"planDigest,omitempty"`
 }
 
 // Actor is the apiserver identity that created the operation.
@@ -723,11 +734,11 @@ type Cause struct {
 
 // OperationSpec is the intent. It is frozen at admission.
 type OperationSpec struct {
-	// +kubebuilder:validation:Enum=delivery.pacto.trianalab.io/promote;delivery.pacto.trianalab.io/rollback;delivery.pacto.trianalab.io/override;delivery.pacto.trianalab.io/unfreeze;delivery.pacto.trianalab.io/freeze;delivery.pacto.trianalab.io/autonomy;delivery.pacto.trianalab.io/acknowledge;delivery.pacto.trianalab.io/trust;delivery.pacto.trianalab.io/autonomy-ramp
+	// +kubebuilder:validation:Enum=delivery.pacto.trianalab.io/promote;delivery.pacto.trianalab.io/rollback;delivery.pacto.trianalab.io/override;delivery.pacto.trianalab.io/unfreeze;delivery.pacto.trianalab.io/freeze;delivery.pacto.trianalab.io/autonomy;delivery.pacto.trianalab.io/acknowledge;delivery.pacto.trianalab.io/trust;delivery.pacto.trianalab.io/autonomy-ramp;delivery.pacto.trianalab.io/provision
 	Type string `json:"type"`
 	// Stage is the name of a Stage in the operation's namespace.
 	Stage string `json:"stage"`
-	// +kubebuilder:validation:Enum=pointer;freeze;level;upstream;trust;ramp
+	// +kubebuilder:validation:Enum=pointer;freeze;level;upstream;trust;ramp;provision
 	Facet string `json:"facet"`
 	// +optional
 	Params Params `json:"params,omitzero"`
@@ -814,6 +825,11 @@ type Plan struct {
 	// the promoter leaves it empty.
 	// +optional
 	Precedent *Precedent `json:"precedent,omitempty"`
+	// Provision is the resource changes the running revision asks for in
+	// this environment; on a promote, a preview of what provisioning will
+	// plan after it ships.
+	// +optional
+	Provision *ProvisionPlan `json:"provision,omitempty"`
 }
 
 // Precedent is what the records attached to a version say happened to it.

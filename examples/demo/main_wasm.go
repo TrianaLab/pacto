@@ -117,6 +117,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
+	d.provisioning(src, snap) // gift-cards' provisioning (source_provisioning.go)
 	d.wire(&opts)
 	// Declare an inferred service from its page (source_declare.go): nobody
 	// signs in the demo, so Save draft keeps a draft-<n> in the tab.

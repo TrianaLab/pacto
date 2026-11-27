@@ -16,12 +16,17 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/sigstore/sigstore/pkg/signature"
 	"github.com/sigstore/sigstore/pkg/signature/kms"
+	corev1 "k8s.io/api/core/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/signing"
@@ -206,5 +211,53 @@ func TestSelfCheckedPassesSigningErrors(t *testing.T) {
 	s := selfChecked{Signer: failingSigner{}, verify: func(string, int64, []byte) error { return nil }}
 	if _, err := s.Sign(context.Background(), delivery.PayloadType, nil); err == nil {
 		t.Fatal("a signing error was swallowed")
+	}
+}
+
+func TestRecorderPublishesProvisionSigner(t *testing.T) {
+	ctx := context.Background()
+	c := fake.NewClientBuilder().WithScheme(newScheme()).Build()
+	pub, _, _ := ed25519.GenerateKey(rand.Reader)
+	pemKey, _ := delivery.PublicKeyPEM(pub)
+	own := delivery.TrustedKey{Name: "recorder", PublicKey: pemKey}
+	if err := PublishProvisionSigner(ctx, c, "pacto-delivery", "pacto-delivery-recorder-trust", own, ""); err != nil {
+		t.Fatal(err)
+	}
+	cm := &corev1.ConfigMap{}
+	key := client.ObjectKey{Namespace: "pacto-delivery", Name: "pacto-delivery-recorder-trust"}
+	if err := c.Get(ctx, key, cm); err != nil {
+		t.Fatal(err)
+	}
+	// The adapter verifies intents with exactly what the recorder published.
+	if _, err := delivery.ProvisionTrust([]byte(cm.Data[ProvisionSignerFile]), nil, "uid"); err != nil || len(cm.Data) != 1 {
+		t.Fatalf("published %v: %v", cm.Data, err)
+	}
+	rv := cm.ResourceVersion
+	// Unchanged: no write.
+	if err := PublishProvisionSigner(ctx, c, "pacto-delivery", key.Name, own, ""); err != nil {
+		t.Fatal(err)
+	}
+	_ = c.Get(ctx, key, cm)
+	if cm.ResourceVersion != rv {
+		t.Error("an unchanged identity was written again")
+	}
+	// The extra record keys join it, and a change updates it.
+	extra := writeFile(t, "trust.yaml", []byte("keys: []\n"))
+	if err := PublishProvisionSigner(ctx, c, "pacto-delivery", key.Name, own, extra); err != nil {
+		t.Fatal(err)
+	}
+	_ = c.Get(ctx, key, cm)
+	if cm.Data[ProvisionRecordTrustFile] != "keys: []\n" {
+		t.Errorf("data = %v", cm.Data)
+	}
+	if err := PublishProvisionSigner(ctx, c, "pacto-delivery", key.Name, own, filepath.Join(t.TempDir(), "absent")); err == nil {
+		t.Error("published a missing trust file")
+	}
+	broken := fake.NewClientBuilder().WithScheme(newScheme()).WithInterceptorFuncs(interceptor.Funcs{
+		Get: func(context.Context, client.WithWatch, client.ObjectKey, client.Object, ...client.GetOption) error {
+			return errors.New("down")
+		}}).Build()
+	if err := PublishProvisionSigner(ctx, broken, "pacto-delivery", key.Name, own, ""); err == nil {
+		t.Error("a failed read published")
 	}
 }

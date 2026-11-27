@@ -773,6 +773,17 @@ tests:
           path: spec.matchConstraints.resourceRules[*].apiVersions
           value: ["*"]
         documentSelector: {path: kind, value: ValidatingAdmissionPolicy, matchMany: true}
+
+  - it: provision names are reserved for the promoter
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: 'spec.validations[?(@.message == "names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust- or -provision- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name")].expression'
+          pattern: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' \\|\\|"
+      - matchRegex:
+          path: 'spec.validations[?(@.message == "names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust- or -provision- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name")].expression'
+          pattern: -\(auto\|witnessed\|trust\|provision\)-\[0-9a-f\]\{10\}\$
+
 ---
 suite: node agent admission policy tests
 templates:

@@ -226,6 +226,55 @@ func offeringFindings(o offeringParams, schema *jsonschema.Schema, defaults map[
 	return append(out, o.tierFindings(given, reported)...)
 }
 
+// valuesFindings judges the values an environment gives (given) a
+// configuration, merged over its defaults: through [offeringFindings] when
+// its offering is tiered, else as plain schema violations, every one passed
+// to legacy. pacto validate and the provisioning gate both judge values here.
+func valuesFindings(o offeringParams, schema *jsonschema.Schema, tiered bool, defaults map[string]any, given any, legacy func(*jsonschema.ValidationError)) []paramFinding {
+	if !tiered {
+		for _, v := range schemaViolations(schema.Validate(EffectiveValues(defaults, given))) {
+			legacy(v)
+		}
+		return nil
+	}
+	return offeringFindings(o, schema, defaults, given, legacy)
+}
+
+// OfferingFindings judges the values given merged over defaults against the
+// offering r resolved to, as pacto validate judges an environment's values:
+// the four parameter codes for a tiered offering, ENVIRONMENT_VALUES_INVALID
+// for a violation no parameter code covers, and one
+// ENVIRONMENT_VALUES_UNVERIFIED finding of unknown severity when the values
+// cannot be checked (no schema, an unreadable or an inferred offering). No
+// finding means the values are inside the offering's parameters.
+func OfferingFindings(r ResolvedConfigRef, defaults map[string]any, given any) []finding.Finding {
+	subject := "configuration " + r.Name
+	add := func(out []finding.Finding, code finding.Code, sev finding.Severity, msg string) []finding.Finding {
+		return append(out, finding.Finding{Code: code, Severity: sev, Category: finding.CategoryOf(code),
+			Subject: finding.SubjectRef{Kind: "configuration", Name: r.Name}, Message: msg})
+	}
+	if r.Schema == nil {
+		return add(nil, finding.CodeEnvironmentValuesUnverified, finding.SeverityUnknown,
+			fmt.Sprintf("cannot check the values of %s: its schema comes from %s, which could not be resolved: %v", subject, r.Ref, r.Err))
+	}
+	doc, tiered, why := tieredOffering(r)
+	if why != "" {
+		return add(nil, finding.CodeEnvironmentValuesUnverified, finding.SeverityUnknown, "cannot check the values of "+subject+": "+why)
+	}
+	var out []finding.Finding
+	legacy := func(v *jsonschema.ValidationError) {
+		_, msg, _ := strings.Cut(v.Error()+enumSuggestion(v.ErrorKind), "': ")
+		out = add(out, finding.CodeEnvironmentValuesInvalid, finding.SeverityError, subject+" at "+jsonPointer(v.InstanceLocation)+": "+msg)
+	}
+	o := offeringParams{r: r, doc: doc, cfgIdx: -1, subject: func(p []string) string {
+		return subject + ": " + strings.Join(p, ".")
+	}}
+	for _, f := range valuesFindings(o, r.Schema, tiered, defaults, given, legacy) {
+		out = add(out, finding.Code(f.code), finding.SeverityError, f.msg)
+	}
+	return out
+}
+
 // parameterCode is the parameter code for a violation of a tiered offering's
 // schema, or "" for one the offering's parameters do not cover (a missing
 // required value keeps the configuration's usual code).
@@ -257,7 +306,11 @@ func nextStep(code string, r ResolvedConfigRef, cfgIdx int, doc any, path []stri
 	switch code {
 	case string(finding.CodeTierNotTunable):
 		owner := cmp.Or(p.Owner.DisplayString(), "the offering owner")
-		return fmt.Sprintf("set it once in configurations[%d].values, or ask %s to mark it %s: %s", cfgIdx, owner, schemax.TierKeyword, schemax.TierTunable)
+		where := fmt.Sprintf("configurations[%d].values", cfgIdx)
+		if cfgIdx < 0 { // OfferingFindings knows the configuration by name only
+			where = "the values of configuration " + r.Name
+		}
+		return fmt.Sprintf("set it once in %s, or ask %s to mark it %s: %s", where, owner, schemax.TierKeyword, schemax.TierTunable)
 	case string(finding.CodeParameterNotDeclared):
 		return "remove it" + suggest + lists
 	case string(finding.CodeClassNotOffered):

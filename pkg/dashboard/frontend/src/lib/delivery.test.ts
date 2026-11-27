@@ -305,6 +305,24 @@ describe('what a change says about itself', () => {
     expect(UNKNOWN_DOCS).toMatch(/^https:\/\/pacto\.run\/latest\/.*#what-unknown-means$/);
   });
 
+  it('says what a person decides for each provision gate, and the provision impact text', () => {
+    expect(unknownHelp({ gate: 'pacto.destructive' })).toBe('Deleting or shrinking a stateful resource waits for a person.');
+    expect(unknownHelp({ gate: 'pacto.offering' })).toBe('Accept the offering or pin it with pacto lock.');
+    expect(unknownHelp({ gate: 'pacto.parameters' })).toBe('The offering schema could not be read.');
+    expect(unknownHelp({ gate: 'pacto.impact' }, true)).toBe('Pacto could not see every report about this resource; a person decides.');
+    expect(unknownHelp({ gate: 'pacto.impact' }, false)).toContain('Publish a contract');
+    expect(gateLabel('pacto.provisionTarget')).toBe('Provisions the running revision');
+    expect(gateLabel('pacto.offering')).toBe('Offering accepted and pinned');
+    expect(gateLabel('pacto.parameters')).toBe('Values inside the offering parameters');
+    expect(gateLabel('pacto.destructive')).toBe('Destructive changes need a person');
+  });
+
+  it('says a succeeded provision was handed off, not yet reported', () => {
+    const prov = (status: Record<string, string>) => ({ spec: { type: 'delivery.pacto.trianalab.io/provision', stage: 'invoices' }, status });
+    expect(changeSummary(prov({ phase: 'Concluded', outcome: 'Succeeded', verification: 'Unknown' }), 'pay')).toBe('Provision invoices in pay ended: it was handed off, not yet reported.');
+    expect(changeSummary(prov({ phase: 'Concluded', outcome: 'Rejected' }), 'pay')).toBe('Provision invoices in pay ended: it was rejected.');
+  });
+
   it('counts how far delivery ran with no person, and what only Unknown held', () => {
     const p = (over: Record<string, unknown>) => ({ type: 'delivery.pacto.trianalab.io/promote', phase: 'Concluded', actorClass: 'agent', approvals: null, ...over });
     expect(autonomyOf([
@@ -331,7 +349,7 @@ describe('what a change says about itself', () => {
   });
 });
 
-import { blockerReason } from './delivery.ts';
+import { blockerReason, isProvision, PROVISION_TYPE, refusalRows } from './delivery.ts';
 describe('blockerReason', () => {
   it('drops the subject the row already prints', () => {
     expect(blockerReason('orders calls cart at runtime but has no contract', 'orders')).toBe('It calls cart at runtime but has no contract');
@@ -584,5 +602,20 @@ describe('paused', () => {
     // An unread heartbeat claims no time.
     expect(pausedTip({ message: 'Pacto cannot read the promoter heartbeat', asOf: '' })).toBe('Pacto cannot read the promoter heartbeat.');
     expect(typeLabel(RAMP_TYPE)).toBe('Service-wide raise');
+  });
+});
+
+describe('unknownHelp on a promote that previews provisioning', () => {
+  it('keeps the consumer advice: the wording follows the operation type, not the preview', () => {
+    expect(unknownHelp({ gate: 'pacto.impact' }, isProvision('delivery.pacto.trianalab.io/promote'))).toContain('Publish a contract for each service that calls this one');
+    expect(unknownHelp({ gate: 'pacto.impact' }, isProvision(PROVISION_TYPE))).toContain('every report about this resource');
+  });
+});
+
+describe('refusalRows', () => {
+  it('merges refused provisions with publishes newest first', () => {
+    const rows = refusalRows([{ at: '2026-10-01T00:00:00Z', id: 'old-publish' }, { at: 'garbage', id: 'unreadable' }],
+      [{ at: '2026-11-26T10:00:00Z', id: 'new-provision' }]);
+    expect(rows.map((x) => `${x.kind}:${x.r.id}`)).toEqual(['provision:new-provision', 'publish:old-publish', 'publish:unreadable']);
   });
 });
