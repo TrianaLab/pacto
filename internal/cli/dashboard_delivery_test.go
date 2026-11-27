@@ -403,4 +403,10 @@ func TestAPIServerRefusalIsClusterRefused(t *testing.T) {
 	if !ok || d.Status != http.StatusForbidden || d.Code != refusal.ClusterRefused || !strings.HasPrefix(d.Detail, "Forbidden: ") || !strings.Contains(d.Detail, "spec.groups") {
 		t.Fatalf("got %#v", err)
 	}
+	// A timeout leaves open whether the write landed: CallFailed, read back
+	// before a retry, never a definite refusal.
+	err = deliveryRefusalOf(apierrors.NewTimeoutError("the operation was stored, the answer timed out", 1))
+	if d, ok := err.(*dashboard.DeliveryError); !ok || d.Code != refusal.CallFailed || d.Status != http.StatusGatewayTimeout || !strings.HasPrefix(d.Detail, "Timeout: ") {
+		t.Fatalf("timeout: %#v", err)
+	}
 }

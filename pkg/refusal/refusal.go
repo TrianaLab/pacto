@@ -173,8 +173,17 @@ func StalePlan(path, reviewed, now string) *Refusal {
 }
 
 // FromAPIStatus is the code of a refusal the cluster's API server answered
-// with reason; the caller puts the reason at the start of the message.
-func FromAPIStatus(string) Code { return ClusterRefused }
+// with reason; the caller puts the reason at the start of the message. A
+// reason that leaves open whether a write landed (a timeout, an internal
+// error, an overloaded or unknown answer) is CallFailed, read back before a
+// retry; every other reason is a definite ClusterRefused.
+func FromAPIStatus(reason string) Code {
+	switch reason {
+	case "Timeout", "ServerTimeout", "InternalError", "ServiceUnavailable", "TooManyRequests", "Unknown", "":
+		return CallFailed
+	}
+	return ClusterRefused
+}
 
 // As is the refusal err is or wraps.
 func As(err error) (*Refusal, bool) {

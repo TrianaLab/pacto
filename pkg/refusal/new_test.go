@@ -109,8 +109,14 @@ func TestUncataloguedKeepsRawCode(t *testing.T) {
 }
 
 func TestFromAPIStatus(t *testing.T) {
-	for _, reason := range []string{"Forbidden", "NotFound", "Conflict", "Invalid", ""} {
+	for _, reason := range []string{"Forbidden", "NotFound", "Conflict", "Invalid", "AlreadyExists", "Unauthorized", "BadRequest", "MethodNotAllowed"} {
 		if got := FromAPIStatus(reason); got != ClusterRefused {
+			t.Errorf("%q: %s", reason, got)
+		}
+	}
+	// Whether a write landed is unknown: read back before a retry.
+	for _, reason := range []string{"Timeout", "ServerTimeout", "InternalError", "ServiceUnavailable", "TooManyRequests", "Unknown", ""} {
+		if got := FromAPIStatus(reason); got != CallFailed {
 			t.Errorf("%q: %s", reason, got)
 		}
 	}
