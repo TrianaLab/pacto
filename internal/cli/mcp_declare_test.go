@@ -798,4 +798,12 @@ func TestAtArgumentKeepsTheRefusal(t *testing.T) {
 	if r := atArgument(d, "intent_digest"); r.Code != refusal.PlanStale || r.Path != "intent_digest" || r.CLI != "pacto x" || d.Path != dashboard.RequestPath {
 		t.Fatalf("%+v %+v", r, d)
 	}
+	// Any other refusal keeps the input it names: the whole request is the
+	// subject, a flag the argument of its name, never intent_digest.
+	for in, want := range map[string]string{dashboard.RequestPath: "service", "--owner": "owner", "values.size": "values.size", "": "intent_digest"} {
+		d := dashboard.Refused(refusal.New(refusal.NotAllowed, in, "no"))
+		if r := atArgument(d, "intent_digest"); r.Path != want {
+			t.Errorf("%q: %q, want %q", in, r.Path, want)
+		}
+	}
 }

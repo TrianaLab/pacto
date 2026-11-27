@@ -734,9 +734,19 @@ func baselineHidden(p *app.DeclarePlan) *app.DeclarePlan {
 		Notes: []string{"the published baseline of " + p.Service + " is hidden: you may not read it in the fleet"}}
 }
 
-// atArgument is the dashboard refusal r at the MCP argument path.
+// atArgument is the dashboard refusal r at an MCP argument: a refusal of
+// the plan binding, or one naming nothing, at path; one about the whole
+// request at the subject, service; any other at the input it names, a CLI
+// flag as the argument of that name (--owner is owner).
 func atArgument(r *dashboard.DeclareRefusal, path string) *refusal.Refusal {
 	out := r.Refusal
-	out.Path = path
+	switch {
+	case out.Path == "" || slices.Contains([]refusal.Code{refusal.PlanStale, refusal.IntentRequired, refusal.VersionConflict}, out.Code):
+		out.Path = path
+	case out.Path == dashboard.RequestPath:
+		out.Path = "service"
+	default:
+		out.Path = strings.ReplaceAll(strings.TrimPrefix(out.Path, "--"), "-", "_")
+	}
 	return &out
 }
