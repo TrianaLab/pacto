@@ -93,6 +93,9 @@ func TestUncataloguedKeepsRawCode(t *testing.T) {
 	if !strings.HasSuffix(r.Message, "code not in this Pacto's catalog ("+CatalogVersion+")") || !strings.HasPrefix(r.Message, "the applier refused") {
 		t.Fatalf("message %q", r.Message)
 	}
+	if r := Uncatalogued("X", FamilyProvision, "p", "m"); r.CLI != "pacto delivery explain <operation>" || r.MCP != "pacto_delivery_explain" {
+		t.Fatalf("provision: %+v", r)
+	}
 	// A family with no generic entry takes its first entry's next step.
 	if r := Uncatalogued("X", FamilyMember, "p", "m"); r.CLI != entry(t, NotForThisCluster).Next {
 		t.Fatalf("member: %+v", r)
