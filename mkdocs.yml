@@ -296,6 +296,7 @@ nav:
           - Change classification: contract-reference/diff.md
           - Inferred record: contract-reference/inferred-record.md
       - CLI reference: cli-reference.md
+      - Support policy: support-policy.md
       - Lockfile: lockfile.md
       - Packaging ignore: pactoignore.md
       - Evidence: evidence.md
