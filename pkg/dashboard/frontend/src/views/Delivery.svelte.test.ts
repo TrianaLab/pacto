@@ -2510,6 +2510,20 @@ describe('refused publishes', () => {
     destroy();
   });
 
+  it("shows a refused row's Next step in words as text, with nothing to copy", async () => {
+    fns.published.mockResolvedValue(pub);
+    const cli = 'move the infrastructure into an offering and consume it from the contract';
+    fns.refusals.mockResolvedValue({ asOf: listing.asOf, recorded: true, completeness: 'complete',
+      refusals: [{ service: 'payments', version: '2.5.0', check: 'manifests', namespace: 'prod', stage: 'payments-prod', digest: 'sha256:dig', code: 'RawInfraInArtifact',
+        cli, reason: 'the version applies a raw database', at: '2026-11-21T09:00:00Z', verified: true }] });
+    const { target, destroy } = render(DeliveryPublishView);
+    await settle();
+    const next = target.querySelector('[data-testid="refused-next"]') as HTMLElement;
+    expect(text(next)).toBe(`Next: ${cli}`);
+    expect(next.querySelector('.copyable')).toBeNull();
+    destroy();
+  });
+
   it('lists a refused promote with its stage and record', async () => {
     fns.published.mockResolvedValue(pub);
     const stage = 'payments-production-eu-west-1-blue-green-canary-with-a-long-name';

@@ -9,7 +9,7 @@
   import { formatCount, countOf } from '../lib/format.ts';
   import Pager from '../components/Pager.svelte';
   import ListFilter from '../components/ListFilter.svelte';
-  import { shortDigest, sentence, timeLabel, lifecycleWords, memberRefusalLine, refusalRows } from '../lib/delivery.ts';
+  import { shortDigest, sentence, timeLabel, lifecycleWords, memberRefusalLine, refusalRows, isCommand } from '../lib/delivery.ts';
   import { publisherSourceLabel } from '../lib/publisherSource.ts';
   import ProvenanceMark from '../components/ProvenanceMark.svelte';
   import PageHeader from '../components/PageHeader.svelte';
@@ -176,7 +176,7 @@
                       {#if r.code && r.check !== 'member' && r.check !== 'manifests'}<ProvenanceMark label={`Refusal code ${r.code}`} text={`${r.code}: see the refusal reference`} />{/if}
                     </div>
                     <p class="t-body-2">{r.check === 'member' ? memberRefusalLine(r) : sentence(r.reason)}{#if r.baseline}{' '}Compared with {r.baseline}.{/if}</p>
-                    {#if r.cli}<p class="t-body-2 pv-next" data-testid="refused-next">Next: <CopyableIdentifier value={r.cli} label="next command" /></p>{/if}
+                    {#if r.cli}<p class="t-body-2 pv-next" data-testid="refused-next">Next: {#if isCommand(r.cli)}<CopyableIdentifier value={r.cli} label="next command" />{:else}<bdi class="pv-wrap">{r.cli}</bdi>{/if}</p>{/if}
                     <p class="t-meta">{#if r.actor}By <Person user={r.actor} />,{' '}{/if}<time datetime={r.at}>{timeLabel(r.at)}</time></p>
                   </li>
                   {:else}{@const r = row.r}{@const where = `${r.namespace}/${r.stage}`}
@@ -287,7 +287,7 @@
   .pv-row { gap: var(--sp-1); padding: var(--sp-1) var(--sp-3); min-width: 0; overflow-wrap: break-word; }
   .pv-stage, .pv-member, .pv-head > strong, .pv-rhead > strong { min-width: 0; overflow-wrap: anywhere; }
   .pv-rhead > .t-meta { min-width: 0; overflow-wrap: anywhere; }
-  .pv-code, .pv-next code { overflow-wrap: anywhere; }
+  .pv-code, .pv-next code, .pv-wrap { overflow-wrap: anywhere; }
   /* A refusal's head stays one wrapping line at every width: the versions grid
      below would stretch its badge across a column and push its record mark
      onto a second row. */

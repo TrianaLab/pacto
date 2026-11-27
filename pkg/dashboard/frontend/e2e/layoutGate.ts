@@ -1161,7 +1161,10 @@ export function installScaleFixture(): void {
       // refusalNext (512-S7): every row's next command and MCP tool at 200 characters.
       if (flags.__pactoRefusalNext) {
         for (const [i, r] of (doc.refusals as Record<string, unknown>[]).entries()) {
-          Object.assign(r, { code: r.code ?? 'VersionBumpRequired', cli: `pacto publish --version 2.0.${i} ${'--registry ghcr.io/acme/payments-settlement '.repeat(5)}`.slice(0, 200),
+          // Every other row's Next is an instruction in words, which renders as text.
+          const cli = i % 2 ? `move the infrastructure of payments-settlement into an offering ${'and consume it from the contract '.repeat(6)}`.slice(0, 200)
+            : `pacto publish --version 2.0.${i} ${'--registry ghcr.io/acme/payments-settlement '.repeat(5)}`.slice(0, 200);
+          Object.assign(r, { code: r.code ?? 'VersionBumpRequired', cli,
             mcp: `pacto_check ${'payments-settlement-'.repeat(10)}`.slice(0, 200) });
         }
       }
