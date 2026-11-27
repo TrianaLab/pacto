@@ -1,0 +1,244 @@
+package block
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strconv"
+	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// fakeRegistry holds blocks by repo@digest and lists them in order.
+type fakeRegistry struct {
+	blocks map[string]Block
+	order  []string
+	err    error
+}
+
+func (f *fakeRegistry) add(b Block) *fakeRegistry {
+	if f.blocks == nil {
+		f.blocks = map[string]Block{}
+	}
+	key := b.Ref.Repo + "@" + b.Ref.Digest
+	f.blocks[key] = b
+	f.order = append(f.order, key)
+	return f
+}
+
+func (f *fakeRegistry) Resolve(_ context.Context, r Ref) (Block, error) {
+	if f.err != nil {
+		return Block{}, f.err
+	}
+	b, ok := f.blocks[r.Repo+"@"+r.Digest]
+	if !ok {
+		return Block{}, refusal.New(refusal.NotFound, r.String(), "no such block")
+	}
+	return b, nil
+}
+
+func (f *fakeRegistry) List(_ context.Context, q ListQuery) (ListPage, error) {
+	start, _ := strconv.Atoi(q.Cursor)
+	var page ListPage
+	for i := start; i < len(f.order); i++ {
+		if len(page.Blocks) == q.Limit {
+			page.Next = strconv.Itoa(i)
+			break
+		}
+		page.Blocks = append(page.Blocks, f.blocks[f.order[i]])
+	}
+	return page, nil
+}
+
+// fakePlanner records what it was asked and answers a plan per change.
+type fakePlanner struct {
+	changes   []Change
+	approvals []Approval
+	err       error
+}
+
+func (f *fakePlanner) Plan(_ context.Context, c Change) (Plan, error) {
+	f.changes = append(f.changes, c)
+	if f.err != nil {
+		return Plan{}, f.err
+	}
+	return Plan{Declarations: []byte("service: " + c.Name), IntentDigest: "sha256:intent"}, nil
+}
+
+func (f *fakePlanner) Publish(_ context.Context, p Plan, a Approval) (Ref, error) {
+	f.approvals = append(f.approvals, a)
+	version := "0.1.0"
+	if a.Agent {
+		version = "draft-1"
+	}
+	return Ref{Repo: "reg.io/acme/" + p.Name, Version: version, Digest: "sha256:out"}, nil
+}
+
+func pinned(repo string) Ref { return Ref{Repo: repo, Version: "1.0.0", Digest: "sha256:" + repo} }
+
+func TestKernelPlanDispatchesByKind(t *testing.T) {
+	svc, off := &fakePlanner{}, &fakePlanner{}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: svc, KindOffering: off}})
+	w := "billing/invoices"
+	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "invoices", Start: &Start{Workload: &w}})
+	if err != nil || len(svc.changes) != 1 || len(off.changes) != 0 || p.Kind != KindService || p.Name != "invoices" || p.Change.Start.Name() != "workload" ||
+		string(p.Declarations) != "service: invoices" || p.NeedsPerson != nil {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if _, err := k.PlanChange(t.Context(), Change{Kind: KindOffering, Name: "pg", Action: ActionEdit}); err != nil || len(off.changes) != 1 {
+		t.Fatal(err)
+	}
+}
+
+// TestKernelPlanRefusesDestructiveAndOverlay: deleting or retiring needs a
+// person, and is refused while nothing checks what uses the block; an
+// overlay is refused too. The planner never runs.
+func TestKernelPlanRefusesDestructiveAndOverlay(t *testing.T) {
+	off := &fakePlanner{}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: off}})
+	for _, a := range []Action{ActionDelete, ActionRetire} {
+		p, err := k.PlanChange(t.Context(), Change{Kind: KindOffering, Name: "pg", Action: a})
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.DestructiveNeedsPerson}) || len(off.changes) != 0 {
+			t.Fatalf("%s: %+v %v", a, p, err)
+		}
+	}
+	if _, err := k.PlanChange(t.Context(), Change{Kind: KindOffering, Edit: &Edit{Overlay: []byte("{}")}}); err == nil || len(off.changes) != 0 {
+		t.Fatal("an overlay planned")
+	}
+}
+
+// TestKernelPlanRefusesUnplannedKinds: a kind with no planner is
+// ArgumentInvalid naming the kinds that have one, and a planner's error
+// stands.
+func TestKernelPlanRefusesUnplannedKinds(t *testing.T) {
+	off := &fakePlanner{err: errors.New("boom")}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: &fakePlanner{}, KindOffering: off}})
+	_, err := k.PlanChange(t.Context(), Change{Kind: KindGoldenPath})
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Message != "no planner is registered for kind golden-path; registered: service, offering" {
+		t.Fatalf("%v", err)
+	}
+	if p, err := k.PlanChange(t.Context(), Change{Kind: KindOffering, Name: "pg"}); err == nil || err.Error() != "boom" || p.Kind != KindOffering || p.Name != "pg" {
+		t.Fatal(err)
+	}
+}
+
+// TestKernelPlanChecksTheEditFirst: values an edit gives a block are
+// judged by Check before the planner runs, against the block the
+// registry resolves; an unpinned or unreadable block refuses the plan.
+func TestKernelPlanChecksTheEditFirst(t *testing.T) {
+	pl := &fakePlanner{}
+	b := pg(t)
+	b.Ref = pinned("reg.io/acme/postgresql")
+	reg := (&fakeRegistry{}).add(b)
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: pl}, Registry: reg,
+		Facts: func(context.Context) Facts { return Facts{Consumable: []string{"postgresql"}, Read: true} }})
+	ref := b.Ref
+	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "orders", Edit: &Edit{Block: &ref, Values: map[string]any{"region": "eu", "storageGi": 900}}})
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ParameterOutOfRange || len(p.Refusals) != 1 || len(pl.changes) != 0 {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if _, err := k.Publish(t.Context(), p, Approval{}); err == nil || len(pl.approvals) != 0 {
+		t.Fatal("a refused plan published")
+	}
+	if _, err := k.PlanChange(t.Context(), Change{Kind: KindService, Edit: &Edit{Block: &ref, Values: map[string]any{"region": "eu"}}}); err != nil || len(pl.changes) != 1 {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		ref  Ref
+		reg  Resolver
+		code refusal.Code
+	}{
+		{Ref{Repo: "reg.io/acme/postgresql", Version: "1.0.0"}, reg, refusal.BlockRefNotPinned},
+		{pinned("reg.io/acme/gone"), reg, refusal.NotFound},
+		{ref, &fakeRegistry{err: errors.New("registry down")}, refusal.RegistryUnreadable},
+		{ref, nil, refusal.RegistryUnreadable},
+	} {
+		k := NewKernel(Options{Planners: map[Kind]Planner{KindService: pl}, Registry: tc.reg})
+		_, err := k.PlanChange(t.Context(), Change{Kind: KindService, Edit: &Edit{Block: &tc.ref}})
+		if r, ok := refusal.As(err); !ok || r.Code != tc.code {
+			t.Errorf("%s: %v", tc.ref, err)
+		}
+	}
+}
+
+// TestKernelPublishSignsOrDrafts: the kernel hands the approval to the
+// kind's planner, which signs for a person and drafts for an agent; a plan
+// with no intent digest or of a kind with no planner writes nothing.
+func TestKernelPublishSignsOrDrafts(t *testing.T) {
+	pl := &fakePlanner{}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: pl}})
+	p, _ := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "invoices"})
+	if r, err := k.Publish(t.Context(), p, Approval{}); err != nil || r.Version != "0.1.0" {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if r, err := k.Publish(t.Context(), p, Approval{Agent: true, OnBehalfOf: "ana"}); err != nil || r.Version != "draft-1" || pl.approvals[1].OnBehalfOf != "ana" {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if _, err := k.Publish(t.Context(), Plan{Kind: KindService}, Approval{}); err == nil {
+		t.Fatal("a plan with no intent published")
+	}
+	if _, err := k.Publish(t.Context(), Plan{Kind: KindPolicy, IntentDigest: "sha256:x"}, Approval{}); err == nil {
+		t.Fatal("a kind with no planner published")
+	}
+}
+
+func TestKernelListAndGet(t *testing.T) {
+	reg := &fakeRegistry{}
+	for i := range MaxListPage + 1 {
+		reg.add(Block{Ref: pinned("reg.io/acme/b" + strconv.Itoa(i))})
+	}
+	b := reg.blocks[reg.order[0]]
+	b.Files = map[string][]byte{"docs/setup/aws.md": nil, "docs/setup/agent-prompt.md": nil, "docs/setup/gcp.md": nil, "docs/setup/x/y.md": nil, "docs/setup/notes.txt": nil}
+	reg.blocks[reg.order[0]] = b
+	k := NewKernel(Options{Registry: reg})
+	page, err := k.List(t.Context(), ListQuery{Limit: 1000})
+	if err != nil || len(page.Blocks) != MaxListPage || page.Next != strconv.Itoa(MaxListPage) {
+		t.Fatalf("%d %q %v", len(page.Blocks), page.Next, err)
+	}
+	if page, _ := k.List(t.Context(), ListQuery{Cursor: page.Next, Limit: 10}); len(page.Blocks) != 1 || page.Next != "" {
+		t.Fatalf("%+v", page)
+	}
+	got, idx, err := k.Get(t.Context(), b.Ref)
+	if err != nil || got.Ref != b.Ref || !slices.Equal(idx.Providers, []string{"aws", "gcp"}) {
+		t.Fatalf("%+v %+v %v", got, idx, err)
+	}
+	if _, _, err := k.Get(t.Context(), Ref{Repo: "reg.io/acme/b0"}); err == nil {
+		t.Fatal("an unpinned get answered")
+	}
+	if _, err := NewKernel(Options{}).List(t.Context(), ListQuery{}); err == nil {
+		t.Fatal("no registry listed")
+	}
+}
+
+func TestStartNameAndRefs(t *testing.T) {
+	var none *Start
+	r := &Ref{}
+	w := "x"
+	for want, s := range map[string]*Start{"": none, "scratch": {Scratch: &Scratch{}}, "workload": {Workload: &w}, "inferred": {Inferred: r}, "wrap": {Wrap: &WrapSource{}},
+		"golden-path": {GoldenPath: r}, "catalog": {Catalog: r}, "import": {Import: r}, "external": {External: &ExternalRef{}},
+		"upgrade-origin": {UpgradeOrigin: r}, "revision": {Revision: r}} {
+		if got := s.Name(); got != want {
+			t.Errorf("%q: %q", want, got)
+		}
+	}
+	if got := (&Start{}).Name(); got != "" {
+		t.Errorf("empty start: %q", got)
+	}
+	ref := ParseRef("oci://reg.io:5000/acme/pg:1.0.0@sha256:ab")
+	if ref != (Ref{Repo: "reg.io:5000/acme/pg", Version: "1.0.0", Digest: "sha256:ab"}) || ref.String() != "reg.io:5000/acme/pg:1.0.0@sha256:ab" || (Ref{Repo: "r"}).String() != "r" {
+		t.Fatalf("%+v %s", ref, ref)
+	}
+}
+
+func TestNoStart(t *testing.T) {
+	w := "x"
+	for c, want := range map[*Change]string{
+		{Kind: KindOffering, Start: &Start{Workload: &w}}: "no workload start is registered for kind offering",
+		{Kind: KindService}: "a change of kind service names where its draft starts",
+	} {
+		if r, ok := refusal.As(NoStart(*c)); !ok || r.Code != refusal.ArgumentInvalid || r.Path != "start" || r.Message != want {
+			t.Errorf("%+v", r)
+		}
+	}
+}

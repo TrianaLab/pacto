@@ -1418,66 +1418,6 @@ func checkDeclarable(req DeclareRequest, p *DeclarePlan) error {
 	return nil
 }
 
-// publishDeclared publishes the declared version signed by the person c
-// logged in as: the record names the person as asker, and the pushed bundle
-// must carry exactly one verified signature, by that person, before its tag
-// is written.
-func (s *Service) publishDeclared(ctx context.Context, res *DeclareResult, d *declaration, c signerChoice) error {
-	dec := *d.record.Declaration
-	dec.State, dec.OnBehalfOf = contract.DeclarationDeclared, ""
-	dec.Asker = contract.InferredSigner{Subject: c.Identity.Subject, Issuer: c.Identity.Issuer, Class: contract.SignerClassHuman}
-	dec.Accepted, dec.Requested = slices.Concat(dec.Accepted, dec.Requested), nil
-	if err := d.redeclare(&dec); err != nil {
-		return err
-	}
-	reg, tm, tlog := d.reg, c.Signer.Root, d.signing.RekorURL != ""
-	tools := checkedTools{execTools: signerTools(reg, c.Signer, signing.Policy{AnyIdentity: true, Root: tm, Tlog: tlog}),
-		check: func(ctx context.Context, ref string) error {
-			repo, digest, _ := strings.Cut(ref, "@")
-			got, err := publish.SignersOf(ctx, reg, tm, tlog, repo, digest)
-			if err == nil {
-				err = sameSigner(c.Identity, got)
-			}
-			if err != nil {
-				return refusal.New(refusal.SignerUnverified, "--sign-key", "nothing was tagged: "+err.Error())
-			}
-			return nil
-		}}
-	r, err := publish.Apply(ctx, reg, tools, d.input)
-	if err := declareWriteError(err); err != nil {
-		return err
-	}
-	res.Plan.Publish, res.Plan.Signer.Subject, res.Plan.Signer.Issuer = r.Plan, c.Identity.Subject, c.Identity.Issuer
-	res.Executed, res.Signed, res.Tag, res.Published = true, true, r.Plan.Version, d.repo+"@"+r.Digests[publish.BundleItem]
-	res.Files = bundleFiles(d.files)
-	return nil
-}
-
-// writeDraft writes the declaration as the next draft-<n> tag: its asker is
-// whoever signed (nobody for an unsigned draft), the ranges it would accept
-// are requests, and the plan names the command a person accepts it with.
-func (s *Service) writeDraft(ctx context.Context, req DeclareRequest, res *DeclareResult, d *declaration, c signerChoice) error {
-	dec := *d.record.Declaration
-	dec.State, dec.Asker, dec.OnBehalfOf, dec.Draft = contract.DeclarationDraft, askerOf(c), req.OnBehalfOf, nil
-	dec.Requested, dec.Accepted = slices.Concat(dec.Accepted, dec.Requested), nil
-	if err := d.redeclare(&dec); err != nil {
-		return err
-	}
-	signed, reg := c.Source != signerNone, d.reg
-	r, tag, err := publish.ApplyDraft(ctx, reg, signerTools(reg, c.Signer, draftPolicy(d.signing, c)), d.input, signed)
-	if err := declareWriteError(err); err != nil {
-		return err
-	}
-	res.Plan.Publish = r.Plan
-	res.Executed, res.Draft, res.Signed, res.Tag, res.Published = true, true, signed, tag, d.repo+"@"+r.Digests[publish.BundleItem]
-	res.Plan.State, res.Plan.AcceptCLI = contract.DeclarationDraft, req.AcceptCLI(res.Plan.Service, tag)
-	if req.Create != nil {
-		res.Plan.AcceptURL = req.AcceptURL(d.repo, tag)
-	}
-	res.Files = bundleFiles(d.files)
-	return nil
-}
-
 // Command is the pacto declare that replays req, as command builds it.
 func (req DeclareRequest) Command(intent string) string { return req.command(intent) }
 

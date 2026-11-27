@@ -1,6 +1,9 @@
 package block
 
-import "github.com/trianalab/pacto/v4/pkg/validation"
+import (
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/validation"
+)
 
 // KindSpec is one block kind: the closed JSON Schema of its document, who
 // applies it and whether other services consume it.
@@ -12,6 +15,8 @@ type KindSpec struct {
 	// Adapter is who applies the kind: "promoter", "crossplane" or "none".
 	Adapter  string
 	Consumed bool
+	// Person is the codes a change of the kind always needs a person for.
+	Person func(Change) []refusal.Code
 }
 
 // Kinds is one row per registered block kind, in the order they were
@@ -19,8 +24,17 @@ type KindSpec struct {
 func Kinds() []KindSpec {
 	doc := validation.SchemaBytes()
 	return []KindSpec{
-		{Kind: KindService, Document: doc, Adapter: "promoter"},
-		{Kind: KindOffering, Document: doc, Adapter: "crossplane", Consumed: true},
-		{Kind: KindGoldenPath, Document: doc, Adapter: "none", Consumed: true},
+		{Kind: KindService, Document: doc, Adapter: "promoter", Person: destructive},
+		{Kind: KindOffering, Document: doc, Adapter: "crossplane", Consumed: true, Person: destructive},
+		{Kind: KindGoldenPath, Document: doc, Adapter: "none", Consumed: true, Person: destructive},
 	}
+}
+
+// destructive is the person rule every kind shares: deleting or retiring a
+// block needs a person.
+func destructive(c Change) []refusal.Code {
+	if c.Action == ActionDelete || c.Action == ActionRetire {
+		return []refusal.Code{refusal.DestructiveNeedsPerson}
+	}
+	return nil
 }

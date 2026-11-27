@@ -950,49 +950,6 @@ func (s *Service) writeAcceptance(ctx context.Context, open func(string) (*remot
 	return repo + "@" + art.ManifestDesc.Digest.String(), nil
 }
 
-// writeAcceptanceDraft writes d to repo under the next free
-// pacto-accept-draft-<n> tag and returns that tag: signed by signer, or
-// unsigned when it is nil. When the newest draft already holds d (a CI or
-// agent run repeated), its tag is returned and nothing is signed or
-// written. A number another run took meanwhile is retried once at the next
-// one; a second loss is VersionConflict.
-func (s *Service) writeAcceptanceDraft(ctx context.Context, open func(string) (*remote.Repository, error), repo string, d delivery.AcceptanceDraft, signer *signing.Signer) (string, error) {
-	r, err := s.writeRepo(open, repo)
-	if err != nil {
-		return "", err
-	}
-	tags, err := ocireferrer.Tags(ctx, r, acceptanceDraftPrefix)
-	if err != nil {
-		return "", fmt.Errorf("listing the acceptance drafts in %s: %w", repo, err)
-	}
-	n := publish.NextDraft(tags, acceptanceDraftPrefix)
-	payload, _ := json.Marshal(d) // plain data; marshalling cannot fail
-	// ponytail: the newest draft is compared unverified; whoever may push to
-	// the service's own repository could plant a look-alike, and the person
-	// accepting it verifies its signature anyway.
-	newest := acceptanceDraftPrefix + strconv.Itoa(n-1)
-	if prev, _, err := s.readAcceptanceDraft(ctx, repo+":"+newest); err == nil {
-		if same, _ := json.Marshal(prev); string(same) == string(payload) {
-			return newest, nil
-		}
-	}
-	layer := delivery.AcceptanceDraftArtifactType
-	if signer != nil {
-		if payload, _, err = delivery.SignAcceptanceDraft(ctx, signer, d); err != nil {
-			return "", fmt.Errorf("signing the acceptance draft: %w", err)
-		}
-		layer = delivery.BundleMediaType
-	}
-	art := ocireferrer.Build(delivery.AcceptanceDraftArtifactType, layer, payload, nil, nil)
-	for try := n; try <= n+1; try++ {
-		tag := acceptanceDraftPrefix + strconv.Itoa(try)
-		if err = ocireferrer.PushWriteOnce(ctx, r, art, tag); !errors.Is(err, ocireferrer.ErrTagTaken) {
-			return tag, err
-		}
-	}
-	return "", refusal.New(refusal.VersionConflict, repo, "another run took "+acceptanceDraftPrefix+strconv.Itoa(n)+" and the next draft number in "+repo+": "+err.Error())
-}
-
 // readAcceptanceDraft reads the acceptance draft ref
 // (<repo>:pacto-accept-draft-<n>), strictly decoded and unverified, and
 // its signed bundle (nil when it is unsigned). A tag that is not there, or
@@ -1114,50 +1071,6 @@ func installationSigners(ctx context.Context, trust func(context.Context) (Insta
 		return nil
 	}
 	return &delivery.ClassPolicy{Signers: in.Signers}
-}
-
-// signAcceptance signs r as the person c logged in as, checks the bundle is
-// signed by exactly that person, attaches it to the plan's subject and
-// judges it as readers will.
-func (s *Service) signAcceptance(ctx context.Context, res *AcceptResult, r delivery.AcceptanceRecord, c signerChoice, rules []delivery.SignerClassRule, open func(string) (*remote.Repository, error)) error {
-	p := res.Plan
-	st := delivery.NewAcceptanceStatement(p.Subject, r)
-	bundle, _, err := delivery.SignAcceptance(ctx, c.Signer, st)
-	if err != nil {
-		return err
-	}
-	got, _, err := signing.VerifyKeyless(bundle, c.Signer.Root)
-	if err == nil {
-		err = sameSigner(c.Identity, []delivery.PublisherIdentity{got})
-	}
-	if err != nil {
-		return refusal.New(refusal.SignerUnverified, "--sign-key", "nothing was written: "+err.Error())
-	}
-	_, dgst, _ := strings.Cut(p.Subject, "@")
-	if res.Record, err = s.writeAcceptance(ctx, open, p.repo, dgst, bundle); err != nil {
-		return err
-	}
-	res.Executed = true
-	res.State, res.Reason = delivery.JudgeAcceptance(st, got, rules, p.owner, p.Expires, s.env().now())
-	return nil
-}
-
-// draftAcceptance writes r as an acceptance draft signed by c (unsigned
-// when c has no signer), on behalf of opts.OnBehalfOf.
-func (s *Service) draftAcceptance(ctx context.Context, res *AcceptResult, r delivery.AcceptanceRecord, c signerChoice, opts AcceptOptions) error {
-	p := res.Plan
-	var signer *signing.Signer
-	if c.Source != signerNone {
-		signer = &c.Signer
-	}
-	tag, err := s.writeAcceptanceDraft(ctx, opts.Write, p.repo, delivery.AcceptanceDraft{Record: r, Subject: p.Subject, OnBehalfOf: opts.OnBehalfOf, Asker: askerOf(c)}, signer)
-	if err != nil {
-		return err
-	}
-	res.Executed, res.Draft = true, p.repo+":"+tag
-	// The person reads an unpublished break from the same --from.
-	res.AcceptCLI = acceptCommand(AcceptOptions{Dir: opts.Dir, Ref: opts.Ref, From: opts.From, draftOf: res.Draft}, "")
-	return nil
 }
 
 // AcceptDraftView is one pacto-accept-draft-<n> of the accepting service:

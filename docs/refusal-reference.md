@@ -61,6 +61,8 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `OWNER_SIGNER_NOT_ALLOWED` | Pacto checked the owner policy and the signer is no member of the current owner and no default approver | a member of the current owning team runs pacto accept &lt;service&gt; | `pacto_declare {"dry_run":true}` |
 | `OWNER_POLICY_UNVERIFIED` | Pacto checked for a verified owner policy and read none, so who may set the owner is unknown | publish a signed owner policy, then plan again | `pacto_declare {"dry_run":true}` |
 | `OWNER_SIGNER_UNVERIFIED` | Pacto checked the signer of the bundle or of the owner before it and could not verify it | `pacto declare <service> --dry-run --verbose` | `pacto_declare {"dry_run":true}` |
+| `BlockRefNotPinned` | Pacto checked that every block a block requires is pinned to a digest and one names only a tag or a range | pin the reference to its digest with pacto lock | `pacto_block_get` |
+| `BlockCycle` | Pacto checked what the blocks require of each other and a block requires itself through the others | remove one requirement of the cycle the path names | `pacto_block_get` |
 
 ## Publish
 

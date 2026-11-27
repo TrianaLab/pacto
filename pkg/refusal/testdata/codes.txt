@@ -51,6 +51,8 @@ OWNER_SIGNER_NOT_PERSON
 OWNER_SIGNER_NOT_ALLOWED
 OWNER_POLICY_UNVERIFIED
 OWNER_SIGNER_UNVERIFIED
+BlockRefNotPinned
+BlockCycle
 VersionBumpRequired
 PublishSectionMissing
 SigningNeedsTransparencyLog

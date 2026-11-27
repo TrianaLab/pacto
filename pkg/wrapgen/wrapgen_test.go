@@ -514,3 +514,25 @@ func TestWrapKeepsCollidingNames(t *testing.T) {
 	noFindings(t, f)
 	eq(t, "a release with no values", d.Source.Values, map[string]any{})
 }
+
+// TestCredentialURLNeverCopied: a URL that carries a credential becomes a
+// Secret reference wherever it sits, chosen or not, in a map or a list.
+func TestCredentialURLNeverCopied(t *testing.T) {
+	src := Source{Kind: KindHelm, Name: "web", Values: map[string]any{
+		"database": map[string]any{"url": "postgres://app:s3cret@db:5432/app"},
+		"mirrors":  []any{"https://ci:t0ken@git.acme.io/repo.git", "https://git.acme.io/public.git"}}}
+	d, f := Generate(src, nil)
+	if len(f) != 0 {
+		t.Fatalf("%+v", f)
+	}
+	for name, data := range d.Files {
+		for _, secret := range []string{"s3cret", "t0ken"} {
+			if strings.Contains(string(data), secret) {
+				t.Errorf("%s holds %s", name, secret)
+			}
+		}
+	}
+	if !slices.Equal(d.SecretRefs, []string{"database.url", "mirrors[0]"}) || !strings.Contains(string(d.Files[compositionFile]), "https://git.acme.io/public.git") {
+		t.Fatalf("%v\n%s", d.SecretRefs, d.Files[compositionFile])
+	}
+}

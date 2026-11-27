@@ -54,6 +54,8 @@ type Block struct {
 	Requires   []Requirement
 	Suite      []contract.Check
 	Provenance Provenance
+	// Files are the block's bundle files by path, as published.
+	Files map[string][]byte
 }
 
 // Output is one thing a block produces: an interface, a capability or a
@@ -61,10 +63,19 @@ type Block struct {
 type Output struct{ Kind, Name string }
 
 // Requirement is one thing a block needs from elsewhere: a dependency, an
-// external system or a provider configuration.
-type Requirement struct{ Kind, Name, Ref string }
+// external system or a provider configuration. Ref is the OCI reference of
+// a required block; Readiness is the claim that checks an external
+// requirement once it is set up.
+type Requirement struct{ Kind, Name, Ref, Readiness string }
 
-// Provenance is who published a block and where it came from.
+// RequirementExternal is the kind of a requirement on an external system.
+const RequirementExternal = "external"
+
+// Trust is whose signatures the installation accepts on a block.
+type Trust struct{ Signers []string }
+
+// Provenance is who published a block and where it came from. Signer is
+// set only when the block's signature verified.
 type Provenance struct {
 	Origin            Origin
 	Signer, Publisher string
@@ -80,6 +91,9 @@ type Facts struct {
 	// the read missed answers its Unknown code, never a pass.
 	Read    bool
 	Profile string
+	// Trust is whose signatures are accepted; nil when no trust policy was
+	// read, which leaves every signature unknown.
+	Trust *Trust
 }
 
 // Input is everything one check needs: the block, the values a consumer

@@ -1,0 +1,95 @@
+package app
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"slices"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/wrapgen"
+)
+
+// wrapSchemaFile is the parameter schema a wrapped draft writes.
+const wrapSchemaFile = "configuration/provisioning.schema.json"
+
+// offeringPlanner plans the offering kind: an inferred offering accepted
+// through the declare engine (start inferred), and a workload that already
+// runs wrapped as a draft offering (start wrap).
+type offeringPlanner struct{ s *Service }
+
+// Plan plans c through the engine its start names.
+func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	switch c.Start.Name() {
+	case "inferred":
+		return planDeclared(ctx, pl.s, offeringRequest(ctx, c))
+	case "wrap":
+		return planWrap(ctx, c)
+	}
+	return block.Plan{}, block.NoStart(c)
+}
+
+// Publish writes an accepted offering as the declare engine does. A wrapped
+// draft is published from its folder: nothing here writes it.
+func (pl offeringPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if p.Change.Start.Name() == "inferred" {
+		return declareBlock(ctx, pl.s, offeringRequest(ctx, p.Change), p, a)
+	}
+	return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "start", "a wrapped draft is published from its folder: write the plan's files, review them, then run pacto publish in that folder")
+}
+
+// offeringRequest is the caller's declare request accepting the offering c
+// names from the contribution its inferred start pins, at c's version and
+// owner.
+func offeringRequest(ctx context.Context, c block.Change) DeclareRequest {
+	req := blockCaller(ctx).Declare
+	req.Service, req.From = fleet.OfferingSubjectPrefix+c.Name, contract.OCIScheme+c.Start.Inferred.String()
+	req.Registry, req.Version, req.Owner = cmp.Or(c.Registry, req.Registry), cmp.Or(c.Version, req.Version), cmp.Or(c.Owner, req.Owner)
+	req.OnBehalfOf = cmp.Or(c.OnBehalfOf, req.OnBehalfOf)
+	return req
+}
+
+// planWrap drafts an offering from the running workload c's wrap start
+// names: wrapgen closes the chosen values into tiered parameters with
+// today's values as defaults and every sensitive value as a Secret
+// reference, and block.CheckParams holds the draft to T1 to T4. The intent
+// digest names every file of the draft.
+func planWrap(ctx context.Context, c block.Change) (block.Plan, error) {
+	w := c.Start.Wrap
+	choices := make([]wrapgen.Choice, len(w.Choices))
+	for i, x := range w.Choices {
+		choices[i] = wrapgen.Choice{Path: x.Path, Tier: x.Tier, Minimum: x.Minimum, Maximum: x.Maximum, Enum: x.Enum, Sensitive: x.Sensitive}
+	}
+	d, findings := wrapgen.Generate(wrapgen.Source{Kind: w.Kind, Name: w.Name, Namespace: w.Namespace, Chart: w.Chart, ChartVersion: w.ChartVersion,
+		Repository: w.Repository, Values: w.Values, Objects: w.Objects}, choices)
+	p := block.Plan{Name: cmp.Or(c.Name, w.Name)}
+	for _, f := range findings {
+		p.Refusals = append(p.Refusals, *refusal.Recorded(string(f.Code), refusal.FamilyParameters, f.Path, f.Message))
+	}
+	if d.Files == nil {
+		return p, &p.Refusals[0] // wrapgen drafts nothing only when it refused
+	}
+	draft := block.Block{Kind: block.KindOffering, Name: p.Name, Params: schemaDoc(d.Files[wrapSchemaFile]), Files: d.Files}
+	p.Refusals = append(p.Refusals, block.CheckParams(ctx, draft)...)
+	p.Declarations, p.Files = d.Files[DefaultContractPath], d.Files
+	h := sha256.New()
+	names := make([]string, 0, len(d.Files))
+	for name := range d.Files {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		h.Write([]byte(name + "\x00"))
+		h.Write(d.Files[name])
+		h.Write([]byte{0})
+	}
+	p.IntentDigest = "sha256:" + hex.EncodeToString(h.Sum(nil))
+	if len(p.Refusals) > 0 {
+		return p, &p.Refusals[0]
+	}
+	return p, nil
+}

@@ -182,7 +182,7 @@ func (s *Service) Publish(ctx context.Context, opts PublishOptions) (*publish.Re
 	if opts.Plan {
 		return &publish.Result{Plan: derivedFrom(publish.MakePlan(ctx, reg, in), dv), Notes: notes}, nil
 	}
-	res, err := publish.Apply(ctx, reg, tools, in)
+	res, err := applyBundle(ctx, reg, tools, in)
 	res.Plan = derivedFrom(res.Plan, dv)
 	if errors.Is(err, publish.ErrNotReady) {
 		res.Refusal = keepRefusal(ctx, env, tools, b, pub, res.Plan)

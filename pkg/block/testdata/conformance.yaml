@@ -2,9 +2,9 @@
 # makes it (a folder under conformance/, consuming the offering in
 # conformance/pg), the invalid input and the code each layer answers.
 # n/a marks a layer that cannot see the mistake. Drivers: check
-# (TestConformanceCheck), plan, admission, after_apply, mcp, form and kind
-# land with the stories that own them; a story that adds a code appends its
-# row.
+# (TestConformanceCheck), plan (TestConformancePlan); admission, after_apply,
+# mcp, form and kind land with the stories that own them; a story that adds
+# a code appends its row.
 rows:
   - name: out of range
     fixture: out-of-range
