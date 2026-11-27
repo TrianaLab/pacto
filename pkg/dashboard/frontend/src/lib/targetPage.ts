@@ -41,6 +41,9 @@ export const isDigestFinding = (f: TargetFinding): boolean => /DIGEST/i.test(f.c
 export function matchSentence(linkState: string | undefined, revision: string, findings: TargetFinding[], digest = ''): string {
   const digestFinding = findings.find(isDigestFinding);
   const differs = digestFinding ? ` The running image digest differs from the published one (${digestFinding.code}).` : '';
+  if ((linkState === 'exact' || linkState === 'inferred') && !revision) {
+    return `The match is ${linkState}, yet the answer names no revision, so none is shown.${differs}`;
+  }
   switch (linkState) {
     case 'exact':
       return digestFinding ? `Revision ${revision} matched exactly by its link.${differs}`
@@ -48,10 +51,16 @@ export function matchSentence(linkState: string | undefined, revision: string, f
     case 'inferred':
       return `Revision ${revision} is inferred, never certain.${differs}`;
     case 'ambiguous':
-      return `More than one revision matches what runs here, so none is named.${differs}`;
+      return `More than one known revision matches what we observed here, so we cannot say which one is running. Something is running here. The gap is in what Pacto can see.${differs}`;
     default:
-      return `Nothing observed here ties back to a known revision, so none is named.${differs}`;
+      return `Nothing we observed here ties back to a known revision, so we cannot say which one is running. Something is running here. The gap is in what Pacto can see.${differs}`;
   }
+}
+
+/** moreWords says what a bounded preview leaves out: "Showing 200 of 250." or, with no total, "Showing 200. More exist; total unknown." */
+export function moreWords(p: { count?: number; total?: number | null; truncated?: boolean } | null | undefined): string {
+  if (!p?.truncated) return '';
+  return p.total != null && p.total > (p.count ?? 0) ? `Showing ${p.count ?? 0} of ${p.total}.` : `Showing ${p.count ?? 0}. More exist; total unknown.`;
 }
 
 /** coverageWords is the coverage meter's caption: "5 of 8 checks evaluated". */

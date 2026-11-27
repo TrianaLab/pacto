@@ -178,7 +178,7 @@ describe('target page Delivery link (B4)', () => {
     await settle();
     expect(fns.environments).toHaveBeenCalledWith(expect.objectContaining({ service: 'audit-log', domain: '', environment: 'prod' }));
     const a = [...target.querySelectorAll('a')].find((x) => x.textContent === 'Delivery in prod');
-    expect(a?.getAttribute('href')).toBe('#/delivery/history?namespace=prod&stage=audit-log');
+    expect(a?.getAttribute('href')).toBe('#/delivery/stages/prod/audit-log');
     destroy();
   });
 

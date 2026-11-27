@@ -28,7 +28,7 @@
   import { df, previewFields } from '../../lib/serviceCore.ts';
   import { hashParam, listState } from '../../lib/hashQuery.svelte.ts';
   import { clientPage } from '../../lib/paging.ts';
-  import { findingGroups, matchSentence, severityState, coverageWords, unevaluatedWords, isDigestFinding } from '../../lib/targetPage.ts';
+  import { findingGroups, matchSentence, severityState, coverageWords, unevaluatedWords, isDigestFinding, moreWords } from '../../lib/targetPage.ts';
 
   // The target page (#600 P22): "where does it run and does it match its contract".
   // The status strip leads; the figure sets the declared revision against what was
@@ -111,7 +111,7 @@
   const FIG_KEY = [
     { label: 'Exact match: the link was observed', line: 'obs' },
     { label: 'Inferred match: never certain', line: 'proj' },
-    { label: 'Ambiguous: more than one revision matches', line: 'stale' },
+    { label: 'Ambiguous: several revisions match', line: 'stale' },
     { label: 'Missing: no revision named', line: 'broken' },
     { glyph: '✕', label: 'Contradicts the contract', tone: 'err' },
     { glyph: '?', label: 'Not read, so unknown', tone: 'neutral' },
@@ -250,23 +250,23 @@
 
   {#if (d.observedRuntime?.count ?? 0) > 0 || (d.labels?.count ?? 0) > 0}
     <Fold title="Observed runtime" id="observed-runtime" toc testid="target-runtime"
-      meta={`${formatCount(d.observedRuntime?.total ?? 0)} fields · ${formatCount(d.labels?.total ?? 0)} labels`}>
+      meta={`${formatCount(d.observedRuntime?.total ?? d.observedRuntime?.count ?? 0)}${d.observedRuntime?.total == null && d.observedRuntime?.truncated ? '+' : ''} fields · ${formatCount(d.labels?.total ?? d.labels?.count ?? 0)}${d.labels?.total == null && d.labels?.truncated ? '+' : ''} labels`}>
       <dl class="te-kv" data-field="{previewFields(P, 'observedRuntime')} {df(P, 'observedRuntime.scanned')}">
         {#each d.observedRuntime?.items ?? [] as f, i (i)}<dt title={f.key}>{f.key}</dt><dd>{f.value}</dd>{/each}
       </dl>
-      {#if d.observedRuntime?.truncated}<p class="te-note">{formatCount(d.observedRuntime.total - d.observedRuntime.count)} more fields not listed.</p>{/if}
+      {#if d.observedRuntime?.truncated}<p class="te-note">{moreWords(d.observedRuntime)}</p>{/if}
       <h3 class="t-label">Workload labels</h3>
       <dl class="te-kv" data-field="{previewFields(P, 'labels')} {df(P, 'labels.scanned')}">
         {#each d.labels?.items ?? [] as f, i (i)}<dt title={f.key}>{f.key}</dt><dd>{f.value}</dd>{/each}
       </dl>
-      {#if d.labels?.truncated}<p class="te-note">{formatCount(d.labels.total - d.labels.count)} more labels not listed.</p>{/if}
+      {#if d.labels?.truncated}<p class="te-note">{moreWords(d.labels)}</p>{/if}
     </Fold>
   {/if}
 
   <Fold title="Where this was read" id="provenance" toc testid="target-provenance" meta={d.source || 'no source named'}>
     <dl class="te-kv">
       <dt>Data source</dt><dd data-field={df(P, 'source')}>{d.source || 'not named'}</dd>
-      {#if extraSources}<dt>Contributing data sources</dt><dd data-field={previewFields(P, 'sources')}>{d.sources.items.join(', ')}{d.sources.truncated ? ` (+${d.sources.total - d.sources.count})` : ''}</dd>{/if}
+      {#if extraSources}<dt>Contributing data sources</dt><dd data-field={previewFields(P, 'sources')}>{d.sources.items.join(', ')}{d.sources.truncated ? ` (${moreWords(d.sources)})` : ''}</dd>{/if}
       <dt>Reported by</dt><dd data-field={df(P, 'reportedBy')}>{d.reportedBy || 'this process'}</dd>
       {#if d.reportedBy && d.scope && d.scope !== d.reportedBy}<dt>Scope</dt><dd data-field={df(P, 'scope')}>{d.scope}</dd>{/if}
       <dt>Reconciled at</dt><dd data-field={df(P, 'reconciledAt')}>{d.reconciledAt ? formatDate(d.reconciledAt) : 'unknown'}</dd>

@@ -12,7 +12,8 @@ describe('target page words', () => {
   it('names coverage and never says a digest matches beside a digest finding', () => {
     expect(coverageWords({ evaluated: 1, required: 1 })).toBe('1 of 1 check evaluated');
     expect(coverageWords(null)).toBe('No conformance check applies');
-    expect(matchSentence('ambiguous', '', [])).toContain('none is named');
+    expect(matchSentence('ambiguous', '', [])).toContain('cannot say which one is running');
+    expect(matchSentence('exact', '', [])).toContain('names no revision');
     expect(matchSentence('inferred', '1.0', [{ code: 'IMAGE_DIGEST_MISMATCH' }])).toContain('differs');
   });
 });
