@@ -12,6 +12,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -102,10 +103,10 @@ func TestOperationRequestTimely(t *testing.T) {
 	far := memberRequest()
 	far.At = reqSigned.Add(6 * time.Minute).Format(time.RFC3339)
 	far.Expires = reqSigned.Add(7 * time.Hour).Format(time.RFC3339)
-	if code, why := far.Timely(reqSigned, reqSigned, 0); code != delivery.RefusalRequestExpired || !strings.Contains(why, "signed at") {
+	if code, why := far.Timely(reqSigned, reqSigned, 0); code != refusal.RequestExpired || !strings.Contains(why, "signed at") {
 		t.Fatalf("at far from signedAt: %s %s", code, why)
 	}
-	if code, why := r.Timely(reqSigned, reqSigned, 12*time.Hour); code != delivery.RefusalRequestExpired || !strings.Contains(why, "12h0m0s") {
+	if code, why := r.Timely(reqSigned, reqSigned, 12*time.Hour); code != refusal.RequestExpired || !strings.Contains(why, "12h0m0s") {
 		t.Fatalf("expires past signedAt+ttl: %s %s", code, why)
 	}
 	week := memberRequest()
@@ -113,10 +114,10 @@ func TestOperationRequestTimely(t *testing.T) {
 	if code, _ := week.Timely(reqSigned, reqSigned, 0); code != "" {
 		t.Fatalf("ttl 0 keeps seven days: %s", code)
 	}
-	if code, _ := week.Timely(reqSigned.Add(-time.Hour), reqSigned, 0); code != delivery.RefusalRequestExpired {
+	if code, _ := week.Timely(reqSigned.Add(-time.Hour), reqSigned, 0); code != refusal.RequestExpired {
 		t.Fatalf("signed an hour before At, lives a week from At: %s", code)
 	}
-	if code, why := r.Timely(reqSigned, reqSigned.Add(25*time.Hour), 0); code != delivery.RefusalRequestExpired || !strings.Contains(why, "expired") {
+	if code, why := r.Timely(reqSigned, reqSigned.Add(25*time.Hour), 0); code != refusal.RequestExpired || !strings.Contains(why, "expired") {
 		t.Fatalf("past expires: %s %s", code, why)
 	}
 }
@@ -169,7 +170,7 @@ func outcome(state delivery.RequestState) delivery.RequestOutcome {
 	o := delivery.RequestOutcome{Request: reqRecord, Cluster: reqCluster, State: state, At: reqSigned.Format(time.RFC3339)}
 	switch state {
 	case delivery.RequestRefused:
-		o.Code, o.Reason, o.Next = delivery.RefusalNoStage, "no Stage", "create it"
+		o.Code, o.Reason, o.Next = string(refusal.NoStage), "no Stage", "create it"
 	case delivery.RequestRaised:
 		o.Operation = &delivery.RequestedOperation{Namespace: "billing", Name: "billing-prod-req-aaaa"}
 	case delivery.RequestConcluded:
@@ -329,13 +330,13 @@ func TestAllowlistDefaults(t *testing.T) {
 	if code, why := a.Refusal(svc, "billing", "production", []string{"billing"}, named("eu-prod")); code != "" {
 		t.Fatalf("observed namespace, hosted environment: %s", why)
 	}
-	if code, why := a.Refusal(svc, "other", "production", []string{"billing"}, named("eu-prod")); code != delivery.RefusalOutsideAllowlist || !strings.Contains(why, "observes") {
+	if code, why := a.Refusal(svc, "other", "production", []string{"billing"}, named("eu-prod")); code != refusal.OutsideAllowlist || !strings.Contains(why, "observes") {
 		t.Fatalf("unobserved: %s %s", code, why)
 	}
 	if code, _ := a.Refusal(svc, "anything", "prod", nil, named("eu-prod")); code != "" {
 		t.Fatal("empty observed observes every namespace; prod is production")
 	}
-	if code, why := a.Refusal(svc, "billing", "staging", nil, named("eu-prod")); code != delivery.RefusalOutsideAllowlist || !strings.Contains(why, "staging") || !strings.Contains(why, "production") {
+	if code, why := a.Refusal(svc, "billing", "staging", nil, named("eu-prod")); code != refusal.OutsideAllowlist || !strings.Contains(why, "staging") || !strings.Contains(why, "production") {
 		t.Fatalf("eu-prod takes no staging: %s %s", code, why)
 	}
 	if code, _ := a.Refusal(svc, "billing", "staging", nil, named("cluster-a")); code != "" {
@@ -364,7 +365,7 @@ func TestAllowlistUsesNameOnlyLikeManagedStages(t *testing.T) {
 func TestAllowlistNarrowsOnly(t *testing.T) {
 	svc := delivery.ServiceRef{Name: "billing"}
 	a := delivery.RequestAllowlist{Namespaces: []string{"billing", "other"}}
-	if code, why := a.Refusal(svc, "other", "production", []string{"billing"}, nil); code != delivery.RefusalOutsideAllowlist || !strings.Contains(why, "observes") {
+	if code, why := a.Refusal(svc, "other", "production", []string{"billing"}, nil); code != refusal.OutsideAllowlist || !strings.Contains(why, "observes") {
 		t.Fatalf("a listed namespace not observed: %s %s", code, why)
 	}
 	// The reason names the refused namespace and never the listed ones: a
@@ -394,18 +395,20 @@ func TestAllowlistNarrowsOnly(t *testing.T) {
 	}
 }
 
-func TestRefusalCodesHaveNextCommand(t *testing.T) {
+// TestMemberRefusalNextPerCode: every code a member refuses a request with has
+// its own next command.
+func TestMemberRefusalNextPerCode(t *testing.T) {
 	r := memberRequest()
 	seen := map[string]bool{}
-	for _, code := range []string{delivery.RefusalNotForThisCluster, delivery.RefusalRequestExpired, delivery.RefusalNoStage, delivery.RefusalAmbiguousStage,
-		delivery.RefusalOutsideAllowlist, delivery.RefusalNotAllowedHere, delivery.RefusalNotAPerson, delivery.RefusalPointerMoved} {
+	for _, code := range []refusal.Code{refusal.NotForThisCluster, refusal.RequestExpired, refusal.NoStage, refusal.AmbiguousStage,
+		refusal.OutsideAllowlist, refusal.NotAllowedHere, refusal.NotAPerson, refusal.PointerMoved} {
 		next := delivery.RefusalNext(code, r, "billing")
-		if next == "" || seen[next] && code != delivery.RefusalNotAPerson || !strings.Contains(next, "pacto ") && !strings.Contains(next, "kubectl ") {
+		if next == "" || seen[next] && code != refusal.NotAPerson || !strings.Contains(next, "pacto ") && !strings.Contains(next, "kubectl ") {
 			t.Errorf("%s: %q", code, next)
 		}
 		seen[next] = true
 	}
-	if n := delivery.RefusalNext(delivery.RefusalNotAllowedHere, r, "billing"); !strings.Contains(n, "--user=oidc:alice@acme.com -n billing") {
+	if n := delivery.RefusalNext(refusal.NotAllowedHere, r, "billing"); !strings.Contains(n, "--user=oidc:alice@acme.com -n billing") {
 		t.Fatal(n)
 	}
 }
@@ -414,7 +417,7 @@ func TestRefusalCodesHaveNextCommand(t *testing.T) {
 // refused before anything is read.
 func TestCheckMemberRequestNeedsService(t *testing.T) {
 	var hr *delivery.HubRefusalError
-	if err := delivery.CheckMemberRequest(delivery.Request{Environment: "prod"}, "r"); !errors.As(err, &hr) || hr.Code != delivery.RefusalStageOrMembers {
+	if err := delivery.CheckMemberRequest(delivery.Request{Environment: "prod"}, "r"); !errors.As(err, &hr) || hr.Code != refusal.StageOrMembers {
 		t.Fatal(err)
 	}
 }

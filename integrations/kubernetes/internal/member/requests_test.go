@@ -47,6 +47,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 	sigtest "github.com/trianalab/pacto/v4/pkg/signing/testutil"
 )
@@ -249,11 +250,11 @@ func (e *intakeEnv) ops() []dv1.Operation {
 }
 
 // refusedWith polls and wants manifest refused with code and nothing created.
-func (e *intakeEnv) refusedWith(manifest, code string) core.RequestOutcome {
+func (e *intakeEnv) refusedWith(manifest string, code refusal.Code) core.RequestOutcome {
 	e.t.Helper()
 	e.poll()
 	got := e.outcomes(manifest)
-	if len(got) != 1 || got[0].State != core.RequestRefused || got[0].Code != code || got[0].Next == "" || e.w.creates != 0 {
+	if len(got) != 1 || got[0].State != core.RequestRefused || got[0].Code != string(code) || got[0].Next == "" || e.w.creates != 0 {
 		e.t.Fatalf("want one %s refusal and no Operation, got %+v (creates %d)", code, got, e.w.creates)
 	}
 	return got[0]
@@ -343,16 +344,16 @@ func TestIntakeHubClaimed(t *testing.T) {
 func TestIntakeRefusesOutsideAllowlist(t *testing.T) {
 	e := newIntake(t)
 	e.i.Observed = []string{"other"}
-	if o := e.refusedWith(e.request(), core.RefusalOutsideAllowlist); !strings.Contains(o.Reason, "namespace billing") {
+	if o := e.refusedWith(e.request(), refusal.OutsideAllowlist); !strings.Contains(o.Reason, "namespace billing") {
 		t.Fatal(o.Reason)
 	}
 	e = newIntake(t, inStage("billing-staging", inNS, "staging"))
-	if o := e.refusedWith(e.request(func(o *opened) { o.req.Environment = "staging" }), core.RefusalOutsideAllowlist); !strings.Contains(o.Reason, "environment staging") {
+	if o := e.refusedWith(e.request(func(o *opened) { o.req.Environment = "staging" }), refusal.OutsideAllowlist); !strings.Contains(o.Reason, "environment staging") {
 		t.Fatal(o.Reason)
 	}
 	e = newIntake(t)
 	e.i.Allow.Services = []string{"pay*"}
-	if o := e.refusedWith(e.request(), core.RefusalOutsideAllowlist); !strings.Contains(o.Reason, "pay*") || !strings.Contains(o.Next, "delivery.remote.allow") {
+	if o := e.refusedWith(e.request(), refusal.OutsideAllowlist); !strings.Contains(o.Reason, "pay*") || !strings.Contains(o.Next, "delivery.remote.allow") {
 		t.Fatalf("%+v", o)
 	}
 }
@@ -366,7 +367,7 @@ func TestIntakeRefusesWithoutGrant(t *testing.T) {
 		t.Fatal("a failed review recorded something")
 	}
 	e.revErr, e.rights[inAlice] = nil, false
-	if o := e.refusedWith(m, core.RefusalNotAllowedHere); !strings.Contains(o.Reason, "namespace billing") || !strings.Contains(o.Next, "kubectl create rolebinding") ||
+	if o := e.refusedWith(m, refusal.NotAllowedHere); !strings.Contains(o.Reason, "namespace billing") || !strings.Contains(o.Next, "kubectl create rolebinding") ||
 		o.Namespace != "billing" {
 		t.Fatalf("%+v", o)
 	}
@@ -377,7 +378,7 @@ func TestIntakeRefusesExpired(t *testing.T) {
 	m := e.request(func(o *opened) {
 		o.at, o.req.At, o.req.Expires = inNow.Add(-2*time.Hour), inNow.Add(-2*time.Hour).Format(time.RFC3339), inNow.Add(-time.Hour).Format(time.RFC3339)
 	})
-	e.refusedWith(m, core.RefusalRequestExpired)
+	e.refusedWith(m, refusal.RequestExpired)
 }
 
 func TestIntakeRefusesFutureDatedRequest(t *testing.T) {
@@ -385,7 +386,7 @@ func TestIntakeRefusesFutureDatedRequest(t *testing.T) {
 	m := e.request(func(o *opened) {
 		o.req.At, o.req.Expires = "2027-06-01T00:00:00Z", "2027-06-08T00:00:00Z"
 	})
-	e.refusedWith(m, core.RefusalRequestExpired)
+	e.refusedWith(m, refusal.RequestExpired)
 }
 
 func TestIntakeLifetimeFromSignedAt(t *testing.T) {
@@ -395,18 +396,18 @@ func TestIntakeLifetimeFromSignedAt(t *testing.T) {
 	m := e.request(func(o *opened) {
 		o.at, o.req.At, o.req.Expires = signed, signed.Format(time.RFC3339), inNow.Add(6*24*time.Hour).Format(time.RFC3339)
 	})
-	e.refusedWith(m, core.RefusalRequestExpired)
+	e.refusedWith(m, refusal.RequestExpired)
 }
 
 func TestIntakeRefusesStaleRequestAfterNewerShipped(t *testing.T) {
 	verified := inStage("billing-prod", inNS, "production")
 	verified.Status.Verified = []string{dB, dA}
 	e := newIntake(t, verified)
-	if o := e.refusedWith(e.request(), core.RefusalPointerMoved); !strings.Contains(o.Reason, "before") {
+	if o := e.refusedWith(e.request(), refusal.PointerMoved); !strings.Contains(o.Reason, "before") {
 		t.Fatal(o.Reason)
 	}
 	e = newIntake(t)
-	if o := e.refusedWith(e.request(func(o *opened) { o.req.Digest = dA }), core.RefusalPointerMoved); !strings.Contains(o.Reason, "already runs") {
+	if o := e.refusedWith(e.request(func(o *opened) { o.req.Digest = dA }), refusal.PointerMoved); !strings.Contains(o.Reason, "already runs") {
 		t.Fatal(o.Reason)
 	}
 	moved := inStage("billing-prod", inNS, "production")
@@ -414,7 +415,7 @@ func TestIntakeRefusesStaleRequestAfterNewerShipped(t *testing.T) {
 	last := &dv1.Operation{ObjectMeta: metav1.ObjectMeta{Namespace: inNS, Name: "last", UID: "uid-last", CreationTimestamp: metav1.NewTime(inNow.Add(time.Minute))}}
 	older := &dv1.Operation{ObjectMeta: metav1.ObjectMeta{Namespace: inNS, Name: "older", UID: "uid-older", CreationTimestamp: metav1.NewTime(inNow.Add(-time.Hour))}}
 	e = newIntake(t, moved, last, older)
-	if o := e.refusedWith(e.request(), core.RefusalPointerMoved); !strings.Contains(o.Reason, "operation last") || !strings.Contains(o.Next, "plan again") {
+	if o := e.refusedWith(e.request(), refusal.PointerMoved); !strings.Contains(o.Reason, "operation last") || !strings.Contains(o.Next, "plan again") {
 		t.Fatal(o.Reason)
 	}
 	e = newIntake(t, moved, older)
@@ -434,7 +435,7 @@ func TestIntakeRefusesStaleRequestAfterNewerShipped(t *testing.T) {
 
 func TestIntakeRefusesOtherCluster(t *testing.T) {
 	e := newIntake(t)
-	if o := e.refusedWith(e.request(func(o *opened) { o.req.Cluster = "other-uid" }), core.RefusalNotForThisCluster); !strings.Contains(o.Reason, "other-uid") {
+	if o := e.refusedWith(e.request(func(o *opened) { o.req.Cluster = "other-uid" }), refusal.NotForThisCluster); !strings.Contains(o.Reason, "other-uid") {
 		t.Fatal(o.Reason)
 	}
 }
@@ -442,7 +443,7 @@ func TestIntakeRefusesOtherCluster(t *testing.T) {
 func TestIntakeRefusesNonPerson(t *testing.T) {
 	e := newIntake(t)
 	m := e.request(func(o *opened) { o.class, o.why = core.ClassCI, "agents cannot approve" })
-	if o := e.refusedWith(m, core.RefusalNotAPerson); !strings.Contains(o.Reason, "ci") {
+	if o := e.refusedWith(m, refusal.NotAPerson); !strings.Contains(o.Reason, "ci") {
 		t.Fatal(o.Reason)
 	}
 }
@@ -473,11 +474,11 @@ func TestIntakeSkipsUnverified(t *testing.T) {
 
 func TestIntakeNoStageAndAmbiguous(t *testing.T) {
 	e := newIntake(t, inStage("billing-staging", inNS, "staging"))
-	if o := e.refusedWith(e.request(), core.RefusalNoStage); !strings.Contains(o.Next, "create the Stage") {
+	if o := e.refusedWith(e.request(), refusal.NoStage); !strings.Contains(o.Next, "create the Stage") {
 		t.Fatal(o.Next)
 	}
 	e = newIntake(t, inStage("billing-prod", inNS, "production"), inStage("billing-prod", "billing-eu", "production"))
-	if o := e.refusedWith(e.request(), core.RefusalAmbiguousStage); !strings.Contains(o.Reason, "billing/billing-prod") || !strings.Contains(o.Reason, "billing-eu/billing-prod") {
+	if o := e.refusedWith(e.request(), refusal.AmbiguousStage); !strings.Contains(o.Reason, "billing/billing-prod") || !strings.Contains(o.Reason, "billing-eu/billing-prod") {
 		t.Fatal(o.Reason)
 	}
 	e = newIntake(t, inStage("billing-prod", inNS, "production"), inStage("billing-prod", "billing-eu", "production"))
@@ -502,7 +503,7 @@ func TestIntakeStageBySynonym(t *testing.T) {
 	}
 	e = newIntake(t, inStage("billing-staging", inNS, "staging"))
 	e.i.Allow.Services = []string{"payments"}
-	e.refusedWith(e.request(), core.RefusalNoStage)
+	e.refusedWith(e.request(), refusal.NoStage)
 }
 
 func TestIntakeOncePerRequest(t *testing.T) {
@@ -594,7 +595,7 @@ func TestIntakeOutcomeFromOtherKeyIgnored(t *testing.T) {
 	m := e.request()
 	_, other, _ := ed25519.GenerateKey(rand.Reader)
 	kp, _ := signing.FromPrivateKey(other)
-	o := core.RequestOutcome{Request: m, Cluster: inUID, State: core.RequestRefused, Code: core.RefusalNoStage, Reason: "forged", Next: "x", At: inNow.Format(time.RFC3339)}
+	o := core.RequestOutcome{Request: m, Cluster: inUID, State: core.RequestRefused, Code: string(refusal.NoStage), Reason: "forged", Next: "x", At: inNow.Format(time.RFC3339)}
 	b, _ := core.SignRequestOutcome(t.Context(), signing.Keyed(kp, ""), core.NewRequestOutcomeStatement(o))
 	if _, _, err := deliveryrecord.PushRequestOutcome(t.Context(), e.repo, b); err != nil {
 		t.Fatal(err)

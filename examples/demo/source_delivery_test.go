@@ -806,7 +806,7 @@ func TestDemoApproverWithoutRights(t *testing.T) {
 func answerRefusalOf(op *delivery.OperationObject, c delivery.Caller, access delivery.WorkloadAccess) string {
 	a := delivery.ApprovalSpec{OperationUID: op.Metadata.UID, IntentDigest: op.Spec.IntentDigest, Decision: delivery.Approve, By: c.User, Groups: c.Groups}
 	code, _ := delivery.ApprovalRefusal(op.Spec, op.Status, op.Metadata.UID, a, time.Now(), c.Policy, 0, access)
-	return code
+	return string(code)
 }
 
 // TestDemoApprovalRecordsAccess: a decision keeps how its author was

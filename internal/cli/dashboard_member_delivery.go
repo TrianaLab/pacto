@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -48,7 +49,7 @@ func (id *dashboardIdentity) memberRemotes(ctx context.Context, p authn.Person, 
 		case id.viewer != nil && !id.viewer.Reviewable(ctx, p, m.UID):
 			r.Hidden = true
 		case m.RecorderKey == nil:
-			r.Err = errors.New(m.Name + " advertises no recorder key, so its Stage records verify under no key (" + delivery.RefusalMemberRecorderUnknown +
+			r.Err = errors.New(m.Name + " advertises no recorder key, so its Stage records verify under no key (" + string(refusal.MemberRecorderUnknown) +
 				"): a cluster admin of that member sets delivery.recorder.signing.publicKey there")
 		default:
 			md := &memberRecordDelivery{member: m, registry: o.Repository, reader: reader, records: id.records, now: id.now, hidden: map[string]bool{}}

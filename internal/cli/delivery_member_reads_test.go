@@ -12,6 +12,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // hubMembers reads the members of e's hub as the dashboard does.
@@ -57,8 +58,8 @@ func TestDashDeliveryPlanMemberMode(t *testing.T) {
 		t.Fatalf("%+v", plans)
 	}
 	for c, r := range map[string]delivery.Request{
-		delivery.RefusalDigestRequired: {Service: "billing", Environment: "production", To: "1.5.0"},
-		delivery.RefusalStageOrMembers: {Stage: "billing-prod", Service: "billing", Environment: "production", To: memberDigest},
+		string(refusal.DigestRequired): {Service: "billing", Environment: "production", To: "1.5.0"},
+		string(refusal.StageOrMembers): {Stage: "billing-prod", Service: "billing", Environment: "production", To: memberDigest},
 	} {
 		if _, err := a.Plan(ctx, r); code(err) != c {
 			t.Errorf("%s: %v", c, err)

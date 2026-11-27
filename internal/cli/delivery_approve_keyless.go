@@ -164,7 +164,7 @@ func personLogin(cmd *cobra.Command, v *viper.Viper, d deps, signer delivery.Per
 		return nil, "", err
 	}
 	if code, why := delivery.KeylessRefusal(id, source); code != "" {
-		return nil, "", errors.New(code + ": " + why)
+		return nil, "", errors.New(string(code) + ": " + why)
 	}
 	if id.User != user {
 		return nil, "", fmt.Errorf("ApproverMismatch: your Kubernetes user is %s and your login signs as %s; nothing was signed", user, id.User)

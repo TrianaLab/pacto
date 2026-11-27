@@ -24,6 +24,7 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 func TestClaimsPerson(t *testing.T) {
@@ -500,5 +501,25 @@ func TestTokenSessionEndsAtTokenExpiry(t *testing.T) {
 		now = now.Add(time.Minute)
 		_, ok = tl.session(withCookie(c))
 		expect(t, ok, "a token with no readable exp lives by the recheck alone: %s", token)
+	}
+}
+
+// TestTokenRefusalCodesAreCatalog: a token the dashboard refuses names a
+// catalog code, and the audience refusal carries the command that mints the
+// right token.
+func TestTokenRefusalCodesAreCatalog(t *testing.T) {
+	_, err := refusedReview(Reviewed{Person: Person{User: "system:serviceaccount:agents:ci-bot"}}, nil, errNotForAudience)
+	var tr *TokenRefusal
+	if !errors.As(err, &tr) || tr.Code != refusal.TokenAudienceRequired || tr.CLI != "kubectl create token ci-bot -n agents --audience "+DashboardAudience ||
+		err.Error() != "TokenAudienceRequired: a ServiceAccount signs in only with a token minted for the dashboard: "+tr.CLI {
+		t.Fatalf("%#v", err)
+	}
+	if why := refuseReviewed(Reviewed{Person: Person{User: "dana"}, Bearer: true}, nil, true); !strings.HasPrefix(why, string(refusal.SignInLinkNeedsDashboardToken)+": ") {
+		t.Fatal(why)
+	}
+	for _, c := range []refusal.Code{tr.Code, refusal.SignInLinkNeedsDashboardToken} {
+		if _, ok := refusal.Lookup(c); !ok {
+			t.Errorf("%s is not in the catalog", c)
+		}
 	}
 }

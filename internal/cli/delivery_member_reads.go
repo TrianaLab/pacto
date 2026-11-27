@@ -48,7 +48,7 @@ func (m *memberDelivery) options(ctx context.Context) (app.MemberPlanOptions, er
 }
 
 // errNoMembers refuses a member request on a host that reads no members.
-var errNoMembers = &delivery.HubRefusalError{Code: string(refusal.NoMembers), Why: "this host reads no members",
+var errNoMembers = &delivery.HubRefusalError{Code: refusal.NoMembers, Why: "this host reads no members",
 	Next: "plan it on the hub: pacto delivery plan --service <service> --environment <environment> --to <sha256 digest> --registry <registry>"}
 
 // plan plans req, a member request, over the hub's members, the options

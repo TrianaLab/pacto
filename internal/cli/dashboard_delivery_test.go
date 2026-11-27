@@ -28,6 +28,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // expect fails the test unless ok.
@@ -183,8 +184,8 @@ func TestDashDeliveryAdapterActions(t *testing.T) {
 	err = deliveryRefusalOf(fmt.Errorf("listing: %w", context.DeadlineExceeded))
 	expect(t, isRefusal(err, http.StatusServiceUnavailable), "a timeout says the cluster is unreachable: %v", err)
 	err = deliveryRefusalOf(apierrors.NewForbidden(schema.GroupResource{Resource: "approvals"}, "", errors.New("spec.groups must be the groups of the user")))
-	expect(t, isRefusal(err, http.StatusForbidden) && err.(*dashboard.DeliveryError).Code == "Forbidden", "a VAP refusal keeps its status and message: %v", err)
-	err = deliveryRefusalOf(&app.PrincipalError{Code: "NoPrincipal", Agent: "bot", Why: "name the person"})
+	expect(t, isRefusal(err, http.StatusForbidden) && err.(*dashboard.DeliveryError).Code == string(refusal.ClusterRefused), "a VAP refusal keeps its status and message: %v", err)
+	err = deliveryRefusalOf(&app.PrincipalError{Refusal: refusal.New(refusal.NoPrincipal, "--on-behalf-of", "name the person"), Agent: "bot"})
 	expect(t, isRefusal(err, http.StatusForbidden) && err.(*dashboard.DeliveryError).Code == "NoPrincipal" && err.(*dashboard.DeliveryError).Detail == "name the person",
 		"an agent naming no person is a 403 with its code: %v", err)
 	var _ app.DeliveryRegistry = cliRegistry{}
@@ -392,4 +393,14 @@ func TestDashboardDeliveryFollowsTheServedVersion(t *testing.T) {
 	id.checked = time.Time{}
 	ok, err = id.deliveryInstalled(context.Background())
 	expect(t, !ok && err == nil && id.versions() == nil, "served at neither: %v %v %v", ok, err, id.versions())
+}
+
+// TestAPIServerRefusalIsClusterRefused: an apiserver refusal relays as
+// ClusterRefused, its reason at the start of the detail.
+func TestAPIServerRefusalIsClusterRefused(t *testing.T) {
+	err := deliveryRefusalOf(apierrors.NewForbidden(schema.GroupResource{Resource: "approvals"}, "", errors.New("spec.groups must be the groups of the user")))
+	d, ok := err.(*dashboard.DeliveryError)
+	if !ok || d.Status != http.StatusForbidden || d.Code != string(refusal.ClusterRefused) || !strings.HasPrefix(d.Detail, "Forbidden: ") || !strings.Contains(d.Detail, "spec.groups") {
+		t.Fatalf("got %#v", err)
+	}
 }

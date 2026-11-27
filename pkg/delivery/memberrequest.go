@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // A member request is a person's signed ask, pushed by a hub to a member's
@@ -141,7 +142,7 @@ func (r OperationRequest) times() (at, expires time.Time, err error) {
 // MaxRequestClockSkew from signedAt, Expires later than signedAt plus
 // MaxRequestLifetime or ttl (the Operation TTL; 0 adds no bound), or Expires
 // past. Check has accepted the request.
-func (r OperationRequest) Timely(signedAt, now time.Time, ttl time.Duration) (code, why string) {
+func (r OperationRequest) Timely(signedAt, now time.Time, ttl time.Duration) (code refusal.Code, why string) {
 	at, expires, _ := r.times()
 	life := MaxRequestLifetime
 	if ttl > 0 {
@@ -149,11 +150,11 @@ func (r OperationRequest) Timely(signedAt, now time.Time, ttl time.Duration) (co
 	}
 	switch {
 	case at.Sub(signedAt).Abs() > MaxRequestClockSkew:
-		return RefusalRequestExpired, fmt.Sprintf("the request says it was signed at %s, but its signature was made at %s", r.At, signedAt.UTC().Format(time.RFC3339))
+		return refusal.RequestExpired, fmt.Sprintf("the request says it was signed at %s, but its signature was made at %s", r.At, signedAt.UTC().Format(time.RFC3339))
 	case expires.After(signedAt.Add(life)):
-		return RefusalRequestExpired, fmt.Sprintf("the request asks to live until %s, longer than the %s this member allows", r.Expires, life)
+		return refusal.RequestExpired, fmt.Sprintf("the request asks to live until %s, longer than the %s this member allows", r.Expires, life)
 	case now.After(expires):
-		return RefusalRequestExpired, "the request expired at " + r.Expires
+		return refusal.RequestExpired, "the request expired at " + r.Expires
 	}
 	return "", ""
 }
@@ -365,36 +366,23 @@ func OwnHub(uid, keyID string, verified []VerifiedJoin) (hub, why string) {
 	return "", "more than one hub approved this cluster (" + strings.Join(hubs, ", ") + ")"
 }
 
-// The codes a member refuses a request with at intake, each a signed
-// refused outcome with its reason and next command (RefusalNext).
-const (
-	RefusalNotForThisCluster = "NotForThisCluster"
-	RefusalRequestExpired    = "RequestExpired"
-	RefusalNoStage           = "NoStage"
-	RefusalAmbiguousStage    = "AmbiguousStage"
-	RefusalOutsideAllowlist  = "OutsideAllowlist"
-	RefusalNotAllowedHere    = "NotAllowedHere"
-	RefusalNotAPerson        = "NotAPerson"
-	RefusalPointerMoved      = "PointerMoved"
-)
-
 // RefusalNext is the next command for a request r refused with code; the
 // namespace is the Stage's, for NotAllowedHere.
-func RefusalNext(code string, r OperationRequest, namespace string) string {
+func RefusalNext(code refusal.Code, r OperationRequest, namespace string) string {
 	asked := fmt.Sprintf("--service %s --environment %s --to %s", r.Service.Name, r.Environment, r.Digest)
 	propose := "pacto delivery propose " + asked + " --member " + r.Cluster + " --confirm"
 	switch code {
-	case RefusalNotForThisCluster:
+	case refusal.NotForThisCluster:
 		return "plan again from the hub, which writes each member's request on its own stream: pacto delivery plan " + asked
-	case RefusalNoStage:
+	case refusal.NoStage:
 		return "create the Stage of " + r.Service.Name + " in " + r.Environment + " on this member, or let its ladder place it, then: " + propose
-	case RefusalAmbiguousStage:
+	case refusal.AmbiguousStage:
 		return "keep one Stage of " + r.Service.Name + " in " + r.Environment + " in the namespaces this member takes requests for, then: " + propose
-	case RefusalOutsideAllowlist:
+	case refusal.OutsideAllowlist:
 		return "a cluster admin of this member widens delivery.remote.allow, or plan for a member that takes it: pacto delivery plan " + asked
-	case RefusalNotAllowedHere:
+	case refusal.NotAllowedHere:
 		return "a cluster admin of this member runs: kubectl create rolebinding pacto-propose --clusterrole=edit --user=" + r.Requester + " -n " + namespace
-	case RefusalPointerMoved:
+	case refusal.PointerMoved:
 		return "the Stage changed after " + r.Requester + " asked; plan again: pacto delivery plan " + asked
 	}
 	return "a person signs the request again: " + propose // RequestExpired, NotAPerson
@@ -438,7 +426,7 @@ func (a RequestAllowlist) Hosted(advertised []AdvertisedEnvironment) []string {
 // not observe (observed empty observes every one) or Namespaces leaves out,
 // an environment Hosted leaves out, or a service no Services glob matches.
 // The narrowing values only narrow.
-func (a RequestAllowlist) Refusal(service ServiceRef, namespace, environment string, observed []string, advertised []AdvertisedEnvironment) (code, why string) {
+func (a RequestAllowlist) Refusal(service ServiceRef, namespace, environment string, observed []string, advertised []AdvertisedEnvironment) (code refusal.Code, why string) {
 	hosted := a.Hosted(advertised)
 	switch {
 	case len(observed) > 0 && !slices.Contains(observed, namespace):
@@ -452,7 +440,7 @@ func (a RequestAllowlist) Refusal(service ServiceRef, namespace, environment str
 	default:
 		return "", ""
 	}
-	return RefusalOutsideAllowlist, why
+	return refusal.OutsideAllowlist, why
 }
 
 // DefaultRequestLifetime is how long a request the hub signs lives.
@@ -534,20 +522,6 @@ type MemberPlan struct {
 	Next         string              `json:"next,omitempty"`
 }
 
-// The codes the hub refuses a member plan or request with, each with its
-// next command (HubRefusal).
-const (
-	RefusalMemberRequestNeedsPerson = "MemberRequestNeedsPerson"
-	RefusalNotAMember               = "NotAMember"
-	RefusalStageOrMembers           = "StageOrMembers"
-	RefusalMemberRecorderUnknown    = "MemberRecorderUnknown"
-	RefusalDigestRequired           = "DigestRequired"
-	RefusalMemberTakesNoRequests    = "MemberTakesNoRequests"
-	RefusalIssuerNotAccepted        = "IssuerNotAccepted"
-	RefusalPlacementUnknown         = "PlacementUnknown"
-	RefusalMemberNotPlaced          = "MemberNotPlaced"
-)
-
 // ConfirmCommand is the command a person runs on the hub to sign the
 // requests of req, reading the members from registry: its members, reason
 // and correlation id carried, each value shell-quoted.
@@ -579,7 +553,10 @@ func shellWord(s string) string {
 
 // HubRefusalError is a hub refusal: its stable code, why and the next
 // command a person runs.
-type HubRefusalError struct{ Code, Why, Next string }
+type HubRefusalError struct {
+	Code      refusal.Code
+	Why, Next string
+}
 
 func (e *HubRefusalError) Error() string {
 	return fmt.Sprintf("%s: %s; next: %s", e.Code, e.Why, e.Next)
@@ -592,13 +569,13 @@ func (e *HubRefusalError) Error() string {
 func CheckRequestMode(req Request, registry string) error {
 	switch {
 	case req.Stage != "" && (req.Service != "" || req.Environment != "" || len(req.Members) > 0):
-		return HubRefusal(RefusalStageOrMembers, "pass --stage, or --service with --environment, not both", req, registry)
+		return HubRefusal(refusal.StageOrMembers, "pass --stage, or --service with --environment, not both", req, registry)
 	case req.Stage == "" && !req.MemberMode():
-		return HubRefusal(RefusalStageOrMembers, "name the Stage with --stage, or the service and environment with --service and --environment", req, registry)
+		return HubRefusal(refusal.StageOrMembers, "name the Stage with --stage, or the service and environment with --service and --environment", req, registry)
 	case req.Stage == "" && cmp.Or(req.Type, TypePromote) != TypePromote:
-		return HubRefusal(RefusalStageOrMembers, "a member request is a promote only; change "+req.Type+" with --stage on the member itself", req, registry)
+		return HubRefusal(refusal.StageOrMembers, "a member request is a promote only; change "+req.Type+" with --stage on the member itself", req, registry)
 	case req.Stage == "" && !strings.HasPrefix(req.To, "sha256:"):
-		return HubRefusal(RefusalDigestRequired, "member mode takes the digest of what to promote, never a version or tag", req, registry)
+		return HubRefusal(refusal.DigestRequired, "member mode takes the digest of what to promote, never a version or tag", req, registry)
 	case req.Stage == "":
 		return CheckMemberRequest(req, registry)
 	}
@@ -613,7 +590,7 @@ func CheckMemberRequest(req Request, registry string) error {
 	why := ""
 	switch {
 	case req.To != "" && (!strings.HasPrefix(req.To, "sha256:") || !isDigest(req.To)):
-		return HubRefusal(RefusalDigestRequired, req.To+" is not a sha256 manifest digest", req, registry)
+		return HubRefusal(refusal.DigestRequired, req.To+" is not a sha256 manifest digest", req, registry)
 	case req.Service == "":
 		why = "name the service with --service"
 	case !dnsLabel(req.Environment):
@@ -623,22 +600,22 @@ func CheckMemberRequest(req Request, registry string) error {
 	default:
 		return nil
 	}
-	return HubRefusal(RefusalStageOrMembers, why, req, registry)
+	return HubRefusal(refusal.StageOrMembers, why, req, registry)
 }
 
 // HubRefusal is the refusal code with why and its next command, for req
 // read from registry (a *HubRefusalError).
-func HubRefusal(code, why string, req Request, registry string) error {
-	next := map[string]string{
-		RefusalMemberRequestNeedsPerson: "a person runs: " + ConfirmCommand(req, registry),
-		RefusalNotAMember:               "pick an approved member: pacto cluster list --registry " + cmp.Or(registry, "<registry>"),
-		RefusalStageOrMembers:           "pass --stage for a Stage in this cluster, or --service and --environment to plan over the members",
-		RefusalMemberRecorderUnknown:    "a cluster admin of that member sets delivery.recorder.signing.publicKey there, then approve again",
-		RefusalDigestRequired:           "pass the sha256: digest pacto publish printed for " + req.To + ", or the to of the offer on the Environments board",
-		RefusalMemberTakesNoRequests:    "a cluster admin of that member sets delivery.remote.enabled, a registry and delivery there",
-		RefusalIssuerNotAccepted:        "pass --issuer with one of the issuers the member takes requests signed through",
-		RefusalPlacementUnknown:         "plan again once the members and the placement policy read: pacto delivery plan --service " + shellWord(req.Service) + " --environment " + shellWord(req.Environment) + " --to " + cmp.Or(shellWord(req.To), "<sha256 digest>") + " --registry " + cmp.Or(shellWord(registry), "<registry>"),
-		RefusalMemberNotPlaced:          "leave out --member to request on every placed member, or name the member in a placement rule",
+func HubRefusal(code refusal.Code, why string, req Request, registry string) error {
+	next := map[refusal.Code]string{
+		refusal.MemberRequestNeedsPerson: "a person runs: " + ConfirmCommand(req, registry),
+		refusal.NotAMember:               "pick an approved member: pacto cluster list --registry " + cmp.Or(registry, "<registry>"),
+		refusal.StageOrMembers:           "pass --stage for a Stage in this cluster, or --service and --environment to plan over the members",
+		refusal.MemberRecorderUnknown:    "a cluster admin of that member sets delivery.recorder.signing.publicKey there, then approve again",
+		refusal.DigestRequired:           "pass the sha256: digest pacto publish printed for " + req.To + ", or the to of the offer on the Environments board",
+		refusal.MemberTakesNoRequests:    "a cluster admin of that member sets delivery.remote.enabled, a registry and delivery there",
+		refusal.IssuerNotAccepted:        "pass --issuer with one of the issuers the member takes requests signed through",
+		refusal.PlacementUnknown:         "plan again once the members and the placement policy read: pacto delivery plan --service " + shellWord(req.Service) + " --environment " + shellWord(req.Environment) + " --to " + cmp.Or(shellWord(req.To), "<sha256 digest>") + " --registry " + cmp.Or(shellWord(registry), "<registry>"),
+		refusal.MemberNotPlaced:          "leave out --member to request on every placed member, or name the member in a placement rule",
 	}[code]
 	return &HubRefusalError{Code: code, Why: why, Next: next}
 }

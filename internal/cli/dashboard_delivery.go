@@ -255,7 +255,7 @@ func (id *dashboardIdentity) delivery(r *http.Request) (dashboard.DeliveryAPI, e
 	default:
 		st := id.state(r.Context())
 		if !st.SignedIn { // defence in depth: the sign-in gate turns a signed-out request away first
-			return nil, dashboard.Refuse(http.StatusUnauthorized, "LoginRequired", "sign in to see and act on delivery")
+			return nil, dashboard.Refuse(http.StatusUnauthorized, string(refusal.LoginRequired), "sign in to see and act on delivery")
 		}
 		if linkSession(st) {
 			// ponytail: a link session sees no delivery view at all. Upgrade
@@ -374,26 +374,26 @@ func deliveryRefusalOf(err error) error {
 	}
 	var hub *delivery.HubRefusalError
 	if errors.As(err, &hub) {
-		return dashboard.Refuse(http.StatusUnprocessableEntity, hub.Code, hub.Error())
+		return dashboard.Refuse(http.StatusUnprocessableEntity, string(hub.Code), hub.Error())
 	}
 	var who *app.PrincipalError
 	if errors.As(err, &who) {
-		return dashboard.Refuse(http.StatusForbidden, who.Code, who.Why)
+		return dashboard.Refuse(http.StatusForbidden, string(who.Code), who.Message)
 	}
 	var api apierrors.APIStatus
 	if errors.As(err, &api) {
 		st := api.Status()
-		return dashboard.Refuse(int(st.Code), string(st.Reason), st.Message)
+		return dashboard.Refuse(int(st.Code), string(refusal.FromAPIStatus(string(st.Reason))), string(st.Reason)+": "+st.Message)
 	}
 	var netErr net.Error
 	switch {
 	case err == nil:
 		return nil
 	case errors.As(err, &netErr) || errors.Is(err, context.DeadlineExceeded):
-		return dashboard.Refuse(http.StatusServiceUnavailable, "ClusterUnreachable", err.Error())
+		return dashboard.Refuse(http.StatusServiceUnavailable, string(refusal.ClusterUnreachable), err.Error())
 	}
 	// Everything else is delivery saying no to the request itself.
-	return dashboard.Refuse(http.StatusUnprocessableEntity, "Refused", err.Error())
+	return dashboard.Refuse(http.StatusUnprocessableEntity, string(refusal.Refused), err.Error())
 }
 
 func (a dashDelivery) WhoAmI(ctx context.Context) (delivery.Caller, error) {

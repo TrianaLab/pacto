@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -79,7 +80,7 @@ func refusalsEnv(t *testing.T) (*joinEnv, member, member) {
 	eu, us := newMember(memberA, "eu-prod"), newMember(memberB, "us-prod")
 	e := newPlanEnv(t, eu, us)
 	refused := e.ask(t, eu, "alice@acme.com", planDigest)
-	e.answer(t, eu.uid, eu.key, delivery.RequestOutcome{Request: refused, Cluster: eu.uid, State: delivery.RequestRefused, Code: delivery.RefusalNotAllowedHere,
+	e.answer(t, eu.uid, eu.key, delivery.RequestOutcome{Request: refused, Cluster: eu.uid, State: delivery.RequestRefused, Code: string(refusal.NotAllowedHere),
 		Namespace: "billing", Reason: "alice may not create operations in namespace billing", Next: "kubectl create rolebinding x -n billing"})
 	rejected := e.ask(t, eu, "alice@acme.com", otherDigest)
 	op := &delivery.RequestedOperation{Namespace: "billing", Name: "billing-prod-req-1", Stage: "billing-prod"}
@@ -105,7 +106,7 @@ func TestMemberRefusals(t *testing.T) {
 	}
 	slices.SortFunc(r.Refusals, func(a, b MemberRefusal) int { return strings.Compare(string(a.Outcome.State), string(b.Outcome.State)) })
 	concluded, refused := r.Refusals[0], r.Refusals[1]
-	if refused.Member.Name != "eu-prod" || refused.Member.UID != eu.uid || refused.Outcome.Code != delivery.RefusalNotAllowedHere || refused.Request.Digest != planDigest {
+	if refused.Member.Name != "eu-prod" || refused.Member.UID != eu.uid || refused.Outcome.Code != string(refusal.NotAllowedHere) || refused.Request.Digest != planDigest {
 		t.Errorf("%+v", refused)
 	}
 	if concluded.Outcome.Outcome != delivery.Rejected || concluded.Outcome.Operation == nil || concluded.Request.Digest != otherDigest {

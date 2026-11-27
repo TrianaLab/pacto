@@ -56,8 +56,6 @@ var deadCodeAllowlist = map[string]string{
 	"pkg/signing.GetPublicKeyPem":     sigstoreKeypair,
 	"pkg/signing.GetSigningAlgorithm": sigstoreKeypair,
 
-	"pkg/refusal.FromAPIStatus": "512-S7 lands the refusal constructor family in P2; its first caller is P6's relay " +
-		"of apiserver refusals (internal/cli/dashboard_delivery.go), which drops this entry",
 	"pkg/dashboard.GetStatus": "huma's StatusError: huma reads the HTTP status of a refusal a handler returns " +
 		"through that interface, never by name",
 

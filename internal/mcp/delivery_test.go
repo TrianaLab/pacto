@@ -13,6 +13,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 type stubDelivery struct {
@@ -325,6 +326,18 @@ func TestDeliveryWriteToolCalls(t *testing.T) {
 	callToolOn(t, server, "pacto_delivery_cancel", map[string]any{"namespace": "prod", "name": "p1"})
 	if api.cancels[0] != "prod/p1" {
 		t.Fatal("cancel")
+	}
+}
+
+// TestDeliveryProposeKeepsBuiltRefusal: a refusal Pacto built itself (an
+// agent naming no person) keeps its code and path beside the fresh plan.
+func TestDeliveryProposeKeepsBuiltRefusal(t *testing.T) {
+	api := &stubDelivery{plan: delivery.PlanAnswer{Plan: delivery.Plan{IntentDigest: "sha256:i", Predicted: delivery.PredictHeld}}}
+	server := mustNew("v", Authoring{}, Modes{Delivery: &DeliveryMode{API: api, Writes: true}})
+	api.err = refusal.New(refusal.NoPrincipal, "--on-behalf-of", "name the person")
+	res := callToolOn(t, server, "pacto_delivery_operation_propose", map[string]any{"namespace": "prod", "stage": "s"})
+	if r := structuredRefusal(t, res); r.Code != refusal.NoPrincipal || r.Path != "--on-behalf-of" || !strings.Contains(lastText(t, res), "sha256:i") {
+		t.Fatalf("a principal refusal after planning: %+v", r)
 	}
 }
 
@@ -754,7 +767,7 @@ func TestPlanToolMemberMode(t *testing.T) {
 		{"stage": "s"},
 	} {
 		res := callToolOn(t, server, "pacto_delivery_operation_plan", args)
-		if !res.IsError || !strings.Contains(resultText(t, res), delivery.RefusalStageOrMembers) {
+		if !res.IsError || !strings.Contains(resultText(t, res), string(refusal.StageOrMembers)) {
 			t.Errorf("%v: %v", args, resultText(t, res))
 		}
 	}
@@ -769,7 +782,7 @@ func TestProposeToolRefusesMemberMode(t *testing.T) {
 	args := map[string]any{"service": "billing", "environment": "production", "to": "sha256:ab", "reason": "INC-42 hotfix"}
 	res := callToolOn(t, server, "pacto_delivery_operation_propose", args)
 	got := resultText(t, res)
-	if !res.IsError || !strings.HasPrefix(got, "refused: "+delivery.RefusalMemberRequestNeedsPerson+"\n") ||
+	if !res.IsError || !strings.HasPrefix(got, "refused: "+string(refusal.MemberRequestNeedsPerson)+"\n") ||
 		!strings.Contains(got, "pacto delivery propose --service billing --environment production --to sha256:ab") || !strings.Contains(got, "--confirm") {
 		t.Fatalf("%v %+v", got, api.req)
 	}

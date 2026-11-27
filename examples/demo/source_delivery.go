@@ -787,9 +787,8 @@ func (d *demoDelivery) propose(req delivery.Request, actor story.Persona) (*deli
 	if err != nil {
 		return nil, p, err
 	}
-	if r := delivery.AdmitPrincipal(spec, actor.Class(), story.Policy); r != "" {
-		code, why, _ := strings.Cut(r, ": ")
-		return nil, p, dashboard.Refuse(http.StatusForbidden, code, why) // as the cluster dashboard answers it
+	if code, why := delivery.AdmitPrincipal(spec, actor.Class(), story.Policy); code != "" {
+		return nil, p, dashboard.Refuse(http.StatusForbidden, string(code), why) // as the cluster dashboard answers it
 	}
 	if req.IntentDigest != "" && req.IntentDigest != p.IntentDigest {
 		e := dashboard.Refuse(http.StatusConflict, "PlanStale", "the Stage moved since you planned; review the fresh plan and propose again")

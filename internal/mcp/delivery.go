@@ -311,7 +311,11 @@ func registerDeliveryWrites(server *mcpsdk.Server, api DeliveryAPI) {
 		op, plan, err := api.Propose(ctx, req)
 		if err != nil && plan.IntentDigest != "" {
 			// PlanStale (or a refused create) after planning: hand back the fresh plan.
-			return refusedWith(failed("pacto_delivery_operation_propose", err.Error()), "plan", plan, struct {
+			r, ok := asRefusal(err)
+			if !ok {
+				r = failed("pacto_delivery_operation_propose", err.Error())
+			}
+			return refusedWith(r, "plan", plan, struct {
 				Error string              `json:"error"`
 				Plan  delivery.PlanAnswer `json:"plan"`
 			}{err.Error(), plan})
@@ -363,11 +367,11 @@ type requestArgs struct {
 
 // errStageOrMembers refuses a request that names a Stage and members, or
 // neither.
-var errStageOrMembers = errors.New(delivery.RefusalStageOrMembers + ": name namespace and stage for a Stage in this cluster, " +
+var errStageOrMembers = errors.New(string(refusal.StageOrMembers) + ": name namespace and stage for a Stage in this cluster, " +
 	"or service and environment (and optionally members) to plan over a hub's members, not both")
 
 // errNoNamespace refuses a Stage named without its namespace.
-var errNoNamespace = errors.New(delivery.RefusalStageOrMembers + ": name the namespace of the Stage with namespace")
+var errNoNamespace = errors.New(string(refusal.StageOrMembers) + ": name the namespace of the Stage with namespace")
 
 func (a requestArgs) request() (delivery.Request, error) {
 	req := delivery.Request{Namespace: a.Namespace, Stage: a.Stage, Service: a.Service, Environment: a.Environment, Members: a.Members,
@@ -399,9 +403,9 @@ func needsPerson(ctx context.Context, api DeliveryAPI, req delivery.Request) err
 	case err != nil:
 		return err
 	case p.Members != nil && p.Members.Next != "":
-		return &delivery.HubRefusalError{Code: delivery.RefusalMemberRequestNeedsPerson, Why: why, Next: "a person runs: " + p.Members.Next}
+		return &delivery.HubRefusalError{Code: refusal.MemberRequestNeedsPerson, Why: why, Next: "a person runs: " + p.Members.Next}
 	}
-	return delivery.HubRefusal(delivery.RefusalMemberRequestNeedsPerson, why, req, "")
+	return delivery.HubRefusal(refusal.MemberRequestNeedsPerson, why, req, "")
 }
 
 // requestSchema is the plan input, plus the extra propose-only fields.

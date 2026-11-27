@@ -26,6 +26,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // DeliveryGroup is the API group of the delivery CRDs.
@@ -396,14 +397,14 @@ type PlanStaleError struct {
 
 func (e *PlanStaleError) Error() string {
 	if e.Differs != "" {
-		return "PlanStale: you planned with no " + e.Differs + ", and this propose passes one. The intent digest binds the " +
+		return string(refusal.PlanStale) + ": you planned with no " + e.Differs + ", and this propose passes one. The intent digest binds the " +
 			e.Differs + ", so pass the same value you planned with, or propose with the fresh plan's intent digest " + e.Plan.IntentDigest
 	}
 	behalf := ""
 	if e.Spec.OnBehalfOf != nil {
 		behalf = e.Spec.OnBehalfOf.User
 	}
-	return fmt.Sprintf("PlanStale: the intent digest you passed is not this request's (now %s). It binds the type, Stage, from, to, "+
+	return fmt.Sprintf(string(refusal.PlanStale)+": the intent digest you passed is not this request's (now %s). It binds the type, Stage, from, to, "+
 		"reason, on-behalf-of person and the Stage's policy. This request passes reason %q and on-behalf-of %q: if you planned "+
 		"with other values, propose with those; otherwise the Stage changed since you planned, so review the fresh plan and propose again",
 		e.Plan.IntentDigest, e.Spec.Reason, behalf)
@@ -412,11 +413,19 @@ func (e *PlanStaleError) Error() string {
 // PrincipalError is the client's own refusal of an agent proposal that names
 // no person it acts for, itself, a service account, a system user or the promoter: the
 // promoter would reject it, so it never reaches the cluster.
-type PrincipalError struct{ Code, Agent, Why string }
+// It is the catalog refusal at --on-behalf-of, whose code is the one
+// delivery.AdmitPrincipal answered.
+type PrincipalError struct {
+	*refusal.Refusal
+	Agent string
+}
 
 func (e *PrincipalError) Error() string {
-	return fmt.Sprintf("refused: an agent (%s) proposed this change; %s\n  fix: pass the person who asked for it with --on-behalf-of (MCP on_behalf_of)", e.Agent, e.Why)
+	return fmt.Sprintf("refused: an agent (%s) proposed this change; %s\n  fix: pass the person who asked for it with --on-behalf-of (MCP on_behalf_of)", e.Agent, e.Message)
 }
+
+// Unwrap is the refusal, so refusal.As finds it.
+func (e *PrincipalError) Unwrap() error { return e.Refusal }
 
 // Plan builds the operation a request describes and plans it, with what the
 // plan means for the caller.
@@ -905,9 +914,8 @@ func (d *Delivery) Propose(ctx context.Context, req delivery.Request) (*delivery
 	if err != nil {
 		return nil, plan, err
 	}
-	if r := delivery.AdmitPrincipal(spec, caller.Class, caller.Policy); r != "" {
-		code, why, _ := strings.Cut(r, ": ")
-		return nil, plan, &PrincipalError{Code: code, Agent: caller.User, Why: why}
+	if code, why := delivery.AdmitPrincipal(spec, caller.Class, caller.Policy); code != "" {
+		return nil, plan, &PrincipalError{Refusal: refusal.New(code, "--on-behalf-of", why), Agent: caller.User}
 	}
 	if req.IntentDigest != "" && req.IntentDigest != plan.IntentDigest {
 		return nil, plan, &PlanStaleError{Plan: plan, Spec: spec, Differs: delivery.IntentDiffers(spec, stage.Spec, req.IntentDigest)}
@@ -992,7 +1000,7 @@ func (d *Delivery) Approve(ctx context.Context, ns, name string, decision delive
 	access := d.WorkloadAccess(ctx, ns, st.Spec.WorkloadOf())
 	switch code, why := delivery.ApprovalRefusal(op.Spec, op.Status, op.Metadata.UID, spec, d.Now(), caller.Policy, freshness, access); code {
 	case "":
-	case "CannotUpdateWorkload":
+	case refusal.CannotUpdateWorkload:
 		return "", errors.New("you cannot " + access.Phrase() + ", and only people who may update the workload decide its changes; no decision was recorded")
 	default:
 		return "", errors.New("the promoter would not count this decision, so none was recorded: " + why)

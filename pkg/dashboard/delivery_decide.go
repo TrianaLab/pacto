@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // ── actions ────────────────────────────────────────────────────────────
@@ -100,7 +101,7 @@ func (s *Server) decisionSession(ctx context.Context, cli string) error {
 		return Refuse(http.StatusForbidden, "LoginNotConfigured", "this dashboard has no sign-in, so it serves no decisions")
 	}
 	if !a.State.SignedIn { // defence in depth: the sign-in gate turns a signed-out request away first
-		return Refuse(http.StatusUnauthorized, "LoginRequired", "sign in to decide")
+		return Refuse(http.StatusUnauthorized, string(refusal.LoginRequired), "sign in to decide")
 	}
 	return nil
 }
@@ -151,10 +152,10 @@ func (s *Server) deliveryDecide(ctx context.Context, in *decideInput) (*decideOu
 	access := delivery.AccessMemo([]delivery.StageObject{*stage}, api.WorkloadAccess)(ctx, in.Namespace, op.Spec.Stage)
 	if code, why := delivery.ApprovalRefusal(op.Spec, op.Status, op.Metadata.UID, approval, time.Now(), caller.Policy, delivery.PublishedFreshness(published), access); code != "" {
 		status := http.StatusForbidden
-		if code == "FreshLoginRequired" {
+		if code == refusal.FreshLoginRequired {
 			status = http.StatusUnauthorized
 		}
-		return nil, Refuse(status, code, why)
+		return nil, Refuse(status, string(code), why)
 	}
 	name, err := api.Approve(ctx, in.Namespace, in.Name, in.Body.Decision, in.Body.Note)
 	if err != nil {
