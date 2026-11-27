@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -147,7 +146,7 @@ func createHandler(a Authoring, served func(string) bool, version string) mcpsdk
 			return createFromPath(ctx, args, a.Init)
 		}
 		if args.Values != "" || args.Set != "" || args.RunPlugins != "" {
-			return nil, nil, errors.New("values, set and run_plugins go with from")
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, "from", "values, set and run_plugins go with from")
 		}
 		if args.Pactify {
 			return pactifyFolder(ctx, args, base)
@@ -271,15 +270,20 @@ func clusterArgs(args createArgs) (pactify.ClusterOptions, error) {
 }
 
 // errFromOverHTTP refuses pacto_create from on a server with no Initializer:
-// the command layer passes none over HTTP.
-var errFromOverHTTP = errors.New("creating from a golden path serves stdio only: over HTTP every caller would pull with this " +
-	"process's registry credentials; run pacto mcp over stdio beside the agent")
+// the command layer passes none over HTTP. Nothing was read or written, so
+// it is no CallFailed, and its next step is the CLI or a stdio server.
+func errFromOverHTTP() *refusal.Refusal {
+	r := refusal.New(refusal.ExecuteNeedsStdio, "from", "creating from a golden path serves stdio only: over HTTP every caller would pull with this "+
+		"process's registry credentials; run pacto mcp over stdio beside the agent").WithCLI("pacto init --from <ref>")
+	r.MCP = "" // no tool on this server creates from a golden path
+	return r
+}
 
 // createFromPath is pacto_create with from: `pacto init --from` for an agent.
 // A nil init refuses before anything is read, pulled or written.
 func createFromPath(ctx context.Context, args createArgs, init Initializer) (*mcpsdk.CallToolResult, any, error) {
 	if init == nil {
-		return nil, nil, errFromOverHTTP
+		return nil, nil, errFromOverHTTP()
 	}
 	if bad := fromConflicts(args); len(bad) > 0 {
 		return nil, nil, refusal.New(refusal.ArgumentInvalid, "from", fmt.Sprintf("from creates the service from a golden path, so it does not take %s: "+
