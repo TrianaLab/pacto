@@ -817,3 +817,28 @@ func TestEvaluateExtensionsOnlyNamedRefs(t *testing.T) {
 		t.Errorf("a set naming nothing judges nothing, got %+v", cov)
 	}
 }
+
+// TestEvaluate_ConfigurationMismatchNamesParameterCodes: a running value
+// outside an offering's parameter space reads with the code and path
+// block.Check gives before it ships (A-21).
+func TestEvaluate_ConfigurationMismatchNamesParameterCodes(t *testing.T) {
+	set := satisfied()
+	obs := evidence.NewConfigurationPresent(sr("configuration", "app"), true, false, prov(),
+		evidence.ParameterMismatch{Code: "ParameterOutOfRange", Path: "values.storageGi"},
+		evidence.ParameterMismatch{Code: "ParameterNotDeclared", Path: "values.storegeGi"})
+	for i := range set.Observations {
+		if set.Observations[i].Kind == obs.Kind && set.Observations[i].Subject == obs.Subject {
+			set.Observations[i] = obs
+		}
+	}
+	fs, _ := Evaluate(fullContract(), set)
+	for _, f := range fs {
+		if f.Code == finding.CodeConfigurationMismatch {
+			if want := `configuration "app" exists but does not conform to the declared schema: ParameterOutOfRange at values.storageGi, ParameterNotDeclared at values.storegeGi`; f.Message != want {
+				t.Fatalf("message %q, want %q", f.Message, want)
+			}
+			return
+		}
+	}
+	t.Fatalf("no CONFIGURATION_MISMATCH in %v", fs)
+}

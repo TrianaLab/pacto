@@ -8,6 +8,8 @@ See LICENSE file in the project root for full license text.
 package controller
 
 import (
+	"strings"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -63,12 +65,13 @@ var _ = Describe("Stage environment", func() {
 	}
 
 	It("refuses an environment that is no DNS label", func() {
-		for _, env := range []string{"../prod", "Prod", "prod/x", "-prod", ""} {
+		for _, env := range []string{"../prod", "Prod", "prod/x", "-prod", "", strings.Repeat("a", 64)} {
 			err := k8sClient.Create(ctx, stage("env-bad", env))
 			Expect(err).To(HaveOccurred(), env)
 			Expect(err.Error()).To(ContainSubstring("spec.environment"), env)
 		}
 		Expect(k8sClient.Create(ctx, stage("env-good", "pre-production"))).To(Succeed())
+		Expect(k8sClient.Create(ctx, stage("env-longest", strings.Repeat("a", 63)))).To(Succeed())
 	})
 
 	It("keeps environment fixed", func() {

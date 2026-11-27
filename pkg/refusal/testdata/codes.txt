@@ -149,6 +149,11 @@ RecordsUnreadable
 PermissionCheckFailed
 NotFound
 OutOfScope
+ActorMismatch
+OperationInvalid
+WrittenByPacto
+PointerGuarded
+ControllerOutOfBounds
 NotForThisCluster
 RequestExpired
 AmbiguousStage

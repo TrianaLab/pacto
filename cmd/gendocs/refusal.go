@@ -27,8 +27,8 @@ var familyTitles = map[refusal.Family]string{
 	refusal.FamilyInfo:       "Notes Pacto reports",
 }
 
-// writeRefusalPage writes the refusal reference page when the run is the
-// default one.
+// writeRefusalPage writes the refusal reference page and the chart's
+// refusal messages when the run is the default one.
 func writeRefusalPage(defaultRun bool) error {
 	if !defaultRun {
 		return nil
@@ -41,10 +41,11 @@ func writeRefusalPage(defaultRun bool) error {
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
-	if err == nil {
-		fmt.Printf("Generated %s\n", refusalReferencePath)
+	if err != nil {
+		return err
 	}
-	return err
+	fmt.Printf("Generated %s\n", refusalReferencePath)
+	return writeRefusalMessagesFile()
 }
 
 // writeRefusalReference writes the refusal reference page from the catalog:

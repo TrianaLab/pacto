@@ -167,6 +167,12 @@ const (
 	PermissionCheckFailed Code = "PermissionCheckFailed"
 	NotFound              Code = "NotFound"
 	OutOfScope            Code = "OutOfScope"
+	// Admission: what the chart's delivery admission policies refuse.
+	ActorMismatch         Code = "ActorMismatch"
+	OperationInvalid      Code = "OperationInvalid"
+	WrittenByPacto        Code = "WrittenByPacto"
+	PointerGuarded        Code = "PointerGuarded"
+	ControllerOutOfBounds Code = "ControllerOutOfBounds"
 
 	// Member family: what a member cluster refuses at intake and what the
 	// hub refuses a member plan or request with.
@@ -384,6 +390,11 @@ var catalog = []Entry{
 	{Code: PermissionCheckFailed, Family: FamilyDelivery, Meaning: "Pacto checked your Kubernetes permissions and the check failed", Next: "retry once the cluster answers access reviews", MCP: status},
 	{Code: NotFound, Family: FamilyDelivery, Meaning: "Pacto checked for what was named and found nothing the caller may see", Next: "pacto delivery status", MCP: status, NoClosest: true},
 	{Code: OutOfScope, Family: FamilyDelivery, Meaning: "Pacto checked the namespace against the dashboard's scope and it is outside it", Next: "ask for a dashboard scoped to that namespace", MCP: status, NoClosest: true},
+	{Code: ActorMismatch, Family: FamilyDelivery, Meaning: "Pacto checked the user, groups or login an Operation or an Approval records against the user creating it, and they differ", Next: "propose with pacto delivery propose or approve with pacto delivery approve, which record who you are", MCP: readOnly},
+	{Code: OperationInvalid, Family: FamilyDelivery, Meaning: "Pacto checked the form of the Operation: a correlation ID of at most 128 printable ASCII characters and the delivery record finalizer", Next: "pacto delivery propose --stage <stage> --type <type>, which sets both", MCP: opPlan},
+	{Code: WrittenByPacto, Family: FamilyDelivery, Meaning: "Pacto checked an operation type, a name, a field or a status that only the Pacto delivery promoter or recorder writes, and the request writes it", Next: "leave it to Pacto and read it with pacto delivery get <operation>", MCP: readOnly},
+	{Code: PointerGuarded, Family: FamilyDelivery, Meaning: "Pacto checked who changes a delivery pointer, what applies it or the trusted root it verifies against, and only break-glass, the GitOps controller or the promoter changes them", Next: "pacto delivery propose --stage <stage> --to <digest>, or use break-glass", MCP: opPlan},
+	{Code: ControllerOutOfBounds, Family: FamilyDelivery, Meaning: "Pacto checked what its own controllers write and the promoter or the recorder reached outside the objects and fields it may change", Next: "pacto delivery status, then read the logs of the promoter and the recorder", MCP: status},
 
 	// member
 	{Code: NotForThisCluster, Family: FamilyMember, Meaning: "Pacto checked the member the request names and it is another cluster", Next: nextPlan, MCP: status},

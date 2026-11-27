@@ -47,3 +47,27 @@ func TestRefusalReferenceSkipsEmptyFamilies(t *testing.T) {
 		t.Fatal("an empty family has a section")
 	}
 }
+
+// TestRefusalMessagesAreCurrent: the committed chart template renders the
+// codes admission.yaml cites from the catalog, and a code outside the
+// catalog fails the run.
+func TestRefusalMessagesAreCurrent(t *testing.T) {
+	admission, err := os.ReadFile("../../" + admissionPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	if err := writeRefusalMessages(&b, admission); err != nil {
+		t.Fatal(err)
+	}
+	committed, err := os.ReadFile("../../" + refusalMessagesPath)
+	if err != nil || string(committed) != b.String() {
+		t.Fatalf("%s is stale: run make gen-cli-docs (%v)", refusalMessagesPath, err)
+	}
+	if !strings.Contains(b.String(), "PointerGuarded: {{ . }}. Next: ") {
+		t.Fatal("the template lacks the pointer guard")
+	}
+	if err := writeRefusalMessages(&b, []byte(`include "pacto-operator.refusal.NoSuchCode"`)); err == nil {
+		t.Fatal("an uncatalogued code rendered")
+	}
+}

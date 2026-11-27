@@ -2,9 +2,11 @@
 # makes it (a folder under conformance/, consuming the offering in
 # conformance/pg), the invalid input and the code each layer answers.
 # n/a marks a layer that cannot see the mistake. Drivers: check
-# (TestConformanceCheck), plan (TestConformancePlan); admission, after_apply,
-# mcp, form and kind land with the stories that own them; a story that adds
-# a code appends its row.
+# (TestConformanceCheck), plan (TestConformancePlan), admission
+# (TestConformanceAdmission, integrations/kubernetes/internal/admission) and
+# after_apply (TestConformanceAfterApply,
+# integrations/kubernetes/internal/observer); mcp, form and kind land with
+# the stories that own them; a story that adds a code appends its row.
 rows:
   - name: out of range
     fixture: out-of-range
@@ -114,5 +116,15 @@ rows:
     check: n/a
     plan: BlockSignatureUnverified
     admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: pointer source changed by hand
+    fixture: ""
+    input: "spec.url of a labelled delivery pointer patched by a namespace editor"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: PointerGuarded
     after_apply: n/a
     kind: n/a

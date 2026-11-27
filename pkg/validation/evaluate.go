@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -215,11 +216,24 @@ func (e *evaluator) configurations(cfgs []contract.Configuration) {
 				}
 				if !p.Conformant {
 					return true, finding.CodeConfigurationMismatch,
-						fmt.Sprintf("configuration %q exists but does not conform to the declared schema", name)
+						fmt.Sprintf("configuration %q exists but does not conform to the declared schema", name) + mismatchDetail(p.Mismatches)
 				}
 				return false, "", ""
 			})
 	}
+}
+
+// mismatchDetail names each parameter mismatch as "<code> at <path>", the
+// codes block.Check gives the same values before they ship.
+func mismatchDetail(ms []evidence.ParameterMismatch) string {
+	parts := make([]string, len(ms))
+	for i, m := range ms {
+		parts[i] = m.Code + " at " + m.Path
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return ": " + strings.Join(parts, ", ")
 }
 
 // Workload: required iff declared. Service-scoped subject (matched by c.Service.Name).

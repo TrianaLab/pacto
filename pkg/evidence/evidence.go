@@ -137,6 +137,16 @@ type DependencyObservation struct {
 type ConfigurationObservation struct {
 	Present    bool `json:"present"`
 	Conformant bool `json:"conformant"` // meaningful only when Present==true AND conformance was evaluated
+	// Mismatches names each running value outside the parameter space of the offering the
+	// configuration consumes, by parameter code and path, never by value (INV-5).
+	Mismatches []ParameterMismatch `json:"mismatches,omitempty"`
+}
+
+// ParameterMismatch is one running value outside an offering's parameter space: the catalog's
+// parameter code (ParameterOutOfRange, ParameterNotDeclared and the rest) and the path of the value.
+type ParameterMismatch struct {
+	Code string `json:"code"`
+	Path string `json:"path"`
 }
 type PersistenceObservation struct {
 	Durable bool `json:"durable"`
@@ -696,10 +706,11 @@ func NewDependencyObservation(subject SubjectRef, p DependencyObservation, prov 
 }
 
 // NewConfigurationPresent constructs an Observed configuration observation. When present is true,
-// conformant indicates whether the config passed schema validation (meaningful only when evaluated).
-func NewConfigurationPresent(subject SubjectRef, present bool, conformant bool, prov Provenance) Observation {
+// conformant indicates whether the config passed schema validation (meaningful only when evaluated),
+// and mismatches name the values outside an offering's parameter space.
+func NewConfigurationPresent(subject SubjectRef, present bool, conformant bool, prov Provenance, mismatches ...ParameterMismatch) Observation {
 	return Observation{Kind: ConfigurationPresent, Subject: subject, Outcome: Observed,
-		Value: mustMarshal(ConfigurationObservation{Present: present, Conformant: conformant}), Provenance: prov}
+		Value: mustMarshal(ConfigurationObservation{Present: present, Conformant: conformant, Mismatches: mismatches}), Provenance: prov}
 }
 
 // NewPersistenceObserved constructs an Observed persistence observation carrying durability only.

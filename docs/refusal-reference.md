@@ -184,6 +184,11 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `PermissionCheckFailed` | Pacto checked your Kubernetes permissions and the check failed | retry once the cluster answers access reviews | `pacto_delivery_status` |
 | `NotFound` | Pacto checked for what was named and found nothing the caller may see | `pacto delivery status` | `pacto_delivery_status` |
 | `OutOfScope` | Pacto checked the namespace against the dashboard's scope and it is outside it | ask for a dashboard scoped to that namespace | `pacto_delivery_status` |
+| `ActorMismatch` | Pacto checked the user, groups or login an Operation or an Approval records against the user creating it, and they differ | propose with pacto delivery propose or approve with pacto delivery approve, which record who you are | `pacto_delivery_get` |
+| `OperationInvalid` | Pacto checked the form of the Operation: a correlation ID of at most 128 printable ASCII characters and the delivery record finalizer | `pacto delivery propose --stage <stage> --type <type>, which sets both` | `pacto_delivery_operation_plan` |
+| `WrittenByPacto` | Pacto checked an operation type, a name, a field or a status that only the Pacto delivery promoter or recorder writes, and the request writes it | leave it to Pacto and read it with pacto delivery get &lt;operation&gt; | `pacto_delivery_get` |
+| `PointerGuarded` | Pacto checked who changes a delivery pointer, what applies it or the trusted root it verifies against, and only break-glass, the GitOps controller or the promoter changes them | `pacto delivery propose --stage <stage> --to <digest>, or use break-glass` | `pacto_delivery_operation_plan` |
+| `ControllerOutOfBounds` | Pacto checked what its own controllers write and the promoter or the recorder reached outside the objects and fields it may change | `pacto delivery status, then read the logs of the promoter and the recorder` | `pacto_delivery_status` |
 
 ## Member clusters
 
