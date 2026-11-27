@@ -23,6 +23,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -249,7 +250,8 @@ func validateConfigAgainstSchema(ctx context.Context, parsed any, cfg contract.C
 // parameterMismatches judges the values a configuration hands an offering with block.Check, the
 // validator pacto check and the delivery gate use, so a running value gets the code and path it
 // gets before it ships. nil when the ref names no offering whose schema reads, or the values are
-// not an object.
+// not an object. OfferingSchemaOpen describes the offering's schema, not the running value, so it
+// is no mismatch: conformance then rests on the schema's own validation.
 func parameterMismatches(ctx context.Context, r validation.ResolvedConfigRef, parsed any) []evidence.ParameterMismatch {
 	params, why := validation.OfferingSchema(r)
 	values, ok := parsed.(map[string]any)
@@ -258,7 +260,9 @@ func parameterMismatches(ctx context.Context, r validation.ResolvedConfigRef, pa
 	}
 	var out []evidence.ParameterMismatch
 	for _, f := range block.Check(ctx, block.Input{Block: block.Block{Params: params}, Values: values}) {
-		out = append(out, evidence.ParameterMismatch{Code: string(f.Code), Path: f.Path})
+		if f.Code != refusal.OfferingSchemaOpen {
+			out = append(out, evidence.ParameterMismatch{Code: string(f.Code), Path: f.Path})
+		}
 	}
 	return out
 }

@@ -119,6 +119,23 @@ func TestConformanceAfterApply(t *testing.T) {
 	}
 }
 
+// TestObserverOpenOfferingSchemaIsNoMismatch: an offering whose schema is
+// open says nothing about the running value, so a value its schema accepts
+// stays conformant and one it refuses is non-conformant with no parameter
+// code, never OfferingSchemaOpen as a confirmed contradiction.
+func TestObserverOpenOfferingSchemaIsNoMismatch(t *testing.T) {
+	open := fstest.MapFS{"schema.json": {Data: []byte(`{"type":"object","properties":{"storageGi":{"type":"integer","maximum":500}}}`)}}
+	for _, tc := range []struct {
+		content    string
+		conformant bool
+	}{{"storageGi: 20\n", true}, {"storageGi: 900\n", false}} {
+		p, err := offeringConfigInput(t, open, tc.content)[0].GetConfigurationObservation()
+		if err != nil || p.Conformant != tc.conformant || len(p.Mismatches) != 0 {
+			t.Errorf("%q: %+v, %v", tc.content, p, err)
+		}
+	}
+}
+
 // TestObserverReportsParameterCode: a running value outside an offering's
 // parameter space is a mismatch named by the code block.Check gives it;
 // values that are no object stay unnamed and non-conformant.
