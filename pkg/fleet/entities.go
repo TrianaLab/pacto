@@ -144,6 +144,12 @@ type EntityFilter struct {
 	// OutsideContract keeps the EXTERNAL systems with at least one managed
 	// resource no offering produced (see resourceContract).
 	OutsideContract bool
+	// NeedsSomeone keeps the declared SERVICES that need a person: non-compliant
+	// or with an invalid contract, or with no owner or disputed owners.
+	NeedsSomeone bool
+	// Linked keeps the SERVICES with a workload the operator linked to their
+	// published contract with no Pacto (a target carrying [ObservedLink]).
+	Linked bool
 	// Sort orders the answer: "" by kind then key, SortName by label in natural
 	// order (target-2 before target-10), SortHealth least healthy first, then by
 	// name. Paging walks the sorted answer, so every page agrees with the order.
@@ -462,6 +468,8 @@ type crossKind struct {
 	// EntityFilter.Cluster and the revisions a target there runs.
 	clusterServices  map[ServiceKey]bool
 	clusterRevisions map[RevisionKey]bool
+	// linkedServices are the services with a target the operator linked with no Pacto.
+	linkedServices map[ServiceKey]bool
 	// audience is the services of EntityFilter.Audience and audienceDomains
 	// their domains.
 	audience        serviceSet
@@ -491,6 +499,14 @@ func (q *Query) crossKindSets(f EntityFilter) crossKind {
 	}
 	if f.Cluster != "" {
 		x.clusterServices, x.clusterRevisions = q.clusterMembers(f.Cluster)
+	}
+	if f.Linked {
+		x.linkedServices = map[ServiceKey]bool{}
+		for _, t := range q.snap.Targets {
+			if t.Link != nil {
+				x.linkedServices[t.ServiceKey] = true
+			}
+		}
 	}
 	x.audience, x.audienceDomains = q.audienceDomains(f.Audience)
 	return x
@@ -727,6 +743,8 @@ func validateFilterCombos(f EntityFilter) error {
 		{"lifecycle", f.Lifecycle, []EntityKind{KindService, KindOffering}},
 		{"class", f.Class, []EntityKind{KindExternal}},
 		{"outsideContract", boolValue(f.OutsideContract), []EntityKind{KindExternal}},
+		{"needsSomeone", boolValue(f.NeedsSomeone), []EntityKind{KindService}},
+		{"linked", boolValue(f.Linked), []EntityKind{KindService}},
 	} {
 		if err := appliesTo(c.field, c.value, c.kinds...); err != nil {
 			return err
@@ -1000,7 +1018,7 @@ func (q *Query) entityMatches(r EntityRef, f EntityFilter, x crossKind) bool {
 		(f.OwnerKey == "" || q.entityOwnedByKey(r, f.OwnerKey, x)) &&
 		q.entityInAudience(r, f.Audience, x) &&
 		q.matchPlacement(r, f, x) &&
-		q.matchServiceState(r, f) &&
+		q.matchServiceState(r, f, x) &&
 		(f.Readiness == "" || q.matchReadinessState(r, f.Readiness)) &&
 		q.matchGoldenPath(r, f) && declarationMatches(f.Declaration, r) && groupMatches(f.Group, r) &&
 		q.matchOrganization(r, f, x)
@@ -1150,9 +1168,25 @@ func (q *Query) serviceCapabilities(s *ServiceRecord) []string {
 }
 
 // matchServiceState applies the ownership and knowledge-gap filters.
-func (q *Query) matchServiceState(r EntityRef, f EntityFilter) bool {
+func (q *Query) matchServiceState(r EntityRef, f EntityFilter, x crossKind) bool {
 	return (f.Ownership == "" || q.matchOwnershipState(r, f.Ownership)) &&
-		(f.Gap == "" || q.matchGap(r, f.Gap))
+		(f.Gap == "" || q.matchGap(r, f.Gap)) &&
+		(!f.NeedsSomeone || q.needsSomeone(r)) &&
+		(!f.Linked || r.Kind == KindService && x.linkedServices[ServiceKey(r.Key)])
+}
+
+// needsSomeone reports whether a declared SERVICE needs a person: it breaks its
+// contract, its contract is invalid, or it has no owner or disputed owners. An
+// unknown state is no reason by itself: unknown is never counted as a problem.
+func (q *Query) needsSomeone(r EntityRef) bool {
+	if r.Kind != KindService || r.Declaration == DeclarationInferred {
+		return false
+	}
+	if r.Status == StatusNonCompliant || r.Status == StatusInvalid {
+		return true
+	}
+	b, _ := q.ownershipBucket(q.snap.Services[ServiceKey(r.Key)])
+	return b == OwnershipUnowned || b == OwnershipConflicting
 }
 
 // matchOwnershipState reports whether a SERVICE reference is in the requested

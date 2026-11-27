@@ -72,7 +72,7 @@ func ListKinds(kind string, f EntityFilter) []EntityKind {
 	switch {
 	case kind != "":
 		return []EntityKind{EntityKind(kind)}
-	case f.Template == TemplateOnly || f.Declaration == DeclarationInferred || f.Group != "":
+	case f.Template == TemplateOnly || f.Declaration == DeclarationInferred || f.Group != "" || f.NeedsSomeone || f.Linked:
 		return []EntityKind{KindService}
 	case f.Readiness != "":
 		return []EntityKind{KindRevision}

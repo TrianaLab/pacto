@@ -382,3 +382,21 @@ func TestObservedLinkOtherVersionsMessage(t *testing.T) {
 		t.Fatalf("limitations %+v", ls)
 	}
 }
+
+func TestEntitiesLinkedFilter(t *testing.T) {
+	rev := handoverRev(t, declOf{service: "payments", version: "2.3.0", noDeclaration: true})
+	lt := linkedPayments("payments", minutesAgo(30))
+	lt.Digest = rev.Digest
+	q := NewQuery(linkSnap(t, []RawRevision{rev}, nil, []RawTarget{lt}, new(paymentsWorkload(minutesAgo(50)))))
+	l, err := q.Entities(EntityFilter{Kinds: []EntityKind{KindService}, Linked: true})
+	if err != nil || len(l.Entities) != 1 || l.Entities[0].Key != string(paymentsKey) {
+		t.Fatalf("linked %+v, %v", l, err)
+	}
+	if ks := ListKinds("", EntityFilter{Linked: true}); !slices.Equal(ks, []EntityKind{KindService}) {
+		t.Errorf("kinds %v", ks)
+	}
+	none := NewQuery(linkSnap(t, []RawRevision{rev}, []RawTarget{paymentsTarget("payments")}, nil, nil))
+	if l, err := none.Entities(EntityFilter{Kinds: []EntityKind{KindService}, Linked: true}); err != nil || len(l.Entities) != 0 {
+		t.Errorf("unlinked %+v, %v", l, err)
+	}
+}

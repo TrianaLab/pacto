@@ -597,6 +597,8 @@ func fleetEntitiesTool() *mcpsdk.Tool {
 			"failed":            {Type: "boolean", Description: "With kind offering: offerings with at least one failed provisioning request"},
 			"class":             {Type: "string", Description: "External systems of this class (lists kind external when kind is empty)", Enum: fleet.ExternalClasses()},
 			"outside_contract":  {Type: "boolean", Description: "External systems with a managed resource no offering produced (lists kind external when kind is empty)"},
+			"needs_someone":     {Type: "boolean", Description: "Declared services that need a person: non-compliant, an invalid contract, no owner or disputed owners (lists kind service when kind is empty)"},
+			"linked":            {Type: "boolean", Description: "Services with a workload the operator linked to their published contract with no Pacto (lists kind service when kind is empty)"},
 			"limit":             {Type: "integer", Description: "Maximum results (bounded)"},
 			"offset":            {Type: "integer", Description: "Number of results to skip, for paging"},
 		}, nil),
@@ -635,6 +637,8 @@ type fleetEntitiesArgs struct {
 	Failed          bool   `json:"failed"`
 	Class           string `json:"class"`
 	OutsideContract bool   `json:"outside_contract"`
+	NeedsSomeone    bool   `json:"needs_someone"`
+	Linked          bool   `json:"linked"`
 	Limit           int    `json:"limit"`
 	Offset          int    `json:"offset"`
 }
@@ -652,7 +656,7 @@ func fleetEntitiesHandler(q *fleet.Query, link bool) mcpsdk.ToolHandlerFor[fleet
 			Template: a.Template, Declaration: a.Declaration, Group: a.Group, CreatedFrom: a.CreatedFrom,
 			HasNonCompliant: a.HasNonCompliant, SourceKind: a.SourceKind, Lifecycle: a.Lifecycle, Failed: a.Failed,
 			Capability: a.Capability, Domain: a.Domain, Service: a.Service, Source: a.Source,
-			Scope: a.Scope, Readiness: a.Readiness, SourceHealth: a.SourceHealth, Class: a.Class, OutsideContract: a.OutsideContract,
+			Scope: a.Scope, Readiness: a.Readiness, SourceHealth: a.SourceHealth, Class: a.Class, OutsideContract: a.OutsideContract, NeedsSomeone: a.NeedsSomeone, Linked: a.Linked,
 		}
 		f.Kinds = fleet.ListKinds(a.Kind, f)
 		return productResult(link, productview.ToEntityList)(q.Entities(f))

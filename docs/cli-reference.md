@@ -1791,6 +1791,8 @@ pacto fleet entities [text] [flags]
       --kind string                      entity kind (service, revision, target, owner, source, domain, offering, external; empty lists services, owners, domains and offerings)
       --lifecycle string                 offerings whose worst provider lifecycle (each provider's newest revision a target runs, else its newest readable one), or services whose newest revision, is deprecated or sunset
       --limit int                        maximum results (0 = 100, capped at 500)
+      --linked[=true|false]              services with a workload the operator linked to their contract with no Pacto (lists kind service)
+      --needs-someone[=true|false]       declared services that need a person: non-compliant, invalid, no owner or disputed owners (lists kind service)
       --offering string                  services that provide this platform offering, and the offering itself
       --offset int                       result offset for paging
       --outside-contract[=true|false]    external systems with a managed resource no offering produced (lists kind external)
