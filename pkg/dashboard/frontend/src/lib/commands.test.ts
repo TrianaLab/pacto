@@ -46,7 +46,7 @@ describe('buildCommands — capability-aware views (Part 1: one destination per 
     const groups = buildCommands('', [], true);
     const hrefs = (groups.find((g) => g.label === 'Views')?.items || []).map((v) => v.href);
     expect(hrefs).toContain('#/fleet');
-    expect(hrefs).toContain('#/fleet/services');
+    expect(hrefs).toContain('#/fleet?groupBy=domain&showing=all&fold=services');
     expect(hrefs).toContain('#/fleet/graph');
     expect(hrefs).toContain('#/fleet?groupBy=team');
     // Never the legacy roots on a Fleet host (no second door to a superseded UI).
@@ -111,7 +111,7 @@ describe('buildCommands — capability-aware views (Part 1: one destination per 
   it('finds the external systems by the words a user types', () => {
     for (const q of ['external', 'vendor', 'third party']) {
       const views = buildCommands(q, [], true).find((g) => g.label === 'Views')?.items || [];
-      expect(views.map((v) => [v.label, v.href])).toEqual([['External systems', '#/fleet/externals']]);
+      expect(views.map((v) => [v.label, v.href])).toEqual([['External systems', '#/fleet?showing=all&fold=externals']]);
     }
   });
 

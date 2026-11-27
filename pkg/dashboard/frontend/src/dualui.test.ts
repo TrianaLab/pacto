@@ -61,7 +61,7 @@ describe('dual-UI guard — Fleet host canonicalizes legacy routes to the produc
 
   it('redirects the legacy Services list to the product Services list', async () => {
     const { target, app } = await mountAt('#/services');
-    expect(location.hash).toBe('#/fleet/services');
+    expect(location.hash).toBe('#/fleet?groupBy=domain&showing=all&fold=services');
     expect(q(target, '.app-loading')).toBeNull(); // committed to the product view, not stuck loading
     unmount(app); document.body.removeChild(target);
   });

@@ -125,7 +125,7 @@ describe('ScopedPostureFigure', () => {
     expect(t.querySelector('.fig-q')?.textContent).toBe('How compliant are the services this person owns?');
     const more = t.querySelector('[data-testid="posture-span"] a[data-lists]') as HTMLAnchorElement;
     expect([more.textContent, more.getAttribute('href'), more.dataset.lists]).toEqual(['2 more', '#/fleet/domains?ownerKey=dri%3Aalice', '5']);
-    expect(t.querySelector('.fig-aside a')?.getAttribute('href')).toBe('#/fleet/services?ownerKey=dri%3Aalice');
+    expect(t.querySelector('.fig-aside a')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&ownerKey=dri%3Aalice');
     expect(t.querySelector('.fig-aside')?.textContent).not.toContain('No identified owner');
   });
   it('on a domain page names its owners and counts the services no owner can name', async () => {
@@ -135,6 +135,6 @@ describe('ScopedPostureFigure', () => {
     expect(t.querySelector('.fig-q')?.textContent).toBe('How compliant are the services in this domain?');
     expect(t.querySelector('[data-testid="posture-span"] a[data-lists]')).toBeNull();
     const none = Array.from(t.querySelectorAll('.fig-aside a')).find((a) => a.getAttribute('href')?.includes('unidentified'));
-    expect([none?.textContent, none?.getAttribute('href')]).toEqual(['4', '#/fleet/services?ownership=unidentified&businessDomain=pay']);
+    expect([none?.textContent, none?.getAttribute('href')]).toEqual(['4', '#/fleet?groupBy=domain&showing=all&fold=services&ownership=unidentified&businessDomain=pay']);
   });
 });

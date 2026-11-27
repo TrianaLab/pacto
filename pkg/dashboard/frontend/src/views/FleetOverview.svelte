@@ -4,7 +4,7 @@
   import { formatCount } from '../lib/format.ts';
   import { snapshotKnowledge, decideViewState, allClearAllowed } from '../lib/knowledgeState.ts';
   import { splitEntryPoints, businessDomainLabel, UNKNOWN_DOMAIN, NO_DOMAIN, GAP_WORDS } from '../lib/entityLabels.ts';
-  import { fleetAttentionUrl, fleetOverviewUrl, fleetSourcesUrl, fleetServicesUrl, fleetTeamsUrl, fleetEntityListUrl, fleetDomainsUrl, fleetEntityUrl, fleetGoldenPathsUrl, fleetExternalsUrl, fleetChangesUrl, fleetGraphDiscoveryUrl, deliveryInboxUrl, hashForHref } from '../lib/router.ts';
+  import { fleetAttentionUrl, fleetOverviewUrl, fleetSourcesUrl, fleetServicesUrl, fleetTeamsUrl, fleetEntityListUrl, fleetDomainsUrl, fleetEntityUrl, fleetGoldenPathsUrl, fleetExternalsUrl, fleetChangesUrl, fleetGraphDiscoveryUrl, deliveryInboxUrl, hashForHref, SERVICE_FILTERS } from '../lib/router.ts';
   import { ownershipSegments, ownershipHrefs, readinessSegments, complianceSegments, statusHrefs, healthSegments, knowledgeSegments, KNOWLEDGE_GAPS } from '../lib/distributions.ts';
   import { createProductLoader } from '../lib/productLoader.svelte.ts';
   import { formatDateTime, formatDate } from '../lib/dateFormat.ts';
@@ -24,6 +24,8 @@
   import ShowingChip from '../components/ShowingChip.svelte';
   import WaitingStrip from '../components/WaitingStrip.svelte';
   import TeamList from '../components/TeamList.svelte';
+  import ServiceList from '../components/ServiceList.svelte';
+  import ExternalSystems from '../components/ExternalSystems.svelte';
   import HelpTip from '../components/HelpTip.svelte';
   import PostureBars from '../components/viz/PostureBars.svelte';
   import DistributionBar from '../components/viz/DistributionBar.svelte';
@@ -99,6 +101,9 @@
   const toggleGaps = () => replaceHashParams({ gaps: gapsShown ? null : 'all', only: null, missing: null });
   // More details keeps its open state in the URL, so a reload or Back finds it as left.
   let moreOpen = $derived(params.more === '1');
+  // The Every service fold's filters, page and Show filter, as the URL carries them.
+  const serviceParams = $derived({ ...Object.fromEntries([...SERVICE_FILTERS, 'services'].map((k) => [k, params[k] || ''])),
+    offset: params.soffset || '', limit: params.slimit || '', sort: params.ssort || '', fold: params.fold || '' });
   const setMore = (open) => { moreOpen = open; replaceHashParams({ more: open ? '1' : null }); };
   const openChecklist = () => { setMore(true); tick().then(() => document.getElementById('sec-knowledge')?.scrollIntoView({ block: 'start' })); };
   // Full screen opens the same map with the same state.
@@ -329,6 +334,11 @@
     <LazyView load={loadFleetMap} variant="embedded" {params} {delivery} />
     <!-- Grouped by team, every team is one search away (the Owners list, folded in, P23). -->
     {#if params.groupBy === 'team'}<TeamList {refreshTick} />{/if}
+    <!-- Every service and every external system, collapsed for fine search (the Services
+         and external lists, folded in, P24); a list filter in the URL opens its fold. -->
+    <ServiceList {...serviceParams} {refreshTick} />
+    <ExternalSystems xq={params.xq || ''} klass={params.class || ''} outsideContract={params.outsideContract || ''}
+      xoffset={params.xoffset || ''} xsort={params.xsort || ''} fold={params.fold || ''} {refreshTick} />
   </section>
   {/if}
   {/snippet}

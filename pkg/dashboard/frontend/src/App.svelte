@@ -26,7 +26,6 @@
   import DeliveryUnavailable from './components/DeliveryUnavailable.svelte';
   import EmptyState from './components/EmptyState.svelte';
   import EntitySearch from './EntitySearch.svelte';
-  import FleetServicesView from './views/FleetServicesView.svelte';
   import LegacyEntityRedirect from './views/LegacyEntityRedirect.svelte';
 
   // The views that carry cytoscape, d3 and the charts load on first use.
@@ -44,7 +43,6 @@
   const loadChangeAnalysisView = once(() => import('./views/ChangeAnalysisView.svelte'));
   const loadOwnerDetailView = once(() => import('./views/OwnerDetailView.svelte'));
   const loadFleetGoldenPathsView = once(() => import('./views/FleetGoldenPathsView.svelte'));
-  const loadFleetExternalsView = once(() => import('./views/FleetExternalsView.svelte'));
   const loadFleetOfferingsView = once(() => import('./views/FleetOfferingsView.svelte'));
   const loadFleetMetricsView = once(() => import('./views/FleetMetricsView.svelte'));
   const loadGlossaryView = once(() => import('./views/GlossaryView.svelte'));
@@ -522,29 +520,6 @@
     {/if}
   {:else if route.view === 'fleet-feed'}
     <LazyView load={loadFeedView} params={route.params} {refreshTick} />
-  {:else if route.view === 'fleet-services'}
-    <FleetServicesView
-      text={route.params.text || ''}
-      owner={route.params.owner || ''}
-      ownerKey={route.params.ownerKey || ''}
-      ownership={route.params.ownership || ''}
-      gap={route.params.gap || ''}
-      status={route.params.status || ''}
-      domain={route.params.domain || ''}
-      businessDomain={route.params.businessDomain || ''}
-      capability={route.params.capability || ''}
-      offering={route.params.offering || ''}
-      consumes={route.params.consumes || ''}
-      createdFrom={route.params.createdFrom || ''}
-      declaration={route.params.declaration || ''}
-      group={route.params.group || ''}
-      phase={route.params.phase || ''}
-      cluster={route.params.cluster || ''}
-      offset={route.params.offset || ''}
-      limit={route.params.limit || ''}
-      sort={route.params.sort || ''}
-      {refreshTick}
-    />
   {:else if route.view === 'fleet-domains'}
     <LazyView load={loadFleetDomainsView} text={route.params.text || ''} offset={route.params.offset || ''}
       limit={route.params.limit || ''} hasNonCompliant={route.params.hasNonCompliant || ''} ownerKey={route.params.ownerKey || ''}
@@ -553,10 +528,6 @@
     <LazyView load={loadFleetOfferingsView} text={route.params.text || ''} offset={route.params.offset || ''}
       limit={route.params.limit || ''} lifecycle={route.params.lifecycle || ''} failed={route.params.failed || ''}
       inferred={route.params.inferred || ''} sort={route.params.sort || ''} {refreshTick} />
-  {:else if route.view === 'fleet-externals'}
-    <LazyView load={loadFleetExternalsView} text={route.params.text || ''} klass={route.params.class || ''}
-      outsideContract={route.params.outsideContract || ''} offset={route.params.offset || ''} limit={route.params.limit || ''}
-      sort={route.params.sort || ''} {refreshTick} />
   {:else if route.view === 'fleet-golden-paths'}
     <LazyView load={loadFleetGoldenPathsView} text={route.params.text || ''} offset={route.params.offset || ''}
       limit={route.params.limit || ''}

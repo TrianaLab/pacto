@@ -23,14 +23,14 @@ describe('platform-offering routes', () => {
 
   it('round-trips the consumes filter on services', () => {
     const url = fleetServicesUrl({ consumes: 'postgresql' });
-    expect(url).toBe('#/fleet/services?consumes=postgresql');
-    expect(parseHash(url)).toEqual({ view: 'fleet-services', params: { consumes: 'postgresql' } });
+    expect(url).toBe('#/fleet?groupBy=domain&showing=all&fold=services&consumes=postgresql');
+    expect(parseHash(url)).toEqual({ view: 'fleet-overview', params: { groupBy: 'domain', showing: 'all', fold: 'services', consumes: 'postgresql' } });
   });
 
   it('round-trips the offering filter on services', () => {
     const url = fleetServicesUrl({ offering: 'postgresql' });
-    expect(url).toBe('#/fleet/services?offering=postgresql');
-    expect(parseHash(url)).toEqual({ view: 'fleet-services', params: { offering: 'postgresql' } });
+    expect(url).toBe('#/fleet?groupBy=domain&showing=all&fold=services&offering=postgresql');
+    expect(parseHash(url)).toEqual({ view: 'fleet-overview', params: { groupBy: 'domain', showing: 'all', fold: 'services', offering: 'postgresql' } });
   });
 });
 

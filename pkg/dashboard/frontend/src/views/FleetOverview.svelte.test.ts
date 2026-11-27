@@ -89,7 +89,7 @@ describe('FleetOverview — operational landing (scenarios 1-5)', () => {
     await vi.waitFor(() => expect(target.querySelector('[data-testid="overview-services-line"]')).toBeTruthy());
     const line = target.querySelector('[data-testid="overview-services-line"]') as HTMLElement;
     expect(line.textContent?.replace(/\s+/g, ' ').trim()).toBe('7: 3 declared, 4 external (2 hidden)');
-    expect(line.querySelector('[data-testid="overview-externals"]')?.getAttribute('href')).toBe('#/fleet/externals');
+    expect(line.querySelector('[data-testid="overview-externals"]')?.getAttribute('href')).toBe('#/fleet?showing=all&fold=externals');
     expect(line.querySelector('[title]')?.getAttribute('title')).toBe('External systems only services you cannot see declare');
     unmount(component); document.body.removeChild(target);
   });
@@ -103,7 +103,7 @@ describe('FleetOverview — operational landing (scenarios 1-5)', () => {
     await vi.waitFor(() => expect(target.querySelector('[data-testid="overview-services-line"]')).toBeTruthy());
     const line = target.querySelector('[data-testid="overview-services-line"]') as HTMLElement;
     expect(line.textContent?.replace(/\s+/g, ' ').trim()).toBe('12: 3 declared, 5 inferred, 4 external');
-    expect(line.querySelector('[data-testid="overview-inferred"]')?.getAttribute('href')).toBe('#/fleet/services?declaration=inferred');
+    expect(line.querySelector('[data-testid="overview-inferred"]')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&declaration=inferred');
     unmount(component); document.body.removeChild(target);
   });
 
@@ -145,7 +145,7 @@ describe('FleetOverview — operational landing (scenarios 1-5)', () => {
     // speaks about zero services.
     const answer = target.querySelector('[data-testid="overview-answer"]') as HTMLElement;
     expect(answer.textContent?.replace(/\s+/g, ' ').trim()).toBe('Is anything wrong? No contracts yet. Pacto sees 7 workloads as inferred services; a contract lets it check them.');
-    expect(answer.querySelector('a')?.getAttribute('href')).toBe('#/fleet/services?declaration=inferred');
+    expect(answer.querySelector('a')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&declaration=inferred');
     expect(target.textContent).not.toContain('Nothing is broken');
     expect(target.textContent).not.toContain('No declared services yet.');
     unmount(component); document.body.removeChild(target);
@@ -168,7 +168,7 @@ describe('FleetOverview — operational landing (scenarios 1-5)', () => {
     const aside = target.querySelector('[data-testid="trust-figure"] .fig-aside') as HTMLElement;
     expect(aside.querySelector('.dist-title')?.textContent).toBe('What the snapshot says about 3 services');
     const hrefs = Array.from(aside.querySelectorAll('a')).map((a) => a.getAttribute('href'));
-    expect(hrefs).toEqual(expect.arrayContaining(['#/fleet/services?status=NonCompliant', '#/fleet/services', '#/fleet/revisions', '#/fleet/targets']));
+    expect(hrefs).toEqual(expect.arrayContaining(['#/fleet?groupBy=domain&showing=all&fold=services&status=NonCompliant', '#/fleet?groupBy=domain&showing=all&fold=services', '#/fleet/revisions', '#/fleet/targets']));
     // Where the numbers came from: the provenance strip, partial in words.
     expect(target.querySelector('[data-testid="trust-figure"] [data-testid="provenance"]')?.textContent)
       .toContain('Partial: 1 of 7 sources unavailable, 1 partial');
@@ -459,9 +459,9 @@ describe('FleetOverview — every band draws a complete population', () => {
     // Two teams claiming one service is its own state, never folded into "no owner".
     expect(org).toContain('Owners disagree');
     expect(linkIn(target, 'ov-org', 'Owners disagree')?.getAttribute('href'))
-      .toBe('#/fleet/services?ownership=conflicting');
+      .toBe('#/fleet?groupBy=domain&showing=all&fold=services&ownership=conflicting');
     expect(linkIn(target, 'ov-org', 'No declared owner')?.getAttribute('href'))
-      .toBe('#/fleet/services?ownership=unowned');
+      .toBe('#/fleet?groupBy=domain&showing=all&fold=services&ownership=unowned');
     unmount(component); document.body.removeChild(target);
   });
 
@@ -659,11 +659,11 @@ describe('FleetOverview — operational health and knowledge', () => {
     const rows = Array.from(band.querySelectorAll('[data-testid="knowledge-gaps"] a'));
     // Kinds no service has are not listed.
     expect(rows.map((a) => [a.querySelector('.ov-gap-label')?.textContent, a.querySelector('.ov-gap-count')?.textContent, a.getAttribute('href')])).toEqual([
-      ['No summary', '1', '#/fleet/services?gap=no-summary'],
-      ['No readiness assessment', '1', '#/fleet/services?gap=no-readiness'],
-      ['Runs nowhere', '1', '#/fleet/services?gap=not-deployed'],
+      ['No summary', '1', '#/fleet?groupBy=domain&showing=all&fold=services&gap=no-summary'],
+      ['No readiness assessment', '1', '#/fleet?groupBy=domain&showing=all&fold=services&gap=no-readiness'],
+      ['Runs nowhere', '1', '#/fleet?groupBy=domain&showing=all&fold=services&gap=not-deployed'],
     ]);
-    expect(Array.from(band.querySelectorAll('a')).map((a) => a.getAttribute('href'))).toContain('#/fleet/services?gap=unknown');
+    expect(Array.from(band.querySelectorAll('a')).map((a) => a.getAttribute('href'))).toContain('#/fleet?groupBy=domain&showing=all&fold=services&gap=unknown');
     expect(band.querySelector('[data-testid="knowledge-caption"]')?.textContent)
       .toBe('1 service leaves something out of the contract, Pacto cannot tell for 1 service and 1 service is fully described.');
     const cov = band.querySelector('[data-testid="coverage-sentence"]') as HTMLElement;
@@ -679,7 +679,7 @@ describe('FleetOverview — operational health and knowledge', () => {
     overviewFn.mockResolvedValue(o);
     const { target, component } = mountView();
     await vi.waitFor(() => expect(target.querySelector('#sec-org')).toBeTruthy());
-    expect(Array.from(target.querySelectorAll('#sec-org a')).map((a) => a.getAttribute('href'))).toContain('#/fleet/services?ownership=unknown');
+    expect(Array.from(target.querySelectorAll('#sec-org a')).map((a) => a.getAttribute('href'))).toContain('#/fleet?groupBy=domain&showing=all&fold=services&ownership=unknown');
     expect(target.querySelector('#sec-org')?.textContent).toContain('Owner unknown');
     unmount(component); document.body.removeChild(target);
   });
@@ -817,8 +817,8 @@ describe('FleetOverview — the fleet map and its two figures (509-S12)', () => 
     const rows = Array.from(band.querySelectorAll('[data-testid="completeness-most-missing"] a'));
     expect(rows.map((a) => [text(a.querySelector('.ov-gap-label') as HTMLElement), a.getAttribute('href')])).toEqual([
       ['configuration schema', '#/fleet?missing=configuration'],
-      ['readiness', '#/fleet/services?gap=no-readiness'],
-      ['interface documents', '#/fleet/services?gap=no-interface-docs'],
+      ['readiness', '#/fleet?groupBy=domain&showing=all&fold=services&gap=no-readiness'],
+      ['interface documents', '#/fleet?groupBy=domain&showing=all&fold=services&gap=no-interface-docs'],
     ]);
     // The knowledge gaps it grew from are all still there.
     expect(band.querySelector('[data-testid="knowledge-gaps"]')).toBeTruthy();
@@ -874,8 +874,8 @@ describe('FleetOverview — Home over the fleet (#600 P14)', () => {
     await vi.waitFor(() => expect(target.querySelector('[data-testid="pillar-context"]')).toBeTruthy());
     const links = (id: string) => [...target.querySelectorAll(`[data-testid="${id}"] a`)].map((a) => [a.textContent?.trim(), a.getAttribute('href')]);
     expect(links('pillar-context')).toEqual([
-      ['3', '#/fleet/services?declaration=declared'], ['Declare them', '#/fleet/services?declaration=inferred'],
-      ['Claim them', '#/fleet/services?ownership=unowned'], ['See them', '#/fleet/externals'],
+      ['3', '#/fleet?groupBy=domain&showing=all&fold=services&declaration=declared'], ['Declare them', '#/fleet?groupBy=domain&showing=all&fold=services&declaration=inferred'],
+      ['Claim them', '#/fleet?groupBy=domain&showing=all&fold=services&ownership=unowned'], ['See them', '#/fleet?showing=all&fold=externals'],
     ]);
     expect(links('pillar-impact')).toEqual([['3', '#/fleet/attention?category=out-of-range'], ['Check a change', '#/fleet/changes']]);
     expect(target.querySelector('[data-testid="pillar-impact"] .ov-big')?.textContent).toBe('3 dependency problems.');

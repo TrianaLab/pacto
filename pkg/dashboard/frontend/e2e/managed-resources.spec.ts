@@ -35,6 +35,7 @@ test.describe('WASM demo — managed resources', () => {
     await expect(card.getByTestId('external-resource-engine')).toHaveText('postgres 16');
     await expect(card.getByTestId('external-resource-contract')).toHaveText('Outside contract');
     // The consumers are the two shop workloads that read its connection Secret.
+    await page.getByTestId('external-consumers-table').getByRole('button').click();
     await expect(page.getByTestId('external-consumers').locator('tbody tr')).toHaveCount(2);
     // The observed engine moved, and no source checked either inferred revision.
     const block = page.getByTestId('external-inferred-contract');
@@ -66,10 +67,10 @@ test.describe('WASM demo — managed resources', () => {
     await expect(list).toBeVisible({ timeout: T });
     await page.getByTestId('external-outside-contract').click();
     await expect(page).toHaveURL(/outsideContract=1/);
-    await expect(list.locator(`a.entity-link[href*="/fleet/externals/${encodeURIComponent(TICKETING_DB)}"]`)).toHaveCount(0, { timeout: T });
-    await expect(list.locator(`a.entity-link[href*="/fleet/externals/${encodeURIComponent(ORDERS_DB)}"]`)).toHaveCount(1);
-    await expect(list.locator(`a.entity-link[href*="/fleet/externals/${encodeURIComponent(ORDER_EVENTS)}"]`)).toHaveCount(1);
-    await expect(list.locator('tbody tr')).toHaveCount(2);
+    await expect(list.locator(`[data-testid="external-system"][href*="/fleet/externals/${encodeURIComponent(TICKETING_DB)}"]`)).toHaveCount(0, { timeout: T });
+    await expect(list.locator(`[data-testid="external-system"][href*="/fleet/externals/${encodeURIComponent(ORDERS_DB)}"]`)).toHaveCount(1);
+    await expect(list.locator(`[data-testid="external-system"][href*="/fleet/externals/${encodeURIComponent(ORDER_EVENTS)}"]`)).toHaveCount(1);
+    await expect(list.getByTestId('external-system')).toHaveCount(2);
   });
 
   test('the Overview reports the share through offerings and the map counts orders-db outside the contract', async ({ page }) => {

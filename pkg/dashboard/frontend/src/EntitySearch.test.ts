@@ -167,7 +167,7 @@ describe('EntitySearch — global entity discovery', () => {
     const { target, component } = mountSearch();
     type(target, 'x');
     await vi.waitFor(() => expect(target.textContent).toContain('Showing 1 of 42'));
-    expect(target.querySelector('.es-trunc a')?.getAttribute('href')).toBe('#/fleet/services?text=x');
+    expect(target.querySelector('.es-trunc a')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&text=x');
     unmount(component); document.body.removeChild(target);
   });
 

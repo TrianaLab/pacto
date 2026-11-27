@@ -50,7 +50,7 @@ test.describe('Home over the fleet', () => {
 
     await openHome(page);
     await page.getByTestId('pillar-context').getByRole('link').first().click();
-    await expect(page).toHaveURL(/#\/fleet\/services\?declaration=declared$/);
+    await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&showing=all&fold=services&declaration=declared$/);
 
     await openHome(page);
     await page.getByTestId('figure-sources').getByRole('link', { name: 'Data sources' }).click();

@@ -8,8 +8,9 @@
   import { hashHref, hashParam } from '../lib/hashQuery.svelte.ts';
   import { formatCount } from '../lib/format.ts';
 
-  /** @type {{ key: string, options: { value: string, label: string, count?: number }[], label: string, mode?: 'link' | 'button', value?: string, onchange?: (v: string) => void, testid?: string }} */
-  let { key, options, label, mode = 'link', value = undefined, onchange = undefined, testid = 'seg-filter' } = $props();
+  // A choice goes back to the first page: `page` names the key of the list's page.
+  /** @type {{ key: string, options: { value: string, label: string, count?: number }[], label: string, mode?: 'link' | 'button', value?: string, onchange?: (v: string) => void, testid?: string, page?: string }} */
+  let { key, options, label, mode = 'link', value = undefined, onchange = undefined, testid = 'seg-filter', page = 'offset' } = $props();
   const def = $derived(options[0]?.value ?? '');
   const current = $derived(value ?? (hashParam(key) || def));
 </script>
@@ -18,7 +19,7 @@
   {#each options as o (o.value)}
     {@const on = o.value === current}
     {#if mode === 'link'}
-      <a class="seg-o" class:on href={hashHref({ [key]: o.value === def ? null : o.value, offset: null })} aria-current={on ? 'true' : undefined}>
+      <a class="seg-o" class:on href={hashHref({ [key]: o.value === def ? null : o.value, [page]: null })} aria-current={on ? 'true' : undefined}>
         {o.label}{#if o.count != null}<span class="seg-n">{formatCount(o.count)}</span>{/if}
       </a>
     {:else}

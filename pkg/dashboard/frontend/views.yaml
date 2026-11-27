@@ -35,7 +35,7 @@ numbers:
   # What the frame holds now; P37 records the full after numbers.
   after:
     navItems: 7
-    views: 34
+    views: 32
     # The CSS budget over the built bundle (src/lib/cssBudget.test.ts, #600 P22b): unique
     # values per metric, what tokens.css defines and the values outside the tokens still
     # tolerated (CSS_BUDGET_OVER, which only shrinks). Print them with CSS_BUDGET_PRINT=1.
@@ -43,7 +43,7 @@ numbers:
       colors: { unique: 27, tokens: 82, offenders: 25 }
       fontFamilies: { unique: 10, tokens: 8, offenders: 0 }
       fontSizes: { unique: 34, tokens: 16, offenders: 13 }
-      fontWeights: { unique: 14, tokens: 13, offenders: 4 }
+      fontWeights: { unique: 15, tokens: 13, offenders: 4 }
       radii: { unique: 18, tokens: 6, offenders: 8 }
       shadows: { unique: 19, tokens: 2, offenders: 16 }
       zIndexes: { unique: 16, tokens: 5, offenders: 14 }
@@ -131,13 +131,14 @@ entries:
     mockup: '#/graph'
   - id: route.fleet-services
     kind: route
-    view: fleet-services
+    view: fleet-overview
     url: '#/fleet/services'
     page: Services
     question: Which services exist, grouped by domain, and which need someone?
     users: [any]
-    decision: keep
-    destination: Services (P24), domain treemap with lenses; the list moves behind the table toggle
+    decision: merge
+    into: route.fleet-overview
+    destination: Home grouped by domain, with the collapsed Every service fold (find, filters and Show Every service, Needs someone, Inferred or Linked with no Pacto); '#/fleet/services' redirects there with its filters (amendment 2026-11-25i, P24)
     cli: fleet search
     mcp: pacto_fleet_search
     withPortal: collapse
@@ -145,13 +146,14 @@ entries:
     aka: [services page]
   - id: route.fleet-externals
     kind: route
-    view: fleet-externals
+    view: fleet-overview
     url: '#/fleet/externals'
     page: External systems
     question: Which external systems do services declare, and who claimed them?
     users: [platform-engineer]
-    decision: keep
-    destination: Services, External systems tab (P24); the route stays
+    decision: merge
+    into: route.fleet-overview
+    destination: Home's External systems fold, a constellation by class with Unclaimed dashed; '#/fleet/externals' redirects there with its filters (amendment 2026-11-25i, P24)
     cli: fleet entities
     mcp: pacto_fleet_entities
     withPortal: collapse

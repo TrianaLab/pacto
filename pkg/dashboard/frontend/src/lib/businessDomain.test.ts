@@ -27,10 +27,10 @@ describe('business-domain routes', () => {
 
   it('round-trips the business domain and capability on services', () => {
     const url = fleetServicesUrl({ businessDomain: '(none)', capability: 'health' });
-    expect(url).toBe('#/fleet/services?businessDomain=%28none%29&capability=health');
-    expect(parseHash(url)).toEqual({ view: 'fleet-services', params: { businessDomain: '(none)', capability: 'health' } });
+    expect(url).toBe('#/fleet?groupBy=domain&showing=all&fold=services&businessDomain=%28none%29&capability=health');
+    expect(parseHash(url)).toEqual({ view: 'fleet-overview', params: { groupBy: 'domain', showing: 'all', fold: 'services', businessDomain: '(none)', capability: 'health' } });
     // The registry path keeps its own param.
-    expect(parseHash('#/fleet/services?domain=ghcr.io%2Facme').params).toEqual({ domain: 'ghcr.io/acme' });
+    expect(parseHash('#/fleet?groupBy=domain&showing=all&fold=services&domain=ghcr.io%2Facme').params).toEqual({ groupBy: 'domain', showing: 'all', fold: 'services', domain: 'ghcr.io/acme' });
   });
 
   it('round-trips the environment on targets only', () => {

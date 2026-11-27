@@ -18,7 +18,8 @@ const num = (s: string | null) => Number((s ?? '').replace(/[^\d]/g, ''));
 // The total of the list the page landed on, from the `data-view-total` its pager (or the
 // Needs attention list beside the Overview map) carries.
 const listTotal = (page: Page) => page.evaluate(() => {
-  const v = document.querySelector('[data-view-total]')?.getAttribute('data-view-total');
+  // A list folded into Home is the open fold's, ahead of the rail beside the map.
+      const v = (document.querySelector('details[open] [data-view-total]') ?? document.querySelector('[data-view-total]'))?.getAttribute('data-view-total');
   return v == null ? null : Number(v);
 });
 
@@ -65,7 +66,7 @@ test.describe('WASM demo — organizational health', () => {
     const n = num(await row.locator('.ov-gap-count').textContent());
     expect(n).toBeGreaterThan(0);
     await row.click();
-    await expect(page).toHaveURL(/#\/fleet\/services\?gap=no-summary$/);
+    await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&showing=all&fold=services&gap=no-summary$/);
     await expect.poll(() => listTotal(page), { timeout: T }).toBe(n);
   });
 

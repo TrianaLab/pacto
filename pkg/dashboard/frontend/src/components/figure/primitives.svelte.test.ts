@@ -91,9 +91,9 @@ describe('AnswerCard', () => {
 
 describe('CountTile and Glyph', () => {
   it('links what a cap leaves out and never links or totals the hidden', () => {
-    const { host, c } = render(CountTile, { more: 312, href: '#/fleet/services?x=1', parts: ['40 direct'], hidden: 3 });
+    const { host, c } = render(CountTile, { more: 312, href: '#/fleet?groupBy=domain&showing=all&fold=services&x=1', parts: ['40 direct'], hidden: 3 });
     expect(host.querySelector('a')?.textContent).toBe('+312 more');
-    expect(host.querySelector('a')?.getAttribute('href')).toBe('#/fleet/services?x=1');
+    expect(host.querySelector('a')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&x=1');
     expect([...host.querySelectorAll('.count-tile-part')].map((p) => p.textContent)).toEqual(['40 direct', '3 you may not see']);
     expect(host.querySelector('[data-nofilter]')?.textContent).toBe('3 you may not see');
     unmount(c);

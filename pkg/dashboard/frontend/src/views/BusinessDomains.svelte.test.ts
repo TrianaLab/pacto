@@ -70,7 +70,7 @@ describe('FleetDomainsView', () => {
     expect(hrefs(target, '[data-testid="domain-list"] a.entity-link')).toEqual(['#/fleet/domains/commerce', '#/fleet/domains/identity']);
     const none = target.querySelector('[data-testid="domain-none"]') as HTMLElement;
     expect(none.textContent).toContain('No domain: 4 services');
-    expect(none.querySelector('a')?.getAttribute('href')).toBe('#/fleet/services?businessDomain=%28none%29');
+    expect(none.querySelector('a')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&businessDomain=%28none%29');
     expect(none.className).not.toMatch(/ok/);
     done();
   });
@@ -84,7 +84,7 @@ describe('FleetDomainsView', () => {
     expect(entitiesFn).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['service'], businessDomain: '(unknown)', limit: 1 }));
     const unknown = target.querySelector('[data-testid="domain-unknown"]') as HTMLElement;
     expect(unknown.textContent).toContain('Domain unknown: 5 services');
-    expect(unknown.querySelector('a')?.getAttribute('href')).toBe('#/fleet/services?businessDomain=%28unknown%29');
+    expect(unknown.querySelector('a')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&businessDomain=%28unknown%29');
     // Five services may declare a domain Pacto cannot see: "none declared" would be a guess.
     expect(target.textContent).not.toContain('No service declares a domain yet.');
     expect(target.querySelector('[data-testid="domain-none"]')).toBeNull();
@@ -141,7 +141,7 @@ describe('the domain page', () => {
     // The posture column counts the domain's services, and each row lists exactly them.
     await vi.waitFor(() => expect(target.querySelector('[data-testid="posture-figure"]')).toBeTruthy());
     expect(entitiesFn).toHaveBeenCalledWith({ kinds: ['service'], limit: 1, businessDomain: 'commerce' });
-    expect(target.querySelector('[data-testid="posture-figure"] .prow a')?.getAttribute('href')).toBe('#/fleet/services?status=NonCompliant&businessDomain=commerce');
+    expect(target.querySelector('[data-testid="posture-figure"] .prow a')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&status=NonCompliant&businessDomain=commerce');
     await vi.waitFor(() => expect(target.querySelector('.domain-entity')).toBeTruthy());
     const text = target.textContent || '';
     expect(text).toContain('Operational summary');
@@ -150,8 +150,8 @@ describe('the domain page', () => {
     expect(text).toContain('No declared owner');
     const links = hrefs(target, 'a');
     expect(links).toContain('#/fleet/attention?businessDomain=commerce');
-    expect(links).toContain('#/fleet/services?businessDomain=commerce');
-    expect(links).toContain('#/fleet/services?ownership=unowned&businessDomain=commerce');
+    expect(links).toContain('#/fleet?groupBy=domain&showing=all&fold=services&businessDomain=commerce');
+    expect(links).toContain('#/fleet?groupBy=domain&showing=all&fold=services&ownership=unowned&businessDomain=commerce');
     expect(links).toContain('#/fleet/domains');
     expect(target.querySelector('[data-testid="entity-answer"]')).toBeTruthy();
     done();
@@ -201,19 +201,19 @@ describe('FleetOverview — domain breakdown', () => {
     // A non-zero count opens the list it counts, scoped to the domain.
     const cellLinks = Array.from(table.querySelectorAll('tbody tr:first-child td a')).map((a) => a.getAttribute('href'));
     expect(cellLinks).toEqual([
-      '#/fleet/services?businessDomain=commerce',
+      '#/fleet?groupBy=domain&showing=all&fold=services&businessDomain=commerce',
       '#/fleet/attention?category=non-compliant&businessDomain=commerce',
       '#/fleet/attention?category=health&businessDomain=commerce',
-      '#/fleet/services?ownership=unowned&businessDomain=commerce',
+      '#/fleet?groupBy=domain&showing=all&fold=services&ownership=unowned&businessDomain=commerce',
     ]);
     const rows = table.querySelectorAll('tbody tr');
     expect(rows[0].querySelector('a')?.getAttribute('href')).toBe('#/fleet/domains/commerce');
     const unknown = rows[1] as HTMLElement;
     expect(unknown.textContent).toContain('Domain unknown');
-    expect(unknown.querySelector('a')?.getAttribute('href')).toBe('#/fleet/services?businessDomain=%28unknown%29');
+    expect(unknown.querySelector('a')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&businessDomain=%28unknown%29');
     const none = rows[2] as HTMLElement;
     expect(none.textContent).toContain('No domain');
-    expect(none.querySelector('a')?.getAttribute('href')).toBe('#/fleet/services?businessDomain=%28none%29');
+    expect(none.querySelector('a')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&businessDomain=%28none%29');
     expect(none.innerHTML).not.toMatch(/tone-ok|ov-ok/);
     expect(hrefs(target, 'a')).toContain('#/fleet/domains');
     done();
@@ -237,11 +237,11 @@ describe('owner and domain pages: health, knowledge and the facts line', () => {
     expect(target.querySelector('[data-testid="scope-health"]')?.textContent).toContain('Failing');
     expect(target.querySelector('[data-testid="scope-knowledge"]')?.textContent).toContain('With gaps');
     const gaps = hrefs(target, '[data-testid="scope-gaps"] a');
-    expect(gaps).toEqual(['#/fleet/services?gap=no-summary&businessDomain=commerce', '#/fleet/services?gap=no-interface-docs&businessDomain=commerce', '#/fleet/services?gap=not-deployed&businessDomain=commerce']);
+    expect(gaps).toEqual(['#/fleet?groupBy=domain&showing=all&fold=services&gap=no-summary&businessDomain=commerce', '#/fleet?groupBy=domain&showing=all&fold=services&gap=no-interface-docs&businessDomain=commerce', '#/fleet?groupBy=domain&showing=all&fold=services&gap=not-deployed&businessDomain=commerce']);
     const facts = target.querySelector('[data-testid="scope-facts"]') as HTMLElement;
     expect(facts.textContent?.replace(/\s+/g, ' ').trim()).toBe(
       '1 runs nowhere · placement unknown for 1 · readiness 3 passing, 1 below, 0 expired, 2 not declared · 2 unresolved and 1 undeclared dependencies');
-    expect(hrefs(facts, 'a')).toEqual(['#/fleet/services?gap=not-deployed&businessDomain=commerce']);
+    expect(hrefs(facts, 'a')).toEqual(['#/fleet?groupBy=domain&showing=all&fold=services&gap=not-deployed&businessDomain=commerce']);
     done();
   });
 
@@ -254,7 +254,7 @@ describe('owner and domain pages: health, knowledge and the facts line', () => {
     const facts = target.querySelector('[data-testid="scope-facts"]') as HTMLElement;
     expect(facts.textContent).toContain('0 run nowhere');
     expect(facts.textContent).toContain('placement unknown for 1');
-    expect(hrefs(target, '[data-testid="scope-gaps"] a')[0]).toBe('#/fleet/services?ownerKey=team%3Apay&gap=no-summary');
+    expect(hrefs(target, '[data-testid="scope-gaps"] a')[0]).toBe('#/fleet?groupBy=domain&showing=all&fold=services&ownerKey=team%3Apay&gap=no-summary');
     expect(hrefs(facts, 'a')).toEqual([]);
     done();
   });

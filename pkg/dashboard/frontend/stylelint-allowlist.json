@@ -110,9 +110,6 @@
   "src/components/EvidenceList.svelte": {
     "scale-unlimited/declaration-strict-value": 2
   },
-  "src/components/ExternalProvenance.svelte": {
-    "scale-unlimited/declaration-strict-value": 1
-  },
   "src/components/FieldProvenanceFold.svelte": {
     "scale-unlimited/declaration-strict-value": 1
   },
@@ -444,9 +441,6 @@
   "src/views/FleetOverview.svelte": {
     "scale-unlimited/declaration-strict-value": 6
   },
-  "src/views/FleetServicesView.svelte": {
-    "scale-unlimited/declaration-strict-value": 1
-  },
   "src/views/FleetSourcesView.svelte": {
     "scale-unlimited/declaration-strict-value": 6
   },
@@ -485,9 +479,6 @@
   },
   "src/views/entity/DomainEntity.svelte": {
     "scale-unlimited/declaration-strict-value": 1
-  },
-  "src/views/entity/ExternalEntity.svelte": {
-    "scale-unlimited/declaration-strict-value": 3
   },
   "src/views/entity/InferredServiceEntity.svelte": {
     "scale-unlimited/declaration-strict-value": 1

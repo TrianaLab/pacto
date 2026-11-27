@@ -93,7 +93,8 @@
   }, {
     title: "What is running?",
     text: "This list is every service Pacto found in its contracts, with its owner: type payments in the search box and press Enter.",
-    hash: "#/fleet/services",
+    // Home holds the list as its Every service fold (#600 P24).
+    hash: "#/fleet?groupBy=domain&showing=all&fold=services",
     target: '[data-testid="svc-search"]',
     wait: "Waiting for a search that narrows the list to payments-service.",
     gate: function () { return /[?&]text=[^&]/.test(window.location.hash) && !!paymentsLink(); },
@@ -109,7 +110,8 @@
   }, {
     title: "What state is it in?",
     text: "To see one service in full, open payments-service from the list: what it declares, every revision it has published and what was observed about the targets running it.",
-    hash: "#/fleet/services",
+    // The path alone: the reader's own search stays in the query.
+    hash: "#/fleet",
     // The link, then -- once it has been followed and the link no longer exists -- the
     // summary it opened. Without the second entry the light goes out at the moment the
     // step asks the reader to look at something.
@@ -296,7 +298,7 @@
     // links it, and its page is where a person declares it.
     title: "Which workloads have no contract?",
     text: "Pacto lists the workloads it found running with no contract as inferred services, so open legacy-billing from the list.",
-    hash: "#/fleet/services?declaration=inferred",
+    hash: "#/fleet?groupBy=domain&showing=all&fold=services&declaration=inferred",
     target: ['main a[href*="legacy-billing"]', '[data-testid="inferred-workload"]'],
     wait: "Waiting for the legacy-billing page to open.",
     gate: function () { return hashPath() === BILLING; },

@@ -144,7 +144,7 @@ describe('OfferingFigure', () => {
   const provider = (k: string) => ({ service: ref('service', k) });
   it('draws two provider marks, the phase track from the tally and the failed consumers the backend named', async () => {
     const { target, c } = render(OfferingFigure, {
-      offering: 'postgres', hidden: 2, providersHref: '#/fleet/services?offering=postgres',
+      offering: 'postgres', hidden: 2, providersHref: '#/fleet?groupBy=domain&showing=all&fold=services&offering=postgres',
       providers: { total: 25, count: 3, items: [provider('a'), provider('b'), provider('c')] },
       consumers: { total: 9, range: { satisfied: 6, unsatisfied: 1, unknown: 1, none: 1 }, phases: { requested: 1, provisioning: 1, ready: 5, failed: 4, unknown: 2 },
         phaseConsumers: { requested: 1, provisioning: 1, ready: 2, failed: 4, unknown: 1 },
@@ -160,15 +160,15 @@ describe('OfferingFigure', () => {
     const more = target.querySelector('.ph-chips > a:not(.chip)') as HTMLAnchorElement;
     expect(more.textContent).toBe('1 more');
     expect(more.getAttribute('aria-label')).toBe('1 more failed consumer');
-    expect(more.getAttribute('href')).toBe('#/fleet/services?consumes=postgres&phase=failed');
+    expect(more.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&consumes=postgres&phase=failed');
     // A station counts requests; its link says how many consumers the filter lists (C14, T3).
     const ready = target.querySelector('.ph-ready a') as HTMLAnchorElement;
     expect(target.querySelector('.ph-ready [data-nofilter]')?.textContent).toBe('5 · 38%');
-    expect(ready.getAttribute('href')).toBe('#/fleet/services?consumes=postgres&phase=ready');
+    expect(ready.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&consumes=postgres&phase=ready');
     expect(ready.textContent).toBe('2 consumers ready');
     expect(ready.getAttribute('data-lists')).toBe('2');
     const unknown = target.querySelector('.ph-unknown a') as HTMLAnchorElement;
-    expect(unknown.getAttribute('href')).toBe('#/fleet/services?consumes=postgres&phase=unknown');
+    expect(unknown.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&consumes=postgres&phase=unknown');
     expect(unknown.getAttribute('data-lists')).toBe('1');
     expect(target.querySelector('.ph-deleting a')).toBeNull();
     expect(target.querySelector('.ph-deleting [data-nofilter]')?.textContent).toBe('0 · 0%');

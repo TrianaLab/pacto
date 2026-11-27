@@ -106,7 +106,7 @@ describe('ServiceEntity: a golden path', () => {
     expect(created.textContent).toContain('gift-cards');
     expect(created.textContent).toContain('2 services you may not see');
     expect(Array.from(created.querySelectorAll('a')).map((a) => a.getAttribute('href')))
-      .toContain('#/fleet/services?createdFrom=ghcr.io%2Facme%2Fhttp-service');
+      .toContain('#/fleet?groupBy=domain&showing=all&fold=services&createdFrom=ghcr.io%2Facme%2Fhttp-service');
     done();
   });
 

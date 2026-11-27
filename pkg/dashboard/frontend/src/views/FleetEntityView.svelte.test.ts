@@ -1065,6 +1065,12 @@ describe('FleetEntityView — external system page', () => {
     }));
     const { target, component } = await mountView('external', 'stripe');
     expect(detailFn).toHaveBeenCalledWith('external', 'stripe');
+    // The consumers are a figure first; their table waits behind Search / table view.
+    expect(target.querySelector('[data-testid="external-consumers"]')).toBeNull();
+    expect(target.querySelector('#sec-consumers figure')?.textContent).toContain('Which services rely on Stripe?');
+    expect(target.querySelector('#sec-consumers figure a[href="#/fleet/services/checkout"]')).toBeTruthy();
+    (target.querySelector('[data-testid="external-consumers-table"] button') as HTMLButtonElement).click();
+    flushSync();
     const rows = Array.from(target.querySelectorAll('[data-testid="external-consumers"] tbody tr'));
     expect(rows.map((r) => Array.from(r.children).map((c) => c.textContent?.trim()))).toEqual([['checkout', 'required', '2024-06'], ['billing', 'optional', 'none named']]);
     expect(target.querySelector('[data-testid="external-hidden-consumers"]')?.textContent).toBe('1 more service you cannot see declares, calls or uses it.');
@@ -1078,7 +1084,7 @@ describe('FleetEntityView — external system page', () => {
     ]);
     expect(target.querySelector('[data-testid="external-name-only"]')).toBeNull();
     const crumbs = Array.from(target.querySelectorAll('nav a, nav span')).map((n) => n.textContent?.trim());
-    expect(crumbs).toEqual(expect.arrayContaining(['Overview', 'Services', 'External systems', 'Stripe']));
+    expect(crumbs).toEqual(expect.arrayContaining(['Overview', 'External systems', 'Stripe']));
     expect(target.querySelector('.xe-caption')?.textContent).toContain('2 services declare, call or use this vendor API.');
     expect(target.querySelector('[data-testid="external-folded-into"]')).toBeNull();
     unmount(component); document.body.removeChild(target);

@@ -3,8 +3,12 @@
   import { formatRelative } from '../../lib/dateFormat.ts';
   import { cap } from '../../lib/cap.svelte.ts';
   import ShowAll from '../../components/ShowAll.svelte';
-  import { externalClassNoun, externalJoinWords, serviceKeyName } from '../../lib/entityLabels.ts';
+  import { externalClassNoun, externalClassLabel, externalJoinWords, serviceKeyName } from '../../lib/entityLabels.ts';
   import { fleetEntityUrl } from '../../lib/router.ts';
+  import { df } from '../../lib/serviceCore.ts';
+  import FocusFigure from '../../components/figure/FocusFigure.svelte';
+  import TableToggle from '../../components/TableToggle.svelte';
+  import Button from '../../lib/primitives/Button.svelte';
   import EntityLink from '../../components/EntityLink.svelte';
   import ExternalProvenance from '../../components/ExternalProvenance.svelte';
   import IdentityBadge from '../../components/IdentityBadge.svelte';
@@ -85,6 +89,17 @@
   // The owner as its canonical key names it: a DRI-only owner is dri:<name>, never team:<name>.
   const claimOwner = $derived(claim?.owner ? (claim.ownerKey?.startsWith('dri:') ? { dri: claim.owner } : { team: claim.owner }) : null);
   const claimer = $derived(claim?.service ? serviceKeyName(claim.service) : '');
+  const X = 'Fleet.ExternalDetailData';
+  // The consumers as the figure draws them: required ones on a solid wire, the ones only
+  // a trace or a configuration source knows on a projected one, each named in its sub.
+  const consumerNode = (c) => ({ label: c.service?.label || c.service?.key || 'service', sub: consumerUse(c), tone: 'neutral',
+    href: c.service?.key ? fleetEntityUrl('service', c.service.key) : '', edge: { style: c.provenance === 'observed' || c.provenance === 'inferred' ? 'proj' : 'obs' } });
+  const CONSUMER_KEY = [
+    { label: 'Declared in a consumer’s contract', line: 'obs' },
+    { label: 'Only observed or inferred, never declared', line: 'proj' },
+  ];
+  // The caption above counts them; the figure says what its drawing cannot.
+  const consumerSummary = 'Pacto observes no health for an external system, so nothing here is a verdict.';
   const consumerUse = (c) => (c.provenance === 'observed' ? 'observed only' : c.provenance === 'inferred' ? 'inferred only' : c.required ? 'required' : 'optional');
   // The managed resources sources read for it (517-S7), grouped by reader: a cluster
   // object, a Terraform state entry or a cloud inventory item, each inferred. Through an
@@ -127,15 +142,18 @@
 </script>
 
 <div class="external-entity">
+  <p class="t-meta xe-wrap xe-facts" data-testid="external-facts" data-field={df(X, 'external.label', 'external.key', 'external.class', 'external.aliases')} title={rec.key}>
+    {externalClassLabel(rec.class)}{#if rec.aliases?.length} · also known as <bdi>{rec.aliases.join(', ')}</bdi>{/if}
+  </p>
   {#if x.foldedInto}
-    <p class="xe-note t-body-2" data-testid="external-folded-into">This answer folds it into <a href={fleetEntityUrl('external', x.foldedInto)}>Other egress</a>, beyond the cap on how many one answer names, so the list and the graph do not show it. The answer is partial.</p>
+    <p class="xe-note t-body-2" data-testid="external-folded-into" data-field={df(X, 'foldedInto')}>This answer folds it into <a href={fleetEntityUrl('external', x.foldedInto)}>Other egress</a>, beyond the cap on how many one answer names, so the list and the graph do not show it. The answer is partial.</p>
   {/if}
-  {#if rec.class === 'other-egress'}
-    <p class="xe-note t-body-2" data-testid="external-folded">This node folds {plural(rec.folded ?? 0, 'external system', 'external systems')}, the least consumed beyond the cap on how many one answer names. The answer is partial; each folded system keeps its own identity in the snapshot.</p>
+  {#if rec.class === 'other-egress' || rec.folded}
+    <p class="xe-note t-body-2" data-testid="external-folded" data-field={df(X, 'external.folded')}>This node folds {plural(rec.folded ?? 0, 'external system', 'external systems')}, the least consumed beyond the cap on how many one answer names. The answer is partial; each folded system keeps its own identity in the snapshot.</p>
   {/if}
 
   {#if rec.class !== 'other-egress'}
-    <section class="xe-section" id="sec-owner" data-toc="Owner" aria-labelledby="xe-owner-h" data-testid="external-owner">
+    <section class="xe-section" id="sec-owner" data-toc="Owner" aria-labelledby="xe-owner-h" data-testid="external-owner" data-field={df(X, 'external.claim', 'external.claimants')}>
       <h2 id="xe-owner-h" class="t-section-title">Owner</h2>
       <div class="xe-owner">
         {#if claimants > 1}
@@ -148,7 +166,7 @@
           <p class="t-body-2" data-testid="external-owner-unclaimed">Unclaimed <ProvenanceMark label="Who it is routed to" text={ROUTING} /></p>
         {/if}
         {#if claimable}
-          <button type="button" class="btn btn-sm xe-claim" aria-expanded={claimOpen} aria-controls="xe-claim-panel" onclick={() => { offeringFocus = ''; claimToggled = !claimOpen; }} data-testid="external-claim">Claim</button>
+          <Button size="sm" class="xe-claim" aria-expanded={claimOpen} aria-controls="xe-claim-panel" onclick={() => { offeringFocus = ''; claimToggled = !claimOpen; }} data-testid="external-claim">Claim</Button>
         {/if}
       </div>
       {#if claimable && claimOpen}
@@ -159,31 +177,35 @@
     </section>
   {/if}
 
-  <section class="xe-section" id="sec-consumers" data-toc="Consumers" aria-labelledby="xe-consumers-h">
+  <section class="xe-section" id="sec-consumers" data-toc="Consumers" aria-labelledby="xe-consumers-h" data-field={df(X, 'consumers[].provenance', 'consumers[].required', 'consumers[].service', 'consumers[].versions', 'external.consumers', 'external.consumersTotal', 'external.hiddenConsumers')}>
     <h2 id="xe-consumers-h" class="t-section-title">Consumers</h2>
     <p class="t-meta xe-caption">{plural(totalConsumers, 'service declares, calls or uses', 'services declare, call or use')} {rec.class === 'other-egress' ? 'the external systems this node folds' : `this ${externalClassNoun(rec.class)}`}{consumers.length < totalConsumers ? `; the first ${formatCount(consumers.length)} are listed` : ''}.{#if hidden}{' '}<span data-testid="external-hidden-consumers">{plural(hidden, 'more service', 'more services')} you cannot see {hidden === 1 ? 'declares, calls or uses' : 'declare, call or use'} it.</span>{/if}</p>
+    <FocusFigure id="external-consumers-fig" question={`Which services rely on ${rec.label || rec.key || 'it'}?`} summary={consumerSummary} key={CONSUMER_KEY}
+      center={{ label: rec.label || rec.key || 'external system', sub: externalClassNoun(rec.class), tone: 'neutral', kind: 'external' }}
+      left={{ title: 'Declare, call or use it', nodes: consumers.map(consumerNode), total: totalConsumers }} />
     {#if consumers.length}
-      <div class="data-scroll xe-frame" role="region" aria-label="Consumers">
-        <table class="data-table xe-table" data-testid="external-consumers">
-          <caption class="visually-hidden">The services that declare, call or use this external system, whether they require it (or how Pacto knows them) and the versions they name</caption>
-          <colgroup><col /><col style:width="7rem" /><col style:width="14rem" /></colgroup>
-          <thead><tr><th scope="col">Service</th><th scope="col">Required</th><th scope="col">Declared version</th></tr></thead>
-          <tbody>
-            {#each consumers as c (c.service?.key)}
-              <tr>
-                <th scope="row"><EntityLink ref={c.service} showStatus={false} showKind={false} /></th>
-                <td data-label="Required" data-testid="external-consumer-use">{consumerUse(c)}</td>
-                <td data-label="Declared version">{#if c.versions?.length}<span class="cell-clip" title={c.versions.join(', ')}><bdi>{c.versions.join(', ')}</bdi></span>{:else}<span class="t-meta">none named</span>{/if}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
+      <TableToggle count={consumers.length} testid="external-consumers-table">
+        <div class="data-scroll" role="region" aria-label="Consumers">
+          <table class="data-table" data-testid="external-consumers">
+            <caption class="visually-hidden">The services that declare, call or use this external system, whether they require it (or how Pacto knows them) and the versions they name</caption>
+            <thead><tr><th scope="col">Service</th><th scope="col">Required</th><th scope="col">Declared version</th></tr></thead>
+            <tbody>
+              {#each consumers as c (c.service?.key)}
+                <tr>
+                  <th scope="row"><EntityLink ref={c.service} showStatus={false} showKind={false} /></th>
+                  <td data-label="Required" data-testid="external-consumer-use">{consumerUse(c)}</td>
+                  <td data-label="Declared version">{#if c.versions?.length}<span class="cell-clip" title={c.versions.join(', ')}><bdi>{c.versions.join(', ')}</bdi></span>{:else}<span class="t-meta">none named</span>{/if}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      </TableToggle>
     {/if}
   </section>
 
   {#if resources.length || hiddenResources}
-    <section class="xe-section" id="sec-resources" data-toc="Resources" aria-labelledby="xe-resources-h">
+    <section class="xe-section" id="sec-resources" data-toc="Resources" aria-labelledby="xe-resources-h" data-field={df(X, 'external.resources', 'external.resourcesTotal', 'external.hiddenResources')}>
       <h2 id="xe-resources-h" class="t-section-title">Resources</h2>
       <!-- Every resource hidden: say how many, never "0 read ... 7 more". -->
       <p class="t-meta xe-caption" data-testid="external-resources-caption">{#if resources.length}{plural(resourcesTotal, 'managed resource', 'managed resources')} read for it; {formatCount(outsideShown)}{resources.length < resourcesTotal ? ` of the first ${formatCount(resources.length)}` : ''} outside the contract.{#if hiddenResources}{' '}<span data-testid="external-resources-hidden">{plural(hiddenResources, 'more resource', 'more resources')} you cannot see.</span>{/if}{:else}<span data-testid="external-resources-hidden">{plural(hiddenResources, 'managed resource', 'managed resources')} read for it, none of which you can see.</span>{/if}</p>
@@ -208,8 +230,8 @@
                 {/if}
                 {#if outside && claimable}
                   <div class="xe-res-actions">
-                    <button type="button" class="btn btn-sm" aria-controls={claimOpen ? 'xe-claim-panel' : undefined} onclick={() => claimWith('join')} data-testid="resource-claim-join">Claim into an offering</button>
-                    <button type="button" class="btn btn-sm" aria-controls={claimOpen ? 'xe-claim-panel' : undefined} onclick={() => claimWith('propose')} data-testid="resource-claim-propose">Propose an offering</button>
+                    <Button size="sm" aria-controls={claimOpen ? 'xe-claim-panel' : undefined} onclick={() => claimWith('join')} data-testid="resource-claim-join">Claim into an offering</Button>
+                    <Button size="sm" aria-controls={claimOpen ? 'xe-claim-panel' : undefined} onclick={() => claimWith('propose')} data-testid="resource-claim-propose">Propose an offering</Button>
                   </div>
                 {/if}
               </li>
@@ -222,7 +244,7 @@
   {/if}
 
   {#if provider}
-    <details class="xe-inferred disclosure" id="sec-inferred-contract" data-toc="Inferred contract" data-testid="external-inferred-contract">
+    <details class="xe-inferred disclosure" id="sec-inferred-contract" data-toc="Inferred contract" data-testid="external-inferred-contract" data-field={df(X, 'external.provider')}>
       <summary>
         <span class="disclosure-caret" data-motion aria-hidden="true"></span>
         <h2 class="t-section-title">Inferred contract</h2>
@@ -256,11 +278,11 @@
     </details>
   {/if}
 
-  <section class="xe-section" id="sec-provenance" data-toc="Provenance" aria-labelledby="xe-prov-h">
+  <section class="xe-section" id="sec-provenance" data-toc="Provenance" aria-labelledby="xe-prov-h" data-field={df(X, 'external.catalog', 'external.joinedBy', 'catalog.copy', 'catalog.digest', 'catalog.origin', 'catalog.reason', 'catalog.repository', 'catalog.signature', 'catalog.signer')}>
     <h2 id="xe-prov-h" class="t-section-title">Provenance</h2>
     {#if catalog && rec.catalog}
       <p class="t-body-2 xe-catalog" data-testid="external-catalog">
-        {ORIGIN[catalog.origin] ?? catalog.origin} <span class="xe-digest" title={catalog.digest}>sha256:{shortDigest(catalog.digest)}</span>, entry <bdi>{rec.catalog.entry}</bdi>:
+        {ORIGIN[catalog.origin] ?? catalog.origin} <span class="xe-digest" title={`${catalog.digest}${catalog.repository ? ` from ${catalog.repository}` : ''}`}>sha256:{shortDigest(catalog.digest)}</span>, entry <bdi>{rec.catalog.entry}</bdi>:
         {catalog.copy === 'registry' ? (catalog.origin === 'default' ? 'embedded copy, matches the signed registry artifact' : 'read from the registry') : 'embedded copy'}, {signatureWords(catalog)}{#if catalog.signature !== 'verified' && catalog.reason}{' '}({catalog.reason}){/if}.
       </p>
     {:else if rec.class !== 'other-egress'}
@@ -274,11 +296,11 @@
 <style>
   .external-entity { display: flex; flex-direction: column; gap: var(--sp-4); }
   .xe-section { display: flex; flex-direction: column; gap: var(--sp-2); }
-  .xe-section h2, .xe-caption, .xe-catalog, .xe-note { margin: 0; }
+  .xe-section h2, .xe-caption, .xe-catalog, .xe-note, .xe-facts { margin: 0; }
   .xe-catalog, .xe-wrap, .xe-surface li { overflow-wrap: anywhere; }
   .xe-owner { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; min-inline-size: 0; }
   .xe-owner p { margin: 0; min-inline-size: 0; }
-  @media (pointer: coarse) { .xe-claim { min-block-size: 44px; min-inline-size: 44px; } }
+  @media (pointer: coarse) { .xe-owner :global(.xe-claim) { min-block-size: 44px; min-inline-size: 44px; } }
   .xe-inferred { border: 1px solid var(--c-border); border-radius: var(--radius-md); padding: var(--sp-4); background: var(--c-surface); }
   .xe-inferred > summary h2 { margin: 0; color: var(--c-text); }
   .xe-inferred-panel { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-3); }
@@ -288,21 +310,12 @@
   .xe-res-group h3 { margin: 0; }
   /* Cards fill the row: as many 18rem columns as fit, one on a narrow screen (SPEC 24). */
   .xe-res-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: var(--sp-2); }
-  .xe-res { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-md); background: var(--c-surface); }
+  .xe-res { display: flex; flex-direction: column; gap: var(--sp-1); min-inline-size: 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-md); background: var(--c-surface); }
   .xe-res p { margin: 0; }
-  .xe-res-name { display: flex; align-items: baseline; gap: var(--sp-1); font-weight: 600; min-inline-size: 0; }
+  .xe-res-name { display: flex; align-items: baseline; gap: var(--sp-1); font-weight: var(--weight-semibold); min-inline-size: 0; }
   .xe-res-name bdi { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .xe-res-actions { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-block-start: var(--sp-1); }
-  .xe-res-actions .btn { overflow-wrap: anywhere; max-inline-size: 100%; }
-  @media (pointer: coarse) { .xe-res-actions .btn { min-block-size: 44px; } }
-  .xe-digest { font-family: var(--font-mono); font-size: 0.95em; }
-  .xe-frame { container: xetable / inline-size; }
-  @container xetable (max-width: 36rem) {
-    .xe-table, .xe-table tbody, .xe-table tr, .xe-table td, .xe-table tbody th { display: block; width: 100%; }
-    .xe-table colgroup { display: none; }
-    .xe-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .xe-table tr + tr { border-top: 1px solid var(--c-border); }
-    .xe-table td, .xe-table tbody th { border: none; padding: var(--sp-1) var(--sp-3); }
-    .xe-table td[data-label]::before { content: attr(data-label); display: block; color: var(--c-text-3); font: var(--role-label-font); font-variant-caps: var(--role-label-caps); }
-  }
+  .xe-res-actions :global(.btn) { overflow-wrap: anywhere; max-inline-size: 100%; }
+  @media (pointer: coarse) { .xe-res-actions :global(.btn) { min-block-size: 44px; } }
+  .xe-digest { font-family: var(--font-mono); }
 </style>

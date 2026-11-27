@@ -11,11 +11,9 @@ export interface Route {
     | 'fleet'
     | 'changes'         // /fleet/changes[/:serviceKey]  Change analysis workspace
     | 'fleet-overview'  // /fleet            operational landing page
-    | 'fleet-services'  // /fleet/services   product service list
     | 'fleet-sources'   // /fleet/sources    product source list
     | 'fleet-domains'   // /fleet/domains    business-domain list
     | 'fleet-offerings' // /fleet/offerings  platform-offering list
-    | 'fleet-externals' // /fleet/externals  external-system list
     | 'fleet-golden-paths' // /fleet/golden-paths  golden path list
     | 'fleet-entity'    // /fleet/<plural>/:key   unified entity detail (externals/:identity too)
     | 'fleet-entity-list'// /fleet/revisions|targets[?service=]  scoped inventory list
@@ -175,6 +173,16 @@ const MAP_QUERY = ['groupBy', 'lens', 'only', 'gaps', 'missing', 'env', 'focus',
 const RAIL_QUERY = ['category', 'owner', 'ownerKey', 'source', 'service', 'businessDomain', 'severity', 'status', 'staleOnly'] as const;
 // Home's own state: whether More details is open.
 const HOME_QUERY = ['more', 'showing'] as const;
+// Every service (the Services list folded into Home, P24): its filters, its Show
+// filter (`services`) and its page, in the URL so Back returns to them. The filters
+// the attention rail shares (owner, ownerKey, status, businessDomain) narrow both; its
+// page and order are its own (soffset, slimit, ssort), apart from the rail's.
+const SERVICE_LIST_QUERY = ['services', 'soffset', 'slimit', 'ssort'] as const;
+// External systems (the external list folded into Home, P24): its search, class,
+// outside-contract filter, page and order, and `fold`, the fold a link opens
+// (services or externals).
+const EXTERNAL_LIST_QUERY = ['xq', 'class', 'outsideContract', 'xoffset', 'xsort', 'fold'] as const;
+const HOME_ALL = (): readonly string[] => [...MAP_QUERY, ...RAIL_QUERY, ...HOME_QUERY, ...SERVICE_FILTERS, ...SERVICE_LIST_QUERY, ...EXTERNAL_LIST_QUERY];
 
 /** teamsParams is Home grouped by owner team, keeping an old Owners list's "has a
  *  non-compliant service" as Home's Only problems. */
@@ -182,8 +190,18 @@ function teamsParams(query: string): Record<string, string> {
   return { groupBy: 'team', ...(new URLSearchParams(query).get('hasNonCompliant') ? { only: 'problems' } : {}) };
 }
 
+/** externalsParams is Home with its External systems fold open, from the old list's query. */
+function externalsParams(qs: URLSearchParams): Record<string, string> {
+  const p: Record<string, string> = { showing: 'all', fold: 'externals' };
+  for (const [from, to] of [['text', 'xq'], ['class', 'class'], ['outsideContract', 'outsideContract'], ['offset', 'xoffset'], ['sort', 'xsort']]) {
+    const v = qs.get(from);
+    if (v) p[to] = v;
+  }
+  return p;
+}
+
 function parseFleet(path: string, query: string): Route {
-  if (path === 'fleet') return { view: 'fleet-overview', params: pick(query, [...MAP_QUERY, ...RAIL_QUERY, ...HOME_QUERY]) };
+  if (path === 'fleet') return { view: 'fleet-overview', params: pick(query, HOME_ALL()) };
   const rest = path.slice('fleet/'.length);
 
   // Operational graph: the search-first product graph. The projection/perspective,
@@ -211,7 +229,7 @@ function parseFleet(path: string, query: string): Route {
   // Needs attention is the list beside the Overview's map: an attention link opens
   // the Overview with that list open and filtered. `owner` is what the reader typed
   // and `ownerKey` the canonical owner an owner-page link carried; both travel.
-  if (rest === 'attention') return { view: 'fleet-overview', params: { ...pick(query, [...MAP_QUERY, ...RAIL_QUERY, ...HOME_QUERY]), rail: 'open' } };
+  if (rest === 'attention') return { view: 'fleet-overview', params: { ...pick(query, HOME_ALL()), rail: 'open' } };
 
   // Change analysis: ONE workspace answering "what changed, and what does that change
   // affect". The service is a canonical ServiceKey path segment; `name` is only ever a
@@ -230,26 +248,13 @@ function parseFleet(path: string, query: string): Route {
     return { view: 'changes', params };
   }
 
-  // Bare /fleet/services is the product service LIST (the backend route builder emits
-  // this canonical href for EntryPointServices). It must be matched before the
-  // entity-detail regex, which requires a trailing key segment. Its filters and page
-  // offset live in the query so the list is deep-linkable.
+  // The Services list folded into Home grouped by domain (amendment 2026-11-25i): the
+  // old URL opens it there with its filters, and App canonicalizes the hash.
+  // The old list was the whole fleet, so Home shows everything (showing=all).
   if (rest === 'services') {
-    const params: Record<string, string> = {};
     const qs = new URLSearchParams(query);
-    // Only the filters the product Services list actually implements live in its
-    // route state -- scope (target-only in the Entities API) and source were inert
-    // URL params no view consumed, so they are not parsed here.
-    // `ownership` is a real Entities filter over services (consistent/conflicting/
-    // unowned), and it is what makes "12 services have no declared owner" a link.
-    // `domain` is the registry path; `businessDomain` is the business domain, with
-    // `(none)` for the services that declare none.
-    // `gap` keeps the services whose contracts leave that knowledge out.
-    for (const k of [...SERVICE_FILTERS, 'offset', 'limit', 'sort']) {
-      const v = qs.get(k);
-      if (v) params[k] = v;
-    }
-    return { view: 'fleet-services', params };
+    for (const k of ['offset', 'limit', 'sort']) if (qs.get(k)) qs.set(`s${k}`, qs.get(k)!);
+    return { view: 'fleet-overview', params: { ...pick(qs.toString(), [...SERVICE_FILTERS, ...SERVICE_LIST_QUERY]), groupBy: 'domain', showing: 'all', fold: 'services' } };
   }
 
   // Bare /fleet/revisions and /fleet/targets are the SCOPED inventory lists. They are
@@ -282,8 +287,8 @@ function parseFleet(path: string, query: string): Route {
       : { view: 'fleet-cluster', params: { name: decodeURIComponent(one[2]) } };
   }
 
-  // The external-system list narrows by class.
-  if (rest === 'externals') return { view: 'fleet-externals', params: pick(query, ['text', 'class', 'outsideContract', 'offset', 'limit', 'sort']) };
+  // The external-system list folded into Home as its External systems fold.
+  if (rest === 'externals') return { view: 'fleet-overview', params: externalsParams(new URLSearchParams(query)) };
 
   // The Owners list folded into Home grouped by owner team (amendment 2026-11-25i):
   // the old URL opens it there, and App canonicalizes the hash (legacyRedirectTarget).
@@ -437,8 +442,13 @@ export function legacyRedirectTarget(hash: string | null | undefined): string | 
   // version string is not a RevisionKey.
   const svcDiff = raw.match(/^services\/(.+?)\/diff$/);
   if (svcDiff) return fleetChangesUrl('', { name: decodeURIComponent(svcDiff[1]) });
-  // The Owners list is Home grouped by owner team (amendment 2026-11-25i).
+  // The Owners list is Home grouped by owner team, the Services list Home grouped by
+  // domain and the external list Home's External systems fold (amendment 2026-11-25i).
   if (raw === 'fleet/owners' || raw === 'owners') return fleetTeamsUrl(qs.get('hasNonCompliant') ? { problems: true } : {});
+  if (raw === 'fleet/services' || raw === 'fleet/externals') {
+    const r = parseFleet(raw, qs.toString());
+    return homeUrl(r.params);
+  }
   // The superseded /fleet/impact/:key spelling of the same workspace.
   const oldImpact = raw.match(/^fleet\/impact\/(.+)$/);
   if (oldImpact) return fleetChangesUrl(decodeURIComponent(oldImpact[1]));
@@ -538,7 +548,7 @@ function setPaging(qs: URLSearchParams, p: ListPaging) {
 
 // SERVICE_FILTERS are the Services list filters, in their URL order: the route
 // parses exactly these and fleetServicesUrl writes exactly these.
-const SERVICE_FILTERS = ['text', 'owner', 'ownerKey', 'ownership', 'gap', 'status', 'domain', 'businessDomain', 'capability', 'offering', 'consumes', 'phase', 'createdFrom', 'declaration', 'group', 'cluster'];
+export const SERVICE_FILTERS = ['text', 'owner', 'ownerKey', 'ownership', 'gap', 'status', 'domain', 'businessDomain', 'capability', 'offering', 'consumes', 'phase', 'createdFrom', 'declaration', 'group', 'cluster'];
 
 // fleetServicesUrl builds the product service-list route, preserving the backend
 // filters the list implements and the page offset in the URL so a filtered/paged
@@ -568,9 +578,19 @@ export function fleetServicesUrl(opts: {
   for (const k of SERVICE_FILTERS) {
     if (o[k] && (k !== 'phase' || opts.consumes)) qs.set(k, String(o[k]));
   }
-  setPaging(qs, opts);
+  // Its page and order travel apart from the attention rail's (soffset, slimit, ssort).
+  const page = new URLSearchParams();
+  setPaging(page, opts);
+  for (const [k, v] of page) qs.set(`s${k}`, v);
   const str = qs.toString();
-  return str ? `#/fleet/services?${str}` : '#/fleet/services';
+  return str ? `#/fleet?groupBy=domain&showing=all&fold=services&${str}` : '#/fleet?groupBy=domain&showing=all&fold=services';
+}
+
+/** homeUrl is Home with these query values, groupBy first (a canonical order). */
+function homeUrl(params: Record<string, string>): string {
+  const { groupBy, showing, fold, ...rest } = params;
+  const qs = new URLSearchParams({ ...(groupBy ? { groupBy } : {}), ...(showing ? { showing } : {}), ...(fold ? { fold } : {}), ...rest }).toString();
+  return qs ? `#/fleet?${qs}` : '#/fleet';
 }
 
 /** Home grouped by owner team, where teams are found (the Owners list folded into Home,
@@ -606,14 +626,12 @@ export function fleetOfferingsUrl(opts: { text?: string; lifecycle?: string; fai
 
 // fleetExternalsUrl builds the external-system list route, narrowed by class and to
 // the systems with a managed resource outside the contract.
-export function fleetExternalsUrl(opts: { text?: string; class?: string; outsideContract?: boolean } & ListPaging = {}): string {
-  const qs = new URLSearchParams();
-  if (opts.text) qs.set('text', opts.text);
+export function fleetExternalsUrl(opts: { text?: string; class?: string; outsideContract?: boolean } = {}): string {
+  const qs = new URLSearchParams({ showing: 'all', fold: 'externals' });
+  if (opts.text) qs.set('xq', opts.text);
   if (opts.class) qs.set('class', opts.class);
   if (opts.outsideContract) qs.set('outsideContract', '1');
-  setPaging(qs, opts);
-  const str = qs.toString();
-  return str ? `#/fleet/externals?${str}` : '#/fleet/externals';
+  return `#/fleet?${qs}`;
 }
 
 // fleetGoldenPathsUrl builds the Golden paths list route: services whose contract

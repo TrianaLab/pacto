@@ -147,7 +147,7 @@ describe('InferredServiceEntity', () => {
     expect(row.querySelector('.prov-tip')?.textContent).toBe('Grouped by Argo CD Application: read from annotation argocd.argoproj.io/tracking-id');
     const link = row.querySelector('a') as HTMLAnchorElement;
     expect(link.textContent).toBe('Services in this group');
-    expect(link.getAttribute('href')).toBe('#/fleet/services?declaration=inferred&group=argocd%2Fshop%2Fcart');
+    expect(link.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&declaration=inferred&group=argocd%2Fshop%2Fcart');
   });
 
   it('gives no group link to a workload grouped by itself, and says why an ambiguous one stays ungrouped', () => {

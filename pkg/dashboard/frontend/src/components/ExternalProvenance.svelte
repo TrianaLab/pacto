@@ -1,5 +1,6 @@
 <script>
   import PreviewSection from './PreviewSection.svelte';
+  import Button from '../lib/primitives/Button.svelte';
   import ShowAll from './ShowAll.svelte';
   import { cap } from '../lib/cap.svelte.ts';
   import { fleetEntityUrl } from '../lib/router.ts';
@@ -30,6 +31,10 @@
     ? `Inferred from ${s.service}'s repository at revision ${s.revision}${PROVISIONED.has(s.kind) ? ' (provisioned in this repository)' : ''}; never declared, so it never clears a gate`
     : `Inferred from configuration: ${s.source} read it${s.observedAt ? ` ${formatRelative(s.observedAt)}` : ''}; never declared, so it never clears a gate`;
   const MARK = { declared: 'D', observed: 'O', inferred: 'I' };
+  // The answer's attributes this list is the home of (pkg/dashboard/field-homes.yaml).
+  const FIELDS = ['external.sources', 'external.sourcesTotal', 'inferredSourcesTotal', 'observedSourcesTotal',
+    ...['catalog', 'confidence', 'entry', 'host', 'kind', 'observedAt', 'revision', 'service', 'source', 'target', 'where'].map((k) => `inferredSources[].${k}`),
+    ...['count', 'firstSeen', 'lastSeen', 'service', 'source'].map((k) => `observedSources[].${k}`)].map((p) => `Fleet.ExternalDetailData:${p}`).join(' ');
 
   const declared = $derived((data?.external?.sources ?? []).filter((s) => s.provenance === 'declared').map((s) => ({
     provenance: 'declared', service: s.service, kind: 'Contract',
@@ -73,10 +78,10 @@
       {#if inferred.length && (declared.length || observed.length)}
         <label class="xp-filter"><input type="checkbox" bind:checked={showInferred} data-testid="external-show-inferred" /> Show inferred</label>
       {/if}
-      <button type="button" class="btn btn-sm" aria-expanded={details} onclick={() => { details = !details; }} data-testid="external-more-details">{details ? 'Fewer details' : 'More details'}</button>
+      <Button size="sm" aria-expanded={details} onclick={() => { details = !details; }} data-testid="external-more-details">{details ? 'Fewer details' : 'More details'}</Button>
     </div>
   {/if}
-  <ul class="xp-list" data-testid="external-provenance">
+  <ul class="xp-list" data-testid="external-provenance" data-field={FIELDS}>
     {#each shown as r, i (i)}
       <li class="xp-row" class:xp-inferred={r.provenance === 'inferred'} data-testid="external-source" data-provenance={r.provenance}>
         <div class="xp-cell" data-cell="service">
@@ -123,7 +128,7 @@
     .xp-details { grid-column: 1 / -1; }
   }
   .xp-inferred { color: var(--c-text-2); }
-  .xp-cell { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
+  .xp-cell { display: flex; flex-direction: column; gap: var(--sp-1); min-inline-size: 0; }
   .xp-k { color: var(--c-text-3); font: var(--role-label-font); font-variant-caps: var(--role-label-caps); letter-spacing: var(--role-label-tracking); }
   .xp-line { display: flex; align-items: baseline; gap: var(--sp-2); min-inline-size: 0; }
   .xp-trunc { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

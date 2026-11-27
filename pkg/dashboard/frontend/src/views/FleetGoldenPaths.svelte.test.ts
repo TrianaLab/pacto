@@ -65,9 +65,9 @@ describe('FleetGoldenPathsView', () => {
     expect(rows[2].textContent).toContain('Not checked');
     const created = rows[0].querySelector('a[data-testid="path-created"]');
     expect(created?.textContent).toContain('2');
-    expect(created?.getAttribute('href')).toBe('#/fleet/services?createdFrom=ghcr.io%2Facme%2Fhttp-service');
+    expect(created?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&createdFrom=ghcr.io%2Facme%2Fhttp-service');
     expect(rows[0].querySelector('a.entity-link')?.getAttribute('href')).toBe('#/fleet/services/ghcr.io%2Facme%2Fhttp-service');
-    expect(rows[0].querySelector('a[data-testid="path-noncompliant"]')?.getAttribute('href')).toBe('#/fleet/services?status=NonCompliant&createdFrom=ghcr.io%2Facme%2Fhttp-service');
+    expect(rows[0].querySelector('a[data-testid="path-noncompliant"]')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&status=NonCompliant&createdFrom=ghcr.io%2Facme%2Fhttp-service');
     expect(rows[1].querySelector('[data-testid="path-noncompliant"]')).toBeNull();
     done();
   });

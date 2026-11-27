@@ -16,7 +16,7 @@ describe('external system routes', () => {
   it('names the kind and runs the trail through the external systems list', () => {
     expect(kindLabel('external')).toBe('External system');
     const t = fleetEntityBreadcrumbs({ entity: { kind: 'external', key: 'stripe', label: 'Stripe' } });
-    expect(t.map((c) => c.label)).toEqual(['Overview', 'Services', 'External systems', 'Stripe']);
+    expect(t.map((c) => c.label)).toEqual(['Overview', 'External systems', 'Stripe']);
   });
 
   it('narrows an external detail', () => {

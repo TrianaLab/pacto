@@ -28,7 +28,7 @@ describe('fleetEntityBreadcrumbs (H) — entity-relationship trails from canonic
     const t = fleetEntityBreadcrumbs({ entity: { kind: 'service', key: 'domain-a/payments', label: 'payments' } });
     expect(t.map((c) => c.label)).toEqual(['Overview', 'Services', 'payments']);
     expect(t[0].href).toBe('#/fleet');
-    expect(t[1].href).toBe('#/fleet/services');
+    expect(t[1].href).toBe('#/fleet?groupBy=domain&showing=all&fold=services');
   });
 
   it('golden path: Overview > Golden paths > http-service', () => {
@@ -64,10 +64,10 @@ describe('fleetEntityBreadcrumbs (H) — entity-relationship trails from canonic
     expect(t[1].href).toBe('#/fleet?groupBy=team');
   });
 
-  it('external: Overview > Services > External systems > Stripe (Services hosts the list)', () => {
+  it('external: Overview > External systems > Stripe (a fold of Home)', () => {
     const t = fleetEntityBreadcrumbs({ entity: { kind: 'external', key: 'stripe', label: 'Stripe' } });
-    expect(t.map((c) => c.label)).toEqual(['Overview', 'Services', 'External systems', 'Stripe']);
-    expect(t[2].href).toBe('#/fleet/externals');
+    expect(t.map((c) => c.label)).toEqual(['Overview', 'External systems', 'Stripe']);
+    expect(t[1].href).toBe('#/fleet?showing=all&fold=externals');
   });
 
   it('source: Overview > Data sources > kubernetes', () => {

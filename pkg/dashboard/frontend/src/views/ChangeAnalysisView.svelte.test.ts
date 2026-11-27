@@ -825,7 +825,7 @@ describe('ChangeAnalysisView — migrating a legacy compare bookmark by NAME', (
     // The dashboard knows a regression: it says a regression needs a service and links the providers.
     expect(target.textContent).not.toContain('Unknown event');
     expect(target.textContent).toContain('A regression belongs to one revision of one service');
-    expect(target.querySelector('[data-testid="changes-event-needs-service"] a')?.getAttribute('href')).toBe('#/fleet/services?offering=postgresql');
+    expect(target.querySelector('[data-testid="changes-event-needs-service"] a')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&offering=postgresql');
     unmount(component); document.body.removeChild(target);
   });
 

@@ -129,7 +129,7 @@ test.describe('WASM dashboard demo — workflows', () => {
     await expect(page.getByTestId('fleet-map')).toBeVisible({ timeout: 20_000 });
     // an entity deep link is preserved too
     await page.goto('/#/fleet/services');
-    await expect(page).toHaveURL(/#\/fleet\/services$/, { timeout: 20_000 });
+    await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&showing=all&fold=services$/, { timeout: 20_000 });
     // A legacy route WITHOUT a product equivalent is preserved verbatim; one WITH a
     // product equivalent canonicalizes instead of mounting a second UI. Readiness has
     // one -- the contract revision inventory, which is the population readiness is
@@ -155,9 +155,9 @@ test.describe('WASM dashboard demo — workflows', () => {
 
   test('M2: the legacy Services list canonicalizes to the product Services list (no legacy view)', async ({ page }) => {
     await page.goto('/#/services');
-    await expect(page).toHaveURL(/#\/fleet\/services$/, { timeout: 20_000 });
+    await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&showing=all&fold=services$/, { timeout: 20_000 });
     // The product Services page renders (its h1), never the legacy ServiceListView.
-    await expect(page.getByRole('heading', { level: 1, name: 'Services' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: 'Every service' })).toBeVisible({ timeout: 20_000 });
   });
 
   test('M3: the legacy standalone Graph canonicalizes to the Operational Graph', async ({ page }) => {
@@ -205,10 +205,10 @@ test.describe('WASM dashboard demo — workflows', () => {
 
   test('M6: canonicalized product URLs survive a reload', async ({ page }) => {
     await page.goto('/#/services');
-    await expect(page).toHaveURL(/#\/fleet\/services$/, { timeout: 20_000 });
+    await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&showing=all&fold=services$/, { timeout: 20_000 });
     await page.reload();
-    await expect(page).toHaveURL(/#\/fleet\/services$/, { timeout: 20_000 });
-    await expect(page.getByRole('heading', { level: 1, name: 'Services' })).toBeVisible({ timeout: 20_000 });
+    await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&showing=all&fold=services$/, { timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: 'Every service' })).toBeVisible({ timeout: 20_000 });
   });
 
   test('M7: Back does not bounce between a legacy URL and its product canonical', async ({ page }) => {
@@ -349,13 +349,14 @@ test.describe('WASM dashboard demo — workflows', () => {
   test('the Pacto logo is HOME: from inside the fleet product it lands on the Operational Overview', async ({ page }) => {
     await appReady(page); // fleet-capable host
     await page.goto('/#/fleet/services');
-    await expect(page).toHaveURL(/\/fleet\/services/);
+    await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&showing=all&fold=services/);
     // Wait until the fleet capability has RESOLVED to true (not merely unresolved): the
     // Services nav destination switches to the product list only when fleet is confirmed
     // (it is the legacy landing while capabilities are null), so it is the signal that
     // the brand has adopted the canonical fleet home rather than the transient legacy
     // fallback the documented capability policy uses while capabilities are unresolved.
-    await expect(page.getByRole('link', { name: 'Services' }).first()).toHaveAttribute('href', '#/fleet/services', { timeout: 20_000 });
+    // Home holds the services list now (#600 P24): its fold drawn is the fleet signal.
+    await expect(page.getByRole('heading', { name: 'Every service' })).toBeVisible({ timeout: 20_000 });
     await page.locator('.navbar-brand').first().click();
     await expect(page).toHaveURL(/#\/fleet$/); // the canonical fleet home, not the legacy #/
     await expect(page.getByRole('heading', { name: 'Needs attention' })).toBeVisible({ timeout: 20_000 });
@@ -534,7 +535,7 @@ test.describe('WASM dashboard demo — workflows', () => {
     // row: this fleet is small enough that payments-service is on the unfiltered page 1.
     // Nothing is pressed to leave this step; doing the step IS pressing Next.
     await expect(stepNo).toHaveText('2 / 27');
-    await expect(page).toHaveURL((url) => url.hash === '#/fleet/services', { timeout: 20_000 });
+    await expect(page).toHaveURL((url) => url.hash === '#/fleet?groupBy=domain&showing=all&fold=services', { timeout: 20_000 });
     await expect(next).toBeHidden();
     await expect(auto).toBeVisible();
     const search = page.getByTestId('svc-search');
@@ -548,7 +549,7 @@ test.describe('WASM dashboard demo — workflows', () => {
     // committed survives the step change rather than being navigated away. This is the
     // first holding step: the page it opens is the thing the step was about, and step 4
     // navigates off it, so the tour detects the move and then waits.
-    await expect(page).toHaveURL((url) => url.hash === '#/fleet/services?text=payments');
+    await expect(page).toHaveURL((url) => url.hash === '#/fleet?groupBy=domain&showing=all&fold=services&text=payments');
     await expect(next).toBeHidden();
     await row.click();
     await expect(page).toHaveURL((url) => url.hash === '#/fleet/services/payments-service', { timeout: 20_000 });
@@ -866,7 +867,7 @@ test.describe('WASM dashboard demo — workflows', () => {
     await startTour(page);
     const next = page.getByTestId('demo-tour-next');
     await next.click();
-    await expect(page).toHaveURL((url) => url.hash === '#/fleet/services', { timeout: 20_000 });
+    await expect(page).toHaveURL((url) => url.hash === '#/fleet?groupBy=domain&showing=all&fold=services', { timeout: 20_000 });
     await expect(next).toBeHidden();
     const auto = page.getByTestId('demo-tour-auto');
     await expect(auto).toBeVisible();
@@ -1014,7 +1015,7 @@ test.describe('WASM dashboard demo — workflows', () => {
     // is still mid-word, which is exactly the state that used to yank them forward.
     await search.pressSequentially('p');
     await search.press('Enter');
-    await expect(page).toHaveURL((url) => url.hash === '#/fleet/services?text=p', { timeout: 20_000 });
+    await expect(page).toHaveURL((url) => url.hash === '#/fleet?groupBy=domain&showing=all&fold=services&text=p', { timeout: 20_000 });
     await expect(page.locator('[data-testid="service-list"] a[href$="/fleet/services/payments-service"]'))
       .toBeVisible({ timeout: 20_000 });
     // Finish the word at a natural speed, checking after every keystroke.
@@ -1026,7 +1027,7 @@ test.describe('WASM dashboard demo — workflows', () => {
     // Only once they stop does it move.
     await search.press('Enter');
     await expect(stepNo).toHaveText('3 / 27', { timeout: 20_000 });
-    await expect(page).toHaveURL((url) => url.hash === '#/fleet/services?text=payments', { timeout: 20_000 });
+    await expect(page).toHaveURL((url) => url.hash === '#/fleet?groupBy=domain&showing=all&fold=services&text=payments', { timeout: 20_000 });
   });
 
   test('demo tour: Skip step performs the action and lands on the same screen', async ({ page }) => {
@@ -1039,7 +1040,7 @@ test.describe('WASM dashboard demo — workflows', () => {
     // The search really was committed -- a bare `value =` assignment leaves Svelte's own
     // state on the old value and this URL would read `#/fleet/services` -- and the row
     // step 3 asks for is on screen.
-    await expect(page).toHaveURL((url) => url.hash === '#/fleet/services?text=payments', { timeout: 20_000 });
+    await expect(page).toHaveURL((url) => url.hash === '#/fleet?groupBy=domain&showing=all&fold=services&text=payments', { timeout: 20_000 });
     await expect(page.locator('[data-testid="service-list"] a[href$="/fleet/services/payments-service"]'))
       .toBeVisible({ timeout: 20_000 });
   });

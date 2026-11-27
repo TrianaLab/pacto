@@ -23,9 +23,9 @@ test.describe('WASM demo: inferred services', () => {
     const line = page.getByTestId('overview-services-line');
     await expect(line).toContainText(`${INFERRED} inferred`, { timeout: T });
     const segment = page.getByTestId('overview-inferred');
-    await expect(segment).toHaveAttribute('href', '#/fleet/services?declaration=inferred');
+    await expect(segment).toHaveAttribute('href', '#/fleet?groupBy=domain&showing=all&fold=services&declaration=inferred');
     await segment.click();
-    await expect(page).toHaveURL(/#\/fleet\/services\?declaration=inferred$/);
+    await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&showing=all&fold=services&declaration=inferred$/);
 
     const rows = page.locator('[data-testid="service-list"] li');
     await expect(rows).toHaveCount(INFERRED, { timeout: T });
@@ -51,6 +51,28 @@ test.describe('WASM demo: inferred services', () => {
     await pickOption(select, 'declared');
     await expect(page.locator('[data-testid="service-list"] li.sv-inferred')).toHaveCount(0, { timeout: T });
     await expect(page.locator('[data-testid="service-list"] li').first()).toBeVisible();
+  });
+
+  test('Home holds the Services list: its Show filter changes the route and its count follows it (#600 P24)', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await appReady(page, '/#/fleet/services');
+    await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&showing=all&fold=services$/);
+    const fold = page.getByTestId('service-list-fold');
+    await expect(fold).toHaveAttribute('open', '', { timeout: T });
+    await expect(fold.getByTestId('service-list')).toBeVisible({ timeout: T });
+    const show = page.getByTestId('services-show');
+    await show.getByRole('link', { name: 'Inferred' }).click();
+    await expect(page).toHaveURL(/services=inferred/);
+    await expect(fold.locator('.fold-meta')).toHaveText(`${INFERRED} services`, { timeout: T });
+    await expect(page.locator('[data-testid="service-list"] li.sv-inferred')).toHaveCount(INFERRED);
+    await show.getByRole('link', { name: 'Needs someone' }).click();
+    await expect(page).toHaveURL(/services=problems/);
+    await expect(page.locator('[data-testid="service-list"] li.sv-inferred')).toHaveCount(0, { timeout: T });
+    // A row opens its service page.
+    await show.getByRole('link', { name: 'Every service' }).click();
+    await expect(page).not.toHaveURL(/services=/);
+    await page.locator('[data-testid="service-list"] li a.entity-link').first().click();
+    await expect(page).toHaveURL(/#\/fleet\/services\/.+/);
   });
 
   test('the inferred entity page shows its essentials first and the paths behind one fold', async ({ page }) => {

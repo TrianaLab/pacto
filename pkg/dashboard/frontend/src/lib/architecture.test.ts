@@ -367,7 +367,7 @@ describe('product design system', () => {
   const PRODUCT_SURFACES = files.filter((f) => f.rel.endsWith('.svelte')).filter((f) =>
     /^views\/(Fleet[^/]*|ChangeAnalysisView|GraphView)\.svelte$/.test(f.rel)
     || f.rel.startsWith('views/entity/')
-    || /^components\/(PageHeader|PreviewSection|OperationalSummary|HelpTip|EntityIdentity|Breadcrumbs)\.svelte$/.test(f.rel)
+    || /^components\/(PageHeader|PreviewSection|OperationalSummary|HelpTip|EntityIdentity|Breadcrumbs|ServiceList|ExternalSystems)\.svelte$/.test(f.rel)
     || f.rel.startsWith('components/viz/'));
 
   it('scans the product surfaces', () => {
@@ -843,13 +843,11 @@ describe('responsive by construction', () => {
     'components/Sidebar.svelte: inline-size: 232px',
     'components/FilterBar.svelte: min-width: 180px',
     'views/FleetDomainsView.svelte: min-width: 220px',
-    'views/FleetServicesView.svelte: min-width: 220px',
     'views/FleetSourcesView.svelte: min-width: 220px',
     'views/FleetGoldenPathsView.svelte: min-width: 220px',
     'views/FleetEntityListView.svelte: min-width: 220px',
     'views/FleetEntityListView.svelte: min-width: 180px',
     'views/FleetOfferingsView.svelte: min-width: 220px',
-    'views/FleetExternalsView.svelte: min-width: 220px',
     'views/ServiceListView.svelte: min-width: 220px',
   ];
   const AUTO_TRACK_REVIEWED = [

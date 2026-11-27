@@ -2656,7 +2656,8 @@ export async function figureLinkTotals(page: Page): Promise<string[]> {
   for (const l of links) {
     await page.goto(`/${l.href}`);
     const total = async () => page.evaluate(() => {
-      const v = document.querySelector('[data-view-total]')?.getAttribute('data-view-total');
+      // A list folded into Home is the open fold's, ahead of the rail beside the map.
+      const v = (document.querySelector('details[open] [data-view-total]') ?? document.querySelector('[data-view-total]'))?.getAttribute('data-view-total');
       return v == null ? null : Number(v);
     });
     try {
@@ -3244,7 +3245,10 @@ export const ROUTES: Route[] = [
     },
   },
   { name: 'overview watched namespaces', open: async (page) => { await page.addInitScript(() => { (window as unknown as { __scoped?: boolean }).__scoped = true; }); await page.goto('/#/fleet'); await page.reload(); } }, // reload: the init script only runs on a new document
-  { name: 'services', list: true, hash: '#/fleet/services' },
+  // The Services list folded into Home grouped by domain (#600 P24): its old URL opens
+  // Home with Every service open, and its Show filter at Needs someone.
+  { name: 'services, now Home by domain', hash: '#/fleet/services' },
+  { name: 'services needs someone', hash: '#/fleet?groupBy=domain&showing=all&fold=services&services=problems' },
   // The Owners list folded into Home grouped by team (#600 P23): its old URL lands there.
   { name: 'owners, now Home by team', hash: '#/fleet/owners' },
   { name: 'domains', list: true, hash: '#/fleet/domains' },
@@ -3255,8 +3259,8 @@ export const ROUTES: Route[] = [
   // 509-S12: Needs attention is the rail beside the Overview's map; its links land filtered.
   { name: 'overview attention filtered', hash: '#/fleet/attention?category=health' },
   { name: 'overview attention filtered, knowledge', hash: '#/fleet/attention?category=knowledge' },
-  { name: 'services with a knowledge gap', list: true, hash: '#/fleet/services?gap=no-summary' },
-  { name: 'services whose owner is unknown', list: true, hash: '#/fleet/services?ownership=unknown' },
+  { name: 'services with a knowledge gap', hash: '#/fleet/services?gap=no-summary' },
+  { name: 'services whose owner is unknown', hash: '#/fleet/services?ownership=unknown' },
   { name: 'incomplete sources', list: true, hash: '#/fleet/sources?sourceHealth=incomplete' },
   { name: 'sources, detected providers expanded', list: true, open: async (page) => { await page.goto('/#/fleet/sources'); await page.locator('[data-testid=detected-providers]').getByRole('button', { name: /Show all/ }).click(); await page.locator('[data-testid=detected-providers] details').first().evaluate((d) => { (d as HTMLDetailsElement).open = true; }); await page.evaluate(() => window.scrollTo(0, 0)); } }, // the click scrolled the block into view; the gate reads from the top
   {
@@ -3607,8 +3611,17 @@ export const ROUTES: Route[] = [
       await page.evaluate(() => window.scrollTo(0, 0)); // the fill scrolled the input into view; the gate reads from the top
     },
   },
-  { name: 'externals', list: true, hash: '#/fleet/externals' },
-  { name: 'externals vendor', list: true, hash: '#/fleet/externals?class=vendor-api' },
+  // The external list folded into Home as its External systems fold (#600 P24).
+  { name: 'externals, now a fold of Home', hash: '#/fleet/externals' },
+  { name: 'externals vendor', hash: '#/fleet/externals?class=vendor-api' },
+  {
+    name: 'external entity consumers table view', open: async (page) => {
+      await page.goto('/#/fleet/externals/llm-provider');
+      await page.getByTestId('external-consumers-table').getByRole('button').click();
+      await expect(page.getByTestId('external-consumers')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
   { name: 'external entity', hash: '#/fleet/externals/parcel-carrier' },
   { name: 'external entity name only, hidden, folded and truncated', open: async (page) => { await page.addInitScript(() => { (window as unknown as { __externalStates?: boolean }).__externalStates = true; }); await page.goto('/#/fleet/externals/parcel-carrier'); await page.reload(); await expect(page.getByTestId('external-folded-into')).toBeVisible({ timeout: 30_000 }); } }, // reload: the init script only runs on a new document
   {
@@ -3639,7 +3652,7 @@ export const ROUTES: Route[] = [
   // list narrowed to the systems with a resource outside the contract, and the block at
   // scale behind the __managedResources fixture above.
   { name: 'external entity with resources', open: async (page) => { await page.goto('/#/fleet/externals/aws/rds/123456789012/eu-west-1/orders-db'); await expect(page.getByTestId('external-resource').first()).toBeVisible({ timeout: 30_000 }); await page.evaluate(() => window.scrollTo(0, 0)); } },
-  { name: 'externals outside contract', list: true, hash: '#/fleet/externals?outsideContract=1' },
+  { name: 'externals outside contract', hash: '#/fleet/externals?outsideContract=1' },
   {
     name: 'external entity resources at scale, hidden and truncated',
     open: async (page) => {
@@ -4079,7 +4092,7 @@ export const ROUTES: Route[] = [
   { name: 'metrics tables', open: metricsTables },
   { name: 'metrics (demo records)', open: demoMetrics('#/metrics') },
   { name: 'metrics (demo records, 90 days)', open: demoMetrics('#/metrics?window=90d') },
-  { name: 'services inferred filter', list: true, hash: '#/fleet/services?declaration=inferred' },
+  { name: 'services inferred filter', hash: '#/fleet/services?declaration=inferred' },
   {
     name: 'inferred entity legacy-billing',
     open: async (page) => {
@@ -4104,7 +4117,7 @@ export const ROUTES: Route[] = [
   { name: 'inferred entity, no declare capability', open: openInferredNoDeclare },
   // 509-S3: the Services list filtered to one Argo CD Application, a grouped inferred
   // service and its Group and Repository facts at their longest.
-  { name: 'services group filter', list: true, hash: '#/fleet/services?declaration=inferred&group=5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11%2Fargocd%2Fshop%2Fshop' },
+  { name: 'services group filter', hash: '#/fleet/services?declaration=inferred&group=5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11%2Fargocd%2Fshop%2Fshop' },
   { name: 'inferred entity grouped', open: openGroupedInferred },
   {
     name: 'inferred entity long values',
@@ -4156,7 +4169,7 @@ export const ROUTES: Route[] = [
   },
   // 514-S2: three clusters (one hidden by access, one by a failed review) behind the
   // __pactoMultiCluster flag: the Cluster filter and caption, and the Clusters block.
-  { name: 'services list, multi-cluster', list: true, open: openMultiCluster('#/fleet/services') },
+  { name: 'services list, multi-cluster', open: openMultiCluster('#/fleet/services') },
   { name: 'targets list, multi-cluster filter', list: true, open: openMultiCluster('#/fleet/targets?cluster=5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11') },
   { name: 'sources, multi-cluster scope', list: true, open: openMultiCluster('#/fleet/sources', '[data-testid="source-clusters"]') },
   // 510-S9: the Connect an agent line open, as an issuer-only dashboard answers it.

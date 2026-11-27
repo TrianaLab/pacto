@@ -32,35 +32,47 @@ test.describe('WASM demo — external systems', () => {
     await expect(line).toBeVisible({ timeout: T });
     await expect(line).toContainText(/\d+ declared(, \d+ inferred[^,]*)?, \d+ external/);
     await line.getByTestId('overview-externals').click();
-    await expect(page).toHaveURL(/#\/fleet\/externals$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'External systems' })).toBeVisible({ timeout: T });
-    // Home hosts the list: it is marked beneath that item, and no item is added.
+    await expect(page).toHaveURL(/#\/fleet\?showing=all&fold=externals$/);
+    // Home hosts the list as its External systems fold, open: no page and no item is added.
+    await expect(page.getByTestId('external-systems')).toHaveAttribute('open', '', { timeout: T });
+    await expect(page.getByTestId('external-system').first()).toBeVisible({ timeout: T });
     const nav = page.getByRole('navigation', { name: 'Primary' });
-    await expect(nav.getByRole('link', { name: /^Home/ })).toHaveAttribute('aria-current', 'true');
+    await expect(nav.getByRole('link', { name: /^Home/ })).toHaveAttribute('aria-current', 'page');
     await expect(nav.getByRole('link', { name: /External/ })).toHaveCount(0);
   });
 
-  test('the list names parcel-carrier, joined by its catalog entry, and the class filter narrows it', async ({ page }) => {
+  test('the constellation names parcel-carrier by class, the class filter narrows it and a disc opens its page', async ({ page }) => {
     await page.goto('/#/fleet/externals');
     await page.addStyleTag({ content: WIDE_FONT });
+    await expect(page).toHaveURL(/#\/fleet\?showing=all&fold=externals$/);
     const list = page.getByTestId('external-list');
     await expect(list).toBeVisible({ timeout: T });
-    const row = list.locator('tbody tr').filter({ has: page.locator('a.entity-link[href*="/fleet/externals/parcel-carrier"]') });
-    await expect(row.locator('[data-label="Class"]')).toHaveText('Vendor API');
-    await expect(row.locator('[data-label="Joined by"]')).toHaveText('catalog entry parcel-carrier');
-    await expect(row.locator('[data-label="Consumers"]')).toHaveText('1');
-    const llm = list.locator('tbody tr').filter({ has: page.locator('a.entity-link[href*="/fleet/externals/llm-provider"]') });
-    await expect(llm.locator('[data-label="Consumers"]')).toHaveText('2');
+    // No table by default: one disc per system, grouped by class.
+    await expect(page.getByTestId('external-systems').locator('table')).toHaveCount(0);
+    const parcel = list.locator('.cl-card').filter({ has: page.locator('a[href*="/fleet/externals/parcel-carrier"]') });
+    await expect(parcel).toContainText('1 consumer');
+    await expect(parcel).toContainText('catalog entry parcel-carrier');
+    await expect(list.locator('section.cl-group').filter({ has: page.locator('a[href*="/fleet/externals/parcel-carrier"]') }).locator('.cl-head')).toContainText('Vendor API');
+    const llm = list.locator('.cl-card').filter({ has: page.locator('a[href*="/fleet/externals/llm-provider"]') });
+    await expect(llm).toContainText('2 consumers');
     expect(await noSideScroll(page)).toBe(true);
-    await audit(page, 'external list');
+    await audit(page, 'external systems fold');
     await page.getByTestId('external-class-filter').getByRole('link', { name: 'Managed cloud' }).click();
     await expect(page).toHaveURL(/class=managed-cloud/);
-    await expect(page.locator('a.entity-link[href*="/fleet/externals/parcel-carrier"]')).toHaveCount(0, { timeout: T });
+    await expect(page.locator('a[href*="/fleet/externals/parcel-carrier"]')).toHaveCount(0, { timeout: T });
+    await page.getByTestId('external-class-filter').getByRole('link', { name: 'All' }).click();
+    await page.locator('[data-testid="external-system"][href*="/fleet/externals/parcel-carrier"]').click();
+    await expect(page).toHaveURL(/#\/fleet\/externals\/parcel-carrier$/);
   });
 
   test('an external system page lists its consumers and the organization catalog that joined them', async ({ page }) => {
     await page.goto('/#/fleet/externals/llm-provider');
     await page.addStyleTag({ content: WIDE_FONT });
+    // The consumers lead as a figure; a node opens the service, the table is one toggle away.
+    const fig = page.locator('#sec-consumers figure');
+    await expect(fig).toContainText('Which services rely on', { timeout: T });
+    await expect(fig.locator('a', { hasText: 'support-assistant' })).toBeVisible();
+    await page.getByTestId('external-consumers-table').getByRole('button').click();
     const consumers = page.getByTestId('external-consumers');
     await expect(consumers).toBeVisible({ timeout: T });
     await expect(consumers.locator('tbody tr')).toHaveCount(2);
@@ -77,8 +89,8 @@ test.describe('WASM demo — external systems', () => {
     await expect(declared.locator('[data-cell="where"]').filter({ hasText: '(name: model)' })).toHaveCount(2);
     await page.getByTestId('external-more-details').click();
     await expect(declared.locator('[data-cell="details"]').filter({ hasText: 'version hosted-llm/2026-06' })).toHaveCount(1);
-    // Services hosts the list, so the trail runs through it as the nav does.
-    await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText(/Services.*External systems/);
+    // Home hosts the list, so the trail runs through its External systems fold.
+    await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('External systems');
     expect(await noSideScroll(page)).toBe(true);
     await audit(page, 'external entity');
   });

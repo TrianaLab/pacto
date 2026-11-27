@@ -32,7 +32,7 @@ async function boot(page: Page) {
 async function openPaymentsService(page: Page) {
   // Narrowed by name: the story's services push it off the list's first page.
   await page.goto('/#/fleet/services?text=payments-service');
-  await expect(page.getByRole('heading', { level: 1, name: 'Services' })).toBeVisible({ timeout: T });
+  await expect(page.getByRole('heading', { name: 'Every service' })).toBeVisible({ timeout: T });
   // By canonical key, not by label: the demo publishes same-named services in two
   // domains, so a visible name is not an identity.
   await page.locator('.sv-item a.entity-link[href$="/fleet/services/payments-service"]').first().click();
@@ -99,8 +99,10 @@ test.describe('novice journey — a first-time user reads ONE product', () => {
     await boot(page);
     await page.keyboard.press('/');
     await page.locator('.cp-panel input').fill('Services');
+    // The entity matches arrive after the views and move them down: wait, then click.
+    await expect(page.locator('.cp-panel [role="option"]').filter({ hasText: / service$/ }).first()).toBeVisible({ timeout: T });
     await page.getByRole('option', { name: /^Services/ }).click();
-    await expect(page).toHaveURL(/#\/fleet\/services/, { timeout: T });
+    await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&showing=all&fold=services/, { timeout: T });
     await page.locator('.sv-item a.entity-link').first().click();
     await expect(page).toHaveURL(/#\/fleet\/services\//, { timeout: T });
     await expect(page.getByRole('heading', { level: 1, name: /^Service: / })).toBeVisible({ timeout: T });
@@ -246,9 +248,9 @@ test.describe('novice journey — a first-time user reads ONE product', () => {
     await boot(page);
     for (const [legacy, expected] of [
       ['/#/', /#\/fleet$/],
-      ['/#/services', /#\/fleet\/services$/],
+      ['/#/services', /#\/fleet\?groupBy=domain&showing=all&fold=services$/],
       ['/#/graph', /#\/fleet\/graph$/],
-      ['/#/owners', /#\/fleet\/owners$/],
+      ['/#/owners', /#\/fleet\?groupBy=team$/],
       // Readiness is a property of a contract revision, so the legacy screen's URL
       // canonicalizes onto the revision inventory that carries the readiness figure.
       ['/#/readiness', /#\/fleet\/revisions$/],
