@@ -298,8 +298,9 @@ func TestBlockTestThroughTheRealRegistry(t *testing.T) {
 }
 
 // TestBlockRegistryResolveServices: a service reads with its interfaces as
-// outputs; an unreadable offering schema reads as open, and a bundle the
-// store cannot read is the store's error.
+// outputs; an unreadable offering schema reads as open, two configurations
+// leave its parameters unread, and a bundle the store cannot read is the
+// store's error.
 func TestBlockRegistryResolveServices(t *testing.T) {
 	e := newCreateEnv(t, nil)
 	k := e.svc.BlockKernel()
@@ -314,6 +315,11 @@ func TestBlockRegistryResolveServices(t *testing.T) {
 		"schema.json": "[1]"}, nil)
 	if b, _, err := k.Get(t.Context(), block.Ref{Repo: e.host + "/acme/broken", Version: "1.0.0", Digest: d}); err != nil || b.Params == nil || len(b.Params) != 0 {
 		t.Fatalf("%+v %v", b, err)
+	}
+	d = e.publishBundle(t, e.host+"/acme/two", "1.0.0", map[string]string{
+		"pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: two, version: 1.0.0, offering: two}\nconfigurations:\n  - {name: a, ref: \"oci://reg.io/acme/a:1.0.0\"}\n  - {name: b, ref: \"oci://reg.io/acme/b:1.0.0\"}\n"}, nil)
+	if b, _, err := k.Get(t.Context(), block.Ref{Repo: e.host + "/acme/two", Version: "1.0.0", Digest: d}); err != nil || !strings.Contains(b.ParamsUnread, "2 configurations") {
+		t.Fatalf("two configurations: %+v %v", b, err)
 	}
 	if _, _, err := k.Get(t.Context(), block.Ref{Repo: e.host + "/acme/gone", Digest: e.pg}); err == nil {
 		t.Fatal("a missing bundle read")
@@ -347,6 +353,13 @@ func TestBlockRegistryList(t *testing.T) {
 	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x", Kind: block.KindOffering, Limit: 1}); len(page.Blocks) != 0 || page.Next != "1" {
 		t.Fatalf("bounded: %+v", page)
 	}
+	testBlockRegistryListFailures(t, e, k)
+}
+
+// testBlockRegistryListFailures: a bad cursor is refused, an unreadable
+// bundle or an absent index makes the page partial.
+func testBlockRegistryListFailures(t *testing.T, e *idxEnv, k *block.Kernel) {
+	t.Helper()
 	// A cursor that is no position in the index is refused at cursor.
 	for _, c := range []string{"-1", "x", "3"} {
 		if _, err := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x", Cursor: c}); refusalOf(t, err).Code != refusal.ArgumentInvalid || refusalOf(t, err).Path != "cursor" {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -114,6 +115,24 @@ func TestPublishRefusalRowsCarryNext(t *testing.T) {
 	row = PublishRefusal{Check: "manifests"}.Next(refusal.Recorded("FutureCode", refusal.FamilyApply, "prod/x", "why"))
 	if row.Code != "FutureCode" || row.CLI == "" {
 		t.Errorf("uncatalogued row %+v", row)
+	}
+}
+
+// TestMemberRefused: a promote the member's gates rejected is Refused and
+// points at the member's own explain; any other answer keeps the member's code.
+func TestMemberRefused(t *testing.T) {
+	o := delivery.RequestOutcome{State: delivery.RequestConcluded, Outcome: delivery.Rejected,
+		Operation: &delivery.RequestedOperation{Namespace: "billing", Name: "billing-prod-req-1"}}
+	r := MemberRefused(o, "eu-1", "no signature")
+	if r.Code != refusal.Refused || r.Message != "Rejected: no signature" || !strings.Contains(r.CLI, "on eu-1, read why: pacto delivery explain billing-prod-req-1 --namespace billing") {
+		t.Errorf("concluded %+v", r)
+	}
+	o.Operation = nil
+	if r := MemberRefused(o, "eu-1", "x"); r.Code != refusal.Refused || strings.Contains(r.CLI, "eu-1") {
+		t.Errorf("no operation %+v", r)
+	}
+	if r := MemberRefused(delivery.RequestOutcome{State: delivery.RequestRefused, Code: string(refusal.ClusterRefused)}, "eu-1", "x"); r.Code != refusal.ClusterRefused {
+		t.Errorf("refused %+v", r)
 	}
 }
 
