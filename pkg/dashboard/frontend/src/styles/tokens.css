@@ -76,6 +76,12 @@
   --text-lg: 1.25rem;     /* 18.75px */
   --text-2xl: 2rem;       /* 30px */
   --text-3xl: 2.25rem;    /* 33.75px — the page title, set in the serif */
+
+  /* Weights: the only font-weight values outside the roles below. */
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
   --line-height: 1.65;
 
   /* ── Typography: the ROLES ──
@@ -157,6 +163,13 @@
 
   /* Shadows */
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.5);
+
+  /* Layers: the only z-index values. A component picks the layer it sits in. */
+  --z-base: 1;
+  --z-sticky: 20;
+  --z-dropdown: 50;
+  --z-overlay: 100;
+  --z-toast: 1000;
 
   /* ── Motion: the DURATION RAMP ──
      One ramp, same rule as the type and radii ramps: no component invents a value.

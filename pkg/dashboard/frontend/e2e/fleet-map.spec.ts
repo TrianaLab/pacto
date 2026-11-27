@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { listboxOptions, pickOption } from './listbox';
 import AxeBuilder from '@axe-core/playwright';
 import { gateMode, toggleSidebar } from './layoutGate';
 import { openMoreDetails } from './home';
@@ -214,10 +215,10 @@ test.describe('fleet map', () => {
       await axe('missing');
       // The environment picker.
       await openMap(page, '#/fleet/graph');
-      const picker = page.locator('.fm-env select');
-      await picker.focus();
-      await expect(picker.locator('option')).not.toHaveCount(1, { timeout: T });
-      await picker.selectOption({ index: 1 });
+      const picker = page.locator('.fm-env').getByRole('combobox', { name: 'Environment' });
+      await picker.hover();
+      await expect.poll(async () => (await listboxOptions(picker)).length, { timeout: T }).toBeGreaterThan(1);
+      await pickOption(picker, { index: 1 });
       await expect(page).toHaveURL(/env=/);
       await axe('environment picked');
       // A selected service, opened from its panel.

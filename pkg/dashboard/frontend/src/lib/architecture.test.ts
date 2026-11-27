@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, posix } from 'node:path';
 import { parse } from 'svelte/compiler';
 import { PENDING_REDRAW, isLegacyFile } from './pendingRedraw.ts';
+import { COHESION_ALLOWLIST } from './cohesionAllowlist.ts';
 
 /**
  * Architecture guard (ADR-6): the generated OpenAPI SDK is
@@ -1139,6 +1140,78 @@ describe('the no-table rule and the figure rules', () => {
       expect(f, rel).toBeTruthy();
       expect(f!.body, rel).toMatch(/<style>/);
       expect(f!.body, `${rel} sizes text from the viewport`).not.toMatch(/\d\s*vw\b/);
+    }
+  });
+});
+
+/**
+ * #600 P22b (amendment 26f addendum): one component per control. Outside lib/primitives
+ * a page never draws the raw element or a hand-rolled look-alike of a control the
+ * primitives own: Listbox (no native select, no datalist), SearchField (no raw search
+ * input), Button (no element styled .btn by hand). Visual values come from the tokens,
+ * never an inline style; numbers go through the shared formatters; an icon comes from a
+ * figure or a primitive, never an ad-hoc svg. COHESION_ALLOWLIST (cohesionAllowlist.ts)
+ * holds what each rule still tolerates per file: it only shrinks.
+ */
+describe('one component per control', () => {
+  const VISUAL = '(?:color|background(?:-color)?|border(?:-[a-z]+)*?(?:-color|-radius)?|outline-color|fill|stroke|font-family|font-size|font-weight|line-height|letter-spacing|box-shadow|z-index|(?:row-|column-)?gap|margin(?:-[a-z]+)*|padding(?:-[a-z]+)*)';
+  const RULES: Record<string, RegExp> = {
+    nativeSelect: /<select\b/g,
+    datalist: /<datalist\b/g,
+    rawSearchInput: /<input\b[^>]*\btype="search"/g,
+    buttonLookalike: /<(?:a|button)\b[^>]*\bclass="[^"]*(?<![\w-])btn(?![\w-])/g,
+    inlineVisualStyle: new RegExp(`\\bstyle="[^"]*(?<![\\w-])${VISUAL}\\s*:|\\bstyle:${VISUAL}[=\\s/>]`, 'g'),
+    rawFormatter: /\.(?:toLocaleString|toFixed)\(/g,
+    adHocSvg: /<svg\b/g,
+  };
+  // Where a rule's element is the point: the primitives, and the figure and chart kits.
+  const OWNS: Record<string, RegExp> = { adHocSvg: /^(?:lib\/primitives|components\/(?:figure|viz|drill|history))\// };
+  const strip = (s: string) => s.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const scanned = files.filter((f) => f.rel.endsWith('.svelte') && !f.rel.startsWith('lib/primitives/'));
+  const count = (rule: string, body: string) => (strip(body).match(RULES[rule]) ?? []).length;
+  const found = (rule: string) => Object.fromEntries(scanned
+    .filter((f) => !OWNS[rule]?.test(f.rel))
+    .map((f) => [f.rel, count(rule, f.body)] as const).filter(([, n]) => n > 0));
+
+  for (const rule of Object.keys(RULES)) {
+    it(`${rule}: no new offender, and the allowlist only shrinks`, () => {
+      const have = found(rule);
+      const listed = COHESION_ALLOWLIST[rule] ?? {};
+      const fresh = Object.entries(have).filter(([f, n]) => n > (listed[f] ?? 0)).map(([f, n]) => `${f}: ${n} (listed ${listed[f] ?? 0})`);
+      const stale = Object.entries(listed).filter(([f, n]) => (have[f] ?? 0) < n).map(([f, n]) => `${f}: ${have[f] ?? 0} (listed ${n})`);
+      expect(fresh, `${rule}: use the shared primitive in lib/primitives (or a token, or a formatter)`).toEqual([]);
+      expect(stale, `${rule}: lower these in cohesionAllowlist.ts`).toEqual([]);
+    });
+  }
+
+  it('the rules catch what they name', () => {
+    const n = (rule: string, s: string) => count(rule, s);
+    expect(n('nativeSelect', '<select value={v}><option>a</option></select>')).toBe(1);
+    expect(n('nativeSelect', '<!-- a native <select> is gone -->')).toBe(0);
+    expect(n('datalist', '<datalist id="x"></datalist>')).toBe(1);
+    expect(n('rawSearchInput', '<input class="input" type="search" bind:value={q} />')).toBe(1);
+    expect(n('rawSearchInput', '<SearchField bind:value={q} />')).toBe(0);
+    expect(n('buttonLookalike', '<a class="btn btn-sm" href={u}>Open</a>')).toBe(1);
+    expect(n('buttonLookalike', '<button type="button" class="btn-ghost x">x</button>')).toBe(0);
+    expect(n('buttonLookalike', '<Button size="sm" href={u}>Open</Button>')).toBe(0);
+    expect(n('inlineVisualStyle', '<p style="margin-top:12px">x</p>')).toBe(1);
+    expect(n('inlineVisualStyle', '<i style:color={c}></i>')).toBe(1);
+    expect(n('inlineVisualStyle', '<i style:left={`${x}px`} style="width: 40%"></i>')).toBe(0);
+    expect(n('rawFormatter', '{n.toFixed(1)} and {d.toLocaleString()}')).toBe(2);
+    expect(n('adHocSvg', '<svg viewBox="0 0 4 4"></svg>')).toBe(1);
+  });
+
+  it('names real files in the allowlist', () => {
+    for (const [rule, byFile] of Object.entries(COHESION_ALLOWLIST)) {
+      expect(Object.keys(RULES), rule).toContain(rule);
+      for (const rel of Object.keys(byFile)) expect(files.some((f) => f.rel === rel), `${rule}: ${rel}`).toBe(true);
+    }
+  });
+
+  it('keeps Listbox the one dropdown: themed, keyboard and ARIA complete', () => {
+    const lb = files.find((f) => f.rel === 'lib/primitives/Listbox.svelte')!.body;
+    for (const need of ['aria-haspopup="listbox"', 'role="listbox"', 'role="option"', 'aria-activedescendant', 'aria-expanded', 'Escape:', "'ArrowDown'", 'var(--z-dropdown)']) {
+      expect(lb, need).toContain(need);
     }
   });
 });

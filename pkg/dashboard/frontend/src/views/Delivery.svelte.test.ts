@@ -3,6 +3,7 @@
  * a change with its decision (fresh sign-in, refusals, local mode), history and
  * published versions. `api` is mocked; the session store is the real one.
  */
+import { asSelect } from '../testkit.svelte.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import { readFileSync } from 'node:fs';
@@ -456,9 +457,8 @@ describe('environments', () => {
     await settle();
     expect(target.querySelectorAll('[data-testid="shadow"]').length).toBe(8);
     // Picking an environment asks the server again, by URL.
-    const pick = target.querySelector('.ev-tools select') as HTMLSelectElement;
+    const pick = asSelect(target.querySelector('.ev-tools [data-listbox]'));
     pick.value = 'prod';
-    pick.dispatchEvent(new Event('change', { bubbles: true }));
     expect(location.hash).toBe('#/delivery/environments?environment=prod');
     destroy();
     const narrowed = render(DeliveryEnvironmentsView, { environment: 'prod' });
@@ -586,14 +586,12 @@ describe('environments', () => {
     await settle();
     expect(target.querySelector('[data-testid="env-detail"]')).toBeNull();
     // Tier and environment filters ask the server, and clear each other.
-    const [tierPick, envPick] = [...target.querySelectorAll('.ev-tools select')] as HTMLSelectElement[];
+    const [tierPick, envPick] = [...target.querySelectorAll('.ev-tools [data-listbox]')].map(asSelect);
     expect([...tierPick.options].map((o) => o.value)).toEqual(['', 'dev', 'test', 'prod']);
     expect([...tierPick.options].map((o) => o.textContent)).toEqual(['Every tier', 'Named like dev', 'Named like test', 'Named like prod']);
     tierPick.value = 'prod';
-    tierPick.dispatchEvent(new Event('change', { bubbles: true }));
     expect(location.hash).toBe('#/delivery/environments?tier=prod');
     envPick.value = 'qa';
-    envPick.dispatchEvent(new Event('change', { bubbles: true }));
     expect(location.hash).toBe('#/delivery/environments?environment=qa');
     destroy();
     // A tier narrows the board to its environments: two fit as whole cells, each row in its own order.
@@ -2777,11 +2775,10 @@ describe('history filters, columns, gated undo and records (B3)', () => {
     fns.history.mockResolvedValue({ ...listing, histories: [stageHistory()] });
     let r = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay', cause: 'x' });
     await settle();
-    let sel = r.target.querySelector('[data-testid="history-window-select"]') as HTMLSelectElement;
+    let sel = asSelect(r.target.querySelector('[data-testid="history-window-select"]'));
     expect(sel.value).toBe('all');
     expect([...sel.options].map((o) => o.value)).toEqual(['24h', '7d', '30d', 'all']);
     sel.value = '7d';
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
     const since = new URLSearchParams(location.hash.split('?')[1]).get('since') ?? '';
     expect(Math.abs(Date.now() - 7 * 864e5 - Date.parse(since))).toBeLessThan(5000);
     expect(location.hash).toContain('cause=x');
@@ -2789,10 +2786,9 @@ describe('history filters, columns, gated undo and records (B3)', () => {
     // A timeline slice is a custom window; choosing a window clears its until and timed.
     r = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay', since: '2026-11-08T02:00:00Z', until: '2026-11-08T04:00:00Z', timed: '1' });
     await settle();
-    sel = r.target.querySelector('[data-testid="history-window-select"]') as HTMLSelectElement;
+    sel = asSelect(r.target.querySelector('[data-testid="history-window-select"]'));
     expect(sel.value).toBe('custom');
     sel.value = 'all';
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
     expect(location.hash).toBe('#/delivery/history?namespace=prod&stage=pay');
     r.destroy();
   });

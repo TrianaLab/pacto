@@ -1,4 +1,6 @@
 <script>
+  import Listbox from '../lib/primitives/Listbox.svelte';
+  import SearchField from '../lib/primitives/SearchField.svelte';
   import { onDestroy, untrack } from 'svelte';
   import { api } from '../lib/api.ts';
   import { createProductLoader, productListState } from '../lib/productLoader.svelte.ts';
@@ -78,7 +80,7 @@
 
   // Fleet-wide source health over the COMPLETE population the backend counted, which
   // is a different question from the page of rows below it and stays true while a
-  // filter is on. It answers the one thing the health <select> cannot: how many
+  // filter is on. It answers the one thing the health filter cannot: how many
   // sources are in each state before you go looking. Each bucket is the filter that
   // selects it, so the summary is also the way in.
   //
@@ -249,16 +251,13 @@
   <h2 class="visually-hidden" data-testid="sources-inventory-title">All data sources</h2>
   <div class="lv-filters">
     <form class="lv-search" onsubmit={submitSearch} role="search">
-      <input class="input" type="search" bind:value={textDraft} placeholder="Search data sources..." aria-label="Search data sources" />
+      <SearchField bind:value={textDraft} placeholder="Search data sources..." label="Search data sources" />
       <button type="submit" class="btn">Search</button>
     </form>
-    <label class="lv-field">
-      <span>Health</span>
-      <select value={sourceHealth} aria-label="Filter by source health" onchange={(e) => (location.hash = urlWith({ sourceHealth: e.currentTarget.value }))}>
-        <option value="">Any health</option>
-        {#each HEALTH_OPTIONS as h}<option value={h}>{sourceHealthLabel(h)}</option>{/each}
-      </select>
-    </label>
+    <span class="lv-field">
+      <span aria-hidden="true">Health</span>
+      <Listbox label="Filter by source health" value={sourceHealth} onchange={(v) => (location.hash = urlWith({ sourceHealth: v }))} options={[{ value: '', label: 'Any health' }, ...HEALTH_OPTIONS.map((h) => ({ value: h, label: sourceHealthLabel(h) }))]} />
+    </span>
     <ListSort value={order} href={(v) => urlWith({ sort: v === 'health' ? '' : v })} options={[['health', 'Least healthy first'], ['name', 'Name']]} testid="source-sort" />
   </div>
   <ActiveFilterChips {chips} onRemove={removeChip} onClear={clearAll} />
@@ -321,7 +320,7 @@
   .lv-search { display: flex; gap: var(--sp-2); flex: 1; min-width: 220px; }
   /* On a phone the search takes its own row, so its button is never squeezed to 'Searc'. */
   @media (max-width: 40rem) { .lv-search { flex: 1 1 100%; min-width: 0; } }
-  .lv-search .input { flex: 1; }
+  .lv-search :global(.input) { flex: 1; }
   .lv-field { display: flex; flex-direction: column; gap: 2px; font-size: var(--text-xs); color: var(--c-text-3); }
   /* The Search control is the shared .btn, the search box the shared .input, the select the
      shared bare-element rule and the list, row and pager the shared .pl-* rules -- all from

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { pickByLabelStart } from './listbox';
 import { appReady } from './ready';
 import { acceptPlanRoute, installScaleFixture } from './layoutGate';
 
@@ -59,9 +60,7 @@ test.describe('accept proposed ranges and announced breaks', () => {
     await page.evaluate(() => { (window as unknown as { __pactoAccept?: string }).__pactoAccept = 'breaks'; });
     await page.goto('/#/fleet/changes/payments-service');
     for (const [sel, v] of [['#impact-old-rev', '1.0.0'], ['#impact-new-rev', '2.0.1']]) {
-      const value = () => page.locator(`${sel} option`).evaluateAll((os, ver) => (os as HTMLOptionElement[]).find((o) => (o.textContent ?? '').startsWith(`${ver} `))?.value ?? '', v);
-      await expect.poll(value, { timeout: 20_000 }).not.toBe('');
-      await page.locator(sel).selectOption(await value());
+      await pickByLabelStart(page.locator(sel), v);
     }
     await page.getByRole('button', { name: /Compare revisions/ }).click();
     const line = page.getByTestId('changes-ranges');

@@ -24,6 +24,7 @@
   import FleetMapRail, { RAIL_FILTERS, type RailItem } from './FleetMapRail.svelte';
   // @ts-expect-error — Svelte component has no declaration file
   import FleetMapSearch from './FleetMapSearch.svelte';
+  import Listbox from '../lib/primitives/Listbox.svelte';
   import { edgeTip, focusView, hitFocus, layoutFocus, renderFocus, type EdgeTip, type FocusAnswer, type FocusFrame, type FocusLayout } from '../lib/fleetMap/focus';
   import { fleetEntityUrl } from '../lib/router';
   import { MOTION, prefersReducedMotion } from '../lib/motion';
@@ -670,20 +671,15 @@
   </div>
   <button type="button" class="fm-toggle" aria-pressed={mode?.kind === 'problems'} onclick={() => setMode(mode?.kind === 'problems' ? null : { kind: 'problems' })}>Only problems</button>
   {#if groupBy !== 'environment'}
-    <label class="fm-env">
-      <span>Environment</span>
-      <select value={environment} onfocus={() => store.loadEnvironments()} onpointerenter={() => store.loadEnvironments()}
-        onchange={(e) => set({ env: e.currentTarget.value || null })}>
-        <option value="">All environments</option>
-        {#each choices.filter((c) => !c.preview) as c (c.value)}<option value={c.value}>{c.label}</option>{/each}
-        {#if choices.some((c) => c.preview)}
-          <optgroup label="Previews">
-            {#each choices.filter((c) => c.preview) as c (c.value)}<option value={c.value}>{c.label}</option>{/each}
-          </optgroup>
-        {/if}
-        {#if environment && !choices.some((c) => c.value === environment)}<option value={environment}>{environment}</option>{/if}
-      </select>
-    </label>
+    <span class="fm-env" role="presentation" onfocusin={() => store.loadEnvironments()} onpointerenter={() => store.loadEnvironments()}>
+      <span aria-hidden="true">Environment</span>
+      <Listbox label="Environment" value={environment} onchange={(v) => set({ env: v || null })} options={[
+        { value: '', label: 'All environments' },
+        ...choices.filter((c) => !c.preview),
+        ...choices.filter((c) => c.preview).map((c) => ({ value: c.value, label: `Preview: ${c.label}` })),
+        ...(environment && !choices.some((c) => c.value === environment) ? [{ value: environment, label: environment }] : []),
+      ]} />
+    </span>
   {/if}
 </div>
 {#if answer}<p class="fm-summary" data-testid="fleet-map-summary">{summary(answer, shown)}{#if levelText && !layout}{' '}<span data-testid="fleet-map-level">{levelText}</span>{/if}{#if note}{' '}<span class="fm-note" data-testid="fleet-map-note">{note}</span>{/if}</p>{/if}
@@ -855,7 +851,6 @@
   .fm-seg button[aria-pressed='true'], .fm-toggle[aria-pressed='true'], .fm-chip[aria-pressed='true'] { color: var(--c-accent); background: var(--c-accent-bg); font-weight: 600; }
   .fm-toggle, .fm-chip, .fm-clear { border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface); }
   .fm-env { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--text-sm); color: var(--c-text-2); }
-  .fm-env select { min-block-size: 32px; max-inline-size: 16rem; }
   .fm-list { display: flex; flex-direction: column; gap: var(--sp-1); min-inline-size: 0; }
   .fm-list h2 { margin: 0; }
   .fm-list ol { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: 2px var(--sp-4); }
@@ -926,6 +921,6 @@
   .fm-warn { color: var(--c-warn); }
   .fm-error { position: absolute; inset-block-start: 50%; inset-inline: var(--sp-4); margin: 0; text-align: center; color: var(--c-err); }
   @media (pointer: coarse) { .fm-zoom button, .fm-ladder button, .fm-crumbs button { min-inline-size: 44px; min-block-size: 44px; } }
-  @media (pointer: coarse) { .fm-seg button, .fm-toggle, .fm-chip, .fm-clear, .fm-env select, .fm-tip button, .fm-panel button { min-inline-size: 44px; min-block-size: 44px; } }
+  @media (pointer: coarse) { .fm-seg button, .fm-toggle, .fm-chip, .fm-clear, .fm-tip button, .fm-panel button { min-inline-size: 44px; min-block-size: 44px; } }
   @media (pointer: coarse) { .fm-panel { padding-inline-end: calc(2px + 44px + var(--sp-2)); } }
 </style>

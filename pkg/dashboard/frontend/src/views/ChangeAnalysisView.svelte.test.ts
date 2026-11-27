@@ -9,6 +9,12 @@
  * same bounded answer so both halves describe the same revision pair. `api` is mocked so
  * only the product endpoints are exercised.
  */
+import { listbox } from '../testkit.svelte.ts';
+/** lbOf reads a Listbox by its trigger id, its options as value and text. */
+const lbOf = (root: ParentNode, sel: string) => {
+  const lb = listbox(root.querySelector(sel)!.closest('[data-listbox]')!);
+  return { get options() { return lb.options().map((o) => ({ value: o.value, textContent: o.label })); }, get value() { return lb.value; }, pick: (v: string) => lb.pick(v) };
+};
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 
@@ -158,7 +164,7 @@ describe('ChangeAnalysisView — one workspace for what changed and what it affe
     await vi.waitFor(() => expect(entitiesFn).toHaveBeenCalled());
     // it pages the complete revision set via the product entities API scoped to the service
     expect(entitiesFn).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['revision'], service: 'domain-a/payments' }));
-    await vi.waitFor(() => expect(Array.from(target.querySelectorAll('#impact-old-rev option')).length).toBe(4)); // 3 revs + placeholder
+    await vi.waitFor(() => expect(lbOf(target, '#impact-old-rev').options.length).toBe(4)); // 3 revs + placeholder
     unmount(component); document.body.removeChild(target);
   });
 
@@ -564,8 +570,8 @@ describe('ChangeAnalysisView — one workspace for what changed and what it affe
   it('restores the exact revision pair from a shared link AND re-runs the comparison', async () => {
     const { target, component } = mountView({ svc: 'domain-a/payments', old: 'domain-a/payments@sha256:2', new: 'domain-a/payments@sha256:1' });
     await vi.waitFor(() => expect(target.querySelector('[data-testid="changes-what-changed"]')).toBeTruthy());
-    expect((target.querySelector('#impact-old-rev') as HTMLSelectElement).value).toBe('domain-a/payments@sha256:2');
-    expect((target.querySelector('#impact-new-rev') as HTMLSelectElement).value).toBe('domain-a/payments@sha256:1');
+    expect(lbOf(target, '#impact-old-rev').value).toBe('domain-a/payments@sha256:2');
+    expect(lbOf(target, '#impact-new-rev').value).toBe('domain-a/payments@sha256:1');
     expect(impactFn).toHaveBeenCalledWith(expect.objectContaining({
       fromRevisionKey: 'domain-a/payments@sha256:2', toRevisionKey: 'domain-a/payments@sha256:1',
     }));
@@ -597,7 +603,7 @@ describe('ChangeAnalysisView — one workspace for what changed and what it affe
   it('ignores a revision key this service does not have rather than asking the backend about it', async () => {
     const { target, component } = mountView({ svc: 'domain-a/payments', old: 'domain-a/payments@sha256:deleted' });
     await vi.waitFor(() => expect(target.querySelector('#impact-old-rev')).toBeTruthy());
-    expect((target.querySelector('#impact-old-rev') as HTMLSelectElement).value).toBe('domain-a/payments@sha256:1'); // the default pair
+    expect(lbOf(target, '#impact-old-rev').value).toBe('domain-a/payments@sha256:1'); // the default pair
     unmount(component); document.body.removeChild(target);
   });
 });
@@ -728,9 +734,9 @@ describe('ChangeAnalysisView — migrating a legacy compare bookmark by NAME', (
     (target.querySelector('input[value="event"]') as HTMLInputElement).click();
     flushSync();
     expect(target.querySelector('#impact-old-rev')).toBeNull();
-    const ev = target.querySelector('#impact-event') as HTMLSelectElement;
+    const ev = lbOf(target, '#impact-event');
     expect([...ev.options].map((o) => o.textContent)).toEqual(['becomes unavailable', 'is removed', 'regressed']);
-    ev.value = 'regressed'; ev.dispatchEvent(new Event('change', { bubbles: true }));
+    ev.pick('regressed');
     flushSync();
     const rev = target.querySelector('#impact-event-rev') as HTMLInputElement;
     expect([rev.getAttribute('inputmode'), rev.getAttribute('autocomplete')]).toEqual(['text', 'off']);
@@ -774,7 +780,7 @@ describe('ChangeAnalysisView — migrating a legacy compare bookmark by NAME', (
     await vi.waitFor(() => expect(impactFn).toHaveBeenCalled());
     expect(impactFn.mock.calls[0][0]).toMatchObject({ serviceKey: 'domain-a/payments', event: 'unavailable' });
     await vi.waitFor(() => expect(target.querySelector('[data-testid="impact-figure"]')).toBeTruthy());
-    expect((target.querySelector('#impact-event') as HTMLSelectElement).value).toBe('unavailable');
+    expect(lbOf(target, '#impact-event').value).toBe('unavailable');
     unmount(component); document.body.removeChild(target);
   });
 
@@ -796,7 +802,7 @@ describe('ChangeAnalysisView — migrating a legacy compare bookmark by NAME', (
     // No service picker, no compare question and no regression: only the offering's events.
     expect(target.querySelector('[data-testid="impact-service-picker"]')).toBeNull();
     expect(target.querySelector('[data-testid="changes-mode"]')).toBeNull();
-    const ev = target.querySelector('#impact-event') as HTMLSelectElement;
+    const ev = lbOf(target, '#impact-event');
     expect([...ev.options].map((o) => o.textContent)).toEqual(['becomes unavailable', 'is removed']);
     expect(target.querySelector('label[for="impact-event"]')?.textContent).toBe('What if this offering');
     expect(target.querySelector('.svc-line a')?.getAttribute('href')).toBe('#/fleet/offerings/postgresql');
@@ -868,7 +874,7 @@ describe('ChangeAnalysisView — migrating a legacy compare bookmark by NAME', (
   it('offers changed and unavailable for an external, never removed or regressed', async () => {
     const idle = mountView({ external: 'stripe' });
     await vi.waitFor(() => expect(idle.target.querySelector('#impact-event')).toBeTruthy());
-    const ev = idle.target.querySelector('#impact-event') as HTMLSelectElement;
+    const ev = lbOf(idle.target, '#impact-event');
     expect([...ev.options].map((o) => o.textContent)).toEqual(['changes', 'becomes unavailable']);
     expect(ev.value).toBe('changed');
     unmount(idle.component); document.body.removeChild(idle.target);
@@ -909,8 +915,8 @@ describe('ChangeAnalysisView — migrating a legacy compare bookmark by NAME', (
     const { target, component } = mountView({ external: 'stripe', event: 'changed', outcome: 'attention' });
     await vi.waitFor(() => expect(impactFn).toHaveBeenCalled());
     expect(impactFn.mock.calls[0][0].outcome).toBe('attention');
-    const ev = target.querySelector('#impact-event') as HTMLSelectElement;
-    ev.value = 'unavailable'; ev.dispatchEvent(new Event('change', { bubbles: true }));
+    const ev = lbOf(target, '#impact-event');
+    ev.pick('unavailable');
     flushSync();
     (Array.from(target.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Ask') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(impactFn).toHaveBeenCalledTimes(2));
@@ -1055,8 +1061,8 @@ describe('ChangeAnalysisView — migrating a legacy compare bookmark by NAME', (
     // A target whose evidence is not current is marked, never said to run the consumer.
     expect(billing.querySelector('[data-label="Runs on"] [data-testid="consumer-target-stale"]')).toBeTruthy();
     // The outcome filter offers the effects in an event answer, and its hint says effect.
-    const outcomeSel = target.querySelector('.consumer-tools select') as HTMLSelectElement;
-    expect([...outcomeSel.options].map((o) => o.value)).toEqual(['', 'breaks', 'may-degrade', 'unknown']);
+    const outcomeSel = listbox(target.querySelector('.consumer-tools')!, 'Effect');
+    expect(outcomeSel.options().map((o) => o.value)).toEqual(['', 'breaks', 'may-degrade', 'unknown']);
     expect(target.querySelector('.consumer-tools')?.textContent).toContain('come first in each effect.');
     unmount(component); document.body.removeChild(target);
   });

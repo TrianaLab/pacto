@@ -1,4 +1,5 @@
 <script>
+  import SearchField from '../lib/primitives/SearchField.svelte';
   import { onDestroy, tick, untrack } from 'svelte';
   import { api } from '../lib/api.ts';
   import { createProductLoader, productListState } from '../lib/productLoader.svelte.ts';
@@ -147,7 +148,7 @@
 
   <div class="gp-filters">
     <form class="gp-search" onsubmit={submitSearch} role="search">
-      <input class="input" type="search" bind:value={textDraft} placeholder="Search golden paths..." aria-label="Search golden paths" />
+      <SearchField bind:value={textDraft} placeholder="Search golden paths..." label="Search golden paths" />
       <button type="submit" class="btn">Search</button>
     </form>
     {#if declaration || inferredList}
@@ -286,7 +287,7 @@
   .gp-name :global(.entity-identity .ei-label) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .gp-filters { display: flex; gap: var(--sp-3); flex-wrap: wrap; align-items: flex-end; }
   .gp-search { display: flex; gap: var(--sp-2); max-width: 420px; flex: 1 1 220px; min-width: 220px; }
-  .gp-search .input { flex: 1; min-width: 0; }
+  .gp-search :global(.input) { flex: 1; min-width: 0; }
   .gp-search .btn { flex: none; }
   .gp-explain { display: flex; justify-content: flex-end; }
   .gp-empty { padding: var(--sp-6) var(--sp-4); text-align: center; color: var(--c-text-2); }

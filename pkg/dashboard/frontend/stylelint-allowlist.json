@@ -1,0 +1,513 @@
+{
+  "src/App.svelte": {
+    "scale-unlimited/declaration-strict-value": 4
+  },
+  "src/CollapsibleSection.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/CommandPalette.svelte": {
+    "scale-unlimited/declaration-strict-value": 9
+  },
+  "src/DiffChangesTable.svelte": {
+    "scale-unlimited/declaration-strict-value": 4
+  },
+  "src/DocModal.svelte": {
+    "scale-unlimited/declaration-strict-value": 7
+  },
+  "src/EntitySearch.svelte": {
+    "scale-unlimited/declaration-strict-value": 5
+  },
+  "src/GraphPanel.svelte": {
+    "scale-unlimited/declaration-strict-value": 4
+  },
+  "src/MarkdownView.svelte": {
+    "scale-unlimited/declaration-strict-value": 9
+  },
+  "src/StatsBar.svelte": {
+    "scale-unlimited/declaration-strict-value": 10
+  },
+  "src/components/ActiveFilterChips.svelte": {
+    "scale-unlimited/declaration-strict-value": 5
+  },
+  "src/components/Breadcrumbs.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/ChartCard.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/ChartTip.svelte": {
+    "scale-unlimited/declaration-strict-value": 4
+  },
+  "src/components/ClusterApprove.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/ClusterCandidates.svelte": {
+    "scale-unlimited/declaration-strict-value": 4
+  },
+  "src/components/ClusterFilter.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/ComplianceScore.svelte": {
+    "scale-unlimited/declaration-strict-value": 4
+  },
+  "src/components/ConfigurationList.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/ConfirmAction.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/components/ContractConfiguration.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/ContractEnvironments.svelte": {
+    "scale-unlimited/declaration-strict-value": 4
+  },
+  "src/components/ContractInterfaces.svelte": {
+    "scale-unlimited/declaration-strict-value": 4
+  },
+  "src/components/ContractReadiness.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/ContractSource.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/Copyable.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/components/DecisionPanel.svelte": {
+    "scale-unlimited/declaration-strict-value": 5
+  },
+  "src/components/DeclarePanel.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/DeliveryLifecycle.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/DeliveryNav.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/components/DependencyPanel.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/DetectedProviders.svelte": {
+    "scale-unlimited/declaration-strict-value": 6
+  },
+  "src/components/DigestText.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/EmptyState.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/EntityCombobox.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/EntityIdentity.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/EnvironmentList.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/EvidenceList.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/ExternalProvenance.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/FieldProvenanceFold.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/FieldProvenanceRow.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/FilterBar.svelte": {
+    "scale-unlimited/declaration-strict-value": 6
+  },
+  "src/components/FindingList.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/FleetFigures.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/components/FleetMap.svelte": {
+    "scale-unlimited/declaration-strict-value": 17
+  },
+  "src/components/FleetMapRail.svelte": {
+    "scale-unlimited/declaration-strict-value": 7
+  },
+  "src/components/FleetMapSearch.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/components/Fold.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/components/GroupTable.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/GuaranteeTerms.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/HelpTip.svelte": {
+    "scale-unlimited/declaration-strict-value": 4
+  },
+  "src/components/HistoryAt.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/HowToRead.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/IdentityBadge.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/IdentityBar.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/components/KeyboardHelp.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/components/KnowledgeBanner.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/LadderBlock.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/LimitationsList.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/ListSort.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/MemberPlacement.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/NavList.svelte": {
+    "scale-unlimited/declaration-strict-value": 10,
+    "declaration-no-important": 1
+  },
+  "src/components/NodeDrawer.svelte": {
+    "scale-unlimited/declaration-strict-value": 5
+  },
+  "src/components/OfferingAvailability.svelte": {
+    "scale-unlimited/declaration-strict-value": 4
+  },
+  "src/components/OperationalSummary.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/components/OwnershipFact.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/PageHeader.svelte": {
+    "scale-unlimited/declaration-strict-value": 4
+  },
+  "src/components/PageToc.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/components/Person.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/PolicyList.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/PreviewSection.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/ProblemGlyph.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/ProductEmptyState.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/components/ProposePanel.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/ProvenanceLetter.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/ProvenanceMark.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/ProvisioningBadges.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/ReadinessScore.svelte": {
+    "scale-unlimited/declaration-strict-value": 8
+  },
+  "src/components/RelationshipList.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/ResourceList.svelte": {
+    "scale-unlimited/declaration-strict-value": 5
+  },
+  "src/components/RevisionDocs.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/SchemaContent.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/ScopeHealth.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/SegFilter.svelte": {
+    "scale-unlimited/declaration-strict-value": 4
+  },
+  "src/components/ServiceAttention.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/ServiceChanges.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/ServiceDelivery.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/ServiceEnvironments.svelte": {
+    "scale-unlimited/declaration-strict-value": 5
+  },
+  "src/components/ServicesTable.svelte": {
+    "scale-unlimited/declaration-strict-value": 7
+  },
+  "src/components/Sidebar.svelte": {
+    "scale-unlimited/declaration-strict-value": 9
+  },
+  "src/components/SignInScreen.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/SortControls.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/SourceHealth.svelte": {
+    "scale-unlimited/declaration-strict-value": 4
+  },
+  "src/components/StatusStrip.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/components/SummaryBar.svelte": {
+    "scale-unlimited/declaration-strict-value": 12
+  },
+  "src/components/TableToggle.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/Term.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/Topbar.svelte": {
+    "scale-unlimited/declaration-strict-value": 30,
+    "declaration-no-important": 1
+  },
+  "src/components/UpdateBar.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/VerdictList.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/WaitingStrip.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/WhereItRuns.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/WorkloadFacts.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/drill/DrillOverlay.svelte": {
+    "scale-unlimited/declaration-strict-value": 7
+  },
+  "src/components/figure/EnvMark.svelte": {
+    "scale-unlimited/declaration-strict-value": 4
+  },
+  "src/components/figure/FocusFigure.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/components/history/CompareView.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/history/HistorySteps.svelte": {
+    "scale-unlimited/declaration-strict-value": 4
+  },
+  "src/components/history/HistoryStrip.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/history/JumpTo.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/components/viz/ColumnChart.svelte": {
+    "scale-unlimited/declaration-strict-value": 4
+  },
+  "src/components/viz/DistributionBar.svelte": {
+    "scale-unlimited/declaration-strict-value": 12
+  },
+  "src/components/viz/HorizontalBars.svelte": {
+    "scale-unlimited/declaration-strict-value": 5
+  },
+  "src/components/viz/LineChart.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/components/viz/RangeDots.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/components/viz/RateGrid.svelte": {
+    "scale-unlimited/declaration-strict-value": 18
+  },
+  "src/sections/BreaksSection.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/sections/CapabilitiesSection.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/sections/ConfigSection.svelte": {
+    "scale-unlimited/declaration-strict-value": 5
+  },
+  "src/sections/DependenciesSection.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/sections/EnvironmentsSection.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/sections/PolicySection.svelte": {
+    "scale-unlimited/declaration-strict-value": 5
+  },
+  "src/sections/ReadinessSection.svelte": {
+    "scale-unlimited/declaration-strict-value": 13,
+    "declaration-no-important": 1
+  },
+  "src/sections/SbomSection.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/sections/SectionState.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/sections/SourcesPanel.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/styles/base.css": {
+    "scale-unlimited/declaration-strict-value": 13,
+    "declaration-no-important": 6
+  },
+  "src/styles/components.css": {
+    "scale-unlimited/declaration-strict-value": 66
+  },
+  "src/styles/figure.css": {
+    "scale-unlimited/declaration-strict-value": 127,
+    "declaration-no-important": 4
+  },
+  "src/styles/typography.css": {
+    "scale-unlimited/declaration-strict-value": 7
+  },
+  "src/views/BuildView.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/views/ChangeAnalysisView.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/views/ClusterView.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/views/DeliveryAutonomyView.svelte": {
+    "scale-unlimited/declaration-strict-value": 5,
+    "declaration-no-important": 1
+  },
+  "src/views/DeliveryChangeView.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/views/DeliveryEnvironmentsView.svelte": {
+    "scale-unlimited/declaration-strict-value": 10,
+    "declaration-no-important": 1
+  },
+  "src/views/DeliveryHistoryView.svelte": {
+    "scale-unlimited/declaration-strict-value": 5
+  },
+  "src/views/DeliveryInboxView.svelte": {
+    "scale-unlimited/declaration-strict-value": 5
+  },
+  "src/views/DeliveryPublishView.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/views/DiffView.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/views/FeedView.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/views/FleetDomainsView.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/views/FleetEntityListView.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/views/FleetGoldenPathsView.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/views/FleetMetricsView.svelte": {
+    "scale-unlimited/declaration-strict-value": 14
+  },
+  "src/views/FleetOfferingsView.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/views/FleetOverview.svelte": {
+    "scale-unlimited/declaration-strict-value": 6
+  },
+  "src/views/FleetServicesView.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/views/FleetSourcesView.svelte": {
+    "scale-unlimited/declaration-strict-value": 6
+  },
+  "src/views/GlossaryView.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/views/GraphPageView.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/views/GraphView.svelte": {
+    "scale-unlimited/declaration-strict-value": 24
+  },
+  "src/views/MyWorkView.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/views/OwnerDetailView.svelte": {
+    "scale-unlimited/declaration-strict-value": 5
+  },
+  "src/views/OwnersView.svelte": {
+    "scale-unlimited/declaration-strict-value": 8,
+    "declaration-no-important": 2
+  },
+  "src/views/ReadinessView.svelte": {
+    "scale-unlimited/declaration-strict-value": 11,
+    "declaration-no-important": 2
+  },
+  "src/views/ServiceDetailView.svelte": {
+    "scale-unlimited/declaration-strict-value": 9,
+    "declaration-no-important": 2
+  },
+  "src/views/ServiceListView.svelte": {
+    "scale-unlimited/declaration-strict-value": 7
+  },
+  "src/views/StageView.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/views/entity/DomainEntity.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/views/entity/ExternalEntity.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/views/entity/InferredServiceEntity.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/views/entity/OfferingEntity.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/views/entity/OwnerEntity.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/views/entity/RevisionEntity.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/views/entity/ServiceEntity.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/views/entity/SourceEntity.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/views/entity/TargetEntity.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  }
+}

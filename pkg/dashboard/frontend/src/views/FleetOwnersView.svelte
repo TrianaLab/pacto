@@ -1,4 +1,5 @@
 <script>
+  import SearchField from '../lib/primitives/SearchField.svelte';
   import { onDestroy, untrack } from 'svelte';
   import { api } from '../lib/api.ts';
   import { createProductLoader, productListState } from '../lib/productLoader.svelte.ts';
@@ -164,7 +165,7 @@
 
   <div class="ow-filters">
     <form class="lv-search" onsubmit={submitSearch} role="search">
-      <input class="input" type="search" bind:value={textDraft} placeholder="Search owners..." aria-label="Search owners" />
+      <SearchField bind:value={textDraft} placeholder="Search owners..." label="Search owners" />
       <button type="submit" class="btn">Search</button>
     </form>
     <label class="ow-nc">
@@ -267,7 +268,7 @@
   .ow-filters { display: flex; gap: var(--sp-3); flex-wrap: wrap; align-items: center; }
   .ow-nc { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--text-sm); color: var(--c-text-2); }
   .lv-search { display: flex; gap: var(--sp-2); max-width: 420px; flex: 1; min-width: 220px; }
-  .lv-search .input { flex: 1; }
+  .lv-search :global(.input) { flex: 1; }
   /* The Search control is the shared .btn, the search box the shared .input and the list,
      row and pager the shared .pl-* rules -- all from styles/components.css. Each list view
      used to carry its own byte-identical copy, which is how one product ends up with

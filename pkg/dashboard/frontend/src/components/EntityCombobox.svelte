@@ -3,6 +3,7 @@
   import { onDestroy, untrack } from 'svelte';
   import { createEntitySuggest } from '../lib/entitySuggest.svelte.ts';
   import EntityIdentity from './EntityIdentity.svelte';
+  import SearchField from '../lib/primitives/SearchField.svelte';
 
   // An inline search-as-you-type field over the product Entities query: the ARIA 1.2
   // combobox pattern on the input, a listbox of canonical entity suggestions beneath it.
@@ -110,20 +111,18 @@
 </script>
 
 <div class="cb">
-  <input
+  <SearchField
     {id}
-    type="search"
-    class="input"
     role="combobox"
     aria-expanded={expanded}
     aria-controls={expanded ? listId : undefined}
     aria-autocomplete="list"
     aria-activedescendant={activeId}
     autocomplete="off"
-    aria-label={label}
-    data-testid={testid}
+    {label}
+    {testid}
     {placeholder}
-    {value}
+    bind:value
     oninput={onInput}
     onkeydown={onKeydown}
     onblur={onBlur}
@@ -166,7 +165,7 @@
 
 <style>
   .cb { position: relative; flex: 1; min-width: 0; }
-  .cb input { width: 100%; }
+  .cb :global(.sf) { width: 100%; }
   .cb-list {
     position: absolute; z-index: 40; top: calc(100% + 4px); left: 0; right: 0;
     max-height: min(50vh, 320px); overflow-y: auto;

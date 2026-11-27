@@ -36,6 +36,17 @@ numbers:
   after:
     navItems: 7
     views: 35
+    # The CSS budget over the built bundle (src/lib/cssBudget.test.ts, #600 P22b): unique
+    # values per metric, what tokens.css defines and the values outside the tokens still
+    # tolerated (CSS_BUDGET_OVER, which only shrinks). Print them with CSS_BUDGET_PRINT=1.
+    cssBudget:
+      colors: { unique: 27, tokens: 82, offenders: 25 }
+      fontFamilies: { unique: 10, tokens: 8, offenders: 0 }
+      fontSizes: { unique: 34, tokens: 16, offenders: 13 }
+      fontWeights: { unique: 13, tokens: 13, offenders: 4 }
+      radii: { unique: 18, tokens: 6, offenders: 8 }
+      shadows: { unique: 19, tokens: 2, offenders: 16 }
+      zIndexes: { unique: 16, tokens: 5, offenders: 14 }
   before:
     measured: '2026-11-25'
     viewport: 1440x900

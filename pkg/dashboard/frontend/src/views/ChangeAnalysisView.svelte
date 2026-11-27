@@ -1,10 +1,12 @@
 <script>
+  import SearchField from '../lib/primitives/SearchField.svelte';
   import { onMount, onDestroy, untrack, tick } from 'svelte';
   import { api, ApiError } from '../lib/api.ts';
   import { boundedMatches, NAME_LOOKUP_LIMIT } from '../lib/entityResolve.ts';
   import { shortDigest, formatCount, countOf } from '../lib/format.ts';
   import { RANGE_NOT_DECLARED } from '../lib/entityLabels.ts';
   import SearchPick from '../components/SearchPick.svelte';
+  import Listbox from '../lib/primitives/Listbox.svelte';
   import { fleetChangesUrl, fleetOverviewUrl, fleetServicesUrl, fleetOfferingsUrl, fleetExternalsUrl, fleetEntityUrl, hashForHref, replaceHash, parseHash } from '../lib/router.ts';
   import Breadcrumbs from '../components/Breadcrumbs.svelte';
   import PageHeader from '../components/PageHeader.svelte';
@@ -170,7 +172,7 @@
   // pageRecentRevisions pages the service's revisions through the bounded product
   // entities API (scoped by canonical ServiceKey -- never the FleetSnapshot), stopping
   // at MAX_SELECTOR_REVISIONS so the browser never materializes an arbitrarily large
-  // universe just to populate two <select>s. It reports `complete` truthfully: true
+  // universe just to populate two pickers. It reports `complete` truthfully: true
   // only when the API's own paging reached the end, false when the selector bound (or
   // the hard page bound) was hit while more remained.
   async function pageRecentRevisions(key) {
@@ -542,8 +544,8 @@
        product starts reading as two. -->
   <section class="discovery" data-testid="impact-service-picker">
     <form class="disco-search" role="search" onsubmit={(e) => { e.preventDefault(); runServiceSearch(); }}>
-      <input id="impact-pick" type="search" bind:value={serviceQuery} oninput={runServiceSearch}
-        placeholder="Search services by name…" aria-label="Search for a service to analyze" />
+      <SearchField id="impact-pick" bind:value={serviceQuery} oninput={runServiceSearch}
+        placeholder="Search services by name…" label="Search for a service to analyze" />
       <button type="submit" class="btn btn-primary">Search</button>
     </form>
     {#if migrateNote}<p class="migrate-note" role="status" data-testid="changes-migrate-note">{migrateNote}</p>{/if}
@@ -598,9 +600,8 @@
     <div class="selectors">
       <div class="field">
         <label for="impact-event">What if this {subjectNoun}</label>
-        <select id="impact-event" value={eventKind} onchange={(e) => { eventKind = e.currentTarget.value; if (outcome && !outcomeKeys.includes(outcome)) outcome = ''; }}>
-          {#each eventKinds as k (k.value)}<option value={k.value}>{k.label}</option>{/each}
-        </select>
+        <Listbox id="impact-event" label={`What if this ${subjectNoun}`} value={eventKind} options={eventKinds}
+          onchange={(v) => { eventKind = v; if (outcome && !outcomeKeys.includes(outcome)) outcome = ''; }} />
       </div>
       {#if eventKind === 'regressed'}
         <div class="field">

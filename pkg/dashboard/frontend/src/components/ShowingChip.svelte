@@ -6,7 +6,7 @@
   import { api } from '../lib/api.ts';
   import { scope, myTeams, showingOf } from '../lib/scope.svelte.ts';
   import { replaceHashParams } from '../lib/hashQuery.svelte.ts';
-  import Select from './Select.svelte';
+  import Listbox from '../lib/primitives/Listbox.svelte';
 
   let { showing = undefined } = $props();
 
@@ -18,11 +18,10 @@
       .then((r) => { owners = (r.entities ?? []).map((e) => ({ value: e.key, label: e.label || e.key })); })
       .catch(() => { owners = []; });
   });
-  // The role default is the '' option, so a long list (a search field) shows it as its
-  // placeholder and emptying the field goes back to it.
+  // A searchable listbox with Everything first (amendment 26h), then your teams and the
+  // other teams. The role default is the '' option.
   const options = $derived([
-    myTeams() ? { value: '', label: `Your teams (${scope.me.teams.map((t) => t.label).join(', ')})` } : { value: '', label: 'Everything' },
-    ...(myTeams() ? [{ value: 'all', label: 'Everything' }] : []),
+    ...(myTeams() ? [{ value: 'all', label: 'Everything' }, { value: '', label: `Your teams (${scope.me.teams.map((t) => t.label).join(', ')})` }] : [{ value: '', label: 'Everything' }]),
     ...owners,
     ...(value !== 'mine' && value !== 'all' && !owners.some((o) => o.value === value) ? [{ value, label: value }] : []),
   ]);
@@ -30,7 +29,8 @@
 </script>
 
 <span class="showing" data-testid="showing-chip">
-  <Select label="Showing:" value={value === fallback ? '' : value} {options} onchange={(e) => pick(e.currentTarget.value)} />
+  <span aria-hidden="true">Showing:</span>
+  <Listbox label="Showing:" value={value === fallback ? '' : value} {options} searchable onchange={pick} />
   {#if value !== fallback}<button type="button" class="link-btn" data-testid="showing-clear" onclick={() => pick(fallback)}>clear</button>{/if}
 </span>
 

@@ -129,10 +129,10 @@
     wait: "Waiting for the oldest revision to be chosen as the earlier one.",
     gate: function () { return oldestChosen(); },
     skip: function () {
-      var s = q("#impact-old-rev");
       // The oldest revision is the last option, and against the newest (already the
-      // default on the right-hand selector) it is the pair that actually breaks.
-      if (s && s.options && s.options.length > 1) { setValue(s, s.options[s.options.length - 1].value); }
+      // default on the right-hand selector) it is the pair that actually breaks. The
+      // picker is the themed listbox: open it and pick its last option.
+      pickLast(q("#impact-old-rev"));
     }
   }, {
     title: "Will this change break anyone?",
@@ -491,10 +491,21 @@
   // Anchored on the end of the href so a same-named service in another domain (this
   // fixture publishes one) cannot satisfy a gate meant for the default-domain service.
   function paymentsLink() { return q('[data-testid="service-list"] a[href$="/fleet/services/payments-service"]'); }
-  // The earlier revision is the oldest one (the last option, newest first).
+  // The earlier revision is the oldest one, 1.0.0 (the last option, newest first). The
+  // picker is the themed listbox: its trigger shows the choice.
   function oldestChosen() {
     var s = q("#impact-old-rev");
-    return !!s && !!s.options && s.options.length > 1 && s.value === s.options[s.options.length - 1].value;
+    return !!s && /^1\.0\.0 /.test((s.textContent || "").trim());
+  }
+  // Opens a listbox by its trigger and picks its last option.
+  function pickLast(trigger) {
+    if (!trigger) return;
+    if (trigger.getAttribute("aria-expanded") !== "true") trigger.click();
+    setTimeout(function () {
+      var box = trigger.closest("[data-listbox]");
+      var opts = box ? box.querySelectorAll('[role="option"]') : [];
+      if (opts.length > 1) opts[opts.length - 1].click();
+    }, 0);
   }
 
   // Svelte 5 binds on the EVENT, not on the property: assigning .value alone leaves the

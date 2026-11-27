@@ -1,4 +1,5 @@
 <script>
+  import SearchField from '../lib/primitives/SearchField.svelte';
   import { untrack } from 'svelte';
 
   // The filter box of a paged list. Paging without narrowing still means
@@ -16,13 +17,13 @@
 </script>
 
 <form class="lf" role="search" onsubmit={submit} data-testid={testid}>
-  <input class="input" type="search" bind:value={draft} {placeholder} aria-label={label} />
+  <SearchField bind:value={draft} {placeholder} {label} />
   <button type="submit" class="btn">Filter</button>
   {#if value}<a class="lf-clear" href={href('')}>Clear the filter</a>{/if}
 </form>
 
 <style>
   .lf { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
-  .lf input { flex: 1 1 16rem; min-width: 0; max-width: 28rem; }
+  .lf :global(.sf) { flex: 1 1 16rem; }
   .lf-clear { color: var(--c-accent); font-size: var(--text-sm); }
 </style>

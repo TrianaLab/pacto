@@ -1,5 +1,7 @@
 <script>
   import Person from '../components/Person.svelte';
+  import Listbox from '../lib/primitives/Listbox.svelte';
+  import SearchField from '../lib/primitives/SearchField.svelte';
   import { onDestroy, untrack } from 'svelte';
   import { api } from '../lib/api.ts';
   import { createProductLoader } from '../lib/productLoader.svelte.ts';
@@ -83,8 +85,8 @@
     e.preventDefault();
     location.hash = deliveryHistoryUrl({ namespace, stage, q, service: svc, domain: dom, since, until, timed: tm, cause: causeDraft.trim(), correlationID: corrDraft.trim() });
   }
-  function pickWindow(e) {
-    location.hash = deliveryHistoryUrl({ namespace, stage, q, service: svc, domain: dom, since: windowSince(e.currentTarget.value), ...by });
+  function pickWindow(w) {
+    location.hash = deliveryHistoryUrl({ namespace, stage, q, service: svc, domain: dom, since: windowSince(w), ...by });
   }
   // As of: the time asked, shown and picked in UTC (the server's answer names it
   // when at was a duration). The field is a draft the reader commits with Ask, as
@@ -295,16 +297,16 @@
     label={one ? 'Filter changes by person, change, outcome or reason' : 'Filter Stages by name or service'}
     placeholder={one ? 'Person, change, outcome or reason' : 'Stage or service'} />
   <form class="hv-filters" role="search" aria-label="Filter changes by cause, correlation id and window" onsubmit={filterBy} data-testid="history-filters">
-    <label class="hv-field"><span class="t-meta">Cause</span><input class="input" type="search" bind:value={causeDraft} placeholder="Reason, operation or check" /></label>
-    <label class="hv-field"><span class="t-meta">Correlation id</span><input class="input" type="search" bind:value={corrDraft} placeholder="The exact id" /></label>
+    <label class="hv-field"><span class="t-meta">Cause</span><SearchField bind:value={causeDraft} placeholder="Reason, operation or check" /></label>
+    <label class="hv-field"><span class="t-meta">Correlation id</span><SearchField bind:value={corrDraft} placeholder="The exact id" /></label>
     <button type="submit" class="btn">Filter</button>
-    <label class="hv-field hv-window"><span class="t-meta">Window</span>
-      <select value={win} onchange={pickWindow} data-testid="history-window-select">
-        {#each HISTORY_WINDOWS as w (w.key)}<option value={w.key}>{w.label}</option>{/each}
-        <option value="all">All changes</option>
-        {#if win === 'custom'}<option value="custom" disabled>Custom</option>{/if}
-      </select>
-    </label>
+    <span class="hv-field hv-window"><span class="t-meta" aria-hidden="true">Window</span>
+      <Listbox label="Window" value={win} onchange={pickWindow} testid="history-window-select" options={[
+        ...HISTORY_WINDOWS.map((w) => ({ value: w.key, label: w.label })),
+        { value: 'all', label: 'All changes' },
+        ...(win === 'custom' ? [{ value: 'custom', label: 'Custom', disabled: true }] : []),
+      ]} />
+    </span>
     {#if cause || correlationID}<a class="hv-link t-body-2" href={deliveryHistoryUrl({ namespace, stage, q, service: svc, domain: dom, since, until, timed: tm })}>Clear cause and correlation</a>{/if}
   </form>
   <form class="hv-filters" aria-label="Ask what each Stage ran at a time" onsubmit={askAt} data-testid="history-at-form">

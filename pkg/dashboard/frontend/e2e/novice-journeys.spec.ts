@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { pickByLabelStart } from './listbox';
 
 // The first-time-user acceptance suite for the product-coherence migration, run in a
 // real browser against the built WASM demo (real Svelte bundle + the real dashboard API
@@ -207,8 +208,7 @@ test.describe('novice journey — a first-time user reads ONE product', () => {
     // after the heading, so wait for the one wanted: a snapshot taken too early found
     // none, and selecting the empty value then waited out the whole test timeout.
     for (const [sel, v] of [['#impact-old-rev', '1.0.0'], ['#impact-new-rev', '2.0.1']]) {
-      const option = page.locator(`${sel} option`).filter({ hasText: new RegExp(`^${v.replaceAll('.', '\\.')} `) }).first();
-      await page.locator(sel).selectOption((await option.getAttribute('value', { timeout: T })) ?? '');
+      await pickByLabelStart(page.locator(sel), v, T);
     }
     await page.getByRole('button', { name: /Compare revisions/ }).click();
     await expect(page.getByTestId('changes-what-changed')).toBeVisible({ timeout: T });

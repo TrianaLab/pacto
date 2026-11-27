@@ -2,6 +2,9 @@
  * Component render tests for FilterBar.svelte.
  * Verifies facet controls, per-facet option counts, and clear-all visibility.
  */
+import { listbox } from '../testkit.svelte.ts';
+/** facet reads a facet's options as value and text, the way the native select's read. */
+const facet = (root: ParentNode, name: string) => listbox(root, name).options().map((o) => ({ value: o.value, textContent: o.label }));
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mount, unmount } from 'svelte';
 // @ts-expect-error — Svelte component has no declaration file
@@ -45,8 +48,7 @@ describe('FilterBar — facet controls and counts', () => {
     expect(searchInput?.getAttribute('placeholder')).toContain('Filter');
 
     // At least one facet select (owner, category, readinessStatus, contractStatus, source)
-    const selects = target.querySelectorAll('.filter-select select');
-    expect(selects.length).toBeGreaterThan(0);
+    expect(target.querySelectorAll('.filter-select [data-listbox]').length).toBeGreaterThan(0);
 
     unmount(component);
   });
@@ -65,12 +67,7 @@ describe('FilterBar — facet controls and counts', () => {
       },
     });
 
-    const ownerSelect = Array.from(target.querySelectorAll('.filter-select')).find((s) =>
-      s.textContent?.includes('Owner'),
-    )?.querySelector('select');
-    expect(ownerSelect).toBeTruthy();
-
-    const ownerOptions = Array.from(ownerSelect?.querySelectorAll('option') || []).filter(
+    const ownerOptions = facet(target, 'Filter by owner').filter(
       (o) => o.value !== '', // exclude "All"
     );
 
@@ -133,12 +130,7 @@ describe('FilterBar — facet controls and counts', () => {
       },
     });
 
-    const categorySelect = Array.from(target.querySelectorAll('.filter-select')).find((s) =>
-      s.textContent?.includes('Category'),
-    )?.querySelector('select');
-    expect(categorySelect).toBeTruthy();
-
-    const categoryOptions = Array.from(categorySelect?.querySelectorAll('option') || []).filter(
+    const categoryOptions = facet(target, 'Filter by readiness category').filter(
       (o) => o.value !== '', // exclude "All"
     );
 
@@ -170,12 +162,7 @@ describe('FilterBar — facet controls and counts', () => {
       },
     });
 
-    const readinessSelect = Array.from(target.querySelectorAll('.filter-select')).find((s) =>
-      s.textContent?.includes('Readiness'),
-    )?.querySelector('select');
-    expect(readinessSelect).toBeTruthy();
-
-    const readinessOptions = Array.from(readinessSelect?.querySelectorAll('option') || []).filter(
+    const readinessOptions = facet(target, 'Filter by readiness status').filter(
       (o) => o.value !== '',
     );
 
@@ -201,12 +188,7 @@ describe('FilterBar — facet controls and counts', () => {
       },
     });
 
-    const contractStatusSelect = Array.from(target.querySelectorAll('.filter-select')).find((s) =>
-      s.textContent?.includes('Contract Status'),
-    )?.querySelector('select');
-    expect(contractStatusSelect).toBeTruthy();
-
-    const statusOptions = Array.from(contractStatusSelect?.querySelectorAll('option') || []).filter(
+    const statusOptions = facet(target, 'Filter by contract status').filter(
       (o) => o.value !== '',
     );
 
@@ -230,12 +212,7 @@ describe('FilterBar — facet controls and counts', () => {
       },
     });
 
-    const sourceSelect = Array.from(target.querySelectorAll('.filter-select')).find((s) =>
-      s.textContent?.includes('Source'),
-    )?.querySelector('select');
-    expect(sourceSelect).toBeTruthy();
-
-    const sourceOptions = Array.from(sourceSelect?.querySelectorAll('option') || []).filter(
+    const sourceOptions = facet(target, 'Filter by data source').filter(
       (o) => o.value !== '',
     );
 
@@ -296,20 +273,16 @@ describe('FilterBar — facet controls and counts', () => {
 });
 
 describe('FilterBar — a facet with hundreds of values', () => {
-  it('becomes a searchable field instead of a long select, and still filters', async () => {
+  it('becomes a searchable listbox, and still filters', async () => {
     const { getFilters } = await import('../lib/filters.svelte');
     clearFilters();
     const target = document.createElement('div');
     document.body.appendChild(target);
     const services = Array.from({ length: 300 }, (_, i) => ({ name: `s${i}`, contractStatus: 'Compliant', owner: { team: `team-${i}` } }));
     const c = mount(FilterBar, { target, props: { services } });
-    const owner = Array.from(target.querySelectorAll('.filter-select')).find((s) => s.textContent?.includes('Owner'));
-    const input = owner?.querySelector('input[list]') as HTMLInputElement;
-    expect(input).toBeTruthy();
-    expect(owner?.querySelectorAll('datalist option').length).toBe(300);
-    input.value = 'team-42 (';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.dispatchEvent(new Event('change', { bubbles: true }));
+    const owner = listbox(target, 'Filter by owner');
+    expect(owner.search('team-42 (')).toEqual(['team-42 (Team) (1)']);
+    owner.choose('team-42 (');
     expect(getFilters().owner).toBe('team:team-42');
     unmount(c);
     target.remove();

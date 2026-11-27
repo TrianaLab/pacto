@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { listboxOptions, listboxValue, pickOption } from './listbox';
 import { appReady } from './ready';
 
 // The #600 frame (P10) against the built WASM demo: the sidebar of the approved mockup,
@@ -45,19 +46,13 @@ test.describe('the app frame', () => {
     await expect(page.getByTestId('scope-switch')).toHaveCount(0);
     // Nobody is signed in in the demo: Home starts on everything, with what waits for you on top.
     const chip = page.getByTestId('showing-chip');
-    // A short list is a select, a long one a search field over the same options.
-    const field = chip.getByLabel('Showing:');
+    // A searchable listbox: Everything first, then the teams.
+    const field = chip.getByRole('combobox', { name: 'Showing:', exact: true });
     await expect(field).toBeVisible({ timeout: T });
     await expect(page.getByTestId('waiting-for-you')).toBeVisible();
-    if (await field.evaluate((e) => e.tagName === 'SELECT')) {
-      await expect(field).toHaveValue('');
-      await field.selectOption({ index: 1 });
-    } else {
-      await expect(field).toHaveAttribute('placeholder', 'Everything');
-      const team = (await chip.locator('datalist option').first().getAttribute('value'))!;
-      await field.fill(team);
-      await field.press('Enter');
-    }
+    expect(await listboxValue(field)).toBe('');
+    expect((await listboxOptions(field))[0].label).toBe('Everything');
+    await pickOption(field, { index: 1 });
     await expect(page).toHaveURL(/[?&]showing=/, { timeout: T });
     await expect(page.getByTestId('mywork-answer')).toBeVisible({ timeout: T });
     await page.reload();

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { appReady, settle } from './ready';
-import { ROUTES, densityProblems, figureLinkTotals, gateMode, installScaleFixture, layoutProblems, loaded, shellProblems, sweepOverflow, tableProblems, toggleSidebar, touchProblems } from './layoutGate';
+import { ROUTES, controlProblems, densityProblems, figureLinkTotals, gateMode, installScaleFixture, layoutProblems, loaded, shellProblems, sweepOverflow, tableProblems, toggleSidebar, touchProblems } from './layoutGate';
 
 // The resolution matrix (SPEC 23, 24.6): every route on the scale fixture, both themes,
 // Verdana forced, at viewports from a 320px phone to a 3440px ultrawide, short heights
@@ -120,6 +120,7 @@ for (const theme of ['dark', 'light'] as const) {
                   for (const p of await layoutProblems(page)) problems.push(`${at}: ${p}`);
                   for (const p of await shellProblems(page)) problems.push(`${at}: ${p}`);
                   for (const p of await touchProblems(page)) problems.push(`${at}: ${p}`);
+                  for (const p of await controlProblems(page)) problems.push(`${at}: ${p}`);
                 }
                 if (i === 0) {
                   const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
@@ -139,6 +140,7 @@ for (const theme of ['dark', 'light'] as const) {
                   if (g.sizes.some(([sw, sh]) => sw === w && sh === 900)) continue;
                   await atViewport(page, [w, 900]);
                   for (const p of await layoutProblems(page)) problems.push(`${w}px: ${p}`);
+                  for (const p of await controlProblems(page)) problems.push(`${w}px: ${p}`);
                   if (w >= 1200) {
                     const state = await toggleSidebar(page);
                     for (const p of await layoutProblems(page)) problems.push(`${w}px, sidebar ${state}: ${p}`);

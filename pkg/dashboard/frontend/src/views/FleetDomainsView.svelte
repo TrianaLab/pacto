@@ -1,4 +1,5 @@
 <script>
+  import SearchField from '../lib/primitives/SearchField.svelte';
   import { onDestroy, untrack } from 'svelte';
   import { api } from '../lib/api.ts';
   import { createProductLoader, productListState } from '../lib/productLoader.svelte.ts';
@@ -119,7 +120,7 @@
 
   <div class="dv-filters">
     <form class="lv-search" onsubmit={submitSearch} role="search">
-      <input class="input" type="search" bind:value={textDraft} placeholder="Search domains..." aria-label="Search domains" />
+      <SearchField bind:value={textDraft} placeholder="Search domains..." label="Search domains" />
       <button type="submit" class="btn">Search</button>
     </form>
     <label class="dv-nc">
@@ -170,7 +171,7 @@
   .dv-filters { display: flex; gap: var(--sp-3); flex-wrap: wrap; align-items: center; }
   .dv-nc { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--text-sm); color: var(--c-text-2); }
   .lv-search { display: flex; gap: var(--sp-2); max-width: 420px; flex: 1; min-width: 220px; }
-  .lv-search .input { flex: 1; }
+  .lv-search :global(.input) { flex: 1; }
   .dv-empty { padding: var(--sp-6) var(--sp-4); text-align: center; color: var(--c-text-2); }
   .dv-empty h2, .dv-empty p { margin: 0 0 var(--sp-2); }
   /* No domain is a neutral fact, never a healthy one. */

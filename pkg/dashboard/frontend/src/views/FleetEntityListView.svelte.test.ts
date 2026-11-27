@@ -4,6 +4,7 @@
  * it scopes by canonical ServiceKey, it never calls a legacy name-based versions API,
  * and it renders the backend's order rather than one of its own.
  */
+import { asSelect } from '../testkit.svelte.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 
@@ -212,11 +213,10 @@ describe('FleetEntityListView', () => {
     entitiesFn.mockResolvedValue(listResp([rev('a')], { total: 1 }));
     const { target, component } = mountView({ kind: 'revision', service: 'domain-a/payments' });
     await vi.waitFor(() => expect(target.querySelectorAll('.lv-item').length).toBe(1));
-    const sel = target.querySelector('select[aria-label="Filter by declared readiness"]') as HTMLSelectElement;
+    const sel = asSelect(target.querySelector('button[aria-label=\"Filter by declared readiness\"]'));
     expect(Array.from(sel.options).map((o) => o.value))
       .toEqual(['', 'below-threshold', 'expired', 'passing', 'not-declared']);
     sel.value = 'expired';
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
     expect(location.hash).toBe('#/fleet/revisions?service=domain-a%2Fpayments&readiness=expired');
     unmount(component);
   });
@@ -236,7 +236,7 @@ describe('FleetEntityListView', () => {
     const { target, component } = mountView({ kind: 'target', readiness: 'passing' });
     await vi.waitFor(() => expect(entitiesFn).toHaveBeenCalled());
     expect(entitiesFn.mock.calls[0][0].readiness).toBeUndefined();
-    expect(target.querySelector('select[aria-label="Filter by declared readiness"]')).toBeNull();
+    expect(target.querySelector('button[aria-label=\"Filter by declared readiness\"]')).toBeNull();
     unmount(component);
   });
 

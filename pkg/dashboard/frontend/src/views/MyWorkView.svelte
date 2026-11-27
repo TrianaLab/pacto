@@ -11,6 +11,7 @@
   // needs you the map dims and "All clear" is the only text. Unknown is never all clear: a
   // partial snapshot or an item Pacto cannot judge withholds it.
   import { untrack } from 'svelte';
+  import Button from '../lib/primitives/Button.svelte';
   import { api } from '../lib/api.ts';
   import { scope, showingOf, showingQuery, teamNames, heldFor } from '../lib/scope.svelte.ts';
   import { isNew } from '../lib/lastVisit.ts';
@@ -211,7 +212,7 @@
                     {#if r.cmd || r.drill || r.held}
                       <div class="mq-acts">
                         {#if r.cmd}<code class="mq-cmd" title="Next command: {r.cmd}">{r.cmd}</code>{/if}
-                        {#if r.drill}<a class="btn btn-sm" href={r.drill}>Explain cause</a>{/if}
+                        {#if r.drill}<Button size="sm" href={r.drill}>Explain cause</Button>{/if}
                         {#if r.held}<button type="button" class="btn btn-sm btn-primary" data-testid="mywork-approve" onclick={() => { deciding = r; }}>Approve</button><a class="btn btn-sm" href={r.href}>Decline or review</a>{/if}
                       </div>
                     {/if}

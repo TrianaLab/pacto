@@ -6,6 +6,7 @@
  * through the backend metadata, and distinguishes filtered-empty / empty-fleet /
  * incomplete-knowledge states. `api` is mocked so only /api/fleet/entities is used.
  */
+import { asSelect } from '../testkit.svelte.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 
@@ -88,9 +89,8 @@ describe('FleetServicesView — product Services list (C / A3)', () => {
     entitiesFn.mockResolvedValue(listResp([svc('domain-a')], { total: 1, offset: 25 }));
     const { target, component } = mountView({ offset: '25' });
     await vi.waitFor(() => expect(rows(target).length).toBe(1));
-    const sel = target.querySelector('select[aria-label="Filter by compliance status"]') as HTMLSelectElement;
+    const sel = asSelect(target.querySelector('button[aria-label=\"Filter by compliance status\"]'));
     sel.value = 'NonCompliant';
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
     expect(location.hash).toBe('#/fleet/services?status=NonCompliant'); // offset reset to page 1
     unmount(component); document.body.removeChild(target);
   });
@@ -101,11 +101,10 @@ describe('FleetServicesView — product Services list (C / A3)', () => {
     entitiesFn.mockResolvedValue(listResp([svc('domain-a')], { total: 1 }));
     const { target, component } = mountView({ owner: 'team-a' });
     await vi.waitFor(() => expect(rows(target).length).toBe(1));
-    const sel = target.querySelector('select[aria-label="Filter by declared ownership"]') as HTMLSelectElement;
+    const sel = asSelect(target.querySelector('button[aria-label=\"Filter by declared ownership\"]'));
     expect(Array.from(sel.options).map((o) => o.value))
       .toEqual(['', 'conflicting', 'unowned', 'unknown', 'consistent', 'unidentified']);
     sel.value = 'conflicting';
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
     expect(location.hash).toBe('#/fleet/services?owner=team-a&ownership=conflicting');
     unmount(component); document.body.removeChild(target);
   });
@@ -500,9 +499,8 @@ describe('FleetServicesView — order and page size', () => {
     expect(entitiesFn.mock.calls[0][0]).toMatchObject({ limit: 50, sort: 'health' });
     await vi.waitFor(() => expect(target.querySelector('[data-testid="svc-next"]')).not.toBeNull());
     expect(target.querySelector('[data-testid="svc-next"]')?.getAttribute('href')).toBe('#/fleet/services?offset=50&limit=50&sort=health');
-    const order = target.querySelector('[data-testid="svc-sort"]') as HTMLSelectElement;
+    const order = asSelect(target.querySelector('[data-testid="svc-sort"]'));
     order.value = 'name';
-    order.dispatchEvent(new Event('change', { bubbles: true }));
     expect(location.hash).toBe('#/fleet/services?limit=50');
     unmount(component); document.body.removeChild(target);
   });
@@ -521,10 +519,9 @@ describe('FleetServicesView — inferred services (509-S1)', () => {
     entitiesFn.mockResolvedValue(listResp([svc('domain-a')], { total: 1 }));
     const { target, component } = mountView();
     await vi.waitFor(() => expect(rows(target).length).toBe(1));
-    const sel = target.querySelector('select[aria-label="Filter by declaration"]') as HTMLSelectElement;
+    const sel = asSelect(target.querySelector('button[aria-label=\"Filter by declaration\"]'));
     expect(Array.from(sel.options).map((o) => o.textContent)).toEqual(['All', 'Declared', 'Inferred']);
     sel.value = 'inferred';
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
     expect(location.hash).toBe('#/fleet/services?declaration=inferred');
     unmount(component); document.body.removeChild(target);
     entitiesFn.mockResolvedValue(listResp([inferred], { total: 1 }));

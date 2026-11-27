@@ -1,4 +1,6 @@
 <script>
+  import Listbox from '../lib/primitives/Listbox.svelte';
+  import SearchField from '../lib/primitives/SearchField.svelte';
   import { onDestroy, untrack } from 'svelte';
   import { api } from '../lib/api.ts';
   import { createProductLoader, productListState } from '../lib/productLoader.svelte.ts';
@@ -175,17 +177,15 @@
 
   <div class="lv-filters">
     <form class="lv-search" onsubmit={submitSearch} role="search">
-      <input class="input" type="search" bind:value={textDraft} placeholder={`Search ${plural}...`} aria-label={`Search ${plural}`} />
+      <SearchField bind:value={textDraft} placeholder={`Search ${plural}...`} label={`Search ${plural}`} />
       <button type="submit" class="btn">Search</button>
     </form>
     {#if isRevisions}
-      <label class="lv-field">
-        <span>Readiness</span>
-        <select value={readinessFilter} aria-label="Filter by declared readiness" onchange={(e) => { location.hash = urlWith({ readiness: e.currentTarget.value }); }}>
-          <option value="">Any assessment</option>
-          {#each READINESS_STATES as r}<option value={r.value}>{r.label}</option>{/each}
-        </select>
-      </label>
+      <span class="lv-field">
+        <span aria-hidden="true">Readiness</span>
+        <Listbox label="Filter by declared readiness" value={readinessFilter} onchange={(v) => { location.hash = urlWith({ readiness: v }); }}
+          options={[{ value: '', label: 'Any assessment' }, ...READINESS_STATES]} />
+      </span>
     {:else}
       <!-- Free text on purpose: environments are names a label carries, and there is no
            list of them to pick from. -->
@@ -264,6 +264,6 @@
   /* Same track rule as every other chart block in the product. */
   .lv-inv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--sp-4); }
   /* The input shrinks inside the form, so its Search button never spills out of it. */
-  .lv-search .input { flex: 1; min-width: 0; }
+  .lv-search :global(.input) { flex: 1; min-width: 0; }
   /* The list, the row and the pager are the shared .pl-* rules in styles/components.css. */
 </style>

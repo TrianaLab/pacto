@@ -4,6 +4,7 @@
  * — never a FleetSnapshot reconstruction — with search / health filters and stable
  * backend pagination kept in the URL.
  */
+import { asSelect } from '../testkit.svelte.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 
@@ -496,8 +497,8 @@ describe('FleetSourcesView (G)', () => {
     entitiesFn.mockResolvedValue(listResp([{ kind: 'source', key: 'kubernetes', label: 'kubernetes', href: '/fleet/sources/kubernetes' }], { total: 1 }));
     const { target, component } = mountView(FleetSourcesView);
     await vi.waitFor(() => expect(target.querySelector('.lv-item')).toBeTruthy());
-    const sel = target.querySelector('select') as HTMLSelectElement;
-    sel.value = 'unavailable'; sel.dispatchEvent(new Event('change', { bubbles: true }));
+    const sel = asSelect(target.querySelector('[data-listbox]'));
+    sel.value = 'unavailable';
     expect(location.hash).toBe('#/fleet/sources?sourceHealth=unavailable');
     unmount(component); document.body.removeChild(target);
   });
@@ -509,7 +510,7 @@ describe('FleetSourcesView (G)', () => {
     await vi.waitFor(() => expect(target.querySelector('.lv-item')).toBeTruthy());
     expect(entitiesFn).toHaveBeenCalledWith(expect.objectContaining({ sourceHealth: 'incomplete' }));
     expect(target.textContent).toContain('Incomplete');
-    expect((target.querySelector('select') as HTMLSelectElement).value).toBe('incomplete');
+    expect(asSelect(target.querySelector('[data-listbox]')).value).toBe('incomplete');
     unmount(component); document.body.removeChild(target);
   });
 

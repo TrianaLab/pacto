@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { listboxOptions, listboxValue, pickByLabelStart } from './listbox';
 import AxeBuilder from '@axe-core/playwright';
 import { appReady, settle } from './ready';
 import { revisionGraphUrl } from './graphFocus';
@@ -32,10 +33,7 @@ async function openConsumers(page: Page) {
 }
 
 async function chooseRevision(page: Page, sel: string, version: string) {
-  const read = () => page.locator(`${sel} option`).evaluateAll(
-    (os, v) => (os as HTMLOptionElement[]).find((o) => (o.textContent ?? '').startsWith(`${v} `))?.value ?? '', version);
-  await expect.poll(read, { message: `no ${version} revision in ${sel}`, timeout: 20_000 }).not.toBe('');
-  await page.locator(sel).selectOption(await read());
+  await pickByLabelStart(page.locator(sel), version);
 }
 
 test.describe('impact events', () => {
@@ -69,7 +67,7 @@ test.describe('impact events', () => {
     await appReady(page);
     await page.goto('/#/fleet/changes/redis?mode=event');
     await page.addStyleTag({ content: WIDE_FONT });
-    await expect(page.locator('#impact-event')).toHaveValue('unavailable', { timeout: T });
+    await expect.poll(() => listboxValue(page.locator('#impact-event')), { timeout: T }).toBe('unavailable');
     await page.getByRole('button', { name: 'Ask' }).click();
     await answered(page);
     // Every effect lane is drawn (an empty one says so); redis fills both.
@@ -182,9 +180,9 @@ test.describe('impact events', () => {
     await page.goto('/#/fleet/changes?external=stripe&event=changed');
     await page.addStyleTag({ content: WIDE_FONT });
     await answered(page);
-    await expect(page.locator('#impact-event')).toHaveValue('changed');
+    await expect.poll(() => listboxValue(page.locator('#impact-event'))).toBe('changed');
     // Only changed and unavailable are asked of an external system.
-    expect(await page.locator('#impact-event option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).toEqual(['changed', 'unavailable']);
+    expect((await listboxOptions(page.locator('#impact-event'))).map((o) => o.value)).toEqual(['changed', 'unavailable']);
     const ls = await lanes(page);
     const att = ls.find((l) => l.name === 'Attention')?.n ?? 0;
     expect(att, JSON.stringify(ls)).toBeGreaterThan(0);

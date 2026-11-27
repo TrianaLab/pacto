@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
+import { pickOption } from './listbox';
 import { appReady, settle } from './ready';
 import { ROUTES, figureLinks, installScaleFixture, layoutProblems, loaded, openMetricsAt, toggleSidebar } from './layoutGate';
 
@@ -115,10 +116,10 @@ test('the window picker changes the URL and the bucket count', async ({ page }) 
   await openMetrics(page);
   const bars = page.getByTestId('metrics-stopped').locator('.mx-multiples > div').first().locator('.cc-hit');
   await expect(bars).toHaveCount(5); // 30 days: four weeks and a short 2-day bucket
-  await page.getByLabel('Window').selectOption('7d');
+  await pickOption(page.getByLabel('Window', { exact: true }), '7d');
   await expect(page).toHaveURL(/#\/metrics\?(.*&)?window=7d/);
   await expect(bars).toHaveCount(7);
-  await page.getByLabel('Window').selectOption('90d');
+  await pickOption(page.getByLabel('Window', { exact: true }), '90d');
   await expect(page).toHaveURL(/window=90d/);
   await expect(bars).toHaveCount(13);
 });
@@ -479,11 +480,11 @@ test('delivery health groups by owner and by domain', async ({ page }) => {
   await openMetrics(page, '', '#/metrics', '200');
   const health = page.getByTestId('metrics-health');
   const labels = health.locator('tr.rung button bdi');
-  await page.getByLabel('Group by').selectOption('owner');
+  await pickOption(page.getByLabel('Group by', { exact: true }), 'owner');
   await expect(labels.first()).toBeVisible();
   expect(await labels.allTextContents()).toContain('payments');
   await expect(health.getByText(/^owner inferred from the fleet snapshot of .+, partial$/)).toBeVisible();
-  await page.getByLabel('Group by').selectOption('domain');
+  await pickOption(page.getByLabel('Group by', { exact: true }), 'domain');
   await expect(labels.filter({ hasText: /^eu-central-1$/ })).toHaveCount(1);
   await expect(health.getByText(/^domain inferred from the fleet snapshot of /)).toBeVisible();
   // An environment is still counted once however it is grouped.

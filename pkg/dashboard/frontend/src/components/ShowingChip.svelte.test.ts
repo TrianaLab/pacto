@@ -15,6 +15,7 @@ vi.mock('../lib/api.ts', async (importOriginal) => ({
 import { scope, showingOf, showingQuery } from '../lib/scope.svelte';
 // @ts-expect-error — Svelte component has no declaration file
 import ShowingChip from './ShowingChip.svelte';
+import { listbox } from '../testkit.svelte.ts';
 
 const withTeam = { identity: { login: 'ana' }, signedIn: true, teams: [{ ownerKey: 'team:payments', label: 'payments', why: ['contract-dri'], provenance: 'declared', asOf: '' }] };
 const anonymous = { identity: {}, signedIn: false, teams: [] };
@@ -28,7 +29,7 @@ async function render(showing?: string) {
   for (let i = 0; i < 3; i++) await Promise.resolve();
   flushSync();
 }
-const select = () => target.querySelector('select') as HTMLSelectElement;
+const select = () => listbox(target, 'Showing:');
 
 beforeEach(() => {
   location.hash = '#/fleet';
@@ -58,14 +59,14 @@ describe('showingOf and showingQuery', () => {
 });
 
 describe('ShowingChip', () => {
-  it('offers your teams, everything and every team, and writes the URL', async () => {
+  it('offers everything first, then your teams and every team, searchable, and writes the URL', async () => {
     scope.me = withTeam as never;
     await render();
     expect(select().value).toBe('');
-    expect([...select().options].map((o) => o.textContent)).toEqual(['Your teams (payments)', 'Everything', 'payments', 'orders']);
+    expect(select().labels()).toEqual(['Everything', 'Your teams (payments)', 'payments', 'orders']);
+    expect(select().searchable).toBe(true);
     expect(target.querySelector('[data-testid="showing-clear"]')).toBeNull();
-    select().value = 'team:orders';
-    select().dispatchEvent(new Event('change', { bubbles: true }));
+    select().pick('team:orders');
     expect(location.hash).toBe('#/fleet?showing=team%3Aorders');
   });
 
@@ -81,22 +82,19 @@ describe('ShowingChip', () => {
     scope.me = anonymous as never;
     await render();
     expect(select().value).toBe('');
-    expect([...select().options].map((o) => o.textContent)).toEqual(['Everything', 'payments', 'orders']);
+    expect(select().labels()).toEqual(['Everything', 'payments', 'orders']);
   });
 });
 
 describe('ShowingChip with many teams', () => {
-  it('is a search field whose placeholder is the default, and emptying it goes back to it', async () => {
+  it('searches the teams, and picking Everything goes back to the default', async () => {
     entities.mockResolvedValue({ entities: Array.from({ length: 40 }, (_, i) => ({ key: `team:t${i}`, label: `t${i}` })) });
     location.hash = '#/fleet?showing=team%3At3';
     scope.me = anonymous as never;
     await render('team:t3');
-    const input = target.querySelector('input[type="search"]') as HTMLInputElement;
-    expect(input.placeholder).toBe('Everything');
-    expect(input.value).toBe('t3');
-    input.value = '';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(select().text).toBe('t3');
+    expect(select().search('t3')).toEqual(['t3', 't30', 't31', 't32', 't33', 't34', 't35', 't36', 't37', 't38', 't39']);
+    select().pick('');
     expect(location.hash).toBe('#/fleet');
   });
 });

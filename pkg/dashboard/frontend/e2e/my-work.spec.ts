@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { pickOption } from './listbox';
 import { appReady } from './ready';
 import { installMyWorkFixture } from './myWorkFixture';
 
@@ -53,9 +54,7 @@ test.describe('Home showing a team', () => {
     await expect(page.getByTestId('mywork-map')).toBeVisible({ timeout: T });
     await expect.poll(() => page.evaluate(() => (window as unknown as { __maps: string[] }).__maps.some((p) => p.includes('scope=teams'))), { timeout: T }).toBe(true);
     // Emptying the filter goes back to the role default: everything for a reader with no team.
-    const field = page.getByTestId('showing-chip').getByLabel('Showing:');
-    if (await field.evaluate((e) => e.tagName === 'SELECT')) await field.selectOption('');
-    else { await field.fill(''); await field.press('Enter'); }
+    await pickOption(page.getByTestId('showing-chip').getByRole('combobox', { name: 'Showing:', exact: true }), '');
     await expect(page).toHaveURL(/#\/fleet$/, { timeout: T });
     await expect(page.getByTestId('overview-answer')).toBeVisible({ timeout: T });
     await expect(page.getByTestId('waiting-for-you')).toBeVisible();

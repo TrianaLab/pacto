@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { listboxValue, pickOption } from './listbox';
 import { appReady } from './ready';
 import { openMoreDetails } from './home';
 
@@ -29,7 +30,7 @@ test.describe('WASM demo: inferred services', () => {
     const rows = page.locator('[data-testid="service-list"] li');
     await expect(rows).toHaveCount(INFERRED, { timeout: T });
     await expect(page.locator('[data-testid="service-list"] li.sv-inferred')).toHaveCount(INFERRED);
-    await expect(page.getByLabel('Filter by declaration')).toHaveValue('inferred');
+    await expect.poll(() => listboxValue(page.getByLabel('Filter by declaration'))).toBe('inferred');
   });
 
   test('the Services list filter keeps one muted row per inferred workload and Clear removes it', async ({ page }) => {
@@ -37,8 +38,8 @@ test.describe('WASM demo: inferred services', () => {
     await appReady(page, '/#/fleet/services');
 
     const select = page.getByLabel('Filter by declaration');
-    await expect(select).toHaveValue('');
-    await select.selectOption('inferred');
+    expect(await listboxValue(select)).toBe('');
+    await pickOption(select, 'inferred');
     await expect(page).toHaveURL(/declaration=inferred/);
     const row = page.locator('[data-testid="service-list"] li.sv-inferred', { hasText: 'legacy-billing' });
     await expect(row).toBeVisible({ timeout: T });
@@ -47,7 +48,7 @@ test.describe('WASM demo: inferred services', () => {
     expect(await row.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
     await expect(row.getByRole('button', { name: 'Inferred service: from its Deployment' })).toBeVisible();
 
-    await select.selectOption('declared');
+    await pickOption(select, 'declared');
     await expect(page.locator('[data-testid="service-list"] li.sv-inferred')).toHaveCount(0, { timeout: T });
     await expect(page.locator('[data-testid="service-list"] li').first()).toBeVisible();
   });

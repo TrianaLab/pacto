@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { pickByLabelStart } from './listbox';
 import AxeBuilder from '@axe-core/playwright';
 import { appReady, settle } from './ready';
 import { installScaleFixture } from './layoutGate';
@@ -20,10 +21,7 @@ const FIGURE = '[data-testid="impact-figure"]';
 // The revision pickers read "1.0.0 · <short digest>": pick the one of a version once the
 // revisions have loaded (the same helper as demo.spec.ts).
 async function chooseRevision(page: Page, sel: string, version: string) {
-  const read = () => page.locator(`${sel} option`).evaluateAll(
-    (os, v) => (os as HTMLOptionElement[]).find((o) => (o.textContent ?? '').startsWith(`${v} `))?.value ?? '', version);
-  await expect.poll(read, { message: `no ${version} revision in ${sel}`, timeout: 20_000 }).not.toBe('');
-  await page.locator(sel).selectOption(await read());
+  await pickByLabelStart(page.locator(sel), version);
 }
 
 async function pick(page: Page) {

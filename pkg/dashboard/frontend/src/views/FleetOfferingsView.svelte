@@ -1,4 +1,5 @@
 <script>
+  import SearchField from '../lib/primitives/SearchField.svelte';
   import { onDestroy, untrack } from 'svelte';
   import { api } from '../lib/api.ts';
   import { createProductLoader, productListState } from '../lib/productLoader.svelte.ts';
@@ -139,7 +140,7 @@
 
   <div class="ov-filters">
     <form class="lv-search" onsubmit={submitSearch} role="search">
-      <input class="input" type="search" bind:value={textDraft} placeholder="Search offerings..." aria-label="Search offerings" />
+      <SearchField bind:value={textDraft} placeholder="Search offerings..." label="Search offerings" />
       <button type="submit" class="btn">Search</button>
     </form>
     {#if !onlyInferred}
@@ -245,7 +246,7 @@
   .ov-filters { display: flex; gap: var(--sp-3); flex-wrap: wrap; align-items: flex-end; }
   .lv-search { display: flex; gap: var(--sp-2); max-width: 420px; flex: 1; min-width: 220px; }
   /* The input yields its intrinsic width, so the button stays inside the form at its floor. */
-  .lv-search .input { flex: 1; min-width: 0; }
+  .lv-search :global(.input) { flex: 1; min-width: 0; }
   .ov-failed { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--text-sm); color: var(--c-text-2); }
   @media (pointer: coarse) { .ov-failed { min-height: 44px; } }
   .ov-empty { padding: var(--sp-6) var(--sp-4); text-align: center; color: var(--c-text-2); }

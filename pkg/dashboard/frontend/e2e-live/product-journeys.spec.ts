@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { listboxValue, pickOption } from '../e2e/listbox';
 import type { Locator, Page } from '@playwright/test';
 import {
   fixture, entityUrl, surfaceProvides, CAPABILITY_OPERATIONAL_TARGET,
@@ -329,8 +330,8 @@ test('G: change analysis compares the two published checkout revisions', async (
   // The action carries this revision over as the LATER side; the earlier side is chosen
   // by canonical key, so the comparison is of content, not of a version string.
   await page.getByRole('link', { name: 'Compare revisions' }).click();
-  await expect(page.getByLabel('Later revision')).toHaveValue(fixture.checkoutRevisionB);
-  await page.getByLabel('Earlier revision').selectOption(fixture.checkoutRevisionA);
+  await expect.poll(() => listboxValue(page.getByLabel('Later revision', { exact: true }))).toBe(fixture.checkoutRevisionB);
+  await pickOption(page.getByLabel('Earlier revision', { exact: true }), fixture.checkoutRevisionA);
   await page.getByRole('button', { name: 'Compare revisions' }).click();
 
   const changed = page.getByTestId('changes-what-changed');

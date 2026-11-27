@@ -1,4 +1,5 @@
 <script>
+  import Listbox from '../lib/primitives/Listbox.svelte';
   import { joinAnd } from '../lib/answers.ts';
   import { onDestroy, untrack } from 'svelte';
   import { api } from '../lib/api.ts';
@@ -355,24 +356,16 @@
     </div>
     <!-- Who owns it (a name, above) and whether ownership is declared at all (a state)
          are different questions, so they are different controls and they compose. -->
-    <label class="sv-field">
-      <span>Ownership</span>
-      <select value={ownership} aria-label="Filter by declared ownership" onchange={(e) => apply({ ownership: e.currentTarget.value })}>
-        <option value="">Any ownership</option>
-        {#each OWNERSHIP_STATES as o}<option value={o.value}>{o.label}</option>{/each}
-        <option value="unidentified">{UNIDENTIFIED}</option>
-      </select>
-    </label>
-    <label class="sv-field">
-      <span>Status</span>
-      <select value={status} aria-label="Filter by compliance status" onchange={(e) => apply({ status: e.currentTarget.value })}>
-        <option value="">Any status</option>
-        <!-- The wire enum is the option VALUE; the option TEXT is the word the badges in
-             the list below use. A picker offering "NonCompliant" above rows badged "Not
-             compliant" asks the user to believe those are two different states. -->
-        {#each STATUS_FILTER_OPTIONS as s}<option value={s}>{statusLabel(s)}</option>{/each}
-      </select>
-    </label>
+    <span class="sv-field">
+      <span aria-hidden="true">Ownership</span>
+      <Listbox label="Filter by declared ownership" value={ownership} onchange={(v) => apply({ ownership: v })} options={[{ value: '', label: 'Any ownership' }, ...OWNERSHIP_STATES, { value: 'unidentified', label: UNIDENTIFIED }]} />
+    </span>
+    <!-- The wire enum is the option value; the option text is the word the badges in the
+         list below use, so the picker and the rows name one state the same way. -->
+    <span class="sv-field">
+      <span aria-hidden="true">Status</span>
+      <Listbox label="Filter by compliance status" value={status} onchange={(v) => apply({ status: v })} options={[{ value: '', label: 'Any status' }, ...STATUS_FILTER_OPTIONS.map((s) => ({ value: s, label: statusLabel(s) }))]} />
+    </span>
     <div class="sv-field">
       <label for="svc-domain">Domain</label>
       <EntityCombobox
@@ -400,27 +393,18 @@
         oncommit={typeCreated}
       />
     </div>
-    <label class="sv-field">
-      <span>Declared capability</span>
-      <select value={capability} aria-label="Filter by self-declared capability" onchange={(e) => apply({ capability: e.currentTarget.value })}>
-        <option value="">Any</option>
-        {#each capabilityOptions as c (c.value)}<option value={c.value}>{c.label}</option>{/each}
-      </select>
-    </label>
-    <label class="sv-field">
-      <span>Offering</span>
-      <select value={offering} aria-label="Filter by platform offering" onchange={(e) => apply({ offering: e.currentTarget.value })}>
-        <option value="">Any</option>
-        {#each offeringOptions as c (c.value)}<option value={c.value}>{c.label}</option>{/each}
-      </select>
-    </label>
-    <label class="sv-field">
-      <span>Declaration</span>
-      <select value={declaration} aria-label="Filter by declaration" onchange={(e) => apply({ declaration: e.currentTarget.value })}>
-        <option value="">All</option>
-        {#each Object.entries(DECLARATION_WORDS) as [v, w] (v)}<option value={v}>{w}</option>{/each}
-      </select>
-    </label>
+    <span class="sv-field">
+      <span aria-hidden="true">Declared capability</span>
+      <Listbox label="Filter by self-declared capability" value={capability} onchange={(v) => apply({ capability: v })} options={[{ value: '', label: 'Any' }, ...capabilityOptions]} />
+    </span>
+    <span class="sv-field">
+      <span aria-hidden="true">Offering</span>
+      <Listbox label="Filter by platform offering" value={offering} onchange={(v) => apply({ offering: v })} options={[{ value: '', label: 'Any' }, ...offeringOptions]} />
+    </span>
+    <span class="sv-field">
+      <span aria-hidden="true">Declaration</span>
+      <Listbox label="Filter by declaration" value={declaration} onchange={(v) => apply({ declaration: v })} options={[{ value: '', label: 'All' }, ...Object.entries(DECLARATION_WORDS).map(([v, w]) => ({ value: v, label: w }))]} />
+    </span>
     <label class="sv-field">
       <span>Registry</span>
       <input class="input" type="text" value={domain} placeholder="exact registry path" aria-label="Filter by registry path"
@@ -552,7 +536,6 @@
   /* Fields share the row instead of each claiming 180px: at that floor, plus the
      Ownership select sized to its longest option, Order wrapped onto a row of its own. */
   .sv-field { display: flex; flex-direction: column; gap: 2px; flex: 1 1 8rem; min-width: 8rem; font-size: var(--text-xs); color: var(--c-text-3); }
-  .sv-field select { width: 100%; min-width: 0; }
   /* Text inputs use the shared .input from styles/components.css so the two
      comboboxes -- whose inputs live in a child component and are out of reach of this
      scoped block -- and the plain Domain field are one control, not two look-alikes. */

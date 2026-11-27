@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { listboxValue, pickOption } from './listbox';
 
 // Browser E2E for the product pages against the built WASM demo (real Svelte
 // bundle + the dashboard API compiled to wasm, serving the product endpoints). These
@@ -55,11 +56,11 @@ test.describe('WASM demo — product pages', () => {
     await page.goto('/#/fleet/services');
     await expect(page.getByRole('heading', { name: 'Services' })).toBeVisible({ timeout: T });
     // Apply a compliance-status filter; it lives in the URL.
-    await page.getByLabel('Filter by compliance status').selectOption('Compliant');
+    await pickOption(page.getByLabel('Filter by compliance status'), 'Compliant');
     await expect(page).toHaveURL(/status=Compliant/, { timeout: T });
     await page.reload();
     await expect(page).toHaveURL(/status=Compliant/, { timeout: T });
-    await expect(page.getByLabel('Filter by compliance status')).toHaveValue('Compliant');
+    await expect.poll(() => listboxValue(page.getByLabel('Filter by compliance status'))).toBe('Compliant');
     // Navigate away then back: the filtered list is restored.
     await page.goto('/#/fleet');
     await expect(page.getByRole('heading', { level: 1, name: 'Home', exact: true })).toBeVisible({ timeout: T });

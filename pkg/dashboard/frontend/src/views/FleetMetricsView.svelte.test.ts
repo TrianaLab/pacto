@@ -3,6 +3,7 @@
  * the error state when the read fails, the no-records sentence, and never a number it
  * does not have.
  */
+import { asSelect } from '../testkit.svelte.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import { ApiError } from '../lib/api.ts';
@@ -236,10 +237,9 @@ describe('FleetMetricsView content', () => {
     statsFn.mockResolvedValue(populated());
     recordsFn.mockResolvedValue({ total: 0, items: [], limitations: [], hidden: { present: false }, skipped: {}, completeness: 'complete', asOf: '2026-11-15T10:00:00Z', provenance: 'unsigned statistics' });
     const { target, done } = mountView({ metric: 'failed', environment: 'prod-eu' });
-    await vi.waitFor(() => expect(target.querySelector('select')).not.toBeNull());
-    const select = target.querySelector('select') as HTMLSelectElement;
+    await vi.waitFor(() => expect(target.querySelector('[data-listbox]')).not.toBeNull());
+    const select = asSelect(target.querySelector('[data-listbox]'));
     select.value = '90d';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
     expect(location.hash).toBe('#/metrics?window=90d&metric=failed&environment=prod-eu');
     location.hash = '';
     done();
@@ -585,7 +585,7 @@ describe('FleetMetricsView delivery health and lead time at scale', () => {
     await vi.waitFor(() => expect(card(target, 'health').querySelector('.hm-scroll')).not.toBeNull());
     expect(groupButtons(target).map((b) => b.getAttribute('aria-expanded'))).toEqual(['true', 'true', 'true', 'true']);
     expect(card(target, 'health').querySelector('.nm')?.getAttribute('title')).toBe('env-000');
-    expect((card(target, 'health').querySelector('select[aria-label="Sort"], .mx-ctl select:last-of-type') as HTMLSelectElement).value).toBe('order');
+    expect((asSelect(card(target, 'health').querySelector('button[aria-label=\"Sort\"]'))).value).toBe('order');
     done();
   });
 
@@ -617,7 +617,7 @@ describe('FleetMetricsView delivery health and lead time at scale', () => {
     expect(card(target, 'health').textContent).toContain('200 of 200 environments');
     expect(card(target, 'health').textContent).toContain('Group rows show the pooled rate of the group');
     expect(target.querySelector('[data-testid="metrics-depths"]')?.getAttribute('aria-label')).toBe('Filter by promotion depth');
-    expect(Array.from(card(target, 'health').querySelectorAll('select')).some((s) => Array.from(s.options).some((o) => o.value === 'owner'))).toBe(true);
+    expect(Array.from(card(target, 'health').querySelectorAll('[data-listbox]')).map(asSelect).some((s) => s.options.some((o) => o.value === 'owner'))).toBe(true);
     // An opened group shows its 10 worst, then pages by 20.
     groupButtons(target)[0].click();
     flushSync();
@@ -660,9 +660,8 @@ describe('FleetMetricsView delivery health and lead time at scale', () => {
       domain: [], attribution: { asOf: '2026-11-15T09:00:00Z', partial: false } } }));
     const { target, done } = mountView();
     await vi.waitFor(() => expect(card(target, 'health').querySelector('.hm-scroll')).not.toBeNull());
-    const select = Array.from(card(target, 'health').querySelectorAll('select')).find((s) => Array.from(s.options).some((o) => o.value === 'owner')) as HTMLSelectElement;
+    const select = Array.from(card(target, 'health').querySelectorAll('[data-listbox]')).map(asSelect).find((s) => s.options.some((o) => o.value === 'owner'))!;
     select.value = 'owner';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
     flushSync();
     expect(groupButtons(target).map((b) => b.querySelector('bdi')?.textContent)).toEqual(['payments', 'No owner']);
     const words = Array.from(card(target, 'health').querySelectorAll('tbody tr:not(.rung) .visually-hidden')).map((e) => e.textContent);
@@ -679,7 +678,7 @@ describe('FleetMetricsView delivery health and lead time at scale', () => {
     await vi.waitFor(() => expect(card(target, 'health').querySelector('.hm-scroll')).not.toBeNull());
     const h = card(target, 'health');
     // Collapsed depth groups show their worst first whatever the order: no Sort that does nothing.
-    expect(Array.from(h.querySelectorAll('select')).some((s) => Array.from(s.options).some((o) => o.value === 'worst'))).toBe(false);
+    expect(Array.from(h.querySelectorAll('[data-listbox]')).map(asSelect).some((s) => s.options.some((o) => o.value === 'worst'))).toBe(false);
     groupButtons(target)[0].click(); flushSync();
     const more = (label: string) => Array.from(h.querySelectorAll('tr.more button')).find((b) => b.textContent === label) as HTMLButtonElement;
     more('Show all 40').click(); flushSync();
@@ -706,7 +705,7 @@ describe('FleetMetricsView delivery health and lead time at scale', () => {
     const { target, done } = mountView();
     await vi.waitFor(() => expect(card(target, 'health').querySelector('.hm-scroll')).not.toBeNull());
     expect(target.querySelector('[data-testid="metrics-depths"]')).toBeNull();
-    const select = Array.from(card(target, 'health').querySelectorAll('select')).find((s) => Array.from(s.options).some((o) => o.value === 'owner')) as HTMLSelectElement | undefined;
+    const select = Array.from(card(target, 'health').querySelectorAll('[data-listbox]')).map(asSelect).find((s) => s.options.some((o) => o.value === 'owner'));
     expect(select).toBeUndefined();
     expect(groupButtons(target).map((b) => b.querySelector('bdi')?.textContent)).toEqual(['payments', 'checkout']);
     expect(card(target, 'lead').textContent).toContain('grouped by owner');

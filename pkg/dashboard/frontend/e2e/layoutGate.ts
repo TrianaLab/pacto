@@ -1,6 +1,8 @@
+import { LAYOUT_COHESION_PENDING } from '../src/lib/cohesionAllowlist';
 import { PENDING_REDRAW, LEGACY_VIEWS } from '../src/lib/pendingRedraw';
 import { openFold } from './serviceFolds';
 import { expect, type Locator, type Page } from '@playwright/test';
+import { pickByLabelStart, pickOption } from './listbox';
 import { settle } from './ready';
 import { installDrillFixture } from './drillFixture';
 import { installMyWorkFixture } from './myWorkFixture';
@@ -2691,10 +2693,7 @@ export async function sweepOverflow(page: Page): Promise<string[]> {
 // The routes the layout specs walk (G1 and the SPEC 24.6 matrix), and the waits they share.
 
 export async function chooseRevision(page: Page, sel: string, version: string) {
-  const read = () => page.locator(`${sel} option`).evaluateAll(
-    (os, v) => (os as HTMLOptionElement[]).find((o) => (o.textContent ?? '').startsWith(`${v} `))?.value ?? '', version);
-  await expect.poll(read, { message: `no ${version} revision in ${sel}`, timeout: 20_000 }).not.toBe('');
-  await page.locator(sel).selectOption(await read());
+  await pickByLabelStart(page.locator(sel), version);
 }
 
 /** Opens the first entity link of a kind on a list route: keys come from the engine. */
@@ -3320,7 +3319,7 @@ export const ROUTES: Route[] = [
     name: 'change analysis event answered',
     open: async (page) => {
       await page.goto('/#/fleet/changes/redis?mode=event');
-      await page.locator('#impact-event').selectOption('unavailable');
+      await pickOption(page.locator('#impact-event'), 'unavailable');
       await page.getByRole('button', { name: /^Ask$/ }).click();
       await expect(page.locator('#sec-affected-consumers')).toBeVisible({ timeout: 30_000 });
     },
@@ -4378,4 +4377,80 @@ export async function touchProblems(page: Page): Promise<string[]> {
     }
     return [...new Set(out)];
   });
+}
+
+/**
+ * controlProblems holds the two control rules of the cohesion gate (#600 amendment 26h):
+ *  - stretchedGroup: a boxed control group (tablist, radiogroup, group, toolbar, a
+ *    segmented control) whose box is more than 48px wider than the span of its controls,
+ *    or one of its controls more than 2.5 times its siblings' median width;
+ *  - unthemedField: a visible text-like input, textarea or select that keeps the browser
+ *    default look (background and border as in a blank frame, an inset or outset
+ *    border, or the default font).
+ * The pages still to redraw for a rule (LAYOUT_COHESION_PENDING) are skipped for it.
+ */
+export async function controlProblems(page: Page): Promise<string[]> {
+  return page.evaluate((pending) => {
+    const out: string[] = [];
+    const id = document.querySelector('main[data-page]')?.getAttribute('data-page') ?? '';
+    const shown = (el: Element) => {
+      const modal = document.querySelector('dialog:modal');
+      if (modal && !modal.contains(el)) return false;
+      return (el as HTMLElement).checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false && el.getClientRects().length > 0;
+    };
+    const say = (el: Element) => `<${el.tagName.toLowerCase()}${el.getAttribute('role') ? ` role=${el.getAttribute('role')}` : ''}${el.getAttribute('aria-label') ? ` "${el.getAttribute('aria-label')}"` : ''}> "${(el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 32)}"`;
+
+    if (!pending.stretchedGroup.includes(id)) {
+      const groups = document.querySelectorAll('#app :is([role=tablist], [role=radiogroup], [role=group], [role=toolbar], [data-segmented])');
+      for (const g of groups) {
+        if (!shown(g)) continue;
+        const cs = getComputedStyle(g);
+        const boxed = parseFloat(cs.borderTopWidth) > 0 || parseFloat(cs.borderLeftWidth) > 0 || !/^(rgba\(0, 0, 0, 0\)|transparent)$/.test(cs.backgroundColor);
+        if (!boxed) continue;
+        const controls = [...g.querySelectorAll('button, a[href], [role=tab], [role=radio], input:not([type=hidden])')]
+          .filter((c) => shown(c) && !(c.parentElement?.closest('button, a[href], [role=tab], [role=radio]')));
+        if (!controls.length) continue;
+        const rs = controls.map((c) => c.getBoundingClientRect());
+        const gr = g.getBoundingClientRect();
+        const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+        // What the box holds: its controls and their caption (a "Group by" word), every visible child.
+        const held = [...g.children].filter(shown).map((c) => c.getBoundingClientRect());
+        const span = Math.max(...held.map((r) => r.right)) - Math.min(...held.map((r) => r.left));
+        if (gr.width - pad - span > 48) out.push(`stretchedGroup: ${say(g)} is ${Math.round(gr.width)}px wide around ${Math.round(span)}px of content`);
+        if (rs.length > 1) {
+          rs.forEach((r, i) => {
+            const others = rs.filter((_, j) => j !== i).map((x) => x.width).sort((a, b) => a - b);
+            const median = others.length % 2 ? others[(others.length - 1) / 2] : (others[others.length / 2 - 1] + others[others.length / 2]) / 2;
+            if (r.width > 2.5 * median) out.push(`stretchedGroup: ${say(controls[i])} is ${Math.round(r.width)}px, over 2.5 times its siblings' ${Math.round(median)}px`);
+          });
+        }
+      }
+    }
+
+    if (!pending.unthemedField.includes(id)) {
+      const frame = document.createElement('iframe');
+      frame.setAttribute('aria-hidden', 'true');
+      frame.style.cssText = 'position:absolute;inset-inline-start:-9999px;inline-size:10px;block-size:10px';
+      document.body.append(frame);
+      const d = frame.contentDocument!;
+      d.body.innerHTML = '<input type="text"><textarea></textarea><select><option>a</option></select>';
+      const base: Record<string, { bg: string; border: string; font: string }> = {};
+      for (const el of d.body.children) {
+        const cs = frame.contentWindow!.getComputedStyle(el);
+        base[el.tagName] = { bg: cs.backgroundColor, border: `${cs.borderTopStyle} ${cs.borderTopColor} ${cs.borderTopWidth}`, font: cs.fontFamily };
+      }
+      frame.remove();
+      const fields = document.querySelectorAll('#app :is(input:not([type=checkbox], [type=radio], [type=hidden], [type=range], [type=color], [type=file], [type=submit], [type=button], [type=reset], [type=image]), textarea, select)');
+      for (const f of fields) {
+        if (!shown(f)) continue;
+        const cs = getComputedStyle(f);
+        const b = base[f.tagName === 'INPUT' ? 'INPUT' : f.tagName];
+        const border = `${cs.borderTopStyle} ${cs.borderTopColor} ${cs.borderTopWidth}`;
+        if (cs.backgroundColor === b.bg && border === b.border) out.push(`unthemedField: ${say(f)} keeps the browser's background and border`);
+        else if (/inset|outset/.test(cs.borderTopStyle)) out.push(`unthemedField: ${say(f)} has a ${cs.borderTopStyle} border`);
+        else if (cs.fontFamily === b.font) out.push(`unthemedField: ${say(f)} keeps the browser's font`);
+      }
+    }
+    return [...new Set(out)];
+  }, LAYOUT_COHESION_PENDING);
 }

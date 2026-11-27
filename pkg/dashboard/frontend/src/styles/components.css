@@ -135,6 +135,8 @@ td .badge:not(.status-badge), td .pill { max-width: 100%; min-width: 0; white-sp
 /* .btn:hover outranks .btn-primary, so the hover keeps the accent ground itself: without
    it a hovered primary button put its on-accent text on --c-surface-hover (1.27:1 dark). */
 .btn-primary:hover { opacity: 0.9; background: var(--c-accent); border-color: var(--c-accent); }
+.btn-danger { color: var(--c-err); border-color: var(--c-err-border); background: var(--c-err-bg); }
+.btn-danger:hover { color: var(--c-err); border-color: var(--c-err); background: var(--c-err-bg); }
 .btn-sm { padding: 4px var(--sp-3); min-height: 32px; font-size: var(--text-xs); }
 /* A button that cannot be pressed yet looks it: a primary one too, so an empty required note reads as the reason. */
 /* aria-disabled: a control that goes idle while it has focus keeps it (a native
@@ -175,8 +177,8 @@ td .badge:not(.status-badge), td .pill { max-width: 100%; min-width: 0; white-sp
 }
 .link:hover { color: var(--c-accent-hover); text-decoration: underline; }
 
-/* ─── Input / Select ─── */
-.input, select {
+/* ─── Input ─── */
+.input {
   padding: var(--sp-2) var(--sp-3);
   min-height: var(--touch-min);
   border: 1px solid var(--c-border);
@@ -187,28 +189,10 @@ td .badge:not(.status-badge), td .pill { max-width: 100%; min-width: 0; white-sp
   font-size: var(--text-sm);
   transition: border-color var(--transition), box-shadow var(--transition);
 }
-.input:focus, select:focus {
+.input:focus {
   border-color: var(--c-accent);
   box-shadow: 0 0 0 3px var(--c-accent-bg);
   outline: none;
-}
-select {
-  cursor: pointer;
-}
-.filter-select select {
-  font: inherit;
-  font-size: var(--text-xs);
-  color: var(--c-text);
-  background: var(--c-surface);
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-xs);
-  padding: 4px 8px;
-  min-height: 30px;
-  cursor: pointer;
-}
-.filter-select select:focus {
-  outline: none;
-  border-color: var(--c-accent);
 }
 
 /* ─── Tab bar ─── */
@@ -523,8 +507,7 @@ tr.clickable:active { background: var(--c-surface-inset); }
   .filter-pill,
   .filter-search,
   .seg-btn,
-  .chip,
-  select {
+  .chip {
     min-height: var(--touch-min);
   }
 }
@@ -535,7 +518,7 @@ tr.clickable:active { background: var(--c-surface-inset); }
    their line (WCAG 2.5.8 exempts inline targets); a paragraph that is a row of links,
    not a sentence, says so with .go. */
 @media (pointer: coarse) {
-  #app :is(button, select, input:not([type=checkbox], [type=radio], [type=hidden]), summary, [role=button]) { min-block-size: 44px; min-inline-size: 44px; }
+  #app :is(button, input:not([type=checkbox], [type=radio], [type=hidden]), summary, [role=button]) { min-block-size: 44px; min-inline-size: 44px; }
   #app :is(button, .btn) { align-items: center; justify-content: center; }
   #app label:has(> input:is([type=checkbox], [type=radio])) { min-block-size: 44px; }
   #app a[href]:not(:is(p:not(.go), figcaption, .t-meta, .lead, .dist-scope) a) { min-block-size: 44px; min-inline-size: 44px; }

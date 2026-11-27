@@ -5,6 +5,8 @@
   import OwnerLink from './OwnerLink.svelte';
   import SourceDot from './SourceDot.svelte';
   import Glyph from './figure/Glyph.svelte';
+  import Button from '../lib/primitives/Button.svelte';
+  import IconButton from '../lib/primitives/IconButton.svelte';
 
   let { data = null, onClose } = $props();
 
@@ -25,7 +27,7 @@
           <StatusBadge status={data.status} />
         {/if}
       </div>
-      <button type="button" class="drawer-close" onclick={onClose} aria-label="Close details">×</button>
+      <IconButton class="drawer-close" onclick={onClose} label="Close details">×</IconButton>
     </div>
 
     {#if !data.external}
@@ -55,8 +57,8 @@
 
     {#if !data.external}
       <div class="drawer-actions">
-        <a class="btn btn-sm" href={serviceUrl(data.name)}>Open detail</a>
-        <a class="btn btn-sm btn-ghost" href={compareDiffUrl({ fromName: data.name, toName: data.name })}>Compare</a>
+        <Button size="sm" href={serviceUrl(data.name)}>Open detail</Button>
+        <Button size="sm" variant="ghost" href={compareDiffUrl({ fromName: data.name, toName: data.name })}>Compare</Button>
       </div>
     {/if}
   </aside>
@@ -74,11 +76,6 @@
   .drawer-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-2); }
   .drawer-title { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
   .drawer-name { font-weight: 700; font-size: var(--text-md, 1rem); }
-  .drawer-close {
-    background: none; border: none; color: var(--c-text-3); cursor: pointer;
-    font-size: 22px; line-height: 1; padding: 0 4px;
-  }
-  .drawer-close:hover { color: var(--c-text); }
   .drawer-meta { display: grid; gap: var(--sp-2); margin: 0; }
   .drawer-meta div { display: flex; justify-content: space-between; gap: var(--sp-2); }
   .drawer-meta dt { color: var(--c-text-3); font: var(--role-label-font); font-variant-caps: var(--role-label-caps); letter-spacing: var(--role-label-tracking); }

@@ -14,4 +14,10 @@ if (globalThis.__PACTO_STATIC__ && !location.hash) {
   location.hash = `#/services/${encodeURIComponent(globalThis.__PACTO_STATIC__.service)}`;
 }
 
-mount(App, { target: document.getElementById('app') });
+const target = document.getElementById('app');
+// The primitive kit is a dev-only page: a production build drops this branch.
+if (import.meta.env.DEV && location.hash.startsWith('#/__kit')) {
+  import('./kit/Kit.svelte').then(({ default: Kit }) => mount(Kit, { target }));
+} else {
+  mount(App, { target });
+}

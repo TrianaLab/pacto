@@ -1,4 +1,5 @@
 <script>
+  import SearchField from '../lib/primitives/SearchField.svelte';
   import { onDestroy } from 'svelte';
   import { api } from '../lib/api.ts';
   import { createProductLoader } from '../lib/productLoader.svelte.ts';
@@ -454,7 +455,7 @@
             </div>
           {:else if grid}
             <div class="mx-ctl">
-              <input type="search" class="input" placeholder="Filter environments" aria-label="Filter environments" bind:value={query} oninput={() => { toggled = {}; }} />
+              <SearchField placeholder="Filter environments" label="Filter environments" bind:value={query} oninput={() => { toggled = {}; }} />
               {#if options.length > 1}
                 <Select label="Group by" value={gb} options={options.map((o) => ({ value: o, label: GROUP_WORD[o] }))} onchange={(e) => { groupSel = e.currentTarget.value; leadPage = 0; }} />
               {/if}
@@ -658,7 +659,7 @@
   .mx-chip[aria-pressed='true'] { color: var(--c-accent); border-color: var(--c-accent-border); background: var(--c-accent-bg); }
   .mx-arrow { color: var(--c-text-3); }
   .mx-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); min-width: 0; font-size: var(--text-sm); color: var(--c-text-2); }
-  .mx-ctl input { flex: 1 1 22ch; min-width: 0; max-width: 36ch; }
+  .mx-ctl :global(.sf) { flex: 1 1 22ch; min-width: 0; max-width: 36ch; }
   .mx-pager { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-size: var(--text-xs); color: var(--c-text-3); }
   @media (pointer: coarse) { .mx-chip, .mx-pager button { min-height: 44px; } }
   /* The promotion strip of a small fleet: depths left to right, forks stacked. */

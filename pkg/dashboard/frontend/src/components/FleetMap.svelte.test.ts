@@ -2,6 +2,7 @@
  * The fleet map component: keyboard, pointer drag and pinch, the touch-size
  * rule and the label hook, over a recording canvas (jsdom draws nothing).
  */
+import { listbox } from '../testkit.svelte.ts';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import { readFileSync } from 'node:fs';
@@ -265,15 +266,12 @@ describe('FleetMap', () => {
     });
     const onparams = vi.fn();
     const { target, map, store } = await renderMap(mapAnswer(), { onparams }, async (q) => (q.groupBy === 'environment' ? env : mapAnswer()));
-    const select = target.querySelector('.fm-env select') as HTMLSelectElement;
-    select.dispatchEvent(new FocusEvent('focus'));
+    const select = listbox(target.querySelector('.fm-env')!, 'Environment');
+    select.trigger.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
     await vi.waitFor(() => expect(store.environments).toBe(env));
     flushSync();
-    expect([...select.options].map((o) => o.textContent)).toEqual(['All environments', 'dev', 'prod', 'pr-7']);
-    expect(select.querySelector('optgroup')?.label).toBe('Previews');
-    select.value = 'prod';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-    flushSync();
+    expect(select.labels()).toEqual(['All environments', 'dev', 'prod', 'Preview: pr-7']);
+    select.pick('prod');
     expect(onparams).toHaveBeenLastCalledWith({ env: 'prod' });
     // The answer does not depend on the environment: only the node pages are read in it.
     await vi.waitFor(() => expect(store.environment).toBe('prod'));

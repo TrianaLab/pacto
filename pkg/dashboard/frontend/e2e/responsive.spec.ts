@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { pickByLabelStart } from './listbox';
 import { revisionGraphUrl } from './graphFocus';
 
 // Responsive acceptance: at narrow widths no product route requires
@@ -103,10 +104,7 @@ for (const w of WIDTHS) {
       // The pickers read "1.0.0 · <short digest>": pick by version.
       for (const [sel, v] of [['#impact-old-rev', '1.0.0'], ['#impact-new-rev', '2.0.1']]) {
         // The options arrive with the revision list: wait for the one named.
-        const read = () => page.locator(`${sel} option`).evaluateAll(
-          (os, ver) => (os as HTMLOptionElement[]).find((o) => (o.textContent ?? '').startsWith(`${ver} `))?.value ?? '', v);
-        await expect.poll(read, { message: `no ${v} revision in ${sel}`, timeout: 20_000 }).not.toBe('');
-        await page.locator(sel).selectOption(await read());
+        await pickByLabelStart(page.locator(sel), v);
       }
       await page.getByRole('button', { name: /Compare revisions/ }).click();
       await expect(page.getByText('breaking', { exact: false }).first()).toBeVisible({ timeout: 20_000 });

@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { APP_PORT, DOC_PORT } from './e2e/ports';
+import { APP_PORT, DOC_PORT, KIT_PORT } from './e2e/ports';
 
 // Browser E2E for the dashboard, run against the BUILT WASM demo (the real Svelte
 // bundle + the real Huma dashboard compiled to wasm, serving from embedded data).
@@ -82,6 +82,14 @@ export default defineConfig({
           {
             command: `python3 e2e/serve.py ${DOC_PORT} ${DOC_DIST}`,
             url: `http://127.0.0.1:${DOC_PORT}/index.html`,
+            reuseExistingServer: !process.env.CI,
+            timeout: 60_000,
+          },
+          // The dev-only primitive kit (#/__kit): production builds leave it out, so
+          // e2e/kit.spec.ts reads it from the Vite dev server.
+          {
+            command: `npx vite --port ${KIT_PORT} --strictPort --host 127.0.0.1`,
+            url: `http://127.0.0.1:${KIT_PORT}/`,
             reuseExistingServer: !process.env.CI,
             timeout: 60_000,
           },
