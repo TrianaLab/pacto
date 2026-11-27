@@ -105,28 +105,28 @@ func writeResultSchema() map[string]any {
 
 // DeclareArgs are pacto_declare's arguments.
 type DeclareArgs struct {
-	Service      string   `json:"service"`
-	Namespace    string   `json:"namespace"`
-	Dir          string   `json:"dir"`
-	Registry     string   `json:"registry"`
-	Accept       []string `json:"accept"`
-	OnBehalfOf   string   `json:"on_behalf_of"`
-	DryRun       *bool    `json:"dry_run"`
-	IntentDigest string   `json:"intent_digest"`
-	MaxItems     int      `json:"max_items"`
-	CallWindow   string   `json:"call_window"`
-	Draft        bool     `json:"draft"`
+	Service      string   `json:"service,omitempty"`
+	Namespace    string   `json:"namespace,omitempty"`
+	Dir          string   `json:"dir,omitempty"`
+	Registry     string   `json:"registry,omitempty"`
+	Accept       []string `json:"accept,omitempty"`
+	OnBehalfOf   string   `json:"on_behalf_of,omitempty"`
+	DryRun       *bool    `json:"dry_run,omitempty"`
+	IntentDigest string   `json:"intent_digest,omitempty"`
+	MaxItems     int      `json:"max_items,omitempty"`
+	CallWindow   string   `json:"call_window,omitempty"`
+	Draft        bool     `json:"draft,omitempty"`
 	// PR, Repository, Folder and RepoMap are pacto declare's --pr,
 	// --repository, --folder and --repo-map (RepoMap stdio only).
-	PR         bool   `json:"pr"`
-	Repository string `json:"repository"`
-	Folder     string `json:"folder"`
-	RepoMap    string `json:"repo_map"`
+	PR         bool   `json:"pr,omitempty"`
+	Repository string `json:"repository,omitempty"`
+	Folder     string `json:"folder,omitempty"`
+	RepoMap    string `json:"repo_map,omitempty"`
 	// Owner, Name and Offering are set only on a claim (service
 	// external:<identity>): the owning team, the service name the claim
 	// publishes under and the platform offering it intends to join. Owner
 	// also names the owner of an accepted offering.
-	Owner    string `json:"owner"`
+	Owner    string `json:"owner,omitempty"`
 	Name     string `json:"name,omitempty"`
 	Offering string `json:"offering,omitempty"`
 	// Version and From are set only on an offering acceptance (service
@@ -318,7 +318,7 @@ func (a DeclareArgs) RefusalMCP(code refusal.Code) string {
 	}
 	dry := true
 	a.DryRun, a.IntentDigest = &dry, ""
-	data, _ := json.Marshal(a) // ponytail: plain fields always marshal
+	data, _ := json.Marshal(a) // ponytail: plain fields always marshal; omitempty keeps an unset one out of the replay, since "" fails its pattern
 	return "pacto_declare " + string(data)
 }
 
