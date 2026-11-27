@@ -49,6 +49,10 @@ type ConfigRefOptions struct {
 	Resolver BundleResolver
 	Strict   bool
 	Now      time.Time
+	// OfferingValuesApart leaves the values of an offering-backed
+	// configuration out of the stages: the caller judges them with
+	// block.Check (see [ValidateStagesOfferingValuesApartAt]).
+	OfferingValuesApart bool
 }
 
 // configRefProblem is why a configuration ref yields no schema. An empty code
@@ -270,7 +274,7 @@ func ConfigRefStage(c *contract.Contract, refs ConfigRefs, res ValidationResult,
 		r := refs[cfg.Name]
 		if r.Schema == nil {
 			unverified = append(unverified, cfg.Name)
-		} else {
+		} else if _, offering, _ := offeringDoc(r); !offering || !opts.OfferingValuesApart {
 			checkRefValues(&res, at+".values", i, cfg, r)
 		}
 		if r.Provider != nil {

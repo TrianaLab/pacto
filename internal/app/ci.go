@@ -463,7 +463,8 @@ func migrationNote(f *ciFolder) string {
 // unverified, never invalid: what it would have said is unknown.
 func (pl *ciPlanner) validate(ctx context.Context, f *ciFolder) bool {
 	fence := &hostFence{inner: &bundleResolverAdapter{svc: pl.s, base: rootBase(f.dir)}, host: pl.allowed}
-	res := validation.ValidateWithResolver(ctx, f.b.Contract, f.b.RawYAML, f.b.FS, fence)
+	stages, refs := validation.ValidateStagesOfferingValuesApartAt(ctx, f.b.Contract, f.b.RawYAML, f.b.FS, fence, pl.s.env().now())
+	res := validation.Merged(withBlockChecks(ctx, stages, f.b.Contract, f.b.FS, refs)) // offering values as pacto validate judges them
 	if len(fence.refused) > 0 {
 		res = validation.Validate(f.b.Contract, f.b.RawYAML, f.b.FS)
 	}

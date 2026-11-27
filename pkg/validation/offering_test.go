@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/finding"
@@ -455,5 +456,27 @@ func TestOfferingSchema(t *testing.T) {
 		if doc, why := OfferingSchema(r); doc != nil || why == "" {
 			t.Errorf("%s = %v %q", name, doc, why)
 		}
+	}
+}
+
+// TestOfferingValuesApartLeavesOfferingValuesOut: with offering values
+// apart, neither stage judges an offering-backed configuration's values
+// (block.Check does, in the caller), and the refs come back for it.
+func TestOfferingValuesApartLeavesOfferingValuesOut(t *testing.T) {
+	c, fsys := offeringConsumer(map[string]any{"class": "small", "storageGB": 900}, "{}\n", "database: {storageGB: 900}\n")
+	raw := []byte("pactoVersion: \"2.5\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n  - {name: database, ref: \"" + offeringRef + "\", configuration: default, required: true, values: {class: small, storageGB: 900}}\n" +
+		"environments:\n  - {name: staging, file: environments/staging.yaml}\n  - {name: production, file: environments/production.yaml}\n")
+	stages, refs := ValidateStagesOfferingValuesApartAt(t.Context(), c, raw, fsys, pgResolver(map[string]*contract.Bundle{offeringRef: pg()}), time.Now())
+	if refs["database"].Offering == nil {
+		t.Fatalf("refs %+v", refs)
+	}
+	for _, st := range stages {
+		if len(st.Errors) > 0 {
+			t.Errorf("%s judged offering values: %+v", st.Name, st.Errors)
+		}
+	}
+	// The same contract, values judged in the stages, fails inline and in both environments.
+	if r := Merged(ValidateStagesWithResolverAt(t.Context(), c, raw, fsys, pgResolver(map[string]*contract.Bundle{offeringRef: pg()}), time.Now())); len(r.Errors) != 3 {
+		t.Fatalf("got %+v", r.Errors)
 	}
 }

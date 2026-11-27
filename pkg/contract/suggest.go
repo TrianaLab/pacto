@@ -105,7 +105,8 @@ var pathIndexRe = regexp.MustCompile(`\[([^]]*)\]`)
 
 // Locate returns the 1-based line and column in raw of the deepest node on
 // path, a contract path written either way validation writes one
-// (dependencies[0].ref or dependencies.0.ref). It returns 0, 0 when raw does
+// (dependencies[0].ref or dependencies.0.ref); a sequence item may also be
+// named by its name (configurations[database].values). It returns 0, 0 when raw does
 // not parse or no part of path is found.
 func Locate(raw []byte, path string) (line, column int) {
 	if path == "" {
@@ -146,6 +147,11 @@ func child(n *yaml.Node, part string) *located {
 	case yaml.SequenceNode:
 		if i, err := strconv.Atoi(part); err == nil && i >= 0 && i < len(n.Content) {
 			return &located{n.Content[i], n.Content[i]}
+		}
+		for _, item := range n.Content { // configurations[database]: the item named part
+			if name := child(item, "name"); name != nil && name.value.Value == part {
+				return &located{item, item}
+			}
 		}
 	}
 	return nil

@@ -53,8 +53,9 @@ func TestConformanceCheck(t *testing.T) {
 }
 
 // TestCheckOutOfRangeInlineAndPerEnvironment: the out-of-range fixture's
-// inline value and its production value are refused with the same code,
-// each naming the bound.
+// inline value and its production value are refused with the same code
+// through block.Check, each at its field and naming the bound and the
+// closest value the offering accepts.
 func TestCheckOutOfRangeInlineAndPerEnvironment(t *testing.T) {
 	res, err := NewService(&testutil.MockBundleStore{}, nil).Validate(t.Context(), ValidateOptions{Path: filepath.Join(conformanceDir, "conformance", "out-of-range")})
 	if err != nil {
@@ -62,11 +63,107 @@ func TestCheckOutOfRangeInlineAndPerEnvironment(t *testing.T) {
 	}
 	var at []string
 	for _, e := range res.Errors {
-		if e.Code == string(refusal.ParameterOutOfRange) && strings.Contains(e.Message, "storageGi is outside the parameters of offering postgresql 16.1.0") && strings.Contains(e.Message, "<= 500") {
-			at = append(at, e.Path)
+		if e.Code == string(refusal.ParameterOutOfRange) && strings.Contains(e.Message, "of offering postgresql 16.1.0: storageGi is outside") && strings.Contains(e.Message, "<= 500; closest accepted value: 500") {
+			at = append(at, e.Path+"@"+filepath.Base(e.File))
 		}
 	}
-	if !slices.Equal(at, []string{"configurations[0].values", "environments[0].file"}) {
+	if !slices.Equal(at, []string{"configurations[database].values.storageGi@.", "environments[production].database.storageGi@production.yaml"}) {
 		t.Fatalf("got %v from %+v", at, res.Errors)
+	}
+}
+
+// TestServiceConfigKeepsGenericCodes: a configuration whose ref reaches a
+// service's own schema, no offering, keeps the generic codes inline and
+// per environment; block.Check judges offerings only.
+func TestServiceConfigKeepsGenericCodes(t *testing.T) {
+	dir := t.TempDir()
+	write := func(rel, body string) {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, rel)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, rel), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("shared/pacto.yaml", "pactoVersion: \"2.5\"\nservice: {name: shared, version: 1.0.0, owner: {team: t}}\nconfigurations:\n  - {name: default, schema: schema.json, required: false}\n")
+	write("shared/schema.json", `{"type":"object","additionalProperties":false,"properties":{"storageGi":{"type":"integer","maximum":500}}}`)
+	write("orders/pacto.yaml", "pactoVersion: \"2.5\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n  - {name: database, ref: ../shared, required: false, values: {storageGi: 900}}\nenvironments:\n  - {name: production, file: environments/production.yaml}\n")
+	write("orders/environments/production.yaml", "database: {storageGi: 900}\n")
+	res, err := NewService(&testutil.MockBundleStore{}, nil).Validate(t.Context(), ValidateOptions{Path: filepath.Join(dir, "orders")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var codes []string
+	for _, e := range res.Errors {
+		codes = append(codes, e.Code)
+	}
+	if !slices.Equal(codes, []string{"CONFIG_VALUES_VALIDATION_FAILED", "ENVIRONMENT_VALUES_INVALID"}) {
+		t.Fatalf("got %+v", res.Errors)
+	}
+}
+
+// TestCheckRequiredOfferingInEveryEnvironment: a required offering
+// configuration holds in every environment, on its defaults where one sets
+// nothing (ParameterRequired there); an environment that replaces its values
+// whole is TierNotTunable; an optional one nothing sets is not judged.
+func TestCheckRequiredOfferingInEveryEnvironment(t *testing.T) {
+	dir := t.TempDir()
+	write := func(rel, body string) {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, rel)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, rel), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range []string{"pacto.yaml", "schema.json"} {
+		data, err := os.ReadFile(filepath.Join(conformanceDir, "conformance", "pg", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		write("pg/"+f, string(data))
+	}
+	write("orders/pacto.yaml", "pactoVersion: \"2.5\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n"+
+		"  - {name: database, ref: ../pg, required: true}\n  - {name: cache, ref: ../pg, required: false}\n"+
+		"environments:\n  - {name: staging, file: environments/staging.yaml}\n  - {name: production, file: environments/production.yaml}\n")
+	write("orders/environments/staging.yaml", "{}\n")
+	write("orders/environments/production.yaml", "database: 5\n")
+	res, err := NewService(&testutil.MockBundleStore{}, nil).Validate(t.Context(), ValidateOptions{Path: filepath.Join(dir, "orders")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range res.Errors {
+		got = append(got, e.Code+" "+e.Path)
+	}
+	if !slices.Equal(got, []string{"TierNotTunable environments[production].database", "ParameterRequired environments[staging].database.region"}) {
+		t.Fatalf("got %+v", res.Errors)
+	}
+}
+
+// TestCheckOpenOfferingRefusesEveryValue: an offering whose parameter
+// schema is open refuses the values set on it with one OfferingSchemaOpen,
+// at the configuration's values, naming no field.
+func TestCheckOpenOfferingRefusesEveryValue(t *testing.T) {
+	dir := t.TempDir()
+	for rel, body := range map[string]string{
+		"pg/pacto.yaml":     "pactoVersion: \"2.5\"\nservice: {name: postgresql, version: 16.1.0, offering: postgresql, owner: {team: t}}\nconfigurations:\n  - {name: default, schema: schema.json, required: false}\n",
+		"pg/schema.json":    `{"type":"object","properties":{"storageGi":{"type":"integer"}}}`,
+		"orders/pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n  - {name: database, ref: ../pg, required: false, values: {storageGi: 9}}\n",
+	} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, rel)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, rel), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := NewService(&testutil.MockBundleStore{}, nil).Validate(t.Context(), ValidateOptions{Path: filepath.Join(dir, "orders")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Errors) != 1 || res.Errors[0].Code != string(refusal.OfferingSchemaOpen) || res.Errors[0].Path != "configurations[database].values" ||
+		!strings.HasPrefix(res.Errors[0].Message, "configuration database of offering postgresql 16.1.0: the offering's configuration schema is open at schema") {
+		t.Fatalf("got %+v", res.Errors)
 	}
 }

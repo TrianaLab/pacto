@@ -12,14 +12,14 @@ PASS structural
   INFO  [CONTRACT_BEHIND] pactoVersion: pactoVersion "2.4" is behind "2.6"; fix the errors this run reports before Pacto can tell whether raising pactoVersion keeps its meaning
 PASS cross-field
 PASS policy
-PASS configuration-refs
+FAIL configuration-refs
+  examples/demo/bundles/storefront-web/v1.2.1/pacto.yaml:25:3: ERROR [OfferingSchemaOpen] configurations[platform].values: configuration platform of offering platform-app-config 1.0.1: the offering's configuration schema is open at schema: its owner closes it before anyone consumes it. Next: close the offering's parameter schema (additionalProperties: false) and publish it again
 FAIL environments
-  examples/demo/bundles/storefront-web/v1.2.1/environments/preview.yaml:4:3: ERROR [TierNotTunable] environments[2].file: environment preview: platform.region is contract-tier in offering platform-app-config 1.0.1, so it cannot change per environment. Next: set it once in configurations[0].values, or ask platform-foundations to mark it x-pacto-tier: tunable
   examples/demo/bundles/storefront-web/v1.2.1/environments/production.yaml:5:3: ERROR [ENVIRONMENT_VALUES_INVALID] environments[1].file: environment production: configuration chart at /chart/ingress: missing property 'host'
 SKIP guarantees         no dependency declares requires
 SKIP readiness          not requested (--readiness)
 SKIP closure            not requested (--closure)
 Completeness: 62% (5 of 8): missing summary, runtime, readiness
-Next: fix environments[2].file at examples/demo/bundles/storefront-web/v1.2.1/environments/preview.yaml:4:3 [TierNotTunable], then run pacto validate examples/demo/bundles/storefront-web/v1.2.1
+Next: fix configurations[platform].values at examples/demo/bundles/storefront-web/v1.2.1/pacto.yaml:25:3 [OfferingSchemaOpen], then run pacto validate examples/demo/bundles/storefront-web/v1.2.1
 validation failed with 2 error(s)
 ```
