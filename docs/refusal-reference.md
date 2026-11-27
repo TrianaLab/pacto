@@ -13,12 +13,12 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `WorkloadNotFound` | Pacto checked the clusters it reads for the workload the declaration names and found none | `pacto fleet search <service>` | `pacto_fleet_search` |
 | `WorkloadAmbiguous` | Pacto checked the clusters it reads for the workload the declaration names and found more than one | `pacto declare <service> --namespace <namespace>` | `pacto_fleet_search` |
 | `AlreadyDeclared` | Pacto checked the registry for a declared version of the service and found one | `pacto accept <service>` | `pacto_accept {"dry_run":true}` |
-| `RangeNotProposed` | Pacto checked what the clusters it reads propose for the accepted range and found no proposal | `pacto declare <service> --dry-run` | `pacto_declare {"dry_run":true}` |
+| `RangeNotProposed` | Pacto checked what the clusters it reads propose for the accepted range and found no proposal | `pacto declare <service> --registry <registry>` | `pacto_declare {"dry_run":true}` |
 | `NoRegistry` | Pacto checked for a registry to write to and none was given or configured | pass --registry &lt;oci repository&gt; | `pacto_declare {"dry_run":true}` |
 | `RegistryUnreadable` | Pacto checked the registry before writing and could not read it | check the registry address and your credentials, then plan again | `pacto_declare {"dry_run":true}` |
 | `VersionConflict` | Pacto checked that the version it writes is still free and another write took it first | plan again on the version the registry now holds | `pacto_declare {"dry_run":true}` |
 | `SignerNotAllowed` | Pacto checked that the signer may write this version and it may not | sign as a publisher the installation allows, or ask its owner to allow the signer | `pacto_declare {"dry_run":true}` |
-| `SignerUnverified` | Pacto checked the signature of the version it starts from and could not verify it | `pacto declare <service> --dry-run --verbose` | `pacto_declare {"dry_run":true}` |
+| `SignerUnverified` | Pacto checked the signature of the version it starts from and could not verify it | `pacto declare <service> --registry <registry> --verbose` | `pacto_declare {"dry_run":true}` |
 | `DraftNotFound` | Pacto checked the registry for the draft named and found none | `pacto accept <service> --dry-run` | `pacto_accept {"dry_run":true}` |
 | `ExecuteNeedsStdio` | Pacto checked where the write runs: writing with this key runs only over stdio on your machine | run the write from the CLI or a stdio MCP server | `pacto_declare {"dry_run":true}` |
 | `BaselineNeedsMigration` | Pacto checked the version a declaration starts from and it needs a migration first | `pacto migrate` | `pacto_declare {"dry_run":true}` |
@@ -31,9 +31,9 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `PullRequestNeedsLocalToken` | Pacto checked where the pull request runs: it runs only where your Git token is | `pacto declare <service> --pr` | `pacto_declare {"dry_run":true}` |
 | `NotAllowed` | Pacto checked that the caller may make this change and the cluster says they may not | ask a person who may update the workload to run the command | `pacto_declare {"dry_run":true}` |
 | `ReviewFailed` | Pacto checked who the caller is with the cluster and the review failed | sign in again, then retry | `pacto_declare {"dry_run":true}` |
-| `AcceptNothingProposed` | Pacto checked the draft for proposed changes and found none to accept | `pacto declare <service> --dry-run` | `pacto_declare {"dry_run":true}` |
+| `AcceptNothingProposed` | Pacto checked the draft for proposed changes and found none to accept | `pacto declare <service> --registry <registry>` | `pacto_declare {"dry_run":true}` |
 | `FieldNotAcceptable` | Pacto checked the fields of the request and one is not accepted for this subject | drop the field and plan again | `pacto_declare {"dry_run":true}` |
-| `BreakNotAnnounced` | Pacto checked whether the accepted change breaks consumers and the break is not announced | `pacto accept <service> --announce-break` | `pacto_accept {"dry_run":true}` |
+| `BreakNotAnnounced` | Pacto checked whether the accepted change breaks consumers and the break is not announced | `pacto accept <service> --break <provider>@<version> --from <provider checkout>` | `pacto_accept {"dry_run":true}` |
 | `NotPublished` | Pacto checked the registry for the published version and found none | `pacto publish` | `pacto_publish_plan` |
 | `PersonSigningUnavailable` | Pacto checked for a person's signing login and this host offers none | run pacto accept &lt;service&gt; on your own machine | `pacto_accept {"dry_run":true}` |
 | `OwnerRequired` | Pacto checked that the claim names its owning team and it names none | `pacto claim <identity> --owner <team>` | `pacto_declare {"dry_run":true}` |
@@ -53,14 +53,14 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `TemplateNameTaken` | Pacto checked the template name and a service already holds it | pick another name | `pacto_declare {"dry_run":true}` |
 | `TemplateSourceUnverified` | Pacto checked where the golden path comes from and it is outside the catalog the installation configured | accept the golden path from the configured catalog | `pacto_declare {"dry_run":true}` |
 | `ServiceExists` | Pacto checked the registry for the service name and a service already holds it | pick another service name | `pacto_create_service {"dry_run":true}` |
-| `GoldenPathNotDeclared` | Pacto checked the golden paths your view declares and the one named is not among them | `pacto fleet search --kind golden-path` | `pacto_fleet_search` |
-| `GoldenPathUnknown` | Pacto checked the golden path named and could not resolve it | `pacto fleet search --kind golden-path` | `pacto_fleet_search` |
+| `GoldenPathNotDeclared` | Pacto checked the golden paths your view declares and the one named is not among them | `pacto fleet search --template` | `pacto_fleet_search` |
+| `GoldenPathUnknown` | Pacto checked the golden path named and could not resolve it | `pacto fleet search --template` | `pacto_fleet_search` |
 | `RepositoryOutsideRegistry` | Pacto checked the repository of the created service and it is outside the installation registry | `pacto init --from <golden path>` | `pacto_create_service {"dry_run":true}` |
 | `DraftNotOffered` | Pacto checked how a shared dashboard claims: it claims only with the person's own signature, so it offers no draft | `pacto claim <identity> --owner <team> --draft` | `pacto_declare {"dry_run":true}` |
 | `OWNER_SIGNER_NOT_PERSON` | Pacto checked who sets the owner: an agent, CI or workload identity never sets one, whoever it acts for | a person of the owning team runs pacto accept &lt;service&gt; | `pacto_delivery_get` |
 | `OWNER_SIGNER_NOT_ALLOWED` | Pacto checked the owner policy and the signer is no member of the current owner and no default approver | a member of the current owning team runs pacto accept &lt;service&gt; | `pacto_declare {"dry_run":true}` |
 | `OWNER_POLICY_UNVERIFIED` | Pacto checked for a verified owner policy and read none, so who may set the owner is unknown | publish a signed owner policy, then plan again | `pacto_declare {"dry_run":true}` |
-| `OWNER_SIGNER_UNVERIFIED` | Pacto checked the signer of the bundle or of the owner before it and could not verify it | `pacto declare <service> --dry-run --verbose` | `pacto_declare {"dry_run":true}` |
+| `OWNER_SIGNER_UNVERIFIED` | Pacto checked the signer of the bundle or of the owner before it and could not verify it | `pacto declare <service> --registry <registry> --verbose` | `pacto_declare {"dry_run":true}` |
 | `BlockRefNotPinned` | Pacto checked that every block a block requires is pinned to a digest and one names only a tag or a range | pin the reference to its digest with pacto lock | `pacto_block_get` |
 | `BlockCycle` | Pacto checked what the blocks require of each other and a block requires itself through the others | remove one requirement of the cycle the path names | `pacto_block_get` |
 
@@ -125,7 +125,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `NotAPerson` | Pacto checked the person named and it is a service account, a system user or the promoter | name the person who asked for the change | `pacto_delivery_get` |
 | `AgentsMayNotApprove` | Pacto checked who decides and an agent never approves | a person runs pacto delivery approve &lt;operation&gt; | `pacto_delivery_explain` |
 | `ApproveFromCLI` | Pacto checked where the decision is taken and this dashboard takes it only on the command line | `pacto delivery approve <operation>` | `pacto_delivery_explain` |
-| `OverrideFromCLI` | Pacto checked the decision and an override is break-glass, taken only on the command line | `pacto delivery approve <operation> --override` | `pacto_delivery_explain` |
+| `OverrideFromCLI` | Pacto checked the decision and an override is break-glass, taken only on the command line | `pacto delivery propose --stage <stage> --type override` | `pacto_delivery_explain` |
 | `FreshLoginRequired` | Pacto checked how old the decider's login is and it is older than the Stage allows | `pacto login` | `pacto_delivery_explain` |
 | `AuthTimeUnavailable` | Pacto checked when the decider signed in and the cluster does not say | `pacto delivery approve <operation>` | `pacto_delivery_explain` |
 | `NotYourTeam` | Pacto checked the decider's teams and the question is asked of another team | ask a member of the owning team to decide | `pacto_delivery_explain` |
@@ -140,7 +140,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `NotHeld` | Pacto checked that the operation waits for a decision and it does not | `pacto delivery get <operation>` | `pacto_delivery_get` |
 | `OtherIntent` | Pacto checked what the decision answers and it is another operation or an older intent | `pacto delivery get <operation>` | `pacto_delivery_get` |
 | `NotADecision` | Pacto checked the decision and it is none of approve, reject or accept-unknown | decide with approve, reject or accept-unknown | `pacto_delivery_explain` |
-| `AlreadyShipped` | Pacto checked the version and it already shipped, so only accept-unknown or reject answers now | `pacto delivery approve <operation> --accept-unknown` | `pacto_delivery_explain` |
+| `AlreadyShipped` | Pacto checked the version and it already shipped, so only accept-unknown or reject answers now | `pacto delivery approve <operation> --decision accept-unknown` | `pacto_delivery_explain` |
 | `NeedsApproval` | Pacto checked the change and it needs an approval, not an accepted unknown | `pacto delivery approve <operation>` | `pacto_delivery_explain` |
 | `AskedAgain` | Pacto checked when the decision was given and the question was asked again after it | decide on the question as it stands now | `pacto_delivery_explain` |
 | `TooLate` | Pacto checked the operation and it already moved the pointer or concluded | `pacto delivery get <operation>` | `pacto_delivery_get` |
@@ -158,7 +158,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `FailedDigest` | Pacto checked the target digest and it failed on this Stage recently, so it is never promoted again | publish a fixed version and plan it | `pacto_delivery_operation_plan` |
 | `UnboundRollback` | Pacto checked the rollback against the operation it undoes and they do not match | `pacto delivery undo <operation>` | `pacto_delivery_undo_plan` |
 | `NoObservedDigest` | Pacto checked the GitOps source for a digest to adopt and it reports none | `pacto delivery status <stage>` | `pacto_delivery_status` |
-| `NoPublisher` | Pacto checked the trust operation for the signer it asks a person to confirm and it names none | `pacto delivery trust --publisher <identity>` | `pacto_delivery_operation_plan` |
+| `NoPublisher` | Pacto checked the trust operation for the signer it asks a person to confirm and it names none | `pacto delivery trust <service>` | `pacto_delivery_operation_plan` |
 | `NoUpstreamRecords` | Pacto checked the Stage and it follows no records of a Stage in another cluster | `pacto delivery status <stage>` | `pacto_delivery_status` |
 | `InvalidRecord` | Pacto checked the record named and it is no sha256 id of an upstream stand-in | `pacto delivery record <stage>` | `pacto_delivery_record_get` |
 | `ReasonRequired` | Pacto checked that the operation says what was checked upstream and it says nothing | pass --reason &lt;what you checked&gt; | `pacto_delivery_operation_plan` |
@@ -200,14 +200,14 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `OutsideAllowlist` | Pacto checked the member's allow list and the request is outside it | a cluster admin of the member widens delivery.remote.allow | `pacto_delivery_status` |
 | `NotAllowedHere` | Pacto checked that the requester may propose in the Stage's namespace on the member and they may not | a cluster admin of the member grants the requester edit in the namespace | `pacto_delivery_status` |
 | `MemberRequestNeedsPerson` | Pacto checked who signs member requests and only a person does | a person signs: pacto delivery propose --member &lt;member&gt; --confirm | `pacto_delivery_status` |
-| `NotAMember` | Pacto checked the members the hub reads and the one named is not among them | `pacto delivery members` | `pacto_delivery_status` |
+| `NotAMember` | Pacto checked the members the hub reads and the one named is not among them | `pacto cluster list --registry <registry>` | `pacto_delivery_status` |
 | `StageOrMembers` | Pacto checked the request and it names both a Stage and members | name either the Stage or the members | `pacto_delivery_status` |
-| `MemberRecorderUnknown` | Pacto checked the member's recorder and the hub knows none | `pacto delivery members` | `pacto_delivery_status` |
+| `MemberRecorderUnknown` | Pacto checked the member's recorder and the hub knows none | `pacto cluster list --registry <registry>` | `pacto_delivery_status` |
 | `DigestRequired` | Pacto checked the request for a target digest and it names none | pass --to &lt;sha256 digest&gt; | `pacto_delivery_status` |
 | `MemberTakesNoRequests` | Pacto checked the member and it takes no requests | plan for a member that takes requests | `pacto_delivery_status` |
 | `IssuerNotAccepted` | Pacto checked the issuer of the request and the member does not accept it | a cluster admin of the member accepts the hub's issuer | `pacto_delivery_status` |
-| `PlacementUnknown` | Pacto checked where the service is placed and could not read it | `pacto delivery members` | `pacto_delivery_status` |
-| `MemberNotPlaced` | Pacto checked the member's placement and the service is not placed there | `pacto delivery members` | `pacto_delivery_status` |
+| `PlacementUnknown` | Pacto checked where the service is placed and could not read it | `pacto cluster list --registry <registry>` | `pacto_delivery_status` |
+| `MemberNotPlaced` | Pacto checked the member's placement and the service is not placed there | `pacto cluster list --registry <registry>` | `pacto_delivery_status` |
 | `NoMembers` | Pacto checked the members this host reads and it reads none | run the command on the hub | `pacto_delivery_status` |
 
 ## Sign-in
@@ -229,5 +229,5 @@ These codes say Pacto could not finish a call; a call that fails may or may not 
 | Code | What Pacto checked | Next | MCP |
 |---|---|---|---|
 | `ArgumentInvalid` | An argument of the call is missing or not valid | fix the argument the path names and call again | the same tool with a valid argument |
-| `InterfaceUnavailable` | The interface the tool calls is not available from this server | `pacto describe <service>` | `pacto_fleet_get` |
-| `CallFailed` | Pacto could not finish the call; whether it wrote anything is unknown | read back before you retry: pacto declare &lt;service&gt; --dry-run or pacto delivery get &lt;operation&gt; | `pacto_delivery_get, pacto_fleet_get or pacto_declare {"dry_run":true}` |
+| `InterfaceUnavailable` | The interface the tool calls is not available from this server | `pacto fleet get <service>` | `pacto_fleet_get` |
+| `CallFailed` | Pacto could not finish the call; whether it wrote anything is unknown | read back before you retry: pacto declare &lt;service&gt; --registry &lt;registry&gt; or pacto delivery get &lt;operation&gt; | `pacto_delivery_get, pacto_fleet_get or pacto_declare {"dry_run":true}` |
