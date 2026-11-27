@@ -68,7 +68,7 @@ func registerCapabilitiesTool(server *mcpsdk.Server, a Authoring, m Modes) {
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, _ map[string]any) (*mcpsdk.CallToolResult, any, error) {
 		out, err := capabilities(ctx, req, a, m)
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		r, err := jsonResult(out)
 		return r, nil, err

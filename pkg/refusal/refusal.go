@@ -90,6 +90,17 @@ func CodeSchema() map[string]any {
 		"description": "a code from " + CatalogVersion + "; meanings at pacto://refusals and docs/refusal-reference.md"}
 }
 
+// MeaningsDocument is the catalog as one document: per code its family, the
+// check Pacto ran, the next step, the MCP tool and whether only a person
+// clears it. MCP serves it as pacto://refusals.
+func MeaningsDocument() map[string]any {
+	codes := make([]map[string]any, len(catalog))
+	for i, e := range catalog {
+		codes[i] = map[string]any{"code": e.Code, "family": e.Family, "meaning": e.Meaning, "next": e.Next, "mcp": e.MCP, "person": e.Person}
+	}
+	return map[string]any{"$id": CatalogVersion, "codes": codes}
+}
+
 // Parse is s as a catalog code; false when this catalog holds no such code.
 func Parse(s string) (Code, bool) {
 	e, ok := Lookup(Code(s))

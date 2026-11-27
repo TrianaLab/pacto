@@ -55,7 +55,7 @@ func callAccept(t *testing.T, a Authoring, args map[string]any) (WriteResult, *m
 	t.Helper()
 	res := callToolOn(t, mustNew("test", a, Modes{}), "pacto_accept", args)
 	var out WriteResult
-	_ = json.Unmarshal([]byte(resultText(t, res)), &out)
+	_ = json.Unmarshal([]byte(lastText(t, res)), &out)
 	return out, res
 }
 
@@ -145,12 +145,12 @@ func TestAcceptRefusalsCarryCodeAndCommand(t *testing.T) {
 
 func TestMCPAcceptErrors(t *testing.T) {
 	_, res := callAccept(t, Authoring{Accept: stubAcceptor{err: errors.New("boom")}}, map[string]any{"service": reportsRef})
-	if !res.IsError || resultText(t, res) != "boom" {
+	if !res.IsError || !strings.HasPrefix(resultText(t, res), "refused: CallFailed\n  pacto_accept: boom\n") {
 		t.Fatalf("%s", resultText(t, res))
 	}
 	_, res = callAccept(t, Authoring{Accept: stubAcceptor{execErr: errors.New("push failed")}},
 		map[string]any{"service": reportsRef, "dry_run": false, "on_behalf_of": "ana", "intent_digest": planDigest})
-	if !res.IsError || resultText(t, res) != "push failed" {
+	if !res.IsError || !strings.Contains(resultText(t, res), "pacto_accept: push failed\n") {
 		t.Fatalf("%s", resultText(t, res))
 	}
 }

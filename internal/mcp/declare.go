@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 
@@ -34,9 +33,11 @@ const (
 	versionPattern = "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
 )
 
-// errOnBehalfOfRequired refuses a draft that names nobody it is written for.
-var errOnBehalfOfRequired = errors.New("on_behalf_of is required to write a draft: name the person you act for " +
-	"(asserted, never verified, and never a service account)")
+// onBehalfOfRequired refuses a draft that names nobody it is written for.
+func onBehalfOfRequired() *refusal.Refusal {
+	return refusal.New(refusal.ArgumentInvalid, "on_behalf_of", "on_behalf_of is required to write a draft: name the person you act for "+
+		"(asserted, never verified, and never a service account)")
+}
 
 // registerDeclare adds pacto_declare, the first tool of the agent write
 // contract. Every MCP caller is an agent, so a write is always a draft;
@@ -112,7 +113,7 @@ func declare(ctx context.Context, d Declarer, a DeclareArgs, remote bool) (*mcps
 	}
 	raw, refused, err := d.Plan(ctx, a)
 	if err != nil {
-		return errorResult(err), nil, nil
+		return nil, nil, err
 	}
 	var plan declaredRun
 	_ = json.Unmarshal(raw, &plan) // ponytail: the Declarer marshals the plan it returns
@@ -132,7 +133,7 @@ func declare(ctx context.Context, d Declarer, a DeclareArgs, remote bool) (*mcps
 		return writeAnswer(out, declareRefused(pa, refused), refusalCLI(pa, refused))
 	}
 	if raw, refused, err = d.Execute(ctx, a); err != nil {
-		return errorResult(err), nil, nil
+		return nil, nil, err
 	}
 	return executed(out, raw, refused, pa)
 }
@@ -162,7 +163,7 @@ func executed(out WriteResult, raw json.RawMessage, refused *Refused, a DeclareA
 			e.CLI = pullRequestCLI(a, p, out, e.Code)
 		}
 		out.PullRequestError = e
-		return &mcpsdk.CallToolResult{IsError: true}, out, nil
+		return writeRefusal(out, e)
 	}
 	return writeAnswer(out, declareRefused(a, refused), refusalCLI(a, refused))
 }
@@ -217,7 +218,7 @@ func precheck(a DeclareArgs, remote bool) (res *mcpsdk.CallToolResult, out any, 
 		return res, out, true
 	}
 	if !dryRun(a.DryRun) && a.OnBehalfOf == "" && !remote {
-		return errorResult(errOnBehalfOfRequired), nil, true
+		return refusalResult(onBehalfOfRequired(), nil), nil, true
 	}
 	return nil, nil, false
 }
@@ -243,5 +244,15 @@ func writeAnswer(out WriteResult, refused *Refused, cli string) (*mcpsdk.CallToo
 		refused = refused.WithCLI(cli)
 	}
 	out.Refusal = refused
-	return &mcpsdk.CallToolResult{IsError: true}, out, nil
+	return writeRefusal(out, refused)
+}
+
+// writeRefusal is out refused with r: r's text first, out's members beside
+// the refusal and out's JSON as the second text block, as the tool answered
+// before refusals were structured.
+func writeRefusal(out WriteResult, r *Refused) (*mcpsdk.CallToolResult, any, error) {
+	data, _ := json.Marshal(out) // a WriteResult always marshals
+	var extra map[string]any
+	_ = json.Unmarshal(data, &extra)
+	return refusalResult(r, extra, string(data)), nil, nil
 }

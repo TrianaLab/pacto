@@ -11,6 +11,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // DeliveryAPI is what the delivery tools call. The command layer adapts
@@ -112,7 +113,7 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 		}
 		t, ok := delivery.TypeByID(a.Type)
 		if !ok {
-			return errorResult(fmt.Errorf("unknown operation type %q", a.Type)), nil, nil
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, "type", fmt.Sprintf("unknown operation type %q", a.Type))
 		}
 		r, err := jsonResult(struct {
 			delivery.OperationType
@@ -136,7 +137,7 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a requestArgs) (*mcpsdk.CallToolResult, any, error) {
 		req, err := a.request()
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		p, err := api.Plan(ctx, req)
 		return resultOrError(p, err)
@@ -151,7 +152,7 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a clusterNameArgs) (*mcpsdk.CallToolResult, any, error) {
 		op, err := operationIn(ctx, api, reads, a)
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		return resultOrError(delivery.AnswerOperation(op), nil)
 	})
@@ -216,7 +217,7 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 			return recordAtTool(ctx, refs, a.Ref, a != recordGetArgs{Ref: a.Ref})
 		}
 		if a.Namespace == "" || a.Stage == "" || a.Record == "" {
-			return errorResult(errors.New("pass namespace, stage and record, or ref")), nil, nil
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, "ref", "pass namespace, stage and record, or ref")
 		}
 		return resultOrError(recordIn(ctx, api, reads, a))
 	})
@@ -305,17 +306,15 @@ func registerDeliveryWrites(server *mcpsdk.Server, api DeliveryAPI) {
 			err = needsPerson(ctx, api, req)
 		}
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		op, plan, err := api.Propose(ctx, req)
 		if err != nil && plan.IntentDigest != "" {
 			// PlanStale (or a refused create) after planning: hand back the fresh plan.
-			r, jerr := jsonResult(struct {
+			return refusedWith(failed("pacto_delivery_operation_propose", err.Error()), "plan", plan, struct {
 				Error string              `json:"error"`
 				Plan  delivery.PlanAnswer `json:"plan"`
 			}{err.Error(), plan})
-			r.IsError = true
-			return r, nil, jerr
 		}
 		return resultOrError(struct {
 			Operation *delivery.OperationObject `json:"operation"`
@@ -335,7 +334,7 @@ func registerDeliveryWrites(server *mcpsdk.Server, api DeliveryAPI) {
 
 func resultOrError(v any, err error) (*mcpsdk.CallToolResult, any, error) {
 	if err != nil {
-		return errorResult(err), nil, nil
+		return nil, nil, err
 	}
 	r, err := jsonResult(v)
 	return r, nil, err
@@ -383,7 +382,7 @@ func (a requestArgs) request() (delivery.Request, error) {
 	if a.CauseVerdict != "" {
 		var v delivery.Verdict
 		if err := json.Unmarshal([]byte(a.CauseVerdict), &v); err != nil {
-			return req, fmt.Errorf("cause_verdict is not a verdict: %w", err)
+			return req, refusal.New(refusal.ArgumentInvalid, "cause_verdict", "cause_verdict is not a verdict: "+err.Error())
 		}
 		req.Cause = &delivery.Cause{Verdict: &v}
 	}
@@ -658,7 +657,7 @@ func operationIn(ctx context.Context, api DeliveryAPI, reads DeliveryReads, a cl
 // of the route's largest (200 changes); entriesPage says when there are more.
 func clusterHistory(ctx context.Context, reads DeliveryReads, a historyArgs) (*mcpsdk.CallToolResult, any, error) {
 	if a.Namespace == "" || a.Stage == "" || a.Service != "" || a.Domain != "" {
-		return errorResult(errors.New("cluster reads one Stage: pass namespace and stage, and no service or domain")), nil, nil
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "cluster", "cluster reads one Stage: pass namespace and stage, and no service or domain")
 	}
 	q := url.Values{"namespace": {a.Namespace}, "stage": {a.Stage}, "cluster": {a.Cluster}, "limit": {"200"}}
 	for k, v := range map[string]string{"since": a.Since, "until": a.Until, "cause": a.Cause, "correlationID": a.CorrelationID, "at": a.At} {
@@ -675,7 +674,7 @@ func clusterHistory(ctx context.Context, reads DeliveryReads, a historyArgs) (*m
 		Revisions map[string]string  `json:"revisions"`
 	}
 	if err := clusterRead(ctx, reads, "history", q, &b); err != nil {
-		return errorResult(err), nil, nil
+		return nil, nil, err
 	}
 	if a.At != "" {
 		return resultOrError(b.At, nil)
@@ -696,7 +695,7 @@ func historyTool(ctx context.Context, api DeliveryAPI, a historyArgs) (*mcpsdk.C
 	}
 	since, err := when("since", a.Since, now)
 	if err != nil {
-		return errorResult(err), nil, nil
+		return nil, nil, err
 	}
 	until, err := when("until", a.Until, now)
 	if err == nil {
@@ -706,13 +705,13 @@ func historyTool(ctx context.Context, api DeliveryAPI, a historyArgs) (*mcpsdk.C
 		err = errors.New("domain needs service")
 	}
 	if err != nil {
-		return errorResult(err), nil, nil
+		return nil, nil, argumentInvalid("pacto_delivery_history", err)
 	}
 	f := delivery.EntryFilter{Cause: a.Cause, CorrelationID: a.CorrelationID}
 	if a.Stage == "" {
 		hs, err := api.HistoryAll(ctx, a.Namespace, delivery.ServiceRef{Name: a.Service, Domain: a.Domain})
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		start, end := delivery.TimelineWindow(since, until, now)
 		var all []delivery.HistoryEntry
@@ -724,7 +723,7 @@ func historyTool(ctx context.Context, api DeliveryAPI, a historyArgs) (*mcpsdk.C
 		return resultOrError(hs, nil)
 	}
 	if a.Service != "" || a.Domain != "" {
-		return errorResult(errors.New("service filters the walk; leave stage empty")), nil, nil
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "service", "service filters the walk; leave stage empty")
 	}
 	h, err := api.HistoryWithRevisions(ctx, a.Namespace, a.Stage)
 	if err == nil {
@@ -740,7 +739,7 @@ func historyTool(ctx context.Context, api DeliveryAPI, a historyArgs) (*mcpsdk.C
 // a list of changes, which this answer does not hold, so they are refused.
 func historyAtTool(ctx context.Context, api DeliveryAPI, a historyArgs, now time.Time) (*mcpsdk.CallToolResult, any, error) {
 	if a.Since != "" || a.Until != "" || a.Cause != "" || a.CorrelationID != "" {
-		return errorResult(errors.New("at says what each Stage ran at one time; it takes no since, until, cause or correlation_id")), nil, nil
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "at", "at says what each Stage ran at one time; it takes no since, until, cause or correlation_id")
 	}
 	t, err := delivery.ParseAt(a.At, now)
 	switch {
@@ -752,7 +751,7 @@ func historyAtTool(ctx context.Context, api DeliveryAPI, a historyArgs, now time
 		err = errors.New("service filters the walk; leave stage empty")
 	}
 	if err != nil {
-		return errorResult(err), nil, nil
+		return nil, nil, argumentInvalid("pacto_delivery_history", err)
 	}
 	return resultOrError(api.HistoryAt(ctx, a.Namespace, delivery.ServiceRef{Name: a.Service, Domain: a.Domain}, a.Stage, t))
 }
@@ -762,7 +761,7 @@ func historyAtTool(ctx context.Context, api DeliveryAPI, a historyArgs, now time
 func when(name, v string, now time.Time) (time.Time, error) {
 	t, err := delivery.ParseWhen(v, now)
 	if err != nil {
-		return t, fmt.Errorf("%s %w", name, err)
+		return t, refusal.New(refusal.ArgumentInvalid, name, name+" "+err.Error())
 	}
 	return t, nil
 }
@@ -817,7 +816,7 @@ func withRef(schema map[string]any, refs RecordReader) map[string]any {
 // refuses rather than guess which was meant.
 func recordAtTool(ctx context.Context, refs RecordReader, ref string, other bool) (*mcpsdk.CallToolResult, any, error) {
 	if other {
-		return errorResult(errors.New("pass ref, or namespace, stage and record, not both")), nil, nil
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "ref", "pass ref, or namespace, stage and record, not both")
 	}
 	return resultOrError(refs.RecordAt(ctx, ref))
 }

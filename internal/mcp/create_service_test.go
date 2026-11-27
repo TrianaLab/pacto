@@ -64,7 +64,7 @@ func callCreate(t *testing.T, c CreateServicer, args map[string]any) (WriteResul
 	t.Helper()
 	res := callToolOn(t, mustNew("test", Authoring{Remote: true, CreateService: c}, Modes{}), "pacto_create_service", args)
 	var out WriteResult
-	_ = json.Unmarshal([]byte(resultText(t, res)), &out)
+	_ = json.Unmarshal([]byte(lastText(t, res)), &out)
 	return out, res
 }
 

@@ -132,7 +132,7 @@ func registerDeliveryReads(server *mcpsdk.Server, reads DeliveryReads) {
 		}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a map[string]any) (*mcpsdk.CallToolResult, any, error) {
 			body, err := reads(ctx, r.route, queryOf(a))
 			if err != nil {
-				return errorResult(err), nil, nil
+				return nil, nil, err
 			}
 			return textResult(string(body)), nil, nil
 		})

@@ -195,3 +195,46 @@ func TestNewRefusalNamesAPath(t *testing.T) {
 		})
 	}
 }
+
+// TestMCPHandlersReturnRefusals: a Pacto MCP tool answers an error only
+// through refusalResult (a structured refusal) or, for a generated service
+// tool, serviceErrorResult; no handler sets IsError on its own and
+// errorResult, the unstructured helper, is gone.
+func TestMCPHandlersReturnRefusals(t *testing.T) {
+	allowed := map[string]bool{"refusalResult": true, "serviceErrorResult": true}
+	fset, files := refusalFiles(t)
+	for _, f := range files {
+		if !strings.HasPrefix(f.rel, "internal/mcp/") {
+			continue
+		}
+		for _, d := range f.file.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok {
+				continue
+			}
+			if fn.Name.Name == "errorResult" {
+				t.Errorf("%s: errorResult is back", fset.Position(fn.Pos()))
+			}
+			ast.Inspect(fn, func(n ast.Node) bool {
+				var key ast.Expr
+				switch x := n.(type) {
+				case *ast.AssignStmt:
+					key = x.Lhs[0]
+				case *ast.KeyValueExpr:
+					key = x.Key
+				}
+				if sel, ok := key.(*ast.SelectorExpr); ok && sel.Sel.Name == "IsError" || isIdent(key, "IsError") {
+					if !allowed[fn.Name.Name] {
+						t.Errorf("%s: %s sets IsError outside refusalResult", fset.Position(n.Pos()), fn.Name.Name)
+					}
+				}
+				return true
+			})
+		}
+	}
+}
+
+func isIdent(e ast.Expr, name string) bool {
+	id, ok := e.(*ast.Ident)
+	return ok && id.Name == name
+}

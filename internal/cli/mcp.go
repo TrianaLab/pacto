@@ -32,6 +32,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/logging"
 	"github.com/trianalab/pacto/v4/pkg/override"
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 )
 
@@ -846,14 +847,14 @@ func mcpStatsProvider(cmd *cobra.Command, svc *app.Service, trusted bool, home f
 	return func(ctx context.Context, _ *auth.TokenInfo, full, view *fleet.Query, req pactomcp.StatsRequest) (*stats.Stats, error) {
 		now := statsNow()
 		if req.Registry != "" && !trusted {
-			return nil, errStatsRegistryOverHTTP
+			return nil, refusal.New(refusal.ArgumentInvalid, "registry", errStatsRegistryOverHTTP.Error())
 		}
 		repo := cmp.Or(req.Registry, flag)
 		if repo == "" {
 			repo = os.Getenv("PACTO_STATS_REGISTRY") // only a trusted server gets here without a flag
 		}
 		if repo == "" {
-			return nil, errNoStatsRegistryMCP
+			return nil, refusal.New(refusal.ArgumentInvalid, "registry", errNoStatsRegistryMCP.Error())
 		}
 		q, err := statsQuery(req.Since, req.Until, req.By, req.Service, []string{req.Kinds}, now)
 		if err != nil {

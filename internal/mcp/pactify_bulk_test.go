@@ -16,8 +16,6 @@ import (
 	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 
-	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 )
@@ -68,10 +66,10 @@ func TestCreateTool_PactifyPaths(t *testing.T) {
 	paths, _ = json.Marshal([]string{bulkFolder(t, "orders"), missing})
 	args["paths"] = string(paths)
 	res = callTool(t, "pacto_create", args)
-	if !res.IsError || len(res.Content) != 2 || json.Unmarshal([]byte(resultText(t, res)), &got) != nil || len(got.Results) != 2 || !got.Results[0].Applied {
+	if !res.IsError || len(res.Content) != 2 || json.Unmarshal([]byte(lastText(t, res)), &got) != nil || len(got.Results) != 2 || !got.Results[0].Applied {
 		t.Fatalf("a failed folder hid the written one: %v %s", res.IsError, resultText(t, res))
 	}
-	if txt := res.Content[1].(*mcpsdk.TextContent).Text; !strings.Contains(txt, missing) {
+	if txt := resultText(t, res); !strings.Contains(txt, missing) {
 		t.Fatalf("the error does not name the failed folder: %s", txt)
 	}
 	args["paths"] = "not json"

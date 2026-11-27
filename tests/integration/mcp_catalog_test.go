@@ -236,7 +236,7 @@ func TestMCPCatalogDiscoveryOverStdio(t *testing.T) {
 		uris = append(uris, r.URI)
 	}
 	slices.Sort(uris)
-	if want := []string{"pacto://catalog", "pacto://catalog/closure"}; !slices.Equal(uris, want) {
+	if want := []string{"pacto://catalog", "pacto://catalog/closure", "pacto://refusals"}; !slices.Equal(uris, want) {
 		t.Fatalf("resources = %v, want exactly %v", uris, want)
 	}
 

@@ -151,3 +151,18 @@ func TestError(t *testing.T) {
 		t.Errorf("path: %q", got)
 	}
 }
+
+func TestMeaningsDocumentCoversCatalog(t *testing.T) {
+	doc := MeaningsDocument()
+	codes := doc["codes"].([]map[string]any)
+	if doc["$id"] != CatalogVersion || len(codes) != len(catalog) {
+		t.Fatalf("%v %d", doc["$id"], len(codes))
+	}
+	for i, e := range catalog {
+		c := codes[i]
+		if c["code"] != e.Code || c["meaning"] != e.Meaning || c["next"] != e.Next || c["mcp"] != e.MCP ||
+			c["family"] != e.Family || c["person"] != e.Person {
+			t.Errorf("%v", c)
+		}
+	}
+}

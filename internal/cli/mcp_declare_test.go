@@ -163,7 +163,7 @@ func callTool(t *testing.T, server *mcpsdk.Server, name string, args map[string]
 		t.Fatal(err)
 	}
 	var out pactomcp.WriteResult
-	_ = json.Unmarshal([]byte(res.Content[0].(*mcpsdk.TextContent).Text), &out)
+	_ = json.Unmarshal([]byte(res.Content[len(res.Content)-1].(*mcpsdk.TextContent).Text), &out)
 	return out, res
 }
 

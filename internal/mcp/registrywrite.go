@@ -84,9 +84,11 @@ func RequireIntent(planned, passed string) *Refused {
 // refusal codes.
 func writeResultSchema() map[string]any {
 	str := map[string]any{"type": "string"}
-	schema := map[string]any{"type": "object", "required": []string{"code", "path", "message", "cli"}, "properties": map[string]any{
-		"code": refusal.CodeSchema(), "subject": str, "path": str, "message": str, "closest": str, "cli": str, "mcp": str}}
-	return map[string]any{"type": "object", "required": []string{"executed"}, "properties": map[string]any{
+	schema := refusalSchema()
+	// A call that failed before it could tell whether it wrote answers only
+	// its refusal: executed is unknown then, so it is left out.
+	return map[string]any{"type": "object", "anyOf": []any{
+		map[string]any{"required": []string{"executed"}}, map[string]any{"required": []string{"refusal"}}}, "properties": map[string]any{
 		"plan":         map[string]any{},
 		"intentDigest": str,
 		"executed":     map[string]any{"type": "boolean"},

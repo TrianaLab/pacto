@@ -333,7 +333,7 @@ func TestDeliveryToolErrors(t *testing.T) {
 	server := mustNew("v", Authoring{}, Modes{Delivery: &DeliveryMode{API: api, Writes: true}})
 	api.op, api.err = nil, errors.New("PlanStale: moved")
 	res := callToolOn(t, server, "pacto_delivery_operation_propose", map[string]any{"namespace": "prod", "stage": "s"})
-	if !res.IsError || !strings.Contains(resultText(t, res), "PlanStale") || !strings.Contains(resultText(t, res), "sha256:i") {
+	if !res.IsError || !strings.Contains(resultText(t, res), "refused: PlanStale") || !strings.Contains(lastText(t, res), "sha256:i") {
 		t.Fatalf("a stale propose returns the fresh plan as an error: %s", resultText(t, res))
 	}
 	api.plan = delivery.PlanAnswer{}
@@ -769,18 +769,18 @@ func TestProposeToolRefusesMemberMode(t *testing.T) {
 	args := map[string]any{"service": "billing", "environment": "production", "to": "sha256:ab", "reason": "INC-42 hotfix"}
 	res := callToolOn(t, server, "pacto_delivery_operation_propose", args)
 	got := resultText(t, res)
-	if !res.IsError || !strings.HasPrefix(got, delivery.RefusalMemberRequestNeedsPerson+": ") ||
+	if !res.IsError || !strings.HasPrefix(got, "refused: "+delivery.RefusalMemberRequestNeedsPerson+"\n") ||
 		!strings.Contains(got, "pacto delivery propose --service billing --environment production --to sha256:ab") || !strings.Contains(got, "--confirm") {
 		t.Fatalf("%v %+v", got, api.req)
 	}
 	// The plan's own command carries the hub's registry and the reason.
 	next := "pacto delivery propose --service billing --environment production --to sha256:ab --reason 'INC-42 hotfix' --registry zot/acme --confirm"
 	api.plan = delivery.PlanAnswer{Members: &delivery.MemberPlan{Next: next}}
-	if res := callToolOn(t, server, "pacto_delivery_operation_propose", args); !res.IsError || !strings.HasSuffix(resultText(t, res), "a person runs: "+next) {
+	if res := callToolOn(t, server, "pacto_delivery_operation_propose", args); !res.IsError || !strings.Contains(resultText(t, res), "a person runs: "+next+"\n") {
 		t.Fatalf("%v", resultText(t, res))
 	}
 	api.err = errors.New("DigestRequired: sha256:ab is not a sha256 manifest digest")
-	if res := callToolOn(t, server, "pacto_delivery_operation_propose", args); !res.IsError || !strings.HasPrefix(resultText(t, res), "DigestRequired") {
+	if res := callToolOn(t, server, "pacto_delivery_operation_propose", args); !res.IsError || !strings.HasPrefix(resultText(t, res), "refused: DigestRequired\n") {
 		t.Fatalf("%v", resultText(t, res))
 	}
 }

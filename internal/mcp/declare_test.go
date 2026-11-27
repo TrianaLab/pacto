@@ -106,7 +106,7 @@ func callDeclare(t *testing.T, d Declarer, args map[string]any) (WriteResult, *m
 	t.Helper()
 	res := callToolOn(t, mustNew("test", Authoring{Declare: d}, Modes{}), "pacto_declare", args)
 	var out WriteResult
-	_ = json.Unmarshal([]byte(resultText(t, res)), &out)
+	_ = json.Unmarshal([]byte(lastText(t, res)), &out)
 	return out, res
 }
 
@@ -175,12 +175,12 @@ func TestMCPDeclareNeedsOnBehalfOf(t *testing.T) {
 
 func TestDeclareErrors(t *testing.T) {
 	_, res := callDeclare(t, stubDeclarer{err: errors.New("boom")}, map[string]any{"service": "invoices"})
-	if !res.IsError || resultText(t, res) != "boom" {
+	if !res.IsError || !strings.HasPrefix(resultText(t, res), "refused: CallFailed\n  pacto_declare: boom\n") {
 		t.Fatalf("%s", resultText(t, res))
 	}
 	_, res = callDeclare(t, stubDeclarer{execErr: errors.New("push failed")},
 		map[string]any{"service": "invoices", "dry_run": false, "on_behalf_of": "ana", "intent_digest": planDigest})
-	if !res.IsError || resultText(t, res) != "push failed" {
+	if !res.IsError || !strings.Contains(resultText(t, res), "push failed") {
 		t.Fatalf("%s", resultText(t, res))
 	}
 }
@@ -358,7 +358,7 @@ func TestMCPDeclareHTTPWritesWithoutOnBehalfOf(t *testing.T) {
 	res := callToolOn(t, mustNew("test", Authoring{Remote: true, Declare: d}, Modes{}), "pacto_declare",
 		map[string]any{"service": "invoices", "dry_run": false, "intent_digest": planDigest})
 	var out WriteResult
-	_ = json.Unmarshal([]byte(resultText(t, res)), &out)
+	_ = json.Unmarshal([]byte(lastText(t, res)), &out)
 	if res.IsError || len(execs) != 1 || out.Draft == nil || out.Plan == nil || out.AcceptCLI != "pacto declare invoices --registry r --from-draft draft-2" {
 		t.Fatalf("%+v %s", out, resultText(t, res))
 	}

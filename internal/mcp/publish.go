@@ -70,12 +70,14 @@ func NewPublishServer(version string, run PublishFunc, a Authoring) *mcpsdk.Serv
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a args) (*mcpsdk.CallToolResult, any, error) {
 		res, err := run(ctx, a, false)
 		if err != nil && res != nil {
-			r, jerr := jsonResult(struct {
+			r, ok := asRefusal(err)
+			if !ok {
+				r = failed("pacto_publish", err.Error())
+			}
+			return refusedWith(r, "result", res, struct {
 				Error  string          `json:"error"`
 				Result *publish.Result `json:"result"`
 			}{err.Error(), res})
-			r.IsError = true
-			return r, nil, jerr
 		}
 		return resultOrError(res, err)
 	})

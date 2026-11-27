@@ -660,3 +660,13 @@ func TestEditRefusesApplierArgument(t *testing.T) {
 		t.Errorf("contract was written:\n%s", raw)
 	}
 }
+
+// lastText is the text of a result's last content block: the JSON answer,
+// which a refusal carries after its text.
+func lastText(t *testing.T, result *mcpsdk.CallToolResult) string {
+	t.Helper()
+	if len(result.Content) == 0 {
+		t.Fatal("expected at least 1 content item")
+	}
+	return result.Content[len(result.Content)-1].(*mcpsdk.TextContent).Text
+}
