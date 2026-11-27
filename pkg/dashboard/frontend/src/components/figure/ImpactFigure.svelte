@@ -17,7 +17,7 @@
   import Stack from './Stack.svelte';
   import AnswerCard from './AnswerCard.svelte';
   import EntityLink from '../EntityLink.svelte';
-  import { impactModel, eventModel, eventPhrase, eventQuestion, eventStamp, answerText } from '../../lib/impactFigure.ts';
+  import { impactModel, eventModel, eventPhrase, eventQuestion, eventStamp, answerText, reachWords } from '../../lib/impactFigure.ts';
   import { formatCount, countOf } from '../../lib/format.ts';
   import { formatRelative } from '../../lib/dateFormat.ts';
   import { hashForHref } from '../../lib/router.ts';
@@ -36,6 +36,15 @@
   const sharedLabel = (label) => (tallies.byOwner ?? []).filter((o) => o.owner === label).length > 1;
   const ownerKind = (key) => (key.startsWith('dri:') ? 'DRI' : 'Team');
   const asOf = $derived(impact.meta?.asOf ? formatRelative(impact.meta.asOf) : '');
+  // How to read this: the flow runs from the change to one lane per verdict; the line
+  // under each lane counts its consumers per cluster.
+  const KEY = [
+    { label: 'A dashed wire: a projection, nothing is published', line: 'proj', tone: 'accent' },
+    { glyph: '✕', label: 'Incompatible or breaks', tone: 'err' },
+    { glyph: '?', label: 'Unknown: grey hatch, never compatible; a cluster Pacto cannot see right now counts here', tone: 'neutral' },
+    { glyph: '✓', label: 'Compatible', tone: 'ok' },
+    { label: 'The line under a lane counts its consumers per cluster' },
+  ];
   const gateLine = $derived.by(() => {
     const r = impact.gateReason ?? '';
     return `${m.gate?.says ?? ''}${r ? `: ${r}` : ''}${/[.!?]$/.test(r) ? '' : '.'}`;
@@ -57,7 +66,7 @@
 {/snippet}
 
 <Figure id="impact" testid="impact-figure" question={isEvent ? eventQuestion(impact) : 'Which consumers does this change break, and does the gate let it through?'}
-  alt={m.alt} wires={m.wires} steps={m.steps} {autoplay} autoKey={m.key}>
+  alt={m.alt} wires={m.wires} steps={m.steps} {autoplay} autoKey={m.key} key={KEY}>
   {#snippet stage()}
     <div class="impact">
       <!-- The service is named across the whole figure, so a long name wraps in full
@@ -84,7 +93,7 @@
             <Ghost {k} n={l.n} label={l.label} note="Names hidden by your access. Not counted in the {formatCount(m.total)}." />
           {:else}
             <Lane {k} tone={l.tone} hatch={l.hatch} glyph={l.glyph} label={l.label} n={l.n} total={m.total}
-              chips={l.chips} open={m.partial} decides={l.decides}
+              chips={l.chips} open={m.partial} decides={l.decides} note={l.note ? { text: l.note } : null}
               href={laneHref ? laneHref(l.key) : ''} onpick={onlane ? (e) => onlane(l.key, e) : null} />
             {#if l.key === 'incompatible' && m.refused}
               <p class="lane-sub t-meta"><Node tone="err" glyph="err" />{countOf(m.refused, 'of them refuses', 'of them refuse')} a required guarantee</p>
@@ -119,8 +128,7 @@
         {/if}
         <dt>Consumers</dt>
         <dd>
-          {#if m.partial}At least {formatCount(m.total)}: {formatCount(m.direct)} direct, {formatCount(m.indirect)} indirect. Consumers known only to {m.missing} are not counted.
-          {:else}{formatCount(m.total)} in total: {formatCount(m.direct)} direct, {formatCount(m.indirect)} indirect.{/if}
+          <span data-testid="impact-reach">{reachWords(m.direct, m.indirect, m.maxDepth)}</span>{#if m.partial}. At least {formatCount(m.total)} in total: consumers known only to {m.missing} are not counted.{:else}. {formatCount(m.total)} in total.{/if}
         </dd>
         {#if (tallies.byOwner?.length ?? 0) > 0}
           <dt>Most affected owners</dt>

@@ -66,7 +66,7 @@ test.describe('accept proposed ranges and announced breaks', () => {
     const line = page.getByTestId('changes-ranges');
     await expect(line).toContainText('Ranges: 41 declared and 6 accepted of 58 dependency edges (81%)', { timeout: T });
     await expect(line.getByTestId('changes-note')).toContainText('POLICY_WARNING');
-    await page.locator('#sec-affected-consumers > summary').click();
+    await page.locator('#sec-affected-consumers .tt-btn').click();
     const marks = page.getByTestId('consumer-break');
     await expect(marks.first()).toBeVisible({ timeout: T });
     // One mark per state: accepted, announced and expired, each saying what it means.

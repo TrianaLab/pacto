@@ -75,12 +75,12 @@ for (const theme of ['dark', 'light'] as const) {
     test('a lane\'s "more" opens the consumers table below the sticky navbar', async ({ page }) => {
       await analyse(page);
       await page.locator(`${FIGURE} .lane-more:visible`).first().click();
-      const fold = page.locator('#sec-affected-consumers');
-      await expect(fold).toHaveAttribute('open', '');
-      await expect(fold.locator('> summary')).toBeFocused();
-      // WCAG 2.2 2.4.11: the focused summary is not hidden under the sticky navbar.
+      const toggle = page.locator('#sec-affected-consumers .tt-btn');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      await expect(toggle).toBeFocused();
+      // WCAG 2.2 2.4.11: the focused toggle is not hidden under the sticky navbar.
       await expect.poll(() => page.evaluate(() => {
-        const s = document.querySelector('#sec-affected-consumers > summary')!.getBoundingClientRect();
+        const s = document.querySelector('#sec-affected-consumers .tt-btn')!.getBoundingClientRect();
         const nav = document.querySelector('.navbar')!.getBoundingClientRect();
         return s.top >= nav.bottom && s.bottom <= window.innerHeight;
       })).toBe(true);

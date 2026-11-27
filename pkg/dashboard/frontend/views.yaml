@@ -795,7 +795,7 @@ entries:
     users: [service-owner]
     decision: merge
     into: nav.overview
-    destination: the service Changes view and the Check a change picker in the palette and on Home; the item leaves the sidebar (amendment 2026-11-25f, P10) and #/fleet/changes redirects in P28
+    destination: the service Changes view and the Check a change picker in the palette and on Home; the item leaves the sidebar (amendment 2026-11-25f, P10); #/fleet/changes is the Check a change picker (P28)
     cli: impact
     mcp: pacto_impact
     withPortal: keep

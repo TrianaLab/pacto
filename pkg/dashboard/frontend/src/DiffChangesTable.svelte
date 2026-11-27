@@ -1,5 +1,6 @@
 <script>
-  import { classificationClass, changeTypeClass, formatDiffValue, breakableIdentifierHtml } from './lib/format.ts';
+  import { classificationClass, changeTypeClass, formatDiffValue, breakableIdentifierHtml, formatCount } from './lib/format.ts';
+  import Button from './lib/primitives/Button.svelte';
 
   let { changes = [], compact = false } = $props();
 
@@ -74,7 +75,7 @@
             </td>
             <td data-label="Breaking">
               <span class="badge {classificationClass(change.classification)}">{change.classification.replace(/_/g, ' ')}</span>
-              {#if addsReason(change)}<br><span class="text-3 diff-reason" style="font-size:var(--text-xs)">{@html breakableIdentifierHtml(change.reason)}</span>{/if}
+              {#if addsReason(change)}<br><span class="text-3 diff-reason">{@html breakableIdentifierHtml(change.reason)}</span>{/if}
             </td>
           </tr>
         {/each}
@@ -82,9 +83,9 @@
     </table>
   </div>
   {#if changes.length > ROWS}
-    <button type="button" class="btn btn-sm" aria-expanded={showAll} onclick={() => { showAll = !showAll; }} data-testid="diff-show-all">
-      {showAll ? 'Show fewer' : `Show all ${changes.length.toLocaleString('en-US')} changes`}
-    </button>
+    <Button size="sm" aria-expanded={showAll} onclick={() => { showAll = !showAll; }} data-testid="diff-show-all">
+      {showAll ? 'Show fewer' : `Show all ${formatCount(changes.length)} changes`}
+    </Button>
   {/if}
 {/if}
 
@@ -94,12 +95,13 @@
      to absorb %-rounding; Old/New share the remaining room and wrap their pre. */
   /* The shared data-table rules give it a fixed layout, wrapping cells and stacked
      cards on a phone; nowrap + overflow:visible cells painted "removed" over Old. */
-  .diff-reason { display: inline-block; overflow-wrap: break-word; word-break: normal; }
+  .diff-reason { display: inline-block; overflow-wrap: break-word; word-break: normal; font-size: var(--text-xs); }
   /* PATH gets the most room (it holds long dotted identifiers); Old/New hold
      short scalar values (long ones expand), so they don't need to dominate. This
      keeps most paths on one line and the rest to a clean 2-line boundary wrap. */
   .dc-path { width: auto; } /* ~34% of the remaining space */
-  .dc-change { width: 8%; }
+  /* Room for the widest change word ("removed") at any table width. */
+  .dc-change { width: max(8%, 7rem); }
   .dc-old { width: 21%; }
   .dc-new { width: 21%; }
   /* C7: a badge never shrinks below its content, so the column gets the floor instead:
@@ -113,7 +115,7 @@
   .diff-value {
     font-size: var(--text-xs);
     margin: 0;
-    padding: 4px 6px;
+    padding: var(--sp-1) var(--sp-2);
     background: var(--c-surface);
     border-radius: var(--radius-xs);
     white-space: pre-wrap;
@@ -133,10 +135,10 @@
   }
   .diff-table-compact { font-size: var(--text-xs); }
   .expand-toggle {
-    background: none; border: none; padding: 2px 0;
-    font: inherit; font-size: var(--text-xs); font-weight: 500;
+    background: none; border: none; padding: var(--sp-1) 0;
+    font: inherit; font-size: var(--text-xs); font-weight: var(--weight-medium);
     color: var(--c-accent); cursor: pointer;
-    margin-top: 2px; display: block;
+    margin-top: var(--sp-1); display: block;
     min-height: 28px;
   }
   .expand-toggle:hover { color: var(--c-accent-hover); text-decoration: underline; }

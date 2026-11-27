@@ -158,7 +158,7 @@
       else if ((a === 'compare' || a === 'impact') && svcKey && !changeAdded) {
         changeAdded = true;
         const opts = e.kind === 'revision' ? { new: e.key } : {};
-        out.push({ label: 'Compare revisions', href: fleetChangesUrl(svcKey, opts) });
+        out.push({ label: 'Check a change', href: fleetChangesUrl(svcKey, opts) });
         // The other question the same workspace answers (#471): what depends on it.
         out.push({ label: 'What if it becomes unavailable?', href: fleetChangesUrl(svcKey, { event: 'unavailable' }) });
       } else if (a === 'impact' && e.kind === 'offering') out.push({ label: 'What if it becomes unavailable?', href: fleetChangesUrl('', { offering: e.key, event: 'unavailable' }) });

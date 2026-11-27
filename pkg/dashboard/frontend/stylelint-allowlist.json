@@ -8,9 +8,6 @@
   "src/CommandPalette.svelte": {
     "scale-unlimited/declaration-strict-value": 9
   },
-  "src/DiffChangesTable.svelte": {
-    "scale-unlimited/declaration-strict-value": 4
-  },
   "src/DocModal.svelte": {
     "scale-unlimited/declaration-strict-value": 7
   },
@@ -376,7 +373,7 @@
     "declaration-no-important": 6
   },
   "src/styles/components.css": {
-    "scale-unlimited/declaration-strict-value": 66
+    "scale-unlimited/declaration-strict-value": 65
   },
   "src/styles/figure.css": {
     "scale-unlimited/declaration-strict-value": 127,
@@ -387,9 +384,6 @@
   },
   "src/views/BuildView.svelte": {
     "scale-unlimited/declaration-strict-value": 1
-  },
-  "src/views/ChangeAnalysisView.svelte": {
-    "scale-unlimited/declaration-strict-value": 3
   },
   "src/views/ClusterView.svelte": {
     "scale-unlimited/declaration-strict-value": 1

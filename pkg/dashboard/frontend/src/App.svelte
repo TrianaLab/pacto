@@ -578,7 +578,7 @@
     <LazyView load={loadGraphView} params={route.params} {refreshTick} delivery={capabilities?.delivery === true} />
   {:else if route.view === 'changes'}
     {#key JSON.stringify(route.params)}
-      <LazyView load={loadChangeAnalysisView} params={route.params} {deliveryState} />
+      <LazyView load={loadChangeAnalysisView} params={route.params} {deliveryState} {refreshTick} />
     {/key}
   {:else if route.view.startsWith('delivery-')}
     <!-- Delivery: only where the cluster serves the delivery API and the dashboard

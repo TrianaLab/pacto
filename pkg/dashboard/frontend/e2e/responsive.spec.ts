@@ -19,7 +19,7 @@ const ROUTES: Array<{ hash: string; ready: (p: Page) => Promise<unknown> }> = [
   { hash: '#/fleet/attention', ready: (p) => expect(p.getByTestId('fleet-map-rail')).toBeVisible({ timeout: 20_000 }) },
   { hash: '#/fleet/owners/team%3Acatalog-team', ready: (p) => expect(p.getByTestId('team-card')).toBeVisible({ timeout: 20_000 }) },
   { hash: '#/fleet/sources', ready: (p) => expect(p.getByRole('heading', { level: 1, name: 'Data sources' })).toBeVisible({ timeout: 20_000 }) },
-  { hash: '#/fleet/changes/payments-service', ready: (p) => expect(p.getByRole('heading', { level: 1, name: 'Change analysis' })).toBeVisible({ timeout: 20_000 }) },
+  { hash: '#/fleet/changes/payments-service', ready: (p) => expect(p.getByRole('heading', { level: 1, name: /· Changes$/ })).toBeVisible({ timeout: 20_000 }) },
   { hash: '#/fleet/services/payments-service', ready: (p) => expect(p.locator('.ev-body')).toBeVisible({ timeout: 20_000 }) },
   { hash: '#/fleet/graph', ready: (p) => expect(p.getByTestId('fleet-map-summary')).toBeVisible({ timeout: 20_000 }) },
   { hash: '#/fleet/graph/service/payments-service', ready: (p) => expect(p.getByTestId('fleet-map-focus')).toBeVisible({ timeout: 20_000 }) },
@@ -100,7 +100,7 @@ for (const w of WIDTHS) {
 
     test('Change analysis with populated selectors and results stays within the body', async ({ page }) => {
       await page.goto('/#/fleet/changes/payments-service');
-      await expect(page.getByRole('heading', { level: 1, name: 'Change analysis' })).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByRole('heading', { level: 1, name: /· Changes$/ })).toBeVisible({ timeout: 20_000 });
       // The pickers read "1.0.0 · <short digest>": pick by version.
       for (const [sel, v] of [['#impact-old-rev', '1.0.0'], ['#impact-new-rev', '2.0.1']]) {
         // The options arrive with the revision list: wait for the one named.

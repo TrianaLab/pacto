@@ -839,7 +839,6 @@ describe('responsive by construction', () => {
     'StatsBar.svelte: width: 120px',
     'sections/OverviewSection.svelte: min-width: 240px',
     'styles/base.css: min-width: 560px',
-    'styles/components.css: width: 120px',
     'components/Sidebar.svelte: inline-size: 232px',
     'components/FilterBar.svelte: min-width: 180px',
     'views/FleetSourcesView.svelte: min-width: 220px',

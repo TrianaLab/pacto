@@ -10,11 +10,9 @@
 export const COHESION_ALLOWLIST: Record<string, Record<string, number>> = {
   datalist: {
     'components/DeclarePanel.svelte': 1,
-    'views/ChangeAnalysisView.svelte': 1,
   },
   buttonLookalike: {
     'App.svelte': 1,
-    'DiffChangesTable.svelte': 1,
     'GraphPanel.svelte': 3,
     'components/AcceptProposedRanges.svelte': 3,
     'components/BlamePanel.svelte': 1,
@@ -52,7 +50,6 @@ export const COHESION_ALLOWLIST: Record<string, Record<string, number>> = {
     'components/history/HistoryStrip.svelte': 1,
     'components/history/JumpTo.svelte': 1,
     'sections/ConfigSection.svelte': 1,
-    'views/ChangeAnalysisView.svelte': 4,
     'views/DeliveryAutonomyView.svelte': 2,
     'views/DeliveryChangeView.svelte': 5,
     'views/DeliveryEnvironmentsView.svelte': 2,
@@ -76,7 +73,6 @@ export const COHESION_ALLOWLIST: Record<string, Record<string, number>> = {
     'views/entity/ServiceEntity.svelte': 1,
   },
   inlineVisualStyle: {
-    'DiffChangesTable.svelte': 1,
     'GraphPanel.svelte': 9,
     'StatsBar.svelte': 2,
     'components/ChartTip.svelte': 1,
@@ -94,7 +90,6 @@ export const COHESION_ALLOWLIST: Record<string, Record<string, number>> = {
     'views/ServiceListView.svelte': 2,
   },
   rawFormatter: {
-    'DiffChangesTable.svelte': 1,
     'components/figure/AutonomyFigure.svelte': 1,
     'components/figure/InboxFigure.svelte': 1,
     'components/figure/Lane.svelte': 1,
@@ -123,7 +118,6 @@ export const COHESION_ALLOWLIST: Record<string, Record<string, number>> = {
     'sections/InterfacesSection.svelte': 1,
     'sections/PolicySection.svelte': 1,
     'sections/ReadinessSection.svelte': 1,
-    'views/ChangeAnalysisView.svelte': 1,
     'views/DiffView.svelte': 1,
     'views/ServiceListView.svelte': 6,
   },

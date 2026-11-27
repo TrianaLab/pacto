@@ -110,3 +110,66 @@ test.describe('WASM demo — what changed in a service', () => {
     await expect(fig).not.toContainText('now,');
   });
 });
+
+// #600 P28: Check a change opens the service's Changes view, which reads as a flow from
+// the change to its verdict lanes, each consumer named with the cluster it runs on.
+test.describe('WASM demo — check a change', () => {
+  test('Check a change picks a service, opens its Changes view and every action moves the route', async ({ page }) => {
+    await open(page, '#/fleet/changes');
+    await expect(page.getByRole('heading', { level: 1, name: 'Check a change' })).toBeVisible({ timeout: T });
+    const pick = page.locator('#impact-pick');
+    await pick.fill('payments-serv');
+    await page.getByTestId('impact-pick-option').filter({ hasText: 'payments-service' }).first().click({ timeout: T });
+    await expect(page).toHaveURL(/#\/fleet\/changes\/payments-service$/, { timeout: T });
+    await expect(page.getByRole('heading', { level: 1, name: 'payments-service · Changes' })).toBeVisible({ timeout: T });
+    await expect(page.locator('label[for="impact-old-rev"]')).toHaveText('From');
+    await expect(page.locator('label[for="impact-new-rev"]')).toHaveText('To');
+    await expect(page.getByTestId('changes-landed')).toHaveAttribute('data-live', '');
+    await page.getByRole('button', { name: /Compare revisions/ }).click();
+    await expect(page.getByTestId('impact-reach')).toContainText(/calls? it directly|within \d+ hops/, { timeout: T });
+    // A lane's count lists that verdict: the route says so.
+    await page.locator('[data-testid="impact-figure"] a.lane-count').first().click();
+    await expect(page).toHaveURL(/outcome=/, { timeout: T });
+    await expect(page.locator('#sec-affected-consumers .tt-btn')).toHaveAttribute('aria-expanded', 'true');
+    // Check another goes back to the picker, with nothing preselected and this service remembered.
+    await page.getByRole('link', { name: 'Check another' }).click();
+    await expect(page).toHaveURL(/#\/fleet\/changes$/, { timeout: T });
+    await expect(page.locator('#impact-pick')).toHaveValue('');
+    await expect(page.getByTestId('changes-recent').getByRole('link', { name: 'payments-service' })).toBeVisible();
+    expect(await noSideScroll(page)).toBe(true);
+    await axeClean(page);
+  });
+
+  test('with a cluster Pacto cannot see, its consumers count unknown and "0 unknown" never appears', async ({ page }) => {
+    // The demo has no unreachable cluster: the impact answer is rewritten as the server
+    // writes it for one (pkg/impact tests the counting itself).
+    await page.addInitScript(() => {
+      const native = window.fetch.bind(window);
+      let real: typeof window.fetch | null = null;
+      const wrapped: typeof window.fetch = async (input, init) => {
+        const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+        const res = await (real ?? native)(input, init);
+        const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+        if (!url.includes('/api/fleet/impact') || method !== 'POST' || !res.ok) return res;
+        const j = await res.json();
+        const by = j.consumers.byOutcome as { key: string; count: number }[];
+        const ok = by.find((b) => b.key === 'compatible');
+        const unk = by.find((b) => b.key === 'unknown');
+        const moved = Math.max(1, ok?.count ?? 0);
+        if (ok) ok.count = Math.max(0, ok.count - moved);
+        if (unk) unk.count += moved;
+        j.consumers.unseen = moved;
+        j.consumers.byCluster = [{ cluster: 'us-west', unseen: true, consumers: moved, byOutcome: [{ key: 'unknown', count: moved }] }];
+        return new Response(JSON.stringify(j), { status: res.status, headers: res.headers });
+      };
+      Object.defineProperty(window, 'fetch', { configurable: true, get() { return real ? wrapped : native; }, set(v) { real = v; } });
+    });
+    await open(page, '#/fleet/changes/payments-service');
+    await page.getByRole('button', { name: /Compare revisions/ }).click({ timeout: T });
+    const fig = page.getByTestId('impact-figure');
+    await expect(fig).toContainText('us-west', { timeout: T });
+    await expect(fig).toContainText('cannot be seen right now');
+    await expect(fig).toContainText('on a cluster Pacto cannot see right now');
+    expect(await page.locator('main').innerText()).not.toMatch(/\b0 unknown\b/i);
+  });
+});

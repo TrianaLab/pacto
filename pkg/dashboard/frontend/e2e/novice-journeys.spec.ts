@@ -203,9 +203,9 @@ test.describe('novice journey — a first-time user reads ONE product', () => {
   test('J10: comparing revisions answers both halves in one workspace, shareably', async ({ page }) => {
     await boot(page);
     await openPaymentsService(page);
-    await page.getByRole('link', { name: 'Compare revisions' }).click();
+    await page.getByRole('link', { name: 'Check a change' }).click();
     await expect(page).toHaveURL(/#\/fleet\/changes\//, { timeout: T });
-    await expect(page.getByRole('heading', { level: 1, name: 'Change analysis' })).toBeVisible({ timeout: T });
+    await expect(page.getByRole('heading', { level: 1, name: /· Changes$/ })).toBeVisible({ timeout: T });
     // The pickers read "1.0.0 · <short digest>": pick by version. The options load
     // after the heading, so wait for the one wanted: a snapshot taken too early found
     // none, and selecting the empty value then waited out the whole test timeout.

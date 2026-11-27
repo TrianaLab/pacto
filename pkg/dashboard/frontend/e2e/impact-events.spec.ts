@@ -28,7 +28,7 @@ async function answered(page: Page) {
 
 async function openConsumers(page: Page) {
   const fold = page.locator('#sec-affected-consumers');
-  if ((await fold.getAttribute('open')) === null) await fold.locator('> summary').click();
+  if (await fold.locator('.tt-btn[aria-expanded="false"]').count()) await fold.locator('.tt-btn').click();
   await expect(page.getByTestId('consumer-row').first()).toBeVisible({ timeout: T });
 }
 
@@ -105,7 +105,7 @@ test.describe('impact events', () => {
     await expect(owner).toBeVisible();
     await owner.click();
     await expect(page).toHaveURL(/#\/fleet\/owners\//, { timeout: T });
-    await expect(page.locator('[data-testid="preview-section"][data-toc="Services"]')).toBeVisible({ timeout: T });
+    await expect(page.getByTestId('owner-service-list')).toBeVisible({ timeout: T });
     await expect(page.locator('main')).toContainText('auth-service');
   });
 
@@ -128,7 +128,7 @@ test.describe('impact events', () => {
     await expect(page.getByTestId('changes-answer')).toContainText(/No consumer (you can see )?is known to depend on it/);
     await expect(page.getByTestId('changes-answer')).not.toContainText('No consumer is affected');
     const fold = page.locator('#sec-affected-consumers');
-    if ((await fold.getAttribute('open')) === null) await fold.locator('> summary').click();
+    await expect(fold.locator('.tt-btn')).toHaveCount(0);
     await expect(fold).toContainText('Nothing in the operational graph depends on this service.');
   });
 
@@ -164,7 +164,7 @@ test.describe('impact events', () => {
     await appReady(page);
     await page.goto('/#/fleet/changes/payments-service?event=regressed&rev=2.0.1');
     await answered(page);
-    await expect(page.locator('#impact-event-rev')).toHaveValue('2.0.1');
+    await expect.poll(() => listboxValue(page.locator('#impact-event-rev'))).toBe('2.0.1');
     const ev = page.getByTestId('changes-delivery-evidence');
     await expect(ev).toBeVisible();
     // The demo has no delivery host for the fleet, and a version names no artifact: the

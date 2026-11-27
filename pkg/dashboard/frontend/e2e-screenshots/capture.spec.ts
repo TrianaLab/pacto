@@ -26,7 +26,7 @@ const SHOTS: { name: string; open: (page: Page) => Promise<void>; clip?: { x: nu
   {
     name: 'change-analysis',
     open: async (p) => {
-      await go(p, '/#/fleet/changes/payments-service', 'Change analysis');
+      await go(p, '/#/fleet/changes/payments-service', '· Changes');
       await chooseRevision(p, '#impact-old-rev', '1.2.1');
       await chooseRevision(p, '#impact-new-rev', '2.0.1');
       await p.getByRole('button', { name: /Compare revisions/ }).click();
@@ -38,7 +38,7 @@ const SHOTS: { name: string; open: (page: Page) => Promise<void>; clip?: { x: nu
   {
     name: 'change-analysis-event',
     open: async (p) => {
-      await go(p, '/#/fleet/changes/redis?event=unavailable', 'Change analysis');
+      await go(p, '/#/fleet/changes/redis?event=unavailable', '· Changes');
       await expect(p.getByTestId('changes-answer')).toBeVisible();
       await expect(p.locator('[data-fig] svg[role="img"]').first()).toBeAttached();
     },

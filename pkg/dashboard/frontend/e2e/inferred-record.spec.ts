@@ -110,7 +110,7 @@ test.describe('WASM demo — a service Pacto completes into an inferred record',
     await page.goto('/#/fleet/changes/notification-worker?event=removed');
     await expect(page.getByTestId('changes-answer')).toBeVisible({ timeout: T });
     const fold = page.locator('#sec-affected-consumers');
-    if ((await fold.getAttribute('open')) === null) await fold.locator('> summary').click();
+    if (await fold.locator('.tt-btn[aria-expanded="false"]').count()) await fold.locator('.tt-btn').click();
     // The assertion is on the row, never on the gate: orders-service declares the dependency.
     const row = page.getByTestId('consumer-row').filter({ hasText: 'newsletter-service' });
     await expect(row).toHaveCount(1, { timeout: T });

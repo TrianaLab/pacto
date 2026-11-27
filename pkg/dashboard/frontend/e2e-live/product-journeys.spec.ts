@@ -329,9 +329,9 @@ test('G: change analysis compares the two published checkout revisions', async (
 
   // The action carries this revision over as the LATER side; the earlier side is chosen
   // by canonical key, so the comparison is of content, not of a version string.
-  await page.getByRole('link', { name: 'Compare revisions' }).click();
-  await expect.poll(() => listboxValue(page.getByLabel('Later revision', { exact: true }))).toBe(fixture.checkoutRevisionB);
-  await pickOption(page.getByLabel('Earlier revision', { exact: true }), fixture.checkoutRevisionA);
+  await page.getByRole('link', { name: 'Check a change' }).click();
+  await expect.poll(() => listboxValue(page.getByLabel('To', { exact: true }))).toBe(fixture.checkoutRevisionB);
+  await pickOption(page.getByLabel('From', { exact: true }), fixture.checkoutRevisionA);
   await page.getByRole('button', { name: 'Compare revisions' }).click();
 
   const changed = page.getByTestId('changes-what-changed');
@@ -339,8 +339,7 @@ test('G: change analysis compares the two published checkout revisions', async (
   await expect(page.getByTestId('changes-counts')).toContainText(/[1-9]\d* breaking/);
 
   const affects = page.getByTestId('changes-what-it-affects');
-  await expect(affects.getByRole('heading', { name: /^Affected consumers/ })).toBeVisible();
-  await page.getByTestId('changes-consumers').locator('summary').click();
+  await page.getByTestId('changes-consumers').locator('.tt-btn').click();
   await expect(affects.getByRole('row').filter({ hasText: fixture.ordersName })).toHaveCount(1);
 });
 

@@ -58,7 +58,7 @@ test.describe('WCAG A/AA axe gate over product states', () => {
 
   test('Change analysis', async ({ page }, ti) => {
     await page.goto('/#/fleet/changes/payments-service');
-    await expect(page.getByRole('heading', { level: 1, name: 'Change analysis' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { level: 1, name: /· Changes$/ })).toBeVisible({ timeout: 20_000 });
     // Audit the SETTLED page, not the transient "Loading service revisions..." spinner
     // (whose fadeIn is caught mid-animation otherwise): the selector is enabled once the
     // revision universe has loaded.

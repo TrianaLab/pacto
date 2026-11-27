@@ -18,12 +18,37 @@ type Consumer = NonNullable<ProductImpact['consumers']['highlights']>[number];
 export type Outcome = 'incompatible' | 'unknown' | 'compatible' | 'unclassified';
 export const OUTCOMES: Outcome[] = ['incompatible', 'unknown', 'compatible', 'unclassified'];
 
-/** outcomeOf mirrors pkg/impact outcomeOf: a refused guarantee breaks whatever the range says. */
-export function outcomeOf(c: Pick<Consumer, 'unmet' | 'compatibilityVerdict'>): Outcome {
+/**
+ * outcomeOf mirrors pkg/impact consumerOutcome: a refused guarantee breaks whatever the
+ * range says, and a compatible consumer on a cluster Pacto cannot see is unknown.
+ */
+export function outcomeOf(c: Pick<Consumer, 'unmet' | 'compatibilityVerdict'> & { unseen?: boolean }): Outcome {
   if (c.unmet?.length || c.compatibilityVerdict === 'incompatible') return 'incompatible';
   if (c.compatibilityVerdict === 'unknown') return 'unknown';
-  if (c.compatibilityVerdict === 'compatible') return 'compatible';
+  if (c.compatibilityVerdict === 'compatible') return c.unseen ? 'unknown' : 'compatible';
   return 'unclassified';
+}
+
+/**
+ * The lane's consumers per cluster, from the backend's byCluster tally over every
+ * consumer: "eu-prod 12 · us-west 3, cannot be seen right now". Empty when no consumer
+ * of the lane runs on a named cluster.
+ */
+export function clusterNote(page: ProductImpact['consumers'], lane: string): string {
+  const rows = (page.byCluster ?? []).flatMap((cl) => {
+    const n = cl.byOutcome?.find((b) => b.key === lane)?.count ?? 0;
+    return n ? [`${cl.cluster} ${formatCount(n)}${cl.unseen ? ', cannot be seen right now' : ''}`] : [];
+  });
+  if (!rows.length) return '';
+  const beyond = page.clustersBeyond ?? 0;
+  return rows.join(' · ') + (beyond ? ` · ${countOf(beyond, 'more cluster')}` : '');
+}
+
+/** Direct against transitive in words: "5 call it directly · 40 within 3 hops". */
+export function reachWords(direct: number, indirect: number, maxDepth = 0): string {
+  const near = direct ? `${formatCount(direct)} ${direct === 1 ? 'calls' : 'call'} it directly` : '';
+  const far = indirect ? `${formatCount(indirect)} within ${countOf(Math.max(2, maxDepth), 'hop')}` : '';
+  return [near, far].filter(Boolean).join(' · ') || 'None';
 }
 
 export function classificationLabel(c: string | undefined | null): string {
@@ -53,6 +78,8 @@ export interface ImpactLane {
   chips: LaneChip[];
   decides: boolean;
   ghost: boolean;
+  /** The lane's consumers per cluster (clusterNote), '' when none is named. */
+  note: string;
 }
 
 /** Which lanes decide the gate (SPEC 7 r3/r4): only those reach it, the others draw no wire. */
@@ -88,7 +115,7 @@ export function impactModel(im: ProductImpact) {
     if (k === 'unclassified' && !by[k]) return; // a shortfall lane only when there is one
     if (k === 'unclassified' && hidden) lanes.push(hiddenLane(hidden));
     const s = segs[i];
-    lanes.push({ key: k, label: s.label, tone: s.tone as FigTone, hatch: !!s.hatch, glyph: GLYPH[k], n: by[k], share: total ? by[k] / total : 0, chips: chipsOf(k), decides: decides.includes(k), ghost: false });
+    lanes.push({ key: k, label: s.label, tone: s.tone as FigTone, hatch: !!s.hatch, glyph: GLYPH[k], n: by[k], share: total ? by[k] / total : 0, chips: chipsOf(k), decides: decides.includes(k), ghost: false, note: clusterNote(cs, k) });
   });
   if (hidden && !lanes.some((l) => l.ghost)) lanes.push(hiddenLane(hidden));
   const gateLane = lanes.findIndex((l) => l.decides);
@@ -129,8 +156,10 @@ export function impactModel(im: ProductImpact) {
   const figRef = gateLane >= 0
     ? `The gate is drawn under the ${deciding.join(' and ')} ${deciding.length > 1 ? 'lanes, which decide' : 'lane, which decides'} it; the other lanes do not reach it.`
     : gate ? 'No lane reaches the gate.' : '';
+  const unseen = cs.unseen ?? 0;
   const caption = `it breaks ${formatCount(by.incompatible)} of ${atLeast}${countOf(total, 'consumer')}`
     + (by.unknown ? `; ${formatCount(by.unknown)} ${by.unknown === 1 ? 'is' : 'are'} unknown` : '')
+    + (unseen ? `, ${formatCount(unseen)} of them on a cluster Pacto cannot see right now` : '')
     + (by.unclassified ? ` and ${formatCount(by.unclassified)} unclassified` : '')
     + (hidden ? `; ${formatCount(hidden)} more you may not see ${hidden === 1 ? 'is' : 'are'} not counted` : '')
     + `. ${gateSentence}`
@@ -139,7 +168,7 @@ export function impactModel(im: ProductImpact) {
     + `; ${hidden} you may not see; gate ${gate ? gate.label.toLowerCase() : 'none'}; evidence ${partial ? 'partial' : 'complete'}.`;
 
   return {
-    service, from, to, total, direct, indirect: Math.max(0, total - direct), hidden, refused, partial, missing, by,
+    service, from, to, total, direct, indirect: Math.max(0, total - direct), maxDepth: cs.maxDepth ?? 0, hidden, refused, partial, missing, by,
     lanes, gateLane, gate, gateWhy, wires, steps, caption, figRef, alt,
     classification: { label: classificationLabel(im.classification), tone: CLASS_TONE[im.classification] ?? 'neutral' as FigTone },
     // The session key covers only what the steps animate: the pair and the lanes.
@@ -217,10 +246,10 @@ export function eventModel(im: ProductImpact) {
   const drawn = EFFECTS.filter((k) => k !== 'attention' || by[k] > 0);
   const lanes: ImpactLane[] = drawn.map((k) => ({
     key: k, label: EFFECT_META[k].label, tone: EFFECT_META[k].tone, hatch: EFFECT_META[k].hatch, glyph: EFFECT_META[k].glyph,
-    n: by[k], share: total ? by[k] / total : 0, chips: chipsOf(k), decides: unverified && by[k] > 0, ghost: false,
+    n: by[k], share: total ? by[k] / total : 0, chips: chipsOf(k), decides: unverified && by[k] > 0, ghost: false, note: clusterNote(cs, k),
   }));
   if (hidden) lanes.push(hiddenLane(hidden));
-  if (partial) lanes.push({ key: 'coverage', label: 'Unread sources', tone: 'neutral', hatch: true, glyph: 'unknown', n: 0, share: 0, chips: [], decides: unverified, ghost: true });
+  if (partial) lanes.push({ key: 'coverage', label: 'Unread sources', tone: 'neutral', hatch: true, glyph: 'unknown', n: 0, share: 0, chips: [], decides: unverified, ghost: true, note: '' });
   const gateLane = lanes.findIndex((l) => l.decides);
   const deciding = lanes.filter((l) => l.decides).map((l) => l.label.toLowerCase());
 
@@ -264,7 +293,7 @@ export function eventModel(im: ProductImpact) {
     + `; ${hidden} you may not see; gate ${gate ? gate.label.toLowerCase() : 'none'}; evidence ${partial ? 'partial' : 'complete'}.`;
 
   return {
-    service, lead: `If ${phrase}`, verb: eventVerb(im), total, direct, indirect: Math.max(0, total - direct), hidden, refused: 0, partial, missing, by,
+    service, lead: `If ${phrase}`, verb: eventVerb(im), total, direct, indirect: Math.max(0, total - direct), maxDepth: cs.maxDepth ?? 0, hidden, refused: 0, partial, missing, by,
     lanes, gateLane, gate, gateWhy, wires, steps, caption, figRef, alt,
     key: { s: im.service?.key, e: im.event?.kind, r: im.event?.revision, by, hidden, gate: gateKey },
   };
@@ -282,7 +311,7 @@ function noEventConsumer(im: ProductImpact): string {
 }
 
 function hiddenLane(n: number): ImpactLane {
-  return { key: 'hidden', label: 'Hidden from you', tone: 'neutral', hatch: true, glyph: 'unknown', n, share: 0, chips: [], decides: false, ghost: true };
+  return { key: 'hidden', label: 'Hidden from you', tone: 'neutral', hatch: true, glyph: 'unknown', n, share: 0, chips: [], decides: false, ghost: true, note: '' };
 }
 
 /**

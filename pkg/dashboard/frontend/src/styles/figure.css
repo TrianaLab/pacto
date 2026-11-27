@@ -494,7 +494,9 @@ a.prow-n:hover b { text-decoration: underline; }
 .rank-hl .stat { font: 700 1.5rem/1.15 var(--font-display); font-variant-numeric: tabular-nums; }
 .rank-lanes { grid-area: lanes; display: grid; gap: var(--sp-2); min-width: 0; }
 .rank-h { margin: 0; }
-.lane-note { grid-column: 2 / -1; justify-self: start; min-width: 0; overflow-wrap: break-word; }
+/* Zero intrinsic width, then the whole area: a long note wraps in the lane's width and never
+   widens a column the chips share. */
+.lane-note { grid-column: 2 / -1; justify-self: start; inline-size: 0; min-inline-size: 100%; padding-block: var(--sp-1); overflow-wrap: break-word; }
 a.lane-note { color: var(--c-accent); font-size: var(--text-sm); }
 .fig .lane-name.id { display: block; width: max-content; max-width: min(14rem, 100%); min-width: 0; }
 .fig[data-w="col"] .rank { grid-template-columns: 28px minmax(0, 1fr); grid-template-areas: "hub hub" ". lanes"; row-gap: var(--sp-4); }

@@ -374,7 +374,7 @@ test.describe('WASM dashboard demo — workflows', () => {
     // and resolves the display NAME to a canonical ServiceKey through the Product API --
     // it never mounts the legacy DiffView beside the product UI.
     await expect(page).toHaveURL(/#\/fleet\/changes/, { timeout: 20_000 });
-    await expect(page.getByRole('heading', { level: 1, name: 'Change analysis' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { level: 1, name: /· Changes$/ })).toBeVisible({ timeout: 20_000 });
     await expect(page).toHaveURL(/#\/fleet\/changes\/[^?]+/, { timeout: 20_000 }); // resolved to a ServiceKey
   });
 
@@ -392,7 +392,7 @@ test.describe('WASM dashboard demo — workflows', () => {
     await expect(page.getByTestId('changes-what-it-affects')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText('breaking', { exact: false }).first()).toBeVisible({ timeout: 20_000 });
     // A consumer path renders (consumer -> ... -> changed service), one fold away.
-    await page.getByTestId('changes-consumers').locator('summary').click();
+    await page.getByTestId('changes-consumers').locator('.tt-btn').click();
     await expect(page.locator('.path-cell', { hasText: '→' }).first()).toBeVisible({ timeout: 20_000 });
   });
 
@@ -408,7 +408,7 @@ test.describe('WASM dashboard demo — workflows', () => {
     // audit-log declares no dependency on payments-service — an observed-only shadow,
     // listed in the consumers fold under the one-line answer.
     // Scoped to the table: the isometric diagram above it names audit-log too, in SVG.
-    await page.getByTestId('changes-consumers').locator('summary').click();
+    await page.getByTestId('changes-consumers').locator('.tt-btn').click();
     await expect(page.getByTestId('changes-consumers').getByText('audit-log').first()).toBeVisible({ timeout: 20_000 });
   });
 

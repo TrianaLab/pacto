@@ -3371,6 +3371,23 @@ export const ROUTES: Route[] = [
       await expect(page.locator('#sec-affected-consumers')).toBeVisible({ timeout: 30_000 });
     },
   },
+  // #600 P28: Check a change (the picker), and an answer with its tables and folds open.
+  { name: 'check a change', hash: '#/fleet/changes' },
+  {
+    name: 'change analysis answered, tables open',
+    open: async (page) => {
+      await page.goto('/#/fleet/changes/payments-service');
+      await chooseRevision(page, '#impact-old-rev', '1.0.0');
+      await chooseRevision(page, '#impact-new-rev', '2.0.1');
+      await page.getByRole('button', { name: /Compare revisions/ }).click();
+      await expect(page.locator('#sec-affected-consumers .tt-btn')).toBeVisible({ timeout: 30_000 });
+      await page.locator('[data-testid="changes-what-changed"], [data-testid="changes-more"]').evaluateAll((ds) => { for (const d of ds) (d as HTMLDetailsElement).open = true; });
+      const closed = page.locator('.tt-btn[aria-expanded="false"]');
+      while (await closed.count()) await closed.first().click();
+      await expect(page.getByTestId('consumer-row').first()).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
   {
     // Announced, accepted and expired consumers of a BREAKING change, the Ranges line
     // and its note: one mark per announced consumer.
@@ -3384,9 +3401,9 @@ export const ROUTES: Route[] = [
       await page.getByRole('button', { name: /Compare revisions/ }).click();
       await expect(page.getByTestId('changes-ranges')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('changes-inferred-advisory')).toBeVisible();
-      // The marks sit in the Affected consumers fold, closed by default: open it so
+      // The marks sit in the consumers table, closed by default: open it so
       // the gate measures them in the table and the stacked cards.
-      await page.locator('#sec-affected-consumers > summary').click();
+      await page.locator('#sec-affected-consumers .tt-btn').click();
       await expect(page.getByTestId('consumer-break').first()).toBeVisible({ timeout: 30_000 });
       await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
     },

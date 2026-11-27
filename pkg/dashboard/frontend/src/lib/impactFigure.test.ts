@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { impactModel, eventModel, effectOf, outcomeOf, classificationLabel, answerText, eventQuestion, eventStamp, OUTCOMES, EFFECTS } from './impactFigure.ts';
+import { impactModel, eventModel, effectOf, outcomeOf, classificationLabel, answerText, eventQuestion, eventStamp, reachWords, OUTCOMES, EFFECTS } from './impactFigure.ts';
 import { timeline, sessionKey } from './narrate.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test fixture builder
@@ -300,5 +300,36 @@ describe('event question and stamp', () => {
   it('stamps the kind, or What if', () => {
     expect(eventStamp(ev('changed'))).toBe('Changed');
     expect(eventStamp(ev('other'))).toBe('What if');
+  });
+});
+
+describe('clusters and reach (#600 P28)', () => {
+  it('counts a compatible consumer on a cluster Pacto cannot see as unknown', () => {
+    expect(outcomeOf({ compatibilityVerdict: 'compatible', unseen: true })).toBe('unknown');
+    expect(outcomeOf({ compatibilityVerdict: 'incompatible', unseen: true })).toBe('incompatible');
+  });
+  it('puts an unseen compatible consumer in the unknown lane and says why in the caption', () => {
+    const highlights = [consumer('orders', { compatibilityVerdict: 'compatible', unseen: true }), consumer('web', { compatibilityVerdict: 'compatible' })];
+    const m = impactModel(impact({ unknown: 1, compatible: 1 }, { consumers: { highlights, unseen: 1 } }));
+    expect(m.lanes.find((l) => l.key === 'unknown')!.chips.map((c) => c.label)).toEqual(['orders']);
+    expect(m.lanes.find((l) => l.key === 'compatible')!.chips.map((c) => c.label)).toEqual(['web']);
+    expect(m.caption).toContain('1 is unknown, 1 of them on a cluster Pacto cannot see right now');
+  });
+  it('notes each lane per cluster, never a zero', () => {
+    const page: Any = { byCluster: [
+      { cluster: 'us-west', unseen: true, consumers: 2, byOutcome: [{ key: 'incompatible', count: 1 }, { key: 'unknown', count: 1 }] },
+      { cluster: 'eu-prod', consumers: 3, byOutcome: [{ key: 'compatible', count: 3 }] },
+    ], clustersBeyond: 2 };
+    const m = impactModel(impact({ incompatible: 1, unknown: 1, compatible: 3 }, { consumers: page }));
+    expect(m.lanes.find((l) => l.key === 'unknown')!.note).toBe('us-west 1, cannot be seen right now · 2 more clusters');
+    expect(m.lanes.find((l) => l.key === 'compatible')!.note).toBe('eu-prod 3 · 2 more clusters');
+    expect(impactModel(impact({ compatible: 1 })).lanes.every((l) => l.note === '')).toBe(true);
+    for (const l of m.lanes) expect(l.note).not.toMatch(/\b0\b/);
+  });
+  it('words direct against transitive', () => {
+    expect(reachWords(5, 40, 3)).toBe('5 call it directly · 40 within 3 hops');
+    expect(reachWords(1, 0)).toBe('1 calls it directly');
+    expect(reachWords(0, 2, 0)).toBe('2 within 2 hops');
+    expect(reachWords(0, 0)).toBe('None');
   });
 });
