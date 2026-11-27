@@ -17,7 +17,7 @@ const ROUTES: Array<{ hash: string; ready: (p: Page) => Promise<unknown> }> = [
   { hash: '#/fleet', ready: (p) => expect(p.getByTestId('fleet-map-summary')).toBeVisible({ timeout: 20_000 }) },
   { hash: '#/fleet/services', ready: (p) => expect(p.getByRole('heading', { level: 1, name: 'Services' })).toBeVisible({ timeout: 20_000 }) },
   { hash: '#/fleet/attention', ready: (p) => expect(p.getByTestId('fleet-map-rail')).toBeVisible({ timeout: 20_000 }) },
-  { hash: '#/fleet/owners', ready: (p) => expect(p.getByRole('heading', { level: 1, name: 'Owners' })).toBeVisible({ timeout: 20_000 }) },
+  { hash: '#/fleet/owners/team%3Acatalog-team', ready: (p) => expect(p.getByTestId('team-card')).toBeVisible({ timeout: 20_000 }) },
   { hash: '#/fleet/sources', ready: (p) => expect(p.getByRole('heading', { level: 1, name: 'Data sources' })).toBeVisible({ timeout: 20_000 }) },
   { hash: '#/fleet/changes/payments-service', ready: (p) => expect(p.getByRole('heading', { level: 1, name: 'Change analysis' })).toBeVisible({ timeout: 20_000 }) },
   { hash: '#/fleet/services/payments-service', ready: (p) => expect(p.locator('.ev-body')).toBeVisible({ timeout: 20_000 }) },

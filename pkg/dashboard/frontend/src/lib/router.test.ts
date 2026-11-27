@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   parseHash, navigate, serviceUrl, serviceVersionUrl, diffUrl, compareDiffUrl, ownersUrl, ownerUrl,
   readinessUrl, fleetUrl,
-  hashForHref, fleetOverviewUrl, fleetServicesUrl, fleetOwnersUrl, fleetSourcesUrl,
+  hashForHref, fleetOverviewUrl, fleetServicesUrl, fleetTeamsUrl, fleetSourcesUrl,
   fleetEntityUrl, fleetGraphFocusUrl, fleetAttentionUrl, fleetChangesUrl,
   legacyRedirectTarget, replaceHash, fleetEntityListUrl, fleetGoldenPathsUrl, goldenPathDeclareUrl, fleetOfferingsUrl, fleetExternalsUrl, serviceChangesUrl, serviceDeclareUrl,
   deliveryHistoryUrl, metricsUrl,
@@ -440,8 +440,9 @@ describe('parseHash — fleet product IA', () => {
     expect(parseHash('#/fleet/services/payments').view).toBe('fleet-entity');
   });
 
-  it('parses the bare /fleet/owners and /fleet/sources product list routes (G)', () => {
-    expect(parseHash('#/fleet/owners')).toEqual({ view: 'fleet-owners', params: {} });
+  it('parses the bare /fleet/sources product list route, and /fleet/owners as Home grouped by team (G, #600 P23)', () => {
+    expect(parseHash('#/fleet/owners')).toEqual({ view: 'fleet-overview', params: { groupBy: 'team' } });
+    expect(parseHash('#/fleet/owners?hasNonCompliant=1&text=x')).toEqual({ view: 'fleet-overview', params: { groupBy: 'team', only: 'problems' } });
     expect(parseHash('#/fleet/sources')).toEqual({ view: 'fleet-sources', params: {} });
     expect(parseHash('#/fleet/sources?sourceHealth=unavailable&offset=25')).toEqual({
       view: 'fleet-sources', params: { sourceHealth: 'unavailable', offset: '25' },
@@ -451,9 +452,9 @@ describe('parseHash — fleet product IA', () => {
     expect(parseHash('#/fleet/sources/kubernetes').view).toBe('fleet-entity');
   });
 
-  it('fleetOwnersUrl / fleetSourcesUrl build filtered/paged list URLs', () => {
-    expect(fleetOwnersUrl()).toBe('#/fleet/owners');
-    expect(fleetOwnersUrl({ text: 'team', offset: 25 })).toBe('#/fleet/owners?text=team&offset=25');
+  it('fleetTeamsUrl / fleetSourcesUrl build Home by team and the filtered/paged source list', () => {
+    expect(fleetTeamsUrl()).toBe('#/fleet?groupBy=team');
+    expect(fleetTeamsUrl({ problems: true })).toBe('#/fleet?groupBy=team&only=problems');
     expect(fleetSourcesUrl({ sourceHealth: 'stale' })).toBe('#/fleet/sources?sourceHealth=stale');
   });
 
@@ -681,7 +682,11 @@ describe('legacyRedirectTarget (Part 1: legacy -> product canonicalization)', ()
     expect(legacyRedirectTarget('')).toBe('#/fleet');
     expect(legacyRedirectTarget('#/services')).toBe('#/fleet/services');
     expect(legacyRedirectTarget('#/graph')).toBe('#/fleet/graph');
-    expect(legacyRedirectTarget('#/owners')).toBe('#/fleet/owners');
+    expect(legacyRedirectTarget('#/owners')).toBe('#/fleet?groupBy=team');
+    // The Owners list folded into Home (amendment 2026-11-25i): its old URL canonicalizes there.
+    expect(legacyRedirectTarget('#/fleet/owners')).toBe('#/fleet?groupBy=team');
+    expect(legacyRedirectTarget('#/fleet/owners?hasNonCompliant=1')).toBe('#/fleet?groupBy=team&only=problems');
+    expect(legacyRedirectTarget('#/fleet/owners/team%3Aa')).toBeNull();
   });
   it('ignores a query string on the legacy root', () => {
     expect(legacyRedirectTarget('#/services?owner=x')).toBe('#/fleet/services');
@@ -765,7 +770,7 @@ describe('scoped inventory lists (/fleet/revisions, /fleet/targets)', () => {
   // Owners, sources and services already have list pages of their own; the builder
   // sends those kinds there rather than inventing a second inventory for them.
   it('routes a kind that already has a list page to that page', () => {
-    expect(fleetEntityListUrl('owner')).toBe(fleetOwnersUrl());
+    expect(fleetEntityListUrl('owner')).toBe(fleetTeamsUrl());
     expect(fleetEntityListUrl('source')).toBe(fleetSourcesUrl());
     expect(fleetEntityListUrl('service')).toBe(fleetServicesUrl());
     expect(fleetEntityListUrl('nonsense')).toBe(fleetServicesUrl());
@@ -816,7 +821,7 @@ describe('golden paths routes', () => {
     expect(url).toBe('#/fleet/golden-paths?declaration=inferred&declare=template%3Adefault%2Fspringboot-service&signed=sha256%3Aabc');
     expect(parseHash(url)).toEqual({ view: 'fleet-golden-paths', params: { declaration: 'inferred', declare: 'template:default/springboot-service', signed: 'sha256:abc' } });
     expect(goldenPathDeclareUrl('template:default/x', { signed: 's' })).toBe('#/fleet/golden-paths?declare=template%3Adefault%2Fx&signed=s');
-    for (const list of ['owners', 'sources', 'domains', 'offerings']) {
+    for (const list of ['sources', 'domains', 'offerings']) {
       expect(parseHash(`#/fleet/${list}?declaration=inferred&declare=template:a/b&signed=s&text=a`).params).toEqual({ text: 'a' });
     }
   });
@@ -845,7 +850,7 @@ describe('offerings list routes', () => {
   });
 
   it('keeps lifecycle, failed and inferred off the other group lists', () => {
-    for (const list of ['owners', 'sources', 'domains', 'golden-paths']) {
+    for (const list of ['sources', 'domains', 'golden-paths']) {
       expect(parseHash(`#/fleet/${list}?lifecycle=deprecated&failed=1&inferred=1&text=a`).params).toEqual({ text: 'a' });
     }
   });
@@ -1000,7 +1005,7 @@ describe('the #600 frame routes (P10)', () => {
   });
 
   it('opens the closest existing page for a page a later phase draws', () => {
-    expect(interimTarget(parseHash(fleetPersonUrl('ana')))).toBe('#/fleet');
+    expect(interimTarget(parseHash(fleetPersonUrl('ana')))).toBeNull();
     expect(interimTarget(parseHash(repositoryUrl('github.com', 'a/b')))).toBe('#/fleet');
     // P22 draws the cluster and Stage pages: they open in place.
     expect(interimTarget(parseHash(fleetClusterUrl('us-west')))).toBeNull();

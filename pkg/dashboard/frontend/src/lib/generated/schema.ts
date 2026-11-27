@@ -6881,6 +6881,32 @@ export interface components {
             revision?: components["schemas"]["Fleet.ContractRevision"];
             target: components["schemas"]["Fleet.TargetRecord"];
         };
+        "Fleet.TeamLink": {
+            /**
+             * Format: int64
+             * @description Distinct service-to-service dependencies between the two teams, declared or observed
+             */
+            dependencies: number;
+            label: string;
+            /** @description The canonical owner key of the other team; absent for services with no identified or an unknown owner, which the label names */
+            owner?: string;
+        };
+        "Fleet.TeamOffering": {
+            offering: string;
+            /**
+             * Format: int64
+             * @description The team's services that depend on a provider of the offering
+             */
+            services: number;
+        };
+        "Fleet.TeamRelations": {
+            /** @description The teams the team's services depend on, most dependencies first */
+            callees: components["schemas"]["Fleet.TeamLink"][] | null;
+            /** @description The teams whose services depend on the team's, most dependencies first */
+            callers: components["schemas"]["Fleet.TeamLink"][] | null;
+            /** @description The platform offerings the team's services depend on, most services first */
+            offerings: components["schemas"]["Fleet.TeamOffering"][] | null;
+        };
         "Fleet.TemplateInstantiation": {
             cli: string;
             mcp: string;
@@ -10386,6 +10412,8 @@ export interface components {
             owner: components["schemas"]["ProductRef"];
             /** @description Held changes on Stages you may read whose question names the team */
             pending: components["schemas"]["TeamPending"][] | null;
+            /** @description Who relies on the team and whom it relies on, over the services you may see */
+            relations: components["schemas"]["Fleet.TeamRelations"];
         };
         TeamHidden: {
             /**

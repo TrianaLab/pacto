@@ -29,7 +29,6 @@ export const ROUTE_REGISTRY: Record<Route['view'], RouteInfo> = {
   fleet: { title: 'Fleet map', purpose: 'Every service and how it connects, full screen.', nav: 'overview', mockup: '#/graph', cli: 'fleet map', mcp: 'pacto_fleet_map' },
   'fleet-services': { title: 'Services', purpose: 'Every service and external system Pacto knows.', nav: 'overview', mockup: '#/services', cli: 'fleet search', mcp: 'pacto_fleet_search' },
   'fleet-externals': { title: 'External systems', purpose: 'The systems your services call that Pacto does not check.', nav: 'overview', mockup: '#/services?tab=externals', cli: 'fleet entities', mcp: 'pacto_fleet_entities' },
-  'fleet-owners': { title: 'Owners', purpose: 'Who owns what.', nav: 'overview', mockup: '#/owners', cli: 'fleet entities', mcp: 'pacto_fleet_entities' },
   'fleet-domains': { title: 'Domains', purpose: 'How business domains depend on each other.', nav: 'overview', mockup: '#/domains', cli: 'fleet entities', mcp: 'pacto_fleet_entities' },
   'fleet-entity-list': { title: 'Revisions and targets', purpose: 'Every contract revision or operational target, filtered.', nav: 'overview', mockup: '#/services/invoices/contract', cli: 'fleet versions', mcp: 'pacto_fleet_versions' },
   'fleet-entity': { title: 'Entity', purpose: 'One entity, its status and what it relates to.', mockup: '#/services/invoices', cli: 'fleet entity', mcp: 'pacto_fleet_entity' },

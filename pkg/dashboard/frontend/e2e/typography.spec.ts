@@ -38,7 +38,7 @@ test.describe('typography hierarchy on desktop', () => {
       ['Service detail', `#/fleet/services/${e(k.service)}`],
       ['Revision detail', `#/fleet/revisions/${e(k.revision)}`],
       ['Target detail', `#/fleet/targets/${e(k.target)}`],
-      ['Owners list', '#/fleet/owners'],
+      ['Person', '#/fleet/people/lena.fischer'],
       ['Data sources list', '#/fleet/sources'],
       ['Needs attention (beside the Overview map)', '#/fleet/attention'],
       ['Fleet map', '#/fleet/graph'],
@@ -143,7 +143,7 @@ test.describe('typography hierarchy on desktop', () => {
     test.setTimeout(SWEEP_TIMEOUT);
     const k = await canonicalKeys(page);
     const e = encodeURIComponent;
-    for (const hash of ['#/fleet', `#/fleet/services/${e(k.service)}`, '#/fleet/attention', '#/fleet/owners']) {
+    for (const hash of ['#/fleet', `#/fleet/services/${e(k.service)}`, '#/fleet/attention', '#/fleet/people/lena.fischer']) {
       await boot(page, hash);
       const got = await page.evaluate(async () => {
         await document.fonts.ready;

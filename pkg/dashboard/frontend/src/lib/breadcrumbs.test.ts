@@ -58,10 +58,10 @@ describe('fleetEntityBreadcrumbs (H) — entity-relationship trails from canonic
     expect(t.map((c) => c.label)).toEqual(['Overview', 'Services', 'payments', 'prod/payments']);
   });
 
-  it('owner: Overview > Owners > platform-team', () => {
+  it('owner: Overview > Teams > platform-team, Teams being Home grouped by team', () => {
     const t = fleetEntityBreadcrumbs({ entity: { kind: 'owner', key: 'platform-team', label: 'platform-team' } });
-    expect(t.map((c) => c.label)).toEqual(['Overview', 'Owners', 'platform-team']);
-    expect(t[1].href).toBe('#/fleet/owners');
+    expect(t.map((c) => c.label)).toEqual(['Overview', 'Teams', 'platform-team']);
+    expect(t[1].href).toBe('#/fleet?groupBy=team');
   });
 
   it('external: Overview > Services > External systems > Stripe (Services hosts the list)', () => {

@@ -188,7 +188,7 @@ test.describe('document structure on every canonical Fleet route', () => {
       ['Service detail', `#/fleet/services/${e(k.service)}`],
       ['Revision detail', `#/fleet/revisions/${e(k.revision)}`],
       ['Target detail', `#/fleet/targets/${e(k.target)}`],
-      ['Owners list', '#/fleet/owners'],
+      ['Person', '#/fleet/people/lena.fischer'],
       ['Owner detail', `#/fleet/owners/${e(k.owner)}`],
       ['Data sources list', '#/fleet/sources'],
       ['Data source detail', `#/fleet/sources/${e(k.source)}`],

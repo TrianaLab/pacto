@@ -60,12 +60,12 @@
   const loadDeliveryHistoryView = once(() => import('./views/DeliveryHistoryView.svelte'));
   const loadStageView = once(() => import('./views/StageView.svelte'));
   const loadClusterView = once(() => import('./views/ClusterView.svelte'));
+  const loadPersonView = once(() => import('./views/PersonView.svelte'));
   const loadDeliveryPublishView = once(() => import('./views/DeliveryPublishView.svelte'));
   // The two least visited fleet lists, loaded on first use to keep the first download in budget.
   const loadFleetSourcesView = once(() => import('./views/FleetSourcesView.svelte'));
   const loadFleetEntityListView = once(() => import('./views/FleetEntityListView.svelte'));
   const loadFleetDomainsView = once(() => import('./views/FleetDomainsView.svelte'));
-  const loadFleetOwnersView = once(() => import('./views/FleetOwnersView.svelte'));
   // The legacy list views serve only the offline `pacto doc` export, never a Fleet host.
   const loadServiceListView = once(() => import('./views/ServiceListView.svelte'));
   const loadOwnersView = once(() => import('./views/OwnersView.svelte'));
@@ -545,10 +545,6 @@
       sort={route.params.sort || ''}
       {refreshTick}
     />
-  {:else if route.view === 'fleet-owners'}
-    <LazyView load={loadFleetOwnersView} text={route.params.text || ''} offset={route.params.offset || ''}
-      limit={route.params.limit || ''} hasNonCompliant={route.params.hasNonCompliant || ''} businessDomain={route.params.businessDomain || ''}
-      sort={route.params.sort || ''} {refreshTick} />
   {:else if route.view === 'fleet-domains'}
     <LazyView load={loadFleetDomainsView} text={route.params.text || ''} offset={route.params.offset || ''}
       limit={route.params.limit || ''} hasNonCompliant={route.params.hasNonCompliant || ''} ownerKey={route.params.ownerKey || ''}
@@ -603,6 +599,10 @@
       <LazyView load={loadFleetEntityView} kind={route.params.kind} entityKey={route.params.key} correlation={route.params.correlationID || ''}
         changesQuery={{ kind: route.params.changesKind || '', offset: route.params.changesOffset || '', limit: route.params.changesLimit || '', section: route.params.section || '' }} {refreshTick} {deliveryState} miraURL={entityMiraURL(capabilities)}
         canDeclare={capabilities?.declare === true} declareQuery={{ open: route.params.declare === '1', signed: route.params.signed || '' }} />
+    {/key}
+  {:else if route.view === 'fleet-person'}
+    {#key route.params.id}
+      <LazyView load={loadPersonView} id={route.params.id} {refreshTick} />
     {/key}
   {:else if route.view === 'fleet-cluster'}
     {#key route.params.name}

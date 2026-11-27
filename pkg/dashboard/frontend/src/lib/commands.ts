@@ -1,7 +1,7 @@
 /** Pure command-list builder for the ⌘K palette. No runes — unit-testable. */
 import {
   serviceUrl, ownerUrl, graphUrl, ownersUrl, readinessUrl, compareDiffUrl,
-  fleetOverviewUrl, fleetServicesUrl, fleetUrl, fleetOwnersUrl, fleetSourcesUrl, fleetDomainsUrl, fleetOfferingsUrl, fleetExternalsUrl, fleetGoldenPathsUrl,
+  fleetOverviewUrl, fleetServicesUrl, fleetUrl, fleetTeamsUrl, fleetSourcesUrl, fleetDomainsUrl, fleetOfferingsUrl, fleetExternalsUrl, fleetGoldenPathsUrl,
   fleetAttentionUrl, fleetChangesUrl, fleetEntityListUrl, buildUrl, glossaryUrl,
   deliveryInboxUrl, deliveryEnvironmentsUrl, deliveryAutonomyUrl, deliveryHistoryUrl, deliveryPublishUrl,
 } from './router';
@@ -59,7 +59,7 @@ const METRICS: Command = {
 const FLEET_TAIL: Command[] = [
   { kind: 'view', label: 'Data sources', href: fleetSourcesUrl() },
   { kind: 'view', label: 'Services', hint: HOME, href: fleetServicesUrl() },
-  { kind: 'view', label: 'Owners', hint: HOME, href: fleetOwnersUrl(), keywords: ['team'] },
+  { kind: 'view', label: 'Teams', hint: HOME, href: fleetTeamsUrl(), keywords: ['team', 'owners'] },
   { kind: 'view', label: 'Domains', hint: HOME, href: fleetDomainsUrl(), keywords: ['business domain'] },
   { kind: 'view', label: 'Golden paths', hint: 'Offerings', href: fleetGoldenPathsUrl(), keywords: ['template', 'golden path', 'create'] },
   { kind: 'view', label: 'Fleet map, full screen', hint: HOME, href: fleetUrl(), keywords: ['operational graph', 'graph'] },

@@ -495,9 +495,6 @@
   "src/views/entity/OfferingEntity.svelte": {
     "scale-unlimited/declaration-strict-value": 3
   },
-  "src/views/entity/OwnerEntity.svelte": {
-    "scale-unlimited/declaration-strict-value": 1
-  },
   "src/views/entity/RevisionEntity.svelte": {
     "scale-unlimited/declaration-strict-value": 3
   },

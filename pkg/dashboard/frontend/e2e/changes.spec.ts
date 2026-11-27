@@ -51,15 +51,9 @@ test.describe('WASM demo — what changed in a service', () => {
     expect(await rows.evaluateAll((rs) => rs.every((r) => r.getAttribute('data-kind') === 'owner'))).toBe(true);
   });
 
-  test('the owner ranking counts payments-service under payments-team', async ({ page }) => {
-    await open(page, '#/fleet/owners');
-    const aggregate = page.getByTestId('owners-aggregate');
-    await expect(aggregate.locator('.dist-legend')).toBeVisible({ timeout: T });
-    await aggregate.getByText('Per-owner breakdown').click();
-    const ranking = aggregate.locator('.hbars').filter({ hasText: 'Services per owner' });
-    await ranking.locator('a.hb-inner').filter({ has: page.getByText('payments-team', { exact: true }) }).first().click({ timeout: T });
-    await expect(page).toHaveURL(/ownerKey=team%3Apayments-team/, { timeout: T });
-    await expect(page.getByTestId('service-list')).toContainText('payments-service', { timeout: T });
+  test('the owner page counts payments-service under payments-team', async ({ page }) => {
+    await open(page, '#/fleet/owners/team%3Apayments-team');
+    await expect(page.getByTestId('owner-service-list')).toContainText('payments-service', { timeout: T });
   });
 
   test('orders-service keeps its conflict and says the link is inferred', async ({ page }) => {

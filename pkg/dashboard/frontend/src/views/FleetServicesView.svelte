@@ -7,7 +7,7 @@
   import { statusLabel, STATUS_FILTER_OPTIONS } from '../lib/format.ts';
   import { businessDomainLabel, GAP_WORDS, NO_DOMAIN, UNKNOWN_DOMAIN } from '../lib/entityLabels.ts';
   import { ownerKeyLabel, ownerKeyKind } from '../lib/owners.ts';
-  import { fleetOverviewUrl, fleetServicesUrl, fleetOwnersUrl, fleetExternalsUrl, hashForHref, fleetEntityUrl } from '../lib/router.ts';
+  import { fleetOverviewUrl, fleetServicesUrl, fleetTeamsUrl, fleetExternalsUrl, hashForHref, fleetEntityUrl } from '../lib/router.ts';
   import Breadcrumbs from '../components/Breadcrumbs.svelte';
   import EntityCombobox from '../components/EntityCombobox.svelte';
   import KnowledgeBanner from '../components/KnowledgeBanner.svelte';
@@ -441,7 +441,7 @@
     <section class="sv-inventory" aria-labelledby="sv-inv-h">
       <div class="sv-inv-head">
         <h2 id="sv-inv-h" class="t-section-title">{anyFilter ? 'What these filters select' : 'The whole service inventory'}</h2>
-        <a class="sv-viewall" href={fleetOwnersUrl()}>Browse owners</a>
+        <a class="sv-viewall" href={fleetTeamsUrl()}>Browse teams</a>
       </div>
       <div class="sv-inv-grid">
         <DistributionBar

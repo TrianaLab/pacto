@@ -66,6 +66,11 @@ export type FeedEvent = NonNullable<FeedAnswer['events']>[number];
 export type HistoryWindow = JSON200<'fleet-history'>;
 /** The diff from revision A to revision B, each change with the revision that made it. */
 export type RevisionCompare = JSON200<'fleet-compare'>;
+/** A team composed from contracts, the owner policy and signed records (#600 P8, P23). */
+export type TeamAnswer = JSON200<'fleet-team'>;
+export type TeamMember = NonNullable<TeamAnswer['members']>[number];
+/** A person's teams and a page of their recent decisions. */
+export type PersonAnswer = JSON200<'fleet-person'>;
 /** What accepting every proposed range of a service would sign, and the command that signs it. */
 export type AcceptPlanAnswer = JSON200<'fleet-accept'>;
 /** What carrying out an accept plan wrote, or why nothing was. */
@@ -556,6 +561,12 @@ export const api = {
     productGet(client.GET('/api/fleet/history', { params: { query: params } })),
   fleetCompare: (params: FleetCompareQuery): Promise<RevisionCompare> =>
     productGet(client.GET('/api/fleet/compare', { params: { query: params } })),
+  /** The members, contacts, approval rights, held changes and relations of a team, by canonical owner key. */
+  fleetTeam: (owner: string): Promise<TeamAnswer> =>
+    productGet(client.GET('/api/fleet/team', { params: { query: { owner } } })),
+  /** A person's teams and one page of the changes they made or decided on, newest first. */
+  fleetPerson: (id: string, cursor = ''): Promise<PersonAnswer> =>
+    productGet(client.GET('/api/fleet/people/{id}', { params: { path: { id }, query: cursor ? { cursor } : {} } })),
   fleetAttention: (params: FleetAttentionInput = {}): Promise<ProductAttentionList> =>
     productGet(client.GET('/api/fleet/attention', {
       params: { query: { ...params, staleOnly: params.staleOnly || undefined } },

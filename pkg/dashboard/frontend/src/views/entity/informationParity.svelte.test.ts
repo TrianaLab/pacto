@@ -26,6 +26,7 @@ vi.mock('../../lib/api.ts', async (importOriginal) => {
       fleetEntityDetail: (...a: unknown[]) => detailFn(...a),
       fleetRevisionDocument: (...a: unknown[]) => docFn(...a),
       fleetEntities: (...a: unknown[]) => entitiesFn(...(a as [])),
+      fleetTeam: () => new Promise(() => {}),
     },
   };
 });
@@ -594,24 +595,22 @@ describe('owner detail answers the posture question', () => {
 
   it('draws compliance, revision-match and freshness from the complete estate', async () => {
     detailFn.mockResolvedValue(richOwner());
-    // Service compliance is the posture figure, from the backend's tally over every
-    // service the owner key selects; the targets' is in the page's answer line.
-    entitiesFn.mockImplementation(() => Promise.resolve({ meta, total: 4, count: 0, limit: 1, offset: 0, entities: [],
-      aggregate: { services: 4, serviceCompliance: { compliant: 3, nonCompliant: 1 } } }) as never);
+    // Service compliance is the status strip (#600 P23); the estate's posture is under
+    // More details and the targets' is in the page's answer line.
+    entitiesFn.mockImplementation(() => Promise.resolve({ meta, total: 4, count: 0, limit: 24, offset: 0, entities: [] }) as never);
     const { target, component } = await mountView('owner', 'team/payments');
-    await vi.waitFor(() => expect(target.querySelector('[data-testid="posture-figure"]')).toBeTruthy());
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="owner-more"]')).toBeTruthy());
     const text = target.textContent || '';
     expect(text).toContain('2 running targets break their contract');
-    expect(Array.from(target.querySelectorAll('[data-testid="posture-figure"] a.prow-n')).map((a) => a.getAttribute('href')))
-      .toEqual(expect.arrayContaining([expect.stringContaining('ownerKey=team%2Fpayments')]));
+    expect(entitiesFn).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['service'], ownerKey: 'team/payments' }));
     // The estate, from the summary: the previews below it show one row each.
     expect(text).toContain('4');
     expect(text).toContain('9');
     expect(text).toContain('6');
     expect(text).toContain('1 invalid');
-    // The same three orthogonal questions the service page asks, never collapsed
-    // into one owner health score.
-    for (const fragment of ['Compliant', 'Exact', 'Stale evidence', 'Errors']) {
+    // The same orthogonal questions the service page asks, never collapsed into one
+    // owner health score; service compliance is the status strip's runtime part.
+    for (const fragment of ['Exact', 'Stale evidence', 'Errors']) {
       expect(text).toContain(fragment);
     }
     // And every bucket drills into THIS owner's backlog, not the fleet's.

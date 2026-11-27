@@ -48,7 +48,7 @@ describe('buildCommands — capability-aware views (Part 1: one destination per 
     expect(hrefs).toContain('#/fleet');
     expect(hrefs).toContain('#/fleet/services');
     expect(hrefs).toContain('#/fleet/graph');
-    expect(hrefs).toContain('#/fleet/owners');
+    expect(hrefs).toContain('#/fleet?groupBy=team');
     // Never the legacy roots on a Fleet host (no second door to a superseded UI).
     expect(hrefs).not.toContain('#/');
     expect(hrefs).not.toContain('#/graph');

@@ -153,28 +153,6 @@ test.describe('WASM demo — retained rows answer the question that is on screen
     for (const label of await rail.locator('section').evaluateAll((ss) => ss.map((x) => x.getAttribute('aria-label')))) expect(label).toBe('Error');
   });
 
-  test('an Owners search committed mid-flight does not leave the previous owners on screen', async ({ page }) => {
-    await page.goto('/#/fleet/owners');
-    await expect(page.getByTestId('owner-list')).toBeVisible({ timeout: T });
-    const before = await page.getByTestId('owner-list').locator('tbody tr').count();
-    expect(before).toBeGreaterThan(1);
-    const firstOwner = (await page.getByTestId('owner-list').locator('tbody th').first().textContent())!.trim();
-
-    const g = gate(page);
-    await g.hold('/api/fleet/entities');
-    await page.getByLabel('Search owners').fill(firstOwner.split(/\s+/)[0]);
-    // The list's own Search submit, not the navbar's global search trigger.
-    await page.locator('form[role="search"] button[type="submit"]').click();
-    await g.awaitHeld();
-
-    await expect(page.getByTestId('owner-list')).toHaveCount(0);
-    await expect(skeleton(page)).toBeVisible();
-
-    await g.release();
-    await expect(skeleton(page)).toHaveCount(0, { timeout: T });
-    expect(await page.getByTestId('owner-list').locator('tbody tr').count()).toBeLessThanOrEqual(before);
-  });
-
   test('changing the scoped Revisions inventory mid-flight does not show one service under another', async ({ page }) => {
     await page.goto('/#/fleet/revisions?service=payments-service');
     await expect(page.getByTestId('entity-list')).toBeVisible({ timeout: T });

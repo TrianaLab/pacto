@@ -23,7 +23,6 @@ const REPORTED: Record<string, string> = {
   'route.fleet-services': 'services',
   'route.entity.service': 'service',
   'route.entity.revision': 'revision',
-  'route.fleet-owners': 'owners',
   'route.entity.owner': 'owner',
   'route.changes': 'changes',
   'route.delivery-inbox': 'delivery-inbox',

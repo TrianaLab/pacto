@@ -113,7 +113,7 @@ test.describe('narration (G2)', () => {
         await expect(skipOf(page, f.sel)).toBeDisabled();
         // The same answer again this session rests on its final frame, and a route
         // change left no narration behind.
-        await page.goto('/#/fleet/owners');
+        await page.goto('/#/glossary');
         await expect(page.locator('h1').first()).toBeVisible({ timeout: 20_000 });
         expect(await narrations(page)).toBe(0);
         await f.open(page);
@@ -151,7 +151,7 @@ test.describe('narration (G2)', () => {
 
       test('does not autoplay while the tab is hidden', async ({ page }) => {
         // Ready on a page with no narrated figure, so the figure first renders hidden.
-        await appReady(page, '/#/fleet/owners');
+        await appReady(page, '/#/glossary');
         await page.evaluate(() => {
           sessionStorage.clear();
           Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });

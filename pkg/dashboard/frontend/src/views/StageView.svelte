@@ -191,7 +191,7 @@
                 <span class="sv-what"><strong>{typeLabel(en.type)}</strong> {versionLabel(en.from, data?.versions) || '–'} → {versionLabel(en.to, data?.versions) || '–'}</span>
                 <span class="sv-out"><span aria-hidden="true">{STATE_GLYPH[s]}</span> {(en.outcome || en.phase || 'not known').toLowerCase()}</span>
                 <span class="sv-by">
-                  {#if deciders(en).length}{#each deciders(en) as a, j (j)}<Person user={a.by} people={data.people} /> {decisionLabel(a.decision)}{j < deciders(en).length - 1 ? ', ' : ''}{/each}
+                  {#if deciders(en).length}{#each deciders(en) as a, j (j)}<Person user={a.by} people={data.people} link /> {decisionLabel(a.decision)}{j < deciders(en).length - 1 ? ', ' : ''}{/each}
                   {:else if en.phase === 'Held'}waiting for a person{:else}{en.actorClass === 'human' ? 'the person who asked' : 'automatic'}{/if}
                 </span>
                 {#if en.reason}<span class="sv-reason">{en.reason}</span>{/if}

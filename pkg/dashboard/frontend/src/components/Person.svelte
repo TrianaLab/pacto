@@ -3,18 +3,20 @@
   // from the session, a service account by its namespace and name, an
   // issuer#subject username by its subject. The username itself, often an
   // opaque identity provider subject, is in the copy button's tooltip and
-  // copied whole. The name wraps after @ . / # and never inside a word.
+  // copied whole. The name wraps after @ . / # and never inside a word. `link` makes a
+  // person's name open their person page (their teams and what they decided).
+  import { fleetPersonUrl } from '../lib/router.ts';
   import { personLabel } from '../lib/session.svelte.ts';
   import { breakableIdentifierHtml } from '../lib/format.ts';
   import Copyable from './Copyable.svelte';
 
-  let { user, people = null } = $props();
+  let { user, people = null, link = false } = $props();
   const name = $derived(personLabel(user, people));
   const sa = $derived(/^system:serviceaccount:([^:]+):([^:]+)$/.exec(user ?? ''));
   const own = $derived(!!sa && name === sa[2]);
 </script>
 
-{#if own}<span title={user}><bdi data-format="account">{sa[1]}/{sa[2]}</bdi></span>{:else}<span class="person"><bdi>{@html breakableIdentifierHtml(name)}</bdi>{#if user && name !== user}{' '}<span class="person-id"><Copyable value={user} label="username" iconOnly /></span>{/if}</span>{/if}
+{#if own}<span title={user}><bdi data-format="account">{sa[1]}/{sa[2]}</bdi></span>{:else}<span class="person">{#if link && user}<a href={fleetPersonUrl(user)}><bdi>{@html breakableIdentifierHtml(name)}</bdi></a>{:else}<bdi>{@html breakableIdentifierHtml(name)}</bdi>{/if}{#if user && name !== user}{' '}<span class="person-id"><Copyable value={user} label="username" iconOnly /></span>{/if}</span>{/if}
 
 <style>
   .person { overflow-wrap: break-word; }

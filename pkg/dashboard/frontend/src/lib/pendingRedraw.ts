@@ -20,8 +20,6 @@ const ENTITY = 'views/FleetEntityView.svelte';
 
 export const PENDING_REDRAW: Record<string, Pending> = {
   'fleet-entity-list': { phase: 'P21', files: ['views/FleetEntityListView.svelte'] },
-  'fleet-owners': { phase: 'P23', files: ['views/FleetOwnersView.svelte'] },
-  'fleet-entity:owner': { phase: 'P23', files: [ENTITY, 'views/entity/OwnerEntity.svelte'] },
   'fleet-services': { phase: 'P24', files: ['views/FleetServicesView.svelte'] },
   'fleet-externals': { phase: 'P24', files: ['views/FleetExternalsView.svelte'] },
   'fleet-entity:external': { phase: 'P24', files: [ENTITY, 'views/entity/ExternalEntity.svelte'] },

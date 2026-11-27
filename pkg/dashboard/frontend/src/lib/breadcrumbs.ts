@@ -1,6 +1,6 @@
 /** Breadcrumb trails derived from view state. Pure — unit-testable. */
 import {
-  graphUrl, fleetOverviewUrl, fleetServicesUrl, fleetOwnersUrl, fleetSourcesUrl, fleetDomainsUrl, fleetOfferingsUrl, fleetExternalsUrl, fleetGoldenPathsUrl, fleetEntityUrl, hashForHref,
+  graphUrl, fleetOverviewUrl, fleetServicesUrl, fleetTeamsUrl, fleetSourcesUrl, fleetDomainsUrl, fleetOfferingsUrl, fleetExternalsUrl, fleetGoldenPathsUrl, fleetEntityUrl, hashForHref,
 } from './router';
 
 export interface Crumb {
@@ -64,7 +64,7 @@ export function fleetEntityBreadcrumbs(detail: any): Crumb[] {
     case 'target':
       return [root, services, refCrumb(detail.target?.service, 'service'), { label: e.label || e.key || 'Operational target' }];
     case 'owner':
-      return [root, { label: 'Owners', href: fleetOwnersUrl() }, { label: e.label || e.key || 'owner' }];
+      return [root, { label: 'Teams', href: fleetTeamsUrl() }, { label: e.label || e.key || 'owner' }];
     case 'source':
       return [root, { label: 'Data sources', href: fleetSourcesUrl() }, { label: e.label || e.key || 'source' }];
     // ponytail: no Externals list page yet, so an external sits under Overview.

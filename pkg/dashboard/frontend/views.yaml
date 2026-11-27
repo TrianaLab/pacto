@@ -35,7 +35,7 @@ numbers:
   # What the frame holds now; P37 records the full after numbers.
   after:
     navItems: 7
-    views: 35
+    views: 34
     # The CSS budget over the built bundle (src/lib/cssBudget.test.ts, #600 P22b): unique
     # values per metric, what tokens.css defines and the values outside the tokens still
     # tolerated (CSS_BUDGET_OVER, which only shrinks). Print them with CSS_BUDGET_PRINT=1.
@@ -158,13 +158,14 @@ entries:
     mockup: '#/services?tab=externals'
   - id: route.fleet-owners
     kind: route
-    view: fleet-owners
+    view: fleet-overview
     url: '#/fleet/owners'
     page: Owners
     question: Who owns what, and which team carries the most problems?
     users: [any]
-    decision: keep
-    destination: Owners (P23), team treemap framed by domain with search
+    decision: merge
+    into: route.fleet-overview
+    destination: Home grouped by owner team, teams ranked by attention with search and the collapsed List; '#/fleet/owners' redirects there (amendment 2026-11-25i, P23)
     cli: fleet entities
     mcp: pacto_fleet_entities
     withPortal: collapse
@@ -523,7 +524,7 @@ entries:
     question: Who owns the exported services?
     users: [any]
     decision: keep
-    destination: unchanged; a Fleet host redirects it to #/fleet/owners
+    destination: unchanged; a Fleet host redirects it to Home grouped by owner team
     reason: offline export only, out of #600's scope
     withPortal: keep
     mockup: '#/owners'
@@ -1314,8 +1315,9 @@ entries:
     page: Owners
     question: How many owners, and how many services have none?
     users: [any]
-    decision: keep
-    destination: verdict line under the title (P23)
+    decision: merge
+    into: route.fleet-overview
+    destination: the ownership pillar of Home's More details and the team grouping's ranked list (P23)
     cli: fleet entities
     mcp: pacto_fleet_entities
     withPortal: keep
@@ -1326,8 +1328,8 @@ entries:
     question: How is ownership spread across every service?
     users: [platform-engineer]
     decision: merge
-    destination: the team treemap framed by domain with load and attention (P23)
-    into: route.fleet-owners
+    destination: Ownership and readiness under Home's More details (P23)
+    into: route.fleet-overview
     cli: fleet entities
     mcp: pacto_fleet_entities
     withPortal: collapse
@@ -1337,8 +1339,9 @@ entries:
     page: Owners
     question: Which owners match, and how many services does each have?
     users: [any]
-    decision: collapse
-    destination: team cards with search, paged at 400 teams; the table into the toggle (P23)
+    decision: merge
+    into: route.fleet-overview
+    destination: Home grouped by owner team, its ranked list and search; each team opens its owner page (P23)
     cli: fleet entities
     mcp: pacto_fleet_entities
     withPortal: collapse
@@ -2883,7 +2886,7 @@ entries:
     question: What does this team own, and what needs it?
     users: [service-owner, any]
     decision: keep
-    destination: unit chart of the team's services with domains, offerings and delivery aside (P23)
+    destination: '"Who relies on <team>, and whom does it rely on?" beside the Team card, with Offerings it uses as a fold (P23)'
     cli: fleet entity
     mcp: pacto_fleet_entity
     withPortal: keep
@@ -2908,7 +2911,7 @@ entries:
     users: [any]
     duplicates: [block.owner.figure]
     decision: merge
-    destination: the unit chart, its table in the toggle (P23)
+    destination: Every service it owns as cards, find, Show and Group, paged at 24 on the server (P23)
     into: block.owner.figure
     cli: fleet entities
     mcp: pacto_fleet_entities

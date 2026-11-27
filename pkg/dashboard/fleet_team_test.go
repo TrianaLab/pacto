@@ -132,6 +132,10 @@ func TestTeamMembersFromContractDRI(t *testing.T) {
 	if len(a.Members) != 4 || a.Members[0].Role != "dri" || a.Members[1].Role != "dri" || a.Owner.Href == "" || a.Owner.Label != "team-a" {
 		t.Errorf("members: %+v owner %+v", a.Members, a.Owner)
 	}
+	// The fixture's services call nobody: the relations are empty lists, never absent.
+	if r := a.Relations; r.Callers == nil || r.Callees == nil || r.Offerings == nil {
+		t.Errorf("relations %+v", r)
+	}
 	if !hasLimitation(a.Meta.Limitations, LimitationOwnerPolicyUnread) || a.Meta.AsOf.IsZero() || a.Hidden != (TeamHidden{}) {
 		t.Errorf("meta %+v hidden %+v", a.Meta, a.Hidden)
 	}

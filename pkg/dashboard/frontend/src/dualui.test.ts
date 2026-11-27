@@ -72,9 +72,9 @@ describe('dual-UI guard — Fleet host canonicalizes legacy routes to the produc
     unmount(app); document.body.removeChild(target);
   });
 
-  it('redirects the legacy Owners list to the product Owners list', async () => {
+  it('redirects the legacy Owners list to Home grouped by team', async () => {
     const { target, app } = await mountAt('#/owners');
-    expect(location.hash).toBe('#/fleet/owners');
+    expect(location.hash).toBe('#/fleet?groupBy=team');
     unmount(app); document.body.removeChild(target);
   });
 

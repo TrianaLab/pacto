@@ -4,7 +4,7 @@
   import { formatCount } from '../lib/format.ts';
   import { snapshotKnowledge, decideViewState, allClearAllowed } from '../lib/knowledgeState.ts';
   import { splitEntryPoints, businessDomainLabel, UNKNOWN_DOMAIN, NO_DOMAIN, GAP_WORDS } from '../lib/entityLabels.ts';
-  import { fleetAttentionUrl, fleetOverviewUrl, fleetSourcesUrl, fleetServicesUrl, fleetOwnersUrl, fleetEntityListUrl, fleetDomainsUrl, fleetEntityUrl, fleetGoldenPathsUrl, fleetExternalsUrl, fleetChangesUrl, fleetGraphDiscoveryUrl, deliveryInboxUrl, hashForHref } from '../lib/router.ts';
+  import { fleetAttentionUrl, fleetOverviewUrl, fleetSourcesUrl, fleetServicesUrl, fleetTeamsUrl, fleetEntityListUrl, fleetDomainsUrl, fleetEntityUrl, fleetGoldenPathsUrl, fleetExternalsUrl, fleetChangesUrl, fleetGraphDiscoveryUrl, deliveryInboxUrl, hashForHref } from '../lib/router.ts';
   import { ownershipSegments, ownershipHrefs, readinessSegments, complianceSegments, statusHrefs, healthSegments, knowledgeSegments, KNOWLEDGE_GAPS } from '../lib/distributions.ts';
   import { createProductLoader } from '../lib/productLoader.svelte.ts';
   import { formatDateTime, formatDate } from '../lib/dateFormat.ts';
@@ -23,6 +23,7 @@
   import TableToggle from '../components/TableToggle.svelte';
   import ShowingChip from '../components/ShowingChip.svelte';
   import WaitingStrip from '../components/WaitingStrip.svelte';
+  import TeamList from '../components/TeamList.svelte';
   import HelpTip from '../components/HelpTip.svelte';
   import PostureBars from '../components/viz/PostureBars.svelte';
   import DistributionBar from '../components/viz/DistributionBar.svelte';
@@ -326,6 +327,8 @@
       </div>
     </div>
     <LazyView load={loadFleetMap} variant="embedded" {params} {delivery} />
+    <!-- Grouped by team, every team is one search away (the Owners list, folded in, P23). -->
+    {#if params.groupBy === 'team'}<TeamList {refreshTick} />{/if}
   </section>
   {/if}
   {/snippet}
@@ -444,7 +447,7 @@
     <section class="band" id="sec-org" aria-labelledby="ov-org">
       <div class="ov-head">
         <div class="ov-title"><h3 id="ov-org" class="t-section-title">Ownership and readiness</h3><HelpTip label="ownership and readiness" text="Gaps in the contracts: whether ownership is declared at all and whether anyone assesses readiness. Failures at run time appear under Operational posture." /></div>
-        <a class="ov-viewall" href={fleetOwnersUrl()}>Browse owners</a>
+        <a class="ov-viewall" href={fleetTeamsUrl()}>Browse teams</a>
       </div>
       <div class="ov-org-grid">
         <DistributionBar

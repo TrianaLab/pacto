@@ -101,7 +101,11 @@ test.describe('the app frame', () => {
     await page.goto('/#/fleet/graph');
     await expect(page.getByTestId('fleet-map-summary')).toBeVisible({ timeout: T });
     await expect(primary(page).getByRole('link', { name: /^Home/ })).toHaveAttribute('aria-current', 'true');
-    for (const path of ['/#/fleet/services', '/#/fleet/owners', '/#/fleet/domains', '/#/fleet/changes']) {
+    // The Owners list folded into Home grouped by team (#600 P23).
+    await page.goto('/#/fleet/owners');
+    await expect(page).toHaveURL(/#\/fleet\?groupBy=team$/, { timeout: T });
+    await expect(primary(page).getByRole('link', { name: /^Home/ })).toHaveAttribute('aria-current', 'page');
+    for (const path of ['/#/fleet/services', '/#/fleet/domains', '/#/fleet/changes']) {
       await page.goto(path);
       await expect(page.locator('main h1').first()).toBeVisible({ timeout: T });
       await expect(primary(page).getByRole('link', { name: /^Home/ })).toHaveAttribute('aria-current', 'true');

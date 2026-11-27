@@ -21,6 +21,10 @@ describe('Person', () => {
   it('prints a plain username once', () => {
     expect(text({ user: 'kind-admin' })).toBe('kind-admin');
   });
+  it('opens the person page when it links, and stays text otherwise', () => {
+    text({ user: 'carol@example.com', link: true });
+    expect(document.body.querySelector('a')?.getAttribute('href')).toBe('#/fleet/people/carol%40example.com');
+  });
 });
 
 describe('Person wrapping', () => {

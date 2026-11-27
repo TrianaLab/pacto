@@ -262,7 +262,7 @@
         {:else if detail.target}
           <TargetEntity {detail} {deliveryState} {correlation} />
         {:else if detail.owner}
-          <OwnerEntity {detail} />
+          <OwnerEntity {detail} {refreshTick} />
         {:else if detail.source}
           <SourceEntity {detail} />
         {:else if detail.domain}

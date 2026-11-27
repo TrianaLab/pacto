@@ -155,19 +155,19 @@ test.describe('WASM demo — product pages', () => {
 
   test('L17: an owner navigates to one of its services', async ({ page }) => {
     await boot(page);
+    // The Owners list is Home grouped by team (#600 P23): its team list opens the owner.
     await page.goto('/#/fleet/owners');
-    // Exact: the ownership summary's own heading starts with "Ownership", which a
-    // substring name match reads as this page's title too.
-    await expect(page.getByRole('heading', { name: 'Owners', exact: true })).toBeVisible({ timeout: T });
-    const owner = page.locator('[data-testid="owner-list"] a.entity-link').first();
+    await expect(page).toHaveURL(/groupBy=team/, { timeout: T });
+    const list = page.getByTestId('team-list');
+    await list.locator('summary').click();
+    const owner = list.locator('a.tl-name').first();
     await expect(owner).toBeVisible({ timeout: T });
     await owner.click();
     await expect(page).toHaveURL(/#\/fleet\/owners\//);
-    const svc = page.locator('a.entity-link[href*="/fleet/services/"]').first();
-    if (await svc.count()) {
-      await svc.click();
-      await expect(page).toHaveURL(/#\/fleet\/services\//);
-    }
+    const svc = page.locator('[data-testid="owner-service-list"] a.oe-svc').first();
+    await expect(svc).toBeVisible({ timeout: T });
+    await svc.click();
+    await expect(page).toHaveURL(/#\/fleet\/services\//);
   });
 
   test('L18: a source navigates to a contributed entity', async ({ page }) => {

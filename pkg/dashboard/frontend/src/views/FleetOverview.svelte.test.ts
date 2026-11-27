@@ -471,7 +471,7 @@ describe('FleetOverview — every band draws a complete population', () => {
     overviewFn.mockResolvedValue(baseOverview(false));
     const { target, component } = mountView();
     await vi.waitFor(() => expect(target.querySelector('section[aria-labelledby="ov-org"]')).toBeTruthy());
-    expect(linkIn(target, 'ov-org', 'Browse owners')?.getAttribute('href')).toBe('#/fleet/owners');
+    expect(linkIn(target, 'ov-org', 'Browse teams')?.getAttribute('href')).toBe('#/fleet?groupBy=team');
     unmount(component); document.body.removeChild(target);
   });
 

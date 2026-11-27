@@ -765,7 +765,7 @@ button.detail-card-header {
 /* ── Pager ── */
 .pl-pager { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; margin-top: var(--sp-2); }
 .pl-range { color: var(--c-text-3); font-size: var(--text-sm); }
-.pl-pager-btns { display: flex; gap: var(--sp-2); }
+.pl-pager-btns { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .pl-page {
   padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-sm);
   font-size: var(--text-sm); color: var(--c-text); text-decoration: none; background: var(--c-surface);

@@ -15,7 +15,7 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/api.ts')>();
   // Keep the real facade behaviors (narrowEntityDetail, error classes); override only
   // the network call so the component exercises the real contract shapes.
-  return { ...actual, api: { fleetEntityDetail: (...a: unknown[]) => detailFn(...a), fleetEntities: () => new Promise(() => {}) } };
+  return { ...actual, api: { fleetEntityDetail: (...a: unknown[]) => detailFn(...a), fleetEntities: () => new Promise(() => {}), fleetTeam: () => new Promise(() => {}) } };
 });
 
 // @ts-expect-error — Svelte component has no declaration file
@@ -687,15 +687,15 @@ describe('FleetEntityView — owner and source pages (G)', () => {
       },
     });
     const { target, component } = await mountView('owner', 'platform-team');
-    await vi.waitFor(() => expect(target.textContent).toContain('Services'));
+    await vi.waitFor(() => expect(target.textContent).toContain('Every service it owns'));
     const text = target.textContent || '';
-    expect(text).toContain('2 of 4');       // services preview honest count
+    expect(text).toContain('Where it runs'); // the targets preview, under More details
     expect(text).toContain('Needs attention');
     expect(text).toContain('evidence stale');
     // The category reads as its label, the same as on the domain page.
     expect(target.querySelector('.oe-cat')?.textContent).toBe('Stale evidence');
-    // breadcrumb: Fleet > Owners > platform-team
-    expect(Array.from(target.querySelectorAll('nav a, nav span')).map((n) => n.textContent?.trim())).toEqual(expect.arrayContaining(['Owners']));
+    // breadcrumb: Overview > Teams > platform-team (Teams is Home grouped by team)
+    expect(Array.from(target.querySelectorAll('nav a, nav span')).map((n) => n.textContent?.trim())).toEqual(expect.arrayContaining(['Teams']));
     unmount(component); document.body.removeChild(target);
   });
 

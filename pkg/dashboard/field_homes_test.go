@@ -34,7 +34,7 @@ var fieldHomePayloads = []string{
 	"ProductDomainDetail", "ProductOfferingDetail", "ProductSourceDetail", "ProductTemplateDetail",
 	"Fleet.ExternalDetailData", "ProductAttentionItem", "StageHistory", "RecordOutputBody",
 	"LifecycleOutputBody", "TrustOutputBody", "BlameOutputBody", "UndoOutputBody", "StatsRecordsAnswer",
-	"Fleet.EntityStatus", "Fleet.ClusterSummary",
+	"Fleet.EntityStatus", "TeamAnswer", "PersonAnswer", "Fleet.ClusterSummary",
 }
 
 var fieldHomePages = map[string]bool{

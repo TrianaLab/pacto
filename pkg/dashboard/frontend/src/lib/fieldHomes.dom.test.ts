@@ -44,6 +44,8 @@ export const ENFORCED_PAGES: Record<string, { render: PageRenderer; sections?: s
   // (BlamePanel, UndoPanel) until the delivery phases fold them in (#600 P30).
   stage: { render: renderStage, sections: ['header', 'history', 'problems'] },
   cluster: { render: renderCluster },
+  owner: { render: renderOwner },
+  person: { render: renderPerson },
 };
 
 const { detailFn, attentionFn, served } = vi.hoisted(() => ({ detailFn: vi.fn(), attentionFn: vi.fn(), served: {} as Record<string, () => Promise<unknown>> }));
@@ -112,6 +114,33 @@ async function renderStage(target: HTMLElement): Promise<void> {
   const host = target.appendChild(document.createElement('div'));
   mount(StageView, { target: host, props: { namespace: String(h.namespace), name: 'stage' } });
   await vi.waitFor(() => expect(host.querySelector('[data-testid="stage-changes"]')).toBeTruthy());
+  flushSync();
+}
+
+/** renderOwner mounts the owner page over a full owner detail and team answer. */
+async function renderOwner(target: HTMLElement): Promise<void> {
+  // @ts-expect-error — Svelte component has no declaration file
+  const { default: FleetEntityView } = await import('../views/FleetEntityView.svelte');
+  const entity: Record<string, unknown> = { ...(await fullDetailFixture('ProductRef')), kind: 'owner' };
+  detailFn.mockResolvedValue({ entity, owner: await fullDetailFixture('ProductOwnerDetail'), entityStatus: await fullDetailFixture('Fleet.EntityStatus'), meta: await fullDetailFixture('Fleet.ProductMeta'), actions: [] });
+  const team = await fullDetailFixture('TeamAnswer');
+  served.fleetTeam = async () => team;
+  served.fleetEntities = async () => ({ entities: [], total: 0, meta: team.meta });
+  const host = target.appendChild(document.createElement('div'));
+  mount(FleetEntityView, { target: host, props: { kind: 'owner', entityKey: String(entity.key), refreshTick: 0 } });
+  await vi.waitFor(() => expect(host.querySelector('[data-testid="team-card"]')).toBeTruthy());
+  flushSync();
+}
+
+/** renderPerson mounts the person page over a full person answer. */
+async function renderPerson(target: HTMLElement): Promise<void> {
+  // @ts-expect-error — Svelte component has no declaration file
+  const { default: PersonView } = await import('../views/PersonView.svelte');
+  const p = await fullDetailFixture('PersonAnswer');
+  served.fleetPerson = async () => p;
+  const host = target.appendChild(document.createElement('div'));
+  mount(PersonView, { target: host, props: { id: String(p.identity) } });
+  await vi.waitFor(() => expect(host.querySelector('[data-testid="person-decisions"]')).toBeTruthy());
   flushSync();
 }
 

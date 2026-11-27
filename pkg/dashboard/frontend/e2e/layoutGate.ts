@@ -150,6 +150,29 @@ export function installScaleFixture(): void {
     if (route === '/api/capabilities' && inst && mcpMode() === 'served') inst.mcp = { ...(inst.mcp as object), served: true, source: 'this dashboard, at /mcp' };
     if (route === '/api/session' && mcpMode() === 'served') Object.assign(doc, { mode: 'shared', tokenLogin: true, signedIn: true, method: 'token', user: 'system:serviceaccount:pacto:pacto-viewer' });
     if (route === '/api/capabilities' && inst && mcpMode() === 'issuer') inst.mcp = { ...(inst.mcp as object), served: true, source: ISSUER_MCP_SOURCE };
+    // #600 P23: a team of forty more people with long identities (the Team card pages past
+    // twelve), long contacts and rules, and callers no team owns; a person with a long
+    // record of decisions over pages. Keys never change: added people and links carry none.
+    if (route === '/api/fleet/team') {
+      const at = new Date(Date.now() - 3_600_000).toISOString();
+      doc.members = [...((doc.members as unknown[]) ?? []), ...Array.from({ length: 40 }, (_, i) => {
+        const id = `${longName(`member-${i}`)}@platform-engineering.example`;
+        return i % 3 ? { identity: id, email: id, role: 'member', provenance: 'declared', sources: ['contract-contact'], asOf: at }
+          : { identity: longName(`signer-${i}`), role: 'member', provenance: 'observed', sources: ['record'], asOf: at };
+      })];
+      doc.contacts = [...((doc.contacts as unknown[]) ?? []), { type: 'chat', value: `#${longName('payments-oncall')}`, purpose: longName('escalation') },
+        { type: 'web', value: `https://wiki.example/${longName('runbooks')}`, purpose: 'runbooks' }];
+      doc.approvals = [...((doc.approvals as unknown[]) ?? []), `${longName('prod-two-eyes')}: signers from https://login.example whose subject matches ^.+@${longName('platform-engineering')}\\.example$ count as members of this team`];
+      const rel = doc.relations as Record<string, unknown[]> | undefined;
+      if (rel) rel.callers = [...rel.callers, ...Array.from({ length: 9 }, (_, i) => ({ label: longName(`No identified owner ${i}`), dependencies: 1000 + i }))];
+    }
+    if (route.startsWith('/api/fleet/people/')) {
+      const decisions = (doc.decisions as Record<string, unknown>[]) ?? [];
+      doc.decisions = [...decisions, ...Array.from({ length: 30 }, (_, i) => ({ at: new Date(Date.now() - i * 3_600_000).toISOString(), kind: i % 2 ? 'approve' : 'promote',
+        subject: { kind: 'service', key: '', label: longName(`decided-service-${i}`) }, stage: `${longName('prod')}/${longName(`stage-${i}`)}`, record: `rec-${'9'.repeat(40)}-${i}` }))];
+      doc.total = (doc.decisions as unknown[]).length + 90;
+      doc.nextCursor = 'scale-next';
+    }
     // A narrowed list (a domain, an owner, a status, a service, an offering's consumers)
     // keeps the engine's total: the fixture leaves the tallies that link to it (an
     // offering's phases, the non-compliant rankings) alone.
@@ -3222,7 +3245,8 @@ export const ROUTES: Route[] = [
   },
   { name: 'overview watched namespaces', open: async (page) => { await page.addInitScript(() => { (window as unknown as { __scoped?: boolean }).__scoped = true; }); await page.goto('/#/fleet'); await page.reload(); } }, // reload: the init script only runs on a new document
   { name: 'services', list: true, hash: '#/fleet/services' },
-  { name: 'owners', list: true, hash: '#/fleet/owners' },
+  // The Owners list folded into Home grouped by team (#600 P23): its old URL lands there.
+  { name: 'owners, now Home by team', hash: '#/fleet/owners' },
   { name: 'domains', list: true, hash: '#/fleet/domains' },
   { name: 'offerings', list: true, hash: '#/fleet/offerings' },
   { name: 'offerings failed', list: true, hash: '#/fleet/offerings?failed=1' },
@@ -3252,7 +3276,6 @@ export const ROUTES: Route[] = [
     },
   },
   { name: 'domains by health', list: true, hash: '#/fleet/domains?sort=health' },
-  { name: 'owners by gaps', list: true, hash: '#/fleet/owners?sort=gaps' },
   { name: 'fleet map full', hash: '#/fleet/graph' },
   { name: 'fleet map focus', hash: '#/fleet/graph/service/orders-service?hops=2' },
   { name: 'fleet map environments', hash: '#/fleet/graph?groupBy=environment' },
@@ -3539,7 +3562,21 @@ export const ROUTES: Route[] = [
       await expect(page.locator('[data-testid="target-key-chooser"] a')).toHaveCount(7, { timeout: 30_000 });
     },
   },
+  // The owner page (#600 P23): the Team card first, its folds and its table view opened;
+  // the person page with its decisions.
   { name: 'owner entity', hash: '#/fleet/owners/team:catalog-team' },
+  {
+    name: 'owner entity, details and table open',
+    open: async (page) => {
+      await page.goto('/#/fleet/owners/team%3Acatalog-team');
+      await expect(page.getByTestId('team-card')).toBeVisible({ timeout: 30_000 });
+      await page.locator('[data-testid="owner-offerings"], [data-testid="owner-more"]').evaluateAll((ds) => { for (const d of ds) (d as HTMLDetailsElement).open = true; });
+      const toggle = page.getByTestId('owner-relations-table');
+      if (await toggle.count()) await toggle.getByRole('button').click();
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  { name: 'person page', hash: '#/fleet/people/lena.fischer' },
   { name: 'domain entity', hash: '#/fleet/domains/commerce' },
   { name: 'offering entity', hash: '#/fleet/offerings/messaging' },
   { name: 'offering entity postgresql unsigned provisioning', hash: '#/fleet/offerings/postgresql' },

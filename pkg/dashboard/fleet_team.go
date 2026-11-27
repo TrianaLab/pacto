@@ -64,6 +64,7 @@ type TeamAnswer struct {
 	Approvals []string                  `json:"approvals" doc:"What the owner policy lets signers do for the team, in words: who counts as its members and who may set the owner of any service"`
 	Pending   []TeamPending             `json:"pending" doc:"Held changes on Stages you may read whose question names the team"`
 	Hidden    TeamHidden                `json:"hidden"`
+	Relations fleet.TeamRelations       `json:"relations" doc:"Who relies on the team and whom it relies on, over the services you may see"`
 }
 
 // PersonTeam is one team a person belongs to and why.
@@ -169,6 +170,7 @@ func (s *Server) fleetTeam(ctx context.Context, in *fleetTeamInput) (*fleetTeamO
 	}
 	ans.Pending = pendingOn(read.ops, key)
 	ans.Hidden = hiddenOfTeam(full, q, owner, services, members)
+	ans.Relations = q.TeamRelations(owner)
 	ans.Members = members.sorted()
 	return &fleetTeamOutput{Body: ans}, nil
 }

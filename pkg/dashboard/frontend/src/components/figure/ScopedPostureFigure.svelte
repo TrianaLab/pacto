@@ -9,7 +9,7 @@
   import { api } from '../../lib/api.ts';
   import { createProductLoader } from '../../lib/productLoader.svelte.ts';
   import { complianceSegments, statusHrefs } from '../../lib/distributions.ts';
-  import { fleetServicesUrl, fleetDomainsUrl, fleetOwnersUrl, hashForHref } from '../../lib/router.ts';
+  import { fleetServicesUrl, fleetDomainsUrl, fleetTeamsUrl, hashForHref } from '../../lib/router.ts';
   import { formatCount } from '../../lib/format.ts';
   import { formatDate } from '../../lib/dateFormat.ts';
   import { elidable } from '../../lib/elide.ts';
@@ -38,7 +38,7 @@
   const total = $derived(agg?.services ?? 0);
   const segments = $derived(complianceSegments(agg?.serviceCompliance, statusHrefs((status) => fleetServicesUrl({ ...filter, status }))));
   const span = $derived(spanLoader.data ?? null);
-  const spanAll = $derived(isOwner ? fleetDomainsUrl({ ownerKey: filter.ownerKey }) : fleetOwnersUrl({ businessDomain: filter.businessDomain }));
+  const spanAll = $derived(isOwner ? fleetDomainsUrl({ ownerKey: filter.ownerKey }) : fleetTeamsUrl());
   const unidentified = $derived((agg?.ownership?.unowned ?? 0) + (agg?.ownership?.unknown ?? 0) + (agg?.ownership?.conflicting ?? 0) + (agg?.unidentifiedOwnership ?? 0));
 </script>
 
