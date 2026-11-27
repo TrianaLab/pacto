@@ -66,3 +66,17 @@ func TestRowPausedReadErrorIsUnknown(t *testing.T) {
 		}
 	}
 }
+
+func TestReportedPaused(t *testing.T) {
+	if p := ReportedPaused(StageStatus{}, "eu-prod"); p == nil || p.Reason != PausedPromoterUnknown || p.Message != "paused state not reported by eu-prod" {
+		t.Fatalf("nothing reported is unknown: %+v", p)
+	}
+	running := StageStatus{Conditions: []Condition{{Type: ConditionDeliveryPaused, Status: "False", Reason: PausedRunning}}}
+	if p := ReportedPaused(running, "eu-prod"); p != nil {
+		t.Fatalf("reported running: %+v", p)
+	}
+	down := StageStatus{Conditions: []Condition{{Type: ConditionDeliveryPaused, Status: "True", Reason: PausedWatchFailed}}}
+	if p := ReportedPaused(down, "eu-prod"); p == nil || p.Reason != PausedWatchFailed {
+		t.Fatalf("reported paused: %+v", p)
+	}
+}

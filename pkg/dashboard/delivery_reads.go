@@ -651,16 +651,25 @@ func environmentRowOf(st delivery.StageObject, held map[string]int, paused map[s
 // pausesOf reads the promoter heartbeat once and says, by delivery.StageKey,
 // which of stages the promoter is down or degraded for (delivery.RowPaused, the rule
 // the CLI and MCP share). A heartbeat that cannot be read is named in l and
-// marks every Stage paused, never running.
+// marks every Stage of this cluster paused, never running. A Stage of another
+// cluster reads only what that cluster reported (delivery.ReportedPaused).
 func pausesOf(ctx context.Context, api DeliveryAPI, l *Listing, stages []delivery.StageObject) map[string]*delivery.Paused {
 	renew, duration, err := api.Heartbeat(ctx)
 	if err != nil {
 		l.Unreadable = append(l.Unreadable, "the promoter heartbeat (lease "+delivery.HeartbeatLease+"): "+err.Error())
 		l.Completeness = "partial"
 	}
+	names := map[string]string{}
+	for _, c := range l.Clusters {
+		names[c.ID] = cmp.Or(c.Name, c.ID)
+	}
 	now, out := time.Now(), map[string]*delivery.Paused{}
 	for _, st := range stages {
-		if p := delivery.RowPaused(renew, duration, now, st.Status, err); p != nil {
+		p := delivery.RowPaused(renew, duration, now, st.Status, err)
+		if c := st.Metadata.Cluster; c != "" {
+			p = delivery.ReportedPaused(st.Status, cmp.Or(names[c], c))
+		}
+		if p != nil {
 			out[delivery.StageKey(st.Metadata, st.Metadata.Name)] = p
 		}
 	}

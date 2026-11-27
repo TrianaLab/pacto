@@ -72,3 +72,14 @@ func RowPaused(renew *time.Time, durationSeconds *int32, now time.Time, status S
 	}
 	return p
 }
+
+// ReportedPaused is the pause a Stage of another cluster shows: only what
+// that cluster's promoter reported on it (DeliveryPaused), never the reader's
+// own heartbeat, which says nothing about that promoter. A Stage that reports
+// no DeliveryPaused is PromoterUnknown, never running.
+func ReportedPaused(status StageStatus, cluster string) *Paused {
+	if conditionOf(status, ConditionDeliveryPaused) == nil {
+		return &Paused{Reason: PausedPromoterUnknown, Message: "paused state not reported by " + cluster}
+	}
+	return PausedOf(status)
+}

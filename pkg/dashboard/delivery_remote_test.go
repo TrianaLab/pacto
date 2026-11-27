@@ -393,3 +393,34 @@ func TestRemoteUnreadablePartialCluster(t *testing.T) {
 		"unreadable records list under the member: %v", cl)
 	expect(t, member.next("pacto delivery approve op -n prod") == "decide it on the hub", "act %q", member.next("x"))
 }
+
+// TestRemotePausedNeverReadsHomeHeartbeat: a Stage of another cluster shows
+// only the pause its own promoter reported, unknown when it reported none,
+// whatever this cluster's heartbeat says.
+func TestRemotePausedNeverReadsHomeHeartbeat(t *testing.T) {
+	home, remote := sampleCluster("acme:team-checkout"), euCluster()
+	base := startRemotes(t, home, eu(remote))
+	rows := func() (local, far map[string]any) {
+		_, envs := call(t, http.MethodGet, base+"/api/delivery/environments?service=payments", nil)
+		for _, r := range envs["environments"].([]any) {
+			if m := r.(map[string]any); clusterOf(m) == euID {
+				far = m
+			} else {
+				local = m
+			}
+		}
+		expect(t, local != nil && far != nil, "one local and one remote row: %v", envs["environments"])
+		return local, far
+	}
+	local, far := rows()
+	p, _ := far["paused"].(map[string]any)
+	expect(t, local["paused"] == nil, "a fresh home heartbeat: %v", local)
+	expect(t, far["state"] == "paused" && p["reason"] == delivery.PausedPromoterUnknown && p["message"] == "paused state not reported by eu-prod",
+		"a remote that reported nothing is unknown, not running: %v", far)
+	remote.stages[0].Status.Conditions = []delivery.Condition{{Type: delivery.ConditionDeliveryPaused, Status: "False", Reason: delivery.PausedRunning}}
+	home.heartbeat = new(time.Now().Add(-6 * time.Minute))
+	local, far = rows()
+	p, _ = local["paused"].(map[string]any)
+	expect(t, p["reason"] == delivery.PausedPromoterNotSeen, "a stale home heartbeat pauses the home Stage: %v", local)
+	expect(t, far["paused"] == nil, "and leaves the remote one as its promoter reported it: %v", far)
+}
