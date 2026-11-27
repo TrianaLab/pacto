@@ -51,7 +51,7 @@
     "scale-unlimited/declaration-strict-value": 1
   },
   "src/components/ConfirmAction.svelte": {
-    "scale-unlimited/declaration-strict-value": 3
+    "scale-unlimited/declaration-strict-value": 2
   },
   "src/components/ContractConfiguration.svelte": {
     "scale-unlimited/declaration-strict-value": 1
@@ -72,7 +72,7 @@
     "scale-unlimited/declaration-strict-value": 3
   },
   "src/components/DecisionPanel.svelte": {
-    "scale-unlimited/declaration-strict-value": 5
+    "scale-unlimited/declaration-strict-value": 2
   },
   "src/components/DeclarePanel.svelte": {
     "scale-unlimited/declaration-strict-value": 2
@@ -158,9 +158,6 @@
   "src/components/KnowledgeBanner.svelte": {
     "scale-unlimited/declaration-strict-value": 2
   },
-  "src/components/LadderBlock.svelte": {
-    "scale-unlimited/declaration-strict-value": 1
-  },
   "src/components/LimitationsList.svelte": {
     "scale-unlimited/declaration-strict-value": 1
   },
@@ -206,9 +203,6 @@
   },
   "src/components/ProductEmptyState.svelte": {
     "scale-unlimited/declaration-strict-value": 3
-  },
-  "src/components/ProposePanel.svelte": {
-    "scale-unlimited/declaration-strict-value": 1
   },
   "src/components/ProvenanceLetter.svelte": {
     "scale-unlimited/declaration-strict-value": 2
@@ -392,17 +386,11 @@
     "scale-unlimited/declaration-strict-value": 5,
     "declaration-no-important": 1
   },
-  "src/views/DeliveryChangeView.svelte": {
-    "scale-unlimited/declaration-strict-value": 2
-  },
   "src/views/DeliveryEnvironmentsView.svelte": {
     "scale-unlimited/declaration-strict-value": 10,
     "declaration-no-important": 1
   },
   "src/views/DeliveryHistoryView.svelte": {
-    "scale-unlimited/declaration-strict-value": 5
-  },
-  "src/views/DeliveryInboxView.svelte": {
     "scale-unlimited/declaration-strict-value": 5
   },
   "src/views/DeliveryPublishView.svelte": {

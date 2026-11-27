@@ -19,6 +19,8 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
   };
 });
 
+// No undo window here: ProposePanel's own test holds the ten seconds.
+vi.mock('../lib/actions.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../lib/actions.ts')>()), UNDO_MS: 0 }));
 import { ApiError } from '../lib/api.ts';
 import { session as auth, loadSession } from '../lib/session.svelte.ts';
 import { deliveryAutonomyUrl } from '../lib/router.ts';

@@ -8,6 +8,7 @@
   // to the opener when it closes (UX review A3).
   import { ACTION_SPECS, UNDO_MS, hold } from '../lib/actions.ts';
   import RefusalNotice from './RefusalNotice.svelte';
+  import Button from '../lib/primitives/Button.svelte';
 
   /**
    * @typedef {{ identity?: string, record?: string, recordHref?: string, message?: string }} Receipt
@@ -86,13 +87,13 @@
   {#if stage === 'review'}
     {#if undone}<p class="t-meta" role="status" data-testid="confirm-undone">Nothing was sent.</p>{/if}
     <div class="ca-actions">
-      <button type="button" class="btn btn-primary" data-autofocus data-testid="confirm-go" onclick={confirm}>{spec.confirm}</button>
-      <button type="button" class="btn" onclick={onClose}>Cancel</button>
+      <Button variant="primary" data-autofocus data-testid="confirm-go" onclick={confirm}>{spec.confirm}</Button>
+      <Button onclick={onClose}>Cancel</Button>
     </div>
   {:else if stage === 'holding'}
     <div class="ca-actions" role="status">
       <span data-testid="confirm-hold">Sending in {left} s</span>
-      <button type="button" class="btn btn-primary" data-autofocus data-testid="confirm-undo" onclick={undo}>Undo</button>
+      <Button variant="primary" data-autofocus data-testid="confirm-undo" onclick={undo}>Undo</Button>
     </div>
   {:else if stage === 'sending'}
     <p role="status">Sending…</p>
@@ -104,10 +105,10 @@
         {receipt?.message || 'Done.'}
       {/if}
     </p>
-    <div class="ca-actions"><button type="button" class="btn" data-autofocus onclick={onClose}>Close</button></div>
+    <div class="ca-actions"><Button data-autofocus onclick={onClose}>Close</Button></div>
   {:else}
     <RefusalNotice error={failure} />
-    <div class="ca-actions"><button type="button" class="btn" onclick={onClose}>Close</button></div>
+    <div class="ca-actions"><Button onclick={onClose}>Close</Button></div>
   {/if}
 </dialog>
 
@@ -121,8 +122,8 @@
   .ca::backdrop { background: rgb(0 0 0 / 40%); }
   .ca h2, .ca p { margin: 0; overflow-wrap: anywhere; }
   .ca-plan { margin: 0; padding-inline-start: var(--sp-5); overflow-wrap: anywhere; }
-  .ca-impact { font-weight: 600; }
+  .ca-impact { font-weight: var(--weight-semibold); }
   .ca-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
-  .ca-actions .btn { min-block-size: var(--touch-min); }
-  @media (pointer: coarse) { .ca-actions .btn { min-block-size: 44px; } }
+  .ca-actions :global(.btn) { min-block-size: var(--touch-min); }
+  @media (pointer: coarse) { .ca-actions :global(.btn) { min-block-size: 44px; } }
 </style>

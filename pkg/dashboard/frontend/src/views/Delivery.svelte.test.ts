@@ -12,7 +12,7 @@ import { parse } from 'svelte/compiler';
 const fns = vi.hoisted(() => ({
   session: vi.fn(), inbox: vi.fn(), environments: vi.fn(), published: vi.fn(), history: vi.fn(),
   operation: vi.fn(), plan: vi.fn(), propose: vi.fn(), decide: vi.fn(), cancel: vi.fn(), signOut: vi.fn(),
-  blame: vi.fn(), undo: vi.fn(), refusals: vi.fn(), lifecycle: vi.fn(), record: vi.fn(),
+  blame: vi.fn(), undo: vi.fn(), refusals: vi.fn(), lifecycle: vi.fn(), record: vi.fn(), feed: vi.fn(),
 }));
 vi.mock('../lib/api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/api.ts')>();
@@ -27,9 +27,12 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
       deliveryCancel: (...a: unknown[]) => fns.cancel(...a), signOut: () => fns.signOut(),
       deliveryBlame: (...a: unknown[]) => fns.blame(...a), deliveryUndo: (...a: unknown[]) => fns.undo(...a), deliveryRecord: (...a: unknown[]) => fns.record(...a),
       deliveryRefusals: () => fns.refusals(),
+      fleetEntities: () => Promise.resolve({ entities: [], truncated: true }), fleetFeed: (...a: unknown[]) => fns.feed(...a),
     },
   };
 });
+// No undo window in these views' tests: ConfirmAction's and ProposePanel's own tests hold the ten seconds.
+vi.mock('../lib/actions.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../lib/actions.ts')>()), UNDO_MS: 0 }));
 
 import { ApiError } from '../lib/api.ts';
 import { session as auth, loadSession } from '../lib/session.svelte.ts';
@@ -70,6 +73,17 @@ function render(C: any, props: Record<string, unknown> = {}) {
   return { target, destroy: () => { unmount(c); target.remove(); } };
 }
 
+// Each answer confirms its plan first (ConfirmAction): press Confirm, then Close the
+// receipt so the page hears of the decision.
+async function confirmGo() {
+  const go = document.querySelector<HTMLButtonElement>('[data-testid="confirm-go"]');
+  if (!go) return;
+  go.click();
+  await settle();
+  const done = document.querySelector('[data-testid="confirm-action"][data-stage="done"]');
+  if (done) { [...done.querySelectorAll('button')].find((b) => b.textContent === 'Close')?.click(); await settle(); }
+}
+
 // jsdom's selector engine misreads an `&` inside an attribute value.
 const linkTo = (t: HTMLElement, href: string) => [...t.querySelectorAll('a')].find((a) => a.getAttribute('href') === href);
 // The text a reader sees: a closed help tip stays in the DOM, hidden, so leave it out.
@@ -84,6 +98,8 @@ beforeEach(() => {
   auth.data = null; auth.error = null; auth.loaded = false;
   fns.session.mockResolvedValue(shared());
   fns.refusals.mockResolvedValue({ asOf: listing.asOf, recorded: false, completeness: "partial", refusals: [] });
+  fns.environments.mockResolvedValue({ ...listing, environments: [], counts: { byEnvironment: [] } });
+  fns.feed.mockResolvedValue({ events: [] });
   sessionStorage.clear();
   location.hash = '#/delivery';
 });
@@ -116,6 +132,67 @@ describe('inbox', () => {
     expect(text(target)).not.toContain('system:');
     destroy();
   });
+  it('approves a change that breaks nobody in place: the server says who may, ConfirmAction sends it, and the count follows', async () => {
+    fns.inbox.mockResolvedValue({ ...listing, frozen: [], errored: [],
+      held: [{ namespace: 'prod', name: 'op2', stage: 'pay', type: 'delivery.pacto.trianalab.io/promote', fromVersion: '1.0.0', toVersion: '1.1.0', to: D2, phase: 'Held', question: 'ship 1.1.0?', decision: 'approve', owners: ['team-checkout'] }] });
+    fns.operation.mockResolvedValue({ actions: ['approve', 'reject'], operation: { status: { plan: { floor: { owners: ['team-checkout'] } } } } });
+    fns.decide.mockResolvedValue({ approval: 'op2-a1' });
+    const { target, destroy } = render(DeliveryInboxView);
+    await settle();
+    expect(text(target.querySelector('.page-hd-count') as HTMLElement)).toBe('1 waiting for a decision');
+    const approve = target.querySelector('[data-testid="inbox-approve"]') as HTMLButtonElement;
+    expect(approve.getAttribute('aria-label')).toBe('Approve: 1.0.0 to 1.1.0 goes to prod/pay');
+    approve.click();
+    await settle();
+    expect(fns.operation).toHaveBeenCalledWith('prod', 'op2');
+    const dlg = document.querySelector('[data-testid="confirm-action"]') as HTMLElement;
+    expect(text(dlg)).toContain('The server lets you answer: the question names team-checkout.');
+    expect(fns.decide).not.toHaveBeenCalled();
+    await confirmGo();
+    expect(fns.decide).toHaveBeenCalledWith('prod', 'op2', 'approve', '');
+    expect(text(target.querySelector('[data-testid="inbox-decided"]') as HTMLElement)).toBe('Approved by you · signed op2-a1');
+    expect(text(target.querySelector('.page-hd-count') as HTMLElement)).toBe('0 waiting for a decision');
+    destroy();
+  });
+
+  it('opens the change page instead when the server offers no approve, and never inlines a breaking change', async () => {
+    fns.inbox.mockResolvedValue({ ...listing, frozen: [], errored: [],
+      held: [{ namespace: 'prod', name: 'op2', stage: 'pay', type: 'delivery.pacto.trianalab.io/promote', to: D2, phase: 'Held', decision: 'approve', owners: ['team-checkout'] },
+        { namespace: 'prod', name: 'op3', stage: 'pay', type: 'delivery.pacto.trianalab.io/promote', to: D2, phase: 'Held', decision: 'approve', owners: ['team-checkout'], consumers: ['checkout'] }] });
+    fns.operation.mockResolvedValue({ actions: ['cancel'], operation: {} });
+    const { target, destroy } = render(DeliveryInboxView);
+    await settle();
+    expect(target.querySelectorAll('[data-testid="inbox-approve"]')).toHaveLength(1);
+    (target.querySelector('[data-testid="inbox-approve"]') as HTMLButtonElement).click();
+    await settle();
+    expect(location.hash).toBe('#/delivery/changes/prod/op2');
+    expect(document.querySelector('[data-testid="confirm-action"]')).toBeNull();
+    destroy();
+  });
+
+  it('zooms a station in place: its Stages with what may be done there, and the way back to the map', async () => {
+    fns.inbox.mockResolvedValue({ ...listing, frozen: [], errored: [], held: [], byEnvironment: [{ environment: 'prod', held: 0, frozen: 0, errored: 0, upstream: ['test'] }] });
+    fns.environments.mockImplementation((q: { environment?: string }) => Promise.resolve(q?.environment === 'prod'
+      ? { ...listing, page: { total: 1, offset: 0, limit: 24 }, environments: [{ namespace: 'prod', stage: 'pay', service: 'payments', environment: 'prod', version: '2.0.0', offers: [{ action: 'freeze', available: true }] }] }
+      : { ...listing, environments: [], counts: { byEnvironment: [{ environment: 'test', stages: 2, verified: 2 }, { environment: 'prod', stages: 1, unverified: 1, upstream: ['test'] }] } }));
+    let r = render(DeliveryInboxView);
+    await settle();
+    const stations = [...r.target.querySelectorAll('[data-testid="delivery-station"]')].map((e) => text(e as HTMLElement).trim());
+    expect(stations).toEqual(['test 2 Stages ✓2 verified', 'prod 1 Stage ?1 unverified']);
+    expect(linkTo(r.target, '#/delivery/inbox?focus=env%3Aprod')).toBeDefined();
+    r.destroy();
+    r = render(DeliveryInboxView, { focus: 'env:prod' });
+    await settle();
+    const zoom = r.target.querySelector('[data-testid="delivery-zoom"]') as HTMLElement;
+    expect(zoom.querySelector('h2')?.textContent).toBe('prod');
+    expect(text(zoom)).toContain('Promotes from test');
+    expect(text(zoom.querySelector('[data-testid="zoom-stages"]') as HTMLElement)).toContain('payments 2.0.0');
+    expect(zoom.querySelector('[data-testid="service-delivery-offer"]')).not.toBeNull();
+    expect(zoom.querySelector('[data-testid="zoom-out"]')?.getAttribute('href')).toBe('#/delivery/inbox');
+    expect(fns.inbox).toHaveBeenLastCalledWith(expect.objectContaining({ environment: 'prod' }));
+    r.destroy();
+  });
+
   it('shows each held change as one line, what breaks and for whom, and a Decide link', async () => {
     fns.inbox.mockResolvedValue({ ...listing, frozen: [{ namespace: 'prod', stage: 'pay', service: 'payments', environment: 'prod', frozenReason: 'Errored', verified: false, failed: false, frozen: true, autoHold: false, held: 0, actions: [] }],
       errored: [{ namespace: 'prod', name: 'e1', stage: 'pay', type: 'delivery.pacto.trianalab.io/promote', phase: 'Concluded', outcome: 'Errored' }],
@@ -712,16 +789,18 @@ describe('installation ladder (511-S5)', () => {
     destroy();
   });
 
-  it('the inbox shows the ladder proposal as one block above the figure', async () => {
+  it('draws the ladder proposal as a proposed station, and asks only a person who may confirm it', async () => {
     const digest = `sha256:${'5be1'.repeat(16)}`;
     fns.inbox.mockResolvedValue({ ...listing, frozen: [], errored: [], held: [],
       byEnvironment: [{ environment: 'staging', held: 1, frozen: 0, errored: 0 }],
       ladder: { declared: [{ name: 'staging', source: 'chart', provenance: 'declared' }], confirmed: [], proposal: [{ name: 'perf', source: 'namespaces *-perf, 3 found', provenance: 'inferred' }], proposalDigest: digest, canConfirm: false, command: `pacto delivery ladder confirm --proposal ${digest}` } });
     const { target, destroy } = render(DeliveryInboxView);
     await settle();
-    const blocks = target.querySelectorAll('[data-testid="inbox-ladder"]');
-    expect(blocks).toHaveLength(1);
-    expect([...blocks[0].querySelectorAll('button')].some((b) => b.textContent === 'Confirm')).toBe(false);
+    expect(target.querySelector('[data-testid="inbox-ladder"]')).toBeNull();
+    const perf = [...target.querySelectorAll('[data-testid="delivery-station"]')].find((e) => e.textContent!.includes('perf')) as HTMLElement;
+    expect(perf.classList.contains('dl-inf')).toBe(true);
+    expect(perf.getAttribute('title')).toBe('proposed from namespaces *-perf, 3 found');
+    expect(text(perf)).toContain('proposed');
     destroy();
   });
 
@@ -752,6 +831,9 @@ describe('installation ladder (511-S5)', () => {
     expect(text(target.querySelector('.page-hd-count') as HTMLElement)).toBe('1 waiting for a decision');
     expect(text(target.querySelector('[data-testid="inbox-answer"]') as HTMLElement)).toContain('The installation ladder proposal waits for you to confirm it.');
     expect(text(target.querySelector('[data-testid="inbox-empty"] h2') as HTMLElement)).toBe('Only the installation ladder waits on you');
+    const row = target.querySelector('[data-testid="inbox-ladder"]') as HTMLElement;
+    expect(text(row)).toContain('Confirm perf as an environment');
+    expect(text(row)).toContain(`pacto delivery ladder confirm --proposal ${digest}`);
     destroy();
   });
 });
@@ -1087,15 +1169,21 @@ describe('change detail', () => {
     let r = render(DeliveryChangeView, { namespace: 'prod', name: 'op1' });
     await settle();
     const folds = [...r.target.querySelectorAll('details.fold')] as HTMLDetailsElement[];
-    expect(folds.map((d) => d.querySelector('summary h2')?.textContent)).toEqual(['Affected services (5)', 'Checks', 'Details']);
+    expect(folds.map((d) => d.querySelector('summary h2')?.textContent)).toEqual(['Affected services (5)', 'Checks', 'Who put the running version here', 'Details']);
     // The plan's one check ended Unknown: a problem, so the checks start open; the rest stay folded.
-    expect(folds.map((d) => d.open)).toEqual([false, true, false]);
+    expect(folds.map((d) => d.open)).toEqual([false, true, false, false]);
     expect(text(folds[1].querySelector('summary') as HTMLElement)).toContain('1 unknown');
-    // The decision comes before every fold.
+    // What the decision rests on comes first, then the decision, then every fold.
+    const rests = r.target.querySelector('[data-testid="change-rests-on"]') as HTMLElement;
+    expect(text(rests)).toContain('What Pacto predicted: It would wait for a person to decide.');
+    expect(text(rests)).toContain('5 services made a person necessary: a, b, c and 2 others.');
     const panel = r.target.querySelector('[data-testid="decision-panel"]')!;
+    expect(rests.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(panel.compareDocumentPosition(folds[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Blame is a read view: nothing is read until its fold opens.
+    expect(fns.blame).not.toHaveBeenCalled();
     // Cancelling a held change is a detail, not a second answer next to the decision.
-    expect(folds[2].querySelector('.cd-actions')).not.toBeNull();
+    expect(folds[3].querySelector('.cd-actions')).not.toBeNull();
     // "See all" opens the fold that lists them.
     (panel.querySelector('.dp-more') as HTMLButtonElement).click();
     expect(folds[0].open).toBe(true);
@@ -1240,6 +1328,7 @@ describe('change detail', () => {
     expect(predicted.querySelectorAll('.badge-ok').length).toBe(1);
     approve.click();
     await settle();
+    await confirmGo();
     expect(fns.decide).toHaveBeenCalledWith('prod', 'op1', 'approve', 'orders 1.4 is ready for payments 3');
     destroy();
   });
@@ -1272,6 +1361,7 @@ describe('change detail', () => {
     expect(target.querySelector('[data-testid="decision-stale"]')).toBeNull();
     target.querySelector<HTMLButtonElement>('[data-testid="decide-approve"]')!.click();
     await settle();
+    await confirmGo();
     expect(fns.decide).toHaveBeenCalledWith('prod', 'op1', 'approve', '');
     expect(target.querySelector('[data-testid="fresh-login"]')).toBeNull();
     destroy();
@@ -1312,6 +1402,7 @@ describe('change detail', () => {
       panel.querySelector('textarea')!.dispatchEvent(new Event('input'));
       (panel.querySelector('[data-testid="decide-reject"]') as HTMLButtonElement).click();
       await settle();
+      await confirmGo();
       // The server decides; its refusal opens the dialog, and nothing leaves the page on its own.
       expect(fns.decide).toHaveBeenCalledWith('prod', 'op1', 'reject', 'checkout is ready');
       expect(assign).not.toHaveBeenCalled();
@@ -1330,6 +1421,7 @@ describe('change detail', () => {
       // Approving opens it again; its button names the choice and starts the fresh sign-in.
       (panel.querySelector('[data-testid="decide-approve"]') as HTMLButtonElement).click();
       await settle();
+      await confirmGo();
       const go = target.querySelector('[data-testid="fresh-login-go"]') as HTMLButtonElement;
       expect(go.textContent).toBe('Sign in again to approve');
       go.click();
@@ -1355,6 +1447,7 @@ describe('change detail', () => {
       await settle();
       (target.querySelector('[data-testid="decide-approve"]') as HTMLButtonElement).click();
       await settle();
+      await confirmGo();
       const dialog = target.querySelector('[data-testid="fresh-login"]') as HTMLDialogElement;
       expect(text(dialog)).toContain('Log in again at your identity provider (a cached or refreshed token keeps the old sign-in time), then paste the new token. Or decide from the command line:');
       expect(text(dialog)).toContain('pacto delivery approve -n prod op1 --decision approve');
@@ -1382,6 +1475,7 @@ describe('change detail', () => {
     expect((target.querySelector('[data-testid="decision-panel"] textarea') as HTMLTextAreaElement).value).toBe('kept note');
     target.querySelector<HTMLButtonElement>('[data-testid="decide-approve"]')!.click();
     await settle();
+    await confirmGo();
     expect(fns.decide).toHaveBeenCalledWith('prod', 'op1', 'approve', 'kept note');
     expect(text(target.querySelector('[data-testid="decision-recorded"]') as HTMLElement)).toContain('recorded as op1-abc');
     // The pressed button is gone: focus lands on what happened.
@@ -1411,6 +1505,7 @@ describe('change detail', () => {
     expect(text(target.querySelector('[data-testid="decision-consequences"]') as HTMLElement)).toContain('prod/pay rolls back to 1.0.0.');
     accept.click();
     await settle();
+    await confirmGo();
     expect(fns.decide).toHaveBeenCalledWith('prod', 'op1', 'accept-unknown', '');
     destroy();
   });
@@ -1436,7 +1531,7 @@ describe('change detail', () => {
     const { target, destroy } = render(DeliveryChangeView, { namespace: 'prod', name: 'op1' });
     await settle();
     expect(target.querySelector('[data-testid="decision-who"]')?.textContent).toBe('You can answer: you are in team-checkout.');
-    expect(target.querySelector('.dn-tab[aria-current="page"]')?.textContent).toBe('Inbox');
+    expect(target.querySelector('.dn-tab[aria-current="page"]')?.textContent).toBe('Now');
     destroy();
   });
 
@@ -1534,6 +1629,7 @@ describe('change detail', () => {
     await settle();
     r.target.querySelector<HTMLButtonElement>('[data-testid="decide-reject"]')!.click();
     await settle();
+    await confirmGo();
     const refusal = r.target.querySelector('[data-testid="refusal"]')!;
     expect(refusal.getAttribute('data-code')).toBe('NotYourTeam');
     expect(text(refusal as HTMLElement)).toContain('Only the team the question names may answer it.');
@@ -1558,6 +1654,7 @@ describe('change detail', () => {
       await settle();
       r.target.querySelector<HTMLButtonElement>('[data-testid="decide-reject"]')!.click();
       await settle();
+      await confirmGo();
       const refusal = r.target.querySelector('[data-testid="refusal"]')!;
       expect(refusal.getAttribute('data-code')).toBe(code);
       expect(text(refusal.querySelector('.rn-head') as HTMLElement)).toBe(head);
@@ -1668,6 +1765,7 @@ describe('change detail', () => {
     await settle();
     r.target.querySelector<HTMLButtonElement>('[data-testid="decide-reject"]')!.click();
     await settle();
+    await confirmGo();
     expect(text(r.target.querySelector('[data-testid="refusal"]') as HTMLElement)).toContain('No team is declared, so only break-glass can override.');
     r.destroy();
   });

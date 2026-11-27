@@ -39,9 +39,18 @@ async function dexLogin(page: Page, user: string): Promise<void> {
 // one more press.
 async function decide(page: Page, choice: string, note: string, user = 'carol'): Promise<void> {
   const panel = page.getByTestId('decision-panel');
+  const dialog = page.getByTestId('confirm-action');
+  // Each answer confirms its plan in a dialog, waits ten seconds you can undo, then ends
+  // on the signed receipt; closing it lets the page say the decision was recorded.
+  const confirm = async () => {
+    await dialog.getByTestId('confirm-go').click({ timeout: T });
+    await expect(dialog.getByTestId('confirm-receipt').or(page.getByTestId('fresh-login'))).toBeVisible({ timeout: T });
+    if (await dialog.getByTestId('confirm-receipt').isVisible()) await dialog.getByRole('button', { name: 'Close' }).click();
+  };
   await expect(panel.getByRole('button', { name: choice })).toBeVisible({ timeout: T });
   await panel.getByLabel('Note (kept with the decision)').fill(note);
   await panel.getByRole('button', { name: choice }).click();
+  await confirm();
   const recorded = page.getByTestId('decision-recorded');
   const fresh = page.getByTestId('fresh-login');
   await expect(recorded.or(fresh)).toBeVisible({ timeout: T });
@@ -50,6 +59,7 @@ async function decide(page: Page, choice: string, note: string, user = 'carol'):
     await dexLogin(page, user);
     await expect(page.getByTestId('decision-kept')).toContainText(`Your choice was ${choice}`, { timeout: T });
     await panel.getByRole('button', { name: choice }).click();
+    await confirm();
   }
   await expect(recorded).toContainText('recorded as', { timeout: T });
 }
@@ -95,7 +105,7 @@ test('B7: alice is not on the asked team and gets no buttons', async ({ page }) 
 
 test('B7: carol finds the change in her inbox and approves it', async ({ page }) => {
   await signIn(page, 'carol', '/#/delivery/inbox');
-  await expect(page.getByRole('heading', { level: 1, name: 'Inbox' })).toBeVisible({ timeout: T });
+  await expect(page.getByRole('heading', { level: 1, name: 'Delivery' })).toBeVisible({ timeout: T });
   const held = page.getByTestId('inbox-held');
   await expect(held).toContainText('payments', { timeout: T });
   await axe(page, 'inbox');

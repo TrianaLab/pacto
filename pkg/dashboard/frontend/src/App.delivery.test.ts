@@ -15,7 +15,9 @@ vi.mock('./lib/api.ts', async (importOriginal) => {
     api: {
       services: vi.fn().mockResolvedValue([]), sources: vi.fn().mockResolvedValue({ sources: [] }),
       health: vi.fn().mockResolvedValue({ version: 'x' }), refresh: vi.fn().mockResolvedValue({}),
-      capabilities: () => fns.capabilities(), deliveryInbox: () => fns.inbox(), ...sessionApi(() => fns.session(), actual.ApiError),
+      capabilities: () => fns.capabilities(), deliveryInbox: () => fns.inbox(),
+      deliveryEnvironments: vi.fn().mockResolvedValue({ environments: [], counts: {} }), fleetFeed: vi.fn().mockResolvedValue({ events: [] }), fleetEntities: vi.fn().mockResolvedValue({ entities: [], truncated: true }),
+      ...sessionApi(() => fns.session(), actual.ApiError),
     },
   };
 });

@@ -379,6 +379,8 @@ test.describe('Browser demo: the delivery story', () => {
     await page.getByTestId('decision-panel').locator('textarea').fill('orders 1.4 is ready for payments 3');
     await step('Press Approve shipping 3.0.0', '[data-testid="decide-approve"]');
     await page.getByTestId('decide-approve').click();
+    await expect.poll(() => lit(page, '[data-testid="confirm-go"]'), { timeout: T }).toBe(true);
+    await page.getByTestId('confirm-go').click();
     // 3.0.0 ships, then the checks end Unknown: a screen worth reading, so it holds.
     await expect(text).toContainText('too few to judge', { timeout: T });
     await expect(next).toBeVisible({ timeout: T });

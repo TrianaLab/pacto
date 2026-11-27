@@ -445,6 +445,8 @@
   var SWITCH_BTN = '#navbar-identity:popover-open [data-testid="sign-out"]';
   var NOTE = '[data-testid="decision-panel"] textarea';
   var APPROVE = '[data-testid="decide-approve"]';
+  // Each decision confirms its plan in a dialog first, then waits ten seconds you can undo.
+  var CONFIRM = '[data-testid="confirm-go"]';
   var RAISE_FRAUD = '[aria-label="Propose Advise for fraud in test"]';
   // INCIDENT is the 2.4.0 incident's ticket. Acting from an investigation: the target
   // page of payments in prod, opened under the ticket of the 3.0.0 investigation while
@@ -645,9 +647,9 @@
     skip: function () { var t = q(NOTE); if (t) { setValue(t, NOTE_APPROVE); } }
   }, {
     title: "Decide as team orders",
-    text: "Press Approve shipping 3.0.0, then watch 3.0.0 ship.",
+    text: "Press Approve shipping 3.0.0 and confirm it in the dialog; after ten seconds you could undo, 3.0.0 ships.",
     hash: changeHash,
-    target: APPROVE,
+    target: [APPROVE, CONFIRM],
     wait: "Waiting for 3.0.0 to ship.",
     gate: function () { return shipped("3.0.0"); },
     skip: function () { decide("approve", NOTE_APPROVE); }
@@ -672,9 +674,9 @@
     skip: function () { var t = q(NOTE); if (t) { setValue(t, NOTE_ACCEPT); } }
   }, {
     title: "When Pacto cannot tell",
-    text: "Press Accept the unknown and keep 3.0.0: the record says a person accepted it, and the check stays Unknown.",
+    text: "Press Accept the unknown and keep 3.0.0, and confirm it in the dialog: the record says a person accepted it, and the check stays Unknown.",
     hash: changeHash,
-    target: APPROVE,
+    target: [APPROVE, CONFIRM],
     wait: "Waiting for Carol to accept the unknown.",
     gate: function () { var f = fact(); return !f.held && f.accepted; },
     skip: function accept() {

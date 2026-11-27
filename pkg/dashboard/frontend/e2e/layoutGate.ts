@@ -3784,6 +3784,16 @@ export const ROUTES: Route[] = [
   { name: 'golden path entity', open: firstLink('#/fleet/golden-paths?sort=name', '/fleet/services/') },
   { name: 'service created from a golden path', open: createdService },
   { name: 'delivery inbox', list: true, hash: '#/delivery/inbox' },
+  // #600 P29: a station of the live map zoomed in place, its Stages and what may be done there.
+  {
+    name: 'delivery inbox, station zoomed',
+    open: async (page) => {
+      await page.goto('/#/delivery/inbox');
+      await page.getByTestId('delivery-station').first().getByRole('link').click({ timeout: 30_000 });
+      await expect(page.getByTestId('delivery-zoom')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
   {
     name: 'delivery inbox, new signer',
     open: async (page) => {
@@ -3910,6 +3920,15 @@ export const ROUTES: Route[] = [
   },
   { name: 'delivery change', hash: '#/delivery/changes/prod/payments-promote-2' },
   { name: 'delivery change held', hash: '#/delivery/changes/test/pay-agent-promote-17' },
+  // #600 P29: who put the running version here, as a read view on the decision page.
+  {
+    name: 'delivery change, blame open',
+    open: async (page) => {
+      await page.goto('/#/delivery/changes/prod/payments-promote-2');
+      await page.getByTestId('change-blame').locator('summary').click({ timeout: 30_000 });
+      await expect(page.getByTestId('blame-panel')).toBeVisible({ timeout: 30_000 });
+    },
+  },
   {
     name: 'delivery change, new signer',
     open: async (page) => {
@@ -4357,10 +4376,7 @@ export const ROUTES: Route[] = [
       await page.getByTestId('identity-trigger').click({ timeout: 30_000 });
       await page.getByRole('button', { name: 'Switch person' }).click();
       await page.getByTestId('demo-persona-alice').click();
-      const ladder = page.getByTestId('inbox-ladder');
-      await ladder.locator('summary').click({ timeout: 30_000 });
-      await ladder.getByRole('button', { name: 'Confirm', exact: true }).click({ timeout: 30_000 });
-      await expect(ladder.getByTestId('ladder-confirm')).toBeVisible();
+      await expect(page.getByTestId('inbox-ladder').locator('.copyable')).toBeVisible({ timeout: 30_000 });
       await page.evaluate(() => window.scrollTo(0, 0));
     },
   },

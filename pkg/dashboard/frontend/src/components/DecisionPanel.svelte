@@ -7,9 +7,10 @@
   import { formatCount } from '../lib/format.ts';
   import { formatRelative } from '../lib/dateFormat.ts';
   import Copyable from './Copyable.svelte';
-  import RefusalNotice from './RefusalNotice.svelte';
   import SignInLink from './SignInLink.svelte';
   import MoveFirstList from './MoveFirstList.svelte';
+  import ConfirmAction from './ConfirmAction.svelte';
+  import Button from '../lib/primitives/Button.svelte';
 
   // The decision on a held change. The dashboard offers it only to a person
   // in a team the question names, in a shared dashboard; everyone else is told
@@ -117,7 +118,6 @@
   let kept = $state(untrack(() => pendingFor(op.metadata.namespace || '', op.metadata.name)));
   let note = $state(untrack(() => kept?.note ?? ''));
   let busy = $state(false);
-  let refusal = $state(null);
   // The decision the server refused for an old sign-in: the dialog is open while set.
   let needsFresh = $state(null);
   let decided = $state('');
@@ -145,30 +145,39 @@
     ? `Confirm: ${text}${signedInAt ? ` (signed in at ${signedInAt})` : ''}` : text);
 
   // Back from signing in, focus lands on the one button left to press.
-  let approveBtn = $state(null);
-  let rejectBtn = $state(null);
-  $effect(() => { if (confirming) (kept.decision === 'reject' ? rejectBtn : approveBtn)?.focus(); });
+  let panelEl = $state(null);
+  const answerBtn = (decision) => panelEl?.querySelector(`[data-testid="decide-${decision === 'reject' ? 'reject' : 'approve'}"]`);
+  $effect(() => { if (confirming && panelEl && offer) answerBtn(kept.decision)?.focus(); });
 
-  async function decide(decision) {
-    busy = true;
-    refusal = null;
+  // Each answer confirms its plan first (ConfirmAction, #600 Decision 14): the lines the
+  // card just said, ten seconds to undo, then the signed receipt. The page hears of the
+  // decision once the dialog closes, so the receipt is read before the page moves on.
+  let asking = $state(null);
+  function decide(decision) {
     needsFresh = null;
+    asking = { decision };
+  }
+  async function send() {
+    const { decision } = asking;
+    busy = true;
     try {
       const out = await api.deliveryDecide(ns, name, decision, note);
       dropPending();
       decided = out.signing === 'recorder'
         ? `${decisionLabel(decision)} recorded as ${out.approval}. The recorder signs it for you into the registry, and the promoter acts once it is there.`
         : `${decisionLabel(decision)} recorded as ${out.approval}. The promoter acts on it shortly.`;
-      onDecided?.(decided);
+      return { identity: personLabel(me().user, people), record: out.approval };
     } catch (e) {
-      if (e?.code === 'FreshLoginRequired') {
-        needsFresh = { decision };
-      } else {
-        refusal = e;
-      }
+      // An old sign-in is not a refusal to show in the dialog: the sign-in dialog takes over.
+      if (e?.code === 'FreshLoginRequired') { asking = null; needsFresh = { decision }; }
+      throw e;
     } finally {
       busy = false;
     }
+  }
+  function closeAsk() {
+    asking = null;
+    if (decided) onDecided?.(decided);
   }
 
   // A token session with no identity provider signs in again by pasting a fresh token.
@@ -197,7 +206,7 @@
     else dialogClosed();
   }
   function dialogClosed() {
-    const btn = needsFresh?.decision === 'reject' ? rejectBtn : approveBtn;
+    const btn = answerBtn(needsFresh?.decision);
     needsFresh = null;
     btn?.focus();
   }
@@ -208,9 +217,9 @@
   });
 </script>
 
-<section class="dp" aria-labelledby="dp-title" data-testid="decision-panel">
+<section class="dp" bind:this={panelEl} aria-labelledby="dp-title" data-testid="decision-panel">
   <h2 id="dp-title" class="t-section-title">The decision</h2>
-  <p class="dp-chips t-meta">{#if breaking}<span class="badge badge-warn" data-testid="decision-breaking">Breaking</span>{/if}<span data-testid="decision-who">{!owners.length ? ownerless : unnarrowed ? (offer ? 'You can answer.' : `People who may update this workload may answer; asked of ${ownerList}`) : offer ? `You can answer${myTeam ? `: you are in ${myTeam}` : ''}.` : `Only people of ${ownerList} who may update this workload may answer`}</span>{#if ownersCut && !offer}<button type="button" class="btn btn-sm" aria-expanded={allOwners} onclick={() => { allOwners = !allOwners; }}>{allOwners ? 'Show fewer' : `Show all ${formatCount(owners.length)} teams`}</button>{/if}</p>
+  <p class="dp-chips t-meta">{#if breaking}<span class="badge badge-warn" data-testid="decision-breaking">Breaking</span>{/if}<span data-testid="decision-who">{!owners.length ? ownerless : unnarrowed ? (offer ? 'You can answer.' : `People who may update this workload may answer; asked of ${ownerList}`) : offer ? `You can answer${myTeam ? `: you are in ${myTeam}` : ''}.` : `Only people of ${ownerList} who may update this workload may answer`}</span>{#if ownersCut && !offer}<Button size="sm" aria-expanded={allOwners} onclick={() => { allOwners = !allOwners; }}>{allOwners ? 'Show fewer' : `Show all ${formatCount(owners.length)} teams`}</Button>{/if}</p>
   {#if asked === 'accept-unknown'}
     <p class="t-body-2" data-testid="decision-unknown">A check ended Unknown: Pacto could not see enough to decide, and Unknown never passes. <a class="dp-link" href={UNKNOWN_DOCS} target="_blank" rel="noopener noreferrer">What Unknown means</a></p>
   {/if}
@@ -232,8 +241,8 @@
             <Copyable value={cliDecision(ns, name, needsFresh.decision)} label="command" />
           {/if}
           <div class="dp-fresh-actions">
-            <button type="button" class="btn btn-primary" data-testid="fresh-login-go" onclick={signInAgain}>{freshToken ? 'Sign out to paste a new token' : `Sign in again to ${verb(needsFresh.decision)}`}</button>
-            <button type="button" class="btn" onclick={closeDialog}>Cancel</button>
+            <Button variant="primary" data-testid="fresh-login-go" onclick={signInAgain}>{freshToken ? 'Sign out to paste a new token' : `Sign in again to ${verb(needsFresh.decision)}`}</Button>
+            <Button onclick={closeDialog}>Cancel</Button>
           </div>
         </dialog>
       {/if}
@@ -251,13 +260,13 @@
       <div class="dp-outcome dp-approve">
         <h3 class="t-body">If you approve</h3>
         <ul>{#each ifApprove as line (line)}<li>{line}</li>{/each}</ul>
-        {#if !applied && consumers.length > 4}<button type="button" class="btn btn-sm dp-more" onclick={toAffected}>See all {formatCount(consumers.length)} affected services</button>{/if}
-        {#if offer}<button type="button" class="btn btn-primary dp-btn" data-testid="decide-approve" bind:this={approveBtn} class:dp-was={kept?.decision === asked} disabled={busy || noteMissing} onclick={() => decide(asked)} title={trust ? `Confirm ${signer} may publish the service ${env} delivers` : asked === 'approve' ? `Approve shipping ${toV} to ${env}` : undefined}>{label(asked, approveLabel)}</button>{/if}
+        {#if !applied && consumers.length > 4}<Button size="sm" class="dp-more" onclick={toAffected}>See all {formatCount(consumers.length)} affected services</Button>{/if}
+        {#if offer}<Button variant="primary" class="dp-btn{kept?.decision === asked ? ' dp-was' : ''}" data-testid="decide-approve" disabled={busy || noteMissing} onclick={() => decide(asked)} title={trust ? `Confirm ${signer} may publish the service ${env} delivers` : asked === 'approve' ? `Approve shipping ${toV} to ${env}` : undefined}>{label(asked, approveLabel)}</Button>{/if}
       </div>
       <div class="dp-outcome dp-reject">
         <h3 class="t-body">If you reject</h3>
         <ul>{#each ifReject as line (line)}<li>{line}</li>{/each}</ul>
-        {#if offer}<button type="button" class="btn dp-btn" data-testid="decide-reject" bind:this={rejectBtn} class:dp-was={kept?.decision === 'reject'} disabled={busy} onclick={() => decide('reject')} title={rollsBack ? `Reject and roll back ${env} to ${backV}` : undefined}>{label('reject', rejectLabel)}</button>{/if}
+        {#if offer}<Button class="dp-btn{kept?.decision === 'reject' ? ' dp-was' : ''}" data-testid="decide-reject" disabled={busy} onclick={() => decide('reject')} title={rollsBack ? `Reject and roll back ${env} to ${backV}` : undefined}>{label('reject', rejectLabel)}</Button>{/if}
       </div>
     </div>
     {#if moveFirst}
@@ -296,27 +305,33 @@
       <p class="t-body-2" data-testid="decide-not-team">Only {ownerList} may answer this question{#if me().groups?.length}; you are in {andList(me().groups, 3)}{/if}.</p>
     {/if}
   {/if}
-  {#if refusal}<RefusalNotice error={refusal} />{/if}
+  {#if asking}
+    <ConfirmAction open kind={asking.decision === 'reject' ? 'reject' : 'approve'} {send} onClose={closeAsk}
+      title={asking.decision === 'reject' ? rejectLabel : approveLabel}
+      plan={asking.decision === 'reject' ? ifReject : ifApprove}
+      impact={note.trim() ? `Your note: “${note.trim()}”` : ''}
+      why={owners.length ? `You can answer${myTeam ? `: you are in ${myTeam}` : ''}.` : 'You may update this workload, so you can answer.'} />
+  {/if}
 </section>
 
 <style>
   .dp { border: 1px solid var(--c-warn-border); background: var(--c-warn-bg); border-radius: var(--radius-md); padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); }
   .dp p { margin: 0; }
-  .dp-field { display: flex; flex-direction: column; gap: 2px; font-size: var(--text-sm); color: var(--c-text-2); }
-  .dp-more { align-self: flex-start; }
+  .dp-field { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--text-sm); color: var(--c-text-2); }
+  .dp :global(.dp-more) { align-self: flex-start; }
   .dp-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); color: var(--c-text-2); }
   /* Each button closes its card, level with the other card's button. */
-  .dp-btn { margin-top: auto; width: 100%; }
+  .dp :global(.dp-btn) { margin-top: auto; width: 100%; }
   .dp-outcome ul { margin-bottom: var(--sp-2); }
   .dp-outcomes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: var(--sp-2); }
   .dp-outcome { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); padding: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-1); }
-  .dp-outcome h3 { margin: 0; font-weight: 600; }
+  .dp-outcome h3 { margin: 0; font-weight: var(--weight-semibold); }
   .dp-outcome ul { margin-top: 0; padding-left: var(--sp-5); }
-  .dp-was { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+  .dp :global(.dp-was) { outline: 2px solid var(--c-accent); outline-offset: 2px; }
   /* The warn tint is translucent: on the panel's own warn tint it loses contrast, so lay it on the surface. */
   .dp .badge-warn { background: linear-gradient(var(--c-warn-bg), var(--c-warn-bg)), var(--c-surface); }
   .dp-link { color: var(--c-accent); text-decoration: underline; }
-  .dp-ok { color: var(--c-ok); font-weight: 600; }
+  .dp-ok { color: var(--c-ok); font-weight: var(--weight-semibold); }
   .dp-fresh { border: 1px solid var(--c-accent-border); background: var(--c-surface); color: var(--c-text); border-radius: var(--radius-md); padding: var(--sp-4); max-width: min(28rem, calc(100vw - 2 * var(--sp-4))); }
   .dp-fresh[open] { display: flex; flex-direction: column; gap: var(--sp-2); }
   .dp-fresh::backdrop { background: rgb(0 0 0 / 0.4); }

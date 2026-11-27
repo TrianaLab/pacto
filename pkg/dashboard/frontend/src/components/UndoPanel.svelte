@@ -4,6 +4,7 @@
   import { typeLabel, versionLabel, sentence } from '../lib/delivery.ts';
   import ProposePanel from './ProposePanel.svelte';
   import RefusalNotice from './RefusalNotice.svelte';
+  import Button from '../lib/primitives/Button.svelte';
 
   // How to undo one change, as a plan nobody has proposed: a rollback bound to
   // it while the environment still runs it, else a promote back to the version
@@ -43,11 +44,11 @@
       {#if planning}
         <ProposePanel {request} {correlation} toVersion={undo.versions?.[request.to] ?? ''} {miraURL} onClose={() => { planning = false; }} />
       {:else}
-        <div><button type="button" class="btn btn-primary btn-sm" onclick={() => { planning = true; }}>Plan this {typeLabel(request.type).toLowerCase()}</button></div>
+        <div><Button variant="primary" size="sm" onclick={() => { planning = true; }}>Plan this {typeLabel(request.type).toLowerCase()}</Button></div>
       {/if}
     {/if}
   {/if}
-  <div><button type="button" class="btn btn-sm" onclick={() => onClose?.()}>Close</button></div>
+  <div><Button size="sm" onclick={() => onClose?.()}>Close</Button></div>
 </section>
 
 <style>

@@ -7,6 +7,7 @@
   import ApprovalAccess from './ApprovalAccess.svelte';
   import VerdictList from './VerdictList.svelte';
   import RefusalNotice from './RefusalNotice.svelte';
+  import Button from '../lib/primitives/Button.svelte';
 
   // Who put the version an environment runs in place: the change that moved
   // it there, who asked and for whom, who approved and what every check said.
@@ -57,7 +58,7 @@
       {sentence(blame.note)}{#if blame.completeness !== 'complete'}{' '}The history is partial, so this may not be the whole story.{/if}
     </p>
   {/if}
-  <div><button type="button" class="btn btn-sm" onclick={() => onClose?.()}>Close</button></div>
+  <div><Button size="sm" onclick={() => onClose?.()}>Close</Button></div>
 </section>
 
 <style>
