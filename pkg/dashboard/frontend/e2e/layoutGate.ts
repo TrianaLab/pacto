@@ -511,6 +511,32 @@ export function installScaleFixture(): void {
         for (const sub of (g.subs as Record<string, unknown>[] | undefined) ?? []) sub.label = longName(String(sub.label));
       });
     }
+    // #600 P25: 59 domains (the 10000 profile's count), behind a flag, with links between
+    // neighbours and problems on a third of them, so the links under the map are measured at
+    // that volume. The added domains sit on a grid right of the engine's; their slugs are long.
+    if (route === '/api/fleet/map' && doc.groupBy === 'domain' && (window as unknown as { __domains59?: boolean }).__domains59) {
+      const gs = doc.groups as Record<string, unknown>[];
+      const base = gs.find((g) => g.kind === 'domain');
+      const b = doc.bounds as Record<string, number>;
+      if (base) {
+        const have = gs.filter((g) => g.kind === 'domain').length;
+        for (let i = 0; i < 59 - have; i++) {
+          const key = `${'settlement-reconciliation-'.repeat(2)}${i}`;
+          gs.push({ ...base, key, label: key, subs: [], x: b.maxX + 400 + (i % 8) * 400, y: b.minY + Math.floor(i / 8) * 400, attention: { errors: i % 5, warnings: i % 3, info: 0, worst: [] } });
+        }
+        b.maxX += 400 + 8 * 400;
+        b.maxY = Math.max(b.maxY, b.minY + 8 * 400);
+        const dom = gs.map((g, i) => [g, i] as const).filter(([g]) => g.kind === 'domain').map(([, i]) => i);
+        const rs = doc.ribbons as Record<string, number>[];
+        const seen = new Set(rs.map((r) => `${r.from}>${r.to}`));
+        dom.forEach((from, k) => {
+          for (const d of [1, 2, 3]) {
+            const to = dom[(k + d) % dom.length];
+            if (!seen.has(`${from}>${to}`)) rs.push({ from, to, total: 10 + k + d, matched: 10 + k + d, problems: k % 3 ? 0 : k + d });
+          }
+        });
+      }
+    }
     if (route === '/api/fleet/map/nodes' || route === '/api/fleet/map/focus') {
       const long = (n: Record<string, unknown> | undefined) => { if (n) { n.label = longName(String(n.label || n.name)); if (typeof n.owner === 'string') n.owner = longName(n.owner); } };
       for (const n of (doc.nodes as Record<string, unknown>[] | undefined) ?? []) long(n);
@@ -552,6 +578,18 @@ export function installScaleFixture(): void {
     // Owner and domain rows with every count four digits.
     if (route === '/api/fleet/entities' && ['owner', 'domain'].includes(q.get('kinds') || '')) {
       (doc.entities as Record<string, unknown>[]).forEach((r, i) => Object.assign(r, { unknown: 1400 + i, stale: 1250 + i, failingHealth: 1100 + i, withGaps: 1900 + i }));
+    }
+    // #600 P25: a domain called by and calling many domains with long names, the problems on
+    // some links, and forty more teams, so the figure caps and the cards wrap. Added links
+    // and teams carry no key: they open nothing.
+    if (route === '/api/fleet/entities/domain') {
+      const rel = (doc.domain as Record<string, unknown> | undefined)?.relations as Record<string, unknown[]> | undefined;
+      if (rel) {
+        const links = (side: string) => Array.from({ length: 30 }, (_, i) => ({ label: longName(`${side}-domain-${i}`), dependencies: 1000 + i, problems: i % 3 ? 0 : 100 + i }));
+        rel.callers = [...rel.callers, ...links('caller')];
+        rel.callees = [...rel.callees, ...links('callee')];
+        rel.teams = [...rel.teams, ...Array.from({ length: 40 }, (_, i) => ({ label: longName(`carrying-team-${i}`), services: 1200 + i }))];
+      }
     }
     // The owner and domain pages: their health, knowledge and facts line at fleet scale.
     if (route === '/api/fleet/entities/owner' || route === '/api/fleet/entities/domain') {
@@ -3251,7 +3289,9 @@ export const ROUTES: Route[] = [
   { name: 'services needs someone', hash: '#/fleet?groupBy=domain&showing=all&fold=services&services=problems' },
   // The Owners list folded into Home grouped by team (#600 P23): its old URL lands there.
   { name: 'owners, now Home by team', hash: '#/fleet/owners' },
-  { name: 'domains', list: true, hash: '#/fleet/domains' },
+  // The Domains list folded into Home grouped by domain (#600 P25): its old URL lands there,
+  // with every domain ranked and the links between domains under the map.
+  { name: 'domains, now Home by domain', hash: '#/fleet/domains' },
   { name: 'offerings', list: true, hash: '#/fleet/offerings' },
   { name: 'offerings failed', list: true, hash: '#/fleet/offerings?failed=1' },
   { name: 'offerings deprecated', list: true, hash: '#/fleet/offerings?lifecycle=deprecated' },
@@ -3279,7 +3319,17 @@ export const ROUTES: Route[] = [
       await page.evaluate(() => window.scrollTo(0, 0)); // the click scrolled the block into view; the gate reads from the top
     },
   },
-  { name: 'domains by health', list: true, hash: '#/fleet/domains?sort=health' },
+  {
+    name: 'home by domain, every domain and the links open',
+    open: async (page) => {
+      await page.goto('/#/fleet?groupBy=domain');
+      await expect(page.getByTestId('fleet-map-list')).toBeVisible({ timeout: 30_000 });
+      await page.locator('[data-testid="fleet-map-list-more"]').evaluateAll((ds) => { for (const d of ds) (d as HTMLDetailsElement).open = true; });
+      const toggle = page.getByTestId('domain-links-table');
+      if (await toggle.count()) await toggle.getByRole('button').click();
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
   { name: 'fleet map full', hash: '#/fleet/graph' },
   { name: 'fleet map focus', hash: '#/fleet/graph/service/orders-service?hops=2' },
   { name: 'fleet map environments', hash: '#/fleet/graph?groupBy=environment' },
@@ -3582,6 +3632,18 @@ export const ROUTES: Route[] = [
   },
   { name: 'person page', hash: '#/fleet/people/lena.fischer' },
   { name: 'domain entity', hash: '#/fleet/domains/commerce' },
+  {
+    // #600 P25: the teams and More details open, the relations table shown.
+    name: 'domain entity, folds and table open',
+    open: async (page) => {
+      await page.goto('/#/fleet/domains/commerce');
+      await expect(page.getByTestId('domain-relations')).toBeVisible({ timeout: 30_000 });
+      await page.locator('[data-testid="domain-teams"], [data-testid="domain-more"]').evaluateAll((ds) => { for (const d of ds) (d as HTMLDetailsElement).open = true; });
+      const toggle = page.getByTestId('domain-relations-table');
+      if (await toggle.count()) await toggle.getByRole('button').click();
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
   { name: 'offering entity', hash: '#/fleet/offerings/messaging' },
   { name: 'offering entity postgresql unsigned provisioning', hash: '#/fleet/offerings/postgresql' },
   { name: 'offering entity adapters', hash: '#/fleet/offerings/security-scanning' },

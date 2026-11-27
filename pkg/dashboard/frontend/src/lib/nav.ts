@@ -47,7 +47,7 @@ export const NAV_GLYPH: Record<string, string> = {
 
 // The views each item lights; views.test.ts keeps them equal to ROUTE_REGISTRY's nav.
 const VIEWS: Record<string, string[]> = {
-  overview: ['fleet-overview', 'me', 'fleet', 'fleet-domains', 'fleet-entity-list', 'changes', 'fleet-feed', 'fleet-person', 'repository'],
+  overview: ['fleet-overview', 'me', 'fleet', 'fleet-entity-list', 'changes', 'fleet-feed', 'fleet-person', 'repository'],
   offerings: ['fleet-offerings', 'fleet-golden-paths'],
   build: ['build'],
   delivery: ['delivery-inbox', 'delivery-environments', 'delivery-autonomy', 'delivery-change', 'delivery-history', 'delivery-publish', 'delivery-stage'],

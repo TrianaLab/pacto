@@ -26,25 +26,32 @@ type TeamRelations struct {
 	Offerings []TeamOffering `json:"offerings" doc:"The platform offerings the team's services depend on, most services first"`
 }
 
+// teamSide is the team a service belongs to: its canonical owner key and
+// label, or a label naming why there is none.
+type teamSide struct{ owner, label string }
+
+// teamSideOf is s's team, by the rule the ownership tally uses.
+func (q *Query) teamSideOf(s *ServiceRecord) teamSide {
+	bucket, key := q.ownershipBucket(s)
+	switch {
+	case key != "":
+		return teamSide{key, ownerLabelOf(key)}
+	case bucket == OwnershipUnknown:
+		return teamSide{"", "Owner unknown"}
+	}
+	return teamSide{"", "No identified owner"}
+}
+
 // TeamRelations reads, over the services q shows, the dependencies that
 // cross the boundary of the team owner (a canonical owner key) and the
 // offerings its services depend on. A service belongs to the team when it
 // is consistently owned by it, the rule the ownership tally uses.
 func (q *Query) TeamRelations(owner string) TeamRelations {
 	in := func(k ServiceKey) bool { s := q.snap.Services[k]; return s != nil && !s.Template }
-	type side struct{ owner, label string }
+	type side = teamSide
 	callers, callees := map[side]int{}, map[side]int{}
 	offerings := map[string]map[ServiceKey]bool{}
-	sideOf := func(k ServiceKey) side {
-		bucket, key := q.ownershipBucket(q.snap.Services[k])
-		switch {
-		case key != "":
-			return side{key, ownerLabelOf(key)}
-		case bucket == OwnershipUnknown:
-			return side{"", "Owner unknown"}
-		}
-		return side{"", "No identified owner"}
-	}
+	sideOf := func(k ServiceKey) side { return q.teamSideOf(q.snap.Services[k]) }
 	for _, e := range q.dependencyEdges(in) {
 		from, to := sideOf(e.from), sideOf(e.to)
 		if from.owner == owner {

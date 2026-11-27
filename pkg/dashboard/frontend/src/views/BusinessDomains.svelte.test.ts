@@ -1,5 +1,5 @@
 /**
- * Component tests for the business-domain views: the domain list and page, the
+ * Component tests for the business-domain views: the domain page, the
  * overview breakdown, the Registry and Domain filters on Services, the capability
  * filter, the domain on a service page, the environment on targets and the domain
  * filter on attention. No domain and Unknown never read as healthy.
@@ -28,8 +28,6 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
 });
 
 // @ts-expect-error — Svelte component has no declaration file
-import FleetDomainsView from './FleetDomainsView.svelte';
-// @ts-expect-error — Svelte component has no declaration file
 import FleetEntityView from './FleetEntityView.svelte';
 // @ts-expect-error — Svelte component has no declaration file
 import FleetOverview from './FleetOverview.svelte';
@@ -40,8 +38,6 @@ const empty = { total: 0, count: 0, truncated: false, items: [] };
 function listResp(entities: any[], opts: { total?: number; aggregate?: any } = {}): any {
   return { meta, total: opts.total ?? entities.length, count: entities.length, offset: 0, limit: 25, truncated: false, entities, aggregate: opts.aggregate };
 }
-const domainRef = (name: string, services: number, targets: number) => (
-  { kind: 'domain', key: name, label: name, businessDomain: name, services, targets, href: `/fleet/domains/${name}` });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Svelte components have no declaration files here
 function mountView(Comp: any, props: Record<string, unknown> = {}) {
@@ -57,74 +53,6 @@ beforeEach(() => {
   location.hash = '';
 });
 
-describe('FleetDomainsView', () => {
-  it('lists named domains and ends with the No domain row', async () => {
-    entitiesFn.mockImplementation((o: { kinds?: string[]; businessDomain?: string }) => Promise.resolve(o.kinds?.[0] === 'domain'
-      ? listResp([domainRef('commerce', 12, 30), domainRef('identity', 1, 1)])
-      : listResp([], { total: o.businessDomain === '(none)' ? 4 : 0 })));
-    const { target, done } = mountView(FleetDomainsView);
-    await vi.waitFor(() => expect(target.querySelector('[data-testid="domain-none"]')).toBeTruthy());
-    expect(entitiesFn).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['domain'], limit: 25 }));
-    expect(entitiesFn).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['service'], businessDomain: '(none)', limit: 1 }));
-    const cells = (r: number) => Array.from(target.querySelectorAll('[data-testid="domain-list"] tbody tr')[r].querySelectorAll('td')).map((td) => td.textContent?.trim());
-    expect(cells(0).slice(0, 2)).toEqual(['12', '30']);
-    expect(cells(1).slice(0, 2)).toEqual(['1', '1']);
-    expect(hrefs(target, '[data-testid="domain-list"] a.entity-link')).toEqual(['#/fleet/domains/commerce', '#/fleet/domains/identity']);
-    const none = target.querySelector('[data-testid="domain-none"]') as HTMLElement;
-    expect(none.textContent).toContain('No domain: 4 services');
-    expect(none.querySelector('a')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&businessDomain=%28none%29');
-    expect(none.className).not.toMatch(/ok/);
-    done();
-  });
-
-  it('shows the services whose domain is unknown apart from No domain', async () => {
-    entitiesFn.mockImplementation((o: { kinds?: string[]; businessDomain?: string }) => Promise.resolve(o.kinds?.[0] === 'domain'
-      ? listResp([])
-      : listResp([], { total: o.businessDomain === '(unknown)' ? 5 : 0 })));
-    const { target, done } = mountView(FleetDomainsView);
-    await vi.waitFor(() => expect(target.querySelector('[data-testid="domain-unknown"]')).toBeTruthy());
-    expect(entitiesFn).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['service'], businessDomain: '(unknown)', limit: 1 }));
-    const unknown = target.querySelector('[data-testid="domain-unknown"]') as HTMLElement;
-    expect(unknown.textContent).toContain('Domain unknown: 5 services');
-    expect(unknown.querySelector('a')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&businessDomain=%28unknown%29');
-    // Five services may declare a domain Pacto cannot see: "none declared" would be a guess.
-    expect(target.textContent).not.toContain('No service declares a domain yet.');
-    expect(target.querySelector('[data-testid="domain-none"]')).toBeNull();
-    done();
-  });
-
-  it('ranks domains by health on the server and keeps the order in the sort links', async () => {
-    entitiesFn.mockImplementation((o: { kinds?: string[] }) => Promise.resolve(o.kinds?.[0] === 'domain' ? listResp([domainRef('commerce', 2, 3)]) : listResp([])));
-    const { target, done } = mountView(FleetDomainsView, { sort: 'health' });
-    await vi.waitFor(() => expect(target.querySelector('[data-testid="domain-list"] tbody tr')).toBeTruthy());
-    expect(entitiesFn).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['domain'], sort: 'health' }));
-    expect(target.querySelector('[data-testid="domain-list-rank-health"]')?.getAttribute('aria-current')).toBe('true');
-    done();
-  });
-
-  it('says a count failed instead of dropping the row', async () => {
-    entitiesFn.mockImplementation((o: { kinds?: string[] }) => (o.kinds?.[0] === 'domain'
-      ? Promise.resolve(listResp([domainRef('commerce', 1, 1)]))
-      : Promise.reject(new Error('boom'))));
-    const { target, done } = mountView(FleetDomainsView);
-    await vi.waitFor(() => expect(target.querySelector('[data-testid="domain-count-error"]')).toBeTruthy());
-    expect(target.querySelector('[data-testid="domain-count-error"]')?.textContent).toContain('could not be counted');
-    expect(target.textContent).not.toContain('No domain: 0');
-    done();
-  });
-
-  it('explains how to declare a domain when none is declared', async () => {
-    entitiesFn.mockImplementation((o: { kinds?: string[]; businessDomain?: string }) => Promise.resolve(o.kinds?.[0] === 'domain' ? listResp([])
-      : listResp([], { total: o.businessDomain === '(none)' ? 3 : 0 })));
-    const { target, done } = mountView(FleetDomainsView);
-    await vi.waitFor(() => expect(target.textContent).toContain('No service declares a domain yet.'));
-    expect(target.textContent).toContain('Set service.domain in a contract (pactoVersion 2.4) to group services by domain.');
-    // The services that declare none are still reachable.
-    await vi.waitFor(() => expect(target.querySelector('[data-testid="domain-none"]')?.textContent).toContain('No domain: 3 services'));
-    done();
-  });
-});
-
 describe('the domain page', () => {
   it('renders the posture, the previews and links scoped to the domain', async () => {
     detailFn.mockResolvedValue({
@@ -136,9 +64,16 @@ describe('the domain page', () => {
         owners: { total: 1, count: 1, truncated: false, items: [{ kind: 'owner', key: 'team:pay', label: 'pay', href: '/fleet/owners/team:pay' }] },
         deployments: { total: 1, count: 1, truncated: false, items: [{ kind: 'target', key: 'prod/payments', label: 'prod/payments', href: '/fleet/targets/prod%2Fpayments' }] },
         attention: { total: 3, count: 1, truncated: true, items: [{ severity: 'info', category: 'unowned', entity: { kind: 'service', key: 'ledger', label: 'ledger', href: '/fleet/services/ledger' }, summary: 'no owner declared' }] },
+        relations: {
+          callers: [{ domain: 'front', label: 'front', dependencies: 4, problems: 2 }, { label: 'No domain', dependencies: 1 }],
+          callees: [{ domain: 'money', label: 'money', dependencies: 3 }],
+          teams: [{ owner: 'team:pay', label: 'pay', services: 1 }, { label: 'No identified owner', services: 1 }],
+        },
       },
     });
-    entitiesFn.mockResolvedValue(listResp([], { aggregate: { services: 2, serviceCompliance: { nonCompliant: 1, compliant: 1 } } }));
+    entitiesFn.mockImplementation((o: { status?: string }) => Promise.resolve(o.status === 'NonCompliant'
+      ? listResp([{ kind: 'service', key: 'payments', label: 'payments', status: 'NonCompliant', version: '1.2.0', href: '/fleet/services/payments' }])
+      : listResp([], { aggregate: { services: 2, serviceCompliance: { nonCompliant: 1, compliant: 1 } } })));
     const { target, done } = mountView(FleetEntityView, { kind: 'domain', entityKey: 'commerce' });
     // The posture column counts the domain's services, and each row lists exactly them.
     await vi.waitFor(() => expect(target.querySelector('[data-testid="posture-figure"]')).toBeTruthy());
@@ -154,8 +89,26 @@ describe('the domain page', () => {
     expect(links).toContain('#/fleet/attention?businessDomain=commerce');
     expect(links).toContain('#/fleet?groupBy=domain&showing=all&fold=services&businessDomain=commerce');
     expect(links).toContain('#/fleet?groupBy=domain&showing=all&fold=services&ownership=unowned&businessDomain=commerce');
-    expect(links).toContain('#/fleet/domains');
+    // The breadcrumb's Domains is Home grouped by domain, where the list went.
+    expect(links).toContain('#/fleet?groupBy=domain');
     expect(target.querySelector('[data-testid="entity-answer"]')).toBeTruthy();
+    // Which domains it serves and relies on: a link with problems says how many, and
+    // services with no domain open nothing.
+    const fig = target.querySelector('[data-testid="domain-relations"]') as HTMLElement;
+    expect(fig.querySelector('h2, h3')?.textContent).toBe('Which domains does commerce serve and rely on?');
+    expect(hrefs(fig, '.ff-l')).toEqual(['#/fleet/domains/front', null, '#/fleet/domains/money']);
+    expect(fig.textContent).toContain('✕ 2 with problems');
+    expect(fig.querySelector('[title="✕ 2 with problems"]')).toBeTruthy();
+    expect(fig.textContent).toContain('2 domains call into commerce; it calls 1 domain.');
+    expect(links).toContain('#/fleet?groupBy=domain&showing=all&fold=services&businessDomain=commerce');
+    // Services with errors, as cards on the server's page.
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="domain-error-list"]')).toBeTruthy());
+    expect(entitiesFn).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['service'], businessDomain: 'commerce', status: 'NonCompliant', limit: 24 }));
+    expect(hrefs(target, '[data-testid="domain-error-list"] a')).toContain('#/fleet/services/payments');
+    // The teams that carry it, from real owners only; services no team owns say so.
+    const teams = target.querySelector('[data-testid="domain-teams"]') as HTMLElement;
+    expect(hrefs(teams, 'a')).toEqual(['#/fleet/owners/team%3Apay', '#/fleet?groupBy=domain&showing=all&fold=services&ownerKey=team%3Apay&businessDomain=commerce', '#/fleet?groupBy=domain&showing=all&fold=services&ownership=unidentified&businessDomain=commerce']);
+    expect(teams.textContent).toContain('No identified owner');
     done();
   });
 });
@@ -217,7 +170,7 @@ describe('FleetOverview — domain breakdown', () => {
     expect(none.textContent).toContain('No domain');
     expect(none.querySelector('a')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&businessDomain=%28none%29');
     expect(none.innerHTML).not.toMatch(/tone-ok|ov-ok/);
-    expect(hrefs(target, 'a')).toContain('#/fleet/domains');
+    expect(hrefs(target, 'a')).toContain('#/fleet?groupBy=domain');
     done();
   });
 });
@@ -244,6 +197,9 @@ describe('owner and domain pages: health, knowledge and the facts line', () => {
     expect(facts.textContent?.replace(/\s+/g, ' ').trim()).toBe(
       '1 runs nowhere · placement unknown for 1 · readiness 3 passing, 1 below, 0 expired, 2 not declared · 2 unresolved and 1 undeclared dependencies');
     expect(hrefs(facts, 'a')).toEqual(['#/fleet?groupBy=domain&showing=all&fold=services&gap=not-deployed&businessDomain=commerce']);
+    // A server that sends no relations leaves them unknown, never empty.
+    expect(target.querySelector('[data-testid="domain-relations"]')?.textContent).toContain('so it is unknown');
+    expect(target.querySelector('[data-testid="domain-teams"]')?.textContent).toContain('so they are unknown');
     done();
   });
 

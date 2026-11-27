@@ -127,15 +127,14 @@ test.describe('WASM demo — organizational health', () => {
     await expect.poll(() => listTotal(page), { timeout: T }).toBe(n);
   });
 
-  test('Domains ranked by health put a domain with a problem first', async ({ page }) => {
-    await appReady(page, '/#/fleet/domains?sort=health');
+  test('Domains by attention put a domain with a problem first', async ({ page }) => {
+    // The Domains list folded into Home grouped by domain (#600 P25).
+    await appReady(page, '/#/fleet/domains');
     await page.addStyleTag({ content: WIDE_FONT });
-    const first = page.getByTestId('domain-list').locator('tbody tr').first();
+    const first = page.getByTestId('fleet-map-list').locator(':scope > ol > li').first();
     await expect(first).toBeVisible({ timeout: T });
-    const problems = await first.evaluate((tr) => ['Non-compliant', 'Unknown', 'Failing', 'Stale']
-      .map((l) => Number((tr.querySelector(`td[data-label="${l}"]`)?.textContent ?? '').replace(/[^\d]/g, '')))
-      .reduce((a, b) => a + b, 0));
-    expect(problems).toBeGreaterThan(0);
+    const words = (await first.locator('.visually-hidden').textContent()) ?? '';
+    expect(words.match(/\d+/g)?.map(Number).reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
   });
 
   test('the overview health and knowledge bands are axe clean in Verdana', async ({ page }) => {

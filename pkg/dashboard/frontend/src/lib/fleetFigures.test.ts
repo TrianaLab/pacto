@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { postureColumn, rankModel, trustModel, sourcesModel, sourceKindNoun, POSTURE_FLOOR, SOURCE_ROWS } from './fleetFigures.ts';
+import { postureColumn, trustModel, sourcesModel, sourceKindNoun, POSTURE_FLOOR, SOURCE_ROWS } from './fleetFigures.ts';
 import { knowsModel } from './explainers.ts';
 import { provenance } from './provenance.ts';
 import { complianceSegments } from './distributions.ts';
@@ -22,59 +22,6 @@ describe('postureColumn', () => {
 });
 
 const hrefs = { services: (g: string) => `#/s?g=${g}`, groups: '#/groups?sort=nonCompliant' };
-
-describe('rankModel', () => {
-  const agg = {
-    services: 5000,
-    serviceCompliance: { nonCompliant: 389 },
-    nonCompliantByOwner: [
-      { key: 'team:a', label: 'a', services: 297, nonCompliant: 20 },
-      { key: 'team:b', label: 'b', services: 12, nonCompliant: 9 },
-      { key: 'team:c', label: 'c', services: 3, nonCompliant: 3 },
-      { key: 'team:d', label: 'd', services: 50, nonCompliant: 2 },
-    ],
-    nonCompliantBeyondRanking: 300, nonCompliantUnidentified: 55, nonCompliantOwners: 120,
-  };
-  it('partitions the non-compliant services into at most 5 lanes', () => {
-    const m = rankModel('owner', agg, hrefs);
-    expect(m.lanes.map((l) => l.label)).toEqual(['a', 'b', 'c', 'Other owners', 'No identified owner']);
-    expect(m.lanes.reduce((a, l) => a + l.n, 0)).toBe(389);
-    // Other's note lists every owner with a non-compliant service, and counts that list.
-    expect(m.lanes[3]).toMatchObject({ n: 302, href: '', note: { text: '120 owners with at least one', href: hrefs.groups } });
-    expect(m.lanes[4]).toMatchObject({ hatch: true, href: '#/s?g=' });
-    expect(m.lanes[0].note?.text).toBe('7% of their 297 services');
-    // The highest rate among groups large enough to say anything.
-    expect(m.rate).toEqual({ label: 'b', text: '75% of 12 services', scope: '4 owners', one: false });
-    expect(m.wires).toHaveLength(5);
-  });
-  it('ranks domains with their own tails', () => {
-    const m = rankModel('domain', {
-      services: 10, serviceCompliance: { nonCompliant: 6 },
-      nonCompliantByDomain: [{ domain: 'pay', services: 4, nonCompliant: 4 }], nonCompliantDomains: 1,
-      nonCompliantNoDomain: 1, nonCompliantDomainUnknown: 1,
-    }, hrefs);
-    expect(m.lanes.map((l) => [l.label, l.n])).toEqual([['pay', 4], ['Other domains', 0], ['No domain', 1], ['Domain unknown', 1]]);
-    expect(m.lanes[2].href).toBe('#/s?g=(none)');
-    expect(m.lanes[1].note).toEqual({ text: '1 domain with at least one', href: hrefs.groups });
-    expect(m.rate).toBeNull();
-  });
-  it('keeps empty buckets in place at 0 (SPEC 2.2)', () => {
-    const m = rankModel('owner', {
-      services: 10, serviceCompliance: { nonCompliant: 3 },
-      nonCompliantByOwner: [{ key: 'team:a', label: 'a', services: 5, nonCompliant: 3 }], nonCompliantOwners: 1,
-    }, hrefs);
-    expect(m.lanes.map((l) => [l.label, l.n])).toEqual([['a', 3], ['Other owners', 0], ['No identified owner', 0]]);
-    expect(m.lanes[2]).toMatchObject({ hatch: true, note: null });
-    // Every disputed: no owner names one, and Other has nothing to list.
-    const none = rankModel('owner', { services: 4, serviceCompliance: { nonCompliant: 1 }, nonCompliantUnidentified: 1 }, hrefs);
-    expect(none.lanes.map((l) => [l.label, l.n])).toEqual([['No identified owner', 1]]);
-  });
-  it('draws nothing to rank when nothing is non-compliant', () => {
-    const m = rankModel('domain', null, hrefs);
-    expect(m.total).toBe(0);
-    expect(m.lanes).toEqual([]);
-  });
-});
 
 describe('trustModel', () => {
   it('always shows unavailable, stale and current, partial only when present', () => {

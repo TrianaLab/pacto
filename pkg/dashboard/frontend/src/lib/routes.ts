@@ -27,7 +27,6 @@ export const ROUTE_REGISTRY: Record<Route['view'], RouteInfo> = {
   'fleet-overview': { title: 'Home', purpose: 'What needs you, and the fleet grouped by domain, team or cluster.', nav: 'overview', mockup: '#/', cli: 'fleet overview', mcp: 'pacto_fleet_overview' },
   me: { title: 'Home', purpose: 'What needs you first.', nav: 'overview', mockup: '#/me', cli: 'fleet attention', mcp: 'pacto_fleet_attention' },
   fleet: { title: 'Fleet map', purpose: 'Every service and how it connects, full screen.', nav: 'overview', mockup: '#/graph', cli: 'fleet map', mcp: 'pacto_fleet_map' },
-  'fleet-domains': { title: 'Domains', purpose: 'How business domains depend on each other.', nav: 'overview', mockup: '#/domains', cli: 'fleet entities', mcp: 'pacto_fleet_entities' },
   'fleet-entity-list': { title: 'Revisions and targets', purpose: 'Every contract revision or operational target, filtered.', nav: 'overview', mockup: '#/services/invoices/contract', cli: 'fleet versions', mcp: 'pacto_fleet_versions' },
   'fleet-entity': { title: 'Entity', purpose: 'One entity, its status and what it relates to.', mockup: '#/services/invoices', cli: 'fleet entity', mcp: 'pacto_fleet_entity' },
   changes: { title: 'Check a change', purpose: 'What a change breaks before it ships.', nav: 'overview', mockup: '#/changes', cli: 'impact', mcp: 'pacto_impact' },

@@ -137,9 +137,6 @@
   "src/components/Fold.svelte": {
     "scale-unlimited/declaration-strict-value": 3
   },
-  "src/components/GroupTable.svelte": {
-    "scale-unlimited/declaration-strict-value": 1
-  },
   "src/components/GuaranteeTerms.svelte": {
     "scale-unlimited/declaration-strict-value": 1
   },
@@ -423,9 +420,6 @@
   "src/views/FeedView.svelte": {
     "scale-unlimited/declaration-strict-value": 1
   },
-  "src/views/FleetDomainsView.svelte": {
-    "scale-unlimited/declaration-strict-value": 1
-  },
   "src/views/FleetEntityListView.svelte": {
     "scale-unlimited/declaration-strict-value": 1
   },
@@ -476,9 +470,6 @@
   },
   "src/views/StageView.svelte": {
     "scale-unlimited/declaration-strict-value": 2
-  },
-  "src/views/entity/DomainEntity.svelte": {
-    "scale-unlimited/declaration-strict-value": 1
   },
   "src/views/entity/InferredServiceEntity.svelte": {
     "scale-unlimited/declaration-strict-value": 1

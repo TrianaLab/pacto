@@ -12,7 +12,6 @@ export interface Route {
     | 'changes'         // /fleet/changes[/:serviceKey]  Change analysis workspace
     | 'fleet-overview'  // /fleet            operational landing page
     | 'fleet-sources'   // /fleet/sources    product source list
-    | 'fleet-domains'   // /fleet/domains    business-domain list
     | 'fleet-offerings' // /fleet/offerings  platform-offering list
     | 'fleet-golden-paths' // /fleet/golden-paths  golden path list
     | 'fleet-entity'    // /fleet/<plural>/:key   unified entity detail (externals/:identity too)
@@ -190,6 +189,12 @@ function teamsParams(query: string): Record<string, string> {
   return { groupBy: 'team', ...(new URLSearchParams(query).get('hasNonCompliant') ? { only: 'problems' } : {}) };
 }
 
+/** domainsParams is Home grouped by domain, keeping an old Domains list's "has a
+ *  non-compliant service" as Home's Only problems. */
+function domainsParams(query: string): Record<string, string> {
+  return { groupBy: 'domain', ...(new URLSearchParams(query).get('hasNonCompliant') ? { only: 'problems' } : {}) };
+}
+
 /** externalsParams is Home with its External systems fold open, from the old list's query. */
 function externalsParams(qs: URLSearchParams): Record<string, string> {
   const p: Record<string, string> = { showing: 'all', fold: 'externals' };
@@ -294,9 +299,12 @@ function parseFleet(path: string, query: string): Route {
   // the old URL opens it there, and App canonicalizes the hash (legacyRedirectTarget).
   if (rest === 'owners') return { view: 'fleet-overview', params: teamsParams(query) };
 
+  // The Domains list folded into Home grouped by domain (amendment 2026-11-25i, P25).
+  if (rest === 'domains') return { view: 'fleet-overview', params: domainsParams(query) };
+
   // Bare /fleet/sources and the other lists must be matched before the entity-detail
   // regex (which needs a trailing key).
-  if (rest === 'sources' || rest === 'domains' || rest === 'offerings' || rest === 'golden-paths') {
+  if (rest === 'sources' || rest === 'offerings' || rest === 'golden-paths') {
     const params: Record<string, string> = {};
     const qs = new URLSearchParams(query);
     for (const k of ['text', 'sourceHealth', 'sourceKind', 'hasNonCompliant', 'businessDomain', 'ownerKey', 'offset', 'limit', 'sort']) {
@@ -312,7 +320,7 @@ function parseFleet(path: string, query: string): Route {
       const v = qs.get(k);
       if (v) params[k] = v;
     }
-    const views: Record<string, Route['view']> = { sources: 'fleet-sources', domains: 'fleet-domains', offerings: 'fleet-offerings', 'golden-paths': 'fleet-golden-paths' };
+    const views: Record<string, Route['view']> = { sources: 'fleet-sources', offerings: 'fleet-offerings', 'golden-paths': 'fleet-golden-paths' };
     return { view: views[rest], params };
   }
 
@@ -430,7 +438,7 @@ export function navigate(view: string, params: Record<string, string> = {}): voi
 // LIST roots); name-bearing legacy detail URLs (#/services/:name, #/owners/:id) need a
 // Product-API lookup and are handled by the migration view, so they return null here.
 // It returns null for a URL already under the product IA (#/fleet/...), so those are
-// never redirected, except the Owners list, which folded into Home.
+// never redirected, except the lists that folded into Home.
 export function legacyRedirectTarget(hash: string | null | undefined): string | null {
   const full = (hash || '').replace(/^#\/?/, '');
   const raw = full.split('?')[0];
@@ -442,9 +450,10 @@ export function legacyRedirectTarget(hash: string | null | undefined): string | 
   // version string is not a RevisionKey.
   const svcDiff = raw.match(/^services\/(.+?)\/diff$/);
   if (svcDiff) return fleetChangesUrl('', { name: decodeURIComponent(svcDiff[1]) });
-  // The Owners list is Home grouped by owner team, the Services list Home grouped by
-  // domain and the external list Home's External systems fold (amendment 2026-11-25i).
+  // The Owners list is Home grouped by owner team, the Services and Domains lists Home
+  // grouped by domain and the external list Home's External systems fold (amendment 2026-11-25i).
   if (raw === 'fleet/owners' || raw === 'owners') return fleetTeamsUrl(qs.get('hasNonCompliant') ? { problems: true } : {});
+  if (raw === 'fleet/domains') return fleetDomainsUrl(qs.get('hasNonCompliant') ? { problems: true } : {});
   if (raw === 'fleet/services' || raw === 'fleet/externals') {
     const r = parseFleet(raw, qs.toString());
     return homeUrl(r.params);
@@ -599,18 +608,11 @@ export function fleetTeamsUrl(opts: { problems?: boolean } = {}): string {
   return opts.problems ? '#/fleet?groupBy=team&only=problems' : '#/fleet?groupBy=team';
 }
 
-// fleetDomainsUrl builds the domain list route, preserving the search text and the
-// page offset. `hasNonCompliant` keeps the domains with a non-compliant service and
-// `ownerKey` the domains of one owner, the list an owner page's "N more" opens.
-
-export function fleetDomainsUrl(opts: { text?: string; hasNonCompliant?: boolean; ownerKey?: string } & ListPaging = {}): string {
-  const qs = new URLSearchParams();
-  if (opts.text) qs.set('text', opts.text);
-  if (opts.hasNonCompliant) qs.set('hasNonCompliant', '1');
-  if (opts.ownerKey) qs.set('ownerKey', opts.ownerKey);
-  setPaging(qs, opts);
-  const str = qs.toString();
-  return str ? `#/fleet/domains?${str}` : '#/fleet/domains';
+/** Home grouped by domain, where domains and the links between them are found (the
+ *  Domains list folded into Home, amendment 2026-11-25i, P25); `problems` narrows it
+ *  to Only problems. */
+export function fleetDomainsUrl(opts: { problems?: boolean } = {}): string {
+  return opts.problems ? '#/fleet?groupBy=domain&only=problems' : '#/fleet?groupBy=domain';
 }
 
 export function fleetOfferingsUrl(opts: { text?: string; lifecycle?: string; failed?: boolean; inferred?: boolean } & ListPaging = {}): string {

@@ -3828,6 +3828,29 @@ export interface components {
             /** Format: int64 */
             services: number;
         };
+        "Fleet.DomainLink": {
+            /**
+             * Format: int64
+             * @description Distinct service-to-service dependencies between the two domains, declared or observed
+             */
+            dependencies: number;
+            /** @description The other business domain; absent for services that declare none or whose domain Pacto cannot tell, which the label names */
+            domain?: string;
+            label: string;
+            /**
+             * Format: int64
+             * @description Of those, the dependencies the fleet map marks with a problem: an announced break, a call across environments, a failing provider, a range the provider does not satisfy, an unmet guarantee, a deprecated provider or a call no contract declares
+             */
+            problems?: number;
+        };
+        "Fleet.DomainRelations": {
+            /** @description The domains the domain's services depend on, most dependencies first */
+            callees: components["schemas"]["Fleet.DomainLink"][] | null;
+            /** @description The domains whose services depend on the domain's, most dependencies first */
+            callers: components["schemas"]["Fleet.DomainLink"][] | null;
+            /** @description The teams that own the domain's services, most services first */
+            teams: components["schemas"]["Fleet.DomainTeam"][] | null;
+        };
         "Fleet.DomainTally": {
             domain: string;
             domainUnknown?: boolean;
@@ -3866,6 +3889,16 @@ export interface components {
              * @description Services with at least one knowledge gap
              */
             withGaps: number;
+        };
+        "Fleet.DomainTeam": {
+            label: string;
+            /** @description The canonical owner key; absent for services with no identified or an unknown owner, which the label names */
+            owner?: string;
+            /**
+             * Format: int64
+             * @description The domain's services the team owns
+             */
+            services: number;
         };
         "Fleet.EntityAggregate": {
             /** Format: int64 */
@@ -8159,6 +8192,8 @@ export interface components {
             deployments: components["schemas"]["ProductRefPreview"];
             owners: components["schemas"]["ProductRefPreview"];
             ownership: components["schemas"]["Fleet.OwnershipTally"];
+            /** @description Which domains it serves and relies on, and which teams carry it */
+            relations: components["schemas"]["Fleet.DomainRelations"];
             services: components["schemas"]["ProductRefPreview"];
             summary: components["schemas"]["Fleet.OwnerSummary"];
         };

@@ -45,6 +45,7 @@ export const ENFORCED_PAGES: Record<string, { render: PageRenderer; sections?: s
   stage: { render: renderStage, sections: ['header', 'history', 'problems'] },
   cluster: { render: renderCluster },
   owner: { render: renderOwner },
+  domain: { render: renderDomain },
   person: { render: renderPerson },
   external: { render: renderExternal },
 };
@@ -130,6 +131,20 @@ async function renderOwner(target: HTMLElement): Promise<void> {
   const host = target.appendChild(document.createElement('div'));
   mount(FleetEntityView, { target: host, props: { kind: 'owner', entityKey: String(entity.key), refreshTick: 0 } });
   await vi.waitFor(() => expect(host.querySelector('[data-testid="team-card"]')).toBeTruthy());
+  flushSync();
+}
+
+/** renderDomain mounts the domain page over a full domain detail. */
+async function renderDomain(target: HTMLElement): Promise<void> {
+  // @ts-expect-error — Svelte component has no declaration file
+  const { default: FleetEntityView } = await import('../views/FleetEntityView.svelte');
+  const entity: Record<string, unknown> = { ...(await fullDetailFixture('ProductRef')), kind: 'domain' };
+  const meta = await fullDetailFixture('Fleet.ProductMeta');
+  detailFn.mockResolvedValue({ entity, domain: await fullDetailFixture('ProductDomainDetail'), entityStatus: await fullDetailFixture('Fleet.EntityStatus'), meta, actions: [] });
+  served.fleetEntities = async () => ({ entities: [], total: 0, meta });
+  const host = target.appendChild(document.createElement('div'));
+  mount(FleetEntityView, { target: host, props: { kind: 'domain', entityKey: String(entity.key), refreshTick: 0 } });
+  await vi.waitFor(() => expect(host.querySelector('[data-testid="domain-relations"]')).toBeTruthy());
   flushSync();
 }
 

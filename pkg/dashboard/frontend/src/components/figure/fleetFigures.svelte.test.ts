@@ -1,8 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, tick } from 'svelte';
 // @ts-expect-error — Svelte component has no declaration file
-import RankFigure from './RankFigure.svelte';
-// @ts-expect-error — Svelte component has no declaration file
 import TrustFigure from './TrustFigure.svelte';
 // @ts-expect-error — Svelte component has no declaration file
 import PostureFigure from './PostureFigure.svelte';
@@ -29,26 +27,6 @@ function render(C: Any, props: Any) {
 }
 const settle = async () => { for (let i = 0; i < 5; i++) await tick(); };
 afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; sessionStorage.clear(); localStorage.clear(); });
-
-describe('RankFigure', () => {
-  it('fans a neutral hub into lanes whose counts list what they count', async () => {
-    const t = render(RankFigure, {
-      kind: 'owner',
-      aggregate: { services: 50, serviceCompliance: { nonCompliant: 9 }, nonCompliantByOwner: [{ key: 'team:a', label: 'a', services: 20, nonCompliant: 6 }], nonCompliantOwners: 3, nonCompliantBeyondRanking: 2, nonCompliantUnidentified: 1 },
-      hrefs: { services: (o: string) => `#/s?o=${o}`, groups: '#/owners?sort=nonCompliant' },
-    });
-    await settle();
-    expect(t.querySelector('.fig-q')?.textContent).toBe('Largest owners by non-compliant services');
-    expect(t.querySelector('.hub.t-neutral')).toBeTruthy();
-    expect(Array.from(t.querySelectorAll('.lane-name')).map((n) => n.textContent)).toEqual(['a', 'Other owners', 'No identified owner']);
-    // The group node is neutral; its bar carries the err tone.
-    expect(t.querySelector('.lane .nd')?.classList.contains('t-neutral')).toBe(true);
-    expect(t.querySelector('.lane .mbar i')?.classList.contains('t-err')).toBe(true);
-    expect(Array.from(t.querySelectorAll('.lane-more')).map((a) => a.getAttribute('href'))).toEqual(['#/s?o=team:a', '#/s?o=']);
-    expect(t.querySelector('a.lane-note')?.getAttribute('href')).toBe('#/owners?sort=nonCompliant');
-    expect(t.querySelector('figcaption')?.textContent).toContain('The owner with the most non-compliant services, a, has 30% of 20 services non-compliant. Sort the table by Rate to compare every owner.');
-  });
-});
 
 describe('TrustFigure', () => {
   it('counts sources by state on the overview, each count a filter', async () => {
@@ -124,7 +102,7 @@ describe('ScopedPostureFigure', () => {
     expect(entitiesFn).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['domain'], ownerKey: 'dri:alice', limit: 3 }));
     expect(t.querySelector('.fig-q')?.textContent).toBe('How compliant are the services this person owns?');
     const more = t.querySelector('[data-testid="posture-span"] a[data-lists]') as HTMLAnchorElement;
-    expect([more.textContent, more.getAttribute('href'), more.dataset.lists]).toEqual(['2 more', '#/fleet/domains?ownerKey=dri%3Aalice', '5']);
+    expect([more.textContent, more.getAttribute('href'), more.dataset.lists]).toEqual(['2 more', '#/fleet?groupBy=domain&showing=all&fold=services&ownerKey=dri%3Aalice', '5']);
     expect(t.querySelector('.fig-aside a')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&ownerKey=dri%3Aalice');
     expect(t.querySelector('.fig-aside')?.textContent).not.toContain('No identified owner');
   });

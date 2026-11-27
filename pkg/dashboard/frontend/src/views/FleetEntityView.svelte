@@ -266,7 +266,7 @@
         {:else if detail.source}
           <SourceEntity {detail} />
         {:else if detail.domain}
-          <DomainEntity {detail} />
+          <DomainEntity {detail} {refreshTick} />
         {:else if detail.offering}
           <OfferingEntity {detail} />
         {:else if detail.external}

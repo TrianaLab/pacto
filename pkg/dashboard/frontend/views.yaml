@@ -35,7 +35,7 @@ numbers:
   # What the frame holds now; P37 records the full after numbers.
   after:
     navItems: 7
-    views: 32
+    views: 31
     # The CSS budget over the built bundle (src/lib/cssBudget.test.ts, #600 P22b): unique
     # values per metric, what tokens.css defines and the values outside the tokens still
     # tolerated (CSS_BUDGET_OVER, which only shrinks). Print them with CSS_BUDGET_PRINT=1.
@@ -174,13 +174,14 @@ entries:
     mockup: '#/owners'
   - id: route.fleet-domains
     kind: route
-    view: fleet-domains
+    view: fleet-overview
     url: '#/fleet/domains'
     page: Domains
     question: How do business domains depend on each other, and where are the problems?
     users: [platform-engineer, service-owner]
-    decision: keep
-    destination: Domains (P25), dependency map between domains
+    decision: merge
+    into: route.fleet-overview
+    destination: Home grouped by domain, domains ranked by attention with links with problems and the strongest links under the map; '#/fleet/domains' redirects there (amendment 2026-11-25i, P25)
     cli: fleet entities
     mcp: pacto_fleet_entities
     withPortal: collapse
@@ -325,7 +326,7 @@ entries:
     question: What lives in this domain, who owns it and what needs attention?
     users: [platform-engineer, service-owner]
     decision: keep
-    destination: domain page (P25)
+    destination: '"Which domains does <d> serve and rely on?" with problems on the links, services with errors and the teams that carry it as cards (P25)'
     cli: fleet entity
     mcp: pacto_fleet_entity
     withPortal: collapse
@@ -755,7 +756,7 @@ entries:
     users: [platform-engineer]
     decision: merge
     into: nav.overview
-    destination: Home groups by domain, team or cluster with search and a collapsed List; the item leaves the sidebar (amendment 2026-11-25i, P10) and its page folds into Home in P25
+    destination: Home groups by domain, team or cluster with search and a collapsed List; the item leaves the sidebar (amendment 2026-11-25i, P10) and its page folded into Home grouped by domain (P25)
     cli: fleet entities
     mcp: pacto_fleet_entities
     withPortal: keep
@@ -1159,8 +1160,8 @@ entries:
     users: [platform-engineer]
     duplicates: [route.fleet-domains]
     decision: merge
-    destination: the map's level 0 by domain and the Domains page (P14, P25)
-    into: route.fleet-domains
+    destination: the map's level 0 by domain and its ranked list with the links between domains (P14, P25)
+    into: route.fleet-overview
     cli: fleet entities
     mcp: pacto_fleet_entities
     withPortal: collapse
@@ -1355,8 +1356,9 @@ entries:
     page: Domains
     question: Which domains exist, and how many services and problems does each have?
     users: [platform-engineer]
-    decision: collapse
-    destination: dependency map between domains; the table into the toggle (P25)
+    decision: merge
+    into: route.fleet-overview
+    destination: Domains by attention under Home's map grouped by domain, every domain one disclosure away, the links between them in its table view (P25)
     cli: fleet entities
     mcp: pacto_fleet_entities
     withPortal: collapse
@@ -2995,7 +2997,7 @@ entries:
     question: Which services and owners belong to it, and where do they run?
     users: [platform-engineer]
     decision: collapse
-    destination: cards grouped by team; targets in More details (P25)
+    destination: services with errors and the teams that carry it as cards; the previews and targets in More details (P25)
     cli: fleet entities
     mcp: pacto_fleet_entities
     withPortal: collapse

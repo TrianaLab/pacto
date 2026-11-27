@@ -842,7 +842,6 @@ describe('responsive by construction', () => {
     'styles/components.css: width: 120px',
     'components/Sidebar.svelte: inline-size: 232px',
     'components/FilterBar.svelte: min-width: 180px',
-    'views/FleetDomainsView.svelte: min-width: 220px',
     'views/FleetSourcesView.svelte: min-width: 220px',
     'views/FleetGoldenPathsView.svelte: min-width: 220px',
     'views/FleetEntityListView.svelte: min-width: 220px',

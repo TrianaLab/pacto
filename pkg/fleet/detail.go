@@ -906,6 +906,7 @@ type DomainDetailData struct {
 	Owners      RefPreview       `json:"owners"`
 	Deployments RefPreview       `json:"deployments"`
 	Attention   AttentionPreview `json:"attention"`
+	Relations   DomainRelations  `json:"relations" doc:"Which domains it serves and relies on, and which teams carry it"`
 }
 
 // OfferingUse is one service consuming a provider of a platform offering, by a
@@ -1803,6 +1804,7 @@ func (q *Query) domainDetail(key string) (*EntityDetail, error) {
 			Owners:      refPreview(ownerRefs),
 			Deployments: refPreview(deployments),
 			Attention:   attentionPreviewFromList(attention),
+			Relations:   q.DomainRelations(key),
 		},
 	}, nil
 }

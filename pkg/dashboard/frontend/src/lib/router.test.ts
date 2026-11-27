@@ -822,7 +822,7 @@ describe('golden paths routes', () => {
     expect(url).toBe('#/fleet/golden-paths?declaration=inferred&declare=template%3Adefault%2Fspringboot-service&signed=sha256%3Aabc');
     expect(parseHash(url)).toEqual({ view: 'fleet-golden-paths', params: { declaration: 'inferred', declare: 'template:default/springboot-service', signed: 'sha256:abc' } });
     expect(goldenPathDeclareUrl('template:default/x', { signed: 's' })).toBe('#/fleet/golden-paths?declare=template%3Adefault%2Fx&signed=s');
-    for (const list of ['sources', 'domains', 'offerings']) {
+    for (const list of ['sources', 'offerings']) {
       expect(parseHash(`#/fleet/${list}?declaration=inferred&declare=template:a/b&signed=s&text=a`).params).toEqual({ text: 'a' });
     }
   });
@@ -851,7 +851,7 @@ describe('offerings list routes', () => {
   });
 
   it('keeps lifecycle, failed and inferred off the other group lists', () => {
-    for (const list of ['sources', 'domains', 'golden-paths']) {
+    for (const list of ['sources', 'golden-paths']) {
       expect(parseHash(`#/fleet/${list}?lifecycle=deprecated&failed=1&inferred=1&text=a`).params).toEqual({ text: 'a' });
     }
   });

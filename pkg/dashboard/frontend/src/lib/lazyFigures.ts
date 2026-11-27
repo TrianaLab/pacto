@@ -8,8 +8,6 @@ export const loadTrustFigure = once(() => import('../components/figure/TrustFigu
 // @ts-expect-error — Svelte component has no declaration file
 export const loadPostureFigure = once(() => import('../components/figure/PostureFigure.svelte'));
 // @ts-expect-error — Svelte component has no declaration file
-export const loadRankFigure = once(() => import('../components/figure/RankFigure.svelte'));
-// @ts-expect-error — Svelte component has no declaration file
 export const loadKnowsExplainer = once(() => import('../components/figure/explain/KnowsExplainer.svelte'));
 // @ts-expect-error — Svelte component has no declaration file
 export const loadOriginFigure = once(() => import('../components/figure/OriginFigure.svelte'));

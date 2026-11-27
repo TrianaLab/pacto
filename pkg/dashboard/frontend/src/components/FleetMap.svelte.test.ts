@@ -67,11 +67,48 @@ describe('FleetMap', () => {
     expect(target.querySelector('[data-testid="fleet-map-level"]')?.textContent).toBe('Level 2, Names: 2 domains; worst: Payments ✕2 ▲3.');
     const list = target.querySelector('[data-testid="fleet-map-list"]') as HTMLElement;
     expect(list.querySelector('h2')?.textContent).toBe('Domains by attention');
-    const rows = [...list.querySelectorAll('li')];
+    const rows = [...list.querySelectorAll(':scope > ol > li')];
     expect(rows.map((r) => r.querySelector('a')?.getAttribute('href'))).toEqual(['#/fleet/domains/payments', '#/fleet/domains/checkout']);
     // The glyphs are decoration; the words say the counts.
     expect(rows[0].querySelector('.visually-hidden')?.textContent).toBe('2 errors, 3 warnings');
     expect(rows[1].textContent).toContain('3 services');
+  });
+
+  it('grouped by domain, ranks every domain and lists the links between them with their problems (P25)', async () => {
+    const a = mapAnswer();
+    const g = a.groups![1];
+    a.groups = [...a.groups!, ...Array.from({ length: 8 }, (_, i) => ({ ...g, key: `d${i}`, label: `d${i}` })),
+      { ...g, key: '(external)', label: 'External systems', kind: 'external' as const }, { ...g, key: '(none)', label: 'No domain', kind: 'none' as const }];
+    a.ribbons = [{ from: 0, to: 1, total: 4, problems: 2 }, { from: 2, to: 0, total: 9 }, { from: 0, to: 10, total: 30 }, { from: 11, to: 0, total: 1, problems: 1 }] as FleetMapAnswer['ribbons'];
+    const { target } = await renderMap(a);
+    const list = target.querySelector('[data-testid="fleet-map-list"]') as HTMLElement;
+    // Seven ranked, the other three domains one disclosure away, never "on the map" only.
+    expect(list.querySelectorAll(':scope > ol > li')).toHaveLength(7);
+    const more = list.querySelector('[data-testid="fleet-map-list-more"]') as HTMLDetailsElement;
+    expect(more.querySelector('summary')?.textContent).toBe('5 more domains');
+    expect(more.querySelector('ol')?.getAttribute('start')).toBe('8');
+    expect(more.querySelectorAll('li')).toHaveLength(5);
+    const links = list.querySelector('[data-testid="domain-links"]') as HTMLElement;
+    // Links with problems: worst first, the count beside the arrow, the full words in the title,
+    // each opening the calling domain (or the called one when the caller has no page).
+    const chips = [...links.querySelectorAll('.dl-chips .dl-chip')];
+    expect(chips.map((c) => c.textContent)).toEqual(['✕Payments → Checkout, 2 with problems', '✕No domain → Payments, 1 with problems']);
+    expect(chips.map((c) => c.getAttribute('href'))).toEqual(['#/fleet/domains/payments', '#/fleet/domains/payments']);
+    expect(chips[0].getAttribute('title')).toBe('Payments → Checkout: 4 dependencies, 2 with problems');
+    // Strongest links: external systems are no domain and stay out.
+    const bars = [...links.querySelectorAll('.dl-bars li')];
+    expect(bars.map((b) => b.querySelector('.dl-name')?.getAttribute('title'))).toEqual(['d0 → Payments: 9 dependencies', 'Payments → Checkout: 4 dependencies, 2 with problems', 'No domain → Payments: 1 dependency, 1 with problems']);
+    expect(links.textContent).not.toContain('External systems');
+    // The table view lists every link.
+    expect(links.querySelector('[data-testid="domain-links-table"] .tt-n')?.textContent).toBe('3 rows');
+  });
+
+  it('grouped by team, the rest of the teams stay on the map and no domain link is drawn', async () => {
+    const a = mapAnswer('snap-1', { groupBy: 'team' });
+    a.groups = [...a.groups!, ...Array.from({ length: 8 }, (_, i) => ({ ...a.groups![1], key: `t${i}`, label: `t${i}`, kind: 'team' as const }))];
+    const { target } = await renderMap(a);
+    expect(target.querySelector('.fm-list-more')?.textContent).toBe('3 more on the map.');
+    expect(target.querySelector('[data-testid="domain-links"]')).toBeNull();
   });
 
   it('frames a group with no page of its own on the map, and names a team by its owner page', async () => {

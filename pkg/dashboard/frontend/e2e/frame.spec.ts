@@ -105,11 +105,17 @@ test.describe('the app frame', () => {
     await page.goto('/#/fleet/owners');
     await expect(page).toHaveURL(/#\/fleet\?groupBy=team$/, { timeout: T });
     await expect(primary(page).getByRole('link', { name: /^Home/ })).toHaveAttribute('aria-current', 'page');
-    for (const path of ['/#/fleet/services', '/#/fleet/domains', '/#/fleet/changes']) {
-      await page.goto(path);
-      await expect(page.locator('main h1').first()).toBeVisible({ timeout: T });
-      await expect(primary(page).getByRole('link', { name: /^Home/ })).toHaveAttribute('aria-current', 'true');
-    }
+    // The Domains list folded into Home grouped by domain (#600 P25).
+    await page.goto('/#/fleet/domains');
+    await expect(page).toHaveURL(/#\/fleet\?groupBy=domain$/, { timeout: T });
+    await expect(primary(page).getByRole('link', { name: /^Home/ })).toHaveAttribute('aria-current', 'page');
+    // The Services list folded into Home too (#600 P24): Home is the page.
+    await page.goto('/#/fleet/services');
+    await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&/, { timeout: T });
+    await expect(primary(page).getByRole('link', { name: /^Home/ })).toHaveAttribute('aria-current', 'page');
+    await page.goto('/#/fleet/changes');
+    await expect(page.locator('main h1').first()).toBeVisible({ timeout: T });
+    await expect(primary(page).getByRole('link', { name: /^Home/ })).toHaveAttribute('aria-current', 'true');
   });
 
   test('#/me opens Home, and a page a later phase draws opens its closest page', async ({ page }) => {

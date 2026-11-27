@@ -1,5 +1,5 @@
 /**
- * The fleet figures' models (SPEC 7: Overview, Sources, Services, Owners, Domains and
+ * The fleet figures' models (SPEC 7: Overview, Sources, Services, Owners and
  * the owner and domain pages): pure functions of the backend tallies, so caps, order,
  * partitions and narrations are unit-testable. Every count is a backend tally over the
  * whole population (S3), never a page.
@@ -8,7 +8,6 @@ import type { Segment } from './distributions.ts';
 import type { FigTone, GlyphName, WireDef, WireStyle } from './figure.ts';
 import type { Step } from './narrate.ts';
 import { countOf, formatCount } from './format.ts';
-import { sharePct } from './figure.ts';
 
 // ─── PostureColumn ────────────────────────────────────────────────────────────
 
@@ -37,94 +36,6 @@ export function postureColumn(segments: Segment[], total: number) {
     id: `wp${s.i}`, from: `pk${s.i}`, to: `pl${s.i}`, style: 'obs', tone: s.hatch || s.tone === 'info' ? 'neutral' : (s.tone as FigTone),
   }));
   return { strata, H: Math.max(10, y), wires };
-}
-
-// ─── Rank figure (Owners, Domains) ───────────────────────────────────────────
-
-interface RankLane {
-  key: string;
-  label: string;
-  /** The label is an identity: isolated, elided in its middle and titled (C6). */
-  ident: boolean;
-  /** The entity page the identity links to, beside the count's list link. */
-  n: number;
-  hatch: boolean;
-  glyph: GlyphName | '';
-  href: string;
-  note: { text: string; href?: string } | null;
-}
-
-interface RankOwner { key: string; label: string; services: number; nonCompliant?: number }
-interface RankDomain { domain: string; services: number; nonCompliant: number }
-export interface RankAggregate {
-  services?: number;
-  serviceCompliance?: { nonCompliant?: number };
-  nonCompliantByOwner?: RankOwner[];
-  nonCompliantBeyondRanking?: number;
-  nonCompliantUnidentified?: number;
-  nonCompliantOwners?: number;
-  nonCompliantByDomain?: RankDomain[];
-  nonCompliantDomainsBeyond?: number;
-  nonCompliantDomains?: number;
-  nonCompliantNoDomain?: number;
-  nonCompliantDomainUnknown?: number;
-}
-
-export interface RankHrefs {
-  /** The services a lane counts: an owner key or a domain, '' for no identified owner. */
-  services: (group: string) => string;
-  /** The groups table sorted by non-compliant services, for "Other". */
-  groups: string;
-}
-
-/** A group with fewer services than this never names the highest rate: 1 of 1 is no signal. */
-export const RATE_MIN_SERVICES = 10;
-
-/**
- * rankModel partitions the non-compliant services (C14, S4): the top groups by count,
- * "Other", then the services no group can name, at most 5 lanes (S2). Lanes are
- * neutral aggregates (S10); the share bars carry the err tone.
- */
-export function rankModel(kind: 'owner' | 'domain', agg: RankAggregate | null | undefined, hrefs: RankHrefs) {
-  const total = agg?.serviceCompliance?.nonCompliant ?? 0;
-  const services = agg?.services ?? 0;
-  const word = kind === 'owner' ? 'owner' : 'domain';
-  const tails: RankLane[] = [];
-  let rows: { key: string; label: string; n: number; size: number }[];
-  let groups: number;
-  if (kind === 'owner') {
-    rows = (agg?.nonCompliantByOwner ?? []).map((o) => ({ key: o.key, label: o.label, n: o.nonCompliant ?? 0, size: o.services }));
-    groups = agg?.nonCompliantOwners ?? rows.length;
-    // An empty bucket keeps its place and shows 0 (SPEC 2.2).
-    const none = agg?.nonCompliantUnidentified ?? 0;
-    tails.push({ key: '-none', label: 'No identified owner', ident: false, n: none, hatch: true, glyph: 'unknown', href: hrefs.services(''), note: none ? { text: 'No single owner: none declared, owners that disagree or contacts only' } : null });
-  } else {
-    rows = (agg?.nonCompliantByDomain ?? []).map((d) => ({ key: d.domain, label: d.domain, n: d.nonCompliant, size: d.services }));
-    groups = agg?.nonCompliantDomains ?? rows.length;
-    const none = agg?.nonCompliantNoDomain ?? 0, unknown = agg?.nonCompliantDomainUnknown ?? 0;
-    if (none) tails.push({ key: '-none', label: 'No domain', ident: false, n: none, hatch: false, glyph: 'none', href: hrefs.services('(none)'), note: null });
-    if (unknown) tails.push({ key: '-unknown', label: 'Domain unknown', ident: false, n: unknown, hatch: true, glyph: 'unknown', href: hrefs.services('(unknown)'), note: null });
-  }
-  const top = rows.slice(0, Math.max(1, 4 - tails.length));
-  const lanes: RankLane[] = top.map((r) => ({
-    key: r.key, label: r.label, ident: true, n: r.n, hatch: false, glyph: '', href: hrefs.services(r.key),
-    note: { text: `${sharePct(r.n, r.size)} of ${kind === 'owner' ? 'their' : 'its'} ${countOf(r.size, 'service')}` },
-  }));
-  // Other keeps its place at 0 (SPEC 2.2). Its note links to every group with a
-  // non-compliant service, the ranked ones included, and counts exactly that list.
-  const other = Math.max(0, total - lanes.reduce((a, l) => a + l.n, 0) - tails.reduce((a, l) => a + l.n, 0));
-  if (lanes.length) {
-    lanes.push({ key: '-other', label: `Other ${word}s`, ident: false, n: other, hatch: false, glyph: '', href: '',
-      note: groups ? { text: `${countOf(groups, word)} with at least one`, href: hrefs.groups } : null });
-  }
-  lanes.push(...tails);
-  const rated = rows.filter((r) => r.size >= RATE_MIN_SERVICES).sort((a, b) => b.n / b.size - a.n / a.size || a.label.localeCompare(b.label))[0];
-  // ponytail: the rate is scoped to the ranked rows the backend sends (top by count), and
-  // the caption says so; a backend rate ranking would let it name the fleet-wide highest.
-  const rate = rated ? { label: rated.label, text: `${sharePct(rated.n, rated.size)} of ${countOf(rated.size, 'service')}`, scope: countOf(rows.length, word), one: rows.length === 1 } : null;
-  const wires: WireDef[] = lanes.map((l, k) => ({ id: `wr${k}`, from: 'hub', to: `ln-${k}`, style: 'obs', tone: 'neutral', col: { from: 'hub-n', fs: 'b', ts: 'l' } }));
-  const alt = `${countOf(total, 'non-compliant service')} of ${formatCount(services)}: ${lanes.map((l) => `${l.label} ${formatCount(l.n)}`).join(', ')}.`;
-  return { total, services, lanes, rate, wires, alt, word };
 }
 
 // ─── Trust figures (Overview, Sources) ────────────────────────────────────────

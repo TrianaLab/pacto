@@ -24,6 +24,8 @@
   import FleetMapRail, { RAIL_FILTERS, type RailItem } from './FleetMapRail.svelte';
   // @ts-expect-error — Svelte component has no declaration file
   import FleetMapSearch from './FleetMapSearch.svelte';
+  // @ts-expect-error — Svelte component has no declaration file
+  import DomainLinks from './DomainLinks.svelte';
   import Listbox from '../lib/primitives/Listbox.svelte';
   import { edgeTip, focusView, hitFocus, layoutFocus, renderFocus, type EdgeTip, type FocusAnswer, type FocusFrame, type FocusLayout } from '../lib/fleetMap/focus';
   import { fleetEntityUrl } from '../lib/router';
@@ -823,20 +825,28 @@
     </li>
   {/each}
 </ul>
+{#snippet rows(list: typeof ranked)}
+  {#each list as g (g.key)}
+    {@const href = groupHref(g)}
+    <li>
+      {#if href}<a {href} title={g.label}><bdi>{g.label}</bdi></a>
+      {:else}<button type="button" title={g.label} onclick={() => { toGroup(g.key); canvas?.focus({ preventScroll: true }); }}><bdi>{g.label}</bdi></button>{/if}
+      <span class="fm-list-n">{#if attentionWords(g)}<span aria-hidden="true">{attentionWords(g)}</span><span class="visually-hidden">{countOf(g.attention.errors, 'error')}, {countOf(g.attention.warnings, 'warning')}</span>{/if} {countOf(groupCount(g, shown), 'service')}</span>
+    </li>
+  {/each}
+{/snippet}
 {#if ranked.length && !layout}
   <section class="fm-list" aria-labelledby="fm-list-h" data-testid="fleet-map-list">
     <h2 id="fm-list-h" class="t-subsection-title">{LIST_TITLE[answer?.groupBy as GroupBy] ?? 'Groups'} by attention</h2>
-    <ol>
-      {#each ranked.slice(0, LIST_SHOWN) as g (g.key)}
-        {@const href = groupHref(g)}
-        <li>
-          {#if href}<a {href} title={g.label}><bdi>{g.label}</bdi></a>
-          {:else}<button type="button" title={g.label} onclick={() => { toGroup(g.key); canvas?.focus({ preventScroll: true }); }}><bdi>{g.label}</bdi></button>{/if}
-          <span class="fm-list-n">{#if attentionWords(g)}<span aria-hidden="true">{attentionWords(g)}</span><span class="visually-hidden">{countOf(g.attention.errors, 'error')}, {countOf(g.attention.warnings, 'warning')}</span>{/if} {countOf(groupCount(g, shown), 'service')}</span>
-        </li>
-      {/each}
-    </ol>
-    {#if ranked.length > LIST_SHOWN}<p class="t-meta fm-list-more">{formatCount(ranked.length - LIST_SHOWN)} more on the map.</p>{/if}
+    <ol>{@render rows(ranked.slice(0, LIST_SHOWN))}</ol>
+    {#if ranked.length > LIST_SHOWN && answer?.groupBy === 'domain'}
+      <!-- Every domain is one click away: the Domains list folded in here (P25). -->
+      <details class="disclosure fm-list-rest" data-testid="fleet-map-list-more">
+        <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span>{formatCount(ranked.length - LIST_SHOWN)} more domains</summary>
+        <ol start={LIST_SHOWN + 1}>{@render rows(ranked.slice(LIST_SHOWN))}</ol>
+      </details>
+    {:else if ranked.length > LIST_SHOWN}<p class="t-meta fm-list-more">{formatCount(ranked.length - LIST_SHOWN)} more on the map.</p>{/if}
+    {#if answer?.groupBy === 'domain'}<DomainLinks {answer} />{/if}
   </section>
 {/if}
 </section>
@@ -858,6 +868,7 @@
   .fm-list a, .fm-list li > button { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-accent); background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-align: start; }
   .fm-list-n { flex: none; font-size: var(--text-sm); color: var(--c-text-2); font-variant-numeric: tabular-nums; }
   .fm-list-more { margin: 0; }
+  .fm-list-rest > ol { margin-block-start: var(--sp-1); }
   @media (pointer: coarse) { .fm-list li, .fm-list a, .fm-list li > button { min-block-size: 44px; } .fm-list a, .fm-list li > button { display: inline-flex; align-items: center; } }
   .fm-summary { margin: 0; font-size: var(--text-sm); color: var(--c-text-2); overflow-wrap: anywhere; }
   .fm-note { color: var(--c-text-3); }

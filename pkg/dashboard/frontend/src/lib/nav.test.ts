@@ -6,7 +6,7 @@ import { buildCommands } from './commands';
 describe('navCurrent: the item a page belongs to agrees with ROUTE_REGISTRY', () => {
   it.each([
     ['fleet-overview', 'overview', 'page'],
-    ['fleet-domains', 'overview', 'true'], ['fleet', 'overview', 'true'], ['changes', 'overview', 'true'],
+    ['fleet', 'overview', 'true'], ['changes', 'overview', 'true'],
     ['build', 'build', 'page'], ['fleet-offerings', 'offerings', 'page'], ['fleet-golden-paths', 'offerings', 'true'],
     ['delivery-inbox', 'delivery', 'page'], ['delivery-history', 'delivery', 'true'], ['delivery-stage', 'delivery', 'true'],
     ['metrics', 'metrics', 'page'], ['metrics-runs', 'metrics', 'true'], ['fleet-sources', 'sources', 'page'], ['fleet-cluster', 'sources', 'true'],

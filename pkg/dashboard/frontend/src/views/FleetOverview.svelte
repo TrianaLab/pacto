@@ -426,9 +426,9 @@
       <section class="band" id="sec-domains" aria-labelledby="ov-domains">
         <div class="ov-head">
           <div class="ov-title"><h3 id="ov-domains" class="t-section-title">Domains</h3><HelpTip label="domains" text="The business domain each service declares in its contract. Services that declare none are under No domain, and those whose domain Pacto cannot tell under Domain unknown." /></div>
-          <a class="ov-viewall" href={fleetDomainsUrl()}>See every domain</a>
+          <a class="ov-viewall" href={fleetDomainsUrl()}>Group the map by domain</a>
         </div>
-        <p class="ov-caption t-body-2">{formatCount(s.domains ?? namedShown)} {(s.domains ?? namedShown) === 1 ? 'domain' : 'domains'}, drawn on the map above; the table view counts the services and targets of each.</p>
+        <p class="ov-caption t-body-2">{formatCount(s.domains ?? namedShown)} {(s.domains ?? namedShown) === 1 ? 'domain' : 'domains'}; grouped by domain, the map ranks them by attention and lists the links between them. The table view counts the services and targets of each.</p>
       </section>
     {/if}
 
@@ -603,7 +603,7 @@
           </tbody>
         </table>
       </div>
-      {#if (s.domains ?? 0) > namedShown}<p class="ov-more">The {formatCount(namedShown)} with the most broken targets of {formatCount(s.domains)} domains. <a href={fleetDomainsUrl()}>See every domain</a></p>{/if}
+      {#if (s.domains ?? 0) > namedShown}<p class="ov-more">The {formatCount(namedShown)} with the most broken targets of {formatCount(s.domains)} domains. <a href={fleetDomainsUrl()}>See every domain</a> ranked under the map.</p>{/if}
     {/if}
   </TableToggle>
   {/if}

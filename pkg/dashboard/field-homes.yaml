@@ -1243,6 +1243,10 @@ api:
     "ownership.consistent": {today: "parent: DomainEntity", home: {page: domain, section: owners}}
     "ownership.unknown": {today: "parent: DomainEntity", home: {page: domain, section: owners}}
     "ownership.unowned": {today: "parent: DomainEntity", home: {page: domain, section: owners}}
+    "relations": {container: its fields have their own entries}
+    "relations.callees": {today: "none", home: {page: domain, section: relations}}
+    "relations.callers": {today: "none", home: {page: domain, section: relations}}
+    "relations.teams": {today: "none", home: {page: domain, section: owners}}
     "services": {container: its fields have their own entries}
     "services.count": {today: "DomainEntity / Services", home: {page: domain, section: services}}
     "services.items": {today: "DomainEntity / Services", home: {page: domain, section: services}}

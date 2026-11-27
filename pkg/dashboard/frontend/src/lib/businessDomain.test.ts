@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  parseHash, fleetDomainsUrl, fleetEntityUrl, fleetServicesUrl, fleetEntityListUrl, fleetAttentionUrl,
+  parseHash, legacyRedirectTarget, fleetDomainsUrl, fleetEntityUrl, fleetServicesUrl, fleetEntityListUrl, fleetAttentionUrl,
 } from './router.ts';
 import {
   kindLabel, attentionCategoryLabel, businessDomainLabel,
@@ -11,18 +11,19 @@ import { fleetEntityBreadcrumbs } from './breadcrumbs.ts';
 
 describe('business-domain routes', () => {
   it('parses the domain list and a domain page', () => {
-    expect(parseHash('#/fleet/domains')).toEqual({ view: 'fleet-domains', params: {} });
-    expect(parseHash('#/fleet/domains?text=pay&offset=25&sort=services')).toEqual({
-      view: 'fleet-domains', params: { text: 'pay', offset: '25', sort: 'services' },
-    });
+    // The Domains list folded into Home grouped by domain (P25).
+    expect(parseHash('#/fleet/domains')).toEqual({ view: 'fleet-overview', params: { groupBy: 'domain' } });
+    expect(parseHash('#/fleet/domains?hasNonCompliant=1&text=pay')).toEqual({ view: 'fleet-overview', params: { groupBy: 'domain', only: 'problems' } });
+    expect(legacyRedirectTarget('#/fleet/domains?hasNonCompliant=1')).toBe('#/fleet?groupBy=domain&only=problems');
+    expect(legacyRedirectTarget('#/fleet/domains')).toBe('#/fleet?groupBy=domain');
     expect(parseHash('#/fleet/domains/payments')).toEqual({ view: 'fleet-entity', params: { kind: 'domain', key: 'payments' } });
   });
 
   it('builds the domain list and domain page URLs', () => {
-    expect(fleetDomainsUrl()).toBe('#/fleet/domains');
-    expect(fleetDomainsUrl({ text: 'pay', offset: 25, sort: 'services' })).toBe('#/fleet/domains?text=pay&offset=25&sort=services');
+    expect(fleetDomainsUrl()).toBe('#/fleet?groupBy=domain');
+    expect(fleetDomainsUrl({ problems: true })).toBe('#/fleet?groupBy=domain&only=problems');
     expect(fleetEntityUrl('domain', 'payments')).toBe('#/fleet/domains/payments');
-    expect(fleetEntityListUrl('domain')).toBe('#/fleet/domains');
+    expect(fleetEntityListUrl('domain')).toBe('#/fleet?groupBy=domain');
   });
 
   it('round-trips the business domain and capability on services', () => {
@@ -91,7 +92,7 @@ describe('breadcrumbs reach domain pages', () => {
   it('domain: Overview > Domains > commerce', () => {
     const t = fleetEntityBreadcrumbs({ entity: { kind: 'domain', key: 'commerce', label: 'commerce' } });
     expect(t.map((c) => c.label)).toEqual(['Overview', 'Domains', 'commerce']);
-    expect(t[1].href).toBe('#/fleet/domains');
+    expect(t[1].href).toBe('#/fleet?groupBy=domain');
   });
 
   it('a service in a domain goes through its domain', () => {
