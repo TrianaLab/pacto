@@ -105,3 +105,80 @@ describe('Listbox', () => {
     expect(target.querySelector('[role="listbox"]')).toBeNull();
   });
 });
+
+describe('Listbox multi mode (amendment 26i)', () => {
+  const opts = ['alpha', 'beta', 'gamma', 'delta'];
+  function multi(values: string[], extra: Record<string, unknown> = {}) {
+    const onchangeValues = vi.fn();
+    render({ multiple: true, values, options: opts, onchangeValues, ...extra });
+    return onchangeValues;
+  }
+  const row = (v: string) => target.querySelector(`[role="option"][data-value="${v}"]`) as HTMLElement;
+
+  it('sums up the choice and shows removable chips', () => {
+    const on = multi(['beta', 'gamma']);
+    expect(listbox(target).text).toBe('beta and 1 more');
+    expect([...target.querySelectorAll('[data-chip]')].map((c) => c.getAttribute('data-chip'))).toEqual(['beta', 'gamma']);
+    (target.querySelector('[aria-label="Remove beta"]') as HTMLButtonElement).click();
+    expect(on).toHaveBeenCalledWith(['gamma']);
+  });
+
+  it('names Everything for no choice, and the Everything row clears', () => {
+    const on = multi([]);
+    expect(listbox(target).text).toBe('Everything');
+    unmount(c!); c = null; target.remove();
+    const on2 = multi(['alpha']);
+    listbox(target).trigger.click(); flushSync();
+    expect(target.querySelector('[role="listbox"]')?.getAttribute('aria-multiselectable')).toBe('true');
+    expect(row('').getAttribute('aria-selected')).toBe('false');
+    row('').click(); flushSync();
+    expect(on2).toHaveBeenCalledWith([]);
+    expect(on).not.toHaveBeenCalled();
+  });
+
+  it('toggles with a click and stays open; Only this keeps one', () => {
+    const on = multi(['alpha']);
+    listbox(target).trigger.click(); flushSync();
+    expect(row('alpha').getAttribute('aria-selected')).toBe('true');
+    row('beta').click(); flushSync();
+    expect(on).toHaveBeenLastCalledWith(['alpha', 'beta']);
+    row('alpha').click(); flushSync();
+    expect(on).toHaveBeenLastCalledWith([]);
+    expect(target.querySelector('[role="listbox"]')).toBeTruthy();
+    (row('gamma').querySelector('[data-only]') as HTMLElement).click(); flushSync();
+    expect(on).toHaveBeenLastCalledWith(['gamma']);
+  });
+
+  it('Space and Enter toggle the active row, Shift+Enter keeps only it', async () => {
+    const on = multi([]);
+    const t = listbox(target).trigger;
+    t.focus();
+    key(t, 'ArrowDown');
+    await tick();
+    key(t, 'ArrowDown'); // past Everything, onto alpha
+    key(t, ' ');
+    expect(on).toHaveBeenLastCalledWith(['alpha']);
+    key(t, 'Enter');
+    expect(on).toHaveBeenLastCalledWith(['alpha']);
+    t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true })); flushSync();
+    expect(on).toHaveBeenLastCalledWith(['alpha']);
+    expect(t.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('selects all matching a search, and Space toggles until the reader types', async () => {
+    const on = multi(['delta'], { searchable: true });
+    const lb = listbox(target);
+    lb.trigger.click(); flushSync();
+    await tick();
+    const field = target.querySelector('input[type="search"]') as HTMLInputElement;
+    // Nothing typed: Space toggles the active row (Everything clears).
+    key(field, ' ');
+    expect(on).toHaveBeenLastCalledWith([]);
+    expect(lb.search('a')).toEqual(['alpha', 'beta', 'gamma', 'delta']);
+    const all = target.querySelector('[data-row="matching"]') as HTMLElement;
+    expect(all.textContent).toContain('Select all 4 matching');
+    lb.search('ta');
+    (target.querySelector('[data-row="matching"]') as HTMLElement).click(); flushSync();
+    expect(on).toHaveBeenLastCalledWith(['delta', 'beta']);
+  });
+});

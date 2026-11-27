@@ -1,6 +1,6 @@
 <script>
   // "Showing: <team> ▾" (amendment 26g): the one filter of Home, Delivery and Metrics,
-  // kept in the URL key `showing`. Your teams, any other team or everything; "clear"
+  // kept in the URL key `showing`. Your teams, other teams or everything; "clear"
   // goes back to the role default. A team picked here filters the page, it never says
   // who you are.
   import { api } from '../lib/api.ts';
@@ -18,20 +18,24 @@
       .then((r) => { owners = (r.entities ?? []).map((e) => ({ value: e.key, label: e.label || e.key })); })
       .catch(() => { owners = []; });
   });
-  // A searchable listbox with Everything first (amendment 26h), then your teams and the
-  // other teams. The role default is the '' option.
+  // A searchable multi-select listbox (amendments 26h, 26i): Everything first (it clears),
+  // then your teams and the other teams; several make one comma list in the URL.
+  const values = $derived(value === 'all' ? [] : value.split(','));
   const options = $derived([
-    ...(myTeams() ? [{ value: 'all', label: 'Everything' }, { value: '', label: `Your teams (${scope.me.teams.map((t) => t.label).join(', ')})` }] : [{ value: '', label: 'Everything' }]),
+    ...(myTeams() ? [{ value: 'mine', label: `Your teams (${scope.me.teams.map((t) => t.label).join(', ')})` }] : []),
     ...owners,
-    ...(value !== 'mine' && value !== 'all' && !owners.some((o) => o.value === value) ? [{ value, label: value }] : []),
+    ...values.filter((v) => v !== 'mine' && !owners.some((o) => o.value === v)).map((v) => ({ value: v, label: v })),
   ]);
-  const pick = (v) => replaceHashParams({ showing: !v || v === fallback ? null : v });
+  const pick = (vs) => {
+    const next = vs.length ? vs.join(',') : 'all';
+    replaceHashParams({ showing: next === fallback ? null : next });
+  };
 </script>
 
 <span class="showing" data-testid="showing-chip">
   <span aria-hidden="true">Showing:</span>
-  <Listbox label="Showing:" value={value === fallback ? '' : value} {options} searchable onchange={pick} />
-  {#if value !== fallback}<button type="button" class="link-btn" data-testid="showing-clear" onclick={() => pick(fallback)}>clear</button>{/if}
+  <Listbox label="Showing:" multiple {values} {options} searchable onchangeValues={pick} />
+  {#if value !== fallback}<button type="button" class="link-btn" data-testid="showing-clear" onclick={() => replaceHashParams({ showing: null })}>clear</button>{/if}
 </span>
 
 <style>

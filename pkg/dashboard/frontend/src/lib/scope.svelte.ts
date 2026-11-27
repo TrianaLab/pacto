@@ -2,8 +2,8 @@
  * Who is looking, and the per-page "Showing" filter (amendment 26g): Home, Delivery and
  * Metrics narrow to a team through the URL key `showing`; no other page filters. With no
  * key the page shows the role default: the teams of a person who has one, else
- * everything. `showing=all` is everything, `showing=mine` your teams, any other value one
- * canonical owner key. A team picked here only filters, it never identifies the reader.
+ * everything. `showing=all` is everything, `showing=mine` your teams, any other value a
+ * comma list of canonical owner keys, `mine` among them or not. A team picked here only filters, it never identifies the reader.
  * Teams come from GET /api/me (contracts, owner policy, session groups).
  */
 import { api, type MeAnswer } from './api.ts';
@@ -15,17 +15,26 @@ export function myTeams(me: MeAnswer | null = scope.me): boolean {
   return (me?.teams?.length ?? 0) > 0;
 }
 
-/** showingOf resolves the URL value to all, mine or an owner key; absent or unusable is the role default. */
+/** showingOf resolves the URL value to all, or a comma list of mine and owner keys (the
+ *  filter picks several, amendment 26i); absent or unusable is the role default. */
 export function showingOf(v: string | undefined, me: MeAnswer | null = scope.me): string {
   if (v === 'all' || (v && v !== 'mine')) return v;
   return myTeams(me) ? 'mine' : 'all';
 }
 
+/** showingKeys is the owner keys a showing value names, `mine` read as your teams; none for everything. */
+export function showingKeys(showing: string, me: MeAnswer | null = scope.me): string[] {
+  if (showing === 'all') return [];
+  const keys = showing.split(',').filter(Boolean).flatMap((k) => (k === 'mine' ? (me?.teams ?? []).map((t) => t.ownerKey) : [k]));
+  return [...new Set(keys)];
+}
+
 /** showingQuery is what a read appends for a showing value: nothing for everything. */
-export function showingQuery(showing: string): { scope?: 'teams'; teams?: string } {
+export function showingQuery(showing: string, me: MeAnswer | null = scope.me): { scope?: 'teams'; teams?: string } {
   if (showing === 'all') return {};
+  // Your teams alone leave the server to name them from who is signed in.
   if (showing === 'mine') return { scope: 'teams' };
-  return { scope: 'teams', teams: showing };
+  return { scope: 'teams', teams: showingKeys(showing, me).join(',') };
 }
 
 let inflight: Promise<MeAnswer | null> | null = null;

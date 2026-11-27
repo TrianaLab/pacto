@@ -12,7 +12,7 @@ vi.mock('../lib/api.ts', async (importOriginal) => ({
   api: { fleetEntities: entities, me: vi.fn() },
 }));
 
-import { scope, showingOf, showingQuery } from '../lib/scope.svelte';
+import { scope, showingOf, showingQuery, showingKeys } from '../lib/scope.svelte';
 // @ts-expect-error — Svelte component has no declaration file
 import ShowingChip from './ShowingChip.svelte';
 import { listbox } from '../testkit.svelte.ts';
@@ -55,6 +55,10 @@ describe('showingOf and showingQuery', () => {
     expect(showingQuery('all')).toEqual({});
     expect(showingQuery('mine')).toEqual({ scope: 'teams' });
     expect(showingQuery('team:orders')).toEqual({ scope: 'teams', teams: 'team:orders' });
+    // Several teams, your teams among them, make one list of owner keys.
+    expect(showingQuery('mine,team:orders', withTeam as never)).toEqual({ scope: 'teams', teams: 'team:payments,team:orders' });
+    expect(showingKeys('team:orders,team:payments,mine', withTeam as never)).toEqual(['team:orders', 'team:payments']);
+    expect(showingKeys('all', withTeam as never)).toEqual([]);
   });
 });
 
@@ -62,12 +66,22 @@ describe('ShowingChip', () => {
   it('offers everything first, then your teams and every team, searchable, and writes the URL', async () => {
     scope.me = withTeam as never;
     await render();
-    expect(select().value).toBe('');
+    expect(select().value).toBe('mine');
     expect(select().labels()).toEqual(['Everything', 'Your teams (payments)', 'payments', 'orders']);
     expect(select().searchable).toBe(true);
     expect(target.querySelector('[data-testid="showing-clear"]')).toBeNull();
     select().pick('team:orders');
-    expect(location.hash).toBe('#/fleet?showing=team%3Aorders');
+    expect(location.hash).toBe('#/fleet?showing=mine%2Cteam%3Aorders');
+  });
+
+  it('picks several teams, sums them up, and a chip removes one', async () => {
+    location.hash = '#/fleet?showing=team%3Apayments%2Cteam%3Aorders';
+    scope.me = anonymous as never;
+    await render('team:payments,team:orders');
+    expect(select().value).toBe('team:payments,team:orders');
+    expect(select().text).toBe('payments and 1 more');
+    (target.querySelector('[aria-label="Remove orders"]') as HTMLButtonElement).click();
+    expect(location.hash).toBe('#/fleet?showing=team%3Apayments');
   });
 
   it('a filter away from the role default offers clear, which removes the key', async () => {
@@ -82,6 +96,7 @@ describe('ShowingChip', () => {
     scope.me = anonymous as never;
     await render();
     expect(select().value).toBe('');
+    expect(select().text).toBe('Everything');
     expect(select().labels()).toEqual(['Everything', 'payments', 'orders']);
   });
 });

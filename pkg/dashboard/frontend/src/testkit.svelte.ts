@@ -100,7 +100,7 @@ export function listbox(root: ParentNode, name?: string) {
     get text() { return (find().textContent ?? '').replace('▾', '').trim(); },
     options(): { value: string; label: string; disabled: boolean }[] {
       const out = [...open().querySelectorAll<HTMLElement>('[role="option"]')].map((o) => ({
-        value: o.dataset.value ?? '', label: (o.textContent ?? '').trim(), disabled: o.hasAttribute('aria-disabled'),
+        value: o.dataset.value ?? '', label: ((o.querySelector('bdi') ?? o).textContent ?? '').trim(), disabled: o.hasAttribute('aria-disabled'),
       }));
       close();
       return out;
@@ -120,13 +120,13 @@ export function listbox(root: ParentNode, name?: string) {
       f.value = text;
       f.dispatchEvent(new Event('input', { bubbles: true }));
       flushSync();
-      return [...box().querySelectorAll<HTMLElement>('[role="option"]')].map((o) => (o.textContent ?? '').trim());
+      return [...box().querySelectorAll<HTMLElement>('[role="option"][data-value]')].filter((o) => o.dataset.row !== 'everything').map((o) => ((o.querySelector('bdi') ?? o).textContent ?? '').trim());
     },
     /** Searches, then picks the first match, as a reader of a long list does. */
     choose(text: string) {
       close();
       this.search(text);
-      box().querySelector<HTMLElement>('[role="option"]')?.click();
+      box().querySelector<HTMLElement>('[role="option"][data-row="option"]')?.click();
       flushSync();
     },
     get searchable() { const s = !!open().querySelector('input[type="search"]'); close(); return s; },

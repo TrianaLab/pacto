@@ -13,7 +13,7 @@
   import { untrack } from 'svelte';
   import Button from '../lib/primitives/Button.svelte';
   import { api } from '../lib/api.ts';
-  import { scope, showingOf, showingQuery, teamNames, heldFor } from '../lib/scope.svelte.ts';
+  import { scope, showingOf, showingQuery, showingKeys, teamNames, heldFor } from '../lib/scope.svelte.ts';
   import { isNew } from '../lib/lastVisit.ts';
   import { snapshotKnowledge, degradedSourceSummary } from '../lib/knowledgeState.ts';
   import { formatCount, countOf } from '../lib/format.ts';
@@ -75,8 +75,8 @@
   }
 
   // The teams whose decisions show: yours (from contracts, the owner policy and session
-  // groups) or the one the filter names.
-  const names = $derived(teamNames(mine ? (scope.me?.teams ?? []).map((t) => t.ownerKey) : [showing]));
+  // groups) or the ones the filter names.
+  const names = $derived(teamNames(showingKeys(showing)));
   const decisions = $derived(heldFor(held ?? [], names));
 
   const sev = $derived(attn?.severities ?? { errors: 0, warnings: 0, infos: 0, unknown: 0 });
@@ -191,7 +191,7 @@
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions (focusin only follows the focused row on the map) -->
         <section class="mq" aria-labelledby="mq-h" data-testid="mywork-queue" bind:this={listEl} onfocusin={onFocusIn}>
           <div class="mq-head">
-            <h2 id="mq-h" class="t-subsection-title">{mine ? 'Waiting for you' : 'What needs this team'} <span class="t-meta" data-nofilter>{formatCount(pending)}</span></h2>
+            <h2 id="mq-h" class="t-subsection-title">{mine ? 'Waiting for you' : names.size > 1 ? 'What needs these teams' : 'What needs this team'} <span class="t-meta" data-nofilter>{formatCount(pending)}</span></h2>
             <p class="t-meta mq-pos" data-testid="mywork-pos">{formatCount(Math.min(cur, flat.length - 1) + 1)} of {formatCount(flat.length)} · j and k also move</p>
           </div>
           {#each groups as [k, label, rows, total, more] (k)}

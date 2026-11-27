@@ -16,8 +16,11 @@ The Svelte app the dashboard serves. `make ui-build` builds it into `pkg/dashboa
   `one component per control` describe) fails on a native `<select>` or `<datalist>`, a
   raw search input, an element styled `.btn` by hand, an inline style with a visual
   property, a `toLocaleString` or `toFixed` in a component, or an ad-hoc `<svg>`. Use the
-  primitives in `src/lib/primitives/`: `Listbox`, `SearchField`, `Button` and
-  `IconButton`.
+  primitives in `src/lib/primitives/`: `Listbox` (single, or `multiple` with
+  checkboxes, Everything, Only this, select all matching and removable chips),
+  `SearchField`, `Button`, `IconButton`, `TimeRange` (presets or a custom from/to, in
+  the URL form of `src/lib/timeRange.ts`) and `RangeSelector` (two handles over a
+  volume strip that write the same custom range).
 - **Budget.** `src/lib/cssBudget.test.ts` counts the unique colors, font families, sizes
   and weights, radii, shadows and z-indexes in the built bundle and prints every value
   written outside the tokens. Print the numbers for `views.yaml` with

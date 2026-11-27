@@ -25,7 +25,7 @@ export async function listboxOptions(trigger: Locator): Promise<{ value: string;
   if (await t.isDisabled()) return [];
   if ((await t.getAttribute('aria-expanded')) !== 'true') await t.click();
   const box = t.locator('xpath=ancestor::*[@data-listbox][1]');
-  const out = await box.getByRole('option').evaluateAll((os) => os.map((o) => ({ value: (o as HTMLElement).dataset.value ?? '', label: (o.textContent ?? '').trim() })));
+  const out = await box.getByRole('option').evaluateAll((os) => os.map((o) => ({ value: (o as HTMLElement).dataset.value ?? '', label: ((o.querySelector('bdi') ?? o).textContent ?? '').trim() })));
   await t.press('Escape').catch(() => undefined);
   if ((await t.getAttribute('aria-expanded')) === 'true') await t.click();
   return out;

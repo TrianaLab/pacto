@@ -55,6 +55,11 @@ test.describe('the app frame', () => {
     await pickOption(field, { index: 1 });
     await expect(page).toHaveURL(/[?&]showing=/, { timeout: T });
     await expect(page.getByTestId('mywork-answer')).toBeVisible({ timeout: T });
+    // Several teams at once (amendment 26i): one comma list in the URL, summed up on the control.
+    await pickOption(field, { index: 2 });
+    await expect(page).toHaveURL(/[?&]showing=[^&]*%2C/, { timeout: T });
+    await expect(field).toHaveText(/and 1 more/);
+    await page.keyboard.press('Escape');
     await page.reload();
     await expect(page.getByTestId('mywork-answer')).toBeVisible({ timeout: T });
     await expect(page.getByTestId('waiting-for-you')).toBeVisible();
