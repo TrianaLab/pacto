@@ -32,6 +32,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/graph"
 	"github.com/trianalab/pacto/v4/pkg/ignore"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/semver"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -66,7 +67,7 @@ var expectInvalid = map[string][]string{
 }
 
 // tierNotTunable is an environment value on a contract-tier offering field.
-const tierNotTunable = "TierNotTunable"
+const tierNotTunable = string(refusal.TierNotTunable)
 
 // svcVersion is one indexed bundle: its declaring contract, the raw contract
 // bytes (needed for structural + policy validation) and its on-disk directory.
