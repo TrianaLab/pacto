@@ -7,4 +7,3 @@ configurations:
     ref: ../pg
     required: false
     values: {region: eu, storegeGi: 20}
-

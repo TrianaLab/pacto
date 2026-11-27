@@ -7,4 +7,3 @@ configurations:
     ref: ../pg
     required: false
     values: {class: small}
-
