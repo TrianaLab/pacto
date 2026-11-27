@@ -189,13 +189,14 @@ test.describe('WASM demo — product pages', () => {
     await expect(page).toHaveURL(/#\/fleet\/(services|revisions|targets)\//);
   });
 
-  test('L19: entity breadcrumbs navigate (service page -> Domains list)', async ({ page }) => {
+  test('L19: entity breadcrumbs navigate (service page -> Home grouped by domain)', async ({ page }) => {
     await boot(page);
     await openPaymentsService(page);
-    // The breadcrumb trail is Overview > Domains > payments > <service>; clicking Domains returns.
+    // The breadcrumb trail is Overview > Domains > payments > <service>; the Domains list is
+    // gone, so clicking Domains lands on Home grouped by domain.
     await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Domains' }).click();
-    await expect(page).toHaveURL(/#\/fleet\/domains$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Domains' })).toBeVisible({ timeout: T });
+    await expect(page).toHaveURL(/#\/fleet\?groupBy=domain$/);
+    await expect(page.getByTestId('fleet-map-list').getByRole('heading', { name: 'Domains by attention' })).toBeVisible({ timeout: T });
   });
 
   // Progressive disclosure hides the expert identifier by DEFAULT; it must not remove it.
