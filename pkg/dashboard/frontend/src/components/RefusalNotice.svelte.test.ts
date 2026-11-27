@@ -57,6 +57,13 @@ describe('RefusalNotice', () => {
     expect(text(t.querySelector('details [data-testid="refusal-closest"]'))).toBe('valid: storageGB, backupRetentionDays');
   });
 
+  it('shows a Next step in words as text, with nothing to copy', () => {
+    const t = render({ error: { code: 'PlanStale', message: 'm', cli: 'plan again, review the fresh plan and pass its intent digest' } });
+    const next = t.querySelector('[data-testid="refusal-next"]');
+    expect(text(next)).toBe('Next: plan again, review the fresh plan and pass its intent digest');
+    expect(next?.querySelector('.copyable')).toBeNull();
+  });
+
   it('hides the Next: line when the same command is already on screen', () => {
     const t = render({ error: { code: 'OwnerRequired', cli: 'pacto declare', message: 'x' }, onScreen: 'pacto declare' });
     expect(t.querySelector('[data-testid="refusal-next"]')).toBeNull();

@@ -3,10 +3,11 @@
   // it knows, then the reason exactly as the server or the apiserver gave it.
   // A refusal the dashboard can name keeps the server's words one click away;
   // one it cannot name shows them, since they are all the reader has. The next
-  // step comes first; path: message, the closest valid value and the MCP tool sit
+  // step comes first, copyable when it is a pacto command and plain words otherwise; path: message, the closest valid value and the MCP tool sit
   // under Details. onScreen is a command the host already shows, so the notice
   // does not repeat it.
   import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import { isCommand } from '../lib/delivery.ts';
 
   let { error, onScreen = '' } = $props();
 
@@ -48,7 +49,7 @@
 <div class="rn" role="alert" data-testid="refusal" data-code={code}>
   <p class="rn-head"><strong>{headline}</strong></p>
   {#if next && next !== onScreen}
-    <p class="rn-next t-body-2" data-testid="refusal-next">Next: <CopyableIdentifier value={next} label="next command" /></p>
+    <p class="rn-next t-body-2" data-testid="refusal-next">Next: {#if isCommand(next)}<CopyableIdentifier value={next} label="next command" />{:else}<bdi class="rn-wrap">{next}</bdi>{/if}</p>
   {/if}
   {#if !known}{@render where()}{/if}
   {#if known || closest || mcp}
