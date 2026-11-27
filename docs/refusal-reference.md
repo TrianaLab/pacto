@@ -35,7 +35,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `FieldNotAcceptable` | Pacto checked the fields of the request and one is not accepted for this subject | drop the field and plan again | `pacto_declare {"dry_run":true}` |
 | `BreakNotAnnounced` | Pacto checked whether the accepted change breaks consumers and the break is not announced | `pacto accept <service> --announce-break` | `pacto_accept {"dry_run":true}` |
 | `NotPublished` | Pacto checked the registry for the published version and found none | `pacto publish` | `pacto_publish_plan` |
-| `PersonSigningUnavailable` | Pacto checked for a person's signing login and this host offers none | `pacto accept <service> on your own machine` | `pacto_accept {"dry_run":true}` |
+| `PersonSigningUnavailable` | Pacto checked for a person's signing login and this host offers none | run pacto accept &lt;service&gt; on your own machine | `pacto_accept {"dry_run":true}` |
 | `OwnerRequired` | Pacto checked that the claim names its owning team and it names none | `pacto claim <identity> --owner <team>` | `pacto_declare {"dry_run":true}` |
 | `ExternalMismatch` | Pacto checked the repository of the claim and it holds another external system | `pacto claim <identity> --name <another service>` | `pacto_declare {"dry_run":true}` |
 | `ExternalUnknown` | Pacto checked the external identity the claim names and found none | `pacto fleet search <identity>` | `pacto_fleet_search` |

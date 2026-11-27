@@ -246,7 +246,7 @@ var catalog = []Entry{
 	{Code: FieldNotAcceptable, Family: FamilyWrite, Meaning: "Pacto checked the fields of the request and one is not accepted for this subject", Next: "drop the field and plan again", MCP: declareDryRun},
 	{Code: BreakNotAnnounced, Family: FamilyWrite, Meaning: "Pacto checked whether the accepted change breaks consumers and the break is not announced", Next: "pacto accept <service> --announce-break", MCP: acceptDryRun},
 	{Code: NotPublished, Family: FamilyWrite, Meaning: "Pacto checked the registry for the published version and found none", Next: "pacto publish", MCP: "pacto_publish_plan"},
-	{Code: PersonSigningUnavailable, Family: FamilyWrite, Meaning: "Pacto checked for a person's signing login and this host offers none", Next: "pacto accept <service> on your own machine", MCP: acceptDryRun},
+	{Code: PersonSigningUnavailable, Family: FamilyWrite, Meaning: "Pacto checked for a person's signing login and this host offers none", Next: "run pacto accept <service> on your own machine", MCP: acceptDryRun},
 	{Code: OwnerRequired, Family: FamilyWrite, Meaning: "Pacto checked that the claim names its owning team and it names none", Next: "pacto claim <identity> --owner <team>", MCP: declareDryRun},
 	{Code: ExternalMismatch, Family: FamilyWrite, Meaning: "Pacto checked the repository of the claim and it holds another external system", Next: "pacto claim <identity> --name <another service>", MCP: declareDryRun},
 	{Code: ExternalUnknown, Family: FamilyWrite, Meaning: "Pacto checked the external identity the claim names and found none", Next: "pacto fleet search <identity>", MCP: "pacto_fleet_search"},

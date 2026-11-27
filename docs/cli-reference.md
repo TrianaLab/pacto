@@ -92,6 +92,16 @@ that could not run leaves stdout empty:
 In a script, branch on stdout when it is non-empty, and treat an empty stdout
 with exit `1` as a tool failure.
 
+**A refusal exits `1` and says what to run next.** Every refusal carries a
+code from the [refusal reference](refusal-reference.md) and a next command. On
+stderr it reads `refused <subject>: <code>`, then `path: message`, the valid
+values when Pacto may show them and `Next:` with the command to run. Under
+`--output-format json` a command that refused writes
+`{"exit":{"code":1,"reason":…,"refusal":{…}}}`, where `exit.refusal` holds
+`code`, `subject`, `path`, `message`, `closest`, `cli` (the next command) and
+`mcp` (the MCP tool that does the same). Branch on `exit.refusal.code`: codes
+never change or disappear.
+
 ---
 
 ## OCI version resolution

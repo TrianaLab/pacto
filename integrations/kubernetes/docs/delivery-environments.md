@@ -153,6 +153,31 @@ workload kinds, and unsuspends the objects. Flux then applies every version as
 that account. An agent's approval confirms nothing, and a declared placement
 needs no confirmation.
 
+### Trusted root on created pointers
+
+With `delivery.publishers.trustedRoot` set, every `OCIRepository` Pacto
+creates verifies signatures against it through
+`spec.verify.trustedRootSecretRef`. The promoter copies the root into a Secret
+`pacto-trusted-root` (key `trusted_root.json`) in each namespace it creates a
+pointer in. Only the promoter or break-glass writes that Secret. On every pass
+the promoter puts back a root that differs from the configured one, and a
+`pacto-trusted-root` it did not create stops it from creating a pointer in
+that namespace. The Secret stays until the last pointer Pacto created in the
+namespace is retired.
+
+To rotate the root, run `helm upgrade` with the new
+`--set-file delivery.publishers.trustedRoot=<file>`. On its next pass the
+promoter updates `pacto-trusted-root` in each namespace, and Flux verifies the
+next version against the new root. Check it with
+`kubectl get secret pacto-trusted-root -n <namespace>`. Setting the root on an
+existing install adds `trustedRootSecretRef` to the pointers Pacto created,
+and removing it clears the reference.
+
+The `verify.secretRef` Secret of a pointer you label yourself stays the
+namespace's responsibility. Rotate a public key in place in that Secret: a
+change to `spec.verify` itself needs break-glass (see
+[What only break-glass may change](delivery-setup.md#what-only-break-glass-may-change)).
+
 ## Namespaces
 
 With `delivery.environments.createNamespaces=true` in IDP mode, the promoter

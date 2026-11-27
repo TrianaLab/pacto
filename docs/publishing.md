@@ -25,7 +25,9 @@ on yours run a Pacto and operator that read 2.1: see
 
 ## What it checks
 
-Pacto runs no tests. It refuses to publish when one of its own checks fails:
+Pacto runs no tests. It refuses to publish, with a
+[code](refusal-reference.md#publish) and a next command, when one of its own
+checks fails:
 
 - the contract is invalid, or uses a local reference or breaks its `pacto.lock`;
 - the contract does not declare `service.name` (`PUBLISH_NEEDS_SERVICE_NAME`).
@@ -68,10 +70,10 @@ still to write: a builder for each artifact not yet published, the signer and
 `git status` when anything is. Running publish again for a version already
 published (to `--propose` it, say) needs none of them.
 
-A version too small for the change is also kept as a signed refusal in the
+A version too small for the change is kept as a signed refusal in the
 contract bundle repository, signed with the publish key, so the dashboard's
-**Published** view shows it with the bump it needed. The refusal record leaves
-the outcome unchanged: if the registry rejects the record, publish reports that beside the refusal.
+**Published** view shows it with the bump it needed. Publish still refuses; a
+registry that rejects the record is reported beside the refusal.
 
 A release candidate's fixes ship as the version it was a candidate for: after
 `2.0.0-rc.1`, `2.0.0-rc.2` and `2.0.0` are accepted whatever changed. The change

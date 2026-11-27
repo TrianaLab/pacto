@@ -110,6 +110,33 @@ key, so the log holds no value an agent passed. A call to a tool the server
 does not serve, or with arguments its input schema refuses, runs nothing and
 logs no line.
 
+## Refusals
+
+- A Pacto tool that refuses answers `isError: true` with a `refusal` object
+  in its structured content. Its first text block reads the refusal as the
+  CLI prints it, with its `Next:` line.
+- Every Pacto tool's output schema lists the codes as an enum on
+  `refusal.code`. The read-only resource `pacto://refusals` and the
+  [refusal reference](refusal-reference.md) give each code's meaning, next
+  step and MCP tool.
+- `ArgumentInvalid`: an argument is missing or fails the tool's input schema,
+  and `path` names it. Fix the argument and call again.
+- `CallFailed`: Pacto could not finish the call, and whether it wrote
+  anything is unknown. Read back before you retry: `mcp` names the read-back
+  tool for the tool you called.
+- Tools generated from a bundle's OpenAPI interfaces pass the live service's
+  answer through unchanged and carry no `refusal`.
+
+| Field | Holds |
+|---|---|
+| `code` | A code from the refusal reference |
+| `subject` | What was refused, such as the service |
+| `path` | The argument or input the refusal is about |
+| `message` | What Pacto found |
+| `closest` | The closest valid value, only when you may see it |
+| `cli` | The command a person runs next |
+| `mcp` | The tool to call next |
+
 ## The authoring tools
 
 Every mode except `--root` carries these four,
@@ -245,8 +272,7 @@ running workload.
   see [Who may set a service owner](owner-setting.md). An HTTP server leaves
   it out, with a generic refusal, for a caller who may not see the service.
 
-A refusal carries `code`, an enum in the output schema, `message` and `cli`,
-the command a person runs:
+A refusal has the shape in [Refusals](#refusals). Its codes include:
 
 | Code | Meaning |
 |---|---|
