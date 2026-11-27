@@ -142,6 +142,16 @@
       if (cut(t)) seg.dataset.fit = 'none';
     }
   });
+  // A count drawn in another font (a font swapped in after the first fit) changes its
+  // own width but not the bar's: watching the counts measures the slices again.
+  $effect(() => {
+    void rows;
+    if (!barEl || typeof ResizeObserver === 'undefined') return;
+    let first = true;
+    const ro = new ResizeObserver(() => { if (first) { first = false; return; } settled++; });
+    for (const v of barEl.querySelectorAll('.dist-seg-value')) ro.observe(v);
+    return () => ro.disconnect();
+  });
 </script>
 
 <figure class="dist" aria-label={title ? undefined : label || undefined}>
@@ -286,7 +296,7 @@
     padding: 0 var(--sp-2); min-width: 0; white-space: nowrap; overflow: hidden;
     font-size: var(--text-xs); font-weight: 600; line-height: 1;
   }
-  .dist-seg-value { font-variant-numeric: tabular-nums; }
+  .dist-seg-value { display: inline-block; font-variant-numeric: tabular-nums; }
   /* What the slice's own measurement left room for (the script sets data-fit). */
   .dist-seg:global([data-fit="value"]) .dist-seg-name, .dist-seg:global([data-fit="none"]) .dist-seg-text { display: none; }
   /* A dimmed slice keeps its colour at a third; its label would drop below AA, so it
