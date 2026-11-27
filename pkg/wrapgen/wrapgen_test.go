@@ -236,8 +236,8 @@ func TestWrapParamsClosedAndTiered(t *testing.T) {
 		if refused := block.Check(t.Context(), block.Input{Block: block.Block{Params: s}}); len(refused) != 1 || refused[0].Code != refusal.ParameterRequired {
 			t.Errorf("%s: %+v", src.Kind, refused)
 		}
-		if !schemax.Tiered(s) {
-			t.Errorf("%s: not tiered", src.Kind)
+		if tier, declared := schemax.TierAt(s, strings.Split(choices[0].Path, ".")); tier != schemax.TierTunable || !declared {
+			t.Errorf("%s: %s tier = %s %v", src.Kind, choices[0].Path, tier, declared)
 		}
 	}
 	d, _ := Generate(helmSource(t), []Choice{{Path: "replicaCount", Tier: schemax.TierTunable}, {Path: "image.tag"}})

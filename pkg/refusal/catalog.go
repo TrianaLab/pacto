@@ -69,7 +69,6 @@ const (
 	SBOMNotProduced             Code = "SBOMNotProduced"
 	RevisionMissing             Code = "RevisionMissing"
 	ContractInvalid             Code = "ContractInvalid"
-	BuildFailed                 Code = "BuildFailed"
 	LocalReference              Code = "LocalReference"
 	LockMismatch                Code = "LockMismatch"
 	BuildOutputNotIgnored       Code = "BuildOutputNotIgnored"
@@ -293,7 +292,6 @@ var catalog = []Entry{
 	{Code: SBOMNotProduced, Family: FamilyPublish, Meaning: "Pacto checked for the SBOM the contract asks for and none was produced", Next: "produce the SBOM in the build, then publish again", MCP: "pacto_publish_plan"},
 	{Code: RevisionMissing, Family: FamilyPublish, Meaning: "Pacto checked for the source revision of the build and found none", Next: "publish from a Git checkout or pass --revision", MCP: "pacto_publish_plan"},
 	{Code: ContractInvalid, Family: FamilyPublish, Meaning: "Pacto checked the contract and it does not validate", Next: "pacto validate", MCP: "pacto_check"},
-	{Code: BuildFailed, Family: FamilyPublish, Meaning: "Pacto checked the build the publish runs and it failed", Next: "fix the build, then publish again", MCP: "pacto_publish_plan"},
 	{Code: LocalReference, Family: FamilyPublish, Meaning: "Pacto checked the dependencies, configurations and policies for local references and found one, which no reader of the published bundle resolves", Next: "point the reference at an OCI artifact (oci://...)", MCP: "pacto_edit"},
 	{Code: LockMismatch, Family: FamilyPublish, Meaning: "Pacto checked pacto.lock against the closure it resolves now and they differ", Next: "pacto lock", MCP: "pacto_publish_plan"},
 	{Code: BuildOutputNotIgnored, Family: FamilyPublish, Meaning: "Pacto checked that each SBOM the build writes inside the contract directory is left out of the bundle by .pactoignore, and one is not", Next: "add the SBOM path to .pactoignore", MCP: "pacto_publish_plan"},

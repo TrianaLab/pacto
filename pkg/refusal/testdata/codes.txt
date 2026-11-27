@@ -60,7 +60,6 @@ ArtifactRepositoryShared
 SBOMNotProduced
 RevisionMissing
 ContractInvalid
-BuildFailed
 LocalReference
 LockMismatch
 BuildOutputNotIgnored

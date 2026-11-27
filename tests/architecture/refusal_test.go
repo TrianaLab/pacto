@@ -268,3 +268,66 @@ func TestEveryRefuseUsesCatalogCode(t *testing.T) {
 		t.Fatalf("the scan found %d refusal calls: it no longer sees the dashboard's Refuse", calls)
 	}
 }
+
+// TestEveryCatalogCodeHasAnEmitter: every catalog constant is named by some
+// production file outside pkg/refusal, so the catalog holds no code nothing
+// emits.
+func TestEveryCatalogCodeHasAnEmitter(t *testing.T) {
+	f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(repoRoot(t), "pkg", "refusal", "catalog.go"), nil, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	constants := catalogConstants(f)
+	if len(constants) < 50 {
+		t.Fatalf("the scan found %d catalog constants: it no longer reads catalog.go", len(constants))
+	}
+	// Emitted is a constant named as refusal.<Code>, or a code a message
+	// starts with ("PointerBusy: ...") or returns as is: the operator and
+	// the chart's admission write the code at the start of their messages.
+	_, files := refusalFiles(t)
+	used := map[string]bool{"ClusterRefused": true} // refusal.FromAPIStatus answers it
+	var strs strings.Builder
+	strs.WriteString(readRepoFile(t, "integrations", "kubernetes", "charts", "pacto-operator", "templates", "delivery", "_refusal-messages.tpl"))
+	for _, rf := range files {
+		ast.Inspect(rf.file, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.SelectorExpr:
+				if isRefusalSelector(x, x.Sel.Name) {
+					used[x.Sel.Name] = true
+				}
+			case *ast.BasicLit:
+				if s, err := strconv.Unquote(x.Value); x.Kind == token.STRING && err == nil {
+					strs.WriteString("\n" + s + ":")
+				}
+			}
+			return true
+		})
+	}
+	all := strs.String()
+	for c, value := range constants {
+		if !used[c] && !strings.Contains(all, "\n"+value+":") {
+			t.Errorf("refusal.%s: no production file outside pkg/refusal emits it", c)
+		}
+	}
+}
+
+// catalogConstants maps each Code constant catalog.go declares to its
+// string.
+func catalogConstants(f *ast.File) map[string]string {
+	out := map[string]string{}
+	for _, d := range f.Decls {
+		gd, ok := d.(*ast.GenDecl)
+		if !ok || gd.Tok != token.CONST {
+			continue
+		}
+		for _, s := range gd.Specs {
+			vs := s.(*ast.ValueSpec)
+			for i, n := range vs.Names {
+				if isIdent(vs.Type, "Code") && i < len(vs.Values) {
+					out[n.Name], _ = strconv.Unquote(vs.Values[i].(*ast.BasicLit).Value)
+				}
+			}
+		}
+	}
+	return out
+}

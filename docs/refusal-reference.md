@@ -75,7 +75,6 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `SBOMNotProduced` | Pacto checked for the SBOM the contract asks for and none was produced | produce the SBOM in the build, then publish again | `pacto_publish_plan` |
 | `RevisionMissing` | Pacto checked for the source revision of the build and found none | publish from a Git checkout or pass --revision | `pacto_publish_plan` |
 | `ContractInvalid` | Pacto checked the contract and it does not validate | `pacto validate` | `pacto_check` |
-| `BuildFailed` | Pacto checked the build the publish runs and it failed | fix the build, then publish again | `pacto_publish_plan` |
 | `LocalReference` | Pacto checked the dependencies, configurations and policies for local references and found one, which no reader of the published bundle resolves | point the reference at an OCI artifact (oci://...) | `pacto_edit` |
 | `LockMismatch` | Pacto checked pacto.lock against the closure it resolves now and they differ | `pacto lock` | `pacto_publish_plan` |
 | `BuildOutputNotIgnored` | Pacto checked that each SBOM the build writes inside the contract directory is left out of the bundle by .pactoignore, and one is not | add the SBOM path to .pactoignore | `pacto_publish_plan` |

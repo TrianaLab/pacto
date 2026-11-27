@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"strings"
@@ -40,6 +41,9 @@ type blockView struct {
 	Produces []block.Output      `json:"produces,omitempty"`
 	Requires []block.Requirement `json:"requires,omitempty"`
 	Setup    []string            `json:"setup,omitempty"`
+	// InputSchema is the JSON Schema of the values a consumer gives the
+	// block, with every sensitive value a Secret reference (pacto block get).
+	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
 }
 
 // viewOf is b as pacto block prints it.
@@ -114,6 +118,9 @@ func newBlockGetCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command
 			}
 			view := viewOf(b)
 			view.Setup = idx.Providers
+			if len(b.Params) > 0 {
+				view.InputSchema = block.InputSchema(b)
+			}
 			if blockJSON(v, output) {
 				return printJSON(cmd, view)
 			}

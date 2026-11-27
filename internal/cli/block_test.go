@@ -352,7 +352,7 @@ func TestBlockGet(t *testing.T) {
 	if err != nil || out != "offering pg\n  ref: r/acme/offerings/pg:1.0.0@sha256:pg\n  signer: ana@acme.com\n  produces interface sql\n  requires external dns\n  setup steps: aws\n" {
 		t.Fatalf("%v %q", err, out)
 	}
-	if out, _, err = w.run(t, "get", ref, "-o", "json"); err != nil || !strings.Contains(out, `"setup": [`) {
+	if out, _, err = w.run(t, "get", ref, "-o", "json"); err != nil || !strings.Contains(out, `"setup": [`) || !strings.Contains(out, `"inputSchema": {`) {
 		t.Fatalf("%v %s", err, out)
 	}
 	if _, _, err = w.run(t, "get", "oci://r/acme/offerings/pg:1.0.0"); !isCode(err, refusal.BlockRefNotPinned) {
