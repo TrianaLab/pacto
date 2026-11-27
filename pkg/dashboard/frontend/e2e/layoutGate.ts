@@ -995,8 +995,8 @@ export function installScaleFixture(): void {
             summary: longName(`operation-summary-${i}`), mutating: i % 4 !== 0, interface: ifs[0].name })) };
         }
         rev.unresolvedDependencies = { total: 2, count: 2, truncated: false, items: [
-          { from: rev.service, ref: longName('external-payments-gateway'), external: true, version: '2024-06-20', identity: 'host/api.stripe.com' },
-          { from: rev.service, ref: `oci://ghcr.io/${longName('missing-dependency')}`, reason: longName('no service in this snapshot resolves it') }] };
+          { from: { ...(rev.service as object) }, ref: longName('external-payments-gateway'), external: true, version: '2024-06-20', identity: 'host/api.stripe.com' },
+          { from: { ...(rev.service as object) }, ref: `oci://ghcr.io/${longName('missing-dependency')}`, reason: longName('no service in this snapshot resolves it') }] };
         rev.hiddenDependencies = 3;
         // The first row at its longest; the engine's other rows stay, so inferredTotal and the "more" rows still agree.
         const longInferred = { field: 'service.name', value: longName('inferred-service-name'), source: `${longName('charts/deeply/nested/chart-folder')}/Chart.yaml:2`, provenance: 'inferred' };
