@@ -229,9 +229,17 @@ func TestDeliveryReadErrorIsToolError(t *testing.T) {
 	rec = &bodyRecorder{code: http.StatusBadGateway}
 	rec.WriteString(`{"code":"FutureCode","detail":"upstream"}`)
 	expect(t, errors.As(routeError(rec), &de) && de.Code == "FutureCode" && de.Path == dashboard.RequestPath, "uncatalogued: %+v", de)
-	// A parameter the route refuses is named, as the dashboard's client sees it.
-	text, isErr = callText(t, mcpReadServer(t, readDeps(nil), nil), "pacto_delivery_inbox", map[string]any{"limit": 500})
-	expect(t, isErr && strings.Contains(text, "query.limit") && strings.Contains(text, "200"), "out-of-bounds limit: %s", text)
+	// A route that fails with no code is CallFailed, never a code made of
+	// the HTTP title.
+	rec = &bodyRecorder{code: http.StatusInternalServerError}
+	rec.WriteString(`{"title":"Internal Server Error","detail":"boom"}`)
+	expect(t, errors.As(routeError(rec), &de) && de.Code == refusal.CallFailed && de.Message == "Internal Server Error: boom", "no code: %+v", de)
+	// A parameter the route refuses is named, as the dashboard's client sees
+	// it, and its path is the tool's argument.
+	res, err := mcpReadServer(t, readDeps(nil), nil).CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_delivery_inbox", Arguments: map[string]any{"limit": 500}})
+	expect(t, err == nil, "%v", err)
+	r := toolRefusal(t, res)
+	expect(t, r.Path == "limit" && r.Code == refusal.ArgumentInvalid && strings.Contains(r.Message, "query.limit") && strings.Contains(r.Message, "200"), "out-of-bounds limit: %+v", r)
 }
 
 // stageLists records with which bearer token every Stage list was asked.

@@ -80,6 +80,10 @@ func audited[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.Tool
 	return func(ctx context.Context, req *mcpsdk.CallToolRequest, a A) (*mcpsdk.CallToolResult, any, error) {
 		res, out, err := h(ctx, req, a)
 		switch r, ok := asRefusal(err); {
+		case ok && !catalogued(r.Code):
+			// A code a newer writer kept as written is outside the output
+			// schema's enum: CallFailed, the code at the start of its message.
+			return refusalResult(failed(t.Name, string(r.Code)+": "+r.Message), nil), nil, nil
 		case ok:
 			return refusalResult(r, nil), nil, nil
 		case err != nil:
@@ -128,6 +132,12 @@ func asRefusal(err error) (*refusal.Refusal, bool) {
 		return refusal.New(refusal.ArgumentInvalid, "target", err.Error()), true
 	}
 	return refusal.As(err)
+}
+
+// catalogued says whether code is one this Pacto's catalog holds.
+func catalogued(code refusal.Code) bool {
+	_, ok := refusal.Parse(string(code))
+	return ok
 }
 
 // argumentInvalid is err, an argument check that failed, refused at path:

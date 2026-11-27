@@ -525,3 +525,17 @@ func TestDeclareRefusalsOverStdio(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+// TestUncataloguedRefusalStaysInSchema: a refusal kept with a code a newer
+// writer recorded reaches an agent as CallFailed with that code in its
+// message, never outside the output schema's enum.
+func TestUncataloguedRefusalStaysInSchema(t *testing.T) {
+	r := refusal.Uncatalogued("FutureCode", refusal.FamilyCall, "p", "m")
+	res, _, _ := audited(&mcpsdk.Tool{Name: "pacto_fleet_search", Annotations: readOnly(true)}, func(context.Context, *mcpsdk.CallToolRequest, any) (*mcpsdk.CallToolResult, any, error) {
+		return nil, nil, r
+	})(context.Background(), &mcpsdk.CallToolRequest{Params: &mcpsdk.CallToolParamsRaw{}}, nil)
+	got := res.StructuredContent.(map[string]any)["refusal"].(*refusal.Refusal)
+	if got.Code != refusal.CallFailed || !strings.HasPrefix(got.Message, "FutureCode: m") {
+		t.Fatalf("%+v", got)
+	}
+}

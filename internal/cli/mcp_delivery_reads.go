@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"net/url"
 	"slices"
 	"time"
@@ -131,15 +132,23 @@ func routeError(rec *bodyRecorder) error {
 	if path == "" && len(b.Errors) > 0 {
 		path = b.Errors[0].Location
 	}
-	path = cmp.Or(path, dashboard.RequestPath)
+	// A query parameter is the tool's argument of the same name.
+	path = cmp.Or(strings.TrimPrefix(path, "query."), dashboard.RequestPath)
 	switch code, ok := refusal.Parse(b.Code); {
 	case ok:
 		return dashboard.RefuseAt(rec.code, code, path, detail)
 	case b.Code == "" && rec.code < http.StatusInternalServerError:
 		// huma refused the request before the route ran.
 		return dashboard.RefuseAt(rec.code, refusal.ArgumentInvalid, path, cmp.Or(detail, b.Title, http.StatusText(rec.code)))
+	case b.Code == "":
+		// The route failed with no code: what it did is unknown, never a code made of the title.
+		why := cmp.Or(b.Title, http.StatusText(rec.code))
+		if detail != "" {
+			why += ": " + detail
+		}
+		return dashboard.RefuseAt(rec.code, refusal.CallFailed, path, why)
 	}
-	return dashboard.FromRefusal(rec.code, refusal.Uncatalogued(cmp.Or(b.Code, b.Title, http.StatusText(rec.code)), refusal.FamilyCall, path, detail))
+	return dashboard.FromRefusal(rec.code, refusal.Uncatalogued(b.Code, refusal.FamilyCall, path, detail))
 }
 
 // bodyRecorder keeps an in-process route's status and body.

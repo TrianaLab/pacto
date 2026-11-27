@@ -95,6 +95,9 @@ type DeliveryError struct {
 
 func (e *DeliveryError) Error() string { return string(e.Code) + ": " + e.Detail }
 
+// Unwrap is the refusal itself, so refusal.As finds its path and next steps.
+func (e *DeliveryError) Unwrap() error { return &e.Refusal }
+
 // GetStatus is the HTTP status huma answers with.
 func (e *DeliveryError) GetStatus() int { return e.Status }
 
