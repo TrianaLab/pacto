@@ -710,7 +710,7 @@ func TestDeclareAcceptOwnerCheckboxUsesOwnerRule(t *testing.T) {
 	_, direct := h.d.svc.Declare(t.Context(), req)
 	var de *app.DeclareError
 	expect(t, errors.As(direct, &de) && de.Code == delivery.OwnerPolicyUnverified, "the engine refuses with an owner code: %v", direct)
-	want := dashboard.DeclareRefusal{Code: string(de.Code), Message: de.Message, Command: de.CLI}
+	want := *dashboard.Refused(de)
 	out := h.accept(t, wl, dashboard.DeclareAcceptInput{IntentDigest: fd.Plan.IntentDigest, Mode: "sign", FromDraft: ref})
 	expect(t, out.Refusal != nil && *out.Refusal == want && !out.Signed && !slices.Contains(h.tags(t), "0.1.0"),
 		"the owner refusal reaches the answer unchanged: got %+v want %+v tags %v", out.Refusal, want, h.tags(t))

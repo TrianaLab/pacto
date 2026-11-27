@@ -750,7 +750,7 @@ func TestDemoAgentProposeNeedsPrincipal(t *testing.T) {
 	for behalf, code := range map[string]string{"": "NoPrincipal", story.PayAgent.User: "SelfPrincipal", story.Promoter.User: "NotAPerson"} {
 		_, _, err := d.Propose(t.Context(), delivery.Request{Namespace: story.Prod, Stage: "checkout", To: to, OnBehalfOf: behalf})
 		var refused *dashboard.DeliveryError
-		if !errors.As(err, &refused) || refused.Status != 403 || refused.Code != code {
+		if !errors.As(err, &refused) || refused.Status != 403 || string(refused.Code) != code {
 			t.Errorf("on behalf of %q: %v", behalf, err)
 		}
 	}

@@ -34,7 +34,7 @@ func failingMembers(err error) *memberDelivery {
 func code(err error) string {
 	var de *dashboard.DeliveryError
 	if errors.As(err, &de) {
-		return de.Code
+		return string(de.Code)
 	}
 	return ""
 }
@@ -137,7 +137,10 @@ func TestRefusalsListMemberRefusals(t *testing.T) {
 		t.Fatalf("%v %+v", err, r)
 	}
 	us, eu := rowOf(t, r, "us-prod"), rowOf(t, r, "eu-prod")
-	us.At, eu.At = "", ""
+	// Each row carries its next step and MCP tool: the catalog's for NoStage,
+	// the member family's for an outcome the catalog does not hold.
+	expect(t, us.CLI == refusal.New(refusal.NoStage, "us-prod", "").CLI && us.MCP != "" && eu.CLI != "" && eu.MCP != "", "next steps: %+v %+v", us, eu)
+	us.At, eu.At, us.CLI, us.MCP, eu.CLI, eu.MCP = "", "", "", "", "", ""
 	if want := (dashboard.PublishRefusal{Service: "billing", Check: "member", Cluster: "us-prod", Digest: memberDigest, Code: "NoStage",
 		Reason: "no Stage of billing for production", Actor: alice, Verified: true}); us != want {
 		t.Errorf("%+v", us)

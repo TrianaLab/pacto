@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // withLadder makes ladderOf answer from ladders (by Stage name) and
@@ -148,7 +149,7 @@ func TestAutonomyPartialAndRefused(t *testing.T) {
 	if code, _ := call(t, http.MethodGet, base+"/api/delivery/autonomy", nil); code != http.StatusInternalServerError {
 		t.Fatalf("list error: %d", code)
 	}
-	base = startDelivery(t, f, a.auth(false, true), true, Refuse(http.StatusUnauthorized, "LoginRequired", "sign in"))
+	base = startDelivery(t, f, a.auth(false, true), true, Refuse(http.StatusUnauthorized, refusal.LoginRequired, "sign in"))
 	if code, _ := call(t, http.MethodGet, base+"/api/delivery/autonomy", nil); code != http.StatusUnauthorized {
 		t.Fatalf("refused: %d", code)
 	}

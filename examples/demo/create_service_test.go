@@ -114,7 +114,7 @@ func TestDemoCreatorRefusesOutOfRange(t *testing.T) {
 		t.Fatalf("answer = %+v", ans)
 	}
 	r := ans.Refusals[0]
-	if r.Code != "ParameterOutOfRange" || r.Field != "configurations[database].values.storageGi" || r.Closest != float64(1000) {
+	if r.Code != "ParameterOutOfRange" || r.Field != "configurations[database].values.storageGi" || r.Closest != "1000" {
 		t.Fatalf("refusal = %+v", r)
 	}
 	if !strings.Contains(r.CLI, "--set 'configurations[database].values.storageGi=1000'") || r.MCP != `{"offerings":[{"offering":"postgresql","values":{"storageGi":1000}}]}` {

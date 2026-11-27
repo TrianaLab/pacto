@@ -48,7 +48,7 @@ type proposeOutput struct {
 
 func (s *Server) deliveryPropose(ctx context.Context, in *planInput) (*proposeOutput, error) {
 	if in.Body.Type == delivery.TypeOverride {
-		return nil, Refuse(http.StatusBadRequest, "OverrideFromCLI", "an override is break-glass: raise it with `pacto delivery propose --type override`")
+		return nil, Refuse(http.StatusBadRequest, refusal.OverrideFromCLI, "an override is break-glass: raise it with `pacto delivery propose --type override`")
 	}
 	if err := s.inScope(in.Body.Namespace); err != nil {
 		return nil, err
@@ -95,13 +95,13 @@ func (s *Server) decisionSession(ctx context.Context, cli string) error {
 	a := s.authSummary(ctx)
 	switch a.Mode {
 	case "none", "local":
-		return Refuse(http.StatusForbidden, "ApproveFromCLI",
+		return Refuse(http.StatusForbidden, refusal.ApproveFromCLI,
 			"a local dashboard never decides: any process on this machine could do it as you. Run: "+cli)
 	case "open":
-		return Refuse(http.StatusForbidden, "LoginNotConfigured", "this dashboard has no sign-in, so it serves no decisions")
+		return Refuse(http.StatusForbidden, refusal.LoginNotConfigured, "this dashboard has no sign-in, so it serves no decisions")
 	}
 	if !a.State.SignedIn { // defence in depth: the sign-in gate turns a signed-out request away first
-		return Refuse(http.StatusUnauthorized, string(refusal.LoginRequired), "sign in to decide")
+		return Refuse(http.StatusUnauthorized, refusal.LoginRequired, "sign in to decide")
 	}
 	return nil
 }
@@ -155,7 +155,7 @@ func (s *Server) deliveryDecide(ctx context.Context, in *decideInput) (*decideOu
 		if code == refusal.FreshLoginRequired {
 			status = http.StatusUnauthorized
 		}
-		return nil, Refuse(status, string(code), why)
+		return nil, Refuse(status, code, why)
 	}
 	name, err := api.Approve(ctx, in.Namespace, in.Name, in.Body.Decision, in.Body.Note)
 	if err != nil {
@@ -189,17 +189,17 @@ func (s *Server) mayDecide(caller delivery.Caller, published string, token bool)
 	window := delivery.DecisionFreshnessFor(published)
 	switch {
 	case !caller.Policy.IsHuman(caller.Identity):
-		return Refuse(http.StatusForbidden, "AgentsMayNotApprove", "agents cannot approve: the apiserver says "+caller.User+" is an agent")
+		return Refuse(http.StatusForbidden, refusal.AgentsMayNotApprove, "agents cannot approve: the apiserver says "+caller.User+" is an agent")
 	case window == 0:
 		return nil
 	case caller.AuthTime == "" && token:
-		return Refuse(http.StatusForbidden, "AuthTimeUnavailable",
+		return Refuse(http.StatusForbidden, refusal.AuthTimeUnavailable,
 			"this token does not say when you signed in, so it cannot approve on a Stage that asks for a recent sign-in: sign in with your identity provider")
 	case caller.AuthTime == "":
-		return Refuse(http.StatusForbidden, "AuthTimeUnavailable",
+		return Refuse(http.StatusForbidden, refusal.AuthTimeUnavailable,
 			"this cluster does not map auth_time to userInfo.extra[delivery.pacto.trianalab.io/auth-time]; nobody can approve here")
 	case !ok || time.Since(at) > window:
-		return Refuse(http.StatusUnauthorized, "FreshLoginRequired", fmt.Sprintf("your login is older than %s: sign in again", window))
+		return Refuse(http.StatusUnauthorized, refusal.FreshLoginRequired, fmt.Sprintf("your login is older than %s: sign in again", window))
 	}
 	return nil
 }

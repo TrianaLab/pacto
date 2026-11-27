@@ -36,8 +36,8 @@ func dashboardAcceptPlan(svc *app.Service, trust func(context.Context) (app.Inst
 	return func(ctx context.Context, _ fleet.ServiceKey, rev *fleet.ContractRevision, fromDraft string) (dashboard.AcceptPlanAnswer, error) {
 		repo := revisionRepo(rev)
 		if repo == "" {
-			return dashboard.AcceptPlanAnswer{Refusal: &dashboard.AcceptRefusal{Code: string(refusal.NotPublished),
-				Message: rev.Contract.Service.Name + " names no bundle repository: declare publish.bundle and publish it first", Command: "pacto ci --publish ."}}, nil
+			return dashboard.AcceptPlanAnswer{Refusal: dashboard.AcceptRefused(refusal.New(refusal.NotPublished, "service",
+				rev.Contract.Service.Name+" names no bundle repository: declare publish.bundle and publish it first").WithCLI("pacto ci --publish ."))}, nil
 		}
 		opts := app.AcceptOptions{Ref: repo, Proposed: fromDraft == "", Trust: trust}
 		if fromDraft != "" {
@@ -46,7 +46,7 @@ func dashboardAcceptPlan(svc *app.Service, trust func(context.Context) (app.Inst
 		p, err := svc.AcceptPlan(ctx, opts)
 		var de *app.DeclareError
 		if errors.As(err, &de) && slices.Contains(acceptPlanRefusals, de.Code) {
-			return dashboard.AcceptPlanAnswer{Refusal: &dashboard.AcceptRefusal{Code: string(de.Code), Message: de.Message, Command: de.CLI}}, nil
+			return dashboard.AcceptPlanAnswer{Refusal: dashboard.AcceptRefused(de)}, nil
 		}
 		if err != nil {
 			return dashboard.AcceptPlanAnswer{}, err
@@ -123,7 +123,7 @@ func (d *dashboardDeclarer) AcceptRanges(r *http.Request, t dashboard.AcceptTarg
 	}
 	repo := revisionRepo(t.Rev)
 	if repo == "" {
-		return &dashboard.AcceptExecuteAnswer{Refusal: refused("NotPublished", name+" names no bundle repository: declare publish.bundle and publish it first", "pacto ci --publish .")}, nil
+		return &dashboard.AcceptExecuteAnswer{Refusal: refused(refusal.NotPublished, name+" names no bundle repository: declare publish.bundle and publish it first", "pacto ci --publish .")}, nil
 	}
 	cmd := acceptCommandOf(repo, in.FromDraft, in.IntentDigest)
 	who := d.id.state(ctx).Person.User
@@ -136,16 +136,16 @@ func (d *dashboardDeclarer) AcceptRanges(r *http.Request, t dashboard.AcceptTarg
 	// and before any message read from that repository reaches the caller.
 	if p, err := d.svc.AcceptPlan(ctx, app.AcceptOptions{Ref: repo, Proposed: opts.Proposed, Draft: opts.Draft, Trust: d.trust}); err == nil &&
 		!fleet.NamesService(fleet.ServiceKey(t.Key), fleet.ServiceKey(p.Service)) {
-		return &dashboard.AcceptExecuteAnswer{Refusal: refused("NotFound", "no service with this serviceKey", "")}, nil
+		return &dashboard.AcceptExecuteAnswer{Refusal: refused(refusal.NotFound, "no service with this serviceKey", "")}, nil
 	}
 	switch {
 	case in.Mode == "draft" && in.FromDraft != "":
-		return &dashboard.AcceptExecuteAnswer{Refusal: refused("NotAllowed", "a draft is accepted only with a person's signature", cmd)}, nil
+		return &dashboard.AcceptExecuteAnswer{Refusal: refused(refusal.NotAllowed, "a draft is accepted only with a person's signature", cmd)}, nil
 	case in.Mode == "draft":
 		opts.Agent, opts.OnBehalfOf, opts.Signing.Draft = true, who, true
 	default:
 		if m := d.mode(r); m.Mode != signModeFreshLogin {
-			return &dashboard.AcceptExecuteAnswer{Refusal: refused("NotAllowed", "you cannot sign here: "+m.Reason, cmd)}, nil
+			return &dashboard.AcceptExecuteAnswer{Refusal: refused(refusal.NotAllowed, "you cannot sign here: "+m.Reason, cmd)}, nil
 		}
 		// Taken only once the plan was checked, so a refused accept keeps
 		// the login.
@@ -172,7 +172,7 @@ func (d *dashboardDeclarer) mayUpdateService(ctx context.Context, name string, r
 	if d.id.auth.Local() {
 		return nil
 	}
-	rf := refused("NotAllowed", "Pacto sees "+name+" running nowhere it can ask whether you may update it, so it accepts nothing here: run the command", "")
+	rf := refused(refusal.NotAllowed, "Pacto sees "+name+" running nowhere it can ask whether you may update it, so it accepts nothing here: run the command", "")
 	for _, w := range runs {
 		if rf = d.mayUpdate(ctx, w, "accepting ranges for "+name); rf == nil {
 			return nil

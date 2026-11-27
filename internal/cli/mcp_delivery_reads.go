@@ -18,6 +18,7 @@ import (
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 type deliveryAPIKey struct{}
@@ -113,6 +114,7 @@ func checkView(ctx context.Context, opts dashboard.Options) error {
 func routeError(rec *bodyRecorder) error {
 	var b struct {
 		Code   string `json:"code"`
+		Path   string `json:"path"`
 		Title  string `json:"title"`
 		Detail string `json:"detail"`
 		Errors []struct {
@@ -125,7 +127,19 @@ func routeError(rec *bodyRecorder) error {
 	for _, e := range b.Errors {
 		detail += "; " + e.Location + ": " + e.Message
 	}
-	return &dashboard.DeliveryError{Status: rec.code, Code: cmp.Or(b.Code, b.Title, http.StatusText(rec.code)), Detail: detail}
+	path := b.Path
+	if path == "" && len(b.Errors) > 0 {
+		path = b.Errors[0].Location
+	}
+	path = cmp.Or(path, dashboard.RequestPath)
+	switch code, ok := refusal.Parse(b.Code); {
+	case ok:
+		return dashboard.RefuseAt(rec.code, code, path, detail)
+	case b.Code == "" && rec.code < http.StatusInternalServerError:
+		// huma refused the request before the route ran.
+		return dashboard.RefuseAt(rec.code, refusal.ArgumentInvalid, path, cmp.Or(detail, b.Title, http.StatusText(rec.code)))
+	}
+	return dashboard.FromRefusal(rec.code, refusal.Uncatalogued(cmp.Or(b.Code, b.Title, http.StatusText(rec.code)), refusal.FamilyCall, path, detail))
 }
 
 // bodyRecorder keeps an in-process route's status and body.

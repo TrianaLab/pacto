@@ -159,26 +159,14 @@ func ApplyRefusalOf(svc ServiceRef, op OperationObject) (ApplyRefusal, bool) {
 // catalog does not hold is kept and marked uncatalogued) with the catalog's
 // next step.
 func (a ApplyRefusal) Refusal() *refusal.Refusal {
-	return recorded(cmp.Or(a.Code, refusal.ManifestRefused), refusal.FamilyApply, a.Namespace+"/"+a.Stage, a.Message).
+	return refusal.Recorded(string(cmp.Or(a.Code, refusal.ManifestRefused)), refusal.FamilyApply, a.Namespace+"/"+a.Stage, a.Message).
 		WithSubject(strings.TrimSpace(a.Service.Name + " " + a.Version))
-}
-
-// recorded is a signed record's refusal with code c, kept and marked
-// uncatalogued when this catalog does not hold it.
-func recorded(c refusal.Code, f refusal.Family, at, msg string) *refusal.Refusal {
-	if _, ok := refusal.Lookup(c); ok {
-		return refusal.New(c, at, msg)
-	}
-	return refusal.Uncatalogued(string(c), f, at, msg)
 }
 
 // citedCode is a code a verdict cites as a catalog code, kept as written,
 // and so uncatalogued, when this catalog does not hold it.
 func citedCode(raw string, f refusal.Family) refusal.Code {
-	if c, ok := refusal.Parse(raw); ok {
-		return c
-	}
-	return refusal.Uncatalogued(raw, f, "", "").Code
+	return refusal.Recorded(raw, f, "", "").Code
 }
 
 // NewApplyRefusalStatement builds the statement of a refusal of the deploy

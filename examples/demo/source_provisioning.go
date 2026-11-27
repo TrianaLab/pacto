@@ -118,10 +118,7 @@ func (d *demoDelivery) refusedProvision(src *EmbedSource) dashboard.ProvisionRef
 	var codes []refusal.Code
 	var refused []string
 	for _, f := range validation.OfferingFindings(rev.ConfigRefs[cfg.Name], cfg.Values, map[string]any{"storageGi": 2000}) {
-		code, ok := refusal.Parse(string(f.Code))
-		if !ok { // an untiered offering's finding code, outside the catalog: kept as written
-			code = refusal.Uncatalogued(string(f.Code), refusal.FamilyParameters, "", "").Code
-		}
+		code := refusal.Recorded(string(f.Code), refusal.FamilyParameters, "", "").Code // an untiered offering's finding code, outside the catalog, is kept as written
 		codes, refused = append(codes, code), append(refused, delivery.GateParameters+": "+f.Message)
 	}
 	r := delivery.ProvisionRefusal{Service: delivery.ServiceRef{Name: "catalog-service"}, Stage: "catalog-service", Namespace: demoProvisionEnv,

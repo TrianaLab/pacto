@@ -74,8 +74,7 @@ func RequireIntent(planned, passed string) *Refused {
 		return refusal.New(refusal.IntentRequired, "intent_digest", "writing needs the intent_digest of the plan you reviewed: call again with dry_run true, "+
 			"review the plan, then pass its intent_digest with dry_run false")
 	case passed != planned:
-		return refusal.New(refusal.PlanStale, "intent_digest", "the plan changed since intent "+passed+" was reviewed; it is now "+planned+
-			": review the new plan and call again with its intent_digest")
+		return refusal.StalePlan("intent_digest", passed, planned)
 	}
 	return nil
 }

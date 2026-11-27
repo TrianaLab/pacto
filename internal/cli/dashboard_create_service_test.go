@@ -280,7 +280,7 @@ func TestCreateServiceRefusalVerbatim(t *testing.T) {
 	req.Login, req.IntentDigest = func(context.Context) (string, error) { return personToken(), nil }, intent
 	_, direct := h.d.svc.Declare(t.Context(), req)
 	var de *app.DeclareError
-	expect(t, errors.As(direct, &de) && out.Refusal != nil && out.Refusal.Code == string(de.Code) && out.Refusal.Message == de.Message, "%+v vs %v", out.Refusal, direct)
+	expect(t, errors.As(direct, &de) && out.Refusal != nil && out.Refusal.Code == de.Code && out.Refusal.Message == de.Message, "%+v vs %v", out.Refusal, direct)
 	expect(t, len(h.repoTags(t, "invoices")) == 0, "written: %v", h.repoTags(t, "invoices"))
 }
 

@@ -20,6 +20,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // createAppearsWithin is how soon the fleet shows a created service: the
@@ -78,17 +79,17 @@ func (c *dashboardCreator) mayCreate(ctx context.Context, in dashboard.CreateSer
 		return nil
 	}
 	if c.id.viewer == nil {
-		return dashboard.Refuse(http.StatusForbidden, "NotAllowed", "this dashboard reviews nobody, so it creates no service: run pacto init --from")
+		return dashboard.Refuse(http.StatusForbidden, refusal.NotAllowed, "this dashboard reviews nobody, so it creates no service: run pacto init --from")
 	}
 	who := c.id.state(ctx).Person
 	ok, err := c.id.viewer.MayCreateService(ctx, who, in.Cluster, in.Namespace, in.Name)
 	switch {
 	case errors.Is(err, authn.ErrClusterNotReviewable):
-		return dashboard.Refuse(http.StatusForbidden, "ClusterNotReviewable", "Pacto cannot review you in the cluster of "+in.Namespace+", so it creates nothing there")
+		return dashboard.Refuse(http.StatusForbidden, refusal.ClusterNotReviewable, "Pacto cannot review you in the cluster of "+in.Namespace+", so it creates nothing there")
 	case err != nil:
-		return dashboard.Refuse(http.StatusForbidden, "ReviewFailed", "asking whether you may create services in "+in.Namespace+" failed: "+err.Error())
+		return dashboard.Refuse(http.StatusForbidden, refusal.ReviewFailed, "asking whether you may create services in "+in.Namespace+" failed: "+err.Error())
 	case !ok:
-		return dashboard.Refuse(http.StatusForbidden, "NotAllowed", who.User+" may not create services in "+in.Namespace)
+		return dashboard.Refuse(http.StatusForbidden, refusal.NotAllowed, who.User+" may not create services in "+in.Namespace)
 	}
 	return nil
 }
@@ -185,14 +186,10 @@ func createRefused(err error) (*dashboard.DeclareRefusal, []dashboard.CreateServ
 	var out []dashboard.CreateServiceRefusal
 	if ce := (*app.CreateError)(nil); errors.As(err, &ce) {
 		for _, r := range ce.Refusals {
-			row := dashboard.CreateServiceRefusal{Code: r.Code, Message: r.Message, Field: r.Path, CLI: r.CLI, MCP: r.MCP}
-			if r.Closest != "" {
-				row.Closest = r.Closest
-			}
-			out = append(out, row)
+			out = append(out, dashboard.CreateRefused(&r))
 		}
 	}
-	return refused(de.Code, de.Message, de.CLI), out, nil
+	return dashboard.Refused(de), out, nil
 }
 
 // Plan implements dashboard.ServiceCreator: the review in the namespace,
@@ -277,8 +274,7 @@ func (c *dashboardCreator) Accept(r *http.Request, p dashboard.CreateServicePath
 	if plan.IntentDigest != in.IntentDigest {
 		in.IntentDigest = ""
 		fresh, err := c.Plan(r, p, in.CreateServiceInput)
-		return &dashboard.CreateServiceAcceptAnswer{Plan: fresh, Refusal: refused("PlanStale", "the plan changed since intent "+req.IntentDigest+
-			" was reviewed; it is now "+plan.IntentDigest+": review the new plan", req.Command(""))}, err
+		return &dashboard.CreateServiceAcceptAnswer{Plan: fresh, Refusal: dashboard.Refused(refusal.StalePlan("intentDigest", req.IntentDigest, plan.IntentDigest).WithCLI(req.Command("")))}, err
 	}
 	req.Store = pushWriter(c.push, plan.BundleRepo)
 	if !req.Draft {
@@ -297,13 +293,13 @@ func (c *dashboardCreator) Accept(r *http.Request, p dashboard.CreateServicePath
 func (c *dashboardCreator) createSigner(r *http.Request, req *app.DeclareRequest, in dashboard.CreateServiceAcceptInput, who string) *dashboard.DeclareRefusal {
 	if in.Mode == "draft" {
 		if in.FromDraft != nil {
-			return refused("NotAllowed", "a draft is accepted only with a person's signature", "")
+			return refused(refusal.NotAllowed, "a draft is accepted only with a person's signature", "")
 		}
 		req.Draft, req.Agent, req.OnBehalfOf = true, true, who
 		return nil
 	}
 	if m := c.mode(r); m.Mode != signModeFreshLogin {
-		return refused("NotAllowed", "you cannot sign here: "+m.Reason, req.Command(""))
+		return refused(refusal.NotAllowed, "you cannot sign here: "+m.Reason, req.Command(""))
 	}
 	req.Login = plannedLogin
 	return nil

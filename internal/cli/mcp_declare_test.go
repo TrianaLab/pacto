@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 
 	"github.com/google/go-containerregistry/pkg/registry"
@@ -792,12 +793,9 @@ func TestRemoteDeclareClaimOfferingReadsCallerView(t *testing.T) {
 	}
 }
 
-func TestDashboardRefusalKeepsAnUncataloguedCode(t *testing.T) {
-	r := dashboardRefusal("FUTURE_CODE", "service", "refused", "pacto x")
-	if r.Code != "FUTURE_CODE" || r.Path != "service" || r.CLI != "pacto x" || !strings.Contains(r.Message, "not in this Pacto's catalog") {
-		t.Fatalf("%+v", r)
-	}
-	if r := dashboardRefusal(string(refusal.PlanStale), "intent_digest", "stale", ""); r.Code != refusal.PlanStale {
-		t.Fatalf("%+v", r)
+func TestAtArgumentKeepsTheRefusal(t *testing.T) {
+	d := dashboard.Refused(refusal.New(refusal.PlanStale, dashboard.RequestPath, "stale").WithCLI("pacto x"))
+	if r := atArgument(d, "intent_digest"); r.Code != refusal.PlanStale || r.Path != "intent_digest" || r.CLI != "pacto x" || d.Path != dashboard.RequestPath {
+		t.Fatalf("%+v %+v", r, d)
 	}
 }

@@ -4,13 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"reflect"
-	"slices"
-	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // claimServer serves inferredSnap with stripe (used by orders) and the
@@ -73,27 +69,6 @@ func TestDashboardClaimOtherEgress404(t *testing.T) {
 	for _, key := range []string{"external:" + string(fleet.OtherEgress), "external:"} {
 		if code, _ := call(t, http.MethodPost, base+"/api/fleet/declare", map[string]string{"serviceKey": key}); code != http.StatusNotFound || len(d.plans) != 0 {
 			t.Errorf("%s answered %d", key, code)
-		}
-	}
-}
-
-// TestDeclareRefusalEnumCarriesClaimCodes: DeclareRefusal.code lists every
-// write code of the refusal catalog. The --pr codes are left out: the
-// dashboard never opens a pull request (513 D7). GoldenPathUnknown answers
-// as a 404, never in a declare answer.
-func TestDeclareRefusalEnumCarriesClaimCodes(t *testing.T) {
-	skip := []refusal.Code{refusal.RepositoryUnknown, refusal.RepositoryUnconfirmed, refusal.GitHostUnknown, refusal.GitTokenMissing,
-		refusal.PullRequestFailed, refusal.PullRequestNeedsLocalToken, refusal.GoldenPathUnknown}
-	f2, _ := reflect.TypeFor[DeclareRefusal]().FieldByName("Code")
-	enum := strings.Split(f2.Tag.Get("enum"), ",")
-	for _, e := range refusal.Catalog() {
-		if e.Family == refusal.FamilyWrite && !slices.Contains(skip, e.Code) && !slices.Contains(enum, string(e.Code)) {
-			t.Errorf("DeclareRefusal.code has no %s", e.Code)
-		}
-	}
-	for _, c := range skip[2:6] {
-		if slices.Contains(enum, string(c)) {
-			t.Errorf("DeclareRefusal.code lists the pull request code %s", c)
 		}
 	}
 }

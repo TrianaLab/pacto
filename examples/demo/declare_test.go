@@ -56,7 +56,7 @@ func code(r *dashboard.DeclareRefusal) string {
 	if r == nil {
 		return ""
 	}
-	return r.Code
+	return string(r.Code)
 }
 
 // plan asks the demo for legacy-billing's plan with in.

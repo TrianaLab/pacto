@@ -116,3 +116,19 @@ func TestAs(t *testing.T) {
 		t.Fatal("plain error read as a refusal")
 	}
 }
+
+func TestRecordedKeepsAnUncataloguedCode(t *testing.T) {
+	if r := Recorded("RawInfraInArtifact", FamilyApply, "prod/x", "m"); r.Code != RawInfraInArtifact || r.Message != "m" {
+		t.Errorf("catalogued: %+v", r)
+	}
+	if r := Recorded("FutureCode", FamilyApply, "prod/x", "m"); r.Code != "FutureCode" || r.CLI != entry(t, ManifestRefused).Next || !strings.Contains(r.Message, CatalogVersion) {
+		t.Errorf("uncatalogued: %+v", r)
+	}
+}
+
+func TestStalePlanSaysItOnce(t *testing.T) {
+	r := StalePlan("intent_digest", "sha256:old", "sha256:new")
+	if r.Code != PlanStale || r.Path != "intent_digest" || r.Message != "the plan changed since intent sha256:old was reviewed; it is now sha256:new: review the new plan" {
+		t.Errorf("%+v", r)
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // AcceptPlanAnswer is what accepting every proposed range of a service (or
@@ -89,11 +90,16 @@ type AcceptPlanView struct {
 	DraftsTotal  int                      `json:"draftsTotal,omitempty"`
 }
 
-// AcceptRefusal says why there is nothing to accept.
+// AcceptRefusal says why there is nothing to accept: the catalog refusal
+// and Command, the next step under its released key.
 type AcceptRefusal struct {
-	Code    string `json:"code" enum:"AcceptNothingProposed,NotPublished,DraftNotFound,PlanStale,SignerUnverified" doc:"AcceptNothingProposed: the newest published version proposes no range; NotPublished: the service has no published version to attach an acceptance to; DraftNotFound, PlanStale and SignerUnverified: the acceptance draft is missing, moved or not signed by whom it names"`
-	Message string `json:"message"`
-	Command string `json:"command" doc:"The command a person runs about it"`
+	refusal.Refusal
+	Command string `json:"command" doc:"Kept for compatibility; read cli"`
+}
+
+// AcceptRefused is r as an acceptance refusal.
+func AcceptRefused(r *refusal.Refusal) *AcceptRefusal {
+	return &AcceptRefusal{Refusal: *r, Command: r.CLI}
 }
 
 type fleetAcceptInput struct {

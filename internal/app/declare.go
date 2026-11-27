@@ -1410,8 +1410,7 @@ func (s *Service) ownerRight(req DeclareRequest, plan *DeclarePlan, d *declarati
 // and a declared version the registry refuses, before anyone logs in.
 func checkDeclarable(req DeclareRequest, p *DeclarePlan) error {
 	if req.IntentDigest != "" && req.IntentDigest != p.IntentDigest {
-		return refusal.New(refusal.PlanStale, "--intent", "the plan changed since intent "+req.IntentDigest+" was reviewed; it is now "+p.IntentDigest+
-			": review the new plan and run again with its digest").WithCLI(req.command(p.IntentDigest))
+		return refusal.StalePlan("--intent", req.IntentDigest, p.IntentDigest).WithCLI(req.command(p.IntentDigest))
 	}
 	if p.State == contract.DeclarationDeclared && !p.Publish.Ready {
 		return refusal.New(refusal.VersionConflict, p.Service, "the registry refuses "+p.Service+" "+p.Version+": "+publish.Refusal(p.Publish))

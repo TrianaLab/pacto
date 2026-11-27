@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // applyRefusalsFixture adds to refusalsFixture a streams repository holding
@@ -29,7 +30,7 @@ import (
 // record stream there, and one on a Stage in staging the caller cannot list.
 // It returns the dashboard identity, the recorder's public key, the streams
 // repository path and a function that pushes one more refusal.
-func applyRefusalsFixture(t *testing.T) (*dashboardIdentity, ed25519.PublicKey, string, func(svc delivery.ServiceRef, ns, stage string, i int)) {
+func applyRefusalsFixture(t *testing.T) (*dashboardIdentity, ed25519.PublicKey, string, func(svc delivery.ServiceRef, ns, stage string, i int, code ...refusal.Code)) {
 	t.Helper()
 	ctx := context.Background()
 	srv, repo, id, _ := refusalsFixture(t)
@@ -40,13 +41,16 @@ func applyRefusalsFixture(t *testing.T) (*dashboardIdentity, ed25519.PublicKey, 
 		t.Fatal(err)
 	}
 	pub, key, _ := ed25519.GenerateKey(rand.Reader)
-	push := func(svc delivery.ServiceRef, ns, stage string, i int) {
+	push := func(svc delivery.ServiceRef, ns, stage string, i int, code ...refusal.Code) {
 		if err := ocireferrer.Push(ctx, streamsRepo, deliveryrecord.Anchor(delivery.ApplyRefusalStream(svc))); err != nil {
 			t.Fatal(err)
 		}
 		r := delivery.ApplyRefusal{Service: svc, Namespace: ns, Stage: stage, Version: fmt.Sprintf("2.5.%d", i),
 			Digest: fmt.Sprintf("sha256:%064d", i), Refused: []string{"ClusterRoleBinding orders-admin is cluster-scoped"},
 			Message: "the version reaches outside " + ns, Record: fmt.Sprintf("rec-%d", i), Operation: "p", At: fmt.Sprintf("2026-11-21T10:%02d:00Z", i)}
+		if len(code) > 0 {
+			r.Code = code[0]
+		}
 		b, _, err := delivery.SignApplyRefusal(ctx, edSigner(key), delivery.NewApplyRefusalStatement(r.Digest, r))
 		if err != nil {
 			t.Fatal(err)

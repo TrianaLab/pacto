@@ -146,6 +146,23 @@ func Uncatalogued(raw string, family Family, path, message string) *Refusal {
 	return r
 }
 
+// Recorded is a refusal whose code was written elsewhere, such as a signed
+// record or another Pacto's answer: New when this catalog holds raw, else
+// Uncatalogued, so the code stays as written.
+func Recorded(raw string, family Family, path, message string) *Refusal {
+	if c, ok := Parse(raw); ok {
+		return New(c, path, message)
+	}
+	return Uncatalogued(raw, family, path, message)
+}
+
+// StalePlan is the PlanStale refusal of a write whose intent digest
+// (reviewed, passed at path) is not the fresh plan's (now): every surface
+// says it in the same words.
+func StalePlan(path, reviewed, now string) *Refusal {
+	return New(PlanStale, path, "the plan changed since intent "+reviewed+" was reviewed; it is now "+now+": review the new plan")
+}
+
 // FromAPIStatus is the code of a refusal the cluster's API server answered
 // with reason; the caller puts the reason at the start of the message.
 func FromAPIStatus(string) Code { return ClusterRefused }

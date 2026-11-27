@@ -404,6 +404,9 @@ func (s *Server) RegisterOperations(api huma.API) {
 	s.registerDeliveryOperations(api)
 	s.registerStatsOperations(api)
 	s.registerClusterOperations(api)
+	// A live host registers only the refusal components of what it serves;
+	// TestOpenAPIRefusalEnumIsCatalog holds the full export to all of them.
+	_ = publishRefusalCatalog(api)
 }
 
 // ExportOpenAPI builds the Huma API with every operation registered — the live

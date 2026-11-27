@@ -32,7 +32,7 @@ func (h *declareHost) springTags(t *testing.T) []string {
 
 func forbidden(err error, code string) bool {
 	var de *dashboard.DeliveryError
-	return errors.As(err, &de) && de.Status == 403 && de.Code == code
+	return errors.As(err, &de) && de.Status == 403 && string(de.Code) == code
 }
 
 func TestDashboardDeclareTemplateNeedsAuthorization(t *testing.T) {

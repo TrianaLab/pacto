@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // ── reads ──────────────────────────────────────────────────────────────
@@ -140,7 +141,7 @@ func listEach(ctx context.Context, api DeliveryAPI, namespaces []string, l Listi
 // not there.
 func (s *Server) inScope(ns string) error {
 	if s.opts.DeliveryNamespace != "" && ns != s.opts.DeliveryNamespace {
-		return Refuse(http.StatusNotFound, "OutOfScope", "this dashboard shows only namespace "+s.opts.DeliveryNamespace)
+		return Refuse(http.StatusNotFound, refusal.OutOfScope, "this dashboard shows only namespace "+s.opts.DeliveryNamespace)
 	}
 	return nil
 }
@@ -1289,7 +1290,7 @@ func (s *Server) historyTargets(ctx context.Context, in *historyInput, out *hist
 		return []delivery.StageObject{t}, err == nil, api, nil
 	}
 	if in.Cluster != "" {
-		return nil, false, nil, Refuse(http.StatusBadRequest, "ClusterNeedsStage", "cluster reads one Stage: give namespace and stage with it")
+		return nil, false, nil, Refuse(http.StatusBadRequest, refusal.ClusterNeedsStage, "cluster reads one Stage: give namespace and stage with it")
 	}
 	api, err := s.deliveryFor(ctx)
 	if err != nil {

@@ -94,7 +94,7 @@ func (r remoteCreator) Execute(ctx context.Context, a pactomcp.CreateServiceArgs
 		return nil, nil, err
 	}
 	if rf := ans.Refusal; rf != nil {
-		return nil, dashboardRefusal(rf.Code, "intent_digest", rf.Message, rf.Command), nil
+		return nil, atArgument(rf, "intent_digest"), nil
 	}
 	raw, _ := json.Marshal(map[string]any{"executed": ans.Published != "", "tag": ans.Tag, "published": ans.Published, "draft": ans.Draft,
 		"signed": ans.Signed, "acceptURL": req.AcceptURL(p.BundleRepo, ans.Tag)}) // ponytail: a map of strings and bools always marshals

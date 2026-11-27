@@ -274,8 +274,7 @@ func TestDeclareFleetUnreadable(t *testing.T) {
 // TestDashboardRefusalEnumExcludesPRCodes: the dashboard never opens a pull
 // request (513 D7), so its refusal enum holds none of the pull request codes.
 func TestDashboardRefusalEnumExcludesPRCodes(t *testing.T) {
-	f, _ := reflect.TypeOf(DeclareRefusal{}).FieldByName("Code")
-	enum := strings.Split(f.Tag.Get("enum"), ",")
+	enum := publishedEnum(t, "DeclareRefusal")
 	if len(enum) < 10 {
 		t.Fatalf("enum %v", enum)
 	}

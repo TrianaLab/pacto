@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // ── blame, undo and refused publishes ──────────────────────────────────
@@ -134,15 +135,20 @@ type PublishRefusal struct {
 	Check string `json:"check" doc:"The check that refused it: version, sign, lock, validation or conflict for a publish; manifests (the manifest inspector, before the promoter wrote the pointer) for a promote; member for a request a member refused or whose promote its gates rejected"`
 	// Cluster is set on a member row: the member's display name.
 	Cluster string `json:"cluster,omitempty" doc:"On a check member row: the member that refused it, by its display name"`
-	// Namespace, Stage, Digest, Code and Record are set on a refused promote:
-	// the Stage it was proposed on, the refused deploy artifact, the stable
-	// code of the refusal when it has one and the id of its operation record.
+	// Namespace, Stage, Digest and Record are set on a refused promote: the
+	// Stage it was proposed on, the refused deploy artifact and the id of its
+	// operation record.
 	Namespace string `json:"namespace,omitempty" doc:"The namespace of the Stage a refused promote was proposed on"`
 	Stage     string `json:"stage,omitempty" doc:"The Stage a refused promote was proposed on"`
 	Digest    string `json:"digest,omitempty" doc:"The deploy artifact digest a refused promote asked for"`
-	Code      string `json:"code,omitempty" doc:"The stable code of a refused promote, such as RawInfraInArtifact, when it has one"`
-	Record    string `json:"record,omitempty" doc:"The id of the operation record of a refused promote: read it with the namespace, Stage and id"`
-	Reason    string `json:"reason" doc:"Why, in one sentence"`
+	// Code, CLI and MCP are the refusal's catalog code (a code a newer
+	// Pacto recorded is kept as written), its next step and the MCP tool to
+	// call.
+	Code   refusal.Code `json:"code,omitempty" doc:"The refusal's code: VersionBumpRequired for the version rule, the record's code for a refused promote (RawInfraInArtifact, ManifestRefused); a code a newer Pacto recorded is kept as written"`
+	CLI    string       `json:"cli,omitempty" doc:"The next step, as a command or one instruction"`
+	MCP    string       `json:"mcp,omitempty" doc:"The MCP tool an agent calls about it"`
+	Record string       `json:"record,omitempty" doc:"The id of the operation record of a refused promote: read it with the namespace, Stage and id"`
+	Reason string       `json:"reason" doc:"Why, in one sentence"`
 	// Baseline and RequiredBump are set when the version rule refused it.
 	Baseline     string `json:"baseline,omitempty" doc:"The highest published version below it, the one the change was compared with"`
 	RequiredBump string `json:"requiredBump,omitempty" enum:"major,minor,patch" doc:"The smallest bump the change needs"`
@@ -151,6 +157,12 @@ type PublishRefusal struct {
 	// Verified: a signed record of the refusal was checked against the trust
 	// config.
 	Verified bool `json:"verified" doc:"A signed record of the refusal was verified"`
+}
+
+// Next is p with r's code, next step and MCP tool.
+func (p PublishRefusal) Next(r *refusal.Refusal) PublishRefusal {
+	p.Code, p.CLI, p.MCP = r.Code, r.CLI, r.MCP
+	return p
 }
 
 // PublishRefusals is what a host knows of refused publishes and promotes.

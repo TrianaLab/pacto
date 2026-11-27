@@ -184,7 +184,7 @@ func TestDashDeliveryAdapterActions(t *testing.T) {
 	err = deliveryRefusalOf(fmt.Errorf("listing: %w", context.DeadlineExceeded))
 	expect(t, isRefusal(err, http.StatusServiceUnavailable), "a timeout says the cluster is unreachable: %v", err)
 	err = deliveryRefusalOf(apierrors.NewForbidden(schema.GroupResource{Resource: "approvals"}, "", errors.New("spec.groups must be the groups of the user")))
-	expect(t, isRefusal(err, http.StatusForbidden) && err.(*dashboard.DeliveryError).Code == string(refusal.ClusterRefused), "a VAP refusal keeps its status and message: %v", err)
+	expect(t, isRefusal(err, http.StatusForbidden) && err.(*dashboard.DeliveryError).Code == refusal.ClusterRefused, "a VAP refusal keeps its status and message: %v", err)
 	err = deliveryRefusalOf(&app.PrincipalError{Refusal: refusal.New(refusal.NoPrincipal, "--on-behalf-of", "name the person"), Agent: "bot"})
 	expect(t, isRefusal(err, http.StatusForbidden) && err.(*dashboard.DeliveryError).Code == "NoPrincipal" && err.(*dashboard.DeliveryError).Detail == "name the person",
 		"an agent naming no person is a 403 with its code: %v", err)
@@ -400,7 +400,7 @@ func TestDashboardDeliveryFollowsTheServedVersion(t *testing.T) {
 func TestAPIServerRefusalIsClusterRefused(t *testing.T) {
 	err := deliveryRefusalOf(apierrors.NewForbidden(schema.GroupResource{Resource: "approvals"}, "", errors.New("spec.groups must be the groups of the user")))
 	d, ok := err.(*dashboard.DeliveryError)
-	if !ok || d.Status != http.StatusForbidden || d.Code != string(refusal.ClusterRefused) || !strings.HasPrefix(d.Detail, "Forbidden: ") || !strings.Contains(d.Detail, "spec.groups") {
+	if !ok || d.Status != http.StatusForbidden || d.Code != refusal.ClusterRefused || !strings.HasPrefix(d.Detail, "Forbidden: ") || !strings.Contains(d.Detail, "spec.groups") {
 		t.Fatalf("got %#v", err)
 	}
 }

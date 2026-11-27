@@ -14,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/lock"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
@@ -219,8 +220,8 @@ func planOffering(w dashboard.DeclareWorkload, in *dashboard.OfferingInput) *das
 		return strings.Join(parts, " ")
 	}
 	ans := &dashboard.DeclareAnswer{Signing: demoSigning(), Write: dashboard.DeclareWrite{Available: true}, NoDraft: demoOfferingNoDraft}
-	refuse := func(code, msg string) *dashboard.DeclareAnswer {
-		ans.Refusal = &dashboard.DeclareRefusal{Code: code, Message: msg, Command: command("")}
+	refuse := func(code refusal.Code, msg string) *dashboard.DeclareAnswer {
+		ans.Refusal = dashboard.Refused(refusal.New(code, dashboard.RequestPath, msg).WithCLI(command("")))
 		return ans
 	}
 	x, ok := demoOfferingSources()[w.From]
@@ -228,22 +229,22 @@ func planOffering(w dashboard.DeclareWorkload, in *dashboard.OfferingInput) *das
 	v, verr := semver.StrictNewVersion(in.Version)
 	switch {
 	case !ok:
-		return refuse("OfferingSourceInvalid", w.From+" is no inferred offering this tab read")
+		return refuse(refusal.OfferingSourceInvalid, w.From+" is no inferred offering this tab read")
 	case name != x.slug:
-		return refuse("OfferingMismatch", "the inferred offering offers "+x.slug+", not "+name)
+		return refuse(refusal.OfferingMismatch, "the inferred offering offers "+x.slug+", not "+name)
 	case in.Version == "":
-		return refuse("VersionRequired", "set the version the declared offering is published at")
+		return refuse(refusal.VersionRequired, "set the version the declared offering is published at")
 	case verr != nil || v.Prerelease() != "" || (declared != "" && !v.GreaterThan(semver.MustParse(declared))):
-		return refuse("VersionConflict", in.Version+" is no release version above "+cmp.Or(declared, "0.0.0"))
+		return refuse(refusal.VersionConflict, in.Version+" is no release version above "+cmp.Or(declared, "0.0.0"))
 	}
 	var doc any
 	_ = json.Unmarshal([]byte(x.schema()), &doc) // a constant above
 	if open := schemax.OpenPaths(doc); len(open) > 0 {
-		return refuse("OfferingSchemaOpen", "the offering's parameters are not a closed space, open at provisioning: "+strings.Join(open, ", provisioning: ")+
+		return refuse(refusal.OfferingSchemaOpen, "the offering's parameters are not a closed space, open at provisioning: "+strings.Join(open, ", provisioning: ")+
 			": close each path in a folder (additionalProperties: false, a type, a class enum) and accept it with --dir")
 	}
 	if in.Owner == "" && declared == "" {
-		return refuse("OwnerRequired", "name the team that owns "+name+": it is accepted for the first time")
+		return refuse(refusal.OwnerRequired, "name the team that owns "+name+": it is accepted for the first time")
 	}
 	text := fmt.Sprintf("pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n  offering: %s\n  summary: %s\n", name, in.Version, name, x.summary)
 	if in.Owner != "" {

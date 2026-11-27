@@ -250,18 +250,18 @@ func (id *dashboardIdentity) delivery(r *http.Request) (dashboard.DeliveryAPI, e
 	switch {
 	case id.auth.Local():
 	case !id.auth.SignsIn():
-		return nil, dashboard.Refuse(http.StatusForbidden, "LoginNotConfigured",
+		return nil, dashboard.Refuse(http.StatusForbidden, refusal.LoginNotConfigured,
 			"this dashboard is shared without sign-in, so it serves no delivery data and no actions")
 	default:
 		st := id.state(r.Context())
 		if !st.SignedIn { // defence in depth: the sign-in gate turns a signed-out request away first
-			return nil, dashboard.Refuse(http.StatusUnauthorized, string(refusal.LoginRequired), "sign in to see and act on delivery")
+			return nil, dashboard.Refuse(http.StatusUnauthorized, refusal.LoginRequired, "sign in to see and act on delivery")
 		}
 		if linkSession(st) {
 			// ponytail: a link session sees no delivery view at all. Upgrade
 			// path: a preset subject on sharedClient (the reviewed identity)
 			// would serve it the shared Stage and Operation caches.
-			return nil, dashboard.Refuse(http.StatusForbidden, "SignInLinkReadsFleet",
+			return nil, dashboard.Refuse(http.StatusForbidden, refusal.SignInLinkReadsFleet,
 				"a sign-in link reads the fleet only: sign in with your identity provider or paste your own token to see delivery")
 		}
 		cfg, token = authn.RESTConfig(id.cluster, st.Token), st.Token
@@ -370,30 +370,32 @@ type dashDelivery struct {
 func deliveryRefusalOf(err error) error {
 	var stale *app.PlanStaleError
 	if errors.As(err, &stale) {
-		return &dashboard.DeliveryError{Status: http.StatusConflict, Code: string(refusal.PlanStale), Detail: err.Error(), Plan: &stale.Plan, Differs: stale.Differs}
+		e := dashboard.RefuseAt(http.StatusConflict, refusal.PlanStale, "intentDigest", err.Error())
+		e.Plan, e.Differs = &stale.Plan, stale.Differs
+		return e
 	}
 	var hub *delivery.HubRefusalError
 	if errors.As(err, &hub) {
-		return dashboard.Refuse(http.StatusUnprocessableEntity, string(hub.Code), hub.Error())
+		return dashboard.Refuse(http.StatusUnprocessableEntity, hub.Code, hub.Error())
 	}
 	var who *app.PrincipalError
 	if errors.As(err, &who) {
-		return dashboard.Refuse(http.StatusForbidden, string(who.Code), who.Message)
+		return dashboard.Refuse(http.StatusForbidden, who.Code, who.Message)
 	}
 	var api apierrors.APIStatus
 	if errors.As(err, &api) {
 		st := api.Status()
-		return dashboard.Refuse(int(st.Code), string(refusal.FromAPIStatus(string(st.Reason))), string(st.Reason)+": "+st.Message)
+		return dashboard.Refuse(int(st.Code), refusal.FromAPIStatus(string(st.Reason)), string(st.Reason)+": "+st.Message)
 	}
 	var netErr net.Error
 	switch {
 	case err == nil:
 		return nil
 	case errors.As(err, &netErr) || errors.Is(err, context.DeadlineExceeded):
-		return dashboard.Refuse(http.StatusServiceUnavailable, string(refusal.ClusterUnreachable), err.Error())
+		return dashboard.Refuse(http.StatusServiceUnavailable, refusal.ClusterUnreachable, err.Error())
 	}
 	// Everything else is delivery saying no to the request itself.
-	return dashboard.Refuse(http.StatusUnprocessableEntity, string(refusal.Refused), err.Error())
+	return dashboard.Refuse(http.StatusUnprocessableEntity, refusal.Refused, err.Error())
 }
 
 func (a dashDelivery) WhoAmI(ctx context.Context) (delivery.Caller, error) {
@@ -574,7 +576,7 @@ func (a dashDelivery) applyRefusalsOf(ctx context.Context, svc delivery.ServiceR
 			continue
 		}
 		out.Refusals = append(out.Refusals, dashboard.PublishRefusal{Service: p.Service.Name, Version: p.Version, Check: "manifests",
-			Namespace: p.Namespace, Stage: p.Stage, Digest: p.Digest, Code: string(r.AsRefusal().Code), Reason: p.Message, Record: p.Record, At: p.At, Verified: a.d.Trust != nil})
+			Namespace: p.Namespace, Stage: p.Stage, Digest: p.Digest, Reason: p.Message, Record: p.Record, At: p.At, Verified: a.d.Trust != nil}.Next(r.AsRefusal()))
 	}
 	return a.provisionRefusalsOf(bounded, rr, svc, listed, out)
 }
@@ -637,7 +639,7 @@ func (a dashDelivery) refusalsOf(ctx context.Context, svc, repo string, out *das
 	for _, r := range l.Refusals {
 		p := r.Statement.Predicate
 		out.Refusals = append(out.Refusals, dashboard.PublishRefusal{Service: p.Service, Version: p.Version, Check: "version",
-			Reason: p.Message, Baseline: p.Baseline, RequiredBump: p.RequiredBump, At: p.At})
+			Reason: p.Message, Baseline: p.Baseline, RequiredBump: p.RequiredBump, At: p.At}.Next(r.Refusal()))
 	}
 	return nil
 }

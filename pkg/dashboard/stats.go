@@ -14,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 )
@@ -248,7 +249,7 @@ func (s *Server) readStats(ctx context.Context, window string) (*statsRead, erro
 	if s.opts.View != nil && s.opts.OperationAccess != nil {
 		access, err := s.opts.OperationAccess(ctx, stats.OperationNamespaces(r.set))
 		if err != nil {
-			return nil, Refuse(http.StatusServiceUnavailable, "PermissionCheckFailed", "checking your Kubernetes permissions failed: "+err.Error())
+			return nil, Refuse(http.StatusServiceUnavailable, refusal.PermissionCheckFailed, "checking your Kubernetes permissions failed: "+err.Error())
 		}
 		r.scope.OperationVisible, r.scope.Clusters = access.Visible, access.Clusters
 	}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // reachedFake is the sample cluster whose payments Stage moved to dRun,
@@ -66,7 +67,7 @@ func TestEntityReachedNotCached(t *testing.T) {
 
 func TestEntityReachedForbiddenHidden(t *testing.T) {
 	f := reachedFake()
-	f.forbidAll, f.nsErr = true, Refuse(http.StatusForbidden, "Forbidden", "namespaces is forbidden")
+	f.forbidAll, f.nsErr = true, Refuse(http.StatusForbidden, refusal.ClusterRefused, "namespaces is forbidden")
 	h := entityChanges(t, startReached(t, f), "&reached=true")
 	expect(t, h.Times == fleet.TimesHidden && strings.Contains(h.TimesReason, "forbidden"), "changes %+v", h)
 }
@@ -91,7 +92,7 @@ func TestReachedHiddenKeepsEventCount(t *testing.T) {
 	f := reachedFake()
 	base := startReached(t, f)
 	plain := entityChanges(t, base, "")
-	f.forbidAll, f.nsErr = true, Refuse(http.StatusForbidden, "Forbidden", "namespaces is forbidden")
+	f.forbidAll, f.nsErr = true, Refuse(http.StatusForbidden, refusal.ClusterRefused, "namespaces is forbidden")
 	hidden := entityChanges(t, base, "&reached=true")
 	expect(t, hidden.Times == fleet.TimesHidden && hidden.Total == plain.Total && len(hidden.Items) == len(plain.Items), "hidden %+v plain %+v", hidden, plain)
 }

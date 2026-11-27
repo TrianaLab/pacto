@@ -238,3 +238,33 @@ func isIdent(e ast.Expr, name string) bool {
 	id, ok := e.(*ast.Ident)
 	return ok && id.Name == name
 }
+
+// TestEveryRefuseUsesCatalogCode: a dashboard refusal names its code with a
+// catalog constant or a refusal.Code value, never a string literal, which
+// would compile (an untyped constant) and panic in refusal.New when it is
+// no catalog code.
+func TestEveryRefuseUsesCatalogCode(t *testing.T) {
+	codeArg := map[string]int{"Refuse": 1, "RefuseAt": 1}
+	fset, files := refusalFiles(t)
+	calls := 0
+	for _, f := range files {
+		ast.Inspect(f.file, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			i, named := codeArg[typeName(call.Fun)]
+			if !named || len(call.Args) <= i {
+				return true
+			}
+			calls++
+			if lit, ok := call.Args[i].(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				t.Errorf("%s: %s(%s): use the catalog constant", fset.Position(call.Pos()), typeName(call.Fun), lit.Value)
+			}
+			return true
+		})
+	}
+	if calls < 40 {
+		t.Fatalf("the scan found %d refusal calls: it no longer sees the dashboard's Refuse", calls)
+	}
+}

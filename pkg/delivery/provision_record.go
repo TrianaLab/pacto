@@ -285,7 +285,7 @@ func (p ProvisionRefusal) Refusals() []*refusal.Refusal {
 	at, subject := p.Namespace+"/"+p.Stage, strings.TrimSpace(p.Service.Name+" "+p.Environment)
 	out := make([]*refusal.Refusal, len(p.Codes))
 	for i, c := range p.Codes {
-		out[i] = recorded(c, refusal.FamilyProvision, at, p.Message).WithSubject(subject).WithCLI(p.Next)
+		out[i] = refusal.Recorded(string(c), refusal.FamilyProvision, at, p.Message).WithSubject(subject).WithCLI(p.Next)
 	}
 	return out
 }

@@ -531,7 +531,7 @@ func (s *Service) AcceptPlan(ctx context.Context, opts AcceptOptions) (*AcceptPl
 	}
 	p.IntentDigest = delivery.AcceptanceIntent(r, p.Subject)
 	if opts.Intent != "" && opts.Intent != p.IntentDigest {
-		return p, refusal.New(refusal.PlanStale, "--intent", "the plan changed since you reviewed it (intent "+opts.Intent+", now "+p.IntentDigest+")").WithCLI(acceptCommand(opts, "--intent "+p.IntentDigest))
+		return p, refusal.StalePlan("--intent", opts.Intent, p.IntentDigest).WithCLI(acceptCommand(opts, "--intent "+p.IntentDigest))
 	}
 	return p, nil
 }

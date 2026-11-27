@@ -552,8 +552,7 @@ func (r remoteDeclarer) Execute(ctx context.Context, a pactomcp.DeclareArgs) (js
 		return declareAnswer[app.DeclarePlan](nil, err)
 	}
 	if p.IntentDigest != a.IntentDigest {
-		return nil, refusal.New(refusal.PlanStale, "intent_digest", "the plan changed since intent "+a.IntentDigest+" was reviewed; it is now "+
-			p.IntentDigest+": review the new plan"), nil
+		return nil, refusal.StalePlan("intent_digest", a.IntentDigest, p.IntentDigest), nil
 	}
 	if req.Template == nil {
 		// A golden path's right was asked before the plan.
@@ -591,7 +590,7 @@ func (r remoteDeclarer) template(ctx context.Context, dyn dynamic.Interface, req
 		return nil
 	}
 	if rf := templateRefusal(req.Template, req.TemplateSubject); rf != nil {
-		return dashboardRefusal(rf.Code, "service", rf.Message, "")
+		return atArgument(rf, "service")
 	}
 	return nil
 }
@@ -640,7 +639,7 @@ func mcpWritten(ans *dashboard.DeclareAcceptAnswer, err error) (json.RawMessage,
 		return nil, nil, err
 	}
 	if r := ans.Refusal; r != nil {
-		return nil, dashboardRefusal(r.Code, "intent_digest", r.Message, r.Command), nil
+		return nil, atArgument(r, "intent_digest"), nil
 	}
 	raw, _ := json.Marshal(map[string]any{"executed": ans.Published != "", "tag": ans.Tag, "published": ans.Published, "draft": ans.Draft,
 		"signed": ans.Signed, "acceptCLI": ans.Command}) // ponytail: a map of strings and bools always marshals
@@ -729,12 +728,9 @@ func baselineHidden(p *app.DeclarePlan) *app.DeclarePlan {
 		Notes: []string{"the published baseline of " + p.Service + " is hidden: you may not read it in the fleet"}}
 }
 
-// dashboardRefusal is a dashboard refusal as the one refusal shape; a code
-// this catalog does not hold stays raw.
-func dashboardRefusal(code, path, message, cli string) *refusal.Refusal {
-	c, ok := refusal.Parse(code)
-	if !ok {
-		return refusal.Uncatalogued(code, refusal.FamilyWrite, path, message).WithCLI(cli)
-	}
-	return refusal.New(c, path, message).WithCLI(cli)
+// atArgument is the dashboard refusal r at the MCP argument path.
+func atArgument(r *dashboard.DeclareRefusal, path string) *refusal.Refusal {
+	out := r.Refusal
+	out.Path = path
+	return &out
 }

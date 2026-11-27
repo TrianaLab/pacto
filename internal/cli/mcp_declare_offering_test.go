@@ -277,7 +277,7 @@ func TestOfferingAcceptanceRedactedOnBothSurfaces(t *testing.T) {
 	held := &app.DeclarePlan{Service: "offering:xbucket", Baseline: &app.DeclareBaseline{}}
 	req := app.DeclareRequest{Service: "offering:xbucket", Registry: "ghcr.io/acme/team-b"}
 	w := dashboard.DeclareWorkload{Name: "xbucket", Offering: "xbucket"}
-	if r := claimRedacted(w, req, held, nil); r == nil || r.Code != string(refusal.NotAllowed) || r.Message != offeringHiddenMessage {
+	if r := claimRedacted(w, req, held, nil); r == nil || r.Code != refusal.NotAllowed || r.Message != offeringHiddenMessage {
 		t.Fatalf("dashboard: %+v", r)
 	}
 	if r := claimRedacted(w, req, &app.DeclarePlan{}, nil); r != nil {

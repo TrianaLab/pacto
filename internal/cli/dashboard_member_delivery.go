@@ -201,7 +201,7 @@ func (m *memberRecordDelivery) find(ns, name string) (memberStream, error) {
 			return s, nil
 		}
 	}
-	return memberStream{}, dashboard.Refuse(http.StatusNotFound, "NotFound", "member "+m.member.Name+" records no Stage "+ns+"/"+name+" you may read")
+	return memberStream{}, dashboard.Refuse(http.StatusNotFound, refusal.NotFound, "member "+m.member.Name+" records no Stage "+ns+"/"+name+" you may read")
 }
 
 func (m *memberRecordDelivery) Stage(ctx context.Context, ns, name string) (*delivery.StageObject, error) {
@@ -212,7 +212,7 @@ func (m *memberRecordDelivery) Stage(ctx context.Context, ns, name string) (*del
 	if st := m.stage(ctx, s); st != nil {
 		return st, nil
 	}
-	return nil, dashboard.Refuse(http.StatusServiceUnavailable, "RecordsUnreadable", "the records of "+ns+"/"+name+" on member "+m.member.Name+
+	return nil, dashboard.Refuse(http.StatusServiceUnavailable, refusal.RecordsUnreadable, "the records of "+ns+"/"+name+" on member "+m.member.Name+
 		" could not be read or verified: "+strings.Join(m.Unreadable(), "; "))
 }
 
@@ -255,7 +255,7 @@ func (m *memberRecordDelivery) Record(ctx context.Context, ns, stage, id string)
 			return &v, nil
 		}
 	}
-	return nil, dashboard.Refuse(http.StatusNotFound, "NotFound", "no verified record "+id+" is in the stream of "+ns+"/"+stage+" on member "+m.member.Name)
+	return nil, dashboard.Refuse(http.StatusNotFound, refusal.NotFound, "no verified record "+id+" is in the stream of "+ns+"/"+stage+" on member "+m.member.Name)
 }
 
 // Operations are the member's own: a hub reads only what its records say.
@@ -270,13 +270,13 @@ func (m *memberRecordDelivery) Describe(context.Context, *delivery.StageObject, 
 // errMemberReadOnly refuses what only the member, or a person on the hub,
 // does.
 func (m *memberRecordDelivery) errMemberReadOnly() error {
-	return dashboard.Refuse(http.StatusConflict, "RemoteClusterReadOnly", "this dashboard only reads member "+m.member.Name+" from its records: "+
+	return dashboard.Refuse(http.StatusConflict, refusal.RemoteClusterReadOnly, "this dashboard only reads member "+m.member.Name+" from its records: "+
 		memberAct(m.registry))
 }
 
 // errNoOperation is the 404 of an Operation: a hub reads none of a member's.
 func (m *memberRecordDelivery) errNoOperation(ns, name string) error {
-	return dashboard.Refuse(http.StatusNotFound, "NotFound", "this dashboard reads no Operation of member "+m.member.Name+", so not "+ns+"/"+name)
+	return dashboard.Refuse(http.StatusNotFound, refusal.NotFound, "this dashboard reads no Operation of member "+m.member.Name+", so not "+ns+"/"+name)
 }
 
 func (m *memberRecordDelivery) Get(_ context.Context, ns, name string) (*delivery.OperationObject, error) {
