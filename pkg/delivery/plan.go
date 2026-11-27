@@ -237,6 +237,7 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 		trustFloor(in, &p)
 	case TypeAutonomyRamp:
 		rampGate(ctx, in, &p)
+		routeToServiceTeam(in, &p)
 	case TypeProvision:
 		planProvisionOp(in, &p)
 		routeToServiceTeam(in, &p)

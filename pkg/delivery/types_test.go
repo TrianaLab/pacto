@@ -13,7 +13,7 @@ import (
 
 func TestTier0Types(t *testing.T) {
 	ts := Types()
-	if len(ts) != 9 {
+	if len(ts) != 10 {
 		t.Fatalf("want the four Tier 0 types, freeze, autonomy, acknowledge, trust, autonomy-ramp and provision, got %d", len(ts))
 	}
 	ts[0].ID = "mutated"
