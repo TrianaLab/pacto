@@ -17,7 +17,6 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // The demo's production cluster is a hub: two clusters that publish to its
@@ -287,5 +286,5 @@ func demoMemberRefusal() dashboard.PublishRefusal {
 	o := r.outcome
 	return dashboard.PublishRefusal{Service: r.request.Request.Service.Name, Version: r.request.Request.Version, Check: "member", Cluster: r.member,
 		Namespace: o.Operation.Namespace, Stage: o.Operation.Stage, Digest: o.Digest, Reason: o.Published,
-		Actor: r.request.Request.Requester, At: o.At}.Next(refusal.Recorded(string(o.Outcome), refusal.FamilyMember, r.member, o.Published))
+		Actor: r.request.Request.Requester, At: o.At}.Next(dashboard.MemberRefused(o, r.member, o.Published))
 }

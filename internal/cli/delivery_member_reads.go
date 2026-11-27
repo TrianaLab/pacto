@@ -170,15 +170,14 @@ func memberRefusalRow(m app.MemberRefusal) dashboard.PublishRefusal {
 	o := m.Outcome
 	row := dashboard.PublishRefusal{Service: m.Request.Service.Name, Check: "member", Cluster: m.Member.Name, Digest: m.Request.Digest,
 		Reason: o.Reason, Actor: m.Request.Requester, At: o.At, Verified: true}
-	code := o.Code
 	if o.State == delivery.RequestConcluded {
-		code, row.Reason = string(o.Outcome), cmp.Or(o.Published, o.Reason)
+		row.Reason = cmp.Or(o.Published, o.Reason)
 	}
 	row.Namespace = o.Namespace
 	if o.Operation != nil {
 		row.Namespace, row.Stage = o.Operation.Namespace, o.Operation.Stage
 	}
-	return row.Next(refusal.Recorded(code, refusal.FamilyMember, m.Member.Name, row.Reason))
+	return row.Next(dashboard.MemberRefused(o, m.Member.Name, row.Reason))
 }
 
 // memberRequest reports a plan request that names members rather than a

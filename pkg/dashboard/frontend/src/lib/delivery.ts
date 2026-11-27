@@ -788,9 +788,10 @@ export function progressStamp(state: string | undefined): { label: string; tone:
   return PROGRESS_STAMP[state ?? ''] ?? { label: 'Not known', tone: 'neutral' };
 }
 
-/** isCommand says whether a fix is a pacto command to copy rather than words about who acts. */
+/** isCommand says whether a fix is a pacto command to copy rather than words about who acts. A template
+ * with a placeholder left to fill (`<digest>`) is words too: pasted into a shell, `<` redirects. */
 export function isCommand(fix: string | undefined): boolean {
-  return !!fix?.startsWith('pacto ');
+  return !!fix?.startsWith('pacto ') && !/<[^<>\s]+>/.test(fix);
 }
 
 /**

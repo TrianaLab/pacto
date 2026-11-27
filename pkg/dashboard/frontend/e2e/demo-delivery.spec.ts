@@ -312,6 +312,9 @@ test.describe('Browser demo: the delivery story', () => {
     const row = page.getByTestId('refused-publishes').locator('li.pv-row').filter({ hasText: 'Refused on a member' });
     await expect(row).toContainText('on us-west', { timeout: T });
     await expect(row).toContainText("The member's gates rejected the promote");
+    // Its next step reads why on the member, in words, with no template to copy.
+    await expect(row.getByTestId('refused-next')).toContainText('Next: on us-west, read why: pacto delivery explain payments-req-');
+    await expect(row.getByTestId('refused-next').locator('.copyable')).toHaveCount(0);
   });
 
   test('member placement shows no uid in a visible label', async ({ page }) => {

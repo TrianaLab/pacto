@@ -412,6 +412,7 @@ describe('what a Stage row says', () => {
   it('tells a command to copy from a fix in words', () => {
     expect(isCommand('pacto delivery approve -n prod op-1')).toBe(true);
     expect(isCommand('a person of team-a approves it themselves; you cannot answer it')).toBe(false);
+    expect(isCommand('pacto delivery plan --service <service> --environment <environment> --to <digest>')).toBe(false);
     expect(isCommand(undefined)).toBe(false);
   });
 });

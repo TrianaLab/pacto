@@ -3,6 +3,7 @@ package refusal
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -96,9 +97,14 @@ func TestUncataloguedKeepsRawCode(t *testing.T) {
 	if r := Uncatalogued("X", FamilyProvision, "p", "m"); r.CLI != "pacto delivery explain <operation>" || r.MCP != "pacto_delivery_explain" {
 		t.Fatalf("provision: %+v", r)
 	}
-	// A family with no generic entry takes its first entry's next step.
-	if r := Uncatalogued("X", FamilyMember, "p", "m"); r.CLI != entry(t, NotForThisCluster).Next {
+	// A member code reads why the member refused, never plans again.
+	if r := Uncatalogued("X", FamilyMember, "p", "m"); r.CLI != entry(t, Refused).Next || r.MCP != entry(t, Refused).MCP {
 		t.Fatalf("member: %+v", r)
+	}
+	// A family with no generic entry takes its first entry's next step.
+	first := catalog[slices.IndexFunc(catalog, func(e Entry) bool { return e.Family == FamilyWrite })]
+	if r := Uncatalogued("X", FamilyWrite, "p", "m"); r.CLI != first.Next {
+		t.Fatalf("write: %+v", r)
 	}
 }
 

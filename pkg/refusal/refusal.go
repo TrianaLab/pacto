@@ -136,8 +136,10 @@ func New(code Code, path, message string) *Refusal {
 
 // genericOf is the entry whose next step an uncatalogued code of a family
 // takes; a family not listed takes its first entry's. A provision record of a
-// newer writer reads its operation's explanation, never the offerings list.
-var genericOf = map[Family]Code{FamilyApply: ManifestRefused, FamilyProvision: ProvisionNotRunning, FamilyDelivery: Refused, FamilyCall: CallFailed}
+// newer writer reads its operation's explanation, never the offerings list,
+// and a member's code a newer member wrote reads why it refused, never plans
+// again as one for another cluster would.
+var genericOf = map[Family]Code{FamilyApply: ManifestRefused, FamilyProvision: ProvisionNotRunning, FamilyDelivery: Refused, FamilyMember: Refused, FamilyCall: CallFailed}
 
 // Uncatalogued is a refusal whose code this Pacto's catalog does not hold,
 // such as a signed record a newer Pacto wrote: the code stays raw, the next

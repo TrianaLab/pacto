@@ -165,6 +165,22 @@ func (p PublishRefusal) Next(r *refusal.Refusal) PublishRefusal {
 	return p
 }
 
+// MemberRefused is the refusal a hub lists for member's answer o, with
+// reason: a promote the member's gates rejected (a concluded outcome) is
+// Refused, whose next step reads the member's own explanation of its
+// Operation; any other answer keeps the code the member recorded.
+func MemberRefused(o delivery.RequestOutcome, member, reason string) *refusal.Refusal {
+	if o.State != delivery.RequestConcluded {
+		return refusal.Recorded(o.Code, refusal.FamilyMember, member, reason)
+	}
+	r := refusal.New(refusal.Refused, member, string(o.Outcome)+": "+reason)
+	if o.Operation != nil {
+		// In words: the command runs against the member, not this hub.
+		r = r.WithCLI("on " + member + ", read why: pacto delivery explain " + o.Operation.Name + " --namespace " + o.Operation.Namespace)
+	}
+	return r
+}
+
 // PublishRefusals is what a host knows of refused publishes and promotes.
 type PublishRefusals struct {
 	Completeness string           `json:"completeness" enum:"complete,partial"`
