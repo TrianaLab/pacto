@@ -118,7 +118,7 @@ test.describe('WASM demo — retained rows answer the question that is on screen
     // A user decision: a page turn keeps the page being left, whole and labelled as such,
     // under a quiet loading line -- no skeleton flash. The pager still describes the rows
     // on screen, so nothing reads as page 2 until page 2 is there.
-    await expect(page.getByTestId('snapshot-age')).toHaveText('Loading another page…');
+    await expect(page.getByTestId('svc-paging')).toHaveText('Loading another page…');
     await expect(skeleton(page)).toHaveCount(0);
     await expect(page.getByTestId('service-list').locator('li')).toHaveCount(25);
     expect(await page.getByTestId('service-list').locator('li').first().textContent()).toContain('service-000');
@@ -128,7 +128,7 @@ test.describe('WASM demo — retained rows answer the question that is on screen
     await expect(page.getByTestId('service-list').locator('li')).toHaveCount(25, { timeout: T });
     await expect(page.getByText(/Showing\s+26[–-]50\s+of\s+60/)).toBeVisible();
     expect(await page.getByTestId('service-list').locator('li').first().textContent()).toContain('service-025');
-    await expect(page.getByTestId('snapshot-age')).not.toHaveText('Loading another page…');
+    await expect(page.getByTestId('svc-paging')).not.toHaveText('Loading another page…');
   });
 
   test('an Attention filter committed mid-flight does not leave the previous backlog on screen', async ({ page }) => {

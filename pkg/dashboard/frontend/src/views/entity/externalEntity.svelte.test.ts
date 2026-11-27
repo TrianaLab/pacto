@@ -27,6 +27,9 @@ describe('ExternalEntity consumers', () => {
     const c = mount(ExternalEntity, { target, props: { detail } });
     flushSync();
     cleanup = () => { unmount(c); target.remove(); };
+    // The table sits behind its Search / table view toggle (#600 Decision 15).
+    (target.querySelector('[data-testid="external-consumers-table"] button') as HTMLButtonElement).click();
+    flushSync();
     const uses = [...target.querySelectorAll('[data-testid="external-consumer-use"]')].map((e) => e.textContent?.trim());
     expect(uses).toEqual(['required', 'observed only', 'inferred only']);
   });

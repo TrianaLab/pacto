@@ -20,6 +20,8 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
       fleetOverview: (...a: unknown[]) => overviewFn(...a),
       // The Overview's figures and map: never answered here.
       stats: () => new Promise(() => {}), fleetMap: () => new Promise(() => {}),
+      // The owner page's team card: never answered here.
+      fleetTeam: () => new Promise(() => {}),
       fleetAttention: (...a: unknown[]) => attentionFn(...a) ?? new Promise(() => {}),
     },
   };

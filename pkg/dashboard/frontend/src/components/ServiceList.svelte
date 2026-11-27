@@ -518,6 +518,8 @@
       {/each}
     </ul>
 
+    <!-- The fold shares Home's header, so the page turn says it here, beside the pager. -->
+    <p class="t-meta" role="status" data-testid="svc-paging">{view.paging ? 'Loading another page…' : ''}</p>
     <Pager page={list} href={(o, l) => urlWith({}, o, l)} label="Service pages" noun="services" testid="svc" />
   {/if}
   {/if}
