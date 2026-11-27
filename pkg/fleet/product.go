@@ -72,7 +72,7 @@ func ListKinds(kind string, f EntityFilter) []EntityKind {
 	switch {
 	case kind != "":
 		return []EntityKind{EntityKind(kind)}
-	case f.Template == TemplateOnly || f.Declaration == DeclarationInferred || f.Group != "" || f.NeedsSomeone || f.Linked:
+	case f.serviceOnly():
 		return []EntityKind{KindService}
 	case f.Readiness != "":
 		return []EntityKind{KindRevision}
@@ -90,6 +90,11 @@ func ListKinds(kind string, f EntityFilter) []EntityKind {
 		out = append(out, EntityKind(k))
 	}
 	return out
+}
+
+// serviceOnly reports whether f filters on a field only services carry.
+func (f EntityFilter) serviceOnly() bool {
+	return f.Template == TemplateOnly || f.Declaration == DeclarationInferred || f.Group != "" || f.NeedsSomeone || f.Linked
 }
 
 // externalOnly reports whether f filters on a field only external systems
