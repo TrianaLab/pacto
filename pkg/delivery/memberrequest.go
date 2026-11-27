@@ -562,6 +562,12 @@ func (e *HubRefusalError) Error() string {
 	return fmt.Sprintf("%s: %s; next: %s", e.Code, e.Why, e.Next)
 }
 
+// Unwrap is the refusal of the whole request, its next step e.Next, so
+// refusal.As finds it on the CLI's JSON exit and over MCP.
+func (e *HubRefusalError) Unwrap() error {
+	return refusal.New(e.Code, "request", e.Why).WithCLI(e.Next)
+}
+
 // CheckRequestMode refuses a request that names both a Stage and members,
 // or neither, a member request that is not a promote (an empty type is one)
 // to a sha256 digest, and one a member could not take (CheckMemberRequest),

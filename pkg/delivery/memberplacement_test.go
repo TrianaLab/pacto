@@ -316,5 +316,10 @@ func TestCheckRequestMode(t *testing.T) {
 		if c.code == "" && err != nil || c.code != "" && (!errors.As(err, &hr) || hr.Code != c.code || !strings.HasPrefix(err.Error(), string(c.code)+": ")) {
 			t.Errorf("%+v: %v", c.req, err)
 		}
+		// The refusal is found as one, with its code and next step, so the
+		// JSON exit and MCP carry it whole.
+		if r, ok := refusal.As(err); c.code != "" && (!ok || r.Code != c.code || r.CLI != hr.Next || r.Message != hr.Why) {
+			t.Errorf("%+v: refusal %+v", c.req, r)
+		}
 	}
 }

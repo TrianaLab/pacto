@@ -789,7 +789,8 @@ func TestProposeToolRefusesMemberMode(t *testing.T) {
 	// The plan's own command carries the hub's registry and the reason.
 	next := "pacto delivery propose --service billing --environment production --to sha256:ab --reason 'INC-42 hotfix' --registry zot/acme --confirm"
 	api.plan = delivery.PlanAnswer{Members: &delivery.MemberPlan{Next: next}}
-	if res := callToolOn(t, server, "pacto_delivery_operation_propose", args); !res.IsError || !strings.Contains(resultText(t, res), "a person runs: "+next+"\n") {
+	// It is the refusal's own next step, not words inside its message.
+	if res := callToolOn(t, server, "pacto_delivery_operation_propose", args); !res.IsError || structuredRefusal(t, res).CLI != "a person runs: "+next {
 		t.Fatalf("%v", resultText(t, res))
 	}
 	api.err = errors.New("DigestRequired: sha256:ab is not a sha256 manifest digest")

@@ -147,3 +147,15 @@ func parityUncatalogued(t *testing.T) {
 		t.Errorf("row %+v, CLI %+v", row, cli.Refusal)
 	}
 }
+
+// TestHubRefusalInJSONExit: a hub refusal on the CLI carries the catalog
+// shape in the JSON exit document, its next step in cli.
+func TestHubRefusalInJSONExit(t *testing.T) {
+	out, _, err := runRoot(t, readDeps(nil), nil, "delivery", "plan", "--service", "invoices", "--environment", "prod", "--stage", "s", "--output-format", "json")
+	if err == nil {
+		t.Fatalf("both a Stage and members were accepted:\n%s", out)
+	}
+	if r := exitRefusal(t, out); r.Code != refusal.StageOrMembers || !strings.HasPrefix(r.CLI, "pass --stage") || r.Path != "request" {
+		t.Fatalf("%+v", r)
+	}
+}
