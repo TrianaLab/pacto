@@ -497,6 +497,13 @@ func (q *Query) crossKindSets(f EntityFilter) crossKind {
 			}
 		}
 	}
+	q.targetSets(f, &x)
+	x.audience, x.audienceDomains = q.audienceDomains(f.Audience)
+	return x
+}
+
+// targetSets fills the sets the cluster and linked filters read off the targets.
+func (q *Query) targetSets(f EntityFilter, x *crossKind) {
 	if f.Cluster != "" {
 		x.clusterServices, x.clusterRevisions = q.clusterMembers(f.Cluster)
 	}
@@ -508,8 +515,6 @@ func (q *Query) crossKindSets(f EntityFilter) crossKind {
 			}
 		}
 	}
-	x.audience, x.audienceDomains = q.audienceDomains(f.Audience)
-	return x
 }
 
 // entityLimitations are the limitations a filter derives at query time: a

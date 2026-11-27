@@ -4008,6 +4008,8 @@ export interface components {
             targets?: number;
             targetsUnknown?: boolean;
             template?: boolean;
+            /** @description On an external list row: no declared contract claims it; a claim the viewer may not see counts as claimed */
+            unclaimed?: boolean;
             /** Format: int64 */
             unknown?: number;
             version?: string;
@@ -8966,6 +8968,8 @@ export interface components {
             targets?: number;
             targetsUnknown?: boolean;
             template?: boolean;
+            /** @description On an external list row: no declared contract claims it; a claim the viewer may not see counts as claimed */
+            unclaimed?: boolean;
             /** Format: int64 */
             unknown?: number;
             version?: string;

@@ -265,6 +265,7 @@ api:
     "currentRevision.businessDomain": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.businessDomainUnknown": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.catalogEntry": {today: "parent: ServiceEntity", home: {page: service, section: header}}
+    "currentRevision.unclaimed": {today: "none", home: {page: service, section: header}}
     "currentRevision.consumers": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.contributedBy": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.created": {today: "parent: ServiceEntity", home: {page: service, section: header}}
@@ -395,6 +396,7 @@ api:
     "ownerRevision.businessDomain": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.businessDomainUnknown": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.catalogEntry": {today: "parent: ServiceEntity", home: {page: service, section: header}}
+    "ownerRevision.unclaimed": {today: "none", home: {page: service, section: header}}
     "ownerRevision.consumers": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.contributedBy": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.created": {today: "parent: ServiceEntity", home: {page: service, section: header}}
@@ -584,6 +586,7 @@ api:
     "currentRevision.businessDomain": {today: "none", home: {page: revision, section: header}}
     "currentRevision.businessDomainUnknown": {today: "none", home: {page: revision, section: header}}
     "currentRevision.catalogEntry": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.unclaimed": {today: "none", home: {page: revision, section: header}}
     "currentRevision.consumers": {today: "none", home: {page: revision, section: header}}
     "currentRevision.contributedBy": {today: "none", home: {page: revision, section: header}}
     "currentRevision.created": {today: "none", home: {page: revision, section: header}}
@@ -749,6 +752,7 @@ api:
     "next.businessDomain": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.businessDomainUnknown": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.catalogEntry": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
+    "next.unclaimed": {today: "none", home: {page: revision, section: history}}
     "next.consumers": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.contributedBy": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.created": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
@@ -819,6 +823,7 @@ api:
     "previous.businessDomain": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.businessDomainUnknown": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.catalogEntry": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
+    "previous.unclaimed": {today: "none", home: {page: revision, section: history}}
     "previous.consumers": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.contributedBy": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.created": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
@@ -905,6 +910,7 @@ api:
     "service.businessDomain": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.businessDomainUnknown": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.catalogEntry": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
+    "service.unclaimed": {today: "none", home: {page: revision, section: header}}
     "service.consumers": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.contributedBy": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.created": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
@@ -1070,6 +1076,7 @@ api:
     "revision.businessDomain": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.businessDomainUnknown": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.catalogEntry": {today: "parent: TargetEntity", home: {page: target, section: header}}
+    "revision.unclaimed": {today: "none", home: {page: target, section: header}}
     "revision.consumers": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.contributedBy": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.created": {today: "parent: TargetEntity", home: {page: target, section: header}}
@@ -1120,6 +1127,7 @@ api:
     "service.businessDomain": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.businessDomainUnknown": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.catalogEntry": {today: "parent: TargetEntity", home: {page: target, section: header}}
+    "service.unclaimed": {today: "none", home: {page: target, section: header}}
     "service.consumers": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.contributedBy": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.created": {today: "parent: TargetEntity", home: {page: target, section: header}}
@@ -1424,6 +1432,7 @@ api:
     "caller.businessDomain": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.businessDomainUnknown": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.catalogEntry": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
+    "caller.unclaimed": {today: "none", home: {page: my-work, section: attention}}
     "caller.consumers": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.contributedBy": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.created": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
@@ -1476,6 +1485,7 @@ api:
     "entity.businessDomain": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.businessDomainUnknown": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.catalogEntry": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
+    "entity.unclaimed": {today: "none", home: {page: my-work, section: attention}}
     "entity.consumers": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.contributedBy": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.created": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
@@ -1886,6 +1896,7 @@ api:
     "owner.businessDomain": {today: "none", home: {page: owner, section: team}}
     "owner.businessDomainUnknown": {today: "none", home: {page: owner, section: team}}
     "owner.catalogEntry": {today: "none", home: {page: owner, section: team}}
+    "owner.unclaimed": {today: "none", home: {page: owner, section: team}}
     "owner.consumers": {today: "none", home: {page: owner, section: team}}
     "owner.contributedBy": {today: "none", home: {page: owner, section: team}}
     "owner.created": {today: "none", home: {page: owner, section: team}}

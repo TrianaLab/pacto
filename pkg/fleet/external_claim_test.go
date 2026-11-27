@@ -622,3 +622,20 @@ func TestRestrictKeepsClaimDeclarationSource(t *testing.T) {
 		}
 	}
 }
+
+func TestExternalListRowSaysUnclaimed(t *testing.T) {
+	unclaimed := func(q *Query) bool {
+		t.Helper()
+		l, err := q.Entities(EntityFilter{Kinds: []EntityKind{KindExternal}})
+		if err != nil || len(l.Entities) != 1 {
+			t.Fatalf("externals %+v, %v", l, err)
+		}
+		return l.Entities[0].Unclaimed
+	}
+	if unclaimed(claimFleet(t, []RawRevision{stripeClaim()}, checkoutStripe())) {
+		t.Error("a claimed external reads unclaimed")
+	}
+	if !unclaimed(claimFleet(t, nil, checkoutStripe())) {
+		t.Error("an unclaimed external reads claimed")
+	}
+}

@@ -254,6 +254,9 @@ type EntityRef struct {
 	// JoinedBy is, on an EXTERNAL list row, how its consumers join it (see
 	// [ExternalRecord.JoinedBy]).
 	JoinedBy string `json:"joinedBy,omitempty" enum:"identity,catalog-alias,host,normalized-name" doc:"On an external list row, how its consumers join it"`
+	// Unclaimed is, on an EXTERNAL list row, that no declared contract claims
+	// it (a claim the viewer may not see still counts as claimed).
+	Unclaimed bool `json:"unclaimed,omitempty" doc:"On an external list row: no declared contract claims it; a claim the viewer may not see counts as claimed"`
 }
 
 // SourceCounts is the fleet's source population tallied by health, over EVERY
