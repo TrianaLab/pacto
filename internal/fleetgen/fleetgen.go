@@ -4,6 +4,7 @@
 package fleetgen
 
 import (
+	"bytes"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -27,71 +28,216 @@ var domainWords = [...]string{
 	"observe", "storage", "streaming", "events", "notify", "email", "sms", "voice", "video", "ml",
 }
 
-// envs are the persistent environments in promotion order; prod-us runs in
-// the second cluster.
-var envs = [...]string{"dev", "staging", "prod-eu", "prod-us"}
+// clusterNames are the display names of the clusters, in order; the last
+// cluster of a profile is the unreachable one.
+var clusterNames = [...]string{"production", "eu-prod", "us-west", "us-east", "ap-south", "sa-east"}
 
-const (
-	externals = 16
-	registry  = "oci://registry.example/fleet/"
-	clusterEU = "0a5e1c00-0000-4000-8000-00000000e001"
-	clusterUS = "0a5e1c00-0000-4000-8000-00000000e002"
-)
+const registry = "oci://registry.example/fleet/"
 
 var openapiDoc = []byte("openapi: 3.0.3\ninfo:\n  title: api\n  version: 1.0.0\npaths:\n  /status:\n    get:\n      responses:\n        \"200\":\n          description: ok\n")
 
+// Profile is the shape of one generated fleet. Every percentage holds at
+// every size; [ProfileFor] gives the documented sizes.
+type Profile struct {
+	// Services is the fleet size: declared services plus inferred workloads.
+	Services int
+	// Domains is the business domains the product teams split into.
+	Domains int
+	// Teams is the product owner teams; the platform hubs add platform-core.
+	Teams int
+	// Clusters is the clusters targets run in (at least 2): the persistent
+	// environments spread over all but the last, which is unreachable.
+	Clusters int
+	// Externals is the external systems; every 40th service calls one.
+	Externals int
+	// InferredPct is the percent of Services that are workloads no contract
+	// describes.
+	InferredPct int
+	// ObservedOnlyPct is the calls no contract declares, as a percent of the
+	// declared dependencies between services.
+	ObservedOnlyPct int
+	// OptionalDepPct is the percent of dependencies between services declared
+	// required: false.
+	OptionalDepPct int
+	// OutOfRangePct is the percent of declared services whose platform
+	// dependency accepts a major its provider does not run.
+	OutOfRangePct int
+	// NonCompliantPct is the percent of targets reported non-compliant.
+	NonCompliantPct int
+	// StalePct is the percent of targets in the unreachable cluster, whose
+	// evidence is 3 days old.
+	StalePct int
+	// ReadinessPct is the percent of declared services that declare readiness.
+	ReadinessPct int
+	// ReadinessBelowPct is the percent of those whose score is below minScore.
+	ReadinessBelowPct int
+	// ReadinessExpiredPct is the percent of those whose assessment expired 3
+	// days ago.
+	ReadinessExpiredPct int
+	// OutsideContractPct is the percent of externals (at least one) with a
+	// managed resource no offering produced.
+	OutsideContractPct int
+	// Environments are the persistent environments in promotion order; each
+	// service runs in a suffix of them.
+	Environments []string
+	// Ephemeral is the preview environments, each declared by one service
+	// with a lifetime, an expiry (one in four passed) and an owner.
+	Ephemeral int
+	// HistoryDeep is the revision counts of the services with a deep history:
+	// the first non-platform service and every 13th after it. Each walks
+	// majors of 150 revisions (minors of 10 patches), breaks at every major,
+	// leaves about 3 percent of them unknown and ends with a next major no
+	// target runs.
+	HistoryDeep []int
+	// LongNames stretches the name, team and owner email of one service per
+	// domain to the longest the schema and Kubernetes accept (63, 63 and
+	// 254).
+	LongNames bool
+}
+
+// ProfileFor is the profile of a fleet of n services: 400 has 3 domains, 16
+// teams and 2 clusters; 3000 has 17, 120 and 3; 10000 has 59, 400 and 6.
+// Long names are on from 3000.
+//
+// The maintainer runs the scale checks at 3000 services on every pull request
+// and at 10000 nightly and on the release.
+func ProfileFor(n int) Profile {
+	clusters := 2
+	switch {
+	case n >= 10000:
+		clusters = 6
+	case n >= 3000:
+		clusters = 3
+	}
+	return Profile{
+		Services: n, Domains: min(max(n*59/10000, 3), len(domainWords)), Teams: max(n/25, 1), Clusters: clusters, Externals: 16,
+		InferredPct: 12, ObservedOnlyPct: 6, OptionalDepPct: 15, OutOfRangePct: 3, NonCompliantPct: 4, StalePct: 2,
+		ReadinessPct: 50, ReadinessBelowPct: 10, ReadinessExpiredPct: 5, OutsideContractPct: 1,
+		Environments: []string{"dev", "staging", "prod-eu", "prod-us"}, Ephemeral: n / 100,
+		HistoryDeep: []int{1000, 100, 130, 160, 190, 220, 250, 280}, LongNames: n >= 3000,
+	}
+}
+
+// env is one environment a service declares.
+type env struct {
+	name, owner string
+	// expires is the end of a temporary environment, zero for a persistent one.
+	expires time.Time
+	// cluster is the index of the cluster a persistent environment runs in.
+	cluster int
+}
+
 // gen holds one fleet while it is generated.
 type gen struct {
+	p        Profile
 	r        *rand.Rand
 	now      time.Time
 	declared int
-	domains  int
-	teams    int
 	hubs     int
+	clusters []*fleet.Cluster
 	// placed[i] lists the environments service i runs in, in order.
-	placed [][]string
-	// preview[i] is the preview environment service i declares, "" for none.
-	preview []string
-	col     *fleet.Collection
+	placed [][]env
+	col    *fleet.Collection
 }
 
-// Collection returns a fleet of n services (n at least 40; about 12% of
-// them inferred workloads no contract describes) built from seed, with every
-// time an offset from now. Read it as one [fleet.SourceKindKubernetes] source: it carries the
-// revisions, the targets of two clusters, the inferred workloads and the
-// observed calls a node kernel would report. The same n and seed give the
-// same collection.
-//
-// ponytail: fixed proportions; #600 adds profiles.
+// Collection returns the fleet of [ProfileFor](n) (n at least 40) built from
+// seed, with every time an offset from now. Read it as one
+// [fleet.SourceKindKubernetes] source: it carries the revisions, the targets,
+// the inferred workloads, the managed resources and the observed calls a node
+// kernel would report. The same n and seed give the same collection.
 func Collection(n int, seed uint64, now time.Time) *fleet.Collection {
-	inferred := n * 12 / 100
-	g := &gen{
-		r: rand.New(rand.NewPCG(seed, uint64(n))), now: now, declared: n - inferred,
-		domains: min(max(n/170, 3), len(domainWords)), teams: max(n/25, 1),
-		col: &fleet.Collection{Cluster: &fleet.Cluster{ID: clusterEU, Name: "eu", NameSource: fleet.ClusterNameFromContext}},
+	return CollectionWith(ProfileFor(n), seed, now)
+}
+
+// CollectionWith returns the fleet p describes, built from seed: [Collection]
+// with another profile.
+//
+// ponytail: proportions are uniform across domains; add skew when a page needs it.
+func CollectionWith(p Profile, seed uint64, now time.Time) *fleet.Collection {
+	inferred := p.Services * p.InferredPct / 100
+	g := &gen{p: p, r: rand.New(rand.NewPCG(seed, uint64(p.Services))), now: now, declared: p.Services - inferred}
+	for c := range p.Clusters {
+		g.clusters = append(g.clusters, &fleet.Cluster{ID: fmt.Sprintf("0a5e1c00-0000-4000-8000-%012x", 0xe001+c),
+			Name: clusterNames[c%len(clusterNames)], NameSource: fleet.ClusterNameFromContext})
 	}
+	g.col = &fleet.Collection{Cluster: g.clusters[0]}
 	g.hubs = max(g.declared/50, 2)
-	g.place(n / 100)
+	g.place()
 	deps := make([][]int, g.declared)
 	for i := range g.declared {
 		deps[i] = g.dependencies(i)
-		g.revision(i, deps[i])
+	}
+	for i := range g.declared {
+		g.revisions(i, deps[i])
 		g.targets(i)
 	}
 	g.observe(deps)
 	g.inferred(inferred)
+	g.outsideContract()
 	return g.col
 }
 
+// band places i, salted, at one of 1000 positions: 379 is prime to 1000, so
+// any 1000 consecutive i fill every position once and a share of p percent
+// is exactly band < 10p.
+func band(i, salt int) int { return (i*379 + salt) % 1000 }
+
+// The fixture services, as offsets past the platform hubs: the first holds
+// HistoryDeep's first history, spread runs 150 targets in 120 environments
+// and wide is the revision every detail page is proven against.
+const (
+	fxSpread = 1
+	fxWide   = 2
+	// fixtures is how many services past the hubs no preview lands on.
+	fixtures = 3
+	// spreadEnvs and spreadTargets are the spread service's environments and
+	// targets: the first spreadTargets-spreadEnvs environments run twice.
+	spreadEnvs, spreadTargets = 120, 150
+)
+
+// filler stretches a name to its longest.
+const filler = "-with-a-name-long-enough-to-fill-every-label-it-is-shown-in-and-wrap"
+
+// separators is an owner DRI with every separator the schema allows in one.
+const separators = "ops.lead_01/acme-x@example.com"
+
+// stretch is head, then filler, then tail, n characters long.
+func stretch(head, tail string, n int) string {
+	s := (head + filler)[:n-len(tail)]
+	if strings.HasSuffix(s, "-") {
+		s = s[:len(s)-1] + "x"
+	}
+	return s + tail
+}
+
+// longEmail is a 254-character address for declared service i: a
+// 64-character local part and a 189-character host.
+func longEmail(i int) string {
+	host := strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." + strings.Repeat("c", 57) + ".com"
+	return stretch("owner", fmt.Sprintf("-%05d", i), 64) + "@" + host
+}
+
+// long reports whether declared service i carries the longest names: the
+// first service of each domain past the hubs and fixtures.
+func (g *gen) long(i int) bool {
+	return g.p.LongNames && i >= g.hubs+fixtures && i < g.hubs+fixtures+g.p.Domains
+}
+
 // name is the service name of declared service i.
-func (g *gen) name(i int) string { return fmt.Sprintf("%s-%05d", g.domain(i), i) }
+func (g *gen) name(i int) string {
+	tail := fmt.Sprintf("-%05d", i)
+	if g.long(i) {
+		return stretch(g.domain(i), tail, 63)
+	}
+	return g.domain(i) + tail
+}
 
 // domain is the business domain of declared service i: its team's.
 func (g *gen) domain(i int) string {
 	if i < g.hubs {
 		return domainWords[0]
 	}
-	return domainWords[(i%g.teams)%g.domains]
+	return domainWords[(i%g.p.Teams)%g.p.Domains]
 }
 
 // team is the owner team of declared service i.
@@ -99,31 +245,83 @@ func (g *gen) team(i int) string {
 	if i < g.hubs {
 		return "platform-core"
 	}
-	return fmt.Sprintf("%s-team-%03d", g.domain(i), i%g.teams)
+	t := i % g.p.Teams
+	tail := fmt.Sprintf("-team-%03d", t)
+	// The teams of the long services, every service of them.
+	if first := g.hubs + fixtures; g.p.LongNames && ((t-first)%g.p.Teams+g.p.Teams)%g.p.Teams < g.p.Domains {
+		return stretch(g.domain(i), tail, 63)
+	}
+	return g.domain(i) + tail
 }
 
-// place picks the environments each service runs in (1 to 4) and gives
-// previews services a preview environment.
-func (g *gen) place(previews int) {
-	g.placed = make([][]string, g.declared)
-	g.preview = make([]string, g.declared)
+// place picks the persistent environments each service runs in (a suffix of
+// the profile's, all of them for the hubs and the spread service), then
+// gives Ephemeral services a preview and the spread service the rest of its
+// 120 environments.
+func (g *gen) place() {
+	envs := g.p.Environments
+	g.placed = make([][]env, g.declared)
 	for i := range g.declared {
 		k := 1 + g.r.IntN(len(envs))
-		g.placed[i] = slices.Clone(envs[len(envs)-k:])
-		if i < g.hubs {
-			g.placed[i] = slices.Clone(envs[:])
+		if i < g.hubs || i == g.hubs+fxSpread {
+			k = len(envs)
+		}
+		for j := len(envs) - k; j < len(envs); j++ {
+			g.placed[i] = append(g.placed[i], env{name: envs[j], cluster: j})
 		}
 	}
-	for p := range previews {
-		// 37 is prime and previews < (declared-hubs)/37, so no two collide.
-		g.preview[g.hubs+(p*37)%(g.declared-g.hubs)] = fmt.Sprintf("pr-%d", p+1)
+	free := g.declared - g.hubs - fixtures
+	for p := range g.p.Ephemeral {
+		// 37 is prime and previews < free/37, so no two collide.
+		i := g.hubs + fixtures + (p*37)%free
+		g.placed[i] = append(g.placed[i], g.temporary(fmt.Sprintf("pr-%d", p+1), p))
 	}
+	spread := g.hubs + fxSpread
+	for e := range spreadEnvs - len(envs) {
+		g.placed[spread] = append(g.placed[spread], g.temporary(fmt.Sprintf("eph-%03d", e+1), e))
+	}
+}
+
+// temporary is the k-th temporary environment of its kind: owned by the QA
+// team, one in four already expired.
+func (g *gen) temporary(name string, k int) env {
+	at := g.now.Add(7 * 24 * time.Hour)
+	if k%4 == 3 {
+		at = g.now.Add(-48 * time.Hour)
+	}
+	return env{name: name, owner: "qa-team", expires: at}
+}
+
+// steady is the persistent environments of declared service i.
+func (g *gen) steady(i int) []env {
+	return slices.DeleteFunc(slices.Clone(g.placed[i]), func(e env) bool { return !e.expires.IsZero() })
+}
+
+// clusterOf is the index of the cluster declared service i runs in e in:
+// temporary environments run in the first; StalePct of the persistent ones
+// in the last, unreachable one; the rest spread over the others.
+func (g *gen) clusterOf(i int, e env) int {
+	switch {
+	case !e.expires.IsZero():
+		return 0
+	case band(i*len(g.p.Environments)+e.cluster, 503) < g.p.StalePct*10:
+		return len(g.clusters) - 1
+	}
+	return e.cluster % (len(g.clusters) - 1)
 }
 
 // dependencies picks about 2.5 providers for service i: one platform hub,
-// then up to three others.
+// then up to three others; the wide service takes 60.
 func (g *gen) dependencies(i int) []int {
 	out := []int{(i + 1) % g.hubs}
+	if i == g.hubs+fxWide {
+		for j := 0; len(out) < 60 && j < g.declared; j++ {
+			if j != i && !slices.Contains(out, j) {
+				out = append(out, j)
+			}
+		}
+		return out
+	}
 	for range g.r.IntN(4) {
 		if j := g.r.IntN(g.declared); j != i && !slices.Contains(out, j) {
 			out = append(out, j)
@@ -135,64 +333,163 @@ func (g *gen) dependencies(i int) []int {
 	return out
 }
 
-// digest is the content digest of declared service i's revision.
+// digest is the content digest of the revision declared service i runs.
 func (g *gen) digest(i int) string { return fmt.Sprintf("sha256:%064x", i+1) }
 
-// revision adds the contract of declared service i.
-func (g *gen) revision(i int, deps []int) {
-	yml, files := g.contractYAML(i, deps)
-	files["pacto.yaml"] = &fstest.MapFile{Data: yml}
-	// ponytail: the YAML is ours and TestFleetgenValidContracts parses and
-	// validates every contract, so a parse error cannot reach here.
-	c, doc, _ := contract.ParseDocument(yml)
-	g.col.Revisions = append(g.col.Revisions, fleet.RawRevision{
-		Bundle: &contract.Bundle{Contract: c, RawYAML: yml, FS: files}, Document: doc,
-		RequestedRef: registry + g.name(i) + ":" + c.Service.Version,
-		ResolvedRef:  registry + g.name(i) + "@" + g.digest(i), Digest: g.digest(i),
-		FetchedAt: new(g.now.Add(-time.Hour)),
-	})
+// history is the revision count of declared service i.
+func (g *gen) history(i int) int {
+	if k := i - g.hubs; k >= 0 && k%13 == 0 && k/13 < len(g.p.HistoryDeep) {
+		return g.p.HistoryDeep[k/13]
+	}
+	return 1
 }
 
-// contractYAML is the pacto.yaml of declared service i and its other files.
-func (g *gen) contractYAML(i int, deps []int) ([]byte, fstest.MapFS) {
-	files := fstest.MapFS{"interfaces/openapi.yaml": {Data: openapiDoc}}
+// version is revision k of the h of declared service i and its major:
+// majors of 150 revisions in minors of 10 patches, then a next major no
+// target runs.
+func (g *gen) version(i, k, h int) (string, int) {
+	switch {
+	case h == 1:
+		return fmt.Sprintf("1.%d.0", i%7), 1
+	case k == h-1:
+		m := 2 + (h-2)/150
+		return fmt.Sprintf("%d.0.0", m), m
+	}
+	m := 1 + k/150
+	return fmt.Sprintf("%d.%d.%d", m, k%150/10, k%10), m
+}
+
+// major is the major declared service i runs.
+func (g *gen) major(i int) int {
+	h := g.history(i)
+	_, m := g.version(i, max(h-2, 0), h)
+	return m
+}
+
+// revisions adds every revision of declared service i, oldest first: one
+// every 6 hours, the last two (the one its targets run and the next major)
+// an hour old.
+func (g *gen) revisions(i int, deps []int) {
+	h := g.history(i)
+	for k := range h {
+		version, major := g.version(i, k, h)
+		yml, files := g.contractYAML(i, version, major, deps)
+		files["pacto.yaml"] = &fstest.MapFile{Data: yml}
+		// ponytail: the YAML is ours and TestFleetgenValidContracts parses and
+		// validates every contract, so a parse error cannot reach here.
+		c, doc, _ := contract.ParseDocument(yml)
+		raw := fleet.RawRevision{
+			Bundle: &contract.Bundle{Contract: c, RawYAML: yml, FS: files}, Document: doc,
+			RequestedRef: registry + g.name(i) + ":" + version, Digest: g.digest(i),
+			FetchedAt: new(g.now.Add(-time.Hour - time.Duration(max(h-2-k, 0))*6*time.Hour)),
+		}
+		if k != max(h-2, 0) {
+			raw.Digest = fmt.Sprintf("sha256:%032x%032x", i+1, k+1)
+		}
+		if k < h-2 && k%33 == 16 {
+			raw.GuaranteesUnseen = "rebuilt from a status an older operator wrote"
+		}
+		raw.ResolvedRef = registry + g.name(i) + "@" + raw.Digest
+		g.col.Revisions = append(g.col.Revisions, raw)
+	}
+}
+
+// api is the interface document of declared service i at major: its path
+// moves with every major, so each major breaks the one before.
+func (g *gen) api(i, major int) []byte {
+	if i == g.hubs+fxWide {
+		return wideAPI
+	}
+	if major == 1 {
+		return openapiDoc
+	}
+	return bytes.Replace(openapiDoc, []byte("/status"), fmt.Appendf(nil, "/v%d/status", major), 1)
+}
+
+// contractYAML is the pacto.yaml of declared service i at version and its
+// other files.
+func (g *gen) contractYAML(i int, version string, major int, deps []int) ([]byte, fstest.MapFS) {
+	files := fstest.MapFS{"interfaces/openapi.yaml": {Data: g.api(i, major)}}
 	var b strings.Builder
-	fmt.Fprintf(&b, "pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: 1.%d.0\n  domain: %s\n  summary: Serves %s requests\n  owner:\n    team: %s\n",
-		g.name(i), i%7, g.domain(i), g.domain(i), g.team(i))
+	fmt.Fprintf(&b, "pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n  domain: %s\n  summary: Serves %s requests\n  owner:\n    team: %s\n",
+		g.name(i), version, g.domain(i), g.domain(i), g.team(i))
+	g.ownerYAML(&b, i)
 	b.WriteString("interfaces:\n  - name: api\n    type: openapi\n    ref: interfaces/openapi.yaml\n")
 	b.WriteString("environments:\n")
 	for _, e := range g.placed[i] {
-		fmt.Fprintf(&b, "  - name: %s\n    file: environments/%s.yaml\n", e, e)
-		files["environments/"+e+".yaml"] = &fstest.MapFile{Data: []byte("{}\n")}
-	}
-	if p := g.preview[i]; p != "" {
-		fmt.Fprintf(&b, "  - name: %s\n    file: environments/%s.yaml\n    lifetime: temporary\n", p, p)
-		files["environments/"+p+".yaml"] = &fstest.MapFile{Data: []byte("{}\n")}
+		fmt.Fprintf(&b, "  - name: %s\n    file: environments/%s.yaml\n", e.name, e.name)
+		if !e.expires.IsZero() {
+			fmt.Fprintf(&b, "    lifetime: temporary\n    expires: \"%s\"\n    owner:\n      team: %s\n", e.expires.Format(time.RFC3339), e.owner)
+		}
+		files["environments/"+e.name+".yaml"] = &fstest.MapFile{Data: []byte("{}\n")}
 	}
 	g.dependenciesYAML(&b, i, deps)
 	if i == 0 && g.declared > 1 {
 		fmt.Fprintf(&b, "breaks:\n  - consumers: [%s]\n    reason: removes PUT /cache; read through GET /cache/{key}\n", g.name(g.declared-1))
 	}
 	b.WriteString("workload: service\ncapabilities:\n  - type: health\n")
-	if i%4 != 3 {
-		fmt.Fprintf(&b, "readiness:\n  minScore: 80\n  expires: \"2099-12-31\"\n  claims:\n    - id: dashboard\n      type: url\n      category: observability\n      status: done\n      evidence: https://grafana.example/d/%s\n      weight: 100\n", g.name(i))
+	g.readinessYAML(&b, i)
+	if i == g.hubs+fxWide {
+		widen(&b, files)
 	}
 	return []byte(b.String()), files
 }
 
-// dependenciesYAML writes the dependencies block: every 97th service accepts
-// a major its provider does not run, and every 40th calls an external system.
+// ownerYAML writes the owner's DRI and contacts: the longest email for a
+// long service, every separator for the wide one.
+func (g *gen) ownerYAML(b *strings.Builder, i int) {
+	dri := ""
+	if g.long(i) {
+		dri = longEmail(i)
+	}
+	if i == g.hubs+fxWide {
+		dri = separators
+	}
+	if dri != "" {
+		fmt.Fprintf(b, "    dri: \"%s\"\n", dri)
+	}
+	if g.long(i) {
+		fmt.Fprintf(b, "    contacts:\n      - type: email\n        value: \"%s\"\n        purpose: ownership\n", longEmail(i))
+	}
+}
+
+// readinessYAML writes the readiness of ReadinessPct of the services: of
+// them, ReadinessBelowPct score 50 against a minScore of 80 and
+// ReadinessExpiredPct expired 3 days ago.
+func (g *gen) readinessYAML(b *strings.Builder, i int) {
+	v, p := band(i, 0), g.p
+	if v >= p.ReadinessPct*10 {
+		return
+	}
+	below := v < p.ReadinessPct*p.ReadinessBelowPct/10
+	expires, runbook := g.now.AddDate(1, 0, 0), "done"
+	if below {
+		runbook = "not-done"
+	} else if v < p.ReadinessPct*(p.ReadinessBelowPct+p.ReadinessExpiredPct)/10 {
+		expires = g.now.Add(-72 * time.Hour)
+	}
+	fmt.Fprintf(b, "readiness:\n  minScore: 80\n  expires: \"%s\"\n  claims:\n"+
+		"    - id: dashboard\n      type: url\n      category: observability\n      status: done\n      evidence: https://grafana.example/d/%s\n      weight: 50\n"+
+		"    - id: runbook\n      type: document\n      category: incident-response\n      status: %s\n      evidence: https://runbooks.example/%s\n      weight: 50\n",
+		expires.Format(time.DateOnly), g.name(i), runbook, g.name(i))
+}
+
+// dependenciesYAML writes the dependencies block: each accepts the major
+// its provider runs, except OutOfRangePct of the platform ones, which
+// accept the next; OptionalDepPct are optional; every 40th service calls an
+// external system.
 func (g *gen) dependenciesYAML(b *strings.Builder, i int, deps []int) {
 	b.WriteString("dependencies:\n")
 	for k, j := range deps {
-		compat := "^1.0.0"
-		if k == 0 && i%97 == 5 {
-			compat = "^2.0.0"
+		major := g.major(j)
+		if k == 0 && band(i, 101) < g.p.OutOfRangePct*10 {
+			major++
 		}
-		fmt.Fprintf(b, "  - name: %s\n    ref: %s%s\n    required: true\n    compatibility: \"%s\"\n", g.name(j), registry, g.name(j), compat)
+		required := band(i*61+k, 307) >= g.p.OptionalDepPct*10
+		fmt.Fprintf(b, "  - name: %s\n    ref: %s%s\n    required: %t\n    compatibility: \"^%d.0.0\"\n", g.name(j), registry, g.name(j), required, major)
 	}
 	if i%40 == 7 {
-		e := (i / 40) % externals
+		e := (i / 40) % g.p.Externals
 		fmt.Fprintf(b, "  - name: ext-%02d\n    external: true\n    identity: host/ext-%02d.example.com\n    version: \"2025-01\"\n    required: false\n", e, e)
 	}
 }
@@ -200,44 +497,52 @@ func (g *gen) dependenciesYAML(b *strings.Builder, i int, deps []int) {
 // targetName is the target (and workload) name of service i in env.
 func (g *gen) targetName(i int, env string) string { return g.name(i) + "-" + env }
 
-// workload is the observed name of service i's workload in env.
-func (g *gen) workload(i int, env string) string {
-	cl := clusterEU
-	if env == "prod-us" {
-		cl = clusterUS
-	}
-	return fleet.K8sCaller(cl, g.domain(i), "Deployment", g.targetName(i, env))
+// workload is the observed name of service i's workload in e.
+func (g *gen) workload(i int, e env) string {
+	return fleet.K8sCaller(g.clusters[g.clusterOf(i, e)].ID, g.domain(i), "Deployment", g.targetName(i, e.name))
 }
 
-// targets adds the targets of declared service i: every 23rd non-compliant
-// and every 31st failing its health check.
+// targets adds the targets of declared service i, one per environment; the
+// spread service runs its first 30 environments a second time, in the next
+// cluster.
 func (g *gen) targets(i int) {
-	us := &fleet.Cluster{ID: clusterUS, Name: "us", NameSource: fleet.ClusterNameFromContext}
-	envsOf := g.placed[i]
-	if g.preview[i] != "" {
-		envsOf = append(slices.Clone(envsOf), g.preview[i])
+	for _, e := range g.placed[i] {
+		g.target(i, e, g.clusterOf(i, e), "")
 	}
-	for _, env := range envsOf {
-		k := len(g.col.Targets)
-		t := fleet.RawTarget{
-			Scope: g.domain(i), Kind: fleet.SourceKindKubernetes, Name: g.targetName(i, env),
-			Labels:  map[string]string{fleet.TargetEnvironmentLabel: env},
-			Service: g.name(i), ResolvedRef: registry + g.name(i) + "@" + g.digest(i), Digest: g.digest(i),
-			Compliance: fleet.StatusCompliant, Coverage: &fleet.Coverage{Evaluated: 1, Required: 1},
-			EvidenceAt: new(g.now.Add(-time.Minute)), Workload: &fleet.WorkloadRef{Kind: "Deployment", Name: g.targetName(i, env)},
+	if i == g.hubs+fxSpread {
+		for _, e := range g.placed[i][:spreadTargets-spreadEnvs] {
+			g.target(i, e, (g.clusterOf(i, e)+1)%(len(g.clusters)-1), "-b")
 		}
-		if env == "prod-us" {
-			t.Cluster = us
-		}
-		if k%23 == 11 {
-			t.Compliance = fleet.StatusNonCompliant
-		}
-		if k%31 == 13 {
-			t.Findings = []finding.Finding{{Code: finding.CodeHealthFailing, Severity: finding.SeverityUnknown, Category: finding.CategoryInconclusive,
-				Subject: finding.SubjectRef{Kind: "capability", Name: contract.CapabilityHealth}, Message: "readiness probe failing"}}
-		}
-		g.col.Targets = append(g.col.Targets, t)
 	}
+}
+
+// target adds the target of declared service i in e on cluster cl: every
+// 25th non-compliant, every 31st failing its health check and every one in
+// the unreachable cluster with evidence 3 days old.
+func (g *gen) target(i int, e env, cl int, suffix string) {
+	k := len(g.col.Targets)
+	name := g.targetName(i, e.name) + suffix
+	t := fleet.RawTarget{
+		Scope: g.domain(i), Kind: fleet.SourceKindKubernetes, Name: name,
+		Labels:  map[string]string{fleet.TargetEnvironmentLabel: e.name},
+		Service: g.name(i), ResolvedRef: registry + g.name(i) + "@" + g.digest(i), Digest: g.digest(i),
+		Compliance: fleet.StatusCompliant, Coverage: &fleet.Coverage{Evaluated: 1, Required: 1},
+		EvidenceAt: new(g.now.Add(-time.Minute)), Workload: &fleet.WorkloadRef{Kind: "Deployment", Name: name},
+	}
+	if cl > 0 {
+		t.Cluster = g.clusters[cl]
+	}
+	if cl == len(g.clusters)-1 {
+		t.EvidenceAt = new(g.now.Add(-72 * time.Hour))
+	}
+	if k%25 == 11 {
+		t.Compliance = fleet.StatusNonCompliant
+	}
+	if k%31 == 13 {
+		t.Findings = []finding.Finding{{Code: finding.CodeHealthFailing, Severity: finding.SeverityUnknown, Category: finding.CategoryInconclusive,
+			Subject: finding.SubjectRef{Kind: "capability", Name: contract.CapabilityHealth}, Message: "readiness probe failing"}}
+	}
+	g.col.Targets = append(g.col.Targets, t)
 }
 
 // call is one observed call last seen a minute ago.
@@ -246,10 +551,13 @@ func (g *gen) call(from, to string) fleet.ObservedEdge {
 }
 
 // observe adds the observed calls: about 70% of the declared edges, in an
-// environment both ends run in; 5% more calls no contract declares; and a few
-// calls across environments, a third of them into a preview.
+// environment both ends run in; ObservedOnlyPct more calls no contract
+// declares; and a few calls across environments, a third of them into a
+// temporary one.
 func (g *gen) observe(deps [][]int) {
+	edges := 0
 	for i, ds := range deps {
+		edges += len(ds)
 		for _, j := range ds {
 			if g.r.IntN(10) < 7 {
 				env := g.shared(i, j)
@@ -257,42 +565,48 @@ func (g *gen) observe(deps [][]int) {
 			}
 		}
 	}
-	for range g.declared / 20 {
+	want := edges * g.p.ObservedOnlyPct / 100
+	for added, tries := 0, 0; added < want && tries < 4*want; tries++ {
 		i, j := g.r.IntN(g.declared), g.r.IntN(g.declared)
 		if i != j && !slices.Contains(deps[i], j) {
 			env := g.shared(i, j)
 			g.col.Observed = append(g.col.Observed, g.call(g.workload(i, env), g.workload(j, env)))
+			added++
 		}
 	}
 	previews := 0
 	for i := range g.declared {
-		if g.preview[i] == "" || previews == max(g.declared/1500, 1) {
+		last := g.placed[i][len(g.placed[i])-1]
+		if last.expires.IsZero() || previews == max(g.declared/1500, 1) {
 			continue
 		}
 		previews++
-		g.col.Observed = append(g.col.Observed, g.call(g.workload(0, "staging"), g.workload(i, g.preview[i])))
+		g.col.Observed = append(g.col.Observed, g.call(g.workload(0, g.placed[0][1]), g.workload(i, last)))
 	}
 	for k := range max(g.declared/500, 2) {
 		i := g.hubs + (k*53)%(g.declared-g.hubs)
-		g.col.Observed = append(g.col.Observed, g.call(g.workload(i, g.placed[i][len(g.placed[i])-1]), g.workload(k%g.hubs, "dev")))
+		steady := g.steady(i)
+		g.col.Observed = append(g.col.Observed, g.call(g.workload(i, steady[len(steady)-1]), g.workload(k%g.hubs, g.placed[k%g.hubs][0])))
 	}
 }
 
-// shared is an environment services i and j both run in: placements are
-// suffixes of envs, so the shorter one is inside the longer.
-func (g *gen) shared(i, j int) string {
-	a := g.placed[i]
-	if len(g.placed[j]) < len(a) {
-		a = g.placed[j]
+// shared is a persistent environment services i and j both run in:
+// placements are suffixes of the profile's, so the shorter one is inside
+// the longer.
+func (g *gen) shared(i, j int) env {
+	a, b := g.steady(i), g.steady(j)
+	if len(b) < len(a) {
+		a = b
 	}
-	return a[g.r.IntN(len(a))]
+	e := a[g.r.IntN(len(a))]
+	return e
 }
 
 // inferred adds m workloads no contract describes, in the first cluster, each
 // calling one declared service.
 func (g *gen) inferred(m int) {
 	for k := range m {
-		ns := domainWords[k%g.domains]
+		ns := domainWords[k%g.p.Domains]
 		name := fmt.Sprintf("legacy-%05d", k)
 		g.col.InferredServices = append(g.col.InferredServices, fleet.RawInferredService{
 			Namespace: ns, Kind: "Deployment", Name: name,
@@ -300,6 +614,18 @@ func (g *gen) inferred(m int) {
 			ObservedAt: new(g.now.Add(-time.Minute)),
 		})
 		j := g.r.IntN(g.declared)
-		g.col.Observed = append(g.col.Observed, g.call(fleet.K8sCaller(clusterEU, ns, "Deployment", name), g.workload(j, g.placed[j][0])))
+		g.col.Observed = append(g.col.Observed, g.call(fleet.K8sCaller(g.clusters[0].ID, ns, "Deployment", name), g.workload(j, g.placed[j][0])))
+	}
+}
+
+// outsideContract adds a managed database no offering produced to
+// OutsideContractPct of the external systems, at least one.
+func (g *gen) outsideContract() {
+	for e := range max(g.p.Externals*g.p.OutsideContractPct/100, 1) {
+		g.col.ManagedResources = append(g.col.ManagedResources, fleet.RawManagedResource{
+			Source: "crossplane", Identity: fmt.Sprintf("host/ext-%02d.example.com", e), Type: "rds.aws.upbound.io/Instance",
+			Cluster: g.clusters[0].ID, ClusterName: g.clusters[0].Name, Namespace: "platform", Name: fmt.Sprintf("ext-%02d-db", e),
+			ObservedAt: new(g.now.Add(-time.Minute)),
+		})
 	}
 }

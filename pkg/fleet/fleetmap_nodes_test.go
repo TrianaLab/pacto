@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"cmp"
 	"errors"
 	"math"
 	"reflect"
@@ -332,6 +333,12 @@ func TestAttentionForNarrowsEveryProducer(t *testing.T) {
 	}
 }
 
+// differenceMatch is the match state each difference implies.
+var differenceMatch = map[string]string{DifferenceMatched: MatchMatched, DifferenceExpectedNotObserved: MatchExpectedOnly,
+	DifferenceObservedNotExpected: MatchObservedOnly, DifferenceInsufficient: MatchInsufficient}
+
+// TestMapNodesEdgesCarryTheirMatchState: an edge gives its match state, or
+// the difference that implies it, never both.
 func TestMapNodesEdgesCarryTheirMatchState(t *testing.T) {
 	q := defaultMapFleet(t)
 	b, err := q.mapMembers(MapQuery{})
@@ -347,7 +354,7 @@ func TestMapNodesEdgesCarryTheirMatchState(t *testing.T) {
 		p := mustNodes(t, q, MapNodesQuery{Group: g.Key})
 		for _, e := range p.Edges {
 			want := state[[2]ServiceKey{ServiceKey(p.Nodes[e.From].Key), ServiceKey(p.Nodes[e.To].Key)}]
-			if e.Match != want {
+			if got := cmp.Or(e.Match, differenceMatch[e.Difference]); got != want || e.Match != "" && e.Difference != "" {
 				t.Errorf("%s: edge %+v match %q, want %q", g.Key, e, e.Match, want)
 			}
 			seen++
@@ -413,4 +420,40 @@ func TestPageMembersConcurrentPages(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+func TestShareReasons(t *testing.T) {
+	health := &MapProblem{Code: "HEALTH_FAILING", Severity: severityWarning, Reason: "the provider's health check is failing"}
+	edges := []MapEdge{
+		{Problem: health}, {Problem: health}, {},
+		{Problem: &MapProblem{Code: LimitationRangeUnsatisfied, Severity: severityWarning, Reason: "accepts ^2 · runs 1.0.0"}},
+		{Problem: &MapProblem{Code: LimitationRangeUnsatisfied, Severity: severityWarning, Reason: "accepts ^3 · runs 1.0.0"}},
+		{Problem: &MapProblem{Code: "BLANK", Severity: severityWarning}},
+	}
+	got := shareReasons(edges)
+	if !reflect.DeepEqual(got, map[string]string{"HEALTH_FAILING": health.Reason}) {
+		t.Errorf("reasons %v", got)
+	}
+	if edges[0].Problem.Reason != "" || edges[1].Problem.Code != "HEALTH_FAILING" || health.Reason == "" || edges[3].Problem.Reason == "" {
+		t.Errorf("edges %+v %+v %+v; shared problem %+v", edges[0].Problem, edges[1].Problem, edges[3].Problem, health)
+	}
+	if shareReasons([]MapEdge{{}}) != nil {
+		t.Error("a page with no problem has a reason table")
+	}
+}
+
+// TestMapNodesInferredEdgeKeepsItsMatch: a runtime-inferred call has no
+// difference, so its edge gives the match state itself.
+func TestMapNodesInferredEdgeKeepsItsMatch(t *testing.T) {
+	q := NewQuery(buildClusterSnap(t, NewMemorySource("k8s", SourceKindKubernetes, &Collection{}),
+		workloadsSource("k8s-workloads", nil, inferredCart(), rawInferred("shop", "Deployment", "basket")),
+		kernel(seen(K8sCaller("", "shop", "Deployment", "cart"), K8sCaller("", "shop", "Deployment", "basket"), time.Minute))))
+	for _, g := range mustMap(t, q, MapQuery{}).Groups {
+		for _, e := range mustNodes(t, q, MapNodesQuery{Group: g.Key}).Edges {
+			if e.Difference == "" && e.Match == MatchObservedOnly && e.Inferred {
+				return
+			}
+		}
+	}
+	t.Error("no runtime-inferred edge gives its match state")
 }

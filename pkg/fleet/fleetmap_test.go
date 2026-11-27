@@ -106,7 +106,7 @@ func groupOf(m *FleetMap, key string) *MapGroup {
 
 func ribbonOf(m *FleetMap, from, to string) *MapRibbon {
 	for i := range m.Ribbons {
-		if m.Ribbons[i].From == from && m.Ribbons[i].To == to {
+		if m.Groups[m.Ribbons[i].From].Key == from && m.Groups[m.Ribbons[i].To].Key == to {
 			return &m.Ribbons[i]
 		}
 	}

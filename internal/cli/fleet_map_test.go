@@ -46,13 +46,13 @@ func runMap(t *testing.T, q *fleet.Query, r mapRequest, format string) (string, 
 }
 
 const mapText = `asOf 2026-11-20T09:40:00Z  completeness complete
-Declared ↔ observed match: 74% of what Pacto can observe · 100% observed coverage · unknown never counts as matched
+Declared ↔ observed match: 72% of what Pacto can observe · 100% observed coverage · unknown never counts as matched
   services: 36 matched · 0 expected only · 4 observed only · 0 insufficient
-  dependencies: 62 matched · 23 expected only · 6 observed only · 0 insufficient
-Contract completeness: 95% · 27 of 36 judged services fully described · most missing: readiness 9, dependencies 1
+  dependencies: 88 matched · 29 expected only · 14 observed only · 0 insufficient
+Contract completeness: 92% · 18 of 36 judged services fully described · most missing: readiness 18, dependencies 1
 Grouped by domain: 3 groups · services 40 (4 inferred) · external systems 1
 GROUP       KIND      SERVICES  INFERRED  EXTERNAL  MATCH  COMPLETE  ERRORS  WARNINGS  WORST
-platform    domain    36        0         0         79%    95%       6       6         non-compliant 4, cross-environment 2, health 3
+platform    domain    36        0         0         76%    92%       11      19        non-compliant 9, cross-environment 3, health 7
 (unknown)   unknown   4         4         0         0%     -         0       0         -
 (external)  external  0         0         1         -      -         0       0         -
 `
@@ -63,7 +63,7 @@ func TestFleetMapText(t *testing.T) {
 		t.Errorf("err %v, stderr %q, text:\n%s", err, stderr, out)
 	}
 	out, _, _ = runMap(t, mapFleet(t, 40), mapRequest{groupBy: fleet.MapGroupByEnvironment}, "text")
-	if !strings.Contains(out, "Grouped by environment; environments by name: 6 groups") || !strings.Contains(out, "\nprod-us     environment  36 ") {
+	if !strings.Contains(out, "Grouped by environment; environments by name: 7 groups") || !strings.Contains(out, "\nprod-us     environment  37 ") {
 		t.Errorf("environment text:\n%s", out)
 	}
 }
@@ -87,9 +87,9 @@ func TestFleetMapTextNothingObserved(t *testing.T) {
 }
 
 const groupText = `Group platform (domain): 2 services from offset 1 of 36
-SERVICE                    MATCH    SEVERITY  WORST              VERSION  OWNER              IN  OUT  COMPLETE  MISSING
-platform-00000             matched  -         -                  1.0.0    platform-core      19  2    100%      -
-platform-00021 (not here)  matched  error     cross-environment  -        platform-team-000  3   5    100%      -
+SERVICE         MATCH    SEVERITY  WORST              VERSION  OWNER          IN  OUT  COMPLETE  MISSING
+platform-00001  matched  warning   undeclared         1.1.0    platform-core  22  5    100%      -
+platform-00000  matched  warning   cross-environment  1.0.0    platform-core  20  4    100%      -
 truncated: more services follow; ask --offset 3
 `
 
@@ -112,9 +112,9 @@ func TestFleetMapFocusText(t *testing.T) {
 	q := mapFleet(t, 40)
 	out, _, err := runMap(t, q, mapRequest{focus: "platform-00001"}, "text")
 	for _, want := range []string{
-		"Focus platform-00001 (group platform): match matched · -\n",
-		"Callers at 1 hop: 9 of 19\n  platform-00002  match=matched  error\n",
-		"Callees at 1 hop: 3 of 3\n",
+		"Focus platform-00001 (group platform): match matched · warning\n",
+		"Callers at 1 hop: 9 of 22\n  platform-00002  match=matched  error\n",
+		"Callees at 1 hop: 2 of 2\n",
 		"Calls:\n  platform-00000 -> platform-00001  api ^1.0.0  declared+observed  matched\n",
 		"  platform-00021 -> platform-00001  api  observed  observed-not-expected  error CROSS_ENVIRONMENT_CALL: observed calls from ",
 	} {
@@ -123,7 +123,7 @@ func TestFleetMapFocusText(t *testing.T) {
 		}
 	}
 	out, _, _ = runMap(t, q, mapRequest{focus: "platform-00000", hops: 2}, "text")
-	if !strings.Contains(out, "Callers at 2 hop: 9 of 11\n") || !strings.Contains(out, "Callees at 2 hop: 2 of 2\n") {
+	if !strings.Contains(out, "Callers at 2 hop: 9 of 20\n") || !strings.Contains(out, "Callees at 2 hop: 0 of 0\n") {
 		t.Errorf("two hops:\n%s", out)
 	}
 	if _, _, err := runMap(t, q, mapRequest{focus: "ghost"}, "text"); err == nil {
