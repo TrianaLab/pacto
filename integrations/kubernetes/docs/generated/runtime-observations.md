@@ -191,6 +191,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `DEPENDENCY_VERSION_MISMATCH` | `RuntimeDrift` |
 | `ENVIRONMENT_VALUES_UNVERIFIED` | `UnresolvedReference` |
 | `POLICY_REF_NOT_ENFORCED` | `UnresolvedReference` |
+| `PUBLISH_BUILD_DEPRECATED` | `OutdatedVersion` |
 | `TAG_NOT_DIGEST` | `InvalidReference` |
 
 ### Severity `unknown`

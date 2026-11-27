@@ -304,51 +304,8 @@ for n in orders checkout payments; do
 done
 may_approve() { [ "$(kubectl auth can-i create approvals.delivery.pacto.trianalab.io -n payments --as=carol)" = yes ]; }
 eventually 60 may_approve || fail "edit does not let carol create an Approval: the chart's -edit role was not aggregated"
-SERVER="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.server}')"
-CA="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}')"
-CERT="$(kubectl config view --raw --minify -o jsonpath='{.users[0].user.client-certificate-data}')"
-KEY="$(kubectl config view --raw --minify -o jsonpath='{.users[0].user.client-key-data}')"
-# person USER GROUP AUTH_TIME — a kubeconfig impersonating USER in GROUP who
-# logged in at AUTH_TIME.
-person() {
-  local f; f="$(mktemp)"
-  cat > "$f" <<YAML
-apiVersion: v1
-kind: Config
-clusters: [{name: kind, cluster: {server: "$SERVER", certificate-authority-data: "$CA"}}]
-users:
-- name: $1
-  user:
-    client-certificate-data: "$CERT"
-    client-key-data: "$KEY"
-    as: $1
-    as-groups: [$2]
-    as-user-extra: {"delivery.pacto.trianalab.io/auth-time": ["$3"]}
-contexts: [{name: c, context: {cluster: kind, user: $1}}]
-current-context: c
-YAML
-  echo "$f"
-}
-now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
-as_person() { local u="$1" g="$2"; shift 2; KUBECONFIG="$(person "$u" "$g" "$(now)")" "$PACTO" delivery "$@"; }
-# approve USER TEAM NS OP — the Approval a person with a fresh login creates
-# for the decision OP's plan asks, as they would send it.
-approve() {
-  local at kc uid digest groups decision
-  at="$(now)"; kc="$(person "$1" "$2" "$at")"
-  uid="$(kubectl -n "$3" get operation "$4" -o jsonpath='{.metadata.uid}')"
-  digest="$(kubectl -n "$3" get operation "$4" -o jsonpath='{.spec.intentDigest}')"
-  decision="$(field "$3" "$4" plan.floor.decision)"
-  groups="$(KUBECONFIG="$kc" kubectl auth whoami -o json | jq -c '.status.userInfo.groups')"
-  KUBECONFIG="$kc" kubectl -n "$3" create -f - >/dev/null <<YAML
-apiVersion: delivery.pacto.trianalab.io/v1
-kind: Approval
-metadata:
-  generateName: $4-
-  ownerReferences: [{apiVersion: delivery.pacto.trianalab.io/v1, kind: Operation, name: "$4", uid: "$uid"}]
-spec: {operation: "$4", operationUID: "$uid", intentDigest: "$digest", decision: $decision, note: "the kind run approves", by: "$1", authTime: "$at", groups: $groups}
-YAML
-}
+person_init
+as_person() { local u="$1" g="$2"; shift 2; KUBECONFIG="$(person_kubeconfig "$u" "$g")" "$PACTO" delivery "$@"; }
 # ship NS DIGEST NAME — alice proposes DIGEST on the Stage named after NS; the
 # Stage holds every promote for a person, carol approves, and it ships verified.
 ship() {

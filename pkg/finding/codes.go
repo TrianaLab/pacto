@@ -24,6 +24,7 @@ const (
 	CodeInvalidPolicyRef               Code = "INVALID_POLICY_REF"
 	CodeInvalidOciRef                  Code = "INVALID_OCI_REF"
 	CodeTagNotDigest                   Code = "TAG_NOT_DIGEST"
+	CodePublishBuildDeprecated         Code = "PUBLISH_BUILD_DEPRECATED" // a 2.5 or later contract declares publish.artifacts[].build, which pacto ci --publish detects
 	CodeDuplicateInterfaceName         Code = "DUPLICATE_INTERFACE_NAME"
 	CodeDuplicateConfigurationName     Code = "DUPLICATE_CONFIGURATION_NAME"
 	CodeDuplicatePolicyName            Code = "DUPLICATE_POLICY_NAME"
@@ -146,6 +147,7 @@ var registry = map[Code]codeMeta{
 	CodeInvalidPolicyRef:               {CategoryInvalidReference, SeverityError},
 	CodeInvalidOciRef:                  {CategoryInvalidReference, SeverityError},
 	CodeTagNotDigest:                   {CategoryInvalidReference, SeverityWarning},
+	CodePublishBuildDeprecated:         {CategoryOutdatedVersion, SeverityWarning},
 	CodeDuplicateInterfaceName:         {CategoryDuplicateName, SeverityError},
 	CodeDuplicateConfigurationName:     {CategoryDuplicateName, SeverityError},
 	CodeDuplicatePolicyName:            {CategoryDuplicateName, SeverityError},

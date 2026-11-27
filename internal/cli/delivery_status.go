@@ -51,7 +51,7 @@ func newDeliveryStatusCommand(v *viper.Viper, d deps) *cobra.Command {
 		},
 	}
 	cmd.Flags().String("service", "", "the service whose Stages to show (required)")
-	cmd.Flags().String("domain", "", "the service's registry domain; a Stage that names none matches any")
+	cmd.Flags().String("domain", "", "the service's registry domain; with none, its Stages in every domain match")
 	cmd.Flags().Bool("why", false, "also plan the promote of each Stage's candidate (proposing nothing) and say what holds it back")
 	_ = cmd.MarkFlagRequired("service")
 	return cmd

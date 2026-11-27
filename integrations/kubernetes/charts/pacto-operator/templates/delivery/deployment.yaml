@@ -59,6 +59,7 @@ spec:
             - --auth-freshness={{ .Values.delivery.promoter.authFreshness | default "0" }}
             - --controller-user={{ include "pacto-operator.delivery.controllerUser" . }}
             - --identities=/etc/pacto/identities/policy.json
+            - --linked-configmap={{ .Release.Namespace }}/{{ include "pacto-operator.fullname" . }}-detected
             {{- $argocd := include "pacto-operator.delivery.argocd" . }}
             {{- $fluxHelm := include "pacto-operator.delivery.fluxHelm" . }}
             {{- if $argocd }}

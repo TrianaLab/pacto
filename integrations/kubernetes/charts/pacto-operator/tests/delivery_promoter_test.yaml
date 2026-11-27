@@ -31,6 +31,7 @@ tests:
             - --auth-freshness=0
             - --controller-user=system:serviceaccount:pacto-delivery:d-pacto-operator-delivery
             - --identities=/etc/pacto/identities/policy.json
+            - --linked-configmap=pacto-system/d-pacto-operator-detected
             - --environments=true
             - --environment-ladder=staging,production
             - --environment-retire-after=168h

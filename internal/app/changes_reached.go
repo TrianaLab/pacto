@@ -27,7 +27,7 @@ func (d *Delivery) Reached(ctx context.Context, svc fleet.ServiceKey) ReachedAns
 	ctx, cancel := context.WithTimeout(ctx, auditTimeout)
 	defer cancel()
 	domain, name := fleet.ParseServiceKey(svc)
-	w, err := d.auditStages(ctx, "", delivery.ServiceRef{Domain: domain, Name: name})
+	w, err := d.auditStages(ctx, "", delivery.ServiceRef{Domain: domain, Name: name}, false)
 	switch {
 	case apierrors.IsForbidden(err):
 		return ReachedAnswer{Times: fleet.TimesHidden, Reason: err.Error()}

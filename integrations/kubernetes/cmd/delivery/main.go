@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/go-containerregistry/pkg/authn"
@@ -32,6 +33,7 @@ import (
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
 
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/discovery/cached/memory"
@@ -179,10 +181,17 @@ func runPromoter(args []string) error {
 			"contract, or a temporary environment expires, before Pacto retires it.")
 	sink := fs.String("cdevents-sink", "", "A URL to POST a CDEvent to when a Stage Pacto created from the "+
 		"installation ladder is created or deleted (environment.created, environment.deleted), best effort.")
+	linked := fs.String("linked-configmap", "",
+		"The operator's detection ConfigMap (namespace/name): the pacto.contract and pacto.runtime gates read the "+
+			"workloads its linker linked by image digest with no Pacto. Empty reads none.")
 	zopts := zap.Options{}
 	zopts.BindFlags(fs)
 	_ = fs.Parse(args)
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&zopts)))
+	linkedCM, err := namespacedName(*linked)
+	if err != nil {
+		return err
+	}
 	if err := checkAppliers(*createAppliers, *deployerRole); err != nil {
 		return err
 	}
@@ -214,7 +223,7 @@ func runPromoter(args []string) error {
 		return err
 	}
 	cluster := delivery.Cluster{Client: mgr.GetClient(), Cache: mgr.GetCache(), CacheApplications: *argocd,
-		NoFlux: !*flux, FluxHelm: *fluxHelm, Managers: managers, PromoterCRDs: promoterCRDs,
+		NoFlux: !*flux, FluxHelm: *fluxHelm, Managers: managers, PromoterCRDs: promoterCRDs, Linked: linkedCM,
 		Registry: func(hosts ...string) core.Registry {
 			return oci.NewClient(keychain, oci.WithInsecureRegistries(slices.Concat(insecure, hosts)...))
 		}}
@@ -275,6 +284,15 @@ func runPromoter(args []string) error {
 		return err
 	}
 	return startPromoter(mgr, user)
+}
+
+// namespacedName parses namespace/name; empty is the zero name.
+func namespacedName(s string) (types.NamespacedName, error) {
+	ns, name, ok := strings.Cut(s, "/")
+	if s != "" && (!ok || ns == "" || name == "") {
+		return types.NamespacedName{}, fmt.Errorf("%q is not namespace/name", s)
+	}
+	return types.NamespacedName{Namespace: ns, Name: name}, nil
 }
 
 // checkAppliers refuses --environment-create-appliers without

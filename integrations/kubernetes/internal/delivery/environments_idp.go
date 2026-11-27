@@ -45,20 +45,31 @@ func unmanaged(m workloadmanager.Manager) bool {
 	return m.Name == "" || m.Name == workloadmanager.None
 }
 
-// deployInput is what the Flux objects of the service c describes would
-// apply: the manifests or chart artifact its publish.deploy names, verified
-// against the keyless identity its accepted version was signed by. Nil when
-// it names no such artifact or the version carries no keyless identity.
-func deployInput(c *contract.Contract, id *delivery.PublisherIdentity) *delivery.FluxApplierInput {
-	if id == nil || id.Issuer == "" || id.Subject == "" {
+// deployArtifact is the deploy artifact of the accepted contract c, whose
+// bundle carries the record rec: the artifact its publish.deploy names (zero
+// when none of its artifacts has that name), else, for a contract that
+// declares no publish section, the one its derived section published, which
+// rec names. False when it publishes no deploy artifact.
+func deployArtifact(c *contract.Contract, rec *contract.InferredRecord) (contract.PublishArtifact, bool) {
+	if c.Publish == nil {
+		return rec.DerivedDeploy()
+	}
+	i := slices.IndexFunc(c.Publish.Artifacts, func(a contract.PublishArtifact) bool { return a.Name == c.Publish.Deploy })
+	if i < 0 {
+		return contract.PublishArtifact{}, c.Publish.Deploy != ""
+	}
+	return c.Publish.Artifacts[i], true
+}
+
+// deployInput is what the Flux objects of service would apply: the
+// manifests or chart artifact a, verified against the keyless identity its
+// accepted version was signed by. Nil when a is neither or the version
+// carries no keyless identity.
+func deployInput(service string, a contract.PublishArtifact, id *delivery.PublisherIdentity) *delivery.FluxApplierInput {
+	if id == nil || id.Issuer == "" || id.Subject == "" || (a.Type != contract.ArtifactManifests && a.Type != contract.ArtifactChart) {
 		return nil
 	}
-	for _, a := range c.Publish.Artifacts {
-		if a.Name == c.Publish.Deploy && (a.Type == contract.ArtifactManifests || a.Type == contract.ArtifactChart) {
-			return &delivery.FluxApplierInput{Service: c.Service.Name, URL: a.Ref, Chart: a.Type == contract.ArtifactChart, Publisher: *id}
-		}
-	}
-	return nil
+	return &delivery.FluxApplierInput{Service: service, URL: a.Ref, Chart: a.Type == contract.ArtifactChart, Publisher: *id}
 }
 
 // ensureNamespace makes sure the namespace p names exists, or says why the

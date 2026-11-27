@@ -228,7 +228,7 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 			"completeness say how much was read. Read-only." + noApprove,
 		InputSchema: inputSchema(map[string]property{
 			"service":   {Type: "string", Description: "The service the version belongs to"},
-			"domain":    {Type: "string", Description: "Its registry domain; a Stage that names none matches any"},
+			"domain":    {Type: "string", Description: "Its registry domain; with none, its Stages in every domain match"},
 			"namespace": {Type: "string", Description: "Only the Stages in this namespace; empty reads every namespace you can list"},
 			"digest":    {Type: "string", Description: "The artifact digest Stages point at (one of digest, version or contract)"},
 			"version":   {Type: "string", Description: "The version its contract declares (one of digest, version or contract)"},
@@ -275,7 +275,7 @@ func registerDeliveryStatus(server *mcpsdk.Server, api DeliveryAPI, writes bool)
 			"Its other fields may be stale, and a heartbeat that cannot be read is never running. Read-only." + checkedPass + noApprove,
 		InputSchema: inputSchema(map[string]property{
 			"service":   {Type: "string", Description: "The service whose Stages to show"},
-			"domain":    {Type: "string", Description: "Its registry domain; a Stage that names none matches any"},
+			"domain":    {Type: "string", Description: "Its registry domain; with none, its Stages in every domain match"},
 			"namespace": {Type: "string", Description: "Only the Stages in this namespace; empty reads every namespace you can list"},
 			"why":       {Type: "boolean", Description: "Also plan the promote of each Stage's candidate (proposing nothing) and say what holds it back"},
 		}, []string{"service"}),
@@ -485,7 +485,7 @@ func historySchema() map[string]any {
 			"it narrows the timeline too"},
 		"correlation_id": {Type: "string", Description: "Only changes with exactly this correlation id; it narrows the timeline too"},
 		"service":        {Type: "string", Description: "Without a stage: only the Stages of this service"},
-		"domain":         {Type: "string", Description: "With service: its registry domain; a Stage that names none matches any"},
+		"domain":         {Type: "string", Description: "With service: its registry domain; with none, its Stages in every domain match"},
 		"at": {Type: "string", Description: "Past RFC 3339 time, or a duration before now such as 2h: answer which revision each Stage ran at " +
 			"that time instead of listing changes; it takes no since, until, cause or correlation_id"},
 		"cluster": clusterProperty,

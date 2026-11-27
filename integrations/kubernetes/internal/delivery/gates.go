@@ -100,6 +100,7 @@ func (c Cluster) contractCheck(ctx context.Context, stage *dv1.Stage, digest str
 	if err != nil {
 		return delivery.ContractCheck{}, "listing Pactos: " + err.Error()
 	}
+	pactos = append(pactos, c.linked(ctx, time.Now())...)
 	return delivery.ContractCheck{
 		ContractRef: ann[delivery.ContractAnnotation], Applied: ok, AppliedWhy: why,
 		Pactos:   delivery.PactosFor(pactos, stage.Namespace, stage.Spec.Service.Name),

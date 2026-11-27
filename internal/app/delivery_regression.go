@@ -22,7 +22,7 @@ func (d *Delivery) RegressionEvidence(ctx context.Context, ev impact.Event) *imp
 	ctx, cancel := context.WithTimeout(ctx, auditTimeout)
 	defer cancel()
 	domain, name := fleet.ParseServiceKey(fleet.ServiceKey(ev.Service))
-	w, err := d.auditStages(ctx, "", delivery.ServiceRef{Domain: domain, Name: name})
+	w, err := d.auditStages(ctx, "", delivery.ServiceRef{Domain: domain, Name: name}, false)
 	if err != nil {
 		if apierrors.IsNotFound(err) {
 			return &impact.Regression{Unavailable: "this cluster does not serve delivery.pacto.trianalab.io: " + err.Error()}

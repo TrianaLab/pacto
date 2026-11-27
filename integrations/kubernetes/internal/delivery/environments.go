@@ -619,20 +619,22 @@ func (r *EnvironmentReconciler) placeService(ctx context.Context, st *placementS
 		st.unsure[envKey(domain, name, "")] = true
 		return nil
 	}
-	if c.Publish == nil || c.Publish.Deploy == "" {
+	rec, _ := contract.ReadInferredRecord(b.FS)
+	artifact, ok := deployArtifact(c, rec)
+	if !ok {
 		return nil // Pacto delivers only what publishes a deploy artifact
 	}
 	in := delivery.PlacementInput{Service: svc, Owner: c.Service.Owner.Team, HostedRungs: st.hosted, ClusterUID: r.ClusterID, Policy: st.policy,
 		Pactos: st.pactos, Stages: st.stages, BundleRepository: bundleRepo, GitOps: st.gitops, Namespaces: st.namespaces,
 		SystemNamespaces: []string{r.Namespace, "flux-system", "argocd"}, Taken: map[string]string{}, CreateNamespaces: r.CreateNamespaces,
 		Unread: st.unreadSteps}
-	if rec, _ := contract.ReadInferredRecord(b.FS); rec != nil && rec.Declaration != nil {
+	if rec != nil && rec.Declaration != nil {
 		in.InferredFrom = rec.Declaration.InferredFrom
 	}
 	if v.Identity != nil {
 		in.Repository = v.Identity.Repository
 	}
-	deploy := deployInput(c, v.Identity)
+	deploy := deployInput(c.Service.Name, artifact, v.Identity)
 	var envs []placedEnv
 	desired := delivery.DesiredEnvironments(st.ladder, c.Environments, r.Now())
 	for _, d := range desired {

@@ -105,7 +105,7 @@ func validatePublish(c *contract.Contract, result *ValidationResult) {
 
 // CodeBuildDeprecated is the warning on a publish.artifacts[].build declared
 // at pactoVersion 2.5 or later.
-const CodeBuildDeprecated = "PUBLISH_BUILD_DEPRECATED"
+const CodeBuildDeprecated = string(finding.CodePublishBuildDeprecated)
 
 // validateArtifactBuild checks the build of the artifact a at path: the
 // dockerfile builder and sbom apply to images only, an sbom needs a command

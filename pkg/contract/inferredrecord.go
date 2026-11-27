@@ -954,6 +954,29 @@ func (r *InferredRecord) Marshal() []byte {
 	return data
 }
 
+// DeployArtifactField is the record field that names, by artifact name
+// (manifests or chart), the deploy artifact a derived publish section
+// published. The section lives only in memory, so the bundle of a contract
+// that declares none carries its deploy artifact here for a reader that
+// delivers it.
+func DeployArtifactField(name string) string { return "publish.artifacts[" + name + "].ref" }
+
+// DerivedDeploy is the manifests or chart artifact r says a derived publish
+// section published, false when r is nil or names none.
+func (r *InferredRecord) DerivedDeploy() (PublishArtifact, bool) {
+	if r == nil {
+		return PublishArtifact{}, false
+	}
+	for _, f := range r.Fields {
+		for _, t := range []string{ArtifactManifests, ArtifactChart} {
+			if f.Field == DeployArtifactField(t) && strings.HasPrefix(f.Value, OCIScheme) {
+				return PublishArtifact{Name: t, Type: t, Ref: f.Value}, true
+			}
+		}
+	}
+	return PublishArtifact{}, false
+}
+
 // WithMigration is a copy of r holding m in place of any migration of the
 // same source. A nil r is a record of inputs in that holds only m.
 func (r *InferredRecord) WithMigration(m InferredMigration, in InferredInputs) *InferredRecord {

@@ -1351,3 +1351,25 @@ func TestOldPatternRefusesOfferingInferredFrom(t *testing.T) {
 		t.Fatal("the k8s: pattern accepts the offering form")
 	}
 }
+
+// TestDerivedDeploy: a record names a derived manifests or chart deploy
+// artifact by its oci:// ref, and nothing else reads as one.
+func TestDerivedDeploy(t *testing.T) {
+	var none *InferredRecord
+	if _, ok := none.DerivedDeploy(); ok {
+		t.Fatal("a nil record names no deploy artifact")
+	}
+	rec := &InferredRecord{Fields: []Inferred{
+		{Field: "publish.deploy", Value: "manifests: k8s/deploy.yaml"},
+		{Field: DeployArtifactField("image"), Value: "oci://r.io/acme/images/payments"},
+		{Field: DeployArtifactField(ArtifactManifests), Value: "r.io/acme/deploy/payments"},
+	}}
+	if _, ok := rec.DerivedDeploy(); ok {
+		t.Fatal("an image artifact or a ref with no oci:// scheme is no deploy artifact")
+	}
+	rec.Fields = append(rec.Fields, Inferred{Field: DeployArtifactField(ArtifactChart), Value: "oci://r.io/acme/deploy/payments"})
+	a, ok := rec.DerivedDeploy()
+	if !ok || a.Name != ArtifactChart || a.Type != ArtifactChart || a.Ref != "oci://r.io/acme/deploy/payments" {
+		t.Fatalf("%+v %v", a, ok)
+	}
+}
