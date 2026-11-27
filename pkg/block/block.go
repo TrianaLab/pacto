@@ -57,10 +57,10 @@ type Block struct {
 	// full (a configuration whose schema is a ref, or more than one): the
 	// parameter checks are not run, never passed on what was not read.
 	ParamsUnread string
-	Produces   []Output
-	Requires   []Requirement
-	Suite      []contract.Check
-	Provenance Provenance
+	Produces     []Output
+	Requires     []Requirement
+	Suite        []contract.Check
+	Provenance   Provenance
 	// Files are the block's bundle files by path, as published.
 	Files map[string][]byte
 }
