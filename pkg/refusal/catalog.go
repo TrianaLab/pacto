@@ -68,6 +68,12 @@ const (
 	RevisionMissing             Code = "RevisionMissing"
 	ContractInvalid             Code = "ContractInvalid"
 	BuildFailed                 Code = "BuildFailed"
+	LocalReference              Code = "LocalReference"
+	LockMismatch                Code = "LockMismatch"
+	BuildOutputNotIgnored       Code = "BuildOutputNotIgnored"
+	SignerUnavailable           Code = "SignerUnavailable"
+	BuilderMissing              Code = "BuilderMissing"
+	CheckoutNotClean            Code = "CheckoutNotClean"
 
 	// Apply family: what a Stage's applier refuses to apply.
 	ManifestRefused        Code = "ManifestRefused"
@@ -276,6 +282,12 @@ var catalog = []Entry{
 	{Code: RevisionMissing, Family: FamilyPublish, Meaning: "Pacto checked for the source revision of the build and found none", Next: "publish from a Git checkout or pass --revision", MCP: "pacto_publish_plan"},
 	{Code: ContractInvalid, Family: FamilyPublish, Meaning: "Pacto checked the contract and it does not validate", Next: "pacto validate", MCP: "pacto_check"},
 	{Code: BuildFailed, Family: FamilyPublish, Meaning: "Pacto checked the build the publish runs and it failed", Next: "fix the build, then publish again", MCP: "pacto_publish_plan"},
+	{Code: LocalReference, Family: FamilyPublish, Meaning: "Pacto checked the dependencies, configurations and policies for local references and found one, which no reader of the published bundle resolves", Next: "point the reference at an OCI artifact (oci://...)", MCP: "pacto_edit"},
+	{Code: LockMismatch, Family: FamilyPublish, Meaning: "Pacto checked pacto.lock against the closure it resolves now and they differ", Next: "pacto lock", MCP: "pacto_publish_plan"},
+	{Code: BuildOutputNotIgnored, Family: FamilyPublish, Meaning: "Pacto checked that each SBOM the build writes inside the contract directory is left out of the bundle by .pactoignore, and one is not", Next: "add the SBOM path to .pactoignore", MCP: "pacto_publish_plan"},
+	{Code: SignerUnavailable, Family: FamilyPublish, Meaning: "Pacto checked the signer the publish uses and it cannot sign here, or its key file would be published inside the bundle", Next: "make the signing key or the OIDC token available, with the key outside the contract directory", MCP: "pacto_publish_plan"},
+	{Code: BuilderMissing, Family: FamilyPublish, Meaning: "Pacto checked the builders of the artifacts still to build and one is not available here", Next: "install the builder or publish where it runs", MCP: "pacto_publish_plan"},
+	{Code: CheckoutNotClean, Family: FamilyPublish, Meaning: "Pacto checked the Git checkout and it has uncommitted changes to tracked files, which the stamped revision would not hold", Next: "commit the changes or pass --revision", MCP: "pacto_publish_plan"},
 
 	// apply
 	{Code: ManifestRefused, Family: FamilyApply, Meaning: "Pacto checked the manifests of the version and the applier refused them", Next: nextExplain, MCP: explain},

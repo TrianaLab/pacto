@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/ignore"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/lock"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"gopkg.in/yaml.v3"
 )
 
@@ -853,7 +854,7 @@ func TestDemoProvisionRefused(t *testing.T) {
 		t.Fatalf("refusals = %+v, %v", refusals, err)
 	}
 	r := refusals.Provision[0]
-	if !r.Verified || r.Record == "" || !slices.Equal(r.Codes, []string{"ENVIRONMENT_VALUES_INVALID"}) || r.Next == "" {
+	if !r.Verified || r.Record == "" || !slices.Equal(r.Codes, []refusal.Code{"ENVIRONMENT_VALUES_INVALID"}) || r.Next == "" {
 		t.Errorf("refused provision = %+v", r)
 	}
 	if len(r.Refused) != 1 || !strings.Contains(r.Refused[0], "1,000") {

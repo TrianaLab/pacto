@@ -11,27 +11,8 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
-)
-
-// The provision refusal codes. Each Fail citation carries one or more of
-// them as "code" and the command that unblocks it as "next".
-const (
-	// CodeOfferingNotAccepted: the offering is inferred, refused by the
-	// installation's acceptance rule or outside the dependency's range.
-	CodeOfferingNotAccepted = "OfferingNotAccepted"
-	// CodeDestructiveNeedsPerson: a delete, replace or shrink of a stateful
-	// offering, which only a person decides.
-	CodeDestructiveNeedsPerson = "DestructiveNeedsPerson"
-	// CodeProviderCannotSatisfy: the offering does not meet what the
-	// dependency requires of it.
-	CodeProviderCannotSatisfy = "ProviderCannotSatisfy"
-	// CodeProvisionNotRunning: the revision to provision is not the one
-	// running in the Stage's environment.
-	CodeProvisionNotRunning = "ProvisionNotRunning"
-	// CodeEnvironmentNotDeclared: the consumer contract declares
-	// environments, but not the Stage's.
-	CodeEnvironmentNotDeclared = "EnvironmentNotDeclared"
 )
 
 // OfferingRevision is the signature check of the offering one configuration
@@ -56,9 +37,10 @@ func ProvisionPlanDigest(changes []ProvisionChange) string {
 // note is one gate finding: its result, codes and next step when it fails
 // or is unknown, and its words.
 type note struct {
-	result     Result
-	code, next string
-	msg        string
+	result Result
+	code   refusal.Code
+	next   string
+	msg    string
 }
 
 // gateVerdict folds notes into gate's verdict: Fail when any note fails,
@@ -72,7 +54,7 @@ func gateVerdict(gate, pass string, notes []note) Verdict {
 			if n.result != r {
 				continue
 			}
-			codes, nexts, msgs = appendNew(codes, n.code), appendNew(nexts, n.next), append(msgs, n.msg)
+			codes, nexts, msgs = appendNew(codes, string(n.code)), appendNew(nexts, n.next), append(msgs, n.msg)
 		}
 		if len(msgs) == 0 {
 			continue
@@ -127,23 +109,23 @@ func provisionTargetGate(in PlanInput, plan ProvisionPlan) Verdict {
 	case in.RunningWhy != "":
 		notes = append(notes, note{result: Unknown, msg: "Pacto cannot tell the revision running in " + in.Stage.Environment + ": " + in.RunningWhy})
 	case !sameRef(in.Spec.Params.To, in.Running):
-		notes = append(notes, note{Fail, CodeProvisionNotRunning, "pacto delivery rollback " + stage,
+		notes = append(notes, note{Fail, refusal.ProvisionNotRunning, "pacto delivery rollback " + stage,
 			short(in.Spec.Params.To) + " is not the revision running in " + in.Stage.Environment + " (" + short(in.Running) + "); provisioning follows the running revision, so roll the consumer back and provisioning follows"})
 	}
 	if c := in.To.Bundle; c != nil && c.Contract != nil && len(c.Contract.Environments) > 0 &&
 		!slices.ContainsFunc(c.Contract.Environments, func(e contract.Environment) bool { return e.Name == in.Stage.Environment }) {
 		// The Evidence Server refuses a report about an environment the
 		// contract does not declare, so nothing provisioned here would show.
-		notes = append(notes, note{Fail, CodeEnvironmentNotDeclared, "declare environment " + in.Stage.Environment + " in the contract of " + in.Stage.Service.Name,
+		notes = append(notes, note{Fail, refusal.EnvironmentNotDeclared, "declare environment " + in.Stage.Environment + " in the contract of " + in.Stage.Service.Name,
 			short(in.Spec.Params.To) + " declares environments but not " + in.Stage.Environment + ", so no report of what is provisioned there would be accepted"})
 	}
 	if want := in.Spec.Params.PlanDigest; want != "" && want != ProvisionPlanDigest(plan.Changes) {
-		notes = append(notes, note{Fail, "PlanStale", "plan the provision again and review the new changes",
+		notes = append(notes, note{Fail, refusal.PlanStale, "plan the provision again and review the new changes",
 			"the resource changes differ from the ones this operation was raised and approved for (" + short(want) + ")"})
 	}
 	for _, u := range plan.Unknown {
-		if strings.HasPrefix(u, CodeProvisionTooLarge) {
-			notes = append(notes, note{Fail, CodeProvisionTooLarge, "ask a person to split the contract's configurations", u})
+		if strings.HasPrefix(u, string(refusal.ProvisionTooLarge)) {
+			notes = append(notes, note{Fail, refusal.ProvisionTooLarge, "ask a person to split the contract's configurations", u})
 			continue
 		}
 		notes = append(notes, note{result: Unknown, msg: u})
@@ -184,7 +166,7 @@ func offeringNotes(in PlanInput, r validation.ResolvedConfigRef) []note {
 	}
 	for _, fsys := range []fs.FS{r.OfferingFS, r.ProviderFS} {
 		if inferredBundle(fsys) {
-			return []note{{Fail, CodeOfferingNotAccepted, "pacto declare offering:" + slug,
+			return []note{{Fail, refusal.OfferingNotAccepted, "pacto declare offering:" + slug,
 				"offering " + slug + " of configuration " + r.Name + " is inferred, so nobody accepted its parameters"}}
 		}
 	}
@@ -211,7 +193,7 @@ func acceptanceNotes(in PlanInput, r validation.ResolvedConfigRef, slug string) 
 	subject := "offering " + slug + " (" + short(r.Ref) + ")"
 	switch reason {
 	case fleet.ConsumableExcludedNotAccepted:
-		return []note{{Fail, CodeOfferingNotAccepted, "pacto declare offering:" + slug, subject + " is not accepted: " + why}}
+		return []note{{Fail, refusal.OfferingNotAccepted, "pacto declare offering:" + slug, subject + " is not accepted: " + why}}
 	case fleet.ConsumableExcludedAcceptanceUnknown:
 		return []note{{result: Unknown, next: fix, msg: "Pacto cannot tell whether " + subject + " is accepted: " + why}}
 	}
@@ -239,7 +221,7 @@ func dependencyNotes(in PlanInput, r validation.ResolvedConfigRef, slug string) 
 			for i, m := range unmet {
 				parts[i] = m.String()
 			}
-			out = append(out, note{Fail, CodeProviderCannotSatisfy, "pick an offering whose interfaces meet what dependency " + d.Name + " requires",
+			out = append(out, note{Fail, refusal.ProviderCannotSatisfy, "pick an offering whose interfaces meet what dependency " + d.Name + " requires",
 				"offering " + slug + " cannot satisfy dependency " + d.Name + ": " + strings.Join(parts, "; ")})
 		}
 	}
@@ -257,7 +239,7 @@ func rangeNote(d contract.Dependency, slug, version string) (note, bool) {
 			msg: "dependency " + d.Name + " declares no range " + slug + " " + version + " can be checked against (" + contract.RangeLabel(d.Compatibility) + ")"}, true
 	}
 	if ok, _ := rng.Check(version); !ok {
-		return note{Fail, CodeOfferingNotAccepted, "pin a version of " + slug + " inside " + d.Compatibility + " with pacto lock",
+		return note{Fail, refusal.OfferingNotAccepted, "pin a version of " + slug + " inside " + d.Compatibility + " with pacto lock",
 			"offering " + slug + " " + version + " is outside the range " + d.Compatibility + " dependency " + d.Name + " accepts"}, true
 	}
 	return note{}, false
@@ -273,7 +255,7 @@ func parametersGate(in PlanInput, plan ProvisionPlan) Verdict {
 		for _, r := range refs {
 			i := slices.IndexFunc(in.To.Bundle.Contract.Configurations, func(c contract.Configuration) bool { return c.Name == r.Name })
 			for _, f := range validation.OfferingFindings(r, in.To.Bundle.Contract.Configurations[i].Values, given[r.Name]) {
-				n := note{Fail, string(f.Code), "change the values of configuration " + r.Name + " in environment " + in.Stage.Environment, f.Message}
+				n := note{Fail, citedCode(string(f.Code), refusal.FamilyParameters), "change the values of configuration " + r.Name + " in environment " + in.Stage.Environment, f.Message}
 				if f.Severity == finding.SeverityUnknown {
 					n = note{result: Unknown, msg: f.Message}
 				}
@@ -372,7 +354,7 @@ func destructiveGate(plan ProvisionPlan) Verdict {
 	var notes []note
 	for _, c := range plan.Changes {
 		if c.Destructive {
-			notes = append(notes, note{Unknown, CodeDestructiveNeedsPerson, "approve it as a person",
+			notes = append(notes, note{Unknown, refusal.DestructiveNeedsPerson, "approve it as a person",
 				changeText(c) + " (stateful, deletionPolicy " + c.DeletionPolicy + ")"})
 		}
 	}

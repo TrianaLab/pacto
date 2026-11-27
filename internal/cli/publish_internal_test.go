@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -17,25 +18,72 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 func runPublish(t *testing.T, d deps, format string, args ...string) (string, error) {
 	t.Helper()
+	out, _, err := runPublishStderr(t, d, format, args...)
+	return out, err
+}
+
+// runPublishStderr runs pacto publish and returns its stdout and stderr.
+func runPublishStderr(t *testing.T, d deps, format string, args ...string) (string, string, error) {
+	t.Helper()
 	v := viper.New()
 	v.Set(outputFormatKey, format)
 	cmd := newPublishCommand(app.NewService(nil, nil), v, d, newRunRecorder("test", d))
-	out := &strings.Builder{}
+	out, stderr := &strings.Builder{}, &strings.Builder{}
 	cmd.SetOut(out)
-	cmd.SetErr(&strings.Builder{})
+	cmd.SetErr(stderr)
 	cmd.SetArgs(args)
 	err := cmd.Execute()
-	return out.String(), err
+	return out.String(), stderr.String(), err
 }
 
 func publishPlan(ready bool) publish.Plan {
+	check := publish.Check{Name: "version", Passed: true, Message: "needs a major bump"}
+	if !ready {
+		check = publish.Failed("version", "service.version", refusal.VersionBumpRequired, "needs a major bump")
+	}
 	return publish.Plan{Service: "payments", Version: "1.0.0", Revision: "abc", Ready: ready, Missing: 1,
-		Checks: []publish.Check{{Name: "version", Passed: ready, Message: "needs a major bump"}},
+		Checks: []publish.Check{check},
 		Items:  []publish.Item{{Name: "manifests", Type: "manifests", Ref: "reg/deploy:1.0.0", State: publish.Absent}}}
+}
+
+// TestPublishRefusalPrintsNext: a refused publish prints each refusal with
+// its path, the closest valid version and the next step, exits 1 and, under
+// json, carries the refusal in the exit document.
+func TestPublishRefusalPrintsNext(t *testing.T) {
+	var got app.PublishOptions
+	p := publish.Plan{Service: "payments", Version: "2.4.3", Baseline: "2.4.2", RequiredBump: "major", Classification: "BREAKING",
+		Checks: []publish.Check{publish.Failed("version", "service.version", refusal.VersionBumpRequired, "BREAKING since 2.4.2: 2.4.3 needs a major bump over 2.4.2: publish 3.0.0 or higher")}}
+	for _, args := range [][]string{{"--plan"}, {}} {
+		var err error
+		if len(args) == 0 {
+			err = publish.ErrNotReady
+		}
+		_, out, runErr := runPublishStderr(t, publishDeps(&publish.Result{Plan: p}, err, &got), "text", args...)
+		var exit *ExitError
+		expect(t, errors.As(runErr, &exit) && exit.Code == 1, "%q: exit %v", args, runErr)
+		for _, w := range []string{"refused payments 2.4.3: VersionBumpRequired\n", "  service.version: BREAKING since 2.4.2", "  valid: 3.0.0\n",
+			"  Next: pacto publish --set service.version=3.0.0"} {
+			expect(t, strings.Contains(out, w), "%q: output lacks %q:\n%s", args, w, out)
+		}
+	}
+	// The publish error already carries the refusal; a plan refuses with it.
+	for _, err := range []error{fmt.Errorf("%w: %w", publish.ErrNotReady, p.Refusals()[0]), nil} {
+		out, _ := runPublish(t, publishDeps(&publish.Result{Plan: p}, err, &got), "json", "--plan")
+		var doc struct {
+			Exit struct {
+				Refusal struct {
+					Code, Closest, CLI string
+				}
+			}
+		}
+		expect(t, json.NewDecoder(strings.NewReader(out)).Decode(&doc) == nil && doc.Exit.Refusal.Code == "VersionBumpRequired" &&
+			doc.Exit.Refusal.Closest == "3.0.0" && doc.Exit.Refusal.CLI == "pacto publish --set service.version=3.0.0", "json exit: %s", out)
+	}
 }
 
 // publishDeps answers every publish with res and err, and records the options.
@@ -68,8 +116,8 @@ func TestPublishCommandPlan(t *testing.T) {
 	if !got.Plan || got.Revision != "r" || got.Path != "svc" {
 		t.Fatalf("options %+v", got)
 	}
-	out, err = runPublish(t, publishDeps(&publish.Result{Plan: publishPlan(false)}, nil, &got), "text", "--plan")
-	wantRun(t, out, err, true, "FAIL version: needs a major bump", errPlanNotReady.Error())
+	out, stderr, err := runPublishStderr(t, publishDeps(&publish.Result{Plan: publishPlan(false)}, nil, &got), "text", "--plan")
+	wantRun(t, out+stderr, err, true, "FAIL version: needs a major bump", "refused payments 1.0.0: VersionBumpRequired", "Next: set service.version to a newer version and publish again")
 	// The directory is positional, as for init and validate; -p still works.
 	_, err = runPublish(t, publishDeps(&publish.Result{Plan: publishPlan(true)}, nil, &got), "text", "--plan", "svc")
 	if err != nil || got.Path != "svc" {

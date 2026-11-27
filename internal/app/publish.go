@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -22,6 +23,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/override"
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -173,8 +175,9 @@ func (s *Service) Publish(ctx context.Context, opts PublishOptions) (*publish.Re
 	in.Bundle, c, fsys = b, b.Contract, b.FS
 	notes := append(d.notes, dv.Notes...)
 	in.Checks = append(publishChecks(d), validationCheck(s.guaranteeStage(ctx, path, c)),
-		checkOf("references", rejectLocalDeps(c), rejectLocalRefs(c)),
-		checkOf("lock", s.verifyLockIfPresent(ctx, path, b)), checkOf("build outputs", sbomsIgnored(pub, path)))
+		checkOf("references", "dependencies", refusal.LocalReference, rejectLocalDeps(c), rejectLocalRefs(c)),
+		checkOf("lock", "pacto.lock", refusal.LockMismatch, s.verifyLockIfPresent(ctx, path, b)),
+		checkOf("build outputs", ".pactoignore", refusal.BuildOutputNotIgnored, sbomsIgnored(pub, path)))
 	in.Preflight = preflight(ctx, env, tools, path, pub, d.programs, fsys, opts.Revision == "" && in.Revision != "", in.Revision)
 	if opts.Plan {
 		return &publish.Result{Plan: derivedFrom(publish.MakePlan(ctx, reg, in), dv), Notes: notes}, nil
@@ -347,9 +350,10 @@ func preflight(ctx context.Context, env sysDeps, tools execTools, path string, p
 		if p.Missing > 0 {
 			sign = errors.Join(sign, tools.loadSigner(ctx, pub))
 		}
-		checks := []publish.Check{checkOf("signing key", sign), checkOf("builders", builders(ctx, env, path, pub, programs, absent))}
+		checks := []publish.Check{checkOf("signing key", "publish.sign", refusal.SignerUnavailable, sign),
+			checkOf("builders", "publish.artifacts", refusal.BuilderMissing, builders(ctx, env, path, pub, programs, absent))}
 		if askGit && p.Missing > 0 {
-			checks = append(checks, checkOf("clean checkout", cleanCheckout(ctx, env.run, path, rev)))
+			checks = append(checks, checkOf("clean checkout", "--revision", refusal.CheckoutNotClean, cleanCheckout(ctx, env.run, path, rev)))
 		}
 		return checks
 	}
@@ -366,7 +370,7 @@ func validationCheck(st validation.Stage) publish.Check {
 		for i, e := range st.Errors {
 			msgs[i] = e.Code + ": " + e.Message
 		}
-		return publish.Check{Name: "validation", Message: strings.Join(msgs, "; ")}
+		return publish.Failed("validation", cmp.Or(st.Errors[0].Path, "pacto.yaml"), refusal.ContractInvalid, strings.Join(msgs, "; "))
 	}
 	if len(st.Warnings) == 0 {
 		return publish.Check{Name: "validation", Passed: true, Message: "the contract is valid"}
@@ -378,10 +382,11 @@ func validationCheck(st validation.Stage) publish.Check {
 	return publish.Check{Name: "validation", Passed: true, Message: strings.Join(msgs, "; ") + "; the contract is otherwise valid"}
 }
 
-// checkOf is a passed check, or a failed one carrying the first error.
-func checkOf(name string, errs ...error) publish.Check {
+// checkOf is a passed check, or one failed with code about the input at,
+// carrying the errors.
+func checkOf(name, at string, code refusal.Code, errs ...error) publish.Check {
 	if err := errors.Join(errs...); err != nil {
-		return publish.Check{Name: name, Message: err.Error()}
+		return publish.Failed(name, at, code, err.Error())
 	}
 	return publish.Check{Name: name, Passed: true, Message: "ok"}
 }

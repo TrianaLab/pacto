@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -138,5 +139,30 @@ func TestPushRefusalWriteFailures(t *testing.T) {
 			t.Errorf("%s: a failed write was not an error", name)
 		}
 		srv.Close()
+	}
+}
+
+// TestUncataloguedRecordCodeIsKept: listed records read as catalog
+// refusals; a code this catalog does not hold keeps its string, takes the
+// family's next step and says it is uncatalogued; an empty one reads
+// ManifestRefused.
+func TestUncataloguedRecordCodeIsKept(t *testing.T) {
+	apply := ApplyRefusal{Refusal: delivery.ApplyRefusal{Stage: "prod", Namespace: "team", Code: "NamespaceNotOwnedV9", Message: "refused"}}
+	r := apply.AsRefusal()
+	generic := refusal.New(refusal.ManifestRefused, "x", "")
+	if r.Code != "NamespaceNotOwnedV9" || r.CLI != generic.CLI || r.MCP != generic.MCP || !strings.HasSuffix(r.Message, "("+refusal.CatalogVersion+")") {
+		t.Fatalf("uncatalogued: %+v", r)
+	}
+	apply.Refusal.Code = ""
+	if r := apply.AsRefusal(); r.Code != refusal.ManifestRefused {
+		t.Fatalf("empty code: %+v", r)
+	}
+	prov := ProvisionRefusal{Refusal: delivery.ProvisionRefusal{Codes: []refusal.Code{"NamespaceNotOwnedV9", refusal.ProvisionTooLarge}}}
+	if rs := prov.Refusals(); len(rs) != 2 || rs[0].Code != "NamespaceNotOwnedV9" || rs[1].Code != refusal.ProvisionTooLarge {
+		t.Fatalf("provision: %+v", rs)
+	}
+	pub := Refusal{Statement: delivery.RefusalStatement{Predicate: delivery.PublishRefusal{Baseline: "1.0.0", RequiredBump: "minor"}}}
+	if r := pub.Refusal(); r.Code != refusal.VersionBumpRequired || r.Closest != "1.1.0" {
+		t.Fatalf("publish: %+v", r)
 	}
 }

@@ -237,7 +237,7 @@ func TestRawInfraRefusedOnlyUnderIDP(t *testing.T) {
 		t.Fatalf("idp refuses raw infrastructure: %+v", p)
 	}
 	op := OperationObject{Spec: promote(dA, dB), Status: OperationStatus{Outcome: Rejected, Verdicts: p.Verdicts}}
-	if r, ok := ApplyRefusalOf(ServiceRef{Name: "payments"}, op); !ok || r.Code != string(refusal.RawInfraInArtifact) ||
+	if r, ok := ApplyRefusalOf(ServiceRef{Name: "payments"}, op); !ok || r.Code != refusal.RawInfraInArtifact ||
 		r.Refused[0] != "PostgresClaim db is raw infrastructure: declare a dependency on an offering" {
 		t.Fatalf("the record carries the code: %+v %v", r, ok)
 	}

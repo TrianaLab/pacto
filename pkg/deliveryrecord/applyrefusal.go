@@ -10,6 +10,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // Apply refusals live on one stream per service
@@ -39,6 +40,9 @@ type ApplyRefusal struct {
 	Manifest string                `json:"manifest"`
 	Refusal  delivery.ApplyRefusal `json:"refusal"`
 }
+
+// AsRefusal is the refusal a records, as every surface shows it.
+func (a ApplyRefusal) AsRefusal() *refusal.Refusal { return a.Refusal.Refusal() }
 
 // ApplyRefusalListing is a service's apply refusals, newest first, one per
 // (Stage, digest). Unreadable names every refusal that could not be used,

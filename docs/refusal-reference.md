@@ -74,6 +74,12 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `RevisionMissing` | Pacto checked for the source revision of the build and found none | publish from a Git checkout or pass --revision | `pacto_publish_plan` |
 | `ContractInvalid` | Pacto checked the contract and it does not validate | `pacto validate` | `pacto_check` |
 | `BuildFailed` | Pacto checked the build the publish runs and it failed | fix the build, then publish again | `pacto_publish_plan` |
+| `LocalReference` | Pacto checked the dependencies, configurations and policies for local references and found one, which no reader of the published bundle resolves | point the reference at an OCI artifact (oci://...) | `pacto_edit` |
+| `LockMismatch` | Pacto checked pacto.lock against the closure it resolves now and they differ | `pacto lock` | `pacto_publish_plan` |
+| `BuildOutputNotIgnored` | Pacto checked that each SBOM the build writes inside the contract directory is left out of the bundle by .pactoignore, and one is not | add the SBOM path to .pactoignore | `pacto_publish_plan` |
+| `SignerUnavailable` | Pacto checked the signer the publish uses and it cannot sign here, or its key file would be published inside the bundle | make the signing key or the OIDC token available, with the key outside the contract directory | `pacto_publish_plan` |
+| `BuilderMissing` | Pacto checked the builders of the artifacts still to build and one is not available here | install the builder or publish where it runs | `pacto_publish_plan` |
+| `CheckoutNotClean` | Pacto checked the Git checkout and it has uncommitted changes to tracked files, which the stamped revision would not hold | commit the changes or pass --revision | `pacto_publish_plan` |
 
 ## Apply
 

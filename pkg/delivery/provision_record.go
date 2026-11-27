@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // PredicateProvisionIntent is a signed provision intent: the resource changes
@@ -209,8 +211,9 @@ type ProvisionRefusal struct {
 	Environment string `json:"environment,omitempty"`
 	// Revision is the consumer contract reference the refused changes render.
 	Revision string `json:"revision,omitempty"`
-	// Codes are the stable codes of every failed gate, once each.
-	Codes []string `json:"codes"`
+	// Codes are the catalog codes of every failed gate, once each; a code
+	// this catalog does not hold is kept as written.
+	Codes []refusal.Code `json:"codes"`
 	// Refused are the failed gates and why, at most MaxListedObjects.
 	Refused []string `json:"refused"`
 	// Next is the command that unblocks it.
@@ -251,11 +254,14 @@ func ProvisionRefusalOf(svc ServiceRef, op OperationObject) (ProvisionRefusal, b
 		Message: op.Status.Message, Operation: op.Metadata.Name, At: op.Status.Times.Finished}
 	var nexts []string
 	for _, v := range op.Status.Verdicts {
-		if v.Result != Fail || v.Citation["code"] == "" {
+		cited := v.Citation["code"]
+		if v.Result != Fail || cited == "" {
 			continue
 		}
-		for c := range strings.SplitSeq(v.Citation["code"], ",") {
-			r.Codes = appendNew(r.Codes, c)
+		for c := range strings.SplitSeq(cited, ",") {
+			if code := citedCode(c, refusal.FamilyProvision); !slices.Contains(r.Codes, code) {
+				r.Codes = append(r.Codes, code)
+			}
 		}
 		nexts = appendNew(nexts, v.Citation["next"])
 		r.Refused = append(r.Refused, v.Gate+": "+v.Message)
@@ -271,6 +277,17 @@ func ProvisionRefusalOf(svc ServiceRef, op OperationObject) (ProvisionRefusal, b
 		r.Environment = op.Status.Policy.Environment
 	}
 	return r, true
+}
+
+// Refusals are p as refusals on its Stage, one per code, each with p's next
+// step when it names one, else the catalog's.
+func (p ProvisionRefusal) Refusals() []*refusal.Refusal {
+	at, subject := p.Namespace+"/"+p.Stage, strings.TrimSpace(p.Service.Name+" "+p.Environment)
+	out := make([]*refusal.Refusal, len(p.Codes))
+	for i, c := range p.Codes {
+		out[i] = recorded(c, refusal.FamilyProvision, at, p.Message).WithSubject(subject).WithCLI(p.Next)
+	}
+	return out
 }
 
 // NewProvisionRefusalStatement builds the statement of r.

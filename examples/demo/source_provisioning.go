@@ -14,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/lock"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -114,9 +115,14 @@ func (d *demoDelivery) provisioning(src *EmbedSource, snap *fleet.FleetSnapshot)
 func (d *demoDelivery) refusedProvision(src *EmbedSource) dashboard.ProvisionRefusal {
 	rev := lockedRevision(src, "catalog-service", "1.3.0")
 	cfg := rev.Bundle.Contract.Configurations[0]
-	var codes, refused []string
+	var codes []refusal.Code
+	var refused []string
 	for _, f := range validation.OfferingFindings(rev.ConfigRefs[cfg.Name], cfg.Values, map[string]any{"storageGi": 2000}) {
-		codes, refused = append(codes, string(f.Code)), append(refused, delivery.GateParameters+": "+f.Message)
+		code, ok := refusal.Parse(string(f.Code))
+		if !ok { // an untiered offering's finding code, outside the catalog: kept as written
+			code = refusal.Uncatalogued(string(f.Code), refusal.FamilyParameters, "", "").Code
+		}
+		codes, refused = append(codes, code), append(refused, delivery.GateParameters+": "+f.Message)
 	}
 	r := delivery.ProvisionRefusal{Service: delivery.ServiceRef{Name: "catalog-service"}, Stage: "catalog-service", Namespace: demoProvisionEnv,
 		Environment: demoProvisionEnv, Revision: rev.ContractRef, Codes: codes, Refused: refused,

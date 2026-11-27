@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -299,7 +300,7 @@ func TestPlanProvisionTooLarge(t *testing.T) {
 		refs = append(refs, r)
 	}
 	p := planProvision(Revision{}, consumer(c2, "", refs...), nil)
-	if len(p.Changes) != MaxProvisionChanges || len(p.Unknown) != 1 || !strings.HasPrefix(p.Unknown[0], CodeProvisionTooLarge+": 22 changes") {
+	if len(p.Changes) != MaxProvisionChanges || len(p.Unknown) != 1 || !strings.HasPrefix(p.Unknown[0], string(refusal.ProvisionTooLarge)+": 22 changes") {
 		t.Fatalf("got %d changes, unknown %v", len(p.Changes), p.Unknown)
 	}
 }

@@ -574,7 +574,7 @@ func (a dashDelivery) applyRefusalsOf(ctx context.Context, svc delivery.ServiceR
 			continue
 		}
 		out.Refusals = append(out.Refusals, dashboard.PublishRefusal{Service: p.Service.Name, Version: p.Version, Check: "manifests",
-			Namespace: p.Namespace, Stage: p.Stage, Digest: p.Digest, Code: p.Code, Reason: p.Message, Record: p.Record, At: p.At, Verified: a.d.Trust != nil})
+			Namespace: p.Namespace, Stage: p.Stage, Digest: p.Digest, Code: string(r.AsRefusal().Code), Reason: p.Message, Record: p.Record, At: p.At, Verified: a.d.Trust != nil})
 	}
 	return a.provisionRefusalsOf(bounded, rr, svc, listed, out)
 }

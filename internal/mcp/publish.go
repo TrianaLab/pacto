@@ -55,11 +55,16 @@ func NewPublishServer(version string, run PublishFunc, a Authoring) *mcpsdk.Serv
 			return resultOrError(nil, err)
 		}
 		// The plan with the notes pacto publish --plan prints (a Secret
-		// left out, not reproducible, ...), so an agent sees them too.
-		return resultOrError(struct {
+		// left out, not reproducible, ...), so an agent sees them too. A
+		// refused plan answers its first refusal, the plan beside it.
+		plan := struct {
 			publish.Plan
 			Notes []string `json:"notes,omitempty"`
-		}{res.Plan, res.Notes}, nil)
+		}{res.Plan, res.Notes}
+		if rs := res.Plan.Refusals(); len(rs) > 0 {
+			return refusedWith(rs[0], "plan", plan, plan)
+		}
+		return resultOrError(plan, nil)
 	})
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_publish",

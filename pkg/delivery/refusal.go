@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/diff"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // PredicatePublishRefusal is a signed publish refusal: pacto publish refused
@@ -30,6 +33,17 @@ type PublishRefusal struct {
 	Message string `json:"message"`
 	// At is when publish refused it (RFC 3339).
 	At string `json:"at"`
+}
+
+// Refusal is the version rule's refusal p as a refusal: VersionBumpRequired
+// on service.version, with the smallest version the required bump allows as
+// the closest valid one and the publish of it as the next step.
+func (p PublishRefusal) Refusal() *refusal.Refusal {
+	r := refusal.New(refusal.VersionBumpRequired, "service.version", p.Message).WithSubject(p.Service + " " + p.Version)
+	if floor, err := diff.Floor(p.Baseline, diff.Bump(p.RequiredBump)); err == nil {
+		r = r.WithClosest(floor).WithCLI("pacto publish --set service.version=" + floor)
+	}
+	return r
 }
 
 // RefusalStatement is an in-toto Statement v1 carrying a publish refusal.
@@ -88,9 +102,10 @@ type ApplyRefusal struct {
 	Digest string `json:"digest"`
 	// Refused are the inspector's why sentences, at most MaxListedObjects.
 	Refused []string `json:"refused"`
-	// Code is the refusal's stable code (CodeRawInfraInArtifact), when the
-	// verdict cites one.
-	Code string `json:"code,omitempty"`
+	// Code is the refusal's catalog code (refusal.RawInfraInArtifact), when
+	// the verdict cites one; a code this catalog does not hold is kept as
+	// written.
+	Code refusal.Code `json:"code,omitempty"`
 	// Message is the verdict's message.
 	Message string `json:"message"`
 	// Record is the id of the operation record of the refused promote.
@@ -130,13 +145,40 @@ func ApplyRefusalOf(svc ServiceRef, op OperationObject) (ApplyRefusal, bool) {
 		}
 		refused := strings.Split(v.Citation["refused"], "; ")
 		r := ApplyRefusal{Service: svc, Stage: op.Spec.Stage, Namespace: op.Metadata.Namespace, Digest: op.Spec.Params.To,
-			Refused: refused[:min(len(refused), MaxListedObjects)], Code: v.Citation["code"], Message: v.Message, Operation: op.Metadata.Name, At: op.Status.Times.Finished}
+			Refused: refused[:min(len(refused), MaxListedObjects)], Code: citedCode(v.Citation["code"], refusal.FamilyApply), Message: v.Message, Operation: op.Metadata.Name, At: op.Status.Times.Finished}
 		if op.Status.Plan != nil {
 			r.Version = op.Status.Plan.ToVersion
 		}
 		return r, true
 	}
 	return ApplyRefusal{}, false
+}
+
+// Refusal is a as a refusal on its Stage: its code (ManifestRefused for a
+// record that cites none, as records before the catalog did; a code this
+// catalog does not hold is kept and marked uncatalogued) with the catalog's
+// next step.
+func (a ApplyRefusal) Refusal() *refusal.Refusal {
+	return recorded(cmp.Or(a.Code, refusal.ManifestRefused), refusal.FamilyApply, a.Namespace+"/"+a.Stage, a.Message).
+		WithSubject(strings.TrimSpace(a.Service.Name + " " + a.Version))
+}
+
+// recorded is a signed record's refusal with code c, kept and marked
+// uncatalogued when this catalog does not hold it.
+func recorded(c refusal.Code, f refusal.Family, at, msg string) *refusal.Refusal {
+	if _, ok := refusal.Lookup(c); ok {
+		return refusal.New(c, at, msg)
+	}
+	return refusal.Uncatalogued(string(c), f, at, msg)
+}
+
+// citedCode is a code a verdict cites as a catalog code, kept as written,
+// and so uncatalogued, when this catalog does not hold it.
+func citedCode(raw string, f refusal.Family) refusal.Code {
+	if c, ok := refusal.Parse(raw); ok {
+		return c
+	}
+	return refusal.Uncatalogued(raw, f, "", "").Code
 }
 
 // NewApplyRefusalStatement builds the statement of a refusal of the deploy

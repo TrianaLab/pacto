@@ -59,6 +59,12 @@ SBOMNotProduced
 RevisionMissing
 ContractInvalid
 BuildFailed
+LocalReference
+LockMismatch
+BuildOutputNotIgnored
+SignerUnavailable
+BuilderMissing
+CheckoutNotClean
 ManifestRefused
 RawInfraInArtifact
 OtherEnvironmentValues

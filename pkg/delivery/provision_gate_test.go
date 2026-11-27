@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -77,7 +78,7 @@ func TestProvisionEnvironmentNotDeclaredRefused(t *testing.T) {
 	in := createIn()
 	in.Stage.Environment = "qa"
 	p := planOf(in)
-	if v := verdictOf(t, p, GateProvisionTarget); v.Result != Fail || v.Citation["code"] != CodeEnvironmentNotDeclared {
+	if v := verdictOf(t, p, GateProvisionTarget); v.Result != Fail || v.Citation["code"] != string(refusal.EnvironmentNotDeclared) {
 		t.Fatalf("got %+v", v)
 	}
 	in.To.Bundle.Contract.Environments = nil
@@ -105,7 +106,7 @@ func TestProvisionInferredOfferingRejected(t *testing.T) {
 	r := offeringRef(c3, pgSchema, false)
 	r.OfferingFS = fstest.MapFS{contract.InferredRecordFile: {Data: []byte("format: pacto.inferred/v1\n")}}
 	p := planOf(provisionIn(Revision{}, consumer(c2, "", r)))
-	if v := verdictOf(t, p, GateOffering); v.Result != Fail || v.Citation["code"] != CodeOfferingNotAccepted || !strings.Contains(v.Message, "inferred") {
+	if v := verdictOf(t, p, GateOffering); v.Result != Fail || v.Citation["code"] != string(refusal.OfferingNotAccepted) || !strings.Contains(v.Message, "inferred") {
 		t.Fatalf("got %+v", v)
 	}
 	if p.Predicted != PredictRejected || p.Floor.Human {
@@ -117,7 +118,7 @@ func TestProvisionNotAcceptedRejected(t *testing.T) {
 	in := createIn()
 	in.Offerings[0].Signature = &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnverified, Source: fleet.SignatureSourceOperator}}
 	v := verdictOf(t, planOf(in), GateOffering)
-	if v.Result != Fail || v.Citation["code"] != CodeOfferingNotAccepted || !strings.Contains(v.Citation["next"], "pacto declare offering:postgresql") {
+	if v.Result != Fail || v.Citation["code"] != string(refusal.OfferingNotAccepted) || !strings.Contains(v.Citation["next"], "pacto declare offering:postgresql") {
 		t.Fatalf("got %+v", v)
 	}
 }
@@ -154,7 +155,7 @@ func withDependency(to Revision, d contract.Dependency) Revision {
 func TestProvisionOutOfRangeRejected(t *testing.T) {
 	to := withDependency(consumer(c2, "", offeringRef(c3, pgSchema, false)), contract.Dependency{Compatibility: "^2.0.0"})
 	v := verdictOf(t, planOf(provisionIn(Revision{}, to)), GateOffering)
-	if v.Result != Fail || v.Citation["code"] != CodeOfferingNotAccepted || !strings.Contains(v.Message, "outside the range ^2.0.0") {
+	if v.Result != Fail || v.Citation["code"] != string(refusal.OfferingNotAccepted) || !strings.Contains(v.Message, "outside the range ^2.0.0") {
 		t.Fatalf("got %+v", v)
 	}
 	inRange := withDependency(consumer(c2, "", offeringRef(c3, pgSchema, false)), contract.Dependency{Compatibility: "^1.0.0"})
@@ -171,7 +172,7 @@ func TestProviderCannotSatisfyListsEveryMismatch(t *testing.T) {
 	to := withDependency(consumer(c2, "", offeringRef(c3, pgSchema, false)), contract.Dependency{
 		Requires: []contract.Requirement{{Interface: "sql"}, {Interface: "replication"}}})
 	v := verdictOf(t, planOf(provisionIn(Revision{}, to)), GateOffering)
-	if v.Result != Fail || v.Citation["code"] != CodeProviderCannotSatisfy || !strings.Contains(v.Message, "interface sql") || !strings.Contains(v.Message, "interface replication") {
+	if v.Result != Fail || v.Citation["code"] != string(refusal.ProviderCannotSatisfy) || !strings.Contains(v.Message, "interface sql") || !strings.Contains(v.Message, "interface replication") {
 		t.Fatalf("got %+v", v)
 	}
 }
@@ -314,7 +315,7 @@ func destructiveIn() PlanInput {
 func TestDestructiveGateNeverPasses(t *testing.T) {
 	p := planOf(destructiveIn())
 	v := verdictOf(t, p, GateDestructive)
-	if v.Result != Unknown || v.Citation["code"] != CodeDestructiveNeedsPerson || !strings.Contains(v.Message, "delete resource team-billing/invoices-database-staging") {
+	if v.Result != Unknown || v.Citation["code"] != string(refusal.DestructiveNeedsPerson) || !strings.Contains(v.Message, "delete resource team-billing/invoices-database-staging") {
 		t.Fatalf("got %+v", v)
 	}
 	if p.Predicted != PredictHeld || p.Floor.Decision != Approve || !strings.HasPrefix(p.Question, "Provision invoices") || !strings.Contains(p.Question, "delete resource team-billing/invoices-database-staging") {
@@ -434,7 +435,7 @@ func TestProvisionToMustBeRunning(t *testing.T) {
 	in.Running = "oci://reg.example/pactos/invoices@" + c1
 	p := planOf(in)
 	v := verdictOf(t, p, GateProvisionTarget)
-	if v.Result != Fail || v.Citation["code"] != CodeProvisionNotRunning || v.Citation["next"] != "pacto delivery rollback invoices-staging" {
+	if v.Result != Fail || v.Citation["code"] != string(refusal.ProvisionNotRunning) || v.Citation["next"] != "pacto delivery rollback invoices-staging" {
 		t.Fatalf("got %+v", v)
 	}
 	if p.Predicted != PredictRejected {
@@ -455,7 +456,7 @@ func TestProvisionTooLargeIsRefused(t *testing.T) {
 		refs = append(refs, r)
 	}
 	v := verdictOf(t, planOf(provisionIn(Revision{}, consumer(c2, "", refs...))), GateProvisionTarget)
-	if v.Result != Fail || v.Citation["code"] != CodeProvisionTooLarge {
+	if v.Result != Fail || v.Citation["code"] != string(refusal.ProvisionTooLarge) {
 		t.Fatalf("got %+v", v)
 	}
 }

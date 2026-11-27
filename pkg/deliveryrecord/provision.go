@@ -10,6 +10,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // Provision intents live on one stream per cluster
@@ -103,6 +104,9 @@ type ProvisionRefusal struct {
 	Manifest string                    `json:"manifest"`
 	Refusal  delivery.ProvisionRefusal `json:"refusal"`
 }
+
+// Refusals are the refusals p records, one per code.
+func (p ProvisionRefusal) Refusals() []*refusal.Refusal { return p.Refusal.Refusals() }
 
 // ProvisionRefusalListing is a service's provision refusals, newest first,
 // one per operation. Unreadable names every refusal that could not be used,

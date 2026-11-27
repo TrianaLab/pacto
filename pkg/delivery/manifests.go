@@ -907,7 +907,8 @@ func judgeBinding(ns, what, name string, f facts) (refused, unread string) {
 
 // Verdict is the pacto.manifests verdict: Fail on any refusal, else Unknown on
 // anything unread, else Pass. Raw infrastructure is a refusal with code
-// refusal.RawInfraInArtifact when RefuseInfra holds, else unread. The citation
+// refusal.RawInfraInArtifact when RefuseInfra holds, else unread; any other
+// refusal cites refusal.ManifestRefused. The citation
 // lists the objects and the refusals, each bounded to MaxListedObjects.
 func (in ManifestInspection) Verdict() Verdict {
 	v := Verdict{Gate: GateManifests, Phase: "pre", Result: Pass, Citation: map[string]string{"artifact": in.Artifact}}
@@ -929,6 +930,9 @@ func (in ManifestInspection) Verdict() Verdict {
 	switch {
 	case len(refused) > 0:
 		v.Result, v.Citation["refused"] = Fail, listed(refused)
+		if _, cited := v.Citation["code"]; !cited { // the inspector refused it, with no more specific code
+			v.Citation["code"] = string(refusal.ManifestRefused)
+		}
 		v.Message = "the manifest inspector refuses what the version applies: " + v.Citation["refused"]
 		if len(in.Refused) == 0 {
 			v.Message = "the version carries raw infrastructure: " + v.Citation["refused"]
