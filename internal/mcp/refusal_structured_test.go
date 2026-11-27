@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -446,18 +447,44 @@ func TestStructuredContentMatchesOutputSchema(t *testing.T) {
 	}
 	// Successes: the five golden tools and a write tool's plan.
 	good := mustNew("test", Authoring{Declare: stubDeclarer{}}, Modes{Fleet: &FleetMode{Src: staticFleet(buildFleetQuery(t))},
-		Delivery: &DeliveryMode{API: &stubDelivery{}}})
+		Delivery: &DeliveryMode{API: &stubDelivery{}, Reads: (&stubReads{}).reads}})
 	tools := listTools(t, good)
 	for name, args := range map[string]map[string]any{
 		"pacto_schema": {}, "pacto_fleet_search": {}, "pacto_fleet_entities": {},
-		"pacto_declare":      {"service": "invoices", "registry": "ghcr.io/acme"},
-		"pacto_delivery_get": {"namespace": "prod", "name": "op-1"},
+		"pacto_declare":         {"service": "invoices", "registry": "ghcr.io/acme"},
+		"pacto_delivery_get":    {"namespace": "prod", "name": "op-1"},
+		"pacto_delivery_inbox":  {},
+		"pacto_delivery_caller": {},
 	} {
 		res := callToolOn(t, good, name, args)
 		if res.IsError {
 			t.Fatalf("%s: %s", name, resultText(t, res))
 		}
 		check("good", name, tools[name], res)
+	}
+	// Every other success, whatever arguments its schema requires.
+	for name, tl := range tools {
+		if !strings.HasPrefix(name, "pacto_") {
+			continue
+		}
+		if res := callToolOn(t, good, name, fillRequired(tl)); !res.IsError {
+			check("good", name, tl, res)
+		}
+	}
+}
+
+// TestTextSuccessHasStructuredContent: a success a handler answers as text
+// only (a named skill's markdown, a delivery read's JSON) still carries the
+// structured content its output schema promises.
+func TestTextSuccessHasStructuredContent(t *testing.T) {
+	if got := structuredOf("# Refund flow"); !reflect.DeepEqual(got, map[string]any{"content": "# Refund flow"}) {
+		t.Errorf("markdown: %#v", got)
+	}
+	if got, ok := structuredOf(`{"a":1}`).(json.RawMessage); !ok || string(got) != `{"a":1}` {
+		t.Errorf("object: %#v", got)
+	}
+	if got, ok := structuredOf(`[1]`).(map[string]any); !ok || string(got["result"].(json.RawMessage)) != `[1]` {
+		t.Errorf("list: %#v", got)
 	}
 }
 

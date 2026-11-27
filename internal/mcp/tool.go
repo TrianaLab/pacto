@@ -86,9 +86,25 @@ func audited[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.Tool
 			return refusalResult(failed(t.Name, err.Error()), nil), nil, nil
 		case res != nil && res.IsError && !hasRefusal(res):
 			return refusalResult(failed(t.Name, contentText(res)), nil), nil, nil
+		case res != nil && !res.IsError && res.StructuredContent == nil && out == nil:
+			res.StructuredContent = structuredOf(contentText(res))
 		}
 		return res, out, nil
 	}
+}
+
+// structuredOf is the structured content of a success a handler answered as
+// text only, since a tool with an output schema must return one: a JSON
+// object as itself, other JSON under result, anything else under content.
+func structuredOf(text string) any {
+	if !json.Valid([]byte(text)) {
+		return map[string]any{"content": text}
+	}
+	data := json.RawMessage(strings.TrimSpace(text))
+	if data[0] == '{' {
+		return data
+	}
+	return map[string]any{"result": data}
 }
 
 // asRefusal is the refusal err is, wraps or, for a fleet query error, means:
