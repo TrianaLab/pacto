@@ -320,6 +320,16 @@ describe('error handling', () => {
     }
   });
 
+  it('carries the refusal shape of a delivery answer: path, message, closest and the next step', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ status: 409, code: 'PlanStale', path: 'prod/payments', message: 'the pointer moved',
+      detail: 'the pointer moved', closest: 'sha256:abc', cli: 'pacto delivery plan prod/payments', mcp: 'pacto_delivery_operation_plan' }, 409));
+    await expect(api.service('payments')).rejects.toMatchObject({ status: 409, code: 'PlanStale', path: 'prod/payments',
+      message: 'the pointer moved', closest: 'sha256:abc', cli: 'pacto delivery plan prod/payments', mcp: 'pacto_delivery_operation_plan' });
+    // A problem-details answer carries none of them.
+    mockFetch.mockResolvedValue(jsonResponse({ detail: 'invalid ref' }, 422));
+    await expect(api.service('bad-ref')).rejects.toMatchObject({ code: '', path: '', cli: '', mcp: '', closest: '' });
+  });
+
   it('extracts detail from a JSON error body', async () => {
     mockFetch.mockResolvedValue(new Response(JSON.stringify({ detail: 'invalid ref' }), { status: 422, headers: { 'content-type': 'application/json' } }));
     await expect(api.service('bad-ref')).rejects.toThrow('invalid ref');

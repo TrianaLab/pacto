@@ -173,8 +173,10 @@
                       {#if r.check === 'member'}<span class="badge badge-err" title={[r.code, r.digest].filter(Boolean).join(', ') || undefined}>Refused on a member</span>{:else if r.requiredBump}<span class="badge badge-err">Needs {BUMPS[r.requiredBump] ?? r.requiredBump}</span>{:else if r.check === 'manifests'}<span class="badge badge-err" title={[r.code, r.digest].filter(Boolean).join(', ') || undefined}>Refused promote</span>{:else}<span class="badge badge-err">Refused: {r.check}</span>{/if}
                       {#if r.verified}<span class="badge badge-ok">Signed record</span>{/if}
                       {#if r.record}<CopyableIdentifier value={r.record} label="operation record id" iconOnly={true} />{/if}
+                      {#if r.code && r.check !== 'member' && r.check !== 'manifests'}<ProvenanceMark label={`Refusal code ${r.code}`} text={`${r.code}: see the refusal reference`} />{/if}
                     </div>
                     <p class="t-body-2">{r.check === 'member' ? memberRefusalLine(r) : sentence(r.reason)}{#if r.baseline}{' '}Compared with {r.baseline}.{/if}</p>
+                    {#if r.cli}<p class="t-body-2 pv-next" data-testid="refused-next">Next: <CopyableIdentifier value={r.cli} label="next command" /></p>{/if}
                     <p class="t-meta">{#if r.actor}By <Person user={r.actor} />,{' '}{/if}<time datetime={r.at}>{timeLabel(r.at)}</time></p>
                   </li>
                   {:else}{@const r = row.r}{@const where = `${r.namespace}/${r.stage}`}

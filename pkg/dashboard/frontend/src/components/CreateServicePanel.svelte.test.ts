@@ -213,7 +213,7 @@ describe('CreateServicePanel', () => {
     await fillAndReview();
     expect(text(tid('create-plan-heading'))).toBe('Nothing can be published as it stands');
     expect(text(q('[data-testid="refusal"]'))).toContain('invoices is already taken in this registry: pick another name');
-    expect(text(tid('create-refusal-command'))).toContain('pacto init invoices --from x');
+    expect(text(tid('refusal-next'))).toContain('pacto init invoices --from x');
     expect(tid('create-save-draft')).toBeNull();
   });
 

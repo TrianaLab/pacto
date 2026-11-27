@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v4/examples/story"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // demoServer is the dashboard the wasm binary serves, over the story.
@@ -1034,5 +1035,26 @@ func TestDemoLadderProposal(t *testing.T) {
 	}
 	if !ladder().CanConfirm {
 		t.Error("alice may not confirm the installation ladder")
+	}
+}
+
+// TestDemoRefusalsCarryNext: every refused row the demo lists carries its
+// catalog code and the next command, and the refused publish is the version
+// rule's VersionBumpRequired.
+func TestDemoRefusalsCarryNext(t *testing.T) {
+	_, h := demoServer(t)
+	var out struct {
+		Refusals []dashboard.PublishRefusal `json:"refusals"`
+	}
+	if code := call(t, h, "GET", "/api/delivery/refusals", "", &out); code != 200 || len(out.Refusals) == 0 {
+		t.Fatalf("refusals %d %+v", code, out)
+	}
+	for _, r := range out.Refusals {
+		if r.Code == "" || r.CLI == "" {
+			t.Errorf("%s %s (%s): code %q cli %q", r.Service, r.Version, r.Check, r.Code, r.CLI)
+		}
+		if r.Check == "version" && r.Code != refusal.VersionBumpRequired {
+			t.Errorf("refused publish code %q, want %s", r.Code, refusal.VersionBumpRequired)
+		}
 	}
 }

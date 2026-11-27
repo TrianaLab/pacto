@@ -128,7 +128,7 @@
         <p class="apr-error" role="alert">{error}</p>
       {:else if answer?.refusal}
         <p class="apr-text" data-testid="accept-refusal">{answer.refusal.message}</p>
-        {#if answer.refusal.command}<CopyableIdentifier value={answer.refusal.command} label="command" />{/if}
+        {#if answer.refusal.cli || answer.refusal.command}<CopyableIdentifier value={answer.refusal.cli || answer.refusal.command} label="command" />{/if}
       {:else if answer?.plan}
         <p class="apr-text">Signs one record for <bdi title={answer.plan.subject}>{answer.plan.subject}</bdi>. {answer.plan.whoMayAccept}</p>
         <ul class="apr-list">

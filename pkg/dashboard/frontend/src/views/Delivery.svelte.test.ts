@@ -2492,6 +2492,24 @@ describe('refused publishes', () => {
     destroy();
   });
 
+  it("shows a refused row's code as a discreet mark and its next command", async () => {
+    fns.published.mockResolvedValue(pub);
+    const cli = 'pacto publish --version 3.0.0 ' + 'x'.repeat(200);
+    fns.refusals.mockResolvedValue({ asOf: listing.asOf, recorded: true, completeness: 'complete',
+      refusals: [{ service: 'payments', version: '2.4.3', check: 'version', requiredBump: 'major', baseline: '2.4.2', reason: 'removing a field is a breaking change',
+        code: 'VersionBumpRequired', cli, mcp: 'pacto_check', at: '2026-10-22T09:00:00Z', verified: false }] });
+    const { target, destroy } = render(DeliveryPublishView);
+    await settle();
+    const row = target.querySelector('[data-testid="refused-publishes"] li.pv-row') as HTMLElement;
+    const mark = row.querySelector('[data-testid="refused-head"] .prov-mark button') as HTMLElement;
+    expect(mark.getAttribute('aria-label')).toBe('Refusal code VersionBumpRequired');
+    expect(text(row.querySelector('[data-testid="refused-head"] .prov-tip') as HTMLElement)).toBe('VersionBumpRequired: see the refusal reference');
+    const next = row.querySelector('[data-testid="refused-next"]') as HTMLElement;
+    expect(text(next)).toContain('Next:');
+    expect(next.querySelector('.copyable')?.getAttribute('title')).toBe(cli);
+    destroy();
+  });
+
   it('lists a refused promote with its stage and record', async () => {
     fns.published.mockResolvedValue(pub);
     const stage = 'payments-production-eu-west-1-blue-green-canary-with-a-long-name';

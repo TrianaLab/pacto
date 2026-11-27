@@ -30,6 +30,12 @@ export class ApiError extends Error {
   /** On a 409 for a target key that names targets in more than one cluster, the
    *  cluster-qualified keys to choose from, each with its label; empty otherwise. */
   candidates: { key: string; label: string }[] = [];
+  /** The refusal's catalog shape (empty on any other error): the input it is
+   *  about, the closest valid value, the next command and the MCP tool. */
+  path = '';
+  closest = '';
+  cli = '';
+  mcp = '';
   constructor(status: number, message: string, code = '', plan?: DeliveryPlan, differs = '') {
     super(message);
     this.status = status;
@@ -386,6 +392,12 @@ function errorCode(error: unknown): { code: string; plan?: DeliveryPlan; differs
   return { code: '' };
 }
 
+// errorRefusal reads the refusal shape a delivery answer carries.
+function errorRefusal(error: unknown): Pick<ApiError, 'path' | 'closest' | 'cli' | 'mcp'> {
+  const e = (error && typeof error === 'object' ? error : {}) as Partial<Record<'path' | 'closest' | 'cli' | 'mcp', string>>;
+  return { path: e.path ?? '', closest: e.closest ?? '', cli: e.cli ?? '', mcp: e.mcp ?? '' };
+}
+
 // errorCandidates reads the problem-details entries a 409 for an ambiguous target key
 // carries: one {location: 'candidates', value: <key>, message: <label>} per target.
 function errorCandidates(error: unknown): { key: string; label: string }[] {
@@ -413,6 +425,7 @@ async function unwrap<T>(p: Promise<FetchResult<T>>): Promise<T> {
     const { code, plan, differs } = errorCode(error);
     const err = new ApiError(response.status, errorMessage(error, response), code, plan, differs);
     err.candidates = errorCandidates(error);
+    Object.assign(err, errorRefusal(error));
     throw err;
   }
   return (data ?? null) as T;

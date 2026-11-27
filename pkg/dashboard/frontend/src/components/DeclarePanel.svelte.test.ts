@@ -539,7 +539,7 @@ describe('DeclarePanel offering', () => {
     submit();
     await vi.waitFor(() => expect(q('[data-testid="offering-open-paths"]')).toBeTruthy());
     expect(Array.from(target.querySelectorAll('[data-testid="offering-open-paths"] li')).map(text)).toEqual(['provisioning: schema.properties.tags', 'provisioning: schema.properties.class']);
-    expect(text(q('[data-testid="declare-refusal-command"]'))).toContain('--dir <folder>');
+    expect(text(q('[data-testid="refusal-next"]'))).toContain('--dir <folder>');
     // The paths are listed once: the server message folds under Details.
     expect(text(q('[data-testid="refusal"] .rn-head'))).toBe('Its parameters are not a closed space yet.');
     expect(q('[data-testid="refusal"] details.rn-more')).toBeTruthy();
@@ -565,7 +565,7 @@ describe('DeclarePanel offering', () => {
     type('offering-version', '1.0.0');
     submit();
     await vi.waitFor(() => expect(q('[data-code="OfferingSourceUnverified"]')).toBeTruthy());
-    expect(text(q('[data-testid="declare-refusal-command"]'))).toContain('--detected');
+    expect(text(q('[data-testid="refusal-next"]'))).toContain('--detected');
     expect(q('[data-testid="offering-open-paths"]')).toBeNull();
   });
 

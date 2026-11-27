@@ -104,7 +104,7 @@ test.describe('create a service from a golden path', () => {
       const panel = page.getByTestId('create-service');
       await expect(panel.getByTestId('refusal')).toHaveAttribute('data-code', 'ServiceExists');
       await expect(panel.getByTestId('refusal')).toContainText('invoices is already taken in this registry: pick another name, or adopt your own service with pacto declare');
-      await expect(panel.getByTestId('create-refusal-command')).toContainText('pacto init invoices --from oci://');
+      await expect(panel.getByTestId('refusal-next')).toContainText('pacto init invoices --from oci://');
       await expect(panel.getByTestId('create-sign')).toHaveCount(0);
       expect(errors).toEqual([]);
     });

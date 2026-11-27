@@ -39,6 +39,14 @@ describe('placeRefusals', () => {
     expect(placeRefusals(null, []).rest).toEqual([]);
   });
 
+  it('reads path and falls back to the released field key', () => {
+    const { at } = placeRefusals([
+      { code: 'ParameterNotDeclared', message: 'by path', path: 'configurations[cache].values.size', field: 'ignored' },
+      { code: 'ParameterNotDeclared', message: 'by field', field: 'configurations[cache].values.size' },
+    ], [PG, REDIS]);
+    expect(at[fieldKey('redis', 'size')].map((r) => r.message)).toEqual(['by path', 'by field']);
+  });
+
   it('reads a fragment that names no offering as no offering', () => {
     const { rest } = placeRefusals([{ code: 'X', message: 'm', field: 'configurations[a].values.zzz', mcp: '{"offerings":[{}]}' }], [PG]);
     expect(rest).toHaveLength(1);

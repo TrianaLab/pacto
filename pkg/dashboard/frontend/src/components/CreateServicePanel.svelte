@@ -284,7 +284,6 @@
         <h4 class="cs-h" tabindex="-1" bind:this={planHeading} data-testid="create-plan-heading">{p ? `Plan: ${p.service} ${p.version}` : 'Nothing can be published as it stands'}</h4>
         {#if answer.refusal}
           <RefusalNotice error={answer.refusal} />
-          {#if answer.refusal.command}<div class="cs-cmd" data-testid="create-refusal-command"><span class="t-meta">Next</span> <CopyableIdentifier value={answer.refusal.command} label="command" /></div>{/if}
         {/if}
         {#each placed.rest as r, i (i)}{@render refusalLine(r)}{/each}
         {#if p}
@@ -334,7 +333,6 @@
         {/if}
         {#if refusal}
           <RefusalNotice error={refusal} />
-          {#if refusal.command}<CopyableIdentifier value={refusal.command} label="command" />{/if}
         {/if}
         {#if p}
           <Fold title="pacto.yaml" level={4} meta={p.contract?.truncated ? 'truncated' : ''} testid="create-contract">
