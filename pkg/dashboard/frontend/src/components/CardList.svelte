@@ -46,7 +46,10 @@
 <style>
   .cl { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
   .cl-group { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
-  .cl-head { margin: 0; display: flex; gap: var(--sp-2); align-items: baseline; }
+  .cl-head { margin: 0; display: flex; gap: var(--sp-2); align-items: baseline; min-width: 0; }
+  /* A group name can be one long token (an artifact type): it breaks anywhere. */
+  .cl-head bdi { overflow-wrap: anywhere; min-width: 0; }
+  .cl-head > .t-meta { flex: none; }
   .cl-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); }
   .cl-card { min-width: 0; display: flex; flex-direction: column; padding: var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface); overflow-wrap: anywhere; }
   .cl[data-virtual] .cl-card { content-visibility: auto; contain-intrinsic-size: auto 5rem; }

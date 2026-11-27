@@ -564,6 +564,9 @@ api:
     "capabilities.items": {today: "RevisionEntity / Capabilities", home: {page: revision, section: capabilities}}
     "capabilities.total": {today: "RevisionEntity / Capabilities", home: {page: revision, section: capabilities}}
     "capabilities.truncated": {today: "RevisionEntity / Capabilities", home: {page: revision, section: capabilities}}
+    "checks": {container: its fields have their own entries}
+    "checks[].file": {today: "none", home: {page: revision, section: validation}}
+    "checks[].name": {today: "none", home: {page: revision, section: validation}}
     "configurations": {container: its fields have their own entries}
     "configurations.count": {today: "RevisionEntity", home: {page: revision, section: configuration}}
     "configurations.items": {today: "RevisionEntity / Configuration", home: {page: revision, section: configuration}}
@@ -671,6 +674,12 @@ api:
     "evidenceSources.items": {today: "none", home: {page: revision, section: provenance}}
     "evidenceSources.total": {today: "none", home: {page: revision, section: provenance}}
     "evidenceSources.truncated": {today: "none", home: {page: revision, section: provenance}}
+    "extensions": {container: its fields have their own entries}
+    "extensions.count": {today: "none", home: {page: revision, section: metadata}}
+    "extensions.items": {today: "none", home: {page: revision, section: metadata}}
+    "extensions.scanned": {today: "none", home: {page: revision, section: metadata}}
+    "extensions.total": {today: "none", home: {page: revision, section: metadata}}
+    "extensions.truncated": {today: "none", home: {page: revision, section: metadata}}
     "exactTargets": {container: its fields have their own entries}
     "exactTargets.count": {today: "RevisionEntity / Running here (exact match)", home: {page: revision, section: running-here}}
     "exactTargets.items": {today: "RevisionEntity / Running here (exact match)", home: {page: revision, section: running-here}}
@@ -858,6 +867,11 @@ api:
     "provenance.fetchedAt": {today: "parent: RevisionEntity", home: {page: revision, section: provenance}}
     "provenance.source": {today: "parent: RevisionEntity", home: {page: revision, section: provenance}}
     "provenance.sources": {today: "parent: RevisionEntity", home: {page: revision, section: provenance}}
+    "publish": {container: its fields have their own entries}
+    "publish.artifacts": {today: "none", home: {page: revision, section: provenance}}
+    "publish.bundle": {today: "none", home: {page: revision, section: provenance}}
+    "publish.deploy": {today: "none", home: {page: revision, section: provenance}}
+    "publish.sign": {today: "none", home: {page: revision, section: provenance}}
     "readiness": {container: its fields have their own entries}
     "readiness.checks": {today: "parent: RevisionEntity", home: {page: revision, section: readiness}}
     "readiness.daysRemaining": {today: "parent: RevisionEntity", home: {page: revision, section: readiness}}

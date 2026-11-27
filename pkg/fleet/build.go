@@ -1512,6 +1512,9 @@ func revisionFrom(raw RawRevision, source string, now time.Time) (*ContractRevis
 		}
 	}
 	rev.Docs = docsFrom(b.FS)
+	if b.FS != nil {
+		rev.source = DocRef{Path: SourcePath, Title: SourcePath, digest: docDigest(b.FS, SourcePath)}
+	}
 	if s, err := sbomSummary(b.FS); err != nil {
 		// The bundle ships an SBOM we could not read. Say so, because a missing
 		// summary must never be presented as "this revision declares no packages".

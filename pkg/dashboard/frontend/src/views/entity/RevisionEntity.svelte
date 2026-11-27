@@ -5,16 +5,19 @@
   import OwnershipFact from '../../components/OwnershipFact.svelte';
   import Copyable from '../../components/Copyable.svelte';
   import IdentityBadge from '../../components/IdentityBadge.svelte';
-  import PreviewSection from '../../components/PreviewSection.svelte';
   import RelationshipList from '../../components/RelationshipList.svelte';
   import FindingList from '../../components/FindingList.svelte';
   import LimitationsSection from '../../components/LimitationsSection.svelte';
-  import HorizontalBars from '../../components/viz/HorizontalBars.svelte';
   import ContractConfiguration from '../../components/ContractConfiguration.svelte';
   import ContractEnvironments from '../../components/ContractEnvironments.svelte';
   import ContractReadiness from '../../components/ContractReadiness.svelte';
-  import InferredFieldList from '../../components/InferredFieldList.svelte';
-  import BundleProvenance from '../../components/BundleProvenance.svelte';
+  import ContractProvenance from '../../components/ContractProvenance.svelte';
+  import ContractFields from '../../components/ContractFields.svelte';
+  import ContractMetadata from '../../components/ContractMetadata.svelte';
+  import ContractSource from '../../components/ContractSource.svelte';
+  import TableToggle from '../../components/TableToggle.svelte';
+  import { breakExpiry } from '../../lib/contractFacts.ts';
+  import { configKeys } from '../../lib/contractValues.ts';
   import ProvenanceMark from '../../components/ProvenanceMark.svelte';
   import { stageBadge } from '../../lib/behavior.ts';
   import { joinAnd } from '../../lib/answers.ts';
@@ -88,17 +91,6 @@
   const breaksHidden = (n) => (n ? `${n === 1 ? '1 consumer' : `${formatCount(n)} consumers`} hidden by your Kubernetes permissions.` : 'No consumer you may see.');
   const historyHref = $derived(d.service?.key ? fleetEntityListUrl('revision', { service: d.service.key }) : '');
 
-  // The SBOM summary. The backend already bucketed every package by license over the
-  // COMPLETE inventory and folded the long tail into `otherLicensed`, so the rows are
-  // read verbatim and the tail becomes one honestly-named row rather than disappearing.
-  const sbom = $derived(d.sbom ?? null);
-  const SBOM_FORMATS = { spdx: 'SPDX', cyclonedx: 'CycloneDX' };
-  const sbomFormat = $derived(SBOM_FORMATS[sbom?.format] ?? (sbom?.format || 'Unrecognized'));
-  const sbomDir = $derived(sbom?.format === 'cyclonedx' ? 'sbom/*.cdx.json' : 'sbom/*.spdx.json');
-  const licenseRows = $derived([
-    ...(sbom?.licenses ?? []).map((l) => ({ label: l.license, value: l.count, tone: l.license === 'unspecified' ? 'warn' : 'info' })),
-    ...(sbom?.otherLicensed ? [{ label: 'Less common licenses', value: sbom.otherLicensed, tone: 'neutral' }] : []),
-  ]);
   // What the revision declares is inspection detail on a page about one item, so a
   // declared section opens on request and the empty ones share a single line instead of
   // three cards that each say "none".
@@ -132,7 +124,6 @@
   // a failure past the preview never reads as "Every environment passed".
   const envCounts = $derived({ fail: d.environments?.failed ?? 0, unverified: d.environments?.unverified ?? 0, skip: d.environments?.skipped ?? 0 });
   const envCount = (status) => envCounts[status];
-  const envFailed = $derived(envCounts.fail);
   const envOpen = $derived(envCounts.fail + envCounts.unverified + envCounts.skip > 0);
   const envSummary = $derived(envOpen
     ? joinAnd([['fail', 'failed'], ['unverified', 'not verified'], ['skip', 'not checked']]
@@ -217,6 +208,26 @@
       'identity.digest', 'identity.identityClass', 'identity.requestedRef', 'identity.resolvedRef', 'identity.retrievable'),
   ].join(' ');
   const OWNER_FIELDS = ['service.owner.team', 'service.owner.dri', df(P, 'ownership.blocked', 'ownership.conflictReason', 'ownership.conflicts', 'ownership.contacts', 'ownership.declared', 'ownership.inferred', 'ownership.owner', 'ownership.provenance', 'ownership.ref', 'ownership.source', 'ownership.unknown')].join(' ');
+  // The folds of #600 P20.
+  const firstFinding = $derived(d.validation?.items?.[0] ?? null);
+  const DECL_FIELDS = df(P, ...['accepted', 'baseline', 'claimedSubject', 'cluster', 'draft', 'inferredFrom', 'inferredFromHidden', 'notAccepted', 'repository', 'signatureChecked', 'signer', 'state'].map((f) => `declaration.${f}`));
+  const workloadMeta = $derived([d.workload ? `${d.workload} declared` : 'workload not declared', state?.type ? `state ${state.type}` : '', countOf(d.capabilities?.total ?? 0, 'capability', 'capabilities')].filter(Boolean).join(' · '));
+  const provMeta = $derived([sig.label, prov.bundle ? (prov.bundle.referrersUnavailable ? 'referrers unavailable' : countOf(prov.bundle.referrers?.total ?? 0, 'referrer')) : '', d.sbom ? countOf(d.sbom.packages, 'package') : ''].filter(Boolean).join(' · '));
+  const breaksMeta = $derived([countOf(d.breaks?.total ?? 0, 'consumer'), d.breaks?.hidden ? `${formatCount(d.breaks.hidden)} hidden` : ''].filter(Boolean).join(' · '));
+  const acceptState = $derived(d.declaration?.signatureChecked && !d.declaration?.notAccepted ? { state: 'ok', glyph: '✓', words: 'Declaration signature checked and accepted.' }
+    : d.declaration?.notAccepted ? { state: 'err', glyph: '✕', words: `Declaration not accepted: ${d.declaration.notAccepted}.` } : { state: 'unknown', glyph: '?', words: 'Declaration signature not checked.' });
+  const validationOpen = $derived(section === 'validation' || !d.valid || stages.some((st) => st.status === 'fail'));
+  const validationMeta = $derived([d.valid ? 'valid' : 'invalid', countOf(d.checks?.length ?? 0, 'check'), countOf(d.validation?.total ?? 0, 'finding')].join(' · '));
+  const fieldsMeta = $derived.by(() => {
+    const n = (p) => (d.inferred ?? []).filter((f) => (p === 'attested') === !!f.attested).length;
+    return [countOf(d.declaration?.accepted?.length ?? 0, 'accepted', 'accepted'), `${formatCount(n('attested'))} attested`, `${formatCount(n('inferred'))} inferred`].join(' · ');
+  });
+  const metaKeys = $derived((d.metadata?.count ?? 0) + (d.extensions?.count ?? 0));
+  const sourceAsked = $derived(section === 'source' || !!hashParam('slp'));
+  let sourceOpen = $state(false);
+  const tableKeys = $derived(configKeys(d.configurations?.items ?? []));
+  const tableMeta = $derived([...(d.metadata?.items ?? []).map((m) => ({ ...m, group: 'metadata' })), ...(d.extensions?.items ?? []).map((m) => ({ ...m, group: 'extensions' }))]);
+  const tableRows = $derived((d.dependencies?.items?.length ?? 0) + tableKeys.length + tableMeta.length);
   const DEP_FIELDS = ['name', 'ref', 'required', 'compatibility', ...['interface', 'profile', 'delivery', 'ordering', 'dedupeWindow', 'retention', 'idempotent', 'timeout'].map((g) => `requires[].${g}`)]
     .map((f) => `dependencies[].${f}`).join(' ');
 </script>
@@ -240,16 +251,6 @@
          "Pacto version". -->
     <!-- Behind or unknown is this Pacto's view of the declared version, so the titles say whose. -->
     {#if d.pactoVersion}<div class="re-fact"><span class="re-k">Pacto version</span><span>{d.pactoVersion}</span>{#if d.migratedFrom}<span class="re-muted"><bdi>migrated from {d.migratedFrom}</bdi></span>{/if}{#if d.pactoVersionUnknown}<IdentityBadge label="unknown version" tone="neutral" title={`This revision declares pactoVersion ${d.pactoVersion}, which this Pacto does not know. The latest version it knows is ${d.pactoVersionCurrent}.`} describe />{:else if d.pactoVersionCurrent}<IdentityBadge label={`behind ${d.pactoVersionCurrent}`} tone="neutral" title={`This revision declares pactoVersion ${d.pactoVersion}. The latest version this Pacto knows is ${d.pactoVersionCurrent}.`} describe />{/if}{#if d.migratedFrom}<ProvenanceMark label="inferred pactoVersion migration" text={`Inferred, not declared: pacto.inferred.yaml in this bundle records that its pacto.yaml was written as pactoVersion ${d.migratedFrom} and published as ${d.pactoVersion}.`} />{/if}</div>{/if}
-    {#if stages.length > 0}
-      <!-- How each validation stage ended, so "Invalid" above says where it stopped and a
-           stage that did not run is never read as a pass. -->
-      <div class="re-fact" data-testid="revision-stages">
-        <span class="re-k">Checks</span>
-        <ul class="re-stages" aria-label="Validation stages">
-          {#each stages as st (st.name)}{@const b = stageBadge(st)}<li><IdentityBadge label={b.label} tone={b.tone} title={b.title} /></li>{/each}
-        </ul>
-      </div>
-    {/if}
     <div class="re-fact"><span class="re-k">Content</span><IdentityBadge label={retrievabilityLabel(id.identityClass, id.retrievable)} tone={retrievabilityTone(id.identityClass, id.retrievable)} /></div>
     {#if o}
       <div class="re-fact" data-testid="revision-owner" data-field={OWNER_FIELDS}>
@@ -277,36 +278,15 @@
 
   {#if es}<StatusStrip status={es} />{/if}
 
-  {#if d.inferred?.length || d.inferredUnreadable || d.discoveryFindings?.total || d.declaration}
-    <!-- What the contract left out and Pacto implied (pactoVersion 2.5): muted rows, each
-         with one mark whose note says where it came from, so an inferred value is never
-         shown as a declared one. -->
-    <section class="re-inferred" data-testid="revision-inferred" aria-label="Inferred">
-      <span class="re-k">Inferred</span>
-      {#if d.declaration}
-        <!-- Who declared this revision from an inferred service: one muted line, the rest
-             in the mark's note. Shown even when every cluster field was dropped. -->
-        <p class="re-muted re-declaration" data-testid="inferred-declaration">{#if declarationParts(d).href}{@const dp = declarationParts(d)}<bdi>{dp.before}<a href={dp.href}>{dp.link}</a>{dp.after}</bdi>{:else}<bdi>{declarationLine(d)}</bdi>{/if} <ProvenanceMark label="About this declaration" text={declarationNote(d)} /></p>
-      {/if}
-      {#if d.inferred?.length || d.inferredUnreadable}
-        <InferredFieldList items={d.inferred ?? []} total={d.inferredTotal ?? 0} unreadable={!!d.inferredUnreadable} />
-      {/if}
-      {#if d.discoveryFindings?.total}
-        <!-- What discovery could not read or choose: inspection detail, so closed. One line
-             can raise two findings, so rows are keyed by position. -->
-        <details class="disclosure" data-testid="revision-discovery-findings">
-          <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span>{findingsSummary(d.discoveryFindings)}</summary>
-          <ul class="re-findings-list t-meta">
-            {#each d.discoveryFindings.items ?? [] as f, i (i)}
-              <li><code>{f.code}</code> <bdi class="re-path" title={f.source}>{f.source}</bdi> {f.message}</li>
-            {/each}
-          </ul>
-          {#if d.discoveryFindings.total > (d.discoveryFindings.items?.length ?? 0)}
-            <p class="t-meta">and {formatCount(d.discoveryFindings.total - (d.discoveryFindings.items?.length ?? 0))} more</p>
-          {/if}
-        </details>
-      {/if}
-    </section>
+  {#if !d.valid && firstFinding}
+    <!-- An invalid contract links its first finding from the header (#600 P20). -->
+    <p class="re-invalid" data-testid="revision-first-finding"><span aria-hidden="true">✕</span> Invalid. <a href={contractUrl(key, { section: 'validation' })}>First finding: <bdi>{firstFinding.message || firstFinding.code}</bdi></a></p>
+  {/if}
+
+  {#if d.declaration}
+    <!-- Who declared this revision from an inferred service: one muted line, the rest
+         in the mark's note. Shown even when every cluster field was dropped. -->
+    <p class="re-muted re-declaration" data-testid="inferred-declaration" data-field={DECL_FIELDS}>{#if declarationParts(d).href}{@const dp = declarationParts(d)}<bdi>{dp.before}<a href={dp.href}>{dp.link}</a>{dp.after}</bdi>{:else}<bdi>{declarationLine(d)}</bdi>{/if} <ProvenanceMark label="About this declaration" text={declarationNote(d)} /></p>
   {/if}
 
   <!-- What this contract offers and needs (#600 P18): interfaces on the left with their
@@ -330,7 +310,7 @@
 
   {#if depEdge}<DependencyPanel edge={depEdge} revisionKey={key} />{/if}
 
-  <RevisionFigures {stages} revision={d} self={detail.entity?.key ?? ''} service={d.service?.label ?? ''} {historyHref} />
+  <RevisionFigures parts={['around']} {stages} revision={d} self={detail.entity?.key ?? ''} service={d.service?.label ?? ''} {historyHref} />
 
   {#if deliveryState === 'enabled' && id.digest && d.service?.label && !noDelivery}
     <!-- Delivery: this revision's artifact on its service's Stages, as an HTML list
@@ -385,14 +365,6 @@
     </details>
   {/if}
 
-  <!-- Validation findings are confirmed defects in the contract itself, so they rank
-       with readiness rather than below four inventory sections. -->
-  {#if (d.validation?.count ?? 0) > 0}
-    <PreviewSection title="Validation findings" tone="err" total={d.validation?.total ?? 0} count={d.validation?.count ?? 0} truncated={d.validation?.truncated}>
-      <FindingList items={d.validation?.items ?? []} />
-    </PreviewSection>
-  {/if}
-
   <!-- ── what this revision declares ────────────────────────────────────────── -->
 
   {#if declaredEmpty}
@@ -403,72 +375,6 @@
     <Fold title="Interfaces and operations" id="sec-interfaces" toc meta={ifaceMeta} open={ifaceOpen} testid="fold-interfaces">
       <ContractInterfaces revisionKey={key} revision={d} {asOf} />
     </Fold>
-  {/if}
-
-  {#if (d.breaks?.total ?? 0) > 0}
-    <!-- Breaks the provider announces on purpose (pactoVersion 2.5), one row per consumer
-         named. A consumer the viewer may not see is counted, never named. -->
-    <PreviewSection
-      title="Announced breaks"
-      collapsible
-      open={false}
-      summary="Consumers this revision tells it breaks on purpose"
-      total={d.breaks.total}
-      count={d.breaks.count ?? 0}
-      truncated={d.breaks.truncated}
-      empty={breaksHidden(d.breaks.hidden)}
-    >
-      <ul class="re-breaks">
-        {#each d.breaks.items ?? [] as b, bi (`${b.consumer}:${bi}`)}
-          <li data-testid="revision-break">
-            {#if b.service}<EntityLink ref={b.service} showStatus={false} showKind={false} />{:else}<span class="ri-name">{b.consumer}</span>{/if}
-            <span class="rb-reason">{b.reason}</span>
-            {#if b.expires}<span class="rc-cat">until {formatDate(b.expires)}</span>{/if}
-          </li>
-        {/each}
-      </ul>
-      {#if d.breaks.hidden}<p class="ri-note">{breaksHidden(d.breaks.hidden)}</p>{/if}
-    </PreviewSection>
-  {/if}
-
-  <PreviewSection
-    title="Capabilities"
-    collapsible
-    open={false}
-    summary="What this revision offers, and how it is bound"
-    total={d.capabilities?.total ?? 0}
-    count={d.capabilities?.count ?? 0}
-    truncated={d.capabilities?.truncated}
-    empty="This revision declares no capabilities."
-  >
-    <ul class="re-caps">
-      {#each d.capabilities?.items ?? [] as c, i (c.type + (c.ref ?? '') + i)}
-        <li>
-          {#if c.type === 'extension'}<span class="ri-name"><bdi>{c.ref}</bdi></span>{:else}<span class="ri-name">{c.type || c.ref}</span>{/if}
-          {#if c.binding}
-            <span class="rt-method">{c.binding.type || 'binding'}</span>
-            {#if c.binding.interface}<span class="rc-cat">via {c.binding.interface}</span>{/if}
-            {#if c.binding.path}<span class="rt-path">{c.binding.path}</span>{/if}
-          {:else}
-            <span class="rc-cat">no binding declared</span>
-          {/if}
-          {#if c.check}
-            <span class="re-ext re-ext-{c.check.state}" data-testid="ext-check">{#if CHECK_VERBS[c.check.state]}{@const ps = checkProducers(c.check)}{CHECK_VERBS[c.check.state]} {#each ps as p, j}{andSep(j, ps.length)}<bdi>{p}</bdi>{/each}{:else}Unknown{/if}</span>
-            <ProvenanceMark label="About {c.ref}" text={checkTip(c.check)} />
-          {/if}
-        </li>
-      {/each}
-    </ul>
-  </PreviewSection>
-
-  {#if d.workload || state}
-    <section class="re-facts" data-field="state.type state.persistence.scope state.persistence.durability state.dataCriticality {df(P, 'state.type', 'state.persistenceScope', 'state.persistenceDurability', 'state.dataCriticality')}">
-      {#if d.workload}<div class="re-fact"><span class="re-k">Workload</span><span>{d.workload}</span></div>{/if}
-      {#if state?.type}<div class="re-fact"><span class="re-k">State</span><span>{state.type}</span></div>{/if}
-      {#if state?.persistenceScope}<div class="re-fact"><span class="re-k">Persistence scope</span><span>{state.persistenceScope}</span></div>{/if}
-      {#if state?.persistenceDurability}<div class="re-fact"><span class="re-k">Durability</span><span>{state.persistenceDurability}</span></div>{/if}
-      {#if state?.dataCriticality}<div class="re-fact"><span class="re-k">Data criticality</span><span>{state.dataCriticality}</span></div>{/if}
-    </section>
   {/if}
 
   {#if (d.dependencies?.count ?? 0) > 0 || (d.unresolvedDependencies?.total ?? 0) > 0 || d.hiddenDependencies}
@@ -525,58 +431,121 @@
 
 
 
-  {#if sbom}
-    <!-- The software inventory. The packages themselves stay in the bundle -- a snapshot
-         holds every revision of every service, and one SBOM can list thousands -- so the
-         page reports the exact package count and the license mix, and says where the
-         inventory itself lives instead of implying it has been read here. -->
-    <details class="re-sbom disclosure" id="sec-software-inventory" data-toc="Software inventory" data-testid="revision-sbom">
-      <summary>
-        <span class="disclosure-caret" data-motion aria-hidden="true"></span>
-        <h2 class="t-section-title">Software inventory</h2>
-        <span class="re-sbom-gist t-meta">{sbom.packages} {sbom.packages === 1 ? 'package' : 'packages'} · {sbomFormat}</span>
-      </summary>
-      <div class="re-sbom-panel">
-        <div class="re-facts">
-          <div class="re-fact"><span class="re-k">Format</span><span>{sbomFormat}</span></div>
-          <div class="re-fact"><span class="re-k">Packages</span><span>{sbom.packages}</span></div>
-        </div>
-        <HorizontalBars
-          title="Licenses"
-          level={3}
-          description="Every package counted once, including those that declare no license."
-          items={licenseRows}
-          unit="packages"
-          unitOne="package"
-          emptyLabel="This inventory records no packages."
-        />
-        <p class="ri-note">The dashboard keeps only this summary. Read the package list from the bundle's {sbomDir} directory.</p>
+  <!-- The rest of the contract (#600 P20): workload and capabilities, provenance,
+       breaks, acceptances, validation, field provenance, metadata, what Pacto cannot
+       see and the source, each a fold that opens from the URL (section). -->
+  <Fold title="Workload, state and capabilities" id="sec-workload" toc meta={workloadMeta} open={section === 'workload'} testid="fold-workload">
+    <div class="re-facts" data-field="workload state.type state.persistence.scope state.persistence.durability state.dataCriticality {df(P, 'workload', 'state.type', 'state.persistenceScope', 'state.persistenceDurability', 'state.dataCriticality')}">
+      <div class="re-fact" data-testid="revision-workload"><span class="re-k">Workload</span>{#if d.workload}<span>{d.workload} <span class="re-muted">declared</span></span>{:else}<span class="re-muted">not declared</span>{/if}
+        <span class="re-muted">·</span>{#if runningTotal}<a href={fleetEntityListUrl('target', { service: d.service?.key ?? '' })}>observed kind on each target</a>{:else}<span class="re-muted">observed kind unknown: no target runs this revision</span>{/if}</div>
+      {#if state?.type}<div class="re-fact"><span class="re-k">State</span><span>{state.type}</span></div>{/if}
+      {#if state?.persistenceScope}<div class="re-fact"><span class="re-k">Persistence scope</span><span>{state.persistenceScope}</span></div>{/if}
+      {#if state?.persistenceDurability}<div class="re-fact"><span class="re-k">Durability</span><span>{state.persistenceDurability}</span></div>{/if}
+      {#if state?.dataCriticality}<div class="re-fact"><span class="re-k">Data criticality</span><span>{state.dataCriticality}</span></div>{/if}
+    </div>
+    <h3 class="t-subsection-title">Capabilities <span class="t-meta">{formatCount(d.capabilities?.total ?? 0)}</span></h3>
+    <ul class="re-caps" data-field="capabilities[].type capabilities[].ref capabilities[].binding.type capabilities[].binding.interface capabilities[].binding.path {previewFields(P, 'capabilities')}">
+      {#each d.capabilities?.items ?? [] as c, i (c.type + (c.ref ?? '') + i)}
+        <li>
+          {#if c.type === 'extension'}<span class="ri-name"><bdi>{c.ref}</bdi></span>{:else}<span class="ri-name">{c.type || c.ref}</span>{/if}
+          {#if c.binding}
+            <span class="rt-method">{c.binding.type || 'binding'}</span>
+            {#if c.binding.interface}<span class="rc-cat">via {c.binding.interface}</span>{/if}
+            {#if c.binding.path}<span class="rt-path">{c.binding.path}</span>{/if}
+          {:else}
+            <span class="rc-cat">no binding declared</span>
+          {/if}
+          {#if c.check}
+            <span class="re-ext re-ext-{c.check.state}" data-testid="ext-check">{#if CHECK_VERBS[c.check.state]}{@const ps = checkProducers(c.check)}{CHECK_VERBS[c.check.state]} {#each ps as p, j}{andSep(j, ps.length)}<bdi>{p}</bdi>{/each}{:else}Unknown{/if}</span>
+            <ProvenanceMark label="About {c.ref}" text={checkTip(c.check)} />
+          {/if}
+        </li>
+      {:else}
+        <li class="re-muted">This revision declares no capabilities.</li>
+      {/each}
+    </ul>
+    {#if d.capabilities?.truncated}<p class="ri-note">Showing {formatCount(d.capabilities.count)} of {formatCount(d.capabilities.total)}.</p>{/if}
+  </Fold>
+
+  <Fold title="Provenance, signature and software inventory" id="sec-provenance" toc meta={provMeta} open={section === 'provenance'} testid="fold-provenance">
+    <ContractProvenance revision={d} />
+    <div data-field="{df(P, 'evidenceSourceCounts.available', 'evidenceSourceCounts.availableByKind', 'evidenceSourceCounts.partial', 'evidenceSourceCounts.stale', 'evidenceSourceCounts.total', 'evidenceSourceCounts.unavailable')} {previewFields(P, 'evidenceSources')}">
+      <RevisionFigures parts={['evidence']} {stages} revision={d} self={key} service={d.service?.label ?? ''} {historyHref} />
+    </div>
+  </Fold>
+
+  {#if (d.breaks?.total ?? 0) > 0}
+    <!-- Breaks the provider announces on purpose (pactoVersion 2.5), one row per consumer
+         named. A consumer the viewer may not see is counted, never named. -->
+    <Fold title="Announced breaks" id="sec-breaks" toc meta={breaksMeta} open={section === 'breaks'} testid="fold-breaks">
+      <ul class="re-breaks" data-field="breaks[].consumers[] breaks[].reason breaks[].expires {df(P, 'breaks.count', 'breaks.hidden', 'breaks.items', 'breaks.total', 'breaks.truncated')}">
+        {#each d.breaks.items ?? [] as b, bi (`${b.consumer}:${bi}`)}
+          {@const ex = breakExpiry(b.expires, asOf)}
+          <li class="inset-card" data-testid="revision-break">
+            {#if b.service}<EntityLink ref={b.service} showStatus={false} showKind={false} />{:else}<span class="ri-name">{b.consumer}</span>{/if}
+            <span class="rb-reason">{b.reason}</span>
+            {#if b.expires}<span class="rc-cat" data-state={ex || undefined}>{#if ex}<span aria-hidden="true">▲</span>{' '}{ex === 'expired' ? 'expired' : 'expires soon'}, {/if}until {formatDate(b.expires)}</span>{/if}
+          </li>
+        {/each}
+      </ul>
+      {#if d.breaks.truncated}<p class="ri-note">Showing {formatCount(d.breaks.count)} of {formatCount(d.breaks.total)}.</p>{/if}
+      {#if d.breaks.hidden}<p class="ri-note">{breaksHidden(d.breaks.hidden)}</p>{/if}
+    </Fold>
+  {/if}
+
+  <Fold title="Validation and checks" id="sec-validation" toc meta={validationMeta} open={validationOpen} testid="fold-validation">
+    <div data-field="checks[].name checks[].file {df(P, 'valid', 'stages[].name', 'stages[].reason', 'stages[].status', 'stages[].unverified', 'checks[].name', 'checks[].file')}">
+      <RevisionFigures parts={['validation']} {stages} revision={d} self={key} service={d.service?.label ?? ''} {historyHref} />
+      {#if stages.length}
+        <ul class="re-stages" aria-label="Validation stages" data-testid="revision-stages">
+          {#each stages as st (st.name)}{@const b = stageBadge(st)}<li><IdentityBadge label={b.label} tone={b.tone} title={b.title} /></li>{/each}
+        </ul>
+      {:else}
+        <p class="ri-note">Unknown: the contract document was never validated.</p>
+      {/if}
+      <h3 class="t-subsection-title">Checks the contract ships <span class="t-meta">{formatCount(d.checks?.length ?? 0)}</span></h3>
+      {#if d.checks?.length}
+        <ul class="re-unres">{#each d.checks as c, ci (`${c.name}:${ci}`)}<li class="inset-card"><span class="ri-name"><bdi>{c.name}</bdi></span><Copyable value={c.file} /></li>{/each}</ul>
+      {:else}
+        <p class="ri-note">The contract ships no check suite.</p>
+      {/if}
+    </div>
+    <h3 class="t-subsection-title">Findings <span class="t-meta">{formatCount(d.validation?.total ?? 0)}</span></h3>
+    <div data-field={previewFields(P, 'validation')}>
+      {#if d.validation?.items?.length}<FindingList items={d.validation.items} />{:else}<p class="ri-note">No finding.</p>{/if}
+      {#if d.validation?.truncated}<p class="ri-note">Showing {formatCount(d.validation.count)} of {formatCount(d.validation.total)}.</p>{/if}
+    </div>
+    {#if d.discoveryFindings?.total}
+      <!-- What discovery could not read or choose. One line can raise two findings, so
+           rows are keyed by position. -->
+      <div class="re-discovery" data-testid="revision-discovery-findings">
+        <h3 class="t-subsection-title">{findingsSummary(d.discoveryFindings)}</h3>
+        <ul class="re-findings-list t-meta" data-field={df(P, 'discoveryFindings.items', 'discoveryFindings.total', 'discoveryFindings.truncated')}>
+          {#each d.discoveryFindings.items ?? [] as f, i (i)}
+            <li><code>{f.code}</code> <bdi class="re-path" title={f.source}>{f.source}</bdi> {f.message}</li>
+          {/each}
+        </ul>
+        {#if d.discoveryFindings.total > (d.discoveryFindings.items?.length ?? 0)}
+          <p class="t-meta">and {formatCount(d.discoveryFindings.total - (d.discoveryFindings.items?.length ?? 0))} more</p>
+        {/if}
       </div>
-    </details>
-  {/if}
+    {/if}
+  </Fold>
 
-  {#if (d.metadata?.count ?? 0) > 0}
-    <!-- Free-form contract metadata. It is author-controlled, so it is flattened and
-         bounded at build time and shown verbatim: the dashboard assigns no meaning to
-         any key. -->
-    <PreviewSection
-      title="Contract metadata"
-      collapsible
-      open={false}
-      summary="Author-defined keys, shown verbatim"
-      total={d.metadata?.total ?? null}
-      count={d.metadata?.count ?? 0}
-      truncated={d.metadata?.truncated}
-    >
-      <table class="kv-table kv-table--mono">
-        <thead><tr><th scope="col">Key</th><th scope="col">Value</th></tr></thead>
-        <tbody>
-          {#each d.metadata.items as m, mi (`${m.key}:${mi}`)}<tr><td>{m.key}</td><td>{m.value}</td></tr>{/each}
-        </tbody>
-      </table>
-    </PreviewSection>
-  {/if}
+  <Fold title="Field provenance" id="sec-fields" toc meta={fieldsMeta} open={section === 'fields' || !!hashParam('fpv') || !!d.declaration?.notAccepted} testid="fold-fields">
+    {#if d.declaration}<p class="ri-note" data-testid="revision-accepted-state" data-state={acceptState.state}><span aria-hidden="true">{acceptState.glyph}</span>{' '}{acceptState.words}</p>{/if}
+    <ContractFields revision={d} />
+  </Fold>
 
+  <Fold title="Metadata and extensions" id="sec-metadata" toc meta={countOf(metaKeys, 'key')} open={section === 'metadata' || !!hashParam('mdq') || !!hashParam('mdp')} testid="fold-metadata">
+    <ContractMetadata revision={d} />
+  </Fold>
+
+  <div data-field={previewFields(P, 'limitations')}><LimitationsSection page={d.limitations} /></div>
+
+  <Fold title="Source" id="sec-source" toc meta="pacto.yaml" open={sourceAsked} ontoggle={(e) => { if (e.currentTarget.open) sourceOpen = true; }} testid="fold-source">
+    {#if sourceOpen || sourceAsked}<ContractSource revisionKey={key} />{/if}
+  </Fold>
   {#if runningTotal > 0 || !d.current}
     <!-- Running here: the targets that run this revision, exact matches first, each a
          card to its target page. An older revision says it is not current. -->
@@ -609,31 +578,25 @@
     </section>
   {/if}
 
-  <!-- Where this content came from. The identity block above says WHAT this revision
-       is; this says who told us, and when we last heard it. Both are needed to answer
-       "is what I am reading still what the registry has?" -- and both are inspection
-       detail rather than the first screen. The bundle signature check is always
-       stated, including when no source checked it. -->
-  <details class="re-prov disclosure">
-    <summary>
-      <span class="disclosure-caret" data-motion aria-hidden="true"></span>
-      Provenance
-      {#if prov.fetchedAt}<span class="t-meta">Fetched {formatDate(prov.fetchedAt)}</span>{/if}
-    </summary>
-    <div class="re-facts">
-      {#if prov.source}<div class="re-fact"><span class="re-k">Primary source</span><span>{prov.source}</span></div>{/if}
-      {#if (prov.sources?.count ?? 0) > 0}
-        <div class="re-fact">
-          <span class="re-k">Seen by</span>
-          <span>{prov.sources.items.join(', ')}{prov.sources.truncated ? ` (${formatCount(prov.sources.count)} of ${formatCount(prov.sources.total)})` : ''}</span>
-        </div>
-      {/if}
-      {#if prov.fetchedAt}<div class="re-fact"><span class="re-k">Fetched at</span><span>{formatDate(prov.fetchedAt)}</span></div>{/if}
-    </div>
-    <BundleProvenance bundle={prov.bundle ?? null} />
-  </details>
-
-  <LimitationsSection page={d.limitations} />
+  <!-- The contract page's tables (#600 N7): dependencies, configuration keys and the
+       metadata and extensions keys, for fine search, behind Search / table view. -->
+  <TableToggle count={tableRows} testid="revision-table-toggle">
+    <table class="kv-table">
+      <caption>Dependencies</caption>
+      <thead><tr><th scope="col">Dependency</th><th scope="col" class="re-n">Accepts</th><th scope="col" class="re-w">Range</th></tr></thead>
+      <tbody>{#each d.dependencies?.items ?? [] as e, i (`${e.to?.key}:${i}`)}<tr><td><bdi>{e.to?.label || e.to?.key}</bdi></td><td class="re-n">{e.compatibility || ''}</td><td class="re-w">{e.rangeStatus || 'unknown'}, {e.required === false ? 'optional' : 'required'}</td></tr>{/each}</tbody>
+    </table>
+    <table class="kv-table">
+      <caption>Configuration keys</caption>
+      <thead><tr><th scope="col">Key</th><th scope="col" class="re-n">Type</th><th scope="col" class="re-n">Required</th></tr></thead>
+      <tbody>{#each tableKeys as k (`${k.block}/${k.key}`)}<tr><td><bdi>{k.key}</bdi></td><td class="re-n">{k.type || ''}</td><td class="re-n">{k.required ? 'yes' : 'no'}</td></tr>{/each}</tbody>
+    </table>
+    <table class="kv-table kv-table--mono">
+      <caption>Metadata and extensions</caption>
+      <thead><tr><th scope="col">Key</th><th scope="col">Value</th></tr></thead>
+      <tbody>{#each tableMeta as m (`${m.group}:${m.key}`)}<tr><td><bdi>{m.key}</bdi></td><td><bdi>{m.value}</bdi></td></tr>{/each}</tbody>
+    </table>
+  </TableToggle>
 </div>
 
 <style>
@@ -654,13 +617,6 @@
   .re-ctrunc { margin: var(--sp-2) 0 0; color: var(--c-text-3); }
   .re-delivery { display: flex; flex-direction: column; gap: var(--sp-2); }
   .re-delivery h2 { margin: 0; }
-  /* A section that happens to collapse must not rank below one that does not, so the
-     title keeps full section weight and colour inside the summary. */
-  .re-sbom { border: 1px solid var(--c-border); border-radius: var(--radius-md); padding: var(--sp-4); background: var(--c-surface); }
-  .re-sbom > summary h2 { margin: 0; color: var(--c-text); }
-  .re-sbom > summary:hover h2 { color: var(--c-accent); }
-  .re-sbom-gist { margin-left: auto; }
-  .re-sbom-panel { display: flex; flex-direction: column; gap: var(--sp-3); margin-top: var(--sp-3); }
   .rc-cat, .rc-desc { color: var(--c-text-3); }
   .rt-method { font-family: var(--font-mono, monospace); text-transform: uppercase; color: var(--c-text-2); }
   .rt-path { font-family: var(--font-mono, monospace); color: var(--c-text); overflow-wrap: anywhere; }
@@ -702,6 +658,12 @@
   .ri-note { margin: 0; font-size: var(--text-sm); color: var(--c-text-3); }
   .ri-port { font-family: var(--font-mono, monospace); font-size: var(--text-sm); color: var(--c-text-2); }
   .re-inferred { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
+  /* Short words in the table view keep their width, so no column drops under 6ch. */
+  .re-n { white-space: nowrap; width: 9ch; }
+  .re-w { width: 10ch; }
+  .re-invalid { margin: 0; padding-left: var(--sp-2); border-left: 3px solid var(--c-err); overflow-wrap: anywhere; }
+  .re-invalid a { text-decoration: underline; }
+  .re-breaks [data-state] { color: var(--c-warn); }
   .re-declaration { margin: 0; overflow-wrap: anywhere; min-inline-size: 0; }
   .re-findings-list { list-style: none; margin: var(--sp-1) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
   .re-findings-list li, .re-path { overflow-wrap: anywhere; min-inline-size: 0; }

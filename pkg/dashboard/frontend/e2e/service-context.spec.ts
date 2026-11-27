@@ -122,12 +122,11 @@ test.describe('WASM demo — service context', () => {
     // The current revision: provenance not checked, configuration content rendered.
     await page.getByTestId('service-contract').locator('a.entity-link').click();
     await expect(page.getByRole('heading', { level: 1, name: /^Revision: / })).toBeVisible({ timeout: T });
-    await page.locator('details.re-prov > summary').click();
+    await page.getByTestId('fold-provenance').locator('summary').first().click();
     await expect(page.getByTestId('bundle-provenance')).toContainText('Not checked.');
-    const revConfig = page.locator('details').filter({ has: page.getByRole('heading', { name: 'Configuration', exact: true }) });
-    await revConfig.locator('summary').first().click();
-    await revConfig.locator('details.sc > summary').first().click();
-    await expect(revConfig.locator('.sc-kv > div').first()).toBeVisible();
+    // The contract page's Configuration and policies fold (#600 P19) draws the keys as cards.
+    await page.getByTestId('fold-config').locator('summary').first().click();
+    await expect(page.getByTestId('config-block').first()).toBeVisible();
   });
 
   test('the folds open on a click and their cards and links change the route (#600 P17)', async ({ page }) => {
@@ -196,7 +195,7 @@ test.describe('WASM demo — service context', () => {
 
     await page.getByTestId('service-contract').locator('a.entity-link').click();
     await expect(page.getByRole('heading', { level: 1, name: /^Revision: / })).toBeVisible({ timeout: T });
-    await page.locator('details.re-prov > summary').click();
+    await page.getByTestId('fold-provenance').locator('summary').first().click();
     await expect(page.getByTestId('bundle-provenance')).toBeVisible();
     await expectNoOverflow(page, page.locator('.sc-kv dt, .sc-kv dd, .bp-v'));
   });

@@ -1055,6 +1055,23 @@ export function installScaleFixture(): void {
         rev.readiness = { score: 41, minScore: 70, passing: false, expired: true, expires: '2026-11-01', earnedWeight: 120, totalWeight: 290, partialCredit: 0.5,
           doneCount: 30, partialCount: 30, notDoneCount: 30, deferredCount: 30, checks: { total: 120, count: 120, truncated: false, items: claims } };
         rev.readinessHistory = Array.from({ length: 12 }, (_, i) => ({ date: `2026-${String(i + 1).padStart(2, '0')}-04`, version: `${i + 1}.0`, author: `${longName(`author-${i}`)}@example.com`, description: longName(`readiness-history-${i}`) }));
+        // The rest of the contract at real size (#600 P20): a keyless sign policy with a
+        // long identity, eight artifacts, 40 licences, 200 metadata keys, 6 extensions,
+        // 12 check suites and referrers of three artifact types.
+        const ident = `https://github.com/${longName('acme-org')}/${longName('payments-repo')}/.github/workflows/release.yml@refs/heads/main`;
+        rev.publish = { bundle: `oci://ghcr.io/${longName('acme-org')}/${longName('payments')}`, deploy: longName('payments-chart'),
+          sign: { keyless: true, identity: ident, issuer: 'https://token.actions.githubusercontent.com' },
+          artifacts: Array.from({ length: 8 }, (_, i) => ({ name: longName(`artifact-${i}`), type: ['image', 'chart', 'manifests'][i % 3], ref: `oci://ghcr.io/${longName('acme-org')}/${longName(`artifact-${i}`)}`,
+            build: i % 2 ? { command: ['make', longName(`target-${i}`)] } : { dockerfile: { context: longName(`context-${i}`), file: 'Dockerfile', platforms: ['linux/amd64', 'linux/arm64'] } }, sbom: i % 2 ? undefined : `sbom/${longName(`artifact-${i}`)}.spdx.json` })) };
+        rev.checks = Array.from({ length: 12 }, (_, i) => ({ name: longName(`check-suite-${i}`), file: `checks/${longName(`check-suite-${i}`)}.yaml` }));
+        rev.sbom = { format: 'spdx', packages: 4821, otherLicensed: 37, licenses: Array.from({ length: 40 }, (_, i) => ({ license: i === 3 ? 'unspecified' : longName(`LicenseRef-${i}`), count: 400 - i * 9 })) };
+        rev.metadata = { count: 200, total: 200, scanned: 200, truncated: false, items: Array.from({ length: 200 }, (_, i) => ({ key: `${longName('team.labels')}.k${i}`, value: i % 7 ? longName(`metadata-value-${i}`) : 'x'.repeat(300) })) };
+        rev.extensions = { count: 6, total: 6, scanned: 6, truncated: false, items: Array.from({ length: 6 }, (_, i) => ({ key: `${longName('acme.example.com')}.setting${i}`, value: longName(`extension-${i}`) })) };
+        const prov = (rev.provenance ?? {}) as Record<string, unknown>;
+        prov.bundle = { source: longName('registry-source'), checkedAt: '2026-11-20T10:00:00Z', signature: { status: 'unsigned', bundles: 0, expectedSigner: ident, expectedIssuer: 'https://token.actions.githubusercontent.com', reason: longName('no signature bundle is attached to this digest') },
+          ownerRight: { allowed: false, code: 'OWNER_SIGNER_UNVERIFIED', message: longName('the signer could not be verified against the owner policy') },
+          referrers: { total: 9, count: 9, truncated: false, items: Array.from({ length: 9 }, (_, i) => ({ artifactType: ['application/vnd.dev.sigstore.bundle.v0.3+json', 'application/spdx+json', 'application/vnd.in-toto+json'][i % 3], digest: `sha256:${String(i).repeat(64)}`, created: i % 4 ? '2026-11-19T10:00:00Z' : undefined })) } };
+        rev.provenance = prov;
       }
     }
     // A contributed service (509-S11) at its longest: a 200-character producer, a
@@ -3279,8 +3296,9 @@ export const ROUTES: Route[] = [
       await page.addInitScript(() => { (window as unknown as { __pactoClusterFacts?: boolean }).__pactoClusterFacts = true; });
       await firstLink('#/fleet/revisions?service=newsletter-service', '/fleet/revisions/')(page);
       await page.reload();
+      await expect(page.getByTestId('inferred-declaration')).toBeVisible({ timeout: 30_000 });
+      await openFold(page, 'fold-fields');
       const block = page.getByTestId('revision-inferred');
-      await expect(block.getByTestId('inferred-declaration')).toBeVisible({ timeout: 30_000 });
       await block.locator('.ifl-more > summary').click();
       await expect(block.locator('.ifl-more [data-testid="inferred-field"]').first()).toBeVisible();
       await page.evaluate(() => window.scrollTo(0, 0));
@@ -3330,6 +3348,7 @@ export const ROUTES: Route[] = [
     name: 'revision entity, implicit contract, inferred more',
     open: async (page) => {
       await firstLink('#/fleet/revisions?service=newsletter-service', '/fleet/revisions/')(page);
+      await openFold(page, 'fold-fields');
       const more = page.getByTestId('revision-inferred').locator('.ifl-more');
       await expect(more).toBeAttached({ timeout: 30_000 });
       await more.locator('> summary').click();
@@ -3358,6 +3377,7 @@ export const ROUTES: Route[] = [
     open: async (page) => {
       await page.evaluate(() => { (window as unknown as { __pactoInferredUnreadable?: boolean }).__pactoInferredUnreadable = true; });
       await firstLink('#/fleet/revisions?service=newsletter-service', '/fleet/revisions/')(page);
+      await openFold(page, 'fold-fields');
       await expect(page.getByTestId('revision-inferred')).toContainText('Pacto could not read the inferred record', { timeout: 30_000 });
       await page.evaluate(() => window.scrollTo(0, 0));
     },
@@ -3379,14 +3399,7 @@ export const ROUTES: Route[] = [
     name: 'revision entity, 2.5 sections open',
     open: async (page) => {
       await firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/')(page);
-      for (const title of ['Announced breaks']) {
-        const sec = page.locator('details').filter({ has: page.locator('summary.ps-head', { hasText: title }) }).first();
-        await expect(sec, `${title} is on the page`).toBeAttached({ timeout: 30_000 });
-        await sec.evaluate((d) => { (d as HTMLDetailsElement).open = true; });
-        const all = sec.getByTestId('preview-show-all');
-        if (await all.count()) await all.first().click();
-      }
-      for (const fold of ['fold-interfaces', 'fold-dependencies']) await openFold(page, fold);
+      for (const fold of ['fold-interfaces', 'fold-dependencies', 'fold-breaks']) await openFold(page, fold);
       await expect(page.locator('[data-testid="revision-break"]').first()).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('name-from-ref').first()).toBeAttached();
       await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
@@ -3418,14 +3431,12 @@ export const ROUTES: Route[] = [
     },
   },
   {
-    // The scale fixture's extension rows (516-S9) live in the closed Capabilities
-    // section, which mounts nothing: open it so SPEC 22-24 run over the rows.
+    // The scale fixture's extension rows (516-S9) live in the closed Workload, state and
+    // capabilities fold (#600 P20): open it so SPEC 22-24 run over the rows.
     name: 'revision entity, extension checks open',
     open: async (page) => {
       await firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/')(page);
-      const sec = page.locator('details').filter({ has: page.locator('summary.ps-head', { hasText: 'Capabilities' }) }).first();
-      await expect(sec, 'Capabilities is on the page').toBeAttached({ timeout: 30_000 });
-      await sec.evaluate((d) => { (d as HTMLDetailsElement).open = true; });
+      await openFold(page, 'fold-workload');
       await expect(page.locator('[data-testid=ext-check]').first()).toBeVisible({ timeout: 30_000 });
       await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
     },
@@ -3786,6 +3797,38 @@ export const ROUTES: Route[] = [
     },
   },
   {
+    // The contract page's provenance, validation, field provenance and metadata folds
+    // open at real size (#600 P20): the signing chain, 8 artifacts, 40 licences, 12
+    // check suites, 200 metadata keys paged at fifty.
+    name: 'revision entity, provenance and records open',
+    open: async (page) => {
+      await firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/')(page);
+      for (const fold of ['fold-provenance', 'fold-validation', 'fold-fields', 'fold-metadata']) await openFold(page, fold);
+      await expect(page.getByTestId('sign-chain')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  {
+    // The contract page's Source fold: the bundle's pacto.yaml with line numbers (#600 P20).
+    name: 'revision entity, source open',
+    open: async (page) => {
+      await firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/')(page);
+      await openFold(page, 'fold-source');
+      await expect(page.getByTestId('contract-source').locator('pre, [role="alert"], .refusal')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  {
+    // The contract page's Search / table view opened (#600 N7).
+    name: 'revision entity, table view open',
+    open: async (page) => {
+      await firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/')(page);
+      await page.getByTestId('revision-table-toggle').getByRole('button').first().click();
+      await expect(page.getByTestId('revision-table-toggle').locator('table').first()).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  {
     name: 'target entity with environment',
     open: async (page) => {
       await page.goto('/#/fleet/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11%2Fprod%2FDeployment%2Fstorefront-web');
@@ -3983,9 +4026,8 @@ export const ROUTES: Route[] = [
     name: 'revision entity, discovery findings open',
     open: async (page) => {
       await firstLink('#/fleet/revisions?service=newsletter-service', '/fleet/revisions/')(page);
-      const d = page.getByTestId('revision-discovery-findings');
-      await expect(d).toBeAttached({ timeout: 30_000 });
-      await d.evaluate((el) => { (el as HTMLDetailsElement).open = true; });
+      await openFold(page, 'fold-validation');
+      await expect(page.getByTestId('revision-discovery-findings')).toBeVisible({ timeout: 30_000 });
       await page.evaluate(() => window.scrollTo(0, 0));
     },
   },

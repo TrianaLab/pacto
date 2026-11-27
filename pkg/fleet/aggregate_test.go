@@ -239,6 +239,9 @@ func guardedRevisionDetail(t *testing.T) *RevisionDetailData {
 			}},
 			{Type: contract.CapabilityMetrics},
 		},
+		Publish:    &contract.Publish{Bundle: "oci://ghcr.io/acme/guarded", Sign: &contract.PublishSign{Keyless: true, Identity: "ci@acme", Issuer: "https://token.actions.githubusercontent.com"}},
+		Checks:     []contract.Check{{Name: "smoke", File: "checks/smoke.yaml"}},
+		Extensions: map[string]any{"acme": map[string]any{"tier": "gold"}},
 	}
 	src := NewMemorySource("local", "local", &Collection{Revisions: []RawRevision{{
 		Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{"interfaces/openapi.json": {Data: []byte(smallOpenAPI)}}},
@@ -268,6 +271,21 @@ func TestRevisionDetail_ProjectsDeclaredPolicies(t *testing.T) {
 	}
 	if pol.Items[1].Ref != "oci://x/retention" {
 		t.Errorf("a referenced policy must keep its ref: %+v", pol.Items[1])
+	}
+}
+
+// The contract page shows every declared section (#600 P20): what the revision
+// publishes and how it signs, the suites it ships and its extensions.
+func TestRevisionDetail_ProjectsPublishChecksAndExtensions(t *testing.T) {
+	d := guardedRevisionDetail(t)
+	if d.Publish == nil || d.Publish.Bundle != "oci://ghcr.io/acme/guarded" || d.Publish.Sign == nil || d.Publish.Sign.Identity != "ci@acme" {
+		t.Errorf("publish = %+v", d.Publish)
+	}
+	if len(d.Checks) != 1 || d.Checks[0].File != "checks/smoke.yaml" {
+		t.Errorf("checks = %+v", d.Checks)
+	}
+	if d.Extensions.Count != 1 || d.Extensions.Items[0].Key != "acme.tier" || d.Extensions.Items[0].Value != "gold" {
+		t.Errorf("extensions = %+v", d.Extensions)
 	}
 }
 

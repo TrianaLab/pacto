@@ -754,11 +754,18 @@ type RevisionDetailData struct {
 	// snapshot limitations, which distinguish the two).
 	SBOM *SBOMSummary `json:"sbom,omitempty"`
 	// Metadata is the contract's declared free-form metadata, bounded at Build.
-	Metadata        RuntimePreview `json:"metadata"`
-	ExactTargets    RefPreview     `json:"exactTargets"`
-	InferredTargets RefPreview     `json:"inferredTargets"`
-	Previous        *EntityRef     `json:"previous,omitempty"`
-	Next            *EntityRef     `json:"next,omitempty"`
+	Metadata RuntimePreview `json:"metadata"`
+	// Extensions is the contract's free-form extensions map, flattened and
+	// bounded like Metadata.
+	Extensions RuntimePreview `json:"extensions"`
+	// Publish and Checks are what the contract declares for publishing and the
+	// test or eval suites it ships (pactoVersion 2.1), as declared.
+	Publish         *contract.Publish `json:"publish,omitempty"`
+	Checks          []contract.Check  `json:"checks,omitempty"`
+	ExactTargets    RefPreview        `json:"exactTargets"`
+	InferredTargets RefPreview        `json:"inferredTargets"`
+	Previous        *EntityRef        `json:"previous,omitempty"`
+	Next            *EntityRef        `json:"next,omitempty"`
 	// Position is this revision's place among its service's Revisions, newest
 	// first (1 is the newest), in the order Previous and Next walk. Current
 	// says it is the service's current revision: the newest one a target runs,
@@ -1574,6 +1581,9 @@ func (q *Query) revisionDetail(key string) (*EntityDetail, error) {
 		Docs:                  docsPreview(rev.Docs),
 		SBOM:                  rev.SBOM,
 		Metadata:              rev.Metadata,
+		Extensions:            runtimePreview(rev.Contract.Extensions),
+		Publish:               rev.Contract.Publish,
+		Checks:                rev.Contract.Checks,
 		ExactTargets:          refPreview(exact),
 		InferredTargets:       refPreview(inferred),
 		Previous:              prev,

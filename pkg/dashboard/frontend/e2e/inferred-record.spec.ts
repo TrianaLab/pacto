@@ -22,7 +22,7 @@ async function openRevision(page: Page) {
   await page.goto('/#/fleet/revisions?service=newsletter-service');
   const link = page.locator('main a[href*="/fleet/revisions/"]').first();
   await expect(link).toBeVisible({ timeout: T });
-  await page.goto(`/${await link.getAttribute('href')}`);
+  await page.goto(`/${await link.getAttribute('href')}?section=fields`); // the Field provenance fold (#600 P20)
 }
 
 test.describe('WASM demo — a service Pacto completes into an inferred record', () => {

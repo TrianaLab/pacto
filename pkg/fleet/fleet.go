@@ -1234,6 +1234,10 @@ type ContractRevision struct {
 	// LimitationRevisionDocConflict, and turns every document read into an explicit
 	// unavailable rather than an arbitrary, order-dependent winner.
 	docConflict string
+	// source is the bundle's pacto.yaml, fingerprinted at Build like a document
+	// (see docDigest), so Query.RevisionDocument serves it byte for byte or says
+	// why it cannot. Zero when the bundle has no filesystem.
+	source DocRef
 	// recordUnreadable says Build dropped this revision's pacto.inferred.yaml
 	// (LimitationInferredRecordUnreadable), so detail reads "unknown", never
 	// "nothing inferred".

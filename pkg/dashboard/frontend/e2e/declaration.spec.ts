@@ -16,8 +16,8 @@ async function openDeclared(page: Page, variant: true | 'dropped' | 'notAllowed'
   await page.goto('/#/fleet/revisions?service=newsletter-service');
   const link = page.locator('main a[href*="/fleet/revisions/"]').first();
   await expect(link).toBeVisible({ timeout: T });
-  await page.goto(`/${await link.getAttribute('href')}`);
-  const line = page.getByTestId('revision-inferred').getByTestId('inferred-declaration');
+  await page.goto(`/${await link.getAttribute('href')}?section=fields`); // the Field provenance fold (#600 P20)
+  const line = page.getByTestId('inferred-declaration');
   await expect(line).toBeVisible({ timeout: T });
   return line;
 }

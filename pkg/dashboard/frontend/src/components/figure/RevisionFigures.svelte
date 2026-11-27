@@ -15,8 +15,20 @@
   import { fleetEntityListUrl, fleetEntityUrl } from '../../lib/router.ts';
   import { elidable } from '../../lib/elide.ts';
 
-  /** @type {{ stages: any[], revision: any, self: string, service: string, historyHref: string }} */
-  let { stages, revision, self, service, historyHref } = $props();
+  /** @type {{ stages: any[], revision: any, self: string, service: string, historyHref: string, parts?: string[] }} */
+  // parts picks the figures a fold draws: the contract page puts the validation rail in
+  // Validation and checks and the evidence in Provenance (#600 P20).
+  let { stages, revision, self, service, historyHref, parts = ['validation', 'around', 'evidence'] } = $props();
+  const RAIL_KEY = [
+    { glyph: '✓', label: 'Stage passed', tone: 'ok' },
+    { glyph: '✕', label: 'Stage failed', tone: 'err' },
+    { glyph: '?', label: 'Not verified: the stage could not check everything', tone: 'neutral' },
+    { label: 'Hatched with a dashed wire: the stage did not run, never a pass', line: 'proj' },
+  ];
+  const AROUND_KEY = [{ label: 'Dashed layer: a neighbouring revision', line: 'proj' }, { label: 'Accent layer: this revision', tone: 'accent' }];
+  const EVIDENCE_KEY = [
+    { label: 'Reported', line: 'obs' }, { label: 'Stale or partial', line: 'stale' }, { label: 'Unavailable', line: 'broken' },
+  ];
   const v = $derived(validationModel(stages));
   const label = (/** @type {any} */ r) => inService(r, service).label ?? r.key ?? '';
   const s = $derived(revisionStackModel({ key: self, version: revision.version, label: revision.version || self }, revision.previous, revision.next, label));
@@ -28,15 +40,16 @@
   const version = $derived(revision.version || self);
 </script>
 
-{#if stages.length}
-  <Figure id="validation" testid="revision-validation-figure" question={v.question} alt={v.alt} wires={v.wires} steps={v.steps} walk
+{#if stages.length && parts.includes('validation')}
+  <Figure id="validation" key={RAIL_KEY} testid="revision-validation-figure" question={v.question} alt={v.alt} wires={v.wires} steps={v.steps} walk
     rowMin={v.stations.length * 150} autoplay={v.autoplay} autoKey={v.key}>
     {#snippet stage()}<Rail stations={v.stations} />{/snippet}
     {#snippet caption()}{v.summary}{/snippet}
   </Figure>
 {/if}
 
-<Figure id="around" testid="revision-around-figure" narrow question="What is around this revision?" alt={s.alt} wires={s.wires}>
+{#if parts.includes('around')}
+<Figure id="around" key={AROUND_KEY} testid="revision-around-figure" narrow question="What is around this revision?" alt={s.alt} wires={s.wires}>
   {#snippet stage()}<StackRows layers={s.layers} rows={s.rows} />{/snippet}
   {#snippet aside()}
     <dl class="facts">
@@ -52,9 +65,10 @@
   {/snippet}
   {#snippet caption()}{s.summary} {countOf(running, 'target')} of the service's {formatCount(revision.serviceTargets ?? 0)} run this revision.{' '}<span class="fig-ref">Dashed layers are the neighbours; the accent layer is this revision.</span>{/snippet}
 </Figure>
+{/if}
 
-{#if ev.total}
-  <Figure id="evidence" testid="revision-evidence-figure" narrow question="Where does the evidence about it come from?"
+{#if ev.total && parts.includes('evidence')}
+  <Figure id="evidence" key={EVIDENCE_KEY} testid="revision-evidence-figure" narrow question="Where does the evidence about it come from?"
     alt={`${countOf(ev.total, 'source')} report about ${version}: ${formatCount(evc.available ?? 0)} current, ${formatCount((evc.stale ?? 0) + (evc.partial ?? 0))} stale or partial, ${formatCount(evc.unavailable ?? 0)} unavailable.`} wires={ev.wires}>
     {#snippet stage()}
       <div class="evfig">

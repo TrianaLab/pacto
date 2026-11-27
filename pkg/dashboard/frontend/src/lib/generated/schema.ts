@@ -801,7 +801,7 @@ export interface paths {
         };
         /**
          * Read a revision document
-         * @description Reads ONE in-bundle document body belonging to exactly the given canonical revision. The path must be one the revision already published in its docs list, which is what prevents traversal and cross-revision reads; the body is size-bounded and an oversized or unreadable document is an explicit error rather than empty content.
+         * @description Reads ONE in-bundle document body belonging to exactly the given canonical revision. The path must be one the revision already published in its docs list, or pacto.yaml for the contract document itself, which is what prevents traversal and cross-revision reads; the body is size-bounded and an oversized or unreadable document is an explicit error rather than empty content.
          */
         get: operations["fleet-revision-document"];
         put?: never;
@@ -8980,6 +8980,7 @@ export interface components {
         ProductRevisionDetail: {
             breaks: components["schemas"]["ProductBreaksPreview"];
             capabilities: components["schemas"]["Fleet.CapabilitiesPreview"];
+            checks?: components["schemas"]["Contract.Check"][] | null;
             configurations: components["schemas"]["ProductConfigurationsPreview"];
             contractCompleteness?: components["schemas"]["Fleet.ServiceCompleteness"];
             current?: boolean;
@@ -8992,6 +8993,7 @@ export interface components {
             evidenceSourceCounts: components["schemas"]["Fleet.SourceCounts"];
             evidenceSources: components["schemas"]["ProductRefPreview"];
             exactTargets: components["schemas"]["ProductRefPreview"];
+            extensions: components["schemas"]["Fleet.RuntimePreview"];
             /** Format: int64 */
             hiddenDependencies?: number;
             identity: components["schemas"]["Fleet.RevisionIdentity"];
@@ -9021,6 +9023,7 @@ export interface components {
             position: number;
             previous?: components["schemas"]["ProductRef"];
             provenance: components["schemas"]["Fleet.RevisionProvenance"];
+            publish?: components["schemas"]["Contract.Publish"];
             readiness?: components["schemas"]["Fleet.ProductReadiness"];
             readinessHistory?: components["schemas"]["Contract.ReadinessRevision"][] | null;
             /** Format: int64 */

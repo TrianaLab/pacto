@@ -100,7 +100,7 @@ func docQuery(t *testing.T) (*fleet.Query, string) {
 	src := fleet.NewMemorySource("local", "local", &fleet.Collection{Revisions: []fleet.RawRevision{{
 		Bundle: &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.4", Workload: contract.WorkloadService,
 			Service: contract.Service{Name: "payments", Version: "1.0.0"}},
-			FS: fstest.MapFS{"docs/overview.md": {Data: []byte("# Payments\n")}}},
+			FS: fstest.MapFS{"docs/overview.md": {Data: []byte("# Payments\n")}, "pacto.yaml": {Data: []byte("service:\n  name: payments\n")}}},
 		Digest: "sha256:" + strings.Repeat("a", 64)}}})
 	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{}, src)
 	if err != nil {
@@ -132,8 +132,11 @@ func TestRevisionDocumentTool(t *testing.T) {
 	if text, isErr := call(hide, map[string]any{"key": key, "path": "docs/overview.md"}); !isErr || !strings.Contains(text, "not found") {
 		t.Errorf("a revision the view hides: %v %s", isErr, text)
 	}
-	if text, isErr := call(nil, map[string]any{"key": key, "path": "pacto.yaml"}); !isErr || !strings.Contains(text, "not found") {
+	if text, isErr := call(nil, map[string]any{"key": key, "path": "secrets/key.pem"}); !isErr || !strings.Contains(text, "not found") {
 		t.Errorf("a path outside docs: %v %s", isErr, text)
+	}
+	if text, isErr := call(nil, map[string]any{"key": key, "path": "pacto.yaml"}); isErr || !strings.Contains(text, "name: payments") {
+		t.Errorf("the contract source: %v %s", isErr, text)
 	}
 }
 
