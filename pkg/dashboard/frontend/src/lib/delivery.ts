@@ -889,7 +889,8 @@ export function placementSourceLabel(p: Pick<MemberPlanOf['placement'], 'source'
 /** memberRefusalLine is one refused-list row from a member: its intake refused the
  *  request, or its gates rejected the promote it raised (code Rejected). */
 export function memberRefusalLine(r: { code?: string; reason: string }): string {
-  if (r.code === 'Rejected') return `The member's gates rejected the promote: ${r.reason}.`.replace(/\.\.$/, '.');
+  // A promote the member's gates rejected is Refused (Rejected from a hub before refusal-catalog/v1).
+  if (r.code === 'Refused' || r.code === 'Rejected') return `The member's gates rejected the promote: ${r.reason}.`.replace(/\.\.$/, '.');
   return `The member refused the request${r.code ? ` (${r.code})` : ''}: ${r.reason}.`.replace(/\.\.$/, '.');
 }
 

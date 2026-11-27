@@ -2556,7 +2556,7 @@ describe('refused publishes', () => {
       refusals: [
         { service: 'billing', version: '', check: 'member', cluster: 'us-prod', code: 'NotAllowedHere', digest: 'sha256:dig', reason: 'alice may not create operations in billing',
           actor: 'oidc:alice@acme.com', at: '2026-11-24T09:00:00Z', verified: true },
-        { service: 'billing', version: '', check: 'member', cluster: 'eu-prod', namespace: 'billing', stage: 'billing-prod', code: 'Rejected', reason: 'pacto.published: no publisher signature for billing', at: '2026-11-24T08:00:00Z', verified: true },
+        { service: 'billing', version: '', check: 'member', cluster: 'eu-prod', namespace: 'billing', stage: 'billing-prod', code: 'Refused', reason: 'pacto.published: no publisher signature for billing', at: '2026-11-24T08:00:00Z', verified: true },
       ] });
     const { target, destroy } = render(DeliveryPublishView);
     await settle();

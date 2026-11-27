@@ -576,6 +576,7 @@ describe('memberRefusalLine', () => {
   it('says whether the member refused the request or its gates rejected the promote', () => {
     expect(memberRefusalLine({ code: 'NotAllowedHere', reason: 'alice may not create operations in billing' })).toBe('The member refused the request (NotAllowedHere): alice may not create operations in billing.');
     expect(memberRefusalLine({ code: 'Rejected', reason: 'pacto.published: no publisher signature' })).toBe("The member's gates rejected the promote: pacto.published: no publisher signature.");
+    expect(memberRefusalLine({ code: 'Refused', reason: 'pacto.published: no publisher signature' })).toBe("The member's gates rejected the promote: pacto.published: no publisher signature.");
     expect(memberRefusalLine({ reason: 'x' })).toBe('The member refused the request: x.');
   });
 });
