@@ -149,6 +149,20 @@ type ProductReadiness struct {
 	Checks        ReadinessChecksPreview `json:"checks"`
 }
 
+// readinessHistory is the readiness revision log decl declares, as written,
+// at most MaxDetailPreview entries, and the count of every entry when more
+// were declared.
+func readinessHistory(decl *contract.Readiness) ([]contract.ReadinessRevision, int) {
+	if decl == nil || len(decl.History) == 0 {
+		return nil, 0
+	}
+	h, total, trunc := boundSlice(decl.History, MaxDetailPreview)
+	if !trunc {
+		total = 0
+	}
+	return h, total
+}
+
 // productReadiness maps a raw readiness.Result to the bounded product shape,
 // preserving every scalar fact and bounding the per-check list. A nil result
 // (no readiness declared) yields nil.
@@ -706,7 +720,12 @@ type RevisionDetailData struct {
 	Provenance RevisionProvenance           `json:"provenance"`
 	Valid      bool                         `json:"valid"`
 	Readiness  *ProductReadiness            `json:"readiness,omitempty"`
-	Validation FindingsPreview              `json:"validation"`
+	// ReadinessHistory is the revision log the contract declares for its
+	// readiness assessment, at most MaxDetailPreview entries;
+	// ReadinessHistoryTotal counts every entry when more were declared.
+	ReadinessHistory      []contract.ReadinessRevision `json:"readinessHistory,omitempty"`
+	ReadinessHistoryTotal int                          `json:"readinessHistoryTotal,omitempty"`
+	Validation            FindingsPreview              `json:"validation"`
 	// Stages is how each stage of the validation run ended, in run order. Empty
 	// when the contract document was never validated.
 	Stages []ValidationStage `json:"stages"`
@@ -1524,44 +1543,49 @@ func (q *Query) revisionDetail(key string) (*EntityDetail, error) {
 	shownEvidence, nEvidence, moreEvidence := boundSlice(evidenceRefs, MaxEvidenceSources)
 	cfgRefs, polRefs := q.revisionRefResolutions(rev.Key)
 	cfgs, pols := withSchemaContent(q.snap, rev, withConfigResolutions(rev.configurations, cfgRefs), policiesPreview(rev.Contract.Policies, polRefs))
+	envs := environmentsPreview(MarkExpired(rev.Environments, q.snap.GeneratedAt))
+	withEnvironmentSets(rev, envs.Items)
+	history, historyTotal := readinessHistory(rev.Contract.Readiness)
 	data := &RevisionDetailData{
-		Configurations:       cfgs,
-		Policies:             pols,
-		Service:              q.serviceRef(rev.ServiceKey),
-		Version:              rev.Version,
-		PactoVersion:         rev.PactoVersion,
-		Lifecycle:            rev.Contract.Service.Lifecycle,
-		Identity:             revisionIdentity(rev.Digest, rev.RequestedRef, rev.ResolvedRef),
-		Provenance:           revisionProvenance(rev),
-		Valid:                rev.Valid,
-		Readiness:            productReadiness(rev.Readiness),
-		Validation:           findingsPreview(rev.Validation),
-		Stages:               append([]ValidationStage{}, rev.Stages...),
-		Environments:         environmentsPreview(MarkExpired(rev.Environments, q.snap.GeneratedAt)),
-		Capabilities:         capabilitiesPreview(rev.Contract.Capabilities, rev.Extensions),
-		Interfaces:           interfacesPreview(rev.Contract.Interfaces, rev.Tools, rev.SpecsRead, q.snap.GeneratedAt),
-		Breaks:               q.breaksPreview(rev),
-		InferredUnreadable:   rev.recordUnreadable,
-		Workload:             rev.Contract.Workload,
-		State:                stateSummary(rev.Contract.State),
-		Dependencies:         relationshipsPreview(q.revisionEdges(rev.Key)),
-		Tools:                toolsPreview(rev.Tools),
-		Skills:               stringsPreview(rev.Skills),
-		Docs:                 docsPreview(rev.Docs),
-		SBOM:                 rev.SBOM,
-		Metadata:             rev.Metadata,
-		ExactTargets:         refPreview(exact),
-		InferredTargets:      refPreview(inferred),
-		Previous:             prev,
-		Next:                 next,
-		Position:             place.position,
-		Revisions:            place.revisions,
-		Current:              place.current,
-		CurrentRevision:      place.currentRef,
-		ServiceTargets:       place.targets,
-		EvidenceSources:      RefPreview{Total: nEvidence, Count: len(shownEvidence), Truncated: moreEvidence, Items: shownEvidence},
-		EvidenceSourceCounts: evidenceCounts,
-		Ownership:            revisionOwnership(rev),
+		Configurations:        cfgs,
+		Policies:              pols,
+		Service:               q.serviceRef(rev.ServiceKey),
+		Version:               rev.Version,
+		PactoVersion:          rev.PactoVersion,
+		Lifecycle:             rev.Contract.Service.Lifecycle,
+		Identity:              revisionIdentity(rev.Digest, rev.RequestedRef, rev.ResolvedRef),
+		Provenance:            revisionProvenance(rev),
+		Valid:                 rev.Valid,
+		Readiness:             productReadiness(rev.Readiness),
+		ReadinessHistory:      history,
+		ReadinessHistoryTotal: historyTotal,
+		Validation:            findingsPreview(rev.Validation),
+		Stages:                append([]ValidationStage{}, rev.Stages...),
+		Environments:          envs,
+		Capabilities:          capabilitiesPreview(rev.Contract.Capabilities, rev.Extensions),
+		Interfaces:            interfacesPreview(rev.Contract.Interfaces, rev.Tools, rev.SpecsRead, q.snap.GeneratedAt),
+		Breaks:                q.breaksPreview(rev),
+		InferredUnreadable:    rev.recordUnreadable,
+		Workload:              rev.Contract.Workload,
+		State:                 stateSummary(rev.Contract.State),
+		Dependencies:          relationshipsPreview(q.revisionEdges(rev.Key)),
+		Tools:                 toolsPreview(rev.Tools),
+		Skills:                stringsPreview(rev.Skills),
+		Docs:                  docsPreview(rev.Docs),
+		SBOM:                  rev.SBOM,
+		Metadata:              rev.Metadata,
+		ExactTargets:          refPreview(exact),
+		InferredTargets:       refPreview(inferred),
+		Previous:              prev,
+		Next:                  next,
+		Position:              place.position,
+		Revisions:             place.revisions,
+		Current:               place.current,
+		CurrentRevision:       place.currentRef,
+		ServiceTargets:        place.targets,
+		EvidenceSources:       RefPreview{Total: nEvidence, Count: len(shownEvidence), Truncated: moreEvidence, Items: shownEvidence},
+		EvidenceSourceCounts:  evidenceCounts,
+		Ownership:             revisionOwnership(rev),
 	}
 	data.PactoVersionCurrent, data.PactoVersionUnknown = pactoVersionStatus(rev.PactoVersion)
 	data.MigratedFrom = migratedFrom(rev)

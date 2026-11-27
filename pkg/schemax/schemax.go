@@ -27,6 +27,11 @@ type Property struct {
 	Key   string `json:"key"`
 	Value string `json:"value"`
 	Type  string `json:"type"`
+	// Required and Description are what a schema property declares: listed in
+	// its parent's required array, and its description. A values map sets
+	// neither.
+	Required    bool   `json:"required,omitempty"`
+	Description string `json:"description,omitempty"`
 }
 
 // unmarshalSpec parses a schema document as JSON (for .json paths) or YAML.
@@ -72,14 +77,26 @@ func (spec Doc) Properties() []Property {
 		return nil
 	}
 	var out []Property
-	flattenProps("", props, false, &out)
+	flattenProps("", props, requiredSet(spec["required"]), false, &out)
 	return out
+}
+
+// requiredSet is the names a schema's required array lists.
+func requiredSet(raw any) map[string]bool {
+	list, _ := raw.([]any)
+	set := make(map[string]bool, len(list))
+	for _, n := range list {
+		if s, ok := n.(string); ok {
+			set[s] = true
+		}
+	}
+	return set
 }
 
 // flattenProps recursively walks JSON Schema properties, producing Property
 // entries. Nested objects use dot-notation (e.g. "cors.enabled"). masked is
 // true under a writeOnly object, whose children inherit the mask.
-func flattenProps(prefix string, props map[string]any, masked bool, out *[]Property) {
+func flattenProps(prefix string, props map[string]any, required map[string]bool, masked bool, out *[]Property) {
 	keys := make([]string, 0, len(props))
 	for k := range props {
 		keys = append(keys, k)
@@ -99,11 +116,14 @@ func flattenProps(prefix string, props map[string]any, masked bool, out *[]Prope
 		// If this property is an object with sub-properties, recurse.
 		if subType, _ := propRaw["type"].(string); subType == "object" {
 			if subProps, ok := propRaw["properties"].(map[string]any); ok {
-				flattenProps(fullKey, subProps, m, out)
+				flattenProps(fullKey, subProps, requiredSet(propRaw["required"]), m, out)
 				continue
 			}
 		}
-		*out = append(*out, leaf(fullKey, propRaw, m))
+		p := leaf(fullKey, propRaw, m)
+		p.Required = required[k]
+		p.Description, _ = propRaw["description"].(string)
+		*out = append(*out, p)
 	}
 }
 

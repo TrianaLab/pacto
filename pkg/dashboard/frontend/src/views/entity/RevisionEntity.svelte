@@ -10,10 +10,9 @@
   import FindingList from '../../components/FindingList.svelte';
   import LimitationsSection from '../../components/LimitationsSection.svelte';
   import HorizontalBars from '../../components/viz/HorizontalBars.svelte';
-  import HelpTip from '../../components/HelpTip.svelte';
-  import EnvironmentList from '../../components/EnvironmentList.svelte';
-  import PolicyList from '../../components/PolicyList.svelte';
-  import ConfigurationList from '../../components/ConfigurationList.svelte';
+  import ContractConfiguration from '../../components/ContractConfiguration.svelte';
+  import ContractEnvironments from '../../components/ContractEnvironments.svelte';
+  import ContractReadiness from '../../components/ContractReadiness.svelte';
   import InferredFieldList from '../../components/InferredFieldList.svelte';
   import BundleProvenance from '../../components/BundleProvenance.svelte';
   import ProvenanceMark from '../../components/ProvenanceMark.svelte';
@@ -129,7 +128,6 @@
 
   // The environments check: a failure or a value set Pacto could not check stays open;
   // a clean run is inspection detail.
-  const envItems = $derived(d.environments?.items ?? []);
   // The counts come from the backend over every environment, not the bounded preview, so
   // a failure past the preview never reads as "Every environment passed".
   const envCounts = $derived({ fail: d.environments?.failed ?? 0, unverified: d.environments?.unverified ?? 0, skip: d.environments?.skipped ?? 0 });
@@ -197,6 +195,15 @@
     d.unresolvedDependencies?.total ? `${formatCount(d.unresolvedDependencies.total)} unresolved or external` : '',
     d.hiddenDependencies ? `${formatCount(d.hiddenDependencies)} hidden` : '',
   ].filter(Boolean).join(' · '));
+  // The folds of #600 P19: configuration, values per environment and readiness.
+  const configOpen = $derived(section === 'config' || ['cfq', 'cff', 'cfp'].some((k) => !!hashParam(k)));
+  const envsAsked = $derived(section === 'environments' || ['envf', 'envp', 'mkp', 'mep'].some((k) => !!hashParam(k)));
+  const readinessOpen = $derived(section === 'readiness' || !!hashParam('rcf') || !!hashParam('rcp') || (!!r && (!r.passing || r.expired)));
+  const configMeta = $derived([countOf(d.configurations?.total ?? 0, 'configuration block'), countOf(d.policies?.total ?? 0, 'policy', 'policies')].join(' · '));
+  const envTemp = $derived((d.environments?.items ?? []).filter((e) => e.lifetime === 'temporary').length);
+  const envExpired = $derived((d.environments?.items ?? []).filter((e) => e.expired).length);
+  const envMeta = $derived([countOf(d.environments?.total ?? 0, 'environment'), envTemp ? `${formatCount(envTemp)} temporary` : '', envExpired ? `${formatCount(envExpired)} expired` : ''].filter(Boolean).join(' · '));
+  const readinessMeta = $derived(r ? `score ${r.score} of minimum ${r.minScore} · ${r.expired ? 'expired' : r.passing ? 'passing' : 'below the minimum'} · ${countOf(r.checks?.total ?? 0, 'claim')}` : 'not declared');
   const ifaceMeta = $derived([countOf(d.interfaces?.total ?? 0, 'interface'), ifaceSummary].filter(Boolean).join(' · '));
   // Running here: the targets that run this revision, exact matches first.
   const running = $derived([
@@ -378,72 +385,11 @@
     </details>
   {/if}
 
-  {#if r}
-    <section class="re-readiness" id="sec-readiness" data-toc="Readiness">
-      <div class="rr-head">
-        <h2 class="t-section-title">Readiness</h2>
-        <HelpTip label="readiness" text="The preparedness the authors declare for this revision, read from its contract." />
-        <IdentityBadge label={r.passing ? 'Passing' : 'Not passing'} tone={r.passing ? 'ok' : 'warn'} />
-      </div>
-      <!-- The distinction a first-time user cannot guess from the word "readiness":
-           this is the contract's own self-assessment of how prepared this revision is,
-           scored against a gate its authors declared. It says nothing about whether the
-           running system obeys the contract -- that is compliance, shown on the targets. -->
-      <p class="rr-line t-body">Score {r.score} / {r.minScore} required · {formatCount(r.doneCount)} done · {formatCount(r.partialCount)} partial · {formatCount(r.notDoneCount)} not done{r.deferredCount ? ` · ${r.deferredCount} deferred` : ''}{r.expired ? ' · expired' : ''}</p>
-      {#if (r.checks?.count ?? 0) > 0}
-        <!-- Requirement 13 draws the line here and not on the section: FAILING readiness
-             detail is an active problem and stays open; a passing gate's check-by-check
-             breakdown is inspection detail, so it opens on request. The score line above
-             is visible either way, so the state is never hidden -- only its evidence. -->
-        <PreviewSection title="Readiness checks" level={3} role="subsection" collapsible open={!r.passing} summary={r.passing ? 'All declared checks accounted for' : 'Open to see which checks are outstanding'} total={r.checks?.total ?? 0} count={r.checks?.count ?? 0} truncated={r.checks?.truncated}>
-          <ul class="re-checks">
-            {#each r.checks.items as c, ci (`${c.id}:${ci}`)}
-              <li>
-                <IdentityBadge label={c.status || 'unknown'} tone={c.status === 'done' ? 'ok' : (c.status === 'not-done' ? 'warn' : 'neutral')} />
-                <span class="rc-id">{c.id}</span>
-                {#if c.category}<span class="rc-cat">{c.category}</span>{/if}
-                {#if c.description}<span class="rc-desc">{c.description}</span>{/if}
-              </li>
-            {/each}
-          </ul>
-        </PreviewSection>
-      {/if}
-    </section>
-  {:else}
-    <!-- Triage sends people here from a "Revision has no readiness assessment" item, and
-         the page used to answer with silence -- the one fact they came for was the one
-         thing missing. Absence is a state worth naming, and naming it is also where the
-         distinction gets taught: nothing declared is not the same as declared and failing. -->
-    <section class="re-readiness" id="sec-readiness" data-toc="Readiness">
-      <div class="rr-head">
-        <h2 class="t-section-title">Readiness</h2>
-        <IdentityBadge label="Not declared" tone="neutral" />
-      </div>
-      <p class="rr-lead t-body-2">This revision declares no readiness gate, so it has nothing to pass or fail.</p>
-    </section>
-  {/if}
-
   <!-- Validation findings are confirmed defects in the contract itself, so they rank
        with readiness rather than below four inventory sections. -->
   {#if (d.validation?.count ?? 0) > 0}
     <PreviewSection title="Validation findings" tone="err" total={d.validation?.total ?? 0} count={d.validation?.count ?? 0} truncated={d.validation?.truncated}>
       <FindingList items={d.validation?.items ?? []} />
-    </PreviewSection>
-  {/if}
-
-  {#if (d.environments?.total ?? 0) > 0}
-    <PreviewSection
-      title="Environments"
-      tone={envFailed ? 'err' : ''}
-      collapsible
-      open={envOpen}
-      summary={envSummary}
-      help="Each environment's values file, checked against the schemas of the configurations it sets."
-      total={d.environments?.total ?? 0}
-      count={d.environments?.count ?? 0}
-      truncated={d.environments?.truncated}
-    >
-      <EnvironmentList items={envItems} asOf={detail.meta?.asOf ?? ''} />
     </PreviewSection>
   {/if}
 
@@ -485,34 +431,6 @@
     </PreviewSection>
   {/if}
 
-  {#if (d.configurations?.count ?? 0) > 0}
-  <PreviewSection
-    title="Configuration"
-    collapsible
-    open={false}
-    total={d.configurations?.total ?? 0}
-    count={d.configurations?.count ?? 0}
-    truncated={d.configurations?.truncated}
-    empty="This revision declares no configuration."
-  >
-    <ConfigurationList items={d.configurations?.items ?? []} />
-  </PreviewSection>
-  {/if}
-
-  {#if (d.policies?.count ?? 0) > 0}
-  <PreviewSection
-    title="Policies"
-    collapsible
-    open={false}
-    total={d.policies?.total ?? 0}
-    count={d.policies?.count ?? 0}
-    truncated={d.policies?.truncated}
-    empty="This revision declares no policies."
-  >
-    <PolicyList items={d.policies?.items ?? []} />
-  </PreviewSection>
-  {/if}
-
   <PreviewSection
     title="Capabilities"
     collapsible
@@ -544,7 +462,7 @@
   </PreviewSection>
 
   {#if d.workload || state}
-    <section class="re-facts">
+    <section class="re-facts" data-field="state.type state.persistence.scope state.persistence.durability state.dataCriticality {df(P, 'state.type', 'state.persistenceScope', 'state.persistenceDurability', 'state.dataCriticality')}">
       {#if d.workload}<div class="re-fact"><span class="re-k">Workload</span><span>{d.workload}</span></div>{/if}
       {#if state?.type}<div class="re-fact"><span class="re-k">State</span><span>{state.type}</span></div>{/if}
       {#if state?.persistenceScope}<div class="re-fact"><span class="re-k">Persistence scope</span><span>{state.persistenceScope}</span></div>{/if}
@@ -579,6 +497,30 @@
       {#if d.hiddenDependencies}<p class="ri-note" data-testid="revision-deps-hidden">{countOf(d.hiddenDependencies, 'dependency', 'dependencies')} hidden by your Kubernetes permissions.</p>{/if}
     </Fold>
   {/if}
+
+  {#if (d.configurations?.count ?? 0) > 0 || (d.policies?.count ?? 0) > 0}
+    <Fold title="Configuration and policies" id="sec-config" toc meta={configMeta} open={configOpen} testid="fold-config">
+      <ContractConfiguration revision={d} />
+    </Fold>
+  {/if}
+
+  {#if (d.environments?.total ?? 0) > 0}
+    <!-- A failure, or a value set Pacto could not check, keeps the fold open. -->
+    <Fold title="Environments and values" id="sec-environments" toc meta={envMeta} open={envOpen || envsAsked} testid="fold-environments">
+      <p class="ri-note">{envSummary}. Each environment's values file is checked against the schemas of the configurations it sets.</p>
+      <ContractEnvironments revision={d} {asOf} />
+    </Fold>
+  {/if}
+
+  <!-- Readiness below its minimum or expired is a problem, so its fold starts open. -->
+  <Fold title="Readiness" id="sec-readiness" toc meta={readinessMeta} open={readinessOpen} testid="fold-readiness">
+    <p class="ri-note">The preparedness the authors declare for this revision, read from its contract; whether the running system obeys the contract is on its targets.</p>
+    {#if r}
+      <ContractReadiness readiness={r} history={d.readinessHistory ?? []} historyTotal={d.readinessHistoryTotal ?? 0} />
+    {:else}
+      <p class="ri-note" data-testid="readiness-none">Not declared: this revision declares no readiness gate, so it has nothing to pass or fail.</p>
+    {/if}
+  </Fold>
 
 
 
@@ -712,20 +654,13 @@
   .re-ctrunc { margin: var(--sp-2) 0 0; color: var(--c-text-3); }
   .re-delivery { display: flex; flex-direction: column; gap: var(--sp-2); }
   .re-delivery h2 { margin: 0; }
-  .re-readiness, .re-sbom { border: 1px solid var(--c-border); border-radius: var(--radius-md); padding: var(--sp-4); background: var(--c-surface); }
-  .re-readiness { display: flex; flex-direction: column; gap: var(--sp-3); }
-  .rr-head { display: flex; align-items: center; gap: var(--sp-3); }
-  .rr-head h2 { margin: 0; }
-  .rr-line, .rr-lead { margin: 0; }
   /* A section that happens to collapse must not rank below one that does not, so the
      title keeps full section weight and colour inside the summary. */
+  .re-sbom { border: 1px solid var(--c-border); border-radius: var(--radius-md); padding: var(--sp-4); background: var(--c-surface); }
   .re-sbom > summary h2 { margin: 0; color: var(--c-text); }
   .re-sbom > summary:hover h2 { color: var(--c-accent); }
   .re-sbom-gist { margin-left: auto; }
   .re-sbom-panel { display: flex; flex-direction: column; gap: var(--sp-3); margin-top: var(--sp-3); }
-  .re-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
-  .re-checks li { display: flex; gap: var(--sp-2); align-items: baseline; flex-wrap: wrap; font-size: var(--text-sm); }
-  .rc-id { color: var(--c-text); }
   .rc-cat, .rc-desc { color: var(--c-text-3); }
   .rt-method { font-family: var(--font-mono, monospace); text-transform: uppercase; color: var(--c-text-2); }
   .rt-path { font-family: var(--font-mono, monospace); color: var(--c-text); overflow-wrap: anywhere; }

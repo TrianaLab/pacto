@@ -36,7 +36,7 @@ export type PageRenderer = (target: HTMLElement) => Promise<void>;
 export const ENFORCED_PAGES: Record<string, { render: PageRenderer; sections?: string[] }> = {
   service: { render: renderService },
   // The contract page is redrawn in three phases (#600 P18 to P20).
-  revision: { render: renderRevision, sections: ['header', 'owner', 'interfaces', 'dependencies', 'running-here'] },
+  revision: { render: renderRevision, sections: ['header', 'owner', 'interfaces', 'dependencies', 'running-here', 'configuration', 'policies', 'environments', 'readiness'] },
 };
 
 const { detailFn, attentionFn } = vi.hoisted(() => ({ detailFn: vi.fn(), attentionFn: vi.fn() }));

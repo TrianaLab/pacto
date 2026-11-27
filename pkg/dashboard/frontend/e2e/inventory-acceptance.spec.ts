@@ -379,14 +379,15 @@ test('a revision passing its own readiness gate can still run on a target that d
   expect(pair, 'the demo fleet has no passing revision running on a non-compliant target').not.toBeNull();
 
   await boot(page, `#/fleet/revisions/${encodeURIComponent(pair!.revision)}`);
-  const readiness = page.locator('#sec-readiness');
+  const readiness = page.getByTestId('fold-readiness');
   await expect(readiness).toBeVisible({ timeout: 30_000 });
 
   // Both verdicts on one page, each attached to its own subject and neither restated as
   // the other: the revision's gate passes, and the target it runs on is non-compliant.
   await expect(readiness).toContainText('Passing');
   await expect(readiness).toContainText('read from its contract');
-  const targetRow = page.locator('.ref-row').filter({ hasText: pair!.target.split('/').pop()! }).first();
+  // Running here draws each target as a card (#600 P18).
+  const targetRow = page.getByTestId('revision-running-cards').locator('li').filter({ hasText: pair!.target.split('/').pop()! }).first();
   await expect(targetRow).toContainText('Not compliant', { timeout: 30_000 });
 
   // The page header carries the REVISION's status. Whatever it says, it does not

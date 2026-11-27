@@ -20,7 +20,7 @@
     {#if content.description}<p class="sc-note">{content.description}</p>{/if}
     {#if props.length}
       <dl class="sc-kv">
-        {#each props as p, i (`${p.key}:${i}`)}<div><dt>{p.key}</dt><dd><span class="sc-type">{p.type}</span>{#if p.value}{' '}{p.value}{/if}</dd></div>{/each}
+        {#each props as p, i (`${p.key}:${i}`)}<div><dt>{p.key}</dt><dd><span class="sc-type">{p.type}{p.required ? ' · required' : ''}</span>{#if p.value}{' '}{p.value}{/if}{#if p.description}<span class="sc-desc">{p.description}</span>{/if}</dd></div>{/each}
       </dl>
     {:else}
       <p class="sc-note">The schema declares no properties.</p>
@@ -37,5 +37,6 @@
   .sc-kv dt { color: var(--c-text-2); overflow-wrap: anywhere; min-inline-size: 0; }
   .sc-kv dd { margin: 0; overflow-wrap: anywhere; min-inline-size: 0; }
   .sc-type { color: var(--c-text-3); }
+  .sc-desc { display: block; font-family: var(--font-sans); color: var(--c-text-3); }
   .sc-note { margin: 0; font-size: var(--text-sm); color: var(--c-text-3); overflow-wrap: anywhere; }
 </style>

@@ -912,7 +912,7 @@ describe('FleetEntityView — owner and source pages (G)', () => {
       },
     });
     const { target, component } = await mountView('revision', 'domain-a/app@sha256:1');
-    await vi.waitFor(() => expect(target.textContent).toContain('Readiness checks'));
+    await vi.waitFor(() => expect(target.textContent).toContain('has-health'));
     openAll(target);
     const text = (target.textContent || '').replace(/\s+/g, ' ');
     // Ownership rendered (not just a count).

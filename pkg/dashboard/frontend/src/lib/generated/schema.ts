@@ -4081,8 +4081,22 @@ export interface components {
             /** @description Declared owner of this environment */
             owner?: components["schemas"]["Contract.Owner"];
             reason?: string;
+            /** @description Declared: each configuration value path this environment's values file sets, never the value; at most 200 */
+            sets?: components["schemas"]["Fleet.EnvironmentSet"][] | null;
+            /**
+             * Format: int64
+             * @description How many value paths the values file sets, when more than sets holds
+             */
+            setsTotal?: number;
+            /** @description Why the values file could not be read; which values it sets is then unknown */
+            setsUnread?: string;
             /** @enum {string} */
             status: "pass" | "fail" | "unverified" | "skip";
+        };
+        "Fleet.EnvironmentSet": {
+            configuration: string;
+            /** @description Dotted path inside the configuration, as the schema properties name it */
+            path: string;
         };
         "Fleet.EnvironmentsPreview": {
             /** Format: int64 */
@@ -9008,6 +9022,9 @@ export interface components {
             previous?: components["schemas"]["ProductRef"];
             provenance: components["schemas"]["Fleet.RevisionProvenance"];
             readiness?: components["schemas"]["Fleet.ProductReadiness"];
+            readinessHistory?: components["schemas"]["Contract.ReadinessRevision"][] | null;
+            /** Format: int64 */
+            readinessHistoryTotal?: number;
             /** Format: int64 */
             revisions: number;
             sbom?: components["schemas"]["Fleet.SBOMSummary"];
@@ -9703,7 +9720,9 @@ export interface components {
             version: string;
         };
         "Schemax.Property": {
+            description?: string;
             key: string;
+            required?: boolean;
             type: string;
             value: string;
         };

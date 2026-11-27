@@ -1031,6 +1031,30 @@ export function installScaleFixture(): void {
           ];
           caps.total = caps.count = caps.items.length;
         }
+        // Configuration, values per environment and readiness at real size (#600 P19):
+        // one block of 100 keys with long names (every thirteenth a secret, its declared
+        // value present to prove it never shows), 120 environments (20 persistent, 100
+        // temporary, 4 of them expired) whose files set every third key, 120 readiness
+        // claims in four categories and 12 history entries.
+        const keyName = (i: number) => i === 3 ? longName('server.database.connection.pool.maxConnections') : `server.${WORDS[i % WORDS.length]}.k${i}`;
+        rev.configurations = { total: 1, count: 1, truncated: false, items: [{ name: longName('api-configuration'), required: true, schema: `config/${longName('api-schema')}.json`, values: { total: 1, count: 1, truncated: false, items: [{ key: keyName(5), value: 'scale-secret-value' }] },
+          content: { total: 100, truncated: false, properties: Array.from({ length: 100 }, (_, i) => ({ key: keyName(i), type: ['string', 'integer', 'boolean'][i % 3], required: i % 4 === 0,
+            value: i % 13 === 5 ? '(sensitive)' : i % 2 ? '30' : '(any)', description: i % 5 ? longName(`sets key ${i}`) : '' })) } }] };
+        const cfgName = longName('api-configuration');
+        rev.environments = { total: 120, count: 120, truncated: false, failed: 0, unverified: 0, skipped: 0, items: Array.from({ length: 120 }, (_, i) => {
+          const temp = i >= 20;
+          const e: Record<string, unknown> = { name: longName(`environment-${i}`), file: `values/${longName(`environment-${i}`)}.yaml`, status: 'pass', findings: { total: 0, count: 0, truncated: false, items: [] },
+            lifetime: temp ? 'temporary' : 'persistent', owner: { team: longName('team-payments') },
+            sets: Array.from({ length: 100 }, (_, k) => k).filter((k) => (k + i) % 3 === 0).map((k) => ({ configuration: cfgName, path: keyName(k) })) };
+          if (temp) { e.expires = '2026-12-01T00:00:00Z'; if (i >= 116) { e.expired = true; e.expires = '2026-11-01T00:00:00Z'; } }
+          return e;
+        }) };
+        const claims = Array.from({ length: 120 }, (_, i) => ({ id: longName(`readiness-claim-${i}`), type: ['manual', 'link', 'check'][i % 3], category: ['security', 'operations', 'resilience', 'ownership'][i % 4],
+          status: ['done', 'partial', 'not-done', 'deferred'][i % 4], weight: 1 + (i % 5), earnedWeight: i % 4 === 0 ? 1 + (i % 5) : 0, excluded: i % 4 === 3,
+          evidence: i % 2 ? `https://ci.example.com/${longName(`evidence-${i}`)}` : `docs/${longName(`runbook-${i}`)}.md`, description: longName(`claim-description-${i}`) }));
+        rev.readiness = { score: 41, minScore: 70, passing: false, expired: true, expires: '2026-11-01', earnedWeight: 120, totalWeight: 290, partialCredit: 0.5,
+          doneCount: 30, partialCount: 30, notDoneCount: 30, deferredCount: 30, checks: { total: 120, count: 120, truncated: false, items: claims } };
+        rev.readinessHistory = Array.from({ length: 12 }, (_, i) => ({ date: `2026-${String(i + 1).padStart(2, '0')}-04`, version: `${i + 1}.0`, author: `${longName(`author-${i}`)}@example.com`, description: longName(`readiness-history-${i}`) }));
       }
     }
     // A contributed service (509-S11) at its longest: a 200-character producer, a
@@ -3729,12 +3753,36 @@ export const ROUTES: Route[] = [
       const a = page.locator('main a[href*="/fleet/revisions/"]').filter({ hasText: /\b1\.3\.0\b/ }).first();
       await expect(a).toBeVisible({ timeout: 20_000 });
       await page.goto(`/${await a.getAttribute('href')}`);
-      // The section starts closed when every value set passed: open it either way.
-      const envs = page.locator('details').filter({ has: page.locator('summary.ps-head', { hasText: 'Environments' }) }).first();
-      await expect(envs).toBeAttached({ timeout: 30_000 });
-      await envs.evaluate((d) => { (d as HTMLDetailsElement).open = true; });
+      // The fold starts closed when every value set passed: open it either way.
+      await openFold(page, 'fold-environments');
       await expect(page.locator('[data-testid="environment-declared"]').first()).toBeVisible({ timeout: 30_000 });
       await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
+    },
+  },
+  {
+    // The contract page's Configuration and policies, Environments and values and
+    // Readiness folds open (#600 P19); at scale 100 keys, 120 environments by 100 keys
+    // and 120 claims.
+    name: 'revision entity, configuration, values and readiness open',
+    open: async (page) => {
+      await firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/')(page);
+      for (const fold of ['fold-config', 'fold-environments', 'fold-readiness']) {
+        if (await page.getByTestId(fold).count()) await openFold(page, fold);
+      }
+      await expect(page.getByTestId('fold-readiness')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  {
+    // The values matrix with its accessible table opened (#600 P19).
+    name: 'revision entity, values table open',
+    open: async (page) => {
+      await firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/')(page);
+      if (!(await page.getByTestId('fold-environments').count())) return;
+      await openFold(page, 'fold-environments');
+      const t = page.getByTestId('environment-matrix-table');
+      if (await t.count()) await t.getByRole('button').click();
+      await page.evaluate(() => window.scrollTo(0, 0));
     },
   },
   {

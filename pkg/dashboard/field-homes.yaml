@@ -873,6 +873,12 @@ api:
     "readiness.passing": {today: "parent: RevisionEntity", home: {page: revision, section: readiness}}
     "readiness.score": {today: "parent: RevisionEntity", home: {page: revision, section: readiness}}
     "readiness.totalWeight": {today: "parent: RevisionEntity", home: {page: revision, section: readiness}}
+    "readinessHistory": {today: "none", home: {page: revision, section: readiness}}
+    "readinessHistory[].author": {today: "none", home: {page: revision, section: readiness}}
+    "readinessHistory[].date": {today: "none", home: {page: revision, section: readiness}}
+    "readinessHistory[].description": {today: "none", home: {page: revision, section: readiness}}
+    "readinessHistory[].version": {today: "none", home: {page: revision, section: readiness}}
+    "readinessHistoryTotal": {today: "none", home: {page: revision, section: readiness}}
     "revisions": {today: "none", home: {page: revision, section: history}}
     "sbom": {container: its fields have their own entries}
     "sbom.format": {today: "RevisionEntity", home: {page: revision, section: provenance}}
