@@ -112,6 +112,12 @@ func TestDemoCreatorEnumRefusalMatchesServer(t *testing.T) {
 	if len(ans.Refusals) != 1 || ans.Refusals[0].Closest == "" || ans.Refusals[0].Allowed != nil {
 		t.Fatalf("refusals = %+v", ans.Refusals)
 	}
+	// A value with no closest keeps no MCP fix, never block.Check's tool.
+	var none dashboard.CreateServiceAnswer
+	post(t, createDemo(t), "/api/fleet/services", createInput(map[string]any{"colour": "red"}), &none)
+	if len(none.Refusals) != 1 || none.Refusals[0].Closest != "" || none.Refusals[0].MCP != "" {
+		t.Fatalf("no closest = %+v", none.Refusals)
+	}
 }
 
 // TestDemoCreatorRefusesOutOfRange: storageGi 2000 is outside postgresql

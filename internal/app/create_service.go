@@ -632,7 +632,8 @@ func createRefusal(r refusal.Refusal, i int, cfgName, offering, initCLI string) 
 	default:
 		r.Path = "configurations[" + cfgName + "]"
 	}
-	return *r.WithCLI(cli).WithMCP(mcp)
+	r.CLI, r.MCP = cli, mcp // the fixes alone: never the catalog's step for block.Check's own tool
+	return r
 }
 
 // typedValue is a closest value as the JSON value it reads as (500 a

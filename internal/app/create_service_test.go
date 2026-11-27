@@ -1051,6 +1051,12 @@ func TestCreateHelpers(t *testing.T) {
 	if r := createRefusal(validationRefusal("values.size", "small"), 0, "db", "pg", "x"); r.MCP != `{"offerings":[{"offering":"pg","values":{"size":"small"}}]}` {
 		t.Fatalf("%+v", r)
 	}
+	// A value with no closest keeps no fix: never the catalog's pacto_check
+	// as replacement arguments, nor its prose as the CLI step.
+	undeclared := *refusal.New(refusal.ParameterNotDeclared, "values.colour", "colour is not a parameter")
+	if r := createRefusal(undeclared, 0, "db", "pg", "pacto init"); r.MCP != "" || r.CLI != "" {
+		t.Fatalf("no closest: %+v", r)
+	}
 	first := refusal.New(refusal.ServiceExists, "service", "taken")
 	var got *refusal.Refusal
 	if !errors.As(error(&CreateError{DeclareError: first}), &got) || got != first {

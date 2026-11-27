@@ -164,7 +164,7 @@ describe('CreateServicePanel', () => {
       { code: 'ParameterOutOfRange', message: 'storageGi 900 is above 500', field: 'configurations[database].values.storageGi', closest: 500, cli: CLI, mcp: MCP },
       { code: 'ClassNotOffered', message: 'size xl is not offered', field: 'configurations[database].values.size', closest: 'small', allowed: ['small', 'large'], cli: CLI },
       { code: 'EnvironmentNotDeclared', message: 'the golden path declares no environment qa', field: 'environments[qa]', cli: 'name an environment the golden path declares' },
-      { code: 'OfferingNotAccepted', message: 'mysql is not an offering you may consume here', field: 'offerings[mysql]' },
+      { code: 'OfferingNotAccepted', message: 'mysql is not an offering you may consume here', field: 'offerings[mysql]', mcp: 'pacto_check' },
     ];
     planFn.mockResolvedValue(answer({ ...FRESH, refusals }, { intentDigest: '' }));
     render();
@@ -183,6 +183,8 @@ describe('CreateServicePanel', () => {
     expect(text(tid('create-next'))).toBe('Next: name an environment the golden path declares');
     expect(tid('create-next')?.querySelector('.copyable')).toBeNull();
     expect(text(target)).toContain('OfferingNotAccepted');
+    // A tool name is no replacement arguments: no MCP row to copy.
+    expect(text(target)).not.toContain('pacto_create_service pacto_check');
     expect(tid('create-sign')).toBeNull();
     expect(tid('create-save-draft')).toBeNull();
   });

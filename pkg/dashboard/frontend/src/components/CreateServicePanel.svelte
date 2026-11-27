@@ -196,7 +196,7 @@
   <div class="cs-refusal" data-testid="create-refusal" data-code={r.code}>
     <p class="cs-p"><strong>{r.code}</strong>: <bdi>{r.message}</bdi>{#if closestText(r)}<span class="cs-closest" data-testid="create-closest">, {closestText(r)}</span>{/if}</p>
     {#if isCommand(r.cli)}<div class="cs-cmd"><span class="t-meta">CLI</span> <CopyableIdentifier value={r.cli} label="CLI command" /></div>{:else if r.cli}<p class="cs-p" data-testid="create-next">Next: {r.cli}</p>{/if}
-    {#if r.mcp}<div class="cs-cmd"><span class="t-meta">MCP</span> <CopyableIdentifier value={`pacto_create_service ${r.mcp}`} label="MCP arguments" /></div>{/if}
+    {#if r.mcp?.startsWith('{')}<div class="cs-cmd"><span class="t-meta">MCP</span> <CopyableIdentifier value={`pacto_create_service ${r.mcp}`} label="MCP arguments" /></div>{/if}
   </div>
 {/snippet}
 

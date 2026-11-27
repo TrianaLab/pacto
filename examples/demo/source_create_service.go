@@ -189,7 +189,8 @@ func demoCreateRefusals(p dashboard.CreateServicePath, in dashboard.CreateServic
 				continue
 			}
 			key := strings.TrimPrefix(r.Path, "values.")
-			rf := refusal.New(r.Code, "configurations["+cfg+"].values."+key, r.Message).WithCLI(initCLI)
+			rf := refusal.New(r.Code, "configurations["+cfg+"].values."+key, r.Message)
+			rf.CLI, rf.MCP = initCLI, "" // the fixes alone, as the real create answers
 			if r.Closest != "" {
 				closest := demoTyped(r.Closest)
 				rf = rf.WithClosest(r.Closest).WithCLI(initCLI + " --set " + shellquote.Quote(fmt.Sprintf("configurations[%s].values.%s=%s", cfg, key, r.Closest)))
