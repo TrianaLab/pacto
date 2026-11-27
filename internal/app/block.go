@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"strconv"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
@@ -115,17 +117,23 @@ func (g blockRegistry) Resolve(ctx context.Context, r block.Ref) (block.Block, e
 
 // List is one page of the blocks the registry's organization index lists,
 // read newest entry per service, from the cursor (an entry index) and
-// filtered by kind. An index read in part, or a listed bundle that cannot
-// be read, makes the page partial.
+// filtered by kind. A page reads at most q.Limit entries, matching or not,
+// so a kind filter answers a short page with Next rather than pulling the
+// whole index. An index read in part, or a listed bundle that cannot be
+// read, makes the page partial.
 func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
 	rd := g.s.IndexEntries(ctx, indexCandidates("", q.Registry))
 	var page block.ListPage
 	if rd.status != impact.IndexRead {
 		page.Partial = cmp.Or(rd.note, "the organization index was "+rd.status)
 	}
-	start, _ := strconv.Atoi(q.Cursor)
+	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
+	if err != nil || start < 0 || start > len(rd.entries) {
+		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor",
+			fmt.Sprintf("cursor %q is no position in this index of %d entries: pass the next a page answered", q.Cursor, len(rd.entries)))
+	}
 	for i := start; i < len(rd.entries); i++ {
-		if len(page.Blocks) == q.Limit {
+		if i-start == q.Limit {
 			page.Next = strconv.Itoa(i)
 			break
 		}

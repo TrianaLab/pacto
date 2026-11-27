@@ -320,6 +320,17 @@ func TestBlockRegistryList(t *testing.T) {
 	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x", Kind: block.KindOffering}); len(page.Blocks) != 0 || page.Partial != "" {
 		t.Fatalf("%+v", page)
 	}
+	// A kind filter reads at most Limit entries a page, matched or not: a
+	// short page with Next, never the whole index in one call.
+	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x", Kind: block.KindOffering, Limit: 1}); len(page.Blocks) != 0 || page.Next != "1" {
+		t.Fatalf("bounded: %+v", page)
+	}
+	// A cursor that is no position in the index is refused at cursor.
+	for _, c := range []string{"-1", "x", "3"} {
+		if _, err := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x", Cursor: c}); refusalOf(t, err).Code != refusal.ArgumentInvalid || refusalOf(t, err).Path != "cursor" {
+			t.Fatalf("cursor %q: %v", c, err)
+		}
+	}
 	e.svc.BundleStore = &testutil.MockBundleStore{PullFn: func(context.Context, string) (*contract.Bundle, error) { return nil, errors.New("registry down") }}
 	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x"}); len(page.Blocks) != 0 || !strings.Contains(page.Partial, "registry down") {
 		t.Fatalf("%+v", page)
