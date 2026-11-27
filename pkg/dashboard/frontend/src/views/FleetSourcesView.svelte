@@ -5,7 +5,7 @@
   import { sourceHealthLabel, sourceHealthTallyParts, sourceHealthTone } from '../lib/entityLabels.ts';
   import { SOURCE_STATES, bucketLabel, sourceSegments } from '../lib/distributions.ts';
   import DistributionBar from '../components/viz/DistributionBar.svelte';
-  import { fleetEntityUrl, fleetOverviewUrl, fleetSourcesUrl } from '../lib/router.ts';
+  import { fleetEntityUrl, fleetOverviewUrl, fleetSourcesUrl, fleetClusterUrl } from '../lib/router.ts';
   import Breadcrumbs from '../components/Breadcrumbs.svelte';
   import KnowledgeBanner from '../components/KnowledgeBanner.svelte';
   import EntityLink from '../components/EntityLink.svelte';
@@ -192,7 +192,7 @@
           {@const link = linkWords(c, approved.has(c.id))}
           <li class="sc-chip tone-{clusterTone(c)}" id={memberAnchor(c.id)} tabindex="-1" data-testid="source-cluster">
             <span class="sc-dot" aria-hidden="true"></span>
-            <bdi title={c.name || c.id}>{c.name || c.id}</bdi>
+            <a class="sc-name" href={fleetClusterUrl(c.id || c.name)} title={c.name || c.id} data-testid="source-cluster-link"><bdi>{c.name || c.id}</bdi></a>
             <span class="sc-word">{clusterWord(c)}</span>
             {#if link}<span class="sc-link" title={link}>{link}</span>{/if}
             <HelpTip label={`cluster ${c.name || c.id}`} text={clusterReason(c) + approvedWords(approved.get(c.id)) + linkTip(c, approved.has(c.id))} />

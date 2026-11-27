@@ -1002,8 +1002,9 @@ describe('the #600 frame routes (P10)', () => {
   it('opens the closest existing page for a page a later phase draws', () => {
     expect(interimTarget(parseHash(fleetPersonUrl('ana')))).toBe('#/fleet');
     expect(interimTarget(parseHash(repositoryUrl('github.com', 'a/b')))).toBe('#/fleet');
-    expect(interimTarget(parseHash(fleetClusterUrl('us-west')))).toBe('#/fleet/sources');
-    expect(interimTarget(parseHash(deliveryStageUrl('billing', 'production')))).toBe(deliveryHistoryUrl({ namespace: 'billing', stage: 'production' }));
+    // P22 draws the cluster and Stage pages: they open in place.
+    expect(interimTarget(parseHash(fleetClusterUrl('us-west')))).toBeNull();
+    expect(interimTarget(parseHash(deliveryStageUrl('billing', 'production')))).toBeNull();
     expect(interimTarget(parseHash(metricsRunsUrl()))).toBe('#/metrics');
     for (const h of [glossaryUrl(), buildUrl(), '#/me', fleetFeedUrl(), '#/fleet', '#/metrics', '#/delivery/changes/a/b']) expect(interimTarget(parseHash(h))).toBeNull();
   });

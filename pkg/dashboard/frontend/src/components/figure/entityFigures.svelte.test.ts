@@ -5,8 +5,6 @@ import RevisionFigures from './RevisionFigures.svelte';
 // @ts-expect-error — Svelte component has no declaration file
 import ServiceRevisionsFigure from './ServiceRevisionsFigure.svelte';
 // @ts-expect-error — Svelte component has no declaration file
-import TargetFigure from './TargetFigure.svelte';
-// @ts-expect-error — Svelte component has no declaration file
 import SourceFigure from './SourceFigure.svelte';
 // @ts-expect-error — Svelte component has no declaration file
 import OfferingFigure from './OfferingFigure.svelte';
@@ -119,25 +117,6 @@ describe('ServiceRevisionsFigure', () => {
     expect(target.querySelectorAll('.slab.t-accent')).toHaveLength(0);
     expect(target.querySelector('[data-a="lplinth"]')?.textContent).toContain('the current 1.0.3 is among them');
     expect(target.querySelector('.fig-aside a[href="#/fleet/revisions/svc%406"]')?.textContent).toBe('1.0.3');
-    unmount(c);
-  });
-});
-
-describe('TargetFigure', () => {
-  it('wires the plinth to the revision it runs and stamps its compliance', async () => {
-    const { target, c } = render(TargetFigure, { target: { linkState: 'inferred', revision: ref('revision', 'svc@1', 'svc 1.0.0') }, status: 'NonCompliant', revisionLabel: '1.0.0' });
-    await settle();
-    expect(target.querySelector('.plinth .slab.t-accent')).toBeTruthy();
-    expect(target.querySelector('.stamp.t-err')?.textContent).toBe('Not compliant');
-    expect(target.querySelector('[data-a="rev"] a')?.textContent).toBe('1.0.0');
-    unmount(c);
-  });
-  it('names no revision on an ambiguous link', async () => {
-    const { target, c } = render(TargetFigure, { target: { linkState: 'ambiguous', revision: ref('revision', 'svc@1') }, status: 'Unknown', revisionLabel: '' });
-    await settle();
-    expect(target.querySelector('[data-a="rev"] a')).toBeNull();
-    expect(target.textContent).toContain('No revision named');
-    expect(target.querySelector('.stamp.t-neutral')).toBeTruthy();
     unmount(c);
   });
 });

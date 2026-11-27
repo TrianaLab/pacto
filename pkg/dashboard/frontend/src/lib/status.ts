@@ -96,3 +96,17 @@ export function worstState(es: EntityStatus | null | undefined): PartState {
 export function headerAndBodyAgree(es: EntityStatus | null | undefined, headerState: string): boolean {
   return partState(headerState) === worstState(es);
 }
+
+/**
+ * complianceState is a target's runtime part from its compliance word, the same rule
+ * the server's status model applies to one target (Compliant ok, Warning warn,
+ * NonCompliant or Invalid err); anything else, Unknown and NotEvaluated included, is
+ * unknown, never ok. List reads carry only the word, so pages that aggregate targets
+ * read it here instead of judging it themselves.
+ */
+export function complianceState(s: string | undefined | null): PartState {
+  if (s === 'Compliant') return 'ok';
+  if (s === 'Warning') return 'warn';
+  if (s === 'NonCompliant' || s === 'Invalid') return 'err';
+  return 'unknown';
+}

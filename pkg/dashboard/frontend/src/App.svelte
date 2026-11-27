@@ -58,6 +58,8 @@
   const loadDeliveryAutonomyView = once(() => import('./views/DeliveryAutonomyView.svelte'));
   const loadDeliveryChangeView = once(() => import('./views/DeliveryChangeView.svelte'));
   const loadDeliveryHistoryView = once(() => import('./views/DeliveryHistoryView.svelte'));
+  const loadStageView = once(() => import('./views/StageView.svelte'));
+  const loadClusterView = once(() => import('./views/ClusterView.svelte'));
   const loadDeliveryPublishView = once(() => import('./views/DeliveryPublishView.svelte'));
   // The two least visited fleet lists, loaded on first use to keep the first download in budget.
   const loadFleetSourcesView = once(() => import('./views/FleetSourcesView.svelte'));
@@ -602,6 +604,10 @@
         changesQuery={{ kind: route.params.changesKind || '', offset: route.params.changesOffset || '', limit: route.params.changesLimit || '', section: route.params.section || '' }} {refreshTick} {deliveryState} miraURL={entityMiraURL(capabilities)}
         canDeclare={capabilities?.declare === true} declareQuery={{ open: route.params.declare === '1', signed: route.params.signed || '' }} />
     {/key}
+  {:else if route.view === 'fleet-cluster'}
+    {#key route.params.name}
+      <LazyView load={loadClusterView} name={route.params.name} {refreshTick} />
+    {/key}
   {:else if route.view === 'fleet'}
     <LazyView load={loadGraphView} params={route.params} {refreshTick} delivery={capabilities?.delivery === true} />
   {:else if route.view === 'changes'}
@@ -621,6 +627,10 @@
       {:else if route.view === 'delivery-change'}
         {#key route.params.namespace + '/' + route.params.name}
           <LazyView load={loadDeliveryChangeView} namespace={route.params.namespace} name={route.params.name} {refreshTick} miraURL={capabilities.miraURL || ''} />
+        {/key}
+      {:else if route.view === 'delivery-stage'}
+        {#key route.params.namespace + '/' + route.params.name}
+          <LazyView load={loadStageView} namespace={route.params.namespace} name={route.params.name} {refreshTick} miraURL={capabilities.miraURL || ''} />
         {/key}
       {:else if route.view === 'delivery-history'}
         <LazyView load={loadDeliveryHistoryView} {...route.params} {refreshTick} miraURL={capabilities.miraURL || ''} />

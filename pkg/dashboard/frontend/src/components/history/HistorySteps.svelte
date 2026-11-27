@@ -104,6 +104,7 @@
 {/if}
 
 <style>
+  .hst-card b { overflow-wrap: anywhere; min-inline-size: 0; }
   .hst { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
   .hst-group { border: 1px solid var(--c-border); border-radius: var(--radius-sm); padding: var(--sp-1) var(--sp-3); min-inline-size: 0; }
   .hst-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); min-inline-size: 0; }

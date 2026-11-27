@@ -780,7 +780,7 @@ describe('figures', () => {
   });
 
   it('requires the layers or count an iso primitive stacks', () => {
-    for (const [name, prop] of [['Stack.svelte', 'layers'], ['Plinth.svelte', 'count']]) {
+    for (const [name, prop] of [['Stack.svelte', 'layers']]) {
       const body = figFiles.find((f) => f.rel === `components/figure/${name}`)!.body;
       expect(body, name).toMatch(new RegExp(`let \\{ ${prop}[,} ]`));
       expect(body, name).toMatch(new RegExp(`\\{ ${prop}: [^?]`));

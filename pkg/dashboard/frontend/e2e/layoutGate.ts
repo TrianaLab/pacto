@@ -3630,6 +3630,18 @@ export const ROUTES: Route[] = [
   },
   { name: 'graph external focus', hash: '#/fleet/graph/external/parcel-carrier' },
   { name: 'source entity', hash: '#/fleet/sources/edge-cluster' },
+  // The cluster page (#600 P22): its channel, sources and targets by namespace.
+  { name: 'cluster page', hash: '#/fleet/clusters/eu-prod' },
+  {
+    name: 'cluster page, table view open',
+    open: async (page) => {
+      await page.goto('/#/fleet/clusters/eu-prod');
+      const toggle = page.getByTestId('table-toggle');
+      await toggle.getByRole('button').click();
+      await expect(toggle.locator('table')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
   {
     name: 'external inferred sources',
     open: async (page) => {
@@ -3682,6 +3694,18 @@ export const ROUTES: Route[] = [
   },
   { name: 'delivery history', list: true, hash: '#/delivery/history' },
   { name: 'delivery stage history', hash: '#/delivery/history?namespace=prod&stage=payments' },
+  // The Stage page (#600 P22): what flows in and out, its headline and its changes.
+  { name: 'stage page', hash: '#/delivery/stages/prod/payments' },
+  {
+    name: 'stage page, table view open',
+    open: async (page) => {
+      await page.goto('/#/delivery/stages/prod/payments');
+      const toggle = page.getByTestId('table-toggle');
+      await toggle.getByRole('button').click();
+      await expect(toggle.locator('table')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
   {
     name: 'history, one Stage, with the new columns and filters',
     open: async (page) => {

@@ -1821,6 +1821,17 @@ api:
     "window": {container: its fields have their own entries}
     "window.since": {today: "none", home: {page: runs, section: records}}
     "window.until": {today: "none", home: {page: runs, section: records}}
+  Fleet.ClusterSummary:
+    "access": {today: "FleetSourcesView / Clusters", home: {page: cluster, section: header}}
+    "id": {today: "FleetSourcesView / Clusters", home: {page: cluster, section: header}}
+    "link": {container: its fields have their own entries}
+    "link.channel": {today: "FleetSourcesView / Clusters", home: {page: cluster, section: channel}}
+    "link.issuers": {today: "FleetSourcesView / Clusters", home: {page: cluster, section: channel}}
+    "link.since": {today: "FleetSourcesView / Clusters", home: {page: cluster, section: channel}}
+    "name": {today: "FleetSourcesView / Clusters", home: {page: cluster, section: header}}
+    "nameSource": {today: "none", home: {page: cluster, section: header}}
+    "status": {today: "FleetSourcesView / Clusters", home: {page: cluster, section: header}}
+    "targets": {today: "none", home: {page: cluster, section: targets}}
   Fleet.EntityStatus:
     "parts": {container: its fields have their own entries}
     "parts[].checks": {today: "none", home: {page: service, section: status}}

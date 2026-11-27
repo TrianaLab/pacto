@@ -83,7 +83,6 @@ describe('revisionStackModel', () => {
 describe('targetModel and sourceModel (SPEC 2.1)', () => {
   it('styles the link by its state, missing when unknown', () => {
     expect(['exact', 'inferred', 'ambiguous', 'unresolved', undefined].map((s) => targetModel(s).style)).toEqual(['obs', 'proj', 'stale', 'broken', 'broken']);
-    expect(targetModel('ambiguous').wires[0].tone).toBe('warn');
     expect(targetModel('bogus').words).toContain('missing');
   });
   it('styles the source wire by its health; an unavailable source is broken', () => {

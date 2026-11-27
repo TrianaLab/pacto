@@ -42,22 +42,6 @@ export function stackGeometry(layers: number, w = 150, plinth = false) {
   };
 }
 
-/**
- * plinthGeometry is a target on its place (SPEC 3, Plinth): `count` slabs (1 to 3, one
- * per thing that runs there) on a wider base. The anchor is the top slab's right corner.
- */
-export function plinthGeometry(count: number, w = 150) {
-  const n = Math.max(1, Math.min(3, count));
-  const cx = w / 2, hw = 40, t = 12, gap = 18, top = 28;
-  const by = top + (n - 1) * gap + 30;
-  return {
-    W: w, H: by + 44,
-    base: slab(cx, by, 64, 8),
-    slabs: Array.from({ length: n }, (_, k) => slab(cx, top + k * gap, hw, t)),
-    anchor: { x: cx + hw, y: top + t / 2 },
-  };
-}
-
 /** S1: a figure degrades by its own width. */
 export type WidthClass = 'wide' | 'mid' | 'narrow' | 'col';
 export const widthClass = (w: number): WidthClass => (w >= 800 ? 'wide' : w >= 560 ? 'mid' : w >= 480 ? 'narrow' : 'col');

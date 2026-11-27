@@ -137,7 +137,6 @@ export function targetModel(linkState: string | undefined) {
   return {
     style,
     words: LINK_WORDS[linkState ?? ''] ?? LINK_WORDS.unresolved,
-    wires: [{ id: 'wlink', from: 'plinth', fs: 'c', to: 'rev', ts: 'l', col: { fs: 'b', ts: 't' }, style, tone: style === 'stale' ? 'warn' : 'neutral' } as WireDef],
   };
 }
 

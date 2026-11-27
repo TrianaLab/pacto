@@ -39,13 +39,18 @@ export const ENFORCED_PAGES: Record<string, { render: PageRenderer; sections?: s
   // DeliveryLifecycle reads on its own (#600 P20, P21).
   revision: { render: renderRevision, sections: ['header', 'owner', 'interfaces', 'dependencies', 'running-here', 'configuration', 'policies', 'environments', 'readiness',
     'workload', 'capabilities', 'provenance', 'breaks', 'declaration', 'validation', 'fields', 'metadata', 'limitations', 'history'] },
+  target: { render: renderTarget },
+  // The Stage page renders its own answer; blame and undo open from Delivery history
+  // (BlamePanel, UndoPanel) until the delivery phases fold them in (#600 P30).
+  stage: { render: renderStage, sections: ['header', 'history', 'problems'] },
+  cluster: { render: renderCluster },
 };
 
-const { detailFn, attentionFn } = vi.hoisted(() => ({ detailFn: vi.fn(), attentionFn: vi.fn() }));
+const { detailFn, attentionFn, served } = vi.hoisted(() => ({ detailFn: vi.fn(), attentionFn: vi.fn(), served: {} as Record<string, () => Promise<unknown>> }));
 vi.mock('./api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./api.ts')>();
   const none = () => Promise.reject(new Error('not served in this test'));
-  return { ...actual, api: new Proxy({}, { get: (_, k) => (k === 'fleetEntityDetail' ? detailFn : k === 'fleetAttention' ? attentionFn : none) }) };
+  return { ...actual, api: new Proxy({}, { get: (_, k) => (k === 'fleetEntityDetail' ? detailFn : k === 'fleetAttention' ? attentionFn : served[k as string] ?? none) }) };
 });
 
 /** renderService mounts the service page over full fixtures in its three variants: a
@@ -82,6 +87,46 @@ async function renderRevision(target: HTMLElement): Promise<void> {
     await vi.waitFor(() => expect(host.querySelector('.rev-entity')).toBeTruthy());
     flushSync();
   }
+}
+
+/** renderTarget mounts the target page over full fixtures. */
+async function renderTarget(target: HTMLElement): Promise<void> {
+  // @ts-expect-error — Svelte component has no declaration file
+  const { default: FleetEntityView } = await import('../views/FleetEntityView.svelte');
+  const t = await fullDetailFixture('ProductTargetDetail');
+  t.linkState = 'exact';
+  const entity: Record<string, unknown> = { ...(await fullDetailFixture('ProductRef')), kind: 'target' };
+  detailFn.mockResolvedValue({ entity, target: t, entityStatus: await fullDetailFixture('Fleet.EntityStatus'), meta: await fullDetailFixture('Fleet.ProductMeta'), actions: [] });
+  const host = target.appendChild(document.createElement('div'));
+  mount(FleetEntityView, { target: host, props: { kind: 'target', entityKey: String(entity.key), refreshTick: 0 } });
+  await vi.waitFor(() => expect(host.querySelector('.tgt-entity')).toBeTruthy());
+  flushSync();
+}
+
+/** renderStage mounts the Stage page over a full StageHistory. */
+async function renderStage(target: HTMLElement): Promise<void> {
+  // @ts-expect-error — Svelte component has no declaration file
+  const { default: StageView } = await import('../views/StageView.svelte');
+  const h = await fullDetailFixture('StageHistory');
+  served.deliveryHistory = async () => ({ histories: [h], asOf: h.asOf });
+  const host = target.appendChild(document.createElement('div'));
+  mount(StageView, { target: host, props: { namespace: String(h.namespace), name: 'stage' } });
+  await vi.waitFor(() => expect(host.querySelector('[data-testid="stage-changes"]')).toBeTruthy());
+  flushSync();
+}
+
+/** renderCluster mounts the cluster page over a full cluster summary. */
+async function renderCluster(target: HTMLElement): Promise<void> {
+  // @ts-expect-error — Svelte component has no declaration file
+  const { default: ClusterView } = await import('../views/ClusterView.svelte');
+  const c = await fullDetailFixture('Fleet.ClusterSummary');
+  delete c.access;
+  served.fleetEntities = async () => ({ entities: [], total: 0, meta: { clusters: [c], sources: [] } });
+  served.fleetClusters = async () => null;
+  const host = target.appendChild(document.createElement('div'));
+  mount(ClusterView, { target: host, props: { name: String(c.id) } });
+  await vi.waitFor(() => expect(host.querySelector('[data-testid="cluster-issuers"]')).toBeTruthy());
+  flushSync();
 }
 
 /** rendered says whether the page renders the field id: its own data-field token, or

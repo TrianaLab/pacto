@@ -111,6 +111,7 @@
 </div>
 
 <style>
+  .hs-running b { overflow-wrap: anywhere; }
   .hs { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
   .hs-plot { position: relative; touch-action: none; cursor: crosshair; user-select: none; padding-block-start: 1.1rem; }
   .hs-draw { position: relative; }

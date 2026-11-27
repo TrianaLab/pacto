@@ -8,15 +8,19 @@
   import { ROUTE_REGISTRY } from '../lib/routes.ts';
   // @ts-expect-error PageHeader is untyped Svelte
   import PageHeader from './PageHeader.svelte';
+  // @ts-expect-error Breadcrumbs is untyped Svelte
+  import Breadcrumbs from './Breadcrumbs.svelte';
 
   let {
-    view, title = '', asOf = '', revalidating = false, backdrop = false, actions = [],
+    view, title = '', asOf = '', revalidating = false, backdrop = false, actions = [], trail = [], state = '', eyebrow = '',
     chips, headline, context, figure, attention, folds, table, children,
   }: {
     view: Route['view'];
     title?: string;
     /** The header's snapshot age, poll state, landing backdrop and links (PageHeader). */
     asOf?: string; revalidating?: boolean; backdrop?: boolean; actions?: { href: string; label: string }[];
+    /** The breadcrumb above the title, the header's state (an entity's worst status part) and its eyebrow. */
+    trail?: { label: string; href?: string }[]; state?: string; eyebrow?: string;
     chips?: Snippet; headline?: Snippet; context?: Snippet; figure?: Snippet;
     attention?: Snippet; folds?: Snippet; table?: Snippet; children?: Snippet;
   } = $props();
@@ -25,7 +29,8 @@
 </script>
 
 <div class="product-page list-page" data-view={view}>
-  <PageHeader title={title || info.title} subtitle={info.purpose} {asOf} {revalidating} {backdrop} {actions}>{@render chips?.()}</PageHeader>
+  <Breadcrumbs {trail} />
+  <PageHeader title={title || info.title} subtitle={info.purpose} {asOf} {revalidating} {backdrop} {actions} {state} {eyebrow}>{@render chips?.()}</PageHeader>
   {@render headline?.()}
   {@render context?.()}
   {@render figure?.()}

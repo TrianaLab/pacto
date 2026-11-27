@@ -196,7 +196,7 @@
     {revalidating}
     subtitle={detail?.entity?.summary || ''}
     subtitleField={detail?.service ? 'service.summary' : ''}
-    state={(detail?.service || detail?.revision) && detail?.entityStatus ? worstState(detail.entityStatus) : ''}
+    state={(detail?.service || detail?.revision || detail?.target) && detail?.entityStatus ? worstState(detail.entityStatus) : ''}
   >
     {#if contribution}
       <p class="ev-contribution t-meta" data-testid="service-contribution">Contributed by <bdi>{contribution.producer}</bdi>{#if contribution.stale}<span data-testid="service-contribution-stale">, stale</span>{/if} <ProvenanceMark label={`Inferred: contributed by ${contribution.producer}`} text={contributionTip} /></p>

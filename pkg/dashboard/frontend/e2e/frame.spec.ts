@@ -111,8 +111,9 @@ test.describe('the app frame', () => {
   test('#/me opens Home, and a page a later phase draws opens its closest page', async ({ page }) => {
     await appReady(page, '/#/me');
     await expect(page).toHaveURL(/#\/fleet$/, { timeout: T });
+    // The cluster page has its own page now (#600 P22).
     await page.goto('/#/fleet/clusters/us-west');
-    await expect(page).toHaveURL(/#\/fleet\/sources$/, { timeout: T });
+    await expect(page.getByTestId('page-title')).toContainText('us-west', { timeout: T });
     await page.goto('/#/metrics/runs');
     await expect(page).toHaveURL(/#\/metrics$/, { timeout: T });
   });

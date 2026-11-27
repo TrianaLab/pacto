@@ -865,15 +865,10 @@ export function repositoryUrl(host: string, path: string): string {
  * phase deletes its line. null = the route has its own page.
  */
 export function interimTarget(route: Route): string | null {
-  const p = route.params;
   switch (route.view) {
     case 'fleet-person': // P23
     case 'repository': // P33
       return fleetOverviewUrl();
-    case 'fleet-cluster': // P22: Data sources lists the clusters
-      return fleetSourcesUrl();
-    case 'delivery-stage': // P22
-      return deliveryHistoryUrl({ namespace: p.namespace, stage: p.name });
     case 'metrics-runs': // P31: the records panel of Metrics
       return metricsUrl();
     default:

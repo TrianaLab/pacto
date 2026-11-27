@@ -24,6 +24,14 @@ test('Data sources shows each member channel muted, with the issuer in the tip',
   await expect(us.locator('[role="note"]')).toContainText('group mapping platform-engineers=pacto-readers approved by oidc:alice@northwind.example');
 });
 
+test('a member chip opens its cluster page, which says its channel', async ({ page }) => {
+  await appReady(page, '/#/fleet/sources');
+  await page.getByTestId('source-cluster').filter({ hasText: 'eu-prod' }).getByTestId('source-cluster-link').click();
+  await expect(page).toHaveURL(/#\/fleet\/clusters\//, { timeout: T });
+  await expect(page.getByTestId('cluster-channel-line')).toContainText('Live', { timeout: T });
+  await expect(page.getByTestId('cluster-issuers')).toContainText(ISSUER);
+});
+
 test('Needs attention lists the issuer us-west reads under a group mapping', async ({ page }) => {
   await appReady(page, '/#/fleet/attention?category=cluster');
   // The list beside the Overview's map words CLUSTER_ISSUER_DIFFERS by its summary.

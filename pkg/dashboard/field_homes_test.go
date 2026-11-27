@@ -26,14 +26,15 @@ const (
 
 // fieldHomePayloads are the detail payloads whose attributes need a home: the
 // product entity details, the attention item, the delivery Stage, record,
-// lifecycle, blame and undo answers, the publisher trust answer, the run records and
-// the status strip every entity detail carries.
+// lifecycle, blame and undo answers, the publisher trust answer, the run records,
+// the status strip every entity detail carries and the cluster summary every product
+// answer lists.
 var fieldHomePayloads = []string{
 	"ProductServiceDetail", "ProductRevisionDetail", "ProductTargetDetail", "ProductOwnerDetail",
 	"ProductDomainDetail", "ProductOfferingDetail", "ProductSourceDetail", "ProductTemplateDetail",
 	"Fleet.ExternalDetailData", "ProductAttentionItem", "StageHistory", "RecordOutputBody",
 	"LifecycleOutputBody", "TrustOutputBody", "BlameOutputBody", "UndoOutputBody", "StatsRecordsAnswer",
-	"Fleet.EntityStatus",
+	"Fleet.EntityStatus", "Fleet.ClusterSummary",
 }
 
 var fieldHomePages = map[string]bool{

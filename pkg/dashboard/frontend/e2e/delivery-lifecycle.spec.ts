@@ -237,9 +237,10 @@ test.describe('delivery lifecycle in the demo', () => {
     await page.goto('/#/fleet/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11%2Fprod%2FCronJob%2Faudit-log');
     const link = page.getByTestId('target-delivery').getByRole('link', { name: 'Delivery in prod' });
     await expect(link).toBeVisible({ timeout: T });
-    await expect(link).toHaveAttribute('href', /namespace=prod&stage=audit-log/);
+    // The Stage has its own page (#600 P22).
+    await expect(link).toHaveAttribute('href', '#/delivery/stages/prod/audit-log');
     await link.click();
-    await expect(page.getByRole('heading', { name: 'History of prod/audit-log' })).toBeVisible({ timeout: T });
+    await expect(page.getByTestId('stage-headline')).toBeVisible({ timeout: T });
     await audit(page, 'Delivery in prod, from the target');
   });
 });
