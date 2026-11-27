@@ -62,6 +62,10 @@ export type FleetMapNodesPage = JSON200<'fleet-map-nodes'>;
 export type FleetMapFocusAnswer = JSON200<'fleet-map-focus'>;
 export type FeedAnswer = JSON200<'fleet-feed'>;
 export type FeedEvent = NonNullable<FeedAnswer['events']>[number];
+/** One service's contract history in one bounded window (#600 P21). */
+export type HistoryWindow = JSON200<'fleet-history'>;
+/** The diff from revision A to revision B, each change with the revision that made it. */
+export type RevisionCompare = JSON200<'fleet-compare'>;
 /** What accepting every proposed range of a service would sign, and the command that signs it. */
 export type AcceptPlanAnswer = JSON200<'fleet-accept'>;
 /** What carrying out an accept plan wrote, or why nothing was. */
@@ -164,6 +168,8 @@ type FleetAttentionQuery = NonNullable<operations['fleet-attention']['parameters
 type FleetVersionsQuery = operations['fleet-versions']['parameters']['query'];
 type FleetMapQuery = NonNullable<operations['fleet-map']['parameters']['query']>;
 type FleetFeedQuery = NonNullable<operations['fleet-feed']['parameters']['query']>;
+export type FleetHistoryQuery = operations['fleet-history']['parameters']['query'];
+type FleetCompareQuery = operations['fleet-compare']['parameters']['query'];
 type FleetMapNodesQuery = operations['fleet-map-nodes']['parameters']['query'];
 type FleetMapFocusQuery = operations['fleet-map-focus']['parameters']['query'];
 type FleetImpactBody = NonNullable<operations['fleet-impact-post']['requestBody']>['content']['application/json'];
@@ -546,6 +552,10 @@ export const api = {
     productGet(client.GET('/api/fleet/map/focus', { params: { query: params } })),
   fleetFeed: (params: FleetFeedQuery = {}): Promise<FeedAnswer> =>
     productGet(client.GET('/api/fleet/feed', { params: { query: params } })),
+  fleetHistory: (params: FleetHistoryQuery): Promise<HistoryWindow> =>
+    productGet(client.GET('/api/fleet/history', { params: { query: params } })),
+  fleetCompare: (params: FleetCompareQuery): Promise<RevisionCompare> =>
+    productGet(client.GET('/api/fleet/compare', { params: { query: params } })),
   fleetAttention: (params: FleetAttentionInput = {}): Promise<ProductAttentionList> =>
     productGet(client.GET('/api/fleet/attention', {
       params: { query: { ...params, staleOnly: params.staleOnly || undefined } },

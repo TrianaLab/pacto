@@ -653,8 +653,8 @@ entries:
     users: [service-owner]
     decision: keep
     destination: '?compare=A..B on the revision page (reads P7)'
-    cli: impact
-    mcp: pacto_impact
+    cli: diff
+    reason: pacto diff compares two contracts; only the dashboard names the revision behind each change (docs/fleet-tools.md)
     withPortal: keep
     mockup: '#/services/invoices/contract'
   - id: route.build

@@ -332,7 +332,7 @@ describe('revision detail keeps the whole contract inspectable', () => {
     expect(text()).toContain('sha256:abcdef1234567890');
     expect(text()).toContain('ghcr.io/acme/payments:2.1.0');
     expect(text()).toContain('payments 2.0.0');
-    expect(target.querySelector('[data-testid="revision-history-link"]')).not.toBeNull();
+    expect(target.querySelector('[data-testid="contract-history"]')).not.toBeNull();
     unmount(component); target.remove();
   });
 });

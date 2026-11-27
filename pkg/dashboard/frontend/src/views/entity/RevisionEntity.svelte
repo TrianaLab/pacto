@@ -40,8 +40,11 @@
   import { completenessText, COMPLETENESS_STATE } from '../../lib/entityLabels.ts';
   import { offersSide, needsSide, contractSummary, optionalCount } from '../../lib/contractPage.ts';
   import { contractUrl, fleetEntityUrl, hashForHref } from '../../lib/router.ts';
-  import { hashParam } from '../../lib/hashQuery.svelte.ts';
+  import { hashParam, replaceHashParams } from '../../lib/hashQuery.svelte.ts';
   import { df, previewFields } from '../../lib/serviceCore.ts';
+  import ContractHistory from '../../components/history/ContractHistory.svelte';
+  import CompareView from '../../components/history/CompareView.svelte';
+  import { parseCompare } from '../../lib/history.ts';
 
   // The revision page: an IMMUTABLE version of the service contract, not a deployment,
   // and the CONTRACT INSPECTOR -- the one place a user reads what this exact revision
@@ -179,6 +182,8 @@
   const depKey = $derived(hashParam('dep'));
   const depEdge = $derived(depKey ? (d.dependencies?.items ?? []).find((e) => e.to?.key === depKey) ?? null : null);
   const section = $derived(hashParam('section'));
+  // ?compare=A..B answers "What changed from A to B?" above the figure (#600 P21).
+  const compare = $derived(parseCompare(hashParam('compare')));
   const ifaceOpen = $derived(section === 'interfaces' || !!hashParam('iface') || !!hashParam('opm') || !!hashParam('opp'));
   const depsOpen = $derived(section === 'dependencies' || !!depKey);
   const depsMeta = $derived([
@@ -289,6 +294,8 @@
     <p class="re-muted re-declaration" data-testid="inferred-declaration" data-field={DECL_FIELDS}>{#if declarationParts(d).href}{@const dp = declarationParts(d)}<bdi>{dp.before}<a href={dp.href}>{dp.link}</a>{dp.after}</bdi>{:else}<bdi>{declarationLine(d)}</bdi>{/if} <ProvenanceMark label="About this declaration" text={declarationNote(d)} /></p>
   {/if}
 
+  {#if compare && d.service?.key}<CompareView service={d.service.key} a={compare.a} b={compare.b} onclose={() => replaceHashParams({ compare: null })} />{/if}
+
   <!-- What this contract offers and needs (#600 P18): interfaces on the left with their
        schema type, visibility and port; dependencies on the right with the range they
        accept and the version their provider runs. A provider opens its panel here. -->
@@ -311,6 +318,8 @@
   {#if depEdge}<DependencyPanel edge={depEdge} revisionKey={key} />{/if}
 
   <RevisionFigures parts={['around']} {stages} revision={d} self={detail.entity?.key ?? ''} service={d.service?.label ?? ''} {historyHref} />
+
+  <ContractHistory revision={d} />
 
   {#if deliveryState === 'enabled' && id.digest && d.service?.label && !noDelivery}
     <!-- Delivery: this revision's artifact on its service's Stages, as an HTML list
@@ -567,17 +576,6 @@
     </section>
   {/if}
 
-  <!-- Revision chronology. Previous/next are the engine's canonical adjacency (not a
-       digest sort), and the third link is the complete, paged history of the parent
-       service -- the version-history comprehension a two-item adjacency cannot give. -->
-  {#if d.previous || d.next || historyHref}
-    <section class="re-adjacent">
-      {#if d.previous}<div class="re-adj"><span class="re-k">Previous revision</span><EntityLink ref={d.previous} showStatus={false} showKind={false} /></div>{/if}
-      {#if d.next}<div class="re-adj"><span class="re-k">Next revision</span><EntityLink ref={d.next} showStatus={false} showKind={false} /></div>{/if}
-      {#if historyHref}<div class="re-adj"><span class="re-k">Revision history</span><a href={historyHref} data-testid="revision-history-link">All revisions of this service</a></div>{/if}
-    </section>
-  {/if}
-
   <!-- The contract page's tables (#600 N7): dependencies, configuration keys and the
        metadata and extensions keys, for fine search, behind Search / table view. -->
   <TableToggle count={tableRows} testid="revision-table-toggle">
@@ -605,8 +603,8 @@
   .re-stages { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--sp-1); flex-wrap: wrap; }
   .ri-lifecycle { overflow-wrap: anywhere; }
   .rev-entity { display: flex; flex-direction: column; gap: var(--sp-4); }
-  .re-facts, .re-idrows, .re-adjacent { display: flex; gap: var(--sp-5); flex-wrap: wrap; }
-  .re-fact, .re-idrow, .re-adj { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+  .re-facts, .re-idrows { display: flex; gap: var(--sp-5); flex-wrap: wrap; }
+  .re-fact, .re-idrow { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
   /* A trailing mark opens its tip leftward from its right edge: once a narrow row wraps,
      the mark keeps to the right edge of its line so the tip stays on screen. */
   .re-fact > :global(.prov-mark):last-child { margin-left: auto; }

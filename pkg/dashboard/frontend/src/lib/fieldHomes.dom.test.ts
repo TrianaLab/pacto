@@ -35,10 +35,10 @@ export type PageRenderer = (target: HTMLElement) => Promise<void>;
 /** The pages whose homes are enforced, keyed by the page name field-homes.yaml uses. */
 export const ENFORCED_PAGES: Record<string, { render: PageRenderer; sections?: string[] }> = {
   service: { render: renderService },
-  // The contract page renders every home but its version history (P21 redraws it) and
-  // the delivery lifecycle, which DeliveryLifecycle reads on its own (#600 P20).
+  // The contract page renders every home but the delivery lifecycle, which
+  // DeliveryLifecycle reads on its own (#600 P20, P21).
   revision: { render: renderRevision, sections: ['header', 'owner', 'interfaces', 'dependencies', 'running-here', 'configuration', 'policies', 'environments', 'readiness',
-    'workload', 'capabilities', 'provenance', 'breaks', 'declaration', 'validation', 'fields', 'metadata', 'limitations'] },
+    'workload', 'capabilities', 'provenance', 'breaks', 'declaration', 'validation', 'fields', 'metadata', 'limitations', 'history'] },
 };
 
 const { detailFn, attentionFn } = vi.hoisted(() => ({ detailFn: vi.fn(), attentionFn: vi.fn() }));

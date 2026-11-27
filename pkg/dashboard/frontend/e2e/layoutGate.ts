@@ -2383,8 +2383,9 @@ export async function layoutProblems(page: Page): Promise<string[]> {
       }
     }
     // An opened HelpTip is a popover: it covers the text under it and floats out of its
-    // button by design. Its own text is still held on screen and uncut by the checks above.
-    const tip = (el: Element) => !!el.closest('.help-body');
+    // button by design, and so does an open combobox list (data-popup). Its own text is
+    // still held on screen and uncut by the checks above.
+    const tip = (el: Element) => !!el.closest('.help-body, [data-popup]');
     const seen = new Set<string>();
     const idx = new Map(boxes.map((b, i) => [b, i]));
     // A text box is the nearest box that is not inline: runs inside one inline
@@ -3155,6 +3156,59 @@ function openMyWork(team: string, held = false, complete = false): (page: Page) 
   };
 }
 
+/** #600 P21: payments-service's contract page with its version history in a state of
+ *  the mockup's history-1 to history-7 screenshots, reached through the real controls. */
+type HistoryState = 'overview' | 'expanded' | 'last breaking' | 'production vs latest' | 'two picks' | 'selectors' | 'table';
+function openHistory(state: HistoryState): (page: Page) => Promise<void> {
+  return async (page) => {
+    await firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/')(page);
+    const h = page.getByTestId('contract-history');
+    await expect(h.getByTestId('history-strip')).toBeVisible({ timeout: 30_000 });
+    const expand = async () => { await h.getByRole('button', { name: /^Expand/ }).first().click(); await expect(h.getByTestId('history-step').first()).toBeVisible(); };
+    if (state === 'expanded') await expand();
+    if (state === 'last breaking') {
+      const last = h.getByTestId('history-anchor-last-breaking');
+      await ((await last.isEnabled()) ? last : h.getByTestId('history-anchor-first')).click();
+      await expect(h.locator('[data-jumped]')).toBeVisible();
+    }
+    if (state === 'production vs latest') {
+      const prod = h.getByTestId('history-prod-vs-latest');
+      if (await prod.isEnabled()) await prod.click();
+      else { await h.getByTestId('history-compare-a').fill('first'); await h.getByTestId('history-compare-b').fill('latest'); await h.getByRole('button', { name: 'Compare', exact: true }).click(); }
+      await expect(page.getByTestId('compare-summary').or(page.getByTestId('compare-error'))).toBeVisible({ timeout: 30_000 });
+    }
+    if (state === 'two picks') {
+      await expand();
+      const picks = h.locator('.hst-pickbtn');
+      if (await picks.count() < 2) await h.getByRole('button', { name: /^Expand/ }).first().click();
+      await h.locator('.hst-pickbtn').first().click();
+      await h.locator('.hst-pickbtn').last().click();
+      await expect(page.getByTestId('compare-view')).toBeVisible({ timeout: 30_000 });
+    }
+    if (state === 'selectors') { await h.getByTestId('history-breaking').check(); await h.getByTestId('history-jump-input').fill('2'); await expect(h.getByRole('listbox')).toBeVisible(); }
+    if (state === 'table') await h.getByTestId('history-table-toggle').getByRole('button').click();
+    await page.evaluate(() => window.scrollTo(0, 0)); // a control scrolled the section into view; the gate reads from the top
+  };
+}
+
+/** #600 P21: the 1000-revision service of a generated fleet of 3000 (fleetgen seed 1),
+ *  whole or brushed to a window. The demo's own revisions carry no read time, so the
+ *  strip and its window are drawn here. */
+function openDeepHistory(brushed: boolean): (page: Page) => Promise<void> {
+  return async (page) => {
+    await page.goto('/?fleet=3000#/');
+    await page.evaluate(() => (window as unknown as { __pactoReady?: Promise<void> }).__pactoReady);
+    const key = await page.evaluate(async () => (await (await fetch('/api/fleet/history?service=payments-00052')).json()).anchors.latest.key as string);
+    await page.goto(`/?fleet=3000#/fleet/revisions/${encodeURIComponent(key)}`);
+    await expect(page.getByTestId('history-strip')).toBeVisible({ timeout: 120_000 });
+    if (brushed) {
+      await page.getByTestId('history-window').press('ArrowLeft');
+      await expect(page.getByTestId('history-window-clear')).toBeVisible();
+      await page.evaluate(() => window.scrollTo(0, 0));
+    }
+  };
+}
+
 export const ROUTES: Route[] = [
   { name: 'overview', hash: '#/fleet' },
   // Home over the fleet (#600 P14): its folded details and its table view opened.
@@ -3288,6 +3342,15 @@ export const ROUTES: Route[] = [
   { name: 'revision list', list: true, hash: '#/fleet/revisions?service=payments-service' },
   { name: 'revision entity', open: firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/') },
   { name: 'revision entity, implicit contract', open: firstLink('#/fleet/revisions?service=newsletter-service', '/fleet/revisions/') },
+  { name: 'history overview', open: openHistory('overview') },
+  { name: 'history expanded', open: openHistory('expanded') },
+  { name: 'history last breaking', open: openHistory('last breaking') },
+  { name: 'history production vs latest', open: openHistory('production vs latest') },
+  { name: 'history two picks', open: openHistory('two picks') },
+  { name: 'history selectors', open: openHistory('selectors') },
+  { name: 'history table view open', open: openHistory('table') },
+  { name: 'history 1000 revisions', full: true, fleet: 3000, open: openDeepHistory(false) },
+  { name: 'history 1000 revisions brushed', full: true, fleet: 3000, open: openDeepHistory(true) },
   {
     // A signed declaration: the declaration line and the cluster rows, the "N more" open
     // so the 80-character values are measured. Reload: the flag is read per answer.
