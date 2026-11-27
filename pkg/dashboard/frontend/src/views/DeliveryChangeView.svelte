@@ -26,6 +26,7 @@
   import ChangeFigure from '../components/figure/ChangeFigure.svelte';
   import UndoPanel from '../components/UndoPanel.svelte';
   import BlamePanel from '../components/BlamePanel.svelte';
+  import RecordPanel from '../components/RecordPanel.svelte';
   import Button from '../lib/primitives/Button.svelte';
 
   // One change. It leads with where it stands and, while held, the decision;
@@ -123,6 +124,9 @@
   // Undo and Blame are read views (G14): each fold reads its answer only once opened.
   let undoOpen = $state(false);
   let blameOpen = $state(false);
+  // The change's own signed record, once the recorder wrote it: read only when opened.
+  let recordOpen = $state(false);
+  const recordID = $derived(st?.record?.digest ?? '');
   const closeFold = (id) => { const d = pageEl?.querySelector(`[data-testid="${id}"]`); if (d) d.open = false; };
   // What the decision rests on, before what it does: the prediction, the checks and the
   // services that made a person necessary, each from the plan the server recorded.
@@ -277,6 +281,11 @@
       <Fold title="Who put the running version here" meta="from the signed records" testid="change-blame" ontoggle={(ev) => { blameOpen = ev.currentTarget.open; }}>
         {#if blameOpen}<BlamePanel {namespace} stage={e.spec.stage} {miraURL} onClose={() => closeFold('change-blame')} />{/if}
       </Fold>
+      {#if recordID}
+        <Fold title="Signed record" meta="what the recorder signed" testid="change-record" ontoggle={(ev) => { recordOpen = ev.currentTarget.open; }}>
+          {#if recordOpen}<RecordPanel {namespace} stage={e.spec.stage} id={recordID} {miraURL} onClose={() => closeFold('change-record')} />{/if}
+        </Fold>
+      {/if}
       <Fold title="Details" meta="environment, versions, decisions, timeline" testid="change-details">
         <dl class="cd-facts t-body-2">
           {#if st?.question}<dt>Question</dt><dd data-testid="change-question">{shortDigests(st.question)}</dd>{/if}

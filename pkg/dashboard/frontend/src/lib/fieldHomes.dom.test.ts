@@ -48,6 +48,8 @@ export const ENFORCED_PAGES: Record<string, { render: PageRenderer; sections?: s
   domain: { render: renderDomain },
   person: { render: renderPerson },
   external: { render: renderExternal },
+  // The decision page renders the change's signed record (RecordPanel, #600 P29).
+  decision: { render: renderDecision },
 };
 
 const { detailFn, attentionFn, served } = vi.hoisted(() => ({ detailFn: vi.fn(), attentionFn: vi.fn(), served: {} as Record<string, () => Promise<unknown>> }));
@@ -169,6 +171,25 @@ async function renderPerson(target: HTMLElement): Promise<void> {
   const host = target.appendChild(document.createElement('div'));
   mount(PersonView, { target: host, props: { id: String(p.identity) } });
   await vi.waitFor(() => expect(host.querySelector('[data-testid="person-decisions"]')).toBeTruthy());
+  flushSync();
+}
+
+/** renderDecision mounts the decision page over a full operation whose recorder wrote
+ *  its record, and opens the signed record over a full record answer. */
+async function renderDecision(target: HTMLElement): Promise<void> {
+  // @ts-expect-error — Svelte component has no declaration file
+  const { default: DeliveryChangeView } = await import('../views/DeliveryChangeView.svelte');
+  const op = await fullDetailFixture('OperationOutputBody');
+  const rec = await fullDetailFixture('RecordOutputBody');
+  served.deliveryOperation = async () => op;
+  served.deliveryRecord = async () => rec;
+  const host = target.appendChild(document.createElement('div'));
+  mount(DeliveryChangeView, { target: host, props: { namespace: 'ns', name: 'op' } });
+  await vi.waitFor(() => expect(host.querySelector('[data-testid="change-record"]')).toBeTruthy());
+  const fold = host.querySelector<HTMLDetailsElement>('[data-testid="change-record"]')!;
+  fold.open = true;
+  fold.dispatchEvent(new Event('toggle'));
+  await vi.waitFor(() => expect(host.querySelector('[data-testid="record-more"]')).toBeTruthy());
   flushSync();
 }
 

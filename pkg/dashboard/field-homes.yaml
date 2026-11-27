@@ -1611,7 +1611,7 @@ api:
     "unreadableCount": {today: "DeliveryHistoryView", home: {page: stage, section: problems}}
     "verified": {today: "DeliveryHistoryView", home: {page: stage, section: header}}
   RecordOutputBody:
-    "asOf": {today: "none", home: {page: decision, section: record}}
+    "asOf": {today: "RecordPanel", home: {page: decision, section: record}}
     "entry": {container: its fields have their own entries}
     "entry.actor": {today: "parent: RecordPanel", home: {page: decision, section: record}}
     "entry.actorClass": {today: "parent: RecordPanel", home: {page: decision, section: record}}
@@ -1638,14 +1638,14 @@ api:
     "entry.unverifiedRecord": {today: "parent: RecordPanel", home: {page: decision, section: record}}
     "entry.verification": {today: "parent: RecordPanel", home: {page: decision, section: record}}
     "intentReason": {today: "RecordPanel", home: {page: decision, section: record}}
-    "namespace": {today: "none", home: {page: decision, section: record}}
+    "namespace": {today: "RecordPanel", home: {page: decision, section: record}}
     "note": {today: "RecordPanel", home: {page: decision, section: record}}
     "onBehalfOf": {today: "RecordPanel", home: {page: decision, section: record}}
     "people": {today: "RecordPanel", home: {page: decision, section: record}}
     "record": {today: "ApprovalAccess", home: {page: decision, section: record}}
-    "revisions": {today: "none", home: {page: decision, section: record}}
-    "stage": {today: "none", home: {page: decision, section: record}}
-    "trust": {today: "none", home: {page: decision, section: record}}
+    "revisions": {today: "RecordPanel", home: {page: decision, section: record}}
+    "stage": {today: "RecordPanel", home: {page: decision, section: record}}
+    "trust": {today: "RecordPanel", home: {page: decision, section: record}}
     "verdicts": {container: its fields have their own entries}
     "verdicts[].citation": {today: "parent: RecordPanel", home: {page: decision, section: record}}
     "verdicts[].gate": {today: "parent: RecordPanel", home: {page: decision, section: record}}
@@ -1653,7 +1653,7 @@ api:
     "verdicts[].phase": {today: "parent: RecordPanel", home: {page: decision, section: record}}
     "verdicts[].rerun": {today: "parent: RecordPanel", home: {page: decision, section: record}}
     "verdicts[].result": {today: "parent: RecordPanel", home: {page: decision, section: record}}
-    "verified": {today: "none", home: {page: decision, section: record}}
+    "verified": {today: "RecordPanel", home: {page: decision, section: record}}
     "versions": {today: "RecordPanel", home: {page: decision, section: record}}
   LifecycleOutputBody:
     "asOf": {today: "DeliveryLifecycle", home: {page: revision, section: lifecycle}}

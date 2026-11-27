@@ -30,7 +30,6 @@ export const COHESION_ALLOWLIST: Record<string, Record<string, number>> = {
     'components/MemberPlacement.svelte': 1,
     'components/PreviewSection.svelte': 1,
     'components/ReadinessHeatmap.svelte': 1,
-    'components/RecordPanel.svelte': 1,
     'components/ShowAll.svelte': 1,
     'components/SignInScreen.svelte': 1,
     'components/StageOffers.svelte': 2,
