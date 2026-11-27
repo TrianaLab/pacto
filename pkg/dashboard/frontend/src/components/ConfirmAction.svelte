@@ -6,6 +6,7 @@
   // request that writes a signed record ends on "Signed as <identity> · cannot undo"
   // with a link to the record. The modal dialog keeps focus inside and gives it back
   // to the opener when it closes (UX review A3).
+  import { tick } from 'svelte';
   import { ACTION_SPECS, UNDO_MS, hold } from '../lib/actions.ts';
   import RefusalNotice from './RefusalNotice.svelte';
   import Button from '../lib/primitives/Button.svelte';
@@ -42,6 +43,12 @@
     }
   });
   $effect(() => () => timer?.cancel());
+  // The pressed button goes with its stage: focus moves to the new stage's own (Undo while
+  // holding, Close on the receipt), never to the top of the page.
+  $effect(() => {
+    void stage;
+    if (dialog?.open) tick().then(() => dialog?.querySelector('[data-autofocus]')?.focus?.());
+  });
 
   function closed() {
     timer?.cancel();

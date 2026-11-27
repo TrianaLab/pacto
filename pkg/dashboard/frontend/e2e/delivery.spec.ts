@@ -130,6 +130,7 @@ test.describe('Delivery views', () => {
   });
 
   test('an old sign-in is said next to the buttons, and a refused decision asks in a dialog to sign in again', async ({ page }) => {
+    test.setTimeout(90_000);
     await as(page, 'carol');
     await page.goto('/#/delivery/changes/prod/op1');
     const panel = page.getByTestId('decision-panel');

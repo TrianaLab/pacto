@@ -185,7 +185,7 @@
   // Zoom out: the Map button and Back are links; Esc, a click outside the zoomed panel and a
   // pinch (a trackpad pinch is a wheel event with ctrlKey) go to the same URL.
   let zoomHeading = $state(null);
-  $effect(() => { if (focusEnv) tick().then(() => zoomHeading?.focus()); });
+  $effect(() => { if (focusEnv && zoomHeading) tick().then(() => zoomHeading?.focus()); });
   function zoomOut() { location.hash = mapHref; }
   function onKey(e) {
     if (!focusEnv || e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return;
@@ -261,14 +261,14 @@
   {@const st = stationOf(id)}
   {@const c = st.count}
   <div class="dl-st" class:dl-inf={st.inferred} data-testid="delivery-station" title={st.source || undefined}>
-    <a class="dl-st-name" href={focusHref(id)} aria-label={`${id}: zoom in`}><bdi>{id}</bdi></a>
+    <a class="dl-st-name" href={focusHref(id)} aria-label={`${id}: zoom in`} title={id}><bdi>{id}</bdi></a>
     <span class="t-meta">{#if st.inferred}proposed · {/if}{c ? countOf(c.stages ?? 0, 'Stage') : 'no Stage you can read'}</span>
     <span class="dl-st-parts">
-      {#if st.errored || c?.failed}<span><span class="g g-err" aria-hidden="true">✕</span>{formatCount(Math.max(st.errored, c?.failed ?? 0))} failed</span>{/if}
-      {#if st.held}<span><span class="g g-wait" aria-hidden="true">⧗</span>{formatCount(st.held)} waiting</span>{/if}
-      {#if st.frozen || c?.frozen}<span><span class="g g-warn" aria-hidden="true">▲</span>{formatCount(Math.max(st.frozen, c?.frozen ?? 0))} frozen</span>{/if}
-      {#if c?.unverified}<span><span class="g g-unknown" aria-hidden="true">?</span>{formatCount(c.unverified)} unverified</span>{/if}
-      {#if c?.verified}<span><span class="g g-ok" aria-hidden="true">✓</span>{formatCount(c.verified)} verified</span>{/if}
+      {#if st.errored || c?.failed}<span><span class="g g-err" aria-hidden="true">✕</span> {formatCount(Math.max(st.errored, c?.failed ?? 0))} failed</span>{/if}
+      {#if st.held}<span><span class="g g-wait" aria-hidden="true">⧗</span> {formatCount(st.held)} waiting</span>{/if}
+      {#if st.frozen || c?.frozen}<span><span class="g g-warn" aria-hidden="true">▲</span> {formatCount(Math.max(st.frozen, c?.frozen ?? 0))} frozen</span>{/if}
+      {#if c?.unverified}<span><span class="g g-unknown" aria-hidden="true">?</span> {formatCount(c.unverified)} unverified</span>{/if}
+      {#if c?.verified}<span><span class="g g-ok" aria-hidden="true">✓</span> {formatCount(c.verified)} verified</span>{/if}
     </span>
   </div>
 {/snippet}
@@ -330,7 +330,7 @@
         </div>
       {:else if map.stations.length}
         <h2 id="dl-map-h" class="t-section-title">Environments in promotion order</h2>
-        <p class="lm-key t-meta" aria-label="Key"><span><span class="g g-wait" aria-hidden="true">⧗</span>waits for a person</span><span><span class="g g-warn" aria-hidden="true">▲</span>frozen</span><span><span class="g g-err" aria-hidden="true">✕</span>failed</span><span><span class="g g-unknown" aria-hidden="true">?</span>unverified</span><span>dashed: proposed by Pacto</span></p>
+        <p class="lm-key t-meta" aria-label="Key"><span><span class="g g-wait" aria-hidden="true">⧗</span> waits for a person</span><span><span class="g g-warn" aria-hidden="true">▲</span> frozen</span><span><span class="g g-err" aria-hidden="true">✕</span> failed</span><span><span class="g g-unknown" aria-hidden="true">?</span> unverified</span><span>dashed: proposed by Pacto</span></p>
         <MetroMap stations={map.stations} lines={map.lines} {markers} label="Environments in promotion order" station={stationBox} />
         {#if envLoader.data?.completeness === 'partial' || inbox.completeness === 'partial'}<p class="t-meta">Some Stages could not be read, so an environment may be missing; a missing one is unknown.</p>{/if}
       {:else}
@@ -474,10 +474,10 @@
   .dl-live { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-md); background: var(--c-surface); min-inline-size: 0; }
   .dl-live h2 { margin: 0; }
   .lm-key { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); margin: 0; }
-  .lm-key > span, .dl-st-parts > span { display: inline-flex; align-items: baseline; gap: var(--sp-1); }
   .dl-st { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface-raised); min-inline-size: 0; overflow-wrap: anywhere; }
   .dl-st.dl-inf { border-style: dashed; color: var(--c-text-3); }
-  .dl-st-name { font-weight: var(--weight-semibold); color: var(--c-accent); min-block-size: 24px; }
+  /* One line: a long environment name ends in an ellipsis, whole in its title. */
+  .dl-st-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-semibold); color: var(--c-accent); min-block-size: 24px; }
   .dl-st-parts { display: flex; flex-wrap: wrap; gap: 0 var(--sp-2); font-size: var(--text-sm); color: var(--c-text-2); }
   .g-ok { color: var(--c-ok); } .g-warn { color: var(--c-warn); } .g-err { color: var(--c-err); } .g-wait { color: var(--c-accent); } .g-unknown { color: var(--c-text-3); }
   .dl-zoom { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }

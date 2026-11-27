@@ -3927,6 +3927,7 @@ export const ROUTES: Route[] = [
       await page.goto('/#/delivery/changes/prod/payments-promote-2');
       await page.getByTestId('change-blame').locator('summary').click({ timeout: 30_000 });
       await expect(page.getByTestId('blame-panel')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
     },
   },
   {

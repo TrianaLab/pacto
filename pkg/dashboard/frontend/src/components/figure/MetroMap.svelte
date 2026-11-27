@@ -69,7 +69,7 @@
           class:mm-inf={lines.find((l) => l.id === t.line)?.inferred} class:mm-dim={only && only !== t.line} data-track="{t.line}|{t.from}>{t.to}" />
       {/each}
     </svg>
-    <div class="mm-cols" style:--mm-cols={cols.length}>
+    <div class="mm-cols">
       {#each cols as col, i (i)}
         <div class="mm-col">
           {#each col as id (id)}<div class="mm-st" data-station={id}>{@render station(id)}</div>{/each}
@@ -103,8 +103,10 @@
   /* Inferred is muted and dashed, whatever line it is (UI density rule). */
   .mm-inf { stroke: var(--c-text-3); stroke-dasharray: 4 4; }
   .mm-dim { opacity: 0.25; }
-  /* A column per step of the promotion order; narrow, the steps stack and the lines run down. */
-  .mm-cols { position: relative; display: grid; grid-template-columns: repeat(var(--mm-cols), minmax(0, 1fr)); gap: var(--sp-8); align-items: center; }
+  /* A column per step of the promotion order, as many as fit side by side; a longer order
+     wraps to the next row in reading order and the lines follow it, so no station is ever
+     squeezed below a readable width. Narrow, the steps stack and the lines run down. */
+  .mm-cols { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--sp-8); align-items: center; }
   .mm-col { display: flex; flex-direction: column; gap: var(--sp-5); min-inline-size: 0; }
   @container (max-width: 40rem) {
     .mm-cols { grid-template-columns: minmax(0, 1fr); gap: var(--sp-8); }

@@ -178,7 +178,7 @@ describe('inbox', () => {
     let r = render(DeliveryInboxView);
     await settle();
     const stations = [...r.target.querySelectorAll('[data-testid="delivery-station"]')].map((e) => text(e as HTMLElement).trim());
-    expect(stations).toEqual(['test 2 Stages ✓2 verified', 'prod 1 Stage ?1 unverified']);
+    expect(stations).toEqual(['test 2 Stages ✓ 2 verified', 'prod 1 Stage ? 1 unverified']);
     expect(linkTo(r.target, '#/delivery/inbox?focus=env%3Aprod')).toBeDefined();
     r.destroy();
     r = render(DeliveryInboxView, { focus: 'env:prod' });

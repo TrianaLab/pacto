@@ -24,6 +24,14 @@ async function nameRequester(page: Page, onBehalfOf = 'dana@example.com') {
   if (await field.isVisible()) await field.fill(onBehalfOf);
 }
 
+/** Confirm a decision in its dialog, wait out the ten-second undo window and close the receipt. */
+async function confirmDecision(page: Page) {
+  const dialog = page.getByTestId('confirm-action');
+  await dialog.getByTestId('confirm-go').click({ timeout: T });
+  await expect(dialog.getByTestId('confirm-receipt')).toContainText('cannot undo', { timeout: T });
+  await dialog.getByRole('button', { name: 'Close' }).click();
+}
+
 /** Propose a promote from the Stages board, as the current person. */
 async function promote(page: Page, service: string, version: string, onBehalfOf?: string) {
   await page.goto('/#/delivery/environments');
@@ -210,7 +218,8 @@ test.describe('Browser demo: the delivery story', () => {
     await expect(panel.getByRole('button', { name: 'Approve' })).toBeDisabled({ timeout: T });
     await expect(page.getByTestId('decision-stale')).toHaveCount(0);
     await panel.getByLabel('Note (kept with the decision)').fill('orders 1.4 is ready for payments 3');
-    await panel.getByRole('button', { name: 'Approve' }).click({ timeout: T });
+    await panel.getByTestId('decide-approve').click({ timeout: T });
+    await confirmDecision(page);
     await expect(page.getByTestId('decision-recorded')).toBeVisible({ timeout: T });
     await expect(page.getByTestId('demo-signin')).toHaveCount(0);
 
@@ -219,7 +228,8 @@ test.describe('Browser demo: the delivery story', () => {
     await page.goto(change);
     await expect(page.getByTestId('verdict-unknown')).toContainText('Mira', { timeout: T });
     await expect(page.getByTestId('decision-unknown')).toContainText('Unknown never passes');
-    await panel.getByRole('button', { name: /^Accept the unknown/ }).click();
+    await panel.getByTestId('decide-approve').click();
+    await confirmDecision(page);
     await expect(page.getByTestId('decision-recorded')).toBeVisible({ timeout: T });
 
     // 3.0.0 ships and its record reads back verified.
