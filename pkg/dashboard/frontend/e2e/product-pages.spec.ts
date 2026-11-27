@@ -105,6 +105,39 @@ test.describe('WASM demo — product pages', () => {
     await expect(page).toHaveURL(/#\/fleet\/services\//);
   });
 
+  // #600 P18: every primary action and card of the contract page changes the route.
+  test('L12b: the contract page opens a dependency panel, an interface\'s operations and its targets', async ({ page }) => {
+    await boot(page);
+    await openPaymentsService(page);
+    await page.locator('a.entity-link[href*="/fleet/revisions/"]').first().click();
+    await expect(page.getByRole('heading', { level: 1, name: /^Revision: / })).toBeVisible({ timeout: T });
+    const fig = page.getByTestId('contract-figure');
+    await expect(fig.getByRole('heading', { name: /offer, and what does it need\?$/ })).toBeVisible({ timeout: T });
+    // A provider node opens its dependency panel on this page.
+    const provider = fig.locator('.ff-side-r a.ff-l').first();
+    await provider.click();
+    await expect(page).toHaveURL(/[?&]dep=/);
+    const panel = page.getByTestId('dependency-panel');
+    await expect(panel).toBeVisible({ timeout: T });
+    await expect(panel).toContainText('Range');
+    await panel.getByTestId('dependency-panel-close').click();
+    await expect(page).not.toHaveURL(/[?&]dep=/);
+    await expect(panel).toHaveCount(0);
+    // An interface node opens the Interfaces fold filtered to its operations.
+    const iface = fig.locator('.ff-side-l a.ff-l').first();
+    if (await iface.count()) {
+      await iface.click();
+      await expect(page).toHaveURL(/[?&]iface=/);
+      await expect(page.getByTestId('fold-interfaces')).toHaveAttribute('open', '');
+    }
+    // A Running here card opens its target page.
+    const card = page.getByTestId('revision-running').locator('a.entity-link[href*="/fleet/targets/"]').first();
+    if (await card.count()) {
+      await card.click();
+      await expect(page).toHaveURL(/#\/fleet\/targets\//);
+    }
+  });
+
   test('L14/L15: a target shows revision-match certainty and content retrievability independently', async ({ page }) => {
     await boot(page);
     await openPaymentsService(page);

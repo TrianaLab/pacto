@@ -722,9 +722,14 @@ type RevisionDetailData struct {
 	Workload       string                `json:"workload,omitempty"`
 	State          *StateSummary         `json:"state,omitempty"`
 	Dependencies   RelationshipsPreview  `json:"dependencies"`
-	Tools          ToolsPreview          `json:"tools"`
-	Skills         StringsPreview        `json:"skills"`
-	Docs           DocsPreview           `json:"docs"`
+	// UnresolvedDependencies are the dependencies this revision declares that no
+	// visible service resolves, external ones included; HiddenDependencies counts
+	// those the viewer may not see, never naming them.
+	UnresolvedDependencies UnresolvedDependenciesPreview `json:"unresolvedDependencies"`
+	HiddenDependencies     int                           `json:"hiddenDependencies,omitempty"`
+	Tools                  ToolsPreview                  `json:"tools"`
+	Skills                 StringsPreview                `json:"skills"`
+	Docs                   DocsPreview                   `json:"docs"`
 	// SBOM is the bounded summary of the revision's software inventory, absent when
 	// the bundle ships none (or ships one that could not be parsed — see the
 	// snapshot limitations, which distinguish the two).
@@ -742,6 +747,11 @@ type RevisionDetailData struct {
 	Position  int  `json:"position"`
 	Revisions int  `json:"revisions"`
 	Current   bool `json:"current,omitempty"`
+	// CurrentRevision names the service's current revision when this one is not it.
+	CurrentRevision *EntityRef `json:"currentRevision,omitempty"`
+	// ContractCompleteness is this revision's contract checklist, the same
+	// computation the service page shows for its current revision.
+	ContractCompleteness *ServiceCompleteness `json:"contractCompleteness,omitempty"`
 	// ServiceTargets counts every visible target of the service, so the exact
 	// and inferred targets read as this revision's share of them.
 	ServiceTargets int `json:"serviceTargets"`
@@ -1547,6 +1557,7 @@ func (q *Query) revisionDetail(key string) (*EntityDetail, error) {
 		Position:             place.position,
 		Revisions:            place.revisions,
 		Current:              place.current,
+		CurrentRevision:      place.currentRef,
 		ServiceTargets:       place.targets,
 		EvidenceSources:      RefPreview{Total: nEvidence, Count: len(shownEvidence), Truncated: moreEvidence, Items: shownEvidence},
 		EvidenceSourceCounts: evidenceCounts,
@@ -1558,6 +1569,8 @@ func (q *Query) revisionDetail(key string) (*EntityDetail, error) {
 	data.Inferred = markAttested(data.Inferred, rev)
 	data.DiscoveryFindings = discoveryFindings(rev.Record)
 	data.InferredCoverage, data.InferredHidden, data.Declaration = declarationDetail(rev)
+	data.UnresolvedDependencies, data.HiddenDependencies = q.revisionUnresolved(rev)
+	data.ContractCompleteness = q.completenessOf(q.snap.Services[rev.ServiceKey], rev, "Pacto could not read this contract")
 	return &EntityDetail{
 		Meta: q.productMeta(), Entity: revisionEntityRef(rev), Status: revisionStatus(rev),
 		Revision: data, Actions: []string{"open-graph", "compare", "impact"},
@@ -2104,6 +2117,7 @@ func (q *Query) siblingRevisions(rev *ContractRevision) (prev, next *EntityRef) 
 type revisionPlacement struct {
 	position, revisions, targets int
 	current                      bool
+	currentRef                   *EntityRef
 }
 
 func (q *Query) revisionPlace(rev *ContractRevision) revisionPlacement {
@@ -2130,7 +2144,11 @@ func (q *Query) revisionPlace(rev *ContractRevision) revisionPlacement {
 	}
 	p.position++
 	p.revisions = len(all)
-	p.current = newestInUse(active, all) == rev
+	cur := newestInUse(active, all)
+	p.current = cur == rev
+	if !p.current && cur != nil {
+		p.currentRef = new(revisionEntityRef(cur))
+	}
 	return p
 }
 
@@ -2588,6 +2606,21 @@ func (q *Query) serviceSources(view *ServiceView) []EntityRef {
 	return out
 }
 
+// revisionUnresolved is what rev declares that no visible service resolves and
+// how many of its dependencies the viewer may not see.
+func (q *Query) revisionUnresolved(rev *ContractRevision) (UnresolvedDependenciesPreview, int) {
+	var deps []Relationship
+	hidden := 0
+	for rel := range q.snap.declaredEdges() {
+		if rel.FromRevision != rev.Key || rel.Type != RelationshipDependency || rel.Provenance != ProvenanceDeclared {
+			continue
+		}
+		hidden += b2i(rel.Hidden)
+		deps = append(deps, *rel)
+	}
+	return unresolvedDependencyItems(q.serviceRef(rev.ServiceKey), deps), hidden
+}
+
 // unresolvedDependencyItems lists the service's declared dependencies (deps is
 // [ServiceView.Dependencies]) that no
 // visible service resolves (external ones included), one row per ref: External
@@ -2610,6 +2643,9 @@ func unresolvedDependencyItems(self EntityRef, deps []Relationship) UnresolvedDe
 		out[i].External = out[i].External || rel.External
 		if out[i].Version == "" {
 			out[i].Version = rel.Version
+		}
+		if out[i].Identity == "" {
+			out[i].Identity = rel.ToExternal
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Ref < out[j].Ref })

@@ -35,6 +35,8 @@ export type PageRenderer = (target: HTMLElement) => Promise<void>;
 /** The pages whose homes are enforced, keyed by the page name field-homes.yaml uses. */
 export const ENFORCED_PAGES: Record<string, { render: PageRenderer; sections?: string[] }> = {
   service: { render: renderService },
+  // The contract page is redrawn in three phases (#600 P18 to P20).
+  revision: { render: renderRevision, sections: ['header', 'owner', 'interfaces', 'dependencies', 'running-here'] },
 };
 
 const { detailFn, attentionFn } = vi.hoisted(() => ({ detailFn: vi.fn(), attentionFn: vi.fn() }));
@@ -59,6 +61,23 @@ async function renderService(target: HTMLElement): Promise<void> {
     const host = target.appendChild(document.createElement('div'));
     mount(FleetEntityView, { target: host, props: { kind: 'service', entityKey: String(entity.key), refreshTick: 0 } });
     await vi.waitFor(() => expect(host.querySelector(variant === 'inferred' ? '.inferred-entity' : '.svc-entity')).toBeTruthy());
+    flushSync();
+  }
+}
+
+/** renderRevision mounts the contract page over full fixtures, as the current
+ *  revision and as an older one (which names the current one). */
+async function renderRevision(target: HTMLElement): Promise<void> {
+  // @ts-expect-error — Svelte component has no declaration file
+  const { default: FleetEntityView } = await import('../views/FleetEntityView.svelte');
+  for (const current of [true, false]) {
+    const revision = await fullDetailFixture('ProductRevisionDetail');
+    revision.current = current;
+    const entity: Record<string, unknown> = { ...(await fullDetailFixture('ProductRef')), kind: 'revision' };
+    detailFn.mockResolvedValue({ entity, revision, entityStatus: await fullDetailFixture('Fleet.EntityStatus'), meta: await fullDetailFixture('Fleet.ProductMeta'), actions: [] });
+    const host = target.appendChild(document.createElement('div'));
+    mount(FleetEntityView, { target: host, props: { kind: 'revision', entityKey: String(entity.key), refreshTick: 0 } });
+    await vi.waitFor(() => expect(host.querySelector('.rev-entity')).toBeTruthy());
     flushSync();
   }
 }

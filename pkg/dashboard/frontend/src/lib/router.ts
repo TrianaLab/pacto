@@ -312,7 +312,15 @@ function parseFleet(path: string, query: string): Route {
     // login came back with (signed); an external system page keeps the same two for
     // its Claim panel (517-S5).
     const qs = new URLSearchParams(query);
-    const own = ent[1] === 'services' ? ['changesKind', 'changesOffset', 'changesLimit', 'section', 'declare', 'signed'] : ent[1] === 'externals' ? ['declare', 'signed'] : [];
+    // A contract (revision) page keeps its open dependency panel (dep), its interface
+    // filter (iface), its operations' method filter and page (opm, opp) and the fold
+    // it opens (section).
+    const OWN: Record<string, string[]> = {
+      services: ['changesKind', 'changesOffset', 'changesLimit', 'section', 'declare', 'signed'],
+      externals: ['declare', 'signed'],
+      revisions: ['dep', 'iface', 'opm', 'opp', 'section'],
+    };
+    const own = OWN[ent[1]] ?? [];
     for (const k of ['correlationID', ...own]) {
       const v = qs.get(k);
       if (v) params[k] = v;
@@ -671,6 +679,14 @@ export function fleetEntityUrl(kind: string, key: string): string {
 // never a second `#` inside the hash.
 export function serviceChangesUrl(key: string, opts: { changesKind?: string; changesOffset?: number; changesLimit?: number; section?: 'changes' } = {}): string {
   return pagedHash(fleetEntityUrl('service', key), { changesKind: opts.changesKind, changesOffset: opts.changesOffset, changesLimit: opts.changesLimit, section: opts.section });
+}
+
+// contractUrl is a contract (revision) page with its state: the dependency panel it
+// opens (dep, a service key), the interface its operations are filtered to (iface),
+// their method filter and page (opm, opp) and the fold it opens (section).
+export interface ContractQuery { dep?: string; iface?: string; opm?: string; opp?: number; section?: string }
+export function contractUrl(key: string, q: ContractQuery = {}): string {
+  return pagedHash(fleetEntityUrl('revision', key), { dep: q.dep, iface: q.iface, opm: q.opm, opp: q.opp, section: q.section });
 }
 
 // serviceDeclareUrl is an inferred service page with its Declare panel open; signed is

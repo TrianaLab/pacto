@@ -1,27 +1,23 @@
 <script>
-  import { formatCount } from '../../lib/format.ts';
+  import { formatCount, countOf } from '../../lib/format.ts';
   import { retrievabilityLabel, retrievabilityTone } from '../../lib/entityLabels.ts';
   import EntityLink from '../../components/EntityLink.svelte';
   import OwnershipFact from '../../components/OwnershipFact.svelte';
   import Copyable from '../../components/Copyable.svelte';
   import IdentityBadge from '../../components/IdentityBadge.svelte';
   import PreviewSection from '../../components/PreviewSection.svelte';
-  import RevisionDocs from '../../components/RevisionDocs.svelte';
-  import EntityRefList from '../../components/EntityRefList.svelte';
   import RelationshipList from '../../components/RelationshipList.svelte';
   import FindingList from '../../components/FindingList.svelte';
   import LimitationsSection from '../../components/LimitationsSection.svelte';
   import HorizontalBars from '../../components/viz/HorizontalBars.svelte';
   import HelpTip from '../../components/HelpTip.svelte';
-  import LifecycleBadge from '../../components/LifecycleBadge.svelte';
-  import GuaranteeTerms from '../../components/GuaranteeTerms.svelte';
   import EnvironmentList from '../../components/EnvironmentList.svelte';
   import PolicyList from '../../components/PolicyList.svelte';
   import ConfigurationList from '../../components/ConfigurationList.svelte';
   import InferredFieldList from '../../components/InferredFieldList.svelte';
   import BundleProvenance from '../../components/BundleProvenance.svelte';
   import ProvenanceMark from '../../components/ProvenanceMark.svelte';
-  import { lifecycleText, stageBadge } from '../../lib/behavior.ts';
+  import { stageBadge } from '../../lib/behavior.ts';
   import { joinAnd } from '../../lib/answers.ts';
   import { formatDate, formatWhen } from '../../lib/dateFormat.ts';
   import { fleetEntityListUrl } from '../../lib/router.ts';
@@ -30,6 +26,20 @@
   import StageOffers from '../../components/StageOffers.svelte';
   import { stageRowsOf, artifactOf, promotes } from '../../lib/delivery.ts';
   import { declarationLine, declarationNote, declarationParts } from '../../lib/declaration.ts';
+  import StatusStrip from '../../components/StatusStrip.svelte';
+  import Fold from '../../components/Fold.svelte';
+  import CardList from '../../components/CardList.svelte';
+  import FocusFigure from '../../components/figure/FocusFigure.svelte';
+  import CompletenessRing from '../../components/figure/CompletenessRing.svelte';
+  import ContractInterfaces from '../../components/ContractInterfaces.svelte';
+  import DependencyPanel from '../../components/DependencyPanel.svelte';
+  import { partState } from '../../lib/status.ts';
+  import { signatureState } from '../../lib/distributions.ts';
+  import { completenessText, COMPLETENESS_STATE } from '../../lib/entityLabels.ts';
+  import { offersSide, needsSide, contractSummary, optionalCount } from '../../lib/contractPage.ts';
+  import { contractUrl, fleetEntityUrl, hashForHref } from '../../lib/router.ts';
+  import { hashParam } from '../../lib/hashQuery.svelte.ts';
+  import { df, previewFields } from '../../lib/serviceCore.ts';
 
   // The revision page: an IMMUTABLE version of the service contract, not a deployment,
   // and the CONTRACT INSPECTOR -- the one place a user reads what this exact revision
@@ -144,20 +154,87 @@
       : [`${k.producer} (key ${k.producerKeyId}) reported it ${k.state === 'covered' ? 'present' : 'absent'} ${formatWhen(k.asOf)} through a signed report.`];
     return [...said, k.source && `Source: ${k.source}.`].filter(Boolean).join(' ');
   }
+
+  // The contract page (#600 P18): the header, its status strip and the figure of what
+  // this contract offers and needs read the server's entityStatus and payload only.
+  const P = 'ProductRevisionDetail';
+  const key = $derived(detail.entity?.key ?? '');
+  const asOf = $derived(detail.meta?.asOf ?? '');
+  const es = $derived(detail.entityStatus ?? null);
+  const contractPart = $derived(es ? partState(es.parts?.find((p) => p.name === 'contract')?.state) : (d.valid ? 'ok' : 'err'));
+  const VALID_WORD = { ok: 'Valid', warn: 'Valid with warnings', err: 'Invalid', unknown: 'Validity unknown' };
+  const bundleSig = $derived(prov.bundle?.signature ?? null);
+  // No source that read this revision checks signatures: the chip says not checked.
+  const sig = $derived(signatureState(prov.bundle ? bundleSig : null));
+  const repository = $derived(bundleSig?.signerRepository || d.declaration?.repository || '');
+  const repoHref = $derived(/^https:\/\//.test(repository) ? repository : '');
+  const life = $derived(d.lifecycle ?? null);
+  const offersFig = $derived(offersSide(key, d.interfaces, asOf));
+  const needsAll = $derived(needsSide(key, d.dependencies, d.unresolvedDependencies));
+  // Three a side keep the figure inside its budget of twenty marks; the rest open in the folds below.
+  const SIDE = 3;
+  const offersCut = $derived({ ...offersFig, nodes: offersFig.nodes.slice(0, SIDE), moreHref: contractUrl(key, { section: 'interfaces' }), moreWords: 'more in Interfaces and operations' });
+  const needsCut = $derived({ ...needsAll, nodes: needsAll.nodes.slice(0, SIDE), moreHref: contractUrl(key, { section: 'dependencies' }), moreWords: 'more in Dependencies' });
+  const figSummary = $derived(contractSummary(d.interfaces, needsAll, optionalCount(d.dependencies, key), d.hiddenDependencies ?? 0));
+  const FIG_KEY = [
+    { label: 'Required dependency', line: 'obs' },
+    { label: 'Optional: dashed and named optional', line: 'proj' },
+    { label: 'Unresolved: no service Pacto knows provides it', line: 'broken' },
+    { glyph: '✕', label: 'Outside the accepted range, or past its sunset', tone: 'err' },
+    { glyph: '▲', label: 'Deprecated interface', tone: 'warn' },
+    { glyph: '?', label: 'Range or operations unknown', tone: 'neutral' },
+  ];
+  const completeness = $derived(d.contractCompleteness ?? null);
+  const sectionWord = (k) => k[0].toUpperCase() + k.slice(1);
+  // The dependency panel and the folds the URL opens (dep, iface, opm, opp, section).
+  const depKey = $derived(hashParam('dep'));
+  const depEdge = $derived(depKey ? (d.dependencies?.items ?? []).find((e) => e.to?.key === depKey) ?? null : null);
+  const section = $derived(hashParam('section'));
+  const ifaceOpen = $derived(section === 'interfaces' || !!hashParam('iface') || !!hashParam('opm') || !!hashParam('opp'));
+  const depsOpen = $derived(section === 'dependencies' || !!depKey);
+  const depsMeta = $derived([
+    countOf((d.dependencies?.total ?? 0) + (d.unresolvedDependencies?.total ?? 0), 'dependency', 'dependencies'),
+    d.unresolvedDependencies?.total ? `${formatCount(d.unresolvedDependencies.total)} unresolved or external` : '',
+    d.hiddenDependencies ? `${formatCount(d.hiddenDependencies)} hidden` : '',
+  ].filter(Boolean).join(' · '));
+  const ifaceMeta = $derived([countOf(d.interfaces?.total ?? 0, 'interface'), ifaceSummary].filter(Boolean).join(' · '));
+  // Running here: the targets that run this revision, exact matches first.
+  const running = $derived([
+    ...(d.exactTargets?.items ?? []).map((t) => ({ ...t, match: 'Exact match' })),
+    ...(d.inferredTargets?.items ?? []).map((t) => ({ ...t, match: 'Inferred match' })),
+  ]);
+  const runningTotal = $derived((d.exactTargets?.total ?? 0) + (d.inferredTargets?.total ?? 0));
+  const HEAD_FIELDS = [
+    'pactoVersion', 'service.name', 'service.version', 'service.domain', 'service.external',
+    df(P, 'version', 'pactoVersion', 'pactoVersionCurrent', 'pactoVersionUnknown', 'migratedFrom', 'current',
+      'identity.digest', 'identity.identityClass', 'identity.requestedRef', 'identity.resolvedRef', 'identity.retrievable'),
+  ].join(' ');
+  const OWNER_FIELDS = ['service.owner.team', 'service.owner.dri', df(P, 'ownership.blocked', 'ownership.conflictReason', 'ownership.conflicts', 'ownership.contacts', 'ownership.declared', 'ownership.inferred', 'ownership.owner', 'ownership.provenance', 'ownership.ref', 'ownership.source', 'ownership.unknown')].join(' ');
+  const DEP_FIELDS = ['name', 'ref', 'required', 'compatibility', ...['interface', 'profile', 'delivery', 'ordering', 'dedupeWindow', 'retention', 'idempotent', 'timeout'].map((g) => `requires[].${g}`)]
+    .map((f) => `dependencies[].${f}`).join(' ');
 </script>
 
 <div class="rev-entity">
-  <section class="re-facts">
-    <div class="re-fact"><span class="re-k">Service</span><EntityLink ref={d.service} showStatus={false} showKind={false} /></div>
+  <!-- The header facts (#600 P18): the service and version, whether this is the
+       current contract, its signature and validity, owner and repository, the full
+       digest and the Pacto version it declares. -->
+  <section class="re-facts re-head" aria-label="About this contract" data-testid="revision-head" data-field={HEAD_FIELDS}>
+    <div class="re-fact" data-field-ref="{P}:service"><span class="re-k">Service</span><EntityLink ref={d.service} showStatus={false} showKind={false} /></div>
     {#if d.version}<div class="re-fact"><span class="re-k">Version</span><span>{d.version}</span></div>{:else}<div class="re-fact"><span class="re-none">Version not declared</span></div>{/if}
+    {#if d.current}
+      <span class="re-chip" data-testid="revision-current" data-state="ok">Current</span>
+    {:else}
+      <span class="re-chip" data-testid="revision-current" data-state="unknown" data-field-ref="{P}:currentRevision">Not current{#if d.currentRevision}: <a href={d.currentRevision.href ? hashForHref(d.currentRevision.href) : fleetEntityUrl('revision', d.currentRevision.key)} data-testid="revision-current-link">open {d.currentRevision.version || d.currentRevision.label || 'the current one'}</a>{/if}</span>
+    {/if}
+    <span class="re-chip" data-testid="revision-signature" data-state={sig.tone === 'ok' ? 'ok' : sig.tone === 'err' ? 'err' : 'unknown'} title={bundleSig?.reason || sig.label}>{sig.label}</span>
+    <span class="re-chip" data-testid="revision-valid" data-state={contractPart}>{VALID_WORD[contractPart]}</span>
     <!-- The wire field is `pactoVersion`; uppercased as a label it read as PACTOVERSION,
          a field name sitting in a row of English words. The API already documents it as
          "Pacto version". -->
     <!-- Behind or unknown is this Pacto's view of the declared version, so the titles say whose. -->
     {#if d.pactoVersion}<div class="re-fact"><span class="re-k">Pacto version</span><span>{d.pactoVersion}</span>{#if d.migratedFrom}<span class="re-muted"><bdi>migrated from {d.migratedFrom}</bdi></span>{/if}{#if d.pactoVersionUnknown}<IdentityBadge label="unknown version" tone="neutral" title={`This revision declares pactoVersion ${d.pactoVersion}, which this Pacto does not know. The latest version it knows is ${d.pactoVersionCurrent}.`} describe />{:else if d.pactoVersionCurrent}<IdentityBadge label={`behind ${d.pactoVersionCurrent}`} tone="neutral" title={`This revision declares pactoVersion ${d.pactoVersion}. The latest version this Pacto knows is ${d.pactoVersionCurrent}.`} describe />{/if}{#if d.migratedFrom}<ProvenanceMark label="inferred pactoVersion migration" text={`Inferred, not declared: pacto.inferred.yaml in this bundle records that its pacto.yaml was written as pactoVersion ${d.migratedFrom} and published as ${d.pactoVersion}.`} />{/if}</div>{/if}
-    <div class="re-fact"><span class="re-k">Valid</span><span>{d.valid ? 'Yes' : 'No'}</span></div>
     {#if stages.length > 0}
-      <!-- How each validation stage ended, so "No" above says where it stopped and a
+      <!-- How each validation stage ended, so "Invalid" above says where it stopped and a
            stage that did not run is never read as a pass. -->
       <div class="re-fact" data-testid="revision-stages">
         <span class="re-k">Checks</span>
@@ -168,12 +245,30 @@
     {/if}
     <div class="re-fact"><span class="re-k">Content</span><IdentityBadge label={retrievabilityLabel(id.identityClass, id.retrievable)} tone={retrievabilityTone(id.identityClass, id.retrievable)} /></div>
     {#if o}
-      <div class="re-fact">
+      <div class="re-fact" data-testid="revision-owner" data-field={OWNER_FIELDS}>
         <span class="re-k">Owner</span>
         <OwnershipFact ownership={o} />
       </div>
     {/if}
+    {#if repository}
+      <div class="re-fact" data-testid="revision-repository">
+        <span class="re-k">Repository</span>
+        {#if repoHref}<a href={repoHref} target="_blank" rel="noopener noreferrer"><bdi>{repository}</bdi></a>{:else}<bdi class="re-code">{repository}</bdi>{/if}
+      </div>
+    {/if}
+    {#if id.digest}<div class="re-fact re-digest" data-testid="revision-digest"><span class="re-k">Digest</span><Copyable value={id.digest} /></div>{/if}
+    {#if bundleSig?.signer}<div class="re-fact" data-testid="revision-signer"><span class="re-k">Signer</span><bdi class="re-code">{bundleSig.signer}</bdi></div>{/if}
   </section>
+
+  {#if life?.deprecated}
+    <!-- G10: a deprecated contract says so before anything else, with its successor. -->
+    <p class="re-deprecated t-body-2" role="status" data-testid="revision-deprecated" data-field="service.lifecycle.deprecated service.lifecycle.sunset service.lifecycle.successor {df(P, 'lifecycle.deprecated', 'lifecycle.successor', 'lifecycle.sunset')}">
+      <strong>Deprecated</strong> since {life.deprecated}{life.sunset ? `, sunset ${life.sunset}` : ''}.
+      {#if life.successor}Use <a href={fleetEntityUrl('service', life.successor)}><bdi>{life.successor}</bdi></a> instead.{/if}
+    </p>
+  {/if}
+
+  {#if es}<StatusStrip status={es} />{/if}
 
   {#if d.inferred?.length || d.inferredUnreadable || d.discoveryFindings?.total || d.declaration}
     <!-- What the contract left out and Pacto implied (pactoVersion 2.5): muted rows, each
@@ -207,6 +302,27 @@
     </section>
   {/if}
 
+  <!-- What this contract offers and needs (#600 P18): interfaces on the left with their
+       schema type, visibility and port; dependencies on the right with the range they
+       accept and the version their provider runs. A provider opens its panel here. -->
+  <div class="re-lead" data-testid="contract-figure" data-field="{df(P, 'hiddenDependencies', 'contractCompleteness.asOf', 'contractCompleteness.completeness', 'contractCompleteness.percentComplete', 'contractCompleteness.sections')} {previewFields(P, 'unresolvedDependencies')}">
+    <FocusFigure id="contract" question={`What does ${[d.service?.label || 'this service', d.version].filter(Boolean).join(' ')} offer, and what does it need?`}
+      summary={figSummary} key={FIG_KEY} center={{ label: `${d.service?.label || key} ${d.version || ''}`.trim(), sub: sig.label, tone: contractPart, kind: 'revision' }}
+      left={offersCut} right={needsCut} />
+    {#if completeness?.sections?.length}
+      <aside class="re-ring" aria-label="How complete this contract is" data-testid="contract-completeness">
+        <CompletenessRing sections={completeness.sections} />
+        <dl class="re-ring-rows">
+          {#each completeness.sections as x (x.section)}
+            <div class="re-ring-row" data-state={x.state}><dt>{sectionWord(x.section)}</dt><dd>{COMPLETENESS_STATE[x.state] ?? x.state} <ProvenanceMark label={`How complete ${x.section} is`} text={completenessText(x)} /></dd></div>
+          {/each}
+        </dl>
+      </aside>
+    {/if}
+  </div>
+
+  {#if depEdge}<DependencyPanel edge={depEdge} revisionKey={key} />{/if}
+
   <RevisionFigures {stages} revision={d} self={detail.entity?.key ?? ''} service={d.service?.label ?? ''} {historyHref} />
 
   {#if deliveryState === 'enabled' && id.digest && d.service?.label && !noDelivery}
@@ -221,15 +337,14 @@
     </section>
   {/if}
 
-  {#if id.digest || id.resolvedRef || id.requestedRef}
+  {#if id.resolvedRef || id.requestedRef}
     <!-- The immutable content identity, in full and still copyable, one click away. Three rows of 71-character hex were the second thing on the
          page and the first thing every reader scrolled past; the badge in the facts
          strip above already says whether that content is retrievable, which is the part
          that changes what you do next. -->
     <details class="re-identity disclosure" data-testid="revision-identity">
-      <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span>Content identity</summary>
+      <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span>Content references</summary>
       <div class="re-idrows">
-        {#if id.digest}<div class="re-idrow"><span class="re-k">Digest</span><Copyable value={id.digest} /></div>{/if}
         {#if id.resolvedRef}<div class="re-idrow"><span class="re-k">Resolved ref</span><Copyable value={id.resolvedRef} /></div>{/if}
         {#if id.requestedRef && id.requestedRef !== id.resolvedRef}<div class="re-idrow"><span class="re-k">Requested ref</span><Copyable value={id.requestedRef} /></div>{/if}
       </div>
@@ -243,7 +358,7 @@
          entire declaration and was previously unreadable anywhere in the product.
          It stays a disclosure and stays text: a contact point is metadata, never an
          owner identity, so nothing here links to an owner page. -->
-    <details class="re-contacts disclosure">
+    <details class="re-contacts disclosure" data-field="service.owner.contacts[].type service.owner.contacts[].value service.owner.contacts[].purpose">
       <summary>
         <span class="disclosure-caret" data-motion aria-hidden="true"></span>
         Declared contacts ({formatCount(o.contacts.total)})
@@ -338,69 +453,10 @@
     <p class="re-none t-body-2" data-testid="revision-declares-none">Declares no {declaredEmpty}.</p>
   {/if}
 
-  {#if (d.interfaces?.count ?? 0) > 0}
-  <PreviewSection
-    title="Interfaces"
-    collapsible
-    open={false}
-    summary={ifaceSummary}
-    total={d.interfaces?.total ?? 0}
-    count={d.interfaces?.count ?? 0}
-    truncated={d.interfaces?.truncated}
-    empty="This revision declares no interfaces."
-  >
-    <ul class="re-ifaces">
-      {#each d.interfaces?.items ?? [] as i, ii (`${i.name}:${ii}`)}
-        <li class="inset-card">
-          <div class="ri-head">
-            <span class="ri-name">{i.name}</span>
-            {#if i.type}<IdentityBadge label={i.type} tone="info" />{/if}
-            {#if i.port}<span class="ri-port">:{i.port}</span>{/if}
-            {#if i.visibility}<IdentityBadge label={i.visibility} tone="neutral" />{/if}
-            <LifecycleBadge lifecycle={i.lifecycle} detail={false} />
-            {#if i.compatibilityEpoch}<IdentityBadge label={`Epoch ${i.compatibilityEpoch}`} tone="neutral" title="Raised each time this interface's behavior changes incompatibly while its spec stays the same." describe />{/if}
-          </div>
-          {#if i.lifecycle}<p class="ri-note ri-lifecycle">{lifecycleText(i.lifecycle)}</p>{/if}
-          {#if i.guarantees}<div class="ri-ref"><span class="re-k">Guarantees</span><GuaranteeTerms guarantees={i.guarantees} label={`Guarantees of ${i.name}`} /></div>{/if}
-          {#if i.ref}<div class="ri-ref"><span class="re-k">Document</span><Copyable value={i.ref} /></div>{/if}
-          {#if (i.operations?.count ?? 0) > 0}
-            <!-- The operations were derived from the referenced document at build time,
-                 so this is the real API surface, not a restatement of the declaration.
-                 A revision with four interfaces of thirty operations each is 120 rows of
-                 monospace before the reader reaches Configuration, so the SIZE of the
-                 surface stays on screen and the surface itself opens on request. Nothing is removed: the same rows, one click away, and
-                 the flat cross-interface tool list further down still carries them. -->
-            <details class="ri-ops disclosure">
-              <summary>
-                <span class="disclosure-caret" data-motion aria-hidden="true"></span>
-                {formatCount(i.operations.count)}{i.operations.truncated ? ` of ${formatCount(i.operations.total)}` : ''} {i.operations.total === 1 && !i.operations.truncated ? 'operation' : 'operations'}
-              </summary>
-              <ul class="re-tools">
-                {#each i.operations.items as t, ti (`${t.name}${t.method}${t.path}:${ti}`)}
-                  <li>
-                    {#if t.mutating}<IdentityBadge label="mutating" tone="warn" />{/if}
-                    <span class="rt-method">{t.method}</span>
-                    <span class="rt-path">{t.path}</span>
-                    <span class="rt-name">{t.name}</span>
-                    {#if t.summary}<span class="rt-summary">{t.summary}</span>{/if}
-                  </li>
-                {/each}
-              </ul>
-              {#if i.operations.truncated}
-                <p class="ri-note">Showing {formatCount(i.operations.count)} of {formatCount(i.operations.total)} operations.</p>
-              {/if}
-            </details>
-          {:else if i.operationsKnown}
-            <p class="ri-note">The document was read and declares no operations.</p>
-          {:else}
-            <!-- Absence of evidence is not evidence of absence: an unread document must
-                 never render as "this interface has no operations". -->
-            <p class="ri-note">Operations unknown: the referenced document was unavailable when this revision was indexed.</p>
-          {/if}
-        </li>
-      {/each}
-    </ul>
-  </PreviewSection>
+  {#if (d.interfaces?.count ?? 0) > 0 || (d.tools?.count ?? 0) > 0 || (d.skills?.count ?? 0) > 0 || (d.docs?.count ?? 0) > 0}
+    <Fold title="Interfaces and operations" id="sec-interfaces" toc meta={ifaceMeta} open={ifaceOpen} testid="fold-interfaces">
+      <ContractInterfaces revisionKey={key} revision={d} {asOf} />
+    </Fold>
   {/if}
 
   {#if (d.breaks?.total ?? 0) > 0}
@@ -497,43 +553,35 @@
     </section>
   {/if}
 
-  {#if (d.dependencies?.count ?? 0) > 0}
-    <!-- showClaims: on the contract inspector a dependency is a DECLARATION, so the row
-         carries what was declared (requested ref, required, compatibility, lockfile pin)
-         rather than only the name of the other service. -->
-    <PreviewSection title="Declared dependencies" collapsible open={false} total={d.dependencies?.total ?? null} count={d.dependencies?.count ?? 0} truncated={d.dependencies?.truncated}>
-      <RelationshipList items={d.dependencies?.items ?? []} showClaims />
-    </PreviewSection>
+  {#if (d.dependencies?.count ?? 0) > 0 || (d.unresolvedDependencies?.total ?? 0) > 0 || d.hiddenDependencies}
+    <!-- showClaims: on the contract page a dependency is a DECLARATION, so the row
+         carries what was declared (requested ref, required, compatibility, lockfile pin);
+         Details opens its panel above. -->
+    <Fold title="Dependencies" id="sec-dependencies" toc meta={depsMeta} open={depsOpen} testid="fold-dependencies">
+      <div class="re-deps" data-field="{DEP_FIELDS} {previewFields(P, 'dependencies')}">
+        <RelationshipList items={d.dependencies?.items ?? []} showClaims detailsHref={(e) => contractUrl(key, { dep: e.to?.key })} />
+        {#if d.dependencies?.truncated}<p class="ri-note">Showing {formatCount(d.dependencies.count)} of {formatCount(d.dependencies.total)} resolved dependencies.</p>{/if}
+      </div>
+      {#if d.unresolvedDependencies?.items?.length}
+        <h3 class="t-subsection-title">Unresolved and external</h3>
+        <ul class="re-unres" data-field="dependencies[].external dependencies[].version dependencies[].identity">
+          {#each d.unresolvedDependencies.items as u, ui (`${u.ref}:${ui}`)}
+            <li class="inset-card" data-testid="revision-unresolved">
+              {#if u.external && u.identity}<a class="ri-name" href={fleetEntityUrl('external', u.identity)} title={u.ref}><bdi>{u.ref}</bdi></a>{:else}<span class="ri-name" title={u.ref}><bdi>{u.ref}</bdi></span>{/if}
+              <span class="rc-cat">{u.external ? 'external system' : 'unresolved'}{u.version ? ` · ${u.version}` : ''}</span>
+              {#if u.requestedRef && u.requestedRef !== u.ref}<span class="rt-path">{u.requestedRef}</span>{/if}
+              {#if u.reason}<span class="rc-desc">{u.reason}</span>{/if}
+            </li>
+          {/each}
+        </ul>
+        {#if d.unresolvedDependencies.truncated}<p class="ri-note">Showing {formatCount(d.unresolvedDependencies.count)} of {formatCount(d.unresolvedDependencies.total)}.</p>{/if}
+      {/if}
+      {#if d.hiddenDependencies}<p class="ri-note" data-testid="revision-deps-hidden">{countOf(d.hiddenDependencies, 'dependency', 'dependencies')} hidden by your Kubernetes permissions.</p>{/if}
+    </Fold>
   {/if}
 
-  {#if (d.tools?.count ?? 0) > 0}
-    <!-- The same operations, flat and cross-interface: this is the agent-facing tool
-         list (the names MCP exposes), and it is also the safety net that keeps an
-         operation reachable if the interface list above is truncated. -->
-    <PreviewSection title="Tools exposed to agents" collapsible open={false} summary="Every operation, flat and cross-interface" total={d.tools?.total ?? 0} count={d.tools?.count ?? 0} truncated={d.tools?.truncated}>
-      <ul class="re-tools">
-        {#each d.tools.items as t, ti (`${t.name}${t.method}${t.path}:${ti}`)}
-          <li>
-            {#if t.mutating}<IdentityBadge label="mutating" tone="warn" />{/if}
-            <span class="rt-method">{t.method}</span>
-            <span class="rt-path">{t.path}</span>
-            <span class="rt-name">{t.name}</span>
-            {#if t.summary}<span class="rt-summary">{t.summary}</span>{/if}
-          </li>
-        {/each}
-      </ul>
-    </PreviewSection>
-  {/if}
 
-  {#if (d.skills?.count ?? 0) > 0}
-    <PreviewSection title="Skills" collapsible open={false} total={d.skills?.total ?? 0} count={d.skills?.count ?? 0} truncated={d.skills?.truncated}>
-      <ul class="re-chips">{#each d.skills.items as s, si (`${s}:${si}`)}<li>{s}</li>{/each}</ul>
-    </PreviewSection>
-  {/if}
 
-  {#if (d.docs?.count ?? 0) > 0}
-    <RevisionDocs revisionKey={detail.entity?.key ?? ''} docs={d.docs} />
-  {/if}
 
   {#if sbom}
     <!-- The software inventory. The packages themselves stay in the bundle -- a snapshot
@@ -587,18 +635,26 @@
     </PreviewSection>
   {/if}
 
-  <div class="re-grid">
-    {#if (d.exactTargets?.count ?? 0) > 0}
-      <PreviewSection title="Running here (exact match)" total={d.exactTargets?.total ?? 0} count={d.exactTargets?.count ?? 0} truncated={d.exactTargets?.truncated}>
-        <EntityRefList items={d.exactTargets?.items ?? []} />
-      </PreviewSection>
-    {/if}
-    {#if (d.inferredTargets?.count ?? 0) > 0}
-      <PreviewSection title="Running here (inferred match)" total={d.inferredTargets?.total ?? 0} count={d.inferredTargets?.count ?? 0} truncated={d.inferredTargets?.truncated}>
-        <EntityRefList items={d.inferredTargets?.items ?? []} />
-      </PreviewSection>
-    {/if}
-  </div>
+  {#if runningTotal > 0 || !d.current}
+    <!-- Running here: the targets that run this revision, exact matches first, each a
+         card to its target page. An older revision says it is not current. -->
+    <section class="re-running" id="sec-running" data-toc="Running here" aria-labelledby="re-running-h" data-testid="revision-running"
+      data-field="{previewFields(P, 'exactTargets')} {previewFields(P, 'inferredTargets')} {df(P, 'serviceTargets')}">
+      <h2 id="re-running-h" class="t-section-title">Running here</h2>
+      <p class="ri-note">{countOf(runningTotal, 'target')} of the service's {formatCount(d.serviceTargets ?? 0)} {runningTotal === 1 ? 'runs' : 'run'} this revision.{#if !d.current}{' '}This revision is not current.{/if}</p>
+      {#if running.length}
+        <CardList items={running} key={(t) => t.key} group={(t) => t.match} label="Targets running this revision" noun="targets" testid="revision-running-cards">
+          {#snippet card(t)}
+            <div class="re-card">
+              <EntityLink ref={t} showKind={false} />
+              {#if t.environment}<span class="rc-cat">{t.environment}</span>{/if}
+            </div>
+          {/snippet}
+        </CardList>
+        {#if d.exactTargets?.truncated || d.inferredTargets?.truncated}<p class="ri-note">Showing {formatCount(running.length)} of {formatCount(runningTotal)}. <a href={fleetEntityListUrl('target', { service: d.service?.key ?? '' })}>All targets of the service</a></p>{/if}
+      {/if}
+    </section>
+  {/if}
 
   <!-- Revision chronology. Previous/next are the engine's canonical adjacency (not a
        digest sort), and the third link is the complete, paged history of the parent
@@ -667,18 +723,34 @@
   .re-sbom > summary:hover h2 { color: var(--c-accent); }
   .re-sbom-gist { margin-left: auto; }
   .re-sbom-panel { display: flex; flex-direction: column; gap: var(--sp-3); margin-top: var(--sp-3); }
-  /* Nested operation / value disclosures sit inside a card, so their summary is the
-     quiet shared grey and only the caret marks them as openable. */
-  .ri-ops > summary { color: var(--c-text-3); }
-  .re-checks, .re-tools { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
-  .re-checks li, .re-tools li { display: flex; gap: var(--sp-2); align-items: baseline; flex-wrap: wrap; font-size: var(--text-sm); }
-  .rc-id, .rt-name { color: var(--c-text); }
-  .rc-cat, .rc-desc, .rt-summary { color: var(--c-text-3); }
+  .re-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+  .re-checks li { display: flex; gap: var(--sp-2); align-items: baseline; flex-wrap: wrap; font-size: var(--text-sm); }
+  .rc-id { color: var(--c-text); }
+  .rc-cat, .rc-desc { color: var(--c-text-3); }
   .rt-method { font-family: var(--font-mono, monospace); text-transform: uppercase; color: var(--c-text-2); }
   .rt-path { font-family: var(--font-mono, monospace); color: var(--c-text); overflow-wrap: anywhere; }
-  .re-chips { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--sp-2); flex-wrap: wrap; }
-  .re-chips li { font-size: var(--text-sm); color: var(--c-text-2); background: var(--c-surface-inset); border: 1px solid var(--c-border); padding: 2px 10px; border-radius: var(--radius-xs); }
-  .re-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--sp-3); }
+  .re-chip { font-size: var(--text-sm); padding: 0 var(--sp-2); border: 1px solid var(--c-border); border-radius: var(--radius-xs); color: var(--c-text-2); overflow-wrap: anywhere; }
+  .re-chip[data-state="err"] { color: var(--c-err); border-color: var(--c-err); }
+  .re-chip[data-state="warn"] { color: var(--c-warn); }
+  /* A link inside the chip's words is told apart by more than colour (axe link-in-text-block). */
+  .re-chip a { text-decoration: underline; }
+  .re-code { font-family: var(--font-mono, monospace); font-size: var(--text-sm); overflow-wrap: anywhere; min-inline-size: 0; }
+  .re-digest { min-inline-size: 0; max-inline-size: 100%; }
+  .re-deprecated { margin: 0; padding-left: var(--sp-2); border-left: 3px solid var(--c-warn); overflow-wrap: anywhere; }
+  .re-lead { display: flex; flex-wrap: wrap; gap: var(--sp-4); align-items: flex-start; min-inline-size: 0; }
+  .re-lead > :global(figure) { flex: 1 1 32rem; min-inline-size: 0; }
+  .re-ring { flex: 0 1 14rem; display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
+  .re-ring-rows { margin: 0; display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--text-sm); }
+  .re-ring-row { display: flex; gap: var(--sp-2); justify-content: space-between; flex-wrap: wrap; }
+  .re-ring-row dt { color: var(--c-text-2); }
+  .re-ring-row dd { margin: 0; color: var(--c-text-3); }
+  .re-ring-row[data-state="inferred"] { color: var(--c-text-3); }
+  .re-deps { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
+  .re-unres { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: var(--sp-2); }
+  .re-unres li { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--text-sm); min-inline-size: 0; }
+  .re-running { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
+  .re-running h2 { margin: 0; }
+  .re-card { display: flex; flex-direction: column; gap: var(--sp-1); min-inline-size: 0; }
 
   /* Declared content. Each interface / configuration scope / capability is a card so
      its nested operations or values stay visibly attached to it rather than running

@@ -543,7 +543,8 @@ describe('FleetEntityView — rich revision page (E)', () => {
     expect(text).toContain('Readiness');
     // No interfaces in this fixture: one line says so instead of an empty card.
     expect(text).toContain('Declares no interfaces');
-    expect(text).toContain('Running here (exact match)');
+    expect(text).toContain('Running here');
+    expect(target.querySelector('[data-testid="revision-running"]')!.textContent).toContain('Exact match');
     // Readiness must be legible as DECLARED preparedness, never read as a runtime result.
     expect(text).toMatch(/read from its contract/i);
     // parent service is a link

@@ -581,6 +581,7 @@ type ProductRevisionDetail struct {
 	EvidenceSources ProductRefPreview            `json:"evidenceSources"`
 	Previous        *ProductRef                  `json:"previous,omitempty"`
 	Next            *ProductRef                  `json:"next,omitempty"`
+	CurrentRevision *ProductRef                  `json:"currentRevision,omitempty"`
 	Ownership       *ProductOwnership            `json:"ownership,omitempty"`
 }
 
@@ -597,6 +598,7 @@ func toProductRevisionDetail(d *fleet.RevisionDetailData) *ProductRevisionDetail
 		EvidenceSources:    RefPreview(d.EvidenceSources),
 		Previous:           RefPtr(d.Previous),
 		Next:               RefPtr(d.Next),
+		CurrentRevision:    RefPtr(d.CurrentRevision),
 		Ownership:          productOwnership(d.Ownership),
 	}
 }

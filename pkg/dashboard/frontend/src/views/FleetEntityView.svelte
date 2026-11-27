@@ -97,8 +97,8 @@
     if (!detail) return null;
     // An inferred service has no contract, so no posture: "nothing running" would be false.
     if (detail.entity?.declaration === 'inferred') return null;
-    // A service's verdict is its status strip (#600 P16): no second sentence of its own.
-    if (detail.service && detail.entityStatus) return null;
+    // A service's and a contract's verdict is the status strip (#600 P16, P18): no second sentence of their own.
+    if ((detail.service || detail.revision) && detail.entityStatus) return null;
     if (detail.service) return postureAnswer(detail.service.summary, knowledge.incomplete, detail.service.ownership?.conflicts?.total ?? 0);
     if (detail.owner) return postureAnswer(detail.owner.summary, knowledge.incomplete);
     if (detail.domain) return postureAnswer(detail.domain.summary, knowledge.incomplete);
@@ -196,7 +196,7 @@
     {revalidating}
     subtitle={detail?.entity?.summary || ''}
     subtitleField={detail?.service ? 'service.summary' : ''}
-    state={detail?.service && detail?.entityStatus ? worstState(detail.entityStatus) : ''}
+    state={(detail?.service || detail?.revision) && detail?.entityStatus ? worstState(detail.entityStatus) : ''}
   >
     {#if contribution}
       <p class="ev-contribution t-meta" data-testid="service-contribution">Contributed by <bdi>{contribution.producer}</bdi>{#if contribution.stale}<span data-testid="service-contribution-stale">, stale</span>{/if} <ProvenanceMark label={`Inferred: contributed by ${contribution.producer}`} text={contributionTip} /></p>

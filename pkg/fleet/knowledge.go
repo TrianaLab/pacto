@@ -394,15 +394,21 @@ var gapSection = map[string]struct{ section, note string }{
 // serviceCompleteness is the service's contract completeness, nil for a golden
 // path or an inferred service, which have no contract of their own to judge.
 func (q *Query) serviceCompleteness(s *ServiceRecord) *ServiceCompleteness {
+	return q.completenessOf(s, q.currentRevision(s), "Pacto could not read the contract of this service's current revision")
+}
+
+// completenessOf is the contract checklist of s at revision cur: the service
+// page reads it at the current revision and the contract page at its own, so
+// both pages draw one computation. unread is the reason when it cannot be read.
+func (q *Query) completenessOf(s *ServiceRecord, cur *ContractRevision, unread string) *ServiceCompleteness {
 	if s.Template || s.Inferred() {
 		return nil
 	}
 	out := &ServiceCompleteness{Completeness: q.snap.Completeness, AsOf: q.snap.GeneratedAt}
-	cur := q.currentRevision(s)
 	if q.contractUnread(s, cur) {
 		for _, name := range contract.SectionNames() {
 			out.Sections = append(out.Sections, CompletenessSection{CompletenessSection: contract.CompletenessSection{
-				Section: name, State: contract.CompletenessUnknown, Reason: "Pacto could not read the contract of this service's current revision",
+				Section: name, State: contract.CompletenessUnknown, Reason: unread,
 			}})
 		}
 		out.Percent = sectionPercent(out.Sections)

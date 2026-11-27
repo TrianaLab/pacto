@@ -24,7 +24,9 @@
   // It is off by default because the service and target pages use this list as a
   // neighbourhood SUMMARY; the revision page is the contract inspector, and there the
   // declaration itself is the point.
-  let { items = [], direction = 'to', selfKey = '', showClaims = false } = $props();
+  // `detailsHref`, when given, links each outbound row to its details on this page
+  // (the contract page's dependency panel).
+  let { items = [], direction = 'to', selfKey = '', showClaims = false, detailsHref = null } = $props();
 
   // Which way this row's dependency runs. With a `selfKey` it is decided per edge (a
   // service's neighbourhood mixes both directions); without one the caller has already
@@ -111,6 +113,7 @@
         {#if e.stale}<span class="rel-stale">stale</span>{/if}
         <BehaviorBadges status={e.guaranteeStatus} reason={guaranteeReason(e)} deprecated={e.deprecatedInterfaces ?? []} />
         {#if seen(e)}<span class="rel-seen">{seen(e)}</span>{/if}
+        {#if detailsHref && outbound(e)}<a class="rel-details" href={detailsHref(e)} data-testid="dependency-details">Details</a>{/if}
       </div>
       {#each claims(e) as c, ci (c.sourceRevision ?? ci)}
         <dl class="rel-claim">
@@ -143,6 +146,7 @@
   .rel { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
   .rel-word { color: var(--c-text-3); font: var(--role-label-font); font-variant-caps: var(--role-label-caps); letter-spacing: var(--role-label-tracking); }
   .rel-prov { color: var(--c-text-3); font: var(--role-label-font); font-variant-caps: var(--role-label-caps); letter-spacing: var(--role-label-tracking); }
+  .rel-details { margin-left: auto; font-size: var(--text-sm); }
   .rel-seen { font-size: var(--text-xs); color: var(--c-text-3); }
   .rel-stale { font-size: var(--text-xs); color: var(--c-warn); }
   /* The declared claim reads as label/value pairs so the meaning of "Yes" or

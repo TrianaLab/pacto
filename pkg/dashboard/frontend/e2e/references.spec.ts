@@ -119,7 +119,7 @@ test.describe('contract references are navigable', () => {
   test('a declared dependency is navigable from the revision that declares it', async ({ page }) => {
     await boot(page);
     await openLatestRevision(page, 'payments-service');
-    await openSection(page, 'Declared dependencies');
+    await openFold(page, 'fold-dependencies');
 
     const dep = page.locator('a.entity-link[href$="/fleet/services/postgresql"]').first();
     await expect(dep).toBeVisible({ timeout: T });

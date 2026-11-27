@@ -569,7 +569,61 @@ api:
     "configurations.items": {today: "RevisionEntity / Configuration", home: {page: revision, section: configuration}}
     "configurations.total": {today: "RevisionEntity / Configuration", home: {page: revision, section: configuration}}
     "configurations.truncated": {today: "RevisionEntity / Configuration", home: {page: revision, section: configuration}}
+    "contractCompleteness": {container: its fields have their own entries}
+    "contractCompleteness.asOf": {today: "none", home: {page: revision, section: header}}
+    "contractCompleteness.completeness": {today: "none", home: {page: revision, section: header}}
+    "contractCompleteness.percentComplete": {today: "none", home: {page: revision, section: header}}
+    "contractCompleteness.sections": {today: "none", home: {page: revision, section: header}}
     "current": {today: "none", home: {page: revision, section: header}}
+    "currentRevision": {container: its fields have their own entries}
+    "currentRevision.availability": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.availabilityProvenance": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.businessDomain": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.businessDomainUnknown": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.catalogEntry": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.consumers": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.contributedBy": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.created": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.declaration": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.declarationUnverified": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.domain": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.environment": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.explanation": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.failedRequests": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.failingHealth": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.fetchedAt": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.group": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.hiddenConsumers": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.hiddenProviders": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.href": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.image": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.inferredOffering": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.joinedBy": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.key": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.kind": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.label": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.lifecycle": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.nameInferred": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.nonCompliant": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.offering": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.offeringProvenance": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.owned": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.owner": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.parentService": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.repository": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.scope": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.secondary": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.services": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.signature": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.stale": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.status": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.summary": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.targets": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.targetsUnknown": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.template": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.unknown": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.version": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.withGaps": {today: "none", home: {page: revision, section: header}}
     "declaration": {container: its fields have their own entries}
     "declaration.accepted": {today: "parent: RevisionEntity", home: {page: revision, section: declaration}}
     "declaration.baseline": {today: "parent: RevisionEntity", home: {page: revision, section: declaration}}
@@ -622,6 +676,7 @@ api:
     "exactTargets.items": {today: "RevisionEntity / Running here (exact match)", home: {page: revision, section: running-here}}
     "exactTargets.total": {today: "RevisionEntity / Running here (exact match)", home: {page: revision, section: running-here}}
     "exactTargets.truncated": {today: "RevisionEntity / Running here (exact match)", home: {page: revision, section: running-here}}
+    "hiddenDependencies": {today: "none", home: {page: revision, section: dependencies}}
     "identity": {container: its fields have their own entries}
     "identity.digest": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "identity.identityClass": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
@@ -894,6 +949,11 @@ api:
     "tools.items": {today: "RevisionEntity / Tools exposed to agents", home: {page: revision, section: interfaces}}
     "tools.total": {today: "RevisionEntity / Tools exposed to agents", home: {page: revision, section: interfaces}}
     "tools.truncated": {today: "RevisionEntity / Tools exposed to agents", home: {page: revision, section: interfaces}}
+    "unresolvedDependencies": {container: its fields have their own entries}
+    "unresolvedDependencies.count": {today: "none", home: {page: revision, section: dependencies}}
+    "unresolvedDependencies.items": {today: "none", home: {page: revision, section: dependencies}}
+    "unresolvedDependencies.total": {today: "none", home: {page: revision, section: dependencies}}
+    "unresolvedDependencies.truncated": {today: "none", home: {page: revision, section: dependencies}}
     "valid": {today: "RevisionEntity", home: {page: revision, section: validation}}
     "validation": {container: its fields have their own entries}
     "validation.count": {today: "RevisionEntity / Validation findings", home: {page: revision, section: validation}}

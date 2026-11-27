@@ -6901,6 +6901,25 @@ export interface components {
             sources: string[] | null;
             toService: string;
         };
+        "Fleet.UnresolvedDependenciesPreview": {
+            /** Format: int64 */
+            count: number;
+            items?: components["schemas"]["Fleet.UnresolvedDependency"][] | null;
+            /** Format: int64 */
+            total: number;
+            truncated: boolean;
+        };
+        "Fleet.UnresolvedDependency": {
+            external?: boolean;
+            from: components["schemas"]["Fleet.EntityRef"];
+            identity?: string;
+            nameFromRef?: boolean;
+            reason?: string;
+            ref: string;
+            requestedRef?: string;
+            sourceRevision?: string;
+            version?: string;
+        };
         "Fleet.UnresolvedUses": {
             /**
              * Format: int64
@@ -8948,7 +8967,9 @@ export interface components {
             breaks: components["schemas"]["ProductBreaksPreview"];
             capabilities: components["schemas"]["Fleet.CapabilitiesPreview"];
             configurations: components["schemas"]["ProductConfigurationsPreview"];
+            contractCompleteness?: components["schemas"]["Fleet.ServiceCompleteness"];
             current?: boolean;
+            currentRevision?: components["schemas"]["ProductRef"];
             declaration?: components["schemas"]["Fleet.DeclarationView"];
             dependencies: components["schemas"]["ProductRelationshipsPreview"];
             discoveryFindings: components["schemas"]["Fleet.DiscoveryFindingsPreview"];
@@ -8957,6 +8978,8 @@ export interface components {
             evidenceSourceCounts: components["schemas"]["Fleet.SourceCounts"];
             evidenceSources: components["schemas"]["ProductRefPreview"];
             exactTargets: components["schemas"]["ProductRefPreview"];
+            /** Format: int64 */
+            hiddenDependencies?: number;
             identity: components["schemas"]["Fleet.RevisionIdentity"];
             inferred?: components["schemas"]["Fleet.InferredField"][] | null;
             inferredCoverage?: components["schemas"]["Fleet.InferredCoverageRow"][] | null;
@@ -8995,6 +9018,7 @@ export interface components {
             stages: components["schemas"]["Fleet.ValidationStage"][] | null;
             state?: components["schemas"]["Fleet.StateSummary"];
             tools: components["schemas"]["Fleet.ToolsPreview"];
+            unresolvedDependencies: components["schemas"]["Fleet.UnresolvedDependenciesPreview"];
             valid: boolean;
             validation: components["schemas"]["Fleet.FindingsPreview"];
             version?: string;
@@ -9182,6 +9206,7 @@ export interface components {
         ProductUnresolvedDependency: {
             external?: boolean;
             from: components["schemas"]["ProductRef"];
+            identity?: string;
             nameFromRef?: boolean;
             reason?: string;
             ref: string;

@@ -22,7 +22,7 @@
 
   /** @typedef {'ok' | 'warn' | 'err' | 'unknown' | 'neutral' | 'accent'} Tone */
   /** @typedef {{ label: string, sub?: string, tone?: Tone, href?: string, ent?: string, edge?: { label?: string, style?: import('../../lib/figure.ts').WireStyle, tone?: Tone }, problem?: { reason: string, href: string } }} FocusNode */
-  /** @typedef {{ title: string, nodes: FocusNode[], total?: number }} FocusSide */
+  /** @typedef {{ title: string, nodes: FocusNode[], total?: number, moreHref?: string, moreWords?: string }} FocusSide */
   /** @type {{ id: string, question: string, summary: string, key: import('svelte').ComponentProps<typeof HowToRead>['items'], center: { label: string, sub?: string, tone?: Tone, kind?: keyof typeof import('../../lib/figure.ts').KIND_GLYPH, ent?: string }, left?: FocusSide | null, right?: FocusSide | null, moreHref?: string, testid?: string }} */
   let { id, question, summary, key, center, left = null, right = null, moreHref = '', testid = undefined } = $props();
 
@@ -34,7 +34,8 @@
   const side = (s) => {
     const nodes = s?.nodes ?? [];
     const shown = nodes.slice(0, CAP);
-    return { title: s?.title ?? '', shown, more: Math.max(0, (s?.total ?? nodes.length) - shown.length), total: s?.total ?? nodes.length };
+    return { title: s?.title ?? '', shown, more: Math.max(0, (s?.total ?? nodes.length) - shown.length), total: s?.total ?? nodes.length,
+      moreHref: s?.moreHref ?? moreHref, moreWords: s?.moreWords ?? 'more in the table view' };
   };
   const L = $derived(side(left));
   const R = $derived(side(right));
@@ -75,7 +76,7 @@
     <ul class="ff-list">
       {#each s.shown as n, i (i)}<li>{@render node(n, `${id}-${p}${i}`)}</li>{/each}
       {#if s.more}
-        <li class="ff-more t-meta">{#if moreHref}<a href={moreHref}>{formatCount(s.more)} more in the table view</a>{:else}<span data-nofilter>{formatCount(s.more)} more in the table view</span>{/if}</li>
+        <li class="ff-more t-meta">{#if s.moreHref}<a href={s.moreHref}>{formatCount(s.more)} {s.moreWords}</a>{:else}<span data-nofilter>{formatCount(s.more)} {s.moreWords}</span>{/if}</li>
       {/if}
     </ul>
   </div>

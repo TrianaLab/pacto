@@ -984,6 +984,20 @@ export function installScaleFixture(): void {
         const firstDep = (rev.dependencies as { items?: { declaredClaims?: { items?: Record<string, unknown>[] } }[] } | undefined)?.items?.[0];
         for (const c of firstDep?.declaredClaims?.items ?? []) { c.compatibility = 'unknown'; c.nameFromRef = true; }
         for (const it of (rev.interfaces as { items?: Record<string, unknown>[] } | undefined)?.items ?? []) it.port = 65535;
+        // The contract page at its longest (#600 P18): 300 operations on the first
+        // interface (the preview holds 200), an external and an unresolved dependency
+        // with long names and three the viewer may not see.
+        const ifs = (rev.interfaces as { items?: Record<string, unknown>[] } | undefined)?.items ?? [];
+        if (ifs[0]) {
+          ifs[0].operationsKnown = true;
+          ifs[0].operations = { total: 300, count: 200, truncated: true, items: Array.from({ length: 200 }, (_, i) => ({
+            name: longName(`operation-${i}`), method: ['get', 'post', 'put', 'delete'][i % 4], path: `/v1/${longName(`resource-path-${i}`)}/{id}`,
+            summary: longName(`operation-summary-${i}`), mutating: i % 4 !== 0, interface: ifs[0].name })) };
+        }
+        rev.unresolvedDependencies = { total: 2, count: 2, truncated: false, items: [
+          { from: rev.service, ref: longName('external-payments-gateway'), external: true, version: '2024-06-20', identity: 'host/api.stripe.com' },
+          { from: rev.service, ref: `oci://ghcr.io/${longName('missing-dependency')}`, reason: longName('no service in this snapshot resolves it') }] };
+        rev.hiddenDependencies = 3;
         // The first row at its longest; the engine's other rows stay, so inferredTotal and the "more" rows still agree.
         const longInferred = { field: 'service.name', value: longName('inferred-service-name'), source: `${longName('charts/deeply/nested/chart-folder')}/Chart.yaml:2`, provenance: 'inferred' };
         rev.inferred = [longInferred, ...((rev.inferred as unknown[] | undefined) ?? []).slice(1)];
@@ -3341,16 +3355,42 @@ export const ROUTES: Route[] = [
     name: 'revision entity, 2.5 sections open',
     open: async (page) => {
       await firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/')(page);
-      for (const title of ['Interfaces', 'Announced breaks', 'Declared dependencies']) {
+      for (const title of ['Announced breaks']) {
         const sec = page.locator('details').filter({ has: page.locator('summary.ps-head', { hasText: title }) }).first();
         await expect(sec, `${title} is on the page`).toBeAttached({ timeout: 30_000 });
         await sec.evaluate((d) => { (d as HTMLDetailsElement).open = true; });
         const all = sec.getByTestId('preview-show-all');
         if (await all.count()) await all.first().click();
       }
+      for (const fold of ['fold-interfaces', 'fold-dependencies']) await openFold(page, fold);
       await expect(page.locator('[data-testid="revision-break"]').first()).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('name-from-ref').first()).toBeAttached();
       await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
+    },
+  },
+  {
+    // The contract page's dependency panel (#600 P18), opened from the figure's first
+    // provider: range, lock, requirements and deprecated interfaces at their longest.
+    name: 'revision entity, dependency panel',
+    open: async (page) => {
+      await firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/')(page);
+      const provider = page.getByTestId('contract-figure').locator('.ff-side-r a.ff-l').first();
+      await expect(provider).toBeVisible({ timeout: 30_000 });
+      await page.goto(`/${await provider.getAttribute('href')}`);
+      await expect(page.getByTestId('dependency-panel')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  {
+    // The operations of one interface, filtered by method and paged (#600 P18).
+    name: 'revision entity, operations of one interface',
+    open: async (page) => {
+      await firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/')(page);
+      const iface = page.getByTestId('contract-figure').locator('.ff-side-l a.ff-l').first();
+      await expect(iface).toBeVisible({ timeout: 30_000 });
+      await page.goto(`/${await iface.getAttribute('href')}`);
+      await expect(page.getByTestId('contract-operations')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
     },
   },
   {
