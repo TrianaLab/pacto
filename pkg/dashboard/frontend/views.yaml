@@ -43,7 +43,7 @@ numbers:
       colors: { unique: 27, tokens: 82, offenders: 25 }
       fontFamilies: { unique: 10, tokens: 8, offenders: 0 }
       fontSizes: { unique: 34, tokens: 16, offenders: 13 }
-      fontWeights: { unique: 13, tokens: 13, offenders: 4 }
+      fontWeights: { unique: 14, tokens: 13, offenders: 4 }
       radii: { unique: 18, tokens: 6, offenders: 8 }
       shadows: { unique: 19, tokens: 2, offenders: 16 }
       zIndexes: { unique: 16, tokens: 5, offenders: 14 }
