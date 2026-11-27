@@ -275,6 +275,28 @@ func TestBlockRegistryResolve(t *testing.T) {
 	}
 }
 
+// TestBlockTestThroughTheRealRegistry: pacto block test on the real
+// kernel, which verifies no signature yet, keeps check 1 not run and the
+// report incomplete, never failed; a block pinned by digest alone is judged
+// by the version it declares; an offering whose schema is a ref leaves the
+// parameter checks not run.
+func TestBlockTestThroughTheRealRegistry(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	k := e.svc.BlockKernel()
+	rep := k.Test(t.Context(), block.Ref{Repo: e.host + "/acme/postgresql", Digest: e.pg})
+	if rep.Verdict != block.VerdictIncomplete || rep.Checks[0].Verdict != block.VerdictNotRun || rep.Checks[0].Refusals[0].Code != refusal.BlockSignatureUnverified {
+		t.Fatalf("%+v", rep)
+	}
+	d := e.publishBundle(t, e.host+"/acme/refd", "1.0.0", map[string]string{
+		"pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: refd, version: 1.0.0, offering: refd}\nconfigurations:\n  - {name: p, ref: \"oci://reg.io/acme/base:1.0.0\"}\n"}, nil)
+	rep = k.Test(t.Context(), block.Ref{Repo: e.host + "/acme/refd", Version: "1.0.0", Digest: d})
+	for _, c := range rep.Checks[1:5] {
+		if c.Verdict != block.VerdictNotRun {
+			t.Errorf("ref schema: check %d %s", c.Check, c.Verdict)
+		}
+	}
+}
+
 // TestBlockRegistryResolveServices: a service reads with its interfaces as
 // outputs; an unreadable offering schema reads as open, and a bundle the
 // store cannot read is the store's error.

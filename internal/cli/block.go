@@ -164,9 +164,10 @@ func newBlockTestCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 		Short: "Run a published block's conformance suite",
 		Long: `Runs the conformance suite on the block the reference pins: its identity and
 signature, a closed and bounded parameter space, tiers, defaults, sensitive
-values, outputs and requirements, composition and the block's own checks. A
-check that does not run yet keeps the verdict incomplete, never passed. A
-failed check exits 1.`,
+values, outputs and requirements, composition and that the files of the
+block's own checks are in the bundle (Pacto never runs them). A check that
+does not run, or cannot be judged on what was read (a signature nobody
+verified), keeps the verdict incomplete, never passed. A failed check exits 1.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			rep := d.blockKernel(svc).Test(cmd.Context(), block.ParseRef(args[0]))

@@ -440,9 +440,10 @@ pacto block publish [<kind>[/<name>]] [flags]
 
 Runs the conformance suite on the block the reference pins: its identity and
 signature, a closed and bounded parameter space, tiers, defaults, sensitive
-values, outputs and requirements, composition and the block's own checks. A
-check that does not run yet keeps the verdict incomplete, never passed. A
-failed check exits 1.
+values, outputs and requirements, composition and that the files of the
+block's own checks are in the bundle (Pacto never runs them). A check that
+does not run, or cannot be judged on what was read (a signature nobody
+verified), keeps the verdict incomplete, never passed. A failed check exits 1.
 
 ```
 pacto block test <oci://repo:version@digest> [flags]

@@ -42,25 +42,30 @@ type Report struct {
 }
 
 // suiteCheck is one numbered check of the suite; a nil run is not run yet.
+// unknown, when set and run refused nothing, says the check could not be
+// judged on what was read: it is then not run, with the refusals that say
+// why, never passed.
 type suiteCheck struct {
-	n    int
-	name string
-	run  func(context.Context, *Kernel, Block) []refusal.Refusal
+	n       int
+	name    string
+	run     func(context.Context, *Kernel, Block) []refusal.Refusal
+	unknown func(context.Context, *Kernel, Block) ([]refusal.Refusal, bool)
 }
 
 // suite is the block conformance suite, in order. Checks 7 (upgrade
-// grading) and 9 (adapter render) are not run yet.
+// grading) and 9 (adapter render) are not run yet. Check 10 checks the
+// block's own suite files are in the bundle; Pacto never runs them.
 var suite = []suiteCheck{
-	{1, "identity and signature", identityCheck},
-	{2, "closed and bounded", closedCheck},
-	{3, "tiers", tiersCheck},
-	{4, "defaults", defaultsCheck},
-	{5, "sensitive", sensitiveCheck},
-	{6, "outputs and requirements", outputsCheck},
-	{7, "upgrade", nil},
-	{8, "composition", compositionCheck},
-	{9, "render", nil},
-	{10, "own suite", ownSuiteCheck},
+	{1, "identity and signature", identityCheck, signerUnknown},
+	{2, "closed and bounded", closedCheck, paramsUnread(true)},
+	{3, "tiers", tiersCheck, paramsUnread(false)},
+	{4, "defaults", defaultsCheck, paramsUnread(false)},
+	{5, "sensitive", sensitiveCheck, paramsUnread(false)},
+	{6, "outputs and requirements", outputsCheck, nil},
+	{7, "upgrade", nil, nil},
+	{8, "composition", compositionCheck, nil},
+	{9, "render", nil, nil},
+	{10, "own suite files", ownSuiteCheck, nil},
 }
 
 // Test runs the conformance suite on the block r pins. A block that cannot
@@ -78,6 +83,13 @@ func (k *Kernel) Test(ctx context.Context, r Ref) Report {
 		default:
 			rep.Checks = append(rep.Checks, res)
 			continue
+		}
+		if len(res.Refusals) == 0 && c.unknown != nil {
+			if why, unknown := c.unknown(ctx, k, b); unknown {
+				res.Refusals = why
+				rep.Checks = append(rep.Checks, res)
+				continue
+			}
 		}
 		res.Verdict = VerdictPassed
 		if len(res.Refusals) > 0 {
@@ -108,33 +120,49 @@ func CheckParams(ctx context.Context, b Block) []refusal.Refusal {
 	return out
 }
 
-// identityCheck: its version is semver and its signer is one the
-// installation's trust policy accepts; no policy read leaves the signer
-// unknown, which a person decides. The digest pin was checked when the
-// block was read (BlockRefNotPinned).
+// identityCheck: the version the bundle declares is semver, and a signer
+// that verified is one the installation's trust policy accepts. The digest
+// pin was checked when the block was read (BlockRefNotPinned).
 func identityCheck(ctx context.Context, k *Kernel, b Block) []refusal.Refusal {
 	var out []refusal.Refusal
 	at := b.Ref.String()
-	if _, err := mmsemver.StrictNewVersion(b.Ref.Version); err != nil {
-		out = append(out, *refusal.New(refusal.VersionConflict, at, fmt.Sprintf("%q is no semver version", b.Ref.Version)))
+	if _, err := mmsemver.StrictNewVersion(b.Version); err != nil {
+		out = append(out, *refusal.New(refusal.ContractInvalid, "service.version", fmt.Sprintf("%s declares version %q, which is no semver version", at, b.Version)))
 	}
-	if why := signerDoubt(b.Provenance.Signer, k.facts(ctx).Trust); why != "" {
-		out = append(out, *refusal.New(refusal.BlockSignatureUnverified, at, at+": "+why))
+	if trust := k.facts(ctx).Trust; b.Provenance.Signer != "" && trust != nil && !slices.Contains(trust.Signers, b.Provenance.Signer) {
+		out = append(out, *refusal.New(refusal.BlockSignatureUnverified, at, at+": its signer "+b.Provenance.Signer+" is not one the trust policy accepts"))
 	}
 	return out
 }
 
-// signerDoubt is why signer is not accepted under trust, "" when it is.
-func signerDoubt(signer string, trust *Trust) string {
+// signerUnknown: no signature of the block verified, or no trust policy
+// was read, so whether its signer is accepted is unknown, which a person
+// decides: check 1 is not run, never failed on a check that did not run.
+func signerUnknown(ctx context.Context, k *Kernel, b Block) ([]refusal.Refusal, bool) {
+	at := b.Ref.String()
 	switch {
-	case signer == "":
-		return "it carries no signature that verified"
-	case trust == nil:
-		return "no trust policy was read, so whether its signer " + signer + " is accepted is unknown"
-	case !slices.Contains(trust.Signers, signer):
-		return "its signer " + signer + " is not one the trust policy accepts"
+	case b.Provenance.Signer == "":
+		// ponytail: the block registry verifies no signature yet, so this is every block's answer; drop the CLI override once it does.
+		return []refusal.Refusal{*refusal.New(refusal.BlockSignatureUnverified, at, at+": no signature of it was verified, so whether its signer is accepted is unknown").
+			WithCLI("verify the block's signature before you use it, as pacto block test verifies none yet")}, true
+	case k.facts(ctx).Trust == nil:
+		return []refusal.Refusal{*refusal.New(refusal.BlockSignatureUnverified, at, at+": no trust policy was read, so whether its signer "+b.Provenance.Signer+" is accepted is unknown")}, true
 	}
-	return ""
+	return nil, false
+}
+
+// paramsUnread: a parameter space not read in full is not judged; the
+// first parameter check carries why.
+func paramsUnread(say bool) func(context.Context, *Kernel, Block) ([]refusal.Refusal, bool) {
+	return func(_ context.Context, _ *Kernel, b Block) ([]refusal.Refusal, bool) {
+		if b.ParamsUnread == "" {
+			return nil, false
+		}
+		if !say {
+			return nil, true
+		}
+		return []refusal.Refusal{*refusal.New(refusal.OfferingSchemaOpen, "configurations", "the parameters were not judged: "+b.ParamsUnread)}, true
+	}
 }
 
 // closedCheck: the parameters are a closed space (schemax.OpenPaths). A

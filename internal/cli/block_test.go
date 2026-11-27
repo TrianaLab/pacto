@@ -40,7 +40,7 @@ func (f fakePlanner) Publish(_ context.Context, p block.Plan, a block.Approval) 
 // fakeRegistry holds one offering at r/acme/offerings/pg:1.0.0@sha256:pg.
 type fakeRegistry struct{}
 
-var fakeOffering = block.Block{Ref: block.Ref{Repo: "r/acme/offerings/pg", Version: "1.0.0", Digest: "sha256:pg"}, Kind: block.KindOffering, Name: "pg",
+var fakeOffering = block.Block{Ref: block.Ref{Repo: "r/acme/offerings/pg", Version: "1.0.0", Digest: "sha256:pg"}, Kind: block.KindOffering, Name: "pg", Version: "1.0.0",
 	Params:   map[string]any{"type": "object", "additionalProperties": false},
 	Produces: []block.Output{{Kind: "interface", Name: "sql"}}, Requires: []block.Requirement{{Kind: "external", Name: "dns", Readiness: "dns-ready"}},
 	Provenance: block.Provenance{Signer: "ana@acme.com"},

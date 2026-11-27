@@ -152,17 +152,23 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 }
 
 // blockOf is the bundle b as the kernel reads it: an offering when it
-// declares service.offering (its parameters are its first configuration's
-// schema), a golden path when it declares service.template, else a
-// service; what it requires is its configuration refs. Its signer is left
-// unknown: nothing here verified a signature.
+// declares service.offering (its parameters are its one configuration's
+// inline schema; a ref or more than one configuration leaves them unread),
+// a golden path when it declares service.template, else a service; what it
+// requires is its configuration refs. Its signer is left unknown: nothing
+// here verified a signature.
 func blockOf(r block.Ref, b *contract.Bundle) block.Block {
 	c := b.Contract
-	out := block.Block{Ref: r, Kind: block.KindService, Name: c.Service.Name, Suite: c.Checks, Files: map[string][]byte{}}
+	out := block.Block{Ref: r, Kind: block.KindService, Name: c.Service.Name, Version: c.Service.Version, Suite: c.Checks, Files: map[string][]byte{}}
 	switch {
 	case c.Service.Offering != "":
 		out.Kind, out.Name = block.KindOffering, c.Service.Offering
-		if len(c.Configurations) > 0 && c.Configurations[0].Schema != "" {
+		switch {
+		case len(c.Configurations) > 1:
+			out.ParamsUnread = fmt.Sprintf("the offering declares %d configurations and only one is read", len(c.Configurations))
+		case len(c.Configurations) == 1 && c.Configurations[0].Schema == "":
+			out.ParamsUnread = "configuration " + c.Configurations[0].Name + " takes its schema from " + c.Configurations[0].Ref + ", which is not read here"
+		case len(c.Configurations) == 1:
 			// An unreadable schema reads as an empty one: open, never closed.
 			data, _ := fs.ReadFile(b.FS, c.Configurations[0].Schema)
 			if out.Params = schemaDoc(data); out.Params == nil {

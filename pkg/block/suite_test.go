@@ -52,7 +52,7 @@ func suiteBlock(t *testing.T) Block {
   "password":{"type":"string","writeOnly":true}},"required":["region"]}`), &doc); err != nil {
 		t.Fatal(err)
 	}
-	return Block{Ref: pinned("reg.io/acme/postgresql"), Kind: KindOffering, Name: "postgresql", Params: doc,
+	return Block{Ref: pinned("reg.io/acme/postgresql"), Kind: KindOffering, Name: "postgresql", Version: "1.0.0", Params: doc,
 		Produces: []Output{{Kind: "connection", Name: "host"}}, Requires: []Requirement{{Kind: RequirementExternal, Name: "aws", Readiness: "readiness/aws"}},
 		Suite: []contract.Check{{Name: "smoke", File: "checks/smoke.yaml"}}, Provenance: Provenance{Signer: "ci@acme"},
 		Files: map[string][]byte{"pacto.yaml": []byte("service:\n  name: postgresql\n  url: https://docs.acme.io\n"), "checks/smoke.yaml": []byte("steps: []\n")}}
@@ -86,10 +86,8 @@ func TestKernelTestChecks(t *testing.T) {
 		edit  func(*Block)
 		facts func(context.Context) Facts
 	}{
-		{1, refusal.BlockSignatureUnverified, func(b *Block) { b.Provenance.Signer = "" }, trusted},
-		{1, refusal.BlockSignatureUnverified, func(*Block) {}, nil},
 		{1, refusal.BlockSignatureUnverified, func(b *Block) { b.Provenance.Signer = "eve@evil" }, trusted},
-		{1, refusal.VersionConflict, func(b *Block) { b.Ref.Version = "latest" }, trusted},
+		{1, refusal.ContractInvalid, func(b *Block) { b.Version = "latest" }, trusted},
 		{2, refusal.OfferingSchemaOpen, func(b *Block) { delete(b.Params, "additionalProperties") }, trusted},
 		{3, refusal.ContractInvalid, func(b *Block) {
 			b.Params["properties"].(map[string]any)["region"].(map[string]any)["x-pacto-tier"] = "sometimes"
@@ -113,13 +111,50 @@ func TestKernelTestChecks(t *testing.T) {
 			t.Errorf("check %d (%s): %s %v %+v", tc.check, tc.code, rep.Verdict, verdicts(rep), c.Refusals)
 		}
 	}
+	// A signature nobody verified, or a signer no trust policy was read
+	// for, is unknown: check 1 is not run with BlockSignatureUnverified, the
+	// report incomplete, never failed on a check that did not run.
+	for _, tc := range []struct {
+		edit  func(*Block)
+		facts func(context.Context) Facts
+	}{{func(b *Block) { b.Provenance.Signer = "" }, trusted}, {func(*Block) {}, nil}} {
+		b := suiteBlock(t)
+		tc.edit(&b)
+		rep := run(b, tc.facts)
+		want := slices.Clone(base)
+		want[0] = "not run"
+		if rep.Verdict != VerdictIncomplete || !slices.Equal(verdicts(rep), want) || rep.Checks[0].Refusals[0].Code != refusal.BlockSignatureUnverified {
+			t.Errorf("unknown signer: %s %v %+v", rep.Verdict, verdicts(rep), rep.Checks[0].Refusals)
+		}
+	}
+	// A version still fails beside an unknown signer.
+	b := suiteBlock(t)
+	b.Version, b.Provenance.Signer = "", ""
+	if rep := run(b, trusted); rep.Checks[0].Verdict != VerdictFailed || rep.Checks[0].Refusals[0].Code != refusal.ContractInvalid {
+		t.Errorf("version beside unknown signer: %+v", rep.Checks[0])
+	}
+	// A block pinned by digest alone is judged by the version it declares.
+	b = suiteBlock(t)
+	b.Ref.Version = ""
+	if rep := run(b, trusted); rep.Checks[0].Verdict != VerdictPassed {
+		t.Errorf("digest only: %+v", rep.Checks[0])
+	}
+	// A parameter space not read in full is not judged: checks 2 to 5 are
+	// not run, the first saying why.
+	b = suiteBlock(t)
+	b.Params, b.ParamsUnread = nil, "configuration db takes its schema from oci://x, which is not read here"
+	rep = run(b, trusted)
+	if want := []string{"passed", "not run", "not run", "not run", "not run", "passed", "not run", "passed", "not run", "passed"}; !slices.Equal(verdicts(rep), want) ||
+		rep.Checks[1].Refusals[0].Code != refusal.OfferingSchemaOpen || len(rep.Checks[2].Refusals) != 0 {
+		t.Errorf("unread params: %v %+v", verdicts(rep), rep.Checks[1])
+	}
 	// A block that cannot be read fails identity and runs nothing else.
 	rep = NewKernel(Options{Registry: &fakeRegistry{}}).Test(t.Context(), pinned("reg.io/gone"))
 	if rep.Verdict != VerdictFailed || rep.Checks[0].Refusals[0].Code != refusal.NotFound || slices.ContainsFunc(rep.Checks[1:], func(c CheckResult) bool { return c.Verdict != VerdictNotRun }) {
 		t.Fatalf("%+v", rep)
 	}
 	// A block with no parameters has nothing open.
-	b := suiteBlock(t)
+	b = suiteBlock(t)
 	b.Params = nil
 	if rep := run(b, trusted); rep.Checks[1].Verdict != VerdictPassed {
 		t.Fatalf("%+v", rep.Checks[1])

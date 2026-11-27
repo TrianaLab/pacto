@@ -48,8 +48,15 @@ type Block struct {
 	// Name is the name consumers know the block by: service.offering for an
 	// offering, the service name otherwise.
 	Name string
+	// Version is the version the bundle declares (service.version), which
+	// the reference's tag need not spell.
+	Version string
 	// Params is the block's closed parameter schema, tiers included.
-	Params     schemax.Doc
+	Params schemax.Doc
+	// ParamsUnread, when set, is why the parameter space was not read in
+	// full (a configuration whose schema is a ref, or more than one): the
+	// parameter checks are not run, never passed on what was not read.
+	ParamsUnread string
 	Produces   []Output
 	Requires   []Requirement
 	Suite      []contract.Check
