@@ -417,7 +417,7 @@ func TestDeclareSubjectsRemoved(t *testing.T) {
 		t.Fatalf("%v %+v", err, got)
 	}
 	help, _, _ := runRoot(t, d, nil, "declare", "--help")
-	for _, gone := range []string{"offering:", "template:", "--backstage-url", "--contribution-trust"} {
+	for _, gone := range []string{"offering:", "template:", "external:", "--backstage-url", "--contribution-trust"} {
 		if strings.Contains(help, gone) {
 			t.Errorf("help names %s", gone)
 		}

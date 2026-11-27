@@ -53,7 +53,7 @@ reviewed.
 The plan is drafted by the same kernel as pacto block plan service --start
 workload:<name>, so both print the same declarations and intent digest. An
 inferred offering, a golden path and an external system are planned with
-pacto block plan offering|golden-path|service --start inferred:|golden-path:|external:.
+pacto block plan (see pacto block plan --help).
 
 Setting, changing or removing service.owner (in a --dir folder or an
 accepted draft) takes a person who belongs to the current owner, declared or
