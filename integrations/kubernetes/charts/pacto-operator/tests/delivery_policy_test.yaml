@@ -1,0 +1,33 @@
+# The published policy names the environments the installation calls
+# production: canonical production and the last rung of the installation
+# ladder. The readiness gate and the provisioning floor read it.
+suite: delivery policy
+templates:
+  - templates/delivery/identities.yaml
+release:
+  name: d
+  namespace: pacto-system
+capabilities:
+  majorVersion: 1
+  minorVersion: 30
+  apiVersions:
+    - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+tests:
+  - it: the default ladder publishes production only
+    set:
+      delivery.enabled: true
+    asserts:
+      - matchRegex:
+          path: data["policy.json"]
+          pattern: '"productionEnvironments":\["production"\]'
+        documentIndex: 0
+
+  - it: a live last rung is production too
+    set:
+      delivery.enabled: true
+      delivery.environments.ladder: [dev, staging, live]
+    asserts:
+      - matchRegex:
+          path: data["policy.json"]
+          pattern: '"productionEnvironments":\["production","live"\]'
+        documentIndex: 0

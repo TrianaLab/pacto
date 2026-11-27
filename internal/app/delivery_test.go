@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -73,7 +74,15 @@ func (f *fakeDeliveryRegistry) Pull(_ context.Context, ref string) (*contract.Bu
 	if strings.HasSuffix(ref, dlD) {
 		v = "1.1.0"
 	}
-	return &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.0", Service: contract.Service{Name: "payments", Version: v}}}, nil
+	return &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.0", Service: contract.Service{Name: "payments", Version: v},
+		Readiness: passingReadiness()}}, nil
+}
+
+// passingReadiness passes for a year after the fixture's clock, for promotes
+// into a production Stage that are not about readiness.
+func passingReadiness() *contract.Readiness {
+	return &contract.Readiness{Expires: time.Unix(1_800_000_000, 0).AddDate(1, 0, 0).UTC().Format("2006-01-02"),
+		Claims: []contract.ReadinessClaim{{ID: "runbook", Type: "url", Status: contract.StatusDone, Evidence: "https://runbooks.example/payments", Weight: 1}}}
 }
 
 func (f *fakeDeliveryRegistry) Resolve(ctx context.Context, _ string) (string, error) {
@@ -84,6 +93,12 @@ func (f *fakeDeliveryRegistry) Resolve(ctx context.Context, _ string) (string, e
 		return f.tag, f.resolveErr
 	}
 	return dlB, f.resolveErr
+}
+
+// heartbeat is the promoter's heartbeat Lease, renewed at renew for 90s.
+func heartbeat(renew time.Time) *unstructured.Unstructured {
+	return obj("coordination.k8s.io/v1", "Lease", delivery.PolicyNamespace, delivery.HeartbeatLease, map[string]any{
+		"spec": map[string]any{"renewTime": renew.UTC().Format(time.RFC3339Nano), "leaseDurationSeconds": int64(90)}})
 }
 
 func obj(apiVersion, kind, ns, name string, fields map[string]any) *unstructured.Unstructured {
@@ -125,7 +140,7 @@ func deliveryFixtureAt(t *testing.T, version, user string, groups []string, extr
 	repo := obj("source.toolkit.fluxcd.io/v1", "OCIRepository", "prod", "payments", map[string]any{
 		"spec": map[string]any{"url": "oci://reg.example/apps/payments", "insecure": true},
 	})
-	all := append([]runtime.Object{stage, upstream, repo}, objs...)
+	all := append([]runtime.Object{stage, upstream, repo, heartbeat(time.Unix(1_800_000_000, 0))}, objs...)
 	lists := map[schema.GroupVersionResource]string{at(gvrStages): "StageList", at(gvrOperations): "OperationList", at(gvrApprovals): "ApprovalList",
 		at(k8sclient.PactosGVR): "PactoList", gvrOCIRepository: "OCIRepositoryList", gvrKustomization: "KustomizationList", gvrNamespaces: "NamespaceList"}
 	c := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), lists, all...)
@@ -331,7 +346,7 @@ func TestDeliveryProposeLevel(t *testing.T) {
 		t.Fatalf("a level change moves from the level the Stage is on: %+v %v", op, err)
 	}
 	op, _, err = d.Propose(context.Background(), delivery.Request{Namespace: "prod", Stage: "payments-prod", Type: delivery.TypeAutonomy, From: "advise", To: "observe"})
-	if err != nil || op.Spec.Params != (delivery.Params{From: "advise", To: "observe"}) {
+	if err != nil || !reflect.DeepEqual(op.Spec.Params, delivery.Params{From: "advise", To: "observe"}) {
 		t.Fatalf("an explicit from is kept: %+v %v", op, err)
 	}
 }

@@ -346,3 +346,10 @@ func (r *reviewedDelivery) Environments(context.Context) (*delivery.Environments
 func (r *reviewedDelivery) Members(context.Context, string, []string) []delivery.MemberPlan {
 	return nil
 }
+
+// Heartbeat is never read with the dashboard's credentials there: whether
+// that cluster's promoter is running is answered in that cluster, and an
+// unread heartbeat reads every Stage as paused, never running.
+func (r *reviewedDelivery) Heartbeat(context.Context) (*time.Time, *int32, error) {
+	return nil, nil, r.errRemoteOnlyReads()
+}

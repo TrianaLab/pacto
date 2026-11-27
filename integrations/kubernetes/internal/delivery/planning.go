@@ -83,6 +83,14 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 		return delivery.Plan{}, err
 	}
 	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra = r.Policy.RequireOwnerTeam, r.Gates, r.Policy.RefuseRawInfra
+	in.ProductionEnvironments = r.Policy.ProductionEnvironments
+	if op.Spec.Type == delivery.TypeAutonomyRamp {
+		owns, err := ownedBy(ctx, r.Environments)
+		if err != nil {
+			return delivery.Plan{}, err
+		}
+		in.Owned = func(s delivery.StageObject) bool { return owns(types.UID(s.Metadata.UID)) }
+	}
 	if op.Spec.Type == delivery.TypePromote {
 		// The promoter never plans a promote on a stale detection: the
 		// workloads may have changed hands since the Stage last reconciled.
@@ -147,7 +155,8 @@ func (p planSources) Describe(ctx context.Context, stage delivery.StageObject, d
 	return p.c.describe(ctx, stage, digest)
 }
 
-// Stages lists every Stage, so a blocked plan can place its consumers.
+// Stages lists every Stage, so a blocked plan can place its consumers and a
+// service-wide raise can tell, by UID, the Stages Pacto created.
 func (p planSources) Stages(ctx context.Context) ([]delivery.StageObject, error) {
 	list := &dv1.StageList{}
 	if err := p.c.Client.List(ctx, list); err != nil {
@@ -155,9 +164,7 @@ func (p planSources) Stages(ctx context.Context) ([]delivery.StageObject, error)
 	}
 	out := make([]delivery.StageObject, 0, len(list.Items))
 	for i := range list.Items {
-		s := stageObject(&list.Items[i])
-		s.Metadata.UID = ""
-		out = append(out, s)
+		out = append(out, stageObject(&list.Items[i]))
 	}
 	return out, nil
 }

@@ -100,6 +100,12 @@ func runsCell(r delivery.StageRow) string {
 // person; it only formats the state the row carries.
 func stateCell(r delivery.StageRow) string {
 	s := delivery.StageStateWord(r.State)
+	if p := r.Paused; p != nil {
+		s = "paused " + p.Message
+		if at, err := time.Parse(time.RFC3339, p.AsOf); err == nil {
+			s += " (asOf " + at.Local().Format("15:04") + ")"
+		}
+	}
 	switch {
 	case r.HeldUnknown:
 		s += ", ? held"

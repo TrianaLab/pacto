@@ -76,6 +76,33 @@ tests:
           path: 'spec.validations[?(@.message == "only the Pacto delivery promoter may raise a witnessed operation")].expression'
           value: "!variables.witnessed || request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery'"
 
+  - it: lets only the promoter raise a service-wide autonomy raise
+    capabilities:
+      apiVersions:
+        - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+    documentSelector:
+      path: 'spec.validations[?(@.message == "only the Pacto delivery promoter raises a service-wide autonomy raise")].message'
+      value: "only the Pacto delivery promoter raises a service-wide autonomy raise"
+    asserts:
+      - equal:
+          path: 'spec.validations[?(@.message == "only the Pacto delivery promoter raises a service-wide autonomy raise")].expression'
+          value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' || object.spec.type != 'delivery.pacto.trianalab.io/autonomy-ramp'"
+      - equal:
+          path: 'spec.validations[?(@.message == "only the Pacto delivery promoter raises a service-wide autonomy raise")].reason'
+          value: Forbidden
+
+  - it: reserves the -ramp- names to the promoter
+    capabilities:
+      apiVersions:
+        - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+    documentSelector:
+      path: 'spec.validations[?(@.message == "names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust- or -ramp- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name")].message'
+      value: "names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust- or -ramp- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name"
+    asserts:
+      - equal:
+          path: 'spec.validations[?(@.message == "names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust- or -ramp- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name")].expression'
+          value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' || !(object.metadata.name.endsWith('-rollback') || object.metadata.name.endsWith('-freeze') || object.metadata.name.endsWith('-stepdown') || object.metadata.name.matches('-(auto|witnessed|trust|ramp)-[0-9a-f]{10}$'))"
+
   - it: lets a person, break-glass or the promoter freeze, never an agent
     capabilities:
       apiVersions:

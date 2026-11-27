@@ -7,8 +7,8 @@
 // supports (Probe) and writes one write-once, content-addressed tag per record
 // where the registry serves no Referrers API (PushWriteOnce).
 //
-// Experimental: not covered by semantic versioning. Delivery is Alpha, and
-// this API may change in a minor release.
+// Experimental: not covered by semantic versioning. This API may change in a
+// minor release.
 package ocireferrer
 
 import (

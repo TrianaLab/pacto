@@ -2,8 +2,8 @@
 // behind a Fulcio API, a timestamp authority and the trusted root that names
 // both, so keyless signing runs end to end without the network.
 //
-// Experimental: not covered by semantic versioning. Delivery is Alpha, and
-// this API may change in a minor release.
+// Experimental: not covered by semantic versioning. This API may change in a
+// minor release.
 package testutil
 
 import (

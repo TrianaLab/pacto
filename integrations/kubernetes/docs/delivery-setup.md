@@ -1,11 +1,8 @@
 # Delivery reference: setup and gates
 
-!!! warning "Alpha"
-    Delivery is new: its settings and commands may still change.
-
 Reference for [Pacto delivery](delivery.md). To pactify a service end to end,
 follow [Pactify a service](../../pactify.md) instead. The API group is
-`delivery.pacto.trianalab.io/v1` (alpha).
+`delivery.pacto.trianalab.io/v1`.
 Plans, approvals and who may do what are in
 [Delivery reference: plan, propose and approve](delivery-operations.md).
 
@@ -126,8 +123,7 @@ It emits `EnvironmentCreated` and `EnvironmentDeleted` on a Stage
   delivery CRDs; `helm.sh/resource-policy: keep` keeps them, their history
   and `delivery.namespace` on [uninstall](installation.md#uninstall).
 - The delivery API (`delivery.pacto.trianalab.io/v1` and the `pkg/delivery`
-  types it embeds) follows semantic versioning, while the promoter itself
-  stays Alpha.
+  types it embeds) and the signed record format follow semantic versioning.
 
 ## IDP mode
 
@@ -223,6 +219,23 @@ flowchart LR
   `*.upbound.io` groups). The next step it names is to declare a dependency on
   an offering. Under `default` and `hardened` it asks a person about those
   objects instead.
+  `pacto.readiness` runs after `pacto.manifests` on a promote into a
+  production Stage. It reads the new version's
+  [readiness](../../contract-reference/readiness.md): a score at or above
+  `minScore` that has not expired passes. A lower score or an expired
+  assessment fails with `READINESS_BELOW_MINIMUM` and names the missing or
+  expired claims; the promote is rejected. No readiness, an unreadable
+  contract or only deferred claims read Unknown with `READINESS_UNKNOWN` and
+  the status `GATE_UNVERIFIED`, which holds the promote for a person. Claims
+  are declared attestations Pacto does not check, so every verdict cites
+  `provenance: declared`. A Stage is production when its environment is
+  `production` or `prod` (alone or as a dash-separated part, as in `prod-eu`), the last rung of
+  the installation ladder (the chart publishes both in the delivery policy as
+  `productionEnvironments`) or the end of its service's upstream chain. A
+  `development` or `staging` Stage never counts as a chain end, since its
+  production may run in another cluster. When Pacto cannot tell, the verdict
+  is Unknown. A hand-written automatic
+  production Stage whose service declares no readiness now asks a person.
 - After: the Pacto contract check counts only when
   `status.evaluatedRevision` names this version's contract digest and the
   current workload generation. `Compliant` and `Warning` pass, `NonCompliant`
@@ -234,9 +247,11 @@ flowchart LR
   rollback puts an [auto-hold](../../glossary.md#auto-hold) on a Stage on an
   automatic level.
 
-Only six built-in operation types exist: promote, rollback, override, freeze,
-unfreeze and autonomy, which moves the Stage up or down
-[the autonomy ladder](../../autonomy.md). Stage approval policy is
+The built-in operation types are promote, rollback, override, freeze,
+unfreeze, acknowledge, trust, autonomy, which moves the Stage up or down
+[the autonomy ladder](../../autonomy.md), and autonomy-ramp, the
+[service-wide raise](delivery-environments.md#the-service-wide-raise) only
+the promoter may open. Stage approval policy is
 `approval.always`, not an expression.
 
 ## What the pointer guarantees

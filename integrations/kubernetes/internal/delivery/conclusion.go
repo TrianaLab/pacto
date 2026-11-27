@@ -9,6 +9,7 @@ package delivery
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -266,8 +267,13 @@ func createRaised(ctx context.Context, c client.Client, op *dv1.Operation) (squa
 // asks about, so only the publisher counts: the digest that brought it and
 // the version running then may have moved on.
 func paramsEqual(a, b delivery.Params, typ string) bool {
+	// Stages compare by value: nil and empty name the same ramp.
+	if !slices.Equal(a.Stages, b.Stages) {
+		return false
+	}
+	a.Stages, b.Stages = nil, nil
 	if a.Publisher == nil || b.Publisher == nil {
-		return a == b
+		return reflect.DeepEqual(a, b)
 	}
 	// The class is how the signer reads, not who it is: a policy that
 	// classifies it anew names the same trust operation.
@@ -278,7 +284,7 @@ func paramsEqual(a, b delivery.Params, typ string) bool {
 		return same
 	}
 	a.Publisher, b.Publisher = nil, nil
-	return same && a == b
+	return same && reflect.DeepEqual(a, b)
 }
 
 func causeOp(o *dv1.Operation) string {

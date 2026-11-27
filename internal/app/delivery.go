@@ -40,6 +40,7 @@ var (
 	gvrSelfRules     = schema.GroupVersionResource{Group: "authorization.k8s.io", Version: "v1", Resource: "selfsubjectrulesreviews"}
 	gvrNamespaces    = schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}
 	gvrConfigMaps    = schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}
+	gvrLeases        = schema.GroupVersionResource{Group: "coordination.k8s.io", Version: "v1", Resource: "leases"}
 )
 
 // recordFinalizer is the finalizer admission requires on every Operation.
@@ -443,6 +444,10 @@ func (d *Delivery) plan(ctx context.Context, req delivery.Request) (delivery.Pla
 		}
 	}
 	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra = caller.Policy.RequireOwnerTeam, caller.Policy.PlanGates(), caller.Policy.RefuseRawInfra
+	in.ProductionEnvironments = caller.Policy.ProductionEnvironments
+	if caller.PolicyErr != "" {
+		in.ProductionUnknown = "the delivery policy is unreadable: " + caller.PolicyErr
+	}
 	plan := delivery.PlanFor(ctx, in)
 	if spec.Facet == delivery.FacetPointer && spec.Params.To != "" {
 		plan.Precedent = d.precedent(ctx, stage, spec.Params.To)
@@ -842,7 +847,9 @@ func (d *Delivery) Approve(ctx context.Context, ns, name string, decision delive
 	}
 	spec := delivery.ApprovalSpec{Operation: name, OperationUID: op.Metadata.UID, IntentDigest: op.Spec.IntentDigest,
 		Decision: decision, Note: note, By: caller.User, AuthTime: caller.AuthTime, Groups: caller.Groups}
-	access := d.WorkloadAccess(ctx, ns, st.Spec.WorkloadOf())
+	// A service-wide raise counts only when the caller may update every Stage it lists.
+	memo := delivery.AccessMemo(append([]delivery.StageObject{*st}, delivery.RampStages(ctx, op.Spec, d.Stage)...), d.WorkloadAccess)
+	access := delivery.OperationAccess(ctx, memo, ns, op.Spec)
 	switch code, why := delivery.ApprovalRefusal(op.Spec, op.Status, op.Metadata.UID, spec, d.Now(), caller.Policy, freshness, access); code {
 	case "":
 	case "CannotUpdateWorkload":

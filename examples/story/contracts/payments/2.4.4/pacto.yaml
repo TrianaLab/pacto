@@ -1,0 +1,69 @@
+pactoVersion: "2.3"
+service:
+  name: payments
+  version: 2.4.4
+  owner:
+    team: payments
+workload: service
+interfaces:
+  - name: http
+    type: openapi
+    ref: interfaces/openapi.yaml
+    # Charges are retried, so the callers rely on a repeated call charging once.
+    guarantees:
+      idempotent: true
+      timeout: 5s
+configurations:
+  - name: app
+    schema: configuration/schema.json
+    # Optional at runtime: the demos bind no ConfigMap the operator could check.
+    required: false
+    values:
+      LOG_LEVEL: info
+      CHARGE_TIMEOUT_SECONDS: 5
+environments:
+  - name: test
+    file: environments/test.yaml
+  - name: prod
+    file: environments/prod.yaml
+  - name: prod-eu
+    file: environments/prod-eu.yaml
+  - name: prod-us
+    file: environments/prod-us.yaml
+publish:
+  bundle: oci://registry.example/story/payments
+  deploy: manifests
+  artifacts:
+    - name: manifests
+      type: manifests
+      ref: oci://registry.example/story/deploy/payments
+      build:
+        command: [sh, -c, 'cp deploy/*.yaml "$PACTO_OUT"/']
+  sign:
+    key: cosign.key
+    transparencyLog: false
+metadata:
+  summary: "Takes payments and lists refunds, as 2.4.2 does, with its load test not done yet."
+# Declared readiness 70 of minScore 90: the load test is not done, so pacto.readiness refuses it in prod.
+readiness:
+  minScore: 90
+  expires: "2099-12-31"
+  claims:
+    - id: runbook
+      type: url
+      category: documentation
+      status: done
+      evidence: https://runbooks.example.com/payments
+      weight: 40
+    - id: dashboard
+      type: url
+      category: observability
+      status: done
+      evidence: https://dashboards.example.com/payments
+      weight: 30
+    - id: load-test
+      type: url
+      category: testing
+      status: not-done
+      evidence: https://reports.example.com/payments/load-test
+      weight: 30

@@ -35,6 +35,7 @@ func bundle(name, version string, deps ...contract.Dependency) *contract.Bundle 
 		PactoVersion: "2.0",
 		Service:      contract.Service{Name: name, Version: version, Owner: contract.Owner{Team: "team-" + name}},
 		Dependencies: deps,
+		Readiness:    passingReadiness(),
 	}}
 }
 
@@ -666,6 +667,9 @@ func TestStillPasses(t *testing.T) {
 func autonomousPlan(in PlanInput) Plan {
 	if in.Status.Level == "" {
 		in.Status.Level = LevelAutonomous
+	}
+	if in.Now.IsZero() {
+		in.Now = now
 	}
 	return PlanFor(context.Background(), in)
 }
@@ -1428,5 +1432,16 @@ func TestEnvironmentGateWithoutInspectionSaysNothing(t *testing.T) {
 	v := verdict(t, p, GateEnvironment)
 	if _, ok := v.Citation["appliedValues"]; ok || v.Result != Pass || v.Message != "the values of environment prod satisfy the configuration schemas" {
 		t.Fatalf("no inspection, no applied clause: %+v", v)
+	}
+}
+
+// TestIntentDigestUnchangedWithoutStages pins a promote digest computed before
+// Params gained stages: an operation that does not set them hashes as before.
+func TestIntentDigestUnchangedWithoutStages(t *testing.T) {
+	spec := stageSpec()
+	spec.Approval.Always = true
+	const want = "sha256:285ec5d861ffe1f3f6fe73d9f58d129d88ed00e1c2cb0c1b8284e923cf701a84"
+	if got := IntentDigest(promote(dA, dB), spec); got != want {
+		t.Fatalf("digest %s, want %s", got, want)
 	}
 }

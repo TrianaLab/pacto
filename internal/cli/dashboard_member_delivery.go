@@ -335,3 +335,9 @@ func (m *memberRecordDelivery) Environments(context.Context) (*delivery.Environm
 func (m *memberRecordDelivery) Members(context.Context, string, []string) []delivery.MemberPlan {
 	return nil
 }
+
+// Heartbeat is not in a member's records: an unread heartbeat reads every
+// Stage as paused, never running.
+func (m *memberRecordDelivery) Heartbeat(context.Context) (*time.Time, *int32, error) {
+	return nil, nil, m.errMemberReadOnly()
+}

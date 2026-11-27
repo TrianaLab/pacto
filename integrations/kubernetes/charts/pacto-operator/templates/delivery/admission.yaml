@@ -109,8 +109,8 @@ spec:
     - expression: >-
         request.userInfo.username == '{{ $controller }}' ||
         !(object.metadata.name.endsWith('-rollback') || object.metadata.name.endsWith('-freeze') ||
-        object.metadata.name.endsWith('-stepdown') || object.metadata.name.matches('-(auto|witnessed|trust)-[0-9a-f]{10}$'))
-      message: "names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed- or -trust- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name"
+        object.metadata.name.endsWith('-stepdown') || object.metadata.name.matches('-(auto|witnessed|trust|ramp)-[0-9a-f]{10}$'))
+      message: "names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust- or -ramp- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name"
       reason: Forbidden
     - expression: "!variables.witnessed || request.userInfo.username == '{{ $controller }}'"
       message: "only the Pacto delivery promoter may raise a witnessed operation"
@@ -118,6 +118,10 @@ spec:
     - expression: >-
         object.spec.type != 'delivery.pacto.trianalab.io/trust' || request.userInfo.username == '{{ $controller }}'
       message: "only the Pacto delivery promoter raises a trust operation"
+      reason: Forbidden
+    - expression: >-
+        request.userInfo.username == '{{ $controller }}' || object.spec.type != 'delivery.pacto.trianalab.io/autonomy-ramp'
+      message: "only the Pacto delivery promoter raises a service-wide autonomy raise"
       reason: Forbidden
     - expression: >-
         object.spec.type != 'delivery.pacto.trianalab.io/override' || variables.breakGlass ||

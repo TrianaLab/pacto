@@ -4,7 +4,7 @@
   import { createProductLoader } from '../lib/productLoader.svelte.ts';
   import { deliveryHistoryUrl, deliveryEnvironmentsUrl, fleetEntityUrl } from '../lib/router.ts';
   import { deliveryServiceUrl } from '../lib/deliveryLinks.svelte.ts';
-  import { shortDigest, levelLabel, levelHelp, shadowLabel, heldButRan, timeLabel, sentence, andList, exceptList, exceptParam, offerLabel, offerRequest, checkText, applierLine, serverNow, placementTip } from '../lib/delivery.ts';
+  import { shortDigest, levelLabel, levelHelp, shadowLabel, heldButRan, timeLabel, sentence, andList, exceptList, exceptParam, offerLabel, offerRequest, checkText, applierLine, serverNow, placementTip, pausedTip, promotionOwnedText } from '../lib/delivery.ts';
   import { urlInt, limitParam } from '../lib/paging.ts';
   import { formatCount, countOf } from '../lib/format.ts';
   import Pager from '../components/Pager.svelte';
@@ -86,6 +86,7 @@
   // One state per dot, the first that holds for any Stage in the cell: the
   // worst wins. The legend and the summary column read the same list.
   const STATES = [
+    { key: 'paused', label: 'Paused', tone: 'neutral', is: (r) => !!r.paused },
     { key: 'failed', label: 'Failed', tone: 'err', is: (r) => r.failed },
     { key: 'frozen', label: 'Frozen', tone: 'warn', is: (r) => r.frozen },
     { key: 'autohold', label: 'Auto-hold', tone: 'info', is: (r) => r.autoHold },
@@ -105,7 +106,8 @@
   const dotTitle = (env, here, fedBy = []) => {
     const vs = here.filter((r) => r.pointer).map((r) => r.version || shortDigest(r.pointer)).join(', ');
     const dead = deadOf(here);
-    return `${env}${named(env)}: ${vs ? `${vs}. ` : ''}${stateOf(here).label}${here.length > 1 ? ` (${formatCount(here.length)} Stages)` : ''}${fedBy.length ? `. Fed by ${andList(fedBy, 3)}` : ''}${dead.length ? `. ${dead.join('. ')}` : ''}`;
+    const paused = here.find((r) => r.paused)?.paused;
+    return `${env}${named(env)}: ${vs ? `${vs}. ` : ''}${stateOf(here).label}${paused ? `: ${pausedTip(paused)}` : ''}${here.length > 1 ? ` (${formatCount(here.length)} Stages)` : ''}${fedBy.length ? `. Fed by ${andList(fedBy, 3)}` : ''}${dead.length ? `. ${dead.join('. ')}` : ''}`;
   };
   // The cell a dot opened, under its service's row.
   let opened = $state(null);
@@ -143,14 +145,20 @@
   const live = $derived(rows.filter((r) => shown.includes(r.environment)));
   const onPage = $derived(!data?.counts && (data?.page?.total ?? 0) > services.length);
   const lead = $derived.by(() => {
+    // A paused Stage counts as paused only, as the server counts it: every other field may be stale.
+    const acting = live.filter((r) => !r.paused);
     const c = data?.counts ?? {
-      failed: live.filter((r) => r.failed).length,
-      frozen: live.filter((r) => r.frozen).length,
-      waiting: live.filter((r) => r.held > 0).length,
+      paused: live.length - acting.length,
+      failed: acting.filter((r) => r.failed).length,
+      frozen: acting.filter((r) => r.frozen).length,
+      waiting: acting.filter((r) => r.held > 0).length,
     };
+    const paused = c.paused ? `${countOf(c.paused, 'Stage')} paused: the promoter is down or degraded, so what ${c.paused === 1 ? 'it shows' : 'they show'} may be stale` : '';
     const bad = [c.failed && `${formatCount(c.failed)} failed`, c.frozen && `${formatCount(c.frozen)} frozen`].filter(Boolean);
-    const head = `${bad.length ? andList(bad) : 'Nothing failed or frozen'}${onPage ? '' : '.'}`;
-    const rest = `${onPage ? 'on this page.' : ''}${c.waiting ? ` ${countOf(c.waiting, 'Stage')} ${c.waiting === 1 ? 'waits' : 'wait'} for a person.` : ''}`.trim();
+    // Never an all-clear while Stages are paused: unknown is never positive.
+    const head = `${[paused, bad.length ? andList(bad) : !paused && 'Nothing failed or frozen'].filter(Boolean).join('. ')}${onPage ? '' : '.'}`;
+    const rest = [onPage && 'on this page.', promotionOwnedText(data?.promotionOwnedBy),
+      c.waiting && `${countOf(c.waiting, 'Stage')} ${c.waiting === 1 ? 'waits' : 'wait'} for a person.`].filter(Boolean).join(' ');
     return { head, rest };
   });
   const VERIFICATION = { Verified: 'Verified', Unverified: 'Not verified', AcceptedUnknown: 'A person accepted the unknown' };
@@ -201,6 +209,7 @@
           {#if r.level}<span class="t-meta ev-level" data-testid="level" title={levelHelp(r.level)}>{levelLabel(r.level)}</span>{/if}
           {#if tip}<span data-testid="env-placement"><ProvenanceMark label={`Where ${r.service} runs in ${r.environment}`} text={tip} /></span>{/if}
         </span>
+        {#if r.paused}<span class="t-meta" data-testid="env-paused"><EnvMark state="paused" word paused={r.paused} /></span>{/if}
         <DeliveryBadges row={r} />
         {#if r.frozen && r.frozenReason}<span class="t-meta ev-frozen">Frozen: {sentence(r.frozenReason)}</span>{/if}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex (focus only unclamps the reason for a keyboard reader; it is whole in the DOM for a screen reader) -->
@@ -238,7 +247,7 @@
     revalidating={!!data && loader.loading}
     paging={answer.paging}
   >
-    {#if data && rows.length}
+    {#if data && (rows.length || data.promotionOwnedBy?.length)}
       <DeliveryLead head={lead.head} rest={lead.rest} tipLabel="Stages"
         tip="Every service in every environment: the version it runs and whether it is verified, failed, frozen or waiting. A Stage is one service in one environment." />
     {/if}
@@ -285,7 +294,7 @@
     {:else}
       {#if strip}
         <div class="t-meta ev-legend ev-key" data-testid="environments-legend">
-          {#each STATES as st (st.key)}<span><EnvMark state={st.key} decorative />{st.label}</span>{/each}
+          {#each STATES.filter((st) => st.key !== 'paused' || rows.some((r) => r.paused)) as st (st.key)}<span><EnvMark state={st.key} decorative />{st.label}</span>{/each}
           <span><span class="ev-link" aria-hidden="true"></span>Fed by the one before</span>
           <HelpTip label="the paths" text="Each row is its service's own path, in the order its Stages declare their upstreams. A line joins two environments when the second is fed by the first. A tier is only what a name says. Point at a dot or tab to it for its version, press it for the rest." />
         </div>

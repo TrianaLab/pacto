@@ -161,7 +161,7 @@ func storyReplayed(t *testing.T, d *demoDelivery) {
 		cands[s.Metadata.Name] = versionOf(s.Metadata.Name, s.Status.Candidate)
 	}
 	// audit-log and notification-worker travel paths of their own (SPEC 21) and offer nothing yet.
-	if want := map[string]string{"payments": "3.0.0", "checkout": "1.9.0", "fraud": "1.0.0", "orders": "", "pay-agent": "", "audit-log": "", "notification-worker": ""}; !maps.Equal(cands, want) {
+	if want := map[string]string{"payments": "3.0.0", "checkout": "1.9.0", "fraud": "1.0.0", "orders": "", "pay-agent": "", "audit-log": "", "notification-worker": "", rampService: ""}; !maps.Equal(cands, want) {
 		t.Fatalf("prod candidates %v, want %v", cands, want)
 	}
 
@@ -634,6 +634,22 @@ func TestDemoNotReadyStage(t *testing.T) {
 	}
 }
 
+// TestDemoPausedStage: the demo has one paused Stage, checkout in prod-us,
+// whose promoter reported its applier watch failing; the others run.
+func TestDemoPausedStage(t *testing.T) {
+	_, h := demoServer(t)
+	paused := 0
+	for _, r := range environments(t, h, "") {
+		if r.Paused != nil {
+			paused++
+		}
+	}
+	r := rowOf(t, environments(t, h, "checkout"), "prod-us", "checkout")
+	if paused != 1 || r.State != "paused" || r.Paused == nil || r.Paused.Reason != delivery.PausedWatchFailed || r.Paused.AsOf == "" {
+		t.Fatalf("%d paused, prod-us/checkout %+v", paused, r.Paused)
+	}
+}
+
 // TestDemoProgressStates: through the dashboard's own handler the demo shows
 // a Stage up to date, one blocked and one waiting for a person, the frozen
 // Stage names its freeze, its held promote and the plan a person decides, and
@@ -844,7 +860,7 @@ func TestDemoStagesCarryApplier(t *testing.T) {
 			t.Errorf("%s: applier %+v", id, *a)
 		}
 		wantKind, wantManager := delivery.ApplierFlux, "flux"
-		if st.Spec.Service.Name == "payments" {
+		if st.Spec.Service.Name == "payments" || st.Spec.Service.Name == rampService {
 			wantKind, wantManager = delivery.ApplierArgoCD, "argocd"
 		}
 		if cmp.Or(st.Spec.ApplyRef.Kind, delivery.ApplierFlux) != wantKind || a.Manager != wantManager {
@@ -1034,5 +1050,55 @@ func TestDemoLadderProposal(t *testing.T) {
 	}
 	if !ladder().CanConfirm {
 		t.Error("alice may not confirm the installation ladder")
+	}
+}
+
+// TestDemoReadinessBeatPlays: the B-readiness beat plays in the demo. A
+// promote of payments 2.4.4 into prod is rejected by the pacto.readiness
+// verdict, which cites READINESS_BELOW_MINIMUM and the claim it misses.
+func TestDemoReadinessBeatPlays(t *testing.T) {
+	d, h := demoServer(t)
+	// 2.4.4 verified in test, so prod may take it and only its readiness decides.
+	test, dg := d.stage(story.Test, "payments"), digest("payments", "2.4.4")
+	test.Status.Verified = delivery.AddDigest(test.Status.Verified, dg, delivery.MaxVerified)
+	test.Status.Offered = delivery.AddDigest(test.Status.Offered, dg, delivery.MaxOffered)
+	req := `{"namespace":"` + story.Prod + `","stage":"payments","onBehalfOf":"dana@example.com","to":"` + dg + `"}`
+	var p delivery.PlanAnswer
+	if code := call(t, h, "POST", "/api/delivery/plan", req, &p); code != 200 {
+		t.Fatalf("plan %d", code)
+	}
+	i := slices.IndexFunc(p.Verdicts, func(v delivery.Verdict) bool { return v.Gate == delivery.GateReadiness })
+	if p.Predicted != delivery.PredictRejected || i < 0 || p.Verdicts[i].Result != delivery.Fail ||
+		p.Verdicts[i].Citation["code"] != delivery.CodeReadinessBelowMinimum || p.Verdicts[i].Citation["missing"] != "load-test" {
+		t.Fatalf("plan %+v", p)
+	}
+}
+
+// TestDemoRampItem: receipts' service-wide raise waits in the inbox as one
+// item that asks the plan question and lists the Stage it lifts; team
+// payments approves it, test stops asking a person and prod keeps asking.
+func TestDemoRampItem(t *testing.T) {
+	d, h := demoServer(t)
+	if err := d.SetPersona(story.Alice.Name, true); err != nil {
+		t.Fatal(err)
+	}
+	items := inbox(t, h)
+	i := slices.IndexFunc(items, func(it dashboard.InboxItem) bool { return it.Type == delivery.TypeAutonomyRamp })
+	if i < 0 {
+		t.Fatalf("no service-wide raise in alice's inbox: %+v", items)
+	}
+	it := items[i]
+	if it.Question != "Raise receipts to automatic test and approval-gated production (12 verified test promotions, 0 rollbacks)?" ||
+		!slices.Equal(it.Stages, []string{"test/receipts"}) || it.HiddenStages != 0 {
+		t.Fatalf("ramp item %+v", it)
+	}
+	if _, err := d.Approve(t.Context(), it.Namespace, it.Name, delivery.Approve, ""); err != nil {
+		t.Fatal(err)
+	}
+	o, _ := d.Get(t.Context(), it.Namespace, it.Name)
+	test, prod := d.stage(story.Test, rampService), d.stage(story.Prod, rampService)
+	if o.Status.Outcome != delivery.Succeeded || !strings.HasPrefix(o.Status.Reason, "AutonomyRaised: receipts automatic on test/receipts") ||
+		test.Spec.Approval.Always || !prod.Spec.Approval.Always {
+		t.Fatalf("after approval: %s %q, test always %v, prod always %v", o.Status.Outcome, o.Status.Reason, test.Spec.Approval.Always, prod.Spec.Approval.Always)
 	}
 }

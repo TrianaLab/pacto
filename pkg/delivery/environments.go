@@ -67,6 +67,23 @@ func canonicalEnvironment(name string) string {
 	return name
 }
 
+// ProductionEnvironment says whether the environment name is production: its
+// canonical form, or that of any dash-separated segment (prod-eu, eu-prod), is
+// production or the canonical form of an entry of production (the published
+// ClassPolicy.ProductionEnvironments, the last rung of the installation
+// ladder among them). It is the one production predicate: the readiness gate
+// and the provisioning floor both read it.
+// ponytail: name and chain based (PlanFor adds the chain end); if an
+// organization calls production something that is neither its last rung nor
+// a chain end, the upgrade path is a ladder rung flag.
+func ProductionEnvironment(name string, production []string) bool {
+	prod := func(n string) bool {
+		c := canonicalEnvironment(n)
+		return c == "production" || slices.ContainsFunc(production, func(p string) bool { return p != "" && canonicalEnvironment(p) == c })
+	}
+	return prod(name) || slices.ContainsFunc(strings.Split(name, "-"), prod)
+}
+
 // SameEnvironment says whether a and b name one environment once
 // canonicalized: prod is production.
 func SameEnvironment(a, b string) bool { return canonicalEnvironment(a) == canonicalEnvironment(b) }
@@ -172,10 +189,14 @@ type EnvironmentsView struct {
 	// is signed on top of them.
 	LadderUnread string `json:"ladderUnread,omitempty"`
 	// Idle says why the promoter places nothing, when it does not.
-	Idle                string `json:"idle,omitempty"`
-	UnplacedCount       int    `json:"unplacedCount"`
-	NamespaceCandidates int    `json:"namespaceCandidates"`
-	AsOf                string `json:"asOf"`
+	Idle string `json:"idle,omitempty"`
+	// PromotionOwnedBy names the products whose promoter CRD the cluster
+	// serves ("unknown" when Pacto could not check): Pacto then creates no
+	// Stage, namespace or applier and only gates.
+	PromotionOwnedBy    []string `json:"promotionOwnedBy,omitempty" doc:"the products whose promoter Pacto found; Pacto then only gates"`
+	UnplacedCount       int      `json:"unplacedCount"`
+	NamespaceCandidates int      `json:"namespaceCandidates"`
+	AsOf                string   `json:"asOf"`
 	// Completeness is partial when something the view is built from could
 	// not be read; CompletenessReason says what.
 	Completeness       fleet.Completeness `json:"completeness"`
@@ -346,8 +367,10 @@ const (
 	// PlacementConfirmedByAnnotation names, on a managed Stage, the person
 	// whose approval of its first promote confirmed its placement.
 	PlacementConfirmedByAnnotation = managedPrefix + "placement-confirmed-by"
-	// KeepAnnotation, "true" on a namespace Pacto created, says Pacto never
-	// deletes it.
+	// KeepAnnotation, "true" on a namespace Pacto created, says Pacto keeps
+	// it unless delivery.uninstall.deleteNamespaces is set. Display only: the
+	// uninstall hook deletes a namespace by the UID the private state records,
+	// never by this annotation or ManagedLabel.
 	KeepAnnotation = managedPrefix + "keep"
 	// RetiringSinceAnnotation shows, on a managed Stage, when its environment
 	// stopped being desired (RFC 3339): Pacto retires it RetireAt then.

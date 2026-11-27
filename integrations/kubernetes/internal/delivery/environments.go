@@ -201,7 +201,9 @@ func (r *EnvironmentReconciler) Reconcile(ctx context.Context, _ reconcile.Reque
 	view.ProposalDigest = delivery.ProposalDigest(view.Proposal)
 	st := placementState{namespaces: map[string]bool{}, pactos: pactos, occupants: map[string][]delivery.NamespaceOccupant{},
 		ladder: slices.Concat(view.Declared, view.Confirmed), candidates: map[string]bool{},
-		desired: map[string]string{}, unsure: map[string]bool{}, complete: lr.unread == "", unreadSteps: unreadSteps}
+		desired: map[string]string{}, unsure: map[string]bool{}, complete: lr.unread == "", unreadSteps: unreadSteps,
+		gateOnly: r.Cluster.GateOnly()}
+	view.PromotionOwnedBy = st.gateOnly
 	if lr.from != nil {
 		st.namespacesDigest = lr.from.Record.NamespacesDigest
 	}
@@ -456,6 +458,10 @@ type placementState struct {
 	complete bool
 	// events are what the pass reports once it wrote the state.
 	events []envEvent
+	// gateOnly names the products that own promotion here
+	// (Cluster.GateOnly): the pass then creates, updates and retires no
+	// Stage, namespace or applier.
+	gateOnly []string
 }
 
 // place reads the organization index and places each delivered service in
@@ -526,10 +532,13 @@ func (r *EnvironmentReconciler) place(ctx context.Context, view *delivery.Enviro
 	return st.unread, err
 }
 
-// finishPass retires what is due, bounds the private state, writes it with
-// rows and then reports the environment events it records.
+// finishPass retires what is due (nothing while another tool owns
+// promotion), bounds the private state, writes it with rows and then
+// reports the environment events it records.
 func (r *EnvironmentReconciler) finishPass(ctx context.Context, rows []delivery.PlacementRow, st *placementState) error {
-	r.retireManaged(ctx, st)
+	if len(st.gateOnly) == 0 {
+		r.retireManaged(ctx, st)
+	}
 	st.bound()
 	if err := r.writePlacements(ctx, rows, st); err != nil {
 		return err

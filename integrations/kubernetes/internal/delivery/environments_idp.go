@@ -98,16 +98,20 @@ func (r *EnvironmentReconciler) ensureAppliers(ctx context.Context, st *placemen
 		return delivery.ApplyRef{}, "nothing applies " + svc.Name + " in " + p.Namespace + " yet, and its accepted version names no manifests or chart " +
 			"in publish.deploy signed by a keyless publisher identity, so Pacto creates no Flux objects for it"
 	}
+	in := *e.deploy
+	in.Environment, in.Namespace = e.row.Environment, p.Namespace
+	host, _, _ := strings.Cut(delivery.RepoFromURL(in.URL), "/")
+	in.Insecure = slices.Contains(r.RecordOptions.Insecure, host)
+	objs := delivery.FluxApplierObjects(in)
+	if why := r.Cluster.unserved(objs); why != "" {
+		return delivery.ApplyRef{}, why
+	}
 	if !p.Confirm || st.state.confirmed(p.Namespace, name) {
 		if why := r.ensureDeployer(ctx, &st.state, svc, p.Namespace); why != "" {
 			return delivery.ApplyRef{}, why
 		}
 	}
-	in := *e.deploy
-	in.Environment, in.Namespace = e.row.Environment, p.Namespace
-	host, _, _ := strings.Cut(delivery.RepoFromURL(in.URL), "/")
-	in.Insecure = slices.Contains(r.RecordOptions.Insecure, host)
-	for _, o := range delivery.FluxApplierObjects(in) {
+	for _, o := range objs {
 		if why := r.createOwned(ctx, &st.state, &unstructured.Unstructured{Object: o}, o["kind"].(string), svc, e.row.Environment); why != "" {
 			return delivery.ApplyRef{}, why
 		}

@@ -9,9 +9,11 @@ package delivery
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	authorizationv1 "k8s.io/api/authorization/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
@@ -33,6 +35,30 @@ const accessTimeout = 5 * time.Second
 // apiserver.
 func (r *OperationReconciler) access(ctx context.Context, id delivery.Identity, stage *dv1.Stage) (delivery.WorkloadAccess, error) {
 	return reviewAccess(ctx, r.Client, r.now(), id, stage)
+}
+
+// reviewRampAccess is reviewAccess over the anchor and every Stage the
+// service-wide raise op lists: an approver counts only when the apiserver of
+// this cluster lets them update every one of those workloads. The first
+// answer that does not allow is the answer, so the record names the
+// workload they lack; a listed Stage that cannot be read is unverified.
+// Allowed everywhere, it is the anchor's answer.
+func reviewRampAccess(ctx context.Context, c client.Client, now time.Time, id delivery.Identity, op *dv1.Operation, anchor *dv1.Stage) (delivery.WorkloadAccess, error) {
+	first, err := reviewAccess(ctx, c, now, id, anchor)
+	if err != nil || !first.Allowed {
+		return first, err
+	}
+	for _, key := range op.Spec.Params.Stages {
+		ns, name, _ := strings.Cut(key, "/")
+		s := &dv1.Stage{}
+		if err := c.Get(ctx, types.NamespacedName{Namespace: ns, Name: name}, s); err != nil {
+			return delivery.WorkloadAccess{Namespace: ns, Unverified: "the Stage " + key + " cannot be read: " + err.Error()}, err
+		}
+		if a, err := reviewAccess(ctx, c, now, id, s); err != nil || !a.Allowed {
+			return a, err
+		}
+	}
+	return first, nil
 }
 
 // reviewAccess is access asked through c, answered as of now: the recorder

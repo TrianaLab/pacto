@@ -42,19 +42,13 @@ type PlanSources interface {
 // but only when pacto.manifests asks: never here.
 func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec, stage StageObject, class ActorClass, now time.Time, inspect bool) (PlanInput, error) {
 	in := PlanInput{Spec: spec, Stage: stage.Spec, Status: stage.Status, Class: class,
-		From: Revision{Digest: spec.Params.From}, To: Revision{Digest: spec.Params.To}, InspectManifests: inspect}
+		From: Revision{Digest: spec.Params.From}, To: Revision{Digest: spec.Params.To}, InspectManifests: inspect, Now: now}
 	if spec.Type == TypeAutonomy {
-		// A raise asks the team of the contract running now: the pointer,
-		// or what GitOps' source reports while the Stage observes. Level
-		// names are not digests, so nothing else is read.
-		in.From, in.To = Revision{}, Revision{}
-		running := stage.Status.Pointer
-		if running == "" && stage.Status.ObservedRevision != nil {
-			running = stage.Status.ObservedRevision.Digest
-		}
-		if running != "" && Level(spec.Params.To).rank() > Level(spec.Params.From).rank() {
-			in.From, _ = src.Revisions(ctx, stage, running, running)
-		}
+		assembleAutonomy(ctx, src, stage, &in)
+		return in, nil
+	}
+	if spec.Type == TypeAutonomyRamp {
+		assembleRamp(ctx, src, stage, &in)
 		return in, nil
 	}
 	// A rollback a person or agent raised is projected onto the graph too
@@ -84,4 +78,37 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 	in.Candidates = src.Describe
 	in.Snapshot, err = Snapshot(ctx, pactos, listErr, []Revision{in.From, in.To}, now, src.Members(ctx, stage.Spec.Environment, KnownEnvironments(in.Stages)))
 	return in, err
+}
+
+// assembleAutonomy gathers a level change. A raise asks the team of the
+// contract running now: the pointer, or what GitOps' source reports while the
+// Stage observes; and lists the Stages, so pacto.readiness can tell whether the
+// Stage ends its service's chain. Level names are not digests, so nothing else
+// is read.
+func assembleAutonomy(ctx context.Context, src PlanSources, stage StageObject, in *PlanInput) {
+	in.From, in.To = Revision{}, Revision{}
+	if Level(in.Spec.Params.To).rank() <= Level(in.Spec.Params.From).rank() {
+		return
+	}
+	in.Stages, in.StagesErr = src.Stages(ctx)
+	running := stage.Status.Pointer
+	if running == "" && stage.Status.ObservedRevision != nil {
+		running = stage.Status.ObservedRevision.Digest
+	}
+	if running != "" {
+		in.From, _ = src.Revisions(ctx, stage, running, running)
+	}
+}
+
+// assembleRamp gathers a service-wide raise: every Stage, and as From the
+// revision running on the service's production Stage, whose readiness the
+// raise needs. It finds that Stage by the name and chain rules alone, since
+// callers copy the policy afterwards; rampGate reads the Stage the policy
+// names through Candidates when they disagree.
+func assembleRamp(ctx context.Context, src PlanSources, stage StageObject, in *PlanInput) {
+	in.Stages, in.StagesErr = src.Stages(ctx)
+	in.Candidates = src.Describe
+	if prod := RampProductionStage(stage.Spec.Service, in.Stages, nil); prod != nil && prod.Status.Pointer != "" {
+		in.From = src.Describe(ctx, *prod, prod.Status.Pointer)
+	}
 }

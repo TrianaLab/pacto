@@ -531,6 +531,10 @@ cmd_up() {
   done
   infra "install Flux" kubectl apply --server-side -f "$flux" >/dev/null
   kubectl -n flux-system scale deploy helm-controller --replicas=0 >/dev/null 2>&1 || true
+  # Flux's install manifest also serves ImageUpdateAutomation, a promoter
+  # fingerprint that leaves delivery gate-only. This run promotes through Pacto
+  # and automates no image update, so it drops that one CRD.
+  infra "drop Flux image automation" kubectl delete crd imageupdateautomations.image.toolkit.fluxcd.io --ignore-not-found >/dev/null
   # delivery.flux.enabled is auto: Helm reads the served APIs, so the Flux kinds must be served first.
   infra "serve Flux's kinds" kubectl wait --for=condition=Established --timeout=60s crd/ocirepositories.source.toolkit.fluxcd.io crd/kustomizations.kustomize.toolkit.fluxcd.io >/dev/null
   helm upgrade --install pacto-operator "$op_chart" -n "$NS" --set nodeAgent.enabled=true --set nodeAgent.publishInterval=5s \
@@ -959,6 +963,33 @@ story_b5() {
   pass "payments 3.0.0 is held for prod: only checkout and orders are asked, and checkout 1.9.0 can ship first"
 }
 
+# story_readiness — B-readiness: payments 2.4.4 declares readiness 70 against
+# minScore 90, so pacto.readiness rejects its promote into a production Stage
+# and nobody is asked. prod-readiness is production by name (its prod part)
+# and takes 2.4.4 straight from its candidates, so the readiness gate is the
+# one that decides. test never takes 2.4.4: its candidates follow the highest
+# version, 3.0.0.
+story_readiness() {
+  beat B-readiness
+  diffs B-readiness 2.4.2 2.4.4
+  local d op=payments-readiness ns=prod-readiness
+  d="$(publish payments 2.4.4)"; remember payments 2.4.4 "$d"
+  kubectl create namespace "$ns" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n "$ns" create secret generic cosign-pub --from-file=cosign.pub="$KEYS/cosign.pub" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  environment payments "$ns" candidates false
+  kubectl -n "$ns" patch ocirepository payments-candidates --type merge -p '{"spec":{"ref":{"semver":"2.4.4"}}}' >/dev/null
+  listed() { kubectl -n "$ns" get stage payments -o json | jq -e --arg d "$d" '.status.published // [] | index($d)' >/dev/null; }
+  eventually 60 listed || fail "$ns never listed payments 2.4.4 as published"
+  propose -n "$ns" --stage payments --to "$d" --name "$op" --reason "B-readiness: 2.4.4 into a production Stage"
+  wait_concluded "$ns" "$op" Rejected/
+  predicted B-readiness "$ns" "$op"
+  local plan; plan="$(field "$ns" "$op" plan)"
+  same B-readiness "the refusing gate" "$(jq -r '[.verdicts[] | select(.result == "Fail") | .gate][0]' <<<"$plan")" "$(expect B-readiness Refusal | jq -r .)"
+  same B-readiness "the readiness code" "$(jq -r '[.verdicts[] | select(.gate == "pacto.readiness") | .citation.code][0]' <<<"$plan")" READINESS_BELOW_MINIMUM
+  echo "  $(jq -r '[.verdicts[] | select(.gate == "pacto.readiness") | .message][0]' <<<"$plan")"
+  pass "payments 2.4.4 refused in a production Stage: its declared readiness is below minScore, and nobody was asked"
+}
+
 # story_records — moment 5: every concluded step is a signed record anyone with
 # the recorder's public key can check.
 story_records() {
@@ -1027,6 +1058,7 @@ cmd_story() {
   story_b5
   story_records
   story_stats
+  story_readiness
   stop_pf
   echo; echo "STORY PASS: every played beat matched examples/story"
   next_steps story
@@ -1607,6 +1639,32 @@ YAML
   fi
 }
 
+# freeze_paused — the promoter stops: with it scaled to 0 past its 90s
+# heartbeat Lease, pacto delivery status shows payments in prod paused with an
+# asOf, and nothing in the cluster moves. The beat scales the promoter back,
+# so no beat after it runs with the promoter down.
+freeze_paused() {
+  section "the promoter stops: every Stage reads paused and nothing moves"
+  status_json() { "$PACTO" delivery status --service payments -n prod --delivery-namespace "$DNS" --output-format json 2>/dev/null; }
+  row() { status_json | jq -c '[.stages[] | select(.environment == "prod")][0] // {}'; }
+  # shellcheck disable=SC2329  # invoked by name through eventually
+  paused() { row | jq -e '.state == "paused" and .paused.reason == "PromoterNotSeen" and (.paused.asOf // "") != ""' >/dev/null 2>&1; }
+  # shellcheck disable=SC2329  # invoked by name through eventually
+  running() { row | jq -e '.state != null and .state != "paused"' >/dev/null 2>&1; }
+  generation() { kubectl -n prod get deploy payments -o jsonpath='{.metadata.generation}'; }
+  local gen ptr; gen="$(generation)"; ptr="$(pointer prod payments)"
+  kubectl -n "$DNS" scale deploy pacto-operator-delivery --replicas=0 >/dev/null
+  kubectl -n "$DNS" wait --for=delete pod -l app.kubernetes.io/component=delivery-promoter --timeout=120s >/dev/null 2>&1 || true
+  eventually 60 paused || fail "with the promoter at 0 payments in prod does not read paused (PromoterNotSeen with an asOf): $(row)"
+  "$PACTO" delivery status --service payments -n prod --delivery-namespace "$DNS" | sed 's/^/    /'
+  [ "$(generation)" = "$gen" ] && [ "$(pointer prod payments)" = "$ptr" ] \
+    || fail "payments moved in prod while the promoter was down: generation $gen to $(generation), pointer $ptr to $(pointer prod payments)"
+  kubectl -n "$DNS" scale deploy pacto-operator-delivery --replicas=1 >/dev/null
+  kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter did not come back"
+  eventually 40 running || fail "payments in prod still reads paused once the promoter is back: $(row)"
+  pass "with the promoter down payments in prod read paused with an asOf and nothing moved; it runs again"
+}
+
 # --- next steps --------------------------------------------------------------
 
 next_steps() {
@@ -1678,11 +1736,11 @@ cmd_status() {
 SHARDS="story browser rollback reach freeze agent"
 shard() {
   case "$1" in
-    story) echo "all story_pactify story_b3 story_b4 story_b5 story_records story_stats" ;;
+    story) echo "all story_pactify story_b3 story_b4 story_b5 story_records story_stats story_readiness" ;;
     browser) echo "all seed_held b6 b7 b8 b9 history_beat metrics_beat" ;;
     rollback) echo "payments story_b1 story_b2 story_records b10 story_stats" ;;
     reach) echo "payments us_bg story_b1 story_b2 reach_follow" ;;
-    freeze) echo "payments us_bg seed_240 reach_freeze" ;;
+    freeze) echo "payments us_bg seed_240 reach_freeze freeze_paused" ;;
     agent) echo "none b_agent" ;;
     *) return 1 ;;
   esac

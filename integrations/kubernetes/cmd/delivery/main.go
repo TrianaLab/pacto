@@ -6,11 +6,13 @@ See LICENSE file in the project root for full license text.
 */
 
 // Command delivery is the opt-in Pacto delivery image (pacto-delivery), with
-// two subcommands deployed as two Deployments. `promoter` is the
+// two subcommands deployed as two Deployments and a third run as a helm
+// uninstall hook. `promoter` is the
 // leader-elected controller that decides which version each Stage runs; it
 // holds no signing key and only reads the registry. `recorder` writes the
 // signed record of every concluded operation; it is the only holder of the
-// signing key and the registry push credentials.
+// signing key and the registry push credentials. `uninstall` releases the
+// record finalizers the recorder did not get to and names those operations.
 package main
 
 import (
@@ -35,7 +37,9 @@ import (
 	"k8s.io/client-go/discovery/cached/memory"
 	"k8s.io/client-go/dynamic"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	toolscache "k8s.io/client-go/tools/cache"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
@@ -59,9 +63,9 @@ import (
 var version = "dev"
 
 func main() {
-	run := map[string]func([]string) error{"promoter": runPromoter, "recorder": runRecorder}
+	run := map[string]func([]string) error{"promoter": runPromoter, "recorder": runRecorder, "uninstall": runUninstall}
 	if len(os.Args) < 2 || run[os.Args[1]] == nil {
-		fmt.Fprintln(os.Stderr, "usage: delivery promoter|recorder [flags]  (pacto-delivery "+version+")")
+		fmt.Fprintln(os.Stderr, "usage: delivery promoter|recorder|uninstall [flags]  (pacto-delivery "+version+")")
 		os.Exit(2)
 	}
 	if err := run[os.Args[1]](os.Args[2:]); err != nil {
@@ -183,7 +187,9 @@ func runPromoter(args []string) error {
 		return err
 	}
 
-	mgr, err := newManager(*metricsAddr, *probeAddr, *leaderElect, "pacto-delivery-promoter", float32(*qps), *burst)
+	watches := &delivery.WatchHealth{Now: time.Now}
+	mgr, err := newManager(*metricsAddr, *probeAddr, *leaderElect, "pacto-delivery-promoter", float32(*qps), *burst,
+		watches.Handler())
 	if err != nil {
 		return err
 	}
@@ -203,16 +209,16 @@ func runPromoter(args []string) error {
 	if err != nil {
 		return err
 	}
-	managers, err := loadManagers(*fingerprints)
+	managers, promoterCRDs, err := loadManagers(*fingerprints)
 	if err != nil {
 		return err
 	}
 	cluster := delivery.Cluster{Client: mgr.GetClient(), Cache: mgr.GetCache(), CacheApplications: *argocd,
-		NoFlux: !*flux, FluxHelm: *fluxHelm, Managers: managers,
+		NoFlux: !*flux, FluxHelm: *fluxHelm, Managers: managers, PromoterCRDs: promoterCRDs,
 		Registry: func(hosts ...string) core.Registry {
 			return oci.NewClient(keychain, oci.WithInsecureRegistries(slices.Concat(insecure, hosts)...))
 		}}
-	if cluster.Infra, err = infra(mgr); err != nil {
+	if cluster.Infra, cluster.Discovery, err = infra(mgr); err != nil {
 		return err
 	}
 	cluster.Members = delivery.PeerMembers(peerOptions(*targetsRepo, clusterID, *member, policy, mgr.GetClient(),
@@ -263,7 +269,7 @@ func runPromoter(args []string) error {
 	if err := (&delivery.StageReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), Cluster: cluster,
 		Policy: policy, Workers: *workers, ClusterID: clusterID, Gates: gates, Now: time.Now,
 		Resync: *resync, AdmissionPolicies: delivery.SplitList(*admissionPolicies), Freshness: *authFreshness,
-		Publishers: pubs, Environments: envs,
+		Publishers: pubs, Environments: envs, WatchHealth: watches,
 		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder(), as cmd/main.go
 		Events: mgr.GetEventRecorderFor("pacto-delivery")}).SetupWithManager(mgr); err != nil {
 		return err
@@ -301,20 +307,23 @@ func addStorageMigration(mgr manager.Manager, dc discovery.DiscoveryInterface) e
 		From: "v1alpha1", To: "v1", Log: ctrl.Log.WithName("storage-migration")})
 }
 
-// infra reads the cluster's infrastructure objects. Discovery is cached for
-// the life of the process; Infra invalidates it once on a kind it does not
-// list, so a Crossplane kind served after start is read, and one still
-// missing reads Unknown, never Pass. It also adds the delivery storage
-// migration, which reads the same uncached discovery.
-func infra(mgr manager.Manager) (core.InfraFunc, error) {
+// infra reads the cluster's infrastructure objects and tells which APIs it
+// serves. Discovery is cached for the life of the process; Infra
+// invalidates it once on a kind it does not list, so a Crossplane kind
+// served after start is read, and one still missing reads Unknown, never
+// Pass. The served-API check (promoter CRDs, applier kinds) refreshes it on
+// a miss at most every minute. It also adds the delivery storage migration,
+// which reads the same uncached discovery.
+func infra(mgr manager.Manager) (core.InfraFunc, *delivery.Discovery, error) {
 	dc, err := discovery.NewDiscoveryClientForConfig(mgr.GetConfig())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := addStorageMigration(mgr, dc); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return kubecluster.Infra(memory.NewMemCacheClient(dc)), nil
+	cached := memory.NewMemCacheClient(dc)
+	return kubecluster.Infra(cached), &delivery.Discovery{Client: cached, Refresh: time.Minute, Now: time.Now}, nil
 }
 
 // followUpstream sets c.Upstream to read other clusters' Stage streams under
@@ -349,6 +358,11 @@ func cdevents(sink, clusterID string) *delivery.Events {
 
 // startPromoter adds the promoter's health checks and runs the manager.
 func startPromoter(mgr manager.Manager, user string) error {
+	if err := mgr.Add(&delivery.Heartbeat{Reader: mgr.GetAPIReader(), Writer: mgr.GetClient(),
+		Namespace: os.Getenv("POD_NAMESPACE"), Holder: os.Getenv("POD_NAME"),
+		Every: 30 * time.Second, Duration: 90 * time.Second, Now: time.Now}); err != nil {
+		return err
+	}
 	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
 		return err
 	}
@@ -473,7 +487,7 @@ func runRecorder(args []string) error {
 	if err != nil {
 		return err
 	}
-	mgr, err := newManager(*metricsAddr, *probeAddr, *leaderElect, "pacto-delivery-recorder", 0, 0)
+	mgr, err := newManager(*metricsAddr, *probeAddr, *leaderElect, "pacto-delivery-recorder", 0, 0, nil)
 	if err != nil {
 		return err
 	}
@@ -513,14 +527,44 @@ func runRecorder(args []string) error {
 	return mgr.Start(ctrl.SetupSignalHandler())
 }
 
-// newManager builds a manager whose client makes qps requests a second,
-// bursting to burst; zero keeps client-go's 20 and 30. Its client reads
-// unstructured objects live (Cluster.Client).
-func newManager(metricsAddr, probeAddr string, leaderElect bool, id string,
-	qps float32, burst int) (ctrl.Manager, error) {
+// runUninstall is the helm uninstall hook: it releases the record finalizers
+// the recorder did not get to within --wait, logs the operations it could not
+// record and, with --delete-namespaces, deletes the namespaces Pacto created.
+func runUninstall(args []string) error {
+	fs := flag.NewFlagSet("uninstall", flag.ExitOnError)
+	wait := fs.Duration("wait", 2*time.Minute,
+		"How long to wait for the recorder to record concluded operations before releasing their finalizers.")
+	deleteNamespaces := fs.Bool("delete-namespaces", false,
+		"Delete the namespaces Pacto created for services, as its private state records them, with every workload in them.")
+	namespace := fs.String("delivery-namespace", "", "The namespace the promoter runs in, which holds its private state.")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	log := zap.New()
+	c, err := client.New(ctrl.GetConfigOrDie(), client.Options{Scheme: newScheme()})
+	if err != nil {
+		return err
+	}
+	_, err = (&delivery.Uninstall{Client: c, Namespace: *namespace, Wait: *wait, Poll: 5 * time.Second,
+		DeleteNamespaces: *deleteNamespaces, Log: log, Now: time.Now}).Run(ctrl.SetupSignalHandler())
+	return err
+}
+
+// newScheme is the delivery binaries' scheme: client-go's kinds and delivery's.
+func newScheme() *runtime.Scheme {
 	scheme := runtime.NewScheme()
 	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
 	utilruntime.Must(dv1.AddToScheme(scheme))
+	return scheme
+}
+
+// newManager builds a manager whose client makes qps requests a second,
+// bursting to burst; zero keeps client-go's 20 and 30. Its client reads
+// unstructured objects live (Cluster.Client). onWatchError, when set, sees
+// every watch its cache drops with an error.
+func newManager(metricsAddr, probeAddr string, leaderElect bool, id string,
+	qps float32, burst int, onWatchError toolscache.WatchErrorHandlerWithContext) (ctrl.Manager, error) {
+	scheme := newScheme()
 	cfg := ctrl.GetConfigOrDie()
 	if qps > 0 {
 		cfg.QPS, cfg.Burst = qps, burst
@@ -531,6 +575,7 @@ func newManager(metricsAddr, probeAddr string, leaderElect bool, id string,
 		HealthProbeBindAddress: probeAddr,
 		LeaderElection:         leaderElect,
 		LeaderElectionID:       id,
+		Cache:                  cache.Options{DefaultWatchErrorHandler: onWatchError},
 	})
 }
 
@@ -555,19 +600,21 @@ func kubeClusterID(mgr ctrl.Manager) (string, error) {
 	return kubecluster.ID(context.Background(), dyn)
 }
 
-// loadManagers is the manager detector of the fingerprints file, the
-// built-in one when file is empty.
-func loadManagers(file string) (workloadmanager.Detector, error) {
+// loadManagers is the manager detector of the fingerprints file, with the
+// promoters' label and annotation fingerprints, and the promoters' CRD
+// fingerprints; none without a file.
+func loadManagers(file string) (workloadmanager.Detector, []workloadmanager.Fingerprint, error) {
 	if file == "" {
-		return workloadmanager.Detector{}, nil
+		return workloadmanager.Detector{}, nil, nil
 	}
 	f, err := os.Open(file)
 	if err != nil {
-		return workloadmanager.Detector{}, err
+		return workloadmanager.Detector{}, nil, err
 	}
 	defer func() { _ = f.Close() }()
 	fp, err := workloadmanager.ParseFingerprints(f)
-	return workloadmanager.Detector{Extra: fp.Managers}, err
+	detector, crds := fp.Split()
+	return workloadmanager.Detector{Extra: detector}, crds, err
 }
 
 // publishers is the registry watch of the Stages with candidates.registry,

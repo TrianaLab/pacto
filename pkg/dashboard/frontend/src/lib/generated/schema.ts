@@ -1356,6 +1356,8 @@ export interface components {
             level?: string;
             namespace: string;
             proposal?: components["schemas"]["AutonomyProposal"];
+            /** @description The open service-wide autonomy raise (an autonomy-ramp operation in the anchor Stage's namespace) that lifts this Stage together with the others of its service; set only when the caller can read the anchor Stage */
+            raisedWith?: string;
             service: string;
             stage: string;
         };
@@ -2753,8 +2755,16 @@ export interface components {
             from?: string;
             publisher?: components["schemas"]["Delivery.PublisherIdentity"];
             record?: string;
+            stages?: string[] | null;
             to?: string;
             undoes?: string;
+        };
+        "Delivery.Paused": {
+            /** @description When the promoter last renewed its heartbeat, or when it reported the pause (RFC 3339) */
+            asOf?: string;
+            message: string;
+            /** @enum {string} */
+            reason: "RegistryUnreachable" | "WatchFailed" | "PromoterNotSeen" | "PromoterUnknown";
         };
         "Delivery.PendingSigner": {
             /** @description The digest it signed */
@@ -3332,6 +3342,11 @@ export interface components {
             frozen: number;
             /**
              * Format: int64
+             * @description Stages whose promoter is down or degraded (heartbeat stale, missing or unreadable, or DeliveryPaused); counted before every other state
+             */
+            paused: number;
+            /**
+             * Format: int64
              * @description Stages in this environment; the state counts sum to it
              */
             stages: number;
@@ -3397,6 +3412,8 @@ export interface components {
             namespace: string;
             /** @description Each action with whether the caller may ask for it here and why. Freeze and undo are offered only when the request names a service. Offers only describe: proposing goes through this surface's propose path, when it has one, with the caller's own identity, and admission decides */
             offers: components["schemas"]["Delivery.Offer"][] | null;
+            /** @description Why the promoter is down or degraded for the Stage and as of when: its heartbeat is stale, missing or unreadable, or it reported DeliveryPaused (it runs but cannot see the registry or a watch, so it may act on stale state). A pause is a report: no write path reads it */
+            paused?: components["schemas"]["Delivery.Paused"];
             /** @description Where the service runs in this environment and why; absent where the promoter publishes no installation ladder. On a Stage labelled managed-by=pacto it is read from the Stage's annotations, which anyone who may edit the Stage can write: a claim, for display only */
             placement?: components["schemas"]["PlacementView"];
             /** @description The digest the environment runs */
@@ -3423,10 +3440,10 @@ export interface components {
             sourceRevision?: string;
             stage: string;
             /**
-             * @description The one state the Stage is counted in, as the board's state filter and counts.byEnvironment count it. unknown appears only on status rows whose operations could not be read; the board never emits it
+             * @description The one state the Stage is counted in, as the board's state filter and counts.byEnvironment count it. paused comes first: the promoter is down or degraded, so every other field may be stale. unknown appears only on status rows whose operations could not be read; the board never emits it
              * @enum {string}
              */
-            state: "failed" | "frozen" | "autohold" | "waiting" | "empty" | "unverified" | "verified" | "unknown";
+            state: "paused" | "failed" | "frozen" | "autohold" | "waiting" | "empty" | "unverified" | "verified" | "unknown";
             /** @description Where the Stage's candidates come from, as its spec declares; on board rows and status rows */
             upstream?: components["schemas"]["Delivery.Upstream"];
             /** @description The running digest passed its verify gates here */
@@ -3463,6 +3480,8 @@ export interface components {
             page: components["schemas"]["Page"];
             /** @description With service: that service's promotion graph, from its Stages' declared upstreams */
             promotion?: components["schemas"]["PromotionGraph"];
+            /** @description The products whose promoter Pacto found in the cluster (unknown when it could not check); Pacto then only gates and creates no Stage. Absent when none or the promoter publishes no installation ladder */
+            promotionOwnedBy?: string[] | null;
             /** @description The environments of services Pacto delivers that have no Stage, over every page, after q, service, domain, environment, except and tier (state keeps none); absent when there is none or the promoter publishes no installation ladder */
             unplaced?: components["schemas"]["UnplacedRow"][] | null;
             /**
@@ -7483,6 +7502,11 @@ export interface components {
             decision?: string;
             from?: string;
             fromVersion?: string;
+            /**
+             * Format: int64
+             * @description For a service-wide autonomy raise: how many Stages it lifts that the caller cannot read
+             */
+            hiddenStages?: number;
             name: string;
             namespace: string;
             /** @description With readOnly: the command that acts on the operation in its own cluster */
@@ -7502,6 +7526,8 @@ export interface components {
             /** @description The service the Stage delivers, when the caller can read the Stage */
             service?: string;
             stage: string;
+            /** @description For a service-wide autonomy raise: the namespace/name of each Stage it lifts that the caller can read */
+            stages?: string[] | null;
             to?: string;
             toVersion?: string;
             type: string;
@@ -9770,6 +9796,11 @@ export interface components {
             frozen: number;
             /**
              * Format: int64
+             * @description Stages paused (the promoter is down or degraded, so what they show may be stale); a paused Stage is counted in no other state
+             */
+            paused: number;
+            /**
+             * Format: int64
              * @description Stages with a change waiting for a person
              */
             waiting: number;
@@ -10672,7 +10703,7 @@ export interface operations {
                 /** @description Keep only the services with a Stage in an environment whose name says this tier (inferred from the name, never an order), and only those Stages */
                 tier?: "dev" | "test" | "prod";
                 /** @description Keep only the services with a Stage in this state (the one counts.byEnvironment counts it in), and only those Stages */
-                state?: "failed" | "frozen" | "autohold" | "waiting" | "unverified" | "empty" | "verified";
+                state?: "paused" | "failed" | "frozen" | "autohold" | "waiting" | "unverified" | "empty" | "verified";
                 /** @description Keep only the Stages of the service with exactly this name; with service, each row also offers freeze and undo */
                 service?: string;
                 /** @description With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any */

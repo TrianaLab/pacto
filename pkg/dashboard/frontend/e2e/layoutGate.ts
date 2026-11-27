@@ -771,6 +771,15 @@ export function installScaleFixture(): void {
     // The inbox figure at fleet scale: 60 environments with long names, a declared chain
     // through some of them and counts in the thousands. Only the figure's tallies change;
     // the lists stay the engine's, and the figure caps itself at seven stations.
+    // The demo's service-wide raise at its largest (511-S7): 16 Stages with long names
+    // on its change page, where a person approves it.
+    if (route === '/api/delivery/operations/test/receipts-ramp-0a1b2c3d4e') {
+      const e = doc.explanation as { spec: { params?: Record<string, unknown> }; stage?: { service?: { name?: string } } } | undefined;
+      const op = doc.operation as { spec: { params?: Record<string, unknown> } } | undefined;
+      const stages = Array.from({ length: 16 }, (_, i) => `${longName(`namespace-${i}`)}/${longName(`stage-${i}`)}`);
+      for (const spec of [e?.spec, op?.spec]) if (spec) spec.params = { ...spec.params, stages };
+      if (e?.stage?.service) e.stage.service.name = longName('receipts');
+    }
     if (route === '/api/delivery/inbox') {
       doc.byEnvironment = Array.from({ length: 60 }, (_, i) => {
         const environment = longName(`prod-${i}`);
@@ -779,6 +788,17 @@ export function installScaleFixture(): void {
       // A frozen row's unfreeze offer at its longest reason.
       for (const r of (doc.frozen as Record<string, unknown>[] | undefined) ?? []) {
         for (const o of (r.offers as Record<string, unknown>[] | undefined) ?? []) o.reason = longName(String(o.reason ?? 'offer'));
+      }
+      // A service-wide raise at its largest (511-S7): one item for 16 Stages with long
+      // names, collapsed, and Stages the reader cannot see counted under them.
+      if (Array.isArray(doc.held)) {
+        const svc = longName('payments');
+        doc.held.push({ namespace: 'test', name: `${longName('payments')}-ramp-0123456789`, stage: 'payments', service: svc, type: 'delivery.pacto.trianalab.io/autonomy-ramp',
+          phase: 'Held', decision: 'approve', owners: [longName('team-payments')], consumers: [],
+          question: `Raise ${svc} to automatic staging and approval-gated production (12 verified staging promotions, 0 rollbacks)? Production keeps approval.`,
+          stages: Array.from({ length: 16 }, (_, i) => `${longName(`namespace-${i}`)}/${longName(`stage-${i}`)}`), hiddenStages: 1234 });
+        const pg = doc.heldPage as { total: number } | undefined;
+        if (pg) pg.total += 1;
       }
       // The installation ladder proposal at its largest (511-S5): 16 proposed rungs with
       // long names and sources and the full 64-hex digest the command carries.
@@ -796,7 +816,7 @@ export function installScaleFixture(): void {
       if (counts) {
         counts.byEnvironment = Array.from({ length: 60 }, (_, i) => ({
           environment: longName(`prod-${i}`), tier: 'prod', stages: 900, failed: (i * 37) % 120, frozen: i % 4, autoHold: i % 3, waiting: (i * 53) % 90,
-          unverified: 40, empty: 2, verified: 900 - 40 - 2 - ((i * 37) % 120) - (i % 4) - (i % 3) - ((i * 53) % 90),
+          unverified: 40, empty: 2, paused: i % 5, verified: 900 - 40 - 2 - (i % 5) - ((i * 37) % 120) - (i % 4) - (i % 3) - ((i * 53) % 90),
           upstream: i ? [longName(`prod-${i - 1}`)] : [],
         }));
       }
@@ -819,6 +839,8 @@ export function installScaleFixture(): void {
         for (const k of ['readyFix', 'readyMessage', 'sourceRevision', 'contractRef']) if (typeof r[k] === 'string') r[k] = longName(r[k] as string);
         const lc = r.lastCheck as { verdicts?: Record<string, unknown>[] } | undefined;
         for (const v of lc?.verdicts ?? []) v.message = longName(String(v.message ?? v.gate));
+        // Every third row is paused (511-S7), its reason at its longest.
+        if (i % 3 === 0) r.paused = { reason: 'PromoterNotSeen', message: longName('promoter not seen for 6m0s'), asOf: '2026-11-25T12:04:00Z' };
         // Every row's placement mark at its longest (511-S5).
         r.source = i % 2 ? 'inferred-confirmed' : 'ladder';
         r.placement = { namespace: longName(`placement-${String(r.namespace)}`), provenance: i % 2 ? 'inferred' : 'observed', source: 'gitops-source',
@@ -830,6 +852,8 @@ export function installScaleFixture(): void {
           placement: { namespace: longName(`namespace-${i}`), provenance: 'inferred', source: 'inferred-from' }, reason: longName(`namespace refused ${i}`) }));
         // and more hidden in namespaces the reader cannot list, counted under the list.
         doc.unplacedHidden = 1234;
+        // Gate-only (511-S7): three long product names own promotion, said once in the lead.
+        doc.promotionOwnedBy = [longName('Kargo'), longName('Argo CD Image Updater'), longName('Flux ImageUpdateAutomation')];
       }
       // The Members block at its longest (514-S6): the last environment placed on 40
       // members with long names in every state, a long reason and next command on each,
@@ -1176,6 +1200,8 @@ export function installScaleFixture(): void {
       }
     }
     if (route === '/api/delivery/autonomy') {
+      // Every row raised with its service's service-wide raise, named at its longest (511-S7).
+      for (const st of (doc.stages as Record<string, unknown>[] | undefined) ?? []) st.raisedWith = `${longName(String(st.service))}-ramp-0123456789`;
       doc.byLevel = [{ level: 'observe', stages: 1200 }, { level: 'advise', stages: 2300 }, { level: 'auto-nonbreaking', stages: 1100 }, { level: 'autonomous', stages: 380 }, { level: '', stages: 20 }];
     }
     if (method === 'POST' && route === '/api/fleet/impact') {
@@ -2309,11 +2335,15 @@ export function installScaleFixture(): void {
     if (flags.__pactoInspected && method === 'POST' && route === '/api/delivery/plan' && Array.isArray(doc.verdicts)) {
       const refused = [`ClusterRoleBinding ${longName('orders-admin')} is cluster-scoped`, `Deployment ${longName('orders')} is in ${longName('kube-system')}, outside prod`];
       // The fixture's verdict stands in for the demo's own (an inspected Stage plans one).
-      const verdicts = (doc.verdicts as Record<string, unknown>[]).filter((v) => v.gate !== 'pacto.manifests');
+      const verdicts = (doc.verdicts as Record<string, unknown>[]).filter((v) => v.gate !== 'pacto.manifests' && v.gate !== 'pacto.readiness');
       doc.verdicts = verdicts;
       verdicts.push({ gate: 'pacto.manifests', phase: 'pre', result: 'Fail', message: `the version reaches outside prod: ${refused.join('; ')}`,
         citation: { artifact: 'manifests', objects: `${Array.from({ length: 50 }, (_, i) => `Deployment ${longName(`orders-${i}`)}`).join(', ')} and 12 more`, refused: refused.join('; '),
           valuesFile: `${longName('values-production-eu-west')}/values_production_eu_west_1_settlement_reconciliation_ledger_export_partner_feed.yaml`, valuesDigest: 'sha256:' + 'e'.repeat(64) } });
+      // The readiness line at its longest: a Fail naming the 16 claims it caps at.
+      const missing = Array.from({ length: 16 }, (_, i) => longName(`claim-${String(i).padStart(2, '0')}`));
+      verdicts.push({ gate: 'pacto.readiness', phase: 'pre', result: 'Fail', message: `readiness 12 is below minScore 90 (missing: ${missing.join(', ')})`,
+        citation: { code: 'READINESS_BELOW_MINIMUM', score: '12', minScore: '90', missing: missing.join(','), provenance: 'declared' } });
     }
     if (flags.__pactoMultiCluster && method === 'GET' && route === '/api/fleet/entities' && doc.meta) {
       const n63 = (s: string) => `${s}-${'x'.repeat(63)}`.slice(0, 63);
@@ -3673,6 +3703,18 @@ export const ROUTES: Route[] = [
       await expect(page.locator('a.dl-decide', { hasText: 'Confirm identity' }).first()).toBeVisible({ timeout: 30_000 });
     },
   },
+  {
+    // The service-wide raise's Stage list opened, at its longest (16 long names and the
+    // count of those the reader cannot see).
+    name: 'delivery inbox, service-wide raise open', list: true,
+    open: async (page) => {
+      await page.goto('/#/delivery/inbox');
+      const lists = page.locator('[data-testid=ramp-stages]');
+      await expect(lists.first()).toBeAttached({ timeout: 30_000 });
+      await lists.evaluateAll((ds) => { for (const d of ds) (d as HTMLDetailsElement).open = true; });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
   { name: 'delivery environments', list: true, hash: '#/delivery/environments' },
   { name: 'delivery environments of one service', hash: '#/delivery/environments?service=payments' },
   {
@@ -3780,6 +3822,17 @@ export const ROUTES: Route[] = [
   { name: 'delivery change', hash: '#/delivery/changes/prod/payments-promote-2' },
   { name: 'delivery change held', hash: '#/delivery/changes/test/pay-agent-promote-17' },
   {
+    name: 'delivery change, service-wide raise',
+    open: async (page) => {
+      await page.goto('/#/delivery/changes/test/receipts-ramp-0a1b2c3d4e');
+      await page.locator('[data-testid="change-details"] > summary').click();
+      const stages = page.locator('[data-testid="change-ramp-stages"] details');
+      await expect(stages).toBeAttached({ timeout: 30_000 });
+      await stages.evaluate((d) => { (d as HTMLDetailsElement).open = true; });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  {
     name: 'delivery change, new signer',
     open: async (page) => {
       await page.evaluate(() => { (window as unknown as { __pactoNewSigner?: boolean }).__pactoNewSigner = true; });
@@ -3878,7 +3931,7 @@ export const ROUTES: Route[] = [
   {
     name: 'revision page, Delivery lifecycle list',
     open: async (page) => {
-      await page.goto('/#/fleet/revisions/registry.example%252Fstory%2Fpayments@sha256:8c4f595146e5154efc1fe8d58960e0632e2d3668eb390fa75da0db6390a6494a');
+      await page.goto('/#/fleet/revisions/registry.example%252Fstory%2Fpayments@sha256:f0aa7071fcb58a49f97c262b9121e7b134e0e0e47f98abf977fde58a5def68f8');
       await expect(page.locator('[data-testid="revision-delivery"] .lc-stage').first()).toBeVisible({ timeout: 30_000 });
     },
   },

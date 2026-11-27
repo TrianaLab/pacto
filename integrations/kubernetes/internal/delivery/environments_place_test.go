@@ -53,7 +53,7 @@ func newPlaceEnv(t *testing.T, funcs interceptor.Funcs, objs ...client.Object) *
 		bundles: &fakeRegistry{bundles: map[string]*contract.Bundle{}}, accepted: map[string]*delivery.PublisherVerdict{}}
 	pe.root = pe.reg.host + "/acme"
 	pe.r.Registry = pe.root
-	pe.r.Cluster = Cluster{Client: pe.r.Client, Registry: func(...string) delivery.Registry { return pe.bundles }}
+	pe.r.Cluster = Cluster{Client: pe.r.Client, Registry: func(...string) delivery.Registry { return pe.bundles }, Discovery: served(fluxAPIs...)}
 	pe.r.Accepted = func(_ context.Context, svc delivery.ServiceRef, repo string) (*delivery.PublisherVerdict, string, error) {
 		pe.asked = append(pe.asked, repo)
 		if v := pe.accepted[svc.Name]; v != nil {

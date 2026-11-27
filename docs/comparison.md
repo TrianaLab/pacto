@@ -51,7 +51,7 @@ when the source page covers the area and describes no such feature. A cell holds
 | **Pact** | not verified | Partial | ✅ | not verified | Partial | No | [Pact Broker introduction](https://docs.pact.io/pact_broker) |
 | **oasdiff** | not verified | ✅ | not verified | not verified | not verified | No | [oasdiff README](https://github.com/oasdiff/oasdiff) |
 | **buf** | not verified | ✅ | Partial | not verified | not verified | No | [buf README](https://github.com/bufbuild/buf) |
-| **Pacto** | ✅ | ✅ | ✅ | ✅ (opt-in) | ✅ | No (delivery promotes, alpha) | This site |
+| **Pacto** | ✅ | ✅ | ✅ | ✅ (opt-in) | ✅ | No (delivery promotes, opt-in) | This site |
 
 What each source page shows:
 
@@ -188,7 +188,7 @@ We graded our own row on the same criteria:
   breaking or breaking ([diff](contract-reference/diff.md)).
 - **Runtime verify** compares running workloads with the contract
   ([runtime conformance](runtime-conformance.md)).
-- **Deploys?** Pacto's core deploys nothing. Delivery, which is alpha, moves
+- **Deploys?** Pacto's core deploys nothing. Opt-in delivery moves
   the version digest on a Flux or Argo CD source, and Flux or Argo CD applies
   it ([delivery](integrations/kubernetes/delivery.md)).
 

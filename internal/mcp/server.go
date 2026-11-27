@@ -17,7 +17,8 @@ import (
 const contractIntro = "Pacto tells you which services a change breaks before it ships, and checks what is actually running. " +
 	"A contract (pacto.yaml) describes one cloud-native service: who owns it, what it offers, " +
 	"which services it calls and which of their versions it accepts, its configuration, workload and state. " +
-	"Delivery (a publish section, signing and Stages) is opt-in: a contract that only describes a service needs none of it. "
+	"Delivery (a publish section, signing and Stages) is opt-in: a contract that only describes a service needs none of it. " +
+	"When it is on, delivery promotes the versions the contract graph clears and gates each promotion within the approvals the team set. "
 
 // schemaSentence describes pacto_schema, the one contract tool every server offers.
 const schemaSentence = "Call pacto_schema for the full JSON Schema and for how to describe an AI agent as a service. "

@@ -20,7 +20,7 @@ func inspectedInput(t *testing.T, insp ManifestInspection, reads *int) PlanInput
 	if err != nil {
 		t.Fatal(err)
 	}
-	return PlanInput{Spec: promote(dA, dB), Stage: stageSpec(), From: from, To: to, Snapshot: snap, Class: ClassAgent,
+	return PlanInput{Spec: promote(dA, dB), Stage: stageSpec(), From: from, To: to, Snapshot: snap, Class: ClassAgent, Now: now,
 		Status:           StageStatus{Level: LevelAutonomous, Pointer: dA, Verified: []string{dA}, Published: []string{dB}},
 		InspectManifests: true,
 		Manifests: func(context.Context) ManifestInspection {
@@ -107,10 +107,11 @@ func TestManifestsAndPublishUnknownBothAsked(t *testing.T) {
 	if p := PlanFor(context.Background(), in); p.Predicted != PredictRejected {
 		t.Fatalf("refused while unpublished-unknown: %+v", p)
 	}
-	// A clean artifact leaves the publication's own question.
+	// A clean artifact leaves the publication's own question, joined by the
+	// production readiness of a contract that cannot be read.
 	in = inspectedInput(t, passInspection, &reads)
 	in.To = Revision{Digest: dB, Err: "registry down"}
-	if p := PlanFor(context.Background(), in); !strings.HasPrefix(p.Question, "Pacto cannot tell whether pacto publish published") || strings.Contains(p.Question, "applies") {
+	if p := PlanFor(context.Background(), in); !strings.HasPrefix(p.Question, "the contract cannot be read, so its readiness is unknown. Pacto cannot tell whether pacto publish published") || strings.Contains(p.Question, "applies") {
 		t.Fatalf("pass while unpublished-unknown: %q", p.Question)
 	}
 }

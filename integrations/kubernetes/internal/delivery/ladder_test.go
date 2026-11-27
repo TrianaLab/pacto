@@ -9,6 +9,7 @@ package delivery
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -415,7 +416,7 @@ func TestStepDownAfterAConfirmedFailure(t *testing.T) {
 	e, o := stepDownEnv(t, delivery.LevelAutonomous, promoterSA, delivery.Fail)
 	wantOutcome(t, o, delivery.Failed, "VerifyFailed")
 	sd := e.getOp("p1-stepdown")
-	if sd.Spec.Type != delivery.TypeAutonomy || sd.Spec.Params != (delivery.Params{From: "autonomous", To: "auto-nonbreaking"}) ||
+	if sd.Spec.Type != delivery.TypeAutonomy || !reflect.DeepEqual(sd.Spec.Params, delivery.Params{From: "autonomous", To: "auto-nonbreaking"}) ||
 		sd.Spec.Actor.User != promoterSA || sd.Spec.Cause.Operation != "uid-p1" || sd.Spec.Cause.Verdict.Gate != "health" {
 		t.Fatalf("step-down: %+v", sd.Spec)
 	}
@@ -503,7 +504,7 @@ func TestStepDownAfterAnAgentPromote(t *testing.T) {
 	if o.Status.ActorClass != delivery.ClassAgent || len(o.Status.Approvals) != 0 {
 		t.Fatalf("an agent's promote with no approval: %+v", o.Status)
 	}
-	if sd := e.getOp("p1-stepdown"); sd.Spec.Params != (delivery.Params{From: "autonomous", To: "auto-nonbreaking"}) {
+	if sd := e.getOp("p1-stepdown"); !reflect.DeepEqual(sd.Spec.Params, delivery.Params{From: "autonomous", To: "auto-nonbreaking"}) {
 		t.Fatalf("an agent's automatic promote failing steps down: %+v", sd.Spec)
 	}
 }

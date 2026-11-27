@@ -20,6 +20,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -303,7 +304,7 @@ func wantRaised(t *testing.T, o dv1.Operation, m string, self core.Actor) {
 	want.IntentDigest = core.IntentDigest(want, inStage("billing-prod", inNS, "production").Spec)
 	if o.Name != "billing-prod-req-"+hex[:10] || o.Labels[RequestLabel] != hex[:40] || o.Annotations[RequestAnnotation] != m ||
 		len(o.Finalizers) != 1 || o.Spec.OnBehalfOf == nil || *o.Spec.OnBehalfOf != *want.OnBehalfOf || o.Spec.Reason != want.Reason ||
-		o.Spec.IntentDigest != want.IntentDigest || o.Spec.Actor.User != inSelf || o.Spec.Params != want.Params || o.Spec.Type != want.Type {
+		o.Spec.IntentDigest != want.IntentDigest || o.Spec.Actor.User != inSelf || !reflect.DeepEqual(o.Spec.Params, want.Params) || o.Spec.Type != want.Type {
 		t.Fatalf("%+v", o)
 	}
 }

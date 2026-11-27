@@ -4,10 +4,13 @@
   // shape differs per state, so colour is never the only cue. `unknown` is the
   // status-only state (operations not read): hatched, and the board never passes it.
   // `decorative` hides it from assistive technology, for a control that names the state itself.
+  // `paused`, on a paused row, adds a tip that says why and as of when.
   import { envStateWord } from '../../lib/envFigure.ts';
+  import { pausedTip } from '../../lib/delivery.ts';
+  import HelpTip from '../HelpTip.svelte';
 
-  /** @type {{ state: string, href?: string, word?: boolean, decorative?: boolean }} */
-  let { state, href = '', word = false, decorative = false } = $props();
+  /** @type {{ state: string, href?: string, word?: boolean, decorative?: boolean, paused?: { message: string, asOf: string } | null }} */
+  let { state, href = '', word = false, decorative = false, paused = null } = $props();
   const label = $derived(envStateWord(state));
 </script>
 
@@ -19,7 +22,7 @@
   <span class="env-mark" data-testid="env-state-mark" data-state={state}><span class="ev-dot s-{state}" aria-hidden="true"></span><span class="env-word">{label}</span></span>
 {:else}
   <span class="env-mark" role="img" data-testid="env-state-mark" data-state={state} aria-label={label} title={label}><span class="ev-dot s-{state}" aria-hidden="true"></span></span>
-{/if}
+{/if}{#if paused && !decorative}<span class="env-tip" data-testid="paused-tip"><HelpTip label="paused" text={pausedTip(paused)} /></span>{/if}
 
 <style>
   .env-mark { display: inline-flex; align-items: center; gap: var(--sp-1); min-inline-size: 0; color: var(--c-text-2); }
@@ -34,5 +37,7 @@
   .s-autohold { background: var(--c-info); border-radius: 2px; }
   .s-unverified { border-color: var(--c-text-3); }
   .s-empty { border: 2px dashed var(--c-text-3); }
+  .env-tip { display: inline-flex; }
+  .s-paused,
   .s-unknown { border-color: var(--c-text-3); background: repeating-linear-gradient(45deg, var(--c-text-3) 0 2px, transparent 2px 4px); }
 </style>

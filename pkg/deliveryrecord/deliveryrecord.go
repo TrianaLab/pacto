@@ -4,8 +4,8 @@
 // The recorder writes through it and every reader (CLI, MCP, dashboard) reads
 // through it, so both agree on the layout.
 //
-// Experimental: not covered by semantic versioning. Delivery is Alpha, and
-// this API may change in a minor release.
+// Stable: the signed record format followers verify is covered by semantic
+// versioning.
 package deliveryrecord
 
 import (

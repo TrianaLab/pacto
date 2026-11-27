@@ -9,6 +9,8 @@ import { formatCount } from './format.ts';
 
 /** The operation type that asks a person to confirm a new publisher. */
 export const TRUST_TYPE = 'delivery.pacto.trianalab.io/trust';
+/** The promoter's one service-wide autonomy raise: one inbox item for every Stage it lifts. */
+export const RAMP_TYPE = 'delivery.pacto.trianalab.io/autonomy-ramp';
 
 const TYPE_LABELS: Record<string, string> = {
   'delivery.pacto.trianalab.io/promote': 'Promote',
@@ -19,6 +21,7 @@ const TYPE_LABELS: Record<string, string> = {
   'delivery.pacto.trianalab.io/autonomy': 'Level change',
   'delivery.pacto.trianalab.io/acknowledge': 'Acknowledge upstream',
   [TRUST_TYPE]: 'Confirm publisher',
+  [RAMP_TYPE]: 'Service-wide raise',
 };
 
 /** typeLabel names an operation type in plain words. */
@@ -54,6 +57,8 @@ export function unknownHelp(v: { gate?: string; citation?: Record<string, string
       return 'Pacto could not read the service\'s contract status. Check that the operator evaluates the Pacto for this service and that its runtime agent reports.';
     case 'pacto.manifests':
       return 'Pacto could not tell what this version applies. The Proof names what it could not read: a templated or unknown kind, a kustomization or applier object that transforms the artifact or an artifact it could not download.';
+    case 'pacto.readiness':
+      return 'Pacto could not read a readiness for this version. Declare readiness in the contract, or renew readiness.expires, and publish it again.';
     case 'pacto.impact':
       return 'Pacto could not tell which services this affects. Publish a contract for each service that calls this one, with the versions it accepts.';
     default:
@@ -130,6 +135,25 @@ export function impactText(verified: boolean | undefined, en: { record?: string;
  * full stop. A note that starts with an identifier (k8s:pay/x, sha256:...)
  * keeps it as written.
  */
+/**
+ * pausedTip is what a paused mark's tip says: why the promoter is down or degraded for the Stage
+ * and as of when (none when the heartbeat could not be read, so no time is claimed).
+ */
+export function pausedTip(p: { message: string; asOf: string }): string {
+  return `${sentence(p.message)}${p.asOf ? ` (asOf ${timeLabel(p.asOf)})` : ''}`;
+}
+
+/**
+ * promotionOwnedText is the Environments lead sentence when another tool owns
+ * promotion here (promotionOwnedBy): Pacto gates and creates no Stage.
+ * "unknown" says Pacto could not check, which it treats the same.
+ */
+export function promotionOwnedText(owners: string[] | undefined): string {
+  if (!owners?.length) return '';
+  if (owners.length === 1 && owners[0] === 'unknown') return 'Pacto could not check whether another tool owns promotion here, so it gates promotions and creates no Stage.';
+  return `Promotion is owned by ${andList(owners)}: Pacto gates their promotions and creates no Stage.`;
+}
+
 export function sentence(text: string | undefined): string {
   const t = shortDigests(text).trim();
   if (!t) return '';
@@ -454,6 +478,7 @@ const GATE_LABELS: Record<string, string> = {
   'pacto.preempted': 'Superseded',
   'pacto.applier': 'Applier owns the workloads',
   'pacto.manifests': 'Objects stay in the Stage namespace',
+  'pacto.readiness': 'Production readiness',
 };
 
 // ── Who applies a Stage's workloads ─────────────────────────────────────────

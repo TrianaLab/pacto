@@ -159,3 +159,17 @@ func TestRemoteSchemaNamesNoFileTool(t *testing.T) {
 		t.Errorf("stdio pacto_schema description: %q", got)
 	}
 }
+
+// TestInstructionsDescribeDeliveryAsOptIn: decision 19 keeps the who-breaks
+// line first and describes delivery as opt-in, promoting and gating within
+// approvals; delivery is out of Alpha, so no instruction says alpha.
+func TestInstructionsDescribeDeliveryAsOptIn(t *testing.T) {
+	for _, want := range []string{"Pacto tells you which services a change breaks before it ships", "is opt-in", "delivery promotes", "within the approvals"} {
+		if !strings.Contains(contractIntro, want) {
+			t.Errorf("contractIntro lacks %q", want)
+		}
+	}
+	if strings.Contains(strings.ToLower(contractIntro), "alpha") {
+		t.Error("contractIntro still says alpha")
+	}
+}

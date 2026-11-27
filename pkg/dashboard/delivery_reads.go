@@ -201,12 +201,16 @@ type InboxItem struct {
 	Consumers   []string                    `json:"consumers,omitempty" doc:"The services that made a person necessary"`
 	Order       *delivery.Order             `json:"order,omitempty" doc:"What must move first: the consumers whose declared range does not accept the new version, their Stages and any verified version upstream that can go first"`
 	Publisher   *delivery.PublisherIdentity `json:"publisher,omitempty" doc:"For a trust operation: the CI signer a person is asked to confirm"`
+	// Stages and HiddenStages are a service-wide raise's Stages, split by
+	// what the caller can read.
+	Stages       []string `json:"stages,omitempty" doc:"For a service-wide autonomy raise: the namespace/name of each Stage it lifts that the caller can read"`
+	HiddenStages int      `json:"hiddenStages,omitempty" doc:"For a service-wide autonomy raise: how many Stages it lifts that the caller cannot read"`
 }
 
 func inboxItem(o delivery.OperationObject) InboxItem {
 	it := InboxItem{Cluster: o.Metadata.Cluster, Namespace: o.Metadata.Namespace, Name: o.Metadata.Name, Stage: o.Spec.Stage, Type: o.Spec.Type,
 		From: o.Spec.Params.From, To: o.Spec.Params.To, Phase: o.Status.Phase, Outcome: o.Status.Outcome, Reason: o.Status.Reason,
-		Question: o.Status.Question, Publisher: o.Spec.Params.Publisher}
+		Question: o.Status.Question, Publisher: o.Spec.Params.Publisher, Stages: o.Spec.Params.Stages}
 	if p := o.Status.Plan; p != nil {
 		it.Decision, it.Owners, it.Consumers = p.Floor.Decision, p.Floor.Owners, p.Floor.Consumers
 		if !o.Status.Applied { // once it shipped, what had to move first is history
@@ -325,13 +329,31 @@ func (s *Server) deliveryInbox(ctx context.Context, in *inboxInput) (*inboxOutpu
 			b.Held[i].Service, b.Held[i].FromVersion, b.Held[i].ToVersion = st.Spec.Service.Name, read[it.From].Version, read[it.To].Version
 		}
 	}
+	visibleStages(b.Held, byStage)
 	b.Frozen = []EnvironmentRow{}
+	paused := pausesOf(ctx, api, &b.Listing, page)
 	for _, st := range page {
-		b.Frozen = append(b.Frozen, environmentRowOf(st, nil, caller, read, false))
+		b.Frozen = append(b.Frozen, environmentRowOf(st, nil, paused, caller, read, false))
 	}
 	narrowRows(ctx, api, b.Frozen, caller.Class, access(""))
 	b.Errored, b.ErroredPage = pageOf(errored, in.Errored, in.Limit, inboxPage)
+	visibleStages(b.Errored, byStage)
 	return out, nil
+}
+
+// visibleStages keeps, on each of a service-wide raise's items, only the
+// Stages (namespace/name) the caller listed in byStage and counts the others
+// in HiddenStages: a Stage the caller cannot read is counted, never named.
+func visibleStages(items []InboxItem, byStage map[string]*delivery.StageObject) {
+	for i, it := range items {
+		var seen []string
+		for _, k := range it.Stages {
+			if byStage[k] != nil {
+				seen = append(seen, k)
+			}
+		}
+		items[i].Stages, items[i].HiddenStages = seen, len(it.Stages)-len(seen)
+	}
 }
 
 // ofService keeps the Stages of service and domain and the operations on
@@ -427,7 +449,10 @@ func waitsOn(ctx context.Context, op *delivery.OperationObject, it InboxItem, ca
 		return false, ""
 	}
 	var asked delivery.WorkloadAccess
-	code := answerRefusal(op, caller, it.Decision, func() delivery.WorkloadAccess { asked = access(ctx, it.Namespace, it.Stage); return asked })
+	code := answerRefusal(op, caller, it.Decision, func() delivery.WorkloadAccess {
+		asked = delivery.OperationAccess(ctx, access, it.Namespace, op.Spec)
+		return asked
+	})
 	if code == "ApproverUnverified" {
 		return false, asked.Unverified
 	}
@@ -518,6 +543,15 @@ func (in installation) mark(row *EnvironmentRow, st delivery.StageObject) {
 	row.Source, row.Placement = source, placementView(&p, by)
 }
 
+// promotionOwnedBy is the products the promoter's view says own promotion,
+// none without a view.
+func (in installation) promotionOwnedBy() []string {
+	if in.view == nil {
+		return nil
+	}
+	return in.view.PromotionOwnedBy
+}
+
 // unplaced is the environments with no Stage that q narrows to, as far as
 // the caller may read them, and how many it hides: every one across the
 // installation, whatever q, when the caller may not read the placement rows
@@ -598,8 +632,9 @@ func inboxLadder(ctx context.Context, api DeliveryAPI, caller delivery.Caller, l
 // environmentRowOf is one Stage as the board shows it; held counts the held
 // operations by namespace/Stage and read says what each digest carries. The
 // level and shadow come from ladderOf, so tests can supply a ladder.
-func environmentRowOf(st delivery.StageObject, held map[string]int, caller delivery.Caller, read map[string]delivery.Described, withService bool) EnvironmentRow {
-	row := EnvironmentRow{StageRow: delivery.RowOf(st, delivery.RowInput{Held: held[delivery.StageKey(st.Metadata, st.Metadata.Name)],
+func environmentRowOf(st delivery.StageObject, held map[string]int, paused map[string]*delivery.Paused, caller delivery.Caller, read map[string]delivery.Described, withService bool) EnvironmentRow {
+	key := delivery.StageKey(st.Metadata, st.Metadata.Name)
+	row := EnvironmentRow{StageRow: delivery.RowOf(st, delivery.RowInput{Held: held[key], Paused: paused[key],
 		Caller: caller, Read: read, WithService: withService})}
 	if row.Cluster != "" { // this dashboard only reads another cluster
 		row.Actions, row.Offers = []string{}, nil
@@ -613,6 +648,25 @@ func environmentRowOf(st delivery.StageObject, held map[string]int, caller deliv
 	return row
 }
 
+// pausesOf reads the promoter heartbeat once and says, by delivery.StageKey,
+// which of stages the promoter is down or degraded for (delivery.RowPaused, the rule
+// the CLI and MCP share). A heartbeat that cannot be read is named in l and
+// marks every Stage paused, never running.
+func pausesOf(ctx context.Context, api DeliveryAPI, l *Listing, stages []delivery.StageObject) map[string]*delivery.Paused {
+	renew, duration, err := api.Heartbeat(ctx)
+	if err != nil {
+		l.Unreadable = append(l.Unreadable, "the promoter heartbeat (lease "+delivery.HeartbeatLease+"): "+err.Error())
+		l.Completeness = "partial"
+	}
+	now, out := time.Now(), map[string]*delivery.Paused{}
+	for _, st := range stages {
+		if p := delivery.RowPaused(renew, duration, now, st.Status, err); p != nil {
+			out[delivery.StageKey(st.Metadata, st.Metadata.Name)] = p
+		}
+	}
+	return out
+}
+
 // environmentsPage is how many services one page of the board holds.
 const environmentsPage = 25
 
@@ -620,7 +674,7 @@ type environmentsInput struct {
 	PageQuery
 	Environment string   `query:"environment" doc:"Keep only the services with a Stage in this environment, and only those Stages"`
 	Tier        string   `query:"tier" enum:"dev,test,prod" doc:"Keep only the services with a Stage in an environment whose name says this tier (inferred from the name, never an order), and only those Stages"`
-	State       string   `query:"state" enum:"failed,frozen,autohold,waiting,unverified,empty,verified" doc:"Keep only the services with a Stage in this state (the one counts.byEnvironment counts it in), and only those Stages"`
+	State       string   `query:"state" enum:"paused,failed,frozen,autohold,waiting,unverified,empty,verified" doc:"Keep only the services with a Stage in this state (the one counts.byEnvironment counts it in), and only those Stages"`
 	Service     string   `query:"service" doc:"Keep only the Stages of the service with exactly this name; with service, each row also offers freeze and undo"`
 	Domain      string   `query:"domain" doc:"With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any"`
 	Except      []string `query:"except,explode" doc:"Leave out the Stages in these environments (repeat the parameter), and the services left with none: the figure's folded station lists every environment but the ones it draws"`
@@ -666,6 +720,8 @@ type environmentsOutput struct {
 		UnplacedHidden int           `json:"unplacedHidden,omitempty" doc:"How many such environments are hidden from the caller: those in a namespace they cannot list or, with unplacedUnreadable, every environment not placed across the installation"`
 		// UnplacedUnreadable marks the hidden count installation-wide.
 		UnplacedUnreadable bool `json:"unplacedUnreadable,omitempty" doc:"The caller may not read the placement rows: unplacedHidden then counts every environment not placed across the installation, which no filter narrows, since the count names no service"`
+		// PromotionOwnedBy is the installation's, from the promoter's view.
+		PromotionOwnedBy []string `json:"promotionOwnedBy,omitempty" doc:"The products whose promoter Pacto found in the cluster (unknown when it could not check); Pacto then only gates and creates no Stage. Absent when none or the promoter publishes no installation ladder"`
 		// Members are read only with service, on a hub with members.
 		Members []delivery.MemberPlan `json:"members,omitempty" doc:"With service, on a hub with approved members: per environment of the service (its Stages' in promotion order, then those a member takes requests for), the members a promote there is placed on, where that placement came from and the newest request a person signed for each member with what the member answered; only environments placed on a member. Absent on a hub with no members"`
 	}
@@ -673,6 +729,7 @@ type environmentsOutput struct {
 
 // StageCounts is how many Stages are in each state that needs a person.
 type StageCounts struct {
+	Paused  int `json:"paused" doc:"Stages paused (the promoter is down or degraded, so what they show may be stale); a paused Stage is counted in no other state"`
 	Failed  int `json:"failed" doc:"Stages whose running digest failed"`
 	Frozen  int `json:"frozen"`
 	Waiting int `json:"waiting" doc:"Stages with a change waiting for a person"`
@@ -684,10 +741,10 @@ type StageCounts struct {
 // keeps is the environment, tier and state filters. They narrow the rows,
 // not the columns a person picks from: a service with no Stage there is left
 // out.
-func (in *environmentsInput) keeps(st delivery.StageObject, held map[string]int) bool {
+func (in *environmentsInput) keeps(st delivery.StageObject, held map[string]int, paused map[string]*delivery.Paused) bool {
 	return (in.Environment == "" || st.Spec.Environment == in.Environment) && !slices.Contains(in.Except, st.Spec.Environment) &&
 		(in.Tier == "" || envTier(st.Spec.Environment) == in.Tier) &&
-		(in.State == "" || stageState(st, held) == in.State)
+		(in.State == "" || stageState(st, held, paused) == in.State)
 }
 
 func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput) (*environmentsOutput, error) {
@@ -719,14 +776,15 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 	out := &environmentsOutput{}
 	out.Body.Listing, out.Body.Environments = l, []EnvironmentRow{}
 	out.Body.EnvironmentNames, out.Body.EnvironmentTiers = environmentsListed(stages)
-	byEnv := countByEnvironment(stages, held)
+	paused := pausesOf(ctx, api, &out.Body.Listing, stages)
+	byEnv := countByEnvironment(stages, held, paused)
 	if in.Service != "" {
 		out.Body.Promotion = promotionGraph(stages, byStage, l)
 		out.Body.Promotion.Last = lastPromotion(out.Body.Promotion, ops)
 	}
-	stages = filter(stages, func(st delivery.StageObject) bool { return in.keeps(st, held) })
+	stages = filter(stages, func(st delivery.StageObject) bool { return in.keeps(st, held, paused) })
 	var services []string
-	services, out.Body.Counts = countStages(stages, held)
+	services, out.Body.Counts = countStages(stages, held, paused)
 	out.Body.Counts.ByEnvironment = byEnv
 	var page []string
 	page, out.Body.Page = pageOf(slices.Compact(services), in.Offset, in.Limit, environmentsPage)
@@ -742,7 +800,7 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 	}
 	read := describedAll(ctx, f, nil, on...)
 	for _, st := range shown {
-		row := environmentRowOf(st, held, caller, read, in.Service != "")
+		row := environmentRowOf(st, held, paused, caller, read, in.Service != "")
 		row.Upstream = delivery.UpstreamListed(&st, byStage, l.readIn(st.Metadata.Cluster), l.scope)
 		if row.Held == 1 {
 			row.HeldOperation = heldName[delivery.StageKey(st.Metadata, st.Metadata.Name)]
@@ -752,6 +810,7 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 	}
 	out.Body.Unplaced, out.Body.UnplacedHidden = inst.unplaced(in, l)
 	out.Body.UnplacedUnreadable = out.Body.UnplacedHidden > 0 && !inst.readable
+	out.Body.PromotionOwnedBy = inst.promotionOwnedBy()
 	if in.Service != "" {
 		undoOffers(ctx, api, shown, out.Body.Environments, caller)
 		out.Body.Members = api.Members(ctx, in.Service, out.Body.EnvironmentNames)
@@ -766,11 +825,17 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 }
 
 // countStages is the sorted services of stages and how many of the stages
-// are failed, frozen or waiting for a person.
-func countStages(stages []delivery.StageObject, held map[string]int) ([]string, StageCounts) {
+// are paused, failed, frozen or waiting for a person. A paused Stage counts
+// only as paused, the way counts.byEnvironment counts it: every other field
+// of it may be stale.
+func countStages(stages []delivery.StageObject, held map[string]int, paused map[string]*delivery.Paused) ([]string, StageCounts) {
 	services, c := []string{}, StageCounts{}
 	for _, st := range stages {
 		services = append(services, st.Spec.Service.Name)
+		if paused[delivery.StageKey(st.Metadata, st.Metadata.Name)] != nil {
+			c.Paused++
+			continue
+		}
 		if slices.Contains(st.Status.FailedDigests, st.Status.Pointer) {
 			c.Failed++
 		}

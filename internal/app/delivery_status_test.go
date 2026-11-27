@@ -8,11 +8,13 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
 	"oras.land/oras-go/v2/registry/remote"
@@ -412,5 +414,59 @@ func TestStatusCountsHeldPerStage(t *testing.T) {
 	}
 	if p := s.Stages[0].Progress; !slices.ContainsFunc(p.Reasons, func(r delivery.ProgressReason) bool { return r.Code == "Held" }) {
 		t.Fatalf("progress = %+v", p)
+	}
+}
+
+// heartbeatStatus is payments' status after set changed the fixture.
+func heartbeatStatus(t *testing.T, set func(*Delivery, *dynamicfake.FakeDynamicClient)) *delivery.ServiceStatus {
+	t.Helper()
+	d, c := statusFixture(t)
+	set(d, c)
+	s, err := d.Status(context.Background(), delivery.StatusQuery{Service: "payments"})
+	if err != nil || len(s.Stages) != 1 {
+		t.Fatalf("status = %+v, %v", s, err)
+	}
+	return s
+}
+
+// TestStatusPausedFromStaleHeartbeat: a promoter not seen for 6m shows the
+// row paused, how long and when it was last seen.
+func TestStatusPausedFromStaleHeartbeat(t *testing.T) {
+	t.Parallel()
+	s := heartbeatStatus(t, func(d *Delivery, _ *dynamicfake.FakeDynamicClient) {
+		d.Now = func() time.Time { return time.Unix(1_800_000_000, 0).Add(6 * time.Minute) }
+	})
+	if p := s.Stages[0].Paused; s.Stages[0].State != "paused" || p == nil || p.Reason != delivery.PausedPromoterNotSeen ||
+		p.Message != "promoter not seen for 6m0s" || p.AsOf != time.Unix(1_800_000_000, 0).UTC().Format(time.RFC3339) || s.Completeness != "complete" {
+		t.Fatalf("stale: %+v %+v", s.Stages[0], p)
+	}
+}
+
+// TestStatusPausedWithoutHeartbeat: no heartbeat Lease is a promoter not
+// seen, with no time claimed.
+func TestStatusPausedWithoutHeartbeat(t *testing.T) {
+	t.Parallel()
+	leases := schema.GroupVersionResource{Group: "coordination.k8s.io", Version: "v1", Resource: "leases"}
+	s := heartbeatStatus(t, func(_ *Delivery, c *dynamicfake.FakeDynamicClient) {
+		_ = c.Resource(leases).Namespace(delivery.PolicyNamespace).Delete(context.Background(), delivery.HeartbeatLease, metav1.DeleteOptions{})
+	})
+	if p := s.Stages[0].Paused; p == nil || p.Reason != delivery.PausedPromoterNotSeen || p.AsOf != "" {
+		t.Fatalf("no heartbeat: %+v", p)
+	}
+}
+
+// TestStatusPausedWhenHeartbeatUnread: a heartbeat that cannot be read is
+// named, makes the answer partial and shows the row paused, never running.
+func TestStatusPausedWhenHeartbeatUnread(t *testing.T) {
+	t.Parallel()
+	s := heartbeatStatus(t, func(d *Delivery, c *dynamicfake.FakeDynamicClient) {
+		d.PolicyNamespace = "elsewhere"
+		c.PrependReactor("get", "leases", func(k8stesting.Action) (bool, runtime.Object, error) {
+			return true, nil, errors.New("leases is forbidden")
+		})
+	})
+	if p := s.Stages[0].Paused; s.Stages[0].State != "paused" || p == nil || p.Reason != delivery.PausedPromoterUnknown || s.Completeness != "partial" ||
+		!slices.Contains(s.Unreadable, "the promoter heartbeat (lease elsewhere/"+delivery.HeartbeatLease+"): leases is forbidden") {
+		t.Fatalf("unread: %+v %+v", s, p)
 	}
 }

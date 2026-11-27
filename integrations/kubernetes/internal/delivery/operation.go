@@ -273,13 +273,47 @@ func (r *OperationReconciler) preApplyExits(ctx context.Context, op *dv1.Operati
 	return reconcile.Result{}, false, nil
 }
 
+// gateOnly stops a pointer write while another tool owns promotion
+// (done). A served promoter CRD rejects the operation: the plan and its
+// verdicts stand, and Pacto writes no pointer. A check that could not tell
+// holds it and retries: an unknown writes nothing either, but it is no
+// reason to end a change a person approved.
+func (r *OperationReconciler) gateOnly(ctx context.Context, op *dv1.Operation, stage *dv1.Stage, recheck bool) (reconcile.Result, bool, error) {
+	owners := r.Cluster.GateOnly()
+	switch {
+	case len(owners) == 0:
+		return reconcile.Result{}, false, nil
+	case slices.Equal(owners, []string{GateOnlyUnknown}):
+		op.Status.Reason, op.Status.Message = reasonWaiting, unconsume(op, recheck)+gateOnlyWhy(owners)+"; retrying"
+		res, err := r.save(ctx, op)
+		return res, true, err
+	}
+	res, err := r.finish(ctx, op, stage, conclusion{outcome: delivery.Rejected, reason: "PromotionOwned: " + gateOnlyWhy(owners)})
+	return res, true, err
+}
+
+// unconsume puts back the approval held() just took when recheck says it
+// took one, so it moves the operation once what holds it lets go, re-checked
+// then against the people the question is routed to at that moment. It
+// returns the "<who> approved; " prefix of the waiting message.
+func unconsume(op *dv1.Operation, recheck bool) string {
+	if !recheck {
+		return ""
+	}
+	a := op.Status.Approvals[len(op.Status.Approvals)-1]
+	op.Status.Approvals = op.Status.Approvals[:len(op.Status.Approvals)-1]
+	return a.By + " approved; "
+}
+
 // lock takes the Stage's facet lock with one compare-and-swap. An approved
-// promote or level change re-checks its gates first: every gate that passed
-// must still pass, and a floor the approval did not cover sends it back to a
-// person. A level change takes no lock: it concludes at once, and the
-// compare-and-swap that takes its seq moves the level (LevelRefusal).
+// promote, level change or service-wide raise re-checks its gates first:
+// every gate that passed must still pass, and a floor the approval did not
+// cover sends it back to a person. A level change takes no lock: it
+// concludes at once, and the compare-and-swap that takes its seq moves the
+// level (LevelRefusal). A service-wide raise concludes at once too, after it
+// lifted the Stages (applyRamp), so its record names what it lifted.
 func (r *OperationReconciler) lock(ctx context.Context, op *dv1.Operation, stage *dv1.Stage, recheck bool) (reconcile.Result, error) {
-	if recheck && (op.Spec.Type == delivery.TypePromote || op.Spec.Type == delivery.TypeAutonomy) {
+	if recheck && (op.Spec.Type == delivery.TypePromote || op.Spec.Type == delivery.TypeAutonomy || op.Spec.Type == delivery.TypeAutonomyRamp) {
 		if res, done, err := r.recheckPlan(ctx, op, stage); done {
 			return res, err
 		}
@@ -288,11 +322,17 @@ func (r *OperationReconciler) lock(ctx context.Context, op *dv1.Operation, stage
 		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Succeeded, verification: delivery.Unverified,
 			reason: "LevelChanged: " + op.Spec.Stage + " moved from " + op.Spec.Params.From + " to " + op.Spec.Params.To})
 	}
+	if op.Spec.Facet == delivery.FacetRamp {
+		return r.concludeRamp(ctx, op, stage)
+	}
 	if op.Spec.Facet == delivery.FacetTrust {
 		// Confirming a signer moves nothing: the recorder pins it, and the
 		// digest that brought it is never verified by it.
 		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Succeeded, verification: delivery.Unverified,
 			reason: "SignerConfirmed: a person confirmed that " + op.Spec.Params.Publisher.Subject + " may publish " + stage.Spec.Service.Name})
+	}
+	if res, done, err := r.gateOnly(ctx, op, stage, recheck); done {
+		return res, err
 	}
 	waiting := ""
 	err := r.casStage(ctx, stage, func(s *dv1.Stage) error {
@@ -304,15 +344,7 @@ func (r *OperationReconciler) lock(ctx context.Context, op *dv1.Operation, stage
 	case errors.Is(err, errConcluded):
 		return r.finish(ctx, op, stage, conclusion{})
 	case errors.Is(err, errWait):
-		if recheck {
-			// The approval held() just took stays unconsumed, so it moves the
-			// operation once the lock or the freeze lets go, re-checked then
-			// against the people the question is routed to at that moment.
-			a := op.Status.Approvals[len(op.Status.Approvals)-1]
-			op.Status.Approvals = op.Status.Approvals[:len(op.Status.Approvals)-1]
-			waiting = a.By + " approved; " + waiting
-		}
-		op.Status.Reason, op.Status.Message = reasonWaiting, waiting
+		op.Status.Reason, op.Status.Message = reasonWaiting, unconsume(op, recheck)+waiting
 		return r.save(ctx, op)
 	case errors.Is(err, errPointerMoved):
 		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Rejected, reason: "PointerMoved: another operation moved the pointer first"})

@@ -95,6 +95,7 @@ func deliveryDeps(user string, dynErr error) deps {
 							"moveFirst": []any{map[string]any{"service": "orders", "message": "Ship orders first."}}, "unknown": []any{"the graph is partial"}}},
 					"verdicts": []any{map[string]any{"gate": "pacto.diff", "phase": "pre", "result": "Pass", "citation": map[string]any{"query": "{}", "runnerBundle": "SIGNED-ANSWER"}},
 						map[string]any{"gate": "x", "phase": "pre", "result": "Pass"}}}}),
+			cliHeartbeat(time.Now()),
 		)
 		// The caller may update every workload unless a test says otherwise.
 		c.PrependReactor("create", "selfsubjectaccessreviews", mayUpdateWorkloads)
@@ -112,6 +113,15 @@ func deliveryDeps(user string, dynErr error) deps {
 		return c, dynErr
 	}
 	return d
+}
+
+// cliHeartbeat is the promoter's heartbeat Lease in the chart's delivery
+// namespace, renewed at renew for 90s.
+func cliHeartbeat(renew time.Time) *unstructured.Unstructured {
+	l := u("coordination.k8s.io/v1", "Lease", delivery.HeartbeatLease, map[string]any{
+		"spec": map[string]any{"renewTime": renew.UTC().Format(time.RFC3339Nano), "leaseDurationSeconds": int64(90)}})
+	l.SetNamespace(delivery.PolicyNamespace)
+	return l
 }
 
 // approveDeps is deliveryDeps for `approve` on a Stage that asks for a fresh
@@ -696,6 +706,23 @@ func TestPrintPlanLabelsEvidenceGates(t *testing.T) {
 		{Gate: delivery.GateContract, Result: delivery.Pass, Message: "readable"},
 	}}})
 	for _, want := range []string{"  pacto.impact      Checked  breaks ledger\n", "  pacto.contract    Pass     readable\n"} {
+		if !strings.Contains(b.String(), want) {
+			t.Fatalf("want %q in\n%s", want, b.String())
+		}
+	}
+}
+
+// TestPlanPrintsVerdictCode: a verdict that cites a stable code prints it
+// before its message, so a reader sees why without the citation.
+func TestPlanPrintsVerdictCode(t *testing.T) {
+	var b strings.Builder
+	printPlan(&b, delivery.PlanAnswer{Plan: delivery.Plan{Verdicts: []delivery.Verdict{
+		{Gate: delivery.GateReadiness, Result: delivery.Fail, Message: "readiness 70 is below minScore 90 (missing: load-test)",
+			Citation: map[string]string{"code": delivery.CodeReadinessBelowMinimum, "provenance": "declared"}},
+		{Gate: delivery.GateContract, Result: delivery.Pass, Message: "readable", Citation: map[string]string{"provenance": "declared"}},
+	}}})
+	for _, want := range []string{"  pacto.readiness   Fail     READINESS_BELOW_MINIMUM: readiness 70 is below minScore 90 (missing: load-test)\n",
+		"  pacto.contract    Pass     readable\n"} {
 		if !strings.Contains(b.String(), want) {
 			t.Fatalf("want %q in\n%s", want, b.String())
 		}

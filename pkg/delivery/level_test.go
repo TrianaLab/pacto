@@ -25,7 +25,7 @@ func breakingInput(t *testing.T, level Level, class ActorClass) PlanInput {
 	st := stageSpec()
 	st.Gates.Impact.DeclaredConsumersOnly = true
 	return PlanInput{Spec: promote(dA, dB), Stage: st, Status: StageStatus{Level: level, Pointer: dA, Verified: []string{dA}, Published: []string{dB}},
-		From: from, To: to, Snapshot: snap, Class: class}
+		From: from, To: to, Snapshot: snap, Class: class, Now: now}
 }
 
 func TestCurrentLevel(t *testing.T) {
@@ -128,10 +128,15 @@ func recordStoreReady() Condition { return Condition{Type: ConditionRecordStoreR
 
 // autonomy plans a level change from on a Stage with st, raised by class.
 func autonomy(from, to Level, st StageStatus, class ActorClass, running Revision) Plan {
+	return autonomyOn(stageSpec(), from, to, st, class, running)
+}
+
+// autonomyOn is autonomy on the Stage spec.
+func autonomyOn(spec StageSpec, from, to Level, st StageStatus, class ActorClass, running Revision) Plan {
 	st.Level = from
 	return PlanFor(context.Background(), PlanInput{
-		Spec:  OperationSpec{Type: TypeAutonomy, Stage: "payments-prod", Facet: FacetLevel, Params: Params{From: string(from), To: string(to)}},
-		Stage: stageSpec(), Status: st, Class: class, From: running, RequireOwnerTeam: true,
+		Spec:  OperationSpec{Type: TypeAutonomy, Stage: "payments-" + spec.Environment, Facet: FacetLevel, Params: Params{From: string(from), To: string(to)}},
+		Stage: spec, Status: st, Class: class, From: running, RequireOwnerTeam: true, Now: now,
 	})
 }
 
@@ -241,13 +246,17 @@ func TestAutonomyGateUnknown(t *testing.T) {
 	if v := verdict(t, autonomy(LevelAdvise, LevelAutoNonBreaking, low, ClassHuman, running), GateAutonomy); v.Result != Unknown {
 		t.Fatalf("no proposal at all: %+v", v)
 	}
-	// An unreadable running contract is Unknown, never an open floor.
-	p = autonomy(LevelAdvise, LevelAutoNonBreaking, ready, ClassHuman, Revision{Digest: dA, Err: "pull failed"})
+	// An unreadable running contract is Unknown, never an open floor, on a
+	// Stage that is not production (on production its readiness cannot pass:
+	// TestAutonomyRaiseProductionNeedsReadiness).
+	staging := stageSpec()
+	staging.Environment = "staging"
+	p = autonomyOn(staging, LevelAdvise, LevelAutoNonBreaking, ready, ClassHuman, Revision{Digest: dA, Err: "pull failed"})
 	if v := verdict(t, p, GateAutonomy); v.Result != Unknown || !p.Floor.Human || p.Floor.Decision != AcceptUnknown ||
 		!strings.Contains(v.Message, "pull failed") || !strings.Contains(p.Question, "nobody") {
 		t.Fatalf("unreadable running contract: %+v", p)
 	}
-	if v := verdict(t, autonomy(LevelAdvise, LevelAutoNonBreaking, ready, ClassHuman, Revision{}), GateAutonomy); !strings.Contains(v.Message, "nothing is known to run") {
+	if v := verdict(t, autonomyOn(staging, LevelAdvise, LevelAutoNonBreaking, ready, ClassHuman, Revision{}), GateAutonomy); !strings.Contains(v.Message, "nothing is known to run") {
 		t.Fatalf("nothing running: %+v", v)
 	}
 }
@@ -369,5 +378,35 @@ func TestCountTextPluralises(t *testing.T) {
 		if got := countText(in, "runtime caller"); got != want {
 			t.Errorf("countText(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// TestAutonomyRaiseProductionNeedsReadiness: raising a production Stage to an
+// automatic level is refused while the running contract's readiness does not
+// pass; the final autonomy verdict stays Fail. Advise needs no readiness.
+func TestAutonomyRaiseProductionNeedsReadiness(t *testing.T) {
+	_, ready, _ := autonomyFixture(t)
+	running := rev(dA, c1, bundle("payments", "1.0.0"))
+	running.Bundle.Contract.Readiness = failingReadiness()
+	p := autonomy(LevelAdvise, LevelAutoNonBreaking, ready, ClassHuman, running)
+	v := p.Verdicts[len(p.Verdicts)-1]
+	if p.Predicted != PredictRejected || v.Gate != GateAutonomy || v.Result != Fail ||
+		!strings.HasPrefix(v.Message, "raising payments-prod to auto-nonbreaking needs a passing readiness: readiness 70 is below minScore 90") ||
+		verdict(t, p, GateReadiness).Citation["code"] != CodeReadinessBelowMinimum {
+		t.Fatalf("a failing readiness refuses the raise: %+v", p)
+	}
+	if p := autonomy(LevelAdvise, LevelAutoNonBreaking, ready, ClassHuman, Revision{Digest: dA, Err: "pull failed"}); p.Predicted != PredictRejected ||
+		verdict(t, p, GateReadiness).Result != Unknown {
+		t.Fatalf("an unreadable readiness never passes: %+v", p)
+	}
+	ready.Proposal = &Proposal{Level: LevelAdvise, Evidence: []string{"p1"}}
+	ready.Level = LevelObserve
+	if p := autonomy(LevelObserve, LevelAdvise, ready, ClassHuman, running); slices.ContainsFunc(p.Verdicts, func(v Verdict) bool { return v.Gate == GateReadiness }) {
+		t.Fatalf("advise is not automatic: %+v", p)
+	}
+	staging := stageSpec()
+	staging.Environment = "staging"
+	if p := autonomyOn(staging, LevelAdvise, LevelAutoNonBreaking, ready, ClassHuman, running); slices.ContainsFunc(p.Verdicts, func(v Verdict) bool { return v.Gate == GateReadiness }) {
+		t.Fatalf("staging is not production: %+v", p)
 	}
 }

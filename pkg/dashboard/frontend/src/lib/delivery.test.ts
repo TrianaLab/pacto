@@ -7,8 +7,9 @@ import {
   verdictBadge, isBreaking, andList, reasonWords, verificationLabel, outcomeTone, reasonAfter, actorBadge, autonomyOf, unknownHelp, undoCause, UNKNOWN_DOCS,
   exceptParam, exceptList, offerLabel, checkText, watchText, progressStamp, isCommand, offerRequest, lifecycleWords,
   causeText, historyWindow, windowSince, samePerson, classSourceLabel, accessSourceLabel, gateLabel, applierLine, serverNow,
-  placementTip, ladderCommand, memberStateLabel, placementSourceLabel, memberRefusalLine,
+  placementTip, ladderCommand, memberStateLabel, placementSourceLabel, memberRefusalLine, pausedTip, RAMP_TYPE,
 } from './delivery.ts';
+import { envStateWord } from './envFigure.ts';
 import { changeSummary } from './changeFigure.ts';
 import {
   parseHash, deliveryInboxUrl, deliveryEnvironmentsUrl, deliveryPublishUrl, deliveryAutonomyUrl, deliveryHistoryUrl, deliveryChangeUrl,
@@ -212,6 +213,21 @@ describe('what a check concluded', () => {
     expect(verdictBadge({ gate: 'pacto.environment', result: 'Pass', citation: { applicable: 'false' } })).toEqual({ label: 'N/A', tone: 'badge-neutral', chip: '' });
     expect(verdictBadge({ gate: 'pacto.environment', result: 'Pass' })).toEqual({ label: 'Checked', tone: 'badge-neutral', chip: '' });
     expect(verdictBadge({})).toEqual({ label: '', tone: 'badge-neutral', chip: '' });
+  });
+
+  it('labels the pacto.readiness gate', () => {
+    expect(gateLabel('pacto.readiness')).toBe('Production readiness');
+  });
+
+  it('explains an Unknown pacto.readiness verdict', () => {
+    const help = unknownHelp({ gate: 'pacto.readiness', citation: { code: 'READINESS_UNKNOWN', status: 'GATE_UNVERIFIED' } });
+    expect(help).toContain('Declare readiness in the contract');
+    expect(help).toContain('readiness.expires');
+  });
+
+  it('a passing pacto.readiness reads Pass', () => {
+    expect(verdictBadge({ gate: 'pacto.readiness', result: 'Pass', citation: { score: '95', minScore: '90', provenance: 'declared' } })).toEqual({ label: 'Pass', tone: 'badge-ok', chip: '' });
+    expect(verdictBadge({ gate: 'pacto.readiness', result: 'Fail', citation: { code: 'READINESS_BELOW_MINIMUM' } })).toEqual({ label: 'Fail', tone: 'badge-err', chip: '' });
   });
 
   it('says whether a plan is breaking and lists names with no serial comma', () => {
@@ -558,5 +574,15 @@ describe('memberRefusalLine', () => {
     expect(memberRefusalLine({ code: 'NotAllowedHere', reason: 'alice may not create operations in billing' })).toBe('The member refused the request (NotAllowedHere): alice may not create operations in billing.');
     expect(memberRefusalLine({ code: 'Rejected', reason: 'pacto.published: no publisher signature' })).toBe("The member's gates rejected the promote: pacto.published: no publisher signature.");
     expect(memberRefusalLine({ reason: 'x' })).toBe('The member refused the request: x.');
+  });
+});
+
+describe('paused', () => {
+  it('words the paused state', () => {
+    expect(envStateWord('paused')).toBe('paused: the promoter is down or degraded, so this may be stale');
+    expect(pausedTip({ message: 'promoter not seen for 6m0s', asOf: '2026-11-25T12:04:00Z' })).toBe('Promoter not seen for 6m0s. (asOf 2026-11-25 12:04 UTC)');
+    // An unread heartbeat claims no time.
+    expect(pausedTip({ message: 'Pacto cannot read the promoter heartbeat', asOf: '' })).toBe('Pacto cannot read the promoter heartbeat.');
+    expect(typeLabel(RAMP_TYPE)).toBe('Service-wide raise');
   });
 });

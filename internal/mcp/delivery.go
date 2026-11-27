@@ -83,7 +83,13 @@ const deliveryInstructions = "Pacto delivery decides which version each environm
 const manifestsNote = " When the installation turns the manifest inspector on, a promote plan's pacto.manifests verdict " +
 	"citation lists the objects the version applies (objects), what the inspector refused (refused) or could not read (unread) " +
 	"and the refusal code (code: RawInfraInArtifact when profile idp refuses raw infrastructure; declare a dependency on an offering instead). " +
-	"The pacto.manifests citation names the values file the applier selects (valuesFile, valuesDigest)."
+	"The pacto.manifests citation names the values file the applier selects (valuesFile, valuesDigest)." + readinessNote
+
+// readinessNote says how an agent reads the readiness gate of a production
+// promote.
+const readinessNote = " A promote into a production Stage plans pacto.readiness over the contract's declared readiness: " +
+	"READINESS_BELOW_MINIMUM (a Fail naming the missing or expired claims) rejects it and nobody can accept it, and READINESS_UNKNOWN " +
+	"(status GATE_UNVERIFIED, no readable readiness) asks a person to accept the unknown; declare readiness in the contract or renew readiness.expires."
 
 // registerDelivery adds the delivery tools. writes registers propose and
 // cancel; the command layer passes true only when the caller is not a human
@@ -262,7 +268,11 @@ func registerDeliveryStatus(server *mcpsdk.Server, api DeliveryAPI, writes bool)
 			"candidate, not proposed, and says what holds it back. The answer carries asOf and completeness: a partial answer means " +
 			"Stages you cannot list may exist. Rows are in promotion order, from each Stage's spec.candidates, and each names its " +
 			"upstream; cycles are named in note. Each row's state is the one the dashboard board counts it in, or unknown when the " +
-			"Stage's operations could not be read. Read-only." + checkedPass + noApprove,
+			"Stage's operations could not be read. A Stage reads paused first when the promoter is down or degraded, with paused naming why " +
+			"and asOf: PromoterNotSeen (its heartbeat Lease is stale, or missing because the promoter is down, predates the heartbeat or " +
+			"runs in another namespace than the one read), PromoterUnknown (the heartbeat cannot be read or is in the future), " +
+			"RegistryUnreachable or WatchFailed (the promoter runs but cannot see the registry or a watch, so it may act on stale state). " +
+			"Its other fields may be stale, and a heartbeat that cannot be read is never running. Read-only." + checkedPass + noApprove,
 		InputSchema: inputSchema(map[string]property{
 			"service":   {Type: "string", Description: "The service whose Stages to show"},
 			"domain":    {Type: "string", Description: "Its registry domain; a Stage that names none matches any"},

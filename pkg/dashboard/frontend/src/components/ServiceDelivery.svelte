@@ -119,7 +119,7 @@
     <div class="sd-row" data-testid="service-delivery-row">
       <div class="sd-head">
         <bdi class="sd-env" title={clusterTitle(r.cluster, data?.clusters) || undefined}>{clusterPrefix(r.cluster, data?.clusters)}{r.environment}</bdi>
-        <EnvMark state={r.state} word />
+        <EnvMark state={r.state} word paused={r.paused} />
       </div>
       <div class="sd-body">
         <!-- A row of controls, not a sentence (.go): each link keeps its touch target. -->

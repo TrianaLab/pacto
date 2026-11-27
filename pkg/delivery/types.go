@@ -13,7 +13,8 @@ import (
 	"time"
 )
 
-// Operation type ids: the four Tier 0 types, freeze, autonomy, acknowledge and trust.
+// Operation type ids: the four Tier 0 types, freeze, autonomy, acknowledge,
+// trust and the service-wide autonomy ramp.
 const (
 	TypePromote  = "delivery.pacto.trianalab.io/promote"
 	TypeRollback = "delivery.pacto.trianalab.io/rollback"
@@ -27,6 +28,10 @@ const (
 	// TypeTrust asks a person to confirm a CI identity no publisher rule,
 	// pin or policy covers; once it succeeds the recorder pins it.
 	TypeTrust = "delivery.pacto.trianalab.io/trust"
+	// TypeAutonomyRamp is the promoter's one service-wide raise: once every
+	// Stage of a service earned it, a person approves lifting
+	// approval.always on its non-production Pacto-created Stages.
+	TypeAutonomyRamp = "delivery.pacto.trianalab.io/autonomy-ramp"
 )
 
 // Gate ids.
@@ -115,9 +120,9 @@ var tier0 = []OperationType{
 		Description:       "Move the Stage pointer to a new digest. The only way to ship a version.",
 		Params:            []string{"from", "to"},
 		Raisers:           []ActorClass{ClassAgent, ClassHuman, ClassController},
-		PreGates:          []string{GatePublished, GateApplier, GateManifests, GateDiff, GateImpact, GateSuites, GateEnvironment},
+		PreGates:          []string{GatePublished, GateApplier, GateManifests, GateReadiness, GateDiff, GateImpact, GateSuites, GateEnvironment},
 		VerifyGates:       []string{GateContract},
-		ApprovalFloor:     "pkg/impact: no person when no consumer is incompatible or unknown, the analysis is complete and the version to roll back to is verified; an incompatible consumer, or one whose required guarantee the version does not meet, asks its owners; a version whose contract declares environments but none for the Stage's spec.environment, or values there that fail their schemas, asks the service's team; anything Pacto cannot see, a suite a Stage check runs that the version does not ship or environment values Pacto cannot check, asks a person to accept the unknown; with spec.records.required, an agent or promoter promote asks a person while the Stage's records are not being written; a workload another manager owns, or whose manager Pacto cannot tell (pacto.applier), refuses the promote, and nobody can accept it; a version the manifest inspector refuses (pacto.manifests) is rejected and nobody can accept it; one whose objects it cannot read asks a person to accept the unknown",
+		ApprovalFloor:     "pkg/impact: no person when no consumer is incompatible or unknown, the analysis is complete and the version to roll back to is verified; an incompatible consumer, or one whose required guarantee the version does not meet, asks its owners; a version whose contract declares environments but none for the Stage's spec.environment, or values there that fail their schemas, asks the service's team; anything Pacto cannot see, a suite a Stage check runs that the version does not ship or environment values Pacto cannot check, asks a person to accept the unknown; with spec.records.required, an agent or promoter promote asks a person while the Stage's records are not being written; a workload another manager owns, or whose manager Pacto cannot tell (pacto.applier), refuses the promote, and nobody can accept it; a version the manifest inspector refuses (pacto.manifests) is rejected and nobody can accept it; one whose objects it cannot read asks a person to accept the unknown; into a production Stage, a readiness below minScore or expired (pacto.readiness) is rejected and nobody can accept it; one Pacto cannot read asks a person to accept the unknown",
 		Inverse:           TypeRollback,
 		Cancellable:       "until the pointer moves",
 		ApprovalDeadline:  defaultApprovalDeadline,
@@ -182,8 +187,20 @@ var tier0 = []OperationType{
 		Raisers:           []ActorClass{ClassHuman, ClassAgent, ClassBreakGlass, ClassController},
 		PreGates:          []string{GateAutonomy},
 		VerifyGates:       []string{},
-		ApprovalFloor:     "raise one level: a person other than the raiser, from the team of the running service; lower: none. The promoter only steps down one level from an automatic level, and an agent never lowers to observe",
+		ApprovalFloor:     "raise one level: a person other than the raiser, from the team of the running service; lower: none. The promoter only steps down one level from an automatic level, and an agent never lowers to observe; raising a production Stage to an automatic level needs a passing readiness",
 		Inverse:           TypeAutonomy,
+		Cancellable:       "until it applies",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypeAutonomyRamp, Version: "1.0.0", Facet: FacetRamp,
+		Description:       "Raised by the promoter only: lifts approval.always on the non-production Stages Pacto created for one service.",
+		Params:            []string{"stages"},
+		Raisers:           []ActorClass{ClassController},
+		PreGates:          []string{GateAutonomy},
+		VerifyGates:       []string{},
+		ApprovalFloor:     "always a person from the team of the service running on the anchor, who passes the workload SAR on every listed Stage; production keeps approval.always",
 		Cancellable:       "until it applies",
 		ApprovalDeadline:  defaultApprovalDeadline,
 		ExecutionDeadline: defaultExecutionDeadline,
@@ -314,6 +331,11 @@ type ClassPolicy struct {
 	// idp, where infrastructure reaches a cluster only as a dependency on an
 	// offering. Elsewhere such objects ask a person.
 	RefuseRawInfra bool `json:"refuseRawInfra,omitempty"`
+	// ProductionEnvironments are the environments the installation calls
+	// production: the chart publishes production and the last rung of
+	// delivery.environments.ladder. ProductionEnvironment reads them, so the
+	// promoter, every client and the provisioning floor agree.
+	ProductionEnvironments []string `json:"productionEnvironments,omitempty"`
 }
 
 // PersonSigner is one issuer whose keyless certificates may sign an

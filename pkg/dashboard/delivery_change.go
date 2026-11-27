@@ -60,7 +60,7 @@ func (s *Server) deliveryOperation(ctx context.Context, in *operationInput) (*op
 	var listed []delivery.StageObject
 	stage, err := api.Stage(ctx, in.Namespace, op.Spec.Stage)
 	if err == nil {
-		listed = []delivery.StageObject{*stage}
+		listed = append([]delivery.StageObject{*stage}, delivery.RampStages(ctx, op.Spec, api.Stage)...)
 		out.Body.Level, published = ladderOf(*stage).Level, stage.Status.AuthFreshness
 		out.Body.Upstream, out.Body.Environment = upstreamOf(ctx, api, stage, s.opts.DeliveryNamespace), stage.Spec.Environment
 	} else {
@@ -146,7 +146,9 @@ func (s *Server) decisionRefusal(ctx context.Context, op *delivery.OperationObje
 		// The defaults may not be the promoter's rules: offer nothing.
 		return "PolicyUnknown"
 	}
-	if code := answerRefusal(op, caller, d, func() delivery.WorkloadAccess { return access(ctx, op.Metadata.Namespace, op.Spec.Stage) }); code != "" {
+	if code := answerRefusal(op, caller, d, func() delivery.WorkloadAccess {
+		return delivery.OperationAccess(ctx, access, op.Metadata.Namespace, op.Spec)
+	}); code != "" {
 		return code
 	}
 	if !freshOK(caller, published) {

@@ -31,14 +31,29 @@
 #      confirmed as hers, the deployer account exists, the Flux objects are
 #      unsuspended at 1.5.0, the pointer pins the CI identity and reaches the
 #      plain-HTTP registry as the promoter does, and the workload runs;
-#   6. alice confirms the proposed preview rung: payments-preview takes its
+#   6. alice confirms the proposed preview rung: payments' preview environment
+#      waits for a person to let Pacto create the namespace preview
+#      (delivery.environments.createNamespaces);
+#   7. alice lets Pacto create preview: the promoter creates the namespace,
+#      records its UID in its private state, and payments-preview takes its
 #      versions from the registry;
-#   7. checkout's temporary environment pr-412, declared in a 2.6 contract
+#   8. once each Stage of payments shipped one verified promote with a person
+#      (spec.autonomy.proposeAfter=1) and production runs a passing readiness,
+#      the promoter raises exactly one autonomy-ramp operation; carol approves
+#      it once, staging and preview stop asking a person and production keeps
+#      approval.always;
+#   9. checkout's temporary environment pr-412, declared in a 2.6 contract
 #      with no file, retires retireAfter (1m) after it expires: its Stage and
 #      Flux objects are gone, its workload stays and one EnvironmentDeleted is
 #      emitted;
-#   8. a managed Stage deleted while the promoter is scaled to 0 gives exactly
-#      one EnvironmentDeleted once it is back.
+#  10. a managed Stage deleted while the promoter is scaled to 0 gives exactly
+#      one EnvironmentDeleted once it is back;
+#  11. helm uninstall releases every record finalizer, keeps the namespace
+#      Pacto created and the payments workload, and leaves no hook RBAC;
+#  12. reinstalled with delivery.uninstall.deleteNamespaces, helm uninstall
+#      deletes preview, the namespace the private state records with its UID,
+#      and keeps a hand-made namespace labelled managed-by=pacto and the
+#      namespaces a person created.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-environments}"
 NS=pacto-system
@@ -99,9 +114,9 @@ LADDER_BIN="$WORK/laddersign"
   || fail "building the keyless signers failed"
 ensure_cluster
 infra "load the images into the cluster" load_images "$OP_IMG" "$DL_IMG" "$DASH_IMG" "${PAUSE_IMG%@*}" "${FLUX_IMAGES[@]}"
-# The rung namespaces exist (delivery.environments.createNamespaces stays off),
-# and orders-preview and ledger-preview make Pacto propose a preview rung.
-for n in "$NS" "$DNS" staging production preview pr-412 orders-staging ledger-staging orders-preview ledger-preview; do
+# The rung namespaces exist but preview, which Pacto creates once a person lets
+# it, and orders-preview and ledger-preview make Pacto propose a preview rung.
+for n in "$NS" "$DNS" staging production pr-412 orders-staging ledger-staging orders-preview ledger-preview; do
   kubectl create namespace "$n" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 done
 CLUSTER_UID="$(kubectl get ns kube-system -o jsonpath='{.metadata.uid}')"
@@ -178,7 +193,12 @@ publish:
 YAML
 }
 EXPIRES="$(date -u -d "+${EXPIRES_IN%m} minutes" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v+"${EXPIRES_IN%m}"M +%Y-%m-%dT%H:%M:%SZ)"
-service payments 1.5.0
+# A passing readiness: a promote into production and the service-wide raise
+# read it (pacto.readiness).
+service payments 1.5.0 "readiness:
+  minScore: 90
+  expires: \"2099-12-31\"
+  claims: [{id: runbook, type: url, category: documentation, status: done, evidence: \"https://runbooks.example.com/payments\", weight: 1}]"
 service ledger 1.0.0 "environments: [{name: staging}]"
 service fraud 1.0.0 "environments: [{name: staging}]"
 service checkout 1.0.0 "environments: [{name: pr-412, lifetime: temporary, expires: \"$EXPIRES\"}]"
@@ -254,7 +274,8 @@ helm install pacto "$PACTO_CHART" -n "$NS" --set profile=idp --set idp.flux.inst
   --set delivery.createNamespace=false --set-json "delivery.admissionPolicies.gitopsUsers=$GITOPS_USERS" \
   --set delivery.image.repository="$DL_REPO" --set delivery.image.tag="$VER" --set delivery.image.pullPolicy=Never \
   --set "delivery.insecureRegistries[0]=$REG_HOST" --set delivery.promoter.poll=2s --set delivery.promoter.resync=15s \
-  --set delivery.environments.enabled=false --set delivery.environments.retireAfter=1m \
+  --set delivery.environments.enabled=false --set delivery.environments.retireAfter=1m --set delivery.environments.createNamespaces=true \
+  --set delivery.uninstall.wait=30s \
   --set delivery.publishers.registry=ghcr.io/acme --set-file delivery.publishers.trustedRoot="$KEYDIR/trusted_root.json" \
   --set delivery.recorder.enabled=true --set delivery.recorder.streamsRepository="$REG_HOST/pacto-delivery-streams" --set delivery.recorder.poll=5s \
   --set delivery.recorder.signing.ed25519.secretName=recorder-key --set delivery.recorder.signing.allowOperatorReadableKey=true \
@@ -315,7 +336,7 @@ section "turn the installation ladder on"
 helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set delivery.environments.enabled=true --wait --timeout 300s >/dev/null \
   || fail "helm upgrade pacto with the installation ladder on did not roll out"
 promoter_args="$(kubectl -n "$DNS" get deploy pacto-operator-delivery -o jsonpath='{.spec.template.spec.containers[0].args}')"
-for want in --environments=true --environment-ladder=staging,production --environment-create-appliers --environment-retire-after=1m; do
+for want in --environments=true --environment-ladder=staging,production --environment-create-appliers --environment-create-namespaces --environment-retire-after=1m; do
   grep -qF -- "$want" <<<"$promoter_args" || fail "the promoter runs without $want: $promoter_args"
 done
 pass "the promoter runs the installation ladder staging -> production and creates Flux objects under profile idp"
@@ -351,6 +372,11 @@ for ns in staging production; do
   ! kubectl -n "$ns" get serviceaccount payments-deployer >/dev/null 2>&1 || fail "payments-deployer exists in $ns before any approval"
 done
 pass "payments-staging (registry, every promote held) and payments-production (from payments-staging) sit on suspended Flux objects with no ref, and no deployer exists"
+# checkout's temporary environment gets its Stage before it expires; STEP 9
+# watches it retire.
+eventually 40 has_stage pr-412 checkout-pr-412 || fail "no Stage pr-412/checkout-pr-412 appeared before it expired: $(row checkout pr-412)"
+[ -n "$(flux_of pr-412 checkout-pr-412)" ] || fail "checkout-pr-412 has no Flux objects"
+pass "checkout-pr-412 sits on its Flux objects until $EXPIRES"
 
 section "STEP 2: ledger, which Helm installed, gets no Stage and no Flux object"
 helm_owned() { row ledger staging | jq -e '.placement.provenance == "unknown" and (.placement.evidence | contains("Helm")) and (.stage // "") == ""' >/dev/null 2>&1; }
@@ -456,7 +482,7 @@ runs_payments() {
 eventually 60 runs_payments || fail "payments 1.5.0 does not run in staging: $(kubectl -n staging get ocirepository,kustomization payments-staging -o yaml)"
 pass "carol's approval confirmed the placement, created payments-deployer, unsuspended the Flux objects at 1.5.0 and payments runs in staging"
 
-section "STEP 6: alice confirms the proposed preview rung; payments-preview takes the registry"
+section "STEP 6: alice confirms the proposed preview rung; payments waits for namespace preview"
 proposes_preview() { view | jq -e '[.proposal[]? | select(.name == "preview")] | length == 1' >/dev/null 2>&1; }
 eventually 40 proposes_preview || fail "Pacto does not propose preview: $(view | jq -c .proposal)"
 # No API serves environmentladders, so `kubectl create clusterrole` refuses it:
@@ -477,14 +503,107 @@ helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set-json "delivery.i
   || fail "the promoter did not take alice's approver signer"
 preview_confirmed() { view | jq -e '([.confirmed[]? | select(.name == "preview")] | length == 1) and .confirmedBy == "oidc:alice@acme.test"' >/dev/null 2>&1; }
 eventually 60 preview_confirmed || fail "the installation ladder does not hold preview confirmed by oidc:alice@acme.test: $(view | jq -c '{confirmed, confirmedBy, notes}')"
+waits_namespace() { row payments preview | jq -e '(.reason // "") | startswith("waiting: confirm namespace preview")' >/dev/null 2>&1; }
+eventually 60 waits_namespace || fail "payments' preview row does not wait for namespace preview: $(row payments preview)"
+! kubectl get namespace preview >/dev/null 2>&1 || fail "Pacto created namespace preview before a person let it"
+pass "alice confirmed preview ($out); payments' preview waits for a person to let Pacto create namespace preview"
+
+section "STEP 7: alice lets Pacto create preview; payments-preview takes the registry"
+LADDER_ISSUER_2=https://idp-ladder-namespaces.acme.test
+candidates() { kubectl -n "$DNS" get configmap pacto-delivery-placements -o jsonpath='{.data.namespaces\.json}' 2>/dev/null || echo '[]'; }
+lists_preview() { candidates | jq -e 'index("preview") != null' >/dev/null 2>&1; }
+eventually 30 lists_preview || fail "the namespace candidates do not list preview: $(candidates)"
+view > "$WORK/view.json"
+out="$(reg "$LADDER_BIN" -root "$WORK/ladder-root-2.json" -view "$WORK/view.json" -cluster "$CLUSTER_UID" -email alice@acme.test \
+  -issuer "$LADDER_ISSUER_2" -namespaces "$(candidates | jq -r 'join(",")')" 2>&1)" \
+  || { echo "$out" >&2; fail "laddersign could not let Pacto create the namespace candidates"; }
+# The second signature comes from its own private Sigstore: the promoter lists
+# both, so the first record keeps verifying.
+SIGNERS="$(jq -c --arg i "$LADDER_ISSUER_2" --rawfile r "$WORK/ladder-root-2.json" '. + [{issuer: $i, usernamePrefix: "oidc:", subjects: "[^@]+@acme\\.test", trustedRoot: $r}]' <<<"$SIGNERS")"
+helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set-json "delivery.identities.signers=$SIGNERS" --wait --timeout 300s >/dev/null \
+  || fail "the promoter did not take alice's second approver signer"
+pacto_namespace() {
+  kubectl get namespace preview -o json 2>/dev/null | jq -e '.metadata.labels["delivery.pacto.trianalab.io/managed-by"] == "pacto"
+    and .metadata.annotations["delivery.pacto.trianalab.io/keep"] == "true"' >/dev/null
+}
+eventually 60 pacto_namespace || fail "Pacto did not create the namespace preview: $(row payments preview)"
+PREVIEW_UID="$(kubectl get namespace preview -o jsonpath='{.metadata.uid}')"
+# private_state — the promoter's own record of what it created, which a label
+# never stands in for.
+private_state() { kubectl -n "$DNS" get configmap pacto-delivery-placements -o jsonpath='{.data.stages\.json}' 2>/dev/null; }
+recorded_preview() { private_state | jq -e --arg u "$PREVIEW_UID" 'any(.objects[]; .kind == "Namespace" and .name == "preview" and .uid == $u)' >/dev/null 2>&1; }
+eventually 20 recorded_preview || fail "the private state does not record namespace preview as $PREVIEW_UID: $(private_state | jq -c '[.objects[] | select(.kind == "Namespace")]')"
 eventually 60 has_stage preview payments-preview || fail "no Stage preview/payments-preview appeared: $(row payments preview)"
 stage_json preview payments-preview | jq -e '.spec.candidates.registry != null and .spec.candidates.upstreamStage == null' >/dev/null \
   || fail "payments-preview does not take its versions from the registry: $(stage_json preview payments-preview | jq -c .spec.candidates)"
-pass "alice confirmed preview ($out); payments-preview is a leaf on the registry"
+pass "alice let Pacto create preview ($out); the namespace is recorded as $PREVIEW_UID and payments-preview is a leaf on the registry"
 
-section "STEP 7: checkout's temporary environment pr-412 retires after it expires; the workload stays"
-eventually 40 has_stage pr-412 checkout-pr-412 || fail "no Stage pr-412/checkout-pr-412 appeared before it expired: $(row checkout pr-412)"
-[ -n "$(flux_of pr-412 checkout-pr-412)" ] || fail "checkout-pr-412 has no Flux objects"
+section "STEP 8: payments earned one service-wide raise; carol approves it once"
+for n in production preview; do
+  kubectl -n "$n" create rolebinding carol-edit --clusterrole=edit --user=carol --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+done
+# One verified promote earns it on each Stage. The promoter's update path
+# leaves spec.autonomy and spec.gates alone; a 20s verify window keeps the run
+# short.
+for p in staging/payments-staging production/payments-production preview/payments-preview; do
+  kubectl -n "${p%/*}" patch stage "${p#*/}" --type merge -p '{"spec":{"autonomy":{"proposeAfter":1},"gates":{"verify":{"window":"20s"}}}}' >/dev/null \
+    || fail "the run could not set proposeAfter=1 on $p"
+done
+# open_op NS STAGE — the newest promote of STAGE to 1.5.0 still open.
+open_op() {
+  ops "$1" | jq -r --arg s "$2" --arg d "$P150" '[.items[] | select(.spec.stage == $s and .spec.params.to == $d
+    and .spec.type == "delivery.pacto.trianalab.io/promote" and .status.phase != "Concluded")] | sort_by(.metadata.creationTimestamp) | last | .metadata.name // ""'
+}
+has_open_op() { [ -n "$(open_op "$1" "$2")" ]; }
+# first_promote NS STAGE — carol approves the first promote of 1.5.0 on STAGE,
+# which confirms its placement; the run drops spec.verify from the pointer, as
+# STEP 5 explains, and the promote ships verified.
+first_promote() {
+  local ns="$1" st="$2" op
+  eventually 150 has_open_op "$ns" "$st" || fail "no open promote of $st to 1.5.0 appeared in $ns"
+  op="$(open_op "$ns" "$st")"
+  eventually 60 held "$ns" "$op" || fail "$ns/$op was never held for a person: $(field "$ns" "$op" phase) $(field "$ns" "$op" reason)"
+  approve carol team-payments "$ns" "$op"
+  at_p150() { kubectl -n "$ns" get ocirepository "$st" -o json | jq -e --arg d "$P150" '.spec.suspend == false and .spec.ref.digest == $d' >/dev/null; }
+  eventually 60 at_p150 || fail "the pointer of $ns/$st was not unsuspended at $P150"
+  if kubectl -n "$ns" get ocirepository "$st" -o json | jq -e '.spec.verify != null' >/dev/null; then
+    kubectl -n "$ns" patch ocirepository "$st" --type=json -p '[{"op": "remove", "path": "/spec/verify"}]' >/dev/null \
+      || fail "the run could not drop spec.verify from the pointer of $ns/$st"
+  fi
+  DELIVERY_CONCLUDE_WAIT=100 wait_concluded "$ns" "$op" Succeeded/Verified
+}
+first_promote production payments-production
+eventually 90 published_in preview payments-preview "$P150" || fail "payments 1.5.0 never reached status.published of payments-preview"
+first_promote preview payments-preview
+ramps() {
+  kubectl get operations.delivery.pacto.trianalab.io -A -o json |
+    jq -r '[.items[] | select(.spec.type == "delivery.pacto.trianalab.io/autonomy-ramp") | "\(.metadata.namespace)/\(.metadata.name)"] | join(" ")'
+}
+one_ramp() { [ "$(wc -w <<<"$(ramps)" | tr -d ' ')" = 1 ]; }
+eventually 60 one_ramp || fail "the promoter did not raise exactly one autonomy-ramp: $(ramps)"
+RAMP="$(ramps)"
+RNS="${RAMP%/*}" RAMP="${RAMP#*/}"
+# The anchor is payments' first Stage in ladder order: preview and staging
+# both take the registry, and preview/payments-preview sorts first.
+[ "$RNS" = preview ] && [[ "$RAMP" == payments-preview-ramp-* ]] || fail "the ramp is not raised on preview/payments-preview: $RNS/$RAMP"
+kubectl -n "$RNS" get operation "$RAMP" -o json | jq -e --arg c "system:serviceaccount:${DNS}:pacto-operator-delivery" \
+  '.spec.params.stages == ["preview/payments-preview", "staging/payments-staging"] and .spec.actor.user == $c' >/dev/null \
+  || fail "the ramp does not lift exactly preview and staging as the promoter: $(kubectl -n "$RNS" get operation "$RAMP" -o json | jq -c '{params: .spec.params, actor: .spec.actor}')"
+eventually 60 held "$RNS" "$RAMP" || fail "$RNS/$RAMP was never held for a person: $(field "$RNS" "$RAMP" phase) $(field "$RNS" "$RAMP" reason)"
+approve carol team-payments "$RNS" "$RAMP"
+wait_concluded "$RNS" "$RAMP" Succeeded/Unverified
+[[ "$(field "$RNS" "$RAMP" reason)" == "AutonomyRaised: payments automatic on preview/payments-preview, staging/payments-staging; production keeps approval" ]] \
+  || fail "$RNS/$RAMP concluded with the reason $(field "$RNS" "$RAMP" reason)"
+asks() { kubectl -n "$1" get stage "$2" -o json | jq -e '.spec.approval.always == true' >/dev/null; }
+! asks staging payments-staging || fail "payments-staging still asks a person for every promote"
+! asks preview payments-preview || fail "payments-preview still asks a person for every promote"
+asks production payments-production || fail "payments-production no longer asks a person for every promote"
+always 10 one_ramp || fail "a second autonomy-ramp appeared: $(ramps)"
+APPROVALS="$(kubectl -n "$RNS" get approvals -o json | jq --arg o "$RAMP" '[.items[] | select(.spec.operation == $o)] | length')"
+[ "$APPROVALS" = 1 ] || fail "$RNS/$RAMP took $APPROVALS approvals, want 1"
+pass "one autonomy-ramp ($RNS/$RAMP), one approval: staging and preview ship without a person, production keeps approval.always"
+
+section "STEP 9: checkout's temporary environment pr-412 retires after it expires; the workload stays"
 expired() { [ "$(date -u +%s)" -ge "$(date -u -d "$EXPIRES" +%s 2>/dev/null || date -u -j -f %Y-%m-%dT%H:%M:%SZ "$EXPIRES" +%s)" ]; }
 until expired; do sleep 10; done
 retired() { no_stage pr-412 checkout-pr-412 && [ -z "$(flux_of pr-412 checkout-pr-412)" ]; }
@@ -501,7 +620,7 @@ eventually 20 retire_event || fail "retiring checkout-pr-412 emitted no Environm
 [ "$(deleted pr-412/checkout-pr-412)" = 1 ] || fail "retiring checkout-pr-412 emitted $(deleted pr-412/checkout-pr-412) EnvironmentDeleted Events, want 1"
 pass "checkout-pr-412 and its Flux objects retired after $EXPIRES plus 1m; the checkout Deployment and pr-412 stay; one EnvironmentDeleted"
 
-section "STEP 8: a managed Stage deleted while the promoter is down gives one EnvironmentDeleted"
+section "STEP 10: a managed Stage deleted while the promoter is down gives one EnvironmentDeleted"
 kubectl -n "$DNS" scale deploy pacto-operator-delivery --replicas=0 >/dev/null
 kubectl -n "$DNS" wait --for=delete pod -l app.kubernetes.io/component=delivery-promoter --timeout=120s >/dev/null 2>&1 || true
 kubectl -n production delete stage payments-production --wait --timeout=60s >/dev/null || fail "kubectl could not delete payments-production"
@@ -513,6 +632,48 @@ once() { [ "$(deleted production/payments-production)" = 1 ]; }
 always 10 once || fail "the missed delete emitted $(deleted production/payments-production) EnvironmentDeleted Events, want 1"
 eventually 40 has_stage production payments-production || fail "the promoter did not create payments-production again"
 pass "the delete made while the promoter was down emitted exactly one EnvironmentDeleted, and payments-production is back"
+
+section "STEP 11: helm uninstall releases every finalizer and keeps the namespaces"
+HOOK=pacto-operator-delivery-uninstall
+helm get values pacto -n "$NS" -o yaml > "$WORK/values.yaml" || fail "helm get values pacto failed"
+helm uninstall pacto -n "$NS" --wait --timeout 300s >/dev/null || fail "helm uninstall pacto did not finish"
+log="$(kubectl -n "$NS" logs "job/$HOOK" 2>&1)" || fail "the uninstall hook's log cannot be read: $log"
+holding() { kubectl get operations.delivery.pacto.trianalab.io -A -o json | jq -r '[.items[] | select((.metadata.finalizers // []) | index("delivery.pacto.trianalab.io/record")) | "\(.metadata.namespace)/\(.metadata.name)"] | join(" ")'; }
+[ -z "$(holding)" ] || fail "operations still hold the record finalizer after uninstall: $(holding); hook log: $log"
+[ "$(kubectl get namespace preview -o jsonpath='{.metadata.uid}' 2>/dev/null)" = "$PREVIEW_UID" ] || fail "uninstall deleted the namespace preview Pacto created; hook log: $log"
+kubectl -n staging get deploy payments >/dev/null 2>&1 || fail "uninstall deleted the payments Deployment in staging"
+# hook_rbac — every hook object but the Job, which keeps its log readable.
+hook_rbac() {
+  kubectl -n "$NS" get serviceaccount "$HOOK" -o name 2>/dev/null || true
+  kubectl get clusterrole "$HOOK" -o name 2>/dev/null || true
+  kubectl get clusterrolebinding "$HOOK" -o name 2>/dev/null || true
+  kubectl -n "$DNS" get role,rolebinding "$HOOK" -o name 2>/dev/null || true
+}
+[ -z "$(hook_rbac)" ] || fail "the uninstall hook left RBAC behind: $(hook_rbac)"
+pass "helm uninstall released every record finalizer, kept preview and the payments workload and left no hook RBAC"
+
+section "STEP 12: with delivery.uninstall.deleteNamespaces helm uninstall deletes only preview"
+helm install pacto "$PACTO_CHART" -n "$NS" -f "$WORK/values.yaml" --set delivery.uninstall.deleteNamespaces=true --wait --timeout 300s >/dev/null \
+  || fail "helm install pacto again with delivery.uninstall.deleteNamespaces did not roll out"
+# A namespace a person made and labelled as Pacto's: a label never decides.
+kubectl apply -f - >/dev/null <<'YAML'
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: handmade
+  labels: {delivery.pacto.trianalab.io/managed-by: pacto}
+  annotations: {delivery.pacto.trianalab.io/keep: "true"}
+YAML
+helm uninstall pacto -n "$NS" --wait --timeout 300s >/dev/null || fail "helm uninstall pacto with delivery.uninstall.deleteNamespaces did not finish"
+log="$(kubectl -n "$NS" logs "job/$HOOK" 2>&1)" || fail "the uninstall hook's log cannot be read: $log"
+grep -qF "uninstall: deleted namespace preview with every workload in it" <<<"$log" || fail "the hook log does not say it deleted preview: $log"
+preview_going() { ! kubectl get namespace preview >/dev/null 2>&1 || [ -n "$(kubectl get namespace preview -o jsonpath='{.metadata.deletionTimestamp}')" ]; }
+eventually 20 preview_going || fail "the namespace preview is not deleted: $(kubectl get namespace preview -o json | jq -c .metadata)"
+for n in handmade staging production; do
+  kubectl get namespace "$n" -o json 2>/dev/null | jq -e '.metadata.deletionTimestamp == null' >/dev/null || fail "uninstall deleted the namespace $n, which Pacto did not create"
+done
+[ -z "$(hook_rbac)" ] || fail "the uninstall hook left RBAC behind: $(hook_rbac)"
+pass "helm uninstall deleted preview, recorded with its UID, and kept handmade (labelled managed-by=pacto), staging and production; no hook RBAC is left"
 
 kill "$REG_PF_PID" 2>/dev/null || true
 echo "DELIVERY ENVIRONMENTS PASS"

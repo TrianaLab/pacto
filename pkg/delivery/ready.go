@@ -9,6 +9,22 @@ const (
 	// ConditionWatched says whether the running version is still re-checked
 	// after release.
 	ConditionWatched = "Watched"
+	// ConditionDeliveryPaused says whether the promoter cannot reach the
+	// registry or its watches for the Stage. It is a report: no write path
+	// reads it, so a pause moves nothing.
+	ConditionDeliveryPaused = "DeliveryPaused"
+)
+
+// The reasons of a paused Stage. The promoter writes RegistryUnreachable,
+// WatchFailed and Running on DeliveryPaused; readers derive PromoterNotSeen
+// and PromoterUnknown from the heartbeat Lease (PromoterSeen), because a
+// promoter that is down cannot write its own status.
+const (
+	PausedRegistryUnreachable = "RegistryUnreachable"
+	PausedWatchFailed         = "WatchFailed"
+	PausedPromoterNotSeen     = "PromoterNotSeen"
+	PausedPromoterUnknown     = "PromoterUnknown"
+	PausedRunning             = "Running"
 )
 
 // The reasons of a Ready condition that is False: what keeps the Stage from
@@ -73,7 +89,12 @@ func ReadyFix(reason string) string {
 
 // readyOf is the Stage's Ready condition, or nil when it has none.
 func readyOf(st StageStatus) *Condition {
-	if i := slices.IndexFunc(st.Conditions, func(c Condition) bool { return c.Type == ConditionReady }); i >= 0 {
+	return conditionOf(st, ConditionReady)
+}
+
+// conditionOf is the Stage's condition of type t, or nil when it has none.
+func conditionOf(st StageStatus, t string) *Condition {
+	if i := slices.IndexFunc(st.Conditions, func(c Condition) bool { return c.Type == t }); i >= 0 {
 		return &st.Conditions[i]
 	}
 	return nil

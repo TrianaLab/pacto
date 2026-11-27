@@ -138,7 +138,14 @@ func (r *OperationReconciler) approval(ctx context.Context, op *dv1.Operation, s
 		// A failed review is unverified: the approval is skipped and asked
 		// again on the next reconcile.
 		code, why, access := delivery.ApprovalRefusalAsking(op.Spec, op.Status, string(op.UID), s, c.created, r.Policy, r.Freshness,
-			func() delivery.WorkloadAccess { access, _ := r.access(ctx, c.id, stage); return access })
+			func() delivery.WorkloadAccess {
+				if op.Spec.Type == delivery.TypeAutonomyRamp {
+					access, _ := reviewRampAccess(ctx, r.Client, r.now(), c.id, op, stage)
+					return access
+				}
+				access, _ := r.access(ctx, c.id, stage)
+				return access
+			})
 		if code != "" {
 			skipped = "Approval " + a.Name + " by " + s.By + " does not count: " + why
 			continue

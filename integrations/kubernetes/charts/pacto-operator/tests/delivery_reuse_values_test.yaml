@@ -223,7 +223,7 @@ tests:
           count: 0
         template: templates/delivery/rbac.yaml
 
-  - it: should add only manifestInspector to the policy for values without delivery.manifestInspector and delivery on
+  - it: should add only manifestInspector and productionEnvironments to the policy for values without delivery.manifestInspector and delivery on
     set:
       delivery.enabled: true
       delivery.identities.allowEmptyHumanGroups: true
@@ -233,7 +233,7 @@ tests:
     asserts:
       - equal:
           path: data["policy.json"]
-          value: '{"agentGroups":["pacto:agents"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":[],"manifestInspector":true,"requireOwnerTeam":false}'
+          value: '{"agentGroups":["pacto:agents"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":[],"manifestInspector":true,"productionEnvironments":["production"],"requireOwnerTeam":false}'
         template: templates/delivery/identities.yaml
         documentIndex: 0
       - equal:

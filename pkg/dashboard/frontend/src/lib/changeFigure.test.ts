@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { changeModel } from './changeFigure.ts';
+import { changeModel, changeSummary } from './changeFigure.ts';
 import { timeline, sessionKey } from './narrate.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test fixture builder
@@ -93,6 +93,21 @@ describe('changeModel stations (G3)', () => {
     expect(m.stations[4].sub).toBe('stopped it: rejected');
     const c = changeModel(change({ phase: 'Concluded', outcome: 'Cancelled' }), 'prod');
     expect([c.tone, c.stations[4].sub]).toEqual(['neutral', 'stopped: cancelled']);
+  });
+
+  it('reads a service-wide raise as one raise over its Stages, never as a release of its anchor', () => {
+    const ramp = (st: Any) => {
+      const c = change(st);
+      c.explanation.spec = { ...c.explanation.spec, type: 'delivery.pacto.trianalab.io/autonomy-ramp', stage: 'receipts', params: { stages: ['test/receipts', 'staging/receipts'] } };
+      c.explanation.stage = { ...c.explanation.stage, service: { name: 'receipts' } };
+      return c;
+    };
+    const held = ramp({ phase: 'Held', plan: { verdicts: [{ result: 'Pass' }], floor: { human: true } } });
+    expect(changeSummary(held.explanation, 'test')).toBe('Raise receipts service-wide (2 Stages) waits for a person.');
+    const ok = changeModel(ramp({ phase: 'Concluded', outcome: 'Succeeded', verification: 'Unverified', approvals: [{ decision: 'approve' }] }), 'test');
+    expect([ok.at, ok.tone]).toEqual([4, 'ok']);
+    expect(view(ok).slice(4)).toEqual(['Gate|ok|a person approved the raise', 'test/receipts|ok|2 Stages stopped asking a person: no version moves|rest', 'Checks after release|neutral|none: no version moves|rest']);
+    expect(changeSummary(ramp({ phase: 'Concluded', outcome: 'Succeeded' }).explanation, 'test')).toBe('Raise receipts service-wide (2 Stages) ended: it succeeded.');
   });
 
   it('draws a confirmed or rejected trust change as nothing moving, never as a stopped or unverified release', () => {
