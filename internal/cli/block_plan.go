@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -13,7 +14,9 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // blockArgs are the flags pacto block plan and pacto block publish share:
@@ -37,7 +40,7 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.req.Version, "version", "", "the version a person publishes (MAJOR.MINOR.PATCH, above the newest)")
 	f.StringVar(&a.req.Owner, "owner", "", "the team that owns the block; required on an offering's first acceptance and on a claim")
 	f.StringVar(&a.req.Offering, "offering", "", "with external:, the platform offering the external system joins")
-	f.StringVar(&a.req.Detected, "detected", "", "with inferred: on an offering, the detection whose installation key verifies the ref: k8s:<namespace>/<name> or a file")
+	f.StringVar(&a.req.Detected, "detected", "", "with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against: k8s:<namespace>/<name> or a file")
 	f.StringVar(&a.req.ContributionTrust, "contribution-trust", "", "with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref")
 	f.StringVar(&a.req.BackstageURL, "backstage-url", "", "with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from "+backstageTokenEnv)
 	f.StringVar(&a.req.FromDraft, "from-draft", "", "accept this draft-<n> tag, signed by you")
@@ -162,6 +165,9 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 		return app.BlockCaller{}, err
 	}
 	req.Dynamic = dyn
+	if c.Start.Name() == "golden-path" && req.Detected != "" {
+		req.Create = &app.CreateFrom{AllowedFor: detectedAllowed(cmd.Context(), svc.InstallationConfig(req.Detected))}
+	}
 	if c.Kind == block.KindGoldenPath && c.Start.Name() == "inferred" && req.Registry != "" {
 		subject := "template:" + c.Start.Inferred.Repo
 		if req.Template, err = svc.InferredTemplate(cmd.Context(), req.BackstageURL, os.Getenv(backstageTokenEnv), subject); err != nil {
@@ -169,6 +175,17 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 		}
 	}
 	return app.BlockCaller{Declare: req, Seen: &app.BlockSeen{}}, nil
+}
+
+// detectedAllowed is, for every environment, the allowed lists of the one
+// installation the detection cfg reads: nil when it is not read whole or
+// advertises none, so the gate checks the values at plan.
+func detectedAllowed(ctx context.Context, cfg func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState)) func(string) *validation.AllowedLists {
+	var lists *validation.AllowedLists
+	if d, st := cfg(ctx); d != nil && st.Status == fleet.SourceAvailable {
+		lists = d.Allowed
+	}
+	return func(string) *validation.AllowedLists { return lists }
 }
 
 // blockPlanView is a plan as pacto block plan prints it under -o json; the

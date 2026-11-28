@@ -3587,6 +3587,12 @@ export interface components {
             kind: string;
             name: string;
         };
+        "Fleet.AllowedPerInstallation": {
+            /** @description The installation, by the id of the cluster its operator runs in */
+            installation: string;
+            /** @description The values its list allows, at most 50; empty allows nothing */
+            values: string[];
+        };
         "Fleet.AttentionCategoryCount": {
             category: string;
             /** Format: int64 */
@@ -5768,6 +5774,15 @@ export interface components {
             state: "drifted" | "unknown";
         };
         "Fleet.OfferingParameter": {
+            /** @description The values each installation in your view allows, one entry per installation and never an intersection, at most 8 */
+            allowed?: components["schemas"]["Fleet.AllowedPerInstallation"][] | null;
+            /**
+             * @description The installation list the field's value must be in
+             * @enum {string}
+             */
+            allowedList?: "domains" | "issuers" | "identity-providers";
+            /** @description Some installation's list is not read here: its row is missing or hidden from you, or it advertises none. A value outside allowed may still be refused there */
+            allowedUnknown?: boolean;
             /** @description The provider's configuration the field belongs to */
             configuration: string;
             default?: unknown;

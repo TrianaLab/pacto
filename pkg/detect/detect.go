@@ -200,6 +200,10 @@ func Encode(res Result) ([]byte, error) {
 			o.Observed = slices.Clone(o.Observed)
 			inst.Offerings = &o
 		}
+		if inst.Allowed != nil {
+			a := *inst.Allowed // sanitize replaces the lists, never edits them
+			inst.Allowed = &a
+		}
 		res.Installation = &inst
 	}
 	res.SchemaVersion = SchemaVersion

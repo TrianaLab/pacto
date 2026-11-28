@@ -79,11 +79,11 @@ func TestMCPFleetGetExternalRestricted(t *testing.T) {
 
 func TestMCPFleetEntitiesClass(t *testing.T) {
 	q := externalFleet(t)
-	got := listedKeys(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), map[string]any{"kind": "external", "class": "unclassified"}))
+	got := listedKeys(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil), map[string]any{"kind": "external", "class": "unclassified"}))
 	if len(got) != 1 || got[0] != "external/legacy-mq" {
 		t.Errorf("class unclassified = %v, want legacy-mq", got)
 	}
-	if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), map[string]any{"class": "bogus"}); !res.IsError {
+	if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil), map[string]any{"class": "bogus"}); !res.IsError {
 		t.Errorf("an unknown class = %s, want an error result", resultText(t, res))
 	}
 }
@@ -285,11 +285,11 @@ func TestMCPEntitiesOutsideContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := listedKeys(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(fleet.NewQuery(snap), false), map[string]any{"outside_contract": true}))
+	got := listedKeys(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(fleet.NewQuery(snap), false, nil), map[string]any{"outside_contract": true}))
 	if len(got) != 1 || got[0] != "external/aws/rds/123456789012/eu-west-1/orders-db" {
 		t.Errorf("outside_contract = %v", got)
 	}
-	if got := listedKeys(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(externalFleet(t), false), map[string]any{"outside_contract": true})); len(got) != 0 {
+	if got := listedKeys(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(externalFleet(t), false, nil), map[string]any{"outside_contract": true})); len(got) != 0 {
 		t.Errorf("no managed resource, yet %v", got)
 	}
 }

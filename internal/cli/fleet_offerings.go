@@ -28,7 +28,8 @@ func newFleetOfferingsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			"its source object, producer, classes and the pacto block plan offering/<name> command a person runs to accept it. " +
 			"With --consumable it lists the offerings you may consume: accepted, with a closed parameter schema and visible to you, " +
 			"each provider with its version, digest, publisher, classes, contract fields (set once, the same in every environment), " +
-			"tunable fields with their bounds, guarantees and a snippet (in --output-format json) to add to a contract. " +
+			"tunable fields with their bounds, the values a field closed against an installation list may take (read from --detected), " +
+			"guarantees and a snippet (in --output-format json) to add to a contract. " +
 			"Acceptance covers the listed digest; run pacto lock to pin it. A partial answer leaves a missing offering unknown.",
 		Args:              cobra.NoArgs,
 		ValidArgsFunction: noCompletions,
@@ -41,7 +42,11 @@ func newFleetOfferingsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			consumable, _ := cmd.Flags().GetBool("consumable")
 			limit, _ := cmd.Flags().GetInt("limit")
 			offset, _ := cmd.Flags().GetInt("offset")
+			detected, _ := cmd.Flags().GetString("detected")
 			f := fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}, Consumable: consumable, Limit: limit, Offset: offset}
+			if consumable {
+				f.Installations = fleet.DeclaredInstallations(cmd.Context(), svc.InstallationConfig(detected))
+			}
 			what := fleet.DeclarationDeclared
 			switch {
 			case inferred:
@@ -53,7 +58,6 @@ func newFleetOfferingsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			detected, _ := cmd.Flags().GetString("detected")
 			return printFleetOfferings(cmd, offeringsAnswer(q.SnapshotForSerialization(), res), what, detected, v.GetString(outputFormatKey))
 		},
 	}
@@ -277,11 +281,14 @@ func printConsumable(w io.Writer, o fleet.EntityRef) {
 			state += ", deprecated"
 		}
 		_, _ = fmt.Fprintf(w, "%s  %s  %s  %s  %s, publisher %s\n", o.Label, serviceName(p.Service), p.Version, shortDigest(p.Digest), state, p.Publisher)
-		var contract, tunable []string
+		var contract, tunable, allowed []string
 		for _, x := range p.Parameters {
 			path := x.Path
 			if len(p.SchemaPaths) > 1 {
 				path = x.Configuration + "." + path // several configurations may share a field name
+			}
+			if x.AllowedList != "" {
+				allowed = append(allowed, path+": "+allowedText(x))
 			}
 			if x.Tier == schemax.TierTunable {
 				tunable = append(tunable, strings.TrimSpace(path+" "+boundsText(x)))
@@ -298,6 +305,9 @@ func printConsumable(w io.Writer, o fleet.EntityRef) {
 			consumableLine(w, "contract", strings.Join(contract, ", ")+"  (set once, same in every environment)")
 		}
 		consumableLine(w, "tunable", strings.Join(tunable, ", "))
+		for _, line := range allowed {
+			_, _ = fmt.Fprintf(w, "  %s\n", line)
+		}
 		if p.ParametersTruncated {
 			consumableLine(w, "parameters", fmt.Sprintf("%d of %d shown", len(p.Parameters), p.ParametersTotal))
 		}
@@ -307,6 +317,31 @@ func printConsumable(w io.Writer, o fleet.EntityRef) {
 	if c.ProvidersTruncated {
 		_, _ = fmt.Fprintf(w, "  ... %d of %d providers shown\n", len(c.Providers), c.ProvidersTotal)
 	}
+}
+
+// allowedText is what a field closed against an installation list may
+// take: per installation its values (under a domain, else one of them),
+// and whether some installation's list is unknown.
+func allowedText(p fleet.OfferingParameter) string {
+	verb := "one of "
+	if p.AllowedList == schemax.AllowedDomains {
+		verb = "under "
+	}
+	var parts []string
+	for _, a := range p.Allowed {
+		text := verb + strings.Join(a.Values, ", ")
+		if len(a.Values) == 0 {
+			text = "nothing: the installation allows no " + p.AllowedList
+		}
+		if len(p.Allowed) > 1 {
+			text = a.Installation + " " + text
+		}
+		parts = append(parts, text)
+	}
+	if p.AllowedUnknown {
+		parts = append(parts, "the allowed "+p.AllowedList+" of an installation are not read here: the gate checks them at plan")
+	}
+	return strings.Join(parts, "; ")
 }
 
 // serviceName is a service reference's domain and name, the readable form of its key.

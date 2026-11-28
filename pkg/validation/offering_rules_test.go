@@ -220,3 +220,15 @@ func TestEnvironmentValuesApplyOfferingRules(t *testing.T) {
 		t.Fatalf("environments %+v", env)
 	}
 }
+
+func TestAllowedListsNamed(t *testing.T) {
+	l := &AllowedLists{Domains: []string{"d"}, Issuers: []string{"i"}, IdentityProviders: []string{"p"}}
+	for name, want := range map[string]string{"domains": "d", "issuers": "i", "identity-providers": "p"} {
+		if got := l.Named(name); len(got) != 1 || got[0] != want {
+			t.Errorf("Named(%s) = %v", name, got)
+		}
+	}
+	if got := l.Named("zones"); got != nil {
+		t.Errorf("an unknown list = %v", got)
+	}
+}

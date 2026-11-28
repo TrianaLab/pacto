@@ -64,6 +64,10 @@ type CreateFrom struct {
 	// at (<dashboard URL>#/fleet/services/<golden path key>), set by a host
 	// that serves one; a written draft's AcceptURL adds its name and tag.
 	ReviewURL string
+	// AllowedFor is the allowed lists of the installation an environment
+	// targets, nil when they are not read (then the gate checks them at
+	// plan); a nil AllowedFor reads none.
+	AllowedFor func(env string) *validation.AllowedLists
 }
 
 // OfferingPick is the values a create sets on one offering: once for every
@@ -604,6 +608,39 @@ func (d *createDoc) checkConfiguration(i int, cfgName, name string, schema, cfg 
 			continue
 		}
 		d.refusals = append(d.refusals, createRefusal(r, i, cfgName, name, initCLI))
+	}
+	d.checkAllowed(in, func(r refusal.Refusal) { refuse(createRefusal(r, i, cfgName, name, initCLI)) })
+}
+
+// allowedCodes are the refusals of a value outside an installation list.
+var allowedCodes = []refusal.Code{refusal.HostNotAllowed, refusal.IssuerNotAllowed, refusal.IdentityProviderNotAllowed}
+
+// checkAllowed checks in's values, once and for each environment the
+// document declares, against the allowed lists of the installation that
+// environment targets, never an intersection: a value set once is refused
+// for each environment whose list does not hold it, named in the message.
+// An environment whose lists are not read checks nothing here.
+func (d *createDoc) checkAllowed(in block.Input, refuse func(refusal.Refusal)) {
+	if d.c.AllowedFor == nil {
+		return
+	}
+	for _, e := range d.environments() {
+		env, _ := e["name"].(string)
+		lists := d.c.AllowedFor(env)
+		if lists == nil {
+			continue
+		}
+		one := in
+		one.Environments, one.Facts.Allowed = map[string]map[string]any{}, lists
+		if v, ok := in.Environments[env]; ok {
+			one.Environments[env] = v
+		}
+		for _, r := range block.Check(context.Background(), one) {
+			if slices.Contains(allowedCodes, r.Code) {
+				r.Message += " (environment " + env + ")"
+				refuse(r)
+			}
+		}
 	}
 }
 

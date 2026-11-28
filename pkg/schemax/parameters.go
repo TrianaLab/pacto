@@ -9,7 +9,8 @@ import (
 // dot-notation path, type, tier (see [TierAt]), whether its parent object
 // requires it and the bounds its schema declares. A sensitive field (one that
 // is writeOnly, holds a writeOnly node or sits under a writeOnly object) has
-// no Default and no Enum, since either can hold its value.
+// no Default and no Enum, since either can hold its value. Allowed is the
+// installation list the field is closed against (see [Allowed]), "" for none.
 type Parameter struct {
 	Path             string
 	Type             string
@@ -25,6 +26,7 @@ type Parameter struct {
 	Pattern          string
 	Default          any
 	Sensitive        bool
+	Allowed          string
 }
 
 // Parameters lists the leaf fields of the configuration schema doc (a parsed
@@ -83,6 +85,9 @@ func parameter(root, node map[string]any, path []string, required, sensitive boo
 		p.Type, _ = list[0].(string)
 	}
 	p.Pattern, _ = node["pattern"].(string)
+	if list, ok := Allowed(node); ok {
+		p.Allowed = list
+	}
 	if sensitive {
 		return p
 	}

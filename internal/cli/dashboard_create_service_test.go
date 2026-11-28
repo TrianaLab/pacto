@@ -383,9 +383,9 @@ func TestCreateFilesBounded(t *testing.T) {
 
 func TestOfferingViewsRequestedFirst(t *testing.T) {
 	q := consumableQuery(t)
-	other := offeringViews(q, nil)
+	other := offeringViews(q, nil, nil)
 	expect(t, len(other) == 1 && other[0].Offering == "postgresql" && !other[0].Requested, "%+v", other)
-	asked := offeringViews(q, []string{"postgresql"})
+	asked := offeringViews(q, nil, []string{"postgresql"})
 	expect(t, len(asked) == 1 && asked[0].Requested, "%+v", asked)
 	expect(t, asked[0].ParametersTotal == len(asked[0].Parameters) && asked[0].ClassesTotal == len(asked[0].Classes), "totals %+v", asked[0])
 	expect(t, len(asked[0].Guarantees) == 1 && asked[0].Guarantees[0].Interface == "sql" && asked[0].Guarantees[0].Text != "",
@@ -460,4 +460,12 @@ func TestCreateServicePlanPartialOfferings(t *testing.T) {
 	in.Offerings = []dashboard.CreateServiceOffering{{Offering: "postgresql", Values: map[string]any{"storageGB": 900}}}
 	ans := h.plan(t, in)
 	expect(t, ans.Plan == nil && ans.ConsumableCompleteness == string(fleet.CompletenessPartial) && ans.ConsumableAsOf != "", "%+v", ans)
+}
+
+// TestAllowedForReadsTheEnvironmentsInstallation: a create checks each
+// environment against the installation its view maps it to; with none
+// read, nothing.
+func TestAllowedForReadsTheEnvironmentsInstallation(t *testing.T) {
+	q := consumableQuery(t)
+	expect(t, allowedFor(q, nil)("prod") == nil, "an unread installation gave lists")
 }

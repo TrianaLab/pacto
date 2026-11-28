@@ -184,7 +184,7 @@ func registerFleetTools(server *mcpsdk.Server, src FleetQuerySource, opts FleetO
 	addFleetTool(server, fleetStatusTool(), src, opts, fleetStatusHandler)
 	addFleetTool(server, fleetExplainTool(), src, opts, fleetExplainHandler)
 	addFleetTool(server, fleetEntitiesTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetEntitiesArgs, any] {
-		return fleetEntitiesHandler(q, link)
+		return fleetEntitiesHandler(q, link, opts.InstallationConfig)
 	})
 	addFleetTool(server, fleetEntityTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetEntityArgs, any] {
 		return fleetEntityHandler(q, link, opts.Reached, served)
@@ -598,7 +598,7 @@ func fleetEntitiesTool() *mcpsdk.Tool {
 			"source_health":     {Type: "string", Description: "Sources by health (incomplete: partial, stale or unavailable)", Enum: []string{"available", "partial", "stale", "unavailable", "incomplete"}},
 			"lifecycle":         {Type: "string", Description: "Offerings whose worst provider lifecycle (each provider's newest revision a target runs, else its newest readable one), or services whose newest revision, is this", Enum: []string{fleet.LifecycleDeprecated, fleet.LifecycleSunset}},
 			"failed":            {Type: "boolean", Description: "With kind offering: offerings with at least one failed provisioning request"},
-			"consumable":        {Type: "boolean", Description: "Only the offerings you may consume (implies kind=offering): accepted, closed parameter schema, visible to you. Each row's consumable lists providers with version, digest, publisher, classes, parameters (tier contract: set once; tunable: may differ per environment; bounds), guarantees and a snippet to add to a contract. A partial answer means a missing offering is unknown"},
+			"consumable":        {Type: "boolean", Description: "Only the offerings you may consume (implies kind=offering): accepted, closed parameter schema, visible to you. Each row's consumable lists providers with version, digest, publisher, classes, parameters (tier contract: set once; tunable: may differ per environment; bounds; a field closed against an installation list carries allowedList, allowed with the values each installation allows and allowedUnknown when a list is not read), guarantees and a snippet to add to a contract. A partial answer means a missing offering is unknown"},
 			"class":             {Type: "string", Description: "External systems of this class (lists kind external when kind is empty)", Enum: fleet.ExternalClasses()},
 			"outside_contract":  {Type: "boolean", Description: "External systems with a managed resource no offering produced (lists kind external when kind is empty)"},
 			"limit":             {Type: "integer", Description: "Maximum results (bounded)"},
@@ -644,8 +644,10 @@ type fleetEntitiesArgs struct {
 	Offset          int    `json:"offset"`
 }
 
-func fleetEntitiesHandler(q *fleet.Query, link bool) mcpsdk.ToolHandlerFor[fleetEntitiesArgs, any] {
-	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetEntitiesArgs) (*mcpsdk.CallToolResult, any, error) {
+// fleetEntitiesHandler lists entities on q; a consumable list reads the
+// allowed values of the installation installation reads.
+func fleetEntitiesHandler(q *fleet.Query, link bool, installation func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState)) mcpsdk.ToolHandlerFor[fleetEntitiesArgs, any] {
+	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a fleetEntitiesArgs) (*mcpsdk.CallToolResult, any, error) {
 		if a.Environment != "" && a.Phase == "" && a.Kind != string(fleet.KindTarget) {
 			// ponytail: kind=target is the one listing where environment stands alone.
 			return nil, nil, &fleet.InvalidQueryError{Field: "environment", Value: a.Environment,
@@ -658,6 +660,9 @@ func fleetEntitiesHandler(q *fleet.Query, link bool) mcpsdk.ToolHandlerFor[fleet
 			HasNonCompliant: a.HasNonCompliant, SourceKind: a.SourceKind, Lifecycle: a.Lifecycle, Failed: a.Failed,
 			Capability: a.Capability, Domain: a.Domain, Service: a.Service, Source: a.Source,
 			Scope: a.Scope, Readiness: a.Readiness, SourceHealth: a.SourceHealth, Class: a.Class, OutsideContract: a.OutsideContract, Consumable: a.Consumable,
+		}
+		if a.Consumable {
+			f.Installations = fleet.DeclaredInstallations(ctx, installation)
 		}
 		if a.Consumable && a.Kind == "" {
 			a.Kind = string(fleet.KindOffering) // ListKinds stays as is; validateConsumable refuses any other kind

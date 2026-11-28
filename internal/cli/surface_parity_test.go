@@ -1002,9 +1002,10 @@ var filterSurfaces = []struct {
 // unexposedFields are the filter fields no surface takes as a parameter,
 // each with why.
 var unexposedFields = map[string]string{
-	"MapQuery.EnvironmentOrder": "the dashboard orders environments by the Stages the signed-in person may read; the CLI and MCP list them by name and say so",
-	"MapQuery.OrderWhy":         "why the environments read by name, which the dashboard reads from the Stages and the CLI and MCP leave to the default",
-	"MapFocusQuery.PerColumn":   "a focus column shows 9 services at most on every surface (decision D6); only the Go API asks fewer",
+	"MapQuery.EnvironmentOrder":  "the dashboard orders environments by the Stages the signed-in person may read; the CLI and MCP list them by name and say so",
+	"MapQuery.OrderWhy":          "why the environments read by name, which the dashboard reads from the Stages and the CLI and MCP leave to the default",
+	"MapFocusQuery.PerColumn":    "a focus column shows 9 services at most on every surface (decision D6); only the Go API asks fewer",
+	"EntityFilter.Installations": "each host reads its own installation (--detected on the CLI, the detection the dashboard and MCP server were started with); no caller names one",
 }
 
 // unreachableFields lists every filter field no row of its surfaces names.

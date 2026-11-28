@@ -21,6 +21,20 @@ type AllowedLists struct {
 	Domains, Issuers, IdentityProviders []string
 }
 
+// Named is the list l holds under name, one of schemax.AllowedListNames;
+// nil for any other name.
+func (l *AllowedLists) Named(name string) []string {
+	switch name {
+	case schemax.AllowedDomains:
+		return l.Domains
+	case schemax.AllowedIssuers:
+		return l.Issuers
+	case schemax.AllowedIdentityProviders:
+		return l.IdentityProviders
+	}
+	return nil
+}
+
 // RuleFinding is one value an offering's keyword rules refuse, or a note
 // (family info) that a rule could not be checked: its code, its path inside
 // the values, what happened (the field left out: callers write
@@ -88,17 +102,13 @@ func asMap(v any) map[string]any {
 type allowedRule struct {
 	code        refusal.Code
 	label, key  string
-	values      func(*AllowedLists) []string
 	allowedText string // the next step's verb phrase before the list
 }
 
 var allowedRules = map[string]allowedRule{
-	schemax.AllowedDomains: {refusal.HostNotAllowed, "domains", "idp.allowed.domains",
-		func(l *AllowedLists) []string { return l.Domains }, "use a host under "},
-	schemax.AllowedIssuers: {refusal.IssuerNotAllowed, "issuers", "idp.allowed.issuers",
-		func(l *AllowedLists) []string { return l.Issuers }, "use one of "},
-	schemax.AllowedIdentityProviders: {refusal.IdentityProviderNotAllowed, "identity providers", "idp.allowed.identityProviders",
-		func(l *AllowedLists) []string { return l.IdentityProviders }, "use one of "},
+	schemax.AllowedDomains:           {refusal.HostNotAllowed, "domains", "idp.allowed.domains", "use a host under "},
+	schemax.AllowedIssuers:           {refusal.IssuerNotAllowed, "issuers", "idp.allowed.issuers", "use one of "},
+	schemax.AllowedIdentityProviders: {refusal.IdentityProviderNotAllowed, "identity providers", "idp.allowed.identityProviders", "use one of "},
 }
 
 // allowedFindings judges v, the value at path at of a field closed against
@@ -116,7 +126,7 @@ func allowedFindings(list string, at []string, v any, lists *AllowedLists, secre
 			Message: "checked at plan against the allowed " + rule.label + " of the installation its environment targets",
 			Next:    "plan the change against its environment: the gate reads that installation's list"}}
 	}
-	allowed := rule.values(lists)
+	allowed := lists.Named(list)
 	ok := slices.Contains(allowed, s)
 	if list == schemax.AllowedDomains {
 		ok = hostAllowed(s, allowed)

@@ -141,3 +141,15 @@ func TestComposedSchemas(t *testing.T) {
 		t.Errorf("allOf choices = %v", got)
 	}
 }
+
+// TestParametersAllowedList: a field closed against an installation list
+// names it; an unknown list name is no list.
+func TestParametersAllowedList(t *testing.T) {
+	ps := Parameters(map[string]any{"type": "object", "properties": map[string]any{
+		"host":   map[string]any{"type": "string", AllowedKeyword: AllowedDomains},
+		"issuer": map[string]any{"type": "string", AllowedKeyword: "zones"},
+	}})
+	if ps[0].Path != "host" || ps[0].Allowed != AllowedDomains || ps[1].Allowed != "" {
+		t.Errorf("parameters = %+v", ps)
+	}
+}
