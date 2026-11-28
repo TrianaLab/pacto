@@ -25,6 +25,10 @@ vi.mock('./lib/api.ts', () => ({
     // The '#/delivery/inbox' case mounts the inbox view, which loads on mount. The
     // test reads only the permissions note, so the load is left pending.
     deliveryInbox: () => new Promise(() => {}),
+    // The inbox view also reads the fleet's service names (delivery links) and the
+    // Stages; both stay pending for the same reason, so no read rejects unhandled.
+    fleetEntities: () => new Promise(() => {}),
+    deliveryEnvironments: () => new Promise(() => {}),
   },
 }));
 
