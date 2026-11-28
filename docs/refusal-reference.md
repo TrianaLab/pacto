@@ -173,11 +173,11 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `LifecycleUnresolved` | Pacto checked the lifecycle and could not resolve it | `pacto delivery lifecycle <service>` | `pacto_delivery_lifecycle` |
 | `DeliveryNotInstalled` | Pacto checked the cluster for delivery and it is not installed | install delivery on the cluster | `pacto_delivery_status` |
 | `ClusterUnreachable` | Pacto checked the cluster and could not reach it | retry once the cluster answers | `pacto_delivery_status` |
-| `ClusterUnknown` | Pacto checked the clusters this dashboard reads and the one named is not among them | `pacto cluster list` | `pacto_cluster_list` |
+| `ClusterUnknown` | Pacto checked the clusters this dashboard reads and the one named is not among them | `pacto cluster list` | `pacto_fleet_clusters` |
 | `ClusterNeedsStage` | Pacto checked the read and a cluster read names one Stage | pass the namespace and the Stage with the cluster | `pacto_delivery_status` |
-| `ClusterNotReviewable` | Pacto checked that it may review the caller on the cluster and it may not | `pacto cluster list` | `pacto_cluster_list` |
-| `ClusterReviewFailed` | Pacto checked the caller's access on the cluster and the review failed | retry once the cluster answers access reviews | `pacto_cluster_list` |
-| `ClusterKeyMismatch` | Pacto checked the cluster's snapshot key against the key you checked and they differ | `pacto cluster list` | `pacto_cluster_list` |
+| `ClusterNotReviewable` | Pacto checked that it may review the caller on the cluster and it may not | `pacto cluster list` | `pacto_fleet_clusters` |
+| `ClusterReviewFailed` | Pacto checked the caller's access on the cluster and the review failed | retry once the cluster answers access reviews | `pacto_fleet_clusters` |
+| `ClusterKeyMismatch` | Pacto checked the cluster's snapshot key against the key you checked and they differ | `pacto cluster list` | `pacto_fleet_clusters` |
 | `RemoteClusterReadOnly` | Pacto checked the cluster and this dashboard only reads it | run the command against that cluster with pacto delivery | `pacto_delivery_get` |
 | `RecordsUnreadable` | Pacto checked the records of the Stage and could not read them | `pacto delivery record <stage>` | `pacto_delivery_record_get` |
 | `PermissionCheckFailed` | Pacto checked your Kubernetes permissions and the check failed | retry once the cluster answers access reviews | `pacto_delivery_status` |

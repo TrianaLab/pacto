@@ -26,7 +26,8 @@ import (
 // client reads them to decide what to confirm, so a missing one is a
 // programming error every server test catches. A tool that declares no
 // output schema gets toolOutputSchema, so every refusal's code is in the
-// schema an agent reads.
+// schema an agent reads. Its description ends with toolUse's when and
+// instead.
 func addTool[A any](s *mcpsdk.Server, t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) {
 	if t.Annotations == nil {
 		panic("tool " + t.Name + " has no annotations")
@@ -34,7 +35,20 @@ func addTool[A any](s *mcpsdk.Server, t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A,
 	if t.OutputSchema == nil {
 		t.OutputSchema = toolOutputSchema()
 	}
+	if use := toolUse[t.Name]; use != "" && !strings.HasSuffix(t.Description, use) {
+		t.Description += " " + use
+	}
 	mcpsdk.AddTool(s, t, audited(t, h))
+}
+
+// addAlias registers t's handler a second time under old, the name t had
+// before the tool review renamed it, so an agent that learned old keeps
+// working for one minor release. The alias says it is one and names t.
+func addAlias[A any](s *mcpsdk.Server, old string, t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) {
+	alias := *t
+	alias.Name = old
+	alias.Description = "Deprecated alias of " + t.Name + "; removed in the next minor release."
+	addTool(s, &alias, h)
 }
 
 // addServiceTool registers a tool generated from a bundle's interface: its
@@ -85,11 +99,13 @@ func audited[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.Tool
 			// schema's enum: CallFailed, the code at the start of its message.
 			return refusalResult(failed(t.Name, string(r.Code)+": "+r.Message), nil), nil, nil
 		case ok:
-			return refusalResult(r, nil), nil, nil
+			return refusalResult(forTool(r, t.Name), nil), nil, nil
 		case err != nil:
 			return refusalResult(failed(t.Name, err.Error()), nil), nil, nil
 		case res != nil && res.IsError && !hasRefusal(res):
 			return refusalResult(failed(t.Name, contentText(res)), nil), nil, nil
+		case res != nil && res.IsError:
+			namedTool(res, t.Name)
 		case res != nil && !res.IsError && res.StructuredContent == nil && out == nil:
 			res.StructuredContent = structuredOf(contentText(res))
 		}
@@ -134,6 +150,28 @@ func asRefusal(err error) (*refusal.Refusal, bool) {
 	return refusal.As(err)
 }
 
+// forTool is r with its MCP next step naming tool where the catalog says
+// "the same tool" (an argument or cursor refusal), so the agent reads the
+// call to make, never a placeholder. r itself is left as it is.
+func forTool(r *refusal.Refusal, tool string) *refusal.Refusal {
+	rest, same := strings.CutPrefix(r.MCP, "the same tool")
+	if !same {
+		return r
+	}
+	c := *r
+	c.MCP = tool + rest
+	return &c
+}
+
+// namedTool names tool in the MCP next step of the refusal a handler
+// answered as a result itself.
+func namedTool(res *mcpsdk.CallToolResult, tool string) {
+	m := res.StructuredContent.(map[string]any) // hasRefusal held
+	if r, ok := m["refusal"].(*refusal.Refusal); ok {
+		m["refusal"] = forTool(r, tool)
+	}
+}
+
 // catalogued says whether code is one this Pacto's catalog holds.
 func catalogued(code refusal.Code) bool {
 	_, ok := refusal.Parse(string(code))
@@ -172,7 +210,7 @@ func argumentRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 		call, isCall := req.(*mcpsdk.CallToolRequest)
 		out, isResult := res.(*mcpsdk.CallToolResult)
 		if isCall && isResult && out != nil && out.IsError && !hasRefusal(out) && strings.HasPrefix(call.Params.Name, "pacto_") {
-			return refusalResult(refusal.New(refusal.ArgumentInvalid, call.Params.Name, contentText(out)), nil), err
+			return refusalResult(forTool(refusal.New(refusal.ArgumentInvalid, call.Params.Name, contentText(out)), call.Params.Name), nil), err
 		}
 		return res, err
 	}

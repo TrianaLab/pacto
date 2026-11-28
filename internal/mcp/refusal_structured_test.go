@@ -124,8 +124,8 @@ func TestEveryToolRefusalIsStructured(t *testing.T) {
 				t.Errorf("%s/%s: no structured refusal: %s", world, name, resultText(t, res))
 				continue
 			}
-			if _, ok := refusal.Lookup(r.Code); !ok || r.Path == "" || r.CLI == "" || r.MCP == "" {
-				t.Errorf("%s/%s: %+v", world, name, r)
+			if miss := checkNextSteps(r); miss != "" {
+				t.Errorf("%s/%s: %s: %+v", world, name, miss, r)
 			}
 			if resultText(t, res) != r.Text() {
 				t.Errorf("%s/%s: first text block is not the refusal's text", world, name)
@@ -295,7 +295,9 @@ func TestAuditedCodesPlainErrors(t *testing.T) {
 	res, _, _ = audited(tool, func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error) {
 		return nil, nil, given
 	})(context.Background(), rawReq(`{}`), nil)
-	if r := structuredRefusal(t, res); *r != *given {
+	// It names this tool where the catalog says "the same tool".
+	if r := structuredRefusal(t, res); r.MCP != "pacto_fleet_get with a valid argument" || r.Code != given.Code || r.Path != given.Path ||
+		given.MCP != "the same tool with a valid argument" {
 		t.Fatalf("%+v", r)
 	}
 	// An error result with no refusal is CallFailed with its text.

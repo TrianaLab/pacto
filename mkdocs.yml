@@ -340,3 +340,4 @@ nav:
   - Changelog:
       - changelog.md
       - Abandoned releases: maintainers/releases-abandoned.md
+      - MCP tool review: maintainers/mcp-tool-review.md

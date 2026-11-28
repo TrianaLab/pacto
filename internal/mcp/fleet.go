@@ -112,7 +112,7 @@ type FleetOptions struct {
 	Reached ReachedReader
 	// Stats registers pacto_stats; nil omits it.
 	Stats StatsProvider
-	// Clusters registers pacto_cluster_list and counts the pending member
+	// Clusters registers pacto_fleet_clusters and counts the pending member
 	// clusters in pacto_capabilities; nil omits both.
 	Clusters ClustersProvider
 	// InstallationConfig reads what the operator was configured with, for
@@ -230,7 +230,9 @@ func registerFleetTools(server *mcpsdk.Server, src FleetQuerySource, opts FleetO
 		addTool(server, statsTool(), statsHandler(src, opts.View, opts.Stats))
 	}
 	if opts.Clusters != nil {
-		addTool(server, clusterListTool(), clusterListHandler(opts.Clusters))
+		tool, h := clusterListTool(), clusterListHandler(opts.Clusters)
+		addTool(server, tool, h)
+		addAlias(server, "pacto_cluster_list", tool, h)
 	}
 }
 

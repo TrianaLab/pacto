@@ -275,7 +275,7 @@ func clusterArgs(args createArgs) (pactify.ClusterOptions, error) {
 func errFromOverHTTP() *refusal.Refusal {
 	r := refusal.New(refusal.ExecuteNeedsStdio, "from", "creating from a golden path serves stdio only: over HTTP every caller would pull with this "+
 		"process's registry credentials; run pacto mcp over stdio beside the agent").WithCLI("pacto init --from <ref>")
-	r.MCP = "" // no tool on this server creates from a golden path
+	r.MCP = "pacto_create with from on a stdio server (pacto mcp beside the agent)" // no tool on this server creates from a golden path
 	return r
 }
 

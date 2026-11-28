@@ -457,7 +457,7 @@ export interface paths {
         };
         /**
          * List the member clusters of this hub
-         * @description The clusters that publish to this hub's registry and where each stands: approved members, pending clusters with why they are pending and removed members, as pacto cluster list and pacto_cluster_list answer. A signed-in reader who may not approve clusterjoins sees the approved members only; the rest are counted in hidden, and the candidate clusters the hub's GitOps and cluster managers know in hiddenCandidates. A candidate is matched to a member only by a UID it states. Approving is a person's signed decision with pacto cluster approve.
+         * @description The clusters that publish to this hub's registry and where each stands: approved members, pending clusters with why they are pending and removed members, as pacto cluster list and pacto_fleet_clusters answer. A signed-in reader who may not approve clusterjoins sees the approved members only; the rest are counted in hidden, and the candidate clusters the hub's GitOps and cluster managers know in hiddenCandidates. A candidate is matched to a member only by a UID it states. Approving is a person's signed decision with pacto cluster approve.
          */
         get: operations["get-fleet-clusters"];
         put?: never;

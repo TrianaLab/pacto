@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -72,23 +73,23 @@ const (
 	whyMemberModePerson = "only a person signs a member request, through the CLI: the MCP propose tool refuses it with MemberRequestNeedsPerson and the command, and the dashboard hands off that command"
 	whyMemberSigning    = "the CLI reads the hub's members from the registry and signs member requests keyless with the person's fresh login; the dashboard hands off that command"
 	whyNamespace        = "every delivery command takes the namespace from the delivery group's -n (delivery --namespace)"
-	whyDashboardPage    = "paging and narrowing of a dashboard table; the CLI and MCP answer the whole list"
+	whyDashboardPage    = "browser only: paging and narrowing of a dashboard table; the CLI and MCP answer the whole list"
 	whyNoEdit           = "the CLI has no edit command: people edit pacto.yaml and run pacto validate"
 	whyNoCreateFlag     = "pacto init reads it from the service folder (Dockerfile, manifests, workload labels) instead of a flag"
 	whyStatusRoute      = "GET /api/fleet/status answers the whole summary with no filters; the dashboard narrows it in the page"
 	whySearchRoute      = "GET /api/fleet/services takes text, owner, scope, source, status and template only; the dashboard's Services page narrows with /api/fleet/entities"
-	whyNoApprove        = "MCP has no approve tool: people answer an operation, an agent never does"
+	whyNoApprove        = "person only: MCP has no approve tool: people answer an operation, an agent never does"
 	whyNoLadder         = "a person signs the installation ladder keyless from a terminal; MCP has no ladder tool and the dashboard hands off this command"
 	whyCreateOnly       = "the dashboard writes and checks no contract files, and an MCP server over HTTP serves only pacto_schema of the contract tools"
 	whyImpactRefs       = "over HTTP and on a shared dashboard, both resolve only refs of revisions in the caller's view, pinned to their digest"
-	whyKeyedImpact      = "the dashboard's impact page compares two revisions of its published snapshot by key; the CLI and MCP name refs (GET /api/fleet/impact)"
+	whyKeyedImpact      = "covered by pacto_impact: the dashboard's impact page compares two revisions of its published snapshot by key; the CLI and MCP name refs (GET /api/fleet/impact)"
 	whyAtServerStart    = "the MCP server and the dashboard take it once at startup (pacto mcp and pacto dashboard flags)"
 	whyRecordRef        = "a registry reference reads with the local machine's registry credentials, so only the CLI and the local MCP server take one; " +
 		"the remote MCP server and the dashboard read records through a Stage the caller can see"
 	whyStatsWindow  = "the Metrics page takes a closed window that ends now (GET /api/stats?window), with the same totals"
 	whyStatsPage    = "the Metrics page answers every service and environment at once and reads the stats repository pacto dashboard --stats-registry names"
-	whyStatsRecords = "the records behind one number of the Metrics page; pacto stats and pacto_stats answer totals"
-	whyMapPage      = "the dashboard asks a group's page on its own route; the CLI and MCP take the same --group-by with --group"
+	whyStatsRecords = "covered by pacto_stats: the records behind one number of the Metrics page; pacto stats and pacto_stats answer totals"
+	whyMapPage      = "covered by pacto_fleet_map: the dashboard asks a group's page on its own route; the CLI and MCP take the same --group-by with --group"
 	whyCursorPage   = "the dashboard pages by offset inside one loaded snapshot"
 	whyDetail       = "an agent's answer has a byte cap that detail full raises; the CLI prints and the dashboard reads the whole answer"
 	whyLiveCursor   = "the dashboard pages a delivery view by offset; delivery reads Stages live, so the CLI and MCP cursor pins nothing"
@@ -127,8 +128,8 @@ func fleetRows() []surfaceRow {
 			"key", "kind", "source", "stale-only", "status"),
 		[]surfaceRow{
 			{"fleet neighborhood <service>", "pacto_fleet_neighborhood.service", "GET /api/fleet/neighborhood?key", ""},
-			{"", "", "GET /api/fleet/neighborhood?kind", "the CLI and MCP focus a service; the dashboard's graph also focuses a revision or an owner"},
-			{"", "", "GET /api/fleet/neighborhood?perspective", "the dashboard's graph switches perspective; the CLI and MCP walk the service perspective"},
+			{"", "", "GET /api/fleet/neighborhood?kind", "covered by pacto_fleet_neighborhood: the CLI and MCP focus a service; the dashboard's graph also focuses a revision or an owner"},
+			{"", "", "GET /api/fleet/neighborhood?perspective", "browser only: the dashboard's graph switches perspective; the CLI and MCP walk the service perspective"},
 		},
 		alike("fleet neighborhood", "pacto_fleet_neighborhood", "GET /api/fleet/neighborhood", "", "depth", "direction", "max-edges", "max-nodes", "views"),
 		alike("fleet map", "pacto_fleet_map", "GET /api/fleet/map", "", "group-by"),
@@ -162,8 +163,8 @@ func fleetRows() []surfaceRow {
 		[]surfaceRow{
 			{"fleet status", "pacto_fleet_status", "GET /api/fleet/status", ""},
 			{"fleet overview", "pacto_fleet_overview", "GET /api/fleet/overview", ""},
-			{"fleet providers", "", "GET /api/fleet/providers", "MCP answers it as pacto_fleet_status.providers (no new tool, map X4)"},
-			{"fleet snapshot", "", "GET /api/fleet/snapshot", "MCP serves the snapshot only through the fleet tools' answers"},
+			{"fleet providers", "", "GET /api/fleet/providers", "covered by pacto_fleet_status: MCP answers it as pacto_fleet_status.providers (no new tool, map X4)"},
+			{"fleet snapshot", "", "GET /api/fleet/snapshot", "covered by pacto_fleet_search: MCP serves the snapshot only through the fleet tools' answers"},
 			{"fleet reconcile --traces", "", "", "reconcile compares one local trace file with the local contracts; it reads no fleet source"},
 		},
 	)
@@ -183,7 +184,7 @@ func fleetDetailRows() []surfaceRow {
 			{"fleet graph <service>", "pacto_fleet_graph.service", "GET /api/fleet/services/{name}/graph?name",
 				"the CLI and MCP also root at external:<identity>; the dashboard focuses an external in its neighborhood graph"},
 			{"fleet graph --max-depth", "pacto_fleet_graph.max_depth", "GET /api/fleet/services/{name}/graph?maxDepth", ""},
-			{"", "", "GET /api/fleet/services/{name}/graph?maxNodes", "the dashboard bounds the graph it draws; the CLI and MCP answer the whole tree"},
+			{"", "", "GET /api/fleet/services/{name}/graph?maxNodes", "browser only: the dashboard bounds the graph it draws; the CLI and MCP answer the whole tree"},
 			{"fleet explain <subject>", "pacto_fleet_explain.subject", "GET /api/fleet/related?key",
 				"the route answers the related part for a canonical key with kind; the CLI and MCP also resolve a name, a target or external:<identity>, and the dashboard explains the reasons on its entity pages"},
 			{"", "pacto_fleet_revision_document.key", "GET /api/fleet/revisions/document?key", "the CLI reads a bundle's documents with pacto doc on the bundle itself"},
@@ -234,7 +235,7 @@ func impactRows() []surfaceRow {
 			"new-set", "new-values", "old-set", "old-values"),
 		body("", "", "POST /api/fleet/impact", whyKeyedImpact, "from-revision-key", "to-revision-key"),
 		body("", "", "POST /api/fleet/impact", whyDashboardPage, "limit", "offset", "outcome"),
-		body("", "", "POST /api/fleet/impact", "the dashboard refuses an answer for a snapshot it no longer publishes; the CLI and MCP build their own", "snapshot-id"),
+		body("", "", "POST /api/fleet/impact", "browser only: the dashboard refuses an answer for a snapshot it no longer publishes; the CLI and MCP build their own", "snapshot-id"),
 	)
 }
 
@@ -246,8 +247,8 @@ func deliveryRows() []surfaceRow {
 			{"delivery --trust", "", "", whyAtServerStart},
 			{"delivery --detected", "", "", whyAtServerStart + "; plans read the hub's approved members from the detection the server reads"},
 			{"delivery status --why", "pacto_delivery_status.why", "GET /api/delivery/progress", "the dashboard's progress page plans the candidates of one Stage"},
-			{"", "", "GET /api/delivery/progress?stage", "pacto delivery status --why and pacto_delivery_status with why plan every Stage of a service"},
-			{"", "", "GET /api/delivery/progress?namespace", "pacto delivery status --why and pacto_delivery_status with why plan every Stage of a service"},
+			{"", "", "GET /api/delivery/progress?stage", "covered by pacto_delivery_status: pacto delivery status --why and pacto_delivery_status with why plan every Stage of a service"},
+			{"", "", "GET /api/delivery/progress?namespace", "covered by pacto_delivery_status: pacto delivery status --why and pacto_delivery_status with why plan every Stage of a service"},
 			{"", "pacto_delivery_status.namespace", "", whyNamespace + "; the dashboard's progress page names its Stage"},
 			{"delivery history --correlation-id", "pacto_delivery_history.correlation_id", "GET /api/delivery/history?correlationID", ""},
 			{"delivery history --all", "", "", "pacto_delivery_history and the history route walk every Stage when stage is empty"},
@@ -293,16 +294,16 @@ func deliveryWriteRows() []surfaceRow {
 			{"delivery propose --correlation-id", "pacto_delivery_operation_propose.correlation_id", propose + " body.correlationID", ""},
 			{"delivery plan --cause-verdict", "pacto_delivery_operation_plan.cause_verdict", plan + " body.cause", ""},
 			{"delivery propose --cause-verdict", "pacto_delivery_operation_propose.cause_verdict", propose + " body.cause", ""},
-			{"delivery plan --record", "", plan + " body.record", "acknowledge operations take a record id, which agents never propose"},
-			{"delivery propose --record", "", propose + " body.record", "acknowledge operations take a record id, which agents never propose"},
+			{"delivery plan --record", "", plan + " body.record", "person only: acknowledge operations take a record id, which agents never propose"},
+			{"delivery propose --record", "", propose + " body.record", "person only: acknowledge operations take a record id, which agents never propose"},
 			{"", "pacto_delivery_operation_plan.namespace", plan + " body.namespace", whyNamespace},
 			{"", "pacto_delivery_operation_propose.namespace", propose + " body.namespace", whyNamespace},
-			{"", "", plan + " body.intentDigest", "the plan body is the request propose sends; intentDigest and name matter only on propose"},
-			{"", "", plan + " body.name", "the plan body is the request propose sends; intentDigest and name matter only on propose"},
+			{"", "", plan + " body.intentDigest", "covered by pacto_delivery_operation_propose: the plan body is the request propose sends; intentDigest and name matter only on propose"},
+			{"", "", plan + " body.name", "covered by pacto_delivery_operation_propose: the plan body is the request propose sends; intentDigest and name matter only on propose"},
 			{"delivery cancel <operation>", "pacto_delivery_cancel.name", "DELETE /api/delivery/operations/{namespace}/{name}?name", ""},
 			{"", "pacto_delivery_cancel.namespace", "DELETE /api/delivery/operations/{namespace}/{name}?namespace", whyNamespace},
 			{"delivery approve <operation>", "", "POST /api/delivery/operations/{namespace}/{name}/decision?name", whyNoApprove},
-			{"", "", "POST /api/delivery/operations/{namespace}/{name}/decision?namespace", whyNamespace + "; " + whyNoApprove},
+			{"", "", "POST /api/delivery/operations/{namespace}/{name}/decision?namespace", whyNoApprove + "; " + whyNamespace},
 		},
 		body("delivery approve", "", "POST /api/delivery/operations/{namespace}/{name}/decision", whyNoApprove, "decision", "note"),
 		alike("delivery approve", "", "", "the CLI signs in to the identity provider itself to answer as a person; the dashboard signs people in",
@@ -357,7 +358,7 @@ func deliveryViewRows() []surfaceRow {
 // cluster the dashboard reads; the CLI reads one cluster at a time through
 // its kubeconfig context.
 func deliveryClusterRows() []surfaceRow {
-	const read = "the dashboard names the cluster of a Stage it read from another cluster; the CLI reads the cluster its kubeconfig context names"
+	const read = "covered by pacto_delivery_status: the dashboard names the cluster of a Stage it read from another cluster; the CLI reads the cluster its kubeconfig context names"
 	const write = "the dashboard acts only in its own cluster and refuses another with RemoteClusterReadOnly; the CLI acts in the cluster its kubeconfig context names"
 	var out []surfaceRow
 	for _, r := range []struct{ tool, route string }{{"pacto_delivery_history", "history"}, {"pacto_delivery_blame", "blame"}, {"pacto_delivery_undo_plan", "undo"},
@@ -366,9 +367,11 @@ func deliveryClusterRows() []surfaceRow {
 	}
 	out = append(out, surfaceRow{"", "pacto_delivery_explain.cluster", "", read + "; the dashboard's operation page explains it"},
 		surfaceRow{"", "", "GET /api/delivery/progress?cluster", read})
-	for _, r := range []string{"POST /api/delivery/plan", "POST /api/delivery/operations", "POST /api/delivery/operations/{namespace}/{name}/decision",
-		"DELETE /api/delivery/operations/{namespace}/{name}"} {
-		out = append(out, surfaceRow{"", "", r + "?cluster", write})
+	for _, r := range []struct{ route, agent string }{{"POST /api/delivery/plan", "covered by pacto_delivery_operation_plan: "},
+		{"POST /api/delivery/operations", "covered by pacto_delivery_operation_propose: "},
+		{"POST /api/delivery/operations/{namespace}/{name}/decision", "person only: "},
+		{"DELETE /api/delivery/operations/{namespace}/{name}", "covered by pacto_delivery_cancel: "}} {
+		out = append(out, surfaceRow{"", "", r.route + "?cluster", r.agent + write})
 	}
 	return out
 }
@@ -460,7 +463,7 @@ func ciRows() []surfaceRow {
 // contract's first tool: the agent's dry_run and intent_digest are the
 // person's --yes and --intent.
 func declareRows() []surfaceRow {
-	const why = "the dashboard Declare panel names the inferred service by its fleet key and reads its workload from the snapshot; " +
+	const why = "covered by pacto_declare: the dashboard Declare panel names the inferred service by its fleet key and reads its workload from the snapshot; " +
 		"a golden path a catalog holds is named template:<namespace>/<name> on every surface"
 	const whyLocal = "a person's local signing: MCP callers are agents and never sign a declared record"
 	const plan, accept = "POST /api/fleet/declare", "POST /api/fleet/declare/accept"
@@ -470,11 +473,11 @@ func declareRows() []surfaceRow {
 			{"declare <service>", "pacto_declare.service", plan + " body.serviceKey", why},
 			{"", "", accept + " body.serviceKey", why},
 			{"declare --accept", "pacto_declare.accept", plan + " body.accept", ""},
-			{"", "", accept + " body.accept", "the accept route carries out the plan with the ranges it accepted"},
+			{"", "", accept + " body.accept", "covered by pacto_declare: the accept route carries out the plan with the ranges it accepted"},
 			{"declare --intent", "pacto_declare.intent_digest", accept + " body.intentDigest", ""},
-			{"", "", plan + " body.intentDigest", "back from the dashboard's signing login, the plan the login was started for"},
-			{"declare --from-draft", "", plan + " body.fromDraft", "MCP callers are agents and never accept a draft; the dashboard names the draft by tag and the digest it showed"},
-			{"", "", accept + " body.fromDraft", "MCP callers are agents and never accept a draft"},
+			{"", "", plan + " body.intentDigest", "browser only: back from the dashboard's signing login, the plan the login was started for"},
+			{"declare --from-draft", "", plan + " body.fromDraft", "person only: MCP callers are agents and never accept a draft; the dashboard names the draft by tag and the digest it showed"},
+			{"", "", accept + " body.fromDraft", "person only: MCP callers are agents and never accept a draft"},
 			{"declare --yes", "pacto_declare.dry_run", accept + " body.mode", "dry_run false writes a draft, --yes publishes after a person's login; the dashboard signs (mode sign) or saves a draft (mode draft)"},
 			{"declare --dir", "pacto_declare.dir", "", "the dashboard declares a workload the fleet sees, never a folder; over MCP dir is stdio only"},
 			{"", "pacto_declare.on_behalf_of", "", "an MCP caller is an agent and names the person it acts for (over HTTP the caller the server reviewed); the CLI and the dashboard run as that person"},
@@ -506,11 +509,11 @@ func claimRows() []surfaceRow {
 		[]surfaceRow{
 			{"claim <identity>", "", "", why},
 			{"claim --owner", "pacto_declare.owner", plan + " body.owner", ""},
-			{"", "", accept + " body.owner", "the accept route carries out the plan with the owner it named"},
+			{"", "", accept + " body.owner", "covered by pacto_declare: the accept route carries out the plan with the owner it named"},
 			{"claim --name", "pacto_declare.name", plan + " body.name", ""},
 			{"claim --offering", "pacto_declare.offering", plan + " body.offering", ""},
-			{"", "", accept + " body.offering", "the accept route carries out the plan with the offering it named"},
-			{"", "", accept + " body.name", "the accept route carries out the plan with the name it named"},
+			{"", "", accept + " body.offering", "covered by pacto_declare: the accept route carries out the plan with the offering it named"},
+			{"", "", accept + " body.name", "covered by pacto_declare: the accept route carries out the plan with the name it named"},
 		},
 		alike("claim", "", "", why, "registry", "yes", "intent", "draft", "from-draft", "delivery-trust"),
 		alike("claim", "", "", whyLocal, "sign-key", "oidc-issuer-url", "oidc-client-id", "device", "fulcio-url", "timestamp-url",
@@ -536,8 +539,8 @@ func offeringRows() []surfaceRow {
 		{"block plan --detected", "", "", "stdio pacto_declare verifies with the server's own --detected; over HTTP the server's --detected is read with the caller's own cluster credentials"},
 		{"block plan --contribution-trust", "", "", "a third-party producer's grant is a file on the person's machine; pacto_declare and the dashboard verify with their detection and name this flag in the CLI a refusal prints"},
 		{"block plan --backstage-url", "", "", "the dashboard and HTTP MCP read the catalog the installation configured; stdio pacto_declare reads the server's own --backstage-url"},
-		{"", "", "POST /api/fleet/declare body.offeringAcceptance", "the dashboard's offering input holds the version, owner and registry declare --version, --owner and --registry name; the server takes --from from the viewer's fleet and --detected from its own"},
-		{"", "", "POST /api/fleet/declare/accept body.offeringAcceptance", "the accept route carries out the plan with the offering input it named"},
+		{"", "", "POST /api/fleet/declare body.offeringAcceptance", "covered by pacto_declare: the dashboard's offering input holds the version, owner and registry declare --version, --owner and --registry name; the server takes --from from the viewer's fleet and --detected from its own"},
+		{"", "", "POST /api/fleet/declare/accept body.offeringAcceptance", "covered by pacto_declare: the accept route carries out the plan with the offering input it named"},
 	}
 }
 
@@ -575,7 +578,7 @@ func acceptRows() []surfaceRow {
 	const why = "the dashboard accepts only all proposed ranges, by the service's fleet key: POST /api/fleet/accept plans and POST /api/fleet/accept/execute signs or saves a draft"
 	const whyLocal = "a person's local signing: MCP callers are agents and never sign an acceptance"
 	const plan, exec = "POST /api/fleet/accept", "POST /api/fleet/accept/execute"
-	const svcWhy = "the dashboard names the service by its fleet key and reads its bundle repository from the revision; over MCP a folder is stdio only"
+	const svcWhy = "covered by pacto_accept: the dashboard names the service by its fleet key and reads its bundle repository from the revision; over MCP a folder is stdio only"
 	return slices.Concat(
 		[]surfaceRow{
 			{"accept <service-ref-or-dir>", "pacto_accept.service", plan + " body.serviceKey", svcWhy},
@@ -585,8 +588,8 @@ func acceptRows() []surfaceRow {
 			{"accept --intent", "pacto_accept.intent_digest", exec + " body.intentDigest", "the plan's answer carries the intent digest in the command"},
 			{"accept --dry-run", "pacto_accept.dry_run", exec + " body.mode", "dry_run defaults to true and false writes a draft, the CLI signs unless --dry-run; the dashboard signs (mode sign) or saves a draft (mode draft)"},
 			{"", "pacto_accept.on_behalf_of", "", "an MCP caller is an agent and names the person it acts for; the CLI and the dashboard run as that person"},
-			{"accept --draft", "", plan + " body.fromDraft", "MCP callers are agents and never accept a draft; the dashboard names the draft by tag and plans it before it is signed"},
-			{"", "", exec + " body.fromDraft", "MCP callers are agents and never accept a draft"},
+			{"accept --draft", "", plan + " body.fromDraft", "person only: MCP callers are agents and never accept a draft; the dashboard names the draft by tag and plans it before it is signed"},
+			{"", "", exec + " body.fromDraft", "person only: MCP callers are agents and never accept a draft"},
 		},
 		alike("accept", "pacto_accept", "", why, "proposed", "break", "from"),
 		alike("accept", "", "", whyLocal, "sign-key", "oidc-issuer-url", "oidc-client-id", "device", "fulcio-url", "timestamp-url",
@@ -599,9 +602,9 @@ func acceptRows() []surfaceRow {
 // flags a person creates locally with are pacto_create's rows (authoringRows).
 func createServiceRows() []surfaceRow {
 	const why = "a person creates locally with pacto init <name> --from <ref> and publishes with pacto publish; the server-side create exists for the dashboard and agents"
-	const whyAccept = "the accept route carries out the plan with the inputs it planned"
-	const whyCluster = "MCP reviews the caller in the cluster it signed them in against; the dashboard names the cluster of the namespace"
-	const whyDraft = "MCP callers are agents and never accept a draft; a person signs a created draft in the dashboard"
+	const whyAccept = "covered by pacto_create_service: the accept route carries out the plan with the inputs it planned"
+	const whyCluster = "covered by pacto_create_service: MCP reviews the caller in the cluster it signed them in against; the dashboard names the cluster of the namespace"
+	const whyDraft = "person only: MCP callers are agents and never accept a draft; a person signs a created draft in the dashboard"
 	const plan, accept = "POST /api/fleet/services", "POST /api/fleet/services/accept"
 	inputs := []string{"path", "name", "owner", "namespace", "repository", "revision", "offerings"}
 	return slices.Concat(
@@ -610,7 +613,7 @@ func createServiceRows() []surfaceRow {
 		[]surfaceRow{
 			{"", "pacto_create_service.intent_digest", accept + " body.intentDigest", why},
 			{"", "pacto_create_service.dry_run", accept + " body.mode", why + "; dry_run false writes a draft, the dashboard signs (mode sign) or saves a draft (mode draft)"},
-			{"", "", plan + " body.intentDigest", "back from the dashboard's signing login, the plan the login was started for"},
+			{"", "", plan + " body.intentDigest", "browser only: back from the dashboard's signing login, the plan the login was started for"},
 			{"", "pacto_create_service.on_behalf_of", "", "over HTTP the caller the server reviewed; the dashboard runs as that person"},
 			{"", "", plan + " body.cluster", whyCluster},
 			{"", "", accept + " body.cluster", whyCluster},
@@ -623,8 +626,8 @@ func createServiceRows() []surfaceRow {
 // clusterRows map pacto cluster list.
 func clusterRows() []surfaceRow {
 	return slices.Concat(
-		[]surfaceRow{{CLI: "cluster list", MCP: "pacto_cluster_list", HTTP: "GET /api/fleet/clusters"}},
-		alike("cluster list", "", "", "pacto_cluster_list and the dashboard read the hub they run in, from the registry its operator advertises; "+
+		[]surfaceRow{{CLI: "cluster list", MCP: "pacto_fleet_clusters", HTTP: "GET /api/fleet/clusters"}},
+		alike("cluster list", "", "", "pacto_fleet_clusters and the dashboard read the hub they run in, from the registry its operator advertises; "+
 			"the CLI names the hub, its registry and where its approver signers are published", "context", "registry", "detected", "delivery-namespace"),
 		[]surfaceRow{{CLI: "cluster install", HTTP: "GET /api/fleet/clusters/install", Reason: whyInstall}},
 		alike("cluster install", "", "GET /api/fleet/clusters/install", whyInstall, "from"),
@@ -636,7 +639,7 @@ func clusterRows() []surfaceRow {
 }
 
 // whyInstall is why pacto cluster install has no MCP tool.
-const whyInstall = "a person installs members; an agent reads candidates with pacto_cluster_list"
+const whyInstall = "person only: a person installs members; an agent reads candidates with pacto_fleet_clusters"
 
 // excludedFromSurfaces are the commands no other surface mirrors, each with
 // the reason. Every other command has rows in surfaceRows, so a new command
@@ -678,7 +681,7 @@ var excludedFromSurfaces = map[string]string{
 
 // excludedRoutes are the dashboard operations no CLI command or MCP tool
 // mirrors, each with the reason.
-const whyOfflineRoute = "answered only by the offline static export pacto doc --format html builds for one bundle; a live dashboard serves /api/fleet/*, which the rows map"
+const whyOfflineRoute = "browser only: answered only by the offline static export pacto doc --format html builds for one bundle; a live dashboard serves /api/fleet/*, which the rows map"
 
 var excludedRoutes = map[string]string{
 	"GET /api/diff":                               whyOfflineRoute,
@@ -690,9 +693,9 @@ var excludedRoutes = map[string]string{
 	"GET /api/services/{name}/sources":            whyOfflineRoute,
 	"GET /api/services/{name}/versions":           whyOfflineRoute,
 	"GET /api/services/{name}/versions/{version}": whyOfflineRoute,
-	"GET /api/session":                            "the sign-in state and CSRF token of the dashboard's own pages; the CLI and MCP authenticate on every call",
-	"GET /api/sources":                            "the dashboard's Data sources page; the CLI and MCP report each source's status in every fleet answer",
-	"POST /api/refresh":                           "rebuilds the dashboard's long-lived snapshot; the CLI and MCP build a fresh snapshot on every call",
+	"GET /api/session":                            "browser only: the sign-in state and CSRF token of the dashboard's own pages; the CLI and MCP authenticate on every call",
+	"GET /api/sources":                            "covered by pacto_fleet_status: the dashboard's Data sources page; the CLI and MCP report each source's status in every fleet answer",
+	"POST /api/refresh":                           "browser only: rebuilds the dashboard's long-lived snapshot; the CLI and MCP build a fresh snapshot on every call",
 }
 
 // ownFlags are the flags of c the mapping covers: its non-inherited flags
@@ -814,6 +817,9 @@ func mcpNames(t *testing.T) map[string]bool {
 		out["resource "+r.URITemplate] = true
 	}
 	for _, tool := range slices.Concat(res.Tools, more.Tools) {
+		if strings.HasPrefix(tool.Description, "Deprecated alias of ") {
+			continue // the tool it aliases has the rows
+		}
 		props, _ := tool.InputSchema.(map[string]any)["properties"].(map[string]any)
 		if len(props) == 0 {
 			out[tool.Name] = true
@@ -1114,6 +1120,50 @@ func TestSurfaceParameterMapping(t *testing.T) {
 	// The check itself: one row less is a named failure.
 	dropped := slices.DeleteFunc(slices.Clone(surfaceRows), func(r surfaceRow) bool { return r.MCP == "pacto_fleet_entities.owner_key" })
 	expect(t, slices.Contains(mappingProblems(s, dropped), "MCP: pacto_fleet_entities.owner_key is in no row"), "a dropped row goes unnoticed")
+}
+
+// agentPathRe is how a dashboard capability with no MCP cell says why: a
+// step only a person takes, one that exists only in a browser, or the tool
+// that answers it for an agent.
+var agentPathRe = regexp.MustCompile(`^(person only: |browser only: |covered by (pacto_[a-z_]+): )`)
+
+// agentPathProblems lists every dashboard capability (a row with an HTTP cell
+// and no MCP cell, or an excluded route) whose reason is not one of
+// agentPathRe's, or whose covering tool is not registered.
+func agentPathProblems(rows []surfaceRow, excluded map[string]string, tools map[string]bool) []string {
+	var problems []string
+	check := func(what, reason string) {
+		m := agentPathRe.FindStringSubmatch(reason)
+		switch {
+		case m == nil:
+			problems = append(problems, what+": no agent path and no person only, browser only or covered by reason: "+reason)
+		case m[2] != "" && !tools[m[2]] && !hasPrefixKey(tools, m[2]+"."):
+			problems = append(problems, what+": covered by "+m[2]+", which no server registers")
+		}
+	}
+	for _, r := range rows {
+		if r.HTTP != "" && r.MCP == "" {
+			check(r.HTTP, r.Reason)
+		}
+	}
+	for op, reason := range excluded {
+		check(op, reason)
+	}
+	slices.Sort(problems)
+	return problems
+}
+
+// TestEveryDashboardCapabilityHasAnAgentPath: what a person does in the
+// dashboard an agent does over MCP, or the row says why not: a step only a
+// person takes, one only a browser has, or the tool that covers it.
+func TestEveryDashboardCapabilityHasAnAgentPath(t *testing.T) {
+	tools := mcpNames(t)
+	for _, p := range agentPathProblems(surfaceRows, excludedRoutes, tools) {
+		t.Error(p)
+	}
+	bad := []surfaceRow{{HTTP: "GET /api/x", Reason: "the dashboard only"}, {HTTP: "GET /api/y", Reason: "covered by pacto_nothing: x"},
+		{HTTP: "GET /api/z", MCP: "pacto_fleet_get", Reason: "anything"}}
+	expect(t, len(agentPathProblems(bad, map[string]string{"GET /api/w": "browser only: x"}, tools)) == 2, "a capability with no agent path goes unnoticed")
 }
 
 // TestFleetToolsDocListsSurfaceRows: the "One question, three surfaces" table
