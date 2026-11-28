@@ -75,7 +75,7 @@ pin a range:
 
 Consumers are every service that declares, calls or uses the system. Each row
 says where the use was seen, the client major its repository manifest names
-(always `possible`, since a library proves no call) and the range it pins. A
+(always `possible`, since a library shows no call) and the range it pins. A
 change puts every consumer in `attention`. An outage breaks a declared required
 use, may degrade a declared optional one and is `unknown` for the rest.
 

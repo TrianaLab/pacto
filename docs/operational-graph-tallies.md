@@ -215,7 +215,7 @@ Overview tile "Services and external systems with no owner" counts both kinds
 of `unowned` item.
 
 `nextAction` names the operation that fixes an item, `{verb, tool, cli}`:
-`cli` is the command a person runs, always set, and `tool` the MCP tool,
+`cli` is the command a person runs (always set) and `tool` the MCP tool,
 named only when the answering server registers it.
 
 - `edit-contract` (`pacto_edit`, `pacto ci`) on `DEPENDENCY_UNDECLARED`,

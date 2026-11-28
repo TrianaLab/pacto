@@ -235,10 +235,10 @@ Core domain logic lives in `pkg/` and can be imported by external projects. Infr
 ### Testing
 
 Pacto has eight test levels. **A test belongs to exactly one**, chosen by what
-it proves — never by its filename, its language or the feature that happened to
+it checks — never by its filename, its language or the feature that happened to
 introduce it.
 
-| # | Level | What it proves | Lives in | Language | Run with |
+| # | Level | What it checks | Lives in | Language | Run with |
 |---|-------|----------------|----------|----------|----------|
 | 1 | Unit | One package, in isolation | beside the code (`*_test.go`, `*.test.ts`) | Go, TypeScript | `make test`, `make ci-ui` |
 | 2 | Integration | Several real components wired together, nothing over a network a user could reach | `tests/integration/`, `integrations/kubernetes/test/` | Go | `make test-integration`, `make ci-e2e-envtest` |

@@ -107,7 +107,7 @@ pacto delivery propose -n prod --stage payments --type rollback \
 
 ## Read the evidence
 
-Unknown is never healthy. Treat these as limits on what an answer proves:
+Unknown is never healthy. Treat these as limits on what an answer shows:
 
 - A `partial` answer may be missing a change or an edge. A failed Mira read
   marks its source unavailable, and a truncated, empty or unattributable map

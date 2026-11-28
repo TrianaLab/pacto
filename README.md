@@ -107,10 +107,10 @@ Pacto moves nothing, to autonomous. A person confirms every step up. A change
 that breaks a consumer waits for that consumer's owners, and when Pacto cannot
 see enough it answers Unknown and waits for a person.
 
-GitlessOps means signed artifacts in your registry and evidence decide which
+OCIOps means signed artifacts in your registry and evidence decide which
 version runs where, while your code and manifests stay in git. Read
 [how delivery works](https://pacto.run/latest/integrations/kubernetes/delivery/)
-and [what GitlessOps means](MANIFEST.md#what-gitlessops-means).
+and [what OCIOps means](MANIFEST.md#what-gitlessops-means).
 
 Pacto delivery builds on Flux's Gitless GitOps, ConfigHub's configuration as
 data and Anthropic's Scion; [the manifesto](MANIFEST.md#credits) says what it

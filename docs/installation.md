@@ -150,7 +150,7 @@ Check what ships with each release artifact before you rely on a signature:
 | `ghcr.io/trianalab/pacto/dashboard-contract` | Nothing. **Unsigned.** |
 | The demo contract bundles (`ghcr.io/trianalab/pacto/<service>`) | Nothing. **Unsigned.** |
 
-The release workflow signs the three images, the chart and the default external catalog with [Cosign](https://docs.sigstore.dev/cosign/) "keyless" signing: the signature is tied to the GitHub workflow that built the image, so you store no key. Verifying it proves *who built it*:
+The release workflow signs the three images, the chart and the default external catalog with [Cosign](https://docs.sigstore.dev/cosign/) "keyless" signing: the signature is tied to the GitHub workflow that built the image, so you store no key. Verifying it shows *who built it*:
 
 ```bash
 cosign verify \
@@ -188,7 +188,7 @@ To check that a download matches the release page, use the checksum:
 shasum -a 256 -c checksums.txt --ignore-missing
 ```
 
-`pacto update` performs the checksum check, and `gh attestation verify` proves who built the binary. For a release without an attestation, `checksums.txt` proves only that the download matches what the release published and says nothing about who built it, so build from source at the tag if that matters.
+`pacto update` performs the checksum check, and `gh attestation verify` shows who built the binary. For a release without an attestation, `checksums.txt` shows only that the download matches what the release published and says nothing about who built it, so build from source at the tag if that matters.
 
 ---
 

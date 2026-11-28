@@ -130,7 +130,7 @@ The checks on running services and the delivery screens use recorded data, and e
 plans, checks and history do come from Pacto's own code. Records are signed
 with a key made in your tab, so nothing outside it can check them, and a
 reload starts over. The eval runner is a stand-in in the tab whose key anyone
-can derive, so its signature proves nothing outside the demo. On the
+can derive, so its signature means nothing outside the demo. On the
 Autonomy tab, the share of services with a contract counts only the fleet
 demo's services.
 

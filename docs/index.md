@@ -23,7 +23,7 @@ service with its contract.
 
 When you are ready, Pacto's opt-in delivery component (Kubernetes)
 ships the changes the contract graph clears. Flux or Argo CD still apply every
-version. [GitlessOps](manifesto.md#what-gitlessops-means) means signed
+version. [OCIOps](manifesto.md#what-gitlessops-means) means signed
 artifacts in your registry and evidence decide which version runs where, while
 your code and manifests stay in git. Delivery starts by watching and climbs
 [the autonomy ladder](autonomy.md), from observe (watch only) to autonomous,
@@ -109,7 +109,7 @@ calls whom pay off at the second consumer.
 ## Check what is actually running
 
 Pacto checks what a running service does on the network against what its
-contract says, on Linux, and reports only what it can confirm:
+contract says on Linux and reports only what it can confirm:
 
 | What it catches | Finding |
 | --- | --- |

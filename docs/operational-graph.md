@@ -276,7 +276,7 @@ consumers are affected, directly and transitively".
 Declared intent is half the picture; the other half is what traffic does.
 The **OTel observer** (`pacto otel observe <traces.json>`) is an offline analyzer:
 it reads an exported OTLP/JSON trace file and derives the caller-to-callee edges
-its outbound spans prove. A missing span is no proof that a dependency is absent, so the observer reports only edges it saw.
+its outbound spans prove. A missing span does not mean a dependency is absent, so the observer reports only edges it saw.
 The callee of a span is the first of these attributes it carries:
 `peer.service`, `rpc.service`, `server.address`, `net.peer.name`, `db.system`,
 `messaging.system` and `rpc.system`. It can also

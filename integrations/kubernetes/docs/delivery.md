@@ -31,7 +31,7 @@ flowchart LR
 ```
 
 **Before it moves**, Pacto checks that this version was published with
-`pacto publish`, Pacto's release command, and signed, which proves who
+`pacto publish`, Pacto's release command, and signed, which shows who
 published it. It compares the new contract with the one running and looks at
 every service in that environment that uses this one. If none of them would
 break, the change goes ahead on its own on an automatic [level](../../glossary.md#level).

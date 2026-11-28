@@ -237,7 +237,7 @@ could not be read. On a partial answer a missing change may still have
 happened. `--all` walks every Stage you can list, up to 500 in two minutes.
 
 `--cause` keeps the changes whose cause (reason, operation or cited verdict)
-names a text, ignoring case, and `--correlation-id` those with exactly that
+names a text (case-insensitive) and `--correlation-id` those with exactly that
 id; both narrow the timeline too. Each line shows when it was applied, its
 cause and its correlation id. A line with record `-` is read from the
 Operation's status, so those three are not signed, and the output says so.

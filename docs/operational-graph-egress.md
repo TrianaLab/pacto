@@ -43,7 +43,7 @@ no entry matches joins `host/<registrable domain>`, such as
 
 A Cilium `toFQDNs` rule and an Istio `ServiceEntry` state intent. Their hosts
 show as inferred uses on the External page, and an inferred use never clears a
-gate. Neither proves that a call happened or that it is safe.
+gate. Neither shows that a call happened or that it is safe.
 
 ## The node agent
 

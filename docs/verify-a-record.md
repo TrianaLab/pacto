@@ -37,7 +37,7 @@ Every field sits under `.predicate`:
 | `kind` | `operation` for a change, `gap` for a placeholder (see below), `unrecordable` for a signed stand-in for a change whose own record failed a check. A stand-in takes that change's number in the chain and hangs on the anchor only. A follower takes no more versions from the stream at a stand-in until a person acknowledges it (an `acknowledge` record on that Stage names its record id in `intent.params.record`) |
 | `intent` | What was asked: the change's name, its Stage (`intent.stage.namespace` and `intent.stage.name`) and its reason |
 | `actor.user`, `actor.class` | Who asked, and whether that is a `human`, an `agent`, `break-glass` (a member of the emergency group, whose change skips every check and approval and freezes the Stage) or Pacto itself (`controller`) |
-| `actor.onBehalfOf` | The person an agent said it acted for. Only claimed, never checked, and marked so |
+| `actor.onBehalfOf` | The person an agent said it acted for. Claimed by the agent and never checked; the record marks it so |
 | `approvals[]` | Who answered (`by`), the answer (`decision`: `approve`, `reject` or `accept-unknown`, which means a person let the change go ahead although a check said Unknown) and when they last signed in (`authTime`) |
 | `verdicts[]` | Each check (`gate`), when it ran (`phase`: `pre` before the move, `verify` after) and its `result`: `Pass`, `Fail` or `Unknown` |
 | `verdicts[].citation.runner`, `.runnerBundle` | For an eval check: who ran the exam, and the answer that runner signed itself (see "Check who ran an exam") |
@@ -108,7 +108,7 @@ jq -r .dsseEnvelope.payload record.json | base64 -d | jq .predicate   # read it
 this Stage's anchor among its signed subjects, so a record moved from another
 Stage fails. cosign prints `Verified OK` when the signature holds and exits non-zero when
 it does not. `--insecure-ignore-tlog` is expected: the recorder never writes to a public
-log, because records name your services. The signature alone proves the
+log, because records name your services. The signature alone shows the
 record is unchanged.
 
 ### On a registry without the Referrers API
@@ -267,7 +267,7 @@ See [Trust](golden-paths.md#trust) for how `pacto init --from` uses it.
 - Someone who controls both the registry and the cluster can delete the
   newest records and report an older newest id. Compare with the id you kept
   from your last audit.
-- With no public log, nothing outside the record proves when it was signed.
+- With no public log, nothing outside the record shows when it was signed.
   Someone holding the recorder's key could write a record with any date.
 - A change running while its Stage is deleted is never recorded.
 - Two different names on a record do not always mean two people. When
@@ -278,7 +278,7 @@ See [Trust](golden-paths.md#trust) for how `pacto init --from` uses it.
   the streams repository out of them.
 - A record from an earlier promoter that ran without the cluster's admission
   checks has no `guarded: true`.
-- A runner's signature proves which runner key signed the answer, not that
+- A runner's signature shows which runner key signed the answer, not that
   the runner ran every case honestly, and not which model really answered.
   A runner that reports `observedModel` vouches for it with its own key.
 - A `mira` or `http` verdict is unsigned, and the record signs only what the

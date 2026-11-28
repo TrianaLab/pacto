@@ -32,7 +32,7 @@ queries, so an agent and a person asking the same question get the same answer.
 ## Read the answer
 
 Every fleet answer carries `meta`. `asOf` is the time it describes and
-`snapshotId` proves two answers came from the same view. `sources` says what
+`snapshotId` shows two answers came from the same view. `sources` says what
 each source contributed and `limitations` what Pacto could not see. `pacto_impact`
 carries the same fields at the top level. Cite them when you repeat an answer.
 When `completeness` is `partial`, a missing result means unknown. An event

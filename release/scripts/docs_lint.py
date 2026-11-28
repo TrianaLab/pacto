@@ -7,6 +7,8 @@ Three tools, three concerns, no overlap -- a rule has exactly one home:
   (b) Vale          PROSE                .vale.ini + .vale/styles/Pacto/
   (c) budgets       STRUCTURE            the limits below
   (d) links         ROOT CROSS-REFS      what `mkdocs build --strict` cannot see
+  (e) inventory     THE CUT'S RECORD     release/docs-inventory.yaml against the tree
+  (f) anatomy       PAGE SHAPE           purpose, steps, one `## Next` (opted-in rows)
 
 No model is involved in any of them: the same input always produces the same
 verdict, which is the point. `make docs-check` runs this, so CI and a laptop run
@@ -280,12 +282,184 @@ def selftest() -> None:
     # reports every anchor above it as broken, or none of them as anything.
     assert slugs("# A\n\n## Hello, `World`!\n\nbody\n") == {"a", "hello-world"}, \
         "slugger drifted from GitHub"
+    selftest_inventory()
+    selftest_anatomy()
+
+
+def selftest_inventory() -> None:
+    """Each inventory rule fires on its own broken row and stays quiet on a good one."""
+    def row(path, **kw):
+        base = {"path": path, "type": "guide", "audience": "all", "job": "j.", "decision": "keep"}
+        return {**base, **kw}
+
+    tree = {"docs/a.md": 10, "docs/b.md": 900}
+    exists, words = tree.__contains__, tree.__getitem__
+    good = [row("docs/a.md", canonical_for=["x"]), row("docs/b.md")]
+    assert inventory_violations(good, list(tree), exists, words) == [], "inventory leg rejects a good inventory"
+    cases = {
+        "no inventory row": [row("docs/a.md")],
+        "does not exist": good + [row("docs/gone.md")],
+        "page still exists": [row("docs/a.md", decision="merge", to="docs/b.md", done=True), row("docs/b.md")],
+        "names no 'to'": [row("docs/a.md", decision="delete"), row("docs/b.md")],
+        "canonical pages": [row("docs/a.md", canonical_for=["x"]), row("docs/b.md", canonical_for=["x"])],
+        "max_words": [row("docs/a.md"), row("docs/b.md", max_words=600, done=True)],
+        "2 rows": good + [row("docs/a.md")],
+        "type": [row("docs/a.md", type="tutorial"), row("docs/b.md")],
+    }
+    for want, rows in cases.items():
+        got = "\n".join(inventory_violations(rows, list(tree), exists, words))
+        assert want in got, f"inventory leg missed {want!r}: {got!r}"
+    # Not done yet: the merge row's page may still exist and be over its target.
+    pending = [row("docs/a.md", decision="merge", to="docs/b.md"), row("docs/b.md", max_words=600)]
+    assert inventory_violations(pending, list(tree), exists, words) == [], "inventory leg judges undone rows"
+
+
+def selftest_anatomy() -> None:
+    good = ("# Title\n\nOne sentence of purpose.\n\n## Step 1 of 2: a\n\nx\n\n## Step 2 of 2: b\n\n"
+            "### Verify\n\ny\n\n## Next\n\nRead [the next page](n.md).\n")
+    assert anatomy_violations("p.md", good) == [], "anatomy leg rejects a good page"
+    cases = {
+        "purpose sentence": good.replace("One sentence of purpose.\n\n", ""),
+        "2 '## Next'": good + "\n## Next\n\n[z](z.md)\n",
+        "holds 2 links": good.replace("[the next page](n.md).", "[a](a.md) or [b](b.md)."),
+        "not the last H2": good + "\n## Extra\n\nz\n",
+        "Step 2 of 2": good.replace("Step 2 of 2", "Step 2 of 3"),
+        "0 '## Next'": good.replace("## Next", "## Then"),
+    }
+    for want, page in cases.items():
+        got = "\n".join(anatomy_violations("p.md", page))
+        assert want in got, f"anatomy leg missed {want!r}: {got!r}"
 
 
 def check_budgets(files: list[str]) -> None:
     bad = [v for rel in files for v in budget_violations(rel)]
     record(not bad, "(c) structural budgets (page/section words, heading depth)",
            f"{len(bad)} over budget\n" + "\n".join("        " + b for b in bad) if bad else "")
+
+
+def report(label: str, bad: list[str]) -> None:
+    shown = bad[:CAP] + ([f"... and {len(bad) - CAP} more"] if len(bad) > CAP else [])
+    record(not bad, label, f"{len(bad)} problems\n" + "\n".join("        " + b for b in shown) if bad else "")
+
+
+# --- (e) the page inventory -------------------------------------------------
+
+# release/docs-inventory.yaml is the record of the docs cut (#494): one row per
+# hand-written page under docs/ and integrations/*/docs/, plus the root records.
+# This leg keeps it honest. A row only promises its end state once its phase
+# has applied it (`done: true`): before that a merge row's page still exists
+# and a start page may still be over its target, by design.
+TYPES = {"start", "guide", "concept", "reference", "record"}
+AUDIENCES = {"newcomer", "developer", "platform", "agent", "operator", "all"}
+DECISIONS = {"keep", "rewrite", "merge", "move-to-reference", "delete"}
+GONE = {"merge", "delete"}  # decisions whose page no longer exists once done
+NEEDS_TO = GONE | {"move-to-reference"}
+
+
+def in_inventory_scope(rel: str) -> bool:
+    return rel.startswith("docs" + os.sep) or (rel.startswith("integrations" + os.sep) and
+                                               os.sep + "docs" + os.sep in rel)
+
+
+def inventory_violations(rows: list[dict], files: list[str], exists=None, words=None) -> list[str]:
+    """Everything wrong with the inventory against the tree; `exists`/`words` are seams for the self-test."""
+    exists = exists or (lambda p: os.path.exists(os.path.join(REPO_ROOT, p)))
+    words = words or (lambda p: counted_words(open(os.path.join(REPO_ROOT, p), encoding="utf-8").read()))
+    out: list[str] = []
+    seen: dict[str, int] = {}
+    canonical: dict[str, list[str]] = {}
+    for r in rows:
+        p = r.get("path", "?")
+        seen[p] = seen.get(p, 0) + 1
+        if r.get("type") not in TYPES:
+            out.append(f"{p}: type {r.get('type')!r} is not one of {sorted(TYPES)}")
+        if r.get("audience") not in AUDIENCES:
+            out.append(f"{p}: audience {r.get('audience')!r} is not one of {sorted(AUDIENCES)}")
+        decision = r.get("decision")
+        if decision not in DECISIONS:
+            out.append(f"{p}: decision {decision!r} is not one of {sorted(DECISIONS)}")
+        if not str(r.get("job") or "").strip():
+            out.append(f"{p}: has no job")
+        if decision in NEEDS_TO and not r.get("to"):
+            out.append(f"{p}: decision {decision} names no 'to' page")
+        for concept in r.get("canonical_for") or []:
+            canonical.setdefault(concept, []).append(p)
+        done = r.get("done") is True
+        if done and decision in GONE:
+            if exists(p):
+                out.append(f"{p}: decision {decision} is done but the page still exists")
+        elif not exists(p):
+            out.append(f"{p}: row names a page that does not exist")
+        elif done and r.get("max_words") and words(p) > r["max_words"]:
+            out.append(f"{p}: {words(p)} prose words (row max_words {r['max_words']})")
+        if done and r.get("to") and not exists(r["to"]):
+            out.append(f"{p}: 'to' page {r['to']} does not exist")
+    out += [f"{p}: {n} rows" for p, n in seen.items() if n > 1]
+    out += [f"concept {c!r} has {len(ps)} canonical pages: {', '.join(ps)}"
+            for c, ps in canonical.items() if len(ps) > 1]
+    out += [f"{rel}: in scope but has no inventory row" for rel in files
+            if in_inventory_scope(rel) and rel not in seen]
+    return out
+
+
+def load_inventory() -> list[dict]:
+    import yaml
+    with open(INVENTORY, encoding="utf-8") as fh:
+        return yaml.safe_load(fh) or []
+
+
+def check_inventory(files: list[str]) -> list[dict]:
+    rows = load_inventory()
+    report("(e) page inventory (release/docs-inventory.yaml)", inventory_violations(rows, files))
+    return rows
+
+
+# --- (f) page anatomy -------------------------------------------------------
+
+# Rows with `anatomy: true` follow the one shape every start and guide page
+# shares (plan Decision 5): a purpose sentence under the H1, numbered steps that
+# say "Step n of m" when the page is a guided task, and exactly one `## Next`,
+# last, with exactly one link. Structure only: whether the next step is the
+# right one is the reader review's call, not a regex's.
+STEP = re.compile(r"^Step (\d+)\b(?: of (\d+)\b)?")
+NOT_A_SENTENCE = re.compile(r"^(?:#|[-*+] |\d+[.)] |\||!!!|\?\?\?|===|<|!\[|--8<--|>)")
+
+
+def anatomy_violations(rel: str, raw: str) -> list[str]:
+    out: list[str] = []
+    lines = prose(raw).split("\n")
+    h1 = next((i for i, ln in enumerate(lines) if re.match(r"^# \S", ln)), None)
+    if h1 is None:
+        return [f"{rel}: no H1"]
+    first = next((ln.strip() for ln in lines[h1 + 1:] if ln.strip()), "")
+    if not first or NOT_A_SENTENCE.match(first):
+        out.append(f"{rel}: no purpose sentence directly under the H1")
+    h2 = [(i, m.group(2).strip()) for i, ln in enumerate(lines)
+          for m in [HEADING.match(ln)] if m and len(m.group(1)) == 2]
+    nexts = [i for i, t in h2 if t == "Next"]
+    if len(nexts) != 1:
+        out.append(f"{rel}: has {len(nexts)} '## Next' sections (want exactly 1)")
+    elif h2[-1][1] != "Next":
+        out.append(f"{rel}: '## Next' is not the last H2")
+    else:
+        end = next((i for i in range(nexts[0] + 1, len(lines)) if re.match(r"^#{1,2} ", lines[i])), len(lines))
+        links = LINK.findall("\n".join(lines[nexts[0] + 1:end]))
+        if len(links) != 1:
+            out.append(f"{rel}: '## Next' holds {len(links)} links (want exactly 1)")
+    steps = [(t, STEP.match(t)) for _, t in h2 if STEP.match(t)]
+    for n, (title, m) in enumerate(steps, 1):
+        if int(m.group(1)) != n or m.group(2) is None or int(m.group(2)) != len(steps):
+            out.append(f"{rel}: H2 '{title}' should read 'Step {n} of {len(steps)}'")
+    return out
+
+
+def check_anatomy(rows: list[dict]) -> None:
+    bad: list[str] = []
+    for r in rows:
+        if r.get("anatomy") and os.path.exists(os.path.join(REPO_ROOT, r["path"])):
+            with open(os.path.join(REPO_ROOT, r["path"]), encoding="utf-8") as fh:
+                bad += anatomy_violations(r["path"], fh.read())
+    report(f"(f) page anatomy ({sum(1 for r in rows if r.get('anatomy'))} pages opted in)", bad)
 
 
 # --- external linters -------------------------------------------------------
@@ -403,10 +577,11 @@ def main() -> int:
     # No --no-exit: that flag makes Vale exit 0 even when it has alerts, which
     # would turn this leg into a gate that cannot fail. MinAlertLevel is set in
     # .vale.ini, so the threshold lives with the rules.
-    gate("(b) Vale (prose: marketing, filler, claims, terminology)",
+    gate("(b) Vale (prose: marketing, filler, claims, absolutes, retired names, serial comma, negatives, terminology)",
          vale_cmd() + ["--output=line"], files)
     check_budgets(files)
     check_links(files)
+    check_anatomy(check_inventory(files))
 
     failed = [n for ok, n, _ in ledger if not ok]
     print("\n" + "=" * 60)

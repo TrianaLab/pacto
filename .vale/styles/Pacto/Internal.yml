@@ -1,0 +1,10 @@
+extends: existence
+message: "'%s' is an internal or retired name. Public copy says OCIOps."
+level: error
+ignorecase: true
+# Names that stay inside design records. The delivery model's public name is
+# OCIOps; MANIFEST.md (a design record that keeps its section title) and the
+# glossary row that points readers to OCIOps are the only pages allowed the old
+# name, and .vale.ini turns this rule off for exactly those two files.
+tokens:
+  - GitlessOps

@@ -34,16 +34,13 @@
            docs/index.md therefore opens with a `hidden` h1 whose only job is to suppress
            it. Change the headline here and there together. #}
         <h1 class="pacto-hero__title">Know which services a change <em>breaks</em> before it ships.</h1>
-        {# The positioning sentence lives in the first paragraph of README.md, in mkdocs.yml
-           site_description, in `pacto --help` and in the MCP instructions. The hero
-           uses this tagline instead, so the H1 and the tagline do not repeat each
-           other. "Checks", never "proves": the runtime checks have documented limits.
-           Delivery is introduced below the hero, as opt-in alpha. #}
+        {# The lead sentence, identical in mkdocs.yml site_description, the first
+           paragraph of README.md, `pacto --help`, the MCP instructions and the
+           operator Chart.yaml; tests/architecture/positioning_test.go pins all six.
+           Change it everywhere at once. "Checks", never "proves": the runtime checks
+           have documented limits. #}
         <p class="pacto-hero__tagline">
-          One YAML contract per service. <code>pacto diff</code> flags breaking
-          changes in any pull request, <code>pacto impact</code> names the consumers
-          they break once Pacto can see your fleet, and eBPF checks what is actually
-          running.
+          Pacto tells you which services a change breaks before it ships, and checks what is actually running.
         </p>
         {# Each label names its true destination: "Live demo" opens the running dashboard
            at /demo/ (built into the docs tree by `make docs`), not the page describing it.

@@ -325,7 +325,7 @@ carries a `meta` envelope, here from
 ```
 
 `schemaVersion` is the compatibility contract to branch on and `snapshotId` the
-content digest that proves two answers share one system view. `count` is the
+content digest that shows two answers share one system view. `count` is the
 rows on this page and `total` the whole matched population. Match on `key`,
 because `name` can repeat across domains. A bounded preview nested in a `get`
 answer omits `total` when its walk was bounded: an absent `total` means "we

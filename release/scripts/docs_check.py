@@ -21,6 +21,7 @@ ledger for every claim family:
   (o) versions with release notes but no GitHub Release are disclosed as such
   (p) no wrapped prose line begins with a number (Markdown eats it as a list)
   (q) the comparison page carries its review date (warns, never fails, when stale)
+  (r) every docs URL hard-coded in code lands on a real page and anchor
 
 Exit code is non-zero if any check fails.
 """
@@ -1069,6 +1070,73 @@ def check_comparison_review() -> None:
 
 
 # ---------------------------------------------------------------------------
+# (r) docs links hard-coded in code  <-  the strict build's site
+# ---------------------------------------------------------------------------
+
+# The dashboard, the chart, the CLI and the MCP server link pages of the
+# published site. `mkdocs build --strict` sees none of those links, so a page
+# merged or an anchor renamed would break them silently. Each one must land on a
+# real page (never a redirect stub) and, with a fragment, on a real `id`.
+DEEP_LINK = r"pacto\.run/latest/[A-Za-z0-9_./#-]*"
+# Placeholders tests use to exercise link handling, not links to a page.
+DEEP_LINK_PLACEHOLDERS = {"x", "x/#y"}
+
+
+def code_deep_links() -> list[tuple[str, str]]:
+    """(file:line, path[#anchor]) for every docs URL in tracked files outside the docs."""
+    proc = run(["git", "grep", "-n", "-o", "-E", DEEP_LINK, "--",
+                ":!docs", ":!*.md", ":!pkg/dashboard/ui", ":!*CHANGELOG*"])
+    out = []
+    for line in proc.stdout.splitlines():
+        where, _, url = line.rpartition(":")
+        target = url[len("pacto.run/latest/"):].rstrip(".")
+        if target not in DEEP_LINK_PLACEHOLDERS:
+            out.append((where, target))
+    return out
+
+
+def deep_link_problems(links: list[tuple[str, str]], site: str) -> list[str]:
+    problems, pages = [], {}
+    for where, target in links:
+        path, _, anchor = target.partition("#")
+        page = os.path.join(site, path, "index.html")
+        if page not in pages:
+            pages[page] = read(page) if os.path.isfile(page) else None
+        html = pages[page]
+        if html is None:
+            problems.append(f"{where}: /{path} is not a page")
+        elif re.search(r'http-equiv="refresh"', html, re.I):
+            problems.append(f"{where}: /{path} is a redirect stub, link the canonical page")
+        elif anchor and not re.search(r'\bid="' + re.escape(anchor) + '"', html):
+            problems.append(f"{where}: /{path} has no #{anchor}")
+    return problems
+
+
+def selftest_deep_links() -> None:
+    """The resolver fails closed: a missing page, a redirect stub and a missing anchor all bite."""
+    with tempfile.TemporaryDirectory() as site:
+        for rel, html in {"a": '<h2 id="b">B</h2>', "old": '<meta http-equiv="refresh" content="0; url=../a/">'}.items():
+            os.makedirs(os.path.join(site, rel))
+            with open(os.path.join(site, rel, "index.html"), "w", encoding="utf-8") as fh:
+                fh.write(html)
+        assert deep_link_problems([("f:1", "a/#b"), ("f:2", "a/")], site) == [], "deep-link leg rejects good links"
+        bad = deep_link_problems([("f:1", "gone/"), ("f:2", "old/"), ("f:3", "a/#c")], site)
+        want = ["not a page", "redirect stub", "no #c"]
+        assert len(bad) == 3 and all(w in b for w, b in zip(want, bad)), f"deep-link leg missed a broken link: {bad}"
+
+
+def check_deep_links(site: str) -> None:
+    selftest_deep_links()
+    links = code_deep_links()
+    problems = deep_link_problems(links, site)
+    targets = sorted({t for _, t in links})
+    detail = (f"{len(problems)} broken: " + " ; ".join(problems) if problems
+              else f"{len(links)} links to {len(targets)} targets resolve:\n" +
+              "\n".join("        /" + t for t in targets))
+    record(bool(links) and not problems, "(r) docs links in code resolve to real pages and anchors", detail)
+
+
+# ---------------------------------------------------------------------------
 # Drift helpers
 # ---------------------------------------------------------------------------
 
@@ -1116,8 +1184,9 @@ def main() -> int:
     # (c) strict build
     with tempfile.TemporaryDirectory() as site:
         proc = run(["mkdocs", "build", "--strict", "--site-dir", site])
-    record(proc.returncode == 0, "(c) mkdocs build --strict",
-           "" if proc.returncode == 0 else (proc.stderr.strip() or proc.stdout.strip())[-400:])
+        record(proc.returncode == 0, "(c) mkdocs build --strict",
+               "" if proc.returncode == 0 else (proc.stderr.strip() or proc.stdout.strip())[-400:])
+        check_deep_links(site)                   # (r)
 
     # build the pacto CLI once for (d)
     pacto_bin = os.path.join(tempfile.mkdtemp(prefix="pacto-cli-"), "pacto")

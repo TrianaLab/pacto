@@ -161,7 +161,7 @@ host Pacto pulls from; the plugin unsets it before Helm or Kustomize. Running
 revisions are pulled only from the snapshot hosts and an `oci://`
 `contractRef`'s host, plus the comma-separated `PACTO_RUNNING_REGISTRIES`;
 any other host makes the answer unverified. The plugin reads Pacto settings
-from `/etc/pacto/config.yaml` in the trust ConfigMap, if present, and never
+from `/etc/pacto/config.yaml` in the trust ConfigMap when present and never
 from the folder's `pacto.yaml`, which is the contract.
 
 ### Exit codes
