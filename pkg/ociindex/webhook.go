@@ -2,12 +2,14 @@ package ociindex
 
 import (
 	"cmp"
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -17,12 +19,18 @@ import (
 const DefaultWebhookBody = 1 << 20
 
 // Webhook turns registry notifications into [Index.Notify] calls. It reads
-// the two formats Pacto supports: OCI distribution notification envelopes
-// (CNCF distribution, sent with "Authorization: Bearer <secret>" from the
-// endpoint's headers) and GitHub package events for GHCR (sent with
-// X-Hub-Signature-256, an HMAC of the body under the secret). Only push and
-// published events of repositories the index already holds are noted; the
-// consumer's next Sync reads them. Mounting the handler is the consumer's.
+// the formats Pacto supports: OCI distribution notification envelopes (CNCF
+// distribution, sent with "Authorization: Bearer <secret>" from the
+// endpoint's headers), Harbor PUSH_ARTIFACT events (its auth header set to
+// "Bearer <secret>"), Quay repo_push notifications (bearer too) and GitHub
+// package events for GHCR (sent with X-Hub-Signature-256, an HMAC of the body
+// under the secret). Only manifest and index pushes of repositories the index
+// already holds are noted; blob and layer pushes are ignored. The consumer's
+// next Sync reads them. Mounting the handler is the consumer's.
+//
+// ponytail: ECR reaches a webhook only through EventBridge (an AWS-signed
+// envelope, no shared secret); add it when an installation runs ECR without
+// a periodic Sync.
 type Webhook struct {
 	Index *Index
 	// Registry is the host every event of this endpoint is filed under: one
@@ -34,16 +42,44 @@ type Webhook struct {
 	MaxBody int64
 }
 
-// distributionEnvelope is the part of a distribution notification read.
-type distributionEnvelope struct {
+// MaxWebhookTags bounds the tags of one Quay notification resolved to
+// digests; the rest wait for the next Sync's tag delta.
+const MaxWebhookTags = 16
+
+// manifestTypes are the pushes a distribution notification is noted for.
+var manifestTypes = map[string]bool{
+	"application/vnd.oci.image.manifest.v1+json":                true,
+	"application/vnd.oci.image.index.v1+json":                   true,
+	"application/vnd.docker.distribution.manifest.v2+json":      true,
+	"application/vnd.docker.distribution.manifest.list.v2+json": true,
+}
+
+// registryEvent is the part read of a distribution envelope (events), a
+// Harbor event (type, event_data) and a Quay notification (repository,
+// updated_tags): their top-level keys do not overlap, so one decode reads
+// all three.
+type registryEvent struct {
 	Events []struct {
 		Action string `json:"action"`
 		Target struct {
+			MediaType  string `json:"mediaType"`
 			Digest     string `json:"digest"`
 			Repository string `json:"repository"`
 		} `json:"target"`
 	} `json:"events"`
+	Type      string `json:"type"`
+	EventData struct {
+		Resources  []struct{ Digest string } `json:"resources"`
+		Repository struct {
+			RepoFullName string `json:"repo_full_name"`
+		} `json:"repository"`
+	} `json:"event_data"`
+	Repository  string   `json:"repository"`
+	UpdatedTags []string `json:"updated_tags"`
 }
+
+// push is one noted push: a digest, or a tag (Quay) resolved before noting.
+type push struct{ repository, digest, tag string }
 
 // packageEvent is the part of a GitHub package event read.
 type packageEvent struct {
@@ -91,16 +127,28 @@ func (h Webhook) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	for _, p := range pushes {
-		path := h.Registry + "/" + p[0]
+		path := h.Registry + "/" + p.repository
 		if !h.Index.indexed(path) {
 			continue // the webhook never adds a repository to the index
 		}
-		if err := h.Index.Notify(path, p[1]); err != nil {
+		if err := h.note(req.Context(), path, p); err != nil {
 			http.Error(w, err.Error(), http.StatusServiceUnavailable)
 			return
 		}
 	}
 	w.WriteHeader(http.StatusAccepted)
+}
+
+// note marks the push for the next Sync, reading a tag's digest first.
+func (h Webhook) note(ctx context.Context, path string, p push) error {
+	if p.digest == "" {
+		d, err := h.Index.reg.Manifest(ctx, path, p.tag)
+		if err != nil {
+			return fmt.Errorf("resolving %s:%s: %w", path, p.tag, err)
+		}
+		p.digest = d.Digest
+	}
+	return h.Index.Notify(path, p.digest)
 }
 
 // authentic checks the shared secret: GitHub's body HMAC when the request
@@ -119,26 +167,39 @@ func (h Webhook) authentic(req *http.Request, body []byte) bool {
 	return ok && subtle.ConstantTimeCompare([]byte(token), h.Secret) == 1
 }
 
-// parseEvents returns the {repository, digest} of every push in body.
-func parseEvents(githubEvent string, body []byte) ([][2]string, error) {
+// parseEvents returns every manifest push in body.
+func parseEvents(githubEvent string, body []byte) ([]push, error) {
 	if githubEvent != "" {
 		return parsePackage(githubEvent, body)
 	}
-	var env distributionEnvelope
-	if err := json.Unmarshal(body, &env); err != nil {
+	var e registryEvent
+	if err := json.Unmarshal(body, &e); err != nil {
 		return nil, err
 	}
-	var out [][2]string
-	for _, e := range env.Events {
-		if e.Action == "push" && e.Target.Digest != "" && e.Target.Repository != "" {
-			out = append(out, [2]string{e.Target.Repository, e.Target.Digest})
+	var out []push
+	for _, ev := range e.Events {
+		t := ev.Target
+		if ev.Action == "push" && manifestTypes[t.MediaType] && t.Digest != "" && t.Repository != "" {
+			out = append(out, push{repository: t.Repository, digest: t.Digest})
+		}
+	}
+	if repo := e.EventData.Repository.RepoFullName; e.Type == "PUSH_ARTIFACT" && repo != "" {
+		for _, r := range e.EventData.Resources {
+			if r.Digest != "" {
+				out = append(out, push{repository: repo, digest: r.Digest})
+			}
+		}
+	}
+	if e.Repository != "" {
+		for _, tag := range e.UpdatedTags[:min(len(e.UpdatedTags), MaxWebhookTags)] {
+			out = append(out, push{repository: e.Repository, tag: tag})
 		}
 	}
 	return out, nil
 }
 
 // parsePackage reads a GitHub package event: a published container version.
-func parsePackage(githubEvent string, body []byte) ([][2]string, error) {
+func parsePackage(githubEvent string, body []byte) ([]push, error) {
 	var e packageEvent
 	if err := json.Unmarshal(body, &e); err != nil {
 		return nil, err
@@ -152,5 +213,5 @@ func parsePackage(githubEvent string, body []byte) ([][2]string, error) {
 	if githubEvent != "package" || e.Action != "published" || !strings.EqualFold(p.PackageType, "container") || digest == "" || owner == "" || p.Name == "" {
 		return nil, nil
 	}
-	return [][2]string{{owner + "/" + strings.ToLower(p.Name), digest}}, nil
+	return []push{{repository: owner + "/" + strings.ToLower(p.Name), digest: digest}}, nil
 }
