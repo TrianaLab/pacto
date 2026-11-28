@@ -17,7 +17,9 @@ hide:
 Pacto sits on top of the platform you already run, public such as Port,
 Humanitec or Backstage or one your organization built in house. When you have
 no platform, platform mode (`profile: idp`) provisions infrastructure through
-Crossplane and Flux applies every version.
+Crossplane and Flux applies every version. Either way your registry is the
+source of truth, a model called OCIOps: signed artifacts and evidence decide
+what runs where, and Git is optional.
 
 ## A contract { #a-contract }
 

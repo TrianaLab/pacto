@@ -17,19 +17,19 @@ contract graph says who depends on a service and which versions each accepts,
 checks say whether the new version behaves and a person is asked only when
 the evidence runs out.
 
-## What GitlessOps means
+## What OCIOps means
 
-GitlessOps means signed artifacts in your registry and evidence decide which
-version runs where, while your code and manifests stay in git. The rest of
-the docs call this model OCIOps. GitlessOps is three principles, and each one
-holds only under its stated condition:
+OCIOps means signed artifacts in your registry and evidence decide which
+version runs where. Git is optional: teams that keep their code and manifests
+in Git still can. OCIOps is three principles, and each one holds only under
+its stated condition:
 
 1. **Desired versions are immutable artifacts in a registry.** Every version
    Pacto promotes is an OCI digest that `pacto publish` signed. Which digest
    runs where is a pointer Pacto writes onto a Flux
    [OCIRepository](https://pacto.run/latest/glossary/#ocirepository) or an OCI-sourced
-   [Argo CD](https://pacto.run/latest/glossary/#argo-cd) Application. Source code and manifests stay in git, and
-   Flux or Argo CD still apply them.
+   [Argo CD](https://pacto.run/latest/glossary/#argo-cd) Application. Flux or Argo CD still apply them, from Git
+   or from the bundle.
 2. **Evidence moves a change** on a Stage set to an
    automatic level. A person is asked only when the evidence runs out, and
    only the team concerned;

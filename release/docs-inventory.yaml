@@ -117,7 +117,7 @@
   - glossary
   pinned_by: []
   claims_moved_to: null
-  reason: 'P3 added OCI artifact and OCIOps, linked digest, repointed referrer and made GitlessOps a pointer; OCIOps links the manifesto until P7 writes docs/gitops-to-ociops.md (pending 511-S9), and #600 dashboard terms join after the rebase.'
+  reason: 'P3 added OCI artifact and OCIOps, linked digest, repointed referrer and made GitlessOps a pointer; OCIOps links docs/ociops.md (P5c), and GitlessOps points there, and #600 dashboard terms join after the rebase.'
   visual: 'none: a lookup table read by search or anchor, so its first screen is the table itself.'
   anatomy: false
   max_words: 1200
@@ -1786,6 +1786,28 @@
   phase: P13
   done: false
   pending: null
+- path: docs/ociops.md
+  type: concept
+  audience: platform
+  job: 'Explains OCIOps: the registry is the source of truth, Git is optional, the platform changes the way a service does
+    and every block or bundle reads back as code.'
+  duplicates:
+  - MANIFEST.md
+  decision: keep
+  to: null
+  canonical_for:
+  - ociops
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: true
+  phase: P5c
+  done: true
+  pending: 511-S9 (self-governance from the bootstrap and pacto export helm) and '#600' (the Code button), behind TODO(494-rebase)
+    markers
+  reason: 'P5c wrote it from the 2026-11-28 OCIOps amendment; P7''s From GitOps to OCIOps (511-S9) links it for the model
+    instead of being canonical for ociops.'
 - path: docs/operational-graph-clusters.md
   type: reference
   audience: all

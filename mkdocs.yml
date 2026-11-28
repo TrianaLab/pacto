@@ -243,7 +243,8 @@ nav:
   - Concepts:
       - Why Pacto:
           - why-pacto.md
-          - Manifesto and OCIOps: manifesto.md
+          - Manifesto: manifesto.md
+          - OCIOps: ociops.md
           - How Pacto relates to other tools: comparison.md
           - Glossary: glossary.md
       - Contracts and the graph:
