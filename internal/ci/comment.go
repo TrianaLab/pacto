@@ -41,10 +41,10 @@ type CommentOptions struct {
 	DashboardURL, RunURL, Commit, Mode string
 }
 
-// Comment is what a pull request shows for a plan: Body to post (nothing
-// when Quiet), Summary the full comment for the check run and the step
-// summary, Annotations for the check run and Inline the review comments on
-// the changed pacto.yaml lines.
+// Comment is what a pull request shows for a plan: Body to post (when
+// Quiet, only over an earlier comment, and empty in off mode), Summary the
+// full comment for the check run and the step summary, Annotations for the
+// check run and Inline the review comments on the changed pacto.yaml lines.
 type Comment struct {
 	Body        string
 	Summary     string
@@ -94,7 +94,7 @@ func RenderComment(p *Plan, o CommentOptions) Comment {
 	c := Comment{Body: full, Summary: full, Annotations: annotations(p), Inline: inlines(p)}
 	switch o.Mode {
 	case CommentOff:
-		c.Quiet = true
+		c.Body, c.Quiet = "", true
 	case CommentAlways:
 	default:
 		if line, quiet, ok := oneLine(p, o, v, shown); ok {
