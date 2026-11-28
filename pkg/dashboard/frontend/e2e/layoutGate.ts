@@ -438,7 +438,8 @@ export function installScaleFixture(): void {
       const meta = doc.meta as Record<string, unknown>;
       meta.sources = [...((meta.sources as unknown[] | undefined) ?? []),
         { id: longName('otlp-receiver'), kind: 'otlp-receiver', status: 'partial', advisory: true, revisionCount: 0, targetCount: 0 },
-        { id: longName('detected-jaeger'), kind: 'traces', status: 'partial', advisory: true, revisionCount: 0, targetCount: 0 }];
+        { id: longName('detected-jaeger'), kind: 'traces', status: 'partial', advisory: true, revisionCount: 0, targetCount: 0 },
+        { id: 'registry-index', kind: 'index', status: 'available', revisionCount: 0, targetCount: 0 }];
       // The whole organization index (516-S3): one current index in the kind tally, so the
       // trust figure says "organization index", and its row at the top of the list.
       meta.sourceCounts = { ...SOURCE_COUNTS, availableByKind: [{ kind: 'kubernetes', count: 43 }, { kind: 'index', count: 1 }] };
@@ -1883,7 +1884,18 @@ export function installScaleFixture(): void {
   const statsTotal = (metric: string, env: string, query: string): number => {
     const rate = (RATES as readonly string[]).includes(metric) ? metric as (typeof RATES)[number] : '';
     if (rate) return statsFleet().envs.filter((e) => !env || e.environment === env).reduce((n, e) => n + e[rate].count, 0);
-    const e = statsEnvelope('', query), t = windowTotals(statsBuckets(new Date(e.window.since), new Date(e.window.until), false));
+    const e = statsEnvelope('', query), all = statsBuckets(new Date(e.window.since), new Date(e.window.until), false);
+    // A bar's since and until (#600 P31) answer exactly that bucket's count: the bucket of
+    // this window that ends within half a bucket of until (the window moves with the clock).
+    const until = new URLSearchParams(query).get('until');
+    if (until) {
+      const half = (e.window.until === e.window.since ? 0 : Date.parse(String(all[all.length - 1]?.until)) - Date.parse(String(all[all.length - 1]?.since))) / 2;
+      const b = (all as { until: string; metrics?: { breakingCaught: { distinct: number }; gates: Record<string, number> } }[])
+        .find((x) => Math.abs(Date.parse(x.until) - Date.parse(until)) <= Math.max(half, 60_000));
+      const m = b?.metrics;
+      return m ? ({ breaking: m.breakingCaught.distinct, protected: m.gates.blocked, ...m.gates } as Record<string, number>)[metric] ?? 0 : 0;
+    }
+    const t = windowTotals(all);
     return ({ breaking: t.breakingCaught.distinct, protected: t.gates.blocked, ...t.gates } as Record<string, number>)[metric] ?? 8;
   };
   const statsServiceRow = (i: number) => {
@@ -2649,7 +2661,9 @@ export async function tableProblems(page: Page): Promise<string[]> {
     const id = document.querySelector('main[data-page]')?.getAttribute('data-page') ?? '';
     if (pending.includes(id) || legacy.includes(id)) return [];
     return [...document.querySelectorAll('#app table')]
-      .filter((t) => (t as HTMLElement).checkVisibility?.() !== false && t.getClientRects().length > 0 && !t.closest('[data-table-toggle][data-open]'))
+      .filter((t) => (t as HTMLElement).checkVisibility?.() !== false && t.getClientRects().length > 0 && !t.closest('[data-table-toggle][data-open]')
+        // A heatmap (RateGrid) draws colour cells on table markup for its keyboard grid: a figure.
+        && !t.hasAttribute('data-figure-table'))
       .map((t) => `noDefaultTable: a table shows by default on ${id}: "${(t.querySelector('caption')?.textContent ?? t.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 48)}"`);
   }, { pending: Object.keys(PENDING_REDRAW), legacy: LEGACY_VIEWS });
 }
@@ -3075,13 +3089,12 @@ const metricsSixty = async (page: Page) => {
 const metricsTables = async (page: Page) => {
   await page.goto('/index.html?fixture=1#/metrics');
   await page.evaluate(() => (window as unknown as { __pactoReady?: Promise<unknown> }).__pactoReady);
-  const toggles = page.getByRole('button', { name: 'Show as table' });
+  const toggles = page.locator('[data-table-toggle] > button[aria-expanded="false"]');
   await expect(toggles.first()).toBeVisible({ timeout: 30_000 });
   const n = await toggles.count();
   for (let i = 0; i < n; i++) await toggles.first().click();
   // Every card shows its table; lead time shows two (per environment and per week).
   await expect(toggles).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Show as chart' })).toHaveCount(n);
   await expect(page.getByTestId('metrics-health').locator('.cc-table')).toBeVisible();
   await expect(page.getByTestId('metrics-lead').locator('.cc-table')).toHaveCount(2);
   await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
@@ -3303,13 +3316,17 @@ export const ROUTES: Route[] = [
   { name: 'offerings', list: true, hash: '#/fleet/offerings' },
   { name: 'offerings failed', list: true, hash: '#/fleet/offerings?failed=1' },
   { name: 'offerings deprecated', list: true, hash: '#/fleet/offerings?lifecycle=deprecated' },
-  { name: 'sources', list: true, hash: '#/fleet/sources' },
+  // Data sources leads with its diagram; the list is the fine search behind its toggle (#600 P31).
+  { name: 'sources', hash: '#/fleet/sources' },
+  { name: 'sources zoomed to a kind', hash: '#/fleet/sources?focus=kind%3Akubernetes' },
+  { name: 'sources zoomed to a cluster', open: async (page) => { await page.goto('/#/fleet/sources'); const c = page.getByTestId('source-map-cluster').first(); await expect(c).toBeVisible({ timeout: 30_000 }); await c.click(); await expect(page.getByTestId('source-map-coverage')).toBeVisible(); } },
+  { name: 'sources, table open', open: async (page) => { await page.goto('/#/fleet/sources'); await page.getByTestId('sources-table').locator('> button').click(); await expect(page.getByTestId('source-list')).toBeVisible({ timeout: 30_000 }); await page.evaluate(() => window.scrollTo(0, 0)); } },
   // 509-S12: Needs attention is the rail beside the Overview's map; its links land filtered.
   { name: 'overview attention filtered', hash: '#/fleet/attention?category=health' },
   { name: 'overview attention filtered, knowledge', hash: '#/fleet/attention?category=knowledge' },
   { name: 'services with a knowledge gap', hash: '#/fleet/services?gap=no-summary' },
   { name: 'services whose owner is unknown', hash: '#/fleet/services?ownership=unknown' },
-  { name: 'incomplete sources', list: true, hash: '#/fleet/sources?sourceHealth=incomplete' },
+  { name: 'incomplete sources', hash: '#/fleet/sources?sourceHealth=incomplete' },
   { name: 'sources, detected providers expanded', list: true, open: async (page) => { await page.goto('/#/fleet/sources'); await page.locator('[data-testid=detected-providers]').getByRole('button', { name: /Show all/ }).click(); await page.locator('[data-testid=detected-providers] details').first().evaluate((d) => { (d as HTMLDetailsElement).open = true; }); await page.evaluate(() => window.scrollTo(0, 0)); } }, // the click scrolled the block into view; the gate reads from the top
   {
     // Every inferred row's More details open (510-S5): the long details, the hint and its
@@ -4203,7 +4220,10 @@ export const ROUTES: Route[] = [
   { name: 'metrics off', open: openMetrics('off') },
   { name: 'metrics no records', open: openMetrics('none') },
   { name: 'metrics', open: metricsSixty },
-  { name: 'metrics records', hash: '#/metrics?metric=blocked' },
+  { name: 'metrics runs', hash: '#/metrics/runs?metric=blocked' },
+  { name: 'metrics runs of one bucket', open: async (page) => { await page.goto('/index.html?fixture=1#/metrics'); const seg = page.getByTestId('metrics-gates').locator('.cc-col[data-series="blocked"]').last(); await seg.scrollIntoViewIfNeeded({ timeout: 30_000 }); const b = (await seg.boundingBox())!; await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await expect(page.getByTestId('run-card').first()).toBeVisible({ timeout: 30_000 }); } },
+  { name: 'metrics runs, table open', open: async (page) => { await page.goto('/index.html?fixture=1#/metrics/runs?metric=held'); await page.getByTestId('runs-table').locator('> button').click(); await expect(page.getByTestId('metrics-record').first()).toBeVisible({ timeout: 30_000 }); await page.evaluate(() => window.scrollTo(0, 0)); } },
+  { name: 'metrics cost', hash: '#/metrics?lens=cost' },
   { name: 'metrics restricted', open: openMetrics('restricted') },
   { name: 'metrics 5 environments', open: openMetricsAt('5') },
   { name: 'metrics 200 environments', open: openMetricsAt('200') },

@@ -13,11 +13,15 @@
     /** The preset an empty or unreadable value means. */
     fallback?: string;
     testid?: string;
+    /** The presets a read can answer; set, it also drops Custom. Every preset by default. */
+    presets?: string[];
   }
-  let { value = '', onchange, label = 'Time range', fallback = '24h', testid = undefined }: Props = $props();
+  let { value = '', onchange, label = 'Time range', fallback = '24h', testid = undefined, presets = undefined }: Props = $props();
 
   const b = $derived(timeBounds(value, Date.now(), fallback));
-  const options = [...TIME_PRESETS.map((p) => ({ value: p.value, label: p.label })), { value: 'custom', label: 'Custom range' }];
+  const options = $derived(presets
+    ? TIME_PRESETS.filter((p) => presets.includes(p.value)).map((p) => ({ value: p.value, label: p.label }))
+    : [...TIME_PRESETS.map((p) => ({ value: p.value, label: p.label })), { value: 'custom', label: 'Custom range' }]);
   const local = (ms?: number) => (ms === undefined ? '' : new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16));
   const parse = (s: string) => (s ? new Date(s).getTime() : undefined);
 

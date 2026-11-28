@@ -237,6 +237,7 @@ test.describe('novice journey — a first-time user reads ONE product', () => {
     const body = await page.locator('main').innerText();
     expect(body).not.toMatch(/collector/i);
     expect(body).toMatch(/incomplete/i);
+    await page.getByTestId('sources-table').locator('> button').click();
     await page.locator('.lv-item a.entity-link').first().click();
     await expect(page.getByRole('heading', { level: 1, name: /^Data source: / })).toBeVisible({ timeout: T });
     await expectNoLegacyScreen(page);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { postureColumn, trustModel, sourcesModel, sourceKindNoun, POSTURE_FLOOR, SOURCE_ROWS } from './fleetFigures.ts';
+import { postureColumn, trustModel, sourceKindNoun, POSTURE_FLOOR } from './fleetFigures.ts';
 import { knowsModel } from './explainers.ts';
 import { provenance } from './provenance.ts';
 import { complianceSegments } from './distributions.ts';
@@ -41,68 +41,7 @@ describe('trustModel', () => {
   });
 });
 
-describe('sourcesModel', () => {
-  const src = (i: number, status: string) => ({ key: `s${i}`, label: `source-${i}`, status });
-  it('names every source of a small fleet', () => {
-    const m = sourcesModel([src(1, 'unavailable'), src(2, 'available')], { total: 2, available: 1, unavailable: 1 });
-    expect(m.rows.map((r) => r.named?.label)).toEqual(['source-1', 'source-2']);
-    expect(m.wires.map((w) => w.style)).toEqual(['broken', 'obs', 'obs']);
-  });
-  it('500 sources with 40 non-current: at most 8 rows, every wire matches every source behind it', () => {
-    const worst = [...Array.from({ length: 7 }, (_, i) => src(i, i < 4 ? 'unavailable' : 'stale')), src(7, 'available')];
-    const m = sourcesModel(worst, { total: 500, available: 460, stale: 15, partial: 5, unavailable: 20 });
-    expect(m.rows.length).toBeLessThanOrEqual(SOURCE_ROWS);
-    const named = m.rows.filter((r) => r.named);
-    expect(named.length).toBeGreaterThan(0);
-    expect(named.every((r) => r.st !== 'available')).toBe(true);
-    const tallies = m.rows.filter((r) => !r.named);
-    expect(tallies.map((r) => r.st)).toEqual(['unavailable', 'stale', 'partial', 'available']);
-    expect(m.rows.reduce((a, r) => a + r.n, 0)).toBe(500);
-    for (const r of m.rows) expect(m.wires[r.k].style).toBe(r.st === 'unavailable' ? 'broken' : r.st === 'available' ? 'obs' : 'stale');
-    expect(m.tallyLabel(tallies[3])).toBe('460 more current');
-    expect(m.key.length).toBe(named.length);
-  });
-  it('folds names until the tallies fit', () => {
-    const worst = Array.from({ length: 8 }, (_, i) => src(i, ['unavailable', 'stale', 'partial'][i % 3]));
-    const m = sourcesModel(worst, { total: 900, available: 800, stale: 40, partial: 30, unavailable: 30 });
-    expect(m.rows.length).toBeLessThanOrEqual(SOURCE_ROWS);
-    expect(m.tallyLabel(m.rows.find((r) => !r.named)!)).toMatch(/ more /);
-  });
-  it('labels tallies without "more" when none is named', () => {
-    const m = sourcesModel([], { total: 20, available: 20 });
-    expect(m.rows).toHaveLength(1);
-    expect(m.tallyLabel(m.rows[0])).toBe('20 current');
-    expect(sourcesModel([], null).rows).toEqual([]);
-  });
-});
-
-describe('sourcesModel kind tallies (S2 r5)', () => {
-  const src = (i: number, status: string) => ({ key: `s${i}`, label: `source-${i}`, status });
-  const worst = Array.from({ length: 5 }, (_, i) => src(i, 'unavailable'));
-  it('counts current sources per kind, most first, and keeps 8 rows by folding the smallest kinds', () => {
-    const byKind = [{ kind: 'kubernetes', count: 41 }, { kind: 'oci', count: 5 }, { kind: 'evidence-http', count: 2 }, { kind: 'local', count: 1 }, { kind: 'cache', count: 1 }];
-    const m = sourcesModel(worst.slice(0, 2), { total: 90, available: 50, unavailable: 30, stale: 10, availableByKind: byKind });
-    expect(m.rows.length).toBeLessThanOrEqual(SOURCE_ROWS);
-    expect(m.rows.reduce((a, r) => a + r.n, 0)).toBe(90);
-    const kinds = m.rows.filter((r) => r.kind != null);
-    expect(kinds.every((r) => r.st === 'available')).toBe(true);
-    expect(kinds.map((r) => m.tallyLabel(r))[0]).toBe('41 more Kubernetes clusters');
-    expect(kinds.at(-1)?.kind).toBe('');
-    expect(m.tallyLabel(kinds.at(-1)!)).toMatch(/more sources of other kinds$/);
-  });
-  it('names fewer sources rather than lump every current one into a row that names no kind', () => {
-    const m = sourcesModel(worst, { total: 90, available: 50, unavailable: 30, stale: 10, availableByKind: [{ kind: 'kubernetes', count: 41 }, { kind: 'oci', count: 9 }] });
-    expect(m.rows.length).toBeLessThanOrEqual(SOURCE_ROWS);
-    expect(m.rows.filter((r) => r.named).length).toBe(4);
-    expect(m.rows.filter((r) => r.kind).map((r) => m.tallyLabel(r))).toEqual(['41 more Kubernetes clusters', '9 more OCI registries']);
-  });
-  it('falls back to one current tally when the split is missing, does not add up or has no room', () => {
-    expect(sourcesModel(worst, { total: 30, available: 20, unavailable: 10 }).rows.filter((r) => r.st === 'available').map((r) => r.kind)).toEqual([undefined]);
-    expect(sourcesModel(worst, { total: 30, available: 20, unavailable: 10, availableByKind: [{ kind: 'oci', count: 3 }] }).rows.filter((r) => r.st === 'available')).toHaveLength(1);
-    const tight = sourcesModel([...worst, src(5, 'stale'), src(6, 'partial')], { total: 99, available: 9, unavailable: 30, stale: 30, partial: 30, availableByKind: [{ kind: 'oci', count: 5 }, { kind: 'local', count: 4 }] });
-    expect(tight.rows.length).toBeLessThanOrEqual(SOURCE_ROWS);
-    expect(tight.rows.reduce((a, r) => a + r.n, 0)).toBe(99);
-  });
+describe('sourceKindNoun', () => {
   it('names a kind in words, one or many', () => {
     expect(sourceKindNoun('oci', 1)).toBe('OCI registry');
     expect(sourceKindNoun('detection', 1)).toBe('cluster detection');

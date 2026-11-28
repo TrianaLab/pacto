@@ -23,7 +23,7 @@ export interface Route {
     | 'delivery-change'       // /delivery/changes/:namespace/:name
     | 'delivery-history'      // /delivery/history[?namespace=&stage=]
     | 'delivery-publish'      // /delivery/publish
-    | 'metrics'               // /metrics[?window=&metric=&environment=&offset=&limit=&servicesOffset=&servicesLimit=&depth=]
+    | 'metrics'               // /metrics[?window=&servicesOffset=&servicesLimit=&depth=&lens=&showing=]
     // The #600 frame (P10). Home is the overview with its own Showing filter (amendment
     // 26g): /me opens it. The pages a later phase draws open their closest page meanwhile
     // (interimTarget).
@@ -33,7 +33,7 @@ export interface Route {
     | 'fleet-person'          // /fleet/people/:id
     | 'fleet-cluster'         // /fleet/clusters/:name
     | 'delivery-stage'        // /delivery/stages/:namespace/:name
-    | 'metrics-runs'          // /metrics/runs
+    | 'metrics-runs'          // /metrics/runs[?window=&metric=&environment=&since=&until=&offset=&limit=&showing=]
     | 'repository'            // /repositories/:host/:path
     | 'build';                // /build
   params: Record<string, string>;
@@ -128,10 +128,12 @@ export function parseHash(hash: string | null | undefined): Route {
     return parseDelivery(path, query);
   }
 
-  // #/metrics: Pacto's outcomes over time. `offset` and `limit` page the records panel,
-  // `servicesOffset` and `servicesLimit` the services table, `depth` the promotion-depth filter.
+  // #/metrics: Pacto's outcomes over time. `servicesOffset` and `servicesLimit` page the
+  // services table, `depth` is the promotion-depth filter, `lens` Delivery or Cost and
+  // `showing` the team filter. #/metrics/runs: the run records behind one number, cut to
+  // one bucket by `since` and `until`, `offset` and `limit` paging them.
   if (path === 'metrics') return { view: 'metrics', params: pick(query, METRICS_QUERY) };
-  if (path === 'metrics/runs') return { view: 'metrics-runs', params: {} };
+  if (path === 'metrics/runs') return { view: 'metrics-runs', params: pick(query, RUNS_QUERY) };
 
   // #/impact?svc=&old=&new=&observed=1 — the superseded standalone impact deep link.
   // It parses to the Change analysis workspace so an old bookmark still lands on the
@@ -276,7 +278,7 @@ function parseFleet(path: string, query: string): Route {
     // contract revision, and the Entities API rejects the filter on any other kind, so
     // carrying it on /fleet/targets would be an inert param that 422s if anyone used it.
     // `environment` and `cluster` are the mirror case: only a target runs in an environment or a cluster.
-    const keys = ['text', 'service', 'status', 'scope', 'offset', 'limit', 'sort'];
+    const keys = ['text', 'service', 'status', 'scope', 'source', 'offset', 'limit', 'sort'];
     for (const k of isRevisions ? [...keys, 'readiness'] : [...keys, 'environment', 'cluster']) {
       const v = qs.get(k);
       if (v) params[k] = v;
@@ -315,7 +317,7 @@ function parseFleet(path: string, query: string): Route {
     // switches to the inferred offerings; only the golden paths list by declaration,
     // with the inferred path whose Declare panel is open (declare) and the intent a
     // signing login came back with (signed).
-    const own: Record<string, string[]> = { offerings: ['lifecycle', 'failed', 'inferred'], 'golden-paths': ['declaration', 'declare', 'signed'] };
+    const own: Record<string, string[]> = { offerings: ['lifecycle', 'failed', 'inferred'], 'golden-paths': ['declaration', 'declare', 'signed'], sources: ['focus'] };
     for (const k of own[rest] ?? []) {
       const v = qs.get(k);
       if (v) params[k] = v;
@@ -354,7 +356,8 @@ function parseFleet(path: string, query: string): Route {
   return { view: 'fleet-overview', params: {} };
 }
 
-const METRICS_QUERY = ['window', 'metric', 'environment', 'offset', 'limit', 'servicesOffset', 'servicesLimit', 'depth'] as const;
+const METRICS_QUERY = ['window', 'servicesOffset', 'servicesLimit', 'depth', 'lens', 'showing'] as const;
+const RUNS_QUERY = ['window', 'metric', 'environment', 'since', 'until', 'offset', 'limit', 'showing'] as const;
 
 function pick(query: string, keys: readonly string[]): Record<string, string> {
   const params: Record<string, string> = {};
@@ -372,6 +375,14 @@ export function metricsUrl(q: Partial<Record<(typeof METRICS_QUERY)[number], str
   for (const k of METRICS_QUERY) if (q[k]) qs.set(k, q[k]!);
   const str = qs.toString();
   return str ? `#/metrics?${str}` : '#/metrics';
+}
+
+// metricsRunsUrl builds the run records route; every key is optional and empty ones are dropped.
+export function metricsRunsUrl(q: Partial<Record<(typeof RUNS_QUERY)[number], string>> = {}): string {
+  const qs = new URLSearchParams();
+  for (const k of RUNS_QUERY) if (q[k]) qs.set(k, q[k]!);
+  const str = qs.toString();
+  return str ? `#/metrics/runs?${str}` : '#/metrics/runs';
 }
 
 // The URL state of a delivery list: which Stage, which page and the filter.
@@ -461,6 +472,11 @@ export function legacyRedirectTarget(hash: string | null | undefined): string | 
   // The superseded /fleet/impact/:key spelling of the same workspace.
   const oldImpact = raw.match(/^fleet\/impact\/(.+)$/);
   if (oldImpact) return fleetChangesUrl(decodeURIComponent(oldImpact[1]));
+
+  // The records panel of Metrics became the run records page (#600 P31).
+  if (raw === 'metrics' && qs.get('metric')) {
+    return metricsRunsUrl(Object.fromEntries(['window', 'metric', 'environment', 'offset', 'limit'].map((k) => [k, qs.get(k) ?? ''])));
+  }
 
   switch (raw) {
     case '':
@@ -667,7 +683,7 @@ export function fleetSourcesUrl(opts: { text?: string; sourceHealth?: string; so
 // into a complete, paged answer. Any other kind falls back to its own list route,
 // because services/owners/sources already have one.
 export function fleetEntityListUrl(kind: string, opts: {
-  service?: string; text?: string; status?: string; scope?: string; readiness?: string; environment?: string; cluster?: string;
+  service?: string; text?: string; status?: string; scope?: string; readiness?: string; environment?: string; cluster?: string; source?: string;
 } & ListPaging = {}): string {
   if (kind !== 'revision' && kind !== 'target') {
     const lists: Record<string, () => string> = { owner: fleetTeamsUrl, source: fleetSourcesUrl, domain: fleetDomainsUrl, offering: fleetOfferingsUrl, external: fleetExternalsUrl };
@@ -678,6 +694,7 @@ export function fleetEntityListUrl(kind: string, opts: {
   if (opts.text) qs.set('text', opts.text);
   if (opts.status) qs.set('status', opts.status);
   if (opts.scope) qs.set('scope', opts.scope);
+  if (opts.source) qs.set('source', opts.source);
   // Revisions only: the Entities API rejects a readiness filter on a target, so
   // emitting one here would build a URL that 422s.
   if (opts.readiness && kind === 'revision') qs.set('readiness', opts.readiness);
@@ -872,7 +889,6 @@ export function fleetFeedUrl(opts: { window?: string; type?: string } = {}): str
 /** The glossary, scrolled to one term when given. */
 export function glossaryUrl(term = ''): string { return term ? `#/glossary?term=${encodeURIComponent(term)}` : '#/glossary'; }
 export function buildUrl(): string { return '#/build'; }
-export function metricsRunsUrl(): string { return '#/metrics/runs'; }
 export function fleetPersonUrl(id: string): string { return `#/fleet/people/${encodeURIComponent(id)}`; }
 export function fleetClusterUrl(name: string): string { return `#/fleet/clusters/${encodeURIComponent(name)}`; }
 export function deliveryStageUrl(namespace: string, name: string): string {
@@ -892,8 +908,6 @@ export function interimTarget(route: Route): string | null {
   switch (route.view) {
     case 'repository': // P33
       return fleetOverviewUrl();
-    case 'metrics-runs': // P31: the records panel of Metrics
-      return metricsUrl();
     default:
       return null;
   }

@@ -50,6 +50,8 @@ export const ENFORCED_PAGES: Record<string, { render: PageRenderer; sections?: s
   external: { render: renderExternal },
   // The decision page renders the change's signed record (RecordPanel, #600 P29).
   decision: { render: renderDecision },
+  source: { render: renderSource },
+  runs: { render: renderRuns },
 };
 
 const { detailFn, attentionFn, served } = vi.hoisted(() => ({ detailFn: vi.fn(), attentionFn: vi.fn(), served: {} as Record<string, () => Promise<unknown>> }));
@@ -204,6 +206,31 @@ async function renderCluster(target: HTMLElement): Promise<void> {
   const host = target.appendChild(document.createElement('div'));
   mount(ClusterView, { target: host, props: { name: String(c.id) } });
   await vi.waitFor(() => expect(host.querySelector('[data-testid="cluster-issuers"]')).toBeTruthy());
+  flushSync();
+}
+
+/** renderSource mounts the data source page over a full source detail. */
+async function renderSource(target: HTMLElement): Promise<void> {
+  // @ts-expect-error — Svelte component has no declaration file
+  const { default: FleetEntityView } = await import('../views/FleetEntityView.svelte');
+  const src = await fullDetailFixture('ProductSourceDetail');
+  const entity: Record<string, unknown> = { ...(await fullDetailFixture('ProductRef')), kind: 'source' };
+  detailFn.mockResolvedValue({ entity, source: src, meta: await fullDetailFixture('Fleet.ProductMeta'), actions: [] });
+  const host = target.appendChild(document.createElement('div'));
+  mount(FleetEntityView, { target: host, props: { kind: 'source', entityKey: String(entity.key), refreshTick: 0 } });
+  await vi.waitFor(() => expect(host.querySelector('.source-entity')).toBeTruthy());
+  flushSync();
+}
+
+/** renderRuns mounts the run records page over a full records answer. */
+async function renderRuns(target: HTMLElement): Promise<void> {
+  // @ts-expect-error — Svelte component has no declaration file
+  const { default: RunsView } = await import('../views/RunsView.svelte');
+  const ans = await fullDetailFixture('StatsRecordsAnswer');
+  served.statsRecords = async () => ans;
+  const host = target.appendChild(document.createElement('div'));
+  mount(RunsView, { target: host, props: { capabilities: { stats: true }, params: { metric: 'blocked' }, refreshTick: 0 } });
+  await vi.waitFor(() => expect(host.querySelector('[data-testid="run-card"]')).toBeTruthy());
   flushSync();
 }
 

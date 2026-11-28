@@ -34,6 +34,11 @@ describe('TimeRange', () => {
     expect(timeBounds(onchange.mock.lastCall![0]).custom).toBe(true);
   });
 
+  it('offers only the presets a read can answer, with no custom range', () => {
+    render(TimeRange as never, { value: '30d', presets: ['7d', '30d', '90d'], fallback: '30d' });
+    expect(listbox(target, 'Time range').labels()).toEqual(['Last 7 days', 'Last 30 days', 'Last 90 days']);
+  });
+
   it('shows from and to for a custom range, and refuses a reversed edit', () => {
     const onchange = vi.fn();
     const from = Date.parse('2026-11-20T08:00:00Z');

@@ -59,6 +59,12 @@ async function overviewSources(page: Page) {
   return band;
 }
 
+// The source list is the fine search behind Search / table view (#600 P31): open it.
+async function openList(page: Page) {
+  const btn = page.getByTestId('sources-table').locator('> button');
+  if ((await btn.getAttribute('aria-expanded')) === 'false') await btn.click();
+}
+
 test.describe('the overview leads to the data sources', () => {
   test('data sources are a section of Home, with one way in', async ({ page }) => {
     await boot(page, '#/fleet');
@@ -122,6 +128,7 @@ test.describe('overview to inventory to source and back', () => {
     await expect(page.locator('.page-hd')).toContainText(`${DEMO_SOURCES_LISTED} data sources`);
 
     // 2. Inventory -> a source.
+    await openList(page);
     await page.locator('.lv-item a', { hasText: 'local' }).first().click();
     await expect(page.locator('main h1')).toContainText('local');
 
@@ -140,7 +147,7 @@ test.describe('overview to inventory to source and back', () => {
     // 5. Back and Forward restore real pages, not blank shells.
     await page.goBack();
     await expect(page.locator('main h1')).toContainText('Data sources');
-    await expect(page.locator('.lv-item').first()).toBeVisible();
+    await expect(page.getByTestId('source-map-node').first()).toBeVisible();
     await page.goBack();
     await expect(page.locator('main h1')).toHaveText('Home');
     await expect(page.locator('#sec-sources')).toBeVisible();
@@ -153,6 +160,7 @@ test.describe('overview to inventory to source and back', () => {
 
   test('the inventory summary counts every source and filters to the bucket you pick', async ({ page }) => {
     await boot(page, '#/fleet/sources');
+    await openList(page);
     // The figure's state bar: each legend item is "<state> <count>" and links to its filter.
     const tally = page.getByTestId('source-tally');
     const links = tally.locator('.dist-item a');
@@ -188,6 +196,7 @@ test.describe('overview to inventory to source and back', () => {
 test.describe('the Backstage catalog is one more source', () => {
   test('the inventory lists the catalog as an available source and its page names it', async ({ page }) => {
     await boot(page, '#/fleet/sources');
+    await openList(page);
     const row = page.locator('.lv-item', { hasText: 'backstage-catalog' });
     await expect(row).toHaveCount(1, { timeout: 20_000 });
     await row.locator('a').first().click();
@@ -470,10 +479,37 @@ test.describe('a source page answers about itself', () => {
 
 // The organization index (516-S3) on the scale fixture: the kind tally names it and the
 // inventory lists its row, so the layout matrix lays both out.
-test('the sources page names one organization index in the tally and lists its row', async ({ page }) => {
+test('the sources page draws one organization index under Registry and lists its row', async ({ page }) => {
   await page.addInitScript(installScaleFixture);
   await appReady(page);
   await page.goto('/#/fleet/sources');
-  await expect(page.locator('main')).toContainText('organization index', { timeout: 30_000 });
+  const registry = page.getByTestId('source-map-role').filter({ has: page.getByRole('heading', { name: 'Registry' }) });
+  await expect(registry).toContainText('organization index', { timeout: 30_000 });
+  await openList(page);
   await expect(page.getByTestId('source-list')).toContainText('registry-index');
+});
+
+// The diagram zooms in place (#600 P31, amendment 26h): a node opens its instances with
+// the focus in the URL, and Esc, ← Pacto and Back zoom out; every instance opens its page.
+test('a source kind zooms to its instances and every exit returns to Pacto', async ({ page }) => {
+  await page.addInitScript(installScaleFixture);
+  await appReady(page);
+  await page.goto('/#/fleet/sources');
+  const node = page.getByTestId('source-map-node').filter({ hasText: 'Kubernetes cluster' }).first();
+  await node.click();
+  await expect(page).toHaveURL(/#\/fleet\/sources\?focus=kind%3Akubernetes$/);
+  await expect(page.locator('#sm-zh')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/#\/fleet\/sources$/);
+  await node.click();
+  await page.getByRole('link', { name: 'Back to Pacto' }).click();
+  await expect(page).toHaveURL(/#\/fleet\/sources$/);
+  await node.click();
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/fleet\/sources$/);
+  await node.click();
+  const inst = page.getByTestId('source-map-instance').first().getByRole('link').first();
+  await inst.click();
+  await expect(page).toHaveURL(/#\/fleet\/sources\/[^?]+$/);
+  await expect(page.getByTestId('source-figure')).toContainText('tell Pacto?');
 });

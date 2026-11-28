@@ -178,6 +178,7 @@ test.describe('WASM demo — product pages', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Data sources' })).toBeVisible({ timeout: T });
     // The "local" source contributes the bundle services/revisions; open it (not the
     // partial edge-cluster source, which contributes nothing here).
+    await page.getByTestId('sources-table').locator('> button').click();
     const local = page.locator('.lv-item a.entity-link', { hasText: 'local' }).first();
     await expect(local).toBeVisible({ timeout: T });
     await local.click();

@@ -71,20 +71,6 @@ export function sourceKindNoun(kind: string, n: number): string {
   return n === 1 ? one : many;
 }
 
-/**
- * currentByKind splits the current sources into one tally per kind, most first, in at
- * most `room` rows: the kinds past it fold into one row ('' kind). With no split, one
- * that does not add up or room for one row only, it is one tally of the current sources.
- */
-function currentByKind(n: number, byKind: SourceCountsLike['availableByKind'], room: number): { st: SourceState; n: number; kind?: string }[] {
-  if (n <= 0) return [];
-  const kinds = (byKind ?? []).filter((k) => k.count > 0);
-  if (!kinds.length || kinds.reduce((a, k) => a + k.count, 0) !== n || room <= 1) return [{ st: 'available', n }];
-  const keep = kinds.length <= room ? kinds : kinds.slice(0, room - 1);
-  const rest = n - keep.reduce((a, k) => a + k.count, 0);
-  return [...keep.map((k) => ({ st: 'available' as SourceState, n: k.count, kind: k.kind })), ...(rest ? [{ st: 'available' as SourceState, n: rest, kind: '' }] : [])];
-}
-
 /** The wire a source row sends to the bus: stale and partial in warn, the rest on the neutral line. */
 function srcWire(k: number, st: SourceState): WireDef {
   return { id: `ws${k}`, from: `s${k}`, to: `in${k}`, style: SOURCE_STATE[st].style, tone: st === 'stale' || st === 'partial' ? 'warn' : 'neutral' };
@@ -115,57 +101,4 @@ export function trustModel(counts: SourceCountsLike | null | undefined) {
   const partial = rows.some((r) => r.st !== 'available' && r.n);
   const alt = `${countOf(c.total ?? 0, 'source')} feed the snapshot: ${rows.map((r) => `${formatCount(r.n)} ${SOURCE_STATE[r.st].word}`).join(', ')}.`;
   return { rows, wires, steps, partial, alt, key: { un: c.unavailable ?? 0, st: c.stale ?? 0 } };
-}
-
-export interface NamedSource { key: string; label: string; href?: string; secondary?: string; status?: string }
-
-/** At most this many rows, named sources and tallies together (S2). */
-export const SOURCE_ROWS = 8;
-/** Named non-current sources, at most (S2 r5). */
-const SOURCE_NAMED = 5;
-
-const stateOf = (status: string | undefined): SourceState =>
-  status === 'unavailable' || status === 'stale' || status === 'partial' ? status : 'available';
-
-/**
- * sourcesModel is the Sources figure (r5): the sources that are not current are named
- * first (the backend's least-healthy-first order, at most five, fewer when needed to
- * keep eight rows); the non-current ones not named go into one tally per state, wired
- * in that state's style; the current ones into one tally. Every wire's style matches
- * every source behind it. A small fleet names every source.
- */
-export function sourcesModel(worst: NamedSource[], counts: SourceCountsLike | null | undefined) {
-  const c = counts ?? {};
-  const total = c.total ?? worst.length;
-  type Row = { k: number; st: SourceState; named?: NamedSource; n: number; kind?: string };
-  let rows: Row[];
-  if (total <= SOURCE_ROWS && worst.length >= total) {
-    rows = worst.map((s, k) => ({ k, st: stateOf(s.status), named: s, n: 1 }));
-  } else {
-    const bad = worst.filter((s) => stateOf(s.status) !== 'available');
-    let k = Math.min(SOURCE_NAMED, bad.length);
-    // Non-current sources not named: one tally per state. Current ones: one tally
-    // per kind (r5), from the backend's split of the whole population.
-    const tallies = (named: number): Omit<Row, 'k'>[] => {
-      const left = (st: SourceState) => (c[st] ?? 0) - bad.slice(0, named).filter((s) => stateOf(s.status) === st).length;
-      const states = STATE_ORDER.filter((st) => st !== 'available' && left(st) > 0).map((st) => ({ st, n: left(st) }));
-      return [...states, ...currentByKind(left('available'), c.availableByKind, SOURCE_ROWS - named - states.length)];
-    };
-    // Names give way to rows (at most eight) and to the kind tallies: one name fewer
-    // beats folding every current source into one row that names no kind.
-    const kinds = (c.availableByKind ?? []).filter((x) => x.count > 0).length;
-    const lumped = (named: number) => kinds > 1 && tallies(named).some((r) => r.st === 'available' && r.kind == null);
-    while (k > 0 && (k + tallies(k).length > SOURCE_ROWS || (k > 1 && lumped(k)))) k--;
-    rows = [...bad.slice(0, k).map((s) => ({ st: stateOf(s.status), named: s, n: 1 })), ...tallies(k)].map((r, i) => ({ ...r, k: i }));
-  }
-  const named = rows.filter((r) => r.named).length;
-  const wires = [...rows.map((r) => srcWire(r.k, r.st)), BUS_WIRE];
-  const steps = passiveSteps(rows, c);
-  const partial = (c.unavailable ?? 0) + (c.stale ?? 0) + (c.partial ?? 0) > 0;
-  const alt = `${countOf(total, 'source')} feed the snapshot: ${STATE_ORDER.map((st) => `${formatCount(c[st] ?? 0)} ${SOURCE_STATE[st].word}`).join(', ')}.`;
-  const tallyLabel = (r: Row) => `${formatCount(r.n)}${named ? ' more' : ''} ${r.kind != null ? sourceKindNoun(r.kind, r.n) : SOURCE_STATE[r.st].word}`;
-  return {
-    rows, wires, steps, partial, alt, tallyLabel,
-    key: rows.filter((r) => r.named && r.st !== 'available').map((r) => `${r.named!.key}:${r.st}`),
-  };
 }

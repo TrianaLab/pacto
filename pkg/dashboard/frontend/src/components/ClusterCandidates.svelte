@@ -1,4 +1,5 @@
 <script>
+  import Button from '../lib/primitives/Button.svelte';
   import { api, ApiError } from '../lib/api.ts';
   import { candidateGroups, candidateWord, candidateTip, candidateLabels } from '../lib/clusters.ts';
   import { saveFile } from '../lib/saveFile.ts';
@@ -51,7 +52,7 @@
     <section data-testid="cluster-candidate-group" data-source={g.source} aria-label={`Candidate clusters from ${g.label}`}>
       <p class="scc-head">
         <span class="scc-from">From {g.label}</span>
-        {#if g.install}<button type="button" class="btn btn-sm scc-action" data-testid="cluster-candidate-install" disabled={busy === g.install} aria-busy={busy === g.install} onclick={() => download(g.install)}>{g.action}</button>{/if}
+        {#if g.install}<Button size="sm" class="scc-action" data-testid="cluster-candidate-install" disabled={busy === g.install} aria-busy={busy === g.install} onclick={() => download(g.install)}>{g.action}</Button>{/if}
       </p>
       {#if g.install && errors[g.install]}<p class="scc-error" role="alert" data-testid="cluster-candidate-error">{errors[g.install]}</p>{/if}
       <ul class="scc-cards">
@@ -83,19 +84,19 @@
   .scc > :not(summary) { margin-top: var(--sp-2); }
   .scc-note, .scc-head { margin: 0; }
   .scc-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-inline-size: 0; font-size: var(--text-sm); }
-  .scc-from { font-weight: 600; }
+  .scc-from { font-weight: var(--weight-semibold); }
   .scc-cards { list-style: none; margin: var(--sp-1) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2); min-inline-size: 0; }
-  .scc-card { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); max-inline-size: 100%; min-inline-size: 0; padding: 2px var(--sp-2) 2px var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-sm); font-size: var(--text-sm); }
+  .scc-card { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); max-inline-size: 100%; min-inline-size: 0; padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-sm); font-size: var(--text-sm); }
   /* Not matched or only the same UID: inferred, so muted. */
   .scc-muted { border-style: dashed; color: var(--c-text-2); }
   /* A 63-character name or a long label run ends in an ellipsis; the title holds it whole. */
-  .scc-name, .scc-name bdi { min-inline-size: 0; max-inline-size: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-  .scc-open { display: inline-flex; padding: 0; border: 0; background: none; color: var(--c-accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+  .scc-name, .scc-name bdi { min-inline-size: 0; max-inline-size: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-semibold); }
+  .scc-open { display: inline-flex; padding: 0; border: 0; background: none; color: var(--c-accent); font: inherit; font-weight: var(--weight-semibold); text-decoration: underline; cursor: pointer; }
   .scc-labels { min-inline-size: 0; max-inline-size: 36ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--c-text-3); }
   .scc-more { flex: none; font-size: var(--text-xs); color: var(--c-text-3); }
   /* The member name of a matched card is a 63-character label at most: an ellipsis, whole in its title. */
   .scc-word { flex: none; color: var(--c-text-2); }
   .scc-member { min-inline-size: 0; max-inline-size: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-text-2); }
   .scc-error { margin: 0; color: var(--c-warn); overflow-wrap: anywhere; }
-  @media (pointer: coarse) { .scc-open, .scc-action { min-block-size: 44px; } }
+  @media (pointer: coarse) { .scc-open, :global(.scc-action) { min-block-size: 44px; } }
 </style>

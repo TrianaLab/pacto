@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
+import { bucketRuns,
   ratioText, protectedText, hiddenLine, bucketLabel, isDaily, windowDays,
   buckets, series, unknownReasons, headline, coverageSeries, environments, depthLabel, depthFilter,
   groupBy, groupOptions, attributionLine, pooledRate, worstEnvironment, smallMultipleDomain, bin, cell,
@@ -133,8 +133,8 @@ describe('headline', () => {
     ] });
     expect(series(st, 'breaking').values).toEqual([1, 1]);
     const h = headline(st, { window: '7d' })!;
-    expect(h.breaking).toMatchObject({ value: '1', href: '#/metrics?window=7d&metric=breaking', lists: 1, protected: '12 or more, 3 unknown', spark: [1, 1] });
-    expect(h.gates).toMatchObject({ blocked: 4, total: 36, clear: 30, unverified: 2, value: '4', href: '#/metrics?window=7d&metric=blocked', lists: 4 });
+    expect(h.breaking).toMatchObject({ value: '1', href: '#/metrics/runs?window=7d&metric=breaking', lists: 1, protected: '12 or more, 3 unknown', spark: [1, 1] });
+    expect(h.gates).toMatchObject({ blocked: 4, total: 36, clear: 30, unverified: 2, value: '4', href: '#/metrics/runs?window=7d&metric=blocked', lists: 4 });
   });
 
   it('says no CI records instead of a number when the window has no diff or impact run', () => {
@@ -169,12 +169,14 @@ describe('headline', () => {
     expect(headline(partial)!.lead.sub).toContain('of the Stages you can read');
   });
 
-  it('links the lead tile only to the records its value pools, and keeps the depth', () => {
-    expect(headline(answer(), { window: '7d' })!.lead).toMatchObject({ href: '#/metrics?window=7d&metric=leadTime&environment=production' });
+  it('links the lead tile only to the records its value pools, and each bar to its bucket', () => {
+    expect(headline(answer(), { window: '7d' })!.lead).toMatchObject({ href: '#/metrics/runs?window=7d&metric=leadTime&environment=production' });
     // Two chain ends: the records endpoint names one environment, so the pooled value links nowhere.
     const two = answer({ environments: answer().environments.map((e: { environment: string }) => ({ ...e, chainEnd: e.environment !== 'dev' })) });
     expect(headline(two)!.lead.href).toBeUndefined();
-    expect(headline(answer(), { window: '7d', depth: 1 })!.breaking.href).toContain('depth=1');
+    const st = answer();
+    expect(bucketRuns(st, 0, 'blocked', '7d', 'team:a'))
+      .toBe(`#/metrics/runs?window=7d&metric=blocked&since=${encodeURIComponent(st.buckets[0].since)}&until=${encodeURIComponent(st.buckets[0].until)}&showing=team%3Aa`);
   });
 
   it('pools durations: the server pools, the model never takes a median of p50s', () => {
@@ -400,7 +402,7 @@ describe('table rows', () => {
     const row = health.rows[0];
     expect(row[0]).toEqual({ text: 'dev', title: 'dev' });
     expect(row[2]).toEqual({ text: '0/10 (0%)' });
-    expect(row[4]).toEqual({ text: 'unknown (2 counted)', unknown: true, href: '#/metrics?window=7d&metric=rolledBack&environment=dev', lists: 2 });
+    expect(row[4]).toEqual({ text: 'unknown (2 counted)', unknown: true, href: '#/metrics/runs?window=7d&metric=rolledBack&environment=dev', lists: 2 });
     expect(row[5]).toMatchObject({ text: '1/10 (10%)', lists: 1 });
   });
 

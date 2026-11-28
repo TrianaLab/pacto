@@ -887,13 +887,21 @@ describe('serviceChangesUrl', () => {
 });
 
 describe('metrics route', () => {
-  it('parses #/metrics and round-trips its window, metric, environment and both page offsets', () => {
+  it('parses #/metrics/runs and round-trips its metric, bucket, environment and page', () => {
+    const url = metricsRunsUrl({ window: '7d', metric: 'blocked', environment: 'prod', since: '2026-11-01T00:00:00Z', until: '2026-11-08T00:00:00Z', offset: '25', limit: '50', showing: 'team:a' });
+    expect(parseHash(url)).toEqual({ view: 'metrics-runs', params: { window: '7d', metric: 'blocked', environment: 'prod', since: '2026-11-01T00:00:00Z', until: '2026-11-08T00:00:00Z', offset: '25', limit: '50', showing: 'team:a' } });
+    // The records panel of Metrics opens the run records page.
+    expect(legacyRedirectTarget('#/metrics?window=7d&metric=leadTime&environment=prod&offset=25'))
+      .toBe('#/metrics/runs?window=7d&metric=leadTime&environment=prod&offset=25');
+  });
+
+  it('parses #/metrics and round-trips its window, lens, team filter and services page', () => {
     expect(parseHash('#/metrics')).toEqual({ view: 'metrics', params: {} });
     expect(metricsUrl()).toBe('#/metrics');
-    const url = metricsUrl({ window: '7d', metric: 'leadTime', environment: 'prod', offset: '25', limit: '50', servicesOffset: '100', servicesLimit: '100' });
-    expect(url).toBe('#/metrics?window=7d&metric=leadTime&environment=prod&offset=25&limit=50&servicesOffset=100&servicesLimit=100');
+    const url = metricsUrl({ window: '7d', lens: 'cost', showing: 'team:a', servicesOffset: '100', servicesLimit: '100' });
+    expect(url).toBe('#/metrics?window=7d&servicesOffset=100&servicesLimit=100&lens=cost&showing=team%3Aa');
     expect(parseHash(url)).toEqual({
-      view: 'metrics', params: { window: '7d', metric: 'leadTime', environment: 'prod', offset: '25', limit: '50', servicesOffset: '100', servicesLimit: '100' },
+      view: 'metrics', params: { window: '7d', lens: 'cost', showing: 'team:a', servicesOffset: '100', servicesLimit: '100' },
     });
     expect(parseHash('#/metrics?other=1').params).toEqual({});
   });
@@ -1019,8 +1027,7 @@ describe('the #600 frame routes (P10)', () => {
     // P22 draws the cluster and Stage pages: they open in place.
     expect(interimTarget(parseHash(fleetClusterUrl('us-west')))).toBeNull();
     expect(interimTarget(parseHash(deliveryStageUrl('billing', 'production')))).toBeNull();
-    expect(interimTarget(parseHash(metricsRunsUrl()))).toBe('#/metrics');
-    for (const h of [glossaryUrl(), buildUrl(), '#/me', fleetFeedUrl(), '#/fleet', '#/metrics', '#/delivery/changes/a/b']) expect(interimTarget(parseHash(h))).toBeNull();
+    for (const h of [metricsRunsUrl(), glossaryUrl(), buildUrl(), '#/me', fleetFeedUrl(), '#/fleet', '#/metrics', '#/delivery/changes/a/b']) expect(interimTarget(parseHash(h))).toBeNull();
   });
 
   // Amendment 26g: an empty URL and the old #/me open Home, which starts by role; a bare #/ stays Home.

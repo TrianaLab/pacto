@@ -7,7 +7,7 @@
  * (leadTimeGroups); nothing here takes a percentile of percentiles.
  */
 import type { ProductStats } from './api.ts';
-import { metricsUrl } from './router.ts';
+import { metricsRunsUrl } from './router.ts';
 import { countOf, formatCount } from './format.ts';
 import { formatDateTime } from './dateFormat.ts';
 import { durationText, niceMax } from './chart.ts';
@@ -376,8 +376,7 @@ export function headline(st: ProductStats, { window, depth }: HeadlineOptions = 
   const t = st.totals;
   if (!t) return null;
   const w = window || undefined;
-  const d = depth == null ? undefined : String(depth);
-  const link = (metric: string, n: number, environment?: string) => (n > 0 ? { href: metricsUrl({ window: w, metric, environment, depth: d }), lists: n } : {});
+  const link = (metric: string, n: number, environment?: string) => (n > 0 ? { href: metricsRunsUrl({ window: w, metric, environment }), lists: n } : {});
   const ci = !noCI(t);
   const g = t.gates;
   const breaking = {
@@ -407,9 +406,15 @@ export function headline(st: ProductStats, { window, depth }: HeadlineOptions = 
     why: (lg?.buckets ?? []).map((b, i) => (b.p50Seconds != null || !st.buckets?.[i]?.metrics ? null : b.unjoined ? 'no promotion joined a publish record' : 'no promotion here')),
     // No lists: the records list each joined promotion with its publish record, and
     // promotions can share one publish, so no count is honest here.
-    ...(known && members.length === 1 ? { href: metricsUrl({ window: w, metric: 'leadTime', environment: members[0], depth: d }) } : {}),
+    ...(known && members.length === 1 ? { href: metricsRunsUrl({ window: w, metric: 'leadTime', environment: members[0] }) } : {}),
   };
   return { breaking, gates, lead };
+}
+
+/** bucketRuns opens the run records one bar counts: its metric in its bucket, in the Showing filter. */
+export function bucketRuns(st: ProductStats, i: number, metric: string, window?: string, showing?: string): string {
+  const b = st.buckets![i];
+  return metricsRunsUrl({ window, metric, since: b.since, until: b.until, showing });
 }
 
 /** leadMembers are the environments a pooled lead-time group holds. */
@@ -477,15 +482,18 @@ export function tableRows(st: ProductStats, chart: ChartKey, { window, depth, by
     caption, head: [first, ...cols], rows: (st.buckets ?? []).map((b, i) => [head(bl[i].label), ...cells(b, i)]),
   });
   const ciCells = (i: number, n: number, cells: () => Cell[]) => (why[i] ? Array.from({ length: n }, () => num(null, why[i]!)) : cells());
+  // A bucket's count opens its run records, as its column does (#600 P31).
+  const runs = (c: Cell, i: number, metric: string, n: number): Cell => (n > 0 ? { ...c, href: bucketRuns(st, i, metric, window || undefined), lists: n } : c);
   switch (chart) {
     case 'stopped':
       return [perBucket('What Pacto stopped, per bucket', ['Breaking changes caught', 'Runs', 'Consumers protected'], (b, i) => ciCells(i, 3, () => {
         const p = protectedText(b.metrics!);
-        return [num(b.metrics!.breakingCaught.distinct), num(b.metrics!.breakingCaught.runs), { text: p.text, ...(p.qualified ? { unknown: true } : {}) }];
+        const m = b.metrics!;
+        return [runs(num(m.breakingCaught.distinct), i, 'breaking', m.breakingCaught.distinct), num(m.breakingCaught.runs), { text: p.text, ...(p.qualified ? { unknown: true } : {}) }];
       }))];
     case 'gates':
       return [perBucket('Gate outcomes, per bucket', ['Clear', 'Blocked', 'Unverified'], (b, i) => ciCells(i, 3, () =>
-        [num(b.metrics!.gates.clear), num(b.metrics!.gates.blocked), num(b.metrics!.gates.unverified)]))];
+        (['clear', 'blocked', 'unverified'] as const).map((k) => runs(num(b.metrics!.gates[k]), i, k, b.metrics!.gates[k]))))];
     case 'coverage': {
       const c = coverageSeries(st);
       if (!c) return [];
@@ -501,7 +509,7 @@ export function tableRows(st: ProductStats, chart: ChartKey, { window, depth, by
       const rateCell = (e: EnvMetrics, r: (typeof RATES)[number]): Cell => {
         const v = e[r.field];
         const text = ratioText(v);
-        return { text, ...(v.of ? {} : { unknown: true }), ...(by === 'depth' && v.count > 0 ? { href: metricsUrl({ window: w, metric: r.metric, environment: e.environment }), lists: v.count } : {}) };
+        return { text, ...(v.of ? {} : { unknown: true }), ...(by === 'depth' && v.count > 0 ? { href: metricsRunsUrl({ window: w, metric: r.metric, environment: e.environment }), lists: v.count } : {}) };
       };
       return [{
         caption: 'Delivery health by environment', head: ['Environment', GROUP_WORD[by], ...RATES.map((r) => r.label)],
@@ -514,7 +522,7 @@ export function tableRows(st: ProductStats, chart: ChartKey, { window, depth, by
       // The rows the chart draws: an owner's or a domain's own lead time, linked to records
       // only by depth, where a row is the whole environment.
       const p50 = (e: EnvMetrics): Cell => ({ ...dur(e.leadTime.p50Seconds),
-        ...(by === 'depth' && e.leadTime.joined ? { href: metricsUrl({ window: w, metric: 'leadTime', environment: e.environment }) } : {}) });
+        ...(by === 'depth' && e.leadTime.joined ? { href: metricsRunsUrl({ window: w, metric: 'leadTime', environment: e.environment }) } : {}) });
       return [
         { caption: 'Lead time by environment', head: ['Environment', GROUP_WORD[by], 'p50', 'p90', 'No publish record'],
           rows: groupBy(st, by, depth).flatMap((g) => g.envs.map((e) => [head(e.environment), { text: g.label, ...(g.unknown ? { unknown: true } : {}) },

@@ -26,7 +26,18 @@
     tipOf = undefined as ((i: number) => TipModel) | undefined,
     height = 190,
     label = '',
+    /** The run records one segment counts: a click on a column opens the segment under the pointer (#600 P31). */
+    hrefOf = undefined as ((i: number, key: string) => string | null) | undefined,
   } = $props();
+  let svgEl: SVGSVGElement | undefined = $state();
+  // The segment under the pointer, or the top one for Enter or a click above the column.
+  function open(i: number, e?: MouseEvent) {
+    if (!hrefOf || compact || !columns[i].length || !svgEl) return;
+    const y = e ? e.clientY - svgEl.getBoundingClientRect().top : -1;
+    const seg = columns[i].find((c) => y >= c.y && y <= c.y + c.h) ?? columns[i][columns[i].length - 1];
+    const href = hrefOf(i, seg.key);
+    if (href) location.hash = href;
+  }
 
   let w = $state(0);
   let labelsEl: HTMLDivElement | undefined = $state();
@@ -112,7 +123,7 @@
 </script>
 
 <div class="cc" class:compact bind:clientWidth={w}>
-  <svg width={W} height={H} role="group" aria-label={label || undefined}>
+  <svg width={W} height={H} role="group" aria-label={label || undefined} bind:this={svgEl}>
     {#each ticks as t (t)}
       <line class="cc-grid" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} stroke={t ? 'var(--chart-grid)' : 'var(--chart-axis)'} />
     {/each}
@@ -136,7 +147,10 @@
       {/if}
     {/each}
     {#each buckets as b, i (i)}
-      <rect class="cc-hit" x={cx(i) - sc.band / 2} y={compact ? 0 : m.t} width={sc.band} height={compact ? H : ph} use:chartTip={tip(i)} />
+      <!-- svelte-ignore a11y_no_static_element_interactions (chartTip gives it its role; Enter opens the top segment and the table view links every count) -->
+      <rect class="cc-hit" class:cc-go={hrefOf && !compact && columns[i].length} x={cx(i) - sc.band / 2} y={compact ? 0 : m.t} width={sc.band} height={compact ? H : ph}
+        data-runs={hrefOf && !compact && columns[i].length ? hrefOf(i, columns[i][columns[i].length - 1].key) : undefined}
+        use:chartTip={tip(i)} onclick={(e) => open(i, e)} onkeydown={(e) => { if (e.key === 'Enter') open(i); }} />
     {/each}
   </svg>
 
@@ -169,6 +183,7 @@
      props its container open before the container is measured. */
   svg { display: block; overflow: visible; max-inline-size: 100%; }
   .cc-hit { fill: transparent; outline: none; }
+  .cc-go { cursor: pointer; }
   .cc-hit:focus-visible { fill: var(--c-surface-inset); fill-opacity: 0.5; stroke: var(--c-accent); stroke-width: 2; }
   .cc-labels { position: absolute; inset: 0; pointer-events: none; font-size: var(--text-xs); color: var(--c-text-3); font-variant-numeric: tabular-nums; line-height: 1; }
   .cc-labels span { position: absolute; white-space: nowrap; }

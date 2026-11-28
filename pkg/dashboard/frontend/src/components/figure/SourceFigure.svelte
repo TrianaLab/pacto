@@ -13,13 +13,18 @@
   /** @type {{ source: any, name: string, asOf?: string }} */
   let { source, name, asOf = '' } = $props();
   const m = $derived(sourceModel(source.health));
+  const KEY = [
+    { label: 'Solid wire: reported and current', line: 'obs', tone: 'ok' },
+    { label: 'Dotted wire: stale or partial, so a missing result is unknown', line: 'stale', tone: 'warn' },
+    { label: 'Broken wire: unavailable, everything it holds is unknown', line: 'broken', tone: 'err' },
+  ];
   const reports = $derived(source.health === 'unavailable'
     ? 'Nothing in this snapshot; what it holds is unknown'
     : `${countOf(source.revisionCount ?? 0, 'contract revision')} and ${countOf(source.targetCount ?? 0, 'operational target')}`);
 </script>
 
-<Figure id="source" testid="source-figure" narrow question="What does this source report, and is it current?"
-  alt={`${name}: ${m.words}. ${reports}.`} wires={m.wires}>
+<Figure id="source" testid="source-figure" narrow question={`What does ${name} tell Pacto?`}
+  alt={`${name}: ${m.words}. ${reports}.`} wires={m.wires} key={KEY}>
   {#snippet stage()}
     <div class="srcfig">
       <div class="srcfig-s">
@@ -37,6 +42,5 @@
   {/snippet}
   {#snippet caption()}
     {source.health === 'available' ? 'This source is current.' : source.health === 'stale' ? 'This source is stale, so what it reports may be out of date.' : source.health === 'unavailable' ? 'This source is unavailable, so everything it would report is unknown.' : 'This source answered only in part, so some of what it holds is unknown.'}
-    {' '}<span class="fig-ref">Solid wire: reported. Dotted: stale or partial. Broken: unavailable.</span>
   {/snippet}
 </Figure>

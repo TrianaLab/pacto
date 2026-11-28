@@ -1826,6 +1826,10 @@ api:
     "provenance": {today: "StatsStrip", home: {page: runs, section: records}}
     "recordsRead": {today: "StatsStrip", home: {page: runs, section: records}}
     "registry": {today: "none", home: {page: runs, section: records}}
+    "scope": {container: its fields have their own entries}
+    "scope.chosen": {today: "none", home: {page: runs, section: records}}
+    "scope.ownerKeys": {today: "none", home: {page: runs, section: records}}
+    "scope.scope": {today: "none", home: {page: runs, section: records}}
     "skipped": {container: its fields have their own entries}
     "skipped.malformed": {today: "StatsStrip", home: {page: runs, section: records}}
     "skipped.oversized": {today: "StatsStrip", home: {page: runs, section: records}}

@@ -21,11 +21,11 @@
   import { formatCount } from '../lib/format.ts';
   import { flip } from 'svelte/animate';
   import { MOTION, dur } from '../lib/motion.ts';
-  import { formatDate } from '../lib/dateFormat.ts';
-  import LazyView from '../components/LazyView.svelte';
   import DetectedProviders from '../components/DetectedProviders.svelte';
   import ConnectAgent from '../components/ConnectAgent.svelte';
-  import { loadTrustFigure } from '../lib/lazyFigures.ts';
+  import SourceMap from '../components/figure/SourceMap.svelte';
+  import TableToggle from '../components/TableToggle.svelte';
+  import Button from '../lib/primitives/Button.svelte';
   import HelpTip from '../components/HelpTip.svelte';
   import { clusterWord, clusterReason, showClusters, shortKey, joinNameTip, joinHostsTip, approvedWords, removedWords, snapshotWords, joinCounts, hiddenCandidateCount } from '../lib/clusters.ts';
   import { linkWords, linkTip } from '../lib/clusterLink.ts';
@@ -34,12 +34,13 @@
   import ClusterCandidates from '../components/ClusterCandidates.svelte';
   import LimitationsList from '../components/LimitationsList.svelte';
 
-  // The product Sources list: source discovery through
-  // /api/fleet/entities?kinds=source via the SDK facade, with a search box and a
-  // health filter (the backend sourceHealth query param), all kept in the URL. Rows
-  // navigate to the rich source page.
-  // `sourceKind` narrows to one adapter kind: the list a figure's kind tally opens.
-  let { text = '', sourceHealth = '', sourceKind = '', offset = '', limit = '', sort = '', refreshTick = 0, mcp = undefined } = $props();
+  // Data sources (#600 P31, amendment 26h): one page around one diagram, Pacto in the
+  // centre and what it reads around it by role, then how the clusters join, what the
+  // installation found around it and where an agent connects. The source list
+  // (/api/fleet/entities?kinds=source, search, health and kind filters in the URL) is the
+  // fine search behind Search / table view; rows open the source page. `focus` is the
+  // diagram's zoom.
+  let { text = '', sourceHealth = '', sourceKind = '', offset = '', limit = '', sort = '', focus = '', refreshTick = 0, mcp = undefined } = $props();
 
   const PAGE_SIZE = 25;
   const HEALTH_OPTIONS = ['available', 'partial', 'stale', 'unavailable', 'incomplete'];
@@ -92,13 +93,8 @@
   // available), named under it so the header's total and the bar's sum reconcile.
   const untallied = $derived((list?.meta?.sources ?? []).filter((s) => s?.advisory && s?.status !== 'available'));
 
-  // The figure names the least healthy sources of the WHOLE population, whatever the
-  // list is filtered or paged to: a second question, so a second request (S7).
-  const worstLoader = createProductLoader(() => api.fleetEntities({ kinds: ['source'], sort: 'health', limit: 8 }));
-  $effect(() => { worstLoader.sync(`worst@@${refreshTick}`, 'worst'); });
-  onDestroy(() => worstLoader.destroy());
-  // The figure counts what sourceCounts counts, so it names no untallied advisory source.
-  const worst = $derived((worstLoader.data?.entities ?? []).filter((e) => !untallied.some((s) => s.id === e.key)));
+  // The search opens itself when the URL already asks it something.
+  const listOpen = $derived(anyFilter || !!offset || !!limit || !!sort);
 
   function urlWith(patch, off = 0, lim = pageLimit) {
     return fleetSourcesUrl({
@@ -164,31 +160,11 @@
     {revalidating} paging={view.paging}
   />
 
-  {#if tallyParts.length}
-    <LazyView load={loadTrustFigure} mode="sources" counts={list?.meta?.sourceCounts} meta={list?.meta} {worst} asOf={list?.meta?.asOf ? formatDate(list.meta.asOf) : ''}
-      stateHref={(st, kind) => urlWith({ text: '', sourceHealth: st, sourceKind: kind ?? '' })}>
-      {#snippet aside()}
-        <!-- The state bar (SPEC 7 r5): one carrier for the counts, over every source,
-             whatever the list is filtered to; each legend item is its filter. -->
-        <div class="lv-tally" data-testid="source-tally" data-nofilter>
-          <DistributionBar title="Data sources by state" level={2} total={list?.meta?.sourceCounts?.total ?? 0}
-            segments={sourceSegments(list?.meta?.sourceCounts, (st) => urlWith({ sourceHealth: st }))}
-            selected={bucketLabel(SOURCE_STATES, sourceHealth)} emptyLabel="No data sources reported." />
-          {#if untallied.length}
-            <p class="t-meta" data-testid="source-untallied">
-              {formatCount(untallied.length)} advisory source{untallied.length === 1 ? '' : 's'} not counted:
-              {#each untallied as s, i (s.id)}{i ? ', ' : ''}<a href={fleetEntityUrl('source', s.id)}><bdi>{s.id}</bdi></a>{/each}
-              <HelpTip label="advisory sources" text="An advisory source only adds hints, such as the calls a service mesh records. While it is not available it stays out of these counts, since it never makes an answer incomplete." />
-            </p>
-          {/if}
-        </div>
-      {/snippet}
-    </LazyView>
-  {/if}
+  <SourceMap sources={list?.meta?.sources ?? []} {clusters} {focus} asOf={list?.meta?.asOf} truncated={list?.meta?.sourcesTruncated} />
 
   {#if showBlock}
     <section class="sc" data-testid="source-clusters" aria-labelledby="sc-title">
-      <h2 id="sc-title" class="t-subsection-title">Clusters</h2>
+      <h2 id="sc-title" class="t-subsection-title">How do the clusters join?</h2>
       <ul class="sc-list">
         {#each clusters as c, i (`${c.id}@@${i}`)}
           {@const link = linkWords(c, approved.has(c.id))}
@@ -247,12 +223,28 @@
   <!-- installation.mcp from App's capabilities: where an agent connects. -->
   <ConnectAgent {mcp} />
 
-  <!-- Ends the Detected providers section in the heading outline without a visible block. -->
-  <h2 class="visually-hidden" data-testid="sources-inventory-title">All data sources</h2>
+  <h2 class="t-subsection-title" data-testid="sources-inventory-title">All data sources</h2>
+  <TableToggle count={total} open={listOpen} testid="sources-table">
+  {#if tallyParts.length}
+    <!-- The state bar (SPEC 7 r5): one carrier for the counts, over every source,
+         whatever the list is filtered to; each legend item is its filter. -->
+    <div class="lv-tally" data-testid="source-tally" data-nofilter>
+      <DistributionBar title="Data sources by state" level={3} total={list?.meta?.sourceCounts?.total ?? 0}
+        segments={sourceSegments(list?.meta?.sourceCounts, (st) => urlWith({ sourceHealth: st }))}
+        selected={bucketLabel(SOURCE_STATES, sourceHealth)} emptyLabel="No data sources reported." />
+      {#if untallied.length}
+        <p class="t-meta" data-testid="source-untallied">
+          {formatCount(untallied.length)} advisory source{untallied.length === 1 ? '' : 's'} not counted:
+          {#each untallied as s, i (s.id)}{i ? ', ' : ''}<a href={fleetEntityUrl('source', s.id)}><bdi>{s.id}</bdi></a>{/each}
+          <HelpTip label="advisory sources" text="An advisory source only adds hints, such as the calls a service mesh records. While it is not available it stays out of these counts, since it never makes an answer incomplete." />
+        </p>
+      {/if}
+    </div>
+  {/if}
   <div class="lv-filters">
     <form class="lv-search" onsubmit={submitSearch} role="search">
       <SearchField bind:value={textDraft} placeholder="Search data sources..." label="Search data sources" />
-      <button type="submit" class="btn">Search</button>
+      <Button type="submit">Search</Button>
     </form>
     <span class="lv-field">
       <span aria-hidden="true">Health</span>
@@ -282,19 +274,21 @@
     </ul>
     <Pager page={list} href={(o, l) => urlWith({}, o, l)} label="Data source pages" noun="data sources" testid="source" />
   {/if}
+  </TableToggle>
 </div>
 
 <style>
-  .lv-tally { margin: 0; }
+  /* On the surface, as in a card: the selected bucket dims the others against it. */
+  .lv-tally { margin: 0 0 var(--sp-3); padding: var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-md); background: var(--c-surface); }
   .sc { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
   .sc h2, .sc p { margin: 0; }
   .sc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2); min-inline-size: 0; }
-  .sc-chip { display: inline-flex; align-items: center; gap: var(--sp-2); max-inline-size: 100%; min-inline-size: 0; padding: 2px var(--sp-1) 2px var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-pill); font-size: var(--text-sm); }
-  .sc-dot { flex: none; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--tone-c); }
+  .sc-chip { display: inline-flex; align-items: center; gap: var(--sp-2); max-inline-size: 100%; min-inline-size: 0; padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-pill); font-size: var(--text-sm); }
+  .sc-dot { flex: none; inline-size: 8px; block-size: 8px; border-radius: var(--radius-pill); background: var(--tone-c); }
   /* A matched candidate card focuses its chip by script, which :focus-visible skips after a click. */
   .sc-chip:focus { outline: 2px solid var(--c-accent); outline-offset: 2px; }
   /* A 63-character cluster name ends in an ellipsis; its title holds it whole. */
-  .sc-chip bdi { min-inline-size: 0; max-inline-size: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .sc-chip bdi { min-inline-size: 0; max-inline-size: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-semibold); }
   .sc-word { flex: none; color: var(--c-text-2); }
   /* The member's channel and identity model (514-S4): discreet, details in the tip. */
   .sc-link { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-text-3); }
@@ -303,8 +297,8 @@
   .sc-joins { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
   .sc-join { display: flex; flex-direction: column; gap: var(--sp-1); min-inline-size: 0; padding: var(--sp-2) var(--sp-3); border: 1px dashed var(--c-border); border-radius: var(--radius-sm); }
   .sc-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-inline-size: 0; margin: 0; font-size: var(--text-sm); }
-  .sc-state { flex: none; color: var(--c-text-2); font-weight: 600; }
-  .sc-name { min-inline-size: 0; max-inline-size: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .sc-state { flex: none; color: var(--c-text-2); font-weight: var(--weight-semibold); }
+  .sc-name { min-inline-size: 0; max-inline-size: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-semibold); }
   .sc-key { flex: none; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--c-text-2); }
   .sc-hosts, .sc-hosts bdi { color: var(--c-text-3); min-inline-size: 0; overflow-wrap: anywhere; }
   .sc-reason { margin: 0; font-size: var(--text-sm); color: var(--c-text-2); overflow-wrap: anywhere; min-inline-size: 0; }
@@ -321,7 +315,7 @@
   /* On a phone the search takes its own row, so its button is never squeezed to 'Searc'. */
   @media (max-width: 40rem) { .lv-search { flex: 1 1 100%; min-width: 0; } }
   .lv-search :global(.input) { flex: 1; }
-  .lv-field { display: flex; flex-direction: column; gap: 2px; font-size: var(--text-xs); color: var(--c-text-3); }
+  .lv-field { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--text-xs); color: var(--c-text-3); }
   /* The Search control is the shared .btn, the search box the shared .input, the select the
      shared bare-element rule and the list, row and pager the shared .pl-* rules -- all from
      styles/components.css. Each list view used to carry its own byte-identical copy, which

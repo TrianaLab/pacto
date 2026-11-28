@@ -24,9 +24,6 @@ export const PENDING_REDRAW: Record<string, Pending> = {
   'fleet-golden-paths': { phase: 'P26', files: ['views/FleetGoldenPathsView.svelte'] },
   'fleet-entity:offering': { phase: 'P26', files: [ENTITY, 'views/entity/OfferingEntity.svelte'] },
   build: { phase: 'P27a', files: ['views/BuildView.svelte'] },
-  metrics: { phase: 'P31', files: ['views/FleetMetricsView.svelte'] },
-  'fleet-sources': { phase: 'P31', files: ['views/FleetSourcesView.svelte'] },
-  'fleet-entity:source': { phase: 'P31', files: [ENTITY, 'views/entity/SourceEntity.svelte'] },
 };
 
 /**

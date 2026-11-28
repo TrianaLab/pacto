@@ -106,6 +106,8 @@ test.describe('WCAG A/AA axe gate over product states', () => {
 
   test('Data sources inventory (health tally + filters)', async ({ page }, ti) => {
     await page.goto('/#/fleet/sources');
+    await expect(page.getByTestId('source-map')).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId('sources-table').locator('> button').click();
     await expect(page.getByTestId('source-tally')).toBeVisible({ timeout: 20_000 });
     await audit(page, ti);
   });
@@ -139,7 +141,7 @@ test.describe('WCAG A/AA axe gate over product states', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Reported failure' })).toBeVisible({ timeout: 20_000 });
     await audit(page, ti);
     await page.goto('/#/fleet/sources');
-    await expect(page.getByTestId('source-tally')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('source-map')).toBeVisible({ timeout: 20_000 });
     await audit(page, ti);
   });
 

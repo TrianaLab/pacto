@@ -43,6 +43,9 @@ function listResp(entities: any[], opts: { total?: number; offset?: number; next
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Svelte components have no declaration files here
+// The source list sits behind Search / table view (#600 P31): open it.
+const openSources = (t: HTMLElement) => { const b = t.querySelector('[data-testid="sources-table"] > button[aria-expanded="false"]') as HTMLButtonElement | null; b?.click(); flushSync(); };
+
 function mountView(Comp: any, props: Record<string, unknown> = {}) {
   const target = document.createElement('div');
   document.body.appendChild(target);
@@ -59,6 +62,7 @@ describe('FleetSourcesView (G)', () => {
       { kind: 'source', key: 'kubernetes', label: 'kubernetes', status: 'available', href: '/fleet/sources/kubernetes' },
     ], { total: 1 }));
     const { target, component } = mountView(FleetSourcesView);
+    openSources(target);
     await vi.waitFor(() => expect(target.querySelectorAll('[data-testid="provider-row"]')).toHaveLength(2));
     expect(target.querySelectorAll('[data-testid="detected-providers"]')).toHaveLength(1);
     expect(providersFn).toHaveBeenCalledTimes(1);
@@ -73,6 +77,7 @@ describe('FleetSourcesView (G)', () => {
   it('renders the Connect an agent line from installation.mcp, right after Detected providers', async () => {
     entitiesFn.mockResolvedValue(listResp([], { total: 0 }));
     const { target, component } = mountView(FleetSourcesView, { mcp: { served: true, source: 'this dashboard, at /mcp' } });
+    openSources(target);
     await vi.waitFor(() => expect(target.querySelector('[data-testid="connect-agent"]')).toBeTruthy());
     const line = target.querySelector('[data-testid="connect-agent"]')!;
     // No token sign-in in this session, so the line carries the host's own text.
@@ -84,6 +89,7 @@ describe('FleetSourcesView (G)', () => {
   it('renders no Connect an agent line without installation.mcp', async () => {
     entitiesFn.mockResolvedValue(listResp([], { total: 0 }));
     const { target, component } = mountView(FleetSourcesView);
+    openSources(target);
     await vi.waitFor(() => expect(target.querySelector('[data-testid="detected-providers"]')).toBeTruthy());
     expect(target.querySelector('[data-testid="connect-agent"]')).toBeNull();
     unmount(component); document.body.removeChild(target);
@@ -94,6 +100,7 @@ describe('FleetSourcesView (G)', () => {
       { kind: 'source', key: 'kubernetes', label: 'kubernetes', status: 'available', href: '/fleet/sources/kubernetes' },
     ], { total: 1 }));
     const { target, component } = mountView(FleetSourcesView);
+    openSources(target);
     await vi.waitFor(() => expect(target.querySelector('.lv-item')).toBeTruthy());
     expect(entitiesFn).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['source'], limit: 25 }));
     unmount(component); document.body.removeChild(target);
@@ -102,6 +109,7 @@ describe('FleetSourcesView (G)', () => {
   it('the health filter uses the backend sourceHealth param and lives in the URL', async () => {
     entitiesFn.mockResolvedValue(listResp([{ kind: 'source', key: 'kubernetes', label: 'kubernetes', href: '/fleet/sources/kubernetes' }], { total: 1 }));
     const { target, component } = mountView(FleetSourcesView);
+    openSources(target);
     await vi.waitFor(() => expect(target.querySelector('.lv-item')).toBeTruthy());
     const sel = asSelect(target.querySelector('[data-listbox]'));
     sel.value = 'unavailable';
@@ -113,6 +121,7 @@ describe('FleetSourcesView (G)', () => {
   it('names the incomplete filter Incomplete in its chip and its select', async () => {
     entitiesFn.mockResolvedValue(listResp([{ kind: 'source', key: 'kubernetes', label: 'kubernetes', href: '/fleet/sources/kubernetes' }], { total: 1 }));
     const { target, component } = mountView(FleetSourcesView, { sourceHealth: 'incomplete' });
+    openSources(target);
     await vi.waitFor(() => expect(target.querySelector('.lv-item')).toBeTruthy());
     expect(entitiesFn).toHaveBeenCalledWith(expect.objectContaining({ sourceHealth: 'incomplete' }));
     expect(target.textContent).toContain('Incomplete');
@@ -140,6 +149,7 @@ describe('FleetSourcesView (G)', () => {
     resp.meta.sources = [{ id: 'mesh', status: 'partial', advisory: true }, { id: 'oci', status: 'partial' }, { id: 'hints', status: 'available', advisory: true }];
     entitiesFn.mockResolvedValue(resp);
     const { target, component } = mountView(FleetSourcesView);
+    openSources(target);
     await vi.waitFor(() => expect(target.querySelector('[data-testid="source-untallied"]')).toBeTruthy());
     const note = target.querySelector('[data-testid="source-untallied"]') as HTMLElement;
     expect(note.textContent?.replace(/\s+/g, ' ')).toContain('1 advisory source not counted: mesh');
@@ -147,18 +157,18 @@ describe('FleetSourcesView (G)', () => {
     unmount(component); document.body.removeChild(target);
   });
 
-  // The figure beside the bar counts the same population, so it names no untallied
-  // advisory source either; a counted partial one is still named.
-  it('names no untallied advisory source in the figure', async () => {
-    const resp = listResp([{ kind: 'source', key: 'mesh', label: 'mesh', href: '/fleet/sources/mesh', status: 'partial' },
-      { kind: 'source', key: 'oci', label: 'oci', href: '/fleet/sources/oci', status: 'partial' }], { total: 2 });
-    resp.meta.sourceCounts = { total: 1, available: 0, partial: 1, stale: 0, unavailable: 0 };
-    resp.meta.sources = [{ id: 'mesh', status: 'partial', advisory: true }, { id: 'oci', status: 'partial' }];
+  // The diagram draws every kind once, with all its instances, from meta.sources.
+  it('draws each source kind once on the map, with its instances', async () => {
+    const resp = listResp([{ kind: 'source', key: 'mesh', label: 'mesh', href: '/fleet/sources/mesh', status: 'partial' }], { total: 1 });
+    resp.meta.sources = [{ id: 'eu', kind: 'kubernetes', status: 'available' }, { id: 'us', kind: 'kubernetes', status: 'partial' }, { id: 'mesh', kind: 'mesh', status: 'partial', advisory: true }];
     entitiesFn.mockResolvedValue(resp);
+    location.hash = '#/fleet/sources'; window.dispatchEvent(new HashChangeEvent('hashchange'));
     const { target, component } = mountView(FleetSourcesView);
-    await vi.waitFor(() => expect(target.querySelector('[data-testid="trust-figure"] .srcs a.id')).toBeTruthy());
-    const named = Array.from(target.querySelectorAll('[data-testid="trust-figure"] .srcs a.id')).map((a) => a.getAttribute('title'));
-    expect(named).toEqual(['oci']);
+    await vi.waitFor(() => expect(target.querySelectorAll('[data-testid="source-map-node"]')).toHaveLength(2));
+    const [k8s, mesh] = Array.from(target.querySelectorAll('[data-testid="source-map-node"]'));
+    expect(k8s.textContent).toContain('2 Kubernetes clusters');
+    expect(k8s.getAttribute('href')).toBe('#/fleet/sources?focus=kind%3Akubernetes');
+    expect(mesh.textContent).toContain('1 partial');
     unmount(component); document.body.removeChild(target);
   });
 
@@ -167,6 +177,7 @@ describe('FleetSourcesView (G)', () => {
     resp.meta.sourceCounts = { total: 60, available: 50, partial: 4, stale: 5, unavailable: 1 };
     entitiesFn.mockResolvedValue(resp);
     const { target, component } = mountView(FleetSourcesView);
+    openSources(target);
     await vi.waitFor(() => expect(target.querySelector('[data-testid="source-tally"] .dist-item')).toBeTruthy());
     const tally = target.querySelector('[data-testid="source-tally"]') as HTMLElement;
     // Worst first, and about all 60 -- not the 25 rows on this page.
@@ -186,6 +197,7 @@ describe('FleetSourcesView (G)', () => {
     resp.meta.sourceCounts = { total: 60, available: 50, partial: 4, stale: 5, unavailable: 1 };
     entitiesFn.mockResolvedValue(resp);
     const { target, component } = mountView(FleetSourcesView, { sourceHealth: 'stale' });
+    openSources(target);
     await vi.waitFor(() => expect(target.querySelector('[data-testid="source-tally"] .dist-item')).toBeTruthy());
     const tally = target.querySelector('[data-testid="source-tally"]') as HTMLElement;
     // The filtered page shows 5 rows; the bar still describes all 60 sources.
@@ -203,6 +215,7 @@ describe('FleetSourcesView (G)', () => {
     resp.meta.sourceCounts = { total: 60, available: 59 };
     entitiesFn.mockResolvedValue(resp);
     const { target, component } = mountView(FleetSourcesView);
+    openSources(target);
     await vi.waitFor(() => expect(target.querySelector('[data-testid="source-tally"] .dist-item')).toBeTruthy());
     const tally = target.querySelector('[data-testid="source-tally"]') as HTMLElement;
     expect(tally.textContent).toContain('Unclassified');
@@ -232,6 +245,7 @@ describe('FleetSourcesView (G)', () => {
     resp.meta.sourceCounts = { total: 61, available: 1, partial: 0, stale: 0, unavailable: 60 };
     entitiesFn.mockResolvedValue(resp);
     const { target, component } = mountView(FleetSourcesView);
+    openSources(target);
     await vi.waitFor(() => expect(target.querySelector('[data-testid="source-tally"]')).toBeTruthy());
 
     const tally = target.querySelector('[data-testid="source-tally"]') as HTMLElement;
@@ -254,6 +268,7 @@ describe('FleetSourcesView (G)', () => {
     // "Across every data source: ." is worse than no summary line.
     entitiesFn.mockResolvedValue(listResp(sourceRows(2)));
     const { target, component } = mountView(FleetSourcesView);
+    openSources(target);
     await vi.waitFor(() => expect(target.querySelector('.lv-item')).toBeTruthy());
     expect(target.querySelector('[data-testid="source-tally"]')).toBeNull();
     unmount(component); document.body.removeChild(target);

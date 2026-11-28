@@ -133,6 +133,7 @@ test('A: the overview reports every live data source and its health', async ({ p
 
   await band.getByRole('link', { name: 'View all data sources' }).click();
   await expect(page).toHaveURL(/#\/fleet\/sources/);
+  await page.getByTestId('sources-table').locator('> button').click();
   await expect(page.getByTestId('source-tally')).toBeVisible();
   const list = page.getByTestId('source-list');
   for (const id of [fixture.ociSource, fixture.observationSource, fixture.evidenceSource]) {
@@ -291,6 +292,7 @@ test('E: the operational graph focuses orders on the map with its matched edge',
 // identity and its own health, distinct from the snapshot's completeness.
 test('F: the managed observation source has its own page, kind and health', async ({ page }) => {
   await page.goto('/#/fleet/sources');
+  await page.getByTestId('sources-table').locator('> button').click();
   const search = page.getByRole('searchbox', { name: 'Search data sources' });
   await search.fill(fixture.observationSource);
   await search.press('Enter');

@@ -30,35 +30,15 @@ afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; sessionSt
 
 describe('TrustFigure', () => {
   it('counts sources by state on the overview, each count a filter', async () => {
-    const t = render(TrustFigure, { mode: 'overview', counts: { total: 5, available: 3, stale: 1, unavailable: 1 }, asOf: 'Nov 8', stateHref: (s: string) => `#/src?h=${s}` });
+    const t = render(TrustFigure, { counts: { total: 5, available: 3, stale: 1, unavailable: 1 }, asOf: 'Nov 8', stateHref: (s: string) => `#/src?h=${s}` });
     await settle();
     expect(Array.from(t.querySelectorAll('.src-n')).map((a) => [a.textContent, a.getAttribute('href')]))
       .toEqual([['1', '#/src?h=unavailable'], ['1', '#/src?h=stale'], ['3', '#/src?h=available']]);
     expect(t.querySelectorAll('.bus i')).toHaveLength(3);
     expect(t.querySelector('.trust-hl .badge')?.textContent).toBe('Partial');
   });
-  it('names the worst sources on the Sources page and tallies the rest', async () => {
-    const worst = [{ key: 'a', label: 'edge-cluster', status: 'unavailable', href: '/fleet/sources/a' }];
-    const t = render(TrustFigure, { mode: 'sources', counts: { total: 30, available: 29, unavailable: 1 }, worst, stateHref: (s: string) => `#/src?h=${s}` });
-    await settle();
-    expect(t.querySelector('.src .id')?.getAttribute('href')).toBe('#/fleet/sources/a');
-    expect(Array.from(t.querySelectorAll('.src-t > a:not(.id)')).map((a) => a.textContent)).toEqual(['29 more current']);
-    expect(t.querySelector('.fig-ctl button')?.textContent).toBe('Compact');
-  });
-  it('tallies current sources per kind, each linking to that kind, and never links the kinds folded together', async () => {
-    const worst = [{ key: 'a', label: 'edge-cluster', status: 'unavailable', href: '/fleet/sources/a' }];
-    const t = render(TrustFigure, {
-      mode: 'sources', worst, stateHref: (s: string, k?: string) => `#/src?h=${s}&k=${k ?? ''}`,
-      counts: { total: 60, available: 59, unavailable: 1, availableByKind: [{ kind: 'kubernetes', count: 41 }, { kind: 'oci', count: 17 }, { kind: 'local', count: 1 }] },
-    });
-    await settle();
-    expect(Array.from(t.querySelectorAll('.src-t > a:not(.id)')).map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
-      ['41 more Kubernetes clusters', '#/src?h=available&k=kubernetes'], ['17 more OCI registries', '#/src?h=available&k=oci'], ['1 more local directory', '#/src?h=available&k=local'],
-    ]);
-    expect(t.querySelector('[data-testid="provenance"]')).toBeNull();
-  });
   it('says the snapshot is complete when every source is current', async () => {
-    const t = render(TrustFigure, { mode: 'overview', counts: { total: 2, available: 2 }, stateHref: () => '#' });
+    const t = render(TrustFigure, { counts: { total: 2, available: 2 }, stateHref: () => '#' });
     await settle();
     expect(t.querySelector('figcaption')?.textContent).toContain('Every source is current');
   });

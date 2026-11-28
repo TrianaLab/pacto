@@ -45,6 +45,7 @@
   const loadFleetGoldenPathsView = once(() => import('./views/FleetGoldenPathsView.svelte'));
   const loadFleetOfferingsView = once(() => import('./views/FleetOfferingsView.svelte'));
   const loadFleetMetricsView = once(() => import('./views/FleetMetricsView.svelte'));
+  const loadRunsView = once(() => import('./views/RunsView.svelte'));
   const loadGlossaryView = once(() => import('./views/GlossaryView.svelte'));
   const loadBuildView = once(() => import('./views/BuildView.svelte'));
   const loadKeyboardHelp = once(() => import('./components/KeyboardHelp.svelte'));
@@ -531,9 +532,10 @@
       declares={capabilities ? capabilities.declare === true : null} {refreshTick} />
   {:else if route.view === 'metrics'}
     <LazyView load={loadFleetMetricsView} {capabilities}
-      metric={route.params.metric || ''} environment={route.params.environment || ''}
-      offset={route.params.offset || ''} limit={route.params.limit || ''}
-      servicesOffset={route.params.servicesOffset || ''} servicesLimit={route.params.servicesLimit || ''} depth={route.params.depth || ''} {refreshTick} />
+      servicesOffset={route.params.servicesOffset || ''} servicesLimit={route.params.servicesLimit || ''} depth={route.params.depth || ''}
+      lens={route.params.lens || ''} showing={route.params.showing} {refreshTick} />
+  {:else if route.view === 'metrics-runs'}
+    <LazyView load={loadRunsView} {capabilities} params={route.params} {refreshTick} />
   {:else if route.view === 'fleet-sources'}
     <LazyView load={loadFleetSourcesView}
       text={route.params.text || ''}
@@ -542,6 +544,7 @@
       offset={route.params.offset || ''}
       limit={route.params.limit || ''}
       sort={route.params.sort || ''}
+      focus={route.params.focus || ''}
       mcp={capabilities?.installation?.mcp}
       {refreshTick}
     />
@@ -555,6 +558,7 @@
       readiness={route.params.readiness || ''}
       environment={route.params.environment || ''}
       cluster={route.params.cluster || ''}
+      source={route.params.source || ''}
       offset={route.params.offset || ''}
       limit={route.params.limit || ''}
       sort={route.params.sort || ''}

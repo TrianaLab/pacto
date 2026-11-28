@@ -203,10 +203,11 @@ test('Metrics: a signed-in reader sees the story\'s records', async ({ page }) =
   await expect(content).toBeVisible({ timeout: T });
   await expect(content.getByTestId('stats-strip').first()).toContainText(/[1-9][\d,]* records? read/);
   await expect(page.getByTestId('metrics-hidden')).toHaveCount(0);
+  await page.getByTestId('metrics-services').getByRole('button', { name: /Search \/ table view/ }).click();
   await expect(page.getByTestId('metrics-service-row').filter({ hasText: 'payments' }).first()).toBeVisible();
   // Environments follow the promotion path: test feeds prod.
   const health = page.getByTestId('metrics-health');
-  await health.getByRole('button', { name: 'Show as table' }).click();
+  await health.getByRole('button', { name: /Search \/ table view/ }).click();
   const rows = health.locator('table tbody th');
   await expect(rows.first()).toBeVisible();
   const envs = (await rows.allInnerTexts()).map((s) => s.trim());

@@ -31,7 +31,8 @@ async function render(clusters?: unknown[], joins: unknown = null) {
   const target = document.createElement('div');
   document.body.appendChild(target);
   const c = mount(FleetSourcesView, { target, props: { refreshTick: 0 } });
-  await vi.waitFor(() => expect(target.querySelector('[data-testid="source-list"]')).not.toBeNull());
+  // The source list sits behind Search / table view; its row count says the read landed.
+  await vi.waitFor(() => expect(target.querySelector('[data-testid="sources-table"]')?.textContent).toContain('1 row'));
   return { target, done: () => { unmount(c); target.remove(); } };
 }
 

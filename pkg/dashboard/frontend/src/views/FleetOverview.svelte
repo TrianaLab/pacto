@@ -389,7 +389,7 @@
   {#if moreOpen}
   <!-- How sure the answer above is: every count on this page is bounded by which
        sources answered. The figure counts sources by state; Data sources below names them. -->
-  <LazyView load={loadTrustFigure} mode="overview" counts={overview.meta?.sourceCounts} meta={overview.meta} asOf={overview.meta?.asOf ? formatDate(overview.meta.asOf) : ''}
+  <LazyView load={loadTrustFigure} counts={overview.meta?.sourceCounts} meta={overview.meta} asOf={overview.meta?.asOf ? formatDate(overview.meta.asOf) : ''}
     stateHref={(st) => fleetSourcesUrl({ sourceHealth: st })}>
     {#snippet aside()}
       {#if svcAgg && (svcAgg.services || !inferred)}
