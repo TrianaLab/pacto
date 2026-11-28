@@ -2909,6 +2909,11 @@ export interface components {
             deletionPolicy: "Orphan" | "Delete";
             /** @description True for a delete, replace or shrink of a stateful offering: a person decides */
             destructive?: boolean;
+            /**
+             * Format: date-time
+             * @description When the adapter deletes this sandbox instance's resource (RFC 3339); empty for a resource that does not expire
+             */
+            expires?: string;
             /** @description The changed value paths of an update or replace, sorted; offering when the offering digest changed */
             fields?: string[] | null;
             /** @description The resource kind the provider's adapter last reported for this offering; empty before its first report, when the adapter sets it */
