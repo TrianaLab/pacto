@@ -524,6 +524,8 @@ func blockRows() []surfaceRow {
 			"owner", "offering", "detected", "contribution-trust", "backstage-url", "from-draft", "plan", "intent", "draft", "on-behalf-of", "delivery-trust"),
 		alike("block publish", "", "", whyLocal, "sign-key", "oidc-issuer-url", "oidc-client-id", "device", "fulcio-url", "timestamp-url",
 			"rekor-url", "trusted-root"),
+		alike("block plan", "", "", why, "signer", "issuer", "trust", "trusted-root"),
+		alike("block publish", "", "", why, "signer", "issuer", "trust"),
 	)
 }
 

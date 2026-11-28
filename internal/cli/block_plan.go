@@ -25,6 +25,7 @@ type blockArgs struct {
 	start, values, valuesJSON, output string
 	envValues                         []string
 	req                               app.DeclareRequest
+	catalog                           app.CatalogSource
 }
 
 // register adds the shared flags to f.
@@ -44,6 +45,9 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.req.ContributionTrust, "contribution-trust", "", "with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref")
 	f.StringVar(&a.req.BackstageURL, "backstage-url", "", "with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from "+backstageTokenEnv)
 	f.StringVar(&a.req.FromDraft, "from-draft", "", "accept this draft-<n> tag, signed by you")
+	f.StringVar(&a.catalog.Signer, "signer", "", "with catalog:, the keyless identity the catalog must be signed by (default: the Pacto release workflow)")
+	f.StringVar(&a.catalog.Issuer, "issuer", "", "with catalog:, the OIDC issuer of --signer (default: GitHub Actions)")
+	f.StringVar(&a.catalog.Trust, "trust", "", "with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer")
 }
 
 // parseBlockStart reads --start: <start>[:<ref>]. A wrap start reads the
@@ -174,7 +178,7 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 			return app.BlockCaller{}, err
 		}
 	}
-	return app.BlockCaller{Declare: req, Seen: &app.BlockSeen{}}, nil
+	return app.BlockCaller{Declare: req, Catalog: a.catalog, Seen: &app.BlockSeen{}}, nil
 }
 
 // detectedAllowed is, for every environment, the allowed lists of the one
@@ -229,7 +233,9 @@ declare does), external:<identity> claims an external system, inferred:<ref>
 accepts an inferred offering (its contribution ref) or a golden path from a
 Backstage template (<namespace>/<name>), wrap:<file> drafts an offering from
 a running workload read into a file, golden-path:<ref> creates a service from
-a golden path. Values are typed: a file or a JSON object, never key=value.`,
+a golden path, catalog:<ref> copies a signed catalog of offerings and golden
+paths into --registry (never over a repository that holds a tag). Values are
+typed: a file or a JSON object, never key=value.`,
 		Example: `  # Plan accepting the inferred offering postgresql
   pacto block plan offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform
 
@@ -237,7 +243,10 @@ a golden path. Values are typed: a file or a JSON object, never key=value.`,
   pacto block plan golden-path/invoices --start golden-path:ghcr.io/acme/paths/http:1.0.0@sha256:... --registry ghcr.io/acme --values values.yaml
 
   # The declarations alone
-  pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml`,
+  pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
+
+  # Plan copying a signed catalog into your registry
+  pacto block plan offering --start catalog:oci://ghcr.io/acme/catalogs/platform:1.0.0 --registry ghcr.io/acme/pacto --trust platform.pub -o json > plan.json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := a.change(args[0])
@@ -253,6 +262,7 @@ a golden path. Values are typed: a file or a JSON object, never key=value.`,
 		},
 	}
 	a.register(cmd.Flags())
+	cmd.Flags().StringVar(&a.req.Signing.TrustedRoot, "trusted-root", "", "with catalog:, the Sigstore trusted root JSON the catalog's keyless signature is verified with (default: public-good Sigstore)")
 	return cmd
 }
 

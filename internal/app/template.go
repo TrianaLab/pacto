@@ -284,14 +284,24 @@ func (s *Service) verifyTemplate(ctx context.Context, repo, digest string, trust
 		return step, refusal.New(refusal.BlockSignatureUnverified, repo+"@"+digest, fmt.Sprintf("the golden path %s is refused: no template key in the trust config may sign golden paths in %s", repo, repo))
 	}
 	var signer string
-	verify := func(b, d []byte) (string, error) {
+	if err := publish.VerifyDigest(ctx, s.env().publishRegistry(), keysVerifier(keys, &signer), repo, digest); err != nil {
+		return step, refusal.New(refusal.BlockSignatureUnverified, repo+"@"+digest, fmt.Sprintf("the golden path %s@%s is refused: no template key the trust config names verifies its signature: %v", repo, digest, err))
+	}
+	step.Status, step.Detail = fleet.StepStatusDone, "signed by "+signer+", a template key of the trust config"
+	return step, nil
+}
+
+// keysVerifier verifies a signature with the first of keys that verifies
+// it and names that key in *signer.
+func keysVerifier(keys []delivery.TrustedKey, signer *string) publish.BundleVerifier {
+	return func(b, d []byte) (string, error) {
 		var errs []error
 		for _, k := range keys {
 			p, err := signing.PolicyOf(k)
 			if err == nil {
 				var pt string
 				if pt, err = publish.PolicyVerifier(p)(b, d); err == nil {
-					signer = keyName(k)
+					*signer = keyName(k)
 					return pt, nil
 				}
 			}
@@ -299,11 +309,6 @@ func (s *Service) verifyTemplate(ctx context.Context, repo, digest string, trust
 		}
 		return "", errors.Join(errs...)
 	}
-	if err := publish.VerifyDigest(ctx, s.env().publishRegistry(), verify, repo, digest); err != nil {
-		return step, refusal.New(refusal.BlockSignatureUnverified, repo+"@"+digest, fmt.Sprintf("the golden path %s@%s is refused: no template key the trust config names verifies its signature: %v", repo, digest, err))
-	}
-	step.Status, step.Detail = fleet.StepStatusDone, "signed by "+signer+", a template key of the trust config"
-	return step, nil
 }
 
 // keyName names a trusted key for a person.

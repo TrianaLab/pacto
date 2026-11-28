@@ -1,0 +1,589 @@
+package app
+
+import (
+	"context"
+	"crypto"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/google/go-containerregistry/pkg/registry"
+	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"github.com/sigstore/sigstore-go/pkg/root"
+	"gopkg.in/yaml.v3"
+	"oras.land/oras-go/v2/registry/remote"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/catalogpack"
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v4/pkg/signing/testutil"
+)
+
+// catEnv is an in-memory registry holding a signed catalog pack under
+// host/vendor: an offering, a golden path that consumes it and a package,
+// each signed by the vendor's key, and an organization registry host/acme.
+type catEnv struct {
+	host, registry string
+	reg            publish.Registry
+	svc            *Service
+	vendor         *signing.Keypair
+	trust, signKey string
+	orgPub         crypto.PublicKey
+	pg, gp, pkg    string
+	ref            block.Ref
+	outside        string
+}
+
+// newCatEnv builds the catalog; tagMode serves no Referrers API, so every
+// signature is named by its write-once pacto-sig tag.
+func newCatEnv(t *testing.T, tagMode bool) *catEnv {
+	t.Helper()
+	srv := probedServer(t, registry.New(registry.Logger(log.New(io.Discard, "", 0)), registry.WithReferrersSupport(!tagMode)))
+	t.Cleanup(srv.Close)
+	host := strings.TrimPrefix(srv.URL, "http://")
+	reg := publish.NewClient(anonymous, host)
+	e := &catEnv{host: host, registry: host + "/acme", reg: reg, vendor: newKeypair(t),
+		svc: &Service{sys: sysDeps{publishRegistry: func() publish.Registry { return reg }, refusalRepo: anonRepo}}}
+	pem, _ := delivery.PublicKeyPEM(e.vendor.GetPublicKey())
+	e.trust = writeTemp(t, "vendor.pub", pem)
+	dir := t.TempDir()
+	e.orgPub, e.signKey = keyFiles(t, dir), filepath.Join(dir, "cosign.key")
+	src := host + "/vendor/catalog/"
+	e.pg = e.pushBundle(t, src+"postgresql", "1.0.0", "pactoVersion: \"2.5\"\nservice:\n  name: postgresql\n  version: 1.0.0\n  offering: postgresql\n", e.vendor)
+	e.outside = "oci://" + host + "/elsewhere/redis:2.0.0@sha256:" + strings.Repeat("a", 64)
+	e.gp = e.pushBundle(t, src+"go-http", "1.0.0", "pactoVersion: \"2.5\"\nservice:\n  name: go-http\n  version: 1.0.0\n  template: {}\n"+
+		"configurations:\n  - name: db\n    ref: oci://"+src+"postgresql:1.0.0@"+e.pg+"\n"+
+		"dependencies:\n  - name: redis\n    ref: "+e.outside+"\n    required: true\n    compatibility: ^2.0.0\n", e.vendor)
+	e.pkg = e.pushArtifact(t, src+"pkg-postgresql", "1.0.0", "application/vnd.test.package", []byte("package"), e.vendor)
+	e.ref = e.pushPack(t, catalogpack.Pack{Name: "starter", Version: "1.2.0", Entries: []catalogpack.Entry{
+		{Name: "postgresql", Kind: catalogpack.KindOffering, Ref: src + "postgresql@" + e.pg, Version: "1.0.0"},
+		{Name: "go-http", Kind: catalogpack.KindTemplate, Ref: src + "go-http@" + e.gp, Version: "1.0.0", References: []string{"postgresql"}},
+		{Name: "pkg-postgresql", Kind: catalogpack.KindPackage, Ref: src + "pkg-postgresql@" + e.pkg, Version: "1.0.0"},
+	}}, e.vendor)
+	return e
+}
+
+func writeTemp(t *testing.T, name, data string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(p, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// pushBundle pushes raw as a bundle tagged tag in repo, signed by kp.
+func (e *catEnv) pushBundle(t *testing.T, repo, tag, raw string, kp *signing.Keypair) string {
+	t.Helper()
+	c, err := contract.Parse(strings.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &contract.Bundle{Contract: c, RawYAML: []byte(raw), FS: fstest.MapFS{"pacto.yaml": {Data: []byte(raw)}}}
+	digest, _ := oci.BundleDigest(b)
+	img, _ := oci.BundleImage(b)
+	h, _ := v1.NewHash(digest)
+	e.write(t, repo, tag, digest, func() error { _, err := e.reg.Write(t.Context(), repo, pinnedImage{img, h}); return err }, kp)
+	return digest
+}
+
+// pushArtifact pushes a one-layer artifact tagged tag in repo, signed by kp.
+func (e *catEnv) pushArtifact(t *testing.T, repo, tag, artifactType string, payload []byte, kp *signing.Keypair) string {
+	t.Helper()
+	art := ocireferrer.Build(artifactType, artifactType, payload, nil, nil)
+	r, _ := anonRepo(repo)
+	digest := art.ManifestDesc.Digest.String()
+	e.write(t, repo, tag, digest, func() error { return ocireferrer.Push(t.Context(), r, art) }, kp)
+	return digest
+}
+
+func (e *catEnv) write(t *testing.T, repo, tag, digest string, push func() error, kp *signing.Keypair) {
+	t.Helper()
+	err := push()
+	if err == nil {
+		err = e.reg.Tag(t.Context(), repo, digest, tag)
+	}
+	if err == nil && kp != nil {
+		err = publish.SignDigest(t.Context(), e.reg, signing.Keyed(kp, ""), repo, digest)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// pushPack pushes p under host/vendor/starter-catalog:<version>, signed by kp.
+func (e *catEnv) pushPack(t *testing.T, p catalogpack.Pack, kp *signing.Keypair) block.Ref {
+	t.Helper()
+	raw, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := e.host + "/vendor/starter-catalog"
+	e.pushArtifact(t, repo, p.Version, catalogpack.ArtifactType, raw, kp)
+	return block.Ref{Repo: repo, Version: p.Version}
+}
+
+// change is the catalog start of e's pack into e's registry.
+func (e *catEnv) change() block.Change {
+	return block.Change{Kind: block.KindOffering, Registry: e.registry, Start: &block.Start{Catalog: ptr(e.ref)}}
+}
+
+// ctx carries a caller trusting the vendor key and signing with the
+// organization's.
+func (e *catEnv) ctx(t *testing.T) context.Context {
+	return WithBlockCaller(t.Context(), BlockCaller{Catalog: CatalogSource{Trust: e.trust}, Declare: DeclareRequest{Signing: declareSigning{Key: e.signKey}}})
+}
+
+func (e *catEnv) plan(t *testing.T) block.Plan {
+	t.Helper()
+	p, err := e.svc.BlockKernel().PlanChange(e.ctx(t), e.change())
+	if err != nil {
+		t.Fatalf("%v\n%s", err, p.Declarations)
+	}
+	return p
+}
+
+func (e *catEnv) publish(t *testing.T) {
+	t.Helper()
+	if _, err := e.svc.BlockKernel().Publish(e.ctx(t), e.plan(t), block.Approval{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (e *catEnv) head(t *testing.T, ref string) *publish.Remote {
+	t.Helper()
+	h, err := e.reg.Head(t.Context(), ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func (e *catEnv) tags(t *testing.T, repo string) []string {
+	t.Helper()
+	tags, err := e.reg.Tags(t.Context(), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tags
+}
+
+// rows are the plan's entries.
+func rows(t *testing.T, p block.Plan) catalogPlanDoc {
+	t.Helper()
+	var doc catalogPlanDoc
+	if err := yaml.NewDecoder(strings.NewReader(string(p.Declarations))).Decode(&doc); err != nil {
+		t.Fatal(err)
+	}
+	return doc
+}
+
+func TestCatalogPlanWritesNothing(t *testing.T) {
+	e := newCatEnv(t, false)
+	p := e.plan(t)
+	doc := rows(t, p)
+	if p.Name != "starter" || doc.Version != "1.2.0" || doc.SignedBy == "" || len(doc.Entries) != 3 || !strings.HasPrefix(p.IntentDigest, "sha256:") {
+		t.Fatalf("%+v\n%s", doc, p.Declarations)
+	}
+	want := map[string]string{"postgresql": catalogCopy, "go-http": catalogRewrite, "pkg-postgresql": catalogCopy}
+	for _, r := range doc.Entries {
+		if r.Action != want[r.Name] || r.Origin != block.OriginCatalog {
+			t.Fatalf("%+v", r)
+		}
+	}
+	for _, repo := range []string{"postgresql", "go-http", "crossplane/pkg-postgresql"} {
+		if tags := e.tags(t, e.registry+"/"+repo); len(tags) != 0 {
+			t.Fatal(repo, tags)
+		}
+	}
+}
+
+func TestCatalogPublishCopiesByDigest(t *testing.T) {
+	e := newCatEnv(t, false)
+	e.publish(t)
+	if h := e.head(t, e.registry+"/postgresql:1.0.0"); h == nil || h.Digest != e.pg {
+		t.Fatalf("%+v", h)
+	}
+	if h := e.head(t, e.registry+"/crossplane/pkg-postgresql:1.0.0"); h == nil || h.Digest != e.pkg {
+		t.Fatalf("%+v", h)
+	}
+}
+
+func TestCatalogPublishCopiesReferrers(t *testing.T) {
+	for _, tagMode := range []bool{false, true} {
+		e := newCatEnv(t, tagMode)
+		e.publish(t)
+		verify := publish.PolicyVerifier(signing.Policy{Key: e.vendor.GetPublicKey()})
+		for repo, digest := range map[string]string{"postgresql": e.pg, "crossplane/pkg-postgresql": e.pkg} {
+			if err := publish.VerifyDigest(t.Context(), e.reg, verify, e.registry+"/"+repo, digest); err != nil {
+				t.Fatal(tagMode, repo, err)
+			}
+		}
+		sigTags := slices.ContainsFunc(e.tags(t, e.registry+"/postgresql"), func(s string) bool { return strings.HasPrefix(s, publish.SigTagPrefix(e.pg)) })
+		if sigTags != tagMode {
+			t.Fatal(tagMode, e.tags(t, e.registry+"/postgresql"))
+		}
+	}
+}
+
+func TestCatalogKeepsExistingName(t *testing.T) {
+	e := newCatEnv(t, false)
+	mine := e.pushBundle(t, e.registry+"/postgresql", "0.1.0", "pactoVersion: \"2.5\"\nservice:\n  name: postgresql\n  version: 0.1.0\n", nil)
+	p := e.plan(t)
+	if r := rows(t, p).Entries[0]; r.Action != catalogKeep || !strings.Contains(r.Reason, "never overwritten") {
+		t.Fatalf("%+v", r)
+	}
+	e.publish(t)
+	if h := e.head(t, e.registry+"/postgresql:1.0.0"); h != nil || e.head(t, e.registry+"/postgresql:0.1.0").Digest != mine {
+		t.Fatalf("%+v", h)
+	}
+	// A second publish keeps everything, so it needs no signer.
+	for _, r := range rows(t, e.plan(t)).Entries {
+		if r.Action != catalogKeep {
+			t.Fatalf("%+v", r)
+		}
+	}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Catalog: CatalogSource{Trust: e.trust}})
+	k := e.svc.BlockKernel()
+	p, _ = k.PlanChange(ctx, e.change())
+	if _, err := k.Publish(ctx, p, block.Approval{Agent: true}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// pulled is the contract the registry holds at ref.
+func (e *catEnv) pulled(t *testing.T, ref string) *contract.Contract {
+	t.Helper()
+	b, err := e.reg.Pull(t.Context(), ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b.Contract
+}
+
+func TestCatalogRewritesOnlyPackRefs(t *testing.T) {
+	e := newCatEnv(t, false)
+	e.publish(t)
+	c := e.pulled(t, e.registry+"/go-http:1.0.0")
+	if c.Configurations[0].Ref != "oci://"+e.registry+"/postgresql:1.0.0@"+e.pg || c.Dependencies[0].Ref != e.outside {
+		t.Fatalf("%+v %+v", c.Configurations, c.Dependencies)
+	}
+	if h := e.head(t, e.registry+"/go-http:1.0.0"); h.Digest == e.gp {
+		t.Fatal("the golden path was copied unchanged")
+	}
+}
+
+func TestCatalogSignsRewrittenGoldenPaths(t *testing.T) {
+	e := newCatEnv(t, false)
+	e.publish(t)
+	h := e.head(t, e.registry+"/go-http:1.0.0")
+	if err := publish.VerifyDigest(t.Context(), e.reg, publish.PolicyVerifier(signing.Policy{Key: e.orgPub}), e.registry+"/go-http", h.Digest); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCatalogPublishWithoutSignerRefuses(t *testing.T) {
+	noAmbient(t)
+	e := newCatEnv(t, false)
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Catalog: CatalogSource{Trust: e.trust}})
+	k := e.svc.BlockKernel()
+	p, err := k.PlanChange(ctx, e.change())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = k.Publish(ctx, p, block.Approval{Agent: true})
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.BlockSignatureUnverified || r.CLI != signCatalogCLI {
+		t.Fatal(err)
+	}
+	if tags := e.tags(t, e.registry+"/postgresql"); len(tags) != 0 {
+		t.Fatal(tags)
+	}
+	// A key that cannot be read stops the publish too.
+	ctx = WithBlockCaller(t.Context(), BlockCaller{Catalog: CatalogSource{Trust: e.trust}, Declare: DeclareRequest{Signing: declareSigning{Key: e.trust + ".missing"}}})
+	if _, err := k.Publish(ctx, p, block.Approval{}); err == nil || len(e.tags(t, e.registry+"/postgresql")) != 0 {
+		t.Fatal(err)
+	}
+}
+
+func TestCatalogPublishRefusesMovedPlan(t *testing.T) {
+	e := newCatEnv(t, false)
+	p := e.plan(t)
+	p.IntentDigest = "sha256:reviewed"
+	if _, err := e.svc.BlockKernel().Publish(e.ctx(t), p, block.Approval{}); !isRefusal(err, refusal.PlanStale) {
+		t.Fatal(err)
+	}
+	// A pack that no longer verifies refuses the publish before any copy.
+	p = e.plan(t)
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Catalog: CatalogSource{Trust: writeOtherKey(t)}})
+	if _, err := e.svc.BlockKernel().Publish(ctx, p, block.Approval{}); !isRefusal(err, refusal.BlockSignatureUnverified) {
+		t.Fatal(err)
+	}
+}
+
+// writeOtherKey writes a PEM public key that signed nothing.
+func writeOtherKey(t *testing.T) string {
+	t.Helper()
+	pem, _ := delivery.PublicKeyPEM(newKeypair(t).GetPublicKey())
+	return writeTemp(t, "other.pub", pem)
+}
+
+func TestCatalogRefusesUnverifiedPack(t *testing.T) {
+	e := newCatEnv(t, false)
+	unsigned := e.pushPack(t, catalogpack.Pack{Name: "starter", Version: "1.3.0", Entries: []catalogpack.Entry{
+		{Name: "postgresql", Kind: catalogpack.KindOffering, Ref: e.host + "/vendor/catalog/postgresql@" + e.pg, Version: "1.0.0"}}}, nil)
+	k := e.svc.BlockKernel()
+	for name, c := range map[string]struct {
+		ref   block.Ref
+		trust string
+	}{"other key": {e.ref, writeOtherKey(t)}, "unsigned": {unsigned, e.trust}} {
+		ch := e.change()
+		ch.Start.Catalog = &c.ref
+		ctx := WithBlockCaller(t.Context(), BlockCaller{Catalog: CatalogSource{Trust: c.trust}})
+		if _, err := k.PlanChange(ctx, ch); !isRefusal(err, refusal.BlockSignatureUnverified) {
+			t.Fatal(name, err)
+		}
+	}
+}
+
+func TestCatalogRefusesPackVersionMismatch(t *testing.T) {
+	e := newCatEnv(t, false)
+	raw, _ := json.Marshal(catalogpack.Pack{Name: "starter", Version: "1.2.0", Entries: []catalogpack.Entry{
+		{Name: "postgresql", Kind: catalogpack.KindOffering, Ref: e.host + "/vendor/catalog/postgresql@" + e.pg, Version: "1.0.0"}}})
+	e.pushArtifact(t, e.ref.Repo, "1.4.0", catalogpack.ArtifactType, raw, e.vendor)
+	c := e.change()
+	c.Start.Catalog = &block.Ref{Repo: e.ref.Repo, Version: "1.4.0"}
+	if _, err := e.svc.BlockKernel().PlanChange(e.ctx(t), c); !isRefusal(err, refusal.ArgumentInvalid) || !strings.Contains(err.Error(), "version 1.2.0, not 1.4.0") {
+		t.Fatal(err)
+	}
+}
+
+func TestCatalogVerifiesKeylessPack(t *testing.T) {
+	e := newCatEnv(t, false)
+	ss := testutil.New(t)
+	rootPath := writeTemp(t, "trusted_root.json", string(ss.RootJSON))
+	id, iss := "https://github.com/vendor/catalog/.github/workflows/release.yml@refs/heads/main", "https://token.actions.githubusercontent.com"
+	s, err := signing.Keyless(ss.Fulcio, ss.TSA, "", func(context.Context) (string, error) {
+		return testutil.CIToken(id, iss, "https://github.com/vendor/catalog", "refs/heads/main"), nil
+	}, ss.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := e.head(t, e.ref.String())
+	if err := publish.SignDigest(t.Context(), e.reg, s, e.ref.Repo, h.Digest); err != nil {
+		t.Fatal(err)
+	}
+	k := e.svc.BlockKernel()
+	caller := BlockCaller{Catalog: CatalogSource{Signer: id, Issuer: iss}, Declare: DeclareRequest{Signing: declareSigning{TrustedRoot: rootPath}}}
+	p, err := k.PlanChange(WithBlockCaller(t.Context(), caller), e.change())
+	if err != nil || rows(t, p).SignedBy != id+" from "+iss {
+		t.Fatal(err, string(p.Declarations))
+	}
+	caller.Catalog.Signer = "https://github.com/mallory/catalog/.github/workflows/release.yml@refs/heads/main"
+	if _, err := k.PlanChange(WithBlockCaller(t.Context(), caller), e.change()); !isRefusal(err, refusal.BlockSignatureUnverified) {
+		t.Fatal(err)
+	}
+	// With no identity given, the Pacto release signer is expected, under
+	// public-good Sigstore's root by default.
+	old := publicGoodRoot
+	t.Cleanup(func() { publicGoodRoot = old })
+	publicGoodRoot = func(string) (root.TrustedMaterial, error) { return ss.Root, nil }
+	if _, err := k.PlanChange(WithBlockCaller(t.Context(), BlockCaller{}), e.change()); !isRefusal(err, refusal.BlockSignatureUnverified) || !strings.Contains(err.Error(), "TrianaLab/pacto") {
+		t.Fatal(err)
+	}
+	publicGoodRoot = func(string) (root.TrustedMaterial, error) { return nil, errors.New("tuf down") }
+	if _, err := k.PlanChange(WithBlockCaller(t.Context(), BlockCaller{}), e.change()); !isRefusal(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+}
+
+func TestCatalogVerifiesKeySignedPack(t *testing.T) {
+	e := newCatEnv(t, false)
+	p := e.plan(t)
+	if doc := rows(t, p); !strings.Contains(doc.SignedBy, "key") && doc.SignedBy == "" {
+		t.Fatal(doc.SignedBy)
+	}
+	k := e.svc.BlockKernel()
+	for name, src := range map[string]CatalogSource{
+		"both":       {Trust: e.trust, Signer: "x"},
+		"unreadable": {Trust: e.trust + ".missing"},
+	} {
+		if _, err := k.PlanChange(WithBlockCaller(t.Context(), BlockCaller{Catalog: src}), e.change()); !isRefusal(err, refusal.ArgumentInvalid) {
+			t.Fatal(name, err)
+		}
+	}
+}
+
+func TestCatalogRefusesBadPack(t *testing.T) {
+	e := newCatEnv(t, false)
+	e.pushArtifact(t, e.ref.Repo, "2.0.0", catalogpack.ArtifactType, []byte(`{"name":"starter"}`), e.vendor)
+	e.pushArtifact(t, e.ref.Repo, "2.1.0", "application/vnd.other", []byte(`{}`), e.vendor)
+	k := e.svc.BlockKernel()
+	for name, c := range map[string]struct {
+		ref  block.Ref
+		code refusal.Code
+	}{
+		"invalid":      {block.Ref{Repo: e.ref.Repo, Version: "2.0.0"}, refusal.ArgumentInvalid},
+		"other type":   {block.Ref{Repo: e.ref.Repo, Version: "2.1.0"}, refusal.ArgumentInvalid},
+		"absent":       {block.Ref{Repo: e.ref.Repo, Version: "9.9.9"}, refusal.RegistryUnreadable},
+		"unreachable":  {block.Ref{Repo: "127.0.0.1:1/x/y", Version: "1.0.0"}, refusal.RegistryUnreadable},
+		"untagged":     {block.Ref{Repo: e.ref.Repo, Digest: "sha256:" + strings.Repeat("b", 64)}, refusal.ArgumentInvalid},
+		"no ref, dev":  {block.Ref{}, refusal.ArgumentInvalid},
+		"no registry":  {e.ref, refusal.NoRegistry},
+		"listing fail": {e.ref, refusal.RegistryUnreadable},
+	} {
+		ch := e.change()
+		ch.Start.Catalog = &c.ref
+		switch name {
+		case "no registry":
+			ch.Registry = ""
+		case "listing fail":
+			ch.Registry = "127.0.0.1:1/acme"
+		}
+		if _, err := k.PlanChange(e.ctx(t), ch); !isRefusal(err, c.code) {
+			t.Fatal(name, err)
+		}
+	}
+}
+
+// TestCatalogDefaultRef: with no ref, a release build reads Pacto's own
+// catalog at its version.
+func TestCatalogDefaultRef(t *testing.T) {
+	pl := catalogPlanner{s: &Service{Version: "v5.0.0"}}
+	r, err := pl.packRef(block.Ref{})
+	if err != nil || r.String() != defaultCatalogPack+":5.0.0" {
+		t.Fatal(r, err)
+	}
+}
+
+func TestCatalogWritesIndexEntries(t *testing.T) {
+	e := newCatEnv(t, false)
+	e.publish(t)
+	r, _ := anonRepo(e.registry + "/pacto-index")
+	tags, err := ocireferrer.Tags(t.Context(), r, "")
+	if err != nil || len(tags) != 2 {
+		t.Fatal(tags, err)
+	}
+}
+
+func TestCatalogPlanCodeHoldsConfigurations(t *testing.T) {
+	e := newCatEnv(t, false)
+	p := e.plan(t)
+	dec := yaml.NewDecoder(strings.NewReader(string(p.Declarations)))
+	var docs []map[string]any
+	for {
+		var d map[string]any
+		if dec.Decode(&d) != nil {
+			break
+		}
+		docs = append(docs, d)
+	}
+	if len(docs) != 2 || docs[1]["kind"] != "Configuration" || docs[1]["spec"].(map[string]any)["package"] != e.registry+"/crossplane/pkg-postgresql@"+e.pkg {
+		t.Fatalf("%v", docs)
+	}
+}
+
+// TestSeededOfferingJudgedByPublisherRule: a copied offering is judged like
+// any third party's, through Check against the installation's publisher
+// rule; with no rule covering the vendor key it never reads verified.
+func TestSeededOfferingJudgedByPublisherRule(t *testing.T) {
+	e := newCatEnv(t, false)
+	e.publish(t)
+	ss := testutil.New(t)
+	old := publicGoodRoot
+	t.Cleanup(func() { publicGoodRoot = old })
+	publicGoodRoot = func(string) (root.TrustedMaterial, error) { return ss.Root, nil }
+	pc := newProvenanceChecker(e.reg.(provenanceRegistry))
+	got := pc.Check(t.Context(), "registry", "oci://"+e.registry+"/postgresql@"+e.pg, e.pulled(t, e.registry+"/postgresql:1.0.0"))
+	if got.Signature.Status == fleet.SignatureVerified || got.Signature.Source == sourceRelease {
+		t.Fatalf("%+v", got.Signature)
+	}
+}
+
+// TestCatalogCopyErrors: a registry client that cannot list referrers, an
+// unopenable repository and a missing manifest each stop the copy.
+func TestCatalogCopyErrors(t *testing.T) {
+	e := newCatEnv(t, false)
+	pl := catalogPlanner{s: e.svc}
+	entry := catalogpack.Entry{Name: "postgresql", Kind: catalogpack.KindOffering, Ref: e.host + "/vendor/catalog/postgresql@" + e.pg, Version: "1.0.0"}
+	bare := &Service{sys: sysDeps{publishRegistry: func() publish.Registry { return struct{ publish.Registry }{e.reg} }, refusalRepo: anonRepo}}
+	if err := (catalogPlanner{s: bare}).copyEntry(t.Context(), entry, e.registry+"/x"); !isRefusal(err, refusal.RegistryUnreadable) {
+		t.Fatal(err)
+	}
+	failOpen := func(bad string) *Service {
+		return &Service{sys: sysDeps{publishRegistry: e.svc.sys.publishRegistry, refusalRepo: func(p string) (*remote.Repository, error) {
+			if p == bad {
+				return nil, errors.New("no")
+			}
+			return anonRepo(p)
+		}}}
+	}
+	for _, bad := range []string{entry.Repo(), e.registry + "/x"} {
+		if err := (catalogPlanner{s: failOpen(bad)}).copyEntry(t.Context(), entry, e.registry+"/x"); !isRefusal(err, refusal.RegistryUnreadable) {
+			t.Fatal(bad, err)
+		}
+	}
+	missing := entry
+	missing.Ref = entry.Repo() + "@sha256:" + strings.Repeat("c", 64)
+	for _, err := range []error{pl.copyEntry(t.Context(), missing, e.registry+"/x"),
+		pl.publishEntry(t.Context(), catalogDraft{registry: e.registry}, missing, catalogCopy, nil)} {
+		if !isRefusal(err, refusal.RegistryUnreadable) {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pl.rewriteRefs(t.Context(), catalogDraft{registry: e.registry}, missing, e.registry+"/y", signing.Signer{}); !isRefusal(err, refusal.RegistryUnreadable) {
+		t.Fatal(err)
+	}
+	// A golden path the registry will not take is refused.
+	broken := e.pushBundle(t, e.host+"/vendor/catalog/broken", "1.0.0", "pactoVersion: \"2.5\"\nservice:\n  name: broken\n  version: 1.0.0\n  template: {}\n", nil)
+	gp := catalogpack.Entry{Name: "broken", Kind: catalogpack.KindTemplate, Ref: e.host + "/vendor/catalog/broken@" + broken, Version: "1.0.0"}
+	if _, err := pl.rewriteRefs(t.Context(), catalogDraft{registry: e.registry}, gp, "127.0.0.1:1/y", signing.Signer{}); !isRefusal(err, refusal.RegistryUnreadable) {
+		t.Fatal(err)
+	}
+}
+
+// failingReg is a registry client whose pulls and referrer listings fail.
+type failingReg struct {
+	*publish.Client
+	pull, refs error
+}
+
+func (f failingReg) Pull(ctx context.Context, ref string) (*contract.Bundle, error) {
+	if f.pull != nil {
+		return nil, f.pull
+	}
+	return f.Client.Pull(ctx, ref)
+}
+
+func (f failingReg) ReferrerDescriptors(ctx context.Context, repo, digest string) ([]v1.Descriptor, error) {
+	if f.refs != nil {
+		return nil, f.refs
+	}
+	return f.Client.ReferrerDescriptors(ctx, repo, digest)
+}
+
+// TestCatalogPublishStopsAtFirstFailure: a copy whose referrers cannot be
+// listed, or whose bundle cannot be read back, fails the publish.
+func TestCatalogPublishStopsAtFirstFailure(t *testing.T) {
+	for _, f := range []failingReg{{refs: errors.New("listing down")}, {pull: errors.New("pull down")}} {
+		e := newCatEnv(t, false)
+		f.Client = e.reg.(*publish.Client)
+		e.svc.sys.publishRegistry = func() publish.Registry { return f }
+		if _, err := e.svc.BlockKernel().Publish(e.ctx(t), e.plan(t), block.Approval{}); !isRefusal(err, refusal.RegistryUnreadable) {
+			t.Fatal(err)
+		}
+	}
+}

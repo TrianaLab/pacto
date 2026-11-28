@@ -341,7 +341,9 @@ declare does), external:&lt;identity&gt; claims an external system, inferred:&lt
 accepts an inferred offering (its contribution ref) or a golden path from a
 Backstage template (&lt;namespace&gt;/&lt;name&gt;), wrap:&lt;file&gt; drafts an offering from
 a running workload read into a file, golden-path:&lt;ref&gt; creates a service from
-a golden path. Values are typed: a file or a JSON object, never key=value.
+a golden path, catalog:&lt;ref&gt; copies a signed catalog of offerings and golden
+paths into --registry (never over a repository that holds a tag). Values are
+typed: a file or a JSON object, never key=value.
 
 ```
 pacto block plan <kind>[/<name>] [flags]
@@ -358,6 +360,9 @@ pacto block plan <kind>[/<name>] [flags]
 
   # The declarations alone
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
+
+  # Plan copying a signed catalog into your registry
+  pacto block plan offering --start catalog:oci://ghcr.io/acme/catalogs/platform:1.0.0 --registry ghcr.io/acme/pacto --trust platform.pub -o json > plan.json
 ```
 
 **Flags:**
@@ -370,12 +375,16 @@ pacto block plan <kind>[/<name>] [flags]
       --environment-values stringArray   an environment's values as <environment>=<file>; repeat it for more
       --from-draft string                accept this draft-<n> tag, signed by you
   -h, --help[=true|false]                help for plan
+      --issuer string                    with catalog:, the OIDC issuer of --signer (default: GitHub Actions)
       --namespace string                 with workload:, the namespace of the workload
       --offering string                  with external:, the platform offering the external system joins
   -o, --output string                    output: text, yaml (the declarations alone) or json (default "text")
       --owner string                     the team that owns the block; required on an offering's first acceptance and on a claim
       --registry string                  the registry the block is published to, as host/path
+      --signer string                    with catalog:, the keyless identity the catalog must be signed by (default: the Pacto release workflow)
       --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref> or import:<ref>
+      --trust string                     with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer
+      --trusted-root string              with catalog:, the Sigstore trusted root JSON the catalog's keyless signature is verified with (default: public-good Sigstore)
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
       --version string                   the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
@@ -418,6 +427,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --fulcio-url string                Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
   -h, --help[=true|false]                help for publish
       --intent string                    the intent digest of the plan you reviewed: a different plan is refused
+      --issuer string                    with catalog:, the OIDC issuer of --signer (default: GitHub Actions)
       --namespace string                 with workload:, the namespace of the workload
       --offering string                  with external:, the platform offering the external system joins
       --oidc-client-id string            OpenID Connect client of the Sigstore login (default "sigstore")
@@ -429,8 +439,10 @@ pacto block publish [<kind>[/<name>]] [flags]
       --registry string                  the registry the block is published to, as host/path
       --rekor-url string                 Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
       --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
+      --signer string                    with catalog:, the keyless identity the catalog must be signed by (default: the Pacto release workflow)
       --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref> or import:<ref>
       --timestamp-url string             timestamp authority to date the signature with
+      --trust string                     with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object

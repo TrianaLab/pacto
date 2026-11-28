@@ -36,6 +36,8 @@ func (s *Service) blockPlanners() map[block.Kind]block.Planner {
 type BlockCaller struct {
 	Declare DeclareRequest
 	Accept  AcceptOptions
+	// Catalog is whose signature a catalog start's pack must carry.
+	Catalog CatalogSource
 	// Seen, when set, receives the engine's own plan and result, for a
 	// surface that prints them whole.
 	Seen *BlockSeen
