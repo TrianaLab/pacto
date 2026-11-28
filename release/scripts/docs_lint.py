@@ -304,11 +304,14 @@ def selftest_visual() -> None:
         "late.md": body + "words\n" * 30 + "```mermaid\nflowchart LR\n  a --> b\n```\n",
         "yaml.md": body + "```yaml\nservice: {name: a}\n```\n",
         "plain.md": body + "No visual at all.\n",
+        "install.md": body + "```bash\ncurl -fsSL https://example.com/get.sh | bash\n```\n",
+        "brew.md": body + "```console\n$ brew install pacto\n```\n",
+        "install-then.md": body + "```bash\ngo install x@latest\n```\n\n```console\n$ pacto version\npacto 5.0.0\n```\n",
     }
     read = pages.get
-    good = [row(p) for p in ("mermaid.md", "console.md", "image.md", "landing.md")]
+    good = [row(p) for p in ("mermaid.md", "console.md", "image.md", "landing.md", "install-then.md")]
     assert visual_violations(good, read) == [], "visual leg rejects a page with a first-screen visual"
-    for p in ("late.md", "yaml.md", "plain.md"):
+    for p in ("late.md", "yaml.md", "plain.md", "install.md", "brew.md"):
         got = "".join(visual_violations([row(p)], read))
         assert f"{p}: no diagram" in got, f"visual leg missed {p}: {got!r}"
     quiet = [row("plain.md", visual="a lookup table"), row("plain.md", done=False),
@@ -322,6 +325,12 @@ def selftest_wording() -> None:
     assert idp_violations("p.md", "Two IDPs here.\n") == ["p.md: says 'IDPs' (write 'platform')"]
     clean = "Map IdP groups. Set `profile: idp`.\n\n```text\nIDP\n```\n<!-- IDP -->\nIDPX\n"
     assert idp_violations("p.md", clean) == [], "wording leg flags IdP, a value, code or a comment"
+    hero = "{# any IDP #}<!-- IDP --><h1>Sit on any IDP</h1><code>IDP</code>"
+    assert hero_idp_violations("h.html", hero) == ["h.html: says 'IDP' (write 'platform')"], "hero wording missed IDP"
+    assert hero_idp_violations("h.html", "{# IDP #}<p>Map IdP groups.</p><code>IDP</code>") == [], \
+        "hero wording flags a comment, IdP or code"
+    assert "reference" in WORDING_TYPES and NARRATIVE <= WORDING_TYPES and "README.md" in WORDING_FILES \
+        and "MANIFEST.md" in WORDING_FILES, "wording leg scope shrank"
     nav = [{"Guides": [{"Delivery and IDP": ["a.md"]}, {"Sit on top of any platform": "b.md"}]}, "index.md"]
     assert nav_labels(nav) == ["Guides", "Delivery and IDP", "Sit on top of any platform"], "nav walk drifted"
 
@@ -499,7 +508,7 @@ def anatomy_violations(rel: str, raw: str) -> list[str]:
 
 
 # The landing is the one exception (`anatomy: landing`): it has no `## Next`,
-# because its paths are the hero's one action and the three pillar cards
+# because its paths are the hero's one action and the three rung cards (See, Gate, Deliver)
 # (plan Decision 2). It links exactly four targets, counted over the page body
 # and the hero template it renders under; in-page anchors do not count.
 HERO = os.path.join(REPO_ROOT, "overrides", "home.html")
@@ -512,7 +521,7 @@ def landing_violations(rel: str, raw: str, hero: str) -> list[str]:
                for t in LINK.findall(prose(raw)) + HERO_LINK.findall(hero) if not t.startswith("#")}
     if len(targets) != LANDING_TARGETS:
         return [f"{rel}: the landing links {len(targets)} targets (want {LANDING_TARGETS}: "
-                f"the demo and three pillar pages): {', '.join(sorted(targets))}"]
+                f"the demo and three rung pages): {', '.join(sorted(targets))}"]
     return []
 
 
@@ -543,6 +552,28 @@ NARRATIVE = {"start", "guide", "concept"}
 VISUAL_WINDOW = 25
 VISUAL = re.compile(r"^\s*(?:(?:`{3,}|~{3,})\s*(?:mermaid|console|text|bash|sh|shell)\b|!\[|<img\b|<figure\b)")
 H1_LINE = re.compile(r"^(?:# \S|<h1\b)")
+# A fence whose only content is one install command shows nothing of the
+# product, so it is no visual.
+INSTALL_ONLY = re.compile(r"^\s*(?:\$ )?(?:curl|brew|go install|helm install|pip3?)\b")
+
+
+def first_visual(lines: list[str]) -> bool:
+    """True when a line opens a visual; a fence holding one install line does not count."""
+    for i, ln in enumerate(lines):
+        if not VISUAL.match(ln):
+            continue
+        fence = re.match(r"^\s*(`{3,}|~{3,})", ln)
+        if not fence:
+            return True
+        body = []
+        for inner in lines[i + 1:]:
+            if inner.strip().startswith(fence.group(1)):
+                break
+            body.append(inner)
+        body = [b for b in body if b.strip()]
+        if not (len(body) == 1 and INSTALL_ONLY.match(body[0])):
+            return True
+    return False
 
 
 def visual_violations(rows: list[dict], read) -> list[str]:
@@ -556,7 +587,7 @@ def visual_violations(rows: list[dict], read) -> list[str]:
             continue
         lines = FRONT_MATTER.sub("", raw).split("\n")
         h1 = next((i for i, ln in enumerate(lines) if H1_LINE.match(ln)), -1)
-        if not any(VISUAL.match(ln) for ln in lines[h1 + 1:h1 + 1 + VISUAL_WINDOW]):
+        if not first_visual(lines[h1 + 1:h1 + 1 + VISUAL_WINDOW]):
             out.append(f"{r['path']}: no diagram, terminal block or image in the {VISUAL_WINDOW} lines after "
                        "the H1 (add one, or say why in the row's 'visual')")
     return out
@@ -580,13 +611,22 @@ def check_visuals(rows: list[dict]) -> None:
 # The 2026-11-28 wording amendment: user-facing text says "platform" where it
 # meant an internal developer platform. Case-sensitive on purpose: "IdP" (an
 # identity provider) and the chart value `idp` stay. Prose only, so code and
-# comments are free; every narrative page is checked, done or not, and so is
-# every nav label.
+# comments are free. Checked, done or not: every narrative and reference row
+# (generated reference is never a row), the root README.md and MANIFEST.md, the
+# landing hero template and every nav label.
 IDP = re.compile(r"\bIDPs?\b")
+WORDING_TYPES = NARRATIVE | {"reference"}
+WORDING_FILES = ("README.md", "MANIFEST.md")
 
 
 def idp_violations(rel: str, raw: str) -> list[str]:
     text = re.sub(r"`[^`\n]*`", "", prose(raw))
+    return [f"{rel}: says '{w}' (write 'platform')" for w in sorted(set(IDP.findall(text)))]
+
+
+def hero_idp_violations(rel: str, html: str) -> list[str]:
+    """The hero template: Jinja and HTML comments and <code> are free, the rest is copy."""
+    text = re.sub(r"\{#.*?#\}|<!--.*?-->|<code\b.*?</code>", "", html, flags=re.S)
     return [f"{rel}: says '{w}' (write 'platform')" for w in sorted(set(IDP.findall(text)))]
 
 
@@ -600,11 +640,13 @@ def nav_labels(node) -> list[str]:
 
 
 def check_wording(rows: list[dict]) -> None:
-    bad = [v for r in rows if r.get("type") in NARRATIVE
-           for raw in [read_page(r["path"])] if raw is not None for v in idp_violations(r["path"], raw)]
+    paths = [r["path"] for r in rows if r.get("type") in WORDING_TYPES] + list(WORDING_FILES)
+    bad = [v for p in paths for raw in [read_page(p)] if raw is not None for v in idp_violations(p, raw)]
+    with open(HERO, encoding="utf-8") as fh:
+        bad += hero_idp_violations(os.path.relpath(HERO, REPO_ROOT), fh.read())
     bad += [f"mkdocs.yml nav: '{label}' says IDP (write 'platform')"
             for label in nav_labels([{n: c} for n, c in nav_tabs()]) if IDP.search(label)]
-    report("(h) wording: platform, never IDP (narrative pages and nav)", bad)
+    report("(h) wording: platform, never IDP (narrative and reference pages, root records, hero, nav)", bad)
 
 
 # --- external linters -------------------------------------------------------
