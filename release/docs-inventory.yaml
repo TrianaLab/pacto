@@ -158,6 +158,8 @@
   phase: P3
   done: true
   pending: '#600'
+  visual: 'the hero of overrides/home.html renders above the body: the impact graph as an SVG and the pacto impact terminal;
+    the body''s first fenced block is the two-line contract.'
 - path: docs/examples/compose-demo.md
   type: guide
   audience: newcomer

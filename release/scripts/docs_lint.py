@@ -9,6 +9,8 @@ Three tools, three concerns, no overlap -- a rule has exactly one home:
   (d) links         ROOT CROSS-REFS      what `mkdocs build --strict` cannot see
   (e) inventory     THE CUT'S RECORD     release/docs-inventory.yaml against the tree
   (f) anatomy       PAGE SHAPE           purpose, steps, one `## Next` (opted-in rows)
+  (g) visual        FIRST SCREEN         a diagram, terminal or image after the H1 (done rows)
+  (h) wording       PLATFORM, NOT IDP    narrative pages and nav labels
 
 No model is involved in any of them: the same input always produces the same
 verdict, which is the point. `make docs-check` runs this, so CI and a laptop run
@@ -284,6 +286,44 @@ def selftest() -> None:
         "slugger drifted from GitHub"
     selftest_inventory()
     selftest_anatomy()
+    selftest_visual()
+    selftest_wording()
+
+
+def selftest_visual() -> None:
+    """The first-screen leg sees a diagram, a terminal or an image in the window and nothing past it."""
+    def row(path, **kw):
+        return {"path": path, "type": "guide", "done": True, **kw}
+
+    body = "# Title\n\nWhat you get.\n\n"
+    pages = {
+        "mermaid.md": body + "```mermaid\nflowchart LR\n  a --> b\n```\n",
+        "console.md": "---\ntitle: x\n---\n" + body + "```console\n$ pacto check\n```\n",
+        "image.md": body + "![The fleet map](assets/x.png)\n",
+        "landing.md": "<h1 hidden>Landing</h1>\n\n```bash\npacto version\n```\n",
+        "late.md": body + "words\n" * 30 + "```mermaid\nflowchart LR\n  a --> b\n```\n",
+        "yaml.md": body + "```yaml\nservice: {name: a}\n```\n",
+        "plain.md": body + "No visual at all.\n",
+    }
+    read = pages.get
+    good = [row(p) for p in ("mermaid.md", "console.md", "image.md", "landing.md")]
+    assert visual_violations(good, read) == [], "visual leg rejects a page with a first-screen visual"
+    for p in ("late.md", "yaml.md", "plain.md"):
+        got = "".join(visual_violations([row(p)], read))
+        assert f"{p}: no diagram" in got, f"visual leg missed {p}: {got!r}"
+    quiet = [row("plain.md", visual="a lookup table"), row("plain.md", done=False),
+             row("plain.md", type="reference"), row("gone.md")]
+    assert visual_violations(quiet, read) == [], "visual leg judges an exempt, pending, reference or missing row"
+
+
+def selftest_wording() -> None:
+    """IDP is flagged in prose and nav labels; IdP, the idp profile value and code are left alone."""
+    assert idp_violations("p.md", "# T\n\nSit on top of any IDP.\n") == ["p.md: says 'IDP' (write 'platform')"]
+    assert idp_violations("p.md", "Two IDPs here.\n") == ["p.md: says 'IDPs' (write 'platform')"]
+    clean = "Map IdP groups. Set `profile: idp`.\n\n```text\nIDP\n```\n<!-- IDP -->\nIDPX\n"
+    assert idp_violations("p.md", clean) == [], "wording leg flags IdP, a value, code or a comment"
+    nav = [{"Guides": [{"Delivery and IDP": ["a.md"]}, {"Sit on top of any platform": "b.md"}]}, "index.md"]
+    assert nav_labels(nav) == ["Guides", "Delivery and IDP", "Sit on top of any platform"], "nav walk drifted"
 
 
 def selftest_inventory() -> None:
@@ -491,6 +531,82 @@ def check_anatomy(rows: list[dict]) -> None:
     report(f"(f) page anatomy ({sum(1 for r in rows if r.get('anatomy'))} pages opted in)", bad)
 
 
+# --- (g) a visual in the first screen ---------------------------------------
+
+# The 2026-11-28 readability amendment: every narrative page shows before it
+# tells. A start, guide or concept row whose phase has applied it (`done: true`,
+# the same promise the inventory leg reads) has a diagram, a short terminal
+# block or an image within the first VISUAL_WINDOW lines after its H1, or its
+# row says why not in `visual: <reason>`. Structure only: whether the visual is
+# a good one is the reader review's call.
+NARRATIVE = {"start", "guide", "concept"}
+VISUAL_WINDOW = 25
+VISUAL = re.compile(r"^\s*(?:(?:`{3,}|~{3,})\s*(?:mermaid|console|text|bash|sh|shell)\b|!\[|<img\b|<figure\b)")
+H1_LINE = re.compile(r"^(?:# \S|<h1\b)")
+
+
+def visual_violations(rows: list[dict], read) -> list[str]:
+    """`read(path)` returns the page's text, or None when it does not exist (a seam for the self-test)."""
+    out: list[str] = []
+    for r in rows:
+        if r.get("type") not in NARRATIVE or r.get("done") is not True or r.get("visual"):
+            continue
+        raw = read(r["path"])
+        if raw is None:
+            continue
+        lines = FRONT_MATTER.sub("", raw).split("\n")
+        h1 = next((i for i, ln in enumerate(lines) if H1_LINE.match(ln)), -1)
+        if not any(VISUAL.match(ln) for ln in lines[h1 + 1:h1 + 1 + VISUAL_WINDOW]):
+            out.append(f"{r['path']}: no diagram, terminal block or image in the {VISUAL_WINDOW} lines after "
+                       "the H1 (add one, or say why in the row's 'visual')")
+    return out
+
+
+def read_page(rel: str) -> str | None:
+    path = os.path.join(REPO_ROOT, rel)
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
+
+
+def check_visuals(rows: list[dict]) -> None:
+    pending = sum(1 for r in rows if r.get("type") in NARRATIVE and r.get("done") is not True)
+    report(f"(g) first-screen visual ({pending} narrative rows wait for their phase)", visual_violations(rows, read_page))
+
+
+# --- (h) "platform", never "IDP" --------------------------------------------
+
+# The 2026-11-28 wording amendment: user-facing text says "platform" where it
+# meant an internal developer platform. Case-sensitive on purpose: "IdP" (an
+# identity provider) and the chart value `idp` stay. Prose only, so code and
+# comments are free; every narrative page is checked, done or not, and so is
+# every nav label.
+IDP = re.compile(r"\bIDPs?\b")
+
+
+def idp_violations(rel: str, raw: str) -> list[str]:
+    text = re.sub(r"`[^`\n]*`", "", prose(raw))
+    return [f"{rel}: says '{w}' (write 'platform')" for w in sorted(set(IDP.findall(text)))]
+
+
+def nav_labels(node) -> list[str]:
+    """Every label in a mkdocs nav, in order; bare page paths carry none."""
+    if isinstance(node, list):
+        return [label for n in node for label in nav_labels(n)]
+    if isinstance(node, dict):
+        return [label for k, v in node.items() for label in [k] + nav_labels(v)]
+    return []
+
+
+def check_wording(rows: list[dict]) -> None:
+    bad = [v for r in rows if r.get("type") in NARRATIVE
+           for raw in [read_page(r["path"])] if raw is not None for v in idp_violations(r["path"], raw)]
+    bad += [f"mkdocs.yml nav: '{label}' says IDP (write 'platform')"
+            for label in nav_labels([{n: c} for n, c in nav_tabs()]) if IDP.search(label)]
+    report("(h) wording: platform, never IDP (narrative pages and nav)", bad)
+
+
 # --- external linters -------------------------------------------------------
 
 def vale_cmd() -> list[str]:
@@ -610,7 +726,10 @@ def main() -> int:
          vale_cmd() + ["--output=line"], files)
     check_budgets(files)
     check_links(files)
-    check_anatomy(check_inventory(files))
+    rows = check_inventory(files)
+    check_anatomy(rows)
+    check_visuals(rows)
+    check_wording(rows)
 
     failed = [n for ok, n, _ in ledger if not ok]
     print("\n" + "=" * 60)
