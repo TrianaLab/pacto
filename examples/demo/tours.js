@@ -249,7 +249,7 @@
     title: "What does a provider promise?",
     text: "Each service that uses inventory-service shows whether it gets the guarantees it requires (met, refused or not verified), and its stock-feed interface is marked past its sunset.",
     hash: "#/fleet/services/inventory-service",
-    target: "#sec-observed-traffic-and-differences"
+    target: '[data-testid="service-relationships"]'
   }, {
     // Only something to read: the demo cluster is a hub, and its Clusters block lists
     // the members that joined through the registry, the one waiting for a person and

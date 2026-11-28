@@ -702,12 +702,12 @@ test.describe('WASM dashboard demo — workflows', () => {
     await expect(next).toHaveText('Continue');
     await expect(auto).toBeHidden();
     await expect(page.getByTestId('demo-tour-skip')).toBeHidden();
-    const promises = page.locator('#sec-observed-traffic-and-differences');
+    const promises = page.getByTestId('service-relationships');
     await expect(promises).toContainText('Refused', { timeout: 20_000 });
     await expect(promises).toContainText('Guarantees met');
     await expect(promises).toContainText('Not verified');
     await expect(promises).toContainText('stock-feed: past sunset');
-    await expect.poll(() => spotlightEncloses(page, '#sec-observed-traffic-and-differences'), { timeout: 20_000 }).toBe(true);
+    await expect.poll(() => spotlightEncloses(page, '[data-testid="service-relationships"]'), { timeout: 20_000 }).toBe(true);
     await page.waitForTimeout(2500);
     await expect(stepNo).toHaveText('16 / 27');
     await next.click();
@@ -775,7 +775,7 @@ test.describe('WASM dashboard demo — workflows', () => {
 
     // 22 — a workload with no contract: open legacy-billing from the inferred services.
     // One action, so it moves on when the page opens.
-    await expect(page).toHaveURL((url) => url.hash === '#/fleet/services?declaration=inferred', { timeout: 20_000 });
+    await expect(page).toHaveURL((url) => url.hash === '#/fleet?groupBy=domain&showing=all&fold=services&declaration=inferred', { timeout: 20_000 });
     await expect(page.getByTestId('demo-tour-title')).toHaveText('Which workloads have no contract?');
     await expect(next).toBeHidden();
     const billing = page.locator('main a[href*="legacy-billing"]').first();
