@@ -24,7 +24,50 @@ const (
 	KindPolicy              Kind = "policy"
 	KindAgentAccess         Kind = "agent-access"
 	KindAdoption            Kind = "adoption"
+	KindLadder              Kind = "ladder"
+	KindSource              Kind = "source"
+	KindProducer            Kind = "producer"
+	KindClusterMember       Kind = "cluster-member"
+	KindCatalog             Kind = "catalog"
+	KindPlacement           Kind = "placement"
 )
+
+// SchemaSource is where a kind's schema of truth lives, read at the exact
+// version in use.
+type SchemaSource string
+
+// The schema sources (KB-S7-1).
+const (
+	SchemaContract       SchemaSource = "contract"
+	SchemaProducerCRD    SchemaSource = "producer-crd"
+	SchemaChartValues    SchemaSource = "chart-values"
+	SchemaClusterOpenAPI SchemaSource = "cluster-openapi"
+	SchemaGateType       SchemaSource = "gate-type"
+	SchemaTemplateVars   SchemaSource = "template-vars"
+	SchemaToolList       SchemaSource = "tool-list"
+	SchemaSettings       SchemaSource = "settings"
+	SchemaConnector      SchemaSource = "connector"
+	SchemaOperationType  SchemaSource = "operation-type"
+)
+
+// GVK names a Kubernetes object kind without importing Kubernetes: an
+// adapter converts.
+type GVK struct{ Group, Version, Kind string }
+
+// PolicyRule is one rule of the grant a kind generates, the Kubernetes
+// shape without importing Kubernetes: an adapter converts.
+type PolicyRule struct{ APIGroups, Resources, Verbs, ResourceNames []string }
+
+// Target is where a kind's schema is read: the block at its exact version
+// and, for a schema the cluster serves, the cluster and namespace.
+type Target struct {
+	Ref                Ref
+	Cluster, Namespace string
+}
+
+// Use is one place that uses a block: a service in an environment, or a
+// place named otherwise (a ladder, a cluster).
+type Use struct{ Service, Environment, Place string }
 
 // Origin says where a block's draft came from.
 type Origin string

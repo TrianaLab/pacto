@@ -5,6 +5,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/diff"
@@ -194,7 +195,12 @@ const MaxListPage = 50
 
 // Kernel is the one door every block goes through: it plans, publishes,
 // resolves, lists, reads and tests the blocks of every registered kind.
-type Kernel struct{ o Options }
+type Kernel struct {
+	o       Options
+	mu      sync.Mutex
+	schemas map[schemaKey]schemaEntry
+	order   []schemaKey
+}
 
 // NewKernel is a kernel over o.
 func NewKernel(o Options) *Kernel { return &Kernel{o: o} }
@@ -218,7 +224,8 @@ func (k *Kernel) planner(kind Kind) (Planner, KindSpec, error) {
 // PlanChange plans c: the kind's person rule names the codes that need a
 // person, the edit's values are checked against the block they fill, then
 // the kind's planner drafts the declarations and the intent. A refused
-// change returns the plan with its refusals and the first as the error.
+// change returns the plan with its refusals and the first as the error. A
+// kind whose schema cannot be read refuses every edit.
 // Deleting or retiring is refused until the kind checks what still uses
 // the block (in use unknown is never "not in use"), and so is an overlay,
 // which nothing reads yet.
@@ -235,7 +242,7 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	case c.Edit != nil && len(c.Edit.Overlay) > 0:
 		p.Refusals = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "overlay", "an overlay is not accepted yet: narrow the values instead")}
 	default:
-		p.Refusals = k.checkEdit(ctx, c)
+		p.Refusals = append(k.schemaRead(ctx, spec, c), k.checkEdit(ctx, c)...)
 	}
 	if len(p.Refusals) > 0 {
 		return p, &p.Refusals[0]

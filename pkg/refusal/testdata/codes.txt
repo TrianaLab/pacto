@@ -53,6 +53,13 @@ OWNER_POLICY_UNVERIFIED
 OWNER_SIGNER_UNVERIFIED
 BlockRefNotPinned
 BlockCycle
+VersionInUse
+OfferingInUse
+GoldenPathInUse
+LadderInUse
+EnvironmentInUse
+CatalogInUse
+BlockInUse
 VersionBumpRequired
 PublishSectionMissing
 SigningNeedsTransparencyLog

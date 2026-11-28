@@ -41,11 +41,11 @@ type Report struct {
 	Checks  []CheckResult
 }
 
-// suiteCheck is one numbered check of the suite; a nil run is not run yet.
+// SuiteCheck is one numbered check of the suite; a nil run is not run yet.
 // unknown, when set and run refused nothing, says the check could not be
 // judged on what was read: it is then not run, with the refusals that say
 // why, never passed.
-type suiteCheck struct {
+type SuiteCheck struct {
 	n       int
 	name    string
 	run     func(context.Context, *Kernel, Block) []refusal.Refusal
@@ -55,7 +55,7 @@ type suiteCheck struct {
 // suite is the block conformance suite, in order. Checks 7 (upgrade
 // grading) and 9 (adapter render) are not run yet. Check 10 checks the
 // block's own suite files are in the bundle; Pacto never runs them.
-var suite = []suiteCheck{
+var suite = []SuiteCheck{
 	{1, "identity and signature", identityCheck, signerUnknown},
 	{2, "closed and bounded", closedCheck, paramsUnread(true)},
 	{3, "tiers", tiersCheck, paramsUnread(false)},
