@@ -103,7 +103,7 @@ func (d *Delivery) Heartbeat(ctx context.Context) (renew *time.Time, duration *i
 			LeaseDurationSeconds *int32     `json:"leaseDurationSeconds"`
 		} `json:"spec"`
 	}
-	err = getInto(ctx, d.Dynamic.Resource(gvrLeases).Namespace(d.heartbeatNamespace()), delivery.HeartbeatLease, &l)
+	err = getInto(ctx, d.Dynamic.Resource(gvrLeases).Namespace(d.HeartbeatNamespace()), delivery.HeartbeatLease, &l)
 	switch {
 	case apierrors.IsNotFound(err):
 		return nil, nil, nil
@@ -113,14 +113,16 @@ func (d *Delivery) Heartbeat(ctx context.Context) (renew *time.Time, duration *i
 	return l.Spec.RenewTime, l.Spec.LeaseDurationSeconds, nil
 }
 
-func (d *Delivery) heartbeatNamespace() string {
+// HeartbeatNamespace is the delivery namespace the promoter heartbeat Lease
+// is read in: PolicyNamespace, else the chart's default.
+func (d *Delivery) HeartbeatNamespace() string {
 	return cmp.Or(d.PolicyNamespace, delivery.PolicyNamespace)
 }
 
 // heartbeatUnread is the Listing.Unreadable entry of a heartbeat that could
 // not be read.
 func (d *Delivery) heartbeatUnread(err error) string {
-	return "the promoter heartbeat (lease " + d.heartbeatNamespace() + "/" + delivery.HeartbeatLease + "): " + err.Error()
+	return "the promoter heartbeat (lease " + d.HeartbeatNamespace() + "/" + delivery.HeartbeatLease + "): " + err.Error()
 }
 
 // blameRead is one Stage's blame, or why its history could not be read.

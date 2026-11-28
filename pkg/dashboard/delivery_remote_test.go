@@ -431,4 +431,9 @@ func TestRemotePausedNeverReadsHomeHeartbeat(t *testing.T) {
 	expect(t, far["state"] == "paused" && p["reason"] == delivery.PausedPromoterUnknown &&
 		strings.HasPrefix(p["message"].(string), "not heard from eu-prod since ") && p["asOf"] != "",
 		"a stale remote that reported running is unknown: %v", far)
+	// A heartbeat the person may not read is a status they cannot see.
+	remote.heartbeat, remote.heartbeatErr = nil, Refuse(http.StatusForbidden, "PromoterStatusHidden", "no")
+	_, far = rows()
+	p, _ = far["paused"].(map[string]any)
+	expect(t, p["reason"] == delivery.PausedPromoterUnknown && p["message"] == "you can't see eu-prod's promoter status", "denied: %v", far)
 }

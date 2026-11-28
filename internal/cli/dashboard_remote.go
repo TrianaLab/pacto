@@ -347,9 +347,25 @@ func (r *reviewedDelivery) Members(context.Context, string, []string) []delivery
 	return nil
 }
 
-// Heartbeat is never read with the dashboard's credentials there: whether
-// that cluster's promoter is running is answered in that cluster, and an
-// unread heartbeat reads every Stage as paused, never running.
-func (r *reviewedDelivery) Heartbeat(context.Context) (*time.Time, *int32, error) {
-	return nil, nil, r.errRemoteOnlyReads()
+// Heartbeat reads that cluster's promoter heartbeat Lease only once the
+// person may get it there: a review for get on the Lease, by name, in that
+// cluster's delivery namespace (the one the read uses). A denied review is
+// Forbidden, which the board shows as a status the person cannot see; a
+// review that fails hides the heartbeat. Either way no Stage reads running.
+func (r *reviewedDelivery) Heartbeat(ctx context.Context) (*time.Time, *int32, error) {
+	in, ok := r.inner.(interface{ HeartbeatNamespace() string })
+	if !ok {
+		return nil, nil, r.errRemoteOnlyReads()
+	}
+	res := authn.LeaseResource
+	res.Name = delivery.HeartbeatLease
+	allowed, err := r.may(ctx, in.HeartbeatNamespace(), res, "get")
+	switch {
+	case err != nil:
+		return nil, nil, dashboard.Refuse(http.StatusServiceUnavailable, "ClusterReviewFailed", "cluster "+r.cluster.Name+": "+err.Error())
+	case !allowed:
+		return nil, nil, dashboard.Refuse(http.StatusForbidden, "PromoterStatusHidden",
+			"you may not get the promoter heartbeat Lease "+in.HeartbeatNamespace()+"/"+delivery.HeartbeatLease+" in cluster "+r.cluster.Name)
+	}
+	return r.inner.Heartbeat(ctx)
 }

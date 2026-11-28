@@ -145,6 +145,10 @@ var PactoResource = reviewable("Pacto")
 var (
 	StageResource     = ResourceAttributes{Group: "delivery.pacto.trianalab.io", Resource: "stages"}
 	OperationResource = ResourceAttributes{Group: "delivery.pacto.trianalab.io", Resource: "operations"}
+	// LeaseResource is the promoter heartbeat Lease a person must be allowed
+	// to get, by name in that cluster's delivery namespace, to see whether the
+	// promoter of a cluster other than the dashboard's own is running.
+	LeaseResource = ResourceAttributes{Group: "coordination.k8s.io", Resource: "leases"}
 )
 
 // workloadResources maps the workload kind of an inferred service to the

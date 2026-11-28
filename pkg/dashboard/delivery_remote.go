@@ -244,7 +244,7 @@ func (s *Server) listsAll(ctx context.Context, api DeliveryAPI, withOps bool) ([
 				cl.Completeness = "partial"
 			}
 			l.whole[r.Cluster.ID] = cl.Hidden == 0
-			l.seen[r.Cluster.ID] = remoteSeen{renew: got.renew, duration: got.duration, asOf: r.AsOf}
+			l.seen[r.Cluster.ID] = remoteSeen{renew: got.renew, duration: got.duration, asOf: r.AsOf, denied: got.heartbeatDenied}
 		}
 		l.Clusters = append(l.Clusters, cl)
 	}
@@ -266,7 +266,9 @@ type remoteRead struct {
 	// reads none.
 	renew    *time.Time
 	duration *int32
-	err      error
+	// heartbeatDenied: the person may not read the remote's heartbeat.
+	heartbeatDenied bool
+	err             error
 }
 
 // readRemote lists r's Stages and, with ops, Operations in namespace ns (""
@@ -296,9 +298,14 @@ func readRemote(ctx context.Context, r RemoteDelivery, ns string, withOps bool) 
 	if u, ok := r.API.(partlyUnreadable); ok {
 		out.unreadable = u.Unreadable()
 	}
-	// A heartbeat the remote does not read leaves its promoter unheard of.
-	if renew, duration, err := r.API.Heartbeat(ctx); err == nil {
+	// A heartbeat the remote does not read leaves its promoter unheard of;
+	// one the person may not read is a status they cannot see.
+	renew, duration, err := r.API.Heartbeat(ctx)
+	switch {
+	case err == nil:
 		out.renew, out.duration = renew, duration
+	case forbidden(err):
+		out.heartbeatDenied = true
 	}
 	return out
 }

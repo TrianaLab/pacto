@@ -663,6 +663,9 @@ func (a dashDelivery) Heartbeat(ctx context.Context) (*time.Time, *int32, error)
 	return a.d.Heartbeat(ctx)
 }
 
+// HeartbeatNamespace is the namespace Heartbeat reads the Lease in.
+func (a dashDelivery) HeartbeatNamespace() string { return a.d.HeartbeatNamespace() }
+
 func (a dashDelivery) WorkloadAccess(ctx context.Context, ns string, w delivery.WorkloadRef) delivery.WorkloadAccess {
 	return a.access(ctx, ns, w)
 }

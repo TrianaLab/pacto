@@ -44,6 +44,8 @@ type Listing struct {
 type remoteSeen struct {
 	renew, asOf *time.Time
 	duration    *int32
+	// denied: the person may not read that cluster's heartbeat.
+	denied bool
 }
 
 // read says whether the listing read namespace ns in full, so a Stage of ns
@@ -685,6 +687,9 @@ func pausesOf(ctx context.Context, api DeliveryAPI, l *Listing, stages []deliver
 				seen.renew, seen.duration = seen.asOf, duration
 			}
 			p = delivery.RemotePaused(st.Status, cmp.Or(names[c], c), seen.renew, seen.duration, now)
+			if seen.denied {
+				p = &delivery.Paused{Reason: delivery.PausedPromoterUnknown, Message: "you can't see " + cmp.Or(names[c], c) + "'s promoter status"}
+			}
 		}
 		if p != nil {
 			out[delivery.StageKey(st.Metadata, st.Metadata.Name)] = p
