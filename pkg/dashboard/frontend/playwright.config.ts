@@ -24,7 +24,9 @@ const DOC_DIST = '../../../examples/demo/.doc-export';
 const LAYOUT = /[\\/]layout-matrix\.spec\.ts$/;
 const SCALE = /[\\/](fleet-map-scale|scale-views)\.spec\.ts$/;
 const MOBILE = /mobile\.spec\.ts/;
-// The one WebKit smoke: the engine has to boot in Safari's smaller worker stack too.
+// The WebKit demo run: the engine has to boot in Safari's smaller worker stack and the
+// main pages have to work by touch, on a phone (webkit) and a tablet (webkit-tablet, which
+// also turns to landscape inside the spec).
 const WEBKIT = /[\\/]webkit\.spec\.ts$/;
 const leg = process.env.PW_LEG;
 if (leg && leg !== 'layout' && leg !== 'rest' && leg !== 'scale') throw new Error(`PW_LEG=${leg}: want layout, scale or rest`);
@@ -66,6 +68,7 @@ export default defineConfig({
       : [
           { name: 'mobile', use: { ...devices['Pixel 5'] }, testMatch: MOBILE },
           { name: 'webkit', use: { ...devices['iPhone 13'] }, testMatch: WEBKIT },
+          { name: 'webkit-tablet', use: { ...devices['iPad (gen 7)'] }, testMatch: WEBKIT },
         ]),
   ],
   webServer: [
