@@ -1101,6 +1101,14 @@ Evidence Server runs.
 {{- end }}
 
 {{/*
+The adapter's ServiceAccount (release namespace). The namespace guard exempts
+it and asks the apiserver what it may create.
+*/}}
+{{- define "pacto-operator.crossplaneAdapter.serviceAccountName" -}}
+{{- include "pacto-operator.fullname" . }}-crossplane-adapter
+{{- end }}
+
+{{/*
 The ConfigMap the delivery recorder publishes its identity in, as
 <delivery namespace>/<delivery fullname>-recorder-identity (<recorder>-trust is the chart's delivery.recorder.trust ConfigMap).
 */}}

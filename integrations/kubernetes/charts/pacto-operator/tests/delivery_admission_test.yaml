@@ -811,6 +811,9 @@ tests:
       - equal:
           path: 'spec.variables[?(@.name == "rootName")].expression'
           value: "has(object.spec.verify) && has(object.spec.verify.trustedRootSecretRef) ? object.spec.verify.trustedRootSecretRef.name : ''"
+      - equal:
+          path: 'spec.variables[?(@.name == "oldRootName")].expression'
+          value: "has(oldObject.spec.verify) && has(oldObject.spec.verify.trustedRootSecretRef) ? oldObject.spec.verify.trustedRootSecretRef.name : ''"
       # Only on a pointer the promoter created that keeps spec.verify, and only
       # to the fixed Secret name or away from it.
       - equal:

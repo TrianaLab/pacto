@@ -117,10 +117,12 @@ spec:
 `
 
 // cluster holds the namespaces, the writers' grant and the adapter's. The
-// adapter's ClusterRole grants the four Crossplane stand-ins, as its
-// aggregation does for every kind an aggregated role grants, and a
-// ClusterRoleBinding binds it, as the chart does. Nothing is bound to
-// system:authenticated.
+// adapter's ClusterRole grants the four Crossplane stand-ins and a
+// ClusterRoleBinding binds it, as the chart does. The chart's ClusterRole
+// aggregates only the per-XRD aggregate-to-edit roles, so in a real cluster
+// the guard covers claims and namespaced XRs; the Bucket and Usage grants
+// here prove the mechanism, which guards whatever kind the adapter may
+// create. Nothing is bound to system:authenticated.
 const cluster = `
 apiVersion: v1
 kind: Namespace
@@ -417,6 +419,7 @@ func TestOfferingOnlyRefusesHandAppliedXR(t *testing.T) {
 	refused(t, as("alice").Create(context.Background(), xr), "XPostgreSQLInstance")
 }
 
+// Guarded only because the stand-in ClusterRole grants Usage (see cluster).
 func TestOfferingOnlyRefusesHandAppliedUsage(t *testing.T) {
 	u := object("protection.crossplane.io/v1beta1", "Usage", guarded, uniq("use"), map[string]any{"replayDeletion": true})
 	refused(t, as("alice").Create(context.Background(), u), "Usage")

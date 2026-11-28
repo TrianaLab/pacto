@@ -351,5 +351,5 @@ The adapter's apiserver username: the one writer of Crossplane objects in a
 guarded namespace besides Crossplane itself and break-glass.
 */}}
 {{- define "pacto-operator.namespaceGuard.exempt" -}}
-system:serviceaccount:{{ .Release.Namespace }}:{{ include "pacto-operator.fullname" . }}-crossplane-adapter
+system:serviceaccount:{{ .Release.Namespace }}:{{ include "pacto-operator.crossplaneAdapter.serviceAccountName" . }}
 {{- end }}

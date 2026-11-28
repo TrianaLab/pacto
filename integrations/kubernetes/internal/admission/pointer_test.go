@@ -173,6 +173,11 @@ func TestPointerPromoterTrustedRootOnly(t *testing.T) {
 	})), msg)
 	denied(t, as(controller).Update(ctx, edit(cleared, func(s map[string]any) { delete(s, "verify") })), msg)
 
+	// Nor straight from the fixed Secret to another one in a single step.
+	rooted := edit(mk(verifying()), setRoot("pacto-trusted-root"))
+	allowed(t, as(controller).Update(ctx, rooted))
+	denied(t, as(controller).Update(ctx, edit(rooted, setRoot("attacker-root"))), msg)
+
 	// A pointer whose spec.verify is gone stays without one.
 	bare := mk(nil)
 	denied(t, as(controller).Update(ctx, edit(bare, func(s map[string]any) {

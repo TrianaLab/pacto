@@ -168,7 +168,9 @@ tests:
   # none exists.
   - it: the adapter write role is bound by a ClusterRoleBinding
     template: templates/idp/crossplane-adapter-rbac.yaml
-    documentIndex: 3
+    documentSelector:
+      path: "$[?(@.kind == 'ClusterRoleBinding')].metadata.name"
+      value: pacto-operator-crossplane-adapter
     asserts:
       - isKind: {of: ClusterRoleBinding}
       - equal: {path: metadata.name, value: pacto-operator-crossplane-adapter}

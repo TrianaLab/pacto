@@ -1,6 +1,6 @@
 {{- if include "pacto-operator.namespaceGuard" . }}
 {{- $fullname := include "pacto-operator.delivery.fullname" . }}
-{{- $adapterName := printf "%s-crossplane-adapter" (include "pacto-operator.fullname" .) }}
+{{- $adapterName := include "pacto-operator.crossplaneAdapter.serviceAccountName" . }}
 {{- $adapter := include "pacto-operator.namespaceGuard.exempt" . }}
 {{- $crossplane := include "pacto-operator.namespaceGuard.crossplaneNamespace" . }}
 {{- $breakGlass := include "pacto-operator.delivery.celList" .Values.delivery.identities.breakGlassGroups }}
