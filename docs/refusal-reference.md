@@ -81,6 +81,9 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `SignerUnavailable` | Pacto checked the signer the publish uses and it cannot sign here, or its key file would be published inside the bundle | make the signing key or the OIDC token available, with the key outside the contract directory | `pacto_publish_plan` |
 | `BuilderMissing` | Pacto checked the builders of the artifacts still to build and one is not available here | install the builder or publish where it runs | `pacto_publish_plan` |
 | `CheckoutNotClean` | Pacto checked the Git checkout and it has uncommitted changes to tracked files, which the stamped revision would not hold | commit the changes or pass --revision | `pacto_publish_plan` |
+| `DependencyRangeBroken` | Pacto checked each running consumer's compatibility range against the new version and one rejects it | `pacto impact <old> <new>, then keep what the consumers use or coordinate with their owners` | `pacto_impact` |
+| `GuaranteeUnmet` | Pacto checked the guarantees each running consumer declares it requires and the new revision does not meet one | `pacto impact <old> <new>, then keep what the consumers use or coordinate with their owners` | `pacto_impact` |
+| `ConsumerPolicyFailed` | Pacto checked each running consumer's contract against the changed service's new policy and one fails it | `pacto impact <old> <new>, then keep what the consumers use or coordinate with their owners` | `pacto_impact` |
 
 ## Apply
 

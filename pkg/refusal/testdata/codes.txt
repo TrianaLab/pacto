@@ -66,6 +66,9 @@ BuildOutputNotIgnored
 SignerUnavailable
 BuilderMissing
 CheckoutNotClean
+DependencyRangeBroken
+GuaranteeUnmet
+ConsumerPolicyFailed
 ManifestRefused
 RawInfraInArtifact
 OtherEnvironmentValues

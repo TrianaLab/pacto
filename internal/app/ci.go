@@ -123,6 +123,7 @@ func (s *Service) CIPlan(ctx context.Context, opts CIOptions) (*ci.Plan, map[str
 	for _, f := range folders {
 		pl.propose(ctx, f, snap, opts)
 		f.row.Notes = append(f.row.Notes, breakNotes(f.judged, results[f.row.Service])...)
+		f.rowFixes(results[f.row.Service])
 		p.Rows = append(p.Rows, f.row)
 	}
 	p.Ranges = ciRanges(folders, opts.Root)
@@ -192,6 +193,9 @@ type ciFolder struct {
 	// (its b is nil): the baseline, or the newest final release below a
 	// candidate baseline, the one publish measures a version from.
 	carriedFrom carryBase
+	// proposed are the fields pacto ci proposed for the folder, which its
+	// suggestions locate in pacto.yaml.
+	proposed []contract.Inferred
 }
 
 // decide sets the row's impact unless an earlier rule already did.
