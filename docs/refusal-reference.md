@@ -63,13 +63,13 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `OWNER_SIGNER_UNVERIFIED` | Pacto checked the signer of the bundle or of the owner before it and could not verify it | `pacto declare <service> --registry <registry> --verbose` | `pacto_declare {"dry_run":true}` |
 | `BlockRefNotPinned` | Pacto checked that every block a block requires is pinned to a digest and one names only a tag or a range | pin the reference to its digest with pacto lock | `pacto_block_get` |
 | `BlockCycle` | Pacto checked what the blocks require of each other and a block requires itself through the others | remove one requirement of the cycle the path names | `pacto_block_get` |
-| `VersionInUse` | Pacto checked what uses the service version and something still does | `pacto block get <ref> --detail consumers, then move or retire what uses it` | `pacto_block_get` |
-| `OfferingInUse` | Pacto checked what uses the offering and something still does | `pacto block get <ref> --detail consumers, then move or retire what uses it` | `pacto_block_get` |
-| `GoldenPathInUse` | Pacto checked what uses the golden path and something still does | `pacto block get <ref> --detail consumers, then move or retire what uses it` | `pacto_block_get` |
-| `LadderInUse` | Pacto checked what uses the ladder and something still does | `pacto block get <ref> --detail consumers, then move or retire what uses it` | `pacto_block_get` |
-| `EnvironmentInUse` | Pacto checked what uses the environment and something still does | `pacto block get <ref> --detail consumers, then move or retire what uses it` | `pacto_block_get` |
-| `CatalogInUse` | Pacto checked what uses the shared catalog and something still does | `pacto block get <ref> --detail consumers, then move or retire what uses it` | `pacto_block_get` |
-| `BlockInUse` | Pacto checked what uses the block and something still does | `pacto block get <ref> --detail consumers, then move or retire what uses it` | `pacto_block_get` |
+| `VersionInUse` | Pacto checked what uses the service version and something still does | `pacto block get <ref>, then move or retire what uses it` | `pacto_block_get` |
+| `OfferingInUse` | Pacto checked what uses the offering and something still does | `pacto block get <ref>, then move or retire what uses it` | `pacto_block_get` |
+| `GoldenPathInUse` | Pacto checked what uses the golden path and something still does | `pacto block get <ref>, then move or retire what uses it` | `pacto_block_get` |
+| `LadderInUse` | Pacto checked what uses the ladder and something still does | `pacto block get <ref>, then move or retire what uses it` | `pacto_block_get` |
+| `EnvironmentInUse` | Pacto checked what uses the environment and something still does | `pacto block get <ref>, then move or retire what uses it` | `pacto_block_get` |
+| `CatalogInUse` | Pacto checked what uses the shared catalog and something still does | `pacto block get <ref>, then move or retire what uses it` | `pacto_block_get` |
+| `BlockInUse` | Pacto checked what uses the block and something still does | `pacto block get <ref>, then move or retire what uses it` | `pacto_block_get` |
 
 ## Publish
 

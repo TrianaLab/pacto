@@ -231,7 +231,7 @@ const (
 	nextStatus    = "pacto delivery status"
 	nextCreate    = "pacto init --from <golden path>"
 	nextProvision = "pacto delivery explain <operation>"
-	nextInUse     = "pacto block get <ref> --detail consumers, then move or retire what uses it"
+	nextInUse     = "pacto block get <ref>, then move or retire what uses it"
 )
 
 // catalog is every entry, grouped by family in Families order.
