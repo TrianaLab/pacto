@@ -395,8 +395,9 @@ func TestRemoteUnreadablePartialCluster(t *testing.T) {
 }
 
 // TestRemotePausedNeverReadsHomeHeartbeat: a Stage of another cluster shows
-// only the pause its own promoter reported, unknown when it reported none,
-// whatever this cluster's heartbeat says.
+// only the pause its own promoter reported, unknown when it reported none or
+// was not heard from within the heartbeat threshold, whatever this cluster's
+// heartbeat says.
 func TestRemotePausedNeverReadsHomeHeartbeat(t *testing.T) {
 	home, remote := sampleCluster("acme:team-checkout"), euCluster()
 	base := startRemotes(t, home, eu(remote))
@@ -422,5 +423,12 @@ func TestRemotePausedNeverReadsHomeHeartbeat(t *testing.T) {
 	local, far = rows()
 	p, _ = local["paused"].(map[string]any)
 	expect(t, p["reason"] == delivery.PausedPromoterNotSeen, "a stale home heartbeat pauses the home Stage: %v", local)
-	expect(t, far["paused"] == nil, "and leaves the remote one as its promoter reported it: %v", far)
+	expect(t, far["paused"] == nil, "and leaves a freshly heard remote as its promoter reported it: %v", far)
+	// A remote whose promoter stopped cannot clear its own "running".
+	remote.heartbeat = new(time.Now().Add(-6 * time.Minute))
+	_, far = rows()
+	p, _ = far["paused"].(map[string]any)
+	expect(t, far["state"] == "paused" && p["reason"] == delivery.PausedPromoterUnknown &&
+		strings.HasPrefix(p["message"].(string), "not heard from eu-prod since ") && p["asOf"] != "",
+		"a stale remote that reported running is unknown: %v", far)
 }

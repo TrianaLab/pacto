@@ -216,7 +216,7 @@ func (s *Server) listsAll(ctx context.Context, api DeliveryAPI, withOps bool) ([
 		return stages, ops, l, f, err
 	}
 	l.Clusters = []delivery.ClusterListing{{ID: home.ID, Name: home.Name, Completeness: l.Completeness, AsOf: l.AsOf, Unreadable: l.Unreadable}}
-	l.whole = map[string]bool{}
+	l.whole, l.seen = map[string]bool{}, map[string]remoteSeen{}
 	read := make([]remoteRead, len(remotes))
 	var g errgroup.Group
 	g.SetLimit(delivery.DescribeParallel)
@@ -244,6 +244,7 @@ func (s *Server) listsAll(ctx context.Context, api DeliveryAPI, withOps bool) ([
 				cl.Completeness = "partial"
 			}
 			l.whole[r.Cluster.ID] = cl.Hidden == 0
+			l.seen[r.Cluster.ID] = remoteSeen{renew: got.renew, duration: got.duration, asOf: r.AsOf}
 		}
 		l.Clusters = append(l.Clusters, cl)
 	}
@@ -261,7 +262,11 @@ type remoteRead struct {
 	ops        []delivery.OperationObject
 	hidden     int
 	unreadable []string
-	err        error
+	// renew and duration are the remote's promoter heartbeat; nil when it
+	// reads none.
+	renew    *time.Time
+	duration *int32
+	err      error
 }
 
 // readRemote lists r's Stages and, with ops, Operations in namespace ns (""
@@ -290,6 +295,10 @@ func readRemote(ctx context.Context, r RemoteDelivery, ns string, withOps bool) 
 	}
 	if u, ok := r.API.(partlyUnreadable); ok {
 		out.unreadable = u.Unreadable()
+	}
+	// A heartbeat the remote does not read leaves its promoter unheard of.
+	if renew, duration, err := r.API.Heartbeat(ctx); err == nil {
+		out.renew, out.duration = renew, duration
 	}
 	return out
 }

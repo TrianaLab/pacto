@@ -83,3 +83,21 @@ func ReportedPaused(status StageStatus, cluster string) *Paused {
 	}
 	return PausedOf(status)
 }
+
+// RemotePaused is the pause a Stage of another cluster shows, judged by when
+// Pacto last heard from that cluster's promoter (lastSeen, held for
+// durationSeconds, the same threshold PromoterSeen ages the local heartbeat
+// by): past it, or never heard, it is PromoterUnknown whatever the Stage
+// last reported, because a promoter that is down cannot clear its own
+// "running". Within it, the Stage reads what it reported (ReportedPaused).
+func RemotePaused(status StageStatus, cluster string, lastSeen *time.Time, durationSeconds *int32, now time.Time) *Paused {
+	paused, _, asOf := PromoterSeen(lastSeen, durationSeconds, now)
+	if !paused {
+		return ReportedPaused(status, cluster)
+	}
+	if asOf.IsZero() {
+		return &Paused{Reason: PausedPromoterUnknown, Message: "not heard from " + cluster}
+	}
+	at := asOf.UTC().Format(time.RFC3339)
+	return &Paused{Reason: PausedPromoterUnknown, Message: "not heard from " + cluster + " since " + at, AsOf: at}
+}

@@ -33,6 +33,17 @@ type Listing struct {
 	scope      string
 	// whole is, per remote cluster read, whether every namespace was.
 	whole map[string]bool
+	// seen is, per remote cluster read, when Pacto last heard from its
+	// promoter.
+	seen map[string]remoteSeen
+}
+
+// remoteSeen is when a remote cluster's promoter was last heard from: its
+// heartbeat Lease when the remote reads one (renew, held for duration), else
+// when its objects were recorded (asOf, a member's records), else never.
+type remoteSeen struct {
+	renew, asOf *time.Time
+	duration    *int32
 }
 
 // read says whether the listing read namespace ns in full, so a Stage of ns
@@ -652,7 +663,9 @@ func environmentRowOf(st delivery.StageObject, held map[string]int, paused map[s
 // which of stages the promoter is down or degraded for (delivery.RowPaused, the rule
 // the CLI and MCP share). A heartbeat that cannot be read is named in l and
 // marks every Stage of this cluster paused, never running. A Stage of another
-// cluster reads only what that cluster reported (delivery.ReportedPaused).
+// cluster is judged by when its own promoter was last heard from, never by
+// this cluster's heartbeat (delivery.RemotePaused): a member's records by
+// when they were recorded, held for this cluster's heartbeat threshold.
 func pausesOf(ctx context.Context, api DeliveryAPI, l *Listing, stages []delivery.StageObject) map[string]*delivery.Paused {
 	renew, duration, err := api.Heartbeat(ctx)
 	if err != nil {
@@ -667,7 +680,11 @@ func pausesOf(ctx context.Context, api DeliveryAPI, l *Listing, stages []deliver
 	for _, st := range stages {
 		p := delivery.RowPaused(renew, duration, now, st.Status, err)
 		if c := st.Metadata.Cluster; c != "" {
-			p = delivery.ReportedPaused(st.Status, cmp.Or(names[c], c))
+			seen := l.seen[c]
+			if seen.renew == nil && seen.asOf != nil && err == nil {
+				seen.renew, seen.duration = seen.asOf, duration
+			}
+			p = delivery.RemotePaused(st.Status, cmp.Or(names[c], c), seen.renew, seen.duration, now)
 		}
 		if p != nil {
 			out[delivery.StageKey(st.Metadata, st.Metadata.Name)] = p

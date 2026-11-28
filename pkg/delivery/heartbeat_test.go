@@ -80,3 +80,18 @@ func TestReportedPaused(t *testing.T) {
 		t.Fatalf("reported paused: %+v", p)
 	}
 }
+
+func TestRemotePaused(t *testing.T) {
+	now, dur := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC), int32(90)
+	running := StageStatus{Conditions: []Condition{{Type: ConditionDeliveryPaused, Status: "False", Reason: PausedRunning}}}
+	if p := RemotePaused(running, "eu-prod", new(now.Add(-time.Minute)), &dur, now); p != nil {
+		t.Fatalf("a freshly heard remote that reports running: %+v", p)
+	}
+	p := RemotePaused(running, "eu-prod", new(now.Add(-6*time.Minute)), &dur, now)
+	if p == nil || p.Reason != PausedPromoterUnknown || p.Message != "not heard from eu-prod since 2026-11-28T11:54:00Z" || p.AsOf != "2026-11-28T11:54:00Z" {
+		t.Fatalf("a stale remote is unknown: %+v", p)
+	}
+	if p := RemotePaused(running, "eu-prod", nil, nil, now); p == nil || p.Message != "not heard from eu-prod" {
+		t.Fatalf("a remote never heard from is unknown: %+v", p)
+	}
+}
