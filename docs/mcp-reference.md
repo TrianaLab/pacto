@@ -388,7 +388,7 @@ Catalog mode registers nothing else, so it cannot modify a contract. A root or a
 
 `pacto_create` with `pactify: true` does what `pacto init` does for a folder
 holding a service: it reads the Dockerfile and Kubernetes files and writes the
-contract. See [Pactify a service](pactify.md).
+contract. See [What pacto init reads](pactify.md).
 
 - `describe_only: true` makes the next steps say how to validate the
   contract instead of how to publish it, for a request to describe a service.

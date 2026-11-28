@@ -263,7 +263,7 @@ change.
 
 | Tools | Mode | Read or write |
 |---|---|---|
-| `pacto_create`, `pacto_edit` | every mode but `--root`, over stdio only | Write contract files. `pacto_create` with `pactify: true` does what `pacto init` does for a folder or a cluster (see [Pactify a service](pactify.md)) |
+| `pacto_create`, `pacto_edit` | every mode but `--root`, over stdio only | Write contract files. `pacto_create` with `pactify: true` does what `pacto init` does for a folder or a cluster (see [What pacto init reads](pactify.md)) |
 | `pacto_check` | every mode but `--root`, over stdio only | Read |
 | `pacto_schema` | every mode but `--root` | Read |
 | `pacto_capabilities` | every mode but `--root` | Read: what this server serves and who the caller is |

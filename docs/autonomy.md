@@ -130,18 +130,33 @@ enough to judge the version.
 
 ## Leaving observe
 
-On observe, your GitOps tool still writes which version runs. To leave it, a
-person removes the version from the GitOps manifest in git and labels the
-object Pacto then writes, once enough versions passed their checks. Someone
-asks for the raise to advise and a second person approves it. Between those
-two steps nothing moves the version, so do them promptly.
-[Ship the next version](pactify.md#5-ship-the-next-version) gives the
-commands, and the [ladder reference](autonomy-reference.md#leaving-observe)
-names the field and the label for Flux and Argo CD.
+On observe, your GitOps tool still writes which version runs. To leave it, in
+this order:
+
+1. Keep deploying the new tag as before until 10 versions passed their checks
+   (`autonomy.proposeAfter` lowers that). The Stage's `status.proposal` lists
+   what is still missing.
+2. Remove `spec.ref` from the OCIRepository that applies the service in
+   staging and apply it, so Flux stops setting the version, and label it so
+   only Pacto may write its digest. Pacto then proposes advise:
+
+    ```bash
+    kubectl -n staging label ocirepository <name> delivery.pacto.trianalab.io/apply-ref=my-service-staging
+    ```
+
+3. Ask for the raise. A second person who may update the workload approves it.
+   Between steps 2 and 3 nothing moves the version, so do them promptly.
+
+    ```bash
+    pacto delivery propose --type delivery.pacto.trianalab.io/autonomy --stage my-service-staging -n staging --to advise
+    ```
+
+The [ladder reference](autonomy-reference.md#leaving-observe) names the field
+and the label for Flux and Argo CD.
 
 ## What's next
 
-- [Pactify a service](pactify.md): give a service a contract and start it on observe
+- [Write a contract and check a change](developers.md): give a service a contract and ship it through Stages
 - [Delivery](integrations/kubernetes/delivery.md): what happens to every change
 - [Decide, unfreeze and roll back](pactify-decide.md): answer the questions Pacto asks
 - [Ladder reference](autonomy-reference.md): the exact rules, fields and commands

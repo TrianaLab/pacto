@@ -199,7 +199,7 @@ refusals.
 ## Plan its delivery
 
 `--delivery` also plans the Pacto resource from the new contract, as
-[`pacto init --delivery`](pactify.md#4-connect-the-service-to-your-cluster)
+[`pacto init --delivery`](pactify.md#flags-that-shape-the-contract)
 does, with `--registry-secret` and `--insecure-registry`. An agent
 passes `delivery` to `pacto_create`. It needs a path that publishes manifests
 under `publish.deploy`. Without it, the delivery step says `unknown` and names

@@ -1,92 +1,47 @@
-# Pactify a service
+# What pacto init reads
 
-To [pactify](glossary.md#pactify) a service is to give it a Pacto
-[contract](glossary.md#contract), `pacto.yaml` kept next to your code, and let
-Pacto check every new version before it runs. This guide takes a plain service to a contract,
-signed published versions and environments Pacto only watches, and shows how
-an environment moves past watching once it has earned it. Every command is on
-this page except the one-time cluster setup for approvals. To preview the
-result, press **Play the delivery story** in the
-[live dashboard demo](examples/dashboard-demo.md), which runs in your browser.
+`pacto init` reads the files a service folder already holds, or the workloads a
+cluster runs, and writes a contract from them. This page lists what it reads
+and where it records each value; [Write a contract and check a change](developers.md)
+walks through using it.
 
-In the cluster, [Flux](glossary.md#flux) does the deploying and Pacto tells it
-which version. Each environment starts on observe, the first level of
-[the autonomy ladder](autonomy.md): Pacto watches and moves nothing until a
-person raises it.
+Init keeps a `pacto.yaml` that is already there. On a folder whose
+`pacto.yaml` declares `pactoVersion: "2.5"` or later, it completes the contract
+and never changes it: what the folder adds goes into the
+[inferred record](contract-reference/inferred-record.md), published with the
+bundle, each value with its source.
 
-## Before you begin
+## What becomes the contract
 
-You need:
+| Input | Contract fields |
+|---|---|
+| `Dockerfile` (or `Dockerfile.*`, `*.Dockerfile`) | `publish.build` in the inferred record: [`pacto ci --publish`](publish-from-ci.md) builds the image with it |
+| Kubernetes YAML with a Deployment, StatefulSet, DaemonSet, Job or CronJob | `service.name` and `workload` from the workload; `publish.deploy` in the inferred record, and a `found` line naming the image tag as the version a first publish can declare |
+| The `team` label on the workload | `service.owner.team` |
+| The workload's environment, with the ConfigMaps in the folder that it reads | a configuration schema at `configuration/schema.json` with each key and its type, no values; sensitive keys are `writeOnly` |
+| An environment value that names another in-cluster service | `dependencies`, each with `compatibility: unknown` and, from that service's contract in `--fleet`, a proposed range in a comment |
+| A readiness, liveness or startup probe | a `health` capability |
+| An OpenAPI document at any path in the folder | one `openapi` interface; AsyncAPI and gRPC files go to the inferred record |
+| `kustomization.yaml` | `publish.deploy` in the inferred record: the deploy artifact keeps the folder layout |
 
-- the `pacto` command, from [Installation](installation.md);
-- a service in a git repository, with a Dockerfile and the Kubernetes files
-  that run it (a Deployment and a Service). Those files are what lands in the
-  cluster. Leave the namespace out of them: each environment gets its own;
-- Docker with a builder that can write an image to a folder, as Pacto builds
-  the image there and pushes it itself:
-  `docker buildx create --use --driver docker-container`;
-- a container registry, and a login to it:
-  `pacto login registry.example -u <user>` (or `docker login`). Any registry
-  works for this page. The optional signed [record](glossary.md#record) of each
-  change is stored next to what you publish, in a registry that serves OCI
-  Referrers. Without records a Stage stops at advise; see
-  [What delivery needs](integrations/kubernetes/delivery.md#what-delivery-needs);
-- a CI that hands out an OIDC token (GitHub Actions or GitLab CI), so Pacto
-  signs keyless, or a cosign key pair if you sign with a key;
-- for step 4, a Kubernetes cluster (1.30 or later), `kubectl` and `helm`.
-  People approve with a fresh company login, which needs a one-time cluster
-  setup, maybe by you:
-  [the cluster trusts your identity provider](integrations/kubernetes/delivery-identity.md#the-cluster-trusts-your-identity-provider).
-  Until it works, nobody can approve; see
-  [where approving works](integrations/kubernetes/delivery-identity.md#where-approving-works).
+These fill in the contract. For a new contract, init lists what the folder
+shows beyond the `pacto.yaml` it writes; `pacto pack` publishes that record only
+once `pacto.yaml` declares `pactoVersion: "2.5"` or later, and init says so under
+**Next** when it writes an older version. Init also reads Helm charts, Kustomize, Compose,
+CODEOWNERS, `catalog-info.yaml` and environment files into the inferred record
+([the full list](#what-pacto-reads-from-your-folder)). State stays
+for you to write. Every dependency range is a proposal: init writes
+`compatibility: unknown` with the proposal in a comment, and the dependency is
+named under `unknown`.
 
-Pacto writes the contract from your service.
+Init skips the files and folders that the service's
+[`.pactoignore`](pactoignore.md) lists. When it looks for manifests, it also
+skips every folder that holds a `Chart.yaml`, and documents in the `backstage.io` and `skaffold` API groups,
+such as `catalog-info.yaml` and `skaffold.yaml`.
 
-If you only want the contract and its CI checks, run
-`pacto init --describe-only`: its next steps say how to validate the contract
-instead of how to publish it. Then go on to [Put it in your repository](ci.md):
-`pacto ci --publish` publishes it when `publish.bundle` is declared.
-
-## 1. See what Pacto would add
-
-From the root of your repository:
-
-```bash
-pacto init --delivery --plan
-```
-
-`pacto init` reads what is already there, such as the Dockerfile and the
-Kubernetes files ([the full list](#what-pacto-reads-from-your-folder)), and
-fills in a contract from it. It reads your registry from
-the image name in your Deployment; pass `--registry registry.example/acme` if it
-cannot, or if the image is a bare name such as `checkout`: a Docker Hub official
-image only Docker can push to. `--delivery` adds the cluster files of step 4, so
-the first version you publish already carries them. With `--plan` it shows
-exactly what it would add and changes nothing. For a private registry, add
-`--registry-secret registry-creds` (step 4 creates that Secret). For a local
-registry that speaks plain HTTP, add `--insecure-registry`. `--no-transparency-log`
-applies with `--from` only: it writes `transparencyLog: false` under the
-golden path's `publish.sign`.
-
-The plan lists the services yours depends on, what Pacto could not work out,
-marked Unknown, and a **Next** list of what to do after.
-
-## 2. Write the contract
-
-Add any flags you needed in step 1, such as `--registry-secret`:
-
-```bash
-pacto init --delivery --owner payments
-pacto validate
-```
-
-`--owner` names the team that owns the service: the name of its group in your
-company login, whose members Pacto asks about this service
-([Decide, unfreeze and roll back](pactify-decide.md)). `init` writes
-`pacto.yaml`, the `delivery/` folder and a `.pactoignore`, and never
-overwrites your edits. For an image
-`registry.example/acme/my-service:1.0.0` and the files `k8s/deployment.yaml` and
-`k8s/service.yaml`, the contract is:
+For an image `registry.example/acme/my-service:1.0.0` and the files
+`k8s/deployment.yaml` and `k8s/service.yaml`, `pacto init --owner payments`
+writes:
 
 ```yaml
 pactoVersion: "2.6"        # 2.5 and later hold compatibility: unknown
@@ -108,211 +63,100 @@ configurations:             # the environment, ConfigMaps included: keys and typ
     required: true
 ```
 
-- The contract has no `publish` section and no `service.version`:
-  [`pacto ci --publish`](publish-from-ci.md) derives both, building the image
-  with the tool the folder shows and assembling the deploy artifact from your
-  Kubernetes files. The image tag, `1.0.0` here, is named under **Found** as
-  the version to declare for a first publish.
-- The configuration schema holds each key and its type, never a value, so it
-  declares no defaults.
-- It marks a key `writeOnly` when its name holds password, passwd, secret,
-  token, key, credential, private or dsn (any case), when it is read from a Secret or when
-  its value is a URL with credentials.
-- Next steps name each manifest or ConfigMap that sets such a key to a
-  literal value, because the bundle publishes that file.
-- A `--cluster` draft reads such a key from the Secret `<workload>-env`, which
-  you create with `kubectl create secret generic --from-env-file`
-  ([details](bootstrap-contracts.md#configuration-keys-and-sensitive-values)).
+This contract, like the blank template, has no `publish` section and no
+`service.version`:
+[`pacto ci --publish`](publish-from-ci.md) derives both, building the image
+with the tool the folder shows and assembling the deploy artifact from your
+Kubernetes files. The image tag, `1.0.0` here, is named under **Found** as the
+version to declare for a first publish.
 
-### What pactify recognizes
-
-- `init` finds the vendor APIs, managed cloud services and legacy hosts the
-  folder names and records them in the inferred record, never in
-  `pacto.yaml`; see [External dependencies](#external-dependencies). A
-  `--cluster` draft lists them the same way.
-- A `--cluster` draft is completed by the same engine as a folder, and its
-  `pacto.inferred.yaml` adds what the cluster showed, each value with when it
-  was read and whether every node was observed
-  ([details](bootstrap-contracts.md#the-inferred-record-of-a-draft)).
-- On a folder that already holds a `pactoVersion: "2.5"` `pacto.yaml`, `init`
-  completes the contract and never changes it: what the folder adds goes into
-  the [inferred record](contract-reference/inferred-record.md), published with
-  the bundle, each value with its source.
-- For a new contract, `init` lists what the folder shows beyond the
-  `pacto.yaml` it writes. `pacto pack` publishes that record only once
-  `pacto.yaml` declares `pactoVersion: "2.5"`, and `init` says so under
-  **Next** when it writes an older version.
-
-Fill in what the plan marked Unknown, above all the dependencies:
-
-- Replace each `compatibility: unknown` with the versions yours accepts, such
-  as `^2.0.0` for any 2.x. With that service's contract in `--fleet`, `init`
-  reads its bundle and proposes one.
-- Declare an OpenAPI document under `interfaces`
-  ([how](ci.md#declare-your-api-first)): Pacto sees API changes only there.
-  Every field is in [Publish](contract-reference/publish.md) and
-  [Dependencies](contract-reference/dependencies-and-state.md).
-- For private images, add `imagePullSecrets: [{name: registry-creds}]` under
-  `spec.template.spec` in your Deployment.
-- With dependencies, run `pacto lock .` ([Lockfile](lockfile.md)), and commit
-  what `init` wrote, as [What to commit](ci.md#what-to-commit) lists.
-
-## 3. Publish a version
-
-In your build pipeline, on the merged commit, after your tests:
+## The plan as JSON
 
 ```bash
-pacto ci              # what would be published, and the version; writes nothing
-pacto ci --publish    # publish it
+pacto init --plan --output-format json services/* > plan.json
+jq -r '.results[] | .service as $s | .unknown[] | "\($s): \(.)"' plan.json
 ```
 
-`pacto ci --publish` builds the image with the tool your folder uses, pushes it
-with your Kubernetes files and the contract to your registry and signs them so
-anyone can check they came from you. With no key configured, it signs keyless
-as the CI identity, which needs `id-token: write` on GitHub Actions or an
-`id_tokens` entry on GitLab, and prints that identity. To sign with a key
-instead, pass `--sign-key` with a key file outside the folder. The details are
-in [Publish from CI](publish-from-ci.md).
+Each entry in `results` has a `mode`: `pactify` when init read the contract
+from the folder, `blank` for a folder with no service in it, `complete` for a
+`pacto.yaml` it completed and `template` for a golden path. Its `found`,
+`dependencies`, `unknown` and `next` lists say what init read, which services
+the workload calls, what it could not tell and what a person still has to do.
 
-Versions have three numbers, major.minor.patch, such as 2.4.1. With no
-`service.version` declared, the first publish is `1.0.0`, and each later one
-raises the number the change needs: a change that breaks the services using
-yours raises the major. A declared version too small for the change is
-refused, and a published version is never overwritten; see
-[Publish a version](publishing.md).
+## Flags that shape the contract
 
-## 4. Connect the service to your cluster
+- `--owner` names the team that owns the service: the name of its group in
+  your company login, whose members Pacto asks about this service. Pass it
+  once for a run when one team owns every folder.
+- `--registry` names where `pacto ci --publish` publishes. Init reads the
+  registry from the image name in your Deployment; pass it when it cannot, or
+  when the image is a bare name such as `checkout`: a Docker Hub official image
+  only Docker can push to.
+- `--delivery` also writes `delivery/pacto.yaml`, the Pacto resource that tells
+  the operator to check the service. It ships inside every version, so you
+  never apply it. Init declares no
+  [`environments`](contract-reference/environments.md) and writes no Stage:
+  Pacto creates each environment's Stage once delivery is on, and `--env` is
+  deprecated and ignored.
+- `--registry-secret registry-creds` makes the Pacto resource log in to a
+  private registry; add `imagePullSecrets: [{name: registry-creds}]` under
+  `spec.template.spec` in your Deployment too. A read-only token is enough; see
+  [Private registries](integrations/kubernetes/limitations.md#delivery-and-private-registries).
+- `--insecure-registry` is for a local registry that speaks plain HTTP.
+- `--no-transparency-log` applies with `--from` only: it writes
+  `transparencyLog: false` under the golden path's `publish.sign`.
+- `--describe-only` changes only the next steps, which say how to validate the
+  contract instead of how to publish it.
+- `--plan` shows exactly what init would write and changes nothing.
 
-Install, once per cluster, Flux, the Pacto operator (it checks each
-running service against its contract) and delivery (it decides which version
-runs in each environment). One Helm chart installs both. With a private registry, give delivery a login
-in the operator's namespace and add
-`--set delivery.promoter.registryCredentials.secretName=registry-creds` to the
-delivery command below:
+## Configuration keys and sensitive values
+
+Init reads the environment values to find types and dependencies and writes
+only keys and types. A key is sensitive when its name holds password, passwd,
+secret, token, key, credential, private or dsn in any case, when the workload reads it
+from a Secret or when its value is a URL with a password. A sensitive key is a
+`string` with `writeOnly: true` and a description. Schema summaries and schema
+diffs show its default and any other schema value as `(sensitive)`. A value
+you declare under `configurations[].values` or in an environment file is shown
+as written, so keep secrets out of it. Init never reads the values of a Secret.
+
+When a manifest or ConfigMap in the folder sets a sensitive key to a literal
+value, init names the file and the key under next steps. The bundle publishes
+that file to anyone who can pull it, so read the key from a Secret instead.
+Init keeps a `configuration/schema.json` that is already there: remove any
+default that holds a secret and publish a new version.
+
+## Folders init cannot read whole
+
+Prepare these folders before you run init.
+
+**Helm charts.** Init reads charts statically and never renders them. It
+skips each chart's templates, subcharts and CRDs as manifests, and reads its
+`Chart.yaml`, values files and templates into the inferred record
+([what init reads](#what-pacto-reads-from-your-folder)). A chart-only folder plans as `blank`. To have init write the workload
+from the chart, render the chart into the folder, then init reads the result:
 
 ```bash
-kubectl create namespace pacto-operator-system
-kubectl -n pacto-operator-system create secret docker-registry registry-creds \
-  --docker-server=registry.example --docker-username=<user> --docker-password=<token>
+mkdir -p services/ledger/k8s
+helm template --include-crds ledger services/ledger/chart \
+  > services/ledger/k8s/rendered.yaml
 ```
 
-```bash
-kubectl apply -f https://github.com/fluxcd/flux2/releases/latest/download/install.yaml
-```
+Once init has written the contract, delete the rendered file:
+[`pacto ci --publish`](publish-from-ci.md) publishes the chart itself as the
+deploy artifact, and a folder with both a chart and manifests is a finding
+that asks for a `publish` section.
 
---8<-- "integrations/kubernetes/docs/generated/_install-command.md"
+**Compose files.** A Compose-only folder gets the blank template, and what
+init reads from `compose.yaml` goes into the inferred record.
 
---8<-- "integrations/kubernetes/docs/generated/_delivery-install-command.md"
-
-Replace `staff` with your people's group; [Install](integrations/kubernetes/delivery-setup.md#install)
-says why.
-
-Delivery is opt-in: without it, Pacto never changes what runs.
-
-With delivery on, Pacto creates each environment's [Stage](glossary.md#stage)
-from the installation ladder (`staging`, then `production`) once a signed
-version is published, on the Argo CD or Flux object that runs the workload. In
-IDP mode it creates the Flux objects, suspended until a person approves the
-first promote. See [Environments and the installation ladder](integrations/kubernetes/delivery-environments.md).
-
-`delivery/pacto.yaml` tells the operator to check the service. It ships inside
-every version, so you never apply it. With a private registry, create the
-login in each namespace the service runs in:
-
-```bash
-kubectl -n <namespace> create secret docker-registry registry-creds \
-  --docker-server=registry.example --docker-username=<user> --docker-password=<token>
-```
-
-With `--registry-secret`, the Pacto resource logs in with it. A read-only token is enough; see
-[Private registries](integrations/kubernetes/limitations.md#delivery-and-private-registries).
-
-`init` declares no [`environments`](contract-reference/environments.md) and
-writes no Stage; `--env` is deprecated and ignored.
-
-Each Stage starts at `observe` unless its applier is guarded: it moves
-nothing, and your GitOps tool keeps applying the tag you deploy.
-
-```bash
-kubectl get stages.delivery.pacto.trianalab.io -A    # POINTER: the digest of the version each one runs
-pacto delivery history -n staging --stage my-service-staging     # what happened in staging
-kubectl -n staging describe stages.delivery.pacto.trianalab.io my-service-staging  # if nothing moves: why, under Ready
-```
-
-## 5. Ship the next version
-
-Make a change and merge it: `pacto ci --publish` publishes it with the next
-version the change needs, or with the `service.version` you declare. While the Stages observe, you deploy the new tag as before:
-set `spec.ref.tag` in the OCIRepository your GitOps repository holds. Each
-Stage records what it would have done.
-
-To leave observe, in this order:
-
-1. Keep deploying this way until 10 versions passed their checks
-   (`autonomy.proposeAfter` lowers that, see
-   [the ladder](autonomy.md#earned-autonomy-pacto-proposes-a-person-decides)).
-   The Stage's `status.proposal` lists what is still missing.
-2. Remove `spec.ref` from the OCIRepository that applies the service in staging
-   and apply it, so Flux stops setting the version, and label it so only Pacto may
-   write its digest. Pacto then proposes `advise`:
-
-    ```bash
-    kubectl -n staging label ocirepository <name> delivery.pacto.trianalab.io/apply-ref=my-service-staging
-    ```
-
-3. Ask for the raise; another person who may update the workload approves it (see
-   [Why you were asked](pactify-decide.md#why-you-were-asked)). Be quick:
-   until the raise, nothing moves the version.
-
-    ```bash
-    pacto delivery propose --type delivery.pacto.trianalab.io/autonomy --stage my-service-staging -n staging --to advise
-    ```
-
-Each level above that is one more approved operation. A Stage on a guarded
-applier has `approval: always: true`, so every promote there waits for a person:
-the contract check cannot see a consumer with no contract, or tell whether the
-version is healthy. Delete it from the Stage once a health check
-judges each version there (`gates.verify.checks`, see
-[Delivery reference: health checks](integrations/kubernetes/delivery-health.md)).
-A version that fails its checks after release is rolled back or freezes its
-Stage, as [What happens to a change](integrations/kubernetes/delivery.md#what-happens-to-a-change)
-explains.
-
-Each move is a [change](glossary.md#change); one that waits for a person shows
-`Held`. To approve one, as a person who may update the workload
-([Decide, unfreeze and roll back](pactify-decide.md) has the details):
-
-```bash
-kubectl get operations.delivery.pacto.trianalab.io -n production   # PHASE shows Held
-pacto delivery approve -n production <name> --decision approve
-```
-
-## Many services at once
-
-`pacto init` takes several folders and ends with a summary table.
-`--cluster` drafts a contract for every workload no Pacto describes yet, from
-your current kubeconfig context, in `<out>/<namespace>/<name>`. Pass
-`--namespace`: without it, `--cluster` reads every namespace, system ones
-included:
-
-```bash
-pacto init --plan services/checkout services/payments
-pacto init --cluster --namespace shop --out drafts --plan
-```
-
-With the Pacto node agent running, the Services a workload calls become
-dependencies. When the Pactos describing `shop/payments` report 2.3.1 and 2.4.0,
-the draft proposes `^2.3.0` in a comment and keeps `compatibility: unknown`
-until you declare a range; until then, impact cannot verify a BREAKING
-change. Without the agent, environment URLs name
-dependencies. Drafts are
-never published, and an invalid one fails the command. The MCP tool
-`pacto_create` with `pactify: true` takes `paths`, `cluster` and `namespaces`,
-and only plans unless `dry_run` is false. With `cluster` it also takes
-`max_items`, `call_window` and `continue`.
-[Generate contracts from what you already have](bootstrap-contracts.md#draft-from-a-running-cluster)
-lists the permissions `--cluster` needs and walks through a whole folder of
-services.
+!!! warning "Check the build command before you publish"
+    Init treats any other YAML file with an `apiVersion` and a `kind` as a
+    Kubernetes manifest, such as a kind cluster configuration, and lists it in
+    the manifests artifact's `build.command`. List such a file in the folder's
+    `.pactoignore` before you run init. In a `pacto.yaml` that init already
+    wrote, read the `cp` list and remove any file that is not a manifest your
+    cluster applies.
 
 ## What Pacto reads from your folder
 
@@ -354,7 +198,7 @@ never into `pacto.yaml`.
 ## External dependencies
 
 `pacto init`, `pacto explain` and `pacto pack` record the systems a folder
-names outside the cluster:
+names outside the cluster, and a `--cluster` draft lists them the same way:
 
 - Each vendor API, managed cloud service or legacy host becomes a
   `dependencies[<name>]` field of the
@@ -441,14 +285,126 @@ External dependencies: 2 (sqs:newsletter-signups, stripe), inferred
   and **Unknown** says so.
 - MCP `pacto_create` uses the catalog the server was started with.
 
+## Draft from a running cluster
+
+`pacto init --cluster --namespace <ns> --out <dir>` drafts a contract for each
+workload in the namespace that no Pacto resource describes, in
+`<dir>/<ns>/<name>`, from your current kubeconfig context. Without
+`--namespace` it reads every namespace, `kube-system` included. It lists
+Services, EndpointSlices, Pactos and node runtime observations in every
+namespace even with `--namespace`. It never lists or reads a Secret or a
+ConfigMap.
+
+- The read lists each kind of object in pages and stops at `--max-items` items
+  per kind (10000 by default).
+- `--call-window` sets how far back a call counts as a dependency (24h by
+  default).
+- A run `--max-items` stopped while listing workloads prints a `Continue:`
+  line with the same command and `--continue <token>`. Another kind of object
+  cut short stays `partial`, and a resumed run lists it again. Run it to resume the read where it
+  stopped. A token made for other namespaces is refused.
+- A kind of object your identity may not list reads as `failed` with
+  `forbidden`, and the run goes on. The run fails only when it reads no
+  workload at all.
+- The `Coverage:` line names each kind of object the read did not see whole,
+  with its state, `partial` or `failed`, and a reason. A draft built from a
+  partial read can miss dependencies and callers, so treat what it lacks as
+  unknown.
+
+Each draft holds a `manifests.yaml` with the workload and its Services as the
+cluster returns them, without namespace, uid or status. It also holds a
+`pacto.yaml` and a `.pactoignore`. `--plan` writes nothing. A workload that a
+Pacto targets is skipped. When the Pactos were not all read, the draft of a
+workload says under `Unknown` that a Pacto may already describe it. A container environment variable that sets a
+sensitive key to a literal value is read in the draft from the Secret
+`<name>-env`; create it before you apply the draft with
+`kubectl -n <ns> create secret generic <name>-env --from-env-file=<file>`, from
+a file of `KEY=value` lines. When such a value is a URL, the draft no longer
+lists the service it names as a dependency, and next steps ask you to add it.
+A literal secret in a container's `command` or `args`, such as
+`--db-password=hunter2`, moves to the same Secret: the draft reads it through
+`$(DB_PASSWORD)` from an environment variable of that container.
+
+### The inferred record of a draft
+
+Each draft also holds a `pacto.inferred.yaml`, completed by the engine
+`pacto ci` uses, with one entry per field Pacto could tell
+([Inferred record](contract-reference/inferred-record.md#cluster-facts)).
+
+- Each entry names its source: `manifest` or `label` for what the draft's
+  `manifests.yaml` shows, `runtime` for what the pods ran and called, and
+  `fleet` for the versions the Pactos of a called Service report.
+- Each cluster entry carries `asOf`, when it was read. A `runtime` or `fleet`
+  entry also carries its completeness: `partial` when not every node the
+  workload ran on was observed or a source was cut short.
+- `coverage` gives the state of each kind of object read, and `hidden` counts
+  the callers and Services a read on behalf of a viewer may not show.
+- The running image digest of each container is recorded as
+  `image.digest[<container>]`. It is never declared and never becomes a
+  deploy artifact.
+- A proposed range sits in a `proposed` value beside
+  `compatibility: unknown`, never declared.
+- When the draft folder already holds a `pacto.inferred.yaml`, it is kept and
+  next steps say to delete it to record what the cluster shows now.
+- `pacto validate`, `pacto explain` and `pacto publish` recompute the record
+  from the folder, so the cluster facts stay in the draft. A published bundle
+  whose record carries cluster facts fails validation with
+  `INFERRED_RECORD_INVALID`, unless the record holds a declaration.
+- `pacto declare <workload> --registry <registry>` publishes the draft as a
+  contract-only version you sign, with its cluster facts; a key or an ambient
+  token writes a `draft-<n>` tag a person accepts
+  ([Declare a running service](publishing.md#declare-a-running-service)).
+
+### Dependencies of a draft
+
+With the [node agent](runtime-agent.md), the Services a workload's pods were
+seen calling become dependencies with `compatibility: unknown`. Each gets a
+proposed range from the lowest version the reconciled Pactos describing the
+called Service report, and none when those Pactos disagree on the contract.
+Without the agent, dependencies come only from
+environment values, as in a folder. The draft holds no ConfigMaps, so each one
+the workload reads is named under `unknown` and its keys stay out of the
+configuration schema. A value such as `host:6443` matches whether or not `host`
+is a Service, so a control-plane endpoint can become a dependency. Check each
+one.
+
+## From an agent
+
+<!-- TODO(494-rebase): name the pacto_block_* tools here once the block kernel lands; pacto_create and pacto_declare are folded into it. -->
+
+The MCP tool `pacto_create` with `pactify: true` and `paths` plans the same
+contracts for an agent. It plans only, unless the agent sets `dry_run` to
+false ([AI assistants](mcp-integration.md)).
+
+- With `cluster`, it takes `max_items`, `call_window` and `continue`, the
+  `--max-items`, `--call-window` and `--continue` flags. A read stopped by
+  `max_items` returns `continue`, and the next call passes it back to resume
+  the read.
+- `pacto_declare` plans a declaration of a running workload. An agent's write
+  is a `draft-<n>` tag, and the person it acts for accepts it with
+  `pacto declare <workload> --from-draft draft-<n>`
+  ([the agent write contract](mcp-reference.md#declare-a-running-service)).
+
+## Declare a running workload
+
+`pacto declare <workload>` publishes a contract-only version of a running
+workload without a repository, signed by you
+([declare a running service](publishing.md#declare-a-running-service)).
+
+- `pacto declare <workload> --draft` writes an unsigned `draft-<n>` tag with
+  no login, for someone to accept later with `--from-draft draft-<n>`. Every
+  plan lists the drafts waiting.
+- The dashboard does the same from an inferred service's page:
+  [Declare this service](dashboard-service-page.md#declare-an-inferred-service)
+  signs with a fresh login of yours or saves a draft, and accepts the drafts
+  that `--draft`, an agent or the panel wrote.
+- An external system has no workload: name its owner with
+  [`pacto claim <identity> --owner <team>`](inferred-contracts.md#claim-an-external-system),
+  which publishes through the same declaration.
+
 ## What's next
 
-| Goal | Page |
-|------|------|
-| Decide on a waiting change or roll one back | [Decide, unfreeze and roll back](pactify-decide.md) |
-| Understand what happens to a change | [Delivery](integrations/kubernetes/delivery.md) |
-| Fail a commit that would break a consumer | [Put it in your repository](ci.md) |
-| Check errors and response times after release | [Health checks](integrations/kubernetes/delivery-health.md) |
-| Keep a signed record of every change | [Signed records](integrations/kubernetes/delivery-records.md) |
-| Set up Stages by hand | [Setup and gates](integrations/kubernetes/delivery-setup.md) |
-| Start a new service from your platform team's golden path with `pacto init --from` | [Create a service from a golden path](golden-paths.md) |
+- [Write a contract and check a change](developers.md): the developer guide
+  that uses these sources
+- [Inferred record](contract-reference/inferred-record.md): every field init
+  records beside the contract

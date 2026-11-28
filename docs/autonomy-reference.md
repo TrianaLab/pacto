@@ -117,7 +117,7 @@ Fail on an automatic level. It lowers the Stage one level, never below
 
 The raise from `observe` to `advise` also sets `status.pointer` to the
 observed digest, so Pacto owns exactly what was running. It needs two things
-in place first, as [Ship the next version](pactify.md#5-ship-the-next-version)
+in place first, as [Leaving observe](autonomy.md#leaving-observe)
 does step by step:
 
 | Applier | Version field git must stop setting |

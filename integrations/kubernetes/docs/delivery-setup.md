@@ -1,7 +1,7 @@
 # Delivery reference: setup and gates
 
 Reference for [Pacto delivery](delivery.md). To pactify a service end to end,
-follow [Pactify a service](../../pactify.md) instead. The API group is
+follow [Write a contract and check a change](../../developers.md) instead. The API group is
 `delivery.pacto.trianalab.io/v1`.
 Plans, approvals and who may do what are in
 [Delivery reference: plan, propose and approve](delivery-operations.md).

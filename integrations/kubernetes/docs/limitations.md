@@ -325,9 +325,14 @@ unknown never moves on to the next environment:
 
 `pacto init --delivery --registry-secret <name>` writes the last one, naming a
 `kubernetes.io/dockerconfigjson` Secret you create in each namespace the
-service runs in; the chart value and the OCIRepositories stay yours to set. See
-[Pactify a service](../../pactify.md#4-connect-the-service-to-your-cluster) for
-the commands.
+service runs in; the chart value and the OCIRepositories stay yours to set.
+Create each Secret, in the release namespace for delivery and in each service
+namespace for the operator, with a read-only token:
+
+```bash
+kubectl -n <namespace> create secret docker-registry registry-creds \
+  --docker-server=registry.example --docker-username=<user> --docker-password=<token>
+```
 
 ## Delivery adopts Argo CD and Flux only
 

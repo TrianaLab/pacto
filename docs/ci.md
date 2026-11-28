@@ -8,7 +8,7 @@ with consumers reads `unverified` and passes with a warning; `fail-on:
 unverified` or the delivery trust config turns it red
 ([Who breaks](#on-every-pull-request-who-breaks)). On every merge to the
 default branch it publishes each changed service. This page assumes you have
-a contract, `pacto.yaml`, from [Pactify a service](pactify.md). An empty
+a contract, `pacto.yaml`, from [the developer guide](developers.md). An empty
 contract plans, and it publishes once it declares `service.name`, which still
 fits in two lines.
 

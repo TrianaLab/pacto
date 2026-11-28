@@ -1,10 +1,14 @@
 # Ask questions about your organization
 
+This guide maps each question you can ask about your organization to the MCP tool, CLI command and dashboard view that answers it.
+
 Pacto joins your contracts, the clusters they run in and the traffic it
 observes into one [operational graph](operational-graph.md). An AI agent asks
 that graph questions through the read-only tools of `pacto mcp --fleet`, a
 person through `pacto fleet` or the dashboard. All three answer from the same
 queries, so an agent and a person asking the same question get the same answer.
+
+<!-- TODO(494-rebase): rename the dashboard views in this table to the #600 navigation (Overview, Needs attention and Operational graph merge into the fleet map). -->
 
 | Question | MCP tool | CLI command | Dashboard view |
 |---|---|---|---|
@@ -68,9 +72,6 @@ line carries the `pacto.impact` verdict its record signed at the time. To see
 who that change reaches today, run `pacto_impact` on the same two revisions:
 that answer is against today's graph.
 
-For runtime health and incidents, [Investigate a problem with
-Mira](investigate-a-problem.md) pairs these answers with Mira's signals.
-
 ## Open the dashboard from an answer
 
 Start the server with the URL of a running Pacto dashboard:
@@ -83,3 +84,7 @@ Search, graph, status, entities, entity and attention answers then carry an
 `href` to each entity's page on that dashboard, so
 an agent can hand you a link to the service, owner or attention list it is
 talking about. Without the flag, answers carry no links.
+
+## Next
+
+When a service misbehaves, [investigate a problem with Mira](investigate-a-problem.md).

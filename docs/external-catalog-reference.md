@@ -293,7 +293,7 @@ answer.
 
 ## What's next
 
-- [Pactify a service](pactify.md#external-dependencies): the externals
+- [What pacto init reads](pactify.md#external-dependencies): the externals
   `pacto init` finds in a folder
 - [Operational graph](operational-graph.md#relationships-declared-observed-inferred):
   how observed and inferred edges to external systems join the graph

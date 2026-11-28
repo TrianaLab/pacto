@@ -90,20 +90,20 @@ affected-consumer claim.
 | **inferred** | A transitive effect reached *through* another affected service (`depth > 1`). It follows from the graph. |
 | **unknown** | A direct edge with no declaration and no observation. The effect is possible but unverified. |
 
-> **An inferred path is a lead to verify.** Pacto reaches a transitive consumer
-> through the graph. It tells you where to *look*; confirm whether the consumer
-> breaks before you act on it.
->
 > **Observed evidence only raises confidence when you opt in.** Without
 > `--include-observed` the analysis is declared-only. Runtime observations then
 > let a direct edge become `observed` or `corroborated`.
 
 A `partial` snapshot is incomplete knowledge, an `unknown` verdict is
-uncertainty and an `inferred` consumer is a lead to verify. Evidence older than
+uncertainty and an `inferred` consumer is a lead to verify: confirm whether it
+breaks before you act on it. Evidence older than
 24 hours before `asOf` makes confidence `unknown`; see
 [evidence freshness](impact-consumers.md#evidence-freshness).
 
-## CLI
+## Check a change before it ships
+
+Run impact on the revision you published last and the one you are about to
+ship, before you merge:
 
 ```bash
 pacto impact <old> <new> --local .
@@ -126,11 +126,11 @@ pacto impact ./payments-api@1.4.0 ./payments-api@2.0.0 \
   --traces ./traces.json
 ```
 
-The output reports the classification, then the breaking and potentially-breaking
-changes in separate lists, so a potential break never counts as a confirmed one.
-It then lists each affected consumer with its owner, verdict and confidence, the
-active targets and a warning when the snapshot is partial. The JSON output also
-carries `owners` and `completeness` as fields.
+The output lists the breaking and potentially-breaking changes apart, so a
+potential break never counts as a confirmed one, then each affected consumer
+with its owner, verdict and confidence, the active targets and a warning when
+the snapshot is partial. The JSON output also carries `owners` and
+`completeness`.
 
 Pacto finds consumers only in the sources it reads. With an `oci://` revision
 and no other source of targets, it reads the signed
@@ -279,6 +279,17 @@ pacto impact --running . \
   listed; the last line counts the rest, and the answer never clears over them.
 - **Output.** `running` lists the revisions that run and those Pacto could not read.
 
+### Ask what happens if
+
+The same analysis answers what happens if a service becomes unavailable, is
+removed or regresses, with no contract change:
+`pacto impact --unavailable <service>`, `--removed <service>` or
+`--regressed <service>@<digest>`.
+`--unavailable` and `--removed` also take `offering:<name>`, and `--changed`
+and `--unavailable` take `external:<identity>`. Each consumer then carries an
+`effect`, and an event never blocks. [Ask what happens if](impact-what-if.md)
+lists every event, its gate and the evidence it reads.
+
 ## The MCP tool and the dashboard
 
 Agents get the same analysis as the read-only `pacto_impact` MCP tool. It belongs
@@ -287,34 +298,25 @@ to the **fleet query**
 that family's boundaries: it projects the operational graph and grants no permission.
 It analyses over the same snapshot as the `pacto_fleet_*` tools, so an impact
 answer and a graph answer from the same interval carry the same `snapshotId`,
-unless the impact answer carries `newRevisionAdded: true`. Its `event` and
-`external` arguments and the workspace's event mode
-[ask what happens if](impact-what-if.md), also of
-[an external system](impact-what-if.md#an-external-system-changes-or-goes-down).
+unless the impact answer carries `newRevisionAdded: true`.
 
 In the dashboard the analysis is one half of the **Change analysis** workspace,
-served by `/api/fleet/impact`. It is entered from the service or revision you are
-looking at, and the pair is in the URL so the answer is
-shareable. It opens on one line: what kind of change it is and who it
+served by `/api/fleet/impact`. It opens from the service or revision you are
+looking at, with the pair in the URL so you can share the answer. It opens on one line: what kind of change it is and who it
 reaches. What changed, the affected consumers, owners and targets and the
-evidence gaps are folded below it, each with its count. It reads the **published** snapshot, the same one the
-Operational Graph shows, so its `snapshotId` matches the graph. The **include-observed** control is enabled only when the host
-declares an observation source, because observed evidence needs a real source.
+evidence gaps are folded below it. It reads the **published** snapshot, so its `snapshotId`
+matches the graph. The **include-observed** control is enabled only when the host
+declares an observation source.
 **Plan…** offers what you may do
 ([act on what you found](investigate-a-problem.md#act-on-what-you-found)).
 
 ![Change analysis for payments-service 1.2.1 to 2.0.1: the change is breaking and blocked, and the Incompatible lane names api-gateway and orders-service](assets/screenshots/dashboard-change-analysis-light.png#only-light)
 ![Change analysis for payments-service 1.2.1 to 2.0.1: the change is breaking and blocked, and the Incompatible lane names api-gateway and orders-service](assets/screenshots/dashboard-change-analysis-dark.png#only-dark)
 
-### Which refs a shared dashboard reads
-
-A dashboard that serves other people, signed in or open, takes only `oci://`
-refs of revisions in your view and reads each one's digest-pinned ref, as
-`pacto_impact` does over HTTP. Only a local dashboard reads local folders.
-
-Over stdio `pacto_impact` also reads the
-[organization index](impact-consumers.md#consumers-from-the-organization-index)
-and reports it in `consumerIndex`; over HTTP and in the dashboard it is never read.
+A dashboard that serves other people takes only `oci://` refs of revisions in
+your view, as `pacto_impact` does over HTTP. Only a local dashboard reads local
+folders, and only `pacto_impact` over stdio reads the
+[organization index](impact-consumers.md#consumers-from-the-organization-index).
 
 ## What's next
 

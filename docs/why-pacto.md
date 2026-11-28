@@ -187,7 +187,7 @@ validation failed with 1 error(s)
 Pick two or three services you already run where one calls another. A pilot
 needs no change to service code.
 
-1. [Pactify each service](pactify.md): give it a contract that describes what
+1. [Write a contract for each service](developers.md): give it a contract that describes what
    it offers and which versions of its providers it accepts.
 2. Add `pacto diff` and `pacto impact` to each pull request. See
    [CI](ci.md) and [GitHub Actions](github-actions.md).

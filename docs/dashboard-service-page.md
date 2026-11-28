@@ -4,6 +4,8 @@ Open a service in the dashboard to see everything Pacto knows about it on one
 page: who owns it, which contract it runs, what it depends on and where it runs.
 An empty area always says why it is empty.
 
+<!-- TODO(494-rebase): merge service-changes.md into this page once the #600 service page lands (inventory row docs/service-changes.md). -->
+
 ## What the page answers
 
 The facts at the top name the service's domain, its owner, the contract it runs,

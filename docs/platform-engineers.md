@@ -1,6 +1,6 @@
 # Pacto for platform engineers
 
-You run the platform other teams deploy to. [Pactify a service](pactify.md)
+You run the platform other teams deploy to. [Write a contract and check a change](developers.md)
 connects one service to delivery. This page is for the rest of the job:
 reading any team's contract to see what its service needs to run, such as
 its kind of workload, whether it keeps data, its APIs, the services it calls

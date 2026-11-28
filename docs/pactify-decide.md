@@ -2,7 +2,7 @@
 
 This page is for the person Pacto asks to decide on a change. It covers
 everything you need to do it. If you set up Pacto for your team, read
-[Pactify a service](pactify.md) first.
+[Write a contract and check a change](developers.md) first.
 
 Words in links are defined in the [glossary](glossary.md). Commands below name
 a [Stage](glossary.md#stage) by its service and its environment's namespace,
@@ -28,7 +28,8 @@ Pacto holds a change and asks a person in these cases:
   contract depends on the part that changed, so a service without a contract
   might call it. That check says Unknown.
 - **The Stage is set to ask for every promote.** This is `approval.always`,
-  which [pactify](pactify.md) turns on. A person approves every promote,
+  which a Stage Pacto creates on a guarded applier starts with
+  ([ladder reference](autonomy-reference.md)). A person approves every promote,
   whatever the level.
 - **The Stage is on advise.** A person approves every promote that a person
   did not ask for; see [the autonomy ladder](autonomy.md).

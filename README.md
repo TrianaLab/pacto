@@ -99,7 +99,7 @@ pacto init --cluster --namespace shop --out drafts --plan
 
 `--cluster` drafts a contract for every workload in the namespace that no
 Pacto resource describes. See
-[Generate contracts from what you already have](https://pacto.run/latest/bootstrap-contracts/).
+[Draft from a running cluster](https://pacto.run/latest/pactify/#draft-from-a-running-cluster).
 
 ## Delivery and the autonomy ladder
 
@@ -143,8 +143,9 @@ takes from each.
   [registry conformance](https://pacto.run/latest/evidence/#registry-conformance).
 - Delivery runs only on Kubernetes; see
   [delivery](https://pacto.run/latest/integrations/kubernetes/delivery/).
-- `pacto init` skips Helm chart templates and does not read Compose files; see
-  [Generate contracts from what you already have](https://pacto.run/latest/bootstrap-contracts/).
+- `pacto init` never renders Helm chart templates and reads Compose files only
+  into the inferred record; see
+  [Folders init cannot read whole](https://pacto.run/latest/pactify/#folders-init-cannot-read-whole).
 
 The operator's limits are listed in
 [Limitations](https://pacto.run/latest/integrations/kubernetes/limitations/).

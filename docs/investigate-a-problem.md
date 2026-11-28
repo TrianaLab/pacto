@@ -1,5 +1,9 @@
 # Investigate a problem with Mira
 
+This guide takes you from a misbehaving service to the changes made around the time it started, the services it affects and the teams that own them, with the evidence to cite.
+
+<!-- TODO(494-rebase): add the pacto_investigate MCP prompt once 510-S10 lands. -->
+
 When a service misbehaves, an engineer or an agent starts from that service and
 asks what changed, what it depends on, who depends on it and who owns them.
 Pacto answers from contracts, delivery records and the operational graph.
@@ -137,3 +141,7 @@ Unknown is never healthy. Treat these as limits on what an answer shows:
 - `pacto fleet snapshot --output-format json > snapshot.json` keeps the whole
   graph as you saw it.
 - Mira `render_rca` writes the incident report with its citations.
+
+## Next
+
+See what needs attention across the whole organization on [the fleet map](fleet-map.md).

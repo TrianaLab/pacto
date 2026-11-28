@@ -8,7 +8,7 @@ version to the next, or Argo CD does it instead.
 Words in links are defined in the [glossary](../../glossary.md).
 
 Delivery is opt-in. It is a separate install, and only with it does Pacto
-change what runs. To set it up for a service, [pactify it](../../pactify.md):
+change what runs. To set it up for a service, [pactify it](../../developers.md):
 give it a contract and connect it to delivery.
 
 ## What happens to a change

@@ -1,7 +1,7 @@
 # Publish a version
 
 This page describes `pacto publish`. To take a new service to its
-first release, follow [Pactify a service](pactify.md). In CI, publish every
+first release, follow [the developer guide](developers.md). In CI, publish every
 changed service of a repository with
 [`pacto ci --publish`](publish-from-ci.md), which runs the same engine;
 [After a merge: publish](ci.md#after-a-merge-publish) sets it up.
@@ -281,7 +281,7 @@ running workload, without a repository or a build.
 
 - **Source.** It drafts the contract from the cluster with your kubeconfig
   credentials, as
-  [`pacto init --cluster`](bootstrap-contracts.md#draft-from-a-running-cluster)
+  [`pacto init --cluster`](pactify.md#draft-from-a-running-cluster)
   does, or reads `--dir`, a folder that command wrote.
 - **Plan.** Without `--yes` it prints the plan and writes nothing; the plan
   ends with its intent digest, and `--intent <digest>` refuses a run whose

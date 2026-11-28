@@ -212,7 +212,7 @@ migrations:
 
 ### Cluster facts
 
-A [`--cluster` draft](../bootstrap-contracts.md#the-inferred-record-of-a-draft)
+A [`--cluster` draft](../pactify.md#the-inferred-record-of-a-draft)
 writes its record into the draft folder, completed from the folder and then
 from what the cluster showed. A cluster entry is added only for a field the
 folder did not give.

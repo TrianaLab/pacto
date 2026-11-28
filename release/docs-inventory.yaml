@@ -299,12 +299,12 @@
   to: null
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
-  anatomy: false
+  claims_moved_to: "P5: anatomy (purpose sentence, one Next link to investigate-a-problem.md); the dashboard view names wait behind a TODO(494-rebase) marker for #600."
+  anatomy: true
   max_words: 1200
   llms_full: false
   phase: P5
-  done: false
+  done: true
   pending: null
 - path: docs/bootstrap-contracts.md
   type: guide
@@ -317,12 +317,12 @@
   to: docs/developers.md
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: "P5: walkthrough (inventory, write, fill in, validate) to docs/developers.md Steps 1-3; reference parts (what init reads, sensitive keys, Helm and Compose folders, the build-command warning, the plan as JSON, draft from a running cluster, its inferred record and dependencies, from an agent, declare) to docs/pactify.md with the same anchors; README and inbound links repointed."
   anatomy: false
   max_words: 1200
   llms_full: false
   phase: P5
-  done: false
+  done: true
   pending: null
 - path: docs/dashboard-service-page.md
   type: reference
@@ -334,7 +334,7 @@
   to: null
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: "P5: the merge of service-changes.md waits for the #600 service page (TODO(494-rebase) marker in the page)."
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -344,7 +344,7 @@
 - path: docs/developers.md
   type: guide
   audience: developer
-  job: 'The team-developer hub: write or generate a contract, check a change, read the service page, then connect CI.'
+  job: "The team-developer guide: write or generate a contract, fill in what init could not tell, validate, check a change, publish and ship through Stages, then connect CI."
   duplicates:
   - docs/pactify.md
   - docs/bootstrap-contracts.md
@@ -355,12 +355,12 @@
   pinned_by:
   - internal/cli/tui_test.go:139
   - tests/architecture/collector_docs_test.go:75
-  claims_moved_to: null
-  anatomy: false
+  claims_moved_to: "P5: rewritten as six steps; the bootstrap-contracts walkthrough and the pactify.md walkthrough (steps 1-5) land here as Steps 1-6; the workflow diagram was dropped (the steps are the workflow); offerings and golden paths are one-line pointers in Steps 1-2; the What's next list became one Next link to ci.md."
+  anatomy: true
   max_words: 1200
   llms_full: false
   phase: P5
-  done: false
+  done: true
   pending: null
 - path: docs/impact-consumers.md
   type: reference
@@ -369,8 +369,8 @@
     weighs evidence.
   duplicates:
   - docs/impact.md
-  decision: merge
-  to: docs/impact.md
+  decision: "keep"
+  to: null
   canonical_for: []
   pinned_by: []
   claims_moved_to: null
@@ -378,17 +378,18 @@
   max_words: 1200
   llms_full: false
   phase: P5
-  done: false
+  done: true
   pending: null
+  reason: "P5: kept as the reference for consumer sources and evidence (15 inbound anchors from guides, glossary and the Kubernetes pages); impact.md at its 1200-word budget links it; moved to the Reference tab. P14 may fold it into an impact reference."
 - path: docs/impact-what-if.md
-  type: guide
+  type: "reference"
   audience: developer
-  job: Ask what happens if a service or offering becomes unavailable with pacto impact --unavailable.
+  job: "Reference for event questions (unavailable, removed, regressed, changed): offerings, external systems, the event gate and the evidence each event reads."
   duplicates:
   - docs/impact.md
   - docs/offering-availability.md
-  decision: merge
-  to: docs/impact.md
+  decision: "keep"
+  to: null
   canonical_for: []
   pinned_by: []
   claims_moved_to: null
@@ -396,8 +397,9 @@
   max_words: 1200
   llms_full: false
   phase: P5
-  done: false
+  done: true
   pending: null
+  reason: "P5: kept as the event reference instead of merged: impact.md (concept, at its 1200-word budget) summarizes it under Ask what happens if, and its flags, limitation codes and evidence rules are reference material; moved to the Reference tab."
 - path: docs/impact.md
   type: concept
   audience: developer
@@ -414,12 +416,12 @@
   pinned_by:
   - pkg/dashboard/frontend/e2e-docs-site/mermaid.spec.ts:30
   - tests/architecture/collector_docs_test.go:74
-  claims_moved_to: null
+  claims_moved_to: "P5: the CLI section became the guide section Check a change before it ships, with an Ask what happens if summary linking impact-what-if.md; the inferred-path blockquote folded into the confidence paragraph; Which refs a shared dashboard reads folded into the MCP and dashboard section (the HTTP and stdio rules are in docs/mcp-reference.md#fleet-query-safety)."
   anatomy: false
   max_words: 1200
   llms_full: true
   phase: P5
-  done: false
+  done: true
   pending: null
 - path: docs/investigate-a-problem.md
   type: guide
@@ -431,12 +433,12 @@
   to: null
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
-  anatomy: false
+  claims_moved_to: "P5: anatomy (purpose sentence, one Next link to fleet-map.md); the pacto_investigate prompt waits behind a TODO(494-rebase) marker for 510-S10."
+  anatomy: true
   max_words: 1200
   llms_full: false
   phase: P5
-  done: false
+  done: true
   pending: 510-S10
 - path: docs/pactify-decide.md
   type: guide
@@ -446,21 +448,20 @@
   - integrations/kubernetes/docs/delivery-operations.md
   - integrations/kubernetes/docs/delivery-status.md
   decision: merge
-  to: docs/developers.md
+  to: "integrations/kubernetes/docs/delivery-operations.md"
   canonical_for: []
   pinned_by: []
-  claims_moved_to: developer-facing decision steps to docs/developers.md; freeze, roll back and break-glass to integrations/kubernetes/docs/delivery-operations.md
-    (P10)
+  claims_moved_to: "P5: the answer commands (explain, approve with --decision) and the dashboard Inbox to docs/developers.md Step 6; the rest (why you were asked, what you need to be allowed, freeze, roll back and break-glass) folds into integrations/kubernetes/docs/delivery-operations.md in P10, where the delivery pages are cut together."
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P5
+  phase: "P10"
   done: false
   pending: null
 - path: docs/pactify.md
-  type: reference
+  type: "reference"
   audience: developer
-  job: What pactify reads from a service folder (discovery sources); the walkthrough moves to the developer hub.
+  job: "What pacto init reads from a folder or a cluster, where it records each value, its flags and what it never reads."
   duplicates:
   - docs/developers.md
   - docs/quickstart.md
@@ -472,12 +473,12 @@
   - internal/discover/docs_test.go:9,13,29
   - release/scripts/docs_check.py:568
   - tests/architecture/catalog_digest_pins_test.go:23
-  claims_moved_to: null
+  claims_moved_to: "P5: the walkthrough left: steps 1-2 and Many services at once to docs/developers.md Steps 1-3; step 3 (publish) to developers.md Step 5 and docs/publish-from-ci.md; step 4 (connect the cluster) to developers.md Step 6, init flags to this page (Flags that shape the contract), the private-registry Secret commands to integrations/kubernetes/docs/limitations.md#delivery-and-private-registries, the Flux and operator install snippets already in integrations/kubernetes/docs/installation.md and delivery-setup.md#install, the guarded-applier approval rule already in docs/autonomy-reference.md (spec.startLevel); step 5 (leave observe) to docs/autonomy.md#leaving-observe; Before you begin to developers.md Step 5 and integrations/kubernetes/docs/delivery.md#what-delivery-needs (Referrers, Kubernetes 1.30). Gained the bootstrap-contracts reference parts (what becomes the contract, sensitive keys, folders init cannot read whole, the plan as JSON, cluster drafts, from an agent, declare)."
   anatomy: false
   max_words: 1200
   llms_full: false
   phase: P5
-  done: false
+  done: true
   pending: null
 - path: docs/service-changes.md
   type: reference
@@ -489,7 +490,7 @@
   to: docs/dashboard-service-page.md
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: "P5: not merged yet: the #600 service page replaces the blocks this page describes, so the merge into dashboard-service-page.md runs after the rebase."
   anatomy: false
   max_words: 1200
   llms_full: false
