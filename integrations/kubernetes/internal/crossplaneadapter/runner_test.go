@@ -926,3 +926,24 @@ func TestReportCarriesReadyReason(t *testing.T) {
 		t.Fatalf("report %+v", p)
 	}
 }
+
+// TestReportCarriesCompositionReason: Crossplane's Ready message only names
+// the unready resources; the composition says why in a condition of its
+// own, and that is the reason reported.
+func TestReportCarriesCompositionReason(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.statusOnGet(func(o *unstructured.Unstructured) {
+		_ = unstructured.SetNestedSlice(o.Object, []any{
+			map[string]any{"type": "Synced", "status": "False", "message": "unsynced"},
+			map[string]any{"type": "Composed", "status": "True", "reason": "Composed"},
+			map[string]any{"type": "Empty", "status": "False"},
+			map[string]any{"type": "Issued", "status": "False", "message": "ACME order failed: rate limited"},
+			map[string]any{"type": "Ready", "status": "False", "message": "Unready resources: certificate"},
+		}, "status", "conditions")
+	})
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	if p := provisioned(t, e.reports()[0]); p.Reason != "ACME order failed: rate limited" {
+		t.Fatalf("report %+v", p)
+	}
+}

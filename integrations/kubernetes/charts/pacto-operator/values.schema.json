@@ -454,6 +454,7 @@
                   "name": { "type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" },
                   "issuer": { "type": "string", "maxLength": 512, "pattern": "^https://[^\\s@]+$" },
                   "clientID": { "type": "string", "minLength": 1, "maxLength": 256 },
+                  "jwksURI": { "type": "string", "maxLength": 512, "pattern": "^https://[^\\s@]+$" },
                   "clientSecret": {
                     "type": "object",
                     "additionalProperties": false,

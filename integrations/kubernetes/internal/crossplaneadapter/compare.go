@@ -10,6 +10,7 @@ package crossplaneadapter
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -142,7 +143,7 @@ func Phase(observed *unstructured.Unstructured) evidence.ProvisionPhase {
 	ready, hasReady := conds["Ready"]
 	synced, hasSynced := conds["Synced"]
 	switch {
-	case synced.status == "False" && synced.current:
+	case synced.status == conditionFalse && synced.current:
 		return evidence.PhaseFailed
 	case ready.status == "True" && ready.current && (!hasSynced || synced.current):
 		return evidence.PhaseReady
@@ -164,14 +165,27 @@ func statusExpiry(observed *unstructured.Unstructured) *time.Time {
 	return &t
 }
 
-// readyReason is the message of observed's Ready condition when it is False,
-// made a valid report reason; empty otherwise.
+// readyReason is why observed is not Ready, made a valid report reason:
+// when its Ready condition is False, the message of the first other False
+// condition by type (Synced aside) that has one, which is where a
+// composition says why (Crossplane's own Ready message only names the
+// unready resources), else the Ready message; empty when it is not False.
 func readyReason(observed *unstructured.Unstructured) string {
-	if ready := conditions(observed)["Ready"]; ready.status == "False" {
-		return evidence.BoundProvisionReason(ready.message)
+	conds := conditions(observed)
+	ready := conds["Ready"]
+	if ready.status != conditionFalse {
+		return ""
 	}
-	return ""
+	for _, t := range slices.Sorted(maps.Keys(conds)) {
+		if c := conds[t]; t != "Ready" && t != "Synced" && c.status == conditionFalse && c.message != "" {
+			return evidence.BoundProvisionReason(c.message)
+		}
+	}
+	return evidence.BoundProvisionReason(ready.message)
 }
+
+// conditionFalse is the status of a condition that does not hold.
+const conditionFalse = "False"
 
 // condition is one status condition: its status and message, and whether it
 // speaks of the object's current generation (it names none, or one not

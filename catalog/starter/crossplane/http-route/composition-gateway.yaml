@@ -1,0 +1,168 @@
+# Class gateway of Route: a Gateway API Gateway with one listener for the
+# route's host and an HTTPRoute to the consuming service's Kubernetes
+# Service (named by the XR's pacto.trianalab.io/service label) on port.
+# A public route uses GatewayClass pacto, an internal one pacto-internal;
+# with tls the listener serves HTTPS from the Secret <tls.certificate>-tls.
+#
+# It never trusts its input: it reads the installation's lists from the
+# operator chart's ConfigMap pacto-operator-idp-allowed in
+# pacto-operator-system (the chart installed as release pacto-operator in
+# that namespace) and composes nothing for a host outside the allowed
+# domains or when the lists cannot be read. It sets condition Composed to
+# False with the reason, and the XR reads Ready False. With auth.policy the
+# HTTPRoute waits until that OIDCAuth resource exists and targets this
+# route, so the route is never served without its login.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: gateway
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Route}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $spec := $xr.spec }}
+            {{- $observed := default (dict) .observed.resources }}
+            {{- $host := lower (trimSuffix "." $spec.host) }}
+            {{- $service := index (default (dict) $xr.metadata.labels) "pacto.trianalab.io/service" }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              allowed: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-allowed, namespace: pacto-operator-system}
+              {{- with $spec.auth }}
+              policy: {apiVersion: catalog.pacto.trianalab.io/v1, kind: OIDCAuth, matchName: {{ .policy }}, namespace: {{ $ns }}}
+              {{- end }}
+            {{- $reason := "" }}
+            {{- $message := "" }}
+            {{- $lists := getExtraResources . "allowed" }}
+            {{- if not $lists }}
+            {{- $reason = "AllowedListsUnread" }}
+            {{- $message = "the installation's allowed lists (ConfigMap pacto-operator-system/pacto-operator-idp-allowed) cannot be read" }}
+            {{- else }}
+            {{- $domains := fromYaml (dig "resource" "data" "domains" "[]" (index $lists 0)) }}
+            {{- $ok := false }}
+            {{- if not (contains "*" $host) }}
+            {{- range $domains }}
+            {{- $d := lower (trimSuffix "." (toString .)) }}
+            {{- if and $d (or (eq $host $d) (hasSuffix (printf ".%s" $d) $host)) }}{{ $ok = true }}{{ end }}
+            {{- end }}
+            {{- end }}
+            {{- if not $ok }}
+            {{- $reason = "HostNotAllowed" }}
+            {{- $message = printf "host %s is outside the installation's allowed domains" $host }}
+            {{- else if not $service }}
+            {{- $reason = "BackendUnknown" }}
+            {{- $message = "the route names no service: the label pacto.trianalab.io/service is missing" }}
+            {{- end }}
+            {{- end }}
+            {{- if $reason }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ClaimConditions
+            conditions:
+              - {type: Composed, status: "False", reason: {{ $reason }}, message: {{ $message | quote }}}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: Route
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: "False"
+            {{- else }}
+            {{- $held := "" }}
+            {{- with $spec.auth }}
+            {{- $held = printf "the route waits for oidc-auth resource %s targeting it" .policy }}
+            {{- range getExtraResources $ "policy" }}
+            {{- if eq (dig "resource" "spec" "route" "" .) $name }}{{ $held = "" }}{{ end }}
+            {{- end }}
+            {{- end }}
+            {{- $scheme := ternary "https" "http" (not (empty $spec.tls)) }}
+            {{- $gatewayReady := "False" }}
+            {{- with index $observed "gateway" }}
+            {{- if eq (getResourceCondition "Programmed" .).Status "True" }}{{ $gatewayReady = "True" }}{{ end }}
+            {{- end }}
+            {{- $routeReady := "False" }}
+            {{- with index $observed "route" }}
+            {{- range dig "resource" "status" "parents" (list) . }}
+            {{- range (default (list) .conditions) }}
+            {{- if and (eq .type "Accepted") (eq .status "True") }}{{ $routeReady = "True" }}{{ end }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            ---
+            apiVersion: gateway.networking.k8s.io/v1
+            kind: Gateway
+            metadata:
+              name: {{ $name }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: gateway
+                gotemplating.fn.crossplane.io/ready: {{ $gatewayReady | quote }}
+            spec:
+              gatewayClassName: {{ ternary "pacto" "pacto-internal" (eq $spec.visibility "public") }}
+              listeners:
+                {{- if $spec.tls }}
+                - name: https
+                  protocol: HTTPS
+                  port: 443
+                  hostname: {{ $host }}
+                  tls:
+                    mode: Terminate
+                    certificateRefs: [{name: {{ $spec.tls.certificate }}-tls}]
+                  allowedRoutes: {namespaces: {from: Same}}
+                {{- else }}
+                - name: http
+                  protocol: HTTP
+                  port: 80
+                  hostname: {{ $host }}
+                  allowedRoutes: {namespaces: {from: Same}}
+                {{- end }}
+            {{- if not $held }}
+            ---
+            apiVersion: gateway.networking.k8s.io/v1
+            kind: HTTPRoute
+            metadata:
+              name: {{ $name }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: route
+                gotemplating.fn.crossplane.io/ready: {{ $routeReady | quote }}
+            spec:
+              parentRefs: [{name: {{ $name }}}]
+              hostnames: [{{ $host }}]
+              rules:
+                - matches: [{path: {type: PathPrefix, value: {{ default "/" $spec.path | quote }}}}]
+                  {{- with $spec.rewrite }}
+                  filters:
+                    - type: URLRewrite
+                      urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: {{ . | quote }}}}
+                  {{- end }}
+                  backendRefs: [{name: {{ $service }}, port: {{ default 8080 $spec.port }}}]
+                  timeouts: {request: {{ printf "%vs" (default 30 $spec.timeoutSeconds) }}}
+            {{- end }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ClaimConditions
+            conditions:
+              {{- if $held }}
+              - {type: Composed, status: "False", reason: AuthPolicyMissing, message: {{ $held | quote }}}
+              {{- else }}
+              - {type: Composed, status: "True", reason: Composed}
+              {{- end }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: Route
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: {{ ternary "False" "Unspecified" (not (empty $held)) | quote }}
+            status:
+              url: {{ printf "%s://%s%s" $scheme $host (default "/" $spec.path) }}
+            {{- end }}

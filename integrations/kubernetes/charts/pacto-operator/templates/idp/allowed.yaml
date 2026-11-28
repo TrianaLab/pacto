@@ -15,7 +15,9 @@ client Secrets, by name.
 {{- $providers := list }}
 {{- $secrets := list }}
 {{- range ($a.identityProviders | default list) }}
-{{- $providers = append $providers (dict "name" .name "issuer" .issuer "clientID" .clientID "clientSecretName" .clientSecret.name "clientSecretKey" .clientSecret.key "namespaces" (.namespaces | default list)) }}
+{{- $p := dict "name" .name "issuer" .issuer "clientID" .clientID "clientSecretName" .clientSecret.name "clientSecretKey" .clientSecret.key "namespaces" (.namespaces | default list) }}
+{{- with .jwksURI }}{{- $_ := set $p "jwksURI" . }}{{- end }}
+{{- $providers = append $providers $p }}
 {{- $secrets = append $secrets .clientSecret.name }}
 {{- end }}
 {{- /* ponytail: Crossplane's ServiceAccount is upstream's crossplane, in this release's namespace when the chart installs it and in crossplane-system otherwise. */}}

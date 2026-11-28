@@ -1,0 +1,35 @@
+# The certificate offering: a TLS certificate for one host under the
+# installation's allowed domains, from one of its allowed issuers,
+# provisioned from the Composition its class names (the certificate package
+# in the same catalog). The resource publishes when the certificate expires,
+# so an expiring or failed certificate becomes an attention item.
+pactoVersion: "2.6"
+service:
+  name: certificate
+  version: 1.0.0
+  offering: certificate
+  summary: TLS certificates issued by cert-manager for a host under the allowed domains
+  owner:
+    team: platform
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/overview.md
+      weight: 100
+      description: What a consumer gets, the Secret it reads the key pair from and how expiry is reported

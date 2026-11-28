@@ -56,6 +56,23 @@ tests:
         documentIndex: 1
       - matchRegex: {path: data.version, pattern: '^\d+\.\d+\.\d+'}
         documentIndex: 1
+  - it: carries an identity provider's jwksURI for the oidc-auth composition when set
+    template: templates/idp/allowed.yaml
+    set:
+      profile: idp
+      idp.allowed.identityProviders:
+        - {name: corp, issuer: 'https://idp.acme.io', clientID: pacto, clientSecret: {name: corp-oidc, key: secret}, jwksURI: 'https://idp.acme.io/keys'}
+    asserts:
+      - matchRegex: {path: data.identityProviders, pattern: 'jwksURI: https://idp.acme.io/keys'}
+        documentIndex: 0
+  - it: refuses a jwksURI that is no https URL
+    template: templates/idp/allowed.yaml
+    set:
+      profile: idp
+      idp.allowed.identityProviders:
+        - {name: corp, issuer: 'https://idp.acme.io', clientID: pacto, clientSecret: {name: corp-oidc, key: secret}, jwksURI: 'http://idp.acme.io/keys'}
+    asserts:
+      - failedTemplate: {}
   - it: passes the three lists to the operator under profile idp, an empty one allowing nothing
     template: templates/deployment.yaml
     set:

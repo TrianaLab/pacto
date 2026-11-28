@@ -13,3 +13,28 @@ can be recovered to any point within the retention.
 - A readiness section of four required checks with `minScore` 80: a valid
   certificate, a rehearsed recovery, a dashboard and a runbook. The service
   reads below its minimum until its owner adds evidence.
+
+## Exposing the service
+
+The service starts internal. To serve it over HTTPS with a login, add three
+configurations on the `http-route`, `certificate` and `oidc-auth` offerings
+of the same catalog, pinned by digest, with a host under the installation's
+allowed domains:
+
+```yaml
+configurations:
+  - name: route
+    ref: oci://<registry>/http-route:1.0.0@sha256:<digest>
+    configuration: provisioning
+    values: {class: gateway, host: <name>.<allowed domain>, visibility: public, tls: {certificate: certificate}, auth: {policy: login}}
+  - name: certificate
+    ref: oci://<registry>/certificate:1.0.0@sha256:<digest>
+    configuration: provisioning
+    values: {class: issued, host: <name>.<allowed domain>, issuer: <allowed issuer>}
+  - name: login
+    ref: oci://<registry>/oidc-auth:1.0.0@sha256:<digest>
+    configuration: provisioning
+    values: {class: oidc, identityProvider: <allowed identity provider>, route: route}
+```
+
+The certificate is what the `tls-certificate` readiness check asks for.

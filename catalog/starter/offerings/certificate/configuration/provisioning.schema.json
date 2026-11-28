@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TLS certificate",
+  "description": "The parameters of a TLS certificate for one host under the installation's allowed domains.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["class", "host", "issuer"],
+  "properties": {
+    "class": {
+      "type": "string",
+      "description": "How the certificate is issued: issued requests it from a cert-manager ClusterIssuer.",
+      "enum": ["issued"],
+      "x-pacto-tier": "contract"
+    },
+    "host": {
+      "type": "string",
+      "description": "The host the certificate names, under one of the installation's allowed domains.",
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$",
+      "maxLength": 253,
+      "x-pacto-allowed": "domains",
+      "x-pacto-tier": "contract"
+    },
+    "issuer": {
+      "type": "string",
+      "description": "The ClusterIssuer that issues the certificate, one of the installation's allowed issuers.",
+      "pattern": "^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$",
+      "maxLength": 253,
+      "x-pacto-allowed": "issuers",
+      "x-pacto-tier": "contract"
+    },
+    "renewBeforeDays": {
+      "type": "integer",
+      "description": "How many days before it expires the certificate is renewed.",
+      "minimum": 1,
+      "maximum": 60,
+      "default": 30,
+      "x-pacto-tier": "tunable"
+    }
+  }
+}

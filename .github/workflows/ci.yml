@@ -883,6 +883,14 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
+      # tests/catalog renders the starter catalog's Compositions with the
+      # crossplane CLI (pinned and checksum-checked); the renders run the
+      # composition functions in Docker. Under CI a missing CLI fails them.
+      - name: Install the crossplane CLI
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/crossplane" https://releases.crossplane.io/stable/v2.4.1/bin/linux_amd64/crossplane
+          echo "ac0509ada3740f713563ebcf7d4fd6dd9874eab493d9572c19ca34b23d3ac98c  $RUNNER_TEMP/crossplane" | sha256sum -c -
+          sudo install -m 0755 "$RUNNER_TEMP/crossplane" /usr/local/bin/crossplane
       - run: make ci-gates
 
   artifact-drift:
