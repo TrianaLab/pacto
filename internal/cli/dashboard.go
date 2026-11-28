@@ -280,6 +280,9 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	cmd.Flags().Bool("allow-anonymous", false, "serve beyond loopback without sign-in: everyone who reaches the address reads the whole fleet (also PACTO_DASHBOARD_ALLOW_ANONYMOUS)")
 	cmd.Flags().String("review", reviewCluster, reviewUsage+" (also PACTO_DASHBOARD_REVIEW)")
 	cmd.Flags().String("mira-url", "", "Mira's address, to link health-check citations and open a service in Mira")
+	// The operator-managed dashboard takes no portal yet: the operator renders
+	// the dashboard's env from its own flags, so a chart value needs an
+	// operator flag and a PACTO_DASHBOARD_PORTAL_* passthrough first.
 	cmd.Flags().String("portal-name", "", "your organization's portal, named on every entity page as Open in <name>; needs --portal-entity-url (also PACTO_DASHBOARD_PORTAL_NAME)")
 	cmd.Flags().String("portal-entity-url", "", "the portal's entity page as a URL template with the placeholders {kind}, {key}, {name}, {namespace} and {owner}, "+
 		"each filled URL-encoded; an unknown placeholder is refused at start (also PACTO_DASHBOARD_PORTAL_ENTITY_URL)")
