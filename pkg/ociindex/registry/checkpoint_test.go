@@ -256,3 +256,115 @@ func TestCheckpointsBadPath(t *testing.T) {
 		t.Fatal("loaded")
 	}
 }
+
+// saveDigest saves payload and returns the digest of the checkpoint it wrote.
+func saveDigest(t *testing.T, c *Checkpoints, payload string) string {
+	t.Helper()
+	ctx := t.Context()
+	if err := c.Save(ctx, []byte(payload)); err != nil {
+		t.Fatal(err)
+	}
+	refs, err := c.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, _ := c.reg.repo(c.path)
+	d, err := repo.Resolve(ctx, refs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d.Digest.String()
+}
+
+func exists(t *testing.T, c *Checkpoints, digest string) bool {
+	t.Helper()
+	repo, _ := c.reg.repo(c.path)
+	_, err := repo.Resolve(t.Context(), digest)
+	return err == nil
+}
+
+// TestCheckpointsRetention: Save keeps the newest Keep checkpoints it wrote
+// and deletes the older ones; one another writer named, one signed with
+// another key and one unsigned are never deleted nor counted.
+func TestCheckpointsRetention(t *testing.T) {
+	c, path := store(t, nil)
+	c.Keep = 2
+	sign := c.sign
+	c.Writer = "other-installation"
+	foreignNamed := saveDigest(t, c, "named")
+	other, _ := key(t)
+	c.Writer, c.sign = "", other
+	foreignKey := saveDigest(t, c, "other key")
+	c.sign = sign
+	unsigned := ocireferrer.Build(CheckpointArtifactType, CheckpointLayerType, []byte("unsigned"), nil,
+		map[string]string{AnnWriter: DefaultWriter})
+	push(t, path, unsigned, CheckpointTagPrefix+"00000000000000000001")
+	var own []string
+	for _, p := range []string{"1", "2", "3", "4"} {
+		own = append(own, saveDigest(t, c, p))
+	}
+	for i, d := range own {
+		if want := i >= 2; exists(t, c, d) != want {
+			t.Errorf("own checkpoint %d exists = %v, want %v", i, !want, want)
+		}
+	}
+	for _, d := range []string{foreignNamed, foreignKey, unsigned.ManifestDesc.Digest.String()} {
+		if !exists(t, c, d) {
+			t.Errorf("%s was deleted: this store did not write it", d)
+		}
+	}
+	if b, err := c.Load(t.Context(), CheckpointTagPrefix+"00000000000000000001"); err == nil {
+		t.Fatalf("the unsigned checkpoint loaded: %q", b)
+	}
+}
+
+func TestCheckpointsRetentionDefaults(t *testing.T) {
+	c, _ := store(t, nil)
+	var own []string
+	for range DefaultKeep + 2 {
+		own = append(own, saveDigest(t, c, "p"))
+	}
+	for i, d := range own {
+		if want := i >= 2; exists(t, c, d) != want {
+			t.Errorf("checkpoint %d exists = %v, want %v", i, !want, want)
+		}
+	}
+
+	c, _ = store(t, nil)
+	c.Keep = -1
+	first := saveDigest(t, c, "p")
+	for range DefaultKeep + 1 {
+		saveDigest(t, c, "p")
+	}
+	if !exists(t, c, first) {
+		t.Fatal("Keep < 0 deleted a checkpoint")
+	}
+}
+
+func TestCheckpointsRetentionFailures(t *testing.T) {
+	refuse := func(match func(*http.Request) bool) func(http.Handler) http.Handler {
+		return func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if match(r) {
+					http.Error(w, "refused", http.StatusMethodNotAllowed)
+					return
+				}
+				next.ServeHTTP(w, r)
+			})
+		}
+	}
+	c, _ := store(t, refuse(func(r *http.Request) bool { return r.Method == http.MethodDelete }))
+	c.Keep = 1
+	saveDigest(t, c, "1")
+	if err := c.Save(t.Context(), []byte("2")); err == nil || !strings.Contains(err.Error(), "the checkpoint is saved") {
+		t.Fatalf("a refused delete: %v", err)
+	}
+	if refs, _ := c.List(t.Context()); len(refs) != 2 {
+		t.Fatalf("refs = %v: the new checkpoint was not saved", refs)
+	}
+
+	c, _ = store(t, refuse(func(r *http.Request) bool { return strings.HasSuffix(r.URL.Path, "/tags/list") }))
+	if err := c.Save(t.Context(), []byte("1")); err == nil || !strings.Contains(err.Error(), "the checkpoint is saved") {
+		t.Fatalf("a tag listing that fails: %v", err)
+	}
+}
