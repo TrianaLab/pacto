@@ -43,6 +43,25 @@ test.describe('offering publisher mark', () => {
     expect(await noSideScroll(page)).toBe(true);
   });
 
+  test('a golden path with no readiness checks says so, and the tip opens by focus', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/#/fleet/golden-paths');
+    const list = page.getByTestId('golden-path-list');
+    await expect(list).toBeVisible({ timeout: T });
+    const line = list.locator('tbody tr').filter({ has: page.locator('a.entity-link[href*="http-service"]') }).getByTestId('path-no-readiness');
+    await expect(line).toContainText('No readiness checks');
+    await settle(page);
+    await line.getByRole('button', { name: 'No readiness checks' }).focus();
+    await expect(line.locator('.prov-tip')).toContainText('Services created from it start without readiness checks.');
+
+    await page.locator('a.entity-link[href*="http-service"]').first().click();
+    const own = page.getByTestId('golden-path-no-readiness');
+    await expect(own).toContainText('No readiness checks', { timeout: T });
+    await own.getByRole('button', { name: 'No readiness checks' }).focus();
+    await expect(own.locator('.prov-tip')).toBeVisible();
+    expect(await noSideScroll(page)).toBe(true);
+  });
+
   test.describe('phone, touch', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 

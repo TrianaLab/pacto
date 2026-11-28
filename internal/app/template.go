@@ -74,6 +74,7 @@ func (s *Service) InitFrom(ctx context.Context, opts InitOptions, from InitFrom)
 	t.RunPlugins = from.RunPlugins
 	t.TrustConfigured = from.Trust != nil && from.Trust.HasTemplateKeys()
 	t.Find = plugin.Find
+	t.Now = s.env().now()
 	if s.PluginRunner != nil {
 		t.Run = s.PluginRunner.Run
 	}

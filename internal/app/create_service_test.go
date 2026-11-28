@@ -184,6 +184,21 @@ func TestCreatePlanFromGoldenPath(t *testing.T) {
 	}
 }
 
+func TestCreateServiceCarriesReadiness(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	e.at()
+	golden := goldenHTTP(e.host, "2.5", "readiness:\n  minScore: 80\n  expires: \"2099-12-31\"\n  claims:\n"+
+		"    - {id: runbook, type: document, category: documentation, status: done, evidence: docs/runbook.md, weight: 100}\n")
+	e.path = "oci://" + e.host + "/acme/paths/go-http@" + e.publishBundle(t, e.host+"/acme/paths/go-http", "1.5.0", golden, nil)
+	_, d := e.plan(t, e.createReq(t))
+	r := d.bundle.Contract.Readiness
+	want := contract.ReadinessClaim{ID: "runbook", Type: "document", Category: "documentation", Status: contract.StatusNotDone,
+		Evidence: "required by golden path go-http 1.2.0; add evidence", Weight: 100}
+	if r == nil || *r.MinScore != 80 || r.Expires != "2027-02-21" || len(r.Claims) != 1 || r.Claims[0] != want {
+		t.Fatalf("readiness %+v\n%s", r, d.raw)
+	}
+}
+
 // TestCreateKeepsNewerPactoVersion: a path already at 2.5 is not touched.
 func TestCreateKeepsNewerPactoVersion(t *testing.T) {
 	e := newCreateEnv(t, nil)

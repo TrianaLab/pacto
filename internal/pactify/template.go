@@ -2,6 +2,7 @@ package pactify
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing/fstest"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -24,7 +26,7 @@ import (
 
 // dropped are the golden path's own values a created service does not carry
 // over, as dot paths.
-var dropped = []string{"service.summary", "service.lifecycle", "service.offering", "service.domain", "metadata.repo", "metadata.summary", "readiness"}
+var dropped = []string{"service.summary", "service.lifecycle", "service.offering", "service.domain", "metadata.repo", "metadata.summary"}
 
 // notCopied are the path files a created service does not get: its contract is
 // created, its lock pins the path's references and a bundle never holds its
@@ -77,6 +79,10 @@ func (p *planner) fromTemplate(ctx context.Context) error {
 	m["service"].(map[string]any)["version"] = "0.1.0"
 	for _, k := range dropped {
 		deletePath(m, k)
+	}
+	if r := requiredReadiness(path, cmp.Or(t.Now, time.Now())); r != nil {
+		m["readiness"] = r
+		p.next("readiness: %d checks required by %s %s, not done: add evidence for each", len(path.Readiness.Claims), path.Service.Name, path.Service.Version)
 	}
 	if md, ok := m["metadata"].(map[string]any); ok && len(md) == 0 {
 		delete(m, "metadata")
@@ -328,12 +334,46 @@ func pathOfContract(c *contract.Contract, k string) string {
 		if c.Metadata[strings.TrimPrefix(k, "metadata.")] != nil {
 			return k
 		}
-	case "readiness":
-		if c.Readiness != nil {
-			return "readiness evidence"
-		}
 	}
 	return ""
+}
+
+// readinessExpiry is how long the readiness a created service starts with
+// stays fresh. ponytail: a constant; a golden path value if anyone asks.
+const readinessExpiry = 90 * 24 * time.Hour
+
+// requiredReadiness is the readiness a service created from path starts with:
+// the path's checks as required, none done. minScore, partialCredit and each
+// claim's id, type, category, weight and description are kept; every status
+// is not-done, the evidence names the path, the assessment expires 90 days
+// after now and the path's history is dropped. Nil when the path declares
+// no readiness.
+func requiredReadiness(path *contract.Contract, now time.Time) map[string]any {
+	r := path.Readiness
+	if r == nil {
+		return nil
+	}
+	out := map[string]any{"expires": now.Add(readinessExpiry).Format(time.DateOnly)}
+	if r.MinScore != nil {
+		out["minScore"] = *r.MinScore
+	}
+	if r.PartialCredit != nil {
+		out["partialCredit"] = *r.PartialCredit
+	}
+	evidence := "required by golden path " + path.Service.Name + " " + path.Service.Version + "; add evidence"
+	claims := make([]any, 0, len(r.Claims))
+	for _, c := range r.Claims {
+		claim := map[string]any{"id": c.ID, "type": c.Type, "status": contract.StatusNotDone, "evidence": evidence, "weight": c.Weight}
+		if c.Category != "" {
+			claim["category"] = c.Category
+		}
+		if c.Description != "" {
+			claim["description"] = c.Description
+		}
+		claims = append(claims, claim)
+	}
+	out["claims"] = claims
+	return out
 }
 
 // creationSteps lists how far the creation got, the plugin steps after

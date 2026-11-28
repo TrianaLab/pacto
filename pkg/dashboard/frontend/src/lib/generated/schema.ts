@@ -9219,6 +9219,8 @@ export interface components {
             hiddenRequirements?: number;
             instantiate?: components["schemas"]["Fleet.TemplateInstantiation"];
             instantiateReason?: string;
+            /** @description The newest revision declares no readiness checks: services created from it start without any */
+            noReadiness?: boolean;
             plugins: components["schemas"]["Contract.TemplatePlugin"][] | null;
             /** @enum {string} */
             provenance: "declared";

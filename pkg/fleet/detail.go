@@ -477,6 +477,9 @@ type TemplateDetail struct {
 	Instantiate       *TemplateInstantiation `json:"instantiate,omitempty"`
 	InstantiateReason string                 `json:"instantiateReason,omitempty"`
 	Provenance        string                 `json:"provenance" enum:"declared"`
+	// NoReadiness says the newest revision declares no readiness checks, so
+	// a service created from it starts without any.
+	NoReadiness bool `json:"noReadiness,omitempty" doc:"The newest revision declares no readiness checks: services created from it start without any"`
 }
 
 // TemplateInstantiation is how to create a service from a golden path: the

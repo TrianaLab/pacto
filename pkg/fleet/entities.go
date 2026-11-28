@@ -923,6 +923,8 @@ func (q *Query) serviceListRef(s *ServiceRecord, created OriginCount) EntityRef 
 	}
 	if s.Template {
 		ref.Created, ref.NonCompliant, ref.Signature = created.Services, created.NonCompliant, q.pathSignature(s)
+		rev := newestReadable(serviceRevisions(q.snap, s))
+		ref.NoReadiness = rev != nil && rev.Contract.Readiness == nil
 	}
 	ref.Owner = ownerLabel(q.ownershipState(s))
 	return ref

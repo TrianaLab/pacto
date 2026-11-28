@@ -4,7 +4,7 @@
  * source and the services created from it.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { mount, unmount } from 'svelte';
+import { mount, unmount, flushSync } from 'svelte';
 
 const { entitiesFn, declareFn } = vi.hoisted(() => ({ entitiesFn: vi.fn(), declareFn: vi.fn() }));
 vi.mock('../lib/api.ts', async (importOriginal) => {
@@ -69,6 +69,24 @@ describe('FleetGoldenPathsView', () => {
     expect(rows[0].querySelector('a.entity-link')?.getAttribute('href')).toBe('#/fleet/services/ghcr.io%2Facme%2Fhttp-service');
     expect(rows[0].querySelector('a[data-testid="path-noncompliant"]')?.getAttribute('href')).toBe('#/fleet/services?status=NonCompliant&createdFrom=ghcr.io%2Facme%2Fhttp-service');
     expect(rows[1].querySelector('[data-testid="path-noncompliant"]')).toBeNull();
+    done();
+  });
+
+  it('says a golden path declares no readiness checks, with a tip reachable by focus', async () => {
+    entitiesFn.mockResolvedValue(listResp([pathRef('http-service', { signature: 'verified', noReadiness: true }), pathRef('worker', { signature: 'verified' })]));
+    const { target, done } = mountView();
+    await vi.waitFor(() => expect(target.querySelectorAll('[data-testid="golden-path-list"] tbody tr').length).toBe(2));
+    const [bare, ready] = Array.from(target.querySelectorAll('[data-testid="golden-path-list"] tbody tr'));
+    const line = bare.querySelector('td[data-label="Status and signature"] [data-testid="path-no-readiness"]') as HTMLElement;
+    expect(line.classList.contains('t-meta')).toBe(true);
+    expect(line.textContent).toContain('No readiness checks');
+    expect(ready.querySelector('[data-testid="path-no-readiness"]')).toBeNull();
+    const btn = line.querySelector('.help-btn') as HTMLButtonElement;
+    expect(btn.getAttribute('aria-label')).toBe('No readiness checks');
+    btn.focus(); flushSync();
+    const tip = line.querySelector('.prov-tip') as HTMLElement;
+    expect(tip.hidden).toBe(false);
+    expect(tip.textContent).toContain('Services created from it start without readiness checks.');
     done();
   });
 
