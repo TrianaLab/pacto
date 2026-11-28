@@ -209,11 +209,18 @@ export function groupOptions(st: ProductStats): GroupBy[] {
   return (['depth', 'owner', 'domain'] as const).filter((by) => groupBy(st, by).length > 1);
 }
 
-/** attributionLine says where owner or domain came from: inferred from a fleet snapshot. */
+/** attributionLine says where owner or domain came from (inferred from a fleet snapshot)
+ *  and, on a large fleet, how many groups the answer keeps of how many. */
 export function attributionLine(st: ProductStats, by: 'owner' | 'domain'): string {
-  const a = st.environmentsBy?.attribution;
-  if (!a) return '';
-  return `${by} inferred from the fleet snapshot of ${formatDateTime(a.asOf)}${a.partial ? ', partial' : ''}`;
+  const eb = st.environmentsBy;
+  const a = eb?.attribution;
+  const shown = eb?.[by]?.length ?? 0;
+  const total = (by === 'owner' ? eb?.ownerTotal : eb?.domainTotal) ?? shown;
+  return [
+    a ? `${by} inferred from the fleet snapshot of ${formatDateTime(a.asOf)}${a.partial ? ', partial' : ''}` : '',
+    // The server keeps the busiest groups of a large fleet: say how many it left out.
+    total > shown ? `the ${countOf(shown, by)} with the most operations of ${formatCount(total)}` : '',
+  ].filter(Boolean).join('; ');
 }
 
 export interface Pooled extends Ratio { counted: number; excluded: number; strayCount: number }

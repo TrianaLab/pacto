@@ -281,6 +281,9 @@ describe('environments and groups', () => {
     expect(groupOptions(st)).toEqual(['depth', 'owner']);
     expect(attributionLine(st, 'owner')).toMatch(/^owner inferred from the fleet snapshot of Nov 15, 2026, \d\d:00, partial$/);
     expect(attributionLine(answer(), 'owner')).toBe('');
+    // A large fleet: the answer keeps the busiest groups and says so.
+    const big = answer({ environmentsBy: { owner: [{ key: 'team:a', label: 'a', environments: [] }], ownerTotal: 122, domain: [], domainTotal: 0 } });
+    expect(attributionLine(big, 'owner')).toBe('the 1 owner with the most operations of 122');
   });
 
   it('keeps a real domain named unknown apart from the unknown key, both labelled unknown by the engine', () => {

@@ -22,7 +22,7 @@ const DOC_DIST = '../../../examples/demo/.doc-export';
 // `rest` runs everything else; unset runs the whole suite.
 // The three legs partition the suite, so every spec runs exactly once.
 const LAYOUT = /[\\/]layout-matrix\.spec\.ts$/;
-const SCALE = /[\\/]fleet-map-scale\.spec\.ts$/;
+const SCALE = /[\\/](fleet-map-scale|scale-views)\.spec\.ts$/;
 const MOBILE = /mobile\.spec\.ts/;
 // The one WebKit smoke: the engine has to boot in Safari's smaller worker stack too.
 const WEBKIT = /[\\/]webkit\.spec\.ts$/;

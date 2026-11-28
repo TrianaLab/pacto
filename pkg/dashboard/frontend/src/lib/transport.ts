@@ -115,6 +115,11 @@ function staticResponse(data: StaticExport, req: Request, body: string): Respons
   );
 }
 
+// Identical GETs in flight share one request: two figures of a page that read the same
+// answer cost the server one read (#600 P34, one request per figure). Each caller reads
+// its own clone. Only while in flight: a refresh after the answer lands asks again.
+const inflight = new Map<string, Promise<Response>>();
+
 /** dashboardFetch is the single transport seam (see file header). */
 export async function dashboardFetch(input: Request): Promise<Response> {
   const data = staticExport();
@@ -123,7 +128,13 @@ export async function dashboardFetch(input: Request): Promise<Response> {
     const body = method === 'GET' || method === 'HEAD' ? '' : await input.clone().text();
     return staticResponse(data, input, body);
   }
-  return fetch(input);
+  if (input.method.toUpperCase() !== 'GET') return fetch(input);
+  let shared = inflight.get(input.url);
+  if (!shared) {
+    shared = fetch(input).finally(() => inflight.delete(input.url));
+    inflight.set(input.url, shared);
+  }
+  return (await shared).clone();
 }
 
 /**

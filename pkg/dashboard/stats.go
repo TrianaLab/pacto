@@ -176,8 +176,10 @@ type StatsEnvironmentGroup struct {
 // StatsEnvironmentsBy is the window's delivery numbers per environment,
 // grouped by owner and by domain as pacto stats --by owner|domain groups them.
 type StatsEnvironmentsBy struct {
-	Owner       []StatsEnvironmentGroup `json:"owner" doc:"One group per owner, alphabetical, the groups no owner names last"`
-	Domain      []StatsEnvironmentGroup `json:"domain" doc:"One group per domain, alphabetical, the groups no domain names last"`
+	Owner       []StatsEnvironmentGroup `json:"owner" doc:"One group per owner, alphabetical, the groups no owner names last; past 25 owners, the 25 with the most operations"`
+	OwnerTotal  int                     `json:"ownerTotal" doc:"Owner groups in the window; more than owner holds when owner keeps only the busiest"`
+	Domain      []StatsEnvironmentGroup `json:"domain" doc:"One group per domain, alphabetical, the groups no domain names last; past 25 domains, the 25 with the most operations"`
+	DomainTotal int                     `json:"domainTotal" doc:"Domain groups in the window; more than domain holds when domain keeps only the busiest"`
 	Attribution *stats.Attribution      `json:"attribution,omitempty" doc:"Where owner and domain came from; absent without a fleet snapshot"`
 }
 
@@ -372,15 +374,37 @@ func environmentsBy(r *statsRead) (StatsEnvironmentsBy, *fleet.Limitation) {
 			groups = append(groups, StatsEnvironmentGroup{Key: g.Key, Label: g.Label, Environments: envs})
 		}
 		if by == "owner" {
-			out.Owner = groups
+			out.Owner, out.OwnerTotal = busiest(groups), len(groups)
 			continue
 		}
-		out.Domain, out.Attribution = groups, st.Attribution
+		out.Domain, out.DomainTotal, out.Attribution = busiest(groups), len(groups), st.Attribution
 		if i := slices.IndexFunc(st.Limitations, func(l fleet.Limitation) bool { return l.Code == stats.LimitationAttributionPartial }); i >= 0 {
 			partial = &st.Limitations[i]
 		}
 	}
 	return out, partial
+}
+
+// busiest keeps the statsPage groups with the most operations, in their
+// order: a fleet of hundreds of owners answers a page, never every owner.
+func busiest(groups []StatsEnvironmentGroup) []StatsEnvironmentGroup {
+	if len(groups) <= statsPage {
+		return groups
+	}
+	ops := func(g StatsEnvironmentGroup) int {
+		n := 0
+		for _, e := range g.Environments {
+			n += e.Operations
+		}
+		return n
+	}
+	rank := slices.Clone(groups)
+	slices.SortStableFunc(rank, func(a, b StatsEnvironmentGroup) int { return cmp.Compare(ops(b), ops(a)) })
+	keep := map[string]bool{}
+	for _, g := range rank[:statsPage] {
+		keep[g.Key] = true
+	}
+	return slices.DeleteFunc(groups, func(g StatsEnvironmentGroup) bool { return !keep[g.Key] })
 }
 
 func (s *Server) getStats(ctx context.Context, in *statsInput) (*statsOutput, error) {

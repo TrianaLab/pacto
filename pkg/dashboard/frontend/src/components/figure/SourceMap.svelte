@@ -85,6 +85,7 @@
     {#snippet stage()}
       <div class="sm" role="group" aria-label="What Pacto reads, by role">
         <div class="sm-core"><b>Pacto</b><span class="t-meta">reads {countOf(sources.length, 'data source')}</span></div>
+        <div class="sm-groups">
         {#each groups as g (g.key)}
           <section class="sm-g-box" aria-labelledby="sm-{g.key}" data-testid="source-map-role">
             <h3 id="sm-{g.key}" class="sm-role">{g.label}</h3>
@@ -109,6 +110,7 @@
             </ul>
           </section>
         {/each}
+        </div>
       </div>
     {/snippet}
     {#snippet caption()}
@@ -120,15 +122,19 @@
 {/if}
 
 <style>
-  .sm { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22ch), 1fr)); gap: var(--sp-3); min-inline-size: 0; }
+  .sm { display: flex; flex-direction: column; gap: var(--sp-3); min-inline-size: 0; }
+  /* The groups share the row; one group alone (a generated fleet read from one
+     cluster) takes all of it, and its nodes run across it. */
+  .sm-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22ch), 1fr)); gap: var(--sp-3); min-inline-size: 0; }
   /* Pacto first and across the row: every group reads from it. */
   .sm-core {
-    grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: var(--sp-2);
+    display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: var(--sp-2);
     padding: var(--sp-3); border: 2px solid var(--c-accent-border); border-radius: var(--radius-md); background: var(--c-accent-bg);
   }
   .sm-g-box { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; padding: var(--sp-2) var(--sp-3) var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-md); }
   .sm-role { margin: 0; font: var(--role-label-font); font-variant-caps: var(--role-label-caps); letter-spacing: var(--role-label-tracking); color: var(--c-text-2); }
   .sm-nodes, .sm-insts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
+  .sm-nodes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22ch), 1fr)); }
   .sm-node {
     display: flex; flex-direction: column; gap: var(--sp-1); min-inline-size: 0; min-block-size: var(--touch-min); padding: var(--sp-2);
     border: 1px solid var(--c-border); border-inline-start: 3px solid var(--tone-c); border-radius: var(--radius-sm);

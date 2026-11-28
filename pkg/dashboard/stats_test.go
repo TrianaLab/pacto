@@ -952,7 +952,7 @@ func TestStatsEnvironmentsByRestrictedNeverNamesHidden(t *testing.T) {
 
 func TestStatsEnvironmentsByEmptyIsArray(t *testing.T) {
 	b, raw := getStatsBody(t, statsServer(t, Options{Stats: fixedSet(stats.RecordSet{})}), "")
-	if !strings.Contains(raw, `"environmentsBy":{"owner":[],"domain":[]}`) || b.EnvironmentsBy.Attribution != nil {
+	if !strings.Contains(raw, `"environmentsBy":{"owner":[],"ownerTotal":0,"domain":[],"domainTotal":0}`) || b.EnvironmentsBy.Attribution != nil {
 		t.Fatalf("empty answer: %s", raw)
 	}
 }
@@ -1313,5 +1313,21 @@ func TestNarrowWindowInvertedIsEmpty(t *testing.T) {
 	w := narrowWindow(stats.Window{Since: statsNowAt.Add(-30 * day), Until: statsNowAt}, statsNowAt.Add(-day), statsNowAt.Add(-2*day))
 	if !w.Since.Equal(w.Until) {
 		t.Fatalf("inverted cut = %+v, want an empty window", w)
+	}
+}
+
+// busiest keeps a page of groups, the ones with the most operations, in
+// their order; a page or fewer stays whole.
+func TestStatsBusiestGroups(t *testing.T) {
+	var gs []StatsEnvironmentGroup
+	for i := range statsPage + 5 {
+		gs = append(gs, StatsEnvironmentGroup{Key: fmt.Sprintf("team:%02d", i), Environments: []stats.EnvironmentMetrics{{Operations: i}}})
+	}
+	kept := busiest(slices.Clone(gs))
+	if len(kept) != statsPage || kept[0].Key != "team:05" || kept[len(kept)-1].Key != "team:29" {
+		t.Fatalf("kept %d groups, %s to %s", len(kept), kept[0].Key, kept[len(kept)-1].Key)
+	}
+	if few := busiest(gs[:3]); len(few) != 3 {
+		t.Errorf("a short list is cut: %d", len(few))
 	}
 }

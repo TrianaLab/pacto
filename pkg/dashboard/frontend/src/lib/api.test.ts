@@ -36,6 +36,19 @@ beforeEach(() => {
   mockFetch.mockReset();
 });
 
+describe('identical reads in flight', () => {
+  it('share one request, each caller reading its own answer; a later read asks again', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ version: '1.0.0' }));
+    const [a, b] = await Promise.all([api.health(), api.health()]);
+    expect(a).toEqual({ version: '1.0.0' });
+    expect(b).toEqual({ version: '1.0.0' });
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    mockFetch.mockResolvedValue(jsonResponse({ version: '1.0.1' }));
+    expect(await api.health()).toEqual({ version: '1.0.1' });
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('legacy endpoint serialization (generated client owns the URL)', () => {
   it('GET /health', async () => {
     mockFetch.mockResolvedValue(jsonResponse({ version: '1.0.0' }));

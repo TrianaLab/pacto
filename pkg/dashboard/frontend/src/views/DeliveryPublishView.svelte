@@ -293,6 +293,8 @@
   .pv-stage, .pv-member, .pv-head > strong, .pv-rhead > strong { min-width: 0; overflow-wrap: anywhere; }
   .pv-rhead > .t-meta { min-width: 0; overflow-wrap: anywhere; }
   .pv-code, .pv-next code, .pv-wrap { overflow-wrap: anywhere; }
+  /* "Next:" and its copyable command keep a clear gap, wrapped or not. */
+  .pv-next { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--sp-2); min-inline-size: 0; }
   /* A refusal's head stays one wrapping line at every width: the versions grid
      below would stretch its badge across a column and push its record mark
      onto a second row. */

@@ -10937,10 +10937,20 @@ export interface components {
         StatsEnvironmentsBy: {
             /** @description Where owner and domain came from; absent without a fleet snapshot */
             attribution?: components["schemas"]["Stats.Attribution"];
-            /** @description One group per domain, alphabetical, the groups no domain names last */
+            /** @description One group per domain, alphabetical, the groups no domain names last; past 25 domains, the 25 with the most operations */
             domain: components["schemas"]["StatsEnvironmentGroup"][] | null;
-            /** @description One group per owner, alphabetical, the groups no owner names last */
+            /**
+             * Format: int64
+             * @description Domain groups in the window; more than domain holds when domain keeps only the busiest
+             */
+            domainTotal: number;
+            /** @description One group per owner, alphabetical, the groups no owner names last; past 25 owners, the 25 with the most operations */
             owner: components["schemas"]["StatsEnvironmentGroup"][] | null;
+            /**
+             * Format: int64
+             * @description Owner groups in the window; more than owner holds when owner keeps only the busiest
+             */
+            ownerTotal: number;
         };
         StatsLeadTimeGroup: {
             /** @description Lead time per bucket, aligned with buckets; unknown when a bucket has no joined promotion, never 0 */
