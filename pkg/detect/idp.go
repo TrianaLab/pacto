@@ -56,7 +56,7 @@ var NamespaceGuardStates = []string{"on", "off", "adapter-disabled", "crossplane
 // namespaceGuardWhy says why the chart left the guard off in each state but on.
 var namespaceGuardWhy = map[string]string{
 	"off":                        "idp.namespaceGuard.enabled is false",
-	"adapter-disabled":           "crossplane.adapter.enabled is false, so nothing tells Crossplane objects apart; turn the adapter on",
+	"adapter-disabled":           "the Crossplane adapter is off (crossplane.adapter.enabled is false or the delivery recorder is off), so nothing tells Crossplane objects apart; turn both on",
 	"crossplane-namespace-unset": "no Crossplane namespace: set idp.crossplane.install or idp.namespaceGuard.crossplaneNamespace",
 	"hardened":                   "profile hardened renders no namespace guard",
 }

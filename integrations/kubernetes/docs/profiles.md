@@ -115,7 +115,7 @@ on Data sources say whether each piece is on and why.
 | Recorder | Pacto delivery renders; a streams repository (`registry` or `delivery.recorder.streamsRepository`); exactly one complete signing method; `delivery.recorder.enabled` left unset | `delivery.recorder.enabled=false` |
 | Crossplane | Detected under every profile; idp installs it only with `idp.crossplane.install=true` | `idp.crossplane.install=false` (see [Crossplane](#crossplane)) |
 | Provider adapter | Crossplane serves `apiextensions.crossplane.io/v1`, the Evidence Server runs and the recorder has published its identity | `crossplane.adapter.enabled=false`, which removes its Deployment and keeps every XR (see [Crossplane](#crossplane)) |
-| Namespace guard | `crossplane.adapter.enabled` and a known Crossplane namespace: `idp.crossplane.install=true` or `idp.namespaceGuard.crossplaneNamespace` | `idp.namespaceGuard.enabled=false`, which keeps every resource (see [Namespace guard](#namespace-guard)) |
+| Namespace guard | `crossplane.adapter.enabled`, the recorder on and a known Crossplane namespace: `idp.crossplane.install=true` or `idp.namespaceGuard.crossplaneNamespace` | `idp.namespaceGuard.enabled=false`, which keeps every resource (see [Namespace guard](#namespace-guard)) |
 
 The trust Secret defaults to `<fullname>-evidence-trust`, or
 `evidence.trust.existingSecret`. Pacto never creates a key. With no subjects

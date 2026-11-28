@@ -204,7 +204,7 @@ func TestNamespaceGuardPiece(t *testing.T) {
 		{"on", "no adapter runs: x", "on", refuses + "; no adapter runs: x", "cluster", Complete},
 		{"off", "the binding b only warns", "off", "the binding b only warns", "cluster", Complete},
 		{"off", "", "off", "idp.namespaceGuard.enabled is false", "chart values", Complete},
-		{"adapter-disabled", "", "off", "crossplane.adapter.enabled is false, so nothing tells Crossplane objects apart; turn the adapter on", "chart values", Complete},
+		{"adapter-disabled", "", "off", "the Crossplane adapter is off (crossplane.adapter.enabled is false or the delivery recorder is off), so nothing tells Crossplane objects apart; turn both on", "chart values", Complete},
 		{"crossplane-namespace-unset", "", "off", "no Crossplane namespace: set idp.crossplane.install or idp.namespaceGuard.crossplaneNamespace", "chart values", Complete},
 		{"hardened", "", "off", "profile hardened renders no namespace guard", "chart values", Complete},
 		{"unknown", "reading the policy failed", "", "", "", Unknown},

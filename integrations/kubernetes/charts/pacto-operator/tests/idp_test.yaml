@@ -401,6 +401,15 @@ tests:
       - contains: {path: "spec.template.spec.containers[0].args", content: --idp-namespace-guard=adapter-disabled}
       - notMatchRegex: {path: "spec.template.spec.containers[0].args[*]", pattern: ^--idp-namespace-guard-binding}
 
+  # Without the recorder there is no adapter ServiceAccount or binding to
+  # ask, so the guard reads adapter-disabled with crossplane.adapter.enabled on.
+  - it: recorder off renders --idp-namespace-guard=adapter-disabled and no binding flag
+    template: templates/deployment.yaml
+    set: {delivery.recorder.enabled: false}
+    asserts:
+      - contains: {path: "spec.template.spec.containers[0].args", content: --idp-namespace-guard=adapter-disabled}
+      - notMatchRegex: {path: "spec.template.spec.containers[0].args[*]", pattern: ^--idp-namespace-guard-binding}
+
   - it: no Crossplane namespace renders --idp-namespace-guard=crossplane-namespace-unset
     template: templates/deployment.yaml
     set: {idp.crossplane.install: false}
