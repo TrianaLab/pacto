@@ -358,3 +358,17 @@ func TestAcceptPlanListsBreakAcceptances(t *testing.T) {
 		t.Fatalf("existing = %+v", p.Existing)
 	}
 }
+
+func TestSameBreakExpiryOnlyForTheSameBreak(t *testing.T) {
+	b := &delivery.AcceptedBreak{Provider: "ledger", Version: "3.0.0", Announcement: "a"}
+	same := sameBreakExpiry(b, "2027-01-01")
+	if got := same(*b); got != "2027-01-01" {
+		t.Fatalf("same break: %q", got)
+	}
+	if got := same(delivery.AcceptedBreak{Provider: "ledger", Version: "4.0.0", Announcement: "a"}); got != "" {
+		t.Fatalf("other break: %q", got)
+	}
+	if got := sameBreakExpiry(nil, "2027-01-01")(*b); got != "" {
+		t.Fatalf("no break: %q", got)
+	}
+}
