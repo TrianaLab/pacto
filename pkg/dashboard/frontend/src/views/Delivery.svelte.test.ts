@@ -130,7 +130,7 @@ describe('inbox', () => {
     destroy();
   });
 
-  it('shows one item for a service-wide raise with its Stages collapsed', async () => {
+  it('shows one item for a service-wide raise with its Stages collapsed, approved in place with words for a raise', async () => {
     fns.session.mockResolvedValue(shared({ caller: human(['team-payments']) }));
     fns.inbox.mockResolvedValue({ ...listing, frozen: [], errored: [],
       held: [{ namespace: 'staging', name: 'payments-ramp-0123456789', stage: 'payments', service: 'payments', type: 'delivery.pacto.trianalab.io/autonomy-ramp',
@@ -148,7 +148,20 @@ describe('inbox', () => {
     expect(text(stages.querySelector('summary') as HTMLElement)).toContain('3 Stages raised together');
     expect([...stages.querySelectorAll('li bdi')].map((b) => b.textContent)).toEqual(['dev/payments', 'staging/payments']);
     expect(text(stages)).toContain('and 1 Stage you cannot see');
-    expect(it0.querySelector('a.dl-decide')!.getAttribute('aria-label')).toBe('Decide: Service-wide raise on staging/payments');
+    // A raise moves no version: its inline approve names the raise, never a version move.
+    fns.operation.mockResolvedValue({ actions: ['approve', 'reject'], operation: { status: { plan: { floor: { owners: ['team-payments'] } } } } });
+    fns.decide.mockResolvedValue({ approval: 'ramp-a1' });
+    const approve = it0.querySelector('[data-testid="inbox-approve"]') as HTMLButtonElement;
+    expect(approve.getAttribute('aria-label')).toBe('Approve: raise payments to automatic promotion on 3 Stages');
+    approve.click();
+    await settle();
+    const dlg = document.querySelector('[data-testid="confirm-action"]') as HTMLElement;
+    expect(text(dlg)).toContain('3 Stages stop asking a person; production keeps asking.');
+    expect(text(dlg)).toContain('No version moves now.');
+    expect(text(dlg)).not.toContain('undo it later with a rollback');
+    await confirmGo();
+    expect(fns.decide).toHaveBeenCalledWith('staging', 'payments-ramp-0123456789', 'approve', '');
+    expect(text(target.querySelector('[data-testid="inbox-decided"]') as HTMLElement)).toBe('Approved by you · signed ramp-a1');
     destroy();
   });
 

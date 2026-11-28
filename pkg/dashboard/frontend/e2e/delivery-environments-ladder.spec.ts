@@ -146,6 +146,8 @@ test("receipts' service-wide raise waits in the inbox as one item with its Stage
   await stages.locator('summary').click();
   await expect(stages.getByText('test/receipts')).toBeVisible();
   await audit(page, 'inbox, service-wide raise');
+  // Approve stays in place with words for a raise (the approved mockup's ramp item); the title still opens the page.
+  await expect(page.getByRole('button', { name: 'Approve: raise receipts to automatic promotion on 1 Stage' })).toBeVisible();
   // Decide opens the change page, which asks about the service, not its anchor.
   await title.click();
   await expect(page.locator('.page-hd-sub')).toHaveText('Raise receipts service-wide (1 Stage) waits for a person.', { timeout: T });

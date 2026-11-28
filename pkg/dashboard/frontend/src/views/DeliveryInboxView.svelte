@@ -176,8 +176,18 @@
   const keyOfHeld = (it) => `${it.namespace}/${it.name}`;
   let decided = $state({});
   let deciding = $state(null);
-  // A service-wide raise moves no version and lifts several Stages: it is decided on its page.
-  const inline = (it) => it.type !== TRUST_TYPE && it.type !== RAMP_TYPE && it.decision === 'approve' && !(it.consumers?.length);
+  // A service-wide raise moves no version: it lifts several Stages to automatic, and its
+  // inline approve says that (the approved mockup's ramp item), never a version move.
+  const inline = (it) => it.type !== TRUST_TYPE && it.decision === 'approve' && !(it.consumers?.length);
+  const raised = (it) => countOf((it.stages?.length ?? 0) + (it.hiddenStages ?? 0), 'Stage');
+  const raiseOf = (it) => `raise ${it.service || `${it.namespace}/${it.stage}`} to automatic promotion on ${raised(it)}`;
+  const approveWords = (it) => (it.type === RAMP_TYPE ? `Approve: ${raiseOf(it)}` : `Approve: ${moveOf(it)} goes to ${it.namespace}/${it.stage}`);
+  const approvePlan = (it) => (it.type === RAMP_TYPE
+    ? [firstSentence(it.question), `${raised(it)} stop asking a person; production keeps asking.`, 'Lower it again from Autonomy whenever you want.']
+    : [firstSentence(it.question) || `${changeOn(it)} waits for a person.`, `${moveOf(it)} goes to ${it.namespace}/${it.stage} now.`, 'You can undo it later with a rollback.']).filter(Boolean);
+  const approveImpact = (it) => (it.type === RAMP_TYPE
+    ? 'Future promotions into these Stages run without a person once they verify. No version moves now.'
+    : 'No declared consumer breaks: the plan names none.');
   async function approveHere(it) {
     const op = await api.deliveryOperation(it.namespace, it.name).catch(() => null);
     if (!op?.actions?.includes('approve')) { location.hash = deliveryChangeUrl(it.namespace, it.name); return; }
@@ -265,7 +275,7 @@
       <span class="dl-done" role="status" data-testid="inbox-decided">Approved by you · signed <bdi>{decided[keyOfHeld(it)]}</bdi></span>
     {:else if inline(it)}
       <Button variant="primary" size="sm" class="dl-decide" data-testid="inbox-approve" onclick={() => approveHere(it)}
-        aria-label={`Approve: ${moveOf(it)} goes to ${it.namespace}/${it.stage}`} title={`Approve: ${moveOf(it)} goes to ${it.namespace}/${it.stage} now`}>Approve</Button>
+        aria-label={approveWords(it)} title={approveWords(it)}>Approve</Button>
     {:else}
       <Button variant="primary" size="sm" class="dl-decide" href={deliveryChangeUrl(it.namespace, it.name)} aria-label={it.type === TRUST_TYPE ? `Confirm identity: ${it.publisher?.subject ?? `${it.namespace}/${it.stage}`}` : `Decide: ${typeLabel(it.type)} on ${it.namespace}/${it.stage}`}>{it.type === TRUST_TYPE ? 'Confirm identity' : 'Decide'}</Button>
     {/if}
@@ -512,9 +522,9 @@
   {/if}
   {#if deciding}
     <ConfirmAction open kind="approve" send={sendApprove} onClose={closeDecide}
-      title={`Approve: ${moveOf(deciding.it)} goes to ${deciding.it.namespace}/${deciding.it.stage}`}
-      plan={[firstSentence(deciding.it.question) || `${changeOn(deciding.it)} waits for a person.`, `${moveOf(deciding.it)} goes to ${deciding.it.namespace}/${deciding.it.stage} now.`, 'You can undo it later with a rollback.'].filter(Boolean)}
-      impact="No declared consumer breaks: the plan names none."
+      title={approveWords(deciding.it)}
+      plan={approvePlan(deciding.it)}
+      impact={approveImpact(deciding.it)}
       why={deciding.owners.length ? `The server lets you answer: the question names ${andList(deciding.owners, 3)}.` : 'The server lets you answer: you may update this workload.'} />
   {/if}
 </div>
