@@ -12,7 +12,7 @@ those grants a pull secret sets `ContractValid=Unknown` with reason
 ([Limitations](limitations.md#secret-backed-configuration-evidence)).
 
 The delivery promoter writes one Secret, `pacto-trusted-root`, the
-[trusted root](delivery-environments.md#trusted-root-on-created-pointers) its
+[trusted root](delivery-idp.md#trusted-root-on-created-pointers) its
 pointers verify against, and only in the namespaces
 `delivery.publishers.trustedRootNamespaces` lists. Each gets a Role with `get`
 and `delete` on that name, plus `patch` by name and `create` while

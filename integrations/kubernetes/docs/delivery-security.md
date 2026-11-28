@@ -203,7 +203,7 @@ included.
 
 With `delivery.publishers.trustedRoot` set, the pointers Pacto creates verify
 against the Secret `pacto-trusted-root` in their namespace
-([setup](delivery-environments.md#trusted-root-on-created-pointers)). Namespace
+([setup](delivery-idp.md#trusted-root-on-created-pointers)). Namespace
 `edit` and `admin` grant every verb on Secrets, so without the `trusted-root`
 policy a namespace user could put their own root there and sign as any
 identity a pointer matches.
