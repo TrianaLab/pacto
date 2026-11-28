@@ -34,6 +34,8 @@ applied. The table below lists every control.
 
 ## idp
 
+<!-- TODO(494-rebase): 511-S9 renames profile idp to platform; write profile: platform (and its values) here once it lands. -->
+
 For a platform team that runs Pacto as its internal developer platform layer:
 
 ```bash
@@ -47,7 +49,7 @@ namespace. A value you set to `off` stays `off`. Pacto delivery turns on, with
 the [manifest inspector](delivery-setup.md#how-a-change-moves)
 (`delivery.manifestInspector`, on wherever delivery is enabled). Dashboard
 sign-in keeps its OIDC settings. No profile installs Flux until you set
-`idp.flux.install=true` ([IDP mode](delivery-setup.md#idp-mode)).
+`idp.flux.install=true` ([platform mode](delivery-setup.md#idp-mode)).
 
 Under idp an explicit `auto` also reads `on`, so a namespace label no longer
 selects which namespaces Pacto observes. To observe only labelled namespaces,

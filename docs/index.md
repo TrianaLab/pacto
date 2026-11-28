@@ -12,9 +12,11 @@ hide:
 
 ## Two ways to run it { #two-ways-to-run-it }
 
+<!-- TODO(494-rebase): 511-S9 renames profile idp to platform; write profile: platform (and its values) here once it lands. -->
+
 Pacto sits on top of the platform you already run, public such as Port,
 Humanitec or Backstage or one your organization built in house. When you have
-no platform, IDP mode (`profile: idp`) provisions infrastructure through
+no platform, platform mode (`profile: idp`) provisions infrastructure through
 Crossplane and Flux applies every version.
 
 ## A contract { #a-contract }

@@ -84,7 +84,7 @@ applies:
 The promoter refuses `kube-*`, the delivery, `flux-system` and `argocd`
 namespaces, a namespace an earlier rung of the service took, and a namespace
 holding a workload or Pacto of an unknown owner or of another team, unless a
-signed rule declared it. A workload Helm, an IDP or another tool manages reads
+signed rule declared it. A workload Helm, a platform or another tool manages reads
 unknown: Pacto never adds a second applier. An unplaced environment says why.
 
 ## The Stages Pacto creates
@@ -169,11 +169,11 @@ A promote stops, and no approval clears it, when the environment's values fail
 with one of the four
 [offering parameter codes](../../contract-reference/environments.md#offering-parameters).
 
-## IDP mode
+## Platform mode
 
 Under `profile: idp` with Flux, the promoter also creates the pointers, the
 deployer account and the namespaces a service needs. See
-[Delivery reference: IDP mode](delivery-idp.md).
+[Delivery reference: platform mode](delivery-idp.md).
 
 ## Retirement and events
 

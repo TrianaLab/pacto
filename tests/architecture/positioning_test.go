@@ -104,8 +104,8 @@ func TestLeadSentenceIsIdentical(t *testing.T) {
 }
 
 // pillars are the three equal pillars, in the order every first-contact
-// place gives them: delivery and the IDP side third, never dropped.
-var pillars = []string{"Organizational and operational context", "Breaking-change impact", "Delivery and the IDP side"}
+// place gives them: delivery and the platform side third, never dropped.
+var pillars = []string{"Organizational and operational context", "Breaking-change impact", "Delivery and the platform side"}
 
 // TestPillarsInOrder holds the hero, README.md, `pacto --help` and the MCP
 // instructions to the three pillars in one order.

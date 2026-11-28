@@ -186,7 +186,7 @@ nav:
   # journeys of #494:
   # - Home offers the live demo and three pillar paths: context leads to the
   #   agent journey, breaking-change impact to the quickstart (the developer
-  #   journey) and delivery and the IDP side to "Adopt Pacto in minutes" (the
+  #   journey) and delivery and the platform side to "Adopt Pacto in minutes" (the
   #   platform-engineer journey).
   # - Get started holds the newcomer path and the three journey entries only.
   # - Guides are grouped by pillar, in the order a reader meets them, with
@@ -217,7 +217,7 @@ nav:
           - Put it in your repository: ci.md
           - Move an existing pipeline: ci-from-pipeline.md
           - CI with GitHub Actions: github-actions.md
-      - Delivery and IDP:
+      - Delivery and platform:
           - GitOps promotion gates: integrations/kubernetes/gitops.md
           - Kargo promotion gate: integrations/kubernetes/gitops-kargo.md
           - Create a service from a golden path: golden-paths.md
@@ -235,7 +235,7 @@ nav:
           - Verify a record: verify-a-record.md
           - Run the delivery demo on Kubernetes: examples/kubernetes-demo.md
       - Extend:
-          - Sit on top of any IDP: any-idp.md
+          - Sit on top of any platform: any-platform.md
           - Export services to Backstage: backstage.md
           - Export from the registry offline: backstage-registry.md
           - Read owners from your Backstage catalog: backstage-catalog.md
@@ -316,7 +316,7 @@ nav:
           - Ladder reference: autonomy-reference.md
           - Setup and gates: integrations/kubernetes/delivery-setup.md
           - Environments and the installation ladder: integrations/kubernetes/delivery-environments.md
-          - IDP mode: integrations/kubernetes/delivery-idp.md
+          - Platform mode: integrations/kubernetes/delivery-idp.md
           - Approvals: integrations/kubernetes/delivery-identity.md
           - Agents: integrations/kubernetes/delivery-agents.md
           - Signed records and history: integrations/kubernetes/delivery-records.md

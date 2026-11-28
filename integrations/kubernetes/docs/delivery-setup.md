@@ -125,7 +125,9 @@ It emits `EnvironmentCreated` and `EnvironmentDeleted` on a Stage
 - The delivery API (`delivery.pacto.trianalab.io/v1` and the `pkg/delivery`
   types it embeds) and the signed record format follow semantic versioning.
 
-## IDP mode
+## Platform mode { #idp-mode }
+
+<!-- TODO(494-rebase): 511-S9 renames profile idp to platform; write profile: platform (and its values) here once it lands. -->
 
 Under `profile: idp` delivery is on. Where no GitOps engine runs, the Applier
 row on Data sources proposes one value of your Pacto release:
@@ -266,7 +268,7 @@ Flux Kustomization applies the apply `OCIRepository`, both carry the
 `suspend` or `decryption`, and the `OCIRepository` sets no `spec.ignore`. Without a
 `serviceAccountName` Flux applies each version as kustomize-controller,
 cluster-admin in a default install, and the levels judge only the contract;
-in IDP mode Pacto creates a namespaced deployer account for each service. On
+in platform mode Pacto creates a namespaced deployer account for each service. On
 Argo CD it is `True` when the Application carries the label, has one source and sets no
 Kustomize images, patches or components, Helm parameters or values, plugin or
 value file other than the Stage's [own](delivery-environments.md#values-per-environment).

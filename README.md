@@ -13,9 +13,9 @@ and what it cannot observe is Unknown, never counted as fine.
   declared, observed or inferred.
 - **Breaking-change impact:** `pacto diff` says whether a change is breaking
   and `pacto impact` names the consumers it breaks before it ships.
-- **Delivery and the IDP side:** opt-in promotion through Stages on top of any
-  IDP, public or private, or IDP mode with Crossplane provisioning when you
-  have no platform.
+- **Delivery and the platform side:** opt-in promotion through Stages on top
+  of any platform, public or private, or platform mode with Crossplane
+  provisioning when you have none.
 
 A contract is one YAML file per service: who owns it, what it offers, which
 services it calls and which of their versions it accepts. You publish it to
@@ -231,7 +231,7 @@ came to do.
   connects an agent over MCP.
 - **Breaking-change impact:** the [Quickstart](https://pacto.run/latest/quickstart/)
   writes a contract and checks a change.
-- **Delivery and the IDP side:**
+- **Delivery and the platform side:**
   [Adopt Pacto in minutes](https://pacto.run/latest/platform-engineers/) puts
   Pacto on your platform.
 

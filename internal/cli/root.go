@@ -162,7 +162,7 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 			"Every dependency records the version range it accepts, so a change gets a verdict per consumer. Pacto checks what contracts declare against what runs, and what it cannot observe is Unknown, never counted as fine.\n\n" +
 			"Organizational and operational context: people and agents ask who owns a service, what it calls and what runs where, and every answer says what is declared, observed or inferred.\n" +
 			"Breaking-change impact: pacto diff says whether a change is breaking and pacto impact names the consumers it breaks before it ships.\n" +
-			"Delivery and the IDP side: opt-in promotion through Stages on top of any IDP, public or private, or IDP mode with Crossplane provisioning when you have no platform.\n\n" +
+			"Delivery and the platform side: opt-in promotion through Stages on top of any platform, public or private, or platform mode with Crossplane provisioning when you have none.\n\n" +
 			"A contract (pacto.yaml) describes one service: who owns it, what it offers, which services it calls and which of their versions it accepts.",
 		SilenceUsage:  true,
 		SilenceErrors: true,

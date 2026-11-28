@@ -243,7 +243,7 @@
   phase: P4
   done: true
   pending: null
-  reason: 'P4: kept as its own guide (Guides, Delivery and IDP) instead of merging into compose-demo.md: it is the delivery demo on kind, the merge would exceed the 1200-word budget and the two share little prose.'
+  reason: 'P4: kept as its own guide (Guides, Delivery and platform) instead of merging into compose-demo.md: it is the delivery demo on kind, the merge would exceed the 1200-word budget and the two share little prose.'
 - path: docs/installation.md
   type: start
   audience: newcomer
@@ -1179,7 +1179,7 @@
 - path: integrations/kubernetes/docs/delivery-setup.md
   type: reference
   audience: platform
-  job: 'Delivery setup and gates: registry, install, appliers, health and eval checks, IDP mode and Stage setup.'
+  job: 'Delivery setup and gates: registry, install, appliers, health and eval checks, platform mode and Stage setup.'
   duplicates:
   - integrations/kubernetes/docs/delivery-reach.md
   - integrations/kubernetes/docs/delivery-health.md
@@ -1612,10 +1612,10 @@
   phase: P12
   done: false
   pending: 510-S10
-- path: docs/any-idp.md
+- path: docs/any-platform.md
   type: guide
   audience: platform
-  job: Sit on top of any IDP through the three seams, with a private-IDP walkthrough ('Coming next' removed).
+  job: Sit on top of any platform through the three seams, with a private-platform walkthrough ('Coming next' removed).
   duplicates:
   - docs/comparison.md
   - docs/write-a-source.md
@@ -1689,9 +1689,9 @@
 - path: docs/comparison.md
   type: concept
   audience: platform
-  job: How Pacto relates to other tools, treating public and private IDPs alike and naming the two modes.
+  job: How Pacto relates to other tools, treating public and private platforms alike and naming the two modes.
   duplicates:
-  - docs/any-idp.md
+  - docs/any-platform.md
   - docs/why-pacto.md
   decision: rewrite
   to: null
@@ -2055,7 +2055,7 @@
   audience: platform
   job: Write a source so any tool contributes services and offerings to the graph (an Extend Pacto seam).
   duplicates:
-  - docs/any-idp.md
+  - docs/any-platform.md
   decision: rewrite
   to: null
   canonical_for: []

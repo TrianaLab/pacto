@@ -1,4 +1,6 @@
-# Delivery reference: IDP mode
+# Delivery reference: platform mode
+
+<!-- TODO(494-rebase): 511-S9 renames profile idp to platform; write profile: platform (and its values) here once it lands. -->
 
 This page covers what the promoter creates under `profile: idp`, on top of the
 placement and Stages in
@@ -51,7 +53,7 @@ change to `spec.verify` itself needs break-glass (see
 
 ## Namespaces
 
-With `delivery.environments.createNamespaces=true` in IDP mode, the promoter
+With `delivery.environments.createNamespaces=true` in platform mode, the promoter
 creates a missing namespace at once for a declared or observed placement. Any
 other waits until a person runs
 `pacto delivery ladder confirm --create-namespaces`, which signs the list of
