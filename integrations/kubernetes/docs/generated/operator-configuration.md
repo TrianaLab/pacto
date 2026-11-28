@@ -109,6 +109,9 @@ Controller flags and their exact defaults are captured from the operator's real 
 | `-health-probe-bind-address` | `string` | `:8081` | always on | The address the probe endpoint binds to. |
 | `-hub-ca-file` | `string` |  | chart value | File holding the PEM CAs the hub's certificate may chain to, beside the system pool. |
 | `-hub-url` | `string` |  | chart value | The hub's https:// or wss:// URL. Setting it makes this joined cluster a member: the elected leader dials the hub, proves the installation key and answers the hub's per-person reviews with this cluster's own SubjectAccessReview. Nothing listens for the hub; needs --registry. |
+| `-idp-cert-manager-chart` | `string` |  | chart value | Profile idp: the cert-manager chart (<oci chart>@&lt;digest&gt;) the operator installs through a Flux OCIRepository and HelmRelease once Flux is served. Empty removes that HelmRelease and keeps the CRDs. |
+| `-idp-gateway-chart` | `string` |  | chart value | Profile idp: the Envoy Gateway chart (<oci chart>@&lt;digest&gt;) the operator installs through a Flux OCIRepository and HelmRelease once Flux is served. Empty removes that HelmRelease and keeps the CRDs. |
+| `-idp-gateway-class` | `string` |  | chart value | Profile idp: the public GatewayClass the operator creates once Envoy Gateway is served, beside &lt;name&gt;-internal (ClusterIP); it never deletes either. |
 | `-idp-recorder` | `string` |  | chart value | Profile idp: what the chart decided about the delivery recorder (on, off, no-signer, no-streams, signer-incomplete or delivery-off); advertised in the detected ConfigMap, never acted on. |
 | `-interface-name-match-discovery` | `bool` |  | chart value | Enable resolving an unbound interface's Service port by matching a Service port whose name equals the interface name (positive availability assist only; never produces an absent or error result). |
 | `-kernel-evidence-namespace` | `string` |  | chart value | Namespace the node agent publishes NodeRuntimeObservation objects and heartbeat Leases to. Empty uses --node-agent-namespace. |
@@ -134,7 +137,7 @@ Controller flags and their exact defaults are captured from the operator's real 
 | `-node-agent-namespace` | `string` | `pacto-node-agent` | always on | Dedicated namespace the node agent runs and publishes in. The operator labels it privileged for Pod Security, so it must not be the operator namespace. |
 | `-node-agent-publish-interval` | `duration` | `30s` | chart value | How often each node agent publishes its node's NodeRuntimeObservation. |
 | `-owner-policy` | `string` |  | chart value | File holding the owner policy (policy.json from the chart's declare block): who may set a service owner. Published in the target snapshot; empty publishes none. |
-| `-profile` | `string` | `default` | chart value | Installation profile the chart rendered (default, hardened, idp or hardened,idp); advertised in the detected ConfigMap, never acted on. |
+| `-profile` | `string` | `default` | chart value | Installation profile the chart rendered (default, hardened, idp or hardened,idp); advertised in the detected ConfigMap; under idp it also runs the Envoy Gateway and cert-manager installer. |
 | `-publishers-default-branch` | `string` | `main` | chart value | The default branch whose CI the derived publisher rule accepts. |
 | `-publishers-policy` | `string` |  | chart value | The signed delivery policy's tag reference (delivery.publishers.policy): once verified, its publisher rules replace the derived rule and its signer class rules classify who signed an owner change, as the fleet does. |
 | `-publishers-policy-signers` | `string` |  | chart value | A trust config (YAML) whose role: policy keys sign the delivery policy. Required with --publishers-policy. |

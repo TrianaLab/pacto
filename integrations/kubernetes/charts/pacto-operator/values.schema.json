@@ -391,6 +391,26 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "gateway": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "install": {
+              "type": "boolean",
+              "description": "Install upstream Envoy Gateway through Flux and create the GatewayClasses pacto and pacto-internal. Needs profile idp and Flux; refused when Envoy Gateway is already installed."
+            }
+          }
+        },
+        "certManager": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "install": {
+              "type": "boolean",
+              "description": "Install upstream cert-manager through Flux. Needs profile idp and Flux; refused when cert-manager is already installed."
+            }
+          }
+        },
         "crossplane": {
           "type": "object",
           "additionalProperties": false,

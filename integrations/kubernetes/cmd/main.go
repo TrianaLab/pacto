@@ -57,6 +57,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/delivery"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/detection"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/evidence"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/idpinstalls"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/inferredpublish"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/installkey"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/linker"
@@ -179,6 +180,7 @@ type options struct {
 	allowed              *pvalidation.AllowedLists
 	crossplaneOfferings  bool
 	adapter              adapterOptions
+	idpInstalls          idpinstalls.Installer
 	registryPullSecret   string
 	registryPushPrefixes []string
 
@@ -496,7 +498,7 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 	bindResourceFlags(fs, &o.nodeAgentResources, "node-agent", "node agent")
 	fs.StringVar(&o.profile, "profile", "default",
 		"Installation profile the chart rendered (default, hardened, idp or hardened,idp); "+
-			"advertised in the detected ConfigMap, never acted on.")
+			"advertised in the detected ConfigMap; under idp it also runs the Envoy Gateway and cert-manager installer.")
 	fs.StringVar(&o.registry, "registry", "",
 		"The installation registry (host/path): Pacto publishes the target snapshot and inferred contracts under it "+
 			"and pushes nowhere else; empty turns those features off.")
@@ -527,6 +529,7 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 		"Push each Crossplane XRD as an inferred offering to <registry>/pacto-inferred/crossplane-<clusterID>/services. "+
 			"Needs --registry and a cluster-wide operator; the operator only reads XRDs and Compositions.")
 	bindAdapterFlags(fs, &o.adapter)
+	bindIdpInstallFlags(fs, &o.idpInstalls)
 	fs.BoolVar(&o.memberRequests, "member-requests", false,
 		"Take member requests: the elected leader reads this cluster's request stream in <registry>/pacto-targets and "+
 			"raises one promote, as an agent on the person's behalf, for each request a person signed that this cluster's "+
@@ -711,6 +714,7 @@ func main() {
 		os.Exit(1)
 	}
 	addStorageMigration(mgr, o.namespaces)
+	addIdpInstalls(mgr, &o, operatorNamespace)
 	// +kubebuilder:scaffold:builder
 
 	if err := addComponents(mgr, &o, operatorNamespace, publishKeychain, keychain, pactoReconciler); err != nil {
@@ -1008,6 +1012,35 @@ func idpPieces(inst *detect.Installation, gate *evidence.Gate, enabled bool, rec
 	return func() []detect.Entry {
 		return append([]detect.Entry{evidence.Piece(gate, enabled), detect.RecorderPiece(recorder)},
 			evidence.ProvisionerPiece(adapter)...)
+	}
+}
+
+func bindIdpInstallFlags(fs *flag.FlagSet, i *idpinstalls.Installer) {
+	fs.StringVar(&i.GatewayChart, "idp-gateway-chart", "",
+		"Profile idp: the Envoy Gateway chart (<oci chart>@<digest>) the operator installs through a Flux "+
+			"OCIRepository and HelmRelease once Flux is served. Empty removes that HelmRelease and keeps the CRDs.")
+	fs.StringVar(&i.CertManagerChart, "idp-cert-manager-chart", "",
+		"Profile idp: the cert-manager chart (<oci chart>@<digest>) the operator installs through a Flux "+
+			"OCIRepository and HelmRelease once Flux is served. Empty removes that HelmRelease and keeps the CRDs.")
+	fs.StringVar(&i.GatewayClass, "idp-gateway-class", "",
+		"Profile idp: the public GatewayClass the operator creates once Envoy Gateway is served, beside "+
+			"<name>-internal (ClusterIP); it never deletes either.")
+}
+
+// addIdpInstalls runs the Envoy Gateway and cert-manager installer under profile idp (never hardened), so a
+// value turned off still removes its HelmRelease. It needs the operator's fullname, which names its objects.
+func addIdpInstalls(mgr ctrl.Manager, o *options, namespace string) {
+	profiles, _ := detection.ParseProfile(o.profile)
+	fullname := os.Getenv("OPERATOR_DEPLOYMENT_NAME")
+	if !slices.Contains(profiles, "idp") || slices.Contains(profiles, "hardened") || fullname == "" {
+		return
+	}
+	i := &o.idpInstalls
+	i.Client, i.Served = dynamic.NewForConfigOrDie(mgr.GetConfig()), detection.ServedFor(mgr.GetConfig())
+	i.Namespace, i.Fullname, i.Log = namespace, fullname, ctrl.Log.WithName("idp-installs")
+	if err := mgr.Add(i); err != nil {
+		setupLog.Error(err, "Failed to add the idp installs")
+		os.Exit(1)
 	}
 }
 

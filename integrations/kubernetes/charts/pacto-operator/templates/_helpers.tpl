@@ -200,6 +200,13 @@ Controller arguments derived from values
 {{- end }}
 - --chart-version={{ .Chart.Version }}
 {{- include "pacto-operator.allowedArgs" . }}
+{{- if include "pacto-operator.idpGateway" . }}
+- --idp-gateway-chart={{ include "pacto-operator.pinnedChart" (list . "envoy-gateway") }}
+- --idp-gateway-class=pacto
+{{- end }}
+{{- if include "pacto-operator.idpCertManager" . }}
+- --idp-cert-manager-chart={{ include "pacto-operator.pinnedChart" (list . "cert-manager") }}
+{{- end }}
 {{- if not (dig "offerings" "enabled" true (.Values.crossplane | default dict)) }}
 - --crossplane-offerings=false
 {{- end }}
@@ -1271,6 +1278,14 @@ The schema refuses an unknown name first: that fail backs up
 {{- end }}
 {{- $allowed := dig "allowed" dict (.Values.idp | default dict) }}
 {{- if and (or $allowed.domains $allowed.issuers $allowed.identityProviders) (not (include "pacto-operator.idp" .)) }}{{ fail "idp.allowed needs profile idp" }}{{ end }}
+{{- range $key, $product := dict "gateway" "Envoy Gateway" "certManager" "cert-manager" }}
+{{- if dig $key "install" false ($.Values.idp | default dict) }}
+{{- if include "pacto-operator.hardened" $ }}{{ fail (printf "profile hardened renders no ClusterRole: leave idp.%s.install false" $key) }}{{ end }}
+{{- if not (include "pacto-operator.idp" $) }}{{ fail (printf "idp.%s.install needs profile idp" $key) }}{{ end }}
+{{- if not (or (include "pacto-operator.idpFlux" $) ($.Capabilities.APIVersions.Has "helm.toolkit.fluxcd.io/v2")) }}{{ fail (printf "idp.%s.install installs %s through Flux: set idp.flux.install=true or install Flux first" $key $product) }}{{ end }}
+{{- with include (printf "pacto-operator.%sForeign" $key) $ }}{{ fail (printf "%s is already installed (%s): leave idp.%s.install false" $product . $key) }}{{ end }}
+{{- end }}
+{{- end }}
 {{- if dig "crossplane" "install" false (.Values.idp | default dict) }}
 {{- if include "pacto-operator.hardened" . }}{{ fail "profile hardened renders no ClusterRole: leave idp.crossplane.install false" }}{{ end }}
 {{- if not (include "pacto-operator.idp" .) }}{{ fail "idp.crossplane.install needs profile idp" }}{{ end }}
@@ -1306,6 +1321,59 @@ CRDs outlive Crossplane, so only a running Deployment counts.
 {{- end }}
 {{- end }}
 {{- with $foreign }}{{ first . }}{{ end }}
+{{- end }}
+{{- end }}
+
+{{/*
+Envoy Gateway and cert-manager under idp.gateway.install and
+idp.certManager.install: profile idp, not hardened. The operator applies
+their Flux objects (the chart cannot render a Flux object in the release that
+installs the Flux CRDs); profileChecks refuses the other combinations.
+*/}}
+{{- define "pacto-operator.idpGateway" -}}
+{{- if and (dig "gateway" "install" false (.Values.idp | default dict)) (include "pacto-operator.idp" .) (not (include "pacto-operator.hardened" .)) }}true{{ end }}
+{{- end }}
+
+{{- define "pacto-operator.idpCertManager" -}}
+{{- if and (dig "certManager" "install" false (.Values.idp | default dict)) (include "pacto-operator.idp" .) (not (include "pacto-operator.hardened" .)) }}true{{ end }}
+{{- end }}
+
+{{/*
+The upstream chart pinned in files/<name>/VERSION as <chart>@<digest>.
+*/}}
+{{- define "pacto-operator.pinnedChart" -}}
+{{- $v := (index . 0).Files.Get (printf "files/%s/VERSION" (index . 1)) }}
+{{- printf "%s@%s" (regexFind "(?m)^chart: .*$" $v | trimPrefix "chart: ") (regexFind "(?m)^digest: .*$" $v | trimPrefix "digest: ") }}
+{{- end }}
+
+{{/*
+On a live render, a GatewayClass of Envoy Gateway's controller other than
+pacto and pacto-internal: another Envoy Gateway serves it. Empty otherwise.
+*/}}
+{{- define "pacto-operator.gatewayForeign" -}}
+{{- if include "pacto-operator.liveRender" . }}
+{{- range (lookup "gateway.networking.k8s.io/v1" "GatewayClass" "" "").items | default list }}
+{{- if and (eq (dig "spec" "controllerName" "" .) "gateway.envoyproxy.io/gatewayclass-controller") (not (has .metadata.name (list "pacto" "pacto-internal"))) }}
+{{- printf "GatewayClass %s " .metadata.name }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+On a live render, the cert-manager Certificate CRD when this release's
+HelmRelease (<fullname>-cert-manager in the release namespace) did not
+install it. Flux installs the CRDs, so they carry Flux's labels, never this
+release's Helm annotations.
+*/}}
+{{- define "pacto-operator.certManagerForeign" -}}
+{{- if include "pacto-operator.liveRender" . }}
+{{- with lookup "apiextensions.k8s.io/v1" "CustomResourceDefinition" "" "certificates.cert-manager.io" }}
+{{- $l := .metadata.labels | default dict }}
+{{- if not (and (eq (index $l "helm.toolkit.fluxcd.io/name" | default "") (printf "%s-cert-manager" (include "pacto-operator.fullname" $))) (eq (index $l "helm.toolkit.fluxcd.io/namespace" | default "") $.Release.Namespace)) }}
+{{- print "CustomResourceDefinition certificates.cert-manager.io" }}
+{{- end }}
+{{- end }}
 {{- end }}
 {{- end }}
 

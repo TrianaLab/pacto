@@ -1,0 +1,202 @@
+# Envoy Gateway and cert-manager under idp.gateway.install and
+# idp.certManager.install: the chart passes the digest-pinned chart references
+# to the operator, which applies the Flux objects once Flux is served; the
+# chart itself renders no OCIRepository or HelmRelease.
+suite: idp exposure installs
+templates:
+  - templates/deployment.yaml
+  - templates/idp/installer.yaml
+  - templates/idp/flux.yaml
+  - templates/NOTES.txt
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+capabilities:
+  apiVersions:
+    - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+tests:
+  - it: passes the pinned charts and the GatewayClass under profile idp with Flux
+    template: templates/deployment.yaml
+    set: {profile: idp, idp.flux.install: true, idp.gateway.install: true, idp.certManager.install: true}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --idp-gateway-chart=oci://docker.io/envoyproxy/gateway-helm@sha256:dcb82a14c04b426615a71d97222c7edf9f5ff58b800d241e71ac5784ae6dc7b7
+      - contains: {path: 'spec.template.spec.containers[0].args', content: --idp-gateway-class=pacto}
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --idp-cert-manager-chart=oci://quay.io/jetstack/charts/cert-manager@sha256:e482675aec32862d323a9218293ff7de81192337998615e4378c56498473f240
+
+  - it: passes no install flag by default or under idp with the values off
+    template: templates/deployment.yaml
+    set: {profile: idp}
+    asserts:
+      - notContains: {path: 'spec.template.spec.containers[0].args', content: --idp-gateway-class=pacto}
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --idp-gateway-chart=oci://docker.io/envoyproxy/gateway-helm@sha256:dcb82a14c04b426615a71d97222c7edf9f5ff58b800d241e71ac5784ae6dc7b7
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --idp-cert-manager-chart=oci://quay.io/jetstack/charts/cert-manager@sha256:e482675aec32862d323a9218293ff7de81192337998615e4378c56498473f240
+
+  - it: renders with Flux already served instead of idp.flux.install
+    template: templates/deployment.yaml
+    set: {profile: idp, idp.certManager.install: true}
+    capabilities:
+      apiVersions:
+        - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+        - helm.toolkit.fluxcd.io/v2
+    asserts:
+      - hasDocuments: {count: 1}
+
+  - it: refuses the values without Flux
+    template: templates/deployment.yaml
+    set: {profile: idp, idp.gateway.install: true}
+    asserts:
+      - failedTemplate:
+          errorMessage: "idp.gateway.install installs Envoy Gateway through Flux: set idp.flux.install=true or install Flux first"
+
+  - it: refuses the values outside profile idp
+    template: templates/deployment.yaml
+    set: {idp.certManager.install: true}
+    asserts:
+      - failedTemplate: {errorMessage: idp.certManager.install needs profile idp}
+
+  - it: refuses the values under hardened
+    template: templates/deployment.yaml
+    set: {profile: [hardened, idp], controller.watchNamespaces: [payments], idp.gateway.install: true}
+    asserts:
+      - failedTemplate:
+          errorMessage: "profile hardened renders no ClusterRole: leave idp.gateway.install false"
+
+  - it: refuses over another Envoy Gateway
+    template: templates/deployment.yaml
+    set: {profile: idp, idp.gateway.install: true}
+    capabilities:
+      apiVersions:
+        - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+        - helm.toolkit.fluxcd.io/v2
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr: {group: "", version: v1, resource: namespaces}
+          namespaced: false
+        "gateway.networking.k8s.io/v1/GatewayClass":
+          gvr: {group: gateway.networking.k8s.io, version: v1, resource: gatewayclasses}
+          namespaced: false
+      objects:
+        - {kind: Namespace, apiVersion: v1, metadata: {name: kube-system}}
+        - kind: GatewayClass
+          apiVersion: gateway.networking.k8s.io/v1
+          metadata: {name: eg}
+          spec: {controllerName: gateway.envoyproxy.io/gatewayclass-controller}
+    asserts:
+      - failedTemplate:
+          errorMessage: "Envoy Gateway is already installed (GatewayClass eg ): leave idp.gateway.install false"
+
+  - it: refuses over a cert-manager this release did not install
+    template: templates/deployment.yaml
+    set: {profile: idp, idp.certManager.install: true}
+    capabilities:
+      apiVersions:
+        - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+        - helm.toolkit.fluxcd.io/v2
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr: {group: "", version: v1, resource: namespaces}
+          namespaced: false
+        "apiextensions.k8s.io/v1/CustomResourceDefinition":
+          gvr: {group: apiextensions.k8s.io, version: v1, resource: customresourcedefinitions}
+          namespaced: false
+      objects:
+        - {kind: Namespace, apiVersion: v1, metadata: {name: kube-system}}
+        - kind: CustomResourceDefinition
+          apiVersion: apiextensions.k8s.io/v1
+          metadata:
+            name: certificates.cert-manager.io
+            labels: {app.kubernetes.io/instance: cert-manager}
+    asserts:
+      - failedTemplate:
+          errorMessage: "cert-manager is already installed (CustomResourceDefinition certificates.cert-manager.io): leave idp.certManager.install false"
+
+  - it: an upgrade over its own cert-manager CRD and GatewayClasses renders
+    template: templates/deployment.yaml
+    set: {profile: idp, idp.gateway.install: true, idp.certManager.install: true}
+    release: {upgrade: true}
+    capabilities:
+      apiVersions:
+        - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+        - helm.toolkit.fluxcd.io/v2
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr: {group: "", version: v1, resource: namespaces}
+          namespaced: false
+        "gateway.networking.k8s.io/v1/GatewayClass":
+          gvr: {group: gateway.networking.k8s.io, version: v1, resource: gatewayclasses}
+          namespaced: false
+        "apiextensions.k8s.io/v1/CustomResourceDefinition":
+          gvr: {group: apiextensions.k8s.io, version: v1, resource: customresourcedefinitions}
+          namespaced: false
+      objects:
+        - {kind: Namespace, apiVersion: v1, metadata: {name: kube-system}}
+        - kind: GatewayClass
+          apiVersion: gateway.networking.k8s.io/v1
+          metadata: {name: pacto}
+          spec: {controllerName: gateway.envoyproxy.io/gatewayclass-controller}
+        - kind: GatewayClass
+          apiVersion: gateway.networking.k8s.io/v1
+          metadata: {name: pacto-internal}
+          spec: {controllerName: gateway.envoyproxy.io/gatewayclass-controller}
+        - kind: CustomResourceDefinition
+          apiVersion: apiextensions.k8s.io/v1
+          metadata:
+            name: certificates.cert-manager.io
+            labels:
+              helm.toolkit.fluxcd.io/name: pacto-operator-cert-manager
+              helm.toolkit.fluxcd.io/namespace: pacto-operator-system
+    asserts:
+      - hasDocuments: {count: 1}
+
+  - it: renders the installer ServiceAccount only with an install value on
+    template: templates/idp/installer.yaml
+    set: {profile: idp, idp.flux.install: true, idp.certManager.install: true}
+    asserts:
+      - containsDocument: {kind: ServiceAccount, apiVersion: v1, name: pacto-operator-idp-installer, namespace: pacto-operator-system, any: true}
+      - containsDocument: {kind: ClusterRoleBinding, apiVersion: rbac.authorization.k8s.io/v1, name: pacto-operator-idp-installer, any: true}
+      - containsDocument: {kind: Role, apiVersion: rbac.authorization.k8s.io/v1, name: pacto-operator-idp-installs, namespace: pacto-operator-system, any: true}
+      # The GatewayClass rights come only with idp.gateway.install.
+      - hasDocuments: {count: 7}
+
+  - it: keeps only the operator's removal rights under idp with the values off
+    template: templates/idp/installer.yaml
+    set: {profile: idp}
+    asserts:
+      - hasDocuments: {count: 2}
+      - containsDocument: {kind: Role, apiVersion: rbac.authorization.k8s.io/v1, name: pacto-operator-idp-installs, namespace: pacto-operator-system, any: true}
+
+  - it: renders nothing of the installs outside profile idp
+    template: templates/idp/installer.yaml
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: renders no Flux object of its own
+    set: {profile: idp, idp.flux.install: true, idp.gateway.install: true, idp.certManager.install: true}
+    asserts:
+      - notMatchRegexRaw: {pattern: '(?m)^kind: (OCIRepository|HelmRelease)$'}
+        template: templates/idp/installer.yaml
+      - notMatchRegexRaw: {pattern: '(?m)^kind: (OCIRepository|HelmRelease)$'}
+        template: templates/idp/flux.yaml
+
+  - it: names the catalog start under profile idp only
+    template: templates/NOTES.txt
+    set: {profile: idp}
+    asserts:
+      - matchRegexRaw:
+          pattern: "Copy an offering catalog: pacto block plan offering --start catalog:<pack> --registry <registry>"
+
+  - it: never names the catalog start outside profile idp
+    template: templates/NOTES.txt
+    asserts:
+      - notMatchRegexRaw: {pattern: offering catalog}

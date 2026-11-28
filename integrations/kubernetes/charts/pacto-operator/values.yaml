@@ -63,6 +63,23 @@ idp:
     # Crossplane core and keeps its CRDs, XRDs, Compositions and claims. See
     # https://pacto.run/latest/integrations/kubernetes/profiles/#crossplane
     install: false
+  gateway:
+    # -- Install upstream Envoy Gateway (the chart pinned by digest in files/envoy-gateway/VERSION) through
+    # Flux, and create the two GatewayClasses the reference compositions target: `pacto` (public, a
+    # LoadBalancer Service) and `pacto-internal` (a ClusterIP Service), each with an EnvoyProxy that
+    # merges its Gateways. The pinned chart creates no GatewayClass through its values, so the operator
+    # applies both once Envoy Gateway's API is served. Needs profile idp and Flux (idp.flux.install or
+    # one already running); refused when Envoy Gateway is already installed. To bring another
+    # implementation, leave this off and create GatewayClasses `pacto` and `pacto-internal` for it: no
+    # contract changes. Turning it off removes the Envoy Gateway release and keeps its CRDs, both
+    # GatewayClasses and every Gateway and route.
+    install: false
+  certManager:
+    # -- Install upstream cert-manager (the chart pinned by digest in files/cert-manager/VERSION) through
+    # Flux, with its CRDs. Needs profile idp and Flux (idp.flux.install or one already running); refused
+    # when cert-manager is already installed. Any implementation of the cert-manager API works in its
+    # place. Turning it off removes the cert-manager release and keeps its CRDs, issuers and certificates.
+    install: false
   allowed:
     # -- DNS names a host an offering field closed with `x-pacto-allowed: domains`
     # may equal or sit under (no `*`). Needs profile idp. Empty allows no host.
