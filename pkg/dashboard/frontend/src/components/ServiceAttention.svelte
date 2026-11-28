@@ -73,7 +73,7 @@
             <p class="sa-meta t-meta">
               <code>{it.code}</code>
               <span>{attentionCategoryLabel(it.category)}</span>
-              {#if it.entity?.kind !== 'service'}<span title={it.entity?.key}><bdi>{plainIds(it.entity?.label || it.entity?.key)}</bdi></span>{/if}
+              {#if it.entity?.kind !== 'service'}<span title={it.entity?.key}><bdi data-format>{plainIds(it.entity?.label || it.entity?.key)}</bdi></span>{/if}
               {#if it.source}<span>seen by {it.source}</span>{/if}
               {#if asOf}<span>as of {asOf}</span>{/if}
             </p>

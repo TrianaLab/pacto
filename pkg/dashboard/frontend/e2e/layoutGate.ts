@@ -2809,7 +2809,11 @@ export async function layoutProblems(page: Page): Promise<string[]> {
       // ellipses): the head is the title's start (4 or more characters), the tail its end
       // (5 or more), each middle piece sits in order between them, and a name of 12 code
       // points or fewer is never elided.
-      let ok = t === title;
+      // A label cuts a uid or a digest in it as plainIds (src/lib/format.ts) does, with the
+      // whole value in the title: that is the title as a label shows it, not a cut name.
+      const plain = title.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]*|sha256:[0-9a-f]{12,}/gi, (id) =>
+        id.startsWith('sha256:') ? id.slice(0, 14) : id.slice(0, 8));
+      let ok = t === title || t === plain;
       if (elided) {
         const cp = (x: string) => [...x].length;
         const head = parts[0], tail = parts[parts.length - 1];
