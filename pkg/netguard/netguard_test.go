@@ -1,0 +1,78 @@
+package netguard
+
+import (
+	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+)
+
+var errRefused = errors.New("internal address refused")
+
+func TestControlRefusesInternalAddresses(t *testing.T) {
+	for addr, refused := range map[string]bool{
+		"127.0.0.1:443":              true, // loopback
+		"[::1]:443":                  true,
+		"[::ffff:127.0.0.1]:443":     true, // v4-mapped loopback
+		"10.0.0.7:80":                true, // RFC 1918
+		"172.16.4.2:80":              true,
+		"192.168.1.1:80":             true,
+		"169.254.169.254:80":         true, // cloud metadata (link-local)
+		"[fd00:ec2::254]:80":         true, // cloud metadata over IPv6 (unique local)
+		"[fe80::1]:80":               true, // link-local
+		"0.0.0.0:80":                 true, // unspecified
+		"8.8.8.8:443":                false,
+		"[2001:4860:4860::8888]:443": false,
+		"garbage":                    true,
+		"not-an-ip:80":               true,
+	} {
+		if err := Control(errRefused)("tcp", addr, nil); (err != nil) != refused {
+			t.Errorf("Control(%q) = %v, want refused %v", addr, err, refused)
+		}
+	}
+}
+
+// A name that resolves to an internal address is refused at dial time; a host
+// the open list names is dialed as it is.
+func TestTransportRefusesAResolvedInternalAddress(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	t.Cleanup(srv.Close)
+	_, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
+	named := "localhost:" + port
+
+	get := func(rt http.RoundTripper) error {
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+named+"/", nil)
+		resp, err := rt.RoundTrip(req)
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+		return err
+	}
+	if err := get(Transport(nil, errRefused, nil)); !errors.Is(err, errRefused) {
+		t.Errorf("dial of a name resolving to loopback: error = %v, want %v", err, errRefused)
+	}
+	if err := get(Transport(nil, errRefused, []string{named})); err != nil {
+		t.Errorf("dial of an open host:port: %v", err)
+	}
+	if err := get(Transport(nil, errRefused, []string{"localhost"})); err != nil {
+		t.Errorf("dial of an open host: %v", err)
+	}
+}
+
+func TestProxyHosts(t *testing.T) {
+	proxy, _ := url.Parse("http://proxy.corp:3128")
+	if got := proxyHosts(http.ProxyURL(proxy)); !slices.Equal(got, []string{"proxy.corp", "proxy.corp"}) {
+		t.Errorf("proxyHosts = %v", got)
+	}
+	if got := proxyHosts(nil); got != nil {
+		t.Errorf("proxyHosts(nil) = %v", got)
+	}
+	none := func(*http.Request) (*url.URL, error) { return nil, nil }
+	if got := proxyHosts(none); got != nil {
+		t.Errorf("proxyHosts(no proxy) = %v", got)
+	}
+}

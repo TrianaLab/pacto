@@ -210,6 +210,24 @@ tests:
           path: spec.template.spec.containers[0].args
           content: '--gate-providers=[{"allowPlainHTTP":true,"name":"mira","type":"mira","url":"http://mira.observability:4318"},{"name":"evals","signers":[{"name":"evals-ci","publicKey":"-----BEGIN PUBLIC KEY-----"}],"type":"eval","url":"http://localhost:8080"}]'
 
+  - it: passes allowPrivate through for a provider inside the cluster
+    template: templates/delivery/deployment.yaml
+    set:
+      delivery.gates.providers:
+        - {name: mira, type: mira, url: "https://mira.observability:4318", allowPrivate: true}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: '--gate-providers=[{"allowPrivate":true,"name":"mira","type":"mira","url":"https://mira.observability:4318"}]'
+
+  - it: refuses an allowPrivate that is not a boolean
+    template: templates/delivery/deployment.yaml
+    set:
+      delivery.gates.providers:
+        - {name: mira, type: mira, url: "https://mira.observability:4318", allowPrivate: "yes"}
+    asserts:
+      - failedTemplate: {}
+
   - it: refuses an eval provider that trusts no runner signer
     template: templates/delivery/deployment.yaml
     set:

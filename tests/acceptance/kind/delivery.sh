@@ -364,7 +364,7 @@ STATS_REPO="acme/pacto-stats"
 OP_HEALTH=() DL_HEALTH=()
 if phase_runs health; then
   OP_HEALTH=(--set nodeAgent.enabled=true --set nodeAgent.publishInterval=5s)
-  DL_HEALTH=(--set-json "delivery.gates.providers=[{\"name\":\"mira\",\"type\":\"mira\",\"url\":\"http://mira.${NS}.svc.cluster.local:4318\",\"allowPlainHTTP\":true}]")
+  DL_HEALTH=(--set-json "delivery.gates.providers=[{\"name\":\"mira\",\"type\":\"mira\",\"url\":\"http://mira.${NS}.svc.cluster.local:4318\",\"allowPlainHTTP\":true,\"allowPrivate\":true}]")
 fi
 # The Pacto chart install and rollout below are the product under test, not
 # infrastructure: it runs once and a failure is a FAIL, never a retry. One chart

@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/netguard"
 )
 
 // GateRuntime is the built-in claim gate: what the running version does
@@ -84,6 +86,12 @@ type ProviderConfig struct {
 	// AllowPlainHTTP lets a provider off loopback use http://. Nothing then
 	// protects its answers in transit, so it is for test clusters only.
 	AllowPlainHTTP bool `json:"allowPlainHTTP,omitempty"`
+	// AllowPrivate lets the promoter dial the provider on a loopback,
+	// private or link-local address, for a provider a person runs inside
+	// the cluster. Without it such an address is refused when it is dialed,
+	// after name resolution, so a name that resolves into the cluster network
+	// or to a metadata endpoint gets no request.
+	AllowPrivate bool `json:"allowPrivate,omitempty"`
 	// Signers are the runners an eval provider trusts, each a named public
 	// key or keyless identity: an answer counts only when one of them signed
 	// it, and the verdict names the one that did. An eval provider needs at
@@ -122,6 +130,10 @@ func NewGates(configs []ProviderConfig, client *http.Client, open func(TrustedKe
 		if c.Type != ProviderEval && len(c.Signers) > 0 {
 			return nil, fmt.Errorf("gate provider %q: only an eval provider takes signers", c.Name)
 		}
+		client, err := providerClient(client, c)
+		if err != nil {
+			return nil, err
+		}
 		switch c.Type {
 		case ProviderMira:
 			gates[c.Name] = Mira{URL: c.URL, Client: client}
@@ -159,6 +171,25 @@ func checkProviderURL(c ProviderConfig) error {
 		return fmt.Errorf("gate provider %q: the url must not carry a user or password", c.Name)
 	}
 	return nil
+}
+
+// errInternalProvider is the dial of a provider on an internal address that
+// does not set allowPrivate. The check reads Unknown, never Pass.
+var errInternalProvider = errors.New("its address is loopback, private or link-local, and the provider does not set allowPrivate")
+
+// providerClient is client with its dials kept off internal addresses,
+// unless the provider sets allowPrivate.
+func providerClient(client *http.Client, c ProviderConfig) (*http.Client, error) {
+	if c.AllowPrivate {
+		return client, nil
+	}
+	base, ok := client.Transport.(*http.Transport)
+	if client.Transport != nil && !ok {
+		return nil, fmt.Errorf("gate provider %q: its client's transport cannot be kept off internal addresses: set allowPrivate", c.Name)
+	}
+	guarded := *client
+	guarded.Transport = netguard.Transport(base, errInternalProvider, nil)
+	return &guarded, nil
 }
 
 // loopback reports whether host is this machine.

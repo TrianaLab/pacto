@@ -1527,6 +1527,9 @@
                   "allowPlainHTTP": {
                     "type": "boolean"
                   },
+                  "allowPrivate": {
+                    "type": "boolean"
+                  },
                   "signers": {
                     "type": "array",
                     "items": {

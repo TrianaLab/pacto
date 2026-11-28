@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -321,7 +322,7 @@ func TestGatesNeverFollowARedirect(t *testing.T) {
 		http.Redirect(w, r, elsewhere.URL+"/latest/meta-data", http.StatusTemporaryRedirect)
 	}))
 	defer provider.Close()
-	gates, err := NewGates([]ProviderConfig{{Name: "dd", Type: ProviderHTTP, URL: provider.URL}}, provider.Client(), openAny)
+	gates, err := NewGates([]ProviderConfig{{Name: "dd", Type: ProviderHTTP, URL: provider.URL, AllowPrivate: true}}, provider.Client(), openAny)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -329,6 +330,51 @@ func TestGatesNeverFollowARedirect(t *testing.T) {
 		t.Fatalf("a redirect was followed: %+v (hit %v)", v, hit.Load())
 	}
 }
+
+// TestGatesRefuseInternalAddresses: a provider on a loopback, private or
+// link-local address (cloud metadata included), or behind a name that resolves
+// to one, gets no request unless it sets allowPrivate; the check is Unknown.
+func TestGatesRefuseInternalAddresses(t *testing.T) {
+	var hit atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hit.Store(true)
+		_, _ = io.WriteString(w, `{"subject":"`+dA+`","result":"Pass","citation":{"q":"up"}}`)
+	}))
+	defer srv.Close()
+	_, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
+	for _, u := range []string{srv.URL, "http://localhost:" + port, "http://169.254.169.254/latest", "http://10.0.0.7:8080",
+		"http://172.16.4.2", "http://192.168.1.1", "http://[fd00:ec2::254]", "http://0.0.0.0:" + port} {
+		gates, err := NewGates([]ProviderConfig{{Name: "dd", Type: ProviderHTTP, URL: u, AllowPlainHTTP: true}}, srv.Client(), openAny)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v := gates["dd"].Check(context.Background(), gateIn(), nil); v.Result != Unknown || !strings.Contains(v.Message, "allowPrivate") {
+			t.Errorf("%s: %+v", u, v)
+		}
+	}
+	if hit.Load() {
+		t.Fatal("a provider on an internal address got a request")
+	}
+	gates, err := NewGates([]ProviderConfig{{Name: "dd", Type: ProviderHTTP, URL: srv.URL, AllowPrivate: true}}, srv.Client(), openAny)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := gates["dd"].Check(context.Background(), gateIn(), nil); v.Result != Pass || !hit.Load() {
+		t.Errorf("allowPrivate: %+v", v)
+	}
+	odd := &http.Client{Transport: gateRoundTripper(nil)}
+	if _, err := NewGates([]ProviderConfig{{Name: "dd", Type: ProviderHTTP, URL: "https://hooks.example"}}, odd, openAny); err == nil || !strings.Contains(err.Error(), "allowPrivate") {
+		t.Errorf("a transport the guard cannot wrap: %v", err)
+	}
+	if _, err := NewGates([]ProviderConfig{{Name: "dd", Type: ProviderHTTP, URL: "https://hooks.example", AllowPrivate: true}}, odd, openAny); err != nil {
+		t.Errorf("allowPrivate with any transport: %v", err)
+	}
+}
+
+// gateRoundTripper is an http.RoundTripper from a function, for tests.
+type gateRoundTripper func(*http.Request) (*http.Response, error)
+
+func (f gateRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 // TestWebhookFailCitesTheVersion: a Fail needs no citation of its own; it
 // still names the version it judged.
