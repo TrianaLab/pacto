@@ -188,23 +188,7 @@ func Encode(res Result) ([]byte, error) {
 		if o := res.Installation.Offerings; o != nil && len(o.Observed) > MaxObservedOfferings {
 			return nil, fmt.Errorf("detection installation advertises %d offerings, more than %d", len(o.Observed), MaxObservedOfferings)
 		}
-		inst := *res.Installation
-		inst.Pushes = slices.Clone(inst.Pushes)
-		inst.Profile = slices.Clone(inst.Profile)
-		if inst.LastPush != nil {
-			lp := *inst.LastPush
-			inst.LastPush = &lp
-		}
-		if inst.Offerings != nil {
-			o := *inst.Offerings
-			o.Observed = slices.Clone(o.Observed)
-			inst.Offerings = &o
-		}
-		if inst.Allowed != nil {
-			a := *inst.Allowed // sanitize replaces the lists, never edits them
-			inst.Allowed = &a
-		}
-		res.Installation = &inst
+		res.Installation = cloneInstallation(*res.Installation)
 	}
 	res.SchemaVersion = SchemaVersion
 	res.ManagedResources = slices.Clone(res.ManagedResources)
@@ -213,6 +197,27 @@ func Encode(res Result) ([]byte, error) {
 	slices.SortStableFunc(res.Entries, func(a, b Entry) int { return strings.Compare(a.Kind, b.Kind) })
 	sanitize(&res)
 	return json.Marshal(res)
+}
+
+// cloneInstallation copies inst deep enough that sanitize, which writes
+// through these fields, never edits the caller's Result.
+func cloneInstallation(inst Installation) *Installation {
+	inst.Pushes = slices.Clone(inst.Pushes)
+	inst.Profile = slices.Clone(inst.Profile)
+	if inst.LastPush != nil {
+		lp := *inst.LastPush
+		inst.LastPush = &lp
+	}
+	if inst.Offerings != nil {
+		o := *inst.Offerings
+		o.Observed = slices.Clone(o.Observed)
+		inst.Offerings = &o
+	}
+	if inst.Allowed != nil {
+		a := *inst.Allowed // sanitize replaces the lists, never edits them
+		inst.Allowed = &a
+	}
+	return &inst
 }
 
 // UnknownEntry is an entry of kind that could not be read, and why.
