@@ -1867,7 +1867,8 @@ export function installScaleFixture(): void {
     const attribution = { provenance: 'inferred', asOf: env.asOf, snapshotId: 'fixture-snapshot', ...(f.attributionPartial ? { partial: true } : {}) };
     return {
       ...env, runs: 1180, distinctChanges: 860, environmentOrder: 'stages', environments: f.envs,
-      totals: { ...totals, consumersProtected: { count: 120, unknown: 4, partial: 1 }, environments: f.envs.map(({ upstream: _u, parents: _p, depth: _d, chainEnd: _c, cycle: _y, unordered: _o, ...m }) => m) },
+      // byActor at scale: the compact count and the unknown wording render in the gates tile.
+      totals: { ...totals, consumersProtected: { count: 120, unknown: 4, partial: 1 }, byActor: { human: 1040, agent: 123456, controller: 210, breakGlass: 3, unknown: 12 }, environments: f.envs.map(({ upstream: _u, parents: _p, depth: _d, chainEnd: _c, cycle: _y, unordered: _o, ...m }) => m) },
       services: Array.from({ length: Math.max(0, Math.min(sLimit, 2000 - sOffset)) }, (_, j) => statsServiceRow(sOffset + j)), servicesTotal: 2000,
       environmentsBy: { owner: environmentsBy(f, f.owners), domain: environmentsBy(f, f.domains), attribution },
       leadTimeGroups: leadTimeGroups(f.envs, buckets), buckets,

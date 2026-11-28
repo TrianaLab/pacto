@@ -10142,6 +10142,33 @@ export interface components {
             /** @description Fleet snapshot the attribution was resolved from */
             snapshotId: string;
         };
+        "Stats.ByActor": {
+            /**
+             * Format: int64
+             * @description Runs an agent did: an MCP session, an agent-<tool> User-Agent or PACTO_AGENT
+             */
+            agent: number;
+            /**
+             * Format: int64
+             * @description Operations raised as break-glass
+             */
+            breakGlass: number;
+            /**
+             * Format: int64
+             * @description Operations a controller raised
+             */
+            controller: number;
+            /**
+             * Format: int64
+             * @description Runs a person did
+             */
+            human: number;
+            /**
+             * Format: int64
+             * @description Runs that say nothing about who acted
+             */
+            unknown: number;
+        };
         "Stats.Distinct": {
             /**
              * Format: int64
@@ -10244,6 +10271,8 @@ export interface components {
         "Stats.Metrics": {
             /** @description Changes a diff or impact run classified BREAKING */
             breakingCaught: components["schemas"]["Stats.Distinct"];
+            /** @description Runs by who acted, on the totals only */
+            byActor?: components["schemas"]["Stats.ByActor"];
             /**
              * Format: int64
              * @description Distinct changes among the diff and impact runs; 0 means no CI run was recorded, so breakingCaught, consumersProtected and gates measured nothing and are unknown, never 0

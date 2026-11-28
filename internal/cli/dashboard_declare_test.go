@@ -255,6 +255,27 @@ func TestCreateAuditLine(t *testing.T) {
 	}
 }
 
+// TestDeclareLogCarriesActorKind: the write log says whether a person (the
+// browser session) or an agent (User-Agent: agent-<tool>) drove a dashboard
+// write; a write reached outside both says unknown, never a person.
+func TestDeclareLogCarriesActorKind(t *testing.T) {
+	h := newDeclareHost(t, false, true)
+	p := h.plan(t, dashboard.DeclareInput{})
+	h.accept(t, wl, dashboard.DeclareAcceptInput{IntentDigest: p.Plan.IntentDigest, Mode: "draft"})
+	expect(t, strings.Contains(h.log.String(), "actorKind=human"), "browser write: %q", h.log)
+	for ua, want := range map[string]string{"agent-claude": "actorKind=agent", "Mozilla/5.0": "actorKind=human"} {
+		r := httptest.NewRequest(http.MethodPost, "/", nil)
+		r.Header.Set("User-Agent", ua)
+		var buf bytes.Buffer
+		r = r.WithContext(logging.WithLogger(r.Context(), slog.New(slog.NewTextHandler(&buf, nil))))
+		auditDeclare(dashboardActor(r), "dashboard", "ana@acme.com", app.DeclareRequest{Service: "invoices"}, "invoices", "0.1.0", "r.io/acme/invoices@sha256:1")
+		expect(t, strings.Contains(buf.String(), want), "%s: %q", ua, buf.String())
+	}
+	var buf bytes.Buffer
+	auditDeclare(logging.WithLogger(context.Background(), slog.New(slog.NewTextHandler(&buf, nil))), "mcp", "alice", app.DeclareRequest{Service: "invoices"}, "invoices", "0.1.0", "")
+	expect(t, strings.Contains(buf.String(), "actorKind=unknown"), "unmarked write: %q", buf.String())
+}
+
 func TestServerDraftIdempotent(t *testing.T) {
 	h := newDeclareHost(t, false, true)
 	p := h.plan(t, dashboard.DeclareInput{Accept: []string{"ledger"}})

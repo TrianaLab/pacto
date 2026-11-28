@@ -216,14 +216,16 @@ func argumentRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 	}
 }
 
-// logged logs one line per call of tool t: who called, whether the tool
-// changes anything, how it ended and how long it took. The arguments appear
+// logged logs one line per call of tool t: who called and whether an agent
+// drives the call (actorKindOf, a label that never authorizes), whether the
+// tool changes anything, how it ended and how long it took. The arguments appear
 // only as a keyed digest, so the log never holds a value an agent passed.
 func logged[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolHandlerFor[A, any] {
 	return func(ctx context.Context, req *mcpsdk.CallToolRequest, a A) (*mcpsdk.CallToolResult, any, error) {
 		start := time.Now()
 		note := &callNote{}
-		res, out, err := h(context.WithValue(ctx, callNoteKey{}, note), req, a)
+		kind, client, clientVersion := actorKindOf(req)
+		res, out, err := h(WithActorKind(context.WithValue(ctx, callNoteKey{}, note), kind), req, a)
 		outcome := "ok"
 		_, refused := asRefusal(err)
 		switch {
@@ -235,7 +237,8 @@ func logged[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolH
 		caller, source := callerOf(ctx, req)
 		attrs := []any{"tool", t.Name, "caller", caller, "callerSource", source,
 			"readOnly", t.Annotations.ReadOnlyHint, "outcome", outcome,
-			"durationMs", time.Since(start).Milliseconds(), "argsDigest", argsDigest(req)}
+			"durationMs", time.Since(start).Milliseconds(), "argsDigest", argsDigest(req),
+			"actorKind", kind, "client", client, "clientVersion", clientVersion}
 		if note.snapshotID != "" {
 			attrs = append(attrs, "snapshotId", note.snapshotID)
 		}

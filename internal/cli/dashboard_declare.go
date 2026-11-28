@@ -25,6 +25,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
+	"github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -528,7 +529,7 @@ func draftViews(in []app.DraftView) []dashboard.DeclareDraft {
 // covers an accepted draft's digest), then the repository's owner, then the
 // write.
 func (d *dashboardDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in dashboard.DeclareAcceptInput) (*dashboard.DeclareAcceptAnswer, error) {
-	ctx := r.Context()
+	ctx := dashboardActor(r)
 	if rf, err := d.templateGate(ctx, w); err != nil || rf != nil {
 		return &dashboard.DeclareAcceptAnswer{Refusal: rf}, err
 	}
@@ -835,7 +836,19 @@ func pushWriter(push gcrauthn.Keychain, repo string) publish.Registry {
 	return publish.NewScopedClient(push, oci.NewPushScope("", repo), nil, oci.EnvInsecureRegistries()...)
 }
 
-// auditDeclare logs one declaration write: who, what and where. The subject
+// dashboardActor is r's context saying who drives the dashboard write: an
+// agent when the request carries User-Agent: agent-<tool>, else the person
+// whose browser session the write needs. A label only: it never authorizes.
+func dashboardActor(r *http.Request) context.Context {
+	kind := mcp.ActorHuman
+	if strings.HasPrefix(r.UserAgent(), mcp.AgentUserAgentPrefix) {
+		kind = mcp.ActorAgent
+	}
+	return mcp.WithActorKind(r.Context(), kind)
+}
+
+// auditDeclare logs one declaration write: who, what and where, and whether
+// a person or an agent drove it. The subject
 // is the request's: a claim (external:<identity>) logs claim as its verb. The
 // namespace is the workload's, or for a create the one the caller was
 // reviewed in.
@@ -851,5 +864,5 @@ func auditDeclare(ctx context.Context, via, who string, req app.DeclareRequest, 
 		verb = "accept-offering"
 	}
 	logging.LoggerFromContext(ctx).Info("declaration written", slog.String("via", via), slog.String("verb", verb), slog.String("subject", subject), slog.String("actor", who),
-		slog.String("service", service), slog.String("namespace", namespace), slog.String("tag", tag), slog.String("published", published))
+		slog.String("actorKind", mcp.ActorKindFrom(ctx)), slog.String("service", service), slog.String("namespace", namespace), slog.String("tag", tag), slog.String("published", published))
 }

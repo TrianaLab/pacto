@@ -31,6 +31,7 @@ func printStats(cmd *cobra.Command, st *stats.Stats, format string) error {
 			}
 		} else {
 			printStatsGroups(w, st)
+			printByActor(w, st.Totals.ByActor)
 			printStatsEnvironments(w, st.Totals.Environments)
 		}
 		if st.Coverage != nil {
@@ -67,6 +68,14 @@ func printStatsGroups(w io.Writer, st *stats.Stats) {
 			m.Gates.Clear, m.Gates.Blocked, m.Gates.Unverified)
 	}
 	_ = tw.Flush()
+}
+
+// printByActor prints the runs by who acted; unknown is said apart, never
+// folded into human.
+func printByActor(w io.Writer, b *stats.ByActor) {
+	if b != nil {
+		_, _ = fmt.Fprintf(w, "runs by actor: human %d, agent %d, controller %d, break-glass %d, unknown %d\n", b.Human, b.Agent, b.Controller, b.BreakGlass, b.Unknown)
+	}
 }
 
 // printStatsEnvironments prints the delivery numbers per environment. The

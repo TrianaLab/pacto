@@ -284,6 +284,27 @@ describe('FleetMetricsView headline and weekly charts', () => {
     done();
   });
 
+  it('metrics shows the person and agent split', async () => {
+    statsFn.mockResolvedValue(populated({ totals: metrics({ byActor: { human: 3, agent: 123456, controller: 0, breakGlass: 0, unknown: 12 } }) }));
+    const { target, done } = mountView();
+    await vi.waitFor(() => expect(tiles(target)).not.toBeNull());
+    // A sub-line inside the gates tile: no new block.
+    expect(tiles(target).querySelectorAll('.mx-tile')).toHaveLength(3);
+    const line = tiles(target).querySelectorAll('.mx-tile')[1].querySelector('[data-testid="metrics-by-actor"]') as HTMLElement;
+    expect(line.tagName).toBe('SMALL');
+    expect(line.textContent).toBe('By person or agent: person 3 · agent 123.5K · unknown 12');
+    expect(line.querySelector('span[title="123,456"]')).not.toBeNull();
+    done();
+  });
+
+  it('draws no person and agent line when the totals hold no split', async () => {
+    statsFn.mockResolvedValue(populated());
+    const { target, done } = mountView();
+    await vi.waitFor(() => expect(tiles(target)).not.toBeNull());
+    expect(target.querySelector('[data-testid="metrics-by-actor"]')).toBeNull();
+    done();
+  });
+
   it('reads window totals, never a sum of the buckets', async () => {
     // The same 7 changes ran in two weeks: each week counts them, the window counts them once.
     const b = populated().buckets;

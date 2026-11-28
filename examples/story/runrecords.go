@@ -218,6 +218,9 @@ func ciRecord(now time.Time, s StatsService, ev StatsEvent, from, to StatsRevisi
 			r.Outcome, r.BundleDigest, r.DeployDigest = runrecord.OutcomePublished, to.Digest, to.Artifact
 		}
 	}
+	if ev.Actor.User != "" { // a run the event names a persona for, such as pay-agent's PACTO_AGENT diff
+		r.ActorClass = string(ev.Actor.Class())
+	}
 	r.ID = runrecord.ID(r.Kind, r.Service, r.OldRevision, r.NewRevision)
 	return r
 }
@@ -329,6 +332,12 @@ func ago(days, hours int) time.Duration {
 	return time.Duration(days)*day + time.Duration(hours)*time.Hour
 }
 
+// byAgent is ev run by pay-agent, an agent.
+func byAgent(ev StatsEvent) StatsEvent {
+	ev.Actor = PayAgent
+	return ev
+}
+
 func diffRun(at time.Duration, service string, from, to int, classification string) StatsEvent {
 	return StatsEvent{At: at, Kind: runrecord.KindDiff, Service: service, From: from, To: to, Classification: classification}
 }
@@ -420,7 +429,8 @@ func storyEvents() []StatsEvent {
 		// payments 2.4.3 is refused: it is not the version its change needs.
 		refused,
 		// payments 3.0.0 is BREAKING: checkout 1.8, still in prod, and orders block it, run after run.
-		diffRun(ago(12, 9), "payments", 3, 5, "BREAKING"),
+		// pay-agent runs the first diff with PACTO_AGENT set, so its record says an agent ran it.
+		byAgent(diffRun(ago(12, 9), "payments", 3, 5, "BREAKING")),
 		diffRun(ago(12, 7), "payments", 3, 5, "BREAKING"),
 		diffRun(ago(11, 10), "payments", 3, 5, "BREAKING"),
 		blockedImpact(ago(12, 8), "payments", 3, 5, 2, 0),

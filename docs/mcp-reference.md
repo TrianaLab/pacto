@@ -148,12 +148,22 @@ defaults.
 ## Tool-call log
 
 With `--verbose`, the server logs one `mcp tool call` line per call to stderr
-for the people who run it: `tool`, `caller`, `callerSource`, `readOnly`,
-`outcome` (`ok`, `error` or `failed`), `durationMs`, `snapshotId` for fleet
-answers and `argsDigest`, an HMAC-SHA256 of the arguments under a per-process
-key, so the log holds no value an agent passed. A call to a tool the server
-does not serve, or with arguments its input schema refuses, runs nothing and
-logs no line.
+for the people who run it. A call to a tool the server does not serve, or with
+arguments its input schema refuses, runs nothing and logs no line. The line
+holds:
+
+- `tool`, `caller`, `callerSource`, `readOnly` and `durationMs`, with
+  `snapshotId` for fleet answers;
+- `outcome`: `ok`, `error` or `failed`;
+- `argsDigest`: an HMAC-SHA256 of the arguments under a per-process key, so the
+  log holds no value an agent passed;
+- `actorKind`: `agent` when the client named itself (`clientInfo`) or the HTTP
+  request carries `User-Agent: agent-<tool>`, else `unknown`;
+- `client` and `clientVersion`: the names the client sent, at most 64 bytes
+  each with control characters removed.
+
+`actorKind`, `client` and `clientVersion` label the line and grant or narrow
+nothing.
 
 ## Refusals
 

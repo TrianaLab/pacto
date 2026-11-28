@@ -13,6 +13,7 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -116,7 +117,7 @@ func (d *dashboardDeclarer) AcceptOffer(r *http.Request, intent string) dashboar
 // Every write goes into the service's bundle repository alone, with the push
 // credential.
 func (d *dashboardDeclarer) AcceptRanges(r *http.Request, t dashboard.AcceptTarget, in dashboard.AcceptExecuteInput) (*dashboard.AcceptExecuteAnswer, error) {
-	ctx := r.Context()
+	ctx := dashboardActor(r)
 	name := t.Rev.Contract.Service.Name
 	if rf := d.mayUpdateService(ctx, name, t.Runs); rf != nil {
 		return &dashboard.AcceptExecuteAnswer{Refusal: rf}, nil
@@ -160,7 +161,7 @@ func (d *dashboardDeclarer) AcceptRanges(r *http.Request, t dashboard.AcceptTarg
 	if rf, err := dashRefusal(err); err != nil || rf != nil {
 		return &dashboard.AcceptExecuteAnswer{Refusal: rf}, err
 	}
-	logging.LoggerFromContext(ctx).Info("acceptance written", slog.String("via", "dashboard"), slog.String("actor", who),
+	logging.LoggerFromContext(ctx).Info("acceptance written", slog.String("via", "dashboard"), slog.String("actor", who), slog.String("actorKind", mcp.ActorKindFrom(ctx)),
 		slog.String("service", res.Plan.Service), slog.String("record", res.Record), slog.String("draft", res.Draft))
 	return &dashboard.AcceptExecuteAnswer{Record: res.Record, State: res.State, Reason: res.Reason, Draft: res.Draft, Command: res.AcceptCLI}, nil
 }

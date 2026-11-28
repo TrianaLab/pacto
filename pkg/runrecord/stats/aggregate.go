@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
 )
@@ -96,6 +97,38 @@ type Metrics struct {
 	ConsumersProtected Protected            `json:"consumersProtected" doc:"Consumers held back by changes whose newest gate is blocked; changes no impact run judged add nothing"`
 	Gates              Gates                `json:"gates" doc:"Changes by their newest gate verdict"`
 	Environments       []EnvironmentMetrics `json:"environments,omitempty" doc:"Delivery numbers per environment, alphabetical"`
+	ByActor            *ByActor             `json:"byActor,omitempty" doc:"Runs by who acted, on the totals only"`
+}
+
+// ByActor counts runs by the class of who acted. A record without an
+// actorClass is unknown, never a person: most agents drive the CLI without
+// PACTO_AGENT.
+type ByActor struct {
+	Human      int `json:"human" doc:"Runs a person did"`
+	Agent      int `json:"agent" doc:"Runs an agent did: an MCP session, an agent-<tool> User-Agent or PACTO_AGENT"`
+	Controller int `json:"controller" doc:"Operations a controller raised"`
+	BreakGlass int `json:"breakGlass" doc:"Operations raised as break-glass"`
+	Unknown    int `json:"unknown" doc:"Runs that say nothing about who acted"`
+}
+
+// byActor counts entries by their actorClass.
+func byActor(entries []Entry) *ByActor {
+	b := &ByActor{}
+	for _, e := range entries {
+		switch e.Record.ActorClass {
+		case string(delivery.ClassHuman):
+			b.Human++
+		case string(delivery.ClassAgent):
+			b.Agent++
+		case string(delivery.ClassController):
+			b.Controller++
+		case string(delivery.ClassBreakGlass):
+			b.BreakGlass++
+		default:
+			b.Unknown++
+		}
+	}
+	return b
 }
 
 // Attribution says where owner and domain came from.
@@ -148,6 +181,7 @@ func Aggregate(set RecordSet, q Query, sc Scope, now time.Time) *Stats {
 	st.Runs, st.Coverage = len(entries), newestCoverage(coverage, q.Window.Until)
 	if len(entries) > 0 {
 		m, changes := metricsOf(entries, sel.history)
+		m.ByActor = byActor(entries)
 		st.Totals, st.DistinctChanges = &m, changes
 		st.Groups = groups(entries, sel.history, q.By, sc)
 	}

@@ -153,7 +153,8 @@ type Record struct {
 	// environment an operation's Stage delivers to.
 	Environment string `json:"environment,omitempty"`
 
-	// The fields below are present only on operation records.
+	// The fields below are present only on operation records, but
+	// actorClass, which every kind may carry.
 
 	// Type is the last path segment of the operation type, such as promote.
 	Type string `json:"type,omitempty"`
@@ -161,7 +162,9 @@ type Record struct {
 	Verification string `json:"verification,omitempty"`
 	// Reason is the outcome's machine code, when it is a plain code.
 	Reason string `json:"reason,omitempty"`
-	// ActorClass is the class of who raised the operation, never a name.
+	// ActorClass is the class of who acted, never a name: on an operation
+	// record who raised it, on any other the run's marker (agent when
+	// PACTO_AGENT was set). Empty is unknown, never a person.
 	ActorClass string `json:"actorClass,omitempty"`
 	// Delegated is true when the operation named a person it acted for
 	// (onBehalfOf with a user). The person is never recorded.
@@ -284,6 +287,8 @@ func validateIdentity(r Record) error {
 		return fmt.Errorf("service %s is reserved for coverage records", CoverageService)
 	case r.Kind != KindCoverage && r.Coverage != nil:
 		return fmt.Errorf("a %s record carries no coverage", r.Kind)
+	case r.ActorClass != "" && !slices.Contains(actorClasses, r.ActorClass):
+		return fmt.Errorf("unknown actorClass %q", r.ActorClass)
 	}
 	return nil
 }

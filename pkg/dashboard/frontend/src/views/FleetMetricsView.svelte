@@ -4,6 +4,7 @@
   import { createProductLoader } from '../lib/productLoader.svelte.ts';
   import { metricsUrl, hashForHref, deliveryEnvironmentsUrl, deliveryHistoryUrl } from '../lib/router.ts';
   import { formatCount, countOf } from '../lib/format.ts';
+  import { navCount } from '../lib/nav.ts';
   import { formatDateTime } from '../lib/dateFormat.ts';
   import { andList, placedByName } from '../lib/delivery.ts';
   import { fitIdents } from '../lib/elide.ts';
@@ -97,6 +98,10 @@
   const depths = $derived(data ? depthFilter(data) : null);
   const d = $derived(depths?.depths.some((x) => String(x.depth) === depth) ? Number(depth) : null);
   const head = $derived(data ? headline(data, { window: w, depth: d }) : null);
+  // Runs by who acted: each class by its word, human labelled person; unknown is said
+  // apart, never folded into person. A sub-line of the gates tile, no block of its own.
+  const ACTORS = [['human', 'person'], ['agent', 'agent'], ['controller', 'controller'], ['breakGlass', 'break-glass'], ['unknown', 'unknown']];
+  const byActor = $derived(ACTORS.map(([key, word]) => ({ word, n: data?.totals?.byActor?.[key] ?? 0 })).filter((a) => a.n > 0));
   const breaking = $derived(data ? series(data, 'breaking') : { values: [], caps: [] });
   const runs = $derived(data ? series(data, 'runs') : { values: [], caps: [] });
   const protectedS = $derived(data ? series(data, 'protected') : { values: [], caps: [] });
@@ -377,6 +382,9 @@
                   segments={GATES.map((g) => ({ label: g.label, icon: g.icon, value: head.gates[g.key], ...(g.texture ? { texture: g.texture } : { tone: g.tone }) }))} />
               </div>
             {/if}
+            {#if byActor.length}
+              <small class="mx-tile-sub mx-actors" data-testid="metrics-by-actor">By person or agent: {#each byActor as a, i (a.word)}{i ? ' · ' : ''}<span title={formatCount(a.n)}>{a.word} {navCount(a.n)}</span>{/each}</small>
+            {/if}
           </div>
           <div class="mx-tile">
             <span class="mx-tile-label">{head.lead.title}</span>
@@ -632,6 +640,7 @@
   .mx-tile-value a:hover, .mx-tile-value a:focus-visible { text-decoration-color: currentColor; }
   .mx-tile-value :global(.mx-unk) { font-size: var(--text-lg); }
   .mx-tile-sub { grid-column: 1; align-self: end; min-width: 0; margin-top: var(--sp-1); overflow-wrap: anywhere; font-size: var(--text-xs); color: var(--c-text-3); }
+  .mx-actors { grid-column: 1 / -1; }
   .mx-tile-fig { grid-column: 2; grid-row: 2 / 4; align-self: end; min-width: 0; }
   .mx-tile-fig.wide { grid-column: 1 / -1; grid-row: auto; margin-top: var(--sp-3); }
   .mx-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(46ch, 100%), 1fr)); gap: var(--sp-4); }

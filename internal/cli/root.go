@@ -242,6 +242,7 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 		// The running registries as pacto impact reads them (flag-less: env
 		// or config file), so pacto mcp reads the same list.
 		cmd.SetContext(context.WithValue(cmd.Context(), runningRegistriesKey{}, v.GetString("running-registries")))
+		markAgentRun(cmd)
 
 		// Start async update check
 		if info.Version != "dev" && !envFlag("PACTO_NO_UPDATE_CHECK") {

@@ -139,7 +139,7 @@ func TestAcceptExecuteSignedByFreshLogin(t *testing.T) {
 	var who delivery.PublisherIdentity
 	st, _, err := delivery.OpenAcceptance(bundle, func(b []byte) (err error) { who, _, err = signing.VerifyKeyless(b, h.ss.Root); return err })
 	expect(t, err == nil && who.Subject == "ana@acme.com" && st.Predicate.Intent == p.Plan.IntentDigest, "opened %+v %+v %v", st, who, err)
-	expect(t, strings.Contains(h.log.String(), "acceptance written") && strings.Contains(h.log.String(), "actor=ana@acme.com"), "audit %s", h.log)
+	expect(t, strings.Contains(h.log.String(), "acceptance written") && strings.Contains(h.log.String(), "actor=ana@acme.com") && strings.Contains(h.log.String(), "actorKind=human"), "audit %s", h.log)
 	// The login is used once: signing again needs a fresh one.
 	again := h.execute(t, dashboard.AcceptExecuteInput{IntentDigest: p.Plan.IntentDigest, Mode: "sign"})
 	expect(t, again.Refusal != nil && again.Refusal.Code == "SignerNotAllowed", "answer %+v", again)

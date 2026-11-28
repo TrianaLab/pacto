@@ -130,8 +130,6 @@ func validateOperationEnums(r Record) error {
 		return fmt.Errorf("unknown outcome %q", r.Outcome)
 	case r.Verification != "" && !slices.Contains(verifications, r.Verification):
 		return fmt.Errorf("unknown verification %q", r.Verification)
-	case r.ActorClass != "" && !slices.Contains(actorClasses, r.ActorClass):
-		return fmt.Errorf("unknown actorClass %q", r.ActorClass)
 	case r.Reason != "" && !reasonPattern.MatchString(r.Reason):
 		return errors.New("reason is not a plain code")
 	}
@@ -203,7 +201,7 @@ func validateNoCIFields(r Record) error {
 func validateNoOperationFields(r Record) error {
 	return present([]field{
 		{"type", r.Type != ""}, {"verification", r.Verification != ""}, {"reason", r.Reason != ""},
-		{"actorClass", r.ActorClass != ""}, {"delegated", r.Delegated}, {"heldFor", r.HeldFor != ""}, {"serviceDomain", r.ServiceDomain != ""},
+		{"delegated", r.Delegated}, {"heldFor", r.HeldFor != ""}, {"serviceDomain", r.ServiceDomain != ""},
 		{"stage", r.Stage != nil}, {"to", r.To != ""}, {"from", r.From != ""}, {"contract", r.Contract != ""},
 		{"gates", r.Gates != nil}, {"startedAt", r.StartedAt != ""}, {"finishedAt", r.FinishedAt != ""},
 	})
