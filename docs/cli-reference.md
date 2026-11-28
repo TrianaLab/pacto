@@ -533,7 +533,7 @@ pacto ci [root] [flags]
 
 ### `pacto ci comment`
 
-Reads the plan pacto ci --output-format json wrote and prints the pull request comment: the verdict, who the change affects, an impact diagram, what changed in the contract, readiness and compliance, refusals, an agent prompt and links to the dashboard and the run. It reads only the plan, never the pull request.
+Reads the plan pacto ci --output-format json wrote and prints the pull request comment: the verdict, who the change affects, an impact diagram, what changed in the contract, readiness and compliance, refusals, an agent prompt and links to the dashboard, its Audit log when the dashboard serves one, and the run. It reads only the plan, never the pull request.
 
 --mode auto (the default) prints nothing when no contract changed and one line when the change is safe and affects no consumer; always prints the whole comment; off prints nothing. Every text a pull request can shape is printed as code, and the comment stays under 65 000 characters, dropping detail sections first.
 

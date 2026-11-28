@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The one-step CI acceptance (#525), no cluster and no Docker. It proves #452
 # decision 1's pactification budget (every pacto.yaml of the demo monorepo at
-# most 2 lines, every caller pacto ci init writes at most 5) and that pacto ci
+# most 2 lines, every caller pacto ci init writes at most 15) and that pacto ci
 # and examples/ci/any-ci.sh exit with the same plan code: 0 clear, 1 blocked,
 # 2 unverified. The budget rule itself lives in tests/acceptance/budgetcheck,
 # which the kind day-one journey calls too.

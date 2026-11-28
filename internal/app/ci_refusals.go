@@ -25,7 +25,8 @@ func (f *ciFolder) rowFixes(res *impact.Result) {
 }
 
 // rowRefusals are the catalog refusals behind a blocked row: one per
-// consumer that holds the gate and reason it holds it for. An unverified or
+// consumer that holds the gate and reason it holds it for, or the --policy
+// fail rule that holds it when no consumer does. An unverified or
 // clear row, or one impact never answered, has none: an unverified consumer
 // is unknown, never a refusal.
 func rowRefusals(row ci.Row, res *impact.Result) []refusal.Refusal {
@@ -52,6 +53,9 @@ func rowRefusals(row ci.Row, res *impact.Result) []refusal.Refusal {
 		if policy {
 			add(refusal.ConsumerPolicyFailed, c.Service, "policies", c.Service+" runs and its contract fails the new policy of "+changed)
 		}
+	}
+	if code := res.GateCode(); code == impact.GateCodePolicyUnknownRange || code == impact.GateCodePolicyUncontracted {
+		add(refusal.RangePolicyFailed, res.Service, "--policy", res.GateReason)
 	}
 	return out
 }

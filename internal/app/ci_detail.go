@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"slices"
 	"time"
 
@@ -23,21 +24,56 @@ func rowDetail(r *ci.Row, res *impact.Result, oldB, newB *contract.Bundle, snap 
 	r.Compliance = rowCompliance(snap, fleet.NewServiceKeyDomain(contract.OCIDomain(r.Repository), res.Service))
 }
 
-// rowConsumers maps the affected consumers, breaking first then unknown
-// then compatible (stable within each), bounded to ci.MaxConsumers, and
-// their total.
+// rowConsumers maps the affected consumers, one per name (the strongest
+// confidence, the worst verdict and every environment of its rows: impact
+// names a consumer once per domain it sees it under), breaking first then unknown then compatible (stable within each),
+// bounded to ci.MaxConsumers, and their total.
 func rowConsumers(cs []impact.AffectedConsumer, snap *fleet.FleetSnapshot) ([]ci.Consumer, int) {
 	if len(cs) == 0 {
 		return nil, 0
 	}
-	out := make([]ci.Consumer, 0, len(cs))
+	var out []ci.Consumer
 	for _, c := range cs {
-		out = append(out, ci.Consumer{Service: c.Service, Owner: c.Owner, OwnerKey: c.OwnerKey, Environments: environments(c.Targets, snap),
-			Confidence: string(c.Confidence), Verdict: consumerVerdict(c), Required: c.Required})
+		next := ci.Consumer{Service: c.Service, Domain: c.Domain, Owner: c.Owner, OwnerKey: c.OwnerKey, Environments: environments(c.Targets, snap),
+			Confidence: string(c.Confidence), Verdict: consumerVerdict(c), Required: c.Required}
+		i := slices.IndexFunc(out, func(o ci.Consumer) bool { return o.Service == c.Service })
+		if i < 0 {
+			out = append(out, next)
+			continue
+		}
+		out[i] = mergeConsumer(out[i], next)
 	}
-	rank := map[string]int{ci.VerdictBreaks: 0, ci.VerdictUnknown: 1, ci.VerdictCompatible: 2}
-	slices.SortStableFunc(out, func(a, b ci.Consumer) int { return rank[a.Verdict] - rank[b.Verdict] })
+	slices.SortStableFunc(out, func(a, b ci.Consumer) int { return verdictRank[a.Verdict] - verdictRank[b.Verdict] })
 	return out[:min(len(out), ci.MaxConsumers)], len(out)
+}
+
+// verdictRank orders the verdicts worst first.
+var verdictRank = map[string]int{ci.VerdictBreaks: 0, ci.VerdictUnknown: 1, ci.VerdictCompatible: 2}
+
+// confidenceRank orders the confidences strongest last; unknown and any
+// other value rank lowest.
+var confidenceRank = map[string]int{
+	string(impact.ConfidenceInferred): 1, string(impact.ConfidenceDeclared): 2, string(impact.ConfidenceContractual): 3,
+	string(impact.ConfidenceObserved): 4, string(impact.ConfidenceCorroborated): 5,
+}
+
+// mergeConsumer is two rows of one consumer as one: the strongest
+// confidence, the worst verdict, every environment, required when either
+// is and the first domain and owner either names.
+func mergeConsumer(a, b ci.Consumer) ci.Consumer {
+	if confidenceRank[b.Confidence] > confidenceRank[a.Confidence] {
+		a.Confidence = b.Confidence
+	}
+	if verdictRank[b.Verdict] < verdictRank[a.Verdict] {
+		a.Verdict = b.Verdict
+	}
+	a.Environments = slices.Compact(slices.Sorted(slices.Values(append(a.Environments, b.Environments...))))
+	a.Required = a.Required || b.Required
+	a.Domain = cmp.Or(a.Domain, b.Domain)
+	if a.Owner == "" && a.OwnerKey == "" {
+		a.Owner, a.OwnerKey = b.Owner, b.OwnerKey
+	}
+	return a
 }
 
 // consumerVerdict is breaks when the consumer requires a guarantee the new
@@ -172,24 +208,27 @@ func claimIDs(rs ...*contract.Readiness) []string {
 }
 
 // rowCompliance is the compliance snap reads for the service key: "" when
-// no snapshot was read, compliant, noncompliant or invalid when the
-// snapshot says so, and unknown otherwise (no record, not evaluated, a
-// warning or a reference): unknown is never read as compliant.
+// no snapshot was read, not running when it lists no target for the
+// service, compliant, noncompliant, invalid or warning when the snapshot
+// says so, and unknown otherwise (not evaluated, a reference or no
+// status): unknown is never read as compliant.
 func rowCompliance(snap *fleet.FleetSnapshot, key fleet.ServiceKey) string {
 	if snap == nil {
 		return ""
 	}
-	var status string
-	if s := snap.Services[key]; s != nil {
-		status = s.Status
+	s := snap.Services[key]
+	if s == nil || len(s.Targets) == 0 {
+		return ci.ComplianceNotRunning
 	}
-	switch status {
+	switch s.Status {
 	case fleet.StatusCompliant:
 		return ci.ComplianceCompliant
 	case fleet.StatusNonCompliant:
 		return ci.ComplianceNonCompliant
 	case fleet.StatusInvalid:
 		return ci.ComplianceInvalid
+	case fleet.StatusWarning:
+		return ci.ComplianceWarning
 	default:
 		return ci.ComplianceUnknown
 	}

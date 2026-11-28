@@ -78,6 +78,7 @@ const (
 	DependencyRangeBroken       Code = "DependencyRangeBroken"
 	GuaranteeUnmet              Code = "GuaranteeUnmet"
 	ConsumerPolicyFailed        Code = "ConsumerPolicyFailed"
+	RangePolicyFailed           Code = "RangePolicyFailed"
 
 	// Apply family: what a Stage's applier refuses to apply.
 	ManifestRefused        Code = "ManifestRefused"
@@ -306,6 +307,7 @@ var catalog = []Entry{
 	{Code: DependencyRangeBroken, Family: FamilyPublish, Meaning: "Pacto checked each running consumer's compatibility range against the new version and one rejects it", Next: impactNext, MCP: "pacto_impact"},
 	{Code: GuaranteeUnmet, Family: FamilyPublish, Meaning: "Pacto checked the guarantees each running consumer declares it requires and the new revision does not meet one", Next: impactNext, MCP: "pacto_impact"},
 	{Code: ConsumerPolicyFailed, Family: FamilyPublish, Meaning: "Pacto checked each running consumer's contract against the changed service's new policy and one fails it", Next: impactNext, MCP: "pacto_impact"},
+	{Code: RangePolicyFailed, Family: FamilyPublish, Meaning: "Pacto checked the BREAKING change against the range policy the run set with --policy and a fail rule holds it", Next: "give each consumer the reason names a compatibility range, describe the caller in a contract, or set that rule to warn", MCP: "pacto_impact"},
 
 	// apply
 	{Code: ManifestRefused, Family: FamilyApply, Meaning: "Pacto checked the manifests of the version and the applier refused them", Next: nextExplain, MCP: explain},

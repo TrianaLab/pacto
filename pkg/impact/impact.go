@@ -437,7 +437,13 @@ func (r *Result) policyFailures() (failing, running []string) {
 // the new policy, whatever the classification. The gate and the product
 // answer's per-consumer Blocking flag both read it, so they never disagree.
 func (r *Result) blocks(c AffectedConsumer) bool {
-	return r.breaks(c) || c.policyVerdict == CompatibilityIncompatible && len(c.Targets) > 0
+	return r.breaks(c) || c.policyFails()
+}
+
+// policyFails reports whether c runs on a known target and its contract
+// fails the changed service's new policy.
+func (c AffectedConsumer) policyFails() bool {
+	return c.policyVerdict == CompatibilityIncompatible && len(c.Targets) > 0
 }
 
 // breaks reports whether a BREAKING change, a first version (see
@@ -467,8 +473,7 @@ func (c AffectedConsumer) rangeOf() string {
 // false when c does not hold it.
 func (r *Result) BlockReasons(c AffectedConsumer) (rangeBroken, guaranteeUnmet, policyFailed bool) {
 	broken := r.breaks(c)
-	return broken && c.rangeOf() == CompatibilityIncompatible, broken && len(c.Unmet) > 0,
-		c.policyVerdict == CompatibilityIncompatible && len(c.Targets) > 0
+	return broken && c.rangeOf() == CompatibilityIncompatible, broken && len(c.Unmet) > 0, c.policyFails()
 }
 
 // gate derives the release gate from the finished answer. Only a BREAKING change

@@ -4,14 +4,20 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/trianalab/pacto/v4/internal/ci"
 )
+
+// capabilitiesClient asks the dashboard what it serves; a dashboard the run
+// cannot reach answers nothing within the timeout.
+var capabilitiesClient = &http.Client{Timeout: 3 * time.Second}
 
 // newCICommentCommand builds `pacto ci comment <plan.json>`: render the pull
 // request comment from a plan pacto ci wrote with --output-format json.
@@ -21,7 +27,7 @@ func newCICommentCommand() *cobra.Command {
 		Short: "Render the pull request comment from a pacto ci plan",
 		Long: "Reads the plan pacto ci --output-format json wrote and prints the pull request comment: the verdict, " +
 			"who the change affects, an impact diagram, what changed in the contract, readiness and compliance, refusals, " +
-			"an agent prompt and links to the dashboard and the run. It reads only the plan, never the pull request.\n\n" +
+			"an agent prompt and links to the dashboard, its Audit log when the dashboard serves one, and the run. It reads only the plan, never the pull request.\n\n" +
 			"--mode auto (the default) prints nothing when no contract changed and one line when the change is safe and affects no consumer; " +
 			"always prints the whole comment; off prints nothing. Every text a pull request can shape is printed as code, " +
 			"and the comment stays under 65 000 characters, dropping detail sections first.\n\n" +
@@ -55,6 +61,7 @@ func newCICommentCommand() *cobra.Command {
 			o.DashboardURL, _ = cmd.Flags().GetString("dashboard-url")
 			o.Commit, _ = cmd.Flags().GetString("commit")
 			o.RunURL, _ = cmd.Flags().GetString("run-url")
+			o.AuditLog = ci.AuditLogServed(cmd.Context(), capabilitiesClient, o.DashboardURL)
 			if post, _ := cmd.Flags().GetBool("post"); post {
 				return postComment(cmd, &p, o)
 			}

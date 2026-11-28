@@ -2,7 +2,11 @@ package ci
 
 import (
 	"cmp"
+	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"net/url"
 	"path"
 	"regexp"
@@ -36,9 +40,40 @@ var CommentModes = []string{CommentAuto, CommentAlways, CommentOff}
 
 // CommentOptions are what the comment links to and how much it says: the
 // dashboard base URL, the CI run that holds the plan artifact, the commit
-// checked and the mode.
+// checked and the mode. AuditLog says the dashboard serves the Audit log, so
+// the comment links it.
 type CommentOptions struct {
 	DashboardURL, RunURL, Commit, Mode string
+	AuditLog                           bool
+}
+
+// AuditLogRoute is the dashboard route of the Audit log.
+const AuditLogRoute = "#/audit"
+
+// AuditLogServed reports whether the dashboard at dashboardURL says, in
+// its capabilities, that it serves the Audit log. Anything else (no URL, a
+// dashboard the run cannot reach or that needs a sign-in, an answer
+// without the capability) is false, so the comment never links a route
+// the dashboard does not have.
+// ponytail: the capability key arrives with the dashboard's Audit log view (#600); until then every answer reads false.
+func AuditLogServed(ctx context.Context, c *http.Client, dashboardURL string) bool {
+	d := linkURL(dashboardURL)
+	if d == "" {
+		return false
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(d, "/")+"/api/capabilities", nil)
+	if err != nil {
+		return false
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var caps struct {
+		AuditLog bool `json:"auditLog"`
+	}
+	return resp.StatusCode == http.StatusOK && json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&caps) == nil && caps.AuditLog
 }
 
 // Comment is what a pull request shows for a plan: Body to post (when
@@ -314,13 +349,15 @@ func badges(v string, shown []Row) string {
 
 // complianceColour is each compliance value's badge colour.
 var complianceColour = map[string]string{
-	ComplianceCompliant: colourGreen, ComplianceNonCompliant: colourRed, ComplianceInvalid: colourRed, ComplianceUnknown: colourGrey,
+	ComplianceCompliant: colourGreen, ComplianceNonCompliant: colourRed, ComplianceInvalid: colourRed, ComplianceWarning: colourAmber,
+	ComplianceUnknown: colourGrey, ComplianceNotRunning: colourGrey,
 }
 
 // worstCompliance is the worst compliance over rows: invalid, noncompliant,
-// unknown (also for a row whose snapshot was not read), then compliant.
+// warning, unknown (also for a row whose snapshot was not read), not
+// running, then compliant.
 func worstCompliance(rows []Row) string {
-	order := []string{ComplianceInvalid, ComplianceNonCompliant, ComplianceUnknown, ComplianceCompliant}
+	order := []string{ComplianceInvalid, ComplianceNonCompliant, ComplianceWarning, ComplianceUnknown, ComplianceNotRunning, ComplianceCompliant}
 	worst := len(order) - 1
 	for _, r := range rows {
 		i := slices.Index(order, r.Compliance)
@@ -423,7 +460,7 @@ func mermaid(r Row) string {
 	b.WriteString("\n```mermaid\nflowchart LR\n  P[\"" + mermaidLabel(r.Service+" "+rowTo(r)) + "\"]:::changed\n")
 	shown := r.Consumers[:min(len(r.Consumers), maxMermaidConsumers)]
 	for i, c := range shown {
-		class, mark := edge(c.Verdict)
+		class, mark := edge(c)
 		fmt.Fprintf(&b, "  C%d[\"%s\"]:::%s\n  C%d -- \"%s\" --> P\n", i, mermaidLabel(c.Service), class, i, mark)
 	}
 	if more := r.ConsumersTotal - len(shown); more > 0 {
@@ -436,13 +473,13 @@ func mermaid(r Row) string {
 	return b.String()
 }
 
-// edge is a consumer's diagram class and edge mark: broken ✕, ok ✓, else
-// unknown ?.
-func edge(verdict string) (string, string) {
-	switch verdict {
-	case VerdictBreaks:
+// edge is a consumer's diagram class and edge mark: broken ✕, ok ✓ only
+// when the table reads its confidence without a ?, else unknown ?.
+func edge(c Consumer) (string, string) {
+	switch {
+	case c.Verdict == VerdictBreaks:
 		return "broken", "✕"
-	case VerdictCompatible:
+	case c.Verdict == VerdictCompatible && !strings.HasPrefix(confidence(c.Confidence), "?"):
 		return "ok", "✓"
 	}
 	return "unknown", "?"
@@ -555,6 +592,9 @@ func links(p *Plan, o CommentOptions, shown []Row) string {
 			target += "services/" + url.PathEscape(r.Service) + "/diff?" + q.Encode()
 		}
 		out = append(out, "[Open in the dashboard]("+linkURL(target)+")")
+		if o.AuditLog {
+			out = append(out, "[Audit log]("+linkURL(strings.TrimSuffix(d, "/")+"/"+AuditLogRoute)+")")
+		}
 	}
 	if u := linkURL(o.RunURL); u != "" {
 		out = append(out, "[Machine-readable result]("+u+")")

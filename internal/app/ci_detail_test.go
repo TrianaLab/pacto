@@ -35,20 +35,19 @@ func TestPlanJSONCarriesConsumers(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := row(t, &back, "payments")
-	// The impact answer names web twice: the folder declares the range
-	// (contractual) and the target runs under the default domain.
-	want := []string{
-		fmt.Sprint(ci.Consumer{Service: "web", Owner: "web", OwnerKey: "team:web", Confidence: "contractual", Verdict: ci.VerdictBreaks, Required: true}),
-		fmt.Sprint(ci.Consumer{Service: "web", Owner: "web", OwnerKey: "team:web", Environments: []string{"production"}, Confidence: "unknown", Verdict: ci.VerdictBreaks, Required: true}),
-	}
-	if r.ConsumersTotal != 2 || len(r.Consumers) != 2 || fmt.Sprint(r.Consumers[0]) != want[0] || fmt.Sprint(r.Consumers[1]) != want[1] {
+	// The impact answer names web twice, once per domain it sees it under
+	// (the folder declares the range, the target runs under the default
+	// domain): the plan merges them into one consumer.
+	want := fmt.Sprint(ci.Consumer{Service: "web", Domain: r.Consumers[0].Domain, Owner: "web", OwnerKey: "team:web", Environments: []string{"production"},
+		Confidence: "contractual", Verdict: ci.VerdictBreaks, Required: true})
+	if r.ConsumersTotal != 1 || len(r.Consumers) != 1 || fmt.Sprint(r.Consumers[0]) != want {
 		t.Fatalf("consumers = %+v (total %d), want %v", r.Consumers, r.ConsumersTotal, want)
 	}
 	if r.Changes == nil || r.Changes.BreakingTotal == 0 || r.Changes.Breaking[0].Type != "removed" {
 		t.Fatalf("changes = %+v", r.Changes)
 	}
-	if r.Compliance != ci.ComplianceUnknown {
-		t.Fatalf("compliance = %q, want unknown: payments runs nowhere", r.Compliance)
+	if r.Compliance != ci.ComplianceNotRunning {
+		t.Fatalf("compliance = %q, want not running: payments runs nowhere", r.Compliance)
 	}
 	if back.Pacto.Commit != e.svc.GitCommit || back.Pacto.Version != "dev" {
 		t.Fatalf("pacto = %+v", back.Pacto)
@@ -165,6 +164,26 @@ func TestPlanJSONBounded(t *testing.T) {
 	}
 }
 
+func TestDuplicateConsumersMerge(t *testing.T) {
+	t.Parallel()
+	snap := &fleet.FleetSnapshot{Targets: map[fleet.TargetKey]*fleet.TargetRecord{"a": {Environment: "prod"}, "b": {Environment: "dev"}}}
+	cs := []impact.AffectedConsumer{
+		{Service: "web", Confidence: impact.ConfidenceDeclared, CompatibilityVerdict: impact.CompatibilityCompatible, Targets: []string{"a"}},
+		{Service: "api", Confidence: impact.ConfidenceContractual, CompatibilityVerdict: impact.CompatibilityCompatible},
+		{Service: "web", Domain: "acme", Owner: "Web", OwnerKey: "team:web", Required: true, Confidence: impact.ConfidenceCorroborated,
+			CompatibilityVerdict: impact.CompatibilityIncompatible, Targets: []string{"b", "a"}},
+		{Service: "web", Domain: "other", Owner: "Other", Confidence: impact.ConfidenceUnknown, CompatibilityVerdict: impact.CompatibilityCompatible},
+	}
+	got, total := rowConsumers(cs, snap)
+	want := fmt.Sprint([]ci.Consumer{
+		{Service: "web", Domain: "acme", Owner: "Web", OwnerKey: "team:web", Environments: []string{"dev", "prod"}, Confidence: "corroborated", Verdict: ci.VerdictBreaks, Required: true},
+		{Service: "api", Confidence: "contractual", Verdict: ci.VerdictCompatible},
+	})
+	if total != 2 || fmt.Sprint(got) != want {
+		t.Fatalf("got %v (total %d), want %v", got, total, want)
+	}
+}
+
 func TestConsumerVerdict(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -202,11 +221,15 @@ func TestUnreadComplianceIsEmpty(t *testing.T) {
 	if got := rowCompliance(nil, "x"); got != "" {
 		t.Fatalf("unread snapshot: %q", got)
 	}
+	runs := []fleet.TargetKey{"prod/k8s/x"}
 	snap := &fleet.FleetSnapshot{Services: map[fleet.ServiceKey]*fleet.ServiceRecord{
-		"ok": {Status: fleet.StatusCompliant}, "bad": {Status: fleet.StatusNonCompliant}, "inv": {Status: fleet.StatusInvalid},
-		"warn": {Status: fleet.StatusWarning}, "ne": {Status: fleet.StatusNotEvaluated},
+		"ok": {Status: fleet.StatusCompliant, Targets: runs}, "bad": {Status: fleet.StatusNonCompliant, Targets: runs},
+		"inv": {Status: fleet.StatusInvalid, Targets: runs}, "warn": {Status: fleet.StatusWarning, Targets: runs},
+		"ne": {Status: fleet.StatusNotEvaluated, Targets: runs}, "ref": {Status: fleet.StatusReference, Targets: runs},
+		"none": {Targets: runs}, "idle": {Status: fleet.StatusCompliant},
 	}}
-	for key, want := range map[fleet.ServiceKey]string{"ok": "compliant", "bad": "noncompliant", "inv": "invalid", "warn": "unknown", "ne": "unknown", "missing": "unknown"} {
+	for key, want := range map[fleet.ServiceKey]string{"ok": "compliant", "bad": "noncompliant", "inv": "invalid", "warn": "warning",
+		"ne": "unknown", "ref": "unknown", "none": "unknown", "idle": "not running", "missing": "not running"} {
 		if got := rowCompliance(snap, key); got != want {
 			t.Errorf("%s: %q, want %q", key, got, want)
 		}

@@ -69,6 +69,7 @@ CheckoutNotClean
 DependencyRangeBroken
 GuaranteeUnmet
 ConsumerPolicyFailed
+RangePolicyFailed
 ManifestRefused
 RawInfraInArtifact
 OtherEnvironmentValues

@@ -84,6 +84,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `DependencyRangeBroken` | Pacto checked each running consumer's compatibility range against the new version and one rejects it | `pacto impact <old> <new>, then keep what the consumers use or coordinate with their owners` | `pacto_impact` |
 | `GuaranteeUnmet` | Pacto checked the guarantees each running consumer declares it requires and the new revision does not meet one | `pacto impact <old> <new>, then keep what the consumers use or coordinate with their owners` | `pacto_impact` |
 | `ConsumerPolicyFailed` | Pacto checked each running consumer's contract against the changed service's new policy and one fails it | `pacto impact <old> <new>, then keep what the consumers use or coordinate with their owners` | `pacto_impact` |
+| `RangePolicyFailed` | Pacto checked the BREAKING change against the range policy the run set with --policy and a fail rule holds it | give each consumer the reason names a compatibility range, describe the caller in a contract, or set that rule to warn | `pacto_impact` |
 
 ## Apply
 

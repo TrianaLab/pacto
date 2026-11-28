@@ -1,8 +1,12 @@
 package ci
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -52,6 +56,11 @@ func TestCommentGolden(t *testing.T) {
 				t.Errorf("body differs from %s:\n%s", file, got)
 			}
 			assertDetailsBalanced(t, got)
+			for i, l := range strings.Split(got, "\n") {
+				if strings.TrimRight(l, " \t") != l {
+					t.Errorf("line %d ends in whitespace: %q", i+1, l)
+				}
+			}
 			if !strings.HasPrefix(got, CommentMarker+"\n") || len(got) > MaxCommentBody {
 				t.Errorf("no marker or too long (%d)", len(got))
 			}
@@ -203,7 +212,7 @@ func TestBadgeValuesAreFromFixedSets(t *testing.T) {
 	re := regexp.MustCompile(`!\[(\w+)\]\(https://img\.shields\.io/badge/(\w+)-([^-)]+)-([0-9a-f]{6})\)`)
 	allowed := map[string]*regexp.Regexp{
 		"impact":     regexp.MustCompile(`^(refused|breaking|unknown|safe|unchanged)$`),
-		"compliance": regexp.MustCompile(`^(compliant|noncompliant|invalid|unknown)$`),
+		"compliance": regexp.MustCompile(`^(compliant|noncompliant|invalid|warning|unknown|not%20running)$`),
 		"readiness":  regexp.MustCompile(`^[0-9]+$`),
 	}
 	for _, name := range []string{"breaking", "safe", "unknown", "refusal", "multi", "hostile"} {
@@ -246,6 +255,81 @@ func TestMermaidBounded(t *testing.T) {
 		t.Fatalf("label %q", got)
 	}
 }
+
+// TestMermaidUnknownNeverPositive: a compatible consumer whose confidence
+// the table marks with ? is a ? edge in the warn class, never ✓.
+func TestMermaidUnknownNeverPositive(t *testing.T) {
+	r := Row{Service: "payments", Next: "4.0.0", ConsumersTotal: 3, Consumers: []Consumer{
+		{Service: "a", Verdict: VerdictCompatible, Confidence: "unknown"},
+		{Service: "b", Verdict: VerdictCompatible, Confidence: "declared"},
+		{Service: "c", Verdict: VerdictCompatible, Confidence: "contractual"},
+	}}
+	m := mermaid(r)
+	for _, want := range []string{"C0[\"a\"]:::unknown\n  C0 -- \"?\" --> P", "C1[\"b\"]:::unknown\n  C1 -- \"?\" --> P", "C2[\"c\"]:::ok\n  C2 -- \"✓\" --> P"} {
+		if !strings.Contains(m, want) {
+			t.Errorf("missing %q in:\n%s", want, m)
+		}
+	}
+}
+
+// TestComplianceWarningIsAmber: a warning is its own amber badge and ranks
+// worse than unknown; not running is grey and ranks above compliant only.
+func TestComplianceWarningIsAmber(t *testing.T) {
+	if !strings.Contains(badges(verdictSafe, []Row{{Compliance: ComplianceWarning}}), "compliance-warning-"+colourAmber) ||
+		!strings.Contains(badges(verdictSafe, []Row{{Compliance: ComplianceNotRunning}}), "compliance-not%20running-"+colourGrey) {
+		t.Fatal("badge colours")
+	}
+	if worstCompliance([]Row{{Compliance: ComplianceUnknown}, {Compliance: ComplianceWarning}}) != ComplianceWarning ||
+		worstCompliance([]Row{{Compliance: ComplianceCompliant}, {Compliance: ComplianceNotRunning}}) != ComplianceNotRunning {
+		t.Fatal("order")
+	}
+}
+
+// TestAuditLogLinkOnlyWhenServed: the Audit log link appears only when the
+// dashboard says it serves it, so no comment links a dead route.
+func TestAuditLogLinkOnlyWhenServed(t *testing.T) {
+	p := loadPlan(t, "breaking")
+	if strings.Contains(RenderComment(p, commentOpts).Body, "Audit log") {
+		t.Fatal("audit log linked without the capability")
+	}
+	o := commentOpts
+	o.AuditLog = true
+	if body := RenderComment(p, o).Body; !strings.Contains(body, " · [Audit log](https://pacto.acme.io/#/audit) · ") {
+		t.Fatalf("no audit log link:\n%s", body)
+	}
+	o.DashboardURL = ""
+	if strings.Contains(RenderComment(p, o).Body, "Audit log") {
+		t.Fatal("audit log linked without a dashboard")
+	}
+}
+
+func TestAuditLogServed(t *testing.T) {
+	answers := map[string]string{"/yes/api/capabilities": `{"auditLog": true}`, "/no/api/capabilities": `{"fleet": true}`, "/bad/api/capabilities": `{`}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a, ok := answers[r.URL.Path]
+		if !ok {
+			http.Error(w, "sign in", http.StatusUnauthorized)
+			return
+		}
+		_, _ = io.WriteString(w, a)
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+	if !AuditLogServed(ctx, srv.Client(), srv.URL+"/yes/") {
+		t.Fatal("a dashboard serving the Audit log reads false")
+	}
+	for _, u := range []string{srv.URL + "/no", srv.URL + "/bad", srv.URL + "/signin", "", "javascript:x", "http://127.0.0.1:1"} {
+		if AuditLogServed(ctx, srv.Client(), u) {
+			t.Errorf("%q reads true", u)
+		}
+	}
+	if AuditLogServed(nilContext(), srv.Client(), srv.URL+"/yes") {
+		t.Error("a request that cannot be built reads true")
+	}
+}
+
+// nilContext is a nil context, which http.NewRequestWithContext refuses.
+func nilContext() context.Context { return nil }
 
 func TestBodyUnderLimit(t *testing.T) {
 	long := strings.Repeat("r", 300)

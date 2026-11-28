@@ -109,3 +109,15 @@ func TestRowFixesBounded(t *testing.T) {
 		t.Fatalf("suggestions %d total %d", len(f.row.Suggestions), f.row.SuggestionsTotal)
 	}
 }
+
+func TestRangePolicyIsRangePolicyFailed(t *testing.T) {
+	t.Parallel()
+	res := &impact.Result{Service: "payments", Classification: "BREAKING", GateReason: "held by uncontracted=fail",
+		Policy:    &impact.Policy{UnknownRange: impact.PolicyWarn, Uncontracted: impact.PolicyFail, UncontractedWindow: "168h0m0s"},
+		Consumers: []impact.AffectedConsumer{{Service: "10.0.0.7", Uncontracted: true, Evidence: []impact.Evidence{{Kind: impact.EvidenceObservedCall}}}}}
+	got := rowRefusals(blockedRow, res)
+	if len(got) != 1 || got[0].Code != refusal.RangePolicyFailed || got[0].Subject != "payments" || got[0].Path != "--policy" ||
+		got[0].Message != res.GateReason || got[0].MCP != "pacto_impact" {
+		t.Fatalf("refusals = %+v", got)
+	}
+}

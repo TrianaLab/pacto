@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -9,7 +10,17 @@ import (
 	"testing"
 )
 
+// noDashboard answers every capabilities request with an error, as an
+// unreachable dashboard would.
+func noDashboard(t *testing.T) {
+	t.Helper()
+	prev := capabilitiesClient
+	capabilitiesClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { return nil, errors.New("unreachable") })}
+	t.Cleanup(func() { capabilitiesClient = prev })
+}
+
 func TestCICommentPrints(t *testing.T) {
+	noDashboard(t)
 	plan := filepath.Join("..", "ci", "testdata", "comment")
 	want, err := os.ReadFile(filepath.Join(plan, "breaking.md"))
 	if err != nil {
@@ -22,6 +33,15 @@ func TestCICommentPrints(t *testing.T) {
 	}
 	if out, _, err := runRoot(t, defaultDeps(), nil, "ci", "comment", filepath.Join(plan, "quiet.json")); err != nil || out != "" {
 		t.Fatalf("quiet: err %v, stdout %q", err, out)
+	}
+}
+
+func TestCICommentLinksTheAuditLogWhenServed(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"auditLog": true}`)) }))
+	defer srv.Close()
+	out, _, err := runRoot(t, defaultDeps(), nil, "ci", "comment", filepath.Join("..", "ci", "testdata", "comment", "breaking.json"), "--dashboard-url", srv.URL)
+	if err != nil || !strings.Contains(out, "[Audit log]("+srv.URL+"/#/audit)") {
+		t.Fatalf("err %v, stdout:\n%s", err, out)
 	}
 }
 

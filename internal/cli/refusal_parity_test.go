@@ -121,8 +121,11 @@ func parityVersionBump(t *testing.T) {
 }
 
 func parityUncatalogued(t *testing.T) {
-	id, _, _, push := applyRefusalsFixture(t)
-	push(delivery.ServiceRef{Name: "payments"}, "prod", "b-payments", 40, "FutureCode")
+	// The fixture fills payments' stream to its bound, so a 21st record
+	// there would be cut in listing order: the record goes on its own stream.
+	id, _, streams, push := applyRefusalsFixture(t)
+	billing := billingPayments(id, streams)
+	push(billing, "prod", "c-payments", 40, "FutureCode")
 	api, err := id.delivery(httptest.NewRequest(http.MethodGet, "/", nil))
 	if err != nil {
 		t.Fatal(err)
@@ -140,7 +143,7 @@ func parityUncatalogued(t *testing.T) {
 	// pacto delivery refusals and pacto_delivery_refusals answer this
 	// route; a command that fails on the record exits with its reader's
 	// refusal.
-	rec := delivery.ApplyRefusal{Service: delivery.ServiceRef{Name: "payments"}, Namespace: "prod", Stage: "b-payments", Code: "FutureCode", Message: "why"}
+	rec := delivery.ApplyRefusal{Service: billing, Namespace: "prod", Stage: "c-payments", Code: "FutureCode", Message: "why"}
 	cli := jsonExitOf(rec.Refusal())
 	if row == nil || row.Code != "FutureCode" || cli.Refusal == nil || cli.Refusal.Code != row.Code ||
 		cli.Refusal.CLI != row.CLI || !strings.Contains(cli.Refusal.Message, refusal.CatalogVersion) {

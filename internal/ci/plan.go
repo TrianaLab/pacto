@@ -137,11 +137,12 @@ const (
 	MaxSuggestions = 50
 )
 
-// Consumer is one service a row's change affects: its owner, the
-// environments its targets run in, the impact confidence, the verdict
+// Consumer is one service a row's change affects: its domain, its owner,
+// the environments its targets run in, the impact confidence, the verdict
 // (a Verdict constant) and whether it requires the changed service.
 type Consumer struct {
 	Service      string   `json:"service"`
+	Domain       string   `json:"domain,omitempty"`
 	Owner        string   `json:"owner,omitempty"`
 	OwnerKey     string   `json:"ownerKey,omitempty"`
 	Environments []string `json:"environments,omitempty"`
@@ -162,7 +163,11 @@ const (
 	ComplianceCompliant    = "compliant"
 	ComplianceNonCompliant = "noncompliant"
 	ComplianceInvalid      = "invalid"
+	ComplianceWarning      = "warning"
 	ComplianceUnknown      = "unknown"
+	// ComplianceNotRunning: the snapshot was read and lists no target for
+	// the changed service.
+	ComplianceNotRunning = "not running"
 )
 
 // Changes is a row's semantic diff: breaking, compatible and potentially
@@ -342,7 +347,7 @@ func (p *Plan) redact() {
 func (r *Row) redactDetail() {
 	for i := range r.Consumers {
 		c := &r.Consumers[i]
-		c.Service, c.Owner, c.OwnerKey = Redact(c.Service), Redact(c.Owner), Redact(c.OwnerKey)
+		c.Service, c.Domain, c.Owner, c.OwnerKey = Redact(c.Service), Redact(c.Domain), Redact(c.Owner), Redact(c.OwnerKey)
 		redactAll(c.Environments)
 	}
 	if r.Changes != nil {
