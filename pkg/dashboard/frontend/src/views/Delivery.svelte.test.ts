@@ -1755,7 +1755,8 @@ describe('change detail', () => {
       await confirmGo();
       const refusal = r.target.querySelector('[data-testid="refusal"]')!;
       expect(refusal.getAttribute('data-code')).toBe(code);
-      expect(text(refusal.querySelector('.rn-head') as HTMLElement)).toBe(head);
+      expect(text(refusal.querySelector('.rn-head strong') as HTMLElement)).toBe(head);
+      expect(text(refusal.querySelector('[data-testid="refusal-code"]') as HTMLElement)).toBe(code);
       const more = refusal.querySelector('details') as HTMLDetailsElement;
       expect(more.open).toBe(false);
       expect(text(more)).toContain(msg);

@@ -559,7 +559,7 @@ describe('DeclarePanel offering', () => {
     expect(Array.from(target.querySelectorAll('[data-testid="offering-open-paths"] li')).map(text)).toEqual(['provisioning: schema.properties.tags', 'provisioning: schema.properties.class']);
     expect(text(q('[data-testid="refusal-next"]'))).toContain('--dir <folder>');
     // The paths are listed once: the server message folds under Details.
-    expect(text(q('[data-testid="refusal"] .rn-head'))).toBe('Its parameters are not a closed space yet.');
+    expect(text(q('[data-testid="refusal"] .rn-head'))).toBe('Its parameters are not a closed space yet. OfferingSchemaOpen');
     expect(q('[data-testid="refusal"] details.rn-more')).toBeTruthy();
   });
 
@@ -570,7 +570,7 @@ describe('DeclarePanel offering', () => {
     type('offering-version', '1.0.0');
     submit();
     await vi.waitFor(() => expect(q('[data-code="OwnerRequired"]')).toBeTruthy());
-    expect(text(q('[data-testid="refusal"] .rn-head'))).toBe('Name the team that owns it first.');
+    expect(text(q('[data-testid="refusal"] .rn-head'))).toBe('Name the team that owns it first. OwnerRequired');
     const ownerField = q('[data-testid="offering-owner"]')!;
     expect(ownerField.getAttribute('aria-invalid')).toBe('true');
     await vi.waitFor(() => expect(document.activeElement).toBe(ownerField));
