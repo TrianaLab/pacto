@@ -340,6 +340,17 @@ var Beats = []Beat{
 		Expect: Outcome{Classification: "POTENTIAL_BREAKING", RequiredBump: diff.BumpMinor, Predicted: delivery.PredictHeld,
 			Decision: delivery.AcceptUnknown, Asked: []string{"payments"}, Verify: delivery.Fail},
 	},
+	// B-readiness: payments 2.4.4 is 2.4.2 with its load test not done, so the
+	// readiness it declares is 70 against minScore 90. A promote into a
+	// production Stage needs a passing readiness, so pacto.readiness rejects
+	// it and nobody is asked (TestStoryReadinessBeat).
+	{
+		ID:      "B-readiness",
+		Says:    "payments 2.4.4 is refused in prod: its readiness is 70 and production needs 90.",
+		Why:     "A promotion into production needs the readiness its contract declares to reach minScore, and the 2.4.4 load test is not done.",
+		Service: "payments", Environment: Prod, Actor: PayAgent, From: "2.4.2", To: "2.4.4", Running: before3,
+		Expect: Outcome{Classification: "NON_BREAKING", RequiredBump: diff.BumpPatch, Predicted: delivery.PredictRejected, Refusal: delivery.GateReadiness},
+	},
 }
 
 // Bundle reads the story contract of service at version.
@@ -515,6 +526,9 @@ func (b Beat) PlanInput(ctx context.Context) (delivery.PlanInput, error) {
 		Spec: delivery.OperationSpec{Type: b.Type, Stage: b.Service, Facet: delivery.FacetPointer,
 			Params: delivery.Params{From: from.Digest, To: to.Digest}, Actor: delivery.Actor{User: b.Actor.User}},
 		Stage: stage(b.Service, b.Environment), From: from, To: to, Class: b.Actor.Class(),
+		// The story's prod canonicalizes to production; readiness expiry is
+		// judged on the story clock.
+		ProductionEnvironments: []string{"production"}, Now: Now,
 		// The story's Stages have been raised to autonomous, one approved
 		// level at a time, so each beat shows what the graph alone decides.
 		Status: delivery.StageStatus{Level: delivery.LevelAutonomous, Pointer: from.Digest, Frozen: b.Frozen},
@@ -543,7 +557,7 @@ func (b Beat) PlanInput(ctx context.Context) (delivery.PlanInput, error) {
 		}
 		return delivery.Revision{Digest: d, Err: "not a story version"}
 	}
-	in.Snapshot, err = delivery.Snapshot(ctx, pactos, nil, []delivery.Revision{from, to}, Now)
+	in.Snapshot, err = delivery.Snapshot(ctx, pactos, nil, []delivery.Revision{from, to}, Now, delivery.Members{})
 	return in, err
 }
 
@@ -559,7 +573,7 @@ func (b Beat) autonomyInput() (delivery.PlanInput, error) {
 	in := delivery.PlanInput{
 		Spec: delivery.OperationSpec{Type: delivery.TypeAutonomy, Stage: b.Service, Facet: delivery.FacetLevel,
 			Params: delivery.Params{From: b.From, To: b.To}, Actor: delivery.Actor{User: b.Actor.User}},
-		Stage: stage(b.Service, b.Environment), Class: b.Actor.Class(),
+		Stage: stage(b.Service, b.Environment), Class: b.Actor.Class(), ProductionEnvironments: []string{"production"}, Now: Now,
 		Status: delivery.StageStatus{Level: from, ObservedRevision: &delivery.ObservedRevision{Digest: run.Digest, Since: Now.Format(time.RFC3339)},
 			Conditions: []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}}},
 	}

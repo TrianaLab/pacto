@@ -35,6 +35,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 var readRoutes = []string{"caller", "inbox", "environments", "autonomy", "published", "refusals", "trust"}
@@ -217,12 +218,28 @@ func TestDeliveryReadErrorIsToolError(t *testing.T) {
 	d.served = func(*rest.Config, string) (bool, error) { return false, nil }
 	text, isErr := callText(t, mcpReadServer(t, d, nil), "pacto_delivery_inbox", map[string]any{})
 	expect(t, isErr && strings.Contains(text, "DeliveryNotInstalled") && strings.Contains(text, "delivery.enabled=true"), "not installed: %s", text)
-	// A refusal huma raises itself (a bad query) keeps its title.
+	// A refusal huma raises itself (a bad query) is an invalid argument
+	// saying what huma said; one the route raised keeps its code.
 	err := routeError(&bodyRecorder{code: http.StatusUnprocessableEntity})
-	expect(t, err.Error() == "Unprocessable Entity: ", "status text: %v", err)
-	// A parameter the route refuses is named, as the dashboard's client sees it.
-	text, isErr = callText(t, mcpReadServer(t, readDeps(nil), nil), "pacto_delivery_inbox", map[string]any{"limit": 500})
-	expect(t, isErr && strings.Contains(text, "query.limit") && strings.Contains(text, "200"), "out-of-bounds limit: %s", text)
+	expect(t, err.Error() == "ArgumentInvalid: Unprocessable Entity", "status text: %v", err)
+	rec := &bodyRecorder{code: http.StatusNotFound}
+	rec.WriteString(`{"code":"NotFound","path":"stage","detail":"no Stage"}`)
+	var de *dashboard.DeliveryError
+	expect(t, errors.As(routeError(rec), &de) && de.Code == refusal.NotFound && de.Path == "stage" && de.Detail == "no Stage", "route refusal: %+v", de)
+	rec = &bodyRecorder{code: http.StatusBadGateway}
+	rec.WriteString(`{"code":"FutureCode","detail":"upstream"}`)
+	expect(t, errors.As(routeError(rec), &de) && de.Code == "FutureCode" && de.Path == dashboard.RequestPath, "uncatalogued: %+v", de)
+	// A route that fails with no code is CallFailed, never a code made of
+	// the HTTP title.
+	rec = &bodyRecorder{code: http.StatusInternalServerError}
+	rec.WriteString(`{"title":"Internal Server Error","detail":"boom"}`)
+	expect(t, errors.As(routeError(rec), &de) && de.Code == refusal.CallFailed && de.Message == "Internal Server Error: boom", "no code: %+v", de)
+	// A parameter the route refuses is named, as the dashboard's client sees
+	// it, and its path is the tool's argument.
+	res, err := mcpReadServer(t, readDeps(nil), nil).CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_delivery_inbox", Arguments: map[string]any{"limit": 500}})
+	expect(t, err == nil, "%v", err)
+	r := toolRefusal(t, res)
+	expect(t, r.Path == "limit" && r.Code == refusal.ArgumentInvalid && strings.Contains(r.Message, "query.limit") && strings.Contains(r.Message, "200"), "out-of-bounds limit: %+v", r)
 }
 
 // stageLists records with which bearer token every Stage list was asked.
@@ -519,4 +536,12 @@ func TestRemoteBundleThatCannotRegisterFailsAtStartup(t *testing.T) {
 		err := remoteCallerFor(cmd, app.NewService(nil, nil), "v", []string{writeCapabilityBundle(t)}, d, &s)
 		expect(t, err != nil && strings.Contains(err.Error(), "no base URL"), "%s: %v", name, err)
 	}
+}
+
+// A remote MCP server's delivery reads fan out over the contexts its fleet
+// reads, each caller reviewed per cluster.
+func TestRemoteDeliveryReadsFanOutReviewed(t *testing.T) {
+	cmd := newMCPCommand(app.NewService(nil, nil), "v", readDeps(nil))
+	id := remoteDeliveryIdentity(cmd, app.NewService(nil, nil), readDeps(nil), &rest.Config{Host: "https://hub"}, &app.Delivery{})
+	expect(t, id.entries != nil && id.viewer != nil, "entries %v viewer %v", id.entries != nil, id.viewer)
 }

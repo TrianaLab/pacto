@@ -23,6 +23,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 const (
@@ -63,17 +64,21 @@ type fakeDelivery struct {
 	proposed   []delivery.Request
 	planned    []delivery.Request
 	// history replaces the default answer; known adds digest versions.
-	history     *delivery.History
-	known       map[string]string
-	stageErr    error
-	blame       *delivery.Blame
-	blameErr    error
-	undo        *delivery.Undo
-	undoErr     error
-	record      *delivery.RecordView
-	recordErr   error
-	refusals    *PublishRefusals
-	refusalsErr error
+	history   *delivery.History
+	known     map[string]string
+	stageErr  error
+	blame     *delivery.Blame
+	blameErr  error
+	undo      *delivery.Undo
+	undoErr   error
+	record    *delivery.RecordView
+	recordErr error
+	refusals  *PublishRefusals
+	// heartbeat replaces the default promoter heartbeat, one renewed now;
+	// heartbeatErr fails its read.
+	heartbeat    *time.Time
+	heartbeatErr error
+	refusalsErr  error
 	// publishers and pins answer Trust; trustErr refuses it.
 	publishers delivery.PublisherConfig
 	pins       []delivery.IdentityPin
@@ -114,7 +119,7 @@ func (f *fakeDelivery) Stage(_ context.Context, ns, name string) (*delivery.Stag
 			return &s, f.stageErr
 		}
 	}
-	return nil, Refuse(http.StatusNotFound, "NotFound", name+" not found")
+	return nil, Refuse(http.StatusNotFound, refusal.NotFound, name+" not found")
 }
 
 func (f *fakeDelivery) Blame(context.Context, string, string, string) (*delivery.Blame, error) {
@@ -154,7 +159,7 @@ func (f *fakeDelivery) WhoAmI(context.Context) (delivery.Caller, error) {
 
 func (f *fakeDelivery) refuse(ns string) error {
 	if ns == "" && f.forbidAll || f.forbid[ns] {
-		return Refuse(http.StatusForbidden, "Forbidden", "stages is forbidden in "+ns)
+		return Refuse(http.StatusForbidden, refusal.ClusterRefused, "stages is forbidden in "+ns)
 	}
 	return f.listErr
 }
@@ -194,7 +199,7 @@ func (f *fakeDelivery) Get(_ context.Context, ns, name string) (*delivery.Operat
 			return &o, nil
 		}
 	}
-	return nil, Refuse(http.StatusNotFound, "NotFound", name+" not found")
+	return nil, Refuse(http.StatusNotFound, refusal.NotFound, name+" not found")
 }
 
 func (f *fakeDelivery) Explain(_ context.Context, ns, name string) (*delivery.Explanation, error) {
@@ -228,7 +233,9 @@ func (f *fakeDelivery) Plan(_ context.Context, req delivery.Request) (delivery.P
 func (f *fakeDelivery) Propose(_ context.Context, req delivery.Request) (*delivery.OperationObject, delivery.PlanAnswer, error) {
 	if req.IntentDigest == "stale" {
 		p := delivery.PlanAnswer{Plan: delivery.Plan{IntentDigest: "sha256:fresh"}, Next: []string{"fresh next"}}
-		return nil, p, &DeliveryError{Status: http.StatusConflict, Code: "PlanStale", Detail: "moved", Plan: &p}
+		e := Refuse(http.StatusConflict, refusal.PlanStale, "moved")
+		e.Plan = &p
+		return nil, p, e
 	}
 	f.proposed = append(f.proposed, req)
 	return &delivery.OperationObject{Metadata: delivery.ObjectMeta{Name: "op-1"}},
@@ -252,6 +259,11 @@ func (f *fakeDelivery) WorkloadAccess(_ context.Context, ns string, w delivery.W
 	allowed, ok := f.access[ns+"/"+w.Name]
 	a.Allowed, a.Unverified, a.Source = (allowed || !ok) && f.accessErr == "", f.accessErr, delivery.AccessBySelfReview
 	return a
+}
+
+func (f *fakeDelivery) Heartbeat(context.Context) (*time.Time, *int32, error) {
+	renew, duration := cmp.Or(f.heartbeat, new(time.Now())), int32(90)
+	return renew, &duration, f.heartbeatErr
 }
 
 func (f *fakeDelivery) StageNamespaces(context.Context) ([]string, error) { return f.stageNS, f.nsErr }
@@ -429,7 +441,7 @@ func TestDeliveryNotInstalledAndRefusals(t *testing.T) {
 		Delivery:          func(*http.Request) (DeliveryAPI, error) { return f, nil }}))
 	_, caps = call(t, http.MethodGet, open+"/api/capabilities", nil)
 	expect(t, caps["delivery"] == false && !asked, "an open dashboard does not ask the cluster: %v %v", caps, asked)
-	base = startDelivery(t, f, a.auth(false, true), true, Refuse(http.StatusUnauthorized, "LoginRequired", "sign in"))
+	base = startDelivery(t, f, a.auth(false, true), true, Refuse(http.StatusUnauthorized, refusal.LoginRequired, "sign in"))
 	for _, p := range []string{"inbox", "environments", "published", "history", "operations/prod/op", "refusals", "trust",
 		"blame?namespace=prod&stage=s", "undo?namespace=prod&name=op"} {
 		if code, body = call(t, http.MethodGet, base+"/api/delivery/"+p, nil); code != http.StatusUnauthorized || body["code"] != "LoginRequired" {
@@ -902,7 +914,7 @@ func TestPlanProposeCancel(t *testing.T) {
 	if code, out = call(t, http.MethodDelete, base+"/api/delivery/operations/prod/op-1", nil); code != http.StatusOK || out["cancelled"] != "prod/op-1" {
 		t.Fatalf("cancel %d %v", code, out)
 	}
-	f.actErr = Refuse(http.StatusForbidden, "Forbidden", "the pointer already moved")
+	f.actErr = Refuse(http.StatusForbidden, refusal.ClusterRefused, "the pointer already moved")
 	for _, c := range []struct{ method, path string }{{http.MethodPost, "plan"}, {http.MethodPost, "operations"}, {http.MethodDelete, "operations/prod/op-1"}} {
 		if code, out = call(t, c.method, base+"/api/delivery/"+c.path, delivery.Request{}); code != http.StatusForbidden || out["detail"] != "the pointer already moved" {
 			t.Errorf("%s %s: the apiserver's refusal is verbatim: %d %v", c.method, c.path, code, out)
@@ -950,7 +962,7 @@ func checkDecideFollowsThePromoter(t *testing.T, base string, f *fakeDelivery, d
 	// A Stage the caller cannot read leaves its login freshness unknown: no
 	// decision is recorded that the promoter might not count.
 	recorded := len(f.approved)
-	f.stageErr = Refuse(http.StatusForbidden, "Forbidden", "stages is forbidden")
+	f.stageErr = Refuse(http.StatusForbidden, refusal.ClusterRefused, "stages is forbidden")
 	if code, out := decide(base); code != http.StatusForbidden || out["detail"] != "stages is forbidden" || len(f.approved) != recorded {
 		t.Fatalf("an unreadable Stage refuses the decision: %d %v", code, out)
 	}
@@ -1057,7 +1069,7 @@ func TestDecide(t *testing.T) {
 	if code, _ := decide(base); code != http.StatusInternalServerError {
 		t.Fatal("a failed WhoAmI fails")
 	}
-	f.callerErr, f.actErr = nil, Refuse(http.StatusForbidden, "Forbidden", "approving needs a fresh interactive login")
+	f.callerErr, f.actErr = nil, Refuse(http.StatusForbidden, refusal.ClusterRefused, "approving needs a fresh interactive login")
 	if code, out := decide(base); code != http.StatusForbidden || out["detail"] != "approving needs a fresh interactive login" {
 		t.Fatalf("the VAP's refusal is verbatim: %d %v", code, out)
 	}
@@ -1068,8 +1080,8 @@ func TestDecide(t *testing.T) {
 }
 
 func TestDeliveryErrorAndRequestContext(t *testing.T) {
-	e := Refuse(http.StatusForbidden, "X", "y")
-	if e.Error() != "X: y" || e.GetStatus() != http.StatusForbidden || requestFrom(context.Background()) != nil {
+	e := Refuse(http.StatusForbidden, refusal.Refused, "y")
+	if e.Error() != "Refused: y" || e.Path != RequestPath || e.Detail != e.Message || e.CLI == "" || e.GetStatus() != http.StatusForbidden || requestFrom(context.Background()) != nil {
 		t.Fatal("DeliveryError")
 	}
 	srv := &Server{}
@@ -1213,7 +1225,7 @@ func TestBlame(t *testing.T) {
 	f.stageErr = errors.New("forbidden")
 	_, b = call(t, http.MethodGet, base+"/api/delivery/blame?namespace=prod&stage=payments", nil)
 	expect(t, b["change"] == nil && b["versions"] == nil && b["note"] == "the Stage runs nothing yet", "no change: %v", b)
-	f.blameErr = Refuse(http.StatusForbidden, "Forbidden", "no")
+	f.blameErr = Refuse(http.StatusForbidden, refusal.ClusterRefused, "no")
 	code, b = call(t, http.MethodGet, base+"/api/delivery/blame?namespace=prod&stage=payments", nil)
 	expect(t, code == http.StatusForbidden && b["detail"] == "no", "blame refused: %d %v", code, b)
 	code, _ = call(t, http.MethodGet, base+"/api/delivery/blame?namespace=prod", nil)
@@ -1236,7 +1248,7 @@ func TestDeliveryRecord(t *testing.T) {
 	vs := b["versions"].(map[string]any)
 	expect(t, vs[dRun] == "1.0.0" && vs[dNext] == "2.0.0", "record versions: %v", vs)
 	expect(t, b["people"].(map[string]any)[person().User] == "Carol Diaz", "record people: %v", b["people"])
-	f.recordErr = Refuse(http.StatusUnprocessableEntity, "Refused", "record sha256:x is not in the stream")
+	f.recordErr = Refuse(http.StatusUnprocessableEntity, refusal.Refused, "record sha256:x is not in the stream")
 	code, b = call(t, http.MethodGet, base+"/api/delivery/record?namespace=prod&stage=payments&id=sha256:x", nil)
 	expect(t, code == http.StatusUnprocessableEntity && b["detail"] == "record sha256:x is not in the stream", "record refused: %d %v", code, b)
 	code, _ = call(t, http.MethodGet, base+"/api/delivery/record?namespace=prod&stage=payments", nil)
@@ -1310,7 +1322,7 @@ func TestRefusals(t *testing.T) {
 		order = append(order, x.(map[string]any)["version"].(string))
 	}
 	expect(t, slices.Equal(order, []string{"fraction", "zulu", "offset", "bad"}), "time order: %v", order)
-	f.refusalsErr = Refuse(http.StatusForbidden, "Forbidden", "no")
+	f.refusalsErr = Refuse(http.StatusForbidden, refusal.ClusterRefused, "no")
 	code, _ := call(t, http.MethodGet, base+"/api/delivery/refusals", nil)
 	expect(t, code == http.StatusForbidden, "refused: %d", code)
 }

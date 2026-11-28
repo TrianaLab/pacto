@@ -128,6 +128,29 @@ describe('inbox', () => {
     expect(marks[0].textContent).toBe('Changed since you opened it');
     destroy();
   });
+
+  it('shows one item for a service-wide raise with its Stages collapsed', async () => {
+    fns.session.mockResolvedValue(shared({ caller: human(['team-payments']) }));
+    fns.inbox.mockResolvedValue({ ...listing, frozen: [], errored: [],
+      held: [{ namespace: 'staging', name: 'payments-ramp-0123456789', stage: 'payments', service: 'payments', type: 'delivery.pacto.trianalab.io/autonomy-ramp',
+        phase: 'Held', decision: 'approve', owners: ['team-payments'], consumers: [],
+        question: 'Raise payments to automatic staging and approval-gated production (12 verified staging promotions, 0 rollbacks)? Production keeps approval.',
+        stages: ['dev/payments', 'staging/payments'], hiddenStages: 1 }] });
+    const { target, destroy } = render(DeliveryInboxView);
+    await settle();
+    const items = target.querySelectorAll('[data-testid="inbox-held"] li.dl-row');
+    expect(items.length).toBe(1);
+    const it0 = items[0] as HTMLElement;
+    expect(text(it0.querySelector('.dl-title') as HTMLElement).trim()).toBe('Raise payments to automatic staging and approval-gated production (12 verified staging promotions, 0 rollbacks)?');
+    const stages = it0.querySelector('[data-testid="ramp-stages"]') as HTMLDetailsElement;
+    expect(stages.open).toBe(false);
+    expect(text(stages.querySelector('summary') as HTMLElement)).toContain('3 Stages raised together');
+    expect([...stages.querySelectorAll('li bdi')].map((b) => b.textContent)).toEqual(['dev/payments', 'staging/payments']);
+    expect(text(stages)).toContain('and 1 Stage you cannot see');
+    expect(it0.querySelector('a.dl-decide')!.getAttribute('aria-label')).toBe('Decide: Service-wide raise on staging/payments');
+    destroy();
+  });
+
   it('never names a system: group as one of the reader\'s teams', async () => {
     fns.session.mockResolvedValue(shared({ caller: human(['team-orders', 'system:authenticated']) }));
     fns.inbox.mockResolvedValue({ ...listing, frozen: [], errored: [],
@@ -299,6 +322,23 @@ describe('inbox', () => {
     r.destroy();
   });
 
+  it('provision refusal shows its Next command', async () => {
+    fns.published.mockResolvedValue({ ...listing, page: { total: 0, offset: 0, limit: 10 }, services: [] });
+    fns.refusals.mockResolvedValue({ asOf: listing.asOf, recorded: true, completeness: 'complete', total: 0, refusals: [],
+      provision: [{ service: { name: 'invoices' }, stage: 'invoices', namespace: 'billing', environment: 'staging', codes: ['DestructiveNeedsPerson'],
+        refused: ['pacto.destructive: delete'], message: 'a person rejected the delete', next: 'pacto delivery propose --type provision', record: 'rec-1', operation: 'op-1', at: '2026-11-20T10:00:00Z', verified: true }] });
+    const { target, destroy } = render(DeliveryPublishView);
+    await settle();
+    const row = target.querySelector('[data-testid="refused-provision"]') as HTMLElement;
+    expect(text(row)).toContain('invoices');
+    expect(text(row)).toContain('billing/invoices');
+    expect(text(row)).toContain('DestructiveNeedsPerson');
+    expect(text(row.querySelector('[data-testid="refused-next"]') as HTMLElement)).toBe('Next: pacto delivery propose --type provision');
+    expect(text(target.querySelector('[data-testid="page-answer"]') as HTMLElement)).toContain('1 refused lately.');
+    expect(text(target.querySelector('[data-testid="refused-publishes"] summary') as HTMLElement)).toContain('Refused publishes, promotes and provisions 1');
+    destroy();
+  });
+
   it('says when nothing matches the filter', async () => {
     fns.inbox.mockResolvedValue({ ...listing, held: [], frozen: [], errored: [] });
     const { target, destroy } = render(DeliveryInboxView, { q: 'zzz' });
@@ -372,6 +412,57 @@ describe('inbox', () => {
 });
 
 describe('environments', () => {
+  it('marks a paused Stage with its asOf in the tooltip', async () => {
+    const paused = { namespace: 'staging', stage: 'pay', service: 'payments', environment: 'staging', pointer: D1, version: '1.0.0', verified: true, failed: false, frozen: false, autoHold: false, held: 0, state: 'paused',
+      paused: { reason: 'PromoterNotSeen', message: 'promoter not seen for 6m0s', asOf: '2026-11-25T12:04:00Z' } };
+    fns.environments.mockResolvedValue({ ...listing, environments: [paused] });
+    const { target, destroy } = render(DeliveryEnvironmentsView);
+    await settle();
+    const mark = target.querySelector('[data-testid="env-paused"]') as HTMLElement;
+    expect(mark.querySelector('[data-testid="env-state-mark"]')!.getAttribute('data-state')).toBe('paused');
+    expect(text(mark)).toContain('paused: the promoter is down or degraded, so this may be stale');
+    // The why and the asOf are one tip away, never on every field.
+    expect(text(mark)).not.toContain('6m0s');
+    (mark.querySelector('[data-testid="paused-tip"] button') as HTMLButtonElement).click();
+    flushSync();
+    expect(text(mark)).toContain('Promoter not seen for 6m0s. (asOf 2026-11-25 12:04 UTC)');
+    destroy();
+  });
+
+  it('never leads with an all-clear while Stages are paused, and agrees with the figure', async () => {
+    const paused = { namespace: 'staging', stage: 'pay', service: 'payments', environment: 'staging', pointer: D1, version: '1.0.0', verified: true, failed: true, frozen: false, autoHold: false, held: 0, state: 'paused',
+      paused: { reason: 'PromoterNotSeen', message: 'promoter not seen for 6m0s', asOf: '2026-11-25T12:04:00Z' } };
+    const byEnvironment = [{ environment: 'staging', stages: 2, paused: 2, failed: 0, frozen: 0, autoHold: 0, waiting: 0, unverified: 0, empty: 0, verified: 0, upstream: [] }];
+    fns.environments.mockResolvedValue({ ...listing, environments: [paused, { ...paused, stage: 'pay2', failed: false }], counts: { paused: 2, failed: 0, frozen: 0, waiting: 0, byEnvironment } });
+    let r = render(DeliveryEnvironmentsView);
+    await settle();
+    const lead = text(r.target.querySelector('[data-testid="page-answer"]')!);
+    expect(lead).toContain('2 Stages paused: the promoter is down or degraded, so what they show may be stale.');
+    expect(lead).not.toContain('Nothing failed');
+    expect(lead).not.toContain('failed');
+    r.destroy();
+    // Without server counts the page counts a paused row as paused only, as the server does.
+    fns.environments.mockResolvedValue({ ...listing, environments: [paused] });
+    r = render(DeliveryEnvironmentsView);
+    await settle();
+    expect(text(r.target.querySelector('[data-testid="page-answer"]')!)).toContain('1 Stage paused: the promoter is down or degraded, so what it shows may be stale.');
+    r.destroy();
+  });
+
+  it('says promotion is owned by another tool', async () => {
+    fns.environments.mockResolvedValue({ ...listing, environments: [], promotionOwnedBy: ['Kargo', 'Flux ImageUpdateAutomation'] });
+    let r = render(DeliveryEnvironmentsView);
+    await settle();
+    // One sentence in the lead, shown even with no Stage on the board.
+    expect(text(r.target.querySelector('[data-testid="page-answer"]')!)).toContain('Promotion is owned by Kargo and Flux ImageUpdateAutomation: Pacto gates their promotions and creates no Stage.');
+    r.destroy();
+    fns.environments.mockResolvedValue({ ...listing, environments: [], promotionOwnedBy: ['unknown'] });
+    r = render(DeliveryEnvironmentsView);
+    await settle();
+    expect(text(r.target.querySelector('[data-testid="page-answer"]')!)).toContain('Pacto could not check whether another tool owns promotion here');
+    r.destroy();
+  });
+
   const row = { namespace: 'prod', stage: 'pay', service: 'payments', environment: 'prod', pointer: D1, version: '1.0.0', verified: true, failed: false, frozen: true, frozenReason: 'x', autoHold: true, held: 1, candidate: D2, ready: 'False: CandidateUnverified', actions: ['promote', 'unfreeze'],
     offers: [{ action: 'promote', available: true, to: D2, reason: 'promotes the candidate' }, { action: 'unfreeze', available: true, reason: 'unfreezes the Stage' }] };
 
@@ -964,7 +1055,9 @@ describe('board offers and links (B2)', () => {
   // EnvMarkMatchesBoardMark: the board's dot is EnvMark, with the element, classes, name and fill the board drew inline before.
   it('draws each board dot with EnvMark, as the board drew it before (EnvMarkMatchesBoardMark)', async () => {
     // The fill the board's own .s-* rules declared before the swap.
-    const BEFORE: Record<string, string> = { verified: 'var(--c-ok)', waiting: 'var(--c-warn)', failed: 'var(--c-err)', frozen: 'var(--c-warn)', autohold: 'var(--c-info)', unverified: '', empty: '' };
+    const BEFORE: Record<string, string> = { verified: 'var(--c-ok)', waiting: 'var(--c-warn)', failed: 'var(--c-err)', frozen: 'var(--c-warn)', autohold: 'var(--c-info)', unverified: '', empty: '',
+      // Paused came later: the grey hatch of a state Pacto cannot observe.
+      paused: 'repeating-linear-gradient(45deg, var(--c-text-3) 0 2px, transparent 2px 4px)' };
     const fills = (file: string) => {
       const ast = parse(readFileSync(new URL(file, import.meta.url), 'utf8'), { modern: true });
       const out: Record<string, string> = {};
@@ -983,7 +1076,7 @@ describe('board offers and links (B2)', () => {
     expect(fills('./DeliveryEnvironmentsView.svelte')).toEqual({});
 
     const envs = ENV_STATES.map((s) => `e-${s.key}`);
-    const over: Record<string, object> = { failed: { failed: true, verified: false }, frozen: { frozen: true }, autohold: { autoHold: true }, waiting: { held: 1 },
+    const over: Record<string, object> = { paused: { paused: { reason: 'PromoterNotSeen', message: 'promoter not seen for 6m0s', asOf: '' } }, failed: { failed: true, verified: false }, frozen: { frozen: true }, autohold: { autoHold: true }, waiting: { held: 1 },
       unverified: { verified: false }, empty: { pointer: '', version: '', verified: false }, verified: {} };
     fns.environments.mockResolvedValue({ ...listing, environmentNames: envs, environmentTiers: {}, page: { total: 1, offset: 0, limit: 25 },
       environments: ENV_STATES.map((s) => ({ ...base, environment: `e-${s.key}`, stage: s.key, namespace: s.key, ...over[s.key] })) });
@@ -2444,7 +2537,7 @@ describe('history blame and undo', () => {
     blameBtn.focus();
     blameBtn.click();
     await settle();
-    expect(fns.blame).toHaveBeenCalledWith('prod', 'pay');
+    expect(fns.blame).toHaveBeenCalledWith('prod', 'pay', '', undefined);
     const panel = target.querySelector('[data-testid="blame-panel"]') as HTMLElement;
     expect(text(panel)).toContain('Who put 3.0.0 here');
     expect(text(panel.querySelector('[data-testid="blame-change"]') as HTMLElement)).toContain('Promote by agents/pay-agent Agent (classification not recorded), for erin ⧉, from 2.4.0, finished 2026-10-21 11:00 UTC. Why: “ship the fix”.');
@@ -2611,6 +2704,36 @@ describe('refused publishes', () => {
     destroy();
   });
 
+  it("shows a refused row's catalog code and its next command", async () => {
+    fns.published.mockResolvedValue(pub);
+    const cli = 'pacto publish --version 3.0.0 ' + 'x'.repeat(200);
+    fns.refusals.mockResolvedValue({ asOf: listing.asOf, recorded: true, completeness: 'complete',
+      refusals: [{ service: 'payments', version: '2.4.3', check: 'version', requiredBump: 'major', baseline: '2.4.2', reason: 'removing a field is a breaking change',
+        code: 'VersionBumpRequired', cli, mcp: 'pacto_check', at: '2026-10-22T09:00:00Z', verified: false }] });
+    const { target, destroy } = render(DeliveryPublishView);
+    await settle();
+    const row = target.querySelector('[data-testid="refused-publishes"] li.pv-row') as HTMLElement;
+    expect(text(row.querySelector('[data-testid="refused-code"]') as HTMLElement)).toBe('Code VersionBumpRequired');
+    const next = row.querySelector('[data-testid="refused-next"]') as HTMLElement;
+    expect(text(next)).toContain('Next:');
+    expect(next.querySelector('.copyable')?.getAttribute('title')).toBe(cli);
+    destroy();
+  });
+
+  it("shows a refused row's Next step in words as text, with nothing to copy", async () => {
+    fns.published.mockResolvedValue(pub);
+    const cli = 'move the infrastructure into an offering and consume it from the contract';
+    fns.refusals.mockResolvedValue({ asOf: listing.asOf, recorded: true, completeness: 'complete',
+      refusals: [{ service: 'payments', version: '2.5.0', check: 'manifests', namespace: 'prod', stage: 'payments-prod', digest: 'sha256:dig', code: 'RawInfraInArtifact',
+        cli, reason: 'the version applies a raw database', at: '2026-11-21T09:00:00Z', verified: true }] });
+    const { target, destroy } = render(DeliveryPublishView);
+    await settle();
+    const next = target.querySelector('[data-testid="refused-next"]') as HTMLElement;
+    expect(text(next)).toBe(`Next: ${cli}`);
+    expect(next.querySelector('.copyable')).toBeNull();
+    destroy();
+  });
+
   it('lists a refused promote with its stage and record', async () => {
     fns.published.mockResolvedValue(pub);
     const stage = 'payments-production-eu-west-1-blue-green-canary-with-a-long-name';
@@ -2634,10 +2757,9 @@ describe('refused publishes', () => {
     // The record is a discreet mark: its id in the tooltip, copyable, never a line of its own.
     expect(row.querySelector('.copyable')?.getAttribute('title')).toBe('sha256:rec');
     expect(head.querySelector('.copyable-value')).toBeNull();
-    // Its code and the next command, to read the signed record (#600 P30).
-    const code = row.querySelector('[data-testid="refused-code"]') as HTMLElement;
-    expect(text(code)).toContain('Code RawInfraInArtifact');
-    expect(code.querySelector('.copyable-value')?.textContent).toBe(`pacto delivery record get sha256:rec --namespace prod --stage ${stage}`);
+    // Its code and, with no catalog Next, the command that reads the signed record (#600 P30).
+    expect(text(row.querySelector('[data-testid="refused-code"]') as HTMLElement)).toContain('Code RawInfraInArtifact');
+    expect(row.querySelector('[data-testid="refused-next"] .copyable-value')?.textContent).toBe(`pacto delivery record get sha256:rec --namespace prod --stage ${stage}`);
     destroy();
   });
 
@@ -2647,7 +2769,7 @@ describe('refused publishes', () => {
       refusals: [
         { service: 'billing', version: '', check: 'member', cluster: 'us-prod', code: 'NotAllowedHere', digest: 'sha256:dig', reason: 'alice may not create operations in billing',
           actor: 'oidc:alice@acme.com', at: '2026-11-24T09:00:00Z', verified: true },
-        { service: 'billing', version: '', check: 'member', cluster: 'eu-prod', namespace: 'billing', stage: 'billing-prod', code: 'Rejected', reason: 'pacto.published: no publisher signature for billing', at: '2026-11-24T08:00:00Z', verified: true },
+        { service: 'billing', version: '', check: 'member', cluster: 'eu-prod', namespace: 'billing', stage: 'billing-prod', code: 'Refused', reason: 'pacto.published: no publisher signature for billing', at: '2026-11-24T08:00:00Z', verified: true },
       ] });
     const { target, destroy } = render(DeliveryPublishView);
     await settle();
@@ -2970,7 +3092,7 @@ describe('history filters, columns, gated undo and records (B3)', () => {
     const btn = target.querySelector(`button[aria-label="Read record ${REC}"]`) as HTMLButtonElement;
     btn.click();
     await settle();
-    expect(fns.record).toHaveBeenCalledWith('prod', 'pay', REC);
+    expect(fns.record).toHaveBeenCalledWith('prod', 'pay', REC, undefined);
     const panel = target.querySelector('[data-testid="record-panel"]') as HTMLElement;
     expect(text(panel)).toContain('Why: “routine bump”');
     expect(text(panel)).toContain('Approve by erin');

@@ -272,13 +272,10 @@
     <RefusalNotice {error} />
   {:else if answer}
     {#if answer.refusal}
-      <RefusalNotice error={answer.refusal} />
+      <RefusalNotice error={answer.refusal} onScreen={answer.command} />
       {@const paths = openPaths(answer.refusal)}
       {#if paths.length}
         <ul class="dp-list" data-testid="offering-open-paths" aria-label="Open paths">{#each paths as path, i (i)}<li><bdi>{path}</bdi></li>{/each}</ul>
-      {/if}
-      {#if answer.refusal.command && answer.refusal.command !== answer.command}
-        <div class="dp-command" data-testid="declare-refusal-command"><span class="t-meta">Next</span> <Copyable value={answer.refusal.command} label="command" /></div>
       {/if}
     {/if}
     {#if p}
@@ -341,7 +338,6 @@
       {/if}
       {#if refusal}
         <RefusalNotice error={refusal} />
-        {#if refusal.command}<Copyable value={refusal.command} label="command" />{/if}
       {/if}
     {/if}
     {#if answer.command}

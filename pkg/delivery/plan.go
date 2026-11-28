@@ -13,12 +13,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/diff"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -96,8 +98,11 @@ type PlanInput struct {
 	Spec   OperationSpec
 	Stage  StageSpec
 	Status StageStatus
-	From   Revision
-	To     Revision
+	// Namespace is the Stage's namespace, where the resources it provisions
+	// live.
+	Namespace string
+	From      Revision
+	To        Revision
 	// Snapshot is the operational graph the impact pre-gate projects onto.
 	Snapshot *fleet.FleetSnapshot
 	// Class is the actor class of whoever raises the operation.
@@ -131,6 +136,22 @@ type PlanInput struct {
 	// InspectManifests is the published ClassPolicy.ManifestInspector: a
 	// promote runs pacto.manifests over Manifests.
 	InspectManifests bool
+	// ProductionEnvironments is the published
+	// ClassPolicy.ProductionEnvironments; callers copy it as they copy
+	// RefuseRawInfra. PlanFor always adds canonical production.
+	ProductionEnvironments []string
+	// ProductionUnknown says why the caller cannot tell which environments
+	// are production (the delivery policy is unreadable): pacto.readiness is
+	// then planned Unknown wherever a readiness does not pass.
+	ProductionUnknown string
+	// Owned says which Stages Pacto created, for an autonomy ramp: the
+	// promoter fills it from its private state (the UIDs it recorded), a
+	// client from the label Pacto writes on them, a claim that decides nothing. Nil
+	// owns nothing.
+	Owned func(StageObject) bool
+	// Now is when the plan is made: the readiness gate judges expiry by it,
+	// and a zero Now leaves the readiness Unknown.
+	Now time.Time
 	// RefuseRawInfra is the published ClassPolicy.RefuseRawInfra: raw
 	// infrastructure in the artifact fails pacto.manifests instead of asking
 	// a person.
@@ -139,6 +160,36 @@ type PlanInput struct {
 	// so pacto.manifests calls it only once pacto.published did not fail and
 	// pacto.applier passed (AssemblePlanInput sets it lazily).
 	Manifests func(ctx context.Context) ManifestInspection
+	// Running is the consumer contract reference running in the Stage's
+	// environment (RunningRevision) for a provision, and RunningWhy why it
+	// is unknown.
+	Running, RunningWhy string
+	// LastProvisioned is the consumer contract reference the Stage's last
+	// succeeded provision handed off ("" for none): the only From a
+	// provision may plan from (PlanSources.LastProvisioned).
+	LastProvisioned string
+	// ProvisionBase is, on a promote, the revision the Stage's last
+	// succeeded provision handed off, read: the provision the promote
+	// raises plans from it, so its preview does too. Nil when it is unknown
+	// (ProvisionBaseWhy says why) or not read; the preview then plans from
+	// From.
+	ProvisionBase    *Revision
+	ProvisionBaseWhy string
+	// Offerings are the signature checks of the offerings a provision's
+	// configuration references name (PlanSources.Offerings).
+	Offerings []OfferingRevision
+	// ProvisionedWhy says why the provisioning reports folded into Snapshot
+	// are not complete; "" when every report source was read.
+	ProvisionedWhy string
+	// Production are the rungs that end the installation ladder
+	// (EnvironmentsView.Production), each one production; nil when the
+	// ladder is unknown, and then a provision outside development, staging
+	// and temporary environments asks a person.
+	Production []string
+	// Ladder is every rung of the installation ladder, declared or
+	// confirmed (EnvironmentsView.Rungs); nil when the ladder is unknown. An
+	// environment off the ladder is one Pacto cannot tell is not production.
+	Ladder []string
 	// Gates are the promoter's gate providers, like RequireOwnerTeam
 	// promoter configuration: the suites pre-gate reads which checks run on
 	// an eval provider. A client plans with ClassPolicy.PlanGates, the types
@@ -161,7 +212,7 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 	if in.To.Bundle != nil && in.To.Bundle.Contract != nil {
 		p.ToVersion = in.To.Bundle.Contract.Service.Version
 	}
-	rejected := refusal(in)
+	rejected := planRefusal(in)
 	if rejected != "" {
 		p.Conflicts = append(p.Conflicts, rejected)
 		p.Predicted = PredictRejected
@@ -176,6 +227,7 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 		}
 		levelPromote(in, &p)
 		routeToServiceTeam(in, &p)
+		p.Provision = previewProvision(in)
 	case TypeAutonomy:
 		autonomyGate(in, &p)
 		routeToServiceTeam(in, &p)
@@ -184,6 +236,12 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 		routeToServiceTeam(in, &p)
 	case TypeTrust:
 		trustFloor(in, &p)
+	case TypeAutonomyRamp:
+		rampGate(ctx, in, &p)
+		routeToServiceTeam(in, &p)
+	case TypeProvision:
+		planProvisionOp(in, &p)
+		routeToServiceTeam(in, &p)
 	}
 	holdForRecords(in, &p)
 	p.Predicted = predict(in, &p)
@@ -192,6 +250,32 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 		p.Floor, p.Question = Floor{}, ""
 	}
 	return p
+}
+
+// previewProvision is what provisioning will plan once the promote ships To
+// in the Stage's environment, nil when To cannot be read or asks for no
+// change.
+//
+// It plans from the revision the last succeeded provision handed off, as
+// the provision raised after the promote does, and from From when that is
+// unknown, saying so.
+func previewProvision(in PlanInput) *ProvisionPlan {
+	if in.To.Bundle == nil {
+		return nil
+	}
+	from := in.From
+	if in.ProvisionBase != nil {
+		from = *in.ProvisionBase
+	}
+	p := PlanProvision(ProvisionInput{Environment: in.Stage.Environment, Namespace: in.Namespace, Service: in.Stage.Service,
+		From: from, To: in.To, Snapshot: in.Snapshot})
+	if in.ProvisionBaseWhy != "" && len(offeringRefs(in.To)) > 0 {
+		p.Unknown = append(p.Unknown, "the revision the last provision handed off is unknown, so these are the changes from the running one: "+in.ProvisionBaseWhy)
+	}
+	if len(p.Changes) == 0 && len(p.Unknown) == 0 {
+		return nil
+	}
+	return &p
 }
 
 // rollbackImpact holds a rollback a person or agent raised that a consumer
@@ -254,13 +338,15 @@ func describeUnmet(cs []impact.AffectedConsumer) string {
 	return strings.Join(parts, "; ")
 }
 
-// refusal is why an operation is rejected before any gate runs, or "".
-func refusal(in PlanInput) string {
+// planRefusal is why an operation is rejected before any gate runs, or "".
+func planRefusal(in PlanInput) string {
 	switch {
 	case !MayRaise(in.Spec.Type, in.Class, in.Spec.Witnessed):
 		return fmt.Sprintf("NotPermitted: a %s actor may not raise %s", in.Class, in.Spec.Type)
 	case in.Spec.Facet == FacetPointer && in.Spec.Params.From != in.Status.Pointer:
 		return fmt.Sprintf("PointerMoved: from is %q but the Stage runs %q", in.Spec.Params.From, in.Status.Pointer)
+	case in.Spec.Facet == FacetProvision && !sameRef(in.Spec.Params.From, in.LastProvisioned):
+		return fmt.Sprintf("ProvisionFromMoved: from is %q but the last provision handed off %q", in.Spec.Params.From, in.LastProvisioned)
 	case in.Spec.Facet == FacetLevel && Level(in.Spec.Params.From) != CurrentLevel(in.Stage, in.Status):
 		return fmt.Sprintf("LevelMoved: from is %q but the Stage is on %q", in.Spec.Params.From, CurrentLevel(in.Stage, in.Status))
 	case in.Spec.Type == TypePromote && CurrentLevel(in.Stage, in.Status) == LevelObserve:
@@ -391,7 +477,7 @@ func predict(in PlanInput, p *Plan) Prediction {
 }
 
 // promoteGates runs pacto.published, pacto.applier, pacto.manifests (with the
-// inspector on), pacto.diff and pacto.impact and derives the approval floor. A
+// inspector on), pacto.readiness (into a production Stage), pacto.diff and pacto.impact and derives the approval floor. A
 // version pacto publish did not publish goes no further, and neither does one
 // whose deploy artifact the inspector refuses.
 func promoteGates(ctx context.Context, in PlanInput, p *Plan) {
@@ -420,6 +506,15 @@ func promoteGates(ctx context.Context, in PlanInput, p *Plan) {
 		if unread != "" {
 			defer holdFor(p, AcceptUnknown, "Pacto cannot tell "+unread, "Pacto cannot tell "+unread+". Accept the unknown?")
 		}
+	}
+	// Readiness is judged before a person is asked anything: a production
+	// readiness that fails rejects, and nobody can accept it.
+	ready, unready := readinessGate(in, p)
+	if !ready {
+		return
+	}
+	if unready != "" {
+		defer holdFor(p, AcceptUnknown, unready, unready+". Accept the unknown?")
 	}
 	if pub.Result == Unknown {
 		if offeringRefused(in, p) {
@@ -493,7 +588,7 @@ func environmentGate(in PlanInput, p *Plan, ins ManifestInspection) bool {
 	code, refused := parameterRefusal(codes)
 	switch {
 	case refused:
-		v.Result, v.Citation["code"], v.Message = Fail, code, strings.Join(errs, "; ")
+		v.Result, v.Citation["code"], v.Message = Fail, string(code), strings.Join(errs, "; ")
 		return false
 	case len(errs) > 0:
 		v.Message = strings.Join(errs, "; ")
@@ -537,7 +632,7 @@ func offeringRefused(in PlanInput, p *Plan) bool {
 	code, refused := parameterRefusal(codes)
 	if refused {
 		p.Verdicts = append(p.Verdicts, Verdict{Gate: GateEnvironment, Phase: "pre", Result: Fail, Message: strings.Join(errs, "; "),
-			Citation: map[string]string{"environment": env, "contract": in.To.ContractRef, "code": code}})
+			Citation: map[string]string{"environment": env, "contract": in.To.ContractRef, "code": string(code)}})
 	}
 	return refused
 }
@@ -636,17 +731,21 @@ func chartConfiguration(c *contract.Contract) (string, bool) {
 	return names[0], true
 }
 
-// parameterRefusal is the first of codes that refuses values outside a tiered
+// parameterRefusal is the first of codes that refuses values outside an
 // offering's parameter space, and whether there is one.
-func parameterRefusal(codes []string) (string, bool) {
+func parameterRefusal(codes []string) (refusal.Code, bool) {
 	for _, c := range codes {
-		switch finding.Code(c) {
-		case finding.CodeTierNotTunable, finding.CodeParameterOutOfRange, finding.CodeParameterNotDeclared, finding.CodeClassNotOffered:
-			return c, true
+		if code, _ := refusal.Parse(c); slices.Contains(spaceCodes, code) {
+			return code, true
 		}
 	}
 	return "", false
 }
+
+// spaceCodes are the codes of values outside an offering's parameter space,
+// the ones block.Check gives.
+var spaceCodes = []refusal.Code{refusal.TierNotTunable, refusal.ParameterOutOfRange, refusal.ParameterNotDeclared, refusal.ClassNotOffered,
+	refusal.ParameterRequired, refusal.ParameterSensitive}
 
 // environmentFindings runs the environments stage on a contract and returns
 // the errors, located in their values file, with their codes, and the
@@ -947,7 +1046,7 @@ func impactGate(ctx context.Context, in PlanInput, p *Plan) {
 	citeCallers(in, res, v.Citation)
 	unseenConsumers := unseenConsumersOf(in, res, unknown)
 	unseen := slices.Clone(unseenConsumers)
-	if len(res.Consumers) == 0 && res.Classification != diff.NonBreaking.String() && !in.Stage.Gates.Impact.DeclaredConsumersOnly {
+	if localConsumers(in.Snapshot, res) == 0 && res.Classification != diff.NonBreaking.String() && !in.Stage.Gates.Impact.DeclaredConsumersOnly {
 		unseen = append(unseen, "no Pacto depends on "+in.Stage.Service.Name+", but a service with no contract can still call it")
 	}
 	unseen = append(unseen, versionDoubts(in, res)...)
@@ -1092,7 +1191,9 @@ func unseenConsumersOf(in PlanInput, res *impact.Result, unknown []impact.Affect
 	}
 	if res.Classification != diff.NonBreaking.String() {
 		out = append(out, callersUnseen(in.Snapshot, fleet.NewServiceKeyDomain(contract.OCIDomain(in.To.ContractRef), in.Stage.Service.Name))...)
+		out = append(out, unreadReason(in.Snapshot)...)
 	}
+	out = append(out, staleMemberReasons(in.Snapshot, res)...)
 	out = append(out, unresolvedConsumers(in.Snapshot, in.Stage.Service.Name)...)
 	consumers := map[string]bool{}
 	for _, c := range res.Consumers {
@@ -1110,6 +1211,82 @@ func unseenConsumersOf(in PlanInput, res *impact.Result, unknown []impact.Affect
 		}
 	}
 	return out
+}
+
+// memberStates are the states of the members' sources by cluster id: every
+// source that names its cluster but the hub's own (whose Pactos sit in the
+// hub's cluster only once members exist, and never name it in their state).
+// Empty with no members.
+func memberStates(snap *fleet.FleetSnapshot) map[string]fleet.SourceState {
+	out := map[string]fleet.SourceState{}
+	for _, st := range snap.Sources {
+		if st.ID != SnapshotSourceID && st.Cluster != nil {
+			out[st.Cluster.ID] = st
+		}
+	}
+	return out
+}
+
+// targetCluster is the cluster of target key tk, "" when Pacto cannot tell.
+func targetCluster(snap *fleet.FleetSnapshot, tk string) string {
+	if t := snap.Targets[fleet.TargetKey(tk)]; t != nil {
+		return t.Cluster
+	}
+	return ""
+}
+
+// localConsumers counts the consumers with a target outside every member, or
+// no target: a consumer seen only in members never removes the doubt a
+// service with no contract leaves, since member data raises a gate and never
+// clears it. With no members every consumer counts.
+func localConsumers(snap *fleet.FleetSnapshot, res *impact.Result) int {
+	members, n := memberStates(snap), 0
+	for _, c := range res.Consumers {
+		if len(c.Targets) == 0 || slices.ContainsFunc(c.Targets, func(tk string) bool { _, member := members[targetCluster(snap, tk)]; return !member }) {
+			n++
+		}
+	}
+	return n
+}
+
+// staleMemberReasons names every consumer with a target in a member whose
+// snapshot is stale or could not be read: the instance there may run
+// another revision whose range refuses the change.
+func staleMemberReasons(snap *fleet.FleetSnapshot, res *impact.Result) []string {
+	members := memberStates(snap)
+	var out []string
+	for _, c := range res.Consumers {
+		for _, tk := range c.Targets {
+			st, member := members[targetCluster(snap, tk)]
+			if !member || st.Status != fleet.SourceStale && st.Status != fleet.SourceUnavailable {
+				continue
+			}
+			age := "could not be read"
+			if st.LastSuccessfulSync != nil {
+				age = "is " + ageWords(max(snap.GeneratedAt.Sub(*st.LastSuccessfulSync), 0)) + " old"
+			}
+			out = append(out, c.Service+" runs in cluster "+cmp.Or(st.Cluster.Name, st.Cluster.ID)+", whose snapshot "+age)
+			break
+		}
+	}
+	return out
+}
+
+// unreadReason says that clusters publish to this hub and are not members,
+// or that this cluster is a member whose hub reads the others, so consumers
+// there are unknown. It reads the typed count, never the
+// limitation prose a cap or a restricted view may drop.
+func unreadReason(snap *fleet.FleetSnapshot) []string {
+	switch n := snap.UnreadClusters; {
+	case n > 0 && slices.ContainsFunc(snap.Limitations, func(l fleet.Limitation) bool { return l.Source == MemberUnreadID }):
+		return []string{"this cluster is a member of a hub, so consumers in other clusters are unknown here: " +
+			"check the change on the hub (pacto impact --k8s) and approve it here (pacto delivery approve)"}
+	case n == 1:
+		return []string{"1 cluster publishes to this hub and is not a member, so consumers there are unknown: approve or remove it (pacto cluster list)"}
+	case n > 1:
+		return []string{strconv.Itoa(n) + " clusters publish to this hub and are not members, so consumers there are unknown: approve or remove them (pacto cluster list)"}
+	}
+	return nil
 }
 
 // requirementsUnseen says which direct consumers' requirements Pacto cannot

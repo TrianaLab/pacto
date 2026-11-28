@@ -3,6 +3,7 @@ package mcp
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -121,6 +122,9 @@ func TestRegisterCapabilities_ReadOnlyListAndInvoke(t *testing.T) {
 		Name: "pacto_skill", Arguments: map[string]any{"name": "refund.md"}})
 	if resultText(t, contentRes) != "# Refund flow" {
 		t.Errorf("skill content = %q", resultText(t, contentRes))
+	}
+	if sc, _ := json.Marshal(contentRes.StructuredContent); string(sc) != `{"content":"# Refund flow"}` {
+		t.Errorf("skill structured content = %s", sc)
 	}
 	missRes, _ := session.CallTool(context.Background(), &mcpsdk.CallToolParams{
 		Name: "pacto_skill", Arguments: map[string]any{"name": "nope.md"}})

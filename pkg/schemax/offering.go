@@ -11,6 +11,10 @@ const (
 	TierTunable  = "tunable"  // may change per environment, within the schema's bounds
 )
 
+// ClassProperty is the configuration property whose enum lists the classes
+// (Composition names) an offering provisions.
+const ClassProperty = "class"
+
 // Tier is node's own tier: TierTunable only when node declares exactly
 // "tunable", TierContract otherwise (absent or unknown values close).
 func Tier(node map[string]any) string {
@@ -50,27 +54,4 @@ func TierAt(doc any, path []string) (tier string, declared bool) {
 		node, _ = props[path[i]].(map[string]any)
 	}
 	return tier, declared
-}
-
-// Tiered reports whether any node of the configuration schema doc declares
-// TierKeyword.
-func Tiered(doc any) bool {
-	switch v := doc.(type) {
-	case map[string]any:
-		if _, ok := v[TierKeyword]; ok {
-			return true
-		}
-		for _, child := range v {
-			if Tiered(child) {
-				return true
-			}
-		}
-	case []any:
-		for _, child := range v {
-			if Tiered(child) {
-				return true
-			}
-		}
-	}
-	return false
 }

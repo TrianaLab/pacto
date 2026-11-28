@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -154,8 +153,7 @@ func TestDashboardOfferingDetailAcceptsOnlyOnWritingHost(t *testing.T) {
 }
 
 func TestDashboardAcceptOfferingRefusalCodesInEnum(t *testing.T) {
-	f, _ := reflect.TypeFor[DeclareRefusal]().FieldByName("Code")
-	enum := strings.Split(f.Tag.Get("enum"), ",")
+	enum := publishedEnum(t, "DeclareRefusal")
 	for _, c := range []string{"OfferingSchemaOpen", "OfferingSourceInvalid", "OfferingSourceUnverified", "OfferingMismatch", "VersionRequired",
 		"ClaimRepositoryInferred", "ClusterNotReviewable", "NotAllowed", "DraftNotOffered", "ReviewFailed"} {
 		if !slices.Contains(enum, c) {

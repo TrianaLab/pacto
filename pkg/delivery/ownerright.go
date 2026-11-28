@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/strictjson"
 )
@@ -99,20 +101,20 @@ func ReadOwnerPolicy(path string) (*OwnerPolicy, string) {
 const (
 	// OwnerSignerNotPerson: an agent, CI or workload identity never sets an
 	// owner, whoever it acts for.
-	OwnerSignerNotPerson = "OWNER_SIGNER_NOT_PERSON"
+	OwnerSignerNotPerson = refusal.OwnerSignerNotPerson
 	// OwnerSignerNotAllowed: the person is no member of the current owner
 	// and no default approver.
-	OwnerSignerNotAllowed = "OWNER_SIGNER_NOT_ALLOWED"
+	OwnerSignerNotAllowed = refusal.OwnerSignerNotAllowed
 	// OwnerPolicyUnverified: no verified owner policy was read, so who may
 	// set the owner is unknown.
-	OwnerPolicyUnverified = "OWNER_POLICY_UNVERIFIED"
+	OwnerPolicyUnverified = refusal.OwnerPolicyUnverified
 	// OwnerSignerUnverified: the bundle's signer, or in the fleet the owner
 	// before it, could not be verified.
-	OwnerSignerUnverified = "OWNER_SIGNER_UNVERIFIED"
+	OwnerSignerUnverified = refusal.OwnerSignerUnverified
 )
 
 // OwnerRightCodes are the owner right refusal codes, in enum order.
-var OwnerRightCodes = []string{OwnerSignerNotPerson, OwnerSignerNotAllowed, OwnerPolicyUnverified, OwnerSignerUnverified}
+var OwnerRightCodes = []refusal.Code{OwnerSignerNotPerson, OwnerSignerNotAllowed, OwnerPolicyUnverified, OwnerSignerUnverified}
 
 // DefaultEmailIssuers are the issuers whose email subjects name a person's
 // login when the policy lists none.
@@ -135,10 +137,10 @@ type OwnerClaim struct {
 // the owner.
 type OwnerRight struct {
 	WorkloadAccess
-	Code      string   `json:"code,omitempty" enum:"OWNER_SIGNER_NOT_PERSON,OWNER_SIGNER_NOT_ALLOWED,OWNER_POLICY_UNVERIFIED,OWNER_SIGNER_UNVERIFIED" doc:"Why the signer may not set the owner; empty when allowed"`
-	Grant     string   `json:"grant,omitempty" doc:"What allowed it: unchanged, declared-owner, attested-owner or default-approver:<rule name>"`
-	MayAccept []string `json:"mayAccept,omitempty" doc:"Who may set the owner: the owner's members, its DRI and the default approver rules, at most 10"`
-	Message   string   `json:"message" doc:"The verdict as one sentence"`
+	Code      refusal.Code `json:"code,omitempty" enum:"OWNER_SIGNER_NOT_PERSON,OWNER_SIGNER_NOT_ALLOWED,OWNER_POLICY_UNVERIFIED,OWNER_SIGNER_UNVERIFIED" doc:"Why the signer may not set the owner; empty when allowed"`
+	Grant     string       `json:"grant,omitempty" doc:"What allowed it: unchanged, declared-owner, attested-owner or default-approver:<rule name>"`
+	MayAccept []string     `json:"mayAccept,omitempty" doc:"Who may set the owner: the owner's members, its DRI and the default approver rules, at most 10"`
+	Message   string       `json:"message" doc:"The verdict as one sentence"`
 }
 
 // DecideOwnerRight decides whether signer may change service's owner from
@@ -169,6 +171,41 @@ func DecideOwnerRight(service string, signer PublisherIdentity, current, propose
 	return r
 }
 
+// DecideFirstOwner decides whether signer may name proposed as the owner of
+// service, a service no version declares yet (a created one): DecideOwnerRight
+// has no current owner to take members from, so here the members of the
+// proposed owner have the right, and so does a default approver. A signer who
+// is no person never has it; with no verified policy (nil, policyFrom says
+// why) anyone else is unverified, never allowed; otherwise refused.
+func DecideFirstOwner(service string, signer PublisherIdentity, proposed OwnerClaim, policy *OwnerPolicy, policyFrom string, now time.Time) OwnerRight {
+	team := OwnerClaim{Owner: proposed.Owner, Provenance: ownerDeclared}
+	// Team membership is read from the verified owner policy alone, so
+	// without one no team member can be named as able to create.
+	listed := team
+	if policy == nil {
+		listed.Owner.Team = ""
+	}
+	r := OwnerRight{WorkloadAccess: WorkloadAccess{Resource: "services", Name: service, Source: AccessByRegistryPolicy, At: now.UTC().Format(time.RFC3339)},
+		MayAccept: mayAccept(listed, policy)}
+	switch {
+	case !ReadsAsDecision(signer.Class):
+		r.Code = OwnerSignerNotPerson
+	case isMember(signer, proposed.Owner, policy):
+		r.Allowed, r.Grant = true, "first-owner"
+	case policy != nil && approverRule(signer, policy) != "":
+		r.Allowed, r.Grant = true, "default-approver:"+approverRule(signer, policy)
+	case policy == nil:
+		r.Code, r.Unverified = OwnerPolicyUnverified, "no verified owner policy: "+policyFrom
+	default:
+		r.Code = OwnerSignerNotAllowed
+	}
+	r.Message = ownerRightMessage(r, signer, team, policy, policyFrom)
+	if r.Code == OwnerSignerNotAllowed {
+		r.Message = "a new service names an owner its creator belongs to: " + whoMay(team, policy) + " may create one owned by " + ownerLabel(proposed.Owner)
+	}
+	return r
+}
+
 // JudgeOwnerSigners decides the owner change a bundle makes from each of its
 // verified signers through DecideOwnerRight: the first allowed verdict wins,
 // else the most decisive refusal (a person outside the rule over a signer who
@@ -195,8 +232,8 @@ func JudgeOwnerSigners(service string, signers []PublisherIdentity, why string, 
 }
 
 // decisive ranks the refusal codes, the most decisive highest.
-func decisive(code string) int {
-	return len(OwnerRightCodes) - slices.Index([]string{OwnerSignerNotAllowed, OwnerSignerNotPerson, OwnerPolicyUnverified, OwnerSignerUnverified}, code)
+func decisive(code refusal.Code) int {
+	return len(OwnerRightCodes) - slices.Index([]refusal.Code{OwnerSignerNotAllowed, OwnerSignerNotPerson, OwnerPolicyUnverified, OwnerSignerUnverified}, code)
 }
 
 // The owner provenances a member of the owner is read from (516-S1's

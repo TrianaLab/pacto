@@ -61,7 +61,7 @@ func TestPactifyClusterArgsNeedCluster(t *testing.T) {
 	_, reads := stubPactifyCluster(t)
 	for name, v := range map[string]any{"max_items": 7, "call_window": "2h", "continue": "tok"} {
 		res := callTool(t, "pacto_create", map[string]any{"name": "d", "path": t.TempDir(), "pactify": true, name: v})
-		if !res.IsError || resultText(t, res) != "namespaces, max_items, call_window and continue go with cluster" || *reads != 0 {
+		if !res.IsError || !strings.Contains(resultText(t, res), "namespaces, max_items, call_window and continue go with cluster") || *reads != 0 {
 			t.Errorf("%s: reads=%d %s", name, *reads, resultText(t, res))
 		}
 	}
@@ -83,7 +83,7 @@ func TestFromConflictsClusterArgs(t *testing.T) {
 func TestPactifyClusterNamespacesNeedCluster(t *testing.T) {
 	_, reads := stubPactifyCluster(t)
 	res := callTool(t, "pacto_create", map[string]any{"name": "d", "path": t.TempDir(), "pactify": true, "namespaces": `["shop"]`})
-	if !res.IsError || resultText(t, res) != "namespaces, max_items, call_window and continue go with cluster" || *reads != 0 {
+	if !res.IsError || !strings.Contains(resultText(t, res), "namespaces, max_items, call_window and continue go with cluster") || *reads != 0 {
 		t.Fatalf("reads=%d %s", *reads, resultText(t, res))
 	}
 }
@@ -95,7 +95,7 @@ func TestClusterArgsNeedPactify(t *testing.T) {
 	for name, v := range map[string]any{"cluster": true, "namespaces": `["shop"]`, "max_items": 7, "call_window": "2h", "continue": "tok"} {
 		dir := t.TempDir()
 		res := callTool(t, "pacto_create", map[string]any{"name": "d", "path": dir, name: v})
-		if !res.IsError || resultText(t, res) != "cluster, namespaces, max_items, call_window and continue go with pactify" || *reads != 0 {
+		if !res.IsError || !strings.Contains(resultText(t, res), "cluster, namespaces, max_items, call_window and continue go with pactify") || *reads != 0 {
 			t.Errorf("%s: reads=%d %s", name, *reads, resultText(t, res))
 		}
 		if entries, _ := os.ReadDir(dir); len(entries) != 0 {
@@ -114,7 +114,7 @@ func TestPactifyClusterArgLimits(t *testing.T) {
 	} {
 		args["name"], args["pactify"], args["cluster"] = "d", true, true
 		res := callTool(t, "pacto_create", args)
-		if !res.IsError || resultText(t, res) != want || *reads != 0 || strings.Contains(resultText(t, res), "--") {
+		if !res.IsError || !strings.Contains(resultText(t, res), want) || *reads != 0 || strings.Contains(resultText(t, res), "--") {
 			t.Errorf("reads=%d %s", *reads, resultText(t, res))
 		}
 	}

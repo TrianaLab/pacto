@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -209,7 +211,7 @@ func TestReadAcceptanceDraft(t *testing.T) {
 	}
 	for _, ref := range []string{e.repo + ":pacto-accept-draft-9", e.repo + ":1.6.0", e.repo, e.repo + ":pacto-accept-draft-7", e.repo + ":pacto-accept-draft-8"} {
 		var de *DeclareError
-		if _, _, err := e.svc.readAcceptanceDraft(t.Context(), ref); !errors.As(err, &de) || de.Code != codeDraftNotFound {
+		if _, _, err := e.svc.readAcceptanceDraft(t.Context(), ref); !errors.As(err, &de) || de.Code != refusal.DraftNotFound {
 			t.Errorf("%s: %v", ref, err)
 		}
 	}
@@ -258,7 +260,7 @@ func TestWriteAcceptanceDraftLosesTwice(t *testing.T) {
 	})
 	_, err := e.svc.writeAcceptanceDraft(t.Context(), nil, e.repo, d, nil)
 	var de *DeclareError
-	if !errors.As(err, &de) || de.Code != codeVersionConflict {
+	if !errors.As(err, &de) || de.Code != refusal.VersionConflict {
 		t.Fatal(err)
 	}
 	e.failWhen(func(r *http.Request) bool { return strings.HasSuffix(r.URL.Path, "/tags/list") })
@@ -301,7 +303,7 @@ func TestAcceptSignerNotAllowed(t *testing.T) {
 	e.login(testutil.TokenWith(map[string]string{"sub": "ana@acme.com", "email": "ana@acme.com", "email_verified": "true", "iss": "https://other.example"}))
 	_, err := e.svc.Accept(t.Context(), e.proposedOpts())
 	var de *DeclareError
-	if !errors.As(err, &de) || de.Code != codeSignerNotAllowed || len(e.acceptTags(t)) != 0 {
+	if !errors.As(err, &de) || de.Code != refusal.SignerNotAllowed || len(e.acceptTags(t)) != 0 {
 		t.Fatal(err, e.acceptTags(t))
 	}
 }
@@ -312,7 +314,7 @@ func TestAcceptCertIdentityMismatchStopsBeforeTag(t *testing.T) {
 	e.login(testutil.TokenWith(map[string]string{"sub": "mallory@acme.com", "email": "ana@acme.com", "email_verified": "true", "iss": personIssuer}))
 	_, err := e.svc.Accept(t.Context(), e.proposedOpts())
 	var de *DeclareError
-	if !errors.As(err, &de) || de.Code != codeSignerUnverified || len(e.acceptTags(t)) != 0 {
+	if !errors.As(err, &de) || de.Code != refusal.SignerUnverified || len(e.acceptTags(t)) != 0 {
 		t.Fatal(err, e.acceptTags(t))
 	}
 }
@@ -325,7 +327,7 @@ func TestAcceptPlanStale(t *testing.T) {
 	opts.Intent = "sha256:00"
 	_, err := e.svc.Accept(t.Context(), opts)
 	var de *DeclareError
-	if !errors.As(err, &de) || de.Code != codePlanStale || *calls != 0 || len(e.acceptTags(t)) != 0 {
+	if !errors.As(err, &de) || de.Code != refusal.PlanStale || *calls != 0 || len(e.acceptTags(t)) != 0 {
 		t.Fatal(err, *calls)
 	}
 }

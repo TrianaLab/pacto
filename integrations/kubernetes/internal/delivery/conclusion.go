@@ -9,6 +9,7 @@ package delivery
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -266,8 +267,13 @@ func createRaised(ctx context.Context, c client.Client, op *dv1.Operation) (squa
 // asks about, so only the publisher counts: the digest that brought it and
 // the version running then may have moved on.
 func paramsEqual(a, b delivery.Params, typ string) bool {
+	// Stages compare by value: nil and empty name the same ramp.
+	if !slices.Equal(a.Stages, b.Stages) {
+		return false
+	}
+	a.Stages, b.Stages = nil, nil
 	if a.Publisher == nil || b.Publisher == nil {
-		return a == b
+		return reflect.DeepEqual(a, b)
 	}
 	// The class is how the signer reads, not who it is: a policy that
 	// classifies it anew names the same trust operation.
@@ -278,7 +284,7 @@ func paramsEqual(a, b delivery.Params, typ string) bool {
 		return same
 	}
 	a.Publisher, b.Publisher = nil, nil
-	return same && a == b
+	return same && reflect.DeepEqual(a, b)
 }
 
 func causeOp(o *dv1.Operation) string {
@@ -301,7 +307,10 @@ func (r *OperationReconciler) releaseFinalizer(ctx context.Context, op *dv1.Oper
 
 // expire deletes a recorded operation once RecordedTTL has passed since it
 // concluded: its record holds what happened, and history reads the record.
-// The operation the Stage runs is kept, because a rollback must cite it.
+// The operation the Stage runs is kept, because a rollback must cite it, and
+// so is the Stage's last succeeded provision, because the next provision
+// plans from what it handed off (lastProvisioned): without it every resource
+// would read as a create and a dropped one would never be deleted.
 func (r *OperationReconciler) expire(ctx context.Context, op *dv1.Operation) (reconcile.Result, error) {
 	if r.RecordedTTL <= 0 || op.Status.Record == nil || !op.DeletionTimestamp.IsZero() {
 		return reconcile.Result{}, nil
@@ -319,6 +328,31 @@ func (r *OperationReconciler) expire(ctx context.Context, op *dv1.Operation) (re
 		return reconcile.Result{}, nil
 	case err != nil && !apierrors.IsNotFound(err):
 		return reconcile.Result{}, err
+	case err == nil:
+		if keep, err := r.lastProvision(ctx, op); err != nil || keep {
+			return reconcile.Result{}, err
+		}
 	}
 	return reconcile.Result{}, client.IgnoreNotFound(r.Delete(ctx, op))
+}
+
+// lastProvision reports whether op is its Stage's last succeeded provision,
+// or its newest concluded provision other than superseded: a person's reject
+// or a gate's refusal stands (raisedBefore) only while that operation is
+// there to say so.
+func (r *OperationReconciler) lastProvision(ctx context.Context, op *dv1.Operation) (bool, error) {
+	if op.Spec.Type != delivery.TypeProvision || op.Status.Outcome == delivery.Superseded {
+		return false, nil
+	}
+	ops, err := stageOps(ctx, r.Client, op.Namespace, op.Spec.Stage)
+	if err != nil {
+		return false, err
+	}
+	if last := lastSucceededProvision(ops); last != nil && last.UID == op.UID {
+		return true, nil
+	}
+	return !slices.ContainsFunc(ops, func(o dv1.Operation) bool {
+		return o.Spec.Type == delivery.TypeProvision && o.Status.Phase == delivery.PhaseConcluded &&
+			o.Status.Outcome != delivery.Superseded && o.Status.Seq > op.Status.Seq
+	}), nil
 }

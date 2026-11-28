@@ -2,6 +2,7 @@ suite: delivery in the operator chart
 templates:
   - templates/delivery/deployment.yaml
   - templates/delivery/rbac.yaml
+  - templates/delivery/linked-rbac.yaml
   - templates/delivery/admission.yaml
   - templates/delivery/namespace.yaml
   - templates/delivery/identities.yaml
@@ -184,6 +185,43 @@ tests:
       - equal:
           path: metadata.name
           value: pacto-delivery
+
+  - it: lets the promoter read only the detection ConfigMap, for the workloads linked with no Pacto
+    template: templates/delivery/linked-rbac.yaml
+    set:
+      delivery.enabled: true
+    capabilities:
+      majorVersion: 1
+      minorVersion: 30
+      apiVersions:
+        - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: pacto-system
+      - equal:
+          path: rules
+          value: [{apiGroups: [""], resources: [configmaps], verbs: [get], resourceNames: [d-pacto-operator-detected]}]
+        documentSelector: {path: kind, value: Role}
+      - equal:
+          path: subjects
+          value: [{kind: ServiceAccount, name: d-pacto-operator-delivery, namespace: pacto-delivery}]
+        documentSelector: {path: kind, value: RoleBinding}
+
+  - it: names the detection ConfigMap to the promoter
+    template: templates/delivery/deployment.yaml
+    set:
+      delivery.enabled: true
+    capabilities:
+      majorVersion: 1
+      minorVersion: 30
+      apiVersions:
+        - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --linked-configmap=pacto-system/d-pacto-operator-detected
+        documentSelector: {path: metadata.name, value: d-pacto-operator-delivery}
 
   - it: puts every namespaced delivery object in the delivery namespace
     templates:

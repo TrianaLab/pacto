@@ -8,6 +8,7 @@ See LICENSE file in the project root for full license text.
 package delivery
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -34,7 +35,11 @@ const (
 	kindNamespace      = "Namespace"
 	kindServiceAccount = "ServiceAccount"
 	kindRoleBinding    = "RoleBinding"
+	kindSecret         = "Secret"
 )
+
+// trustedRootKey is the key Flux reads a trusted root from.
+const trustedRootKey = "trusted_root.json"
 
 // fluxKinds are the Flux objects Pacto creates for a service no applier runs.
 var fluxKinds = []string{delivery.ApplierFlux, "Kustomization", delivery.ApplierHelmRelease}
@@ -45,20 +50,31 @@ func unmanaged(m workloadmanager.Manager) bool {
 	return m.Name == "" || m.Name == workloadmanager.None
 }
 
-// deployInput is what the Flux objects of the service c describes would
-// apply: the manifests or chart artifact its publish.deploy names, verified
-// against the keyless identity its accepted version was signed by. Nil when
-// it names no such artifact or the version carries no keyless identity.
-func deployInput(c *contract.Contract, id *delivery.PublisherIdentity) *delivery.FluxApplierInput {
-	if id == nil || id.Issuer == "" || id.Subject == "" {
+// deployArtifact is the deploy artifact of the accepted contract c, whose
+// bundle carries the record rec: the artifact its publish.deploy names (zero
+// when none of its artifacts has that name), else, for a contract that
+// declares no publish section, the one its derived section published, which
+// rec names. False when it publishes no deploy artifact.
+func deployArtifact(c *contract.Contract, rec *contract.InferredRecord) (contract.PublishArtifact, bool) {
+	if c.Publish == nil {
+		return rec.DerivedDeploy()
+	}
+	i := slices.IndexFunc(c.Publish.Artifacts, func(a contract.PublishArtifact) bool { return a.Name == c.Publish.Deploy })
+	if i < 0 {
+		return contract.PublishArtifact{}, c.Publish.Deploy != ""
+	}
+	return c.Publish.Artifacts[i], true
+}
+
+// deployInput is what the Flux objects of service would apply: the
+// manifests or chart artifact a, verified against the keyless identity its
+// accepted version was signed by. Nil when a is neither or the version
+// carries no keyless identity.
+func deployInput(service string, a contract.PublishArtifact, id *delivery.PublisherIdentity) *delivery.FluxApplierInput {
+	if id == nil || id.Issuer == "" || id.Subject == "" || (a.Type != contract.ArtifactManifests && a.Type != contract.ArtifactChart) {
 		return nil
 	}
-	for _, a := range c.Publish.Artifacts {
-		if a.Name == c.Publish.Deploy && (a.Type == contract.ArtifactManifests || a.Type == contract.ArtifactChart) {
-			return &delivery.FluxApplierInput{Service: c.Service.Name, URL: a.Ref, Chart: a.Type == contract.ArtifactChart, Publisher: *id}
-		}
-	}
-	return nil
+	return &delivery.FluxApplierInput{Service: service, URL: a.Ref, Chart: a.Type == contract.ArtifactChart, Publisher: *id}
 }
 
 // ensureNamespace makes sure the namespace p names exists, or says why the
@@ -98,19 +114,34 @@ func (r *EnvironmentReconciler) ensureAppliers(ctx context.Context, st *placemen
 		return delivery.ApplyRef{}, "nothing applies " + svc.Name + " in " + p.Namespace + " yet, and its accepted version names no manifests or chart " +
 			"in publish.deploy signed by a keyless publisher identity, so Pacto creates no Flux objects for it"
 	}
+	in := *e.deploy
+	in.Environment, in.Namespace = e.row.Environment, p.Namespace
+	host, _, _ := strings.Cut(delivery.RepoFromURL(in.URL), "/")
+	in.Insecure = slices.Contains(r.RecordOptions.Insecure, host)
+	if len(r.TrustedRoot) > 0 {
+		in.TrustedRootSecret = delivery.TrustedRootSecretName
+	}
+	objs := delivery.FluxApplierObjects(in)
+	if why := r.Cluster.unserved(objs); why != "" {
+		return delivery.ApplyRef{}, why
+	}
 	if !p.Confirm || st.state.confirmed(p.Namespace, name) {
 		if why := r.ensureDeployer(ctx, &st.state, svc, p.Namespace); why != "" {
 			return delivery.ApplyRef{}, why
 		}
 	}
-	in := *e.deploy
-	in.Environment, in.Namespace = e.row.Environment, p.Namespace
-	host, _, _ := strings.Cut(delivery.RepoFromURL(in.URL), "/")
-	in.Insecure = slices.Contains(r.RecordOptions.Insecure, host)
-	for _, o := range delivery.FluxApplierObjects(in) {
+	if len(r.TrustedRoot) > 0 {
+		if why := r.ensureTrustedRoot(ctx, &st.state, p.Namespace); why != "" {
+			return delivery.ApplyRef{}, why
+		}
+	}
+	for _, o := range objs {
 		if why := r.createOwned(ctx, &st.state, &unstructured.Unstructured{Object: o}, o["kind"].(string), svc, e.row.Environment); why != "" {
 			return delivery.ApplyRef{}, why
 		}
+	}
+	if why := r.syncRootRef(ctx, in); why != "" {
+		return delivery.ApplyRef{}, why
 	}
 	if in.Chart {
 		return delivery.ApplyRef{Kind: delivery.ApplierHelmRelease, Name: name}, ""
@@ -125,6 +156,67 @@ func (r *EnvironmentReconciler) ensureDeployer(ctx context.Context, s *managedSt
 		if why := r.createOwned(ctx, s, &unstructured.Unstructured{Object: o}, o["kind"].(string), svc, ""); why != "" {
 			return why
 		}
+	}
+	return ""
+}
+
+// ensureTrustedRoot makes sure the Secret delivery.TrustedRootSecretName in
+// ns holds TrustedRoot: created when missing and recorded with no service
+// (every pointer in ns shares it), patched back when one Pacto created
+// drifted (a rotated root, or a tampered one), and never touched when one
+// Pacto did not create exists: then it says why, and no pointer is created.
+// Only a namespace the chart grants the promoter a Role in
+// (delivery.publishers.trustedRootNamespaces) holds one: no ClusterRole
+// names Secrets.
+func (r *EnvironmentReconciler) ensureTrustedRoot(ctx context.Context, s *managedState, ns string) string {
+	what := kindSecret + " " + delivery.TrustedRootSecretName + " in " + ns
+	cur := &corev1.Secret{}
+	err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: ns, Name: delivery.TrustedRootSecretName}, cur)
+	switch {
+	case apierrors.IsNotFound(err):
+		return r.createOwned(ctx, s, &unstructured.Unstructured{Object: delivery.TrustedRootObject(ns, r.TrustedRoot)},
+			kindSecret, delivery.ServiceRef{}, "")
+	case apierrors.IsForbidden(err):
+		return "the promoter may not read the " + what + ": add " + ns + " to delivery.publishers.trustedRootNamespaces"
+	case err != nil:
+		return "the " + what + " could not be read: " + err.Error()
+	case !s.owns(cur.UID):
+		return "a " + what + " not created by Pacto exists"
+	case bytes.Equal(cur.Data[trustedRootKey], r.TrustedRoot):
+		return ""
+	}
+	if err := mergePatch(ctx, r.Client, cur, map[string]any{"data": map[string]any{trustedRootKey: r.TrustedRoot}}); err != nil {
+		return "the " + what + " could not be updated: " + err.Error()
+	}
+	return ""
+}
+
+// syncRootRef sets exactly spec.verify.trustedRootSecretRef on the pointer
+// of in, which createOwned just made sure Pacto created, to the Secret in
+// names, or clears it when in names none: a pointer created before a root
+// was configured, or after one was removed, follows it. A pointer with no
+// spec.verify had it removed by break-glass, the only one admission lets
+// change it: Pacto never verifies it again.
+// ponytail: one read of the pointer per pass; fold it into createOwned if
+// the apiserver load ever matters.
+func (r *EnvironmentReconciler) syncRootRef(ctx context.Context, in delivery.FluxApplierInput) string {
+	u := &unstructured.Unstructured{}
+	u.SetGroupVersionKind(gvkOCIRepository)
+	name := in.Service + "-" + in.Environment
+	what := delivery.ApplierFlux + " " + name + " in " + in.Namespace
+	if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: in.Namespace, Name: name}, u); err != nil {
+		return "the " + what + " could not be read: " + err.Error()
+	}
+	verify, _, _ := unstructured.NestedMap(u.Object, "spec", "verify")
+	if have, _, _ := unstructured.NestedString(verify, "trustedRootSecretRef", "name"); verify == nil || have == in.TrustedRootSecret {
+		return ""
+	}
+	var ref any // JSON null drops the key
+	if in.TrustedRootSecret != "" {
+		ref = map[string]any{"name": in.TrustedRootSecret}
+	}
+	if err := mergePatch(ctx, r.Client, u, map[string]any{"spec": map[string]any{"verify": map[string]any{"trustedRootSecretRef": ref}}}); err != nil {
+		return "the " + what + " could not be updated: " + err.Error()
 	}
 	return ""
 }

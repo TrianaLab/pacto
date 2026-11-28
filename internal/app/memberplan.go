@@ -19,8 +19,20 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
+
+// joinReadsAtOnce bounds the members whose records are read at once.
+const joinReadsAtOnce = 8
+
+// plural is "1 member" or "n members".
+func plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return fmt.Sprintf("%d %ss", n, word)
+}
 
 // MemberPlanOptions are how a hub plans a promote over its members.
 type MemberPlanOptions struct {
@@ -78,9 +90,9 @@ func (s *Service) MemberPlan(ctx context.Context, req delivery.Request, opts Mem
 		i := slices.IndexFunc(list.Clusters, func(c delivery.ClusterJoinState) bool { return c.UID == uid })
 		switch {
 		case i >= 0 && list.Clusters[i].State != delivery.JoinApproved:
-			return delivery.MemberPlan{}, delivery.HubRefusal(delivery.RefusalNotAMember, list.Clusters[i].Name+" ("+uid+") is "+string(list.Clusters[i].State), req, opts.Repository)
+			return delivery.MemberPlan{}, delivery.HubRefusal(refusal.NotAMember, list.Clusters[i].Name+" ("+uid+") is "+string(list.Clusters[i].State), req, opts.Repository)
 		case i < 0 && list.Completeness == fleet.CompletenessComplete:
-			return delivery.MemberPlan{}, delivery.HubRefusal(delivery.RefusalNotAMember, "no approved member "+uid+" publishes to "+list.Repository, req, opts.Repository)
+			return delivery.MemberPlan{}, delivery.HubRefusal(refusal.NotAMember, "no approved member "+uid+" publishes to "+list.Repository, req, opts.Repository)
 		}
 	}
 	return s.memberPlan(ctx, req, opts, list), nil
@@ -461,9 +473,9 @@ func (s *Service) WriteOperationRequests(ctx context.Context, reqs []delivery.Op
 			if i >= 0 {
 				why = list.Clusters[i].Name + " (" + r.Cluster + ") is " + string(list.Clusters[i].State) + ": " + list.Clusters[i].Reason
 			}
-			return nil, "", delivery.HubRefusal(delivery.RefusalNotAMember, why, asked, opts.Repository)
+			return nil, "", delivery.HubRefusal(refusal.NotAMember, why, asked, opts.Repository)
 		case list.Clusters[i].Requests == nil:
-			return nil, "", delivery.HubRefusal(delivery.RefusalMemberTakesNoRequests, list.Clusters[i].Name+" does not take requests", asked, opts.Repository)
+			return nil, "", delivery.HubRefusal(refusal.MemberTakesNoRequests, list.Clusters[i].Name+" does not take requests", asked, opts.Repository)
 		}
 	}
 	ctx, cancel := delivery.WithRegistryTimeout(ctx)
@@ -620,7 +632,7 @@ func (mp *memberPlanning) restricted(uid string, o delivery.RequestOutcome) deli
 	switch {
 	case mp.opts.Restrict == nil:
 		return o
-	case o.Code == delivery.RefusalAmbiguousStage:
+	case o.Code == string(refusal.AmbiguousStage):
 		o.Reason = "more than one Stage of the service matches on this member"
 		return o
 	case ns == "" || mp.opts.Restrict(uid, ns):

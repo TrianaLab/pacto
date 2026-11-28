@@ -1,8 +1,5 @@
 # Delivery reference: security model
 
-!!! warning "Alpha"
-    Delivery is new: its settings and commands may still change.
-
 Every change Pacto delivery makes goes through an Operation. A person, a CI
 job and an AI agent over MCP each create one, and the promoter plans and
 checks it. The operator chart's admission policies check who writes each
@@ -34,11 +31,12 @@ Each one fails closed.
 
 | Policy | What it checks |
 |---|---|
-| `operation` | An Operation's actor is the user who creates it. Only the promoter raises a witnessed operation (an override it records for a digest it did not write; see [Plan, propose and approve](delivery-operations.md)). Only break-glass raises an override, apart from the promoter's witnessed override. Agents may not freeze, unfreeze, acknowledge or lower a Stage to observe. An agent's Operation names the person it acts for in `spec.onBehalfOf`, never itself, a service account, a system user or the promoter ([agents](delivery-agents.md#an-agent-names-the-person-it-acts-for)). A `spec.correlationID` is at most 128 printable ASCII characters. |
+| `operation` | An Operation's actor is the user who creates it. Only the promoter raises a witnessed operation (an override it records for a digest it did not write; see [Plan, propose and approve](delivery-operations.md)). Only break-glass raises an override, apart from the promoter's witnessed override. Only the promoter raises an `autonomy-ramp`, the [service-wide raise](delivery-environments.md#the-service-wide-raise). Agents may not freeze, unfreeze, acknowledge or lower a Stage to observe. An agent's Operation names the person it acts for in `spec.onBehalfOf`, never itself, a service account, a system user or the promoter ([agents](delivery-agents.md#an-agent-names-the-person-it-acts-for)). A `spec.correlationID` is at most 128 printable ASCII characters. |
 | `cancel` | An agent cancels only an Operation it proposed. Once the pointer has moved, nobody cancels the Operation, and only the promoter or the namespace controller deletes it after it concludes. |
 | `approval` | An Approval's author is the user who creates it. Agents and ServiceAccounts may not approve. |
-| `pointer` | On a labelled Flux OCIRepository, only the promoter or break-glass changes `spec.ref.digest`. Only break-glass changes its URL, layer selector or ignore rules, or removes the label. |
+| `pointer` | On a labelled Flux OCIRepository, only the promoter or break-glass changes `spec.ref.digest`. Only break-glass changes its URL, layer selector, ignore rules or `spec.verify`, or removes the label; the promoter may set or clear `spec.verify.trustedRootSecretRef` on a pointer it created. |
 | `pointer-argocd` | The same rules for `spec.source.targetRevision` on a labelled Argo CD Application. Only break-glass changes its source, destination or project. Installed when `delivery.argocd.enabled` is `true`, or `auto` on a cluster that serves Applications. |
+| `trusted-root` | Only the promoter or break-glass writes a Secret named `pacto-trusted-root`, the Sigstore root the pointers Pacto created verify against. The namespace controller and the garbage collector may delete it. Installed when `delivery.publishers.trustedRoot` is set. |
 | `applier` | On a labelled Flux Kustomization, only break-glass changes what it applies or removes the label. |
 | `applier-helmrelease` | On a labelled Flux HelmRelease, only break-glass changes its chart, chart source, values, post-renderers, target, service account or `suspend`, or removes the label. Installed when the promoter applies through HelmReleases (`delivery.flux.enabled` is `true`, or `auto` on a cluster that serves HelmReleases). |
 | `status` | Only the promoter writes the status of a Stage or an Operation, apart from the recorder's record fields and `system:masters`. A person may clear a Stage's `status.upstreamSeen`. |
@@ -65,7 +63,13 @@ Every Operation of the same type runs the same checks, whoever raised it. Who
 must approve it can depend on who raised it. The types run different checks:
 
 - A promote runs the published, diff, impact and suite checks before it
-  applies, and the contract check after.
+  applies, and the contract check after. Into a production Stage it also runs
+  the readiness check, which rejects a readiness below `minScore` and asks a
+  person when none can be read.
+- A service-wide raise runs only when every Stage of the service earned it
+  and the readiness of the contract running in production passes. It runs
+  again before the promoter lifts `approval.always`, and it never lifts it on
+  a production Stage.
 - Before it applies a rollback, the promoter runs only the impact check, which
   holds it for the consumers' owners when a consumer does not accept the older
   version. The impact check skips the promoter's own rollbacks.

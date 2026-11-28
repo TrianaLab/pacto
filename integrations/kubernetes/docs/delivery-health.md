@@ -1,8 +1,5 @@
 # Delivery reference: health checks
 
-!!! warning "Alpha"
-    Delivery is new: its settings and commands may still change.
-
 Beyond the Pacto contract check, a Stage can check a version's errors and
 response times in your monitoring, an AI agent's evals and that the service
 calls only what its contract declares (its claims). Every check answers Pass,
@@ -16,6 +13,9 @@ in the Stage's namespace), or the Deployment named `spec.service.name` when
 it is empty. A Pacto that checked another workload, a decoy a version shipped
 for example, is Unknown. A Stage Pacto creates from the installation ladder
 sets `spec.workload`.
+
+With no Pacto resource, they count a workload the operator linked to the
+contract by image digest, never by annotation (`--linked-configmap`).
 
 ## Add checks to a Stage
 

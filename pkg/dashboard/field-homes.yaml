@@ -265,6 +265,7 @@ api:
     "currentRevision.businessDomain": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.businessDomainUnknown": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.catalogEntry": {today: "parent: ServiceEntity", home: {page: service, section: header}}
+    "currentRevision.consumable": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.unclaimed": {today: "none", home: {page: service, section: header}}
     "currentRevision.consumers": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.contributedBy": {today: "parent: ServiceEntity", home: {page: service, section: header}}
@@ -396,6 +397,7 @@ api:
     "ownerRevision.businessDomain": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.businessDomainUnknown": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.catalogEntry": {today: "parent: ServiceEntity", home: {page: service, section: header}}
+    "ownerRevision.consumable": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.unclaimed": {today: "none", home: {page: service, section: header}}
     "ownerRevision.consumers": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.contributedBy": {today: "parent: ServiceEntity", home: {page: service, section: header}}
@@ -586,6 +588,7 @@ api:
     "currentRevision.businessDomain": {today: "none", home: {page: revision, section: header}}
     "currentRevision.businessDomainUnknown": {today: "none", home: {page: revision, section: header}}
     "currentRevision.catalogEntry": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.consumable": {today: "none", home: {page: revision, section: header}}
     "currentRevision.unclaimed": {today: "none", home: {page: revision, section: header}}
     "currentRevision.consumers": {today: "none", home: {page: revision, section: header}}
     "currentRevision.contributedBy": {today: "none", home: {page: revision, section: header}}
@@ -752,6 +755,7 @@ api:
     "next.businessDomain": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.businessDomainUnknown": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.catalogEntry": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
+    "next.consumable": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.unclaimed": {today: "none", home: {page: revision, section: history}}
     "next.consumers": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.contributedBy": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
@@ -823,6 +827,7 @@ api:
     "previous.businessDomain": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.businessDomainUnknown": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.catalogEntry": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
+    "previous.consumable": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.unclaimed": {today: "none", home: {page: revision, section: history}}
     "previous.consumers": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.contributedBy": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
@@ -910,6 +915,7 @@ api:
     "service.businessDomain": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.businessDomainUnknown": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.catalogEntry": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
+    "service.consumable": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.unclaimed": {today: "none", home: {page: revision, section: header}}
     "service.consumers": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.contributedBy": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
@@ -1076,6 +1082,7 @@ api:
     "revision.businessDomain": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.businessDomainUnknown": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.catalogEntry": {today: "parent: TargetEntity", home: {page: target, section: header}}
+    "revision.consumable": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.unclaimed": {today: "none", home: {page: target, section: header}}
     "revision.consumers": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.contributedBy": {today: "parent: TargetEntity", home: {page: target, section: header}}
@@ -1127,6 +1134,7 @@ api:
     "service.businessDomain": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.businessDomainUnknown": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.catalogEntry": {today: "parent: TargetEntity", home: {page: target, section: header}}
+    "service.consumable": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.unclaimed": {today: "none", home: {page: target, section: header}}
     "service.consumers": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.contributedBy": {today: "parent: TargetEntity", home: {page: target, section: header}}
@@ -1436,6 +1444,7 @@ api:
     "caller.businessDomain": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.businessDomainUnknown": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.catalogEntry": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
+    "caller.consumable": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.unclaimed": {today: "none", home: {page: my-work, section: attention}}
     "caller.consumers": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.contributedBy": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
@@ -1489,6 +1498,7 @@ api:
     "entity.businessDomain": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.businessDomainUnknown": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.catalogEntry": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
+    "entity.consumable": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.unclaimed": {today: "none", home: {page: my-work, section: attention}}
     "entity.consumers": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.contributedBy": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
@@ -1546,6 +1556,7 @@ api:
     "summary": {today: "FleetOverview", home: {page: my-work, section: attention}}
   StageHistory:
     "asOf": {today: "DeliveryHistoryView", home: {page: stage, section: header}}
+    "cluster": {today: "DeliveryHistoryView", home: {page: stage, section: header}}
     "completeness": {today: "DeliveryHistoryView", home: {page: stage, section: header}}
     "entries": {container: its fields have their own entries}
     "entries[].actor": {today: "parent: DeliveryHistoryView", home: {page: stage, section: history}}
@@ -1657,10 +1668,19 @@ api:
     "versions": {today: "RecordPanel", home: {page: decision, section: record}}
   LifecycleOutputBody:
     "asOf": {today: "DeliveryLifecycle", home: {page: revision, section: lifecycle}}
+    "clusters": {container: its fields have their own entries}
+    "clusters[].asOf": {today: "DeliveryLifecycle", home: {page: revision, section: lifecycle}}
+    "clusters[].completeness": {today: "DeliveryLifecycle", home: {page: revision, section: lifecycle}}
+    "clusters[].hidden": {today: "DeliveryLifecycle", home: {page: revision, section: lifecycle}}
+    "clusters[].id": {today: "DeliveryLifecycle", home: {page: revision, section: lifecycle}}
+    "clusters[].name": {today: "DeliveryLifecycle", home: {page: revision, section: lifecycle}}
+    "clusters[].unreadable": {today: "DeliveryLifecycle", home: {page: revision, section: lifecycle}}
+    "clusters[].why": {today: "DeliveryLifecycle", home: {page: revision, section: lifecycle}}
     "completeness": {today: "DeliveryLifecycle", home: {page: revision, section: lifecycle}}
     "contract": {today: "VerdictList", home: {page: revision, section: lifecycle}}
     "digest": {today: "none", home: {page: revision, section: lifecycle}}
     "domain": {today: "none", home: {page: revision, section: lifecycle}}
+    "hiddenClusters": {today: "DeliveryLifecycle", home: {page: revision, section: lifecycle}}
     "note": {today: "DeliveryLifecycle", home: {page: revision, section: lifecycle}}
     "people": {today: "RecordPanel", home: {page: revision, section: lifecycle}}
     "revisions": {today: "none", home: {page: revision, section: lifecycle}}
@@ -1687,7 +1707,16 @@ api:
     "versions": {today: "RecordPanel", home: {page: revision, section: lifecycle}}
   TrustOutputBody:
     "asOf": {today: "none", home: {page: published, section: trust}}
+    "clusters": {container: its fields have their own entries}
+    "clusters[].asOf": {today: "none", home: {page: published, section: trust}}
+    "clusters[].completeness": {today: "none", home: {page: published, section: trust}}
+    "clusters[].hidden": {today: "none", home: {page: published, section: trust}}
+    "clusters[].id": {today: "none", home: {page: published, section: trust}}
+    "clusters[].name": {today: "none", home: {page: published, section: trust}}
+    "clusters[].unreadable": {today: "none", home: {page: published, section: trust}}
+    "clusters[].why": {today: "none", home: {page: published, section: trust}}
     "completeness": {today: "none", home: {page: published, section: trust}}
+    "hiddenClusters": {today: "none", home: {page: published, section: trust}}
     "noRule": {today: "none", home: {page: published, section: trust}}
     "page": {container: its fields have their own entries}
     "page.limit": {today: "none", home: {page: published, section: trust}}
@@ -1798,6 +1827,7 @@ api:
     "plan.order": {today: "ProposePanel", home: {page: stage, section: undo}}
     "plan.precedent": {today: "ProposePanel", home: {page: stage, section: undo}}
     "plan.predicted": {today: "ProposePanel", home: {page: stage, section: undo}}
+    "plan.provision": {today: "ProposePanel", home: {page: stage, section: undo}}
     "plan.question": {today: "ProposePanel", home: {page: stage, section: undo}}
     "plan.to": {today: "UndoPanel", home: {page: stage, section: undo}}
     "plan.toVersion": {today: "parent: UndoPanel", home: {page: stage, section: undo}}
@@ -1841,6 +1871,7 @@ api:
     "window.until": {today: "none", home: {page: runs, section: records}}
   Fleet.ClusterSummary:
     "access": {today: "FleetSourcesView / Clusters", home: {page: cluster, section: header}}
+    "asOf": {today: "FleetSourcesView / Clusters", home: {page: cluster, section: header}}
     "id": {today: "FleetSourcesView / Clusters", home: {page: cluster, section: header}}
     "link": {container: its fields have their own entries}
     "link.channel": {today: "FleetSourcesView / Clusters", home: {page: cluster, section: channel}}
@@ -1904,6 +1935,7 @@ api:
     "owner.businessDomain": {today: "none", home: {page: owner, section: team}}
     "owner.businessDomainUnknown": {today: "none", home: {page: owner, section: team}}
     "owner.catalogEntry": {today: "none", home: {page: owner, section: team}}
+    "owner.consumable": {today: "none", home: {page: owner, section: team}}
     "owner.unclaimed": {today: "none", home: {page: owner, section: team}}
     "owner.consumers": {today: "none", home: {page: owner, section: team}}
     "owner.contributedBy": {today: "none", home: {page: owner, section: team}}

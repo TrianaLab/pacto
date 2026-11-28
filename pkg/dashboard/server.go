@@ -101,6 +101,15 @@ type Options struct {
 	// /api/fleet/declare/accept; a declarer that cannot write registers only
 	// the plan.
 	Declare Declarer
+	// CreateService plans and carries out creating a service from a declared
+	// golden path for the person behind a request. Nil registers neither
+	// POST /api/fleet/services nor /api/fleet/services/accept; a creator that
+	// cannot write registers only the plan.
+	CreateService ServiceCreator
+	// PortalCreateURL is where a configured developer portal creates a
+	// service (Backstage's scaffolder root); empty without one. The Create
+	// service panel offers it first.
+	PortalCreateURL string
 	// Refresh rebuilds the fleet snapshot for /api/refresh. When nil — as in the
 	// offline WASM demo, whose snapshot is baked in — refresh is a successful no-op.
 	Refresh func(ctx context.Context) error
@@ -117,6 +126,10 @@ type Options struct {
 	// DeliveryNamespace, when set, is the only namespace delivery reads and
 	// acts in, as the fleet views are scoped to it.
 	DeliveryNamespace string
+	// DeliveryRemotes, when set, are the dashboard's own cluster and the
+	// other clusters a request reads delivery from (inbox, environments and
+	// history); nil reads only the dashboard's own.
+	DeliveryRemotes func(*http.Request) (fleet.Cluster, []RemoteDelivery)
 	// Auth is the identity layer: sign-in, sessions and request guards.
 	Auth *Auth
 	// OwnerPolicy reads the installation's owner policy, which names the
@@ -406,6 +419,9 @@ func (s *Server) RegisterOperations(api huma.API) {
 	s.registerDeliveryOperations(api)
 	s.registerStatsOperations(api)
 	s.registerClusterOperations(api)
+	// A live host registers only the refusal components of what it serves;
+	// TestOpenAPIRefusalEnumIsCatalog holds the full export to all of them.
+	_ = publishRefusalCatalog(api)
 }
 
 // ExportOpenAPI builds the Huma API with every operation registered — the live

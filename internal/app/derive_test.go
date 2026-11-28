@@ -376,6 +376,11 @@ func TestPublishImageFlagSignsNoExternalImage(t *testing.T) {
 	if i < 0 || rec.Fields[i].Value != "image supplied, not built by Pacto: "+opts.Image || rec.Fields[i].Source != "flag:--image" {
 		t.Fatalf("record %+v", rec.Fields)
 	}
+	// The bundle carries no publish section, so the record names the deploy
+	// artifact the promoter places.
+	if a, ok := rec.DerivedDeploy(); !ok || a.Type != "manifests" || a.Name != "manifests" || a.Ref != "oci://"+host+"/acme/deploy/payments" {
+		t.Fatalf("derived deploy %+v %v in %+v", a, ok, rec.Fields)
+	}
 	if err := contract.VerifyInferredRecord(b.FS, rec); err != nil {
 		t.Fatal(err)
 	}
@@ -527,7 +532,7 @@ func TestDeriveSectionRefusals(t *testing.T) {
 		t.Fatal("an unreadable folder derives nothing")
 	}
 	bad := &contract.Bundle{Contract: c, FS: contract.WithInferredRecord(os.DirFS(t.TempDir()), []byte("nope"))}
-	if _, err := suppliedImage(bad, "r@"+digest64, contract.InferredInputs{}); err == nil {
+	if _, err := withField(bad, contract.InferredInputs{}, contract.Inferred{Field: "publish.build"}); err == nil {
 		t.Fatal("a broken record is refused")
 	}
 }

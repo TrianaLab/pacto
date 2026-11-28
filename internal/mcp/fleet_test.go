@@ -845,7 +845,7 @@ func TestFleetEntityDescriptionNamesChanges(t *testing.T) {
 // hidden count is a lower bound and that a resource's phase is no health.
 func TestFleetEntityToolDescribesResources(t *testing.T) {
 	d := fleetEntityTool().Description
-	for _, want := range []string{"'providerOwner'", "'providerAvailability'", "'requested'", "configuration_reference row", "'consumption'", "not-reported", "'figures'", "'reported'", "never sums or converts", "'hiddenProviders'", "at least", "never the service's health", "Resize or delete runs in the provider's tools"} {
+	for _, want := range []string{"'providerOwner'", "'providerAvailability'", "'requested'", "configuration_reference row", "'consumption'", "not-reported", "'figures'", "'reported'", "never sums or converts", "'hiddenProviders'", "at least", "never the service's health", "elsewhere it runs in the provider's tools"} {
 		if !strings.Contains(d, want) {
 			t.Errorf("description lacks %s", want)
 		}
@@ -1056,6 +1056,25 @@ func TestFleetToolDescriptionNamesContributions(t *testing.T) {
 	for _, want := range []string{"A contributed service is inferred: a producer's record, never a contract", "'contribution'", "'reportedBy'"} {
 		if !strings.Contains(d, want) {
 			t.Errorf("pacto_fleet_get description lacks %q", want)
+		}
+	}
+}
+
+// TestClosestRespectsRestrict: a restricted caller asking for a near miss of
+// a service hidden from them reads no name of it in the refusal.
+func TestClosestRespectsRestrict(t *testing.T) {
+	view := func(_ context.Context, _ *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error) {
+		return q.Restrict(func(_, ns string) bool { return ns != "secretns" }, nil), nil
+	}
+	server := mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(offeringFleet(t)), Opts: FleetOptions{View: view}}})
+	res := callToolOn(t, server, "pacto_fleet_get", map[string]any{"service": "vaul"})
+	r := structuredRefusal(t, res)
+	if !res.IsError || r == nil || r.Closest != "" {
+		t.Fatalf("%+v %s", r, resultText(t, res))
+	}
+	for _, s := range []string{r.Closest, r.Message, r.Path, resultText(t, res)} {
+		if strings.Contains(s, "vault") || strings.Contains(s, "secretns") {
+			t.Errorf("the refusal names a hidden service: %q", s)
 		}
 	}
 }

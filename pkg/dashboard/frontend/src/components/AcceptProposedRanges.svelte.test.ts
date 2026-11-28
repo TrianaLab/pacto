@@ -59,6 +59,13 @@ describe('AcceptProposedRanges', () => {
     expect(text(target.querySelector('summary'))).toContain('Nothing to accept');
   });
 
+  it('shows a Next step in words as text, not as a command to copy', async () => {
+    acceptFn.mockResolvedValue({ refusal: { code: 'FieldNotAcceptable', message: 'm', cli: 'drop the field and plan again' } });
+    await open();
+    expect(text(target.querySelector('[data-testid="accept-refusal-next"]'))).toBe('Next: drop the field and plan again');
+    expect(target.querySelector('[title="drop the field and plan again"]')).toBeNull();
+  });
+
   it('says why a plan could not be read', async () => {
     acceptFn.mockRejectedValue(new ApiError(404, 'not found'));
     await open();

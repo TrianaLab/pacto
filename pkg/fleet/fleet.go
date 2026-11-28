@@ -715,6 +715,11 @@ const (
 	// so its empty list says nothing about that cluster. Completeness is
 	// unchanged.
 	LimitationClusterFilterUnknown = "CLUSTER_FILTER_UNKNOWN"
+	// LimitationClustersUnread: clusters publish to this hub's targets
+	// repository and are not members, so consumers there are unknown.
+	// Informational: it counts clusters and never names one; gates read
+	// [FleetSnapshot.UnreadClusters].
+	LimitationClustersUnread = "CLUSTERS_UNREAD"
 	// LimitationInferredIdentityMismatch: a contract under pacto-inferred
 	// names no external, or another external than its repository path, so it
 	// is attached to no external system and is no service either.
@@ -1249,6 +1254,10 @@ type ContractRevision struct {
 	// an unverified signature or a signer policy that refuses it; "" when
 	// it is accepted (acceptDeclaration).
 	declarationRefused string
+	// declarationPolicyUnknown says the refusal is an absent or unread
+	// installation signer policy, so whether the declarer is allowed is
+	// unknown (acceptDeclaration).
+	declarationPolicyUnknown bool
 	// registryBacked says a registry source (oci, cache) contributed the
 	// revision, so the owner rule's verdict on it applies (ownerBlocked).
 	registryBacked bool
@@ -1841,6 +1850,9 @@ type FleetSnapshot struct {
 	// Clusters are the clusters any source reported, sorted by id. Target keys
 	// carry a cluster component only when there are two or more.
 	Clusters []ClusterRecord `json:"clusters,omitempty"`
+	// UnreadClusters counts the clusters that publish to this hub's targets
+	// repository and are not members: consumers there are unknown.
+	UnreadClusters int `json:"unreadClusters,omitempty" doc:"How many clusters publish to this hub's targets repository and are not members, so consumers there are unknown. Never names a cluster."`
 	// clusterKeyed: Build keyed targets by cluster (two or more clusters). It
 	// survives Restrict, which may leave one cluster visible under 4-part keys.
 	clusterKeyed bool
@@ -2042,6 +2054,14 @@ type ProvisioningRecord struct {
 	Verified      bool       `json:"verified"`
 	Source        string     `json:"source"`
 	SourceKind    string     `json:"sourceKind,omitempty"`
+	// UsageNotReported and Mismatches are the report's own statements: its
+	// producer reports no usage, and the paths where what it observed after
+	// apply differs from the request.
+	UsageNotReported bool     `json:"usageNotReported,omitempty"`
+	Mismatches       []string `json:"mismatches,omitempty"`
+	// Wrap is the report's wrap state for a wrapped workload adopted
+	// read-only (evidence.WrapObserve or WrapReadyToManage).
+	Wrap string `json:"wrap,omitempty"`
 	// cluster is, in a restricted snapshot, the cluster Restrict attributed
 	// the report to from the unrestricted snapshot (see reportCluster).
 	cluster string

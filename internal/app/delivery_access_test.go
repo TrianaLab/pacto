@@ -209,3 +209,27 @@ func TestWorkloadAccessByNamespaceFallsBack(t *testing.T) {
 		}
 	}
 }
+
+// TestApproveRampNeedsEveryListedStage: a service-wide raise is recorded
+// only when the caller may update every Stage it lists; one that cannot be
+// read leaves the access unverified, so nothing is recorded.
+func TestApproveRampNeedsEveryListedStage(t *testing.T) {
+	t.Parallel()
+	op := obj("delivery.pacto.trianalab.io/v1", "Operation", "payments", "r1", map[string]any{
+		"spec": map[string]any{"intentDigest": "sha256:i", "stage": "payments", "type": delivery.TypeAutonomyRamp, "actor": map[string]any{"user": "bot"},
+			"params": map[string]any{"stages": []any{"payments/payments", "gone/payments"}}},
+		"status": map[string]any{"phase": "Held", "times": map[string]any{"held": "2027-01-15T07:00:00Z"}},
+	})
+	st := statusStage("payments", "payments", "payments", "prod", "", "", nil)
+	d, c, _ := deliveryFixture(t, "dana", nil, nil, op, st)
+	created := 0
+	c.PrependReactor("create", "approvals", func(k8stesting.Action) (bool, runtime.Object, error) {
+		created++
+		return true, nil, nil
+	})
+	mayUpdate(c, true, nil, nil)
+	if _, err := d.Approve(context.Background(), "payments", "r1", delivery.Approve, ""); err == nil ||
+		!strings.Contains(err.Error(), "the Stage payments could not be read") || created != 0 {
+		t.Fatalf("an unread listed Stage: %v, %d created", err, created)
+	}
+}

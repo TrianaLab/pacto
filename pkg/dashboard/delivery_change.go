@@ -13,6 +13,7 @@ import (
 type operationInput struct {
 	Namespace string `path:"namespace"`
 	Name      string `path:"name"`
+	Cluster   string `query:"cluster" doc:"The cluster of the operation, as a multi-cluster answer names it; empty for the dashboard's own. A change in another cluster is only read: cancelling it is refused with RemoteClusterReadOnly"`
 }
 
 type operationOutput struct {
@@ -37,7 +38,7 @@ func (s *Server) deliveryOperation(ctx context.Context, in *operationInput) (*op
 	if err := s.inScope(in.Namespace); err != nil {
 		return nil, err
 	}
-	api, err := s.deliveryFor(ctx)
+	api, err := s.deliveryAt(ctx, in.Cluster)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +60,7 @@ func (s *Server) deliveryOperation(ctx context.Context, in *operationInput) (*op
 	var listed []delivery.StageObject
 	stage, err := api.Stage(ctx, in.Namespace, op.Spec.Stage)
 	if err == nil {
-		listed = []delivery.StageObject{*stage}
+		listed = append([]delivery.StageObject{*stage}, delivery.RampStages(ctx, op.Spec, api.Stage)...)
 		out.Body.Level, published = ladderOf(*stage).Level, stage.Status.AuthFreshness
 		out.Body.Upstream, out.Body.Environment = upstreamOf(ctx, api, stage, s.opts.DeliveryNamespace), stage.Spec.Environment
 	} else {
@@ -145,7 +146,9 @@ func (s *Server) decisionRefusal(ctx context.Context, op *delivery.OperationObje
 		// The defaults may not be the promoter's rules: offer nothing.
 		return "PolicyUnknown"
 	}
-	if code := answerRefusal(op, caller, d, func() delivery.WorkloadAccess { return access(ctx, op.Metadata.Namespace, op.Spec.Stage) }); code != "" {
+	if code := answerRefusal(op, caller, d, func() delivery.WorkloadAccess {
+		return delivery.OperationAccess(ctx, access, op.Metadata.Namespace, op.Spec)
+	}); code != "" {
 		return code
 	}
 	if !freshOK(caller, published) {
@@ -203,7 +206,7 @@ func freshOK(caller delivery.Caller, published string) bool {
 func answerRefusal(op *delivery.OperationObject, caller delivery.Caller, decision delivery.Decision, access func() delivery.WorkloadAccess) string {
 	// Freshness zero: how old the login is does not count here.
 	code, _, _ := delivery.ApprovalRefusalAsking(op.Spec, op.Status, op.Metadata.UID, approvalOf(op, caller, decision), time.Now(), caller.Policy, 0, access)
-	return code
+	return string(code)
 }
 
 // decisionsServed: a decision is offered only to a session decisionSession

@@ -30,6 +30,12 @@ export class ApiError extends Error {
   /** On a 409 for a target key that names targets in more than one cluster, the
    *  cluster-qualified keys to choose from, each with its label; empty otherwise. */
   candidates: { key: string; label: string }[] = [];
+  /** The refusal's catalog shape (empty on any other error): the input it is
+   *  about, the closest valid value, the next command and the MCP tool. */
+  path = '';
+  closest = '';
+  cli = '';
+  mcp = '';
   constructor(status: number, message: string, code = '', plan?: DeliveryPlan, differs = '') {
     super(message);
     this.status = status;
@@ -82,6 +88,12 @@ export type DeclareAnswer = JSON200<'fleet-declare'>;
 export type DeclareAcceptAnswer = JSON200<'fleet-declare-accept'>;
 type DeclareBody = operations['fleet-declare']['requestBody']['content']['application/json'];
 type DeclareAcceptBody = operations['fleet-declare-accept']['requestBody']['content']['application/json'];
+/** A create plan from a golden path: what 0.1.0 would publish, the offerings it may set values on and who signs. */
+export type CreateServiceAnswer = JSON200<'fleet-create-service'>;
+/** What accepting a create plan wrote and the person's own handover, or why nothing was. */
+export type CreateServiceAcceptAnswer = JSON200<'fleet-create-service-accept'>;
+type CreateServiceBody = operations['fleet-create-service']['requestBody']['content']['application/json'];
+type CreateServiceAcceptBody = operations['fleet-create-service-accept']['requestBody']['content']['application/json'];
 export type ProductRevisionDocument = JSON200<'fleet-revision-document'>;
 export type ProductOfferingVersions = JSON200<'fleet-versions'>;
 export type ProductStats = JSON200<'get-stats'>;
@@ -395,6 +407,12 @@ function errorCode(error: unknown): { code: string; plan?: DeliveryPlan; differs
   return { code: '' };
 }
 
+// errorRefusal reads the refusal shape a delivery answer carries.
+function errorRefusal(error: unknown): Pick<ApiError, 'path' | 'closest' | 'cli' | 'mcp'> {
+  const e = (error && typeof error === 'object' ? error : {}) as Partial<Record<'path' | 'closest' | 'cli' | 'mcp', string>>;
+  return { path: e.path ?? '', closest: e.closest ?? '', cli: e.cli ?? '', mcp: e.mcp ?? '' };
+}
+
 // errorCandidates reads the problem-details entries a 409 for an ambiguous target key
 // carries: one {location: 'candidates', value: <key>, message: <label>} per target.
 function errorCandidates(error: unknown): { key: string; label: string }[] {
@@ -422,6 +440,7 @@ async function unwrap<T>(p: Promise<FetchResult<T>>): Promise<T> {
     const { code, plan, differs } = errorCode(error);
     const err = new ApiError(response.status, errorMessage(error, response), code, plan, differs);
     err.candidates = errorCandidates(error);
+    Object.assign(err, errorRefusal(error));
     throw err;
   }
   return (data ?? null) as T;
@@ -590,6 +609,12 @@ export const api = {
   /** Signs a reviewed declaration plan, saves it as a draft or accepts a draft, by its intent digest. */
   fleetDeclareAccept: (body: DeclareAcceptBody): Promise<DeclareAcceptAnswer> =>
     unwrap(client.POST('/api/fleet/declare/accept', { body })),
+  /** Plans creating a service from a declared golden path. It writes nothing. */
+  fleetCreateService: (body: CreateServiceBody): Promise<CreateServiceAnswer> =>
+    unwrap(client.POST('/api/fleet/services', { body })),
+  /** Publishes a reviewed create plan signed by the person, or saves it as a draft, by its intent digest. */
+  fleetCreateServiceAccept: (body: CreateServiceAcceptBody): Promise<CreateServiceAcceptAnswer> =>
+    unwrap(client.POST('/api/fleet/services/accept', { body })),
   /** Lazily reads ONE document body belonging to exactly this revision. Kept off
    *  the entity detail so a revision page stays bounded. */
   fleetRevisionDocument: (key: string, path: string): Promise<ProductRevisionDocument> =>
@@ -644,16 +669,16 @@ export const api = {
     unwrap(client.GET('/api/delivery/history', {
       params: { query: { ...query, namespace: namespace || undefined, stage: stage || undefined } },
     })),
-  deliveryBlame: (namespace: string, stage: string, digest = ''): Promise<DeliveryBlame> =>
-    unwrap(client.GET('/api/delivery/blame', { params: { query: { namespace, stage, digest: digest || undefined } } })),
+  deliveryBlame: (namespace: string, stage: string, digest = '', cluster?: string): Promise<DeliveryBlame> =>
+    unwrap(client.GET('/api/delivery/blame', { params: { query: { namespace, stage, digest: digest || undefined, cluster: cluster || undefined } } })),
   deliveryUndo: (namespace: string, name: string, stage = ''): Promise<DeliveryUndo> =>
     unwrap(client.GET('/api/delivery/undo', { params: { query: { namespace, name, stage: stage || undefined } } })),
-  deliveryProgress: (namespace: string, stage: string): Promise<DeliveryProgress> =>
-    unwrap(client.GET('/api/delivery/progress', { params: { query: { namespace, stage } } })),
+  deliveryProgress: (namespace: string, stage: string, cluster?: string): Promise<DeliveryProgress> =>
+    unwrap(client.GET('/api/delivery/progress', { params: { query: { namespace, stage, cluster: cluster || undefined } } })),
   deliveryLifecycle: (query: DeliveryQuery<'/api/delivery/lifecycle'>): Promise<DeliveryLifecycle> =>
     unwrap(client.GET('/api/delivery/lifecycle', { params: { query } })),
-  deliveryRecord: (namespace: string, stage: string, id: string): Promise<DeliveryRecord> =>
-    unwrap(client.GET('/api/delivery/record', { params: { query: { namespace, stage, id } } })),
+  deliveryRecord: (namespace: string, stage: string, id: string, cluster?: string): Promise<DeliveryRecord> =>
+    unwrap(client.GET('/api/delivery/record', { params: { query: { namespace, stage, id, cluster: cluster || undefined } } })),
   deliveryRefusals: (): Promise<DeliveryRefusals> => unwrap(client.GET('/api/delivery/refusals')),
   deliveryOperation: (namespace: string, name: string): Promise<DeliveryOperation> =>
     unwrap(client.GET('/api/delivery/operations/{namespace}/{name}', { params: { path: { namespace, name } } })),

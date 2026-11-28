@@ -6,10 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"strings"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/trianalab/pacto/v4/internal/pactify"
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -17,7 +20,8 @@ import (
 const contractIntro = "Pacto tells you which services a change breaks before it ships, and checks what is actually running. " +
 	"A contract (pacto.yaml) describes one cloud-native service: who owns it, what it offers, " +
 	"which services it calls and which of their versions it accepts, its configuration, workload and state. " +
-	"Delivery (a publish section, signing and Stages) is opt-in: a contract that only describes a service needs none of it. "
+	"Delivery (a publish section, signing and Stages) is opt-in: a contract that only describes a service needs none of it. " +
+	"When it is on, delivery promotes the versions the contract graph clears and gates each promotion within the approvals the team set. "
 
 // schemaSentence describes pacto_schema, the one contract tool every server offers.
 const schemaSentence = "Call pacto_schema for the full JSON Schema and for how to describe an AI agent as a service. "
@@ -45,7 +49,11 @@ const remoteAuthoringSentence = "Over this HTTP server only pacto_schema is offe
 func baseFor(a Authoring) string {
 	switch {
 	case a.Remote:
-		return remoteInstructions + writeSentences(Authoring{Declare: a.Declare}, remoteDeclareSentence, "")
+		out := remoteInstructions + writeSentences(Authoring{Declare: a.Declare}, remoteDeclareSentence, "")
+		if a.CreateService != nil {
+			out += " " + createServiceSentence
+		}
+		return out
 	}
 	return stdioInstructions + writeSentences(a, declareSentence, acceptSentence)
 }
@@ -113,7 +121,9 @@ type FromRequest struct {
 //
 // Declare, when set, registers pacto_declare: over stdio it plans and writes
 // drafts, over HTTP it plans with the caller's own credentials only. Accept,
-// when set, registers pacto_accept the same way.
+// when set, registers pacto_accept the same way. CreateService, when set,
+// registers pacto_create_service over HTTP only: the command layer sets it
+// only when the server has a registry.
 type Authoring struct {
 	Validate           Validator
 	Init               Initializer
@@ -122,6 +132,7 @@ type Authoring struct {
 	CatalogUnavailable string
 	Declare            Declarer
 	Accept             Acceptor
+	CreateService      CreateServicer
 }
 
 // newBareServer builds a server with no tools registered at all. A mode whose
@@ -129,10 +140,13 @@ type Authoring struct {
 // authoring tools write to the filesystem; it still comes through here so every
 // mode shares one implementation identity and one place options are set.
 func newBareServer(version, instructions string) *mcpsdk.Server {
-	return mcpsdk.NewServer(
+	server := mcpsdk.NewServer(
 		&mcpsdk.Implementation{Name: "pacto", Version: version},
 		&mcpsdk.ServerOptions{Instructions: instructions},
 	)
+	server.AddReceivingMiddleware(argumentRefusals)
+	registerRefusals(server)
+	return server
 }
 
 // newServer builds a server with the given instructions and the authoring tools.
@@ -167,19 +181,35 @@ func registerTools(server *mcpsdk.Server, version string, a Authoring, opts Edit
 	if a.Accept != nil && !a.Remote {
 		registerAccept(server, a.Accept)
 	}
+	if a.CreateService != nil && a.Remote {
+		registerCreateService(server, a.CreateService)
+	}
 }
 
-// jsonResult marshals v to JSON and returns it as a CallToolResult with text content.
+// jsonResult marshals v to JSON and returns it as a CallToolResult with text
+// content and the same value as structured content: an object as it is,
+// anything else as {"result": v}, as the tool's output schema declares.
 func jsonResult(v any) (*mcpsdk.CallToolResult, error) {
+	r, err := jsonText(v)
+	if err != nil {
+		return nil, err
+	}
+	data := json.RawMessage(r.Content[0].(*mcpsdk.TextContent).Text)
+	if data[0] == '{' {
+		r.StructuredContent = data
+	} else {
+		r.StructuredContent = map[string]any{"result": data}
+	}
+	return r, nil
+}
+
+// jsonText is v as indented JSON text content and nothing else.
+func jsonText(v any) (*mcpsdk.CallToolResult, error) {
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("marshaling result: %w", err)
 	}
-	return &mcpsdk.CallToolResult{
-		Content: []mcpsdk.Content{
-			&mcpsdk.TextContent{Text: string(data)},
-		},
-	}, nil
+	return textResult(string(data)), nil
 }
 
 // textResult returns a CallToolResult with plain text content.
@@ -191,11 +221,71 @@ func textResult(text string) *mcpsdk.CallToolResult {
 	}
 }
 
-// errorResult returns a CallToolResult indicating an error.
-func errorResult(err error) *mcpsdk.CallToolResult {
-	r := textResult(err.Error())
-	r.IsError = true
-	return r
+// refusalResult is a Pacto tool's answer to a refusal: an error result whose
+// structured content is {"refusal": r} beside extra (the plan or result the
+// tool still answers), whose first text block is r.Text() and whose further
+// blocks are the text the tool answered before refusals were structured.
+func refusalResult(r *refusal.Refusal, extra map[string]any, text ...string) *mcpsdk.CallToolResult {
+	sc := maps.Clone(extra)
+	if sc == nil {
+		sc = map[string]any{}
+	}
+	sc["refusal"] = r
+	res := textResult(r.Text())
+	for _, t := range text {
+		res.Content = append(res.Content, &mcpsdk.TextContent{Text: t})
+	}
+	res.IsError = true
+	res.StructuredContent = sc
+	return res
+}
+
+// refusedWith is r with v beside it as key, and before as the second text
+// block: the JSON the tool answered before refusals were structured.
+func refusedWith(r *refusal.Refusal, key string, v, before any) (*mcpsdk.CallToolResult, any, error) {
+	text, err := jsonText(before)
+	if err != nil {
+		return nil, nil, err
+	}
+	return refusalResult(r, map[string]any{key: v}, contentText(text)), nil, nil
+}
+
+// hasRefusal reports whether a result's structured content carries a
+// refusal, as refusalResult builds it.
+func hasRefusal(res *mcpsdk.CallToolResult) bool {
+	m, ok := res.StructuredContent.(map[string]any)
+	_, has := m["refusal"]
+	return ok && has
+}
+
+// contentText is the text of a result's content, its blocks on separate
+// lines.
+func contentText(res *mcpsdk.CallToolResult) string {
+	var parts []string
+	for _, c := range res.Content {
+		if t, ok := c.(*mcpsdk.TextContent); ok {
+			parts = append(parts, t.Text)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+// refusalsURI is the resource serving every refusal code's meaning.
+const refusalsURI = "pacto://refusals"
+
+// registerRefusals serves the refusal catalog's meanings once, as the
+// resource every tool's output schema points at.
+func registerRefusals(server *mcpsdk.Server) {
+	server.AddResource(&mcpsdk.Resource{
+		URI:      refusalsURI,
+		Name:     "pacto_refusals",
+		Title:    "Pacto refusal codes",
+		MIMEType: catalogMIMEType,
+		Description: "Every refusal code a Pacto tool answers (" + refusal.CatalogVersion + "): the check Pacto ran, " +
+			"the next CLI step, the MCP tool to call and whether only a person clears it. Read-only.",
+	}, func(_ context.Context, req *mcpsdk.ReadResourceRequest) (*mcpsdk.ReadResourceResult, error) {
+		return jsonResource(req.Params.URI, refusal.MeaningsDocument())
+	})
 }
 
 // jsonField is one tool argument declared as a string holding JSON, paired with
@@ -214,7 +304,7 @@ func unmarshalFields(fields []jsonField) error {
 			continue
 		}
 		if err := json.Unmarshal([]byte(f.raw), f.dst); err != nil {
-			return fmt.Errorf("invalid %s JSON: %w", f.name, err)
+			return refusal.New(refusal.ArgumentInvalid, f.name, fmt.Sprintf("invalid %s JSON: %v", f.name, err))
 		}
 	}
 	return nil

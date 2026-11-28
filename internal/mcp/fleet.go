@@ -11,6 +11,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // fleetInstructions describe the read-only fleet query tools and how they differ
@@ -133,7 +134,7 @@ func viewed[A any](src FleetQuerySource, view FleetView, h func(*fleet.Query) mc
 	return func(ctx context.Context, req *mcpsdk.CallToolRequest, a A) (*mcpsdk.CallToolResult, any, error) {
 		q, err := viewQuery(ctx, req, src, view)
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		if n := noteFrom(ctx); n != nil {
 			n.snapshotID = q.SnapshotID()
@@ -283,7 +284,7 @@ func fleetSearchHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetSearchArgs, a
 	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetSearchArgs) (*mcpsdk.CallToolResult, any, error) {
 		labels, err := fleet.ParseLabels(a.Label)
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, argumentInvalid("label", err)
 		}
 		res, err := q.Search(fleet.SearchFilter{
 			Text: a.Text, Owner: a.Owner, BusinessDomain: a.BusinessDomain, Offering: a.Offering, Status: a.Status, Compliance: a.Compliance,
@@ -293,7 +294,7 @@ func fleetSearchHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetSearchArgs, a
 			Labels: labels,
 		})
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		r, err := jsonResult(res)
 		return r, nil, err
@@ -365,10 +366,10 @@ func fleetGetHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetGetArgs, any] {
 		default:
 			// Exactly one of the two is required, which no schema keyword the
 			// declared map can carry expresses, so the handler still checks it.
-			return errorResult(fmt.Errorf("provide either 'service' or 'target'")), nil, nil
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, "service", "provide either 'service' or 'target'")
 		}
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		r, err := jsonResult(res)
 		return r, nil, err
@@ -430,7 +431,7 @@ func fleetGraphHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetGraphArgs, any
 			IncludeObserved: true,
 		})
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		r, err := jsonResult(res)
 		return r, nil, err
@@ -537,7 +538,7 @@ func fleetExplainHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetExplainArgs,
 	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetExplainArgs) (*mcpsdk.CallToolResult, any, error) {
 		res, err := q.Explain(a.Subject)
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		r, err := jsonResult(res)
 		return r, nil, err
@@ -564,7 +565,9 @@ func fleetEntitiesTool() *mcpsdk.Tool {
 			"(observed, inferred or unknown), consumers, hiddenConsumers, failedRequests and targetsUnknown; aggregate.offeringPhases " +
 			"tallies their requests by phase. lifecycle keeps offerings or services that are deprecated or sunset, and failed keeps " +
 			"offerings with a failed provisioning request. kind=external lists the external systems contracts name (vendors, " +
-			"managed services, legacy hosts), each keyed by its canonical identity; class keeps one class. Read-only.",
+			"managed services, legacy hosts), each keyed by its canonical identity; class keeps one class. consumable=true lists the " +
+			"offerings you may consume, each row's consumable naming per provider the version, digest, publisher, parameters, " +
+			"guarantees and a snippet to add to a contract; acceptance covers the listed digest; run pacto lock to pin it. Read-only.",
 		InputSchema: inputSchema(map[string]property{
 			"text":              {Type: "string", Description: "Substring over name, key and owner"},
 			"kind":              {Type: "string", Description: "Entity kind (empty lists services, owners, domains and offerings)", Enum: fleet.EntityKinds()},
@@ -595,6 +598,7 @@ func fleetEntitiesTool() *mcpsdk.Tool {
 			"source_health":     {Type: "string", Description: "Sources by health (incomplete: partial, stale or unavailable)", Enum: []string{"available", "partial", "stale", "unavailable", "incomplete"}},
 			"lifecycle":         {Type: "string", Description: "Offerings whose worst provider lifecycle (each provider's newest revision a target runs, else its newest readable one), or services whose newest revision, is this", Enum: []string{fleet.LifecycleDeprecated, fleet.LifecycleSunset}},
 			"failed":            {Type: "boolean", Description: "With kind offering: offerings with at least one failed provisioning request"},
+			"consumable":        {Type: "boolean", Description: "Only the offerings you may consume (implies kind=offering): accepted, closed parameter schema, visible to you. Each row's consumable lists providers with version, digest, publisher, classes, parameters (tier contract: set once; tunable: may differ per environment; bounds), guarantees and a snippet to add to a contract. A partial answer means a missing offering is unknown"},
 			"class":             {Type: "string", Description: "External systems of this class (lists kind external when kind is empty)", Enum: fleet.ExternalClasses()},
 			"outside_contract":  {Type: "boolean", Description: "External systems with a managed resource no offering produced (lists kind external when kind is empty)"},
 			"needs_someone":     {Type: "boolean", Description: "Declared services that need a person: non-compliant, an invalid contract, no owner or disputed owners (lists kind service when kind is empty)"},
@@ -635,6 +639,7 @@ type fleetEntitiesArgs struct {
 	SourceHealth    string `json:"source_health"`
 	Lifecycle       string `json:"lifecycle"`
 	Failed          bool   `json:"failed"`
+	Consumable      bool   `json:"consumable"`
 	Class           string `json:"class"`
 	OutsideContract bool   `json:"outside_contract"`
 	NeedsSomeone    bool   `json:"needs_someone"`
@@ -647,8 +652,8 @@ func fleetEntitiesHandler(q *fleet.Query, link bool) mcpsdk.ToolHandlerFor[fleet
 	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetEntitiesArgs) (*mcpsdk.CallToolResult, any, error) {
 		if a.Environment != "" && a.Phase == "" && a.Kind != string(fleet.KindTarget) {
 			// ponytail: kind=target is the one listing where environment stands alone.
-			return errorResult(&fleet.InvalidQueryError{Field: "environment", Value: a.Environment,
-				Reason: "needs consumes and phase: it narrows the consumers of an offering in one phase to one environment"}), nil, nil
+			return nil, nil, &fleet.InvalidQueryError{Field: "environment", Value: a.Environment,
+				Reason: "needs consumes and phase: it narrows the consumers of an offering in one phase to one environment"}
 		}
 		f := fleet.EntityFilter{
 			Text: a.Text, Owner: a.Owner, OwnerKey: a.OwnerKey, BusinessDomain: a.BusinessDomain,
@@ -656,7 +661,10 @@ func fleetEntitiesHandler(q *fleet.Query, link bool) mcpsdk.ToolHandlerFor[fleet
 			Template: a.Template, Declaration: a.Declaration, Group: a.Group, CreatedFrom: a.CreatedFrom,
 			HasNonCompliant: a.HasNonCompliant, SourceKind: a.SourceKind, Lifecycle: a.Lifecycle, Failed: a.Failed,
 			Capability: a.Capability, Domain: a.Domain, Service: a.Service, Source: a.Source,
-			Scope: a.Scope, Readiness: a.Readiness, SourceHealth: a.SourceHealth, Class: a.Class, OutsideContract: a.OutsideContract, NeedsSomeone: a.NeedsSomeone, Linked: a.Linked,
+			Scope: a.Scope, Readiness: a.Readiness, SourceHealth: a.SourceHealth, Class: a.Class, OutsideContract: a.OutsideContract, NeedsSomeone: a.NeedsSomeone, Linked: a.Linked, Consumable: a.Consumable,
+		}
+		if a.Consumable && a.Kind == "" {
+			a.Kind = string(fleet.KindOffering) // ListKinds stays as is; validateConsumable refuses any other kind
 		}
 		f.Kinds = fleet.ListKinds(a.Kind, f)
 		return productResult(link, productview.ToEntityList)(q.Entities(f))
@@ -797,7 +805,7 @@ func fleetVersionsHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetVersionsArg
 	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetVersionsArgs) (*mcpsdk.CallToolResult, any, error) {
 		res, err := q.OfferingVersions(a.Offering, a.Provider, a.Range)
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		r, err := jsonResult(res)
 		return r, nil, err
@@ -953,7 +961,7 @@ func (a fleetMapArgs) check() error {
 func fleetMapHandler(q *fleet.Query, link bool) mcpsdk.ToolHandlerFor[fleetMapArgs, any] {
 	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetMapArgs) (*mcpsdk.CallToolResult, any, error) {
 		if err := a.check(); err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, argumentInvalid("pacto_fleet_map", err)
 		}
 		switch {
 		case a.Focus != "":
@@ -995,7 +1003,7 @@ func fleetOverviewHandler(q *fleet.Query, link bool, served func(string) bool) m
 func productResult[T, P any](link bool, to func(*T) P) func(*T, error) (*mcpsdk.CallToolResult, any, error) {
 	return func(res *T, err error) (*mcpsdk.CallToolResult, any, error) {
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		var v any = res
 		if link {

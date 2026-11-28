@@ -423,6 +423,25 @@
               "description": "Push each Crossplane XRD as an inferred offering to <registry>/pacto-inferred/crossplane-<clusterID>/services; needs registry and a cluster-wide operator."
             }
           }
+        },
+        "adapter": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Run Pacto's Crossplane provider adapter under profile idp while Crossplane is served, the Evidence Server runs and the delivery recorder is on."
+            },
+            "providerRepositories": {
+              "type": "array",
+              "description": "Provider repositories (registry/path prefixes, lowercase, no trailing slash) the adapter's key may report ResourceProvisioned about; empty is registry.",
+              "items": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9._:-]*[a-z0-9])?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)*$" }
+            },
+            "resources": {
+              "allOf": [{ "$ref": "#/$defs/cpuMemory" }],
+              "description": "Resource requests and limits for the provider adapter container"
+            }
+          }
         }
       }
     },
@@ -1235,6 +1254,19 @@
             }
           }
         },
+        "uninstall": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "wait": {
+              "type": "string",
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$"
+            },
+            "deleteNamespaces": {
+              "type": "boolean"
+            }
+          }
+        },
         "promoter": {
           "type": "object",
           "additionalProperties": false,
@@ -1289,6 +1321,11 @@
             },
             "trustedRoot": {
               "type": "string"
+            },
+            "trustedRootNamespaces": {
+              "type": "array",
+              "items": {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "maxLength": 63},
+              "uniqueItems": true
             }
           }
         },

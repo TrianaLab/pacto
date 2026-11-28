@@ -25,12 +25,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/graph"
 	"github.com/trianalab/pacto/v4/pkg/ignore"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/semver"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -45,17 +47,27 @@ var roots = []string{"bundles", "pacto-dashboard"}
 const contractFile = "pacto.yaml"
 
 // expectInvalid lists the demo bundles that fail validation on purpose, each
-// with the only error code it may report. storefront-web 1.2.0 is the demo's
+// with the only error codes it may report. storefront-web 1.2.0 is the demo's
 // failing environment: its chart schema requires an ingress host that the
 // production values leave out. 1.2.1 only adds a domain, and 1.3.0 and 1.3.1
-// only change environment declarations, so they fail the same. A listed bundle
+// only change environment declarations, so they fail the same. Every bundle
+// that sets an environment value on a field of an untiered offering (no
+// x-pacto-tier, so every field reads contract) fails with TierNotTunable:
+// the published bundles stay as they are and show the rule. A listed bundle
 // that passes, or fails with any other code, fails this run.
-var expectInvalid = map[string]string{
-	filepath.Join("bundles", "storefront-web", "v1.2.0"): "ENVIRONMENT_VALUES_INVALID",
-	filepath.Join("bundles", "storefront-web", "v1.2.1"): "ENVIRONMENT_VALUES_INVALID",
-	filepath.Join("bundles", "storefront-web", "v1.3.0"): "ENVIRONMENT_VALUES_INVALID",
-	filepath.Join("bundles", "storefront-web", "v1.3.1"): "ENVIRONMENT_VALUES_INVALID",
+var expectInvalid = map[string][]string{
+	filepath.Join("bundles", "catalog-service", "v1.3.0"):   {tierNotTunable},
+	filepath.Join("bundles", "returns-service", "v1.2.0"):   {tierNotTunable},
+	filepath.Join("bundles", "storefront-web", "v1.1.0"):    {tierNotTunable},
+	filepath.Join("bundles", "storefront-web", "v1.2.0"):    {"ENVIRONMENT_VALUES_INVALID", tierNotTunable},
+	filepath.Join("bundles", "storefront-web", "v1.2.1"):    {"ENVIRONMENT_VALUES_INVALID", tierNotTunable},
+	filepath.Join("bundles", "storefront-web", "v1.3.0"):    {"ENVIRONMENT_VALUES_INVALID", tierNotTunable},
+	filepath.Join("bundles", "storefront-web", "v1.3.1"):    {"ENVIRONMENT_VALUES_INVALID", tierNotTunable},
+	filepath.Join("bundles", "warehouse-scanner", "v1.1.0"): {tierNotTunable},
 }
+
+// tierNotTunable is an environment value on a contract-tier offering field.
+const tierNotTunable = string(refusal.TierNotTunable)
 
 // svcVersion is one indexed bundle: its declaring contract, the raw contract
 // bytes (needed for structural + policy validation) and its on-disk directory.
@@ -128,14 +140,14 @@ func run() error {
 	return nil
 }
 
-// onlyCode reports whether res failed, and failed with code alone.
-func onlyCode(res validation.ValidationResult, code string) error {
+// onlyCode reports whether res failed, and failed with codes alone.
+func onlyCode(res validation.ValidationResult, codes []string) error {
 	if res.IsValid() {
-		return fmt.Errorf("expected %s, but it is valid", code)
+		return fmt.Errorf("expected %s, but it is valid", strings.Join(codes, " or "))
 	}
 	for _, e := range res.Errors {
-		if e.Code != code {
-			return fmt.Errorf("expected only %s, got [%s] %s: %s", code, e.Code, e.Path, e.Message)
+		if !slices.Contains(codes, e.Code) {
+			return fmt.Errorf("expected only %s, got [%s] %s: %s", strings.Join(codes, " or "), e.Code, e.Path, e.Message)
 		}
 	}
 	return nil

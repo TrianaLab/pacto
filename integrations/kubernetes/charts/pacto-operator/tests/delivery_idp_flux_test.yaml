@@ -206,3 +206,78 @@ tests:
   - it: no Flux object and no pacto-applier object in hardened+idp
     set: {profile: [idp, hardened], controller.watchNamespaces: [payments]}
     asserts: *tripwire
+
+  # No ClusterRole names Secrets: the promoter's grant on pacto-trusted-root
+  # is a Role in each namespace delivery.publishers.trustedRootNamespaces lists.
+  - it: promoter ClusterRole names no Secret
+    set:
+      profile: idp
+      delivery.publishers.trustedRoot: trusted-root-json
+      delivery.publishers.trustedRootNamespaces: [staging]
+    template: templates/delivery/rbac.yaml
+    documentIndex: 1
+    asserts:
+      - equal: {path: kind, value: ClusterRole}
+      - notContains:
+          path: rules
+          content: {apiGroups: [""], resources: [secrets], verbs: [create]}
+      - notContains:
+          path: rules
+          content: {apiGroups: [""], resources: [secrets], resourceNames: [pacto-trusted-root], verbs: [get, patch, delete]}
+
+  - it: rbac reads only pacto-trusted-root, in a Role per listed namespace
+    set:
+      profile: idp
+      delivery.publishers.trustedRoot: trusted-root-json
+      delivery.publishers.trustedRootNamespaces: [staging, production]
+    template: templates/delivery/rbac.yaml
+    asserts:
+      - hasDocuments: {count: 14}
+      - equal: {path: kind, value: Role}
+        documentIndex: 3
+      - equal: {path: metadata.namespace, value: production}
+        documentIndex: 3
+      - equal: {path: metadata.namespace, value: staging}
+        documentIndex: 5
+      - equal:
+          path: rules
+          value:
+            - {apiGroups: [""], resources: [secrets], resourceNames: [pacto-trusted-root], verbs: [get, patch, delete]}
+            - {apiGroups: [""], resources: [secrets], verbs: [create]}
+        documentIndex: 5
+      - equal: {path: kind, value: RoleBinding}
+        documentIndex: 6
+      - equal: {path: metadata.namespace, value: staging}
+        documentIndex: 6
+      - equal: {path: roleRef.name, value: d-pacto-operator-delivery-trusted-root}
+        documentIndex: 6
+      - equal:
+          path: subjects
+          value: [{kind: ServiceAccount, name: d-pacto-operator-delivery, namespace: pacto-delivery}]
+        documentIndex: 6
+
+  # The copy recorded before the root was removed still retires with the
+  # namespace's last pointer: get and delete stay, create and patch go.
+  - it: rbac only retires pacto-trusted-root without a trusted root
+    set:
+      profile: idp
+      delivery.publishers.trustedRootNamespaces: [staging]
+    template: templates/delivery/rbac.yaml
+    documentIndex: 3
+    asserts:
+      - equal:
+          path: rules
+          value:
+            - {apiGroups: [""], resources: [secrets], resourceNames: [pacto-trusted-root], verbs: [get, delete]}
+
+  - it: no trusted-root Role without listed namespaces
+    set:
+      profile: idp
+      delivery.publishers.trustedRoot: trusted-root-json
+    template: templates/delivery/rbac.yaml
+    asserts:
+      - notContains:
+          path: rules
+          content: {apiGroups: [""], resources: [secrets], resourceNames: [pacto-trusted-root], verbs: [get, patch, delete]}
+        documentIndex: 1
+      - hasDocuments: {count: 10}

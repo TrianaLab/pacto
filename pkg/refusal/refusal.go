@@ -1,0 +1,243 @@
+// Package refusal is Pacto's one catalog of refusal codes: every refusal a
+// Pacto MCP tool, CLI command, dashboard API or signed refusal record answers
+// carries a code from it, the input it is about, what happened and the next
+// step. Codes are append-only: testdata/codes.txt pins them. The package is a
+// leaf (standard library only), so every layer imports it.
+package refusal
+
+import (
+	"errors"
+	"slices"
+	"strings"
+)
+
+// Code is a stable refusal code. Codes are never renamed or removed.
+type Code string
+
+// Family groups the codes by the surface that refuses.
+type Family string
+
+// The families, in the order the reference page lists them.
+const (
+	FamilyWrite      Family = "write"
+	FamilyPublish    Family = "publish"
+	FamilyApply      Family = "apply"
+	FamilyProvision  Family = "provision"
+	FamilyParameters Family = "parameters"
+	FamilyDelivery   Family = "delivery"
+	FamilyMember     Family = "member"
+	FamilySignIn     Family = "sign-in"
+	FamilyCall       Family = "call"
+	// FamilyInfo holds notes a check reports beside the rules that refuse:
+	// a note is never a refusal (New panics on one) and no refusal schema
+	// lists it.
+	FamilyInfo Family = "info"
+)
+
+// Families are the families in reference order.
+var Families = []Family{FamilyWrite, FamilyPublish, FamilyApply, FamilyProvision, FamilyParameters,
+	FamilyDelivery, FamilyMember, FamilySignIn, FamilyCall, FamilyInfo}
+
+// CatalogVersion names this catalog. It changes only when the catalog's
+// format does; new codes keep it.
+const CatalogVersion = "refusal-catalog/v1"
+
+// Entry is one catalog code: its family, the check Pacto ran (Meaning), the
+// next step a person takes (Next, a CLI command or one imperative step) and
+// the MCP tool an agent calls about it. Person marks a code only a person
+// clears (its MCP only reads or explains); NoClosest marks a code about
+// scope, which never names a closest value the caller may not see.
+type Entry struct {
+	Code      Code
+	Family    Family
+	Meaning   string
+	Next      string
+	MCP       string
+	Person    bool
+	NoClosest bool
+}
+
+// Refusal is the one shape of a refusal on every surface: its code, the
+// subject it refused, the input it is about (Path), what happened, the
+// closest valid value when the caller may see one, the next CLI step and the
+// MCP tool to call.
+type Refusal struct {
+	Code    Code   `json:"code"`
+	Subject string `json:"subject,omitempty"`
+	Path    string `json:"path"`
+	Message string `json:"message"`
+	Closest string `json:"closest,omitempty"`
+	CLI     string `json:"cli"`
+	MCP     string `json:"mcp,omitempty"`
+}
+
+// Error is "path: message", or the message alone when the refusal names no
+// path.
+func (r *Refusal) Error() string {
+	if r.Path == "" {
+		return r.Message
+	}
+	return r.Path + ": " + r.Message
+}
+
+// Catalog is every entry, in catalog order (a copy).
+func Catalog() []Entry { return slices.Clone(catalog) }
+
+// CodeSchema is the JSON Schema of a refusal code: the catalog's codes as an
+// enum, in catalog order, notes (family info) left out.
+func CodeSchema() map[string]any {
+	var codes []string
+	for _, e := range catalog {
+		if e.Family != FamilyInfo {
+			codes = append(codes, string(e.Code))
+		}
+	}
+	return map[string]any{"type": "string", "enum": codes,
+		"description": "a code from " + CatalogVersion + "; meanings at pacto://refusals and docs/refusal-reference.md"}
+}
+
+// MeaningsDocument is the catalog as one document: per code its family, the
+// check Pacto ran, the next step, the MCP tool and whether only a person
+// clears it. MCP serves it as pacto://refusals.
+func MeaningsDocument() map[string]any {
+	codes := make([]map[string]any, len(catalog))
+	for i, e := range catalog {
+		codes[i] = map[string]any{"code": e.Code, "family": e.Family, "meaning": e.Meaning, "next": e.Next, "mcp": e.MCP, "person": e.Person}
+	}
+	return map[string]any{"$id": CatalogVersion, "codes": codes}
+}
+
+// Parse is s as a catalog code; false when this catalog holds no such code.
+func Parse(s string) (Code, bool) {
+	e, ok := Lookup(Code(s))
+	return e.Code, ok
+}
+
+// Lookup is c's catalog entry.
+func Lookup(c Code) (Entry, bool) {
+	i := slices.IndexFunc(catalog, func(e Entry) bool { return e.Code == c })
+	if i < 0 {
+		return Entry{}, false
+	}
+	return catalog[i], true
+}
+
+// New is the one way to build a refusal: code (a catalog constant), the
+// input it is about and what happened, with the catalog's next step and MCP
+// tool. A code the catalog does not hold panics: only a conversion can make
+// one, and the architecture tests forbid it outside this package.
+func New(code Code, path, message string) *Refusal {
+	e, ok := Lookup(code)
+	if !ok || e.Family == FamilyInfo {
+		panic("refusal: " + string(code) + " is not a refusal in " + CatalogVersion)
+	}
+	return &Refusal{Code: code, Path: path, Message: message, CLI: e.Next, MCP: e.MCP}
+}
+
+// genericOf is the entry whose next step an uncatalogued code of a family
+// takes; a family not listed takes its first entry's. A provision record of a
+// newer writer reads its operation's explanation, never the offerings list,
+// and a member's code a newer member wrote reads why it refused, never plans
+// again as one for another cluster would.
+var genericOf = map[Family]Code{FamilyApply: ManifestRefused, FamilyProvision: ProvisionNotRunning, FamilyDelivery: Refused, FamilyMember: Refused, FamilyCall: CallFailed}
+
+// Uncatalogued is a refusal whose code this Pacto's catalog does not hold,
+// such as a signed record a newer Pacto wrote: the code stays raw, the next
+// step is the family's generic one and the message says the code is not in
+// this catalog.
+func Uncatalogued(raw string, family Family, path, message string) *Refusal {
+	code, ok := genericOf[family]
+	if !ok {
+		code = catalog[slices.IndexFunc(catalog, func(e Entry) bool { return e.Family == family })].Code
+	}
+	r := New(code, path, message+": code not in this Pacto's catalog ("+CatalogVersion+")")
+	r.Code = Code(raw)
+	return r
+}
+
+// Recorded is a refusal whose code was written elsewhere, such as a signed
+// record or another Pacto's answer: New when this catalog holds raw, else
+// Uncatalogued, so the code stays as written.
+func Recorded(raw string, family Family, path, message string) *Refusal {
+	if c, ok := Parse(raw); ok {
+		return New(c, path, message)
+	}
+	return Uncatalogued(raw, family, path, message)
+}
+
+// StalePlan is the PlanStale refusal of a write whose intent digest
+// (reviewed, passed at path) is not the fresh plan's (now): every surface
+// says it in the same words.
+func StalePlan(path, reviewed, now string) *Refusal {
+	return New(PlanStale, path, "the plan changed since intent "+reviewed+" was reviewed; it is now "+now+": review the new plan")
+}
+
+// FromAPIStatus is the code of a refusal the cluster's API server answered
+// with reason; the caller puts the reason at the start of the message. A
+// reason that leaves open whether a write landed (a timeout, an internal
+// error, an overloaded or unknown answer) is CallFailed, read back before a
+// retry; every other reason is a definite ClusterRefused.
+func FromAPIStatus(reason string) Code {
+	switch reason {
+	case "Timeout", "ServerTimeout", "InternalError", "ServiceUnavailable", "TooManyRequests", "Unknown", "":
+		return CallFailed
+	}
+	return ClusterRefused
+}
+
+// As is the refusal err is or wraps.
+func As(err error) (*Refusal, bool) {
+	var r *Refusal
+	ok := errors.As(err, &r)
+	return r, ok
+}
+
+// WithCLI sets the next CLI step to a concrete command; "" keeps the
+// catalog's.
+func (r *Refusal) WithCLI(cli string) *Refusal {
+	if cli != "" {
+		r.CLI = cli
+	}
+	return r
+}
+
+// WithMCP sets the MCP tool call that fixes the refusal; "" keeps the
+// catalog's.
+func (r *Refusal) WithMCP(mcp string) *Refusal {
+	if mcp != "" {
+		r.MCP = mcp
+	}
+	return r
+}
+
+// WithClosest sets the closest valid value, or the short list of valid
+// ones. It is a no-op on a code about scope, which never names what the
+// caller may not see.
+func (r *Refusal) WithClosest(closest string) *Refusal {
+	if e, _ := Lookup(r.Code); !e.NoClosest && closest != "" {
+		r.Closest = closest
+	}
+	return r
+}
+
+// WithSubject sets what was refused ("invoices 0.3.0 in production").
+func (r *Refusal) WithSubject(subject string) *Refusal {
+	if subject != "" {
+		r.Subject = subject
+	}
+	return r
+}
+
+// Text is the refusal as a person reads it: the code and subject, the path
+// and message, the closest valid value and the next step.
+func (r *Refusal) Text() string {
+	head := "refused"
+	if r.Subject != "" {
+		head += " " + r.Subject
+	}
+	lines := []string{head + ": " + string(r.Code), "  " + r.Error()}
+	if r.Closest != "" {
+		lines = append(lines, "  valid: "+r.Closest)
+	}
+	return strings.Join(append(lines, "  Next: "+r.CLI), "\n")
+}

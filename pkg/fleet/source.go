@@ -81,6 +81,12 @@ const SourceKindLinked = "kubernetes-linked"
 // records and lists it nowhere: it is no source a reader configured.
 const SourceKindMemberLinks = "member-links"
 
+// SourceKindClusterJoins is the Kind of the hub's carrier of the unread
+// cluster count ([Collection.UnreadClusters]): clusters that publish to its
+// targets repository and are not members. Build copies the count and the
+// carrier's limitations and lists it nowhere: it reads no runtime.
+const SourceKindClusterJoins = "cluster-joins"
+
 type Source interface {
 	// ID is the stable identifier of this source instance (e.g. "oci", "k8s",
 	// "local", or a named environment like "production-eu"). Used as provenance.
@@ -207,6 +213,10 @@ type Collection struct {
 	// Offerings are the inferred-offering observations installations
 	// advertised; never a service.
 	Offerings []OfferingObservation
+	// UnreadClusters counts clusters that publish to the hub's targets
+	// repository and are not members, read only from a
+	// [SourceKindClusterJoins] source.
+	UnreadClusters int
 }
 
 // RawServiceFact is what a source outside every contract (an IDP's catalog)
@@ -378,7 +388,8 @@ type RawSecretRef struct {
 // RawProvisioning is one provider report about the resource a consumer
 // revision (Service, Domain, Digest) asked for through its configuration
 // reference or dependency (Kind "configuration" or "dependency", Name). Phase,
-// Provider, ExternalRef and Environment are set only for an Observed outcome.
+// Provider, ExternalRef, UsageNotReported, Mismatches, Wrap and Environment are set
+// only for an Observed outcome (see [evidence.ProvisionedObservation]).
 // Verified is true only for records accepted through signed envelopes.
 type RawProvisioning struct {
 	Service, Domain, Digest      string
@@ -389,6 +400,9 @@ type RawProvisioning struct {
 	ObservedAt                   time.Time
 	AcceptedAt                   *time.Time
 	Verified                     bool
+	UsageNotReported             bool
+	Mismatches                   []string
+	Wrap                         string
 }
 
 // RawExtension is one producer's report on the extension capability Ref that

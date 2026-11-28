@@ -233,7 +233,7 @@ the note says where that answer lives instead.
 | Which environments run which version? | `pacto delivery environments` | `pacto_delivery_environments` | `GET /api/delivery/environments` | |
 | How far is each Stage from autonomy? | `pacto delivery autonomy` | `pacto_delivery_autonomy` | `GET /api/delivery/autonomy` | |
 | Which versions do the Stages know, and are they signed? | `pacto delivery published` | `pacto_delivery_published` | `GET /api/delivery/published` | |
-| Which publishes and promotes did Pacto refuse? | `pacto delivery refusals` | `pacto_delivery_refusals` | `GET /api/delivery/refusals` | |
+| Which publishes, promotes and provisions did Pacto refuse? | `pacto delivery refusals` | `pacto_delivery_refusals` | `GET /api/delivery/refusals` | Refused provisions are in `provision`, each with every code and `next` |
 | Which publishers does each service accept? | `pacto delivery trust` | `pacto_delivery_trust` | `GET /api/delivery/trust` | |
 | Where is this service in delivery? | `pacto delivery status` | `pacto_delivery_status` | `GET /api/delivery/progress` | Progress is status with `--why` (`why` in MCP) |
 | What happened on this Stage? | `pacto delivery history` | `pacto_delivery_history` | `GET /api/delivery/history` | |
@@ -248,6 +248,7 @@ the note says where that answer lives instead.
 | Where is this service in its lifecycle? | `pacto delivery lifecycle` | `pacto_delivery_lifecycle` | `GET /api/delivery/lifecycle` | |
 | Which operation types exist? | `pacto delivery describe` | `pacto_delivery_operation_types` | - | The dashboard's propose panel lists them |
 | What would this operation do? | `pacto delivery plan` | `pacto_delivery_operation_plan` | `POST /api/delivery/plan` | |
+| Which resources would provisioning create, update or delete here? | `pacto delivery plan --type provision` | `pacto_delivery_operation_plan` with `type` | `POST /api/delivery/plan` | The plan lists each change in `provision`; a Succeeded provision reads "handed off, not yet reported" |
 | Propose this operation | `pacto delivery propose` | `pacto_delivery_operation_propose` | `POST /api/delivery/operations` | |
 | Cancel this operation | `pacto delivery cancel` | `pacto_delivery_cancel` | `DELETE /api/delivery/operations/{namespace}/{name}` | |
 | Answer this operation | `pacto delivery approve` | - | `POST /api/delivery/operations/{namespace}/{name}/decision` | People answer; MCP has no approve tool |
@@ -257,6 +258,7 @@ the note says where that answer lives instead.
 | What may a contract say? | - | `pacto_schema` | - | The JSON Schema is published with the docs |
 | Declare a running service | `pacto declare`, `pacto declare --draft` | `pacto_declare`, with `draft` over stdio | `POST /api/fleet/declare`, `POST /api/fleet/declare/accept` | An agent writes a draft a person accepts with `pacto declare --from-draft`; `--draft` writes a person's own draft unsigned; over HTTP the tool writes a draft only with a registry and a push credential of its own, else it plans; the dashboard plans for the signed-in person, signs with their fresh login or saves a draft |
 | Accept proposed ranges or a break | `pacto accept` | `pacto_accept` | `POST /api/fleet/accept`, `POST /api/fleet/accept/execute` | An agent writes an acceptance draft a person signs with `pacto accept --draft`; the tool is served over stdio only; the dashboard accepts every proposed range: it plans for the signed-in person, signs with their fresh login or saves an acceptance draft, and lists the drafts waiting |
+| Create a service from a golden path | `pacto init --from`, then `pacto publish` | `pacto_create_service`, over HTTP with a registry | `POST /api/fleet/services`, `POST /api/fleet/services/accept` | Infrastructure only through offerings, every value planned and checked against the offering's closed parameter space before it applies; an agent writes a draft a person reviews and signs in the dashboard, and the dashboard signs `0.1.0` with the person's fresh login after a review of `create` on `services.pacto.trianalab.io` |
 
 For one fleet, the three surfaces return the same `asOf`, `completeness`,
 `limitations` and unknown counts. The dashboard, and MCP with `--dashboard-url`,

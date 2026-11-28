@@ -27,3 +27,26 @@ publish:
     transparencyLog: false
 metadata:
   summary: "Takes payments."
+# Declared readiness: production promotions need it to pass (pacto.readiness).
+readiness:
+  minScore: 90
+  expires: "2099-12-31"
+  claims:
+    - id: runbook
+      type: url
+      category: documentation
+      status: done
+      evidence: https://runbooks.example.com/payments
+      weight: 40
+    - id: dashboard
+      type: url
+      category: observability
+      status: done
+      evidence: https://dashboards.example.com/payments
+      weight: 30
+    - id: load-test
+      type: url
+      category: testing
+      status: done
+      evidence: https://reports.example.com/payments/load-test
+      weight: 30

@@ -4,7 +4,8 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -32,9 +33,11 @@ const (
 	versionPattern = "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
 )
 
-// errOnBehalfOfRequired refuses a draft that names nobody it is written for.
-var errOnBehalfOfRequired = errors.New("on_behalf_of is required to write a draft: name the person you act for " +
-	"(asserted, never verified, and never a service account)")
+// onBehalfOfRequired refuses a draft that names nobody it is written for.
+func onBehalfOfRequired() *refusal.Refusal {
+	return refusal.New(refusal.ArgumentInvalid, "on_behalf_of", "on_behalf_of is required to write a draft: name the person you act for "+
+		"(asserted, never verified, and never a service account)")
+}
 
 // registerDeclare adds pacto_declare, the first tool of the agent write
 // contract. Every MCP caller is an agent, so a write is always a draft;
@@ -69,7 +72,7 @@ func registerDeclare(server *mcpsdk.Server, d Declarer, remote bool) {
 			"joining an offering another team provides writes a draft that team accepts. A claim takes only owner, name, offering, registry, draft and intent; over HTTP a claim is only planned. " +
 			"With service offering:<name>, from (an inferred offering's contribution ref: inferredOffering.ref on a pacto_fleet_entities row with kind offering and declaration inferred), " +
 			"version and owner it plans accepting that inferred offering as a declared offering; a person accepts the draft with the exact command its result names " +
-			"in acceptCLI (pacto declare offering:<name> --from <ref> --detected <detection> --registry <registry> --version <version> --from-draft draft-<n> --yes). " +
+			"in acceptCLI (pacto block plan offering/<name> --start inferred:<ref> --detected <detection> --registry <registry> --version <version> --from-draft draft-<n>, then pacto block publish with the same arguments and --intent). " +
 			"An acceptance takes only owner, version, from, registry, draft and intent; over HTTP it is only planned. " +
 			"With service template:<namespace>/<name> it accepts a golden path a catalog holds as a contract-only golden path: " +
 			"it takes only registry, draft and intent, and a person accepts the draft.",
@@ -110,7 +113,7 @@ func declare(ctx context.Context, d Declarer, a DeclareArgs, remote bool) (*mcps
 	}
 	raw, refused, err := d.Plan(ctx, a)
 	if err != nil {
-		return errorResult(err), nil, nil
+		return nil, nil, err
 	}
 	var plan declaredRun
 	_ = json.Unmarshal(raw, &plan) // ponytail: the Declarer marshals the plan it returns
@@ -124,13 +127,13 @@ func declare(ctx context.Context, d Declarer, a DeclareArgs, remote bool) (*mcps
 			return writeAnswer(out, nil, "") // nothing changed: nothing to write, whatever dry_run says
 		}
 	} else if refused == nil && !dryRun(a.DryRun) {
-		refused = requireIntent(plan.IntentDigest, a.IntentDigest)
+		refused = RequireIntent(plan.IntentDigest, a.IntentDigest)
 	}
 	if refused != nil || dryRun(a.DryRun) {
-		return writeAnswer(out, refused, refusalCLI(pa, refused))
+		return writeAnswer(out, declareRefused(pa, refused), refusalCLI(pa, refused))
 	}
 	if raw, refused, err = d.Execute(ctx, a); err != nil {
-		return errorResult(err), nil, nil
+		return nil, nil, err
 	}
 	return executed(out, raw, refused, pa)
 }
@@ -156,24 +159,39 @@ func executed(out WriteResult, raw json.RawMessage, refused *Refused, a DeclareA
 	out.PullRequest = run.PullRequest
 	if e := run.PullRequestError; e != nil && refused == nil {
 		// The write stays: only the pull request failed.
-		if e.CLI == "" {
+		if catalogNext(e) {
 			e.CLI = pullRequestCLI(a, p, out, e.Code)
 		}
 		out.PullRequestError = e
-		return &mcpsdk.CallToolResult{IsError: true}, out, nil
+		return writeRefusal(out, e)
 	}
-	return writeAnswer(out, refused, refusalCLI(a, refused))
+	return writeAnswer(out, declareRefused(a, refused), refusalCLI(a, refused))
+}
+
+// declareRefused is refused with the pacto_declare dry run that replays a.
+func declareRefused(a DeclareArgs, refused *Refused) *Refused {
+	if refused == nil {
+		return nil
+	}
+	return refused.WithMCP(a.RefusalMCP(refused.Code))
+}
+
+// catalogNext reports whether r names no concrete next step (none, or the
+// catalog's), so the tool may name one in its place.
+func catalogNext(r *Refused) bool {
+	e, _ := refusal.Lookup(r.Code)
+	return r.CLI == "" || r.CLI == e.Next
 }
 
 // pullRequestCLI is the command a person runs after a's pull request
 // failed with no command of its own: it names the repository the plan found
 // (a public one needs a person to name it), and for a draft it accepts the
 // draft rather than declaring anew.
-func pullRequestCLI(a DeclareArgs, p declaredRun, out WriteResult, code WriteRefusal) string {
+func pullRequestCLI(a DeclareArgs, p declaredRun, out WriteResult, code refusal.Code) string {
 	if p.Repository != nil && a.Repository == "" {
 		a.Repository = p.Repository.URL
 	}
-	if code == RefusalPullRequestFailed && out.Draft != nil && out.AcceptCLI != "" {
+	if code == refusal.PullRequestFailed && out.Draft != nil && out.AcceptCLI != "" {
 		cli := out.AcceptCLI + " --pr"
 		if a.Repository != "" {
 			cli += " --repository " + a.Repository
@@ -200,7 +218,7 @@ func precheck(a DeclareArgs, remote bool) (res *mcpsdk.CallToolResult, out any, 
 		return res, out, true
 	}
 	if !dryRun(a.DryRun) && a.OnBehalfOf == "" && !remote {
-		return errorResult(errOnBehalfOfRequired), nil, true
+		return refusalResult(onBehalfOfRequired(), nil), nil, true
 	}
 	return nil, nil, false
 }
@@ -222,9 +240,19 @@ func writeAnswer(out WriteResult, refused *Refused, cli string) (*mcpsdk.CallToo
 	if refused == nil {
 		return nil, out, nil
 	}
-	if refused.CLI == "" {
-		refused.CLI = cli
+	if catalogNext(refused) {
+		refused = refused.WithCLI(cli)
 	}
 	out.Refusal = refused
-	return &mcpsdk.CallToolResult{IsError: true}, out, nil
+	return writeRefusal(out, refused)
+}
+
+// writeRefusal is out refused with r: r's text first, out's members beside
+// the refusal and out's JSON as the second text block, as the tool answered
+// before refusals were structured.
+func writeRefusal(out WriteResult, r *Refused) (*mcpsdk.CallToolResult, any, error) {
+	data, _ := json.Marshal(out) // a WriteResult always marshals
+	var extra map[string]any
+	_ = json.Unmarshal(data, &extra)
+	return refusalResult(r, extra, string(data)), nil, nil
 }

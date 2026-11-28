@@ -3,10 +3,12 @@ package dashboard
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // DeliveryAPI is Pacto delivery as one caller sees it. A live host binds it to
@@ -74,15 +76,22 @@ type DeliveryAPI interface {
 	// promotion order), as the caller may see them; nil on a host with no
 	// members. What could not be read is in each plan's notes.
 	Members(ctx context.Context, service string, envs []string) []delivery.MemberPlan
+	// Heartbeat reads the promoter's heartbeat Lease (delivery.HeartbeatLease):
+	// when it last renewed and for how many seconds. No Lease is nil, nil and
+	// no error; a Lease the caller cannot read is the error, which every row
+	// shows as paused (PromoterUnknown), never running.
+	Heartbeat(ctx context.Context) (renew *time.Time, durationSeconds *int32, err error)
 }
 
-// DeliveryError is a delivery answer that says no: the HTTP status, a stable
-// code the UI acts on (FreshLoginRequired sends the browser to a fresh login)
-// and the reason, verbatim when the apiserver gave it.
+// DeliveryError is a delivery answer that says no: the HTTP status and the
+// refusal (a catalog code the UI acts on, such as FreshLoginRequired, which
+// sends the browser to a fresh login, and the reason, verbatim when the
+// apiserver gave it).
 type DeliveryError struct {
-	Status int    `json:"status"`
-	Code   string `json:"code"`
-	Detail string `json:"detail"`
+	Status int `json:"status"`
+	refusal.Refusal
+	// Detail is Message, kept for clients that read it.
+	Detail string `json:"detail" doc:"Kept for compatibility; read message"`
 	// Plan is the fresh plan of a PlanStale refusal.
 	Plan *delivery.PlanAnswer `json:"plan,omitempty"`
 	// Differs is, on PlanStale, the bound field that alone explains the
@@ -90,14 +99,31 @@ type DeliveryError struct {
 	Differs string `json:"differs,omitempty" doc:"On PlanStale: the field that alone explains the difference (reason, on-behalf-of person, both, or cause); empty when something else moved"`
 }
 
-func (e *DeliveryError) Error() string { return e.Code + ": " + e.Detail }
+func (e *DeliveryError) Error() string { return string(e.Code) + ": " + e.Detail }
+
+// Unwrap is the refusal itself, so refusal.As finds its path and next steps.
+func (e *DeliveryError) Unwrap() error { return &e.Refusal }
 
 // GetStatus is the HTTP status huma answers with.
 func (e *DeliveryError) GetStatus() int { return e.Status }
 
-// Refuse builds a DeliveryError.
-func Refuse(status int, code, detail string) *DeliveryError {
-	return &DeliveryError{Status: status, Code: code, Detail: detail}
+// RequestPath is the path of a refusal about the whole request.
+const RequestPath = "request"
+
+// Refuse is the refusal of the whole request with code.
+func Refuse(status int, code refusal.Code, detail string) *DeliveryError {
+	return RefuseAt(status, code, RequestPath, detail)
+}
+
+// RefuseAt is the refusal with code about the input at path: a Stage
+// (namespace/stage), a cluster or a request field.
+func RefuseAt(status int, code refusal.Code, path, detail string) *DeliveryError {
+	return FromRefusal(status, refusal.New(code, path, detail))
+}
+
+// FromRefusal is r as a delivery answer with status.
+func FromRefusal(status int, r *refusal.Refusal) *DeliveryError {
+	return &DeliveryError{Status: status, Refusal: *r, Detail: r.Message}
 }
 
 func (s *Server) deliveryInstalled(ctx context.Context) (bool, error) {
@@ -112,10 +138,10 @@ func (s *Server) deliveryInstalled(ctx context.Context) (bool, error) {
 func (s *Server) deliveryFor(ctx context.Context) (DeliveryAPI, error) {
 	switch installed, err := s.deliveryInstalled(ctx); {
 	case err != nil:
-		return nil, Refuse(http.StatusServiceUnavailable, "ClusterUnreachable",
+		return nil, Refuse(http.StatusServiceUnavailable, refusal.ClusterUnreachable,
 			"cannot reach the cluster to tell whether it serves delivery: "+err.Error())
 	case !installed:
-		return nil, Refuse(http.StatusNotFound, "DeliveryNotInstalled",
+		return nil, Refuse(http.StatusNotFound, refusal.DeliveryNotInstalled,
 			"this cluster does not serve delivery.pacto.trianalab.io. Install pacto-operator with delivery.enabled=true")
 	}
 	return s.opts.Delivery(requestFrom(ctx))
@@ -220,9 +246,9 @@ func (s *Server) registerDeliveryOperations(api huma.API) {
 			"404 LifecycleNotFound only when the search read every artifact the Stages know on a complete listing; a search that left any " +
 			"unread is 400 LifecycleUnresolved and names what it did not read."}), s.deliveryLifecycle)
 	huma.Register(api, reg(huma.Operation{OperationID: "delivery-refusals", Method: http.MethodGet, Path: "/api/delivery/refusals",
-		Summary: "Publishes and promotes Pacto refused",
+		Summary: "Publishes, promotes and provisions Pacto refused",
 		Description: "Recent publishes and promotes Pacto refused, newest first, with the check that refused each, the version bump a refused publish needs " +
-			"and the namespace, Stage, digest and operation record of a refused promote (check manifests: the manifest inspector refused what the version applies). On a hub, the requests its members refused or whose promote their gates rejected (check member, with the member in cluster). recorded false means this cluster keeps no record of refused publishes or promotes, so an empty list proves nothing."}), s.deliveryRefusals)
+			"and the namespace, Stage, digest and operation record of a refused promote (check manifests: the manifest inspector refused what the version applies). provision lists the provisions their gates refused, each with every code and next, the command that unblocks it. On a hub, the requests its members refused or whose promote their gates rejected (check member, with the member in cluster). recorded false means this cluster keeps no record of refused publishes or promotes, so an empty list there is unknown."}), s.deliveryRefusals)
 	huma.Register(api, reg(huma.Operation{OperationID: "delivery-operation", Method: http.MethodGet, Path: "/api/delivery/operations/{namespace}/{name}",
 		Summary:     "One change",
 		Description: "The explained operation (summary, verdicts with how to re-run each), the operation itself (plan, approvals, times) and the actions the caller may take."}), s.deliveryOperation)

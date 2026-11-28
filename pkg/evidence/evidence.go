@@ -137,6 +137,16 @@ type DependencyObservation struct {
 type ConfigurationObservation struct {
 	Present    bool `json:"present"`
 	Conformant bool `json:"conformant"` // meaningful only when Present==true AND conformance was evaluated
+	// Mismatches names each running value outside the parameter space of the offering the
+	// configuration consumes, by parameter code and path, never by value (INV-5).
+	Mismatches []ParameterMismatch `json:"mismatches,omitempty"`
+}
+
+// ParameterMismatch is one running value outside an offering's parameter space: the catalog's
+// parameter code (ParameterOutOfRange, ParameterNotDeclared and the rest) and the path of the value.
+type ParameterMismatch struct {
+	Code string `json:"code"`
+	Path string `json:"path"`
 }
 type PersistenceObservation struct {
 	Durable bool `json:"durable"`
@@ -168,12 +178,37 @@ func (p ProvisionPhase) valid() bool {
 // design: Provider is a free slug (no product enum) and strict decode rejects any other key. ExternalRef is
 // an opaque handle the adapter chooses and every viewer of the consumer reads, so the adapter keeps it
 // free of secrets; validation refuses a URL that carries credentials.
+// UsageNotReported is the reporter's own statement that it reports no
+// ResourceUsage for this resource, so a reader tells it apart from a gap.
+// Mismatches are the dot paths where the resource the provider observed after
+// apply differs from the request: paths only, never values, at most
+// [MaxProvisionMismatches].
 type ProvisionedObservation struct {
-	Provider    string         `json:"provider"`
-	ExternalRef string         `json:"externalRef,omitempty"`
-	Phase       ProvisionPhase `json:"phase"`
-	Environment string         `json:"environment,omitempty"`
+	Provider         string         `json:"provider"`
+	ExternalRef      string         `json:"externalRef,omitempty"`
+	Phase            ProvisionPhase `json:"phase"`
+	Environment      string         `json:"environment,omitempty"`
+	UsageNotReported bool           `json:"usageNotReported,omitempty"`
+	Mismatches       []string       `json:"mismatches,omitempty"`
+	// Wrap is set on a report about a wrapped workload the provider adopted
+	// read-only: WrapObserve while its render differs from what runs
+	// (Mismatches holds the paths) or has matched fewer times than the
+	// provider needs, WrapReadyToManage once it matched every time.
+	Wrap string `json:"wrap,omitempty"`
 }
+
+// The wrap states of a provisioning report about a wrapped workload.
+const (
+	WrapObserve       = "observe"
+	WrapReadyToManage = "ready-to-manage"
+)
+
+// MaxProvisionMismatches bounds the mismatch paths of one provisioning report.
+const MaxProvisionMismatches = 20
+
+// mismatchPath is one mismatch entry: a dot path with optional indexes, so a
+// value (after a colon, an equals sign or a space) never fits.
+var mismatchPath = regexp.MustCompile(`^[A-Za-z0-9_.\[\]-]{1,253}$`)
 
 // credentialURL matches a URL with userinfo, such as postgres://user:password@host.
 var credentialURL = regexp.MustCompile(`://[^/@]*@`)
@@ -218,6 +253,15 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 		return fmt.Errorf("provider %q must be a lowercase slug of at most %d bytes", p.Provider, maxSlugBytes)
 	case !p.Phase.valid():
 		return fmt.Errorf("unknown phase %q", p.Phase)
+	case len(p.Mismatches) > MaxProvisionMismatches:
+		return fmt.Errorf("%d mismatches exceed the limit of %d", len(p.Mismatches), MaxProvisionMismatches)
+	case p.Wrap != "" && p.Wrap != WrapObserve && p.Wrap != WrapReadyToManage:
+		return fmt.Errorf("unknown wrap state %q", p.Wrap)
+	}
+	for _, m := range p.Mismatches {
+		if !mismatchPath.MatchString(m) {
+			return fmt.Errorf("mismatch %q must be a dot path of at most 253 bytes, with no value", m)
+		}
 	}
 	return validResourceRef(p.ExternalRef, p.Environment)
 }
@@ -662,10 +706,11 @@ func NewDependencyObservation(subject SubjectRef, p DependencyObservation, prov 
 }
 
 // NewConfigurationPresent constructs an Observed configuration observation. When present is true,
-// conformant indicates whether the config passed schema validation (meaningful only when evaluated).
-func NewConfigurationPresent(subject SubjectRef, present bool, conformant bool, prov Provenance) Observation {
+// conformant indicates whether the config passed schema validation (meaningful only when evaluated),
+// and mismatches name the values outside an offering's parameter space.
+func NewConfigurationPresent(subject SubjectRef, present bool, conformant bool, prov Provenance, mismatches ...ParameterMismatch) Observation {
 	return Observation{Kind: ConfigurationPresent, Subject: subject, Outcome: Observed,
-		Value: mustMarshal(ConfigurationObservation{Present: present, Conformant: conformant}), Provenance: prov}
+		Value: mustMarshal(ConfigurationObservation{Present: present, Conformant: conformant, Mismatches: mismatches}), Provenance: prov}
 }
 
 // NewPersistenceObserved constructs an Observed persistence observation carrying durability only.

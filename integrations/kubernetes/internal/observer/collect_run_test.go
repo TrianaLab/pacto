@@ -12,10 +12,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"testing/fstest"
 	"time"
-
-	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -208,38 +205,6 @@ func TestTargetPort(t *testing.T) {
 	}
 	if _, ok := o.resolveTargetPort(svc, 9999, &corev1.PodSpec{}); ok {
 		t.Error("a port the Service does not have must not resolve")
-	}
-}
-
-func TestCompiledConfigSchema_Cache(t *testing.T) {
-	saved := schemaCache.m
-	t.Cleanup(func() { schemaCache.m = saved })
-	schemaCache.m = map[string]*jsonschema.Schema{}
-
-	bundle := fstest.MapFS{"schema.json": {Data: []byte(`{"type":"object"}`)}}
-	first, err := compiledConfigSchema(bundle, "sha256:a", "schema.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The digest names the content, so the second read never touches the bundle.
-	again, err := compiledConfigSchema(fstest.MapFS{}, "sha256:a", "schema.json")
-	if err != nil || again != first {
-		t.Fatalf("got (%p, %v), want the cached %p", again, err, first)
-	}
-	// No digest, no caching: the empty bundle is read and fails.
-	if _, err := compiledConfigSchema(fstest.MapFS{}, "", "schema.json"); err == nil {
-		t.Fatal("an undigested bundle must be read every time")
-	}
-
-	// A full cache is dropped before the next entry goes in.
-	for i := range schemaCacheSize {
-		schemaCache.m[string(rune('a'+i%26))+strings.Repeat("x", i)] = first
-	}
-	if _, err := compiledConfigSchema(bundle, "sha256:b", "schema.json"); err != nil {
-		t.Fatal(err)
-	}
-	if len(schemaCache.m) != 1 {
-		t.Fatalf("cache holds %d entries after eviction, want 1", len(schemaCache.m))
 	}
 }
 

@@ -59,6 +59,7 @@ spec:
             - --auth-freshness={{ .Values.delivery.promoter.authFreshness | default "0" }}
             - --controller-user={{ include "pacto-operator.delivery.controllerUser" . }}
             - --identities=/etc/pacto/identities/policy.json
+            - --linked-configmap={{ .Release.Namespace }}/{{ include "pacto-operator.fullname" . }}-detected
             {{- $argocd := include "pacto-operator.delivery.argocd" . }}
             {{- $fluxHelm := include "pacto-operator.delivery.fluxHelm" . }}
             {{- if $argocd }}
@@ -132,6 +133,10 @@ spec:
             - --registry={{ . }}
             - --targets-repository={{ . }}/pacto-targets
             {{- end }}
+            {{- /* A member reads no joins: consumers in other clusters are read on the hub. */}}
+            {{- if .Values.hub.url }}
+            - --member
+            {{- end }}
             {{- with $stats.repository }}
             - --stats-repository={{ . }}
             {{- end }}
@@ -141,11 +146,19 @@ spec:
             {{- if $stats.registryCredentials.secretName }}
             - --stats-docker-config=/etc/pacto/stats-registry
             {{- end }}
+            {{- /* A provision plan reads the reports the Crossplane adapter posts to the managed Evidence Server. */}}
+            {{- if include "pacto-operator.crossplaneAdapter" . }}
+            - --evidence-url=http://pacto-evidence.{{ .Release.Namespace }}.svc:8686
+            {{- end }}
           env:
             - name: POD_NAMESPACE
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
             {{- if .Values.delivery.promoter.registryCredentials.secretName }}
             - name: DOCKER_CONFIG
               value: /etc/pacto/registry

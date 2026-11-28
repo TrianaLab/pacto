@@ -7,12 +7,14 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // ── actions ────────────────────────────────────────────────────────────
 
 type planInput struct {
-	Body delivery.Request
+	Cluster string `query:"cluster" doc:"The cluster to act in; empty for the dashboard's own, the only one it acts in: another is refused with RemoteClusterReadOnly"`
+	Body    delivery.Request
 }
 
 type planOutput struct {
@@ -25,6 +27,9 @@ func (s *Server) deliveryPlan(ctx context.Context, in *planInput) (*planOutput, 
 	}
 	api, err := s.deliveryFor(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.refuseRemote(ctx, in.Cluster, "pacto delivery plan --stage "+in.Body.Stage+" -n "+in.Body.Namespace); err != nil {
 		return nil, err
 	}
 	p, err := api.Plan(ctx, in.Body)
@@ -43,13 +48,16 @@ type proposeOutput struct {
 
 func (s *Server) deliveryPropose(ctx context.Context, in *planInput) (*proposeOutput, error) {
 	if in.Body.Type == delivery.TypeOverride {
-		return nil, Refuse(http.StatusBadRequest, "OverrideFromCLI", "an override is break-glass: raise it with `pacto delivery propose --type override`")
+		return nil, Refuse(http.StatusBadRequest, refusal.OverrideFromCLI, "an override is break-glass: raise it with `pacto delivery propose --type override`")
 	}
 	if err := s.inScope(in.Body.Namespace); err != nil {
 		return nil, err
 	}
 	api, err := s.deliveryFor(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.refuseRemote(ctx, in.Cluster, "pacto delivery propose --stage "+in.Body.Stage+" -n "+in.Body.Namespace); err != nil {
 		return nil, err
 	}
 	op, p, err := api.Propose(ctx, in.Body)
@@ -64,6 +72,7 @@ func (s *Server) deliveryPropose(ctx context.Context, in *planInput) (*proposeOu
 type decideInput struct {
 	Namespace string `path:"namespace"`
 	Name      string `path:"name"`
+	Cluster   string `query:"cluster" doc:"The cluster of the operation; empty for the dashboard's own, the only one it acts in: another is refused with RemoteClusterReadOnly"`
 	Body      struct {
 		Decision delivery.Decision `json:"decision" enum:"approve,reject,accept-unknown"`
 		Note     string            `json:"note,omitempty"`
@@ -86,13 +95,13 @@ func (s *Server) decisionSession(ctx context.Context, cli string) error {
 	a := s.authSummary(ctx)
 	switch a.Mode {
 	case "none", "local":
-		return Refuse(http.StatusForbidden, "ApproveFromCLI",
+		return Refuse(http.StatusForbidden, refusal.ApproveFromCLI,
 			"a local dashboard never decides: any process on this machine could do it as you. Run: "+cli)
 	case "open":
-		return Refuse(http.StatusForbidden, "LoginNotConfigured", "this dashboard has no sign-in, so it serves no decisions")
+		return Refuse(http.StatusForbidden, refusal.LoginNotConfigured, "this dashboard has no sign-in, so it serves no decisions")
 	}
 	if !a.State.SignedIn { // defence in depth: the sign-in gate turns a signed-out request away first
-		return Refuse(http.StatusUnauthorized, "LoginRequired", "sign in to decide")
+		return Refuse(http.StatusUnauthorized, refusal.LoginRequired, "sign in to decide")
 	}
 	return nil
 }
@@ -116,6 +125,9 @@ func (s *Server) deliveryDecide(ctx context.Context, in *decideInput) (*decideOu
 	if err != nil {
 		return nil, err
 	}
+	if err := s.refuseRemote(ctx, in.Cluster, approveCommand(in.Namespace, in.Name)); err != nil {
+		return nil, err
+	}
 	caller, err := api.WhoAmI(ctx)
 	if err != nil {
 		return nil, err
@@ -137,10 +149,11 @@ func (s *Server) deliveryDecide(ctx context.Context, in *decideInput) (*decideOu
 	}
 	// The promoter's own rule: the dashboard records only a decision it counts.
 	approval := approvalOf(op, caller, in.Body.Decision)
-	access := delivery.AccessMemo([]delivery.StageObject{*stage}, api.WorkloadAccess)(ctx, in.Namespace, op.Spec.Stage)
+	memo := delivery.AccessMemo(append([]delivery.StageObject{*stage}, delivery.RampStages(ctx, op.Spec, api.Stage)...), api.WorkloadAccess)
+	access := delivery.OperationAccess(ctx, memo, in.Namespace, op.Spec)
 	if code, why := delivery.ApprovalRefusal(op.Spec, op.Status, op.Metadata.UID, approval, time.Now(), caller.Policy, delivery.PublishedFreshness(published), access); code != "" {
 		status := http.StatusForbidden
-		if code == "FreshLoginRequired" {
+		if code == refusal.FreshLoginRequired {
 			status = http.StatusUnauthorized
 		}
 		return nil, Refuse(status, code, why)
@@ -177,17 +190,17 @@ func (s *Server) mayDecide(caller delivery.Caller, published string, token bool)
 	window := delivery.DecisionFreshnessFor(published)
 	switch {
 	case !caller.Policy.IsHuman(caller.Identity):
-		return Refuse(http.StatusForbidden, "AgentsMayNotApprove", "agents cannot approve: the apiserver says "+caller.User+" is an agent")
+		return Refuse(http.StatusForbidden, refusal.AgentsMayNotApprove, "agents cannot approve: the apiserver says "+caller.User+" is an agent")
 	case window == 0:
 		return nil
 	case caller.AuthTime == "" && token:
-		return Refuse(http.StatusForbidden, "AuthTimeUnavailable",
+		return Refuse(http.StatusForbidden, refusal.AuthTimeUnavailable,
 			"this token does not say when you signed in, so it cannot approve on a Stage that asks for a recent sign-in: sign in with your identity provider")
 	case caller.AuthTime == "":
-		return Refuse(http.StatusForbidden, "AuthTimeUnavailable",
+		return Refuse(http.StatusForbidden, refusal.AuthTimeUnavailable,
 			"this cluster does not map auth_time to userInfo.extra[delivery.pacto.trianalab.io/auth-time]; nobody can approve here")
 	case !ok || time.Since(at) > window:
-		return Refuse(http.StatusUnauthorized, "FreshLoginRequired", fmt.Sprintf("your login is older than %s: sign in again", window))
+		return Refuse(http.StatusUnauthorized, refusal.FreshLoginRequired, fmt.Sprintf("your login is older than %s: sign in again", window))
 	}
 	return nil
 }
@@ -206,10 +219,13 @@ func (s *Server) deliveryCancel(ctx context.Context, in *operationInput) (*cance
 	if err != nil {
 		return nil, err
 	}
+	if err := s.refuseRemote(ctx, in.Cluster, "pacto delivery cancel "+in.Name+" -n "+in.Namespace); err != nil {
+		return nil, err
+	}
 	if err := api.Cancel(ctx, in.Namespace, in.Name); err != nil {
 		return nil, err
 	}
 	out := &cancelOutput{}
-	out.Body.Cancelled = in.Namespace + "/" + in.Name
+	out.Body.Cancelled = delivery.StageKey(delivery.ObjectMeta{Namespace: in.Namespace}, in.Name)
 	return out, nil
 }

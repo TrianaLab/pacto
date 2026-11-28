@@ -21,9 +21,12 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // DeliveryGroup is the API group of the delivery CRDs.
@@ -40,6 +43,7 @@ var (
 	gvrSelfRules     = schema.GroupVersionResource{Group: "authorization.k8s.io", Version: "v1", Resource: "selfsubjectrulesreviews"}
 	gvrNamespaces    = schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}
 	gvrConfigMaps    = schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}
+	gvrLeases        = schema.GroupVersionResource{Group: "coordination.k8s.io", Version: "v1", Resource: "leases"}
 )
 
 // recordFinalizer is the finalizer admission requires on every Operation.
@@ -94,6 +98,18 @@ type Delivery struct {
 	// ServedVersions answers Versions on first use when Versions is nil, so
 	// a client that never reaches the cluster never asks discovery.
 	ServedVersions func() map[string]string
+	// Members are the hub's members a promote in an environment projects
+	// onto beyond the hub's own Pactos (Service.PlanMembers); nil reads
+	// none.
+	Members func(ctx context.Context, environment string, known map[string]bool) delivery.Members
+	// Offerings checks the signatures of the offerings a provision plan
+	// names, as the promoter does; nil checks none, so every offering's
+	// acceptance is unknown and the plan asks a person.
+	Offerings func(ctx context.Context, refs []string) []delivery.OfferingRevision
+	// Provisioned reads the provisioning reports and why they are read in
+	// part; nil reads none, so the plan cannot tell who else uses a
+	// resource.
+	Provisioned func(ctx context.Context) ([]fleet.RawProvisioning, string)
 }
 
 // gvr is resource of group at the version the cluster serves (Versions).
@@ -382,14 +398,14 @@ type PlanStaleError struct {
 
 func (e *PlanStaleError) Error() string {
 	if e.Differs != "" {
-		return "PlanStale: you planned with no " + e.Differs + ", and this propose passes one. The intent digest binds the " +
+		return string(refusal.PlanStale) + ": you planned with no " + e.Differs + ", and this propose passes one. The intent digest binds the " +
 			e.Differs + ", so pass the same value you planned with, or propose with the fresh plan's intent digest " + e.Plan.IntentDigest
 	}
 	behalf := ""
 	if e.Spec.OnBehalfOf != nil {
 		behalf = e.Spec.OnBehalfOf.User
 	}
-	return fmt.Sprintf("PlanStale: the intent digest you passed is not this request's (now %s). It binds the type, Stage, from, to, "+
+	return fmt.Sprintf(string(refusal.PlanStale)+": the intent digest you passed is not this request's (now %s). It binds the type, Stage, from, to, "+
 		"reason, on-behalf-of person and the Stage's policy. This request passes reason %q and on-behalf-of %q: if you planned "+
 		"with other values, propose with those; otherwise the Stage changed since you planned, so review the fresh plan and propose again",
 		e.Plan.IntentDigest, e.Spec.Reason, behalf)
@@ -398,11 +414,19 @@ func (e *PlanStaleError) Error() string {
 // PrincipalError is the client's own refusal of an agent proposal that names
 // no person it acts for, itself, a service account, a system user or the promoter: the
 // promoter would reject it, so it never reaches the cluster.
-type PrincipalError struct{ Code, Agent, Why string }
+// It is the catalog refusal at --on-behalf-of, whose code is the one
+// delivery.AdmitPrincipal answered.
+type PrincipalError struct {
+	*refusal.Refusal
+	Agent string
+}
 
 func (e *PrincipalError) Error() string {
-	return fmt.Sprintf("refused: an agent (%s) proposed this change; %s\n  fix: pass the person who asked for it with --on-behalf-of (MCP on_behalf_of)", e.Agent, e.Why)
+	return fmt.Sprintf("refused: an agent (%s) proposed this change; %s\n  fix: pass the person who asked for it with --on-behalf-of (MCP on_behalf_of)", e.Agent, e.Message)
 }
+
+// Unwrap is the refusal, so refusal.As finds it.
+func (e *PrincipalError) Unwrap() error { return e.Refusal }
 
 // Plan builds the operation a request describes and plans it, with what the
 // plan means for the caller.
@@ -439,7 +463,23 @@ func (d *Delivery) plan(ctx context.Context, req delivery.Request) (delivery.Pla
 		}
 	}
 	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra = caller.Policy.RequireOwnerTeam, caller.Policy.PlanGates(), caller.Policy.RefuseRawInfra
+	in.ProductionEnvironments = caller.Policy.ProductionEnvironments
+	if caller.PolicyErr != "" {
+		in.ProductionUnknown = "the delivery policy is unreadable: " + caller.PolicyErr
+	}
+	if spec.Type == delivery.TypeProvision {
+		// A ladder the caller cannot read is unknown: the floor then asks a
+		// person, as the promoter does without one.
+		view, _ := d.ladderView(ctx, cmp.Or(d.PolicyNamespace, delivery.PolicyNamespace)) //nolint:errcheck // unknown, never an error
+		in.Production, in.Ladder = view.Production(), view.Rungs()
+	}
 	plan := delivery.PlanFor(ctx, in)
+	if spec.Type == delivery.TypeProvision && plan.Provision != nil && spec.Params.PlanDigest == "" {
+		// The approval binds the exact changes, as on a provision the promoter raises.
+		spec.Params.PlanDigest = delivery.ProvisionPlanDigest(plan.Provision.Changes)
+		spec.IntentDigest = delivery.IntentDigest(spec, stage.Spec)
+		plan.IntentDigest = spec.IntentDigest
+	}
 	if spec.Facet == delivery.FacetPointer && spec.Params.To != "" {
 		plan.Precedent = d.precedent(ctx, stage, spec.Params.To)
 	}
@@ -484,6 +524,86 @@ func (p planSources) Pactos(ctx context.Context) ([]delivery.PactoView, error) {
 	return p.d.pactos(ctx)
 }
 
+// Contract reads a consumer contract reference with the registry client of
+// the Stage's apply repository, as the promoter does.
+// LastProvisioned is what the Stage's last succeeded provision handed off.
+func (p planSources) LastProvisioned(ctx context.Context, stage delivery.StageObject) (string, error) {
+	ops, err := p.d.operationsWhere(ctx, stage.Metadata.Namespace, fields.AndSelectors(
+		fields.OneTermEqualSelector("spec.stage", stage.Metadata.Name), fields.OneTermEqualSelector("status.outcome", string(delivery.Succeeded))),
+		func(o delivery.OperationObject) bool {
+			return o.Spec.Stage == stage.Metadata.Name && o.Status.Outcome == delivery.Succeeded && o.Spec.Type == delivery.TypeProvision &&
+				o.Metadata.Annotations[delivery.NoIntentAnnotation] == ""
+		})
+	if err != nil {
+		return "", err
+	}
+	last, seq := "", int64(-1)
+	for _, o := range ops {
+		if o.Status.Seq > seq {
+			last, seq = o.Spec.Params.To, o.Status.Seq
+		}
+	}
+	return last, nil
+}
+
+func (p planSources) Contract(ctx context.Context, stage delivery.StageObject, ref string) delivery.Revision {
+	_, reg, err := p.d.applyRegistry(ctx, &stage)
+	if err != nil {
+		return delivery.Revision{ContractRef: ref, Err: err.Error()}
+	}
+	return delivery.ResolveContract(ctx, reg, ref)
+}
+
+// noProvisioningReports is why a client plan reads no provisioning reports.
+const noProvisioningReports = "this client reads no provisioning reports"
+
+// Offerings checks the offerings' signatures with Delivery.Offerings; with
+// none it checks nothing, which reads acceptance unknown.
+func (p planSources) Offerings(ctx context.Context, _ delivery.StageObject, refs []string) []delivery.OfferingRevision {
+	if p.d.Offerings == nil || len(refs) == 0 {
+		return nil
+	}
+	return p.d.Offerings(ctx, refs)
+}
+
+// Provisioned reads the provisioning reports with Delivery.Provisioned;
+// with none they are unread, never an empty complete answer.
+func (p planSources) Provisioned(ctx context.Context) ([]fleet.RawProvisioning, string) {
+	if p.d.Provisioned == nil {
+		return nil, noProvisioningReports
+	}
+	return p.d.Provisioned(ctx)
+}
+
+// CheckOfferings makes d's provision plans check each offering's signature
+// as the fleet checks a bundle's, judged under what the installation trusts
+// (InstallationTrust), so a client plan reads the acceptance the promoter
+// will. It returns d.
+func (d *Delivery) CheckOfferings() *Delivery {
+	p := NewProvenanceChecker()
+	p.Trust = d.InstallationTrust
+	d.Offerings = offeringSignatures(p)
+	return d
+}
+
+// offeringSignatures is a Delivery.Offerings over p. A reference that pins
+// no digest is not checked.
+func offeringSignatures(p *ProvenanceChecker) func(ctx context.Context, refs []string) []delivery.OfferingRevision {
+	return func(ctx context.Context, refs []string) []delivery.OfferingRevision {
+		out := make([]delivery.OfferingRevision, 0, len(refs))
+		for _, ref := range refs {
+			o := delivery.OfferingRevision{Ref: ref}
+			if _, _, o.Digest = contract.SplitOCIRef(ref); o.Digest == "" {
+				o.Err = ref + " pins no digest"
+			} else {
+				o.Signature = p.Check(ctx, "oci", ref, nil)
+			}
+			out = append(out, o)
+		}
+		return out
+	}
+}
+
 // Manifests inspects the deploy artifact digest as the promoter does: from
 // the Stage's apply repository, into the target the applier object and the
 // Kustomizations give.
@@ -516,6 +636,13 @@ func (d *Delivery) applierObject(ctx context.Context, ns string, ref delivery.Ap
 		gvr = gvrHelmRelease
 	}
 	return d.Dynamic.Resource(gvr).Namespace(ns).Get(ctx, ref.Name, metav1.GetOptions{})
+}
+
+func (p planSources) Members(ctx context.Context, environment string, known map[string]bool) delivery.Members {
+	if p.d.Members == nil {
+		return delivery.Members{}
+	}
+	return p.d.Members(ctx, environment, known)
 }
 
 func (p planSources) Stages(ctx context.Context) ([]delivery.StageObject, error) {
@@ -589,35 +716,80 @@ func (d *Delivery) spec(ctx context.Context, req delivery.Request, stage *delive
 	if req.OnBehalfOf != "" {
 		spec.OnBehalfOf = &delivery.Principal{User: req.OnBehalfOf}
 	}
+	params, err := d.params(ctx, req, stage, t)
+	if err != nil {
+		return delivery.OperationSpec{}, err
+	}
+	spec.Params = params
+	spec.IntentDigest = delivery.IntentDigest(spec, stage.Spec)
+	return spec, nil
+}
+
+// params are the parameters of an operation of type t the request asks for
+// on stage, defaulted from where the Stage is now.
+func (d *Delivery) params(ctx context.Context, req delivery.Request, stage *delivery.StageObject, t delivery.OperationType) (delivery.Params, error) {
+	var p delivery.Params
 	switch {
-	case typ == delivery.TypeRollback:
+	case t.ID == delivery.TypeRollback:
 		cited, err := d.Get(ctx, req.Namespace, req.Undoes)
 		if err != nil {
-			return delivery.OperationSpec{}, fmt.Errorf("a rollback undoes one operation: %w", err)
+			return delivery.Params{}, fmt.Errorf("a rollback undoes one operation: %w", err)
 		}
-		spec.Params = delivery.Params{From: cited.Status.Pointer.After, To: cited.Status.Pointer.Before, Undoes: cited.Metadata.UID}
-	case typ == delivery.TypeFreeze:
-		spec.Params = delivery.Params{From: stage.Status.Pointer}
-	case typ == delivery.TypeAcknowledge:
-		spec.Params = delivery.Params{Record: req.Record}
+		p = delivery.Params{From: cited.Status.Pointer.After, To: cited.Status.Pointer.Before, Undoes: cited.Metadata.UID}
+	case t.ID == delivery.TypeFreeze:
+		p = delivery.Params{From: stage.Status.Pointer}
+	case t.ID == delivery.TypeAcknowledge:
+		p = delivery.Params{Record: req.Record}
 	case t.Facet == delivery.FacetLevel:
 		// --to names the level; from is the level the Stage is on now.
-		spec.Params = delivery.Params{From: string(delivery.CurrentLevel(stage.Spec, stage.Status)), To: req.To}
+		p = delivery.Params{From: string(delivery.CurrentLevel(stage.Spec, stage.Status)), To: req.To}
 		if req.From != "" {
-			spec.Params.From = req.From
+			p.From = req.From
 		}
+	case t.Facet == delivery.FacetProvision:
+		return d.provisionParams(ctx, req, stage)
 	case t.Facet == delivery.FacetPointer:
 		to, err := d.digest(ctx, stage, req.To)
 		if err != nil {
-			return delivery.OperationSpec{}, err
+			return delivery.Params{}, err
 		}
-		spec.Params = delivery.Params{From: stage.Status.Pointer, To: to}
+		p = delivery.Params{From: stage.Status.Pointer, To: to}
 		if req.From != "" {
-			spec.Params.From = req.From
+			p.From = req.From
 		}
 	}
-	spec.IntentDigest = delivery.IntentDigest(spec, stage.Spec)
-	return spec, nil
+	return p, nil
+}
+
+// provisionParams are a provision's from and to, as the promoter raises it:
+// to defaults to the contract revision running in the Stage's environment,
+// from to the one the Stage's last succeeded provision handed off.
+func (d *Delivery) provisionParams(ctx context.Context, req delivery.Request, stage *delivery.StageObject) (delivery.Params, error) {
+	p := delivery.Params{From: req.From, To: req.To}
+	if p.To == "" {
+		src := planSources{d}
+		var pointer delivery.Revision
+		if stage.Status.Pointer != "" {
+			_, pointer = src.Revisions(ctx, *stage, stage.Status.Pointer, stage.Status.Pointer)
+		}
+		pactos, err := src.Pactos(ctx)
+		running, why := delivery.RunningRevision(*stage, pointer, pactos)
+		if why != "" && err != nil {
+			why += "; the Pactos could not be listed: " + err.Error()
+		}
+		if why != "" {
+			return p, fmt.Errorf("the revision running in %s is unknown: %s; name it with to <repository>@sha256:<digest> (--to on the CLI)", stage.Spec.Environment, why)
+		}
+		p.To = running
+	}
+	if p.From == "" {
+		from, err := planSources{d}.LastProvisioned(ctx, *stage)
+		if err != nil {
+			return p, err
+		}
+		p.From = from
+	}
+	return p, nil
 }
 
 // digest turns to into the manifest digest the operation moves to. A digest
@@ -747,9 +919,8 @@ func (d *Delivery) Propose(ctx context.Context, req delivery.Request) (*delivery
 	if err != nil {
 		return nil, plan, err
 	}
-	if r := delivery.AdmitPrincipal(spec, caller.Class, caller.Policy); r != "" {
-		code, why, _ := strings.Cut(r, ": ")
-		return nil, plan, &PrincipalError{Code: code, Agent: caller.User, Why: why}
+	if code, why := delivery.AdmitPrincipal(spec, caller.Class, caller.Policy); code != "" {
+		return nil, plan, &PrincipalError{Refusal: refusal.New(code, "--on-behalf-of", why), Agent: caller.User}
 	}
 	if req.IntentDigest != "" && req.IntentDigest != plan.IntentDigest {
 		return nil, plan, &PlanStaleError{Plan: plan, Spec: spec, Differs: delivery.IntentDiffers(spec, stage.Spec, req.IntentDigest)}
@@ -831,10 +1002,12 @@ func (d *Delivery) Approve(ctx context.Context, ns, name string, decision delive
 	}
 	spec := delivery.ApprovalSpec{Operation: name, OperationUID: op.Metadata.UID, IntentDigest: op.Spec.IntentDigest,
 		Decision: decision, Note: note, By: caller.User, AuthTime: caller.AuthTime, Groups: caller.Groups}
-	access := d.WorkloadAccess(ctx, ns, st.Spec.WorkloadOf())
+	// A service-wide raise counts only when the caller may update every Stage it lists.
+	memo := delivery.AccessMemo(append([]delivery.StageObject{*st}, delivery.RampStages(ctx, op.Spec, d.Stage)...), d.WorkloadAccess)
+	access := delivery.OperationAccess(ctx, memo, ns, op.Spec)
 	switch code, why := delivery.ApprovalRefusal(op.Spec, op.Status, op.Metadata.UID, spec, d.Now(), caller.Policy, freshness, access); code {
 	case "":
-	case "CannotUpdateWorkload":
+	case refusal.CannotUpdateWorkload:
 		return "", errors.New("you cannot " + access.Phrase() + ", and only people who may update the workload decide its changes; no decision was recorded")
 	default:
 		return "", errors.New("the promoter would not count this decision, so none was recorded: " + why)

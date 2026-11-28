@@ -6,8 +6,8 @@
 // again from the same revision, and running it twice changes nothing the
 // second time.
 //
-// Experimental: not covered by semantic versioning. Delivery is Alpha, and
-// this API may change in a minor release.
+// Experimental: not covered by semantic versioning. This API may change in a
+// minor release.
 package publish
 
 import (
@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/diff"
 	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
@@ -72,11 +73,50 @@ type Item struct {
 	Err error `json:"-"`
 }
 
-// Check is one of Pacto's own checks. A failed check refuses the publish.
+// Check is one of Pacto's own checks. A failed check refuses the publish
+// and carries its catalog code, the input it is about (Path) and the next
+// step; Failed builds one.
 type Check struct {
-	Name    string `json:"name"`
-	Passed  bool   `json:"passed"`
-	Message string `json:"message"`
+	Name    string       `json:"name"`
+	Passed  bool         `json:"passed"`
+	Message string       `json:"message"`
+	Code    refusal.Code `json:"code,omitempty"`
+	Path    string       `json:"path,omitempty"`
+	Next    string       `json:"next,omitempty"`
+}
+
+// Failed is the failed check name, about the input at path, refused with
+// code and the catalog's next step for it.
+func Failed(name, path string, code refusal.Code, msg string) Check {
+	e, _ := refusal.Lookup(code)
+	return Check{Name: name, Message: msg, Code: code, Path: path, Next: e.Next}
+}
+
+// Refusals are what refuses p, each as a refusal of the version: every
+// failed check, then every tag that conflicts or could not be read.
+func (p Plan) Refusals() []*refusal.Refusal {
+	subject := p.Service + " " + p.Version
+	var out []*refusal.Refusal
+	for _, ch := range p.Checks {
+		switch {
+		case ch.Passed:
+		case ch.Code == refusal.VersionBumpRequired && p.RequiredBump != "": // the version rule compared with a baseline
+			pr, _ := VersionRefusal(p, time.Time{})
+			out = append(out, pr.Refusal())
+		default:
+			out = append(out, refusal.New(ch.Code, ch.Path, ch.Message).WithSubject(subject).WithCLI(ch.Next))
+		}
+	}
+	for _, it := range p.Items {
+		switch it.State {
+		case Conflict:
+			out = append(out, refusal.New(refusal.VersionConflict, "service.version", it.Ref+" is conflict: "+it.Reason).
+				WithSubject(subject).WithCLI("set service.version to a higher version and publish again").WithMCP("pacto_publish_plan"))
+		case Unreadable:
+			out = append(out, refusal.New(refusal.RegistryUnreadable, it.Ref, it.Reason).WithSubject(subject).WithMCP("pacto_publish_plan"))
+		}
+	}
+	return out
 }
 
 // Plan is what publishing this version would do, decided without writing.
@@ -216,7 +256,7 @@ func MakePlan(ctx context.Context, reg Registry, in Input) Plan {
 		pub = c.Publish
 	}
 	if pub == nil {
-		p.Checks = append(p.Checks, Check{Name: "publish", Message: "the contract declares no publish section (pactoVersion 2.1); pacto ci --publish derives one from the folder"})
+		p.Checks = append(p.Checks, Failed("publish", "publish", refusal.PublishSectionMissing, "the contract declares no publish section (pactoVersion 2.1); pacto ci --publish derives one from the folder"))
 		return p
 	}
 	p.pub = pub
@@ -318,7 +358,7 @@ func SignOf(pub *contract.Publish) contract.PublishSign {
 func signCheck(pub *contract.Publish) Check {
 	s := SignOf(pub)
 	if s.Key == "" && s.KMS == "" && s.TransparencyLog != nil && !*s.TransparencyLog {
-		return Check{Name: "sign", Message: "keyless signing needs the transparency log: a short-lived certificate verifies only at the time the log saw it"}
+		return Failed("sign", "publish.sign", refusal.SigningNeedsTransparencyLog, "keyless signing needs the transparency log: a short-lived certificate verifies only at the time the log saw it")
 	}
 	if pub.Sign == nil {
 		return Check{Name: "sign", Passed: true, Message: "signed keyless as the CI identity the OIDC token names"}
@@ -345,7 +385,7 @@ func refsCheck(pub *contract.Publish) Check {
 	for _, a := range pub.Artifacts {
 		repo := Repo(a.Ref)
 		if other, ok := seen[repo]; ok {
-			return Check{Name: "refs", Message: fmt.Sprintf("%s and %s are both published to %s, where they would share the version tag; give each its own repository", other, a.Name, repo)}
+			return Failed("refs", "publish.artifacts["+a.Name+"].ref", refusal.ArtifactRepositoryShared, fmt.Sprintf("%s and %s are both published to %s, where they would share the version tag; give each its own repository", other, a.Name, repo))
 		}
 		seen[repo] = a.Name
 	}
@@ -358,8 +398,8 @@ func refsCheck(pub *contract.Publish) Check {
 func sbomCheck(pub *contract.Publish) Check {
 	for _, a := range pub.Artifacts {
 		if a.SBOM != "" && a.Build.Dockerfile != nil {
-			return Check{Name: "sbom", Message: a.Name + " is built from a Dockerfile, which writes no SBOM file, so " + a.SBOM +
-				" would not be this build's; build it with a command that writes the SBOM, or drop sbom"}
+			return Failed("sbom", "publish.artifacts["+a.Name+"].sbom", refusal.SBOMNotProduced, a.Name+" is built from a Dockerfile, which writes no SBOM file, so "+a.SBOM+
+				" would not be this build's; build it with a command that writes the SBOM, or drop sbom")
 		}
 	}
 	return Check{Name: "sbom", Passed: true, Message: "every SBOM is written by the build of its image"}
@@ -367,7 +407,7 @@ func sbomCheck(pub *contract.Publish) Check {
 
 func revisionCheck(rev string) Check {
 	if rev == "" {
-		return Check{Name: "revision", Message: "no source revision: run inside a git checkout or pass --revision, so a publish that stops halfway can finish"}
+		return Failed("revision", "--revision", refusal.RevisionMissing, "no source revision: run inside a git checkout or pass --revision, so a publish that stops halfway can finish")
 	}
 	return Check{Name: "revision", Passed: true, Message: "source revision " + rev}
 }
@@ -378,17 +418,15 @@ func revisionCheck(rev string) Check {
 // one must satisfy the rule too: a candidate's fixes are exempt only from the
 // bump the candidate line itself already carries.
 func versionCheck(ctx context.Context, reg Registry, repo string, b *contract.Bundle, p *Plan) Check {
-	ch := Check{Name: "version"}
 	tags, err := reg.Tags(ctx, repo)
 	if err != nil {
-		ch.Message = "the published versions could not be listed: " + err.Error()
-		return ch
+		return Failed("version", repo, refusal.RegistryUnreadable, "the published versions could not be listed: "+err.Error())
 	}
 	bases := Bases(tags, p.Version)
 	if len(bases) == 0 {
-		ch.Passed, ch.Message = true, "no earlier version is published, so any version is accepted"
-		return ch
+		return Check{Name: "version", Passed: true, Message: "no earlier version is published, so any version is accepted"}
 	}
+	var ch Check
 	for _, base := range bases {
 		if ch = bumpCheck(ctx, reg, b, p, repo, base); !ch.Passed {
 			return ch
@@ -420,21 +458,22 @@ func Bases(tags []string, version string) []string {
 // bumpCheck is the version rule against one published version, which it
 // records as the plan's baseline.
 func bumpCheck(ctx context.Context, reg Registry, b *contract.Bundle, p *Plan, repo, baseline string) Check {
-	ch := Check{Name: "version"}
 	p.Baseline = baseline
 	base, err := reg.Pull(ctx, repo+":"+baseline)
 	if err != nil {
 		p.Classification, p.RequiredBump = "", "" // no comparison with this baseline was made
-		ch.Message = "the published " + baseline + " could not be read: " + err.Error()
-		return ch
+		return Failed("version", repo+":"+baseline, refusal.RegistryUnreadable, "the published "+baseline+" could not be read: "+err.Error())
 	}
 	d := diff.Compare(ctx, base.Contract, b.Contract, base.FS, b.FS)
 	p.Classification, p.RequiredBump = d.Classification.String(), diff.RequiredBump(d.Classification, baseline)
 	if err := diff.CheckBump(baseline, p.Version, p.RequiredBump); err != nil {
-		ch.Message = d.Classification.String() + " since " + baseline + ": " + err.Error()
+		ch := Failed("version", "service.version", refusal.VersionBumpRequired, d.Classification.String()+" since "+baseline+": "+err.Error())
+		if floor, ferr := diff.Floor(baseline, p.RequiredBump); ferr == nil {
+			ch.Next = "pacto publish --set service.version=" + floor
+		}
 		return ch
 	}
-	ch.Passed, ch.Message = true, fmt.Sprintf("%s since %s needs a %s bump", d.Classification, baseline, p.RequiredBump)
+	ch := Check{Name: "version", Passed: true, Message: fmt.Sprintf("%s since %s needs a %s bump", d.Classification, baseline, p.RequiredBump)}
 	if d.Classification == diff.PotentialBreaking {
 		ch.Message += "; Pacto could not tell whether it breaks a consumer, so a minor is enough"
 	}

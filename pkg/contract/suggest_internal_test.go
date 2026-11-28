@@ -66,6 +66,7 @@ func TestLocate(t *testing.T) {
 		{path: "dependencies[0]", line: 4, col: 5},
 		{path: "dependencies[3].ref", line: 3, col: 1},
 		{path: "dependencies[x]", line: 3, col: 1},
+		{path: "dependencies[a].ref", line: 5, col: 5},
 		{path: "service.name.deeper", line: 2, col: 3},
 		{path: "missing", line: 0, col: 0},
 		{path: "", line: 0, col: 0},

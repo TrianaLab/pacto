@@ -3,8 +3,11 @@ package delivery
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
 // fakeSources is PlanSources from fixed answers.
@@ -18,6 +21,52 @@ type fakeSources struct {
 	// inspection is what Manifests answers; inspected counts its calls.
 	inspection ManifestInspection
 	inspected  int
+	// members is what Members answers; membersEnv the environment asked.
+	members      Members
+	membersEnv   string
+	membersKnown map[string]bool
+	// contracts are what Contract answers by reference; pactos what
+	// Pactos lists; offerings what Offerings answers and offeringRefs the
+	// references it was asked; provisioned and provisionedWhy what
+	// Provisioned answers.
+	contracts      map[string]Revision
+	pactos         []PactoView
+	pactosErr      error
+	offerings      []OfferingRevision
+	offeringRefs   []string
+	provisioned    []fleet.RawProvisioning
+	provisionedWhy string
+	// lastProvisioned and lastErr are what LastProvisioned answers; read
+	// lists every reference Contract was asked.
+	lastProvisioned string
+	lastErr         error
+	read            []string
+}
+
+func (f *fakeSources) LastProvisioned(context.Context, StageObject) (string, error) {
+	return f.lastProvisioned, f.lastErr
+}
+
+func (f *fakeSources) Contract(_ context.Context, _ StageObject, ref string) Revision {
+	f.read = append(f.read, ref)
+	if r, ok := f.contracts[ref]; ok {
+		return r
+	}
+	return Revision{ContractRef: ref, Err: "not found"}
+}
+
+func (f *fakeSources) Offerings(_ context.Context, _ StageObject, refs []string) []OfferingRevision {
+	f.offeringRefs = refs
+	return f.offerings
+}
+
+func (f *fakeSources) Provisioned(context.Context) ([]fleet.RawProvisioning, string) {
+	return f.provisioned, f.provisionedWhy
+}
+
+func (f *fakeSources) Members(_ context.Context, env string, known map[string]bool) Members {
+	f.membersEnv, f.membersKnown = env, known
+	return f.members
 }
 
 func (f *fakeSources) Revisions(context.Context, StageObject, string, string) (Revision, Revision) {
@@ -26,7 +75,7 @@ func (f *fakeSources) Revisions(context.Context, StageObject, string, string) (R
 func (f *fakeSources) Upstream(context.Context, StageObject) (*StageStatus, string, error) {
 	return f.upstream, f.why, f.upErr
 }
-func (f *fakeSources) Pactos(context.Context) ([]PactoView, error)   { return nil, nil }
+func (f *fakeSources) Pactos(context.Context) ([]PactoView, error)   { return f.pactos, f.pactosErr }
 func (f *fakeSources) Stages(context.Context) ([]StageObject, error) { return f.stages, nil }
 func (f *fakeSources) Kustomizations(context.Context) ([]KustomizationView, error) {
 	return nil, errors.New("no kustomizations")
@@ -51,6 +100,9 @@ func TestAssemblePlanInput(t *testing.T) {
 	in, err := AssemblePlanInput(context.Background(), src, promote(dA, dB), stage, ClassAgent, now, false)
 	if err != nil || in.To.Bundle == nil || in.Upstream == nil || len(in.Stages) != 1 || in.Snapshot == nil || in.Class != ClassAgent || in.Status.Pointer != dA {
 		t.Fatalf("promote input: %v %+v", err, in)
+	}
+	if src.membersEnv != stage.Spec.Environment || !src.membersKnown[stage.Spec.Environment] || len(src.membersKnown) != 1 {
+		t.Fatalf("members are read for the Stage's environment, knowing the Stages' environments: %q %v", src.membersEnv, src.membersKnown)
 	}
 	if in.Candidates(context.Background(), stage, dC); len(src.described) != 1 {
 		t.Fatal("candidates are read through the sources")
@@ -90,5 +142,124 @@ func TestAssemblePlanInputOtherTypes(t *testing.T) {
 	freeze := OperationSpec{Type: TypeFreeze, Facet: FacetFreeze}
 	if in, err := AssemblePlanInput(context.Background(), src, freeze, stage, ClassAgent, now, false); err != nil || in.To.Bundle != nil {
 		t.Fatalf("a freeze reads nothing: %v %+v", err, in)
+	}
+}
+
+// TestAssemblePlanInputProvisionReadsBothSides: a provision reads both
+// consumer revisions through their own repositories, the revision running
+// in the Stage's environment, the signature checks of every offering both
+// sides name and the provisioning reports, partial with why.
+func TestAssemblePlanInputProvisionReadsBothSides(t *testing.T) {
+	from := consumer(c1, "", offeringRef(c3, pgSchema, true))
+	to := consumer(c2, "", offeringRef(dC, pgSchema, true))
+	stage := StageObject{Metadata: ObjectMeta{Namespace: "team-billing", Name: "invoices-staging"},
+		Spec: StageSpec{Service: ServiceRef{Name: "invoices"}, Environment: "staging"}}
+	src := &fakeSources{contracts: map[string]Revision{from.ContractRef: from, to.ContractRef: to},
+		pactos:         []PactoView{labelledPacto("invoices", "team-billing", "staging", "invoices", to.ContractRef, c2)},
+		offerings:      []OfferingRevision{{Ref: "x"}},
+		provisionedWhy: "the Evidence Server did not answer", lastProvisioned: from.ContractRef}
+	spec := OperationSpec{Type: TypeProvision, Facet: FacetProvision, Params: Params{From: from.ContractRef, To: to.ContractRef}}
+	in, err := AssemblePlanInput(context.Background(), src, spec, stage, ClassController, now, false)
+	if err != nil || in.From.Bundle != from.Bundle || in.To.Bundle != to.Bundle || in.Running != to.ContractRef || in.RunningWhy != "" {
+		t.Fatalf("got %+v %v", in, err)
+	}
+	if len(src.offeringRefs) != 2 || !strings.HasSuffix(src.offeringRefs[0], c3) || len(in.Offerings) != 1 {
+		t.Errorf("offerings asked %v, got %+v", src.offeringRefs, in.Offerings)
+	}
+	if in.ProvisionedWhy == "" || in.Snapshot == nil || in.Snapshot.Completeness != fleet.CompletenessPartial {
+		t.Errorf("provisioned %q, snapshot %+v", in.ProvisionedWhy, in.Snapshot)
+	}
+	// A first provision reads no From; a pointer Pacto moved names the
+	// running revision, and an unlisted Pacto says why it is unknown.
+	stage.Status = StageStatus{Pointer: dA}
+	src.from, src.to = Revision{}, Revision{Digest: dA, ContractRef: to.ContractRef}
+	spec.Params.From = ""
+	if in, _ = AssemblePlanInput(context.Background(), src, spec, stage, ClassController, now, false); in.From.Digest != "" || in.Running != to.ContractRef {
+		t.Errorf("pointer: got from %+v running %q", in.From, in.Running)
+	}
+	stage.Status = StageStatus{}
+	src.pactos, src.pactosErr = nil, errors.New("forbidden")
+	if in, _ = AssemblePlanInput(context.Background(), src, spec, stage, ClassController, now, false); !strings.Contains(in.RunningWhy, "could not be listed: forbidden") {
+		t.Errorf("unlisted: got %q", in.RunningWhy)
+	}
+}
+
+// TestAssemblePlanInputProvisionRetiringReadsNoTo: a provision to nothing,
+// raised as the environment retires, reads only what ran before, and every
+// resource it made is planned for delete.
+func TestAssemblePlanInputProvisionRetiringReadsNoTo(t *testing.T) {
+	from := consumer(c1, "", offeringRef(c3, pgSchema, true))
+	stage := StageObject{Metadata: ObjectMeta{Namespace: "team-billing", Name: "invoices-staging",
+		Annotations: map[string]string{RetiringSinceAnnotation: "2026-11-20T00:00:00Z"}},
+		Spec: StageSpec{Service: ServiceRef{Name: "invoices"}, Environment: "staging"}}
+	src := &fakeSources{contracts: map[string]Revision{from.ContractRef: from}, lastProvisioned: from.ContractRef}
+	spec := OperationSpec{Type: TypeProvision, Facet: FacetProvision, Params: Params{From: from.ContractRef}}
+	in, err := AssemblePlanInput(context.Background(), src, spec, stage, ClassController, now, false)
+	if err != nil || in.To.Err != "" || in.To.Bundle != nil || in.Running != "" || in.RunningWhy != "" {
+		t.Fatalf("got to %+v running %q %q, %v", in.To, in.Running, in.RunningWhy, err)
+	}
+	p := PlanFor(context.Background(), in)
+	if p.Provision == nil || len(p.Provision.Changes) != 1 || p.Provision.Changes[0].Action != ProvisionDelete {
+		t.Fatalf("got %+v", p.Provision)
+	}
+	if v := verdictOf(t, p, GateProvisionTarget); v.Result != Pass {
+		t.Errorf("target: %+v", v)
+	}
+}
+
+// TestAssemblePlanInputProvisionReadsOnlyItsOwnRevisions: a provision reads
+// a reference with the reader's own registry credentials, so a To that is
+// not the running revision and a From that is not the one the last
+// provision handed off are never read, and the plan refuses them.
+func TestAssemblePlanInputProvisionReadsOnlyItsOwnRevisions(t *testing.T) {
+	from := consumer(c1, "", offeringRef(c3, pgSchema, true))
+	to := consumer(c2, "", offeringRef(dC, pgSchema, true))
+	secret := "oci://reg.example/team-secret/ledger@sha256:" + strings.Repeat("9", 64)
+	stage := StageObject{Metadata: ObjectMeta{Namespace: "team-billing", Name: "invoices-staging"},
+		Spec: StageSpec{Service: ServiceRef{Name: "invoices"}, Environment: "staging"}}
+	src := &fakeSources{contracts: map[string]Revision{from.ContractRef: from, to.ContractRef: to},
+		pactos:          []PactoView{labelledPacto("invoices", "team-billing", "staging", "invoices", to.ContractRef, c2)},
+		lastProvisioned: from.ContractRef}
+	for name, params := range map[string]Params{
+		"to elsewhere":   {From: from.ContractRef, To: secret},
+		"from elsewhere": {From: secret, To: to.ContractRef},
+		"forged from":    {From: to.ContractRef, To: to.ContractRef},
+	} {
+		src.read = nil
+		spec := OperationSpec{Type: TypeProvision, Facet: FacetProvision, Params: params}
+		in, err := AssemblePlanInput(context.Background(), src, spec, stage, ClassAgent, now, false)
+		if err != nil || slices.Contains(src.read, secret) {
+			t.Fatalf("%s: read %v, %v", name, src.read, err)
+		}
+		p := PlanFor(context.Background(), in)
+		if p.Predicted != PredictRejected || p.Provision != nil && len(p.Provision.Changes) > 0 {
+			t.Errorf("%s: got %+v", name, p)
+		}
+	}
+	src.lastErr = errors.New("forbidden")
+	spec := OperationSpec{Type: TypeProvision, Facet: FacetProvision, Params: Params{From: from.ContractRef, To: to.ContractRef}}
+	if _, err := AssemblePlanInput(context.Background(), src, spec, stage, ClassAgent, now, false); err == nil {
+		t.Error("an unlisted provision history planned anyway")
+	}
+}
+
+// TestProvisionBase: the base is the revision a promote moves from when the
+// last provision handed it off (not read again), another one read when it
+// differs, and unknown when the provisions cannot be listed.
+func TestProvisionBase(t *testing.T) {
+	from := consumer(c1, "", offeringRef(c3, pgSchema, true))
+	older := consumer(c2, "", offeringRef(c3, pgSchema, true))
+	src := &fakeSources{contracts: map[string]Revision{older.ContractRef: older}, lastProvisioned: from.ContractRef}
+	got, why := provisionBase(context.Background(), src, StageObject{}, from)
+	if why != "" || got == nil || got.ContractRef != from.ContractRef || len(src.read) != 0 {
+		t.Fatalf("same: got %+v %q, read %v", got, why, src.read)
+	}
+	src.lastProvisioned = older.ContractRef
+	if got, why = provisionBase(context.Background(), src, StageObject{}, from); why != "" || got.ContractRef != older.ContractRef {
+		t.Fatalf("older: got %+v %q", got, why)
+	}
+	src.lastErr = errors.New("forbidden")
+	if got, why = provisionBase(context.Background(), src, StageObject{}, from); got != nil || !strings.Contains(why, "forbidden") {
+		t.Fatalf("unlisted: got %+v %q", got, why)
 	}
 }

@@ -303,7 +303,7 @@ func TestCatalogServerExposesTheWholeDiscoverySurfaceAndNothingElse(t *testing.T
 
 	uris := resourceURIs(t, s)
 	slices.Sort(uris)
-	want := []string{"pacto://catalog", "pacto://catalog/closure"}
+	want := []string{"pacto://catalog", "pacto://catalog/closure", refusalsURI}
 	if !slices.Equal(uris, want) {
 		t.Errorf("resources = %v, want %v", uris, want)
 	}
@@ -357,8 +357,8 @@ func TestAuthoringAndFleetServersExposeNoCatalogSurface(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			s := catalogSession(t, server)
-			if uris := resourceURIs(t, s); len(uris) != 0 {
-				t.Errorf("%s server exposes resources %v, want none", name, uris)
+			if uris := resourceURIs(t, s); !slices.Equal(uris, []string{refusalsURI}) {
+				t.Errorf("%s server exposes resources %v, want only %s", name, uris, refusalsURI)
 			}
 			if toolNames(t, s)["pacto_catalog_revision"] {
 				t.Errorf("%s server registered pacto_catalog_revision", name)

@@ -84,3 +84,20 @@ func checkHandoverFields(t *testing.T, q *fleet.Query) {
 		t.Errorf("fields %+v: accepted %v, proposed %v, inferred %v", v.Fields.Items, accepted, proposed, inferred)
 	}
 }
+
+// TestDemoRampServiceIsItsOwn: the simulated service of the service-wide
+// raise is no fleet service, so its inbox item never links to the page of a
+// service another team owns.
+func TestDemoRampServiceIsItsOwn(t *testing.T) {
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, _, err := buildDemoFleet(bundlesFS(t), partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fleet.NewQuery(snap).GetService(rampService); err == nil {
+		t.Fatalf("the ramp's service %s is also a fleet service", rampService)
+	}
+}

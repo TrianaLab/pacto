@@ -8,8 +8,15 @@ import { api } from './api.ts';
 import type { DeliveryDecision, DeliveryEnvironments, DeliveryInbox, DeliveryOffer, DeliveryOperation } from './api.ts';
 import { formatCount } from './format.ts';
 
+/** The operation type that hands resource changes to a provider's adapter. */
+export const PROVISION_TYPE = 'delivery.pacto.trianalab.io/provision';
+/** isProvision: an operation of type provisions, so an Unknown speaks of resource reports (unknownHelp); a promote's provision preview never does. */
+export const isProvision = (type?: string): boolean => type === PROVISION_TYPE;
+
 /** The operation type that asks a person to confirm a new publisher. */
 export const TRUST_TYPE = 'delivery.pacto.trianalab.io/trust';
+/** The promoter's one service-wide autonomy raise: one inbox item for every Stage it lifts. */
+export const RAMP_TYPE = 'delivery.pacto.trianalab.io/autonomy-ramp';
 
 const TYPE_LABELS: Record<string, string> = {
   'delivery.pacto.trianalab.io/promote': 'Promote',
@@ -20,6 +27,8 @@ const TYPE_LABELS: Record<string, string> = {
   'delivery.pacto.trianalab.io/autonomy': 'Level change',
   'delivery.pacto.trianalab.io/acknowledge': 'Acknowledge upstream',
   [TRUST_TYPE]: 'Confirm publisher',
+  [RAMP_TYPE]: 'Service-wide raise',
+  [PROVISION_TYPE]: 'Provision',
 };
 
 /** typeLabel names an operation type in plain words. */
@@ -45,7 +54,7 @@ export const cannotApproveHere = (caller?: { class?: string; authTime?: string }
  * and what makes it see it next time. Unknown is never a yes: until it can
  * see, a person accepts the unknown or rejects the change.
  */
-export function unknownHelp(v: { gate?: string; citation?: Record<string, string> }): string {
+export function unknownHelp(v: { gate?: string; citation?: Record<string, string> }, provision = false): string {
   if (v.citation?.provider === 'mira') {
     return 'Pacto could not read enough traces to judge the release. Send the service\'s spans to Mira and keep the verify window long enough to collect them.';
   }
@@ -55,8 +64,17 @@ export function unknownHelp(v: { gate?: string; citation?: Record<string, string
       return 'Pacto could not read the service\'s contract status. Check that the operator evaluates the Pacto for this service and that its runtime agent reports.';
     case 'pacto.manifests':
       return 'Pacto could not tell what this version applies. The Proof names what it could not read: a templated or unknown kind, a kustomization or applier object that transforms the artifact or an artifact it could not download.';
+    case 'pacto.readiness':
+      return 'Pacto could not read a readiness for this version. Declare readiness in the contract, or renew readiness.expires, and publish it again.';
     case 'pacto.impact':
+      if (provision) return 'Pacto could not see every report about this resource; a person decides.';
       return 'Pacto could not tell which services this affects. Publish a contract for each service that calls this one, with the versions it accepts.';
+    case 'pacto.destructive':
+      return 'Deleting or shrinking a stateful resource waits for a person.';
+    case 'pacto.offering':
+      return 'Accept the offering or pin it with pacto lock.';
+    case 'pacto.parameters':
+      return 'The offering schema could not be read.';
     default:
       return 'Pacto could not get an answer from this check. Check that it is configured and reachable.';
   }
@@ -131,6 +149,25 @@ export function impactText(verified: boolean | undefined, en: { record?: string;
  * full stop. A note that starts with an identifier (k8s:pay/x, sha256:...)
  * keeps it as written.
  */
+/**
+ * pausedTip is what a paused mark's tip says: why the promoter is down or degraded for the Stage
+ * and as of when (none when the heartbeat could not be read, so no time is claimed).
+ */
+export function pausedTip(p: { message: string; asOf: string }): string {
+  return `${sentence(p.message)}${p.asOf ? ` (asOf ${timeLabel(p.asOf)})` : ''}`;
+}
+
+/**
+ * promotionOwnedText is the Environments lead sentence when another tool owns
+ * promotion here (promotionOwnedBy): Pacto gates and creates no Stage.
+ * "unknown" says Pacto could not check, which it treats the same.
+ */
+export function promotionOwnedText(owners: string[] | undefined): string {
+  if (!owners?.length) return '';
+  if (owners.length === 1 && owners[0] === 'unknown') return 'Pacto could not check whether another tool owns promotion here, so it gates promotions and creates no Stage.';
+  return `Promotion is owned by ${andList(owners)}: Pacto gates their promotions and creates no Stage.`;
+}
+
 export function sentence(text: string | undefined): string {
   const t = shortDigests(text).trim();
   if (!t) return '';
@@ -250,15 +287,6 @@ export function miraServiceLink(name: string, miraURL: string | undefined, range
   if (!miraURL || !/^https?:\/\//i.test(miraURL)) return null;
   const base = miraURL.replace(/\/+$/, '');
   return `${base}/#/traces?q=${encodeURIComponent(`service.name="${name}"`)}&range=${encodeURIComponent(range)}`;
-}
-
-/**
- * entityMiraURL is the Mira address a service page may link to: only for a
- * caller whose permissions hide nothing. Mira has no sign-in and matches by
- * name, so a hidden same-named service would be one click away.
- */
-export function entityMiraURL(caps: { miraURL?: string; auth?: { hidden?: boolean } } | null | undefined): string {
-  return caps && !caps.auth?.hidden ? caps.miraURL ?? '' : '';
 }
 
 export const OUTCOMES: Record<string, string> = { Succeeded: 'succeeded', Failed: 'failed', Rejected: 'was rejected', Errored: 'could not finish' };
@@ -455,6 +483,11 @@ const GATE_LABELS: Record<string, string> = {
   'pacto.preempted': 'Superseded',
   'pacto.applier': 'Applier owns the workloads',
   'pacto.manifests': 'Objects stay in the Stage namespace',
+  'pacto.readiness': 'Production readiness',
+  'pacto.provisionTarget': 'Provisions the running revision',
+  'pacto.offering': 'Offering accepted and pinned',
+  'pacto.parameters': 'Values inside the offering parameters',
+  'pacto.destructive': 'Destructive changes need a person',
 };
 
 // ── Who applies a Stage's workloads ─────────────────────────────────────────
@@ -772,9 +805,10 @@ export function progressStamp(state: string | undefined): { label: string; tone:
   return PROGRESS_STAMP[state ?? ''] ?? { label: 'Not known', tone: 'neutral' };
 }
 
-/** isCommand says whether a fix is a pacto command to copy rather than words about who acts. */
+/** isCommand says whether a fix is a pacto command to copy rather than words about who acts. A template
+ * with a placeholder left to fill (`<digest>`) is words too: pasted into a shell, `<` redirects. */
 export function isCommand(fix: string | undefined): boolean {
-  return !!fix?.startsWith('pacto ');
+  return !!fix?.startsWith('pacto ') && !/<[^<>\s]+>/.test(fix);
 }
 
 /**
@@ -871,6 +905,21 @@ export function placementSourceLabel(p: Pick<MemberPlanOf['placement'], 'source'
 /** memberRefusalLine is one refused-list row from a member: its intake refused the
  *  request, or its gates rejected the promote it raised (code Rejected). */
 export function memberRefusalLine(r: { code?: string; reason: string }): string {
-  if (r.code === 'Rejected') return `The member's gates rejected the promote: ${r.reason}.`.replace(/\.\.$/, '.');
+  // A promote the member's gates rejected is Refused (Rejected from a hub before refusal-catalog/v1).
+  if (r.code === 'Refused' || r.code === 'Rejected') return `The member's gates rejected the promote: ${r.reason}.`.replace(/\.\.$/, '.');
   return `The member refused the request${r.code ? ` (${r.code})` : ''}: ${r.reason}.`.replace(/\.\.$/, '.');
+}
+
+/**
+ * refusalRows merges refused publishes and promotes with refused provisions into one list,
+ * newest first, each tagged with its kind; an unreadable time sorts last and ties keep the
+ * server's order.
+ */
+export function refusalRows<P extends { at?: string }, Q extends { at?: string }>(publish: P[] = [], provision: Q[] = []):
+  ({ kind: 'publish'; r: P } | { kind: 'provision'; r: Q })[] {
+  const at = (s?: string) => Date.parse(s ?? '') || 0;
+  return [
+    ...publish.map((r) => ({ kind: 'publish' as const, r })),
+    ...provision.map((r) => ({ kind: 'provision' as const, r })),
+  ].sort((a, b) => at(b.r.at) - at(a.r.at));
 }

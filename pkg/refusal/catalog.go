@@ -1,0 +1,427 @@
+package refusal
+
+// The codes. Every string is the one Pacto already emitted; new codes are
+// CamelCase. Append only: testdata/codes.txt pins the list.
+const (
+	// Write family: the agent write contract, declarations, claims,
+	// offering and template acceptance, created services and pull requests.
+	PlanStale                  Code = "PlanStale"
+	IntentRequired             Code = "IntentRequired"
+	WorkloadNotFound           Code = "WorkloadNotFound"
+	WorkloadAmbiguous          Code = "WorkloadAmbiguous"
+	AlreadyDeclared            Code = "AlreadyDeclared"
+	RangeNotProposed           Code = "RangeNotProposed"
+	NoRegistry                 Code = "NoRegistry"
+	RegistryUnreadable         Code = "RegistryUnreadable"
+	VersionConflict            Code = "VersionConflict"
+	SignerNotAllowed           Code = "SignerNotAllowed"
+	SignerUnverified           Code = "SignerUnverified"
+	DraftNotFound              Code = "DraftNotFound"
+	ExecuteNeedsStdio          Code = "ExecuteNeedsStdio"
+	BaselineNeedsMigration     Code = "BaselineNeedsMigration"
+	BundleRepoMismatch         Code = "BundleRepoMismatch"
+	RepositoryUnknown          Code = "RepositoryUnknown"
+	RepositoryUnconfirmed      Code = "RepositoryUnconfirmed"
+	GitHostUnknown             Code = "GitHostUnknown"
+	GitTokenMissing            Code = "GitTokenMissing"
+	PullRequestFailed          Code = "PullRequestFailed"
+	PullRequestNeedsLocalToken Code = "PullRequestNeedsLocalToken"
+	NotAllowed                 Code = "NotAllowed"
+	ReviewFailed               Code = "ReviewFailed"
+	AcceptNothingProposed      Code = "AcceptNothingProposed"
+	FieldNotAcceptable         Code = "FieldNotAcceptable"
+	BreakNotAnnounced          Code = "BreakNotAnnounced"
+	NotPublished               Code = "NotPublished"
+	PersonSigningUnavailable   Code = "PersonSigningUnavailable"
+	OwnerRequired              Code = "OwnerRequired"
+	ExternalMismatch           Code = "ExternalMismatch"
+	ExternalUnknown            Code = "ExternalUnknown"
+	ClaimRepositoryInferred    Code = "ClaimRepositoryInferred"
+	OfferingInvalid            Code = "OfferingInvalid"
+	OfferingSchemaOpen         Code = "OfferingSchemaOpen"
+	OfferingSourceInvalid      Code = "OfferingSourceInvalid"
+	OfferingSourceUnverified   Code = "OfferingSourceUnverified"
+	OfferingMismatch           Code = "OfferingMismatch"
+	VersionRequired            Code = "VersionRequired"
+	TemplateNotFound           Code = "TemplateNotFound"
+	TemplateCatalogUnset       Code = "TemplateCatalogUnset"
+	TemplateCatalogUnavailable Code = "TemplateCatalogUnavailable"
+	TemplateNameInvalid        Code = "TemplateNameInvalid"
+	TemplateNameTaken          Code = "TemplateNameTaken"
+	TemplateSourceUnverified   Code = "TemplateSourceUnverified"
+	ServiceExists              Code = "ServiceExists"
+	GoldenPathNotDeclared      Code = "GoldenPathNotDeclared"
+	GoldenPathUnknown          Code = "GoldenPathUnknown"
+	RepositoryOutsideRegistry  Code = "RepositoryOutsideRegistry"
+	DraftNotOffered            Code = "DraftNotOffered"
+	OwnerSignerNotPerson       Code = "OWNER_SIGNER_NOT_PERSON"
+	OwnerSignerNotAllowed      Code = "OWNER_SIGNER_NOT_ALLOWED"
+	OwnerPolicyUnverified      Code = "OWNER_POLICY_UNVERIFIED"
+	OwnerSignerUnverified      Code = "OWNER_SIGNER_UNVERIFIED"
+	BlockRefNotPinned          Code = "BlockRefNotPinned"
+	BlockCycle                 Code = "BlockCycle"
+
+	// Publish family: the checks pacto publish runs before it writes.
+	VersionBumpRequired         Code = "VersionBumpRequired"
+	PublishSectionMissing       Code = "PublishSectionMissing"
+	SigningNeedsTransparencyLog Code = "SigningNeedsTransparencyLog"
+	ArtifactRepositoryShared    Code = "ArtifactRepositoryShared"
+	SBOMNotProduced             Code = "SBOMNotProduced"
+	RevisionMissing             Code = "RevisionMissing"
+	ContractInvalid             Code = "ContractInvalid"
+	LocalReference              Code = "LocalReference"
+	LockMismatch                Code = "LockMismatch"
+	BuildOutputNotIgnored       Code = "BuildOutputNotIgnored"
+	SignerUnavailable           Code = "SignerUnavailable"
+	BuilderMissing              Code = "BuilderMissing"
+	CheckoutNotClean            Code = "CheckoutNotClean"
+
+	// Apply family: what a Stage's applier refuses to apply.
+	ManifestRefused        Code = "ManifestRefused"
+	RawInfraInArtifact     Code = "RawInfraInArtifact"
+	OtherEnvironmentValues Code = "OtherEnvironmentValues"
+
+	// Provision family: the provision gate.
+	OfferingNotAccepted     Code = "OfferingNotAccepted"
+	DestructiveNeedsPerson  Code = "DestructiveNeedsPerson"
+	ProviderCannotSatisfy   Code = "ProviderCannotSatisfy"
+	ProvisionTooLarge       Code = "ProvisionTooLarge"
+	ProvisionNotRunning     Code = "ProvisionNotRunning"
+	EnvironmentNotDeclared  Code = "EnvironmentNotDeclared"
+	WrapWouldChangeWorkload Code = "WrapWouldChangeWorkload"
+
+	// Parameters family: values outside an offering's parameter space.
+	ParameterNotDeclared      Code = "ParameterNotDeclared"
+	ParameterOutOfRange       Code = "ParameterOutOfRange"
+	ParameterSensitive        Code = "ParameterSensitive"
+	ClassNotOffered           Code = "ClassNotOffered"
+	TierNotTunable            Code = "TierNotTunable"
+	OfferingAcceptanceUnknown Code = "OfferingAcceptanceUnknown"
+	ParameterRequired         Code = "ParameterRequired"
+	BlockSignatureUnverified  Code = "BlockSignatureUnverified"
+
+	// Delivery family: operations, decisions, principals and the dashboard's
+	// delivery API.
+	NoPrincipal           Code = "NoPrincipal"
+	SelfPrincipal         Code = "SelfPrincipal"
+	NotAPerson            Code = "NotAPerson"
+	AgentsMayNotApprove   Code = "AgentsMayNotApprove"
+	ApproveFromCLI        Code = "ApproveFromCLI"
+	OverrideFromCLI       Code = "OverrideFromCLI"
+	FreshLoginRequired    Code = "FreshLoginRequired"
+	AuthTimeUnavailable   Code = "AuthTimeUnavailable"
+	NotYourTeam           Code = "NotYourTeam"
+	NoOwnerTeam           Code = "NoOwnerTeam"
+	OwnChange             Code = "OwnChange"
+	CannotUpdateWorkload  Code = "CannotUpdateWorkload"
+	ApproverUnverified    Code = "ApproverUnverified"
+	ApproverMismatch      Code = "ApproverMismatch"
+	NoApprovalRights      Code = "NoApprovalRights"
+	PolicyUnknown         Code = "PolicyUnknown"
+	DecisionsNotServed    Code = "DecisionsNotServed"
+	NotHeld               Code = "NotHeld"
+	OtherIntent           Code = "OtherIntent"
+	NotADecision          Code = "NotADecision"
+	AlreadyShipped        Code = "AlreadyShipped"
+	NeedsApproval         Code = "NeedsApproval"
+	AskedAgain            Code = "AskedAgain"
+	TooLate               Code = "TooLate"
+	UnknownType           Code = "UnknownType"
+	UnknownVersion        Code = "UnknownVersion"
+	WrongFacet            Code = "WrongFacet"
+	NotPermitted          Code = "NotPermitted"
+	NoStage               Code = "NoStage"
+	PointerMoved          Code = "PointerMoved"
+	PointerBusy           Code = "PointerBusy"
+	LevelMoved            Code = "LevelMoved"
+	ProvisionFromMoved    Code = "ProvisionFromMoved"
+	StageFrozen           Code = "StageFrozen"
+	InvalidDigest         Code = "InvalidDigest"
+	FailedDigest          Code = "FailedDigest"
+	UnboundRollback       Code = "UnboundRollback"
+	NoObservedDigest      Code = "NoObservedDigest"
+	NoPublisher           Code = "NoPublisher"
+	NoUpstreamRecords     Code = "NoUpstreamRecords"
+	InvalidRecord         Code = "InvalidRecord"
+	ReasonRequired        Code = "ReasonRequired"
+	CauseUnconfirmed      Code = "CauseUnconfirmed"
+	ApplierConflict       Code = "ApplierConflict"
+	ApplierUnknown        Code = "ApplierUnknown"
+	GateFailed            Code = "GateFailed"
+	Unplannable           Code = "Unplannable"
+	Refused               Code = "Refused"
+	ClusterRefused        Code = "ClusterRefused"
+	LifecycleInvalid      Code = "LifecycleInvalid"
+	LifecycleNotFound     Code = "LifecycleNotFound"
+	LifecycleUnresolved   Code = "LifecycleUnresolved"
+	DeliveryNotInstalled  Code = "DeliveryNotInstalled"
+	ClusterUnreachable    Code = "ClusterUnreachable"
+	ClusterUnknown        Code = "ClusterUnknown"
+	ClusterNeedsStage     Code = "ClusterNeedsStage"
+	ClusterNotReviewable  Code = "ClusterNotReviewable"
+	ClusterReviewFailed   Code = "ClusterReviewFailed"
+	ClusterKeyMismatch    Code = "ClusterKeyMismatch"
+	RemoteClusterReadOnly Code = "RemoteClusterReadOnly"
+	RecordsUnreadable     Code = "RecordsUnreadable"
+	PermissionCheckFailed Code = "PermissionCheckFailed"
+	NotFound              Code = "NotFound"
+	OutOfScope            Code = "OutOfScope"
+	// Admission: what the chart's delivery admission policies refuse.
+	ActorMismatch         Code = "ActorMismatch"
+	OperationInvalid      Code = "OperationInvalid"
+	WrittenByPacto        Code = "WrittenByPacto"
+	PointerGuarded        Code = "PointerGuarded"
+	ControllerOutOfBounds Code = "ControllerOutOfBounds"
+
+	// Member family: what a member cluster refuses at intake and what the
+	// hub refuses a member plan or request with.
+	NotForThisCluster        Code = "NotForThisCluster"
+	RequestExpired           Code = "RequestExpired"
+	AmbiguousStage           Code = "AmbiguousStage"
+	OutsideAllowlist         Code = "OutsideAllowlist"
+	NotAllowedHere           Code = "NotAllowedHere"
+	MemberRequestNeedsPerson Code = "MemberRequestNeedsPerson"
+	NotAMember               Code = "NotAMember"
+	StageOrMembers           Code = "StageOrMembers"
+	MemberRecorderUnknown    Code = "MemberRecorderUnknown"
+	DigestRequired           Code = "DigestRequired"
+	MemberTakesNoRequests    Code = "MemberTakesNoRequests"
+	IssuerNotAccepted        Code = "IssuerNotAccepted"
+	PlacementUnknown         Code = "PlacementUnknown"
+	MemberNotPlaced          Code = "MemberNotPlaced"
+	NoMembers                Code = "NoMembers"
+
+	// Sign-in family: the dashboard's session guard and token sign-in.
+	LoginRequired                 Code = "LoginRequired"
+	LoginNotConfigured            Code = "LoginNotConfigured"
+	BearerRefused                 Code = "BearerRefused"
+	TokenAudienceRequired         Code = "TokenAudienceRequired"
+	SignInLinkNeedsDashboardToken Code = "SignInLinkNeedsDashboardToken"
+	SignInLinkReadsFleet          Code = "SignInLinkReadsFleet"
+	IdentityRequired              Code = "IdentityRequired"
+
+	// Call family: Pacto could not finish a call.
+	ArgumentInvalid      Code = "ArgumentInvalid"
+	InterfaceUnavailable Code = "InterfaceUnavailable"
+	CallFailed           Code = "CallFailed"
+)
+
+// Shared next steps and MCP tools.
+const (
+	declareDryRun = `pacto_declare {"dry_run":true}`
+	acceptDryRun  = `pacto_accept {"dry_run":true}`
+	createDryRun  = `pacto_create_service {"dry_run":true}`
+	opPlan        = "pacto_delivery_operation_plan"
+	readOnly      = "pacto_delivery_get"
+	explain       = "pacto_delivery_explain"
+	status        = "pacto_delivery_status"
+	nextDeclare   = "pacto declare <service> --registry <registry>"
+	nextPlan      = "pacto delivery plan --service <service> --environment <environment> --to <digest>"
+	nextExplain   = "pacto delivery explain <operation>"
+	nextLogin     = "pacto login"
+	nextMember    = "pacto delivery plan --service <service> --environment <environment> --to <digest> --member <member>"
+	nextStatus    = "pacto delivery status"
+	nextCreate    = "pacto init --from <golden path>"
+	nextProvision = "pacto delivery explain <operation>"
+)
+
+// catalog is every entry, grouped by family in Families order.
+var catalog = []Entry{
+	// write
+	{Code: PlanStale, Family: FamilyWrite, Meaning: "Pacto checked that the intent digest passed is the one of the plan as it stands now, and the plan had changed", Next: "plan again, review the fresh plan and pass its intent digest", MCP: declareDryRun + " or " + opPlan},
+	{Code: IntentRequired, Family: FamilyWrite, Meaning: "Pacto checked that a write carries the intent digest of a reviewed plan, and none was passed", Next: "plan with --dry-run, review the plan, then write with its intent digest", MCP: declareDryRun},
+	{Code: WorkloadNotFound, Family: FamilyWrite, Meaning: "Pacto checked the clusters it reads for the workload the declaration names and found none", Next: "pacto fleet search <service>", MCP: "pacto_fleet_search"},
+	{Code: WorkloadAmbiguous, Family: FamilyWrite, Meaning: "Pacto checked the clusters it reads for the workload the declaration names and found more than one", Next: "pacto declare <service> --namespace <namespace>", MCP: "pacto_fleet_search"},
+	{Code: AlreadyDeclared, Family: FamilyWrite, Meaning: "Pacto checked the registry for a declared version of the service and found one", Next: "pacto accept <service>", MCP: acceptDryRun},
+	{Code: RangeNotProposed, Family: FamilyWrite, Meaning: "Pacto checked what the clusters it reads propose for the accepted range and found no proposal", Next: nextDeclare, MCP: declareDryRun},
+	{Code: NoRegistry, Family: FamilyWrite, Meaning: "Pacto checked for a registry to write to and none was given or configured", Next: "pass --registry <oci repository>", MCP: declareDryRun},
+	{Code: RegistryUnreadable, Family: FamilyWrite, Meaning: "Pacto checked the registry before writing and could not read it", Next: "check the registry address and your credentials, then plan again", MCP: declareDryRun},
+	{Code: VersionConflict, Family: FamilyWrite, Meaning: "Pacto checked that the version it writes is still free and another write took it first", Next: "plan again on the version the registry now holds", MCP: declareDryRun},
+	{Code: SignerNotAllowed, Family: FamilyWrite, Meaning: "Pacto checked that the signer may write this version and it may not", Next: "sign as a publisher the installation allows, or ask its owner to allow the signer", MCP: declareDryRun},
+	{Code: SignerUnverified, Family: FamilyWrite, Meaning: "Pacto checked the signature of the version it starts from and could not verify it", Next: nextDeclare + " --verbose", MCP: declareDryRun},
+	{Code: DraftNotFound, Family: FamilyWrite, Meaning: "Pacto checked the registry for the draft named and found none", Next: "pacto accept <service> --dry-run", MCP: acceptDryRun},
+	{Code: ExecuteNeedsStdio, Family: FamilyWrite, Meaning: "Pacto checked where the write runs: writing with this key runs only over stdio on your machine", Next: "run the write from the CLI or a stdio MCP server", MCP: declareDryRun},
+	{Code: BaselineNeedsMigration, Family: FamilyWrite, Meaning: "Pacto checked the version a declaration starts from and it needs a migration first", Next: "pacto migrate", MCP: declareDryRun},
+	{Code: BundleRepoMismatch, Family: FamilyWrite, Meaning: "Pacto checked that the bundle belongs to the repository it writes to and it does not", Next: "pass the --registry the service publishes to", MCP: declareDryRun},
+	{Code: RepositoryUnknown, Family: FamilyWrite, Meaning: "Pacto checked for the Git repository of the service and found none", Next: "pass --repository <url>", MCP: declareDryRun},
+	{Code: RepositoryUnconfirmed, Family: FamilyWrite, Meaning: "Pacto checked that the Git repository of the service is confirmed and it is only inferred", Next: "pass --repository <url> to confirm it", MCP: declareDryRun},
+	{Code: GitHostUnknown, Family: FamilyWrite, Meaning: "Pacto checked the Git host of the repository and it knows no pull request API for it", Next: "open the pull request by hand from the written draft", MCP: declareDryRun},
+	{Code: GitTokenMissing, Family: FamilyWrite, Meaning: "Pacto checked for a Git token to open the pull request with and found none", Next: "set GITHUB_TOKEN or GITLAB_TOKEN and run the declaration again", MCP: declareDryRun},
+	{Code: PullRequestFailed, Family: FamilyWrite, Meaning: "Pacto checked the pull request it opened and the Git host refused it", Next: "open the pull request by hand from the written draft", MCP: declareDryRun},
+	{Code: PullRequestNeedsLocalToken, Family: FamilyWrite, Meaning: "Pacto checked where the pull request runs: it runs only where your Git token is", Next: "pacto declare <service> --pr", MCP: declareDryRun},
+	{Code: NotAllowed, Family: FamilyWrite, Meaning: "Pacto checked that the caller may make this change and the cluster says they may not", Next: "ask a person who may update the workload to run the command", MCP: declareDryRun},
+	{Code: ReviewFailed, Family: FamilyWrite, Meaning: "Pacto checked who the caller is with the cluster and the review failed", Next: "sign in again, then retry", MCP: declareDryRun},
+	{Code: AcceptNothingProposed, Family: FamilyWrite, Meaning: "Pacto checked the draft for proposed changes and found none to accept", Next: nextDeclare, MCP: declareDryRun},
+	{Code: FieldNotAcceptable, Family: FamilyWrite, Meaning: "Pacto checked the fields of the request and one is not accepted for this subject", Next: "drop the field and plan again", MCP: declareDryRun},
+	{Code: BreakNotAnnounced, Family: FamilyWrite, Meaning: "Pacto checked whether the accepted change breaks consumers and the break is not announced", Next: "pacto accept <service> --break <provider>@<version> --from <provider checkout>", MCP: acceptDryRun},
+	{Code: NotPublished, Family: FamilyWrite, Meaning: "Pacto checked the registry for the published version and found none", Next: "pacto publish", MCP: "pacto_publish_plan"},
+	{Code: PersonSigningUnavailable, Family: FamilyWrite, Meaning: "Pacto checked for a person's signing login and this host offers none", Next: "run pacto accept <service> on your own machine", MCP: acceptDryRun},
+	{Code: OwnerRequired, Family: FamilyWrite, Meaning: "Pacto checked that the claim names its owning team and it names none", Next: "pacto claim <identity> --owner <team>", MCP: declareDryRun},
+	{Code: ExternalMismatch, Family: FamilyWrite, Meaning: "Pacto checked the repository of the claim and it holds another external system", Next: "pacto claim <identity> --name <another service>", MCP: declareDryRun},
+	{Code: ExternalUnknown, Family: FamilyWrite, Meaning: "Pacto checked the external identity the claim names and found none", Next: "pacto fleet search <identity>", MCP: "pacto_fleet_search"},
+	{Code: ClaimRepositoryInferred, Family: FamilyWrite, Meaning: "Pacto checked where the claim publishes and it would publish under the inferred namespace", Next: "pass --registry <oci repository> outside pacto-inferred", MCP: declareDryRun},
+	{Code: OfferingInvalid, Family: FamilyWrite, Meaning: "Pacto checked the offering contract and it does not validate", Next: "pacto validate <offering>", MCP: "pacto_check"},
+	{Code: OfferingSchemaOpen, Family: FamilyWrite, Meaning: "Pacto checked that the offering's parameters are a closed space and they are open", Next: "close the offering's parameter schema (additionalProperties: false) and publish it again", MCP: "pacto_check"},
+	{Code: OfferingSourceInvalid, Family: FamilyWrite, Meaning: "Pacto checked the source of the offering and it is no contribution", Next: "pass --from <contribution ref>", MCP: declareDryRun},
+	{Code: OfferingSourceUnverified, Family: FamilyWrite, Meaning: "Pacto checked the producer signature of the offering and no producer key verified it", Next: "ask the producer to sign the offering with a key the installation trusts", MCP: declareDryRun},
+	{Code: OfferingMismatch, Family: FamilyWrite, Meaning: "Pacto checked the name the bundle offers and it is another offering", Next: "accept the offering the bundle names", MCP: declareDryRun},
+	{Code: VersionRequired, Family: FamilyWrite, Meaning: "Pacto checked that the acceptance names a version and it names none", Next: "pass --version <semver>", MCP: declareDryRun},
+	{Code: TemplateNotFound, Family: FamilyWrite, Meaning: "Pacto checked the template catalog for the template named and found none", Next: "pacto fleet search <template>", MCP: "pacto_fleet_search"},
+	{Code: TemplateCatalogUnset, Family: FamilyWrite, Meaning: "Pacto checked for a template catalog to read and none is configured", Next: "configure the installation's template catalog", MCP: "pacto_fleet_search"},
+	{Code: TemplateCatalogUnavailable, Family: FamilyWrite, Meaning: "Pacto checked the template catalog and could not read it", Next: "retry once the template catalog is reachable", MCP: "pacto_fleet_search"},
+	{Code: TemplateNameInvalid, Family: FamilyWrite, Meaning: "Pacto checked the template name and no contract carries it", Next: "pick a lower-case name of at most 63 characters", MCP: declareDryRun},
+	{Code: TemplateNameTaken, Family: FamilyWrite, Meaning: "Pacto checked the template name and a service already holds it", Next: "pick another name", MCP: declareDryRun},
+	{Code: TemplateSourceUnverified, Family: FamilyWrite, Meaning: "Pacto checked where the golden path comes from and it is outside the catalog the installation configured", Next: "accept the golden path from the configured catalog", MCP: declareDryRun},
+	{Code: ServiceExists, Family: FamilyWrite, Meaning: "Pacto checked the registry for the service name and a service already holds it", Next: "pick another service name", MCP: createDryRun},
+	{Code: GoldenPathNotDeclared, Family: FamilyWrite, Meaning: "Pacto checked the golden paths your view declares and the one named is not among them", Next: "pacto fleet search --template", MCP: "pacto_fleet_search"},
+	{Code: GoldenPathUnknown, Family: FamilyWrite, Meaning: "Pacto checked the golden path named and could not resolve it", Next: "pacto fleet search --template", MCP: "pacto_fleet_search"},
+	{Code: RepositoryOutsideRegistry, Family: FamilyWrite, Meaning: "Pacto checked the repository of the created service and it is outside the installation registry", Next: nextCreate, MCP: createDryRun},
+	{Code: DraftNotOffered, Family: FamilyWrite, Meaning: "Pacto checked how a shared dashboard claims: it claims only with the person's own signature, so it offers no draft", Next: "pacto claim <identity> --owner <team> --draft", MCP: declareDryRun},
+	{Code: OwnerSignerNotPerson, Family: FamilyWrite, Meaning: "Pacto checked who sets the owner: an agent, CI or workload identity never sets one, whoever it acts for", Next: "a person of the owning team runs pacto accept <service>", MCP: readOnly, Person: true},
+	{Code: OwnerSignerNotAllowed, Family: FamilyWrite, Meaning: "Pacto checked the owner policy and the signer is no member of the current owner and no default approver", Next: "a member of the current owning team runs pacto accept <service>", MCP: declareDryRun},
+	{Code: OwnerPolicyUnverified, Family: FamilyWrite, Meaning: "Pacto checked for a verified owner policy and read none, so who may set the owner is unknown", Next: "publish a signed owner policy, then plan again", MCP: declareDryRun},
+	{Code: OwnerSignerUnverified, Family: FamilyWrite, Meaning: "Pacto checked the signer of the bundle or of the owner before it and could not verify it", Next: nextDeclare + " --verbose", MCP: declareDryRun},
+	{Code: BlockRefNotPinned, Family: FamilyWrite, Meaning: "Pacto checked that every block a block requires is pinned to a digest and one names only a tag or a range", Next: "pin the reference to its digest with pacto lock", MCP: "pacto_block_get"},
+	{Code: BlockCycle, Family: FamilyWrite, Meaning: "Pacto checked what the blocks require of each other and a block requires itself through the others", Next: "remove one requirement of the cycle the path names", MCP: "pacto_block_get"},
+
+	// publish
+	{Code: VersionBumpRequired, Family: FamilyPublish, Meaning: "Pacto checked that the version is newer than every published one and it is not", Next: "set service.version to a newer version and publish again", MCP: "pacto_publish_plan"},
+	{Code: PublishSectionMissing, Family: FamilyPublish, Meaning: "Pacto checked the contract for a publish section and found none", Next: "add a publish section to pacto.yaml", MCP: "pacto_edit"},
+	{Code: SigningNeedsTransparencyLog, Family: FamilyPublish, Meaning: "Pacto checked how the bundle is signed and keyless signing needs a transparency log", Next: "turn on the transparency log or sign with a key", MCP: "pacto_publish_plan"},
+	{Code: ArtifactRepositoryShared, Family: FamilyPublish, Meaning: "Pacto checked the artifact repository and another service publishes to it", Next: "give the artifact its own repository", MCP: "pacto_publish_plan"},
+	{Code: SBOMNotProduced, Family: FamilyPublish, Meaning: "Pacto checked for the SBOM the contract asks for and none was produced", Next: "produce the SBOM in the build, then publish again", MCP: "pacto_publish_plan"},
+	{Code: RevisionMissing, Family: FamilyPublish, Meaning: "Pacto checked for the source revision of the build and found none", Next: "publish from a Git checkout or pass --revision", MCP: "pacto_publish_plan"},
+	{Code: ContractInvalid, Family: FamilyPublish, Meaning: "Pacto checked the contract and it does not validate", Next: "pacto validate", MCP: "pacto_check"},
+	{Code: LocalReference, Family: FamilyPublish, Meaning: "Pacto checked the dependencies, configurations and policies for local references and found one, which no reader of the published bundle resolves", Next: "point the reference at an OCI artifact (oci://...)", MCP: "pacto_edit"},
+	{Code: LockMismatch, Family: FamilyPublish, Meaning: "Pacto checked pacto.lock against the closure it resolves now and they differ", Next: "pacto lock", MCP: "pacto_publish_plan"},
+	{Code: BuildOutputNotIgnored, Family: FamilyPublish, Meaning: "Pacto checked that each SBOM the build writes inside the contract directory is left out of the bundle by .pactoignore, and one is not", Next: "add the SBOM path to .pactoignore", MCP: "pacto_publish_plan"},
+	{Code: SignerUnavailable, Family: FamilyPublish, Meaning: "Pacto checked the signer the publish uses and it cannot sign here, or its key file would be published inside the bundle", Next: "make the signing key or the OIDC token available, with the key outside the contract directory", MCP: "pacto_publish_plan"},
+	{Code: BuilderMissing, Family: FamilyPublish, Meaning: "Pacto checked the builders of the artifacts still to build and one is not available here", Next: "install the builder or publish where it runs", MCP: "pacto_publish_plan"},
+	{Code: CheckoutNotClean, Family: FamilyPublish, Meaning: "Pacto checked the Git checkout and it has uncommitted changes to tracked files, which the stamped revision would not hold", Next: "commit the changes or pass --revision", MCP: "pacto_publish_plan"},
+
+	// apply
+	{Code: ManifestRefused, Family: FamilyApply, Meaning: "Pacto checked the manifests of the version and the applier refused them", Next: nextExplain, MCP: explain},
+	{Code: RawInfraInArtifact, Family: FamilyApply, Meaning: "Pacto checked the artifact for raw infrastructure objects and found some", Next: "move the infrastructure into an offering and consume it from the contract", MCP: explain},
+	{Code: OtherEnvironmentValues, Family: FamilyApply, Meaning: "Pacto checked the values the applier renders and they belong to another environment", Next: "publish the version with values for this environment", MCP: explain},
+
+	// provision
+	{Code: OfferingNotAccepted, Family: FamilyProvision, Meaning: "Pacto checked that the offering is accepted and in the dependency's range, and it is inferred, refused or outside it", Next: "pacto fleet offerings", MCP: "pacto_fleet_search"},
+	{Code: DestructiveNeedsPerson, Family: FamilyProvision, Meaning: "Pacto checked the provision change and it deletes, replaces or shrinks a stateful offering, which only a person decides", Next: "a person approves: pacto delivery approve <operation>", MCP: explain, Person: true},
+	{Code: ProviderCannotSatisfy, Family: FamilyProvision, Meaning: "Pacto checked that the offering meets what the dependency requires of it, and it does not", Next: "pick an offering that meets the requirement", MCP: "pacto_fleet_search"},
+	{Code: ProvisionTooLarge, Family: FamilyProvision, Meaning: "Pacto checked the size of the provision plan and it asks for more changes in one environment than one plan carries", Next: "split the change across versions", MCP: explain},
+	{Code: ProvisionNotRunning, Family: FamilyProvision, Meaning: "Pacto checked that the revision to provision is the one running in the Stage's environment, and it is not", Next: nextProvision, MCP: explain},
+	{Code: EnvironmentNotDeclared, Family: FamilyProvision, Meaning: "Pacto checked the environments the contract declares and the one named is not among them", Next: "declare the environment in the contract", MCP: "pacto_edit"},
+	{Code: WrapWouldChangeWorkload, Family: FamilyProvision, Meaning: "Pacto checked the wrapped workload's render against what runs and managing it would change the workload", Next: "align the wrap's values with what runs; the workload stays observe-only until then", MCP: explain},
+
+	// parameters
+	{Code: ParameterNotDeclared, Family: FamilyParameters, Meaning: "Pacto checked the value against the offering's parameter schema and the field is not declared", Next: "remove the field or pick one the offering declares", MCP: "pacto_check"},
+	{Code: ParameterOutOfRange, Family: FamilyParameters, Meaning: "Pacto checked the value against the offering's bounds, enum, type or pattern and it is outside them", Next: "set a value inside the offering's parameter space", MCP: "pacto_check"},
+	{Code: ParameterSensitive, Family: FamilyParameters, Meaning: "Pacto checked the value and it is a literal for a sensitive field, which a Secret reference sets", Next: "set the field from a Secret reference", MCP: "pacto_check"},
+	{Code: ClassNotOffered, Family: FamilyParameters, Meaning: "Pacto checked the class against the offering's classes and it is not offered", Next: "pick a class the offering offers", MCP: "pacto_check"},
+	{Code: TierNotTunable, Family: FamilyParameters, Meaning: "Pacto checked the field an environment sets and the offering does not mark it tunable", Next: "set the field in configurations[].values and publish a new version", MCP: "pacto_check"},
+	{Code: OfferingAcceptanceUnknown, Family: FamilyParameters, Meaning: "Pacto checked the offerings you may consume and the list it read was partial: the offering may exist", Next: "pacto fleet offerings", MCP: "pacto_fleet_search"},
+	{Code: ParameterRequired, Family: FamilyParameters, Meaning: "Pacto checked the values against the offering's parameter schema and a required parameter is missing", Next: "set the parameter the path names", MCP: "pacto_check"},
+	{Code: BlockSignatureUnverified, Family: FamilyParameters, Meaning: "Pacto checked the block's signature and could not verify it, so a person decides whether to use it", Next: "add a template key that signs the block to the trust config (pacto init --from <ref> --trust <file>)", MCP: "pacto_block_get", Person: true},
+
+	// delivery
+	{Code: NoPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked that an agent names the person it acts for and it names none", Next: "propose again with --on-behalf-of <person>", MCP: readOnly, Person: true},
+	{Code: SelfPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked the person an agent acts for and it names itself", Next: "propose again with --on-behalf-of the person who asked", MCP: readOnly, Person: true},
+	{Code: NotAPerson, Family: FamilyDelivery, Meaning: "Pacto checked the person named and it is a service account, a system user or the promoter", Next: "name the person who asked for the change", MCP: readOnly, Person: true},
+	{Code: AgentsMayNotApprove, Family: FamilyDelivery, Meaning: "Pacto checked who decides and an agent never approves", Next: "a person runs pacto delivery approve <operation>", MCP: explain, Person: true},
+	{Code: ApproveFromCLI, Family: FamilyDelivery, Meaning: "Pacto checked where the decision is taken and this dashboard takes it only on the command line", Next: "pacto delivery approve <operation>", MCP: explain, Person: true},
+	{Code: OverrideFromCLI, Family: FamilyDelivery, Meaning: "Pacto checked the decision and an override is break-glass, taken only on the command line", Next: "pacto delivery propose --stage <stage> --type override", MCP: explain, Person: true},
+	{Code: FreshLoginRequired, Family: FamilyDelivery, Meaning: "Pacto checked how old the decider's login is and it is older than the Stage allows", Next: nextLogin, MCP: explain, Person: true},
+	{Code: AuthTimeUnavailable, Family: FamilyDelivery, Meaning: "Pacto checked when the decider signed in and the cluster does not say", Next: "pacto delivery approve <operation>", MCP: explain},
+	{Code: NotYourTeam, Family: FamilyDelivery, Meaning: "Pacto checked the decider's teams and the question is asked of another team", Next: "ask a member of the owning team to decide", MCP: explain},
+	{Code: NoOwnerTeam, Family: FamilyDelivery, Meaning: "Pacto checked the owning team of the service and none is declared, so only break-glass overrides", Next: "declare service.owner in the contract and publish it", MCP: explain},
+	{Code: OwnChange, Family: FamilyDelivery, Meaning: "Pacto checked who asked for the change and the decider did, so someone else decides", Next: "ask another member of the owning team to decide", MCP: explain},
+	{Code: CannotUpdateWorkload, Family: FamilyDelivery, Meaning: "Pacto checked that the decider may update the workload and they may not", Next: "ask a person who may update the workload to decide", MCP: explain},
+	{Code: ApproverUnverified, Family: FamilyDelivery, Meaning: "Pacto checked whether the decider may update the workload and could not ask the cluster", Next: "retry once the cluster answers access reviews", MCP: explain},
+	{Code: ApproverMismatch, Family: FamilyDelivery, Meaning: "Pacto checked that the Kubernetes user and the signing login are the same person, and they differ", Next: "sign in as the same person on both, then approve again", MCP: explain},
+	{Code: NoApprovalRights, Family: FamilyDelivery, Meaning: "Pacto checked that the caller may create Approvals and they may not", Next: "ask a cluster admin for the approver role", MCP: explain},
+	{Code: PolicyUnknown, Family: FamilyDelivery, Meaning: "Pacto checked the published identity policy and could not read it", Next: nextStatus, MCP: status},
+	{Code: DecisionsNotServed, Family: FamilyDelivery, Meaning: "Pacto checked the session and it may not decide on this dashboard", Next: "pacto delivery approve <operation>", MCP: explain},
+	{Code: NotHeld, Family: FamilyDelivery, Meaning: "Pacto checked that the operation waits for a decision and it does not", Next: "pacto delivery get <operation>", MCP: readOnly, NoClosest: true},
+	{Code: OtherIntent, Family: FamilyDelivery, Meaning: "Pacto checked what the decision answers and it is another operation or an older intent", Next: "pacto delivery get <operation>", MCP: readOnly},
+	{Code: NotADecision, Family: FamilyDelivery, Meaning: "Pacto checked the decision and it is none of approve, reject or accept-unknown", Next: "decide with approve, reject or accept-unknown", MCP: explain},
+	{Code: AlreadyShipped, Family: FamilyDelivery, Meaning: "Pacto checked the version and it already shipped, so only accept-unknown or reject answers now", Next: "pacto delivery approve <operation> --decision accept-unknown", MCP: explain},
+	{Code: NeedsApproval, Family: FamilyDelivery, Meaning: "Pacto checked the change and it needs an approval, not an accepted unknown", Next: "pacto delivery approve <operation>", MCP: explain},
+	{Code: AskedAgain, Family: FamilyDelivery, Meaning: "Pacto checked when the decision was given and the question was asked again after it", Next: "decide on the question as it stands now", MCP: explain},
+	{Code: TooLate, Family: FamilyDelivery, Meaning: "Pacto checked the operation and it already moved the pointer or concluded", Next: "pacto delivery get <operation>", MCP: readOnly},
+	{Code: UnknownType, Family: FamilyDelivery, Meaning: "Pacto checked the operation type and it is not one Pacto knows", Next: "pacto delivery types", MCP: "pacto_delivery_operation_types"},
+	{Code: UnknownVersion, Family: FamilyDelivery, Meaning: "Pacto checked the version named and it is not a version of the Stage", Next: "pacto delivery candidates <stage>", MCP: "pacto_delivery_candidates"},
+	{Code: WrongFacet, Family: FamilyDelivery, Meaning: "Pacto checked the facet the operation changes and it is not the one its type changes", Next: nextPlan, MCP: opPlan},
+	{Code: NotPermitted, Family: FamilyDelivery, Meaning: "Pacto checked the actor class and it may not raise this operation type", Next: "ask a person to propose the change", MCP: explain},
+	{Code: NoStage, Family: FamilyDelivery, Meaning: "Pacto checked for the Stage named and found none", Next: "create the Stage or let its ladder place it, then plan again", MCP: status},
+	{Code: PointerMoved, Family: FamilyDelivery, Meaning: "Pacto checked that the Stage still runs the version the plan started from, and it moved", Next: nextPlan, MCP: opPlan},
+	{Code: PointerBusy, Family: FamilyDelivery, Meaning: "Pacto checked the pointer and another operation holds it", Next: "wait for the operation that holds the pointer, then plan again", MCP: readOnly},
+	{Code: LevelMoved, Family: FamilyDelivery, Meaning: "Pacto checked the Stage's level and it changed since the plan", Next: nextPlan, MCP: opPlan},
+	{Code: ProvisionFromMoved, Family: FamilyDelivery, Meaning: "Pacto checked the last provision the Stage handed off and it is not the one the plan started from", Next: nextPlan, MCP: opPlan},
+	{Code: StageFrozen, Family: FamilyDelivery, Meaning: "Pacto checked the Stage and it is frozen", Next: "pacto delivery status <stage>", MCP: status},
+	{Code: InvalidDigest, Family: FamilyDelivery, Meaning: "Pacto checked the digest and it is no OCI manifest digest", Next: "pass a sha256 manifest digest", MCP: opPlan},
+	{Code: FailedDigest, Family: FamilyDelivery, Meaning: "Pacto checked the target digest and it failed on this Stage recently, so it is never promoted again", Next: "publish a fixed version and plan it", MCP: opPlan},
+	{Code: UnboundRollback, Family: FamilyDelivery, Meaning: "Pacto checked the rollback against the operation it undoes and they do not match", Next: "pacto delivery undo <operation>", MCP: "pacto_delivery_undo_plan"},
+	{Code: NoObservedDigest, Family: FamilyDelivery, Meaning: "Pacto checked the GitOps source for a digest to adopt and it reports none", Next: "pacto delivery status <stage>", MCP: status},
+	{Code: NoPublisher, Family: FamilyDelivery, Meaning: "Pacto checked the trust operation for the signer it asks a person to confirm and it names none", Next: "pacto delivery trust <service>", MCP: opPlan},
+	{Code: NoUpstreamRecords, Family: FamilyDelivery, Meaning: "Pacto checked the Stage and it follows no records of a Stage in another cluster", Next: "pacto delivery status <stage>", MCP: status},
+	{Code: InvalidRecord, Family: FamilyDelivery, Meaning: "Pacto checked the record named and it is no sha256 id of an upstream stand-in", Next: "pacto delivery record <stage>", MCP: "pacto_delivery_record_get"},
+	{Code: ReasonRequired, Family: FamilyDelivery, Meaning: "Pacto checked that the operation says what was checked upstream and it says nothing", Next: "pass --reason <what you checked>", MCP: opPlan},
+	{Code: CauseUnconfirmed, Family: FamilyDelivery, Meaning: "Pacto checked the cited verdict against the running version and could not confirm the cause", Next: "pacto delivery explain <operation>", MCP: explain},
+	{Code: ApplierConflict, Family: FamilyDelivery, Meaning: "Pacto checked the Stage's applier and another writer manages what it would write", Next: "pacto delivery status <stage>", MCP: status},
+	{Code: ApplierUnknown, Family: FamilyDelivery, Meaning: "Pacto checked for the Stage's applier and could not tell which one applies it", Next: "pacto delivery status <stage>", MCP: status},
+	{Code: GateFailed, Family: FamilyDelivery, Meaning: "Pacto checked the Stage's gates and one failed", Next: nextExplain, MCP: explain},
+	{Code: Unplannable, Family: FamilyDelivery, Meaning: "Pacto checked the request and could not build a plan from it", Next: nextPlan, MCP: opPlan},
+	{Code: Refused, Family: FamilyDelivery, Meaning: "Pacto checked the request with the cluster and the cluster refused it", Next: nextExplain, MCP: explain},
+	{Code: ClusterRefused, Family: FamilyDelivery, Meaning: "Pacto checked the request with the cluster and the cluster refused it with the reason at the start of the message", Next: nextExplain, MCP: explain},
+	{Code: LifecycleInvalid, Family: FamilyDelivery, Meaning: "Pacto checked the lifecycle request and it does not validate", Next: "pacto delivery lifecycle <service>", MCP: "pacto_delivery_lifecycle"},
+	{Code: LifecycleNotFound, Family: FamilyDelivery, Meaning: "Pacto checked for the lifecycle named and found none", Next: "pacto delivery lifecycle <service>", MCP: "pacto_delivery_lifecycle"},
+	{Code: LifecycleUnresolved, Family: FamilyDelivery, Meaning: "Pacto checked the lifecycle and could not resolve it", Next: "pacto delivery lifecycle <service>", MCP: "pacto_delivery_lifecycle"},
+	{Code: DeliveryNotInstalled, Family: FamilyDelivery, Meaning: "Pacto checked the cluster for delivery and it is not installed", Next: "install delivery on the cluster", MCP: status},
+	{Code: ClusterUnreachable, Family: FamilyDelivery, Meaning: "Pacto checked the cluster and could not reach it", Next: "retry once the cluster answers", MCP: status},
+	{Code: ClusterUnknown, Family: FamilyDelivery, Meaning: "Pacto checked the clusters this dashboard reads and the one named is not among them", Next: "pacto cluster list", MCP: "pacto_cluster_list"},
+	{Code: ClusterNeedsStage, Family: FamilyDelivery, Meaning: "Pacto checked the read and a cluster read names one Stage", Next: "pass the namespace and the Stage with the cluster", MCP: status},
+	{Code: ClusterNotReviewable, Family: FamilyDelivery, Meaning: "Pacto checked that it may review the caller on the cluster and it may not", Next: "pacto cluster list", MCP: "pacto_cluster_list", NoClosest: true},
+	{Code: ClusterReviewFailed, Family: FamilyDelivery, Meaning: "Pacto checked the caller's access on the cluster and the review failed", Next: "retry once the cluster answers access reviews", MCP: "pacto_cluster_list"},
+	{Code: ClusterKeyMismatch, Family: FamilyDelivery, Meaning: "Pacto checked the cluster's snapshot key against the key you checked and they differ", Next: "pacto cluster list", MCP: "pacto_cluster_list"},
+	{Code: RemoteClusterReadOnly, Family: FamilyDelivery, Meaning: "Pacto checked the cluster and this dashboard only reads it", Next: "run the command against that cluster with pacto delivery", MCP: readOnly, NoClosest: true},
+	{Code: RecordsUnreadable, Family: FamilyDelivery, Meaning: "Pacto checked the records of the Stage and could not read them", Next: "pacto delivery record <stage>", MCP: "pacto_delivery_record_get"},
+	{Code: PermissionCheckFailed, Family: FamilyDelivery, Meaning: "Pacto checked your Kubernetes permissions and the check failed", Next: "retry once the cluster answers access reviews", MCP: status},
+	{Code: NotFound, Family: FamilyDelivery, Meaning: "Pacto checked for what was named and found nothing the caller may see", Next: "pacto delivery status", MCP: status, NoClosest: true},
+	{Code: OutOfScope, Family: FamilyDelivery, Meaning: "Pacto checked the namespace against the dashboard's scope and it is outside it", Next: "ask for a dashboard scoped to that namespace", MCP: status, NoClosest: true},
+	{Code: ActorMismatch, Family: FamilyDelivery, Meaning: "Pacto checked the user, groups or login an Operation or an Approval records against the user creating it, and they differ", Next: "propose with pacto delivery propose or approve with pacto delivery approve, which record who you are", MCP: readOnly},
+	{Code: OperationInvalid, Family: FamilyDelivery, Meaning: "Pacto checked the form of the Operation: a correlation ID of at most 128 printable ASCII characters and the delivery record finalizer", Next: "pacto delivery propose --stage <stage> --type <type>, which sets both", MCP: opPlan},
+	{Code: WrittenByPacto, Family: FamilyDelivery, Meaning: "Pacto checked an operation type, a name, a field or a status that only the Pacto delivery promoter or recorder writes, and the request writes it", Next: "leave it to Pacto and read it with pacto delivery get <operation>", MCP: readOnly},
+	{Code: PointerGuarded, Family: FamilyDelivery, Meaning: "Pacto checked who changes a delivery pointer, what applies it or the trusted root it verifies against, and only break-glass, the GitOps controller or the promoter changes them", Next: "pacto delivery propose --stage <stage> --to <digest>, or use break-glass", MCP: opPlan},
+	{Code: ControllerOutOfBounds, Family: FamilyDelivery, Meaning: "Pacto checked what its own controllers write and the promoter or the recorder reached outside the objects and fields it may change", Next: "pacto delivery status, then read the logs of the promoter and the recorder", MCP: status},
+
+	// member
+	{Code: NotForThisCluster, Family: FamilyMember, Meaning: "Pacto checked the member the request names and it is another cluster", Next: nextPlan, MCP: status},
+	{Code: RequestExpired, Family: FamilyMember, Meaning: "Pacto checked the request's expiry and it passed", Next: "a person signs the request again: " + nextMember, MCP: status},
+	{Code: AmbiguousStage, Family: FamilyMember, Meaning: "Pacto checked the member for the Stage of the service and environment and found more than one", Next: "keep one Stage of the service in the environment on the member", MCP: status},
+	{Code: OutsideAllowlist, Family: FamilyMember, Meaning: "Pacto checked the member's allow list and the request is outside it", Next: "a cluster admin of the member widens delivery.remote.allow", MCP: status},
+	{Code: NotAllowedHere, Family: FamilyMember, Meaning: "Pacto checked that the requester may propose in the Stage's namespace on the member and they may not", Next: "a cluster admin of the member grants the requester edit in the namespace", MCP: status},
+	{Code: MemberRequestNeedsPerson, Family: FamilyMember, Meaning: "Pacto checked who signs member requests and only a person does", Next: "a person signs: pacto delivery propose --member <member> --confirm", MCP: status, Person: true},
+	{Code: NotAMember, Family: FamilyMember, Meaning: "Pacto checked the members the hub reads and the one named is not among them", Next: "pacto cluster list --registry <registry>", MCP: status},
+	{Code: StageOrMembers, Family: FamilyMember, Meaning: "Pacto checked the request and it names both a Stage and members", Next: "name either the Stage or the members", MCP: status},
+	{Code: MemberRecorderUnknown, Family: FamilyMember, Meaning: "Pacto checked the member's recorder and the hub knows none", Next: "pacto cluster list --registry <registry>", MCP: status},
+	{Code: DigestRequired, Family: FamilyMember, Meaning: "Pacto checked the request for a target digest and it names none", Next: "pass --to <sha256 digest>", MCP: status},
+	{Code: MemberTakesNoRequests, Family: FamilyMember, Meaning: "Pacto checked the member and it takes no requests", Next: "plan for a member that takes requests", MCP: status},
+	{Code: IssuerNotAccepted, Family: FamilyMember, Meaning: "Pacto checked the issuer of the request and the member does not accept it", Next: "a cluster admin of the member accepts the hub's issuer", MCP: status},
+	{Code: PlacementUnknown, Family: FamilyMember, Meaning: "Pacto checked where the service is placed and could not read it", Next: "pacto cluster list --registry <registry>", MCP: status},
+	{Code: MemberNotPlaced, Family: FamilyMember, Meaning: "Pacto checked the member's placement and the service is not placed there", Next: "pacto cluster list --registry <registry>", MCP: status},
+	{Code: NoMembers, Family: FamilyMember, Meaning: "Pacto checked the members this host reads and it reads none", Next: "run the command on the hub", MCP: status},
+
+	// sign-in
+	{Code: LoginRequired, Family: FamilySignIn, Meaning: "Pacto checked the session and nobody is signed in", Next: "sign in to the dashboard", NoClosest: true},
+	{Code: LoginNotConfigured, Family: FamilySignIn, Meaning: "Pacto checked the dashboard's sign-in and none is configured, so it takes no decisions", Next: "configure sign-in on the dashboard", NoClosest: true},
+	{Code: BearerRefused, Family: FamilySignIn, Meaning: "Pacto checked the bearer token and the dashboard did not accept it", Next: "sign in with a token the cluster accepts", NoClosest: true},
+	{Code: TokenAudienceRequired, Family: FamilySignIn, Meaning: "Pacto checked the ServiceAccount token and it was not minted for the dashboard", Next: "kubectl create token <serviceaccount> --audience <dashboard audience>", NoClosest: true},
+	{Code: SignInLinkNeedsDashboardToken, Family: FamilySignIn, Meaning: "Pacto checked the sign-in link and it carries a token not minted for the dashboard", Next: "paste your own token in the sign-in form", NoClosest: true},
+	{Code: SignInLinkReadsFleet, Family: FamilySignIn, Meaning: "Pacto checked the session and a sign-in link only reads the fleet", Next: "sign in with your own login to write", NoClosest: true},
+	{Code: IdentityRequired, Family: FamilySignIn, Meaning: "Pacto checked the session for an identity to write as and found none", Next: "sign in to the dashboard", NoClosest: true},
+
+	// call
+	{Code: ArgumentInvalid, Family: FamilyCall, Meaning: "An argument of the call is missing or not valid", Next: "fix the argument the path names and call again", MCP: "the same tool with a valid argument"},
+	{Code: InterfaceUnavailable, Family: FamilyCall, Meaning: "The interface the tool calls is not available from this server", Next: "pacto fleet get <service>", MCP: "pacto_fleet_get"},
+	{Code: CallFailed, Family: FamilyCall, Meaning: "Pacto could not finish the call; whether it wrote anything is unknown", Next: "read back before you retry: " + nextDeclare + " or pacto delivery get <operation>", MCP: "pacto_delivery_get, pacto_fleet_get or " + declareDryRun},
+}

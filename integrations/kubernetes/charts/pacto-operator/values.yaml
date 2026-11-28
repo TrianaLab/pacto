@@ -70,6 +70,21 @@ crossplane:
     # `<registry>/pacto-inferred/crossplane-<clusterID>/services`. Needs registry
     # and a cluster-wide operator. The operator only reads XRDs and Compositions.
     enabled: true
+  adapter:
+    # -- Run Pacto's Crossplane provider adapter under profile idp: a separate
+    # Deployment with its own ServiceAccount and key that applies the provision
+    # intents the delivery recorder signed and reports them to the Evidence
+    # Server. The operator runs it only while Crossplane is served, the Evidence
+    # Server runs and the recorder is on. Its write access comes only from the
+    # per-XRD aggregate-to-edit ClusterRoles Crossplane creates (see the chart
+    # README, Privileges). Turning it off removes the Deployment, never an XR.
+    enabled: true
+    # -- Provider repositories (registry/path prefixes, no trailing slash) the
+    # adapter's key may report ResourceProvisioned about. Empty is `registry`.
+    providerRepositories: []
+    # -- Resource requests and limits for the adapter container. Empty uses the
+    # built-in defaults.
+    resources: {}
 
 # -- namespace/name of an existing Secret that authenticates to `registry`, for
 # a registry without workload identity. Pacto proposes one it saw running pods
@@ -640,7 +655,10 @@ fingerprints:
   # the cluster serves, or a `label` or `annotation` key on a workload. Data
   # sources reads `promotion owned by <product>` for each one found, with the
   # entry's optional `offer` (`id`, `text`, an `https` `doc`) as the Pacto
-  # integration that row offers. These three are examples of an open list: add any IDP's promoter, public or
+  # integration that row offers. While the cluster serves a promoter's `crd`,
+  # or Pacto cannot check, delivery only gates: it creates no Stage, namespace
+  # or applier and writes no pointer. A workload a promoter's `label` or
+  # `annotation` marks reads `external: <product>`. These three are examples of an open list: add any IDP's promoter, public or
   # private, as one more entry, or set it to null for none.
   promoters:
     - product: Kargo
@@ -747,7 +765,8 @@ delivery:
       - production
     # -- Create the namespace a service is placed in when it does not exist. A declared or observed
     # placement gets it at once; any other once a person runs
-    # `pacto delivery ladder confirm --create-namespaces`. Pacto labels it and never deletes it.
+    # `pacto delivery ladder confirm --create-namespaces`. Pacto labels it and keeps it unless
+    # delivery.uninstall.deleteNamespaces is set.
     # Refused with `profile: hardened`
     createNamespaces: false
     # -- How long a Stage Pacto created is kept after its environment leaves the installation ladder
@@ -755,6 +774,15 @@ delivery:
     # objects and deployer account it created (a Go duration). Hand-written Stages, namespaces and
     # workloads are never deleted
     retireAfter: 168h
+
+  uninstall:
+    # -- How long helm uninstall waits for the recorder to record concluded operations before it
+    # releases their finalizers and logs the ones left unrecorded (a Go duration). The hook Job's log:
+    # `kubectl logs -n <release namespace> job/<fullname>-delivery-uninstall`
+    wait: 2m
+    # -- Delete the namespaces Pacto created for services, as its private state records them, on helm
+    # uninstall, with every workload in them. Off: they are kept
+    deleteNamespaces: false
 
   # Who may publish a version a Stage with `candidates.registry` accepts. These are the only trust
   # inputs the chart holds: the publisher rule's registry, the Sigstore root and the bootstrap
@@ -777,6 +805,12 @@ delivery:
     # -- A Sigstore trusted root (`trusted_root.json`) publisher signatures must chain to, for a
     # private Sigstore. Empty uses public-good Sigstore
     trustedRoot: ""
+    # -- The namespaces Pacto creates pointers in that verify against `trustedRoot`. Each gets a Role
+    # and RoleBinding letting the promoter create, rotate and retire the one Secret `pacto-trusted-root`
+    # there: no ClusterRole names Secrets. The namespaces must exist. In a namespace not listed, Pacto
+    # creates no pointer while `trustedRoot` is set and says which namespace to add. Keep a namespace
+    # listed after removing `trustedRoot` until its last pointer is retired, so the copy is deleted
+    trustedRootNamespaces: []
 
   metrics:
     # -- Expose the promoter's metrics (plain HTTP, port 8080) through a Service. The recorder's come with `delivery.recorder.monitoring`

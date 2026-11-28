@@ -62,8 +62,8 @@ type StatsEvent struct {
 
 // StatsServices is the demo's topology: the story services on test then prod,
 // checkout's prod-eu and prod-us fed by test, audit-log's prod Stage fed by
-// new artifacts and notification-worker's prod Stage fed by another cluster's
-// records.
+// new artifacts, notification-worker's prod Stage fed by another cluster's
+// records and receipts, whose Stages Pacto created, on test then prod.
 func StatsServices() []StatsService {
 	var out []StatsService
 	for _, name := range []string{"payments", "checkout", "orders", "fraud", "pay-agent"} {
@@ -76,6 +76,9 @@ func StatsServices() []StatsService {
 			panic(err) // ponytail: embedded at build time; TestEveryContractValidates reads the same files
 		}
 		for _, v := range versions {
+			if slices.Contains(promoteRefused[name], v.Name()) {
+				continue
+			}
 			rev, err := Revision(name, v.Name())
 			if err != nil {
 				panic(err)
@@ -91,8 +94,18 @@ func StatsServices() []StatsService {
 	}
 	return append(out,
 		StatsService{Name: "audit-log", Stages: []StatsStage{{Namespace: Prod, Name: "audit-log", Environment: Prod, Upstream: "artifact"}}},
-		StatsService{Name: "notification-worker", Stages: []StatsStage{{Namespace: Prod, Name: "notification-worker", Environment: Prod, Upstream: "records"}}})
+		StatsService{Name: "notification-worker", Stages: []StatsStage{{Namespace: Prod, Name: "notification-worker", Environment: Prod, Upstream: "records"}}},
+		StatsService{Name: "receipts", Stages: []StatsStage{
+			{Namespace: Test, Name: "receipts", Environment: Test, Upstream: "artifact"},
+			{Namespace: Prod, Name: "receipts", Environment: Prod, Upstream: "stage:" + Test + "/receipts"},
+		}})
 }
+
+// promoteRefused are the published story versions no Stage ever runs: a gate
+// refuses every promote of them (payments 2.4.4, B-readiness). The run records
+// keep them out of the services' revisions, so the stats never count one as a
+// service's newest revision and the revision indexes below do not move.
+var promoteRefused = map[string][]string{"payments": {"2.4.4"}}
 
 // historyDigest is the contract digest of synthetic history revision n.
 func historyDigest(service string, n int) string {
@@ -363,7 +376,7 @@ func held(e StatsEvent, d time.Duration, by Persona) StatsEvent {
 
 // storyEvents are the newest 30 days: the payments story. Revision indexes
 // are the story versions in order (payments 2.3.0, 2.4.0, 2.4.1, 2.4.2, 2.4.3,
-// 3.0.0). orders' promotes have no publish record, so their lead time is
+// 3.0.0; 2.4.4 is in promoteRefused). orders' promotes have no publish record, so their lead time is
 // unknown; prod-us promotes once, so its other weeks have no rate; pay-agent's
 // gate is unverified; test's newest week holds a rollback and no succeeded
 // promote, so its rollback rate has nothing to count; and the oldest two days
@@ -421,6 +434,10 @@ func storyEvents() []StatsEvent {
 		blockedImpact(ago(10, 9), "payments", 0, 5, 1, 1),
 		// audit-log's Stage is frozen while its candidates verify no publisher.
 		operation(ago(9, 10), delivery.TypeFreeze, "audit-log", Prod, -1, -1, delivery.Succeeded, "", Alice),
+		// receipts' Stages, which Pacto created, hold every promote for a person
+		// until its service-wide raise: alice approves one in test, then in prod.
+		held(promote(ago(9, 8), "receipts", Test, -1, -1), 20*time.Minute, Alice),
+		held(promote(ago(9, 6), "receipts", Prod, -1, -1), 20*time.Minute, Alice),
 		// fraud publishes for the first time.
 		publishRun(ago(8, 10), "fraud", -1, 0),
 		promote(ago(8, 8), "fraud", Test, -1, 0),

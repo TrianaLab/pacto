@@ -272,3 +272,24 @@ func TestVerifierSkipsTemplateKeys(t *testing.T) {
 		t.Error("For named a template key")
 	}
 }
+
+func TestProvisionKeysDropsUnscopedKeys(t *testing.T) {
+	trust := TrustConfig{Keys: []TrustedKey{
+		{Name: "any"}, // no streams: every stream, never a provision key
+		{Name: "pattern", Streams: []string{"provisions/*"}},
+		{Name: "scoped", Streams: []string{"c/*/*", "provisions/cid"}},
+		{Name: "revoked", Streams: []string{"provisions/cid"}, UntilSeq: 3, UntilRecord: "r"},
+		{Name: "runner", Role: RoleRunner, Streams: []string{"provisions/cid"}},
+	}}
+	got := trust.ProvisionKeys("cid")
+	if len(got.Keys) != 1 || got.Keys[0].Name != "scoped" || strings.Join(got.Keys[0].Streams, ",") != "provisions/cid" {
+		t.Fatalf("provision keys %+v", got)
+	}
+}
+
+func TestProvisionKeysDropsOtherClusterStreams(t *testing.T) {
+	trust := TrustConfig{Keys: []TrustedKey{{Name: "other", Streams: []string{"provisions/other"}}}}
+	if got := trust.ProvisionKeys("cid"); len(got.Keys) != 0 {
+		t.Fatalf("another cluster's key: %+v", got)
+	}
+}

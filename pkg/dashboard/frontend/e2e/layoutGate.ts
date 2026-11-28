@@ -144,6 +144,14 @@ export function installScaleFixture(): void {
     if (route === '/api/capabilities' && (window as unknown as { __pactoNoDeclare?: boolean }).__pactoNoDeclare) { doc.declare = false; doc.declareTemplate = false; }
     // #600 P32: a dashboard started with --portal-name and --portal-entity-url, the name at its longest.
     if (route === '/api/capabilities' && (window as unknown as { __pactoPortal?: boolean }).__pactoPortal) doc.portal = { name: longName('Organization developer portal'), entityURL: 'https://catalog.example/{kind}/{name}' };
+    // Create service (515-S6): 'off' is a host that creates nothing (no registry), the
+    // golden path page as it always was; 'portal' adds a configured portal; any other
+    // mode creates here.
+    const createMode = (window as unknown as { __pactoCreateService?: CreateServiceMode }).__pactoCreateService;
+    if (route === '/api/capabilities' && createMode) {
+      doc.createService = createMode !== 'off';
+      if (createMode === 'portal') doc.portalCreateURL = `https://${longName('backstage')}.example.com/create`;
+    }
     // 510-S9: `sessionStorage['fixture.mcp'] = 'served'` answers as a token sign-in dashboard that
     // serves /mcp (a signed-in pacto-viewer), so the Connect an agent line shows its URL and
     // snippet instead of the demo's text. `issuer` answers as an issuer-only dashboard: /mcp at
@@ -178,7 +186,7 @@ export function installScaleFixture(): void {
     // A narrowed list (a domain, an owner, a status, a service, an offering's consumers)
     // keeps the engine's total: the fixture leaves the tallies that link to it (an
     // offering's phases, the non-compliant rankings) alone.
-    const narrowed = ['businessDomain', 'service', 'consumes', 'ownerKey', 'owner', 'status', 'ownership', 'sourceHealth', 'text', 'createdFrom', 'failed', 'lifecycle', 'gap', 'class', 'declaration', 'cluster'].some((k) => q.get(k));
+    const narrowed = ['businessDomain', 'service', 'consumes', 'ownerKey', 'owner', 'status', 'ownership', 'sourceHealth', 'text', 'createdFrom', 'failed', 'lifecycle', 'gap', 'class', 'declaration', 'cluster', 'consumable'].some((k) => q.get(k));
     // The golden path list keeps the engine's paths: a fleet has a handful.
     if (route === '/api/fleet/entities' && Number(q.get('limit') || 25) > 1 && !narrowed && q.get('template') !== 'only') {
       const total = LIST_TOTAL[q.get('kinds') || ''];
@@ -208,7 +216,7 @@ export function installScaleFixture(): void {
       });
       const ag = doc.aggregate as Record<string, unknown> | undefined;
       // Only the bare failed list is the figure's: a failed list narrowed further keeps the engine's answer.
-      if (q.get('failed') && !q.get('lifecycle') && !q.get('text')) {
+      if (q.get('failed') && !q.get('lifecycle') && !q.get('text') && !q.get('consumable')) {
         const n = FAILED_OFFERINGS.length + FAILED_BEYOND;
         // The figure's failed offerings are made up, so the engine lists none of them:
         // stand-ins fill the page and the total is what the Failed station lists.
@@ -224,6 +232,32 @@ export function installScaleFixture(): void {
       } else if (ag && !narrowed && Number(q.get('limit') || 25) > 1) {
         offeringAgg(ag, LIST_TOTAL.offering);
       }
+    }
+    // 515-S9: consumable offering rows at their longest, a 200-character version, long
+    // classes, tunable fields and publisher, and more providers than the row lists. Stand-ins
+    // fill an empty page. A consumable row is never
+    // past sunset and lists only the providers you may see.
+    if (route === '/api/fleet/entities' && q.get('kinds') === 'offering' && q.get('consumable')) {
+      let ents = doc.entities as Record<string, unknown>[];
+      if (!ents.length) {
+        ents = Array.from({ length: 4 }, (_, i) => ({ kind: 'offering', key: `load-consumable-${i}`, label: longName(`load-consumable-${i}`), offering: `load-consumable-${i}`,
+          owner: longName(`owner-${i}`), services: 14, consumers: 30 + i, failedRequests: 0, availability: 'available', availabilityProvenance: 'observed', href: `/fleet/offerings/load-consumable-${i}` }));
+        doc.entities = ents;
+        doc.count = ents.length;
+        page(doc, ents.length);
+      }
+      ents.forEach((r, i) => {
+        r.lifecycle = i % 2 ? 'deprecated' : 'supported';
+        for (const k of ['hiddenConsumers', 'hiddenProviders', 'targetsUnknown']) delete r[k];
+        const version = `17.0.0-${'rc.'.repeat(70)}`.slice(0, 200);
+        r.consumable = { providersTotal: 14, providersTruncated: true, providers: [{
+          service: { kind: 'service', key: `load-provider-${i}`, label: longName(`load-provider-${i}`) }, version, digest: `sha256:${'4c1e5a'.repeat(11)}`, acceptance: 'publisher', lifecycle: r.lifecycle,
+          publisher: `${signer.subject}-${i}`,
+          classes: Array.from({ length: 6 }, (_, j) => longName(`class-${i}-${j}`).slice(0, 63)),
+          parameters: Array.from({ length: 8 }, (_, j) => ({ configuration: 'provisioning', path: longName(`spec.parameters.tunable-field-${j}`), tier: j % 2 ? 'contract' : 'tunable', required: true, sensitive: false })),
+          parametersTotal: 8, parametersTruncated: false, guarantees: [], schemaPaths: ['configuration/provisioning.schema.json'],
+        }] };
+      });
     }
     // 515-S4: the inferred offering rows at their longest, a 63-character offering read
     // from a long source object with a dozen classes; and, behind a flag, no declared
@@ -807,6 +841,15 @@ export function installScaleFixture(): void {
     // The inbox figure at fleet scale: 60 environments with long names, a declared chain
     // through some of them and counts in the thousands. Only the figure's tallies change;
     // the lists stay the engine's, and the figure caps itself at seven stations.
+    // The demo's service-wide raise at its largest (511-S7): 16 Stages with long names
+    // on its change page, where a person approves it.
+    if (route === '/api/delivery/operations/test/receipts-ramp-0a1b2c3d4e') {
+      const e = doc.explanation as { spec: { params?: Record<string, unknown> }; stage?: { service?: { name?: string } } } | undefined;
+      const op = doc.operation as { spec: { params?: Record<string, unknown> } } | undefined;
+      const stages = Array.from({ length: 16 }, (_, i) => `${longName(`namespace-${i}`)}/${longName(`stage-${i}`)}`);
+      for (const spec of [e?.spec, op?.spec]) if (spec) spec.params = { ...spec.params, stages };
+      if (e?.stage?.service) e.stage.service.name = longName('receipts');
+    }
     if (route === '/api/delivery/inbox') {
       doc.byEnvironment = Array.from({ length: 60 }, (_, i) => {
         const environment = longName(`prod-${i}`);
@@ -815,6 +858,17 @@ export function installScaleFixture(): void {
       // A frozen row's unfreeze offer at its longest reason.
       for (const r of (doc.frozen as Record<string, unknown>[] | undefined) ?? []) {
         for (const o of (r.offers as Record<string, unknown>[] | undefined) ?? []) o.reason = longName(String(o.reason ?? 'offer'));
+      }
+      // A service-wide raise at its largest (511-S7): one item for 16 Stages with long
+      // names, collapsed, and Stages the reader cannot see counted under them.
+      if (Array.isArray(doc.held)) {
+        const svc = longName('payments');
+        doc.held.push({ namespace: 'test', name: `${longName('payments')}-ramp-0123456789`, stage: 'payments', service: svc, type: 'delivery.pacto.trianalab.io/autonomy-ramp',
+          phase: 'Held', decision: 'approve', owners: [longName('team-payments')], consumers: [],
+          question: `Raise ${svc} to automatic staging and approval-gated production (12 verified staging promotions, 0 rollbacks)? Production keeps approval.`,
+          stages: Array.from({ length: 16 }, (_, i) => `${longName(`namespace-${i}`)}/${longName(`stage-${i}`)}`), hiddenStages: 1234 });
+        const pg = doc.heldPage as { total: number } | undefined;
+        if (pg) pg.total += 1;
       }
       // The installation ladder proposal at its largest (511-S5): 16 proposed rungs with
       // long names and sources and the full 64-hex digest the command carries.
@@ -832,7 +886,7 @@ export function installScaleFixture(): void {
       if (counts) {
         counts.byEnvironment = Array.from({ length: 60 }, (_, i) => ({
           environment: longName(`prod-${i}`), tier: 'prod', stages: 900, failed: (i * 37) % 120, frozen: i % 4, autoHold: i % 3, waiting: (i * 53) % 90,
-          unverified: 40, empty: 2, verified: 900 - 40 - 2 - ((i * 37) % 120) - (i % 4) - (i % 3) - ((i * 53) % 90),
+          unverified: 40, empty: 2, paused: i % 5, verified: 900 - 40 - 2 - (i % 5) - ((i * 37) % 120) - (i % 4) - (i % 3) - ((i * 53) % 90),
           upstream: i ? [longName(`prod-${i - 1}`)] : [],
         }));
       }
@@ -855,6 +909,8 @@ export function installScaleFixture(): void {
         for (const k of ['readyFix', 'readyMessage', 'sourceRevision', 'contractRef']) if (typeof r[k] === 'string') r[k] = longName(r[k] as string);
         const lc = r.lastCheck as { verdicts?: Record<string, unknown>[] } | undefined;
         for (const v of lc?.verdicts ?? []) v.message = longName(String(v.message ?? v.gate));
+        // Every third row is paused (511-S7), its reason at its longest.
+        if (i % 3 === 0) r.paused = { reason: 'PromoterNotSeen', message: longName('promoter not seen for 6m0s'), asOf: '2026-11-25T12:04:00Z' };
         // Every row's placement mark at its longest (511-S5).
         r.source = i % 2 ? 'inferred-confirmed' : 'ladder';
         r.placement = { namespace: longName(`placement-${String(r.namespace)}`), provenance: i % 2 ? 'inferred' : 'observed', source: 'gitops-source',
@@ -866,6 +922,8 @@ export function installScaleFixture(): void {
           placement: { namespace: longName(`namespace-${i}`), provenance: 'inferred', source: 'inferred-from' }, reason: longName(`namespace refused ${i}`) }));
         // and more hidden in namespaces the reader cannot list, counted under the list.
         doc.unplacedHidden = 1234;
+        // Gate-only (511-S7): three long product names own promotion, said once in the lead.
+        doc.promotionOwnedBy = [longName('Kargo'), longName('Argo CD Image Updater'), longName('Flux ImageUpdateAutomation')];
       }
       // The Members block at its longest (514-S6): the last environment placed on 40
       // members with long names in every state, a long reason and next command on each,
@@ -1261,6 +1319,16 @@ export function installScaleFixture(): void {
         if (i % 5 === 4) Object.assign(r, { check: 'member', cluster: i === 4 ? 'productioneuropewestclusterzeroonefortheledgerservicesandothers' : longName(`member-${i}`), code: i % 10 === 4 ? 'Rejected' : 'OutsideAllowlist',
           requiredBump: undefined, baseline: undefined, reason: longName(`member refusal ${i}`) });
       }
+      // refusalNext (512-S7): every row's next command and MCP tool at 200 characters.
+      if (flags.__pactoRefusalNext) {
+        for (const [i, r] of (doc.refusals as Record<string, unknown>[]).entries()) {
+          // Every other row's Next is an instruction in words, which renders as text.
+          const cli = i % 2 ? `move the infrastructure of payments-settlement into an offering ${'and consume it from the contract '.repeat(6)}`.slice(0, 200)
+            : `pacto publish --version 2.0.${i} ${'--registry ghcr.io/acme/payments-settlement '.repeat(5)}`.slice(0, 200);
+          Object.assign(r, { code: r.code ?? 'VersionBumpRequired', cli,
+            mcp: `pacto_check ${'payments-settlement-'.repeat(10)}`.slice(0, 200) });
+        }
+      }
     }
     // A version's lifecycle at its longest: long environment, Stage and record names, a
     // long note and the newest 50 events on every Stage.
@@ -1279,6 +1347,8 @@ export function installScaleFixture(): void {
       }
     }
     if (route === '/api/delivery/autonomy') {
+      // Every row raised with its service's service-wide raise, named at its longest (511-S7).
+      for (const st of (doc.stages as Record<string, unknown>[] | undefined) ?? []) st.raisedWith = `${longName(String(st.service))}-ramp-0123456789`;
       doc.byLevel = [{ level: 'observe', stages: 1200 }, { level: 'advise', stages: 2300 }, { level: 'auto-nonbreaking', stages: 1100 }, { level: 'autonomous', stages: 380 }, { level: '', stages: 20 }];
     }
     if (method === 'POST' && route === '/api/fleet/impact') {
@@ -1614,7 +1684,7 @@ export function installScaleFixture(): void {
   // multiCluster (514-S2) answers every entities list as a view over three clusters with
   // 63-character names: the demo's own cluster, one the reader may not read and one whose
   // review failed, so the Cluster filter, its caption and the Clusters block render.
-  const flags = window as unknown as { __pactoNewSigner?: boolean; __pactoLongPropose?: boolean; __pactoStalePropose?: boolean; __pactoAmbiguousTarget?: boolean; __pactoInferredUnreadable?: boolean; __pactoAccept?: 'plan' | 'refused' | 'breaks' | 'forbidden' | 'execute' | 'drafts' | 'nowrite' | 'nosign' | 'signed'; __pactoNoDeclare?: boolean; __pactoClusterFacts?: boolean | 'dropped' | 'notAllowed' | 'external'; __pactoMultiCluster?: boolean; __pactoDeclare?: DeclareMode; __pactoClusterJoin?: boolean | 'viewer' | 'off' | 'candidates' | 'candidates-zero' | 'candidates-fail'; __pactoInspected?: boolean };
+  const flags = window as unknown as { __pactoNewSigner?: boolean; __pactoLongPropose?: boolean; __pactoStalePropose?: boolean; __pactoAmbiguousTarget?: boolean; __pactoInferredUnreadable?: boolean; __pactoAccept?: 'plan' | 'refused' | 'breaks' | 'forbidden' | 'execute' | 'drafts' | 'nowrite' | 'nosign' | 'signed'; __pactoNoDeclare?: boolean; __pactoClusterFacts?: boolean | 'dropped' | 'notAllowed' | 'external'; __pactoMultiCluster?: boolean; __pactoDeclare?: DeclareMode; __pactoClusterJoin?: boolean | 'viewer' | 'off' | 'candidates' | 'candidates-zero' | 'candidates-fail'; __pactoInspected?: boolean; __pactoCreateService?: CreateServiceMode; __pactoDeliveryClusters?: boolean; __pactoRefusalNext?: boolean };
   const shortOf = (v: unknown) => [...memo].find(([, l]) => l === v)?.[0] ?? v;
   const engineBody = (path: string, body: string | null): string | null => {
     if (!flags.__pactoLongPropose || !body || !/^\/api\/delivery\/(plan|operations)$/.test(path)) return body;
@@ -2006,6 +2076,23 @@ export function installScaleFixture(): void {
   // unreadable) and a draft's own plan with what nothing backs; a refusal with the
   // command; and the page back from a signing login, Publish one click away.
   const DECLARE_INTENT = `sha256:${'b3'.repeat(32)}`;
+  const CREATE_INTENT = `sha256:${'c5'.repeat(32)}`;
+  const CREATE_PATH = `oci://ghcr.io/${longName('acme')}/http-service@sha256:${'7c'.repeat(32)}`;
+  type CreateParameter = { configuration: string; path: string; type: string; tier: string; enum?: string[]; default?: string; minimum?: number; maximum?: number; sensitive?: boolean };
+  type CreateGuarantee = { interface: string; guarantees: Record<string, string>; text: string };
+  const CREATE_OFFERINGS: { offering: string; version: string; requested: boolean; classes: string[]; parameters: CreateParameter[]; guarantees?: CreateGuarantee[] }[] = [
+    { offering: 'postgresql', version: '17.0.0', requested: true, classes: ['standard', 'premium', `regional-${'replicated-'.repeat(4)}`],
+      parameters: [
+        { configuration: 'provisioning', path: 'size', type: 'string', tier: 'contract', enum: ['small', 'medium', 'large'], default: 'small' },
+        { configuration: 'provisioning', path: 'storageGi', type: 'integer', tier: 'tunable', minimum: 10, maximum: 500 },
+        { configuration: 'provisioning', path: 'backups.retentionDays', type: 'integer', tier: 'tunable', minimum: 1, maximum: 35 },
+        { configuration: 'provisioning', path: `maintenance.${'preferredWindow'.repeat(4)}`, type: 'integer', tier: 'contract', minimum: 0, maximum: 23 },
+        { configuration: 'provisioning', path: `credentials.${'administratorPassword'.repeat(3)}`, type: 'string', tier: 'contract', sensitive: true },
+      ],
+      guarantees: [{ interface: longName('sql'), guarantees: { timeout: '5s', availability: '99.95%' }, text: 'availability 99.95%, timeout 5s' }] },
+    ...[0, 1, 2].map((i) => ({ offering: `objectstore-${'archive-'.repeat(6)}${i}`.slice(0, 63), version: `1.${i}.0`, requested: false, classes: [],
+      parameters: [{ configuration: 'bucket', path: 'retentionDays', type: 'integer', tier: 'contract', minimum: 1, maximum: 3650 }] })),
+  ];
   const declareAnswer = (body: string | null) => {
     const mode = flags.__pactoDeclare;
     const b = JSON.parse(body || '{}') as { fromDraft?: { tag?: string }; serviceKey?: string };
@@ -2030,9 +2117,13 @@ export function installScaleFixture(): void {
     const repo = `ghcr.io/${longName('acme')}/${name}`;
     const who = `${longName('ana')}@acme.example`;
     const command = `pacto declare ${name} --namespace ${longName('shop')} --registry ghcr.io/${longName('acme')}`;
-    if (mode === 'refused') {
+    if (mode === 'refused' || mode === 'longnext') {
+      // longnext (512-S7): the catalog shape at its longest, a 200-character next command,
+      // path, closest value and MCP tool.
+      const long = mode === 'longnext' ? { cli: `${command} --accept ${'payments-service-'.repeat(12)}`.slice(0, 200), path: `owner.team/${'settlement-reconciliation-'.repeat(8)}`.slice(0, 200),
+        closest: `team-${'billing-ledger-'.repeat(14)}`.slice(0, 200), mcp: `pacto_declare ${'{"dry_run":true}'.repeat(12)}`.slice(0, 200) } : {};
       return { signing: { mode: 'none', reason: longName('a token sign-in signs nothing') }, write: { available: false, reason: longName('the installation gave the dashboard no push credential: run the command') }, command,
-        refusal: { code: 'OWNER_SIGNER_NOT_ALLOWED', message: `${who} may not set the owner of ${name}: ${longName('the owner policy names who may')}`, command: `${command} --accept ${longName('payments-service')}` } };
+        refusal: { code: 'OWNER_SIGNER_NOT_ALLOWED', message: `${who} may not set the owner of ${name}: ${longName('the owner policy names who may')}`, command: `${command} --accept ${longName('payments-service')}`, path: 'owner.team', ...long } };
     }
     const deps = Array.from({ length: 12 }, (_, i) => longName(`provider-${i}`));
     const ranges = deps.map((d, i) => ({ dependency: d, compatibility: i % 3 === 0 ? `^${i + 1}.0.0` : 'unknown', proposed: i % 3 === 2 ? undefined : `^${i + 1}.0.0`,
@@ -2062,6 +2153,62 @@ export function installScaleFixture(): void {
     return { plan, drafts, draftsTotal: drafts ? 27 : undefined, command: `${command} --intent ${DECLARE_INTENT}`, prCli: `${command} --pr`,
       signing: signed ? { mode: 'fresh-login', identity: who } : { mode: 'none', reason: longName('a token sign-in signs nothing') },
       write, signTicket: signed ? 't'.repeat(43) : undefined, signedIn: mode === 'signed' };
+  };
+  // Create service (515-S6) at its longest: a 64-hex digest-pinned path, four offerings
+  // (the requested one tiered, with classes and a long field), long identities and
+  // revision; every number over a field's maximum refused at its field with the clamped
+  // value and both fixes; 'forbidden' is the 403 a SubjectAccessReview denial gives and
+  // 'refused' a taken name; 'draftlink' lists the person's draft-1, which a review link
+  // opens, and 'pull' publishes more files than a zip carries.
+  const createServiceAnswer = (body: string | null) => {
+    const mode = flags.__pactoCreateService;
+    const b = JSON.parse(body || '{}') as { name?: string; owner?: string; namespace?: string; offerings?: { offering: string; values?: Record<string, unknown> }[]; fromDraft?: { tag: string } };
+    const name = b.name || 'invoices';
+    const init = `pacto init ${name} --from ${CREATE_PATH} --owner ${b.owner || 'billing'} --registry ghcr.io/${longName('acme')}`;
+    if (mode === 'forbidden') return { status: 403, body: { status: 403, title: 'Forbidden', code: 'NotAllowed', detail: `alice may not create services in ${b.namespace || 'team-billing'}` } };
+    const signing = { mode: 'fresh-login', identity: 'alice@acme.io' };
+    const base = { offerings: CREATE_OFFERINGS, signing, write: { available: true } };
+    if (mode === 'refused') {
+      return { status: 200, body: { ...base, refusal: { code: 'ServiceExists', message: `${name} is already taken in this registry: pick another name, or adopt your own service with pacto declare`, command: init } } };
+    }
+    // The values as dotted paths, the way the offering's fields name them.
+    const flat = (o: Record<string, unknown>, at = ''): [string, unknown][] => Object.entries(o).flatMap(([k, v]) => v && typeof v === 'object' ? flat(v as Record<string, unknown>, `${at}${k}.`) : [[`${at}${k}`, v] as [string, unknown]]);
+    const refusals = (b.offerings ?? []).flatMap((o) => flat(o.values ?? {}).flatMap(([k, v]) => {
+      const p = CREATE_OFFERINGS.find((x) => x.offering === o.offering)?.parameters.find((x) => x.path === k);
+      if (!p || typeof v !== 'number' || p.maximum === undefined || v <= p.maximum) return [];
+      return [{ code: 'ParameterOutOfRange', field: `configurations[database].values.${k}`, message: `${k} is ${v}, above the maximum ${p.maximum} the offering allows`, closest: p.maximum,
+        cli: `${init} --set 'configurations[0].values.${k}=${p.maximum}'`, mcp: JSON.stringify({ offerings: [{ offering: o.offering, values: k.split('.').reduceRight<unknown>((v, part) => ({ [part]: v }), p.maximum) }] }) }];
+    }));
+    if (refusals.length) return { status: 200, body: { ...base, refusals } };
+    const repo = `ghcr.io/${longName('acme')}/${name}`;
+    const drafts = mode === 'draftlink' ? [{ tag: 'draft-1', digest: `sha256:${'d1'.repeat(32)}`, state: 'draft', onBehalfOf: 'alice@acme.io', signed: false, asker: { subject: '', issuer: 'none', class: 'agent' } }] : undefined;
+    const valuesFile = { path: 'pacto-create-values.yaml', text: `configurations:\n  - name: database\n    values: {storageGi: 50, ${'note: a-long-value-'.repeat(8)}}\n` };
+    return { status: 200, body: { ...base, drafts, draftsTotal: drafts?.length, signTicket: 't'.repeat(43), signedIn: mode === 'published' || mode === 'pull', consumableCompleteness: 'partial', consumableAsOf: '2026-11-25T09:00:00Z',
+      plan: { service: name, version: '0.1.0', bundleRepo: repo, state: 'declared', owner: b.owner || undefined, intentDigest: CREATE_INTENT,
+        signer: { subject: 'alice@acme.io', class: 'human', source: 'login' }, path: CREATE_PATH, pathName: 'http-service', pathVersion: '1.0.0',
+        signature: { step: 'signature', status: 'unknown', detail: 'signature not checked: no trust config names a template key; pass --trust or add a role: template key to PACTO_DELIVERY_TRUST' },
+        namespace: b.namespace || 'team-billing', revision: `pacto-create:alice@acme.io:2026-11-25T09:00:00Z`, initCli: `${init} --values pacto-create-values.yaml`, valuesFile,
+        files: [{ path: `environments/${longName('production')}.yaml`, text: `database:\n  storageGi: 200\n` }], filesTotal: 1, consumableAsOf: '2026-11-25T09:00:00Z', consumableCompleteness: 'partial',
+        notes: [`a created service: every value comes from the golden path ${CREATE_PATH} and the values you set; review pacto.yaml`],
+        contract: { text: `pactoVersion: "2.5"\nservice:\n  name: ${name}\n  version: 0.1.0\n  origin:\n    ref: ${CREATE_PATH}\n  summary: ${'An HTTP API on the platform runtime '.repeat(6)}\n` },
+        record: { text: 'format: pacto.inferred/v1\nfields: []\n' } } } };
+  };
+  const createServiceAcceptAnswer = (body: string | null) => {
+    const b = JSON.parse(body || '{}') as { name?: string; mode?: string };
+    const name = b.name || 'invoices';
+    const repo = `ghcr.io/${longName('acme')}/${name}`;
+    const init = `pacto init ${name} --from ${CREATE_PATH} --owner billing --registry ghcr.io/${longName('acme')}`;
+    if (b.mode !== 'sign') return { published: `${repo}@sha256:${'e8'.repeat(32)}`, tag: 'draft-1', draft: true, acceptUrl: `#/fleet/services/http-service?create=${name}&draft=draft-1` };
+    const valuesFile = { path: 'pacto-create-values.yaml', text: 'configurations:\n  - name: database\n    values: {storageGi: 50}\n' };
+    if (flags.__pactoCreateService === 'pull') {
+      return { published: `${repo}@sha256:${'e7'.repeat(32)}`, tag: '0.1.0', signed: true, initCli: `${init} --values pacto-create-values.yaml`, valuesFile,
+        pullCli: `pacto pull oci://${repo}@sha256:${'e7'.repeat(32)}`, index: `not indexed in ghcr.io/${longName('acme')}/pacto-index: ${longName('denied')}`, filesTotal: 70,
+        files: [{ path: 'pacto.yaml', text: 'x' }, { path: 'gradle/wrapper/gradle-wrapper.jar', text: '', truncated: true }] };
+    }
+    return { published: `${repo}@sha256:${'e7'.repeat(32)}`, tag: '0.1.0', signed: true, initCli: init, gitCli: `gh repo create <org>/${name} --private --clone && cd ${name} && ${init}`,
+      pullCli: `pacto pull oci://${repo}@sha256:${'e7'.repeat(32)}`, appearsWithin: 'It shows in the fleet within a minute',
+      index: `indexed in ghcr.io/${longName('acme')}/pacto-index`, filesTotal: 2,
+      files: [{ path: 'pacto.yaml', text: `pactoVersion: "2.5"\nservice:\n  name: ${name}\n  version: 0.1.0\n` }, { path: 'interfaces/openapi.yaml', text: 'openapi: 3.1.0\n' }] };
   };
   const declareAcceptAnswer = (body: string | null) => {
     const b = JSON.parse(body || '{}') as { mode?: string };
@@ -2196,6 +2343,60 @@ export function installScaleFixture(): void {
         match: 'unmatched', reason: 'the candidate states no cluster UID' },
     ];
   };
+  // 514-S7: answers read from three clusters. The dashboard's own is complete; a member
+  // with a 63-character name is stale and hides two namespaces; another failed its review
+  // and shows nothing; one more is hidden from the reader. Its rows repeat the first ones
+  // under the same Stage names, so two same-named Stages stand side by side.
+  const CL_HOME = '5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11';
+  const CL_LONG = '9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34';
+  const CL_FAILED = 'c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95';
+  const clName = (s: string) => `${s}-${'x'.repeat(63)}`.slice(0, 63);
+  const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString().replace(/\.\d+Z$/, 'Z');
+  const deliveryClusterListing = () => [
+    { id: CL_HOME, name: 'production', completeness: 'complete', asOf: ago(0) },
+    { id: CL_LONG, name: clName('production-eu-central-1'), completeness: 'partial', asOf: ago(14), hidden: 2,
+      unreadable: [`${longName('payments')}: the member's snapshot is 14m old`] },
+    { id: CL_FAILED, name: clName('production-us-east-2'), completeness: 'partial', why: 'the review of your access took longer than 5s' },
+  ];
+  const twin = <T extends Record<string, unknown>>(rows: unknown, extra: Record<string, unknown> = {}): T[] | undefined => {
+    if (!Array.isArray(rows) || !rows.length) return undefined;
+    return [...rows, ...rows.slice(0, 2).map((r) => ({ ...(r as T), cluster: CL_LONG, ...extra }))] as T[];
+  };
+  const deliveryClusters = (route: string, doc: Record<string, unknown>, cluster: string) => {
+    // A one-Stage history of another cluster names only that cluster beside the dashboard's own, as the server does.
+    if (route === '/api/delivery/history' && cluster) {
+      Object.assign(doc, { clusters: [deliveryClusterListing()[0], { id: cluster, name: clName('production-eu-central-1'), completeness: 'complete', asOf: ago(0) }] });
+    } else if (route === '/api/delivery/inbox' || route === '/api/delivery/environments' || route === '/api/delivery/history') {
+      Object.assign(doc, { clusters: deliveryClusterListing(), hiddenClusters: 1, completeness: 'partial' });
+    }
+    if (route === '/api/delivery/inbox') {
+      const next = { readOnly: true, next: `kubectl config use-context ${clName('production-eu-central-1')} && pacto delivery approve ${longName('payments-promote')} -n prod` };
+      doc.held = twin(doc.held, next) ?? doc.held;
+      doc.errored = twin(doc.errored, next) ?? doc.errored;
+      doc.frozen = twin(doc.frozen) ?? doc.frozen;
+    }
+    if (route === '/api/delivery/environments') doc.environments = twin(doc.environments) ?? doc.environments;
+    if (route === '/api/delivery/history') {
+      doc.histories = cluster ? (doc.histories as Record<string, unknown>[]).map((h) => ({ ...h, cluster })) : twin(doc.histories) ?? doc.histories;
+    }
+    // Change analysis: every consumer runs in two clusters, one of them stale.
+    const cs = doc.consumers as { items?: Record<string, unknown>[]; highlights?: Record<string, unknown>[] } | undefined;
+    if (route === '/api/fleet/impact' && cs) {
+      const meta = (doc.meta ??= {}) as Record<string, unknown>;
+      meta.clusters = [
+        { id: CL_HOME, name: 'production', nameSource: 'context', status: 'available', targets: 40, asOf: ago(0) },
+        { id: CL_LONG, name: clName('production-eu-central-1'), nameSource: 'node-label', status: 'stale', targets: 40, asOf: ago(14) },
+      ];
+      for (const c of [...(cs.items ?? []), ...(cs.highlights ?? [])]) {
+        const ts = (c.targets as Record<string, unknown>[] | undefined) ?? [];
+        c.targets = ts.map((t, i) => {
+          const key = `${i % 2 ? CL_LONG : CL_HOME}/prod/Deployment/${longName(`consumer-target-${i}`)}`;
+          return { ...t, key, label: `prod/Deployment/${longName(`consumer-target-${i}`)}`, href: `/fleet/targets/${encodeURIComponent(key)}` };
+        });
+        c.clusters = [CL_HOME, CL_LONG];
+      }
+    }
+  };
   const wrapped: Serve = async (method, path, body) => {
     body = engineBody(path, body);
     const route = path.split('?')[0];
@@ -2226,6 +2427,13 @@ export function installScaleFixture(): void {
       return { status: 200, contentType: 'application/json', body: JSON.stringify({ signing: { mode: 'none', reason: 'the demo has no sign-in' }, write: { available: true },
         refusal: { code: 'OfferingSchemaOpen', message: `the offering's parameters are not a closed space, open at ${paths.join(', ')}: close each path in a folder (additionalProperties: false, a type, a class enum) and accept it with --dir`,
           command: `pacto declare offering:xbucket --from oci://ghcr.io/acme/pacto-inferred/crossplane-5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/services@sha256:${'4c'.repeat(32)} --registry demo.pacto.local --version 1.0.0` } }) };
+    }
+    if (flags.__pactoCreateService && flags.__pactoCreateService !== 'off' && method === 'POST' && route === '/api/fleet/services') {
+      const a = createServiceAnswer(body);
+      return { status: a.status, contentType: a.status === 200 ? 'application/json' : 'application/problem+json', body: JSON.stringify(a.body) };
+    }
+    if (flags.__pactoCreateService && flags.__pactoCreateService !== 'off' && method === 'POST' && route === '/api/fleet/services/accept') {
+      return { status: 200, contentType: 'application/json', body: JSON.stringify(createServiceAcceptAnswer(body)) };
     }
     if (flags.__pactoDeclare && method === 'POST' && route === '/api/fleet/declare') {
       return { status: 200, contentType: 'application/json', body: JSON.stringify(declareAnswer(body)) };
@@ -2267,7 +2475,10 @@ export function installScaleFixture(): void {
     // and amend renames it.
     const asked = route === '/api/fleet/entities/external' && new URLSearchParams(path.split('?')[1] ?? '').get('key') === 'stripe'
       ? path.replace('key=stripe', 'key=parcel-carrier') : engineName(path);
-    const res = await (real as Serve)(method, asked, body);
+    // One Stage of another cluster: the demo reads only its own, so the fixture asks
+    // for the Stage there and names the cluster on the answer.
+    const askedCluster = flags.__pactoDeliveryClusters && route === '/api/delivery/history' ? new URLSearchParams(path.split('?')[1] ?? '').get('cluster') ?? '' : '';
+    const res = await (real as Serve)(method, askedCluster ? asked.replace(/[?&]cluster=[^&]*/, (m) => (m[0] === '?' ? '?' : '')).replace('?&', '?') : asked, body);
     if (res.status !== 200 || !(res.contentType || '').includes('json')) return res;
     let doc: Record<string, unknown>;
     try { doc = JSON.parse(res.body); } catch { return res; }
@@ -2282,14 +2493,19 @@ export function installScaleFixture(): void {
       return res;
     }
     if (declared) clusterFacts(doc);
+    if (flags.__pactoDeliveryClusters) deliveryClusters(route, doc, askedCluster);
     if (flags.__pactoInspected && method === 'POST' && route === '/api/delivery/plan' && Array.isArray(doc.verdicts)) {
       const refused = [`ClusterRoleBinding ${longName('orders-admin')} is cluster-scoped`, `Deployment ${longName('orders')} is in ${longName('kube-system')}, outside prod`];
       // The fixture's verdict stands in for the demo's own (an inspected Stage plans one).
-      const verdicts = (doc.verdicts as Record<string, unknown>[]).filter((v) => v.gate !== 'pacto.manifests');
+      const verdicts = (doc.verdicts as Record<string, unknown>[]).filter((v) => v.gate !== 'pacto.manifests' && v.gate !== 'pacto.readiness');
       doc.verdicts = verdicts;
       verdicts.push({ gate: 'pacto.manifests', phase: 'pre', result: 'Fail', message: `the version reaches outside prod: ${refused.join('; ')}`,
         citation: { artifact: 'manifests', objects: `${Array.from({ length: 50 }, (_, i) => `Deployment ${longName(`orders-${i}`)}`).join(', ')} and 12 more`, refused: refused.join('; '),
           valuesFile: `${longName('values-production-eu-west')}/values_production_eu_west_1_settlement_reconciliation_ledger_export_partner_feed.yaml`, valuesDigest: 'sha256:' + 'e'.repeat(64) } });
+      // The readiness line at its longest: a Fail naming the 16 claims it caps at.
+      const missing = Array.from({ length: 16 }, (_, i) => longName(`claim-${String(i).padStart(2, '0')}`));
+      verdicts.push({ gate: 'pacto.readiness', phase: 'pre', result: 'Fail', message: `readiness 12 is below minScore 90 (missing: ${missing.join(', ')})`,
+        citation: { code: 'READINESS_BELOW_MINIMUM', score: '12', minScore: '90', missing: missing.join(','), provenance: 'declared' } });
     }
     if (flags.__pactoMultiCluster && method === 'GET' && route === '/api/fleet/entities' && doc.meta) {
       const n63 = (s: string) => `${s}-${'x'.repeat(63)}`.slice(0, 63);
@@ -2310,8 +2526,46 @@ export function installScaleFixture(): void {
     }
     if (flags.__pactoAccept === 'breaks') breakStates(method, route, doc);
     else if (flags.__pactoAccept) acceptProposals(route, doc);
+    provisionFixture(method, route, doc);
     return { ...res, body: JSON.stringify(doc) };
   };
+  // 515-S5: window.__pactoProvision picks one provisioning answer at its longest: a
+  // plan with 20 resource changes (deletes and destructive among them), 20 refused
+  // provisions and a nonconformant resource with 20 long mismatch paths (a wrap that stays
+  // observe-only and one ready to manage beside it), the plan's switch to manage a wrap among them.
+  function provisionFixture(method: string, route: string, doc: Record<string, unknown>) {
+    const mode = (window as unknown as { __pactoProvision?: string }).__pactoProvision;
+    const at63 = (s: string) => (s + '-' + 'x'.repeat(63)).slice(0, 63);
+    if (mode === 'plan' && method === 'POST' && route === '/api/delivery/plan') {
+      const actions = ['delete', 'replace', 'update', 'create'];
+      doc.provision = { environment: longName('production-eu-west-1'), revision: `oci://ghcr.io/acme/${longName('payments')}@sha256:${'7'.repeat(64)}`,
+        unknown: [longName('the evidence server answered for 2 of 3 consumers of this resource')],
+        changes: Array.from({ length: 20 }, (_, i) => ({ action: actions[i % 4], configuration: longName(`configuration-${i}`), name: at63(`payments-database-production-${i}`),
+          namespace: at63(`payments-production-${i}`), offering: i % 2 ? 'postgresql' : longName(`offering-${i}`), class: i % 3 ? longName(`class-${i}`) : undefined,
+          kind: i % 4 === 3 ? undefined : longName('XPostgreSQLInstance'), deletionPolicy: i % 2 ? 'Orphan' : 'Delete', stateful: i % 2 === 1, destructive: i % 4 < 2 && i % 2 === 1,
+          fields: i % 4 === 2 ? Array.from({ length: 6 }, (_, j) => longName(`spec.parameters.field-${j}`)) : undefined,
+          wrap: i === 6 ? 'manage' : undefined })) };
+      const verdicts = (doc.verdicts as Record<string, unknown>[] | undefined) ?? [];
+      doc.verdicts = [...verdicts.filter((v) => v.gate !== 'pacto.impact'), { gate: 'pacto.impact', phase: 'pre', result: 'Unknown', message: longName('delete of a resource no current report shows') },
+        { gate: 'pacto.destructive', phase: 'pre', result: 'Unknown', message: longName('delete XPostgreSQLInstance needs a person') }];
+    }
+    if (mode === 'refusals' && route === '/api/delivery/refusals') {
+      doc.provision = Array.from({ length: 20 }, (_, i) => ({ service: { name: at63(`invoices-reconciliation-${i}`) }, stage: at63(`invoices-production-eu-west-${i}`), namespace: at63(`invoices-production-${i}`),
+        environment: longName(`production-${i}`), codes: ['DestructiveNeedsPerson', 'ProviderCannotSatisfy', 'OfferingNotAccepted'].slice(0, 1 + (i % 3)), refused: [longName(`pacto.destructive: delete ${i}`)],
+        message: longName(`a person rejected the provision ${i}`), next: `pacto delivery propose --namespace ${at63(`invoices-production-${i}`)} --stage ${at63(`invoices-production-eu-west-${i}`)} --type provision`,
+        record: `sha256:${String(i).padStart(64, '9')}`, operation: at63(`invoices-provision-${i}`), at: `2026-11-21T11:${String(59 - i).padStart(2, '0')}:00Z`, verified: i % 2 === 0 }));
+    }
+    if (mode === 'mismatch' && route === '/api/fleet/entities/service') {
+      const used = (doc.service as { consumedOfferings?: { items?: { provisioning?: Record<string, unknown>[] }[] } } | undefined)?.consumedOfferings;
+      // A managed resource that differs, a wrap that stays observe-only and one ready to manage.
+      let k = 0;
+      for (const u of used?.items ?? []) for (const st of u.provisioning ?? []) {
+        const paths = Array.from({ length: 20 }, (_, j) => longName(`spec.parameters.mismatch-${j}`));
+        Object.assign(st, [{ conformance: 'mismatch', mismatches: paths }, { conformance: 'mismatch', wrap: 'observe', mismatches: paths },
+          { wrap: 'ready-to-manage', mismatches: [] }][k++ % 3]);
+      }
+    }
+  }
   Object.defineProperty(window, '__pactoServe', {
     configurable: true,
     get() { return real ? wrapped : undefined; },
@@ -2800,7 +3054,7 @@ const openInferredNoDeclare = async (page: Page) => {
 };
 
 /** The declare fixture's states (513-S6): see declareAnswer in installScaleFixture. */
-export type DeclareMode = 'panel' | 'drafts' | 'refused' | 'signed' | 'expired' | 'nowrite' | 'stale' | 'saved';
+export type DeclareMode = 'panel' | 'drafts' | 'refused' | 'longnext' | 'signed' | 'expired' | 'nowrite' | 'stale' | 'saved';
 
 /** The intent the declare fixture's plan names, which a signing login comes back with. */
 export const DECLARE_INTENT = `sha256:${'b3'.repeat(32)}`;
@@ -2818,8 +3072,12 @@ export const declareRoute = (mode: DeclareMode | '') => async (page: Page) => {
   await page.goto(`/${await a.getAttribute('href')}?declare=1${signed}`);
   await page.reload();
   const panel = page.getByTestId('declare');
-  await expect(panel.getByTestId(mode === 'refused' ? 'refusal' : mode === 'signed' ? 'declare-signed-return' : 'declare-ranges').first()).toBeVisible({ timeout: 30_000 });
-  if (mode === 'panel') {
+  await expect(panel.getByTestId(mode === 'refused' || mode === 'longnext' ? 'refusal' : mode === 'signed' ? 'declare-signed-return' : 'declare-ranges').first()).toBeVisible({ timeout: 30_000 });
+  if (mode === 'longnext') {
+    await expect(panel.getByTestId('refusal-next')).toBeVisible({ timeout: 30_000 });
+    await panel.locator('[data-testid="refusal"] details.rn-more > summary').click();
+    await expect(panel.getByTestId('refusal-mcp')).toBeVisible({ timeout: 30_000 });
+  } else if (mode === 'panel') {
     for (const id of ['declare-contract', 'declare-record']) await panel.getByTestId(id).locator('> summary').click();
   } else if (mode === 'drafts') {
     await panel.getByTestId('declare-drafts').locator('> summary').click();
@@ -2911,6 +3169,81 @@ export const acceptPlanRoute = (mode: 'plan' | 'refused' | 'forbidden' | 'execut
     await expect(block.getByTestId('accept-drafts').locator('li').first()).toBeVisible({ timeout: 30_000 });
   }
   await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
+};
+
+export type CreateServiceMode = 'plan' | 'published' | 'pull' | 'draftlink' | 'forbidden' | 'refused' | 'parameter' | 'portal' | 'off';
+export const CREATE_INTENT = `sha256:${'c5'.repeat(32)}`;
+/** The longest valid service name and namespace the Create service routes type. */
+export const CREATE_NAME = `invoices-${'reconciliation-'.repeat(4)}`.slice(0, 63).replace(/-+$/, '');
+const CREATE_NAMESPACE = `team-${'billing-'.repeat(8)}`.slice(0, 63).replace(/-+$/, '');
+
+/** Opens the http-service golden path page through the Golden paths list, its Create
+ *  service panel in the fixture's mode: planned (pacto.yaml open), refused for a taken
+ *  name, denied by the review, refused at three fields, led by the portal, or back from a
+ *  signing login (the inputs kept as the panel keeps them) and published. Reload: the
+ *  flag is read per answer and the init script runs only on a new document. */
+export const createServiceRoute = (mode: Exclude<CreateServiceMode, 'off'>, name = CREATE_NAME, namespace = CREATE_NAMESPACE) => async (page: Page) => {
+  await page.addInitScript((m) => { (window as unknown as { __pactoCreateService?: string }).__pactoCreateService = m; }, mode);
+  const signedBack = mode === 'published' || mode === 'pull';
+  if (signedBack) {
+    const kept = JSON.stringify({ name, owner: 'billing', namespace, repository: '', revision: '', once: {}, perEnv: {}, env: '', draft: null });
+    await page.addInitScript(([k, v]) => sessionStorage.setItem(k, v), [`pacto-create:${CREATE_INTENT}`, kept]);
+  }
+  await page.goto('/#/fleet/golden-paths');
+  const a = page.locator('main a[href*="/fleet/services/http-service"]').first();
+  await expect(a).toBeVisible({ timeout: 30_000 });
+  const query = signedBack ? `?create=1&signed=${encodeURIComponent(CREATE_INTENT)}` : mode === 'draftlink' ? `?create=${name}&draft=draft-1` : '';
+  await page.goto(`/${await a.getAttribute('href')}${query}`);
+  await page.reload();
+  const panel = page.getByTestId('create-service');
+  if (mode === 'portal') {
+    await expect(panel.getByTestId('create-open-portal')).toBeVisible({ timeout: 30_000 });
+  } else if (mode === 'draftlink') {
+    await expect(panel.getByTestId('create-draft-link')).toBeVisible({ timeout: 30_000 });
+  } else if (signedBack) {
+    await panel.getByTestId('create-publish').click({ timeout: 30_000 });
+    await expect(panel.getByTestId('create-result')).toBeVisible({ timeout: 30_000 });
+  } else {
+    await panel.getByTestId('create-name').fill(name, { timeout: 30_000 });
+    await panel.getByTestId('create-owner').fill('billing');
+    await panel.getByTestId('create-namespace').fill(namespace);
+    await panel.getByTestId('create-review').click();
+    await expect(panel.getByTestId(mode === 'plan' || mode === 'parameter' ? 'create-plan' : 'refusal').first()).toBeVisible({ timeout: 30_000 });
+    if (mode === 'plan') {
+      await panel.getByTestId('create-contract').locator('> summary').click();
+      await panel.getByTestId('create-guarantees').first().locator('> summary').click();
+    }
+    if (mode === 'parameter') {
+      const param = (path: string) => panel.locator(`[data-testid="create-param"][data-field="${path}"] input`).first();
+      await param('storageGi').fill('900');
+      await param('backups.retentionDays').fill('99');
+      await param(`maintenance.${'preferredWindow'.repeat(4)}`).fill('99');
+      await panel.getByTestId('create-review').click();
+      await expect(panel.getByTestId('create-refusal')).toHaveCount(3, { timeout: 30_000 });
+    }
+  }
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
+};
+
+/** Opens Golden paths with Create service open on the list. */
+const createServiceListRoute = async (page: Page) => {
+  await page.addInitScript(() => { (window as unknown as { __pactoCreateService?: string }).__pactoCreateService = 'plan'; });
+  await page.goto('/#/fleet/golden-paths');
+  await page.reload();
+  await page.getByTestId('create-service-toggle').click({ timeout: 30_000 });
+  await expect(page.getByTestId('golden-path-create-service').getByTestId('create-form')).toBeVisible({ timeout: 30_000 });
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
+};
+
+/** The first golden path page on a host that creates nothing: the commands open, as on main. */
+const goldenPathNoCreate = async (page: Page) => {
+  await page.addInitScript(() => { (window as unknown as { __pactoCreateService?: string }).__pactoCreateService = 'off'; });
+  await firstLink('#/fleet/golden-paths?sort=name', '/fleet/services/')(page);
+  await page.reload(); // the init script runs only on a new document
+  await expect(page.getByTestId('golden-path-create')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('create-form')).toHaveCount(0);
 };
 
 /** Opens a service page and waits for its Delivery rows, so an error page fails the route. */
@@ -3293,6 +3626,17 @@ function openDeepHistory(brushed: boolean): (page: Page) => Promise<void> {
   };
 }
 
+// 514-S7: the three-cluster delivery and impact fixture, then a delivery list under it.
+const deliveryClustersOn = (page: Page) => page.evaluate(() => { (window as unknown as { __pactoDeliveryClusters?: boolean }).__pactoDeliveryClusters = true; });
+function deliveryClustersRoute(hash: string, ready: string): (page: Page) => Promise<void> {
+  return async (page) => {
+    await deliveryClustersOn(page);
+    await page.goto(`/${hash}`);
+    await expect(page.locator(ready).first()).toBeVisible({ timeout: 30_000 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+  };
+}
+
 export const ROUTES: Route[] = [
   { name: 'overview', hash: '#/fleet' },
   // Home over the fleet (#600 P14): its folded details and its table view opened.
@@ -3323,6 +3667,7 @@ export const ROUTES: Route[] = [
   { name: 'sources zoomed to a kind', hash: '#/fleet/sources?focus=kind%3Akubernetes' },
   { name: 'sources zoomed to a cluster', open: async (page) => { await page.goto('/#/fleet/sources'); const c = page.getByTestId('source-map-cluster').first(); await expect(c).toBeVisible({ timeout: 30_000 }); await c.click(); await expect(page.getByTestId('source-map-coverage')).toBeVisible(); } },
   { name: 'sources, table open', open: async (page) => { await page.goto('/#/fleet/sources'); await page.getByTestId('sources-table').locator('> button').click(); await expect(page.getByTestId('source-list')).toBeVisible({ timeout: 30_000 }); await page.evaluate(() => window.scrollTo(0, 0)); } },
+  { name: 'offerings consumable', list: true, hash: '#/fleet/offerings?consumable=1' },
   // 509-S12: Needs attention is the rail beside the Overview's map; its links land filtered.
   { name: 'overview attention filtered', hash: '#/fleet/attention?category=health' },
   { name: 'overview attention filtered, knowledge', hash: '#/fleet/attention?category=knowledge' },
@@ -3808,8 +4153,17 @@ export const ROUTES: Route[] = [
     },
   },
   { name: 'golden paths', list: true, hash: '#/fleet/golden-paths' },
-  { name: 'golden path entity', open: firstLink('#/fleet/golden-paths?sort=name', '/fleet/services/') },
+  { name: 'golden path entity', open: goldenPathNoCreate },
   { name: 'service created from a golden path', open: createdService },
+  { name: 'golden paths, create service open', open: createServiceListRoute },
+  { name: 'golden path entity, create service plan', open: createServiceRoute('plan') },
+  { name: 'golden path entity, create service refused', open: createServiceRoute('refused') },
+  { name: 'golden path entity, create service parameter refused', open: createServiceRoute('parameter') },
+  { name: 'golden path entity, create service portal', open: createServiceRoute('portal') },
+  { name: 'golden path entity, create service published', open: createServiceRoute('published') },
+  { name: 'golden path entity, create service published, pull and not indexed', open: createServiceRoute('pull') },
+  { name: 'golden path entity, create service draft review link', open: createServiceRoute('draftlink') },
+  { name: 'golden path entity, create service forbidden', open: createServiceRoute('forbidden') },
   { name: 'delivery inbox', list: true, hash: '#/delivery/inbox' },
   // #600 P29: a station of the live map zoomed in place, its Stages and what may be done there.
   {
@@ -3827,6 +4181,18 @@ export const ROUTES: Route[] = [
       await page.evaluate(() => { (window as unknown as { __pactoNewSigner?: boolean }).__pactoNewSigner = true; });
       await page.goto('/#/delivery/inbox');
       await expect(page.locator('a.dl-decide', { hasText: 'Confirm identity' }).first()).toBeVisible({ timeout: 30_000 });
+    },
+  },
+  {
+    // The service-wide raise's Stage list opened, at its longest (16 long names and the
+    // count of those the reader cannot see).
+    name: 'delivery inbox, service-wide raise open', list: true,
+    open: async (page) => {
+      await page.goto('/#/delivery/inbox');
+      const lists = page.locator('[data-testid=ramp-stages]');
+      await expect(lists.first()).toBeAttached({ timeout: 30_000 });
+      await lists.evaluateAll((ds) => { for (const d of ds) (d as HTMLDetailsElement).open = true; });
+      await page.evaluate(() => window.scrollTo(0, 0));
     },
   },
   { name: 'delivery environments', list: true, hash: '#/delivery/environments' },
@@ -3946,6 +4312,15 @@ export const ROUTES: Route[] = [
   { name: 'delivery autonomy', list: true, hash: '#/delivery/autonomy' },
   { name: 'delivery publish', list: true, hash: '#/delivery/publish' },
   {
+    name: 'delivery publish, refused row with next',
+    open: async (page) => {
+      await page.evaluate(() => { (window as unknown as { __pactoRefusalNext?: boolean }).__pactoRefusalNext = true; });
+      await page.goto('/#/delivery/publish');
+      await expect(page.getByTestId('refused-next').first()).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  {
     name: 'delivery publish, publisher line',
     open: async (page) => {
       await page.evaluate(() => { (window as unknown as { __pactoNewSigner?: boolean }).__pactoNewSigner = true; });
@@ -3965,6 +4340,17 @@ export const ROUTES: Route[] = [
       await page.goto('/#/delivery/changes/prod/payments-promote-2');
       await page.getByTestId('change-blame').locator('summary').click({ timeout: 30_000 });
       await expect(page.getByTestId('blame-panel')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  {
+    name: 'delivery change, service-wide raise',
+    open: async (page) => {
+      await page.goto('/#/delivery/changes/test/receipts-ramp-0a1b2c3d4e');
+      await page.locator('[data-testid="change-details"] > summary').click();
+      const stages = page.locator('[data-testid="change-ramp-stages"] details');
+      await expect(stages).toBeAttached({ timeout: 30_000 });
+      await stages.evaluate((d) => { (d as HTMLDetailsElement).open = true; });
       await page.evaluate(() => window.scrollTo(0, 0));
     },
   },
@@ -4123,7 +4509,7 @@ export const ROUTES: Route[] = [
   {
     name: 'revision page, Delivery lifecycle list',
     open: async (page) => {
-      await page.goto('/#/fleet/revisions/registry.example%252Fstory%2Fpayments@sha256:8c4f595146e5154efc1fe8d58960e0632e2d3668eb390fa75da0db6390a6494a');
+      await page.goto('/#/fleet/revisions/registry.example%252Fstory%2Fpayments@sha256:f0aa7071fcb58a49f97c262b9121e7b134e0e0e47f98abf977fde58a5def68f8');
       await expect(page.locator('[data-testid="revision-delivery"] .lc-stage').first()).toBeVisible({ timeout: 30_000 });
     },
   },
@@ -4249,6 +4635,8 @@ export const ROUTES: Route[] = [
   { name: 'inferred entity, declare panel', open: declareRoute('panel') },
   { name: 'inferred entity, declare drafts', open: declareRoute('drafts') },
   { name: 'inferred entity, declare refused', open: declareRoute('refused') },
+  // RefusalNotice is a component: hosted on the declare route.
+  { name: 'refusal notice, long next command', open: declareRoute('longnext') },
   { name: 'inferred entity, declare signed return', open: declareRoute('signed') },
   { name: 'inferred entity, declare login expired', open: declareRoute('expired') },
   { name: 'inferred entity, declare no write', open: declareRoute('nowrite') },
@@ -4457,6 +4845,28 @@ export const ROUTES: Route[] = [
   // #600 P32: with a portal, the Overview leads with impact and every entity header links to the portal.
   { name: 'overview with a portal', open: openWithPortal('/#/fleet?showing=all', 'pillar-context-portal') },
   { name: 'service entity with a portal', open: openWithPortal('/#/fleet/services/payments-service', 'portal-link') },
+  // 514-S7: answers read from several clusters (the three-cluster fixture above): cluster
+  // prefixes on consumer targets and delivery rows, and the per-cluster partial line.
+  {
+    name: 'change analysis cluster',
+    open: async (page) => {
+      await deliveryClustersOn(page);
+      await page.goto('/#/fleet/changes/payments-service');
+      await chooseRevision(page, '#impact-old-rev', '1.0.0');
+      await chooseRevision(page, '#impact-new-rev', '2.0.1');
+      await page.getByRole('button', { name: /Compare revisions/ }).click();
+      await page.locator('#sec-affected-consumers > summary').click({ timeout: 30_000 });
+      await expect(page.getByTestId('consumer-target-cluster-stale').first()).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
+    },
+  },
+  { name: 'delivery clusters environments', list: true, open: deliveryClustersRoute('#/delivery/environments', '[data-testid="listing-clusters"]') },
+  { name: 'delivery clusters inbox', list: true, open: deliveryClustersRoute('#/delivery/inbox', '[data-testid="listing-clusters"]') },
+  { name: 'delivery clusters history', list: true, open: deliveryClustersRoute('#/delivery/history?namespace=prod&stage=payments&cluster=9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34', 'h1:has-text("production-eu-central-1")') },
+  // 515-S5: the Provisioning fold of a plan, refused provisions and a nonconformant resource.
+  { name: 'delivery plan provision', open: provisionRoute('plan') },
+  { name: 'delivery refusals provision', list: true, open: provisionRoute('refusals') },
+  { name: 'service resources nonconformant', open: provisionRoute('mismatch') },
 ];
 
 function openWithPortal(path: string, testid: string): (page: Page) => Promise<void> {
@@ -4652,4 +5062,28 @@ export async function controlProblems(page: Page): Promise<string[]> {
     }
     return [...new Set(out)];
   }, LAYOUT_COHESION_PENDING);
+}
+
+/** 515-S5: opens one provisioning answer of the scale fixture (window.__pactoProvision):
+ *  plan opens the propose panel with its Provisioning fold open, refusals the refused
+ *  list with provision rows and mismatch catalog-service's resources. Reload: the init
+ *  script runs only on a new document. A function declaration: ROUTES above calls it
+ *  while the module loads. */
+export function provisionRoute(mode: 'plan' | 'refusals' | 'mismatch'): (page: Page) => Promise<void> {
+  return async (page) => {
+    await page.addInitScript((m) => { (window as unknown as { __pactoProvision?: string }).__pactoProvision = m; }, mode);
+    const hash = { plan: '#/delivery/environments', refusals: '#/delivery/publish', mismatch: '#/fleet/services/catalog-service' }[mode];
+    await page.goto(`/${hash}`);
+    await page.reload();
+    if (mode === 'plan') {
+      await page.getByRole('button', { name: /^Promote payments in prod to / }).first().click({ timeout: 30_000 });
+      const fold = page.getByTestId('provision-changes');
+      await fold.locator('> summary').click({ timeout: 30_000 });
+      await expect(fold.getByTestId('provision-change').first()).toBeVisible({ timeout: 30_000 });
+    } else {
+      await expect(page.getByTestId(mode === 'refusals' ? 'refused-provision' : 'resource-mismatch').first()).toBeVisible({ timeout: 30_000 });
+    }
+    await page.mouse.move(0, 0);
+    await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
+  };
 }

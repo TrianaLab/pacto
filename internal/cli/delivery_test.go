@@ -26,6 +26,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 const (
@@ -95,6 +96,7 @@ func deliveryDeps(user string, dynErr error) deps {
 							"moveFirst": []any{map[string]any{"service": "orders", "message": "Ship orders first."}}, "unknown": []any{"the graph is partial"}}},
 					"verdicts": []any{map[string]any{"gate": "pacto.diff", "phase": "pre", "result": "Pass", "citation": map[string]any{"query": "{}", "runnerBundle": "SIGNED-ANSWER"}},
 						map[string]any{"gate": "x", "phase": "pre", "result": "Pass"}}}}),
+			cliHeartbeat(time.Now()),
 		)
 		// The caller may update every workload unless a test says otherwise.
 		c.PrependReactor("create", "selfsubjectaccessreviews", mayUpdateWorkloads)
@@ -112,6 +114,15 @@ func deliveryDeps(user string, dynErr error) deps {
 		return c, dynErr
 	}
 	return d
+}
+
+// cliHeartbeat is the promoter's heartbeat Lease in the chart's delivery
+// namespace, renewed at renew for 90s.
+func cliHeartbeat(renew time.Time) *unstructured.Unstructured {
+	l := u("coordination.k8s.io/v1", "Lease", delivery.HeartbeatLease, map[string]any{
+		"spec": map[string]any{"renewTime": renew.UTC().Format(time.RFC3339Nano), "leaseDurationSeconds": int64(90)}})
+	l.SetNamespace(delivery.PolicyNamespace)
+	return l
 }
 
 // approveDeps is deliveryDeps for `approve` on a Stage that asks for a fresh
@@ -155,7 +166,7 @@ func TestDeliveryClientFollowsTheServedVersion(t *testing.T) {
 		asked = append(asked, fmt.Sprint(gv, " ", cfg.Timeout))
 		return gv == deliveryGroup+"/v1alpha1" || gv == "pacto.trianalab.io/v1alpha1", nil
 	}
-	versions := deliveryClientsFor(nil, "", d)(nil).ServedVersions
+	versions := deliveryClientsFor(nil, "", nil, d)(nil).ServedVersions
 	want := map[string]string{deliveryGroup: "v1alpha1", "pacto.trianalab.io": "v1alpha1"}
 	for range 2 {
 		expect(t, fmt.Sprint(versions()) == fmt.Sprint(want), "versions %v", versions())
@@ -172,7 +183,7 @@ func TestDeliveryClientFollowsTheServedVersion(t *testing.T) {
 		}
 		return strings.HasSuffix(gv, "/v1alpha1"), nil
 	}
-	again := deliveryClientsFor(nil, "", retry)(nil)
+	again := deliveryClientsFor(nil, "", nil, retry)(nil)
 	expect(t, again.ServedVersions() == nil, "discovery failed")
 	down = false
 	expect(t, fmt.Sprint(again.ServedVersions()) == fmt.Sprint(want), "asked again after a failure: %v", again.ServedVersions())
@@ -702,6 +713,23 @@ func TestPrintPlanLabelsEvidenceGates(t *testing.T) {
 	}
 }
 
+// TestPlanPrintsVerdictCode: a verdict that cites a stable code prints it
+// before its message, so a reader sees why without the citation.
+func TestPlanPrintsVerdictCode(t *testing.T) {
+	var b strings.Builder
+	printPlan(&b, delivery.PlanAnswer{Plan: delivery.Plan{Verdicts: []delivery.Verdict{
+		{Gate: delivery.GateReadiness, Result: delivery.Fail, Message: "readiness 70 is below minScore 90 (missing: load-test)",
+			Citation: map[string]string{"code": delivery.CodeReadinessBelowMinimum, "provenance": "declared"}},
+		{Gate: delivery.GateContract, Result: delivery.Pass, Message: "readable", Citation: map[string]string{"provenance": "declared"}},
+	}}})
+	for _, want := range []string{"  pacto.readiness   Fail     READINESS_BELOW_MINIMUM: readiness 70 is below minScore 90 (missing: load-test)\n",
+		"  pacto.contract    Pass     readable\n"} {
+		if !strings.Contains(b.String(), want) {
+			t.Fatalf("want %q in\n%s", want, b.String())
+		}
+	}
+}
+
 func TestRequestFromCorrelationID(t *testing.T) {
 	cmd := &cobra.Command{}
 	addRequestFlags(cmd)
@@ -813,7 +841,7 @@ func TestPrintPlanListsManifests(t *testing.T) {
 	printPlan(&b, delivery.PlanAnswer{Plan: delivery.Plan{Type: delivery.TypePromote, Verdicts: []delivery.Verdict{{Gate: delivery.GateManifests,
 		Result: delivery.Fail, Citation: map[string]string{"artifact": "manifests", "objects": "Deployment orders, ClusterRoleBinding orders-admin",
 			"refused": "ClusterRoleBinding orders-admin is cluster-scoped; Namespace x is cluster-scoped", "unread": "Widget w is an unknown kind",
-			"code": delivery.CodeRawInfraInArtifact}}}}})
+			"code": string(refusal.RawInfraInArtifact)}}}}})
 	for _, want := range []string{
 		"objects:   manifests: Deployment orders, ClusterRoleBinding orders-admin\n",
 		"code:      RawInfraInArtifact\n",
@@ -911,6 +939,30 @@ func TestNoValuesLineWithoutInspection(t *testing.T) {
 		printPlan(&b, p)
 		if strings.Contains(b.String(), "values:") {
 			t.Fatalf("no values line expected in\n%s", b.String())
+		}
+	}
+}
+
+// TestPrintPlanProvisionNamesAdapterKindWhenEmpty: a provision line names the
+// kind the adapter reported, or says the adapter sets it, and flags stateful
+// and destructive changes; unknowns follow.
+func TestPrintPlanProvisionNamesAdapterKindWhenEmpty(t *testing.T) {
+	var b strings.Builder
+	printPlan(&b, delivery.PlanAnswer{Plan: delivery.Plan{Provision: &delivery.ProvisionPlan{
+		Changes: []delivery.ProvisionChange{
+			{Action: "delete", Kind: "PostgreSQLInstance", Namespace: "team-billing", Name: "invoices-database-staging", Offering: "postgresql",
+				OfferingDigest: "sha256:4b2a00000000000000000000000000000000000000000000000000000000ffff", Class: "small", Stateful: true, Destructive: true, DeletionPolicy: "Orphan"},
+			{Action: "update", Namespace: "team-billing", Name: "invoices-cache-staging", Offering: "redis", Fields: []string{"memoryMi"}, DeletionPolicy: "Delete"},
+		},
+		Unknown: []string{"ProvisionTooLarge: 22 changes"},
+	}}})
+	for _, want := range []string{
+		"provision: delete  PostgreSQLInstance  team-billing/invoices-database-staging  offering postgresql@sha256:4b2a00000000...  class small  stateful (deletionPolicy Orphan)  destructive\n",
+		"provision: update  kind set by the provider's adapter  team-billing/invoices-cache-staging  offering redis  fields memoryMi\n",
+		"provision: unknown: ProvisionTooLarge: 22 changes\n",
+	} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("missing %q in:\n%s", want, b.String())
 		}
 	}
 }

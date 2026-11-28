@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 func ownerPolicy() OwnerPolicy {
@@ -103,7 +104,8 @@ func TestOwnerRightTable(t *testing.T) {
 		current, proposed OwnerClaim
 		policy            *OwnerPolicy
 		allowed           bool
-		code, grant       string
+		code              refusal.Code
+		grant             string
 	}{
 		{"unchanged", agent, declared, declared, nil, true, "", "unchanged"},
 		{"agent DRI", agent, declared, billing, &pol, false, OwnerSignerNotPerson, ""},
@@ -201,7 +203,7 @@ func TestJudgeOwnerSigners(t *testing.T) {
 	for name, c := range map[string]struct {
 		signers []PublisherIdentity
 		policy  *OwnerPolicy
-		code    string
+		code    refusal.Code
 	}{
 		"allowed wins":         {[]PublisherIdentity{agent, eve, admin}, &pol, ""},
 		"person over agent":    {[]PublisherIdentity{agent, eve}, &pol, OwnerSignerNotAllowed},
@@ -235,5 +237,35 @@ func TestOwnerPolicyTeamsOf(t *testing.T) {
 	}
 	if got := (*OwnerPolicy)(nil).TeamsOf(carol); len(got) != 0 {
 		t.Errorf("nil policy TeamsOf = %v", got)
+	}
+}
+
+// TestDecideFirstOwner: a created service may name only an owner its creator
+// belongs to, or any owner when the creator is a default approver; nobody
+// else, and nobody at all without a verified policy, which then names no
+// team member as able to create.
+func TestDecideFirstOwner(t *testing.T) {
+	pol := ownerPolicy()
+	payments := OwnerClaim{Owner: contract.Owner{Team: "payments"}, Provenance: "declared"}
+	for _, c := range []struct {
+		name     string
+		signer   PublisherIdentity
+		proposed OwnerClaim
+		policy   *OwnerPolicy
+		code     refusal.Code
+		grant    string
+		message  string
+	}{
+		{"member", human(githubWeb, "ana@acme.com"), payments, &pol, "", "first-owner", "allowed to set service.owner of invoices (first-owner)"},
+		{"approver", human(google, "admin@acme.com"), billing, &pol, "", "default-approver:platform-admins", ""},
+		{"non member", human(githubWeb, "ana@acme.com"), billing, &pol, OwnerSignerNotAllowed, "",
+			"a new service names an owner its creator belongs to: only billing members or default approvers (platform-admins) may create one owned by team billing"},
+		{"no policy", human(githubWeb, "ana@acme.com"), payments, nil, OwnerPolicyUnverified, "", "trust missing"},
+		{"agent", PublisherIdentity{Subject: "ana@acme.com", Issuer: githubWeb, Class: ClassAgent}, payments, &pol, OwnerSignerNotPerson, "", "only a person"},
+	} {
+		r := DecideFirstOwner("invoices", c.signer, c.proposed, c.policy, "trust missing", ownerNow)
+		if r.Allowed != (c.code == "") || r.Code != c.code || r.Grant != c.grant || !strings.Contains(r.Message, c.message) || (len(r.MayAccept) == 0) != (c.policy == nil) {
+			t.Errorf("%s: %+v", c.name, r)
+		}
 	}
 }

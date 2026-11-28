@@ -1,8 +1,5 @@
 # Ladder reference
 
-!!! warning "Alpha"
-    Delivery is new: its settings and commands may still change.
-
 This page lists the rules behind [the autonomy ladder](autonomy.md): its
 fields, blockers and commands.
 
@@ -46,6 +43,21 @@ which hold at most 20 entries.
 
 A cleared breaking promote is a promote whose change was not `NON_BREAKING`,
 whose impact check passed and that then verified.
+
+A raise of a production Stage to an automatic level also needs the running
+contract's `pacto.readiness` to pass; anything else refuses it with the
+verdict's code.
+
+A service whose Stages Pacto created all start `autonomous` with
+`approval.always: true` gets no per-Stage proposal. Instead the promoter opens
+one `delivery.pacto.trianalab.io/autonomy-ramp` operation on the service's
+first Stage once every Stage has N verified promotes, no rollback, freeze or
+failure, `RecordStoreReady=True` and a passing production readiness. It lists
+the non-production Stages in `params.stages` and, once a person of the service
+team approves it, sets their `approval.always` to `false`; production keeps
+it. Its blockers add `hand-written-stage`, `not-guarded`, `readiness` and
+`nothing-to-lift`. See
+[the service-wide raise](integrations/kubernetes/delivery-environments.md#the-service-wide-raise).
 
 ## Blockers
 

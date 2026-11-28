@@ -371,6 +371,10 @@ fi
 # installs the observing operator and delivery, once Flux's kinds exist.
 infra "install Flux" kubectl apply --server-side -f "$FLUX_INSTALL" >/dev/null
 kubectl -n flux-system scale deploy helm-controller --replicas=0 >/dev/null 2>&1 || true
+# Flux's install manifest also serves ImageUpdateAutomation, a promoter
+# fingerprint that leaves delivery gate-only. This run promotes through Pacto
+# and automates no image update, so it drops that one CRD.
+infra "drop Flux image automation" kubectl delete crd imageupdateautomations.image.toolkit.fluxcd.io --ignore-not-found >/dev/null
 # delivery.flux.enabled is auto: Helm reads the served APIs, so the Flux kinds
 # must be served first. The HelmRelease API turns on --flux-helm (the appliers phase).
 infra "serve Flux's kinds" kubectl wait --for=condition=Established --timeout=60s crd/ocirepositories.source.toolkit.fluxcd.io \
@@ -507,10 +511,7 @@ kubectl create clusterrolebinding break-glass-pointer --clusterrole=break-glass-
 kubectl create clusterrolebinding pointer-editor --clusterrole=break-glass-pointer \
   --user=mallory --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 
-SERVER="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.server}')"
-CA="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}')"
-CERT="$(kubectl config view --raw --minify -o jsonpath='{.users[0].user.client-certificate-data}')"
-KEY="$(kubectl config view --raw --minify -o jsonpath='{.users[0].user.client-key-data}')"
+person_init
 
 # agent_kubeconfig SA — a kubeconfig that is that ServiceAccount, by token.
 agent_kubeconfig() {
@@ -520,27 +521,6 @@ apiVersion: v1
 kind: Config
 clusters: [{name: kind, cluster: {server: "$SERVER", certificate-authority-data: "$CA"}}]
 users: [{name: "$1", user: {token: "$tok"}}]
-contexts: [{name: c, context: {cluster: kind, user: "$1"}}]
-current-context: c
-YAML
-  echo "$f"
-}
-# person_kubeconfig USER GROUP [AT] — impersonates USER with a login time of AT
-# (default now).
-person_kubeconfig() {
-  local f at="${3:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"; f="$(mktemp)"
-  cat > "$f" <<YAML
-apiVersion: v1
-kind: Config
-clusters: [{name: kind, cluster: {server: "$SERVER", certificate-authority-data: "$CA"}}]
-users:
-- name: "$1"
-  user:
-    client-certificate-data: "$CERT"
-    client-key-data: "$KEY"
-    as: "$1"
-    as-groups: ["$2"]
-    as-user-extra: {"delivery.pacto.trianalab.io/auth-time": ["$at"]}
 contexts: [{name: c, context: {cluster: kind, user: "$1"}}]
 current-context: c
 YAML
@@ -633,6 +613,12 @@ service:
   owner: {team: team-$1, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}
 workload: $3
 state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+# A passing readiness: prod and live (the end of orders' chain) are production,
+# and a production promote or automatic raise needs it (pacto.readiness).
+readiness:
+  minScore: 90
+  expires: "2099-12-31"
+  claims: [{id: runbook, type: url, category: documentation, status: done, evidence: "https://runbooks.example.com/$1", weight: 1}]
 ${4:-}
 YAML
   echo "$d"
@@ -1116,7 +1102,7 @@ eventually 20 mediated_is prod payments True/PointerOnly \
 OUT="$(kubectl -n prod patch kustomization payments --type merge -p '{"spec":{"images":[{"name":"payments","newTag":"evil"}]}}' 2>&1 || true)"
 grep -q "only break-glass changes them" <<<"$OUT" || fail "a labelled Kustomization's images were changed: $OUT"
 OUT="$(kubectl -n prod patch ocirepository payments --type merge -p '{"spec":{"url":"oci://elsewhere.example/payments"}}' 2>&1 || true)"
-grep -q "spec.url, spec.layerSelector and spec.ignore decide" <<<"$OUT" || fail "a labelled OCIRepository's url was changed: $OUT"
+grep -q "spec.url, spec.layerSelector, spec.ignore and spec.verify decide" <<<"$OUT" || fail "a labelled OCIRepository's url was changed: $OUT"
 OUT="$(kubectl -n prod label ocirepository payments delivery.pacto.trianalab.io/apply-ref- 2>&1 || true)"
 grep -q "only break-glass removes it" <<<"$OUT" || fail "the apply-ref label was removed without break-glass: $OUT"
 OUT="$(kubectl -n prod label kustomization payments delivery.pacto.trianalab.io/apply-ref- 2>&1 || true)"

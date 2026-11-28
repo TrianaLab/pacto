@@ -35,7 +35,7 @@ func TestProvisioningAttentionFailed(t *testing.T) {
 			t.Errorf("reason %q lacks %q", it.Reason, want)
 		}
 	}
-	if it.NextStep != "Check aws's status for mail-1; resize or delete runs in the provider's tools" {
+	if it.NextStep != "Check aws's status for mail-1; resize or delete follows a provision Operation where the provider's adapter runs, else the provider's tools" {
 		t.Errorf("next step %q", it.NextStep)
 	}
 }
@@ -74,7 +74,7 @@ func TestProvisioningAttentionUnsignedSaysSo(t *testing.T) {
 	q := NewQuery(provisioningSnap(t, 0, mailFleet(notifier("1.0.0", false, "production")), []RawProvisioning{mailReport(failed, noRef)}))
 	items := provisioningItems(t, q)
 	if len(items) != 1 || !strings.Contains(items[0].Reason, "aws reported Failed in production, unsigned") ||
-		items[0].NextStep != "Check aws's status for this resource; resize or delete runs in the provider's tools" {
+		items[0].NextStep != "Check aws's status for this resource; resize or delete follows a provision Operation where the provider's adapter runs, else the provider's tools" {
 		t.Errorf("items = %+v", items)
 	}
 }
@@ -110,7 +110,7 @@ func TestProvisioningAttentionHiddenProviderStillRaised(t *testing.T) {
 	r := hiddenMailFleet(t, "", mailReport(failed))
 	items := provisioningItems(t, r)
 	if len(items) != 1 || items[0].Code != codeProvisioningFailed || items[0].Label != "notifier: a hidden provider in production is Failed" ||
-		!strings.Contains(items[0].Reason, hiddenMessage) || items[0].NextStep != "Ask the provider's owner to check this resource; resize or delete runs in the provider's tools" {
+		!strings.Contains(items[0].Reason, hiddenMessage) || items[0].NextStep != "Ask the provider's owner to check this resource; resize or delete follows a provision Operation where the provider's adapter runs, else the provider's tools" {
 		t.Fatalf("items = %+v", items)
 	}
 	b, err := json.Marshal(items)

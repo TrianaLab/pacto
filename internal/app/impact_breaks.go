@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/trianalab/pacto/v4/internal/discover"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -222,5 +224,5 @@ func revisionRepos(rev *fleet.ContractRevision) []string {
 // nothing to read, not a failed read.
 func isNotPublished(err error) bool {
 	var de *DeclareError
-	return errors.As(err, &de) && de.Code == codeNotPublished
+	return errors.As(err, &de) && de.Code == refusal.NotPublished
 }

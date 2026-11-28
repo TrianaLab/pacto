@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/internal/app"
@@ -128,7 +130,7 @@ func TestMCPDeclarePRFailureKeepsDraft(t *testing.T) {
 	prEnv(t, "ghp_secret")
 	out, res := declarePRTwice(t, prServer(&gitHub{t: t, fail: "POST /pulls"}), w.args(map[string]any{"pr": true}))
 	if !res.IsError || out.Draft == nil || out.Draft.Tag != "draft-1" || out.Refusal != nil || out.PullRequestError == nil ||
-		out.PullRequestError.Code != pactomcp.RefusalPullRequestFailed || !strings.HasSuffix(out.PullRequestError.CLI, " --from-draft draft-1 --pr --repository https://github.com/acme/invoices --yes") {
+		out.PullRequestError.Code != refusal.PullRequestFailed || !strings.HasSuffix(out.PullRequestError.CLI, " --from-draft draft-1 --pr --repository https://github.com/acme/invoices --yes") {
 		t.Fatalf("%+v", out)
 	}
 	w.pulled(t, "draft-1")
@@ -148,7 +150,7 @@ func TestMCPDeclarePRWithoutToken(t *testing.T) {
 	argoKube(t)
 	prEnv(t, "")
 	out, res := callTool(t, prServer(noHost{t})(), "pacto_declare", w.args(map[string]any{"pr": true}))
-	if !res.IsError || out.Refusal == nil || out.Refusal.Code != pactomcp.RefusalGitTokenMissing || !strings.HasSuffix(out.Refusal.CLI, " --pr") {
+	if !res.IsError || out.Refusal == nil || out.Refusal.Code != refusal.GitTokenMissing || !strings.HasSuffix(out.Refusal.CLI, " --pr") {
 		t.Fatalf("%+v", out)
 	}
 	// A run straight to Execute (pacto_declare always plans first) refuses
@@ -156,7 +158,7 @@ func TestMCPDeclarePRWithoutToken(t *testing.T) {
 	decl := newMCPDeclarer(app.NewService(nil, nil), "", "", "")
 	decl.git = deps{gitTransport: noHost{t}, gitCredentialFill: noHelper}
 	_, refused, err := decl.Execute(t.Context(), pactomcp.DeclareArgs{Service: "invoices", Namespace: "billing", Registry: w.host + "/acme", PR: true, OnBehalfOf: "ana"})
-	if err != nil || refused == nil || refused.Code != pactomcp.RefusalGitTokenMissing {
+	if err != nil || refused == nil || refused.Code != refusal.GitTokenMissing {
 		t.Fatalf("%+v %v", refused, err)
 	}
 	if tags, _ := publish.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), w.host).Tags(t.Context(), w.host+"/acme/invoices"); len(tags) != 0 {
@@ -168,7 +170,7 @@ func TestMCPDeclareAgentRepositoryNeedsPerson(t *testing.T) {
 	w := newDeclareWorld(t)
 	prEnv(t, "ghp_secret")
 	out, res := declarePRTwice(t, prServer(noHost{t}), w.args(map[string]any{"pr": true, "repository": "https://github.com/acme/elsewhere"}))
-	if !res.IsError || out.Executed || out.Refusal == nil || out.Refusal.Code != pactomcp.RefusalRepositoryUnconfirmed ||
+	if !res.IsError || out.Executed || out.Refusal == nil || out.Refusal.Code != refusal.RepositoryUnconfirmed ||
 		!strings.Contains(out.Refusal.CLI, "--pr --repository https://github.com/acme/elsewhere") {
 		t.Fatalf("%+v", out)
 	}
@@ -196,7 +198,7 @@ func TestMCPDeclarePROverHTTPRefused(t *testing.T) {
 	rd := newRemoteDeclarer(app.NewService(nil, nil), []string{"oci://reg.io/acme"}, nil)
 	a := pactomcp.DeclareArgs{Service: "invoices", Registry: "reg.io/acme", PR: true}
 	raw, refused, err := rd.Plan(remoteCtx(declareCluster()), a)
-	if err != nil || raw != nil || refused == nil || refused.Code != pactomcp.RefusalPullRequestNeedsLocalToken ||
+	if err != nil || raw != nil || refused == nil || refused.Code != refusal.PullRequestNeedsLocalToken ||
 		refused.Message != "--pr runs only where your Git token is: run the command on your machine, or pacto_declare over stdio" ||
 		refused.CLI != "pacto declare invoices --registry reg.io/acme --pr" {
 		t.Fatalf("%+v %v", refused, err)
@@ -207,7 +209,7 @@ func TestMCPDeclareRepoMapStdioOnly(t *testing.T) {
 	trapKube(t)
 	rd := newRemoteDeclarer(app.NewService(nil, nil), []string{"oci://reg.io/acme"}, nil)
 	_, refused, _ := rd.Plan(remoteCtx(declareCluster()), pactomcp.DeclareArgs{Service: "invoices", Registry: "reg.io/acme", RepoMap: "/etc/repos.yaml"})
-	if refused == nil || refused.Code != pactomcp.RefusalExecuteNeedsStdio || !strings.Contains(refused.Message, "repo_map") {
+	if refused == nil || refused.Code != refusal.ExecuteNeedsStdio || !strings.Contains(refused.Message, "repo_map") {
 		t.Fatalf("%+v", refused)
 	}
 	req, err := newMCPDeclarer(nil, "", "", "").request(pactomcp.DeclareArgs{Service: "invoices", PR: true, Repository: "r", Folder: "f", RepoMap: "m.yaml"})

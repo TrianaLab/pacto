@@ -808,6 +808,21 @@ func provisioningAcceptor(t *testing.T, kinds []string) (*Acceptor, ed25519.Priv
 	return NewAcceptor(trust, fakeResolver{c: ordersContract()}, NewMemoryStore(), fixedNow), priv
 }
 
+// TestAcceptProvisioningWithNoEnvironmentsDeclared: a contract that
+// declares no environments takes a provisioning report about any of them,
+// as the provision planner provisions there.
+func TestAcceptProvisioningWithNoEnvironmentsDeclared(t *testing.T) {
+	pub, priv := testKeypair()
+	trust := evidenceenvelope.MapTrustStore{keyID: evidenceenvelope.TrustEntry{PublicKey: pub, ProducerID: "env-a", AllowedObservationKinds: []string{string(evidence.ResourceProvisioned)}}}
+	c := ordersContract()
+	c.Environments = nil
+	a := NewAcceptor(trust, fakeResolver{c: c}, NewMemoryStore(), fixedNow)
+	set := provisionedSet("ghcr.io/a/orders/staging/db", fixedNow().Add(-time.Minute), provisioned("configuration", "db", "staging"))
+	if _, err := a.Accept(context.Background(), signedEnvelopeBytes(t, priv, 1, "e1", set)); err != nil {
+		t.Fatalf("Accept = %v", err)
+	}
+}
+
 func TestAcceptProvisioning(t *testing.T) {
 	grant := []string{string(evidence.ResourceProvisioned)}
 	before := fixedNow().Add(-time.Minute)
@@ -878,7 +893,11 @@ func TestHandleTargetsProvisioning(t *testing.T) {
 		t.Errorf("no provisioning records: schema %q, provisioning %+v, want v2 and none", body.SchemaVersion, body.Provisioning)
 	}
 
-	set := provisionedSet("ghcr.io/a/orders/production/db", before, provisioned("configuration", "db", "production"))
+	stated := evidence.NewResourceProvisioned(evidence.SubjectRef{Kind: "configuration", Name: "db"},
+		evidence.ProvisionedObservation{Provider: "acme-db", ExternalRef: "orders-db", Phase: evidence.PhaseReady, Environment: "production",
+			UsageNotReported: true, Mismatches: []string{"spec.storageGi"}},
+		evidence.Provenance{Collector: "platform-adapter", DetectedAt: fixedNow().Add(-time.Minute)})
+	set := provisionedSet("ghcr.io/a/orders/production/db", before, stated)
 	if _, err := a.Accept(context.Background(), signedEnvelopeBytes(t, priv, 2, "e2", set)); err != nil {
 		t.Fatal(err)
 	}
@@ -896,8 +915,9 @@ func TestHandleTargetsProvisioning(t *testing.T) {
 	}
 	want := ProvisioningDTO{Subject: "ghcr.io/a/orders/production/db", Service: "orders", Domain: "ghcr.io/a", Digest: "sha256:" + strings.Repeat("b", 64),
 		ContractRef: ordersRef, Producer: "env-a", ProducerKeyID: "env-a-2026", Kind: "configuration", Name: "db", Environment: "production",
-		Provider: "acme-db", ExternalRef: "orders-db", Phase: "Ready", Outcome: "Observed", EvidenceAt: before, AcceptedAt: fixedNow()}
-	if len(body.Provisioning) != 1 || body.Provisioning[0] != want {
+		Provider: "acme-db", ExternalRef: "orders-db", Phase: "Ready", Outcome: "Observed", EvidenceAt: before, AcceptedAt: fixedNow(),
+		UsageNotReported: true, Mismatches: []string{"spec.storageGi"}}
+	if len(body.Provisioning) != 1 || !reflect.DeepEqual(body.Provisioning[0], want) {
 		t.Errorf("provisioning = %+v, want %+v", body.Provisioning, want)
 	}
 

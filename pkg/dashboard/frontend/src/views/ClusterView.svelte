@@ -2,7 +2,7 @@
   import { api } from '../lib/api.ts';
   import { fleetSourcesUrl, fleetEntityListUrl, fleetEntityUrl } from '../lib/router.ts';
   import { formatCount } from '../lib/format.ts';
-  import { formatDate } from '../lib/dateFormat.ts';
+  import { formatDate, formatDateTime } from '../lib/dateFormat.ts';
   import { STATE_GLYPH, STATE_WORD } from '../lib/status.ts';
   import { clusterWord, clusterReason, CLUSTER_NAME_SOURCES, approvedWords } from '../lib/clusters.ts';
   import { linkWords } from '../lib/clusterLink.ts';
@@ -91,9 +91,10 @@
   {#snippet headline()}
     {#if summary || join}
       <p class="cv-head" data-testid="cluster-headline" data-state={state} data-field={df(C, 'status', 'access')}><span aria-hidden="true">{STATE_GLYPH[state]}</span> {STATE_WORD[state]}: {word}. {summary ? clusterReason(summary) : join?.reason || ''}</p>
-      <p class="cv-facts t-body-2" data-testid="cluster-facts" data-field={df(C, 'id', 'name', 'nameSource')}>
+      <p class="cv-facts t-body-2" data-testid="cluster-facts" data-field={df(C, 'id', 'name', 'nameSource', 'asOf')}>
         {#if summary?.nameSource}Name from {CLUSTER_NAME_SOURCES[summary.nameSource] ?? summary.nameSource}. {/if}
         uid <code title={uid}>{uid || 'not stated'}</code>{join ? `. ${approvedWords(join.state === 'approved' ? join : undefined).trim()}` : ''}
+        {#if summary?.asOf}{' '}Last read <time datetime={summary.asOf}>{formatDateTime(summary.asOf)}</time>.{/if}
       </p>
     {/if}
   {/snippet}

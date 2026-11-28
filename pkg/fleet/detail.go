@@ -1536,7 +1536,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 }
 
 // ActionAcceptOffering is the detail action of a verified inferred offering:
-// a person accepts it as a declared offering (pacto declare offering:<name>).
+// a person accepts it as a declared offering (pacto block plan offering/<name> --start inferred:<ref>).
 const ActionAcceptOffering = "accept-offering"
 
 func (q *Query) revisionDetail(key string) (*EntityDetail, error) {
@@ -1954,7 +1954,7 @@ func (q *Query) offeringUsesIn(edges []Relationship, match func(provider *Servic
 		if provisioning && k.via != RelationshipPolicyRef {
 			var conflicts, usageConflicts []Limitation
 			uses[j].Provisioning, conflicts = q.provisioningFor(uses[j], rels[k], keptRev[k], idx, hint)
-			uses[j].Consumption, usageConflicts = q.usageFor(uses[j], rels[k], keptRev[k], uidx)
+			uses[j].Consumption, usageConflicts = q.usageFor(uses[j], rels[k], keptRev[k], uidx, uses[j].Provisioning)
 			lims = append(append(lims, conflicts...), usageConflicts...)
 		}
 	}

@@ -203,3 +203,26 @@ func TestDesiredSourceLabels(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestProductionEnvironment(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		production []string
+		want       bool
+	}{
+		{"production", nil, true},
+		{"prod", nil, true},
+		{"prod-eu", nil, true},
+		{"eu-prod", nil, true},
+		{"PRODUCTION", nil, false}, // not canonical
+		{"staging", nil, false},
+		{"live", []string{"production", "live"}, true},
+		{"live", []string{}, false},
+		{"live", []string{""}, false},
+		{"production", []string{"live"}, true},
+	} {
+		if got := ProductionEnvironment(c.name, c.production); got != c.want {
+			t.Errorf("ProductionEnvironment(%q, %v) = %v", c.name, c.production, got)
+		}
+	}
+}

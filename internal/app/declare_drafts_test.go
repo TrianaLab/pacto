@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	k8stesting "k8s.io/client-go/testing"
 
@@ -154,14 +156,14 @@ func TestPlanVisibleHidesNamespace(t *testing.T) {
 	e := newDeclareEnv(t)
 	req := e.req()
 	req.Visible = hidden
-	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusal(t, err).Code != codeWorkloadNotFound || listedIn(e, "billing") {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.WorkloadNotFound || listedIn(e, "billing") {
 		t.Fatalf("%v %v", err, e.dyn.Actions())
 	}
 	// Known from the workload argument alone.
 	e = newDeclareEnv(t)
 	req = e.req()
 	req.Service, req.Namespace, req.Visible = "billing/invoices", "", hidden
-	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusal(t, err).Code != codeWorkloadNotFound || listedIn(e, "billing") {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.WorkloadNotFound || listedIn(e, "billing") {
 		t.Fatalf("%v %v", err, e.dyn.Actions())
 	}
 	// No namespace known: every namespace is listed and the hidden workload
@@ -169,7 +171,7 @@ func TestPlanVisibleHidesNamespace(t *testing.T) {
 	e = newDeclareEnv(t)
 	req = e.req()
 	req.Namespace, req.Visible = "", hidden
-	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusal(t, err).Code != codeWorkloadNotFound {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.WorkloadNotFound {
 		t.Fatal(err)
 	}
 	// A visible namespace plans as before.
@@ -256,5 +258,39 @@ func TestDraftSignedOnlyByItsAsker(t *testing.T) {
 	ana := contract.InferredSigner{Subject: "ana@acme.com", Issuer: "https://accounts.google.com", Class: contract.SignerClassHuman}
 	if signed, why := pl.draftSigned(t.Context(), digest, ana, e.ss.Root, nil); signed || !strings.Contains(why, "does not prove") {
 		t.Fatalf("%v %q", signed, why)
+	}
+}
+
+// TestClusterDraftWithOriginStaysClusterDraft: a cluster draft keeps its
+// cluster input, so a service.origin never makes it a created draft: the
+// CLI accepts it as before.
+func TestClusterDraftWithOriginStaysClusterDraft(t *testing.T) {
+	e := newDeclareEnv(t)
+	e.agentDraft(t)
+	origin := "service:\n  origin:\n    ref: oci://r.io/acme/paths/go-http@sha256:" + strings.Repeat("a", 64) + "\n    digest: sha256:" + strings.Repeat("a", 64) + "\n"
+	files := e.draftFiles(t, "draft-1", func(raw string, _ *contract.InferredRecord) string {
+		return strings.Replace(raw, "service:\n", origin, 1)
+	})
+	e.publishBundle(t, e.host+"/acme/invoices", "draft-2", files, nil)
+	b, rec := e.pulled(t, "draft-2")
+	if b.Contract.Service.Origin == nil || createdDraft(rec, b.Contract) {
+		t.Fatalf("%s", b.RawYAML)
+	}
+	e.login(personToken("ana@acme.com"))
+	if res := e.declare(t, e.fromDraft("draft-2")); res.Tag != firstDeclaration || res.Draft {
+		t.Fatalf("%+v", res)
+	}
+}
+
+// TestClusterDraftAcceptUnchanged: accepting a plain cluster draft with a
+// person's login publishes the first declaration exactly as before created
+// drafts existed: no draft and no accept URL.
+func TestClusterDraftAcceptUnchanged(t *testing.T) {
+	e := newDeclareEnv(t)
+	e.agentDraft(t)
+	e.login(personToken("ana@acme.com"))
+	res := e.declare(t, e.fromDraft("draft-1"))
+	if res.Tag != firstDeclaration || res.Draft || res.Plan.AcceptURL != "" {
+		t.Fatalf("%+v", res)
 	}
 }

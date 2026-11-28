@@ -89,14 +89,17 @@ pacto init --cluster --namespace shop --out drafts --plan
 Pacto resource describes. See
 [Generate contracts from what you already have](https://pacto.run/latest/bootstrap-contracts/).
 
-## Where Pacto is going: delivery and the autonomy ladder
+## Delivery and the autonomy ladder
 
-When you are ready, Pacto's opt-in delivery component ships the changes the
-contract graph clears. Flux or Argo CD still apply every version.
+Delivery is the third pillar beside context and breaking-change impact. When
+you are ready, Pacto's opt-in delivery component promotes the changes the
+contract graph clears and gates each one within the approvals you set. Flux
+or Argo CD still apply every version. When another tool already promotes,
+delivery only gates.
 
-> **Status:** alpha. Needs Kubernetes 1.30 or later with Flux; Argo CD is
-> experimental. Signed records, and so the two automatic autonomy levels,
-> need a registry that serves the OCI Referrers API. GHCR does not serve it.
+> **Needs:** Kubernetes 1.30 or later with Flux; Argo CD is experimental.
+> Signed records, and so the two automatic autonomy levels, need a registry
+> that serves the OCI Referrers API. GHCR does not serve it.
 
 Each Stage, one service in one environment, climbs
 [the autonomy ladder](https://pacto.run/latest/autonomy/) from observe, where
@@ -126,7 +129,7 @@ takes from each.
 - Signed delivery records and evidence need a registry that serves the OCI
   Referrers API; see
   [registry conformance](https://pacto.run/latest/evidence/#registry-conformance).
-- Delivery is alpha and runs only on Kubernetes; see
+- Delivery runs only on Kubernetes; see
   [delivery](https://pacto.run/latest/integrations/kubernetes/delivery/).
 - `pacto init` skips Helm chart templates and does not read Compose files; see
   [Generate contracts from what you already have](https://pacto.run/latest/bootstrap-contracts/).

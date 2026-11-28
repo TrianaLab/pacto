@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -442,5 +443,45 @@ func TestEvidenceServeClusterNameNeedsID(t *testing.T) {
 		"--cluster-id", "uid-a", "--cluster-name", "eu-prod", "--cluster-name-source", "guess")
 	if err == nil || !strings.Contains(err.Error(), "invalid cluster name") {
 		t.Errorf("err = %v; want the name source refused at start", err)
+	}
+}
+
+func TestEvidenceProvisionedFlags(t *testing.T) {
+	ref := "oci://ghcr.io/acme/orders@sha256:" + strings.Repeat("a", 64)
+	base := []string{"evidence", "provisioned", "--contract", ref, "--configuration", "db", "--provider", "acme-db", "--phase", "Ready",
+		"--environment", "production", "--observed-at", "2026-11-06T10:00:00Z", "--collector", "crossplane-adapter"}
+	out, err := runEvidence(t, append(base, "--usage-not-reported", "--mismatch-path", "spec.storageGi", "--mismatch-path", "spec.tags[0]")...)
+	if err != nil {
+		t.Fatalf("provisioned: %v", err)
+	}
+	var set evidence.EvidenceSet
+	if err := json.Unmarshal([]byte(out), &set); err != nil {
+		t.Fatalf("decode %q: %v", out, err)
+	}
+	p, err := set.Observations[0].GetProvisionedObservation()
+	if err != nil || !p.UsageNotReported || !slices.Equal(p.Mismatches, []string{"spec.storageGi", "spec.tags[0]"}) {
+		t.Fatalf("payload = %+v, %v", p, err)
+	}
+
+	// The set signs and verifies with a fixture key.
+	dir, keyPath, _ := setup(t)
+	setPath := filepath.Join(dir, "provisioned.json")
+	if err := os.WriteFile(setPath, []byte(out), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	envPath := signTo(t, dir, keyPath, setPath)
+	trust := filepath.Join(dir, "trust.yaml")
+	if err := os.WriteFile(trust, []byte("apiVersion: pacto.dev/evidence-trust/v1\nkeys:\n"+
+		"  - {keyId: k1, producerId: p, publicKeyFile: p__k1.pub, allowedObservationKinds: [ResourceProvisioned], allowedProviderRepos: [ghcr.io/acme]}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := runEvidence(t, "evidence", "verify", "--trust", trust, envPath); err != nil || !strings.HasPrefix(got, "ok:") {
+		t.Errorf("verify: %v %s", err, got)
+	}
+
+	for _, bad := range []string{"spec.storageGi: declared 50, observed 20", "a=b", "spec size"} {
+		if _, err := runEvidence(t, append(base, "--mismatch-path", bad)...); err == nil {
+			t.Errorf("mismatch %q accepted", bad)
+		}
 	}
 }

@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -65,6 +66,23 @@ func canonicalEnvironment(name string) string {
 		return c
 	}
 	return name
+}
+
+// ProductionEnvironment says whether the environment name is production: its
+// canonical form, or that of any dash-separated segment (prod-eu, eu-prod), is
+// production or the canonical form of an entry of production (the published
+// ClassPolicy.ProductionEnvironments, the last rung of the installation
+// ladder among them). It is the one production predicate: the readiness gate
+// and the provisioning floor both read it.
+// ponytail: name and chain based (PlanFor adds the chain end); if an
+// organization calls production something that is neither its last rung nor
+// a chain end, the upgrade path is a ladder rung flag.
+func ProductionEnvironment(name string, production []string) bool {
+	prod := func(n string) bool {
+		c := canonicalEnvironment(n)
+		return c == "production" || slices.ContainsFunc(production, func(p string) bool { return p != "" && canonicalEnvironment(p) == c })
+	}
+	return prod(name) || slices.ContainsFunc(strings.Split(name, "-"), prod)
 }
 
 // SameEnvironment says whether a and b name one environment once
@@ -172,14 +190,55 @@ type EnvironmentsView struct {
 	// is signed on top of them.
 	LadderUnread string `json:"ladderUnread,omitempty"`
 	// Idle says why the promoter places nothing, when it does not.
-	Idle                string `json:"idle,omitempty"`
-	UnplacedCount       int    `json:"unplacedCount"`
-	NamespaceCandidates int    `json:"namespaceCandidates"`
-	AsOf                string `json:"asOf"`
+	Idle string `json:"idle,omitempty"`
+	// PromotionOwnedBy names the products whose promoter CRD the cluster
+	// serves ("unknown" when Pacto could not check): Pacto then creates no
+	// Stage, namespace or applier and only gates.
+	PromotionOwnedBy    []string `json:"promotionOwnedBy,omitempty" doc:"the products whose promoter Pacto found; Pacto then only gates"`
+	UnplacedCount       int      `json:"unplacedCount"`
+	NamespaceCandidates int      `json:"namespaceCandidates"`
+	AsOf                string   `json:"asOf"`
 	// Completeness is partial when something the view is built from could
 	// not be read; CompletenessReason says what.
 	Completeness       fleet.Completeness `json:"completeness"`
 	CompletenessReason string             `json:"completenessReason,omitempty"`
+}
+
+// Production are the rungs that end the installation ladder v publishes,
+// declared or confirmed by a person: those no other rung takes its versions
+// from. A confirmed rung is a leaf and ends a chain too, so it counts as
+// production, which asks a person more often, never less. nil when there is
+// no ladder or its records were read in part, so a partial ladder is never
+// taken for the whole one.
+func (v *EnvironmentsView) Production() []string {
+	if v == nil || v.LadderUnread != "" {
+		return nil
+	}
+	ladder := slices.Concat(v.Declared, v.Confirmed)
+	fed := map[string]bool{}
+	for _, r := range ladder {
+		fed[r.Upstream] = true
+	}
+	var out []string
+	for _, r := range ladder {
+		if !fed[r.Name] {
+			out = append(out, r.Name)
+		}
+	}
+	return out
+}
+
+// Rungs are the names of every rung of the installation ladder v publishes,
+// declared or confirmed; nil under the same conditions as Production.
+func (v *EnvironmentsView) Rungs() []string {
+	if v == nil || v.LadderUnread != "" {
+		return nil
+	}
+	var out []string
+	for _, r := range slices.Concat(v.Declared, v.Confirmed) {
+		out = append(out, r.Name)
+	}
+	return out
 }
 
 // HostedRungs are the installation ladder rungs this cluster hosts: when its
@@ -346,8 +405,10 @@ const (
 	// PlacementConfirmedByAnnotation names, on a managed Stage, the person
 	// whose approval of its first promote confirmed its placement.
 	PlacementConfirmedByAnnotation = managedPrefix + "placement-confirmed-by"
-	// KeepAnnotation, "true" on a namespace Pacto created, says Pacto never
-	// deletes it.
+	// KeepAnnotation, "true" on a namespace Pacto created, says Pacto keeps
+	// it unless delivery.uninstall.deleteNamespaces is set. Display only: the
+	// uninstall hook deletes a namespace by the UID the private state records,
+	// never by this annotation or ManagedLabel.
 	KeepAnnotation = managedPrefix + "keep"
 	// RetiringSinceAnnotation shows, on a managed Stage, when its environment
 	// stopped being desired (RFC 3339): Pacto retires it RetireAt then.
@@ -395,11 +456,28 @@ func PlacementQuestion(service string, p Placement) string {
 // publish.deploy names (its oci:// ref and whether it is a chart) and the
 // keyless identity of its accepted publisher. Insecure says the registry
 // the URL names is reached over plain HTTP, as the promoter reaches it.
+// TrustedRootSecret, when set, names the Secret in Namespace holding the
+// private Sigstore root the pointer verifies against (TrustedRootObject).
 type FluxApplierInput struct {
 	Service, Environment, Namespace string
 	URL                             string
 	Chart, Insecure                 bool
 	Publisher                       PublisherIdentity
+	TrustedRootSecret               string
+}
+
+// TrustedRootSecretName is the Secret Pacto writes, in each namespace it
+// creates a pointer in, with delivery.publishers.trustedRoot: Flux reads a
+// pointer's trusted root from its own namespace.
+const TrustedRootSecretName = "pacto-trusted-root"
+
+// TrustedRootObject is the Secret TrustedRootSecretName in namespace holding
+// root, the public Sigstore trusted root, under the key Flux reads.
+func TrustedRootObject(namespace string, root []byte) map[string]any {
+	return map[string]any{"apiVersion": "v1", "kind": "Secret",
+		"metadata": map[string]any{"name": TrustedRootSecretName, "namespace": namespace,
+			"labels": map[string]any{ManagedLabel: ManagedBy}},
+		"data": map[string]any{"trusted_root.json": base64.StdEncoding.EncodeToString(root)}}
 }
 
 // deployerName is the account the Flux objects of service apply as.
@@ -420,8 +498,10 @@ const (
 // no ref at all, whatever the placement's provenance: nothing applies until
 // the promoter's first approved promote writes a digest and unsuspends them.
 // The pointer verifies the accepted publisher's keyless signature, over plain
-// HTTP when the input says its registry is insecure; the applier runs as deployerName in its own namespace, and a Kustomization
-// orphans what it applied when it is deleted.
+// HTTP when the input says its registry is insecure, and against the
+// trusted root in TrustedRootSecret when one is set; the applier runs as
+// deployerName in its own namespace, and a Kustomization orphans what it
+// applied when it is deleted.
 func FluxApplierObjects(in FluxApplierInput) []map[string]any {
 	name := in.Service + "-" + in.Environment
 	meta := func() map[string]any {
@@ -435,6 +515,9 @@ func FluxApplierObjects(in FluxApplierInput) []map[string]any {
 			"subject": "^" + regexp.QuoteMeta(in.Publisher.Subject) + "$"}}}}
 	if in.Insecure {
 		pointer["insecure"] = true
+	}
+	if in.TrustedRootSecret != "" {
+		pointer["verify"].(map[string]any)["trustedRootSecretRef"] = map[string]any{"name": in.TrustedRootSecret}
 	}
 	source := map[string]any{"kind": "OCIRepository", "name": name}
 	applier := map[string]any{"interval": "10m", "suspend": true, "targetNamespace": in.Namespace,

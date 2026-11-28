@@ -8,6 +8,8 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -95,7 +97,7 @@ func TestClaimOfferingOtherOwnerIsDraft(t *testing.T) {
 	acc := e.claimDraft("draft-1")
 	acc.Fleet = req.Fleet
 	_, err := e.svc.Declare(t.Context(), acc)
-	if de := refusal(t, err); de.Code != "OWNER_SIGNER_NOT_ALLOWED" || !strings.Contains(de.Message, "no member of team-data") {
+	if de := refusalOf(t, err); de.Code != "OWNER_SIGNER_NOT_ALLOWED" || !strings.Contains(de.Message, "no member of team-data") {
 		t.Fatalf("%+v", de)
 	}
 	// A team-data member who may also set the owner accepts it: it keeps
@@ -118,7 +120,7 @@ func TestClaimOfferingOtherOwnerIsDraft(t *testing.T) {
 		t.Fatalf("%+v", b.Contract.Metadata)
 	}
 	acc.Offering = "mysql"
-	if _, _, err := e.svc.PlanDeclare(t.Context(), acc); refusal(t, err).Code != codeOfferingInvalid {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), acc); refusalOf(t, err).Code != refusal.OfferingInvalid {
 		t.Fatal(err)
 	}
 }
@@ -159,7 +161,7 @@ func TestClaimOfferingPartialFleetIsDraft(t *testing.T) {
 	acc := e.claimDraft("draft-1")
 	acc.Fleet = req.Fleet
 	_, err := e.svc.Declare(t.Context(), acc)
-	if de := refusal(t, err); de.Code != "OWNER_SIGNER_NOT_ALLOWED" || !strings.Contains(de.Message, "who may accept joining offering postgresql is unknown") {
+	if de := refusalOf(t, err); de.Code != "OWNER_SIGNER_NOT_ALLOWED" || !strings.Contains(de.Message, "who may accept joining offering postgresql is unknown") {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -167,7 +169,7 @@ func TestClaimOfferingPartialFleetIsDraft(t *testing.T) {
 func TestOfferingJoinNoPolicy(t *testing.T) {
 	t.Parallel()
 	j := &offeringJoin{offering: "pg", teams: []string{"team-data"}, from: "none mounted"}
-	if de := refusal(t, j.refusal("stripe", delivery.PublisherIdentity{Subject: "a@b.c", Class: delivery.ClassHuman}, time.Now())); de.Code != "OWNER_POLICY_UNVERIFIED" {
+	if de := refusalOf(t, j.refusal("stripe", delivery.PublisherIdentity{Subject: "a@b.c", Class: delivery.ClassHuman}, time.Now())); de.Code != "OWNER_POLICY_UNVERIFIED" {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -178,7 +180,7 @@ func TestClaimOfferingInvalidSlug(t *testing.T) {
 	req := e.claimReq("team-platform")
 	req.Offering = "Postgres_SQL"
 	_, _, err := e.svc.PlanDeclare(t.Context(), req)
-	if de := refusal(t, err); de.Code != codeOfferingInvalid || !strings.Contains(de.CLI, "--offering Postgres_SQL") {
+	if de := refusalOf(t, err); de.Code != refusal.OfferingInvalid || !strings.Contains(de.CLI, "--offering Postgres_SQL") {
 		t.Fatalf("%+v", de)
 	}
 }

@@ -316,8 +316,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Publishes and promotes Pacto refused
-         * @description Recent publishes and promotes Pacto refused, newest first, with the check that refused each, the version bump a refused publish needs and the namespace, Stage, digest and operation record of a refused promote (check manifests: the manifest inspector refused what the version applies). On a hub, the requests its members refused or whose promote their gates rejected (check member, with the member in cluster). recorded false means this cluster keeps no record of refused publishes or promotes, so an empty list proves nothing.
+         * Publishes, promotes and provisions Pacto refused
+         * @description Recent publishes and promotes Pacto refused, newest first, with the check that refused each, the version bump a refused publish needs and the namespace, Stage, digest and operation record of a refused promote (check manifests: the manifest inspector refused what the version applies). provision lists the provisions their gates refused, each with every code and next, the command that unblocks it. On a hub, the requests its members refused or whose promote their gates rejected (check member, with the member in cluster). recorded false means this cluster keeps no record of refused publishes or promotes, so an empty list there is unknown.
          */
         get: operations["delivery-refusals"];
         put?: never;
@@ -845,7 +845,31 @@ export interface paths {
          */
         get: operations["fleet-search"];
         put?: never;
-        post?: never;
+        /**
+         * Plan creating a service from a golden path
+         * @description Plans the first version of a service created from a declared golden path in your view: pacto.yaml at 0.1.0, the offering values checked against each offering's closed schema, the repository, the revision and who signs. It writes nothing. It needs create services.pacto.trianalab.io in the namespace, named by the service.
+         */
+        post: operations["fleet-create-service"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fleet/services/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign a created service or save it as a draft
+         * @description Carries out a create plan the person reviewed, by its intent digest: publishes 0.1.0 signed by the person's fresh login and writes its organization index entry, saves a draft-<n> a person signs later, or accepts a draft. Pacto holds no Git token: the answer hands over the files and the commands.
+         */
+        post: operations["fleet-create-service-accept"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1383,14 +1407,19 @@ export interface components {
             whoMayAccept: string;
         };
         AcceptRefusal: {
+            cli: string;
+            closest?: string;
             /**
-             * @description AcceptNothingProposed: the newest published version proposes no range; NotPublished: the service has no published version to attach an acceptance to; DraftNotFound, PlanStale and SignerUnverified: the acceptance draft is missing, moved or not signed by whom it names
+             * @description A code from refusal-catalog/v1, described in docs/refusal-reference.md.
              * @enum {string}
              */
-            code: "AcceptNothingProposed" | "NotPublished" | "DraftNotFound" | "PlanStale" | "SignerUnverified";
-            /** @description The command a person runs about it */
+            code: "PlanStale" | "IntentRequired" | "WorkloadNotFound" | "WorkloadAmbiguous" | "AlreadyDeclared" | "RangeNotProposed" | "NoRegistry" | "RegistryUnreadable" | "VersionConflict" | "SignerNotAllowed" | "SignerUnverified" | "DraftNotFound" | "ExecuteNeedsStdio" | "BaselineNeedsMigration" | "BundleRepoMismatch" | "RepositoryUnknown" | "RepositoryUnconfirmed" | "GitHostUnknown" | "GitTokenMissing" | "PullRequestFailed" | "PullRequestNeedsLocalToken" | "NotAllowed" | "ReviewFailed" | "AcceptNothingProposed" | "FieldNotAcceptable" | "BreakNotAnnounced" | "NotPublished" | "PersonSigningUnavailable" | "OwnerRequired" | "ExternalMismatch" | "ExternalUnknown" | "ClaimRepositoryInferred" | "OfferingInvalid" | "OfferingSchemaOpen" | "OfferingSourceInvalid" | "OfferingSourceUnverified" | "OfferingMismatch" | "VersionRequired" | "TemplateNotFound" | "TemplateCatalogUnset" | "TemplateCatalogUnavailable" | "TemplateNameInvalid" | "TemplateNameTaken" | "TemplateSourceUnverified" | "ServiceExists" | "GoldenPathNotDeclared" | "GoldenPathUnknown" | "RepositoryOutsideRegistry" | "DraftNotOffered" | "OWNER_SIGNER_NOT_PERSON" | "OWNER_SIGNER_NOT_ALLOWED" | "OWNER_POLICY_UNVERIFIED" | "OWNER_SIGNER_UNVERIFIED" | "BlockRefNotPinned" | "BlockCycle" | "VersionBumpRequired" | "PublishSectionMissing" | "SigningNeedsTransparencyLog" | "ArtifactRepositoryShared" | "SBOMNotProduced" | "RevisionMissing" | "ContractInvalid" | "LocalReference" | "LockMismatch" | "BuildOutputNotIgnored" | "SignerUnavailable" | "BuilderMissing" | "CheckoutNotClean" | "ManifestRefused" | "RawInfraInArtifact" | "OtherEnvironmentValues" | "OfferingNotAccepted" | "DestructiveNeedsPerson" | "ProviderCannotSatisfy" | "ProvisionTooLarge" | "ProvisionNotRunning" | "EnvironmentNotDeclared" | "WrapWouldChangeWorkload" | "ParameterNotDeclared" | "ParameterOutOfRange" | "ParameterSensitive" | "ClassNotOffered" | "TierNotTunable" | "OfferingAcceptanceUnknown" | "ParameterRequired" | "BlockSignatureUnverified" | "NoPrincipal" | "SelfPrincipal" | "NotAPerson" | "AgentsMayNotApprove" | "ApproveFromCLI" | "OverrideFromCLI" | "FreshLoginRequired" | "AuthTimeUnavailable" | "NotYourTeam" | "NoOwnerTeam" | "OwnChange" | "CannotUpdateWorkload" | "ApproverUnverified" | "ApproverMismatch" | "NoApprovalRights" | "PolicyUnknown" | "DecisionsNotServed" | "NotHeld" | "OtherIntent" | "NotADecision" | "AlreadyShipped" | "NeedsApproval" | "AskedAgain" | "TooLate" | "UnknownType" | "UnknownVersion" | "WrongFacet" | "NotPermitted" | "NoStage" | "PointerMoved" | "PointerBusy" | "LevelMoved" | "ProvisionFromMoved" | "StageFrozen" | "InvalidDigest" | "FailedDigest" | "UnboundRollback" | "NoObservedDigest" | "NoPublisher" | "NoUpstreamRecords" | "InvalidRecord" | "ReasonRequired" | "CauseUnconfirmed" | "ApplierConflict" | "ApplierUnknown" | "GateFailed" | "Unplannable" | "Refused" | "ClusterRefused" | "LifecycleInvalid" | "LifecycleNotFound" | "LifecycleUnresolved" | "DeliveryNotInstalled" | "ClusterUnreachable" | "ClusterUnknown" | "ClusterNeedsStage" | "ClusterNotReviewable" | "ClusterReviewFailed" | "ClusterKeyMismatch" | "RemoteClusterReadOnly" | "RecordsUnreadable" | "PermissionCheckFailed" | "NotFound" | "OutOfScope" | "ActorMismatch" | "OperationInvalid" | "WrittenByPacto" | "PointerGuarded" | "ControllerOutOfBounds" | "NotForThisCluster" | "RequestExpired" | "AmbiguousStage" | "OutsideAllowlist" | "NotAllowedHere" | "MemberRequestNeedsPerson" | "NotAMember" | "StageOrMembers" | "MemberRecorderUnknown" | "DigestRequired" | "MemberTakesNoRequests" | "IssuerNotAccepted" | "PlacementUnknown" | "MemberNotPlaced" | "NoMembers" | "LoginRequired" | "LoginNotConfigured" | "BearerRefused" | "TokenAudienceRequired" | "SignInLinkNeedsDashboardToken" | "SignInLinkReadsFleet" | "IdentityRequired" | "ArgumentInvalid" | "InterfaceUnavailable" | "CallFailed";
+            /** @description Kept for compatibility; read cli */
             command: string;
+            mcp?: string;
             message: string;
+            path: string;
+            subject?: string;
         };
         AggregatedService: {
             merged: components["schemas"]["ServiceDetails"];
@@ -1420,9 +1449,16 @@ export interface components {
              * @description Stages, over every page, Pacto proposes a next level for
              */
             canMoveUp: number;
+            /** @description How completely each cluster was read, when the answer reads more than one; absent for one cluster */
+            clusters?: components["schemas"]["Delivery.ClusterListing"][] | null;
             /** @enum {string} */
             completeness: "complete" | "partial";
             contracted?: components["schemas"]["ContractShare"];
+            /**
+             * Format: int64
+             * @description How many clusters the reader may not see, or that have no live channel: counted, never named
+             */
+            hiddenClusters?: number;
             /** @description Which Stages this page holds */
             page: components["schemas"]["Page"];
             /** @description Counted over every Stage, not only this page */
@@ -1445,6 +1481,8 @@ export interface components {
             level?: string;
             namespace: string;
             proposal?: components["schemas"]["AutonomyProposal"];
+            /** @description The open service-wide autonomy raise (an autonomy-ramp operation in the anchor Stage's namespace) that lifts this Stage together with the others of its service; set only when the caller can read the anchor Stage */
+            raisedWith?: string;
             service: string;
             stage: string;
         };
@@ -1511,6 +1549,8 @@ export interface components {
         CapabilitiesOutputBody: {
             /** @description What this caller's Kubernetes permissions leave out of the fleet views */
             auth: components["schemas"]["CapabilityAuth"];
+            /** @description This caller can plan creating a service from a golden path: the host creates and knows who the caller is */
+            createService: boolean;
             /** @description This caller can plan declaring an inferred service: the host declares and knows who the caller is */
             declare: boolean;
             /** @description This caller may accept a golden path a catalog holds: on a shared host, update pactos in the installation namespace */
@@ -1529,6 +1569,8 @@ export interface components {
             observed: boolean;
             /** @description The organization's portal each entity page links to; absent when none is configured */
             portal?: components["schemas"]["Portal"];
+            /** @description Where the configured developer portal creates a service; empty without one */
+            portalCreateURL?: string;
             /** @description The Metrics page has a stats repository to read */
             stats: boolean;
         };
@@ -1887,6 +1929,194 @@ export interface components {
              */
             uncontractedCallers: number;
         };
+        CreateServiceAcceptAnswer: {
+            /** @description The page a person reviews and signs the draft at */
+            acceptUrl?: string;
+            /** @description How soon the fleet shows the service declared at 0.1.0; empty when its index entry was not written */
+            appearsWithin?: string;
+            draft?: boolean;
+            /** @description The published files, at most 64 of at most 64 KiB each */
+            files?: components["schemas"]["CreateServiceFile"][] | null;
+            /** Format: int64 */
+            filesTotal?: number;
+            /** @description Makes the repository with your own Git token; Pacto holds none */
+            gitCli?: string;
+            /** @description Where the organization index entry went, or why it was not written: the publish stands either way */
+            index?: string;
+            /** @description The pacto init that recreates the folder on your machine */
+            initCli?: string;
+            /** @description The fresh plan of a PlanStale refusal */
+            plan?: components["schemas"]["CreateServiceAnswer"];
+            /** @description The bundle written, as <repository>@sha256:<hex> */
+            published?: string;
+            /** @description Pulls the published bundle */
+            pullCli?: string;
+            refusal?: components["schemas"]["DeclareRefusal"];
+            refusals?: components["schemas"]["CreateServiceRefusal"][] | null;
+            signed?: boolean;
+            tag?: string;
+            /** @description The values file InitCLI reads, beside it */
+            valuesFile?: components["schemas"]["CreateServiceFile"];
+        };
+        CreateServiceAcceptInput: {
+            /** @description The cluster the review runs in; empty for the only one */
+            cluster?: string;
+            /** @description Plan accepting this created draft instead: its inputs are read from it and checked again against your view */
+            fromDraft?: components["schemas"]["DraftRef"];
+            /** @description The intent a signing login was started for */
+            intentDigest?: string;
+            /**
+             * @description sign: publish 0.1.0 signed by your fresh login; draft: save a draft-<n> a person signs later
+             * @enum {string}
+             */
+            mode: "sign" | "draft";
+            /** @description The new service's name */
+            name: string;
+            /** @description The namespace you are reviewed in: create services.pacto.trianalab.io there, named by the service */
+            namespace: string;
+            /** @description The values set on each offering the service consumes; an offering the golden path does not request is added */
+            offerings?: components["schemas"]["CreateServiceOffering"][] | null;
+            /** @description The team that owns the new service; you must belong to it or be a default approver */
+            owner?: string;
+            /** @description The service key of the declared golden path to create from */
+            path: string;
+            /** @description Where the first version goes: under the dashboard's registry and ending in the service name; defaults to <registry>/<name> */
+            repository?: string;
+            /** @description The publish revision; defaults to pacto-create:<you>:<time> */
+            revision?: string;
+        };
+        CreateServiceAnswer: {
+            consumableAsOf?: string;
+            consumableCompleteness: string;
+            /** @description Your own drafts of this service, newest first */
+            drafts?: components["schemas"]["DeclareDraft"][] | null;
+            /** Format: int64 */
+            draftsTotal?: number;
+            /** @description The offerings you may consume, the requested ones first */
+            offerings: components["schemas"]["CreateServiceOfferingView"][] | null;
+            /** @description Absent when the plan was refused */
+            plan?: components["schemas"]["CreateServicePlan"];
+            refusal?: components["schemas"]["DeclareRefusal"];
+            /** @description Every refused input, each at its field; a refused plan has no intent digest */
+            refusals?: components["schemas"]["CreateServiceRefusal"][] | null;
+            /** @description Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page> */
+            signTicket?: string;
+            signedIn?: boolean;
+            signing: components["schemas"]["DeclareSigning"];
+            write: components["schemas"]["DeclareWrite"];
+        };
+        CreateServiceFile: {
+            path: string;
+            text: string;
+            /** @description The file is longer than 64 KiB and only its start is shown */
+            truncated?: boolean;
+        };
+        CreateServiceInput: {
+            /** @description The cluster the review runs in; empty for the only one */
+            cluster?: string;
+            /** @description Plan accepting this created draft instead: its inputs are read from it and checked again against your view */
+            fromDraft?: components["schemas"]["DraftRef"];
+            /** @description The intent a signing login was started for */
+            intentDigest?: string;
+            /** @description The new service's name */
+            name: string;
+            /** @description The namespace you are reviewed in: create services.pacto.trianalab.io there, named by the service */
+            namespace: string;
+            /** @description The values set on each offering the service consumes; an offering the golden path does not request is added */
+            offerings?: components["schemas"]["CreateServiceOffering"][] | null;
+            /** @description The team that owns the new service; you must belong to it or be a default approver */
+            owner?: string;
+            /** @description The service key of the declared golden path to create from */
+            path: string;
+            /** @description Where the first version goes: under the dashboard's registry and ending in the service name; defaults to <registry>/<name> */
+            repository?: string;
+            /** @description The publish revision; defaults to pacto-create:<you>:<time> */
+            revision?: string;
+        };
+        CreateServiceOffering: {
+            /** @description The values set per environment the golden path declares, by environment then field; only tunable fields */
+            environments?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /** @description The offering, as the consumable offerings list names it */
+            offering: string;
+            /** @description The values set once for every environment, by field */
+            values?: {
+                [key: string]: unknown;
+            };
+        };
+        CreateServiceOfferingView: {
+            classes: string[] | null;
+            /** Format: int64 */
+            classesTotal: number;
+            classesTruncated?: boolean;
+            /** @description What each interface of the offering's provider promises; empty when it declares none */
+            guarantees?: components["schemas"]["Fleet.ConsumableGuarantee"][] | null;
+            offering: string;
+            parameters: components["schemas"]["Fleet.OfferingParameter"][] | null;
+            /** Format: int64 */
+            parametersTotal: number;
+            /** @description More fields than are listed: set the rest with pacto init --values or pacto_create_service */
+            parametersTruncated?: boolean;
+            /** @description The golden path requests it; any other is added when a value is set on it */
+            requested: boolean;
+            version: string;
+        };
+        CreateServicePlan: {
+            bundleRepo: string;
+            consumableAsOf?: string;
+            consumableCompleteness: string;
+            /** @description pacto.yaml as it would be published */
+            contract: components["schemas"]["DeclareText"];
+            /** @description Every other file it would publish, the environment values files included */
+            files?: components["schemas"]["CreateServiceFile"][] | null;
+            /** Format: int64 */
+            filesTotal?: number;
+            /** @description The pacto init that recreates the folder on your machine */
+            initCli: string;
+            intentDigest: string;
+            /** @description Who may create the service with this owner */
+            mayAccept?: string[] | null;
+            namespace: string;
+            notes?: string[] | null;
+            owner?: string;
+            /** @description The golden path's digest-pinned reference */
+            path: string;
+            pathName: string;
+            pathVersion: string;
+            policyNote?: string;
+            /** @description pacto.inferred.yaml as it would be published */
+            record: components["schemas"]["DeclareText"];
+            revision: string;
+            service: string;
+            /** @description The golden path's signature step, checked against the installation's template keys */
+            signature: components["schemas"]["Fleet.CreationStep"];
+            signer: components["schemas"]["DeclareSigner"];
+            /** @description declared for a person's login, else draft */
+            state: string;
+            /** @description The values file InitCLI reads */
+            valuesFile?: components["schemas"]["CreateServiceFile"];
+            version: string;
+        };
+        CreateServiceRefusal: {
+            /** @description Kept for compatibility and left empty: closest names the valid value or values */
+            allowed?: string[] | null;
+            cli: string;
+            closest?: string;
+            /**
+             * @description A code from refusal-catalog/v1, described in docs/refusal-reference.md.
+             * @enum {string}
+             */
+            code: "PlanStale" | "IntentRequired" | "WorkloadNotFound" | "WorkloadAmbiguous" | "AlreadyDeclared" | "RangeNotProposed" | "NoRegistry" | "RegistryUnreadable" | "VersionConflict" | "SignerNotAllowed" | "SignerUnverified" | "DraftNotFound" | "ExecuteNeedsStdio" | "BaselineNeedsMigration" | "BundleRepoMismatch" | "RepositoryUnknown" | "RepositoryUnconfirmed" | "GitHostUnknown" | "GitTokenMissing" | "PullRequestFailed" | "PullRequestNeedsLocalToken" | "NotAllowed" | "ReviewFailed" | "AcceptNothingProposed" | "FieldNotAcceptable" | "BreakNotAnnounced" | "NotPublished" | "PersonSigningUnavailable" | "OwnerRequired" | "ExternalMismatch" | "ExternalUnknown" | "ClaimRepositoryInferred" | "OfferingInvalid" | "OfferingSchemaOpen" | "OfferingSourceInvalid" | "OfferingSourceUnverified" | "OfferingMismatch" | "VersionRequired" | "TemplateNotFound" | "TemplateCatalogUnset" | "TemplateCatalogUnavailable" | "TemplateNameInvalid" | "TemplateNameTaken" | "TemplateSourceUnverified" | "ServiceExists" | "GoldenPathNotDeclared" | "GoldenPathUnknown" | "RepositoryOutsideRegistry" | "DraftNotOffered" | "OWNER_SIGNER_NOT_PERSON" | "OWNER_SIGNER_NOT_ALLOWED" | "OWNER_POLICY_UNVERIFIED" | "OWNER_SIGNER_UNVERIFIED" | "BlockRefNotPinned" | "BlockCycle" | "VersionBumpRequired" | "PublishSectionMissing" | "SigningNeedsTransparencyLog" | "ArtifactRepositoryShared" | "SBOMNotProduced" | "RevisionMissing" | "ContractInvalid" | "LocalReference" | "LockMismatch" | "BuildOutputNotIgnored" | "SignerUnavailable" | "BuilderMissing" | "CheckoutNotClean" | "ManifestRefused" | "RawInfraInArtifact" | "OtherEnvironmentValues" | "OfferingNotAccepted" | "DestructiveNeedsPerson" | "ProviderCannotSatisfy" | "ProvisionTooLarge" | "ProvisionNotRunning" | "EnvironmentNotDeclared" | "WrapWouldChangeWorkload" | "ParameterNotDeclared" | "ParameterOutOfRange" | "ParameterSensitive" | "ClassNotOffered" | "TierNotTunable" | "OfferingAcceptanceUnknown" | "ParameterRequired" | "BlockSignatureUnverified" | "NoPrincipal" | "SelfPrincipal" | "NotAPerson" | "AgentsMayNotApprove" | "ApproveFromCLI" | "OverrideFromCLI" | "FreshLoginRequired" | "AuthTimeUnavailable" | "NotYourTeam" | "NoOwnerTeam" | "OwnChange" | "CannotUpdateWorkload" | "ApproverUnverified" | "ApproverMismatch" | "NoApprovalRights" | "PolicyUnknown" | "DecisionsNotServed" | "NotHeld" | "OtherIntent" | "NotADecision" | "AlreadyShipped" | "NeedsApproval" | "AskedAgain" | "TooLate" | "UnknownType" | "UnknownVersion" | "WrongFacet" | "NotPermitted" | "NoStage" | "PointerMoved" | "PointerBusy" | "LevelMoved" | "ProvisionFromMoved" | "StageFrozen" | "InvalidDigest" | "FailedDigest" | "UnboundRollback" | "NoObservedDigest" | "NoPublisher" | "NoUpstreamRecords" | "InvalidRecord" | "ReasonRequired" | "CauseUnconfirmed" | "ApplierConflict" | "ApplierUnknown" | "GateFailed" | "Unplannable" | "Refused" | "ClusterRefused" | "LifecycleInvalid" | "LifecycleNotFound" | "LifecycleUnresolved" | "DeliveryNotInstalled" | "ClusterUnreachable" | "ClusterUnknown" | "ClusterNeedsStage" | "ClusterNotReviewable" | "ClusterReviewFailed" | "ClusterKeyMismatch" | "RemoteClusterReadOnly" | "RecordsUnreadable" | "PermissionCheckFailed" | "NotFound" | "OutOfScope" | "ActorMismatch" | "OperationInvalid" | "WrittenByPacto" | "PointerGuarded" | "ControllerOutOfBounds" | "NotForThisCluster" | "RequestExpired" | "AmbiguousStage" | "OutsideAllowlist" | "NotAllowedHere" | "MemberRequestNeedsPerson" | "NotAMember" | "StageOrMembers" | "MemberRecorderUnknown" | "DigestRequired" | "MemberTakesNoRequests" | "IssuerNotAccepted" | "PlacementUnknown" | "MemberNotPlaced" | "NoMembers" | "LoginRequired" | "LoginNotConfigured" | "BearerRefused" | "TokenAudienceRequired" | "SignInLinkNeedsDashboardToken" | "SignInLinkReadsFleet" | "IdentityRequired" | "ArgumentInvalid" | "InterfaceUnavailable" | "CallFailed";
+            /** @description Kept for compatibility; read path */
+            field?: string;
+            mcp?: string;
+            message: string;
+            path: string;
+            subject?: string;
+        };
         CrossReference: {
             contractStatus?: string;
             name: string;
@@ -2056,14 +2286,19 @@ export interface components {
             proposed?: string;
         };
         DeclareRefusal: {
+            cli: string;
+            closest?: string;
             /**
-             * @description The pacto declare and pacto claim refusal codes, plus the dashboard's own: IdentityRequired, SignInLinkReadsFleet, ReviewFailed, ClusterNotReviewable, NotAllowed, DraftNotOffered (a shared dashboard claims only with the person's own signature) and TemplateSourceUnverified (a golden path is accepted only from the catalog the installation configured)
+             * @description A code from refusal-catalog/v1, described in docs/refusal-reference.md.
              * @enum {string}
              */
-            code: "PlanStale" | "IntentRequired" | "WorkloadNotFound" | "WorkloadAmbiguous" | "AlreadyDeclared" | "RangeNotProposed" | "NoRegistry" | "RegistryUnreadable" | "VersionConflict" | "SignerNotAllowed" | "SignerUnverified" | "DraftNotFound" | "ExecuteNeedsStdio" | "BaselineNeedsMigration" | "BundleRepoMismatch" | "AcceptNothingProposed" | "FieldNotAcceptable" | "BreakNotAnnounced" | "NotPublished" | "PersonSigningUnavailable" | "OWNER_SIGNER_NOT_PERSON" | "OWNER_SIGNER_NOT_ALLOWED" | "OWNER_POLICY_UNVERIFIED" | "OWNER_SIGNER_UNVERIFIED" | "IdentityRequired" | "SignInLinkReadsFleet" | "ReviewFailed" | "ClusterNotReviewable" | "NotAllowed" | "OwnerRequired" | "ExternalMismatch" | "ExternalUnknown" | "ClaimRepositoryInferred" | "OfferingInvalid" | "OfferingSchemaOpen" | "OfferingSourceInvalid" | "OfferingSourceUnverified" | "OfferingMismatch" | "VersionRequired" | "DraftNotOffered" | "TemplateNotFound" | "TemplateCatalogUnset" | "TemplateCatalogUnavailable" | "TemplateNameInvalid" | "TemplateNameTaken" | "TemplateSourceUnverified";
-            /** @description The command a person runs about it */
+            code: "PlanStale" | "IntentRequired" | "WorkloadNotFound" | "WorkloadAmbiguous" | "AlreadyDeclared" | "RangeNotProposed" | "NoRegistry" | "RegistryUnreadable" | "VersionConflict" | "SignerNotAllowed" | "SignerUnverified" | "DraftNotFound" | "ExecuteNeedsStdio" | "BaselineNeedsMigration" | "BundleRepoMismatch" | "NotAllowed" | "ReviewFailed" | "AcceptNothingProposed" | "FieldNotAcceptable" | "BreakNotAnnounced" | "NotPublished" | "PersonSigningUnavailable" | "OwnerRequired" | "ExternalMismatch" | "ExternalUnknown" | "ClaimRepositoryInferred" | "OfferingInvalid" | "OfferingSchemaOpen" | "OfferingSourceInvalid" | "OfferingSourceUnverified" | "OfferingMismatch" | "VersionRequired" | "TemplateNotFound" | "TemplateCatalogUnset" | "TemplateCatalogUnavailable" | "TemplateNameInvalid" | "TemplateNameTaken" | "TemplateSourceUnverified" | "ServiceExists" | "GoldenPathNotDeclared" | "GoldenPathUnknown" | "RepositoryOutsideRegistry" | "DraftNotOffered" | "OWNER_SIGNER_NOT_PERSON" | "OWNER_SIGNER_NOT_ALLOWED" | "OWNER_POLICY_UNVERIFIED" | "OWNER_SIGNER_UNVERIFIED" | "BlockRefNotPinned" | "BlockCycle" | "VersionBumpRequired" | "PublishSectionMissing" | "SigningNeedsTransparencyLog" | "ArtifactRepositoryShared" | "SBOMNotProduced" | "RevisionMissing" | "ContractInvalid" | "LocalReference" | "LockMismatch" | "BuildOutputNotIgnored" | "SignerUnavailable" | "BuilderMissing" | "CheckoutNotClean" | "ManifestRefused" | "RawInfraInArtifact" | "OtherEnvironmentValues" | "OfferingNotAccepted" | "DestructiveNeedsPerson" | "ProviderCannotSatisfy" | "ProvisionTooLarge" | "ProvisionNotRunning" | "EnvironmentNotDeclared" | "WrapWouldChangeWorkload" | "ParameterNotDeclared" | "ParameterOutOfRange" | "ParameterSensitive" | "ClassNotOffered" | "TierNotTunable" | "OfferingAcceptanceUnknown" | "ParameterRequired" | "BlockSignatureUnverified" | "NoPrincipal" | "SelfPrincipal" | "NotAPerson" | "AgentsMayNotApprove" | "ApproveFromCLI" | "OverrideFromCLI" | "FreshLoginRequired" | "AuthTimeUnavailable" | "NotYourTeam" | "NoOwnerTeam" | "OwnChange" | "CannotUpdateWorkload" | "ApproverUnverified" | "ApproverMismatch" | "NoApprovalRights" | "PolicyUnknown" | "DecisionsNotServed" | "NotHeld" | "OtherIntent" | "NotADecision" | "AlreadyShipped" | "NeedsApproval" | "AskedAgain" | "TooLate" | "UnknownType" | "UnknownVersion" | "WrongFacet" | "NotPermitted" | "NoStage" | "PointerMoved" | "PointerBusy" | "LevelMoved" | "ProvisionFromMoved" | "StageFrozen" | "InvalidDigest" | "FailedDigest" | "UnboundRollback" | "NoObservedDigest" | "NoPublisher" | "NoUpstreamRecords" | "InvalidRecord" | "ReasonRequired" | "CauseUnconfirmed" | "ApplierConflict" | "ApplierUnknown" | "GateFailed" | "Unplannable" | "Refused" | "ClusterRefused" | "LifecycleInvalid" | "LifecycleNotFound" | "LifecycleUnresolved" | "DeliveryNotInstalled" | "ClusterUnreachable" | "ClusterUnknown" | "ClusterNeedsStage" | "ClusterNotReviewable" | "ClusterReviewFailed" | "ClusterKeyMismatch" | "RemoteClusterReadOnly" | "RecordsUnreadable" | "PermissionCheckFailed" | "NotFound" | "OutOfScope" | "ActorMismatch" | "OperationInvalid" | "WrittenByPacto" | "PointerGuarded" | "ControllerOutOfBounds" | "NotForThisCluster" | "RequestExpired" | "AmbiguousStage" | "OutsideAllowlist" | "NotAllowedHere" | "MemberRequestNeedsPerson" | "NotAMember" | "StageOrMembers" | "MemberRecorderUnknown" | "DigestRequired" | "MemberTakesNoRequests" | "IssuerNotAccepted" | "PlacementUnknown" | "MemberNotPlaced" | "NoMembers" | "LoginRequired" | "LoginNotConfigured" | "BearerRefused" | "TokenAudienceRequired" | "SignInLinkNeedsDashboardToken" | "SignInLinkReadsFleet" | "IdentityRequired" | "ArgumentInvalid" | "InterfaceUnavailable" | "CallFailed";
+            /** @description Kept for compatibility; read cli */
             command?: string;
+            mcp?: string;
             message: string;
+            path: string;
+            subject?: string;
         };
         DeclareRungNote: {
             reason: string;
@@ -2301,6 +2536,25 @@ export interface components {
             streamsCut?: boolean;
             streamsRepository?: string;
             uid: string;
+        };
+        "Delivery.ClusterListing": {
+            /** @description When the cluster's objects were read or recorded */
+            asOf?: string;
+            /** @enum {string} */
+            completeness: "complete" | "partial";
+            /**
+             * Format: int64
+             * @description How many namespaces the reader may not list there: counted, never named
+             */
+            hidden?: number;
+            /** @description The cluster's kube-system namespace UID */
+            id: string;
+            /** @description The cluster's display name */
+            name?: string;
+            /** @description What could not be read in namespaces the reader may list, each with why */
+            unreadable?: string[] | null;
+            /** @description Why nothing of the cluster was read, when nothing was */
+            why?: string;
         };
         "Delivery.ClusterRef": {
             name?: string;
@@ -2561,6 +2815,8 @@ export interface components {
             annotations?: {
                 [key: string]: string;
             };
+            /** @description The cluster this object was read from, when the answer reads several; empty for the dashboard's own cluster */
+            cluster?: string;
             creationTimestamp?: string;
             finalizers?: string[] | null;
             /** Format: int64 */
@@ -2631,10 +2887,19 @@ export interface components {
         };
         "Delivery.Params": {
             from?: string;
+            planDigest?: string;
             publisher?: components["schemas"]["Delivery.PublisherIdentity"];
             record?: string;
+            stages?: string[] | null;
             to?: string;
             undoes?: string;
+        };
+        "Delivery.Paused": {
+            /** @description When the promoter last renewed its heartbeat, or when it reported the pause (RFC 3339) */
+            asOf?: string;
+            message: string;
+            /** @enum {string} */
+            reason: "RegistryUnreachable" | "WatchFailed" | "PromoterNotSeen" | "PromoterUnknown";
         };
         "Delivery.PendingSigner": {
             /** @description The digest it signed */
@@ -2666,6 +2931,7 @@ export interface components {
             order?: components["schemas"]["Delivery.Order"];
             precedent?: components["schemas"]["Delivery.Precedent"];
             predicted: string;
+            provision?: components["schemas"]["Delivery.ProvisionPlan"];
             question?: string;
             to?: string;
             toVersion?: string;
@@ -2683,6 +2949,7 @@ export interface components {
             order?: components["schemas"]["Delivery.Order"];
             precedent?: components["schemas"]["Delivery.Precedent"];
             predicted: string;
+            provision?: components["schemas"]["Delivery.ProvisionPlan"];
             question?: string;
             to?: string;
             toVersion?: string;
@@ -2746,6 +3013,55 @@ export interface components {
             /** @description What to do, often a command to copy */
             fix?: string;
             message: string;
+        };
+        "Delivery.ProvisionChange": {
+            /**
+             * @description What happens to the resource: create, update, replace (a class or contract-tier change) or delete
+             * @enum {string}
+             */
+            action: "create" | "update" | "replace" | "delete";
+            /** @description The class the consumer requests */
+            class?: string;
+            /** @description The consumer configuration that names the offering */
+            configuration: string;
+            /**
+             * @description Orphan for a stateful offering, whose data outlives a delete; Delete otherwise
+             * @enum {string}
+             */
+            deletionPolicy: "Orphan" | "Delete";
+            /** @description True for a delete, replace or shrink of a stateful offering: a person decides */
+            destructive?: boolean;
+            /** @description The changed value paths of an update or replace, sorted; offering when the offering digest changed */
+            fields?: string[] | null;
+            /** @description The resource kind the provider's adapter last reported for this offering; empty before its first report, when the adapter sets it */
+            kind?: string;
+            /** @description The name of the resource and of its connection Secret */
+            name: string;
+            /** @description The namespace of the resource: the Stage's namespace */
+            namespace: string;
+            /** @description The offering kind (service.offering of the offering contract) */
+            offering: string;
+            /** @description The offering contract digest the change renders; empty when the reference pins none */
+            offeringDigest?: string;
+            /** @description The repository of the offering contract */
+            offeringRepository?: string;
+            /** @description True when the offering declares stateful state */
+            stateful?: boolean;
+            /**
+             * @description manage on the update that moves a wrapped workload from observe-only to managed, once the provider's newest signed report says its render matches what runs
+             * @enum {string}
+             */
+            wrap?: "manage";
+        };
+        "Delivery.ProvisionPlan": {
+            /** @description The resource changes, by configuration */
+            changes?: components["schemas"]["Delivery.ProvisionChange"][] | null;
+            /** @description The environment the changes apply in */
+            environment: string;
+            /** @description The consumer contract reference the changes render */
+            revision?: string;
+            /** @description Why the changes may be incomplete; empty when Pacto read both revisions */
+            unknown?: string[] | null;
         };
         "Delivery.PublisherIdentity": {
             /** @description The certificate is a CI workload identity: it attests a source repository */
@@ -3212,6 +3528,11 @@ export interface components {
             frozen: number;
             /**
              * Format: int64
+             * @description Stages whose promoter is down or degraded (heartbeat stale, missing or unreadable, or DeliveryPaused); counted before every other state
+             */
+            paused: number;
+            /**
+             * Format: int64
              * @description Stages in this environment; the state counts sum to it
              */
             stages: number;
@@ -3250,6 +3571,8 @@ export interface components {
             candidate?: string;
             /** @description The version the candidate's contract declares, when the artifact could be read */
             candidateVersion?: string;
+            /** @description The cluster the Stage was read from, when the answer reads several; empty for the reader's own cluster */
+            cluster?: string;
             /** @description The digest-pinned contract the running artifact names (delivery.pacto.trianalab.io/contract), when its artifact could be read */
             contractRef?: string;
             /** @description The registry domain the Stage names for its service; empty when it names none */
@@ -3275,6 +3598,8 @@ export interface components {
             namespace: string;
             /** @description Each action with whether the caller may ask for it here and why. Freeze and undo are offered only when the request names a service. Offers only describe: proposing goes through this surface's propose path, when it has one, with the caller's own identity, and admission decides */
             offers: components["schemas"]["Delivery.Offer"][] | null;
+            /** @description Why the promoter is down or degraded for the Stage and as of when: its heartbeat is stale, missing or unreadable, or it reported DeliveryPaused (it runs but cannot see the registry or a watch, so it may act on stale state). A pause is a report: no write path reads it */
+            paused?: components["schemas"]["Delivery.Paused"];
             /** @description Where the service runs in this environment and why; absent where the promoter publishes no installation ladder. On a Stage labelled managed-by=pacto it is read from the Stage's annotations, which anyone who may edit the Stage can write: a claim, for display only */
             placement?: components["schemas"]["PlacementView"];
             /** @description The digest the environment runs */
@@ -3301,10 +3626,10 @@ export interface components {
             sourceRevision?: string;
             stage: string;
             /**
-             * @description The one state the Stage is counted in, as the board's state filter and counts.byEnvironment count it. unknown appears only on status rows whose operations could not be read; the board never emits it
+             * @description The one state the Stage is counted in, as the board's state filter and counts.byEnvironment count it. paused comes first: the promoter is down or degraded, so every other field may be stale. unknown appears only on status rows whose operations could not be read; the board never emits it
              * @enum {string}
              */
-            state: "failed" | "frozen" | "autohold" | "waiting" | "empty" | "unverified" | "verified" | "unknown";
+            state: "paused" | "failed" | "frozen" | "autohold" | "waiting" | "empty" | "unverified" | "verified" | "unknown";
             /** @description Where the Stage's candidates come from, as its spec declares; on board rows and status rows */
             upstream?: components["schemas"]["Delivery.Upstream"];
             /** @description The running digest passed its verify gates here */
@@ -3316,6 +3641,8 @@ export interface components {
         };
         EnvironmentsOutputBody: {
             asOf: string;
+            /** @description How completely each cluster was read, when the answer reads more than one; absent for one cluster */
+            clusters?: components["schemas"]["Delivery.ClusterListing"][] | null;
             /** @enum {string} */
             completeness: "complete" | "partial";
             /** @description Failed, frozen and waiting Stages over every page, after q, environment, tier and state; byEnvironment before environment, tier and state */
@@ -3328,12 +3655,19 @@ export interface components {
             };
             /** @description The Stages of the services on this page */
             environments: components["schemas"]["EnvironmentRow"][] | null;
+            /**
+             * Format: int64
+             * @description How many clusters the reader may not see, or that have no live channel: counted, never named
+             */
+            hiddenClusters?: number;
             /** @description With service, on a hub with approved members: per environment of the service (its Stages' in promotion order, then those a member takes requests for), the members a promote there is placed on, where that placement came from and the newest request a person signed for each member with what the member answered; only environments placed on a member. Absent on a hub with no members */
             members?: components["schemas"]["Delivery.MemberPlan"][] | null;
             /** @description Which services this page holds; offset and limit count services */
             page: components["schemas"]["Page"];
             /** @description With service: that service's promotion graph, from its Stages' declared upstreams */
             promotion?: components["schemas"]["PromotionGraph"];
+            /** @description The products whose promoter Pacto found in the cluster (unknown when it could not check); Pacto then only gates and creates no Stage. Absent when none or the promoter publishes no installation ladder */
+            promotionOwnedBy?: string[] | null;
             /** @description The environments of services Pacto delivers that have no Stage, over every page, after q, service, domain, environment, except and tier (state keeps none); absent when there is none or the promoter publishes no installation ladder */
             unplaced?: components["schemas"]["UnplacedRow"][] | null;
             /**
@@ -3593,6 +3927,11 @@ export interface components {
              * @enum {string}
              */
             access?: "no-access" | "review-failed" | "not-reviewable";
+            /**
+             * Format: date-time
+             * @description The oldest last successful read among the sources that reported the cluster. Absent when none was ever read.
+             */
+            asOf?: string;
             /** @description The kube-system namespace UID; empty for a Kubernetes source whose cluster could not be identified. */
             id: string;
             /** @description The member's outbound channel to this hub and the identity model per token issuer. Absent when the cluster has no channel. */
@@ -3662,6 +4001,58 @@ export interface components {
             unknown: number;
             /** Format: int64 */
             warning: number;
+        };
+        "Fleet.ConsumableGuarantee": {
+            guarantees: components["schemas"]["Contract.Guarantees"];
+            interface: string;
+            text: string;
+        };
+        "Fleet.ConsumableOffering": {
+            /** @description The providers of this offering a caller may consume, at most 10, by service key */
+            providers: components["schemas"]["Fleet.ConsumableProvider"][] | null;
+            /**
+             * Format: int64
+             * @description How many providers of this offering a caller may consume
+             */
+            providersTotal: number;
+            /** @description More providers may be consumed than providers lists */
+            providersTruncated: boolean;
+        };
+        "Fleet.ConsumableProvider": {
+            /**
+             * @description How the revision is accepted: a person's verified declaration the installation signer policy allows, or a verified signer an installation publisher rule, pin, policy or the release signer covers
+             * @enum {string}
+             */
+            acceptance: "declaration" | "publisher";
+            /** @description The classes the offering provisions: the enum of the class property of a required configuration, at most 50 */
+            classes: string[] | null;
+            /**
+             * Format: int64
+             * @description How many classes the class property allows
+             */
+            classesTotal: number;
+            /** @description The class property allows more classes than classes lists */
+            classesTruncated: boolean;
+            /** @description The bundle digest acceptance covers; run pacto lock to pin it */
+            digest: string;
+            /** @description The interfaces of the revision that declare guarantees; empty when it declares none */
+            guarantees: components["schemas"]["Fleet.ConsumableGuarantee"][] | null;
+            /** @enum {string} */
+            lifecycle: "supported" | "deprecated";
+            /** @description The fields of the required configurations' closed schemas, at most 50, by configuration then path */
+            parameters: components["schemas"]["Fleet.OfferingParameter"][] | null;
+            /** Format: int64 */
+            parametersTotal: number;
+            parametersTruncated: boolean;
+            /** @description Who accepted it: the declaring person or the verified signer */
+            publisher: string;
+            /** @description The newest revision of the provider, the one acceptance judged and the snippet pins */
+            revision: components["schemas"]["Fleet.EntityRef"];
+            /** @description The schema files the parameters come from, in the bundle that declares each */
+            schemaPaths: string[] | null;
+            service: components["schemas"]["Fleet.EntityRef"];
+            snippet: components["schemas"]["Fleet.ConsumeSnippet"];
+            version: string;
         };
         "Fleet.ConsumeConfiguration": {
             configuration?: string;
@@ -3977,6 +4368,8 @@ export interface components {
             businessDomainUnknown?: boolean;
             /** @description On an external list row, the catalog entry that joined it; empty when no catalog entry classifies it */
             catalogEntry?: string;
+            /** @description Set only when the list asks for consumable offerings: the providers an agent may consume, each with its version, digest, publisher and a snippet */
+            consumable?: components["schemas"]["Fleet.ConsumableOffering"];
             /** Format: int64 */
             consumers?: number;
             /** @description On an inferred service only a producer's contribution describes: that producer */
@@ -4616,6 +5009,11 @@ export interface components {
                 [key: string]: components["schemas"]["Fleet.TargetRecord"];
             };
             uncontractedCallers?: components["schemas"]["Fleet.UncontractedCaller"][] | null;
+            /**
+             * Format: int64
+             * @description How many clusters publish to this hub's targets repository and are not members, so consumers there are unknown. Never names a cluster.
+             */
+            unreadClusters?: number;
             usage?: components["schemas"]["Fleet.UsageRecord"][] | null;
         };
         "Fleet.GraphNode": {
@@ -4871,7 +5269,7 @@ export interface components {
             offering: string;
             /** @description The producer that contributed the inferred offering */
             producer: string;
-            /** @description The oci:// ref of the newest record: the from an acceptance (pacto declare offering:<name> --from, pacto_declare from) takes */
+            /** @description The oci:// ref of the newest record: the start an acceptance takes (pacto block plan offering/<name> --start inferred:<ref>, pacto_declare from) */
             ref?: string;
         };
         "Fleet.InferredPort": {
@@ -5777,6 +6175,42 @@ export interface components {
              */
             state: "drifted" | "unknown";
         };
+        "Fleet.OfferingParameter": {
+            /** @description The provider's configuration the field belongs to */
+            configuration: string;
+            default?: unknown;
+            /** @description The allowed values, at most 50 */
+            enum?: unknown[] | null;
+            /**
+             * Format: int64
+             * @description How many values the schema allows
+             */
+            enumTotal?: number;
+            /** Format: double */
+            exclusiveMaximum?: number;
+            /** Format: double */
+            exclusiveMinimum?: number;
+            /** Format: int64 */
+            maxLength?: number;
+            /** Format: double */
+            maximum?: number;
+            /** Format: int64 */
+            minLength?: number;
+            /** Format: double */
+            minimum?: number;
+            /** @description The field's path in dot notation */
+            path: string;
+            pattern?: string;
+            required: boolean;
+            /** @description The field is writeOnly, holds a writeOnly field or sits under a writeOnly object */
+            sensitive: boolean;
+            /**
+             * @description contract: set once, the same in every environment; tunable: may change per environment within the bounds
+             * @enum {string}
+             */
+            tier: "contract" | "tunable";
+            type?: string;
+        };
         "Fleet.OperationalHealthTally": {
             /**
              * Format: int64
@@ -6197,6 +6631,7 @@ export interface components {
             externalRef?: string;
             /** @enum {string} */
             kind: "configuration" | "dependency";
+            mismatches?: string[] | null;
             name: string;
             /** Format: date-time */
             observedAt: string;
@@ -6209,15 +6644,24 @@ export interface components {
             serviceKey: string;
             source: string;
             sourceKind?: string;
+            usageNotReported?: boolean;
             verified: boolean;
+            wrap?: string;
         };
         "Fleet.ProvisioningStatus": {
             /** Format: date-time */
             asOf?: string;
             conflict?: string[] | null;
+            /**
+             * @description mismatch when the current signed report lists paths where the resource differs from the request; empty when no such report says so
+             * @enum {string}
+             */
+            conformance?: "mismatch";
             entry?: string;
             environment?: string;
             externalRef?: string;
+            /** @description The paths the current signed report found different after apply, never values */
+            mismatches?: string[] | null;
             /** @enum {string} */
             phase: "Requested" | "Provisioning" | "Ready" | "Failed" | "Deleting" | "Unknown";
             producer?: string;
@@ -6234,6 +6678,11 @@ export interface components {
             /** @description One step a person may take when nothing reported provisioning: accept Crossplane's inferred offerings, or write an adapter. Empty when nothing is known for certain */
             suggestion?: string;
             verified: boolean;
+            /**
+             * @description For a wrapped workload adopted read-only: observe while its render differs from what runs (mismatches lists the paths) or has not matched long enough, ready-to-manage once it matched; empty for any other resource
+             * @enum {string}
+             */
+            wrap?: "observe" | "ready-to-manage";
         };
         "Fleet.RangeTally": {
             /** Format: int64 */
@@ -7124,10 +7573,17 @@ export interface components {
             asOf: string;
             /** @description With at: which revision each Stage on this page ran at that time. Each revision is one this dashboard's fleet holds, never a guess */
             at?: components["schemas"]["Delivery.AtAnswer"];
+            /** @description How completely each cluster was read, when the answer reads more than one; absent for one cluster */
+            clusters?: components["schemas"]["Delivery.ClusterListing"][] | null;
             /** @enum {string} */
             completeness: "complete" | "partial";
             /** @description Without a stage: Stages that wait for a person and frozen Stages, over every page */
             counts?: components["schemas"]["HistoryCounts"];
+            /**
+             * Format: int64
+             * @description How many clusters the reader may not see, or that have no live channel: counted, never named
+             */
+            hiddenClusters?: number;
             histories: components["schemas"]["StageHistory"][] | null;
             /** @description Which Stages this page holds. With a stage, offset, limit and q page its changes instead (see entriesPage) */
             page: components["schemas"]["Page"];
@@ -7184,6 +7640,8 @@ export interface components {
             break?: components["schemas"]["Impact.BreakState"];
             /** @description For an external answer: the client library and major the consumer's inferred record names; absent when none names a major */
             client?: components["schemas"]["Fleet.ExternalClient"];
+            /** @description The ids of the clusters this consumer's targets run in; names and status are in the answer's clusters. Absent with one cluster */
+            clusters?: string[] | null;
             compatibility?: string;
             compatibilityVerdict: string;
             confidence: string;
@@ -7476,6 +7934,13 @@ export interface components {
             /** @description The canonical owner key of the changed service */
             changedOwnerKey?: string;
             classification: string;
+            /** @description The clusters the answer read, with their status and age. Absent with one cluster */
+            clusters?: components["schemas"]["Fleet.ClusterSummary"][] | null;
+            /**
+             * Format: int64
+             * @description How many clusters the answer read that clusters leaves out: it lists at most fleet.MaxMetaClusters
+             */
+            clustersTruncated?: number;
             completeness: string;
             /** @description How the organization index was read: which repository, how many services it lists and how many depend on the changed service. Absent when no index was read, such as for local folders, over HTTP or in the dashboard */
             consumerIndex?: components["schemas"]["Impact.ConsumerIndex"];
@@ -7525,6 +7990,11 @@ export interface components {
             targetSnapshots?: components["schemas"]["Fleet.SourceState"][] | null;
             /** @description The service keys of the golden paths that reference the changed service's policy: they run nowhere, so they never hold the gate, but a service created from one checks against the new policy. Review each */
             templates?: string[] | null;
+            /**
+             * Format: int64
+             * @description How many clusters publish to this hub and are not members, so consumers there are unknown: a BREAKING change stays unverified. Never names a cluster
+             */
+            unreadClusters?: number;
         };
         "Impact.RunningBaseline": {
             /** @description The running revisions with the new revision's digest, left out of the baseline: a revision is never its own baseline */
@@ -7613,14 +8083,23 @@ export interface components {
             upstream: string[] | null;
         };
         InboxItem: {
+            /** @description The cluster the operation was read from, when the answer reads several; empty for the dashboard's own cluster */
+            cluster?: string;
             /** @description The services that made a person necessary */
             consumers?: string[] | null;
             /** @description The decision asked for: approve, or accept-unknown */
             decision?: string;
             from?: string;
             fromVersion?: string;
+            /**
+             * Format: int64
+             * @description For a service-wide autonomy raise: how many Stages it lifts that the caller cannot read
+             */
+            hiddenStages?: number;
             name: string;
             namespace: string;
+            /** @description With readOnly: the command that acts on the operation in its own cluster */
+            next?: string;
             /** @description What must move first: the consumers whose declared range does not accept the new version, their Stages and any verified version upstream that can go first */
             order?: components["schemas"]["Delivery.Order"];
             outcome?: string;
@@ -7630,10 +8109,14 @@ export interface components {
             /** @description For a trust operation: the CI signer a person is asked to confirm */
             publisher?: components["schemas"]["Delivery.PublisherIdentity"];
             question?: string;
+            /** @description The operation is in another cluster: this dashboard only reads it */
+            readOnly?: boolean;
             reason?: string;
             /** @description The service the Stage delivers, when the caller can read the Stage */
             service?: string;
             stage: string;
+            /** @description For a service-wide autonomy raise: the namespace/name of each Stage it lifts that the caller can read */
+            stages?: string[] | null;
             to?: string;
             toVersion?: string;
             type: string;
@@ -7662,6 +8145,8 @@ export interface components {
             asOf: string;
             /** @description What waits to enter each environment, over every page after q, service and domain (environment and except do not narrow it), in the promotion order the Stages declare (candidates.upstreamStage), then by name; only environments where something waits */
             byEnvironment: components["schemas"]["InboxEnvironment"][] | null;
+            /** @description How completely each cluster was read, when the answer reads more than one; absent for one cluster */
+            clusters?: components["schemas"]["Delivery.ClusterListing"][] | null;
             /** @enum {string} */
             completeness: "complete" | "partial";
             /** @description Errored operations of the caller's services whose Stage is still frozen */
@@ -7678,6 +8163,11 @@ export interface components {
              * @description How many held changes, over every page, more than one team may answer
              */
             heldShared: number;
+            /**
+             * Format: int64
+             * @description How many clusters the reader may not see, or that have no live channel: counted, never named
+             */
+            hiddenClusters?: number;
             /** @description The installation ladder proposal waiting for a person to confirm it; absent when there is none. No query narrows it */
             ladder?: components["schemas"]["InboxLadder"];
             /** @description What could not be listed, each naming its namespace and why, or * when the namespaces could not be known */
@@ -7728,6 +8218,8 @@ export interface components {
         };
         LifecycleOutputBody: {
             asOf: string;
+            /** @description How completely each cluster was read, when the answer reads more than one; absent for one cluster */
+            clusters?: components["schemas"]["Delivery.ClusterListing"][] | null;
             /** @enum {string} */
             completeness: "complete" | "partial";
             /** @description The digest-pinned contract the artifact names */
@@ -7735,6 +8227,11 @@ export interface components {
             /** @description The artifact digest Stages point at */
             digest: string;
             domain?: string;
+            /**
+             * Format: int64
+             * @description How many clusters the reader may not see, or that have no live channel: counted, never named
+             */
+            hiddenClusters?: number;
             note: string;
             /** @description The names of the people named here who signed in to this dashboard, by username */
             people?: {
@@ -8456,6 +8953,8 @@ export interface components {
             break?: components["schemas"]["Impact.BreakState"];
             /** @description For an external answer: the client library and major the consumer's inferred record names; absent when none names a major */
             client?: components["schemas"]["Fleet.ExternalClient"];
+            /** @description The ids of the clusters this consumer's targets run in; names and status are in meta.clusters. Absent with one cluster */
+            clusters?: string[] | null;
             compatibility?: string;
             compatibilityVerdict: string;
             confidence: string;
@@ -8947,9 +9446,16 @@ export interface components {
             /** Format: date-time */
             asOf?: string;
             conflict?: string[] | null;
+            /**
+             * @description mismatch when the current signed report lists paths where the resource differs from the request; empty when no such report says so
+             * @enum {string}
+             */
+            conformance?: "mismatch";
             entry?: string;
             environment?: string;
             externalRef?: string;
+            /** @description The paths the current signed report found different after apply, never values */
+            mismatches?: string[] | null;
             /** @enum {string} */
             phase: "Requested" | "Provisioning" | "Ready" | "Failed" | "Deleting" | "Unknown";
             producer?: string;
@@ -8966,6 +9472,11 @@ export interface components {
             /** @description One step a person may take when nothing reported provisioning: accept Crossplane's inferred offerings, or write an adapter. Empty when nothing is known for certain */
             suggestion?: string;
             verified: boolean;
+            /**
+             * @description For a wrapped workload adopted read-only: observe while its render differs from what runs (mismatches lists the paths) or has not matched long enough, ready-to-manage once it matched; empty for any other resource
+             * @enum {string}
+             */
+            wrap?: "observe" | "ready-to-manage";
         };
         ProductRef: {
             /** @enum {string} */
@@ -8976,6 +9487,8 @@ export interface components {
             businessDomainUnknown?: boolean;
             /** @description On an external list row, the catalog entry that joined it; empty when no catalog entry classifies it */
             catalogEntry?: string;
+            /** @description Set only when the list asks for consumable offerings: the providers an agent may consume, each with its version, digest, publisher and a snippet */
+            consumable?: components["schemas"]["Fleet.ConsumableOffering"];
             /** Format: int64 */
             consumers?: number;
             /** @description On an inferred service only a producer's contribution describes: that producer */
@@ -9402,6 +9915,8 @@ export interface components {
             nodes: components["schemas"]["PromotionNode"][] | null;
         };
         PromotionNode: {
+            /** @description The cluster of the Stage, when the answer reads several; empty for the dashboard's own */
+            cluster?: string;
             /** @description The Stage is on a cycle of upstream links, so the graph gives it no place */
             cycle?: boolean;
             environment: string;
@@ -9419,6 +9934,22 @@ export interface components {
             operation: components["schemas"]["Delivery.OperationObject"];
             plan: components["schemas"]["Delivery.PlanAnswer"];
         };
+        ProvisionRefusal: {
+            at: string;
+            codes: string[] | null;
+            environment?: string;
+            message: string;
+            namespace: string;
+            next?: string;
+            operation: string;
+            record: string;
+            refused: string[] | null;
+            revision?: string;
+            service: components["schemas"]["Delivery.ServiceRef"];
+            stage: string;
+            /** @description The signed record of the refusal was verified */
+            verified: boolean;
+        };
         PublishRefusal: {
             /** @description Who ran the publish, as the cluster or the record names them */
             actor?: string;
@@ -9428,12 +9959,19 @@ export interface components {
             baseline?: string;
             /** @description The check that refused it: version, sign, lock, validation or conflict for a publish; manifests (the manifest inspector, before the promoter wrote the pointer) for a promote; member for a request a member refused or whose promote its gates rejected */
             check: string;
+            /** @description The next step, as a command or one instruction */
+            cli?: string;
             /** @description On a check member row: the member that refused it, by its display name */
             cluster?: string;
-            /** @description The stable code of a refused promote, such as RawInfraInArtifact, when it has one */
-            code?: string;
+            /**
+             * @description The refusal's code: VersionBumpRequired for the version rule, the record's code for a refused promote (RawInfraInArtifact, ManifestRefused); a code a newer Pacto recorded is kept as written A code from refusal-catalog/v1, described in docs/refusal-reference.md.
+             * @enum {string}
+             */
+            code?: "PlanStale" | "IntentRequired" | "WorkloadNotFound" | "WorkloadAmbiguous" | "AlreadyDeclared" | "RangeNotProposed" | "NoRegistry" | "RegistryUnreadable" | "VersionConflict" | "SignerNotAllowed" | "SignerUnverified" | "DraftNotFound" | "ExecuteNeedsStdio" | "BaselineNeedsMigration" | "BundleRepoMismatch" | "RepositoryUnknown" | "RepositoryUnconfirmed" | "GitHostUnknown" | "GitTokenMissing" | "PullRequestFailed" | "PullRequestNeedsLocalToken" | "NotAllowed" | "ReviewFailed" | "AcceptNothingProposed" | "FieldNotAcceptable" | "BreakNotAnnounced" | "NotPublished" | "PersonSigningUnavailable" | "OwnerRequired" | "ExternalMismatch" | "ExternalUnknown" | "ClaimRepositoryInferred" | "OfferingInvalid" | "OfferingSchemaOpen" | "OfferingSourceInvalid" | "OfferingSourceUnverified" | "OfferingMismatch" | "VersionRequired" | "TemplateNotFound" | "TemplateCatalogUnset" | "TemplateCatalogUnavailable" | "TemplateNameInvalid" | "TemplateNameTaken" | "TemplateSourceUnverified" | "ServiceExists" | "GoldenPathNotDeclared" | "GoldenPathUnknown" | "RepositoryOutsideRegistry" | "DraftNotOffered" | "OWNER_SIGNER_NOT_PERSON" | "OWNER_SIGNER_NOT_ALLOWED" | "OWNER_POLICY_UNVERIFIED" | "OWNER_SIGNER_UNVERIFIED" | "BlockRefNotPinned" | "BlockCycle" | "VersionBumpRequired" | "PublishSectionMissing" | "SigningNeedsTransparencyLog" | "ArtifactRepositoryShared" | "SBOMNotProduced" | "RevisionMissing" | "ContractInvalid" | "LocalReference" | "LockMismatch" | "BuildOutputNotIgnored" | "SignerUnavailable" | "BuilderMissing" | "CheckoutNotClean" | "ManifestRefused" | "RawInfraInArtifact" | "OtherEnvironmentValues" | "OfferingNotAccepted" | "DestructiveNeedsPerson" | "ProviderCannotSatisfy" | "ProvisionTooLarge" | "ProvisionNotRunning" | "EnvironmentNotDeclared" | "WrapWouldChangeWorkload" | "ParameterNotDeclared" | "ParameterOutOfRange" | "ParameterSensitive" | "ClassNotOffered" | "TierNotTunable" | "OfferingAcceptanceUnknown" | "ParameterRequired" | "BlockSignatureUnverified" | "NoPrincipal" | "SelfPrincipal" | "NotAPerson" | "AgentsMayNotApprove" | "ApproveFromCLI" | "OverrideFromCLI" | "FreshLoginRequired" | "AuthTimeUnavailable" | "NotYourTeam" | "NoOwnerTeam" | "OwnChange" | "CannotUpdateWorkload" | "ApproverUnverified" | "ApproverMismatch" | "NoApprovalRights" | "PolicyUnknown" | "DecisionsNotServed" | "NotHeld" | "OtherIntent" | "NotADecision" | "AlreadyShipped" | "NeedsApproval" | "AskedAgain" | "TooLate" | "UnknownType" | "UnknownVersion" | "WrongFacet" | "NotPermitted" | "NoStage" | "PointerMoved" | "PointerBusy" | "LevelMoved" | "ProvisionFromMoved" | "StageFrozen" | "InvalidDigest" | "FailedDigest" | "UnboundRollback" | "NoObservedDigest" | "NoPublisher" | "NoUpstreamRecords" | "InvalidRecord" | "ReasonRequired" | "CauseUnconfirmed" | "ApplierConflict" | "ApplierUnknown" | "GateFailed" | "Unplannable" | "Refused" | "ClusterRefused" | "LifecycleInvalid" | "LifecycleNotFound" | "LifecycleUnresolved" | "DeliveryNotInstalled" | "ClusterUnreachable" | "ClusterUnknown" | "ClusterNeedsStage" | "ClusterNotReviewable" | "ClusterReviewFailed" | "ClusterKeyMismatch" | "RemoteClusterReadOnly" | "RecordsUnreadable" | "PermissionCheckFailed" | "NotFound" | "OutOfScope" | "ActorMismatch" | "OperationInvalid" | "WrittenByPacto" | "PointerGuarded" | "ControllerOutOfBounds" | "NotForThisCluster" | "RequestExpired" | "AmbiguousStage" | "OutsideAllowlist" | "NotAllowedHere" | "MemberRequestNeedsPerson" | "NotAMember" | "StageOrMembers" | "MemberRecorderUnknown" | "DigestRequired" | "MemberTakesNoRequests" | "IssuerNotAccepted" | "PlacementUnknown" | "MemberNotPlaced" | "NoMembers" | "LoginRequired" | "LoginNotConfigured" | "BearerRefused" | "TokenAudienceRequired" | "SignInLinkNeedsDashboardToken" | "SignInLinkReadsFleet" | "IdentityRequired" | "ArgumentInvalid" | "InterfaceUnavailable" | "CallFailed";
             /** @description The deploy artifact digest a refused promote asked for */
             digest?: string;
+            /** @description The MCP tool an agent calls about it */
+            mcp?: string;
             /** @description The namespace of the Stage a refused promote was proposed on */
             namespace?: string;
             /** @description Why, in one sentence */
@@ -9499,10 +10037,17 @@ export interface components {
         };
         PublishedOutputBody: {
             asOf: string;
+            /** @description How completely each cluster was read, when the answer reads more than one; absent for one cluster */
+            clusters?: components["schemas"]["Delivery.ClusterListing"][] | null;
             /** @enum {string} */
             completeness: "complete" | "partial";
             /** @description Over every page after q, service and domain, before signed */
             counts: components["schemas"]["PublishedCounts"];
+            /**
+             * Format: int64
+             * @description How many clusters the reader may not see, or that have no live channel: counted, never named
+             */
+            hiddenClusters?: number;
             /** @description Which services this page holds; offset and limit count services */
             page: components["schemas"]["Page"];
             services: components["schemas"]["PublishedService"][] | null;
@@ -9669,7 +10214,14 @@ export interface components {
             hidden?: number;
             /** @description Where the refusals were read and what may be missing */
             note?: string;
-            /** @description This cluster keeps a record of refused publishes or promotes; false means an empty list proves nothing */
+            /** @description Provisions their gates refused before anything reached a provider's adapter, newest first, at most 20 */
+            provision: components["schemas"]["ProvisionRefusal"][] | null;
+            /**
+             * Format: int64
+             * @description How many provision refusals were read; provision holds the newest 20
+             */
+            provisionTotal: number;
+            /** @description This cluster keeps a record of refused publishes or promotes; false means an empty list is unknown */
             recorded: boolean;
             refusals: components["schemas"]["PublishRefusal"][] | null;
             /**
@@ -9998,12 +10550,19 @@ export interface components {
             frozen: number;
             /**
              * Format: int64
+             * @description Stages paused (the promoter is down or degraded, so what they show may be stale); a paused Stage is counted in no other state
+             */
+            paused: number;
+            /**
+             * Format: int64
              * @description Stages with a change waiting for a person
              */
             waiting: number;
         };
         StageHistory: {
             asOf: string;
+            /** @description The cluster the Stage was read from, when the answer reads several or names one; empty for the dashboard's own cluster */
+            cluster?: string;
             completeness: string;
             entries: components["schemas"]["Delivery.HistoryEntry"][] | null;
             /** @description Which of the Stage's changes entries holds, newest first */
@@ -10547,8 +11106,15 @@ export interface components {
         };
         TrustOutputBody: {
             asOf: string;
+            /** @description How completely each cluster was read, when the answer reads more than one; absent for one cluster */
+            clusters?: components["schemas"]["Delivery.ClusterListing"][] | null;
             /** @enum {string} */
             completeness: "complete" | "partial";
+            /**
+             * Format: int64
+             * @description How many clusters the reader may not see, or that have no live channel: counted, never named
+             */
+            hiddenClusters?: number;
             /** @description Why no rule or policy accepts a signer, so only pins do, or why the rule is unknown */
             noRule?: string;
             /** @description Which services this page holds; offset and limit count services */
@@ -10804,6 +11370,8 @@ export interface operations {
                 stage: string;
                 /** @description The digest to blame; empty means the one the Stage runs */
                 digest?: string;
+                /** @description The cluster of the Stage, as a multi-cluster answer names it; empty for the dashboard's own */
+                cluster?: string;
             };
             header?: never;
             path?: never;
@@ -10955,7 +11523,7 @@ export interface operations {
                 /** @description Keep only the services with a Stage in an environment whose name says this tier (inferred from the name, never an order), and only those Stages */
                 tier?: "dev" | "test" | "prod";
                 /** @description Keep only the services with a Stage in this state (the one counts.byEnvironment counts it in), and only those Stages */
-                state?: "failed" | "frozen" | "autohold" | "waiting" | "unverified" | "empty" | "verified";
+                state?: "paused" | "failed" | "frozen" | "autohold" | "waiting" | "unverified" | "empty" | "verified";
                 /** @description Keep only the Stages of the service with exactly this name; with service, each row also offers freeze and undo */
                 service?: string;
                 /** @description With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any */
@@ -11041,6 +11609,8 @@ export interface operations {
                 namespace?: string;
                 /** @description One Stage's name */
                 stage?: string;
+                /** @description With namespace and stage: the cluster of the Stage, as the answer's cluster names it; empty for the dashboard's own */
+                cluster?: string;
                 /** @description Without a stage: keep only the Stages of the service with exactly this name */
                 service?: string;
                 /** @description With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any */
@@ -11315,7 +11885,10 @@ export interface operations {
     };
     "delivery-propose": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The cluster to act in; empty for the dashboard's own, the only one it acts in: another is refused with RemoteClusterReadOnly */
+                cluster?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -11393,7 +11966,10 @@ export interface operations {
     };
     "delivery-operation": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The cluster of the operation, as a multi-cluster answer names it; empty for the dashboard's own. A change in another cluster is only read: cancelling it is refused with RemoteClusterReadOnly */
+                cluster?: string;
+            };
             header?: never;
             path: {
                 namespace: string;
@@ -11470,7 +12046,10 @@ export interface operations {
     };
     "delivery-cancel": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The cluster of the operation, as a multi-cluster answer names it; empty for the dashboard's own. A change in another cluster is only read: cancelling it is refused with RemoteClusterReadOnly */
+                cluster?: string;
+            };
             header?: never;
             path: {
                 namespace: string;
@@ -11547,7 +12126,10 @@ export interface operations {
     };
     "delivery-decide": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The cluster of the operation; empty for the dashboard's own, the only one it acts in: another is refused with RemoteClusterReadOnly */
+                cluster?: string;
+            };
             header?: never;
             path: {
                 namespace: string;
@@ -11628,7 +12210,10 @@ export interface operations {
     };
     "delivery-plan": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The cluster to act in; empty for the dashboard's own, the only one it acts in: another is refused with RemoteClusterReadOnly */
+                cluster?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -11711,6 +12296,8 @@ export interface operations {
                 namespace: string;
                 /** @description The Stage */
                 stage: string;
+                /** @description The cluster of the Stage, as a multi-cluster answer names it; empty for the dashboard's own */
+                cluster?: string;
             };
             header?: never;
             path?: never;
@@ -11879,6 +12466,8 @@ export interface operations {
                 stage: string;
                 /** @description The record's id (sha256:...), as a history line names it */
                 id: string;
+                /** @description The cluster of the Stage, as a multi-cluster answer names it; empty for the dashboard's own */
+                cluster?: string;
             };
             header?: never;
             path?: never;
@@ -12110,6 +12699,8 @@ export interface operations {
                 name: string;
                 /** @description Its Stage, to find it in the records when it is gone from the cluster */
                 stage?: string;
+                /** @description The cluster of the operation, as a multi-cluster answer names it; empty for the dashboard's own */
+                cluster?: string;
             };
             header?: never;
             path?: never;
@@ -12600,6 +13191,8 @@ export interface operations {
                 lifecycle?: "deprecated" | "sunset";
                 /** @description Keeps the offerings with at least one failed provisioning request (offering entities) */
                 failed?: boolean;
+                /** @description Keeps the offerings the viewer may consume and fills each row's consumable (offering entities); with no kinds it lists offerings */
+                consumable?: boolean;
                 /** @description Keeps the external systems of this class (external entities) */
                 class?: "vendor-api" | "managed-cloud" | "legacy" | "unclassified" | "other-egress";
                 /** @description Keeps the external systems with a managed resource no offering produced (external entities) */
@@ -13186,6 +13779,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Fleet.SearchResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "fleet-create-service": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateServiceInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateServiceAnswer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "fleet-create-service-accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateServiceAcceptInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateServiceAcceptAnswer"];
                 };
             };
             /** @description Error */

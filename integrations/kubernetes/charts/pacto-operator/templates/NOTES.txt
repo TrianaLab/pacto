@@ -484,6 +484,16 @@ to them. People who may update a workload (the built-in edit or admin role in it
 approve its changes. Then:
 
   pacto delivery plan --namespace <ns> --stage <stage> --to sha256:<digest>
+
+On helm uninstall a hook releases the record finalizers and logs the operations
+it could not record:
+
+  kubectl logs -n {{ .Release.Namespace }} job/{{ include "pacto-operator.delivery.fullname" . }}-uninstall
+{{- if dig "uninstall" "deleteNamespaces" false .Values.delivery }}
+It also deletes the namespaces Pacto created for services, with every workload in them.
+{{- else }}
+It keeps the namespaces Pacto created for services.
+{{- end }}
 {{- if not (dig "publishers" "registry" "" .Values.delivery) }}
 
 No publisher rule: the first signer of each service is confirmed in the delivery inbox.

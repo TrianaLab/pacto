@@ -31,10 +31,22 @@ tests:
             - --auth-freshness=0
             - --controller-user=system:serviceaccount:pacto-delivery:d-pacto-operator-delivery
             - --identities=/etc/pacto/identities/policy.json
+            - --linked-configmap=pacto-system/d-pacto-operator-detected
             - --environments=true
             - --environment-ladder=staging,production
             - --environment-retire-after=168h
             - --admission-policies=d-pacto-operator-delivery-operation,d-pacto-operator-delivery-cancel,d-pacto-operator-delivery-approval,d-pacto-operator-delivery-pointer,d-pacto-operator-delivery-applier,d-pacto-operator-delivery-promoter-writes,d-pacto-operator-delivery-status
+
+  - it: names its pod to the heartbeat it renews
+    template: templates/delivery/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POD_NAME
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.name
 
   - it: passes a login freshness to the promoter when one is set
     template: templates/delivery/deployment.yaml
@@ -116,7 +128,7 @@ tests:
     asserts:
       - equal:
           path: data["policy.json"]
-          value: '{"agentGroups":["acme:bots"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":["acme:staff"],"manifestInspector":true,"requireOwnerTeam":false,"teamGroupPrefix":"acme:","teamNarrowing":true}'
+          value: '{"agentGroups":["acme:bots"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":["acme:staff"],"manifestInspector":true,"productionEnvironments":["production"],"requireOwnerTeam":false,"teamGroupPrefix":"acme:","teamNarrowing":true}'
         documentIndex: 0
       - equal:
           path: metadata.name

@@ -81,6 +81,9 @@ type ProductConsumer struct {
 	Unseen bool `json:"unseen,omitempty" doc:"The consumer runs on a cluster Pacto cannot see right now (its sources are stale or unavailable), so a range that accepts the change counts as unknown"`
 	// placements are the named clusters the consumer runs on, over every target.
 	placements []placement
+	// Clusters are the ids of the clusters the consumer's targets run in,
+	// as [AffectedConsumer.Clusters]; names are in the meta's clusters.
+	Clusters []string `json:"clusters,omitempty" doc:"The ids of the clusters this consumer's targets run in; names and status are in meta.clusters. Absent with one cluster"`
 	// OwnerKey and OwnerRef name the owner canonically; Owner is its label.
 	OwnerKey string           `json:"ownerKey,omitempty" doc:"The canonical owner key (for example team:shop); owner is the display label"`
 	OwnerRef *fleet.EntityRef `json:"ownerRef,omitempty" doc:"A reference to the owner's page"`
@@ -485,6 +488,7 @@ func productConsumer(snap *fleet.FleetSnapshot, res *Result, c AffectedConsumer,
 		Targets:              targets,
 		TargetsTotal:         len(c.Targets),
 		StaleTargets:         stale,
+		Clusters:             slices.Clone(c.Clusters),
 		OwnerKey:             c.OwnerKey,
 		OwnerRef:             ownerRef(c.OwnerKey),
 		Effect:               c.Effect,

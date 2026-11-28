@@ -2,6 +2,7 @@ package cli
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -55,6 +56,8 @@ func newDeliveryCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command
 	cmd.PersistentFlags().String("delivery-namespace", delivery.PolicyNamespace, "namespace Pacto delivery runs in, whose published identity policy (agent, break-glass and human groups, team prefix) says who is an agent and who may answer")
 	cmd.PersistentFlags().String("trust", "", "the trust config delivery records are verified with: the recorder's PEM public key, "+
 		"or a YAML file of keys and the streams each may sign (default $"+app.TrustEnv+")")
+	cmd.PersistentFlags().String("detected", "", "what the hub's operator detected, read for the registry it advertises: k8s:<namespace>/<name> of its <release>-detected ConfigMap, "+
+		"or a file holding the same JSON; a promote's plan then reads the hub's approved member clusters too")
 	cmd.AddCommand(
 		newDeliveryTypesCommand(v),
 		newDeliveryDescribeCommand(v),
@@ -110,8 +113,22 @@ func deliveryClientFor(cmd *cobra.Command, d deps, dyn dynamic.Interface) (*app.
 	if err != nil {
 		return nil, "", err
 	}
-	return &app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
-		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: policyNS, Now: time.Now, ServedVersions: servedVersions(d)}, ns, nil
+	return (&app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
+		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: policyNS, Now: time.Now, ServedVersions: servedVersions(d),
+		Members: promoteMembers(cmd, dyn, policyNS)}).CheckOfferings(), ns, nil
+}
+
+// promoteMembers reads, for each promote, the approved members of the hub dyn
+// reaches, from the registry what its operator detected (--detected)
+// advertises; nil without --detected.
+func promoteMembers(cmd *cobra.Command, dyn dynamic.Interface, policyNS string) func(context.Context, string, map[string]bool) delivery.Members {
+	detected, _ := cmd.Flags().GetString("detected")
+	if detected == "" {
+		return nil
+	}
+	return app.NewService(nil, nil).PlanMembers(&app.JoinOptions{Resolve: func(ctx context.Context) (app.JoinOptions, error) {
+		return joinsOn(ctx, dyn, "", detected, policyNS)
+	}})
 }
 
 func newDeliveryTypesCommand(v *viper.Viper) *cobra.Command {
@@ -178,11 +195,19 @@ func orNone(s []string) string {
 // addRequestFlags declares the flags that describe an operation.
 func addRequestFlags(cmd *cobra.Command) {
 	cmd.Flags().String("stage", "", "the Stage to change; or name --service and --environment to request a promote on the hub's members")
-	cmd.Flags().String("type", delivery.TypePromote, "operation type")
+	var types []string
+	for _, t := range delivery.Types() {
+		types = append(types, strings.TrimPrefix(t.ID, "delivery.pacto.trianalab.io/"))
+	}
+	cmd.Flags().String("type", delivery.TypePromote, "operation type ("+strings.Join(types, ", ")+"; see pacto delivery types); "+
+		"provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off")
+	_ = cmd.RegisterFlagCompletionFunc("type", staticCompletions(types...))
 	cmd.Flags().String("to", "", "where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), "+
 		"where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); "+
-		"for "+delivery.TypeAutonomy+" a level (observe, advise, auto-nonbreaking or autonomous)")
-	cmd.Flags().String("from", "", "where the Stage is now: a digest, or a level for "+delivery.TypeAutonomy+" (defaults to its pointer, or to its current level)")
+		"for "+delivery.TypeAutonomy+" a level (observe, advise, auto-nonbreaking or autonomous); "+
+		"for "+delivery.TypeProvision+" a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)")
+	cmd.Flags().String("from", "", "where the Stage is now: a digest, a level for "+delivery.TypeAutonomy+" or a contract reference for "+delivery.TypeProvision+
+		" (defaults to its pointer, its current level or the revision the last provision handed off)")
 	cmd.Flags().String("undoes", "", "for a rollback: the name of the operation it undoes")
 	cmd.Flags().String("record", "", "for "+delivery.TypeAcknowledge+": the record id (sha256:...) of the upstream stand-in, as the Stage's Ready message names it")
 	cmd.Flags().String("reason", "", "why, for the record")
@@ -298,9 +323,14 @@ func printCandidates(out io.Writer, c *delivery.CandidateVersions) {
 }
 
 // printVerdict prints one verdict as a person reads it: an evidence gate's
-// Pass reads Checked, as the dashboard shows it (delivery.VerdictLabel).
+// Pass reads Checked, as the dashboard shows it (delivery.VerdictLabel), and
+// the stable code a verdict cites leads its message.
 func printVerdict(w io.Writer, indent string, v delivery.Verdict) {
-	_, _ = fmt.Fprintf(w, "%s%-17s %-8s %s\n", indent, v.Gate, delivery.VerdictLabel(v), v.Message)
+	msg := v.Message
+	if code := v.Citation["code"]; code != "" {
+		msg = code + ": " + msg
+	}
+	_, _ = fmt.Fprintf(w, "%s%-17s %-8s %s\n", indent, v.Gate, delivery.VerdictLabel(v), msg)
 }
 
 func printPlan(w io.Writer, p delivery.PlanAnswer) {
@@ -313,6 +343,7 @@ func printPlan(w io.Writer, p delivery.PlanAnswer) {
 		printVerdict(w, "  ", v)
 	}
 	printPlanManifests(w, p)
+	printPlanProvision(w, p.Provision)
 	if p.Question != "" {
 		_, _ = fmt.Fprintf(w, "question:  %s\n", p.Question)
 	}
@@ -398,6 +429,34 @@ func printPlanManifests(w io.Writer, p delivery.PlanAnswer) {
 		for _, item := range strings.Split(c[k], "; ") {
 			_, _ = fmt.Fprintf(w, "%-11s%s\n", k+":", item)
 		}
+	}
+}
+
+// printPlanProvision lists the resource changes the plan asks the provider's
+// adapter for, one line each, then why the list may be incomplete.
+func printPlanProvision(w io.Writer, p *delivery.ProvisionPlan) {
+	if p == nil {
+		return
+	}
+	for _, c := range p.Changes {
+		parts := []string{c.Action, cmp.Or(c.Kind, "kind set by the provider's adapter"), c.Namespace + "/" + c.Name,
+			"offering " + strings.TrimSuffix(c.Offering+"@"+shortDigest(c.OfferingDigest), "@")}
+		if c.Class != "" {
+			parts = append(parts, "class "+c.Class)
+		}
+		if len(c.Fields) > 0 {
+			parts = append(parts, "fields "+strings.Join(c.Fields, ", "))
+		}
+		if c.Stateful {
+			parts = append(parts, "stateful (deletionPolicy "+c.DeletionPolicy+")")
+		}
+		if c.Destructive {
+			parts = append(parts, "destructive")
+		}
+		_, _ = fmt.Fprintf(w, "provision: %s\n", strings.Join(parts, "  "))
+	}
+	for _, u := range p.Unknown {
+		_, _ = fmt.Fprintf(w, "provision: unknown: %s\n", u)
 	}
 }
 
@@ -802,7 +861,7 @@ func newDeliveryHistoryCommand(v *viper.Viper, d deps) *cobra.Command {
 	cmd.Flags().String("since", "", "only changes at or after this RFC 3339 time, or this long before now (2h)")
 	cmd.Flags().String("until", "", "only changes at or before this RFC 3339 time, or this long before now (30m)")
 	cmd.Flags().String("service", "", "with --all, only the Stages of this service")
-	cmd.Flags().String("domain", "", "with --service, its registry domain; a Stage that names none matches any")
+	cmd.Flags().String("domain", "", "with --service, its registry domain; with none, its Stages in every domain match")
 	cmd.Flags().String("cause", "", "only changes whose cause (reason, operation or cited verdict) names this text, ignoring case; it narrows the timeline too")
 	cmd.Flags().String("correlation-id", "", "only changes with exactly this correlation id; it narrows the timeline too")
 	cmd.Flags().String("at", "", "what each Stage ran at this RFC 3339 time, or this long before now, from its signed records; with --stage or --all")

@@ -26,7 +26,6 @@ import (
 	admissionv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
-	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -345,25 +344,6 @@ func perfParallel(t *testing.T, n int, f func(i int) error) {
 	wg.Wait()
 	for _, err := range errs {
 		must(t, err)
-	}
-}
-
-// fluxCRDs are Flux's OCIRepository and Kustomization, as much of them as
-// the promoter reads.
-func fluxCRDs() []*apiextensionsv1.CustomResourceDefinition {
-	crd := func(group, kind, plural string) *apiextensionsv1.CustomResourceDefinition {
-		yes := true
-		return &apiextensionsv1.CustomResourceDefinition{ObjectMeta: metav1.ObjectMeta{Name: plural + "." + group},
-			Spec: apiextensionsv1.CustomResourceDefinitionSpec{Group: group, Scope: apiextensionsv1.NamespaceScoped,
-				Names: apiextensionsv1.CustomResourceDefinitionNames{Kind: kind, ListKind: kind + "List", Plural: plural},
-				Versions: []apiextensionsv1.CustomResourceDefinitionVersion{{Name: "v1", Served: true, Storage: true,
-					Subresources: &apiextensionsv1.CustomResourceSubresources{Status: &apiextensionsv1.CustomResourceSubresourceStatus{}},
-					Schema: &apiextensionsv1.CustomResourceValidation{OpenAPIV3Schema: &apiextensionsv1.JSONSchemaProps{
-						Type: "object", XPreserveUnknownFields: &yes}}}}}}
-	}
-	return []*apiextensionsv1.CustomResourceDefinition{
-		crd("source.toolkit.fluxcd.io", "OCIRepository", "ocirepositories"),
-		crd("kustomize.toolkit.fluxcd.io", "Kustomization", "kustomizations"),
 	}
 }
 

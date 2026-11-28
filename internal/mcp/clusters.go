@@ -40,7 +40,7 @@ func clusterListHandler(p ClustersProvider) mcpsdk.ToolHandlerFor[map[string]any
 	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, _ map[string]any) (*mcpsdk.CallToolResult, any, error) {
 		l, err := p(ctx)
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		r, err := jsonResult(l)
 		return r, nil, err

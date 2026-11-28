@@ -40,6 +40,10 @@ test.describe('WASM demo — golden paths', () => {
     const gp = page.getByTestId('golden-path');
     await expect(gp).toBeVisible({ timeout: T });
     await expect(gp.getByTestId('golden-path-plugins')).toContainText('dockerfile');
+    // A host that creates folds the commands under Run it yourself; one that cannot shows them open.
+    const yourself = gp.getByTestId('create-yourself');
+    if (await yourself.count()) await yourself.locator('summary').click();
+    await expect(gp.getByTestId('golden-path-create')).toBeVisible();
     await expect(gp.getByTestId('golden-path-create')).toContainText('pacto init');
     await expect(page.getByTestId('golden-path-created')).toContainText('gift-cards');
     expect(await noSideScroll(page)).toBe(true);
@@ -118,7 +122,7 @@ test.describe('WASM demo — golden paths', () => {
     const block = page.getByTestId('golden-path-accept');
     await expect(block.getByRole('heading', { name: 'Accept springboot-service as a golden path' })).toBeFocused();
     const panel = block.getByTestId('declare');
-    await expect(panel.getByTestId('declare-command')).toContainText('pacto declare template:default/springboot-service', { timeout: T });
+    await expect(panel.getByTestId('declare-command')).toContainText('pacto block publish golden-path/springboot-service --start inferred:default/springboot-service', { timeout: T });
     await expect(panel.getByTestId('declare-signer')).toContainText('the demo has no sign-in');
     await panel.getByTestId('declare-save-draft').click();
     await expect(panel.getByTestId('declare-result')).toContainText('Saved draft-1', { timeout: T });

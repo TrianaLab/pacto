@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 )
 
 // loadContributionTrust loads a trust config whose one key, of producer
@@ -57,5 +59,55 @@ func TestTrustConfigBarePubGrantsNothing(t *testing.T) {
 		if len(e.ContractRepos) != 0 {
 			t.Errorf("%s lists %v", id, e.ContractRepos)
 		}
+	}
+}
+
+// managedTrustDir writes a --trust-managed directory whose one key, keyID,
+// is the provider adapter's, scoped to ResourceProvisioned.
+func managedTrustDir(t *testing.T, keyID string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if _, err := (&Service{}).GenerateKey(dir, "", "crossplane-adapter", false); err != nil {
+		t.Fatal(err)
+	}
+	body := "apiVersion: pacto.dev/evidence-trust/v1\nkeys:\n  - {keyId: " + keyID + ", producerId: crossplane-adapter, " +
+		"publicKeyFile: crossplane-adapter.pub, allowedObservationKinds: [ResourceProvisioned], allowedProviderRepos: [ghcr.io/acme]}\n"
+	if err := os.WriteFile(filepath.Join(dir, ManagedTrustFile), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestTrustManagedMerges(t *testing.T) {
+	t.Parallel()
+	f := serveTestFixtures(t)
+	mux, warn, err := f.svc.buildEvidenceHost(ServeOptions{TrustPath: f.trustDir, TrustManagedPath: managedTrustDir(t, "crossplane-adapter-0a1b2c3d"),
+		Subjects: []string{f.subject}})
+	if err != nil || mux == nil {
+		t.Fatalf("buildEvidenceHost: %v", err)
+	}
+	// The managed key is scoped to its providers, so serve warns about none.
+	if len(warn.provisioning) != 0 {
+		t.Errorf("provisioning warnings = %v", warn.provisioning)
+	}
+	if err := mergeManagedTrust(map[string]evidenceenvelope.TrustEntry{}, t.TempDir()); err == nil {
+		t.Error("a managed directory with no trust.yaml merged")
+	}
+}
+
+func TestEvidenceServeRefusesDuplicateManagedKey(t *testing.T) {
+	t.Parallel()
+	f := serveTestFixtures(t)
+	ts, err := loadTrustStore(f.trustDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var id string
+	for k := range ts {
+		id = k
+	}
+	_, _, err = f.svc.buildEvidenceHost(ServeOptions{TrustPath: f.trustDir, TrustManagedPath: managedTrustDir(t, id), Subjects: []string{f.subject}})
+	if err == nil || !strings.Contains(err.Error(), "in both --trust and --trust-managed") {
+		t.Fatalf("err = %v, want the duplicate key id refused", err)
 	}
 }

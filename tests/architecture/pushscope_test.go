@@ -18,6 +18,7 @@ var scopeExempt = map[string]string{
 	"integrations/kubernetes/cmd/delivery/main.go:readOnlyOptions": "reads other clusters' signed records, join records and snapshots and never writes",
 	"integrations/kubernetes/cmd/delivery/main.go:publishers":      "the registry watch reads candidate signatures and never writes",
 	"integrations/kubernetes/cmd/main.go:ownerCheck":               "the owner check reads owner history and publisher policy signatures and never writes",
+	"integrations/kubernetes/cmd/crossplane-adapter/main.go:run":   "the Crossplane adapter reads its cluster's signed provision intents and never writes the registry",
 }
 
 // TestEveryClusterSideOpenSetsAScope keeps every cluster-side registry writer

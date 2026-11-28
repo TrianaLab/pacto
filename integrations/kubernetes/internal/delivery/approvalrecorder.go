@@ -371,6 +371,10 @@ func (s *onStage) refusal(ctx context.Context, signed signedApproval, a delivery
 	_, why, _ := delivery.ApprovalRefusalAsking(s.op.Spec, s.op.Status, string(s.op.UID), a, signed.at, s.Policy,
 		delivery.PublishedFreshness(s.stage.Status.AuthFreshness),
 		func() delivery.WorkloadAccess {
+			if s.op.Spec.Type == delivery.TypeAutonomyRamp {
+				access, _ := reviewRampAccess(ctx, s.Client, s.Now().UTC(), signed.identity, s.op, s.stage)
+				return access
+			}
 			access, _ := reviewAccess(ctx, s.Client, s.Now().UTC(), signed.identity, s.stage)
 			return access
 		})

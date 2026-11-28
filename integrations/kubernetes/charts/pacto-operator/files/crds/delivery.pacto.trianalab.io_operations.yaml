@@ -126,6 +126,8 @@ spec:
                 - level
                 - upstream
                 - trust
+                - ramp
+                - provision
                 type: string
               intentDigest:
                 description: IntentDigest is what plan() returned; the promoter recomputes
@@ -144,9 +146,18 @@ spec:
               params:
                 description: |-
                   Params are the operation parameters. On the pointer facet From and To are
-                  OCI manifest digests; on the level facet they are level names.
+                  OCI manifest digests; on the level facet they are level names; on the
+                  provision facet they are full consumer contract references
+                  (<repo>@sha256:<digest>), the revision provisioned before and the one
+                  running now, never deploy-artifact digests.
                 properties:
                   from:
+                    type: string
+                  planDigest:
+                    description: |-
+                      PlanDigest is the ProvisionPlanDigest of the resource changes a
+                      provision operation was raised for, so its intent digest, and every
+                      approval, covers them.
                     type: string
                   publisher:
                     description: Publisher is the signer a trust operation asks a
@@ -181,6 +192,15 @@ spec:
                     description: Record is the id of the upstream stand-in an acknowledge
                       accepts.
                     type: string
+                  stages:
+                    description: |-
+                      Stages are, on an autonomy ramp, the namespace/name of every Stage
+                      whose approval.always it lifts, sorted. Records that carry it need
+                      core release C to read.
+                    items:
+                      type: string
+                    maxItems: 16
+                    type: array
                   to:
                     type: string
                   undoes:
@@ -202,6 +222,8 @@ spec:
                 - delivery.pacto.trianalab.io/autonomy
                 - delivery.pacto.trianalab.io/acknowledge
                 - delivery.pacto.trianalab.io/trust
+                - delivery.pacto.trianalab.io/autonomy-ramp
+                - delivery.pacto.trianalab.io/provision
                 type: string
               witnessed:
                 description: |-
@@ -525,6 +547,91 @@ spec:
                     description: Prediction is what plan() expects the promoter to
                       do.
                     type: string
+                  provision:
+                    description: |-
+                      Provision is the resource changes the running revision asks for in
+                      this environment; on a promote, a preview of what provisioning will
+                      plan after it ships.
+                    properties:
+                      changes:
+                        items:
+                          description: |-
+                            ProvisionChange is one resource the running revision of a consumer asks
+                            the provider's adapter to create, update, replace or delete in one
+                            environment. It carries no values: it is Operation status, and the values
+                            travel only on the signed provision intent.
+                          properties:
+                            action:
+                              enum:
+                              - create
+                              - update
+                              - replace
+                              - delete
+                              type: string
+                            class:
+                              type: string
+                            configuration:
+                              type: string
+                            deletionPolicy:
+                              enum:
+                              - Orphan
+                              - Delete
+                              type: string
+                            destructive:
+                              type: boolean
+                            fields:
+                              items:
+                                type: string
+                              type: array
+                            kind:
+                              description: |-
+                                Kind is the resource kind the provider's adapter last reported for
+                                this offering; empty before its first report.
+                              type: string
+                            name:
+                              type: string
+                            namespace:
+                              type: string
+                            offering:
+                              type: string
+                            offeringDigest:
+                              type: string
+                            offeringRepository:
+                              type: string
+                            stateful:
+                              type: boolean
+                            wrap:
+                              description: |-
+                                Wrap is manage on the update that moves a wrapped workload from
+                                observe-only to managed, planned only once the provider's newest
+                                verified report says its render matches what runs.
+                              enum:
+                              - manage
+                              type: string
+                          required:
+                          - action
+                          - configuration
+                          - deletionPolicy
+                          - name
+                          - namespace
+                          - offering
+                          type: object
+                        maxItems: 20
+                        type: array
+                      environment:
+                        type: string
+                      revision:
+                        description: Revision is the consumer contract reference the
+                          changes render.
+                        type: string
+                      unknown:
+                        description: Unknown says why the changes may be incomplete.
+                        items:
+                          type: string
+                        type: array
+                    required:
+                    - environment
+                    type: object
                   question:
                     description: Question is the one question a human would be asked.
                     type: string
@@ -1100,6 +1207,8 @@ spec:
                 - level
                 - upstream
                 - trust
+                - ramp
+                - provision
                 type: string
               intentDigest:
                 description: IntentDigest is what plan() returned; the promoter recomputes
@@ -1118,9 +1227,18 @@ spec:
               params:
                 description: |-
                   Params are the operation parameters. On the pointer facet From and To are
-                  OCI manifest digests; on the level facet they are level names.
+                  OCI manifest digests; on the level facet they are level names; on the
+                  provision facet they are full consumer contract references
+                  (<repo>@sha256:<digest>), the revision provisioned before and the one
+                  running now, never deploy-artifact digests.
                 properties:
                   from:
+                    type: string
+                  planDigest:
+                    description: |-
+                      PlanDigest is the ProvisionPlanDigest of the resource changes a
+                      provision operation was raised for, so its intent digest, and every
+                      approval, covers them.
                     type: string
                   publisher:
                     description: Publisher is the signer a trust operation asks a
@@ -1155,6 +1273,15 @@ spec:
                     description: Record is the id of the upstream stand-in an acknowledge
                       accepts.
                     type: string
+                  stages:
+                    description: |-
+                      Stages are, on an autonomy ramp, the namespace/name of every Stage
+                      whose approval.always it lifts, sorted. Records that carry it need
+                      core release C to read.
+                    items:
+                      type: string
+                    maxItems: 16
+                    type: array
                   to:
                     type: string
                   undoes:
@@ -1176,6 +1303,8 @@ spec:
                 - delivery.pacto.trianalab.io/autonomy
                 - delivery.pacto.trianalab.io/acknowledge
                 - delivery.pacto.trianalab.io/trust
+                - delivery.pacto.trianalab.io/autonomy-ramp
+                - delivery.pacto.trianalab.io/provision
                 type: string
               witnessed:
                 description: |-
@@ -1499,6 +1628,91 @@ spec:
                     description: Prediction is what plan() expects the promoter to
                       do.
                     type: string
+                  provision:
+                    description: |-
+                      Provision is the resource changes the running revision asks for in
+                      this environment; on a promote, a preview of what provisioning will
+                      plan after it ships.
+                    properties:
+                      changes:
+                        items:
+                          description: |-
+                            ProvisionChange is one resource the running revision of a consumer asks
+                            the provider's adapter to create, update, replace or delete in one
+                            environment. It carries no values: it is Operation status, and the values
+                            travel only on the signed provision intent.
+                          properties:
+                            action:
+                              enum:
+                              - create
+                              - update
+                              - replace
+                              - delete
+                              type: string
+                            class:
+                              type: string
+                            configuration:
+                              type: string
+                            deletionPolicy:
+                              enum:
+                              - Orphan
+                              - Delete
+                              type: string
+                            destructive:
+                              type: boolean
+                            fields:
+                              items:
+                                type: string
+                              type: array
+                            kind:
+                              description: |-
+                                Kind is the resource kind the provider's adapter last reported for
+                                this offering; empty before its first report.
+                              type: string
+                            name:
+                              type: string
+                            namespace:
+                              type: string
+                            offering:
+                              type: string
+                            offeringDigest:
+                              type: string
+                            offeringRepository:
+                              type: string
+                            stateful:
+                              type: boolean
+                            wrap:
+                              description: |-
+                                Wrap is manage on the update that moves a wrapped workload from
+                                observe-only to managed, planned only once the provider's newest
+                                verified report says its render matches what runs.
+                              enum:
+                              - manage
+                              type: string
+                          required:
+                          - action
+                          - configuration
+                          - deletionPolicy
+                          - name
+                          - namespace
+                          - offering
+                          type: object
+                        maxItems: 20
+                        type: array
+                      environment:
+                        type: string
+                      revision:
+                        description: Revision is the consumer contract reference the
+                          changes render.
+                        type: string
+                      unknown:
+                        description: Unknown says why the changes may be incomplete.
+                        items:
+                          type: string
+                        type: array
+                    required:
+                    - environment
+                    type: object
                   question:
                     description: Question is the one question a human would be asked.
                     type: string

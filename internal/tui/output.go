@@ -6,6 +6,8 @@ import (
 
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // outputMaxLines bounds the output pane. A verb that prints without limit must
@@ -131,7 +133,7 @@ func (o *outputScreen) View(c *Context) string {
 func (o *outputScreen) status(c *Context) string {
 	switch {
 	case o.err != nil:
-		return errorStyle.Render("failed: " + o.err.Error())
+		return errorStyle.Render("failed: " + errLine(o.err))
 	case o.done:
 		return okStyle.Render("done")
 	default:
@@ -144,4 +146,16 @@ func (o *outputScreen) status(c *Context) string {
 		}
 		return dimStyle.Render(s)
 	}
+}
+
+// errLine is a failed command's error on the status line: a refusal as the
+// head and path: message lines of its text and its Next: step, any other
+// error as it is.
+func errLine(err error) string {
+	r, ok := refusal.As(err)
+	if !ok {
+		return err.Error()
+	}
+	lines := strings.Split(r.Text(), "\n")
+	return strings.Join([]string{lines[0], strings.TrimSpace(lines[1]), strings.TrimSpace(lines[len(lines)-1])}, " · ")
 }

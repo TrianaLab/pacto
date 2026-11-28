@@ -3,14 +3,17 @@
 // writes the keyless record `pacto delivery ladder confirm` writes, without a
 // browser login.
 //
-//	laddersign -root FILE -view FILE -cluster UID -email EMAIL [-issuer URL]
+//	laddersign -root FILE -view FILE -cluster UID -email EMAIL [-issuer URL] [-namespaces NS,...]
 //
 // It starts a private Sigstore (pkg/signing/testutil, as joinsign does),
 // writes its trusted_root.json to FILE and signs, as -email from -issuer, the
 // record the CLI builds from the installation ladder in -view (the view.json
 // of the promoter's pacto-delivery-environments ConfigMap): its declared
 // chain, then every rung confirmed before and every proposed rung, each a
-// leaf, bound to the view's proposal digest. The record goes on the
+// leaf, bound to the view's proposal digest. With -namespaces it also lets
+// Pacto create those namespaces, as --create-namespaces does: the record binds
+// the digest of the candidates the promoter lists (NamespaceCandidatesKey of
+// its placements ConfigMap). The record goes on the
 // cluster's ladder stream in the approvals repository the view names, with
 // the ambient registry credentials (PACTO_REGISTRY_* or the docker config,
 // PACTO_INSECURE_REGISTRIES for plain HTTP). The Sigstore lives only while
@@ -27,6 +30,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -49,7 +53,7 @@ func (tb) Fatal(args ...any)            { log.Fatal(args...) }
 func (tb) Fatalf(f string, args ...any) { log.Fatalf(f, args...) }
 
 // request is one confirmation as the flags name it.
-type request struct{ root, view, cluster, email, issuer string }
+type request struct{ root, view, cluster, email, issuer, namespaces string }
 
 func main() {
 	var r request
@@ -58,6 +62,7 @@ func main() {
 	flag.StringVar(&r.cluster, "cluster", "", "the cluster's UID (the kube-system namespace's)")
 	flag.StringVar(&r.email, "email", "", "the email the certificate names")
 	flag.StringVar(&r.issuer, "issuer", "https://idp.acme.test", "the OIDC issuer the certificate attests")
+	flag.StringVar(&r.namespaces, "namespaces", "", "the namespace candidates, comma separated, the person lets Pacto create")
 	flag.Parse()
 	if err := run(context.Background(), testutil.New(tb{}), r, os.Stdout); err != nil {
 		log.Fatal(err)
@@ -69,7 +74,7 @@ func main() {
 // where the record is.
 func run(ctx context.Context, ss *testutil.Sigstore, r request, out io.Writer) error {
 	if r.root == "" || r.view == "" || r.cluster == "" || r.email == "" {
-		return errors.New("usage: laddersign -root FILE -view FILE -cluster UID -email EMAIL [-issuer URL]")
+		return errors.New("usage: laddersign -root FILE -view FILE -cluster UID -email EMAIL [-issuer URL] [-namespaces NS,...]")
 	}
 	raw, err := os.ReadFile(r.view)
 	if err != nil {
@@ -88,6 +93,9 @@ func run(ctx context.Context, ss *testutil.Sigstore, r request, out io.Writer) e
 	}
 	rec := delivery.LadderRecord{ClusterID: r.cluster, Rungs: rungs, ProposalDigest: view.ProposalDigest,
 		Signer: delivery.PublisherIdentity{Issuer: r.issuer, Subject: r.email}, At: time.Now().UTC().Format(time.RFC3339)}
+	if r.namespaces != "" {
+		rec.NamespacesDigest = delivery.NamespacesDigest(strings.Split(r.namespaces, ","))
+	}
 	if err := rec.Check(time.Now()); err != nil {
 		return err
 	}

@@ -21,7 +21,7 @@ you already run. `pacto diff` says whether a change is breaking and
 The [runtime checks](#check-what-is-actually-running) compare a running
 service with its contract.
 
-When you are ready, Pacto's opt-in delivery component (alpha, Kubernetes)
+When you are ready, Pacto's opt-in delivery component (Kubernetes)
 ships the changes the contract graph clears. Flux or Argo CD still apply every
 version. [GitlessOps](manifesto.md#what-gitlessops-means) means signed
 artifacts in your registry and evidence decide which version runs where, while
@@ -133,8 +133,7 @@ the kernel and privilege requirements.
 ## What delivery needs
 
 Contracts work anywhere, and the checks above work on Linux. Delivery, the
-part that moves versions, is alpha: its settings and commands may still
-change. It needs:
+part that moves versions, is opt-in. It needs:
 
 - Kubernetes 1.30 or later, with Flux or Argo CD.
 - Your container registry, to hold contracts and versions.

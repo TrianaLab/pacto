@@ -214,6 +214,7 @@ nav:
       - Ask questions about your organization: ask-your-organization.md
       - Investigate a problem with Mira: investigate-a-problem.md
       - Provision infrastructure through contracts: provision-infrastructure.md
+      - Provision with the first-party adapter: first-party-adapter.md
       - Create a service from a golden path: golden-paths.md
       - Export services to Backstage: backstage.md
       - Sit on top of any IDP: any-idp.md
@@ -260,6 +261,7 @@ nav:
       - Publish from CI: publish-from-ci.md
       - Who may set a service owner: owner-setting.md
       - Run record reference: run-record-reference.md
+      - Refusal reference: refusal-reference.md
       - Dashboard reference:
           - The service page: dashboard-service-page.md
           - A service's changes and history: service-changes.md
@@ -282,6 +284,7 @@ nav:
           - Appliers: integrations/kubernetes/delivery-reach.md
           - Several clusters: integrations/kubernetes/delivery-members.md
           - Security model: integrations/kubernetes/delivery-security.md
+          - Leave Pacto delivery: integrations/kubernetes/delivery-exit.md
       - Contract reference:
           - contract-reference/index.md
           - Contract sections: contract-reference/sections.md
@@ -296,6 +299,7 @@ nav:
           - Change classification: contract-reference/diff.md
           - Inferred record: contract-reference/inferred-record.md
       - CLI reference: cli-reference.md
+      - Support policy: support-policy.md
       - Lockfile: lockfile.md
       - Packaging ignore: pactoignore.md
       - Evidence: evidence.md

@@ -50,7 +50,7 @@ func newDeliveryLifecycleCommand(v *viper.Viper, d deps) *cobra.Command {
 		},
 	}
 	cmd.Flags().String("service", "", "the service the version belongs to (required)")
-	cmd.Flags().String("domain", "", "the service's registry domain; a Stage that names none matches any")
+	cmd.Flags().String("domain", "", "the service's registry domain; with none, its Stages in every domain match")
 	cmd.Flags().String("digest", "", "the artifact digest Stages point at")
 	cmd.Flags().String("version", "", "the version its contract declares")
 	cmd.Flags().String("contract", "", "its contract: a manifest digest or a digest-pinned reference")

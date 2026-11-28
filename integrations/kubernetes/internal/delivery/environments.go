@@ -96,6 +96,11 @@ type EnvironmentReconciler struct {
 	// deployer identity, bound to the ClusterRole DeployerRole.
 	CreateAppliers bool
 	DeployerRole   string
+	// TrustedRoot is delivery.publishers.trustedRoot, the private Sigstore
+	// root the pointers it creates verify against through the Secret
+	// delivery.TrustedRootSecretName in their namespace. Empty uses
+	// public-good Sigstore and writes no Secret.
+	TrustedRoot []byte
 	// CreateNamespaces creates the namespace a service is placed in when it
 	// does not exist: at once for a declared or observed placement, once a
 	// person's ladder record allows it for any other.
@@ -201,7 +206,9 @@ func (r *EnvironmentReconciler) Reconcile(ctx context.Context, _ reconcile.Reque
 	view.ProposalDigest = delivery.ProposalDigest(view.Proposal)
 	st := placementState{namespaces: map[string]bool{}, pactos: pactos, occupants: map[string][]delivery.NamespaceOccupant{},
 		ladder: slices.Concat(view.Declared, view.Confirmed), candidates: map[string]bool{},
-		desired: map[string]string{}, unsure: map[string]bool{}, complete: lr.unread == "", unreadSteps: unreadSteps}
+		desired: map[string]string{}, unsure: map[string]bool{}, complete: lr.unread == "", unreadSteps: unreadSteps,
+		gateOnly: r.Cluster.GateOnly()}
+	view.PromotionOwnedBy = st.gateOnly
 	if lr.from != nil {
 		st.namespacesDigest = lr.from.Record.NamespacesDigest
 	}
@@ -234,6 +241,25 @@ func (r *EnvironmentReconciler) declaredRungs() []delivery.LadderRung {
 func (r *EnvironmentReconciler) writeView(ctx context.Context, v delivery.EnvironmentsView) error {
 	b, _ := json.Marshal(v) // ponytail: plain strings, slices and ints: Marshal cannot fail
 	return r.writeConfigMap(ctx, delivery.EnvironmentsConfigMap, map[string]string{"view.json": string(b)})
+}
+
+// ladder is the rungs that end the installation ladder this reconciler
+// publishes and every rung of it (delivery.EnvironmentsView.Production and
+// Rungs); nil with no reconciler or a view it cannot read, and then the
+// provision floor asks a person.
+func (r *EnvironmentReconciler) ladder(ctx context.Context) (production, rungs []string) {
+	if r == nil {
+		return nil, nil
+	}
+	cm := &corev1.ConfigMap{}
+	if r.APIReader.Get(ctx, client.ObjectKey{Namespace: r.Namespace, Name: delivery.EnvironmentsConfigMap}, cm) != nil {
+		return nil, nil
+	}
+	var v delivery.EnvironmentsView
+	if json.Unmarshal([]byte(cm.Data["view.json"]), &v) != nil {
+		return nil, nil
+	}
+	return v.Production(), v.Rungs()
 }
 
 // writeConfigMap creates the ConfigMap name in the delivery namespace holding
@@ -456,6 +482,10 @@ type placementState struct {
 	complete bool
 	// events are what the pass reports once it wrote the state.
 	events []envEvent
+	// gateOnly names the products that own promotion here
+	// (Cluster.GateOnly): the pass then creates, updates and retires no
+	// Stage, namespace or applier.
+	gateOnly []string
 }
 
 // place reads the organization index and places each delivered service in
@@ -526,10 +556,13 @@ func (r *EnvironmentReconciler) place(ctx context.Context, view *delivery.Enviro
 	return st.unread, err
 }
 
-// finishPass retires what is due, bounds the private state, writes it with
-// rows and then reports the environment events it records.
+// finishPass retires what is due (nothing while another tool owns
+// promotion), bounds the private state, writes it with rows and then
+// reports the environment events it records.
 func (r *EnvironmentReconciler) finishPass(ctx context.Context, rows []delivery.PlacementRow, st *placementState) error {
-	r.retireManaged(ctx, st)
+	if len(st.gateOnly) == 0 {
+		r.retireManaged(ctx, st)
+	}
 	st.bound()
 	if err := r.writePlacements(ctx, rows, st); err != nil {
 		return err
@@ -610,20 +643,22 @@ func (r *EnvironmentReconciler) placeService(ctx context.Context, st *placementS
 		st.unsure[envKey(domain, name, "")] = true
 		return nil
 	}
-	if c.Publish == nil || c.Publish.Deploy == "" {
+	rec, _ := contract.ReadInferredRecord(b.FS)
+	artifact, ok := deployArtifact(c, rec)
+	if !ok {
 		return nil // Pacto delivers only what publishes a deploy artifact
 	}
 	in := delivery.PlacementInput{Service: svc, Owner: c.Service.Owner.Team, HostedRungs: st.hosted, ClusterUID: r.ClusterID, Policy: st.policy,
 		Pactos: st.pactos, Stages: st.stages, BundleRepository: bundleRepo, GitOps: st.gitops, Namespaces: st.namespaces,
 		SystemNamespaces: []string{r.Namespace, "flux-system", "argocd"}, Taken: map[string]string{}, CreateNamespaces: r.CreateNamespaces,
 		Unread: st.unreadSteps}
-	if rec, _ := contract.ReadInferredRecord(b.FS); rec != nil && rec.Declaration != nil {
+	if rec != nil && rec.Declaration != nil {
 		in.InferredFrom = rec.Declaration.InferredFrom
 	}
 	if v.Identity != nil {
 		in.Repository = v.Identity.Repository
 	}
-	deploy := deployInput(c, v.Identity)
+	deploy := deployInput(c.Service.Name, artifact, v.Identity)
 	var envs []placedEnv
 	desired := delivery.DesiredEnvironments(st.ladder, c.Environments, r.Now())
 	for _, d := range desired {

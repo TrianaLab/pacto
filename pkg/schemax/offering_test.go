@@ -71,15 +71,3 @@ func TestTierUnknownValueIsContract(t *testing.T) {
 		t.Fatal("Tier")
 	}
 }
-
-func TestTieredDetectsKeyword(t *testing.T) {
-	if !Tiered(decode(t, tieredSchema)) {
-		t.Fatal("tiered schema not detected")
-	}
-	if !Tiered(decode(t, `{"allOf":[{"properties":{"a":{"x-pacto-tier":"contract"}}}]}`)) {
-		t.Fatal("tier inside an array not detected")
-	}
-	if Tiered(decode(t, `{"type":"object","properties":{"a":{"enum":["x"]}},"required":["a"]}`)) || Tiered(nil) {
-		t.Fatal("untiered schema read as tiered")
-	}
-}

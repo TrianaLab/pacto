@@ -3,6 +3,8 @@ package finding
 import (
 	"slices"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 const (
@@ -24,6 +26,7 @@ const (
 	CodeInvalidPolicyRef               Code = "INVALID_POLICY_REF"
 	CodeInvalidOciRef                  Code = "INVALID_OCI_REF"
 	CodeTagNotDigest                   Code = "TAG_NOT_DIGEST"
+	CodePublishBuildDeprecated         Code = "PUBLISH_BUILD_DEPRECATED" // a 2.5 or later contract declares publish.artifacts[].build, which pacto ci --publish detects
 	CodeDuplicateInterfaceName         Code = "DUPLICATE_INTERFACE_NAME"
 	CodeDuplicateConfigurationName     Code = "DUPLICATE_CONFIGURATION_NAME"
 	CodeDuplicatePolicyName            Code = "DUPLICATE_POLICY_NAME"
@@ -78,10 +81,15 @@ const (
 	CodeCarriedFieldNotDeclared        Code = "CARRIED_FIELD_NOT_DECLARED"     // pacto.inferred.yaml says a field was carried from a registry declaration, and pacto.yaml does not declare it
 	// Values for a tiered offering (its configuration schema declares
 	// x-pacto-tier) outside its parameter space.
-	CodeTierNotTunable       Code = "TierNotTunable"       // an environment sets a field the offering does not mark x-pacto-tier: tunable
-	CodeParameterOutOfRange  Code = "ParameterOutOfRange"  // a value outside the offering's bounds, enum, type or pattern
-	CodeParameterNotDeclared Code = "ParameterNotDeclared" // a field the offering's schema does not declare
-	CodeClassNotOffered      Code = "ClassNotOffered"      // a class the offering does not offer
+	CodeTierNotTunable       Code = Code(refusal.TierNotTunable)       // an environment sets a field the offering does not mark x-pacto-tier: tunable
+	CodeParameterOutOfRange  Code = Code(refusal.ParameterOutOfRange)  // a value outside the offering's bounds, enum, type or pattern
+	CodeParameterNotDeclared Code = Code(refusal.ParameterNotDeclared) // a field the offering's schema does not declare
+	CodeClassNotOffered      Code = Code(refusal.ClassNotOffered)      // a class the offering does not offer
+	CodeParameterSensitive   Code = Code(refusal.ParameterSensitive)   // a literal value for a writeOnly or sensitive-named field, which a Secret reference sets
+	CodeParameterRequired    Code = Code(refusal.ParameterRequired)    // a parameter the offering requires is missing
+	// A wrapped workload whose render differs from what runs: managing it
+	// would change the running workload, so it stays observe-only.
+	CodeWrapWouldChangeWorkload Code = Code(refusal.WrapWouldChangeWorkload)
 
 	// Family 1 — confirmed violations (emitted only by Evaluate). Registry: {RuntimeDrift, Error}.
 	CodeWorkloadMismatch      Code = "WORKLOAD_MISMATCH"
@@ -145,6 +153,7 @@ var registry = map[Code]codeMeta{
 	CodeInvalidPolicyRef:               {CategoryInvalidReference, SeverityError},
 	CodeInvalidOciRef:                  {CategoryInvalidReference, SeverityError},
 	CodeTagNotDigest:                   {CategoryInvalidReference, SeverityWarning},
+	CodePublishBuildDeprecated:         {CategoryOutdatedVersion, SeverityWarning},
 	CodeDuplicateInterfaceName:         {CategoryDuplicateName, SeverityError},
 	CodeDuplicateConfigurationName:     {CategoryDuplicateName, SeverityError},
 	CodeDuplicatePolicyName:            {CategoryDuplicateName, SeverityError},
@@ -196,6 +205,9 @@ var registry = map[Code]codeMeta{
 	CodeParameterOutOfRange:            {CategoryConfigurationViolation, SeverityError},
 	CodeParameterNotDeclared:           {CategoryConfigurationViolation, SeverityError},
 	CodeClassNotOffered:                {CategoryConfigurationViolation, SeverityError},
+	CodeParameterSensitive:             {CategoryConfigurationViolation, SeverityError},
+	CodeParameterRequired:              {CategoryMissingConfiguration, SeverityError},
+	CodeWrapWouldChangeWorkload:        {CategoryConfigurationViolation, SeverityError},
 	CodeInferredRecordInvalid:          {CategoryInvalidFile, SeverityError},
 	CodeDeclarationRangeNotAccepted:    {CategoryInvalidFile, SeverityError},
 	CodeDeclarationAcceptedMismatch:    {CategoryInvalidFile, SeverityError},

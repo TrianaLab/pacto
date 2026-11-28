@@ -19,6 +19,8 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/sigstore/sigstore-go/pkg/root"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/dynamic"
@@ -119,6 +121,9 @@ type DeclareRequest struct {
 	// Fleet is the fleet the offering's providers are read from; nil reads
 	// the offerings published under Registry.
 	Fleet *fleet.FleetSnapshot
+	// Create creates Service from a golden path: its first version, a
+	// declaration with no workload behind it.
+	Create *CreateFrom
 }
 
 // DeclareObserved is a workload as the caller's restricted fleet view shows
@@ -181,6 +186,9 @@ type DeclarePlan struct {
 	IntentDigest string `json:"intentDigest"`
 	// AcceptCLI is the command a person runs to accept a draft.
 	AcceptCLI string `json:"acceptCLI,omitempty"`
+	// AcceptURL is the dashboard page a person reviews and signs a created
+	// draft at; a created draft carries no AcceptCLI.
+	AcceptURL string `json:"acceptURL,omitempty"`
 	// Unchanged is the baseline version when nothing changed since it: the
 	// plan then writes nothing.
 	Unchanged string `json:"unchanged,omitempty"`
@@ -206,6 +214,11 @@ type DeclarePlan struct {
 	// PullRequest is the pull request --pr opens, filled by the CLI before
 	// it prints the plan; it stays off the dashboard API.
 	PullRequest *PRPlan `json:"-"`
+	// Create is what a create adds: the golden path, the revision and the
+	// pacto init that recreates the folder.
+	Create *CreatePlan `json:"create,omitempty"`
+	// create binds a create's inputs into the intent.
+	create string
 	// pr is the pull request target the intent binds, <url>#<folder>; set
 	// only with --pr.
 	pr string
@@ -285,59 +298,19 @@ type SkippedTag struct {
 	Why    string `json:"why"`
 }
 
-// DeclareError is a declare refusal: a stable code, what happened and the
-// command a person runs about it.
-type DeclareError struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-	CLI     string `json:"cli,omitempty"`
+// DeclareError is a declare refusal: the one refusal shape, with its code,
+// the input it is about, what happened and the next step.
+type DeclareError = refusal.Refusal
+
+// CreateError is the refusal of a create that refused several inputs: the
+// first refusal, carrying every message, and each refused input at its path.
+type CreateError struct {
+	*DeclareError
+	Refusals []CreateRefusal `json:"refusals,omitempty"`
 }
 
-func (e *DeclareError) Error() string { return e.Message }
-
-// The declare refusal codes.
-const (
-	codeNoRegistry             = "NoRegistry"
-	codeRegistryUnreadable     = "RegistryUnreadable"
-	codeWorkloadNotFound       = "WorkloadNotFound"
-	codeWorkloadAmbiguous      = "WorkloadAmbiguous"
-	codeAlreadyDeclared        = "AlreadyDeclared"
-	codeRangeNotProposed       = "RangeNotProposed"
-	codeVersionConflict        = "VersionConflict"
-	codeBaselineNeedsMigration = "BaselineNeedsMigration"
-	codeBundleRepoMismatch     = "BundleRepoMismatch"
-	codePlanStale              = "PlanStale"
-	codeSignerNotAllowed       = "SignerNotAllowed"
-	codeSignerUnverified       = "SignerUnverified"
-	codeDraftNotFound          = "DraftNotFound"
-	// The --pr codes.
-	codeRepositoryUnknown     = "RepositoryUnknown"
-	codeRepositoryUnconfirmed = "RepositoryUnconfirmed"
-	// The claim codes.
-	codeOwnerRequired           = "OwnerRequired"
-	codeExternalMismatch        = "ExternalMismatch"
-	codeExternalUnknown         = "ExternalUnknown"
-	codeClaimRepositoryInferred = "ClaimRepositoryInferred"
-	// The offering acceptance codes.
-	codeOfferingSchemaOpen       = "OfferingSchemaOpen"
-	codeOfferingSourceInvalid    = "OfferingSourceInvalid"
-	codeOfferingSourceUnverified = "OfferingSourceUnverified"
-	codeOfferingMismatch         = "OfferingMismatch"
-	codeVersionRequired          = "VersionRequired"
-	codeOfferingInvalid          = "OfferingInvalid"
-	// The pacto accept codes.
-	codeAcceptNothingProposed    = "AcceptNothingProposed"
-	codeFieldNotAcceptable       = "FieldNotAcceptable"
-	codeBreakNotAnnounced        = "BreakNotAnnounced"
-	codeNotPublished             = "NotPublished"
-	codePersonSigningUnavailable = "PersonSigningUnavailable"
-	// The template:<namespace>/<name> subject codes.
-	codeTemplateNotFound           = "TemplateNotFound"
-	codeTemplateCatalogUnset       = "TemplateCatalogUnset"
-	codeTemplateCatalogUnavailable = "TemplateCatalogUnavailable"
-	codeTemplateNameInvalid        = "TemplateNameInvalid"
-	codeTemplateNameTaken          = "TemplateNameTaken"
-)
+// Unwrap is the first refusal, so errors.As finds it.
+func (e *CreateError) Unwrap() error { return e.DeclareError }
 
 // firstDeclaration is the version of a service its registry holds none of.
 const firstDeclaration = "0.1.0"
@@ -372,6 +345,9 @@ func (d *declaration) Contract() []byte { return d.raw }
 // Record is pacto.inferred.yaml as the declaration would publish it.
 func (d *declaration) Record() []byte { return d.record.Marshal() }
 
+// Files is every file the declaration would publish, by path.
+func (d *declaration) Files() map[string][]byte { return allFiles(d.files) }
+
 // ownerCheck is an owner change a declaration makes: from the service's
 // effective owner to the proposed one, under the owner policy read (nil, and
 // why, when none was).
@@ -379,6 +355,8 @@ type ownerCheck struct {
 	current, proposed delivery.OwnerClaim
 	policy            *delivery.OwnerPolicy
 	from              string
+	// first is a created service's first owner (DecideFirstOwner).
+	first bool
 }
 
 // PlanDeclare plans declaring one workload: it drafts its contract from the
@@ -390,15 +368,16 @@ type ownerCheck struct {
 // accepting that draft, the plan a later run with --yes carries out.
 func (s *Service) PlanDeclare(ctx context.Context, req DeclareRequest) (*DeclarePlan, *declaration, error) {
 	if req.Registry == "" {
-		return nil, nil, &DeclareError{Code: codeNoRegistry, Message: "declaring a service needs the registry its contract is published to (--registry)",
-			CLI: req.command("")}
+		return nil, nil, refusal.New(refusal.NoRegistry, "--registry", "declaring a service needs the registry its contract is published to (--registry)").WithCLI(req.command(""))
 	}
 	req.Signing.Login, req.Signing.Draft = req.Login, req.Draft
 	if req.TemplateSubject != "" && req.Template == nil {
-		return nil, nil, &DeclareError{Code: codeTemplateNotFound, Message: "no template " + req.TemplateSubject + " was read: accepting one reads it from the catalog first",
-			CLI: req.command("")}
+		return nil, nil, refusal.New(refusal.TemplateNotFound, req.TemplateSubject, "no template "+req.TemplateSubject+" was read: accepting one reads it from the catalog first").WithCLI(req.command(""))
 	}
-	if req.FromDraft != "" {
+	switch {
+	case req.FromDraft != "" && req.Create != nil:
+		return s.fromCreatedDraft(ctx, req)
+	case req.FromDraft != "":
 		return s.fromDraft(ctx, req)
 	}
 	scratch, err := s.env().mkdirTemp("", "pacto-declare-")
@@ -461,7 +440,9 @@ func (pl *declarePlanner) run(ctx context.Context) (*declaration, error) {
 	if err != nil {
 		return nil, err
 	}
-	pl.plan.Drafts, pl.plan.DraftsTotal = pl.drafts(ctx)
+	if pl.req.Create == nil {
+		pl.plan.Drafts, pl.plan.DraftsTotal = pl.drafts(ctx) // a create listed only the caller's own
+	}
 	pl.identify(ctx)
 	return pl.finish(ctx, raw, pl.rec)
 }
@@ -479,8 +460,7 @@ func (pl *declarePlanner) prepare(ctx context.Context) ([]byte, error) {
 		return nil, err
 	}
 	if pl.offering && pl.baseline == nil && pl.folder.Service.Owner.IsEmpty() {
-		return nil, &DeclareError{Code: codeOwnerRequired, Message: "the first acceptance of offering " + pl.offer + " names its owner: pass --owner <team>",
-			CLI: pl.req.command("")}
+		return nil, refusal.New(refusal.OwnerRequired, "--owner", "the first acceptance of offering "+pl.offer+" names its owner: pass --owner <team>").WithCLI(pl.req.command(""))
 	}
 	return pl.edit(ctx)
 }
@@ -490,6 +470,8 @@ func (pl *declarePlanner) prepare(ctx context.Context) ([]byte, error) {
 func (pl *declarePlanner) source(ctx context.Context) error {
 	var err error
 	switch {
+	case pl.req.Create != nil:
+		err = pl.fromGoldenPath(ctx)
 	case pl.req.Template != nil:
 		err = pl.fromTemplate(ctx)
 	case pl.claiming:
@@ -527,7 +509,7 @@ func (pl *declarePlanner) source(ctx context.Context) error {
 // --owner is refused. Nothing is read from a cluster.
 func (pl *declarePlanner) externalSource(ctx context.Context) error {
 	if _, err := externalid.Parse(string(pl.claim)); err != nil {
-		return &DeclareError{Code: codeExternalUnknown, Message: "no external system can be claimed as " + string(pl.claim) + ": " + err.Error()}
+		return refusal.New(refusal.ExternalUnknown, string(pl.claim), "no external system can be claimed as "+string(pl.claim)+": "+err.Error())
 	}
 	name, owner, drafted, err := pl.claimNameOwner()
 	if err != nil {
@@ -538,8 +520,8 @@ func (pl *declarePlanner) externalSource(ctx context.Context) error {
 		return err
 	}
 	if repo, _, _ := publish.Layout(pl.req.Registry, name, ""); inferredRepo(repo) {
-		return &DeclareError{Code: codeClaimRepositoryInferred, Message: repo + " is where Pacto publishes inferred contracts: claim into a registry path outside " +
-			contract.InferredRepository, CLI: pl.req.command("")}
+		return refusal.New(refusal.ClaimRepositoryInferred, "--registry", repo+" is where Pacto publishes inferred contracts: claim into a registry path outside "+
+			contract.InferredRepository).WithCLI(pl.req.command(""))
 	}
 	pl.dir = filepath.Join(pl.scratch, name)
 	raw := fmt.Sprintf("pactoVersion: %q\nservice:\n  name: %s\n  version: %s\n  external: %s\n  owner:\n    team: %s\n",
@@ -570,18 +552,17 @@ func (pl *declarePlanner) claimNameOwner() (name, owner, offering string, err er
 		}
 		team := b.Contract.Service.Owner.Team
 		if owner != "" && owner != team {
-			return "", "", "", &DeclareError{Code: codeOwnerRequired, Message: "the draft names owner " + cmp.Or(team, "none") + ", not " + owner +
-				": accept it without --owner, or claim again with the owner you want"}
+			return "", "", "", refusal.New(refusal.OwnerRequired, "--owner", "the draft names owner "+cmp.Or(team, "none")+", not "+owner+
+				": accept it without --owner, or claim again with the owner you want")
 		}
 		name, owner = b.Contract.Service.Name, team
 		offering, _ = b.Contract.Metadata[fleet.ExternalOfferingMetadataKey].(string)
 	}
 	if owner == "" {
-		return "", "", "", &DeclareError{Code: codeOwnerRequired, Message: "claiming " + string(pl.claim) + " names its owner: pass --owner <team>", CLI: pl.req.command("")}
+		return "", "", "", refusal.New(refusal.OwnerRequired, "--owner", "claiming "+string(pl.claim)+" names its owner: pass --owner <team>").WithCLI(pl.req.command(""))
 	}
 	if !contract.ValidServiceName(name) {
-		return "", "", "", &DeclareError{Code: codeFieldNotAcceptable, CLI: pl.req.command(""),
-			Message: fmt.Sprintf("%q is not a service name: use lower-case letters, digits and dashes, at most 63, with --name", name)}
+		return "", "", "", refusal.New(refusal.FieldNotAcceptable, "--name", fmt.Sprintf("%q is not a service name: use lower-case letters, digits and dashes, at most 63, with --name", name)).WithCLI(pl.req.command(""))
 	}
 	return name, owner, offering, nil
 }
@@ -598,15 +579,15 @@ func (pl *declarePlanner) draft(ctx context.Context, workload string, nss []stri
 	}
 	if pl.req.Visible != nil && named {
 		if !pl.req.Visible(ns) {
-			return &DeclareError{Code: codeWorkloadNotFound, Message: "no workload " + workload + " was found"}
+			return refusal.New(refusal.WorkloadNotFound, workload, "no workload "+workload+" was found")
 		}
 		nss = []string{ns}
 	}
 	co := pactify.ClusterOptions{Workload: workload, Namespaces: nss, Out: pl.scratch, MaxItems: pl.req.MaxItems, CallWindow: pl.req.CallWindow, Visible: pl.req.Visible}
 	b, err := pactify.Cluster(ctx, pl.req.Dynamic, pactify.Options{}, co, pl.s.env().writeFile)
-	for code, kind := range map[string]error{codeWorkloadNotFound: pactify.ErrWorkloadNotFound, codeWorkloadAmbiguous: pactify.ErrWorkloadAmbiguous, codeAlreadyDeclared: pactify.ErrAlreadyDeclared} {
+	for code, kind := range map[refusal.Code]error{refusal.WorkloadNotFound: pactify.ErrWorkloadNotFound, refusal.WorkloadAmbiguous: pactify.ErrWorkloadAmbiguous, refusal.AlreadyDeclared: pactify.ErrAlreadyDeclared} {
 		if errors.Is(err, kind) {
-			return &DeclareError{Code: code, Message: err.Error()}
+			return refusal.New(code, workload, err.Error())
 		}
 	}
 	if err != nil {
@@ -628,8 +609,7 @@ func (pl *declarePlanner) fromDir(ctx context.Context) error {
 		rec, err = contract.ParseInferredRecord(raw)
 	}
 	if err != nil || rec.Inputs.Cluster == nil {
-		return &DeclareError{Code: codeWorkloadNotFound, Message: "the folder holds no cluster draft: run pacto init --cluster first",
-			CLI: "pacto init --cluster --out <folder>"}
+		return refusal.New(refusal.WorkloadNotFound, "--dir", "the folder holds no cluster draft: run pacto init --cluster first").WithCLI("pacto init --cluster --out <folder>")
 	}
 	pl.object = rec.Inputs.Cluster.Object
 	ns, _, name := splitObject(pl.object)
@@ -643,7 +623,7 @@ func (pl *declarePlanner) fromDir(ctx context.Context) error {
 		switch err = pl.draft(ctx, pl.object, []string{ns}); {
 		case err == nil:
 			return nil
-		case errors.As(err, &de) && de.Code != codeWorkloadNotFound:
+		case errors.As(err, &de) && de.Code != refusal.WorkloadNotFound:
 			return err // a read that found a contract or two workloads is no failed read
 		}
 		why = err.Error()
@@ -724,7 +704,8 @@ func (pl *declarePlanner) signer(ctx context.Context) error {
 		p.State = contract.DeclarationDeclared
 	}
 	if c.Source == signerAmbient {
-		p.Notes = append(p.Notes, "an ambient OIDC token is set: this run writes a draft; a person accepts it with "+pl.req.AcceptCLI(p.Service, "<tag>"))
+		p.Notes = append(p.Notes, "an ambient OIDC token is set: this run writes a draft; a person accepts it with "+
+			cmp.Or(pl.req.AcceptCLI(p.Service, "<tag>"), "the dashboard's Create service"))
 	}
 	if n := rekorNotice(c.Identity, o.RekorURL); n != "" {
 		p.Notes = append(p.Notes, n)
@@ -742,7 +723,7 @@ func (pl *declarePlanner) signer(ctx context.Context) error {
 func (pl *declarePlanner) findBaseline(ctx context.Context) error {
 	tags, err := pl.reg.Tags(ctx, pl.repo())
 	if err != nil {
-		return &DeclareError{Code: codeRegistryUnreadable, Message: "listing the versions in " + pl.repo() + ": " + err.Error()}
+		return refusal.New(refusal.RegistryUnreadable, pl.repo(), "listing the versions in "+pl.repo()+": "+err.Error())
 	}
 	pl.tags = tags
 	if len(semver.Filter(tags)) == 0 {
@@ -754,7 +735,7 @@ func (pl *declarePlanner) findBaseline(ctx context.Context) error {
 	}
 	base, err := pl.reg.Pull(ctx, pl.repo()+"@"+digest)
 	if err != nil {
-		return &DeclareError{Code: codeRegistryUnreadable, Message: "reading the baseline " + tag + ": " + err.Error()}
+		return refusal.New(refusal.RegistryUnreadable, tag, "reading the baseline "+tag+": "+err.Error())
 	}
 	if err := pl.checkBaseline(base); err != nil {
 		return err
@@ -762,7 +743,7 @@ func (pl *declarePlanner) findBaseline(ctx context.Context) error {
 	pl.baseline = base
 	deploy, err := baselineDeploy(ctx, pl.reg, base, tag)
 	if err != nil {
-		return &DeclareError{Code: codeRegistryUnreadable, Message: "reading the deploy artifact of the baseline " + tag + ": " + err.Error()}
+		return refusal.New(refusal.RegistryUnreadable, tag, "reading the deploy artifact of the baseline "+tag+": "+err.Error())
 	}
 	pl.plan.Baseline.InferredBaseline = contract.InferredBaseline{Version: tag, Bundle: pl.repo() + "@" + digest, Deploy: deploy}
 	pl.plan.Baseline.From, pl.plan.Baseline.State = declaredFrom(base)
@@ -773,6 +754,9 @@ func (pl *declarePlanner) findBaseline(ctx context.Context) error {
 // repo is the bundle repository: always --registry's, so a baseline never
 // chooses where the person's credentials push.
 func (pl *declarePlanner) repo() string {
+	if pl.req.Create != nil && pl.req.Create.Repository != "" {
+		return pl.req.Create.Repository // checked against the registry by createRepo
+	}
 	bundle, _, _ := publish.Layout(pl.req.Registry, pl.plan.Service, "")
 	return bundle
 }
@@ -791,7 +775,7 @@ func (pl *declarePlanner) countingTag(ctx context.Context, tags []string) (strin
 		}
 		r, err := pl.reg.Head(ctx, pl.repo()+":"+t)
 		if err != nil {
-			return "", "", &DeclareError{Code: codeRegistryUnreadable, Message: "reading " + pl.repo() + ":" + t + ": " + err.Error()}
+			return "", "", refusal.New(refusal.RegistryUnreadable, pl.repo(), "reading "+pl.repo()+":"+t+": "+err.Error())
 		}
 		if r == nil {
 			continue // the tag went away since the listing
@@ -805,11 +789,11 @@ func (pl *declarePlanner) countingTag(ctx context.Context, tags []string) (strin
 		pl.plan.Skipped = append(pl.plan.Skipped, SkippedTag{Tag: t, Signer: signer, Why: why})
 	}
 	if len(pl.plan.Skipped) == 0 {
-		return "", "", &DeclareError{Code: codeVersionConflict, Message: pl.repo() + " holds only candidates: declare from a final version"}
+		return "", "", refusal.New(refusal.VersionConflict, pl.repo(), pl.repo()+" holds only candidates: declare from a final version")
 	}
 	top := pl.plan.Skipped[0]
-	return "", "", &DeclareError{Code: codeVersionConflict, Message: fmt.Sprintf("%s holds %s, signed by %s, which no publisher the installation trusts "+
-		"and no person its signer policy allows signed; it is never written over, so no version can be declared above it", pl.repo(), top.Tag, top.Signer)}
+	return "", "", refusal.New(refusal.VersionConflict, pl.repo(), fmt.Sprintf("%s holds %s, signed by %s, which no publisher the installation trusts "+
+		"and no person its signer policy allows signed; it is never written over, so no version can be declared above it", pl.repo(), top.Tag, top.Signer))
 }
 
 // identityText is a signer as a plan names it: subject (issuer).
@@ -850,12 +834,11 @@ func (pl *declarePlanner) checkBaseline(base *contract.Bundle) error {
 		return err
 	}
 	if pub := base.Contract.Publish; pub != nil && publish.Repo(pub.Bundle) != pl.repo() {
-		return &DeclareError{Code: codeBundleRepoMismatch, Message: fmt.Sprintf("the baseline declares publish.bundle %s, not %s: declare with the registry it publishes to",
-			publish.Repo(pub.Bundle), pl.repo())}
+		return refusal.New(refusal.BundleRepoMismatch, "--registry", fmt.Sprintf("the baseline declares publish.bundle %s, not %s: declare with the registry it publishes to",
+			publish.Repo(pub.Bundle), pl.repo()))
 	}
 	if v := base.Contract.PactoVersion; contract.Older(v, "2.5") {
-		return &DeclareError{Code: codeBaselineNeedsMigration, Message: "the baseline is at pactoVersion " + v + ", and a declaration needs 2.5 or newer: migrate it and publish it first",
-			CLI: "pacto migrate <dir>"}
+		return refusal.New(refusal.BaselineNeedsMigration, pl.repo(), "the baseline is at pactoVersion "+v+", and a declaration needs 2.5 or newer: migrate it and publish it first").WithCLI("pacto migrate <dir>")
 	}
 	return nil
 }
@@ -867,8 +850,8 @@ func (pl *declarePlanner) checkExternalBaseline(base *contract.Bundle) error {
 		return nil
 	}
 	svc := base.Contract.Service
-	return &DeclareError{Code: codeExternalMismatch, Message: fmt.Sprintf("%s already holds %s %s, which describes %s: claim with --name <other-name>",
-		pl.repo(), svc.Name, svc.Version, cmp.Or(svc.External, "no external"))}
+	return refusal.New(refusal.ExternalMismatch, "--name", fmt.Sprintf("%s already holds %s %s, which describes %s: claim with --name <other-name>",
+		pl.repo(), svc.Name, svc.Version, cmp.Or(svc.External, "no external")))
 }
 
 // baselineDeploy is the baseline's deploy artifact at version, repo@digest,
@@ -972,6 +955,9 @@ func withoutDeclaredProposals(fields []contract.Inferred, c *contract.Contract, 
 // leaves pacto.yaml and stays in the record as inferred: a label sets no
 // owner.
 func (pl *declarePlanner) owner(ctx context.Context) ([]byte, error) {
+	if pl.req.Create != nil {
+		return pl.createOwner(ctx), nil
+	}
 	planned := pl.folder.Service.Owner
 	current, err := pl.currentOwner(ctx)
 	if err != nil {
@@ -1052,11 +1038,11 @@ func applyAccept(raw []byte, rec *contract.InferredRecord, names []string) ([]by
 		field := "dependencies[" + n + "].compatibility"
 		i := slices.IndexFunc(rec.Fields, func(f contract.Inferred) bool { return f.Field == field && f.Proposed != "" })
 		if i < 0 {
-			return nil, nil, &DeclareError{Code: codeRangeNotProposed, Message: "no range is proposed for " + n + ": accept a dependency the cluster read proposes a range for"}
+			return nil, nil, refusal.New(refusal.RangeNotProposed, "--accept", "no range is proposed for "+n+": accept a dependency the cluster read proposes a range for")
 		}
 		var err error
 		if raw, err = contract.SetCompatibility(raw, n, rec.Fields[i].Proposed); err != nil {
-			return nil, nil, &DeclareError{Code: codeRangeNotProposed, Message: err.Error()}
+			return nil, nil, refusal.New(refusal.RangeNotProposed, "--accept", err.Error())
 		}
 		out = append(out, contract.InferredAcceptance{Field: field, Range: rec.Fields[i].Proposed})
 	}
@@ -1066,8 +1052,8 @@ func applyAccept(raw []byte, rec *contract.InferredRecord, names []string) ([]by
 // identify names the inferred service the declaration comes from and reads
 // the cluster's kube-system namespace uid, empty when it cannot.
 func (pl *declarePlanner) identify(ctx context.Context) {
-	if pl.req.Template != nil {
-		return // a golden path is inferred from no workload and names no cluster
+	if pl.req.Template != nil || pl.req.Create != nil {
+		return // a golden path, or a service created from one, is inferred from no workload and names no cluster
 	}
 	if pl.claiming {
 		pl.plan.InferredFrom = contract.ExternalInferredFrom(string(pl.claim))
@@ -1107,8 +1093,8 @@ func (pl *declarePlanner) finish(ctx context.Context, raw []byte, rec *contract.
 	if c := rec.Inputs.Cluster; c != nil {
 		p.ClusterAsOf = c.AsOf
 	}
-	if p.State == contract.DeclarationDraft {
-		p.AcceptCLI = pl.req.AcceptCLI(p.Service, "<tag>")
+	if p.State == contract.DeclarationDraft && pl.req.Create == nil {
+		p.AcceptCLI = pl.req.AcceptCLI(p.Service, "<tag>") // a created draft is reviewed in the dashboard
 	}
 	version, err := pl.version(ctx, raw, rec)
 	if err != nil || p.Unchanged != "" {
@@ -1123,7 +1109,11 @@ func (pl *declarePlanner) finish(ctx context.Context, raw []byte, rec *contract.
 	d.owner, d.joins = pl.owned, pl.joins
 	p.Version, p.Ranges = version, ranges(d.bundle.Contract, rec, accepted)
 	p.IntentDigest = intentDigest(p, raw, accepted, "")
-	d.input = publish.Input{Bundle: d.bundle, Revision: "declare:" + p.IntentDigest, ContractOnly: true, BaselineDeploy: strings.TrimSuffix(p.Deploy, "none"),
+	revision := "declare:" + p.IntentDigest
+	if p.Create != nil {
+		revision = p.Create.Revision
+	}
+	d.input = publish.Input{Bundle: d.bundle, Revision: revision, ContractOnly: true, BaselineDeploy: strings.TrimSuffix(p.Deploy, "none"),
 		Publish: &contract.Publish{Bundle: "oci://" + pl.repo()},
 		Checks:  []publish.Check{{Name: "signer", Passed: true, Message: "signed by " + signerText(p.Signer)}}}
 	p.Publish = publish.MakePlan(ctx, pl.reg, d.input)
@@ -1192,7 +1182,7 @@ func (pl *declarePlanner) version(ctx context.Context, raw []byte, rec *contract
 			return publish.ErrNoSignature
 		}})
 	if err != nil {
-		return "", &DeclareError{Code: codeVersionConflict, Message: err.Error()}
+		return "", refusal.New(refusal.VersionConflict, pl.repo(), err.Error())
 	}
 	if d.Unchanged {
 		pl.plan.Unchanged, pl.plan.Version = d.Version, d.Version
@@ -1304,7 +1294,8 @@ func intentDigest(p *DeclarePlan, raw []byte, accepted []contract.InferredAccept
 		Baseline   string                        `json:"baseline"`
 		Draft      string                        `json:"draft"`
 		PR         string                        `json:"pr,omitempty"`
-	}{p.InferredFrom, p.Service, p.Version, p.BundleRepo, "sha256:" + hex.EncodeToString(sum[:]), acc, baseline, draft, p.pr})
+		Create     string                        `json:"create,omitempty"`
+	}{p.InferredFrom, p.Service, p.Version, p.BundleRepo, "sha256:" + hex.EncodeToString(sum[:]), acc, baseline, draft, p.pr, p.create})
 	out := sha256.Sum256(intent)
 	return "sha256:" + hex.EncodeToString(out[:])
 }
@@ -1326,6 +1317,8 @@ type DeclareResult struct {
 	// it failed after the write.
 	PullRequest      *PullRequestResult `json:"pullRequest,omitempty"`
 	PullRequestError *DeclareError      `json:"pullRequestError,omitempty"`
+	// Created is a published create's handover.
+	Created *CreatedService `json:"created,omitempty"`
 }
 
 // PullRequestResult is a pull request --pr opened: its URL, the login of
@@ -1381,9 +1374,13 @@ func (s *Service) Declare(ctx context.Context, req DeclareRequest) (*DeclareResu
 		if err := s.ownerRight(req, plan, d, c); err != nil {
 			return res, err
 		}
-		return res, s.publishDeclared(ctx, res, d, c)
+		if err := s.publishDeclared(ctx, res, d, c); err != nil || req.Create == nil {
+			return res, err
+		}
+		res.Created, res.Files = s.createdHandover(ctx, req, res, d), allFiles(d.files)
+		return res, nil
 	case req.FromDraft != "":
-		return res, &DeclareError{Code: codeSignerNotAllowed, Message: "accepting a draft takes a person's Sigstore login: " + c.Why}
+		return res, refusal.New(refusal.SignerNotAllowed, "--sign-key", "accepting a draft takes a person's Sigstore login: "+c.Why)
 	}
 	return res, s.writeDraft(ctx, req, res, d, c)
 }
@@ -1400,79 +1397,24 @@ func (s *Service) ownerRight(req DeclareRequest, plan *DeclarePlan, d *declarati
 	}
 	o := d.owner
 	r := delivery.DecideOwnerRight(plan.Service, c.Identity, o.current, o.proposed, o.policy, o.from, s.env().now())
+	if o.first {
+		r = delivery.DecideFirstOwner(plan.Service, c.Identity, o.proposed, o.policy, o.from, s.env().now())
+	}
 	if r.Allowed {
 		return nil
 	}
-	return &DeclareError{Code: r.Code, Message: r.Message, CLI: req.command(plan.IntentDigest)}
+	return refusal.New(r.Code, "--owner", r.Message).WithCLI(req.command(plan.IntentDigest))
 }
 
 // checkDeclarable refuses a run whose intent digest is not the fresh plan's,
 // and a declared version the registry refuses, before anyone logs in.
 func checkDeclarable(req DeclareRequest, p *DeclarePlan) error {
 	if req.IntentDigest != "" && req.IntentDigest != p.IntentDigest {
-		return &DeclareError{Code: codePlanStale, Message: "the plan changed since intent " + req.IntentDigest + " was reviewed; it is now " + p.IntentDigest +
-			": review the new plan and run again with its digest", CLI: req.command(p.IntentDigest)}
+		return refusal.StalePlan("--intent", req.IntentDigest, p.IntentDigest).WithCLI(req.command(p.IntentDigest))
 	}
 	if p.State == contract.DeclarationDeclared && !p.Publish.Ready {
-		return &DeclareError{Code: codeVersionConflict, Message: "the registry refuses " + p.Service + " " + p.Version + ": " + publish.Refusal(p.Publish)}
+		return refusal.New(refusal.VersionConflict, p.Service, "the registry refuses "+p.Service+" "+p.Version+": "+publish.Refusal(p.Publish))
 	}
-	return nil
-}
-
-// publishDeclared publishes the declared version signed by the person c
-// logged in as: the record names the person as asker, and the pushed bundle
-// must carry exactly one verified signature, by that person, before its tag
-// is written.
-func (s *Service) publishDeclared(ctx context.Context, res *DeclareResult, d *declaration, c signerChoice) error {
-	dec := *d.record.Declaration
-	dec.State, dec.OnBehalfOf = contract.DeclarationDeclared, ""
-	dec.Asker = contract.InferredSigner{Subject: c.Identity.Subject, Issuer: c.Identity.Issuer, Class: contract.SignerClassHuman}
-	dec.Accepted, dec.Requested = slices.Concat(dec.Accepted, dec.Requested), nil
-	if err := d.redeclare(&dec); err != nil {
-		return err
-	}
-	reg, tm, tlog := d.reg, c.Signer.Root, d.signing.RekorURL != ""
-	tools := checkedTools{execTools: signerTools(reg, c.Signer, signing.Policy{AnyIdentity: true, Root: tm, Tlog: tlog}),
-		check: func(ctx context.Context, ref string) error {
-			repo, digest, _ := strings.Cut(ref, "@")
-			got, err := publish.SignersOf(ctx, reg, tm, tlog, repo, digest)
-			if err == nil {
-				err = sameSigner(c.Identity, got)
-			}
-			if err != nil {
-				return &DeclareError{Code: codeSignerUnverified, Message: "nothing was tagged: " + err.Error()}
-			}
-			return nil
-		}}
-	r, err := publish.Apply(ctx, reg, tools, d.input)
-	if err := declareWriteError(err); err != nil {
-		return err
-	}
-	res.Plan.Publish, res.Plan.Signer.Subject, res.Plan.Signer.Issuer = r.Plan, c.Identity.Subject, c.Identity.Issuer
-	res.Executed, res.Signed, res.Tag, res.Published = true, true, r.Plan.Version, d.repo+"@"+r.Digests[publish.BundleItem]
-	res.Files = bundleFiles(d.files)
-	return nil
-}
-
-// writeDraft writes the declaration as the next draft-<n> tag: its asker is
-// whoever signed (nobody for an unsigned draft), the ranges it would accept
-// are requests, and the plan names the command a person accepts it with.
-func (s *Service) writeDraft(ctx context.Context, req DeclareRequest, res *DeclareResult, d *declaration, c signerChoice) error {
-	dec := *d.record.Declaration
-	dec.State, dec.Asker, dec.OnBehalfOf, dec.Draft = contract.DeclarationDraft, askerOf(c), req.OnBehalfOf, nil
-	dec.Requested, dec.Accepted = slices.Concat(dec.Accepted, dec.Requested), nil
-	if err := d.redeclare(&dec); err != nil {
-		return err
-	}
-	signed, reg := c.Source != signerNone, d.reg
-	r, tag, err := publish.ApplyDraft(ctx, reg, signerTools(reg, c.Signer, draftPolicy(d.signing, c)), d.input, signed)
-	if err := declareWriteError(err); err != nil {
-		return err
-	}
-	res.Plan.Publish = r.Plan
-	res.Executed, res.Draft, res.Signed, res.Tag, res.Published = true, true, signed, tag, d.repo+"@"+r.Digests[publish.BundleItem]
-	res.Plan.State, res.Plan.AcceptCLI = contract.DeclarationDraft, req.AcceptCLI(res.Plan.Service, tag)
-	res.Files = bundleFiles(d.files)
 	return nil
 }
 
@@ -1482,6 +1424,9 @@ func (req DeclareRequest) Command(intent string) string { return req.command(int
 // command is the pacto declare that replays req: every argument the intent
 // digest binds, and intent when it is set. Without --yes it prints the plan.
 func (req DeclareRequest) command(intent string) string {
+	if req.Create != nil {
+		return req.createCommand() // a create is replayed locally with pacto init
+	}
 	if _, ok := req.offered(); ok {
 		return req.offeringCommand(intent)
 	}
@@ -1535,6 +1480,9 @@ func (req DeclareRequest) command(intent string) string {
 // AcceptCLI is the command a person accepts the draft tag of service with:
 // pacto claim for a claim.
 func (req DeclareRequest) AcceptCLI(service, tag string) string {
+	if req.Create != nil {
+		return "" // a created draft is reviewed and signed in the dashboard's Create service
+	}
 	if req.TemplateSubject != "" {
 		req.FromDraft = tag
 		return req.templateCommand("")
@@ -1581,7 +1529,7 @@ func declareWriteError(err error) error {
 	case err == nil, errors.As(err, &de):
 		return err
 	case errors.Is(err, publish.ErrTagRace), errors.Is(err, publish.ErrNotReady):
-		return &DeclareError{Code: codeVersionConflict, Message: err.Error()}
+		return refusal.New(refusal.VersionConflict, "--yes", err.Error())
 	}
 	return err
 }
@@ -1647,7 +1595,7 @@ func (s *Service) fromDraft(ctx context.Context, req DeclareRequest) (*DeclarePl
 	case err != nil || plan.Unchanged != "":
 		return plan, d, err
 	case plan.State != contract.DeclarationDeclared:
-		return plan, nil, &DeclareError{Code: codeSignerNotAllowed, Message: "accepting a draft takes a person's Sigstore login: " + plan.Signer.Why}
+		return plan, nil, refusal.New(refusal.SignerNotAllowed, "--sign-key", "accepting a draft takes a person's Sigstore login: "+plan.Signer.Why)
 	}
 	_, claim := req.claimed()
 	if _, offer := req.offered(); !claim && !offer && req.Template == nil {
@@ -1687,16 +1635,16 @@ func readDraft(ctx context.Context, reg publish.Registry, repo string, req Decla
 		}
 	}
 	if err != nil {
-		return nil, &DeclareError{Code: codeRegistryUnreadable, Message: "reading " + ref + ": " + err.Error()}
+		return nil, refusal.New(refusal.RegistryUnreadable, ref, "reading "+ref+": "+err.Error())
 	}
 	cli := "pacto declare " + req.Service + " --registry " + req.Registry
 	_, offer := req.offered()
-	if _, ok := req.claimed(); ok || offer || req.TemplateSubject != "" {
+	if _, ok := req.claimed(); ok || offer || req.TemplateSubject != "" || req.Create != nil {
 		sub := req
 		sub.FromDraft = ""
 		cli = sub.command("")
 	}
-	return nil, &DeclareError{Code: codeDraftNotFound, Message: "there is no draft " + ref, CLI: cli}
+	return nil, refusal.New(refusal.DraftNotFound, "--from-draft", "there is no draft "+ref).WithCLI(cli)
 }
 
 // checkDraft checks dr holds a draft declaration of req.Service and what its
@@ -1704,7 +1652,7 @@ func readDraft(ctx context.Context, reg publish.Registry, repo string, req Decla
 func checkDraft(ctx context.Context, reg publish.Registry, repo string, req DeclareRequest, dr *draftRead) (*draftRead, error) {
 	rec, err := contract.ReadInferredRecord(dr.bundle.FS)
 	if err != nil || rec == nil || rec.Declaration == nil || rec.Declaration.State != contract.DeclarationDraft {
-		return nil, &DeclareError{Code: codeDraftNotFound, Message: repo + ":" + req.FromDraft + " holds no draft declaration of " + req.Service}
+		return nil, refusal.New(refusal.DraftNotFound, "--from-draft", repo+":"+req.FromDraft+" holds no draft declaration of "+req.Service)
 	}
 	if err := draftSubject(repo, req, dr, rec); err != nil {
 		return nil, err
@@ -1724,7 +1672,7 @@ func checkDraft(ctx context.Context, reg publish.Registry, repo string, req Decl
 		err = sameSigner(delivery.PublisherIdentity{Subject: a.Subject, Issuer: a.Issuer}, got)
 	}
 	if err != nil {
-		return nil, &DeclareError{Code: codeSignerUnverified, Message: "the draft " + req.FromDraft + " is not signed by the asker it names: " + err.Error()}
+		return nil, refusal.New(refusal.SignerUnverified, "--from-draft", "the draft "+req.FromDraft+" is not signed by the asker it names: "+err.Error())
 	}
 	dr.signature = "the draft is signed by " + a.Subject + " (" + a.Issuer + ")"
 	return dr, nil
@@ -1738,24 +1686,27 @@ func draftSubject(repo string, req DeclareRequest, dr *draftRead, rec *contract.
 	name := dr.bundle.Contract.Service.Name
 	if o, ok := req.offered(); ok {
 		if _, _, _, from := contract.InferredFromOffering(rec.Declaration.InferredFrom); !from || name != o {
-			return &DeclareError{Code: codeDraftNotFound, Message: repo + ":" + req.FromDraft + " holds no draft accepting offering " + o}
+			return refusal.New(refusal.DraftNotFound, "--from-draft", repo+":"+req.FromDraft+" holds no draft accepting offering "+o)
 		}
 		return nil
 	}
 	if req.TemplateSubject != "" {
 		if rec.Inputs.Cluster != nil || rec.Declaration.InferredFrom != "" || name != req.Service || dr.bundle.Contract.Service.Template == nil {
-			return &DeclareError{Code: codeDraftNotFound, Message: repo + ":" + req.FromDraft + " holds no draft of the golden path " + req.TemplateSubject}
+			return refusal.New(refusal.DraftNotFound, "--from-draft", repo+":"+req.FromDraft+" holds no draft of the golden path "+req.TemplateSubject)
 		}
 		return nil
 	}
+	if ok, err := createdDraftSubject(repo, req, dr, rec); ok {
+		return err
+	}
 	if k, ok := req.claimed(); ok {
 		if rec.Declaration.InferredFrom != contract.ExternalInferredFrom(string(k)) || name != req.claimName() {
-			return &DeclareError{Code: codeDraftNotFound, Message: repo + ":" + req.FromDraft + " claims another system, not " + string(k)}
+			return refusal.New(refusal.DraftNotFound, "--from-draft", repo+":"+req.FromDraft+" claims another system, not "+string(k))
 		}
 		return nil
 	}
 	if rec.Inputs.Cluster == nil || name != req.Service {
-		return &DeclareError{Code: codeDraftNotFound, Message: repo + ":" + req.FromDraft + " holds no draft declaration of " + req.Service}
+		return refusal.New(refusal.DraftNotFound, "--from-draft", repo+":"+req.FromDraft+" holds no draft declaration of "+req.Service)
 	}
 	dr.object = rec.Inputs.Cluster.Object
 	return nil

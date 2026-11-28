@@ -1,0 +1,11 @@
+# The values the release runs with. The wrap exposes replicaCount and
+# image.tag; the password is a secret value the draft replaces with a Secret
+# reference and never copies.
+replicaCount: 2
+image:
+  repository: nginx
+  tag: "1.27"
+service:
+  port: 8080
+auth:
+  password: change-me

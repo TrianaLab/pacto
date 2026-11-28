@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	gcrauthn "github.com/google/go-containerregistry/pkg/authn"
 	"github.com/spf13/viper"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -23,7 +25,6 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
-	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -125,9 +126,10 @@ func newDashboardHost(v *viper.Viper, host string, cluster *rest.Config, svc *ap
 // CanWrite implements dashboard.Declarer.
 func (d *dashboardDeclarer) CanWrite() bool { return d.push != nil }
 
-// refused is a refusal answer.
-func refused(code, msg, cmd string) *dashboard.DeclareRefusal {
-	return &dashboard.DeclareRefusal{Code: code, Message: msg, Command: cmd}
+// refused is the refusal of the whole request with code and cmd, the next
+// step ("" for the catalog's).
+func refused(code refusal.Code, msg, cmd string) *dashboard.DeclareRefusal {
+	return dashboard.Refused(refusal.New(code, dashboard.RequestPath, msg).WithCLI(cmd))
 }
 
 // request is the declare request of w for the person behind r: the cluster
@@ -189,7 +191,7 @@ func (d *dashboardDeclarer) offeringRequest(r *http.Request, req app.DeclareRequ
 	req.Service, req.Observed = fleet.OfferingSubjectPrefix+cmp.Or(off.Name, w.Offering), nil
 	req.Version, req.Owner, req.From, req.Detected = off.Version, off.Owner, w.From, d.detected
 	if reg := off.Registry; reg != "" && reg != d.registry && !strings.HasPrefix(reg, d.registry+"/") {
-		return req, &app.DeclareError{Code: string(pactomcp.RefusalNotAllowed), Message: "the dashboard publishes only under " + d.registry + ", not " + reg + ": run the command"}
+		return req, refusal.New(refusal.NotAllowed, "registry", "the dashboard publishes only under "+d.registry+", not "+reg+": run the command")
 	}
 	req.Registry = cmp.Or(off.Registry, d.registry)
 	if cfg != nil {
@@ -262,18 +264,13 @@ func (d *dashboardDeclarer) offer(r *http.Request, w dashboard.DeclareWorkload) 
 // Plan implements dashboard.Declarer.
 func (d *dashboardDeclarer) Plan(r *http.Request, w dashboard.DeclareWorkload, in dashboard.DeclareInput) (*dashboard.DeclareAnswer, error) {
 	ans := d.offer(r, w)
-	if refusal, err := d.templateGate(r.Context(), w); err != nil || refusal != nil {
-		ans.Refusal = refusal
+	if rf, err := d.templateGate(r.Context(), w); err != nil || rf != nil {
+		ans.Refusal = rf
 		return ans, err
 	}
 	fresh := ans.Signing.Mode == signModeFreshLogin
-	if fresh && d.signedIn(r, in.IntentDigest) {
-		// Back from a live signing login: the plan is the one the login was
-		// started for, whatever the page asks.
-		ans.SignedIn = true
-		if acc := d.accepted(r, in.IntentDigest); acc != nil {
-			in.Accept = acc
-		}
+	if fresh {
+		d.resumeLogin(r, ans, &in)
 	}
 	req, err := d.request(r, w, in.Accept, in.FromDraft, in.ClaimInput, in.OfferingAcceptance)
 	if err != nil {
@@ -314,16 +311,29 @@ func (d *dashboardDeclarer) Plan(r *http.Request, w dashboard.DeclareWorkload, i
 // planner's own refusal, then on a fresh login a claim that would be a
 // draft. Nil with a nil error when the plan stands.
 func (d *dashboardDeclarer) planRefusal(w dashboard.DeclareWorkload, req app.DeclareRequest, p *app.DeclarePlan, err error, fresh bool) (*dashboard.DeclareRefusal, error) {
-	if refusal := claimRedacted(w, req, p, err); refusal != nil {
-		return refusal, nil
+	if rf := claimRedacted(w, req, p, err); rf != nil {
+		return rf, nil
 	}
-	if refusal, err := dashRefusal(err); err != nil || refusal != nil {
-		return refusal, err
+	if rf, err := dashRefusal(err); err != nil || rf != nil {
+		return rf, err
 	}
 	if fresh {
 		return d.claimDraft(w, req, p), nil
 	}
 	return nil, nil
+}
+
+// resumeLogin marks ans signed in when the person is back from a live
+// signing login: the plan is the one the login was started for, whatever
+// the page asks.
+func (d *dashboardDeclarer) resumeLogin(r *http.Request, ans *dashboard.DeclareAnswer, in *dashboard.DeclareInput) {
+	if !d.signedIn(r, in.IntentDigest) {
+		return
+	}
+	ans.SignedIn = true
+	if acc := d.accepted(r, in.IntentDigest); acc != nil {
+		in.Accept = acc
+	}
 }
 
 // prCommand is the pacto declare that opens w's repository pull request:
@@ -346,9 +356,9 @@ func ownView(p *app.DeclarePlan, w dashboard.DeclareWorkload, from *dashboard.Dr
 	self := selfFrom(w)
 	switch {
 	case from != nil && !sameSource(p.InferredFrom, self):
-		return refused("DraftNotFound", "no draft "+from.Tag+" of "+w.Name+" here", "")
+		return refused(refusal.DraftNotFound, "no draft "+from.Tag+" of "+w.Name+" here", "")
 	case p.Baseline != nil && foreign(p.Baseline.From, self, p.Cluster):
-		return refused("NotAllowed", p.BundleRepo+" holds the declarations of another workload named "+w.Name+", so Pacto shows and writes nothing there", "")
+		return refused(refusal.NotAllowed, p.BundleRepo+" holds the declarations of another workload named "+w.Name+", so Pacto shows and writes nothing there", "")
 	}
 	p.Drafts = slices.DeleteFunc(p.Drafts, func(v app.DraftView) bool { return foreign(v.From, self, p.Cluster) })
 	return nil
@@ -385,7 +395,7 @@ func selfFrom(w dashboard.DeclareWorkload) string {
 func claimRedacted(w dashboard.DeclareWorkload, req app.DeclareRequest, p *app.DeclarePlan, err error) *dashboard.DeclareRefusal {
 	if offer, ok := strings.CutPrefix(req.Service, fleet.OfferingSubjectPrefix); ok {
 		if offeringHidden(w.View, req.Registry, offer, p, err) {
-			return refused(string(pactomcp.RefusalNotAllowed), offeringHiddenMessage, declareCommand(req, ""))
+			return refused(refusal.NotAllowed, offeringHiddenMessage, declareCommand(req, ""))
 		}
 		return nil
 	}
@@ -393,8 +403,8 @@ func claimRedacted(w dashboard.DeclareWorkload, req app.DeclareRequest, p *app.D
 		// The registry holds a name the person's view does not show: the
 		// refusal names nothing it holds.
 		if baselineRefusal(err) && !showsService(w.View, t.Name) {
-			refusal, _ := dashRefusal(hiddenRefusal(t.Name, err))
-			return refusal
+			rf, _ := dashRefusal(hiddenRefusal(t.Name, err))
+			return rf
 		}
 		return nil
 	}
@@ -402,7 +412,7 @@ func claimRedacted(w dashboard.DeclareWorkload, req app.DeclareRequest, p *app.D
 	if !ok || !claimHidden(w.View, id, cmp.Or(req.Name, inferredcontract.ServiceName(fleet.ExternalKey(id))), p, err) {
 		return nil
 	}
-	return refused(string(pactomcp.RefusalNotAllowed), claimHiddenMessage, declareCommand(req, ""))
+	return refused(refusal.NotAllowed, claimHiddenMessage, declareCommand(req, ""))
 }
 
 // foreign reports whether f names a workload other than from, or the same
@@ -428,16 +438,14 @@ func sameSource(a, b string) bool {
 // plan never signs, so it is never called.
 func plannedLogin(context.Context) (string, error) { return "", errors.New("a plan never signs") }
 
-// declareCommand is the pacto declare a person runs for req: accepting its
-// draft with the ranges it accepts, or the plan replayed with intent.
+// declareCommand is the pacto declare a person runs for req (pacto block
+// for an offering or a template): accepting its draft with the ranges it
+// accepts, or the plan replayed with intent.
 func declareCommand(req app.DeclareRequest, intent string) string {
-	if strings.HasPrefix(req.Service, fleet.OfferingSubjectPrefix) {
+	if strings.HasPrefix(req.Service, fleet.OfferingSubjectPrefix) || req.TemplateSubject != "" {
 		return req.Command(intent)
 	}
 	cmd := "pacto declare " + req.Service + " --namespace " + req.Namespace + " --registry " + req.Registry
-	if req.TemplateSubject != "" {
-		cmd = "pacto declare " + req.TemplateSubject + " --backstage-url " + cmp.Or(req.BackstageURL, "<backstage-url>") + " --registry " + req.Registry
-	}
 	if id, ok := fleet.ParseExternalSubject(req.Service); ok {
 		cmd = "pacto claim " + string(id)
 		if req.Owner != "" || req.FromDraft == "" {
@@ -468,7 +476,7 @@ func declareCommand(req app.DeclareRequest, intent string) string {
 func dashRefusal(err error) (*dashboard.DeclareRefusal, error) {
 	var de *app.DeclareError
 	if errors.As(err, &de) {
-		return refused(de.Code, de.Message, de.CLI), nil
+		return dashboard.Refused(de), nil
 	}
 	return nil, err
 }
@@ -502,6 +510,7 @@ func planView(p *app.DeclarePlan, decl declarationTexts) *dashboard.DeclarePlan 
 type declarationTexts interface {
 	Contract() []byte
 	Record() []byte
+	Files() map[string][]byte
 }
 
 // draftViews are the drafts as the dashboard answers them.
@@ -520,27 +529,27 @@ func draftViews(in []app.DraftView) []dashboard.DeclareDraft {
 // write.
 func (d *dashboardDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in dashboard.DeclareAcceptInput) (*dashboard.DeclareAcceptAnswer, error) {
 	ctx := r.Context()
-	if refusal, err := d.templateGate(ctx, w); err != nil || refusal != nil {
-		return &dashboard.DeclareAcceptAnswer{Refusal: refusal}, err
+	if rf, err := d.templateGate(ctx, w); err != nil || rf != nil {
+		return &dashboard.DeclareAcceptAnswer{Refusal: rf}, err
 	}
-	if refusal := d.mayAccept(ctx, w, in); refusal != nil {
-		return &dashboard.DeclareAcceptAnswer{Refusal: refusal}, nil
+	if rf := d.mayAccept(ctx, w, in); rf != nil {
+		return &dashboard.DeclareAcceptAnswer{Refusal: rf}, nil
 	}
 	req, err := d.request(r, w, in.Accept, in.FromDraft, in.ClaimInput, in.OfferingAcceptance)
 	if err != nil {
-		refusal, err := dashRefusal(err)
-		return &dashboard.DeclareAcceptAnswer{Refusal: refusal}, err
+		rf, err := dashRefusal(err)
+		return &dashboard.DeclareAcceptAnswer{Refusal: rf}, err
 	}
 	req.IntentDigest = in.IntentDigest
-	if refusal := d.signer(r, &req, in); refusal != nil {
-		return &dashboard.DeclareAcceptAnswer{Refusal: refusal}, nil
+	if rf := d.signer(r, &req, in); rf != nil {
+		return &dashboard.DeclareAcceptAnswer{Refusal: rf}, nil
 	}
 	p, decl, err := d.svc.PlanDeclare(ctx, req)
-	if refusal := claimRedacted(w, req, p, err); refusal != nil {
-		return &dashboard.DeclareAcceptAnswer{Refusal: refusal}, nil
+	if rf := claimRedacted(w, req, p, err); rf != nil {
+		return &dashboard.DeclareAcceptAnswer{Refusal: rf}, nil
 	}
-	if refusal, err := dashRefusal(err); err != nil || refusal != nil {
-		return &dashboard.DeclareAcceptAnswer{Refusal: refusal}, err
+	if rf, err := dashRefusal(err); err != nil || rf != nil {
+		return &dashboard.DeclareAcceptAnswer{Refusal: rf}, err
 	}
 	if p.IntentDigest != in.IntentDigest {
 		return d.stale(r, w, in, p)
@@ -550,11 +559,11 @@ func (d *dashboardDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload,
 	if req.Draft {
 		return writeServerDraft(ctx, d.svc, req, p, decl, who, "dashboard")
 	}
-	if refusal := cmp.Or(d.claimDraft(w, req, p), ownedBy(p)); refusal != nil {
-		return &dashboard.DeclareAcceptAnswer{Refusal: refusal}, nil
+	if rf := cmp.Or(d.claimDraft(w, req, p), ownedBy(p)); rf != nil {
+		return &dashboard.DeclareAcceptAnswer{Refusal: rf}, nil
 	}
-	if refusal := d.login(r, &req); refusal != nil {
-		return &dashboard.DeclareAcceptAnswer{Refusal: refusal}, nil
+	if rf := d.login(r, &req); rf != nil {
+		return &dashboard.DeclareAcceptAnswer{Refusal: rf}, nil
 	}
 	return runDeclare(ctx, d.svc, req, "dashboard", who)
 }
@@ -563,18 +572,17 @@ func (d *dashboardDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload,
 // line naming who, the service, the tag and the bundle written.
 func runDeclare(ctx context.Context, svc *app.Service, req app.DeclareRequest, via, who string) (*dashboard.DeclareAcceptAnswer, error) {
 	res, err := svc.Declare(ctx, req)
-	if refusal, err := dashRefusal(err); err != nil || refusal != nil {
-		return &dashboard.DeclareAcceptAnswer{Refusal: refusal}, err
+	if rf, err := dashRefusal(err); err != nil || rf != nil {
+		return &dashboard.DeclareAcceptAnswer{Refusal: rf}, err
 	}
-	auditDeclare(ctx, via, who, req.Service, res.Plan.Service, res.Tag, res.Published)
+	auditDeclare(ctx, via, who, req, res.Plan.Service, res.Tag, res.Published)
 	return &dashboard.DeclareAcceptAnswer{Published: res.Published, Tag: res.Tag, Draft: res.Draft, Signed: res.Signed, Command: res.Plan.AcceptCLI}, nil
 }
 
 // stale is the PlanStale refusal with the fresh plan.
 func (d *dashboardDeclarer) stale(r *http.Request, w dashboard.DeclareWorkload, in dashboard.DeclareAcceptInput, p *app.DeclarePlan) (*dashboard.DeclareAcceptAnswer, error) {
 	fresh, err := d.Plan(r, w, dashboard.DeclareInput{ServiceKey: in.ServiceKey, Accept: in.Accept, FromDraft: in.FromDraft, ClaimInput: in.ClaimInput, OfferingAcceptance: in.OfferingAcceptance})
-	return &dashboard.DeclareAcceptAnswer{Plan: fresh, Refusal: refused("PlanStale", "the plan changed since intent "+in.IntentDigest+
-		" was reviewed; it is now "+p.IntentDigest+": review the new plan", "")}, err
+	return &dashboard.DeclareAcceptAnswer{Plan: fresh, Refusal: dashboard.Refused(refusal.StalePlan("intentDigest", in.IntentDigest, p.IntentDigest))}, err
 }
 
 // signer sets how req signs for mode: the person's fresh login, taken once,
@@ -583,14 +591,14 @@ func (d *dashboardDeclarer) stale(r *http.Request, w dashboard.DeclareWorkload, 
 func (d *dashboardDeclarer) signer(r *http.Request, req *app.DeclareRequest, in dashboard.DeclareAcceptInput) *dashboard.DeclareRefusal {
 	if in.Mode == "draft" {
 		if in.FromDraft != nil {
-			return refused("NotAllowed", "a draft is accepted only with a person's signature", "")
+			return refused(refusal.NotAllowed, "a draft is accepted only with a person's signature", "")
 		}
 		req.Draft, req.Agent, req.OnBehalfOf = true, true, d.id.state(r.Context()).Person.User
 		return nil
 	}
 	m := d.mode(r)
 	if m.Mode != signModeFreshLogin {
-		return refused("NotAllowed", "you cannot sign here: "+m.Reason, declareCommand(*req, in.IntentDigest))
+		return refused(refusal.NotAllowed, "you cannot sign here: "+m.Reason, declareCommand(*req, in.IntentDigest))
 	}
 	req.Login = plannedLogin
 	return nil
@@ -601,7 +609,7 @@ func (d *dashboardDeclarer) signer(r *http.Request, req *app.DeclareRequest, in 
 func (d *dashboardDeclarer) login(r *http.Request, req *app.DeclareRequest) *dashboard.DeclareRefusal {
 	tok, ok := d.take(r, req.IntentDigest)
 	if !ok {
-		return refused("SignerNotAllowed", "sign in again to sign: the signing login for this plan is missing, used or expired", "")
+		return refused(refusal.SignerNotAllowed, "sign in again to sign: the signing login for this plan is missing, used or expired", "")
 	}
 	req.Login = func(context.Context) (string, error) { return tok, nil }
 	return nil
@@ -623,7 +631,7 @@ func (d *dashboardDeclarer) mayAccept(ctx context.Context, w dashboard.DeclareWo
 	case !ok:
 		return d.mayUpdate(ctx, w, "declaring "+w.Name)
 	case in.Mode == "draft" && !d.id.auth.Local():
-		return refused("DraftNotOffered", noClaimDraft, "pacto claim "+id+" --owner "+cmp.Or(in.Owner, "<team>")+" --draft")
+		return refused(refusal.DraftNotOffered, noClaimDraft, "pacto claim "+id+" --owner "+cmp.Or(in.Owner, "<team>")+" --draft")
 	}
 	return nil
 }
@@ -654,11 +662,11 @@ func (d *dashboardDeclarer) templateGate(ctx context.Context, w dashboard.Declar
 func templateRefusal(t *fleet.InferredTemplate, subject string) *dashboard.DeclareRefusal {
 	switch {
 	case !t.Acceptable:
-		return refused(string(pactomcp.RefusalTemplateSourceUnverified), noTemplateSource, "")
+		return refused(refusal.TemplateSourceUnverified, noTemplateSource, "")
 	case t.DeclaredAs != "":
-		return refused(string(pactomcp.RefusalTemplateNameTaken), "the golden path "+t.DeclaredAs+" already holds the name "+t.Name+": "+subject+" is its link, never accepted again", "")
+		return refused(refusal.TemplateNameTaken, "the golden path "+t.DeclaredAs+" already holds the name "+t.Name+": "+subject+" is its link, never accepted again", "")
 	case t.NameTaken:
-		return refused(string(pactomcp.RefusalTemplateNameTaken), "a service already holds the name "+t.Name+": "+subject+" is never accepted under it", "")
+		return refused(refusal.TemplateNameTaken, "a service already holds the name "+t.Name+": "+subject+" is never accepted under it", "")
 	}
 	return nil
 }
@@ -679,16 +687,16 @@ func (d *dashboardDeclarer) mayDeclareTemplate(ctx context.Context) error {
 	}
 	ns := d.installNamespace()
 	if d.id.viewer == nil {
-		return dashboard.Refuse(http.StatusForbidden, "NotAllowed", "this dashboard reviews nobody, so it accepts no golden path: run pacto declare")
+		return dashboard.Refuse(http.StatusForbidden, refusal.NotAllowed, "this dashboard reviews nobody, so it accepts no golden path: run pacto declare")
 	}
 	ok, err := d.id.viewer.MayUpdatePactos(ctx, d.id.state(ctx).Person, ns)
 	switch {
 	case errors.Is(err, authn.ErrClusterNotReviewable):
-		return dashboard.Refuse(http.StatusForbidden, "ClusterNotReviewable", "Pacto cannot review you in the cluster it is installed in, so it accepts no golden path")
+		return dashboard.Refuse(http.StatusForbidden, refusal.ClusterNotReviewable, "Pacto cannot review you in the cluster it is installed in, so it accepts no golden path")
 	case err != nil:
-		return dashboard.Refuse(http.StatusForbidden, "ReviewFailed", "asking whether you may update pactos in "+ns+" failed: "+err.Error())
+		return dashboard.Refuse(http.StatusForbidden, refusal.ReviewFailed, "asking whether you may update pactos in "+ns+" failed: "+err.Error())
 	case !ok:
-		return dashboard.Refuse(http.StatusForbidden, "NotAllowed", "accepting a golden path needs update pactos in "+ns)
+		return dashboard.Refuse(http.StatusForbidden, refusal.NotAllowed, "accepting a golden path needs update pactos in "+ns)
 	}
 	return nil
 }
@@ -706,7 +714,7 @@ func (d *dashboardDeclarer) claimDraft(w dashboard.DeclareWorkload, req app.Decl
 	if _, ok := claimOf(w); !ok || d.id.auth.Local() || p.State == contract.DeclarationDeclared {
 		return nil
 	}
-	return refused("DraftNotOffered", noClaimDraft+": this claim is written as a draft another team accepts, so run it in a terminal", declareCommand(req, ""))
+	return refused(refusal.DraftNotOffered, noClaimDraft+": this claim is written as a draft another team accepts, so run it in a terminal", declareCommand(req, ""))
 }
 
 // mayUpdate asks, on a shared host, whether the person may update the
@@ -726,11 +734,11 @@ func (d *dashboardDeclarer) mayUpdate(ctx context.Context, w dashboard.DeclareWo
 func reviewRefusal(ok bool, err error, where, what, object string) *dashboard.DeclareRefusal {
 	switch {
 	case errors.Is(err, authn.ErrClusterNotReviewable):
-		return refused("ClusterNotReviewable", "Pacto cannot review you in "+where+", so it writes nothing there", "")
+		return refused(refusal.ClusterNotReviewable, "Pacto cannot review you in "+where+", so it writes nothing there", "")
 	case err != nil:
-		return refused("ReviewFailed", "asking whether you may update "+object+" failed: "+err.Error(), "")
+		return refused(refusal.ReviewFailed, "asking whether you may update "+object+" failed: "+err.Error(), "")
 	case !ok:
-		return refused("NotAllowed", what+" needs update on "+object, "")
+		return refused(refusal.NotAllowed, what+" needs update on "+object, "")
 	}
 	return nil
 }
@@ -747,22 +755,22 @@ func (d *dashboardDeclarer) mayAcceptOffering(ctx context.Context, w dashboard.D
 	case d.id.auth.Local():
 		return nil
 	case in.Mode == "draft":
-		return refused("DraftNotOffered", noOfferingDraft, "")
+		return refused(refusal.DraftNotOffered, noOfferingDraft, "")
 	case w.Cluster == "":
 		return nil
 	case w.Source == nil:
-		return refused("NotAllowed", "Pacto could not read the source object of "+w.Offering+" ("+w.SourceUnread+"), so it writes nothing: run the command", "")
+		return refused(refusal.NotAllowed, "Pacto could not read the source object of "+w.Offering+" ("+w.SourceUnread+"), so it writes nothing: run the command", "")
 	}
 	where := "the cluster that advertised " + w.Offering
 	cfg := d.clusterConfig(ctx, w.Cluster)
 	if cfg == nil {
-		return refused("ClusterNotReviewable", "Pacto cannot review you in "+where+", so it writes nothing there", "")
+		return refused(refusal.ClusterNotReviewable, "Pacto cannot review you in "+where+", so it writes nothing there", "")
 	}
 	src := *w.Source
 	object := src.Kind + " " + path.Join(src.Namespace, src.Name)
 	res, ns, ok := sourceResource(cfg, src)
 	if !ok {
-		return refused("NotAllowed", "Pacto cannot tell which resource "+src.APIVersion+" "+object+" is in "+where+", so it writes nothing there", "")
+		return refused(refusal.NotAllowed, "Pacto cannot tell which resource "+src.APIVersion+" "+object+" is in "+where+", so it writes nothing there", "")
 	}
 	allowed, err := d.id.viewer.MayUpdate(ctx, d.id.state(ctx).Person, w.Cluster, ns, res)
 	return reviewRefusal(allowed, err, where, "accepting "+w.Offering, object)
@@ -807,16 +815,16 @@ func ownedBy(p *app.DeclarePlan) *dashboard.DeclareRefusal {
 	}
 	for _, dv := range p.Drafts {
 		if dv.State == "unreadable" {
-			return refused("NotAllowed", "Pacto could not read who "+p.BundleRepo+":"+dv.Tag+" belongs to ("+dv.Reason+"), so it writes nothing there: run the command", "")
+			return refused(refusal.NotAllowed, "Pacto could not read who "+p.BundleRepo+":"+dv.Tag+" belongs to ("+dv.Reason+"), so it writes nothing there: run the command", "")
 		}
 		froms = append(froms, dv.From)
 	}
 	if p.DraftsTotal > len(p.Drafts) {
-		return refused("NotAllowed", "Pacto read who the newest "+strconv.Itoa(len(p.Drafts))+" of the "+strconv.Itoa(p.DraftsTotal)+
+		return refused(refusal.NotAllowed, "Pacto read who the newest "+strconv.Itoa(len(p.Drafts))+" of the "+strconv.Itoa(p.DraftsTotal)+
 			" drafts in "+p.BundleRepo+" belong to, not the rest, so it writes nothing there: run the command", "")
 	}
 	if i := slices.IndexFunc(froms, func(f app.Declared) bool { return foreign(f, p.InferredFrom, p.Cluster) }); i >= 0 {
-		return refused("NotAllowed", p.BundleRepo+" belongs to "+froms[i].InferredFrom, "")
+		return refused(refusal.NotAllowed, p.BundleRepo+" belongs to "+froms[i].InferredFrom, "")
 	}
 	return nil
 }
@@ -827,10 +835,15 @@ func pushWriter(push gcrauthn.Keychain, repo string) publish.Registry {
 	return publish.NewScopedClient(push, oci.NewPushScope("", repo), nil, oci.EnvInsecureRegistries()...)
 }
 
-// auditDeclare logs one declaration write: who, what and where. subject is
-// the request's: a claim (external:<identity>) logs claim as its verb.
-func auditDeclare(ctx context.Context, via, who, subject, service, tag, published string) {
-	verb := "declare"
+// auditDeclare logs one declaration write: who, what and where. The subject
+// is the request's: a claim (external:<identity>) logs claim as its verb. The
+// namespace is the workload's, or for a create the one the caller was
+// reviewed in.
+func auditDeclare(ctx context.Context, via, who string, req app.DeclareRequest, service, tag, published string) {
+	subject, namespace, verb := req.Service, req.Namespace, "declare"
+	if req.Create != nil {
+		namespace, verb = req.Create.Namespace, "create"
+	}
 	if _, ok := fleet.ParseExternalSubject(subject); ok {
 		verb = "claim"
 	}
@@ -838,5 +851,5 @@ func auditDeclare(ctx context.Context, via, who, subject, service, tag, publishe
 		verb = "accept-offering"
 	}
 	logging.LoggerFromContext(ctx).Info("declaration written", slog.String("via", via), slog.String("verb", verb), slog.String("subject", subject), slog.String("actor", who),
-		slog.String("service", service), slog.String("tag", tag), slog.String("published", published))
+		slog.String("service", service), slog.String("namespace", namespace), slog.String("tag", tag), slog.String("published", published))
 }

@@ -14,6 +14,23 @@ type Listing struct {
 	AsOf         string   `json:"asOf"`
 	Completeness string   `json:"completeness" enum:"complete,partial"`
 	Unreadable   []string `json:"unreadable,omitempty" doc:"What could not be listed, each naming its namespace and why, or * when the namespaces could not be known"`
+	// Clusters and HiddenClusters are set only when the answer reads more
+	// than one cluster.
+	Clusters       []ClusterListing `json:"clusters,omitempty" doc:"How completely each cluster was read, when the answer reads more than one; absent for one cluster"`
+	HiddenClusters int              `json:"hiddenClusters,omitempty" doc:"How many clusters the reader may not see, or that have no live channel: counted, never named"`
+}
+
+// ClusterListing is how completely one cluster of a multi-cluster answer was
+// read. A namespace the reader may not list is counted in Hidden, never
+// named.
+type ClusterListing struct {
+	ID           string   `json:"id" doc:"The cluster's kube-system namespace UID"`
+	Name         string   `json:"name,omitempty" doc:"The cluster's display name"`
+	Completeness string   `json:"completeness" enum:"complete,partial"`
+	AsOf         string   `json:"asOf,omitempty" doc:"When the cluster's objects were read or recorded"`
+	Unreadable   []string `json:"unreadable,omitempty" doc:"What could not be read in namespaces the reader may list, each with why"`
+	Hidden       int      `json:"hidden,omitempty" doc:"How many namespaces the reader may not list there: counted, never named"`
+	Why          string   `json:"why,omitempty" doc:"Why nothing of the cluster was read, when nothing was"`
 }
 
 // StatusQuery asks where each Stage of one service stands: in Namespace, or
@@ -37,6 +54,7 @@ type ServiceStatus struct {
 // StageRow is one Stage: one service in one environment, as every surface
 // shows it (the dashboard, pacto delivery status and MCP).
 type StageRow struct {
+	Cluster          string   `json:"cluster,omitempty" doc:"The cluster the Stage was read from, when the answer reads several; empty for the reader's own cluster"`
 	Namespace        string   `json:"namespace"`
 	Stage            string   `json:"stage"`
 	Service          string   `json:"service"`
@@ -57,7 +75,8 @@ type StageRow struct {
 	Actions          []string `json:"actions" doc:"What the caller's class may ask for here: promote, unfreeze"`
 	Level            string   `json:"level,omitempty" doc:"observe, advise, auto-nonbreaking or autonomous; empty when the Stage does not report one"`
 
-	State       string        `json:"state" enum:"failed,frozen,autohold,waiting,empty,unverified,verified,unknown" doc:"The one state the Stage is counted in, as the board's state filter and counts.byEnvironment count it. unknown appears only on status rows whose operations could not be read; the board never emits it"`
+	State       string        `json:"state" enum:"paused,failed,frozen,autohold,waiting,empty,unverified,verified,unknown" doc:"The one state the Stage is counted in, as the board's state filter and counts.byEnvironment count it. paused comes first: the promoter is down or degraded, so every other field may be stale. unknown appears only on status rows whose operations could not be read; the board never emits it"`
+	Paused      *Paused       `json:"paused,omitempty" doc:"Why the promoter is down or degraded for the Stage and as of when: its heartbeat is stale, missing or unreadable, or it reported DeliveryPaused (it runs but cannot see the registry or a watch, so it may act on stale state). A pause is a report: no write path reads it"`
 	ContractRef string        `json:"contractRef,omitempty" doc:"The digest-pinned contract the running artifact names (delivery.pacto.trianalab.io/contract), when its artifact could be read"`
 	ReadyFix    string        `json:"readyFix,omitempty" doc:"What to change so the Stage can promote, when Ready is False with a known reason"`
 	Watched     *Watch        `json:"watched,omitempty" doc:"Whether the newest re-check of the running version passed: the Watched condition when lastCheck is about the running digest and the operation that shipped it, else Unknown with reason NotRechecked"`
@@ -125,20 +144,32 @@ func DescribedOf(r Revision, version string) Described {
 type RowInput struct {
 	Held        int
 	HeldUnknown bool
+	// Paused is why the promoter is down or degraded for the Stage
+	// (RowPaused), nil while it runs normally.
+	Paused      *Paused
 	Caller      Caller
 	Read        map[string]Described
 	WithService bool
+}
+
+// Paused is why the promoter is down or degraded for a Stage: Reason is one of the
+// Paused* reasons, AsOf when the reader last saw the promoter or when the
+// condition changed (RFC 3339; empty when it was never seen).
+type Paused struct {
+	Reason  string `json:"reason" enum:"RegistryUnreachable,WatchFailed,PromoterNotSeen,PromoterUnknown"`
+	Message string `json:"message"`
+	AsOf    string `json:"asOf,omitempty" doc:"When the promoter last renewed its heartbeat, or when it reported the pause (RFC 3339)"`
 }
 
 // RowOf is one Stage as every surface shows it. It only describes: nothing
 // it offers is asked for here.
 func RowOf(st StageObject, in RowInput) StageRow {
 	ss := st.Status
-	row := StageRow{Namespace: st.Metadata.Namespace, Stage: st.Metadata.Name, Service: st.Spec.Service.Name, Domain: st.Spec.Service.Domain,
+	row := StageRow{Cluster: st.Metadata.Cluster, Namespace: st.Metadata.Namespace, Stage: st.Metadata.Name, Service: st.Spec.Service.Name, Domain: st.Spec.Service.Domain,
 		Environment: st.Spec.Environment, Pointer: ss.Pointer, Verified: slices.Contains(ss.Verified, ss.Pointer),
 		Failed: slices.Contains(ss.FailedDigests, ss.Pointer), Frozen: ss.Frozen, FrozenReason: ss.FrozenReason, AutoHold: ss.AutoHold,
 		Held: in.Held, HeldUnknown: in.HeldUnknown, Candidate: ss.Candidate, Level: string(ss.Level), Actions: []string{},
-		State: StageState(st, in.Held, in.HeldUnknown), Applier: ss.Applier}
+		State: StageState(st, in.Held, in.HeldUnknown, in.Paused != nil), Paused: in.Paused, Applier: ss.Applier}
 	if ss.Pointer != "" {
 		run := in.Read[ss.Pointer]
 		row.Version, row.ContractRef, row.SourceRevision = run.Version, run.Contract, run.Source
@@ -321,12 +352,15 @@ func classPhrase(c ActorClass) string {
 	return "a " + string(c) + " caller"
 }
 
-// StageState is the one state st is counted in: failed, frozen, autohold,
-// then unknown when its operations could not be read, then waiting (held
-// operations), empty, unverified or verified.
-func StageState(st StageObject, held int, heldUnknown bool) string {
+// StageState is the one state st is counted in: paused first, because every
+// other field may be stale while the promoter is down or degraded, then failed,
+// frozen, autohold, then unknown when its operations could not be read, then
+// waiting (held operations), empty, unverified or verified.
+func StageState(st StageObject, held int, heldUnknown, paused bool) string {
 	ss := st.Status
 	switch {
+	case paused:
+		return "paused"
 	case slices.Contains(ss.FailedDigests, ss.Pointer):
 		return "failed"
 	case ss.Frozen:
@@ -349,6 +383,8 @@ func StageState(st StageObject, held int, heldUnknown bool) string {
 // the dashboard's ENV_STATES use.
 func StageStateWord(state string) string {
 	switch state {
+	case "paused":
+		return "paused: the promoter is down or degraded, so this may be stale"
 	case "autohold":
 		return "on auto-hold"
 	case "waiting":
@@ -367,7 +403,7 @@ func StageStateWord(state string) string {
 func StagesByName(stages []StageObject) map[string]*StageObject {
 	out := map[string]*StageObject{}
 	for i := range stages {
-		out[stages[i].Metadata.Namespace+"/"+stages[i].Metadata.Name] = &stages[i]
+		out[StageKey(stages[i].Metadata, stages[i].Metadata.Name)] = &stages[i]
 	}
 	return out
 }

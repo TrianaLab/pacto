@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount } from 'svelte';
+import { listbox } from '../testkit.svelte.ts';
 
 const { entitiesFn, declareFn } = vi.hoisted(() => ({ entitiesFn: vi.fn(), declareFn: vi.fn() }));
 vi.mock('../lib/api.ts', async (importOriginal) => {
@@ -72,14 +73,28 @@ describe('FleetGoldenPathsView', () => {
     done();
   });
 
-  it('opens the creation explainer on request', async () => {
-    entitiesFn.mockResolvedValue(listResp([pathRef('http-service', { created: 1 })]));
-    const { target, done } = mountView();
-    const toggle = await vi.waitFor(() => { const b = target.querySelector<HTMLButtonElement>('[data-testid="creation-toggle"]'); expect(b).toBeTruthy(); return b!; });
+  it('opens Create service with a picker of the declared golden paths on the page', async () => {
+    entitiesFn.mockResolvedValue({ ...listResp([pathRef('http-service', { created: 1 }), pathRef('worker')]),
+      inferredTemplates: { total: 1, items: [{ entity: 'template:default/springboot', name: 'springboot', from: 'Backstage', acceptable: true }] } });
+    const { target, done } = mountView({ canCreate: true });
+    const toggle = await vi.waitFor(() => { const b = target.querySelector<HTMLButtonElement>('[data-testid="create-service-toggle"]'); expect(b).toBeTruthy(); return b!; });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     toggle.click();
-    await vi.waitFor(() => expect(target.querySelector('[data-testid="creation-explainer"]')).toBeTruthy());
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="create-form"]')).toBeTruthy());
+    const lb = listbox(target.querySelector('[data-testid="create-service-path"]')!, 'Golden path');
+    expect(lb.options().map((o) => o.label)).toEqual(['http-service', 'worker']);
+    expect(target.querySelector('[data-testid="create-form"]')?.textContent).toContain('http-service');
+    lb.pick('ghcr.io/acme/worker');
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="create-form"]')?.textContent).toContain('worker'));
     expect(toggle.textContent).toContain('Hide');
+    done();
+  });
+
+  it('offers no Create service to a caller who may not create', async () => {
+    entitiesFn.mockResolvedValue(listResp([pathRef('http-service', { created: 1 })]));
+    const { target, done } = mountView();
+    await vi.waitFor(() => expect(target.querySelectorAll('[data-testid="golden-path-list"] tbody tr').length).toBe(1));
+    expect(target.querySelector('[data-testid="create-service-toggle"]')).toBeNull();
     done();
   });
 

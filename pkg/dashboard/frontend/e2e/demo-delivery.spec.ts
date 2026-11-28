@@ -141,6 +141,11 @@ async function playTour(page: Page, reload: boolean) {
   await expect(text).toContainText('its runner ran the eval suite and signed the count');
   await expect(page.getByTestId('verdict-runner')).toContainText('Run and signed by story-evals', { timeout: T });
   await next.click();
+  // gift-cards' held provision: the plan's Provisioning fold, a reading step.
+  await expect(page.getByTestId('demo-tour-title')).toHaveText('What will provisioning do?');
+  await expect(page).toHaveURL(/#\/delivery\/changes\/test\/gift-cards-provision-[0-9a-f]{10}$/);
+  await expect(page.getByTestId('provision-changes')).toContainText('Provisioning', { timeout: T });
+  await next.click();
   // What Pacto did this month: the numbers the demo's own run records total.
   await expect(page.getByTestId('demo-tour-title')).toHaveText('What Pacto did this month');
   await expect(text).toContainText('caught 2 breaking changes and blocked 2 changes');
@@ -322,6 +327,10 @@ test.describe('Browser demo: the delivery story', () => {
     const refused = page.getByTestId('refused-publishes');
     await expect(refused).toContainText('2.4.3', { timeout: T });
     await expect(refused).toContainText('major');
+    // Its catalog code is a discreet mark, its next command a line of the row.
+    const row = refused.locator('li.pv-row').filter({ hasText: 'payments 2.4.3' });
+    await expect(row.getByRole('button', { name: 'Refusal code VersionBumpRequired' })).toBeVisible();
+    await expect(row.getByTestId('refused-next')).toContainText('Next: pacto publish --set service.version=3.0.0');
   });
 
   test('shows a refused promote with its stage', async ({ page }) => {
@@ -357,6 +366,9 @@ test.describe('Browser demo: the delivery story', () => {
     const row = page.getByTestId('refused-publishes').locator('li.pv-row').filter({ hasText: 'Refused on a member' });
     await expect(row).toContainText('on us-west', { timeout: T });
     await expect(row).toContainText("The member's gates rejected the promote");
+    // Its next step reads why on the member, in words, with no template to copy.
+    await expect(row.getByTestId('refused-next')).toContainText('Next: on us-west, read why: pacto delivery explain payments-req-');
+    await expect(row.getByTestId('refused-next').locator('.copyable')).toHaveCount(0);
   });
 
   test('member placement shows no uid in a visible label', async ({ page }) => {

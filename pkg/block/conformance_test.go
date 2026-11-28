@@ -1,0 +1,73 @@
+package block
+
+import (
+	"os"
+	"slices"
+	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// conformanceRow is one row of testdata/conformance.yaml.
+type conformanceRow struct {
+	Name       string `yaml:"name"`
+	Fixture    string `yaml:"fixture"`
+	Input      string `yaml:"input"`
+	Form       string `yaml:"form"`
+	MCP        string `yaml:"mcp"`
+	Check      string `yaml:"check"`
+	Plan       string `yaml:"plan"`
+	Admission  string `yaml:"admission"`
+	AfterApply string `yaml:"after_apply"`
+	Kind       string `yaml:"kind"`
+}
+
+func (r conformanceRow) columns() []string {
+	return []string{r.Form, r.MCP, r.Check, r.Plan, r.Admission, r.AfterApply, r.Kind}
+}
+
+func conformanceRows(t *testing.T) []conformanceRow {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/conformance.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Rows []conformanceRow `yaml:"rows"`
+	}
+	if err := contract.DecodeYAML(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	return doc.Rows
+}
+
+// TestConformanceRowsAreComplete: every row names its input and every
+// layer, each with a catalog code or n/a, and a row the check layer sees
+// has a fixture.
+func TestConformanceRowsAreComplete(t *testing.T) {
+	for _, r := range conformanceRows(t) {
+		if r.Name == "" || r.Input == "" || r.Check != "n/a" && r.Fixture == "" {
+			t.Errorf("row %+v", r)
+		}
+		for _, c := range r.columns() {
+			if _, ok := refusal.Parse(c); !ok && c != "n/a" {
+				t.Errorf("%s: %q is neither a catalog code nor n/a", r.Name, c)
+			}
+		}
+	}
+}
+
+// TestEveryParameterCodeHasAConformanceRow: every catalog code of family
+// parameters is answered by some layer of some row.
+func TestEveryParameterCodeHasAConformanceRow(t *testing.T) {
+	rows := conformanceRows(t)
+	for _, e := range refusal.Catalog() {
+		if e.Family != refusal.FamilyParameters {
+			continue
+		}
+		if !slices.ContainsFunc(rows, func(r conformanceRow) bool { return slices.Contains(r.columns(), string(e.Code)) }) {
+			t.Errorf("%s has no conformance row", e.Code)
+		}
+	}
+}

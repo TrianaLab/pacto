@@ -65,10 +65,12 @@ func TestOnlyRunRecordsFallBackToTags(t *testing.T) {
 // adds a caller adds its row here, so no one tags a user's apply or contract
 // repository through the primitive unnoticed (#452 decision 11).
 var writeOnceCallers = []string{
-	// writeAcceptance and writeAcceptanceDraft: acceptance records and
-	// acceptance drafts of a service's published version, in its own bundle
-	// repository (#524 D8).
+	// writeAcceptance: acceptance records of a service's published version,
+	// in its own bundle repository (#524 D8).
 	"internal/app/acceptance.go",
+	// writeAcceptanceDraft: acceptance drafts in the same bundle repository,
+	// written beside the kernel's planners with the other block writes.
+	"internal/app/block_write.go",
 	// keepIndexEntry: one write-once entry per published version in the
 	// organization index, <registry>/pacto-index (CLI only, #452 decision 11).
 	"internal/app/index_write.go",
@@ -95,8 +97,9 @@ var writeOnceTagWriters = map[string]string{
 }
 
 // writeOnceTagSimulators name a write-once tag and write no registry: the
-// WASM demo's declarer keeps its draft-<n> list in the browser tab (513-S6).
-var writeOnceTagSimulators = []string{"examples/demo/source_declare.go"}
+// WASM demo's declarer and creator keep their draft-<n> lists in the browser
+// tab (513-S6, 515-S6).
+var writeOnceTagSimulators = []string{"examples/demo/source_declare.go", "examples/demo/source_create_service.go"}
 
 // TestOnlyAllowedCallersWriteOnceTags keeps write-once tags where the
 // operator may push. Tests and the primitive itself are exempt.

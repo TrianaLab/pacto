@@ -9,6 +9,7 @@
   import { hashParam, hashHref } from '../lib/hashQuery.svelte.ts';
   import { urlInt } from '../lib/paging.ts';
   import { df } from '../lib/serviceCore.ts';
+  import { clusterPrefix, clusterTitle } from '../lib/clusters.ts';
   import { serviceKeyOf, stageHeadline, flowOf } from '../lib/stagePage.ts';
   import ListPage from '../components/ListPage.svelte';
   import FocusFigure from '../components/figure/FocusFigure.svelte';
@@ -131,9 +132,10 @@
   {#snippet headline()}
     {#if h}
       <p class="sv-head" data-testid="stage-headline" data-state={verdict.state}><span aria-hidden="true">{STATE_GLYPH[verdict.state]}</span> {verdict.text}</p>
-      <p class="sv-facts t-body-2" data-field={df(H, 'namespace', 'stage.name', 'stage.environment', 'stage.service', 'stage.serviceFrom', 'stage.pointer', 'head', 'source', 'completeness', 'asOf', 'verified', 'note')}>
+      <p class="sv-facts t-body-2" data-field={df(H, 'namespace', 'stage.name', 'stage.environment', 'stage.service', 'stage.serviceFrom', 'stage.pointer', 'head', 'source', 'completeness', 'asOf', 'verified', 'note', 'cluster')}>
         Points at <bdi data-format="short" title={st?.pointer}>{version || 'nothing yet'}</bdi>{h.head && h.head !== st?.pointer ? `; newest record ${versionLabel(h.head, data?.versions)}` : ''}.
         {h.source === 'records' ? (h.verified ? 'From signed records, every signature verified' : 'From records, signatures not verified') : 'From the changes still in the cluster, never the whole story'}{h.completeness === 'complete' ? '.' : ', partial.'}
+        {#if clusterPrefix(h.cluster, data?.clusters)}<span title={clusterTitle(h.cluster, data?.clusters)}>In cluster {clusterPrefix(h.cluster, data?.clusters).slice(0, -3)}.</span>{/if}
         {#if st?.serviceFrom}Service read from {st.serviceFrom}.{/if}
         {#if h.note}{h.note}{/if}
       </p>

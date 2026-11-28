@@ -42,6 +42,7 @@ import (
 var corePackages = []string{
 	"github.com/trianalab/pacto/v4/internal/fleetgen",
 	"github.com/trianalab/pacto/v4/pkg/backstage/...",
+	"github.com/trianalab/pacto/v4/pkg/block/...",
 	"github.com/trianalab/pacto/v4/pkg/catalog/...",
 	"github.com/trianalab/pacto/v4/pkg/contract/...",
 	"github.com/trianalab/pacto/v4/pkg/contractview/...",
@@ -61,6 +62,7 @@ var corePackages = []string{
 	"github.com/trianalab/pacto/v4/pkg/memberlink/...",
 	"github.com/trianalab/pacto/v4/pkg/oci/...",
 	"github.com/trianalab/pacto/v4/pkg/orgindex/...",
+	"github.com/trianalab/pacto/v4/pkg/refusal/...",
 	"github.com/trianalab/pacto/v4/pkg/otelobserver/...",
 	"github.com/trianalab/pacto/v4/pkg/probe/...",
 	"github.com/trianalab/pacto/v4/pkg/readiness/...",
@@ -72,6 +74,7 @@ var corePackages = []string{
 	"github.com/trianalab/pacto/v4/pkg/semver/...",
 	"github.com/trianalab/pacto/v4/pkg/validation/...",
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager/...",
+	"github.com/trianalab/pacto/v4/pkg/wrapgen/...",
 }
 
 // forbiddenPrefixes are import-path prefixes a core package may never reach.
@@ -246,6 +249,34 @@ func TestWorkloadShapeReadsNoCluster(t *testing.T) {
 	}
 }
 
+// TestRefusalIsALeaf keeps pkg/refusal on the standard library alone, so
+// every layer (pkg/delivery, pkg/publish, internal/*, the WASM demo and the
+// operator) imports the catalog without a cycle.
+func TestRefusalIsALeaf(t *testing.T) {
+	out, err := exec.Command("go", "list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}", "github.com/trianalab/pacto/v4/pkg/refusal").CombinedOutput()
+	if err != nil {
+		t.Fatalf("go list: %v\n%s", err, out)
+	}
+	if got := strings.TrimSpace(string(out)); got != "github.com/trianalab/pacto/v4/pkg/refusal" {
+		t.Errorf("boundary violation: pkg/refusal reaches %q; it imports only the standard library", got)
+	}
+}
+
+// TestBlockImportsNoDelivery keeps the block kernel below every caller:
+// pkg/delivery's gates, the CLI and the adapters call block.Check, so
+// pkg/block reaching pkg/delivery, internal/* or an adapter would invert
+// the layering (one validator, called from every layer).
+func TestBlockImportsNoDelivery(t *testing.T) {
+	const mod = "github.com/trianalab/pacto/v4/"
+	for _, dep := range deps(t, mod+"pkg/block/...") {
+		for _, bad := range []string{mod + "pkg/delivery", mod + "internal/", mod + "pkg/wrapgen", mod + "pkg/managedres", "github.com/trianalab/pacto/integrations/"} {
+			if strings.HasPrefix(dep, bad) {
+				t.Errorf("boundary violation: pkg/block reaches %q; the kernel imports no delivery, internal package or adapter", dep)
+			}
+		}
+	}
+}
+
 // TestPublicPackagesNeverReachInternal keeps pkg/* importable by external Go
 // programs: a pkg/* -> internal/* edge would compile here and fail for every
 // outside caller, and drag the CLI's wiring into the public API.
@@ -264,6 +295,22 @@ func TestCorePackagesHaveNoKubernetesOrIntegrationDeps(t *testing.T) {
 				if strings.HasPrefix(dep, bad) {
 					t.Errorf("boundary violation: core package pattern %q transitively imports forbidden %q (prefix %q)", pkg, dep, bad)
 				}
+			}
+		}
+	}
+}
+
+// TestDeliveryRecordIsKubernetesFree keeps pkg/deliveryrecord, where the
+// hub's join reading lives, usable by the operator module: it reaches the
+// registry (so it is not a core package, which may never reach oras) and
+// never a Kubernetes client, an integration or the CLI's internal packages,
+// so the operator's promoter computes the join states the hub's surfaces do.
+func TestDeliveryRecordIsKubernetesFree(t *testing.T) {
+	const mod = "github.com/trianalab/pacto/v4/"
+	for _, dep := range deps(t, mod+"pkg/deliveryrecord/...") {
+		for _, bad := range []string{"k8s.io/", "sigs.k8s.io/", "github.com/trianalab/pacto/integrations/", mod + "integrations/", mod + "internal/"} {
+			if strings.HasPrefix(dep, bad) {
+				t.Errorf("boundary violation: pkg/deliveryrecord reaches %q; it stays Kubernetes-free", dep)
 			}
 		}
 	}
@@ -320,6 +367,18 @@ var clusterViewSymbols = []string{"ClusterSummary", "ClusterRecord", "ClusterNoA
 // other check still applies to them.
 var joinListReaders = map[string]string{
 	"pkg/delivery/clustercandidates.go": "matches the hub's candidate clusters to its join list by stated UID; it reads no fleet view",
+	"pkg/delivery/members.go":           "counts the join list's pending clusters for gates; it reads no fleet view",
+}
+
+// clusterAttribution are the impact files that name where a consumer runs:
+// the answer's cluster summaries, each consumer's cluster ids and the
+// stale-cluster rule, which reads a cluster's source status and age (the same
+// for every reader) and only ever lowers a verdict to unknown. Access marks,
+// cluster records and the Cluster filter stay banned there.
+var clusterAttribution = map[string]string{
+	"pkg/impact/clusters.go": "attributes consumers to clusters and turns compatible unknown on a stale cluster",
+	"pkg/impact/impact.go":   "declares Result.Clusters and AffectedConsumer.Clusters",
+	"pkg/impact/product.go":  "copies a consumer's cluster ids",
 }
 
 // TestNoGateReadsClusterAccess keeps cluster access marks, per-cluster
@@ -360,8 +419,9 @@ func clusterViewReads(t *testing.T, path, rel string) []string {
 		switch n := n.(type) {
 		case *ast.SelectorExpr:
 			x, ok := n.X.(*ast.Ident)
-			joinList := joinListReaders[rel] != "" && n.Sel.Name == "Clusters"
-			if (ok && x.Name == "fleet" && slices.Contains(clusterViewSymbols, n.Sel.Name)) || (n.Sel.Name == "Clusters" && !joinList) || n.Sel.Name == "ClustersTruncated" {
+			allowed := (joinListReaders[rel] != "" || clusterAttribution[rel] != "") && n.Sel.Name == "Clusters"
+			summary := ok && x.Name == "fleet" && n.Sel.Name == "ClusterSummary" && clusterAttribution[rel] != ""
+			if (ok && x.Name == "fleet" && slices.Contains(clusterViewSymbols, n.Sel.Name) && !summary) || (n.Sel.Name == "Clusters" && !allowed) || n.Sel.Name == "ClustersTruncated" {
 				at(n)
 			}
 		case *ast.CompositeLit:

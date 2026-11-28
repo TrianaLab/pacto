@@ -123,6 +123,9 @@ test.describe('declare an inferred service', () => {
       const panel = page.getByTestId('declare');
       await expect(panel.getByTestId('refusal')).toHaveAttribute('data-code', 'OWNER_SIGNER_NOT_ALLOWED');
       await expect(panel.getByTestId('refusal')).toContainText('may not set the owner');
+      // The next command first, path: message under Details.
+      await expect(panel.getByTestId('refusal-next')).toContainText('Next: pacto declare');
+      await expect(panel.getByTestId('refusal-path')).toContainText('owner.team: ');
       await expect(panel.getByTestId('declare-command')).toContainText('pacto declare');
       await expect(panel.getByTestId('declare-save-draft')).toHaveCount(0);
     });

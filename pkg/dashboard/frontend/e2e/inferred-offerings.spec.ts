@@ -62,11 +62,11 @@ test('an inferred offering opens its page, whose Accept panel plans a declared o
   await panel.getByTestId('offering-plan').click();
   // A first acceptance names its owner: refused with the command.
   await expect(panel.getByTestId('refusal')).toContainText('name the team that owns xbucket', { timeout: T });
-  await expect(panel.getByTestId('declare-refusal-command')).toContainText('pacto declare offering:xbucket');
+  await expect(panel.getByTestId('refusal-next')).toContainText('pacto block plan offering/xbucket');
   await panel.getByTestId('offering-owner').fill('team-storage');
   await panel.getByTestId('offering-plan').click();
   await expect(panel.getByTestId('declare-signer')).toContainText('You do not sign here', { timeout: T });
-  await expect(panel.getByTestId('declare-command')).toContainText(`pacto declare offering:xbucket --from oci://ghcr.io/acme/pacto-inferred/${PRODUCER}/services@sha256:`);
+  await expect(panel.getByTestId('declare-command')).toContainText(`pacto block publish offering/xbucket --start inferred:ghcr.io/acme/pacto-inferred/${PRODUCER}/services@sha256:`);
   await expect(panel.getByTestId('declare-command')).toContainText('--version 1.0.0 --owner team-storage --intent sha256:');
   await panel.getByTestId('declare-record').locator('> summary').click();
   await expect(panel.getByTestId('declare-record')).toContainText(`inferredFrom: offering:${PRODUCER}/xbucket@sha256:`);
@@ -96,7 +96,7 @@ test('an open schema is refused naming each open path with the next command', as
   await panel.getByTestId('offering-plan').click();
   const paths = panel.getByTestId('offering-open-paths').locator('li');
   await expect(paths).toHaveText(['provisioning: schema.properties.extra', 'provisioning: schema.properties.tags'], { timeout: T });
-  await expect(panel.getByTestId('declare-refusal-command')).toContainText('pacto declare offering:xbucket --dir ./xbucket');
+  await expect(panel.getByTestId('refusal-next')).toContainText('pacto declare offering:xbucket --dir ./xbucket');
 });
 
 test('the accepted objectstore offering says its source object changed since', async ({ page }) => {

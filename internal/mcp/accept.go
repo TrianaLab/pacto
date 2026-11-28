@@ -99,11 +99,11 @@ func registerAccept(server *mcpsdk.Server, acc Acceptor) {
 // fresh plan and writes the acceptance draft.
 func accept(ctx context.Context, acc Acceptor, a AcceptArgs) (*mcpsdk.CallToolResult, any, error) {
 	if !dryRun(a.DryRun) && a.OnBehalfOf == "" {
-		return errorResult(errOnBehalfOfRequired), nil, nil
+		return nil, nil, onBehalfOfRequired()
 	}
 	raw, refused, err := acc.Plan(ctx, a)
 	if err != nil {
-		return errorResult(err), nil, nil
+		return nil, nil, err
 	}
 	var plan acceptedRun
 	_ = json.Unmarshal(raw, &plan) // ponytail: the Acceptor marshals the plan it returns
@@ -112,13 +112,13 @@ func accept(ctx context.Context, acc Acceptor, a AcceptArgs) (*mcpsdk.CallToolRe
 		out.Plan = raw
 	}
 	if refused == nil && !dryRun(a.DryRun) {
-		refused = requireIntent(plan.IntentDigest, a.IntentDigest)
+		refused = RequireIntent(plan.IntentDigest, a.IntentDigest)
 	}
 	if refused != nil || dryRun(a.DryRun) {
 		return writeAnswer(out, refused, a.Command())
 	}
 	if raw, refused, err = acc.Execute(ctx, a); err != nil {
-		return errorResult(err), nil, nil
+		return nil, nil, err
 	}
 	var run acceptedRun
 	_ = json.Unmarshal(raw, &run)

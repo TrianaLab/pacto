@@ -3,9 +3,11 @@ package mcp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 func TestPublishTools(t *testing.T) {
@@ -55,5 +57,27 @@ func TestPublishServerReportsCapabilities(t *testing.T) {
 	decode(t, callToolOn(t, NewPublishServer("v", nil, Authoring{}), "pacto_capabilities", map[string]any{}), &got)
 	if len(got.Modes) != 1 || got.Modes[0] != "publish" || !got.Writes || got.Transport != "stdio" || len(got.Authoring) != 4 {
 		t.Errorf("capabilities = %+v", got)
+	}
+}
+
+// TestPublishPlanRefusalStructured: a refused plan answers its first refusal
+// with the plan beside it, and a refused publish the refusal the publish
+// error carries.
+func TestPublishPlanRefusalStructured(t *testing.T) {
+	plan := publish.Plan{Service: "payments", Version: "2.4.3", Baseline: "2.4.2", RequiredBump: "major",
+		Checks: []publish.Check{publish.Failed("version", "service.version", refusal.VersionBumpRequired, "needs a major bump")}}
+	res := &publish.Result{Plan: plan}
+	err := error(nil)
+	server := NewPublishServer("v", func(context.Context, PublishArgs, bool) (*publish.Result, error) { return res, err }, Authoring{})
+	out := callToolOn(t, server, "pacto_publish_plan", map[string]any{})
+	r := structuredRefusal(t, out)
+	sc, _ := out.StructuredContent.(map[string]any)
+	if !out.IsError || r == nil || r.Code != refusal.VersionBumpRequired || r.Path != "service.version" || r.Closest != "3.0.0" ||
+		r.MCP != "pacto_publish_plan" || sc["plan"] == nil || len(out.Content) != 2 {
+		t.Fatalf("plan refusal: %+v %s", r, resultText(t, out))
+	}
+	err = fmt.Errorf("%w: %w", publish.ErrNotReady, plan.Refusals()[0])
+	if r := structuredRefusal(t, callToolOn(t, server, "pacto_publish", map[string]any{})); r == nil || r.Code != refusal.VersionBumpRequired {
+		t.Fatalf("publish refusal: %+v", r)
 	}
 }

@@ -50,7 +50,7 @@ const (
 
 // Bounds a hand-edited ConfigMap cannot exceed once decoded.
 const (
-	MaxEntries = 24
+	MaxEntries = 25
 	MaxDetails = 5
 	MaxRunes   = 256
 	// MaxNamed caps the namespaces and the objects of one entry.

@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 const (
@@ -245,7 +247,7 @@ func wantCalls(t *testing.T, h *hostFake, want []string, auth string) {
 func TestOpenUnknownKind(t *testing.T) {
 	r := request("https://github.com/acme/invoices", nil)
 	r.Kind = "svn"
-	if _, e := Open(t.Context(), r); e == nil || e.Code != CodeGitHostUnknown {
+	if _, e := Open(t.Context(), r); e == nil || e.Code != refusal.GitHostUnknown {
 		t.Fatal(e)
 	}
 }

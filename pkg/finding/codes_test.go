@@ -37,6 +37,7 @@ func TestCategoryOf(t *testing.T) {
 		CodeParameterOutOfRange:          CategoryConfigurationViolation,
 		CodeParameterNotDeclared:         CategoryConfigurationViolation,
 		CodeClassNotOffered:              CategoryConfigurationViolation,
+		CodeParameterSensitive:           CategoryConfigurationViolation,
 		CodeTagNotDigest:                 CategoryInvalidReference,
 		CodeEmptyCompatibility:           CategoryInvalidDependency,
 		CodeDependencyNameRequired:       CategoryInvalidDependency,
@@ -97,6 +98,7 @@ func expectedSeverities() map[Code]Severity {
 		CodeConfigRefNotEnforced:        SeverityWarning,
 		CodeEnvironmentValuesUnverified: SeverityWarning,
 		CodeDependencyUndeclared:        SeverityWarning,
+		CodePublishBuildDeprecated:      SeverityWarning,
 		// Info: a fact that never fails a run.
 		CodeContractBehind: SeverityInfo,
 		// Family 2 — uncertainty -> Unknown.
@@ -308,5 +310,14 @@ func TestHealthFailingIsFamily2(t *testing.T) {
 		if got := SeverityFor(CodeHealthFailing, required); got != SeverityUnknown {
 			t.Errorf("required=%v: severity %q, want unknown", required, got)
 		}
+	}
+}
+
+func TestWrapFindingCode(t *testing.T) {
+	if CodeWrapWouldChangeWorkload != "WrapWouldChangeWorkload" {
+		t.Fatalf("code = %q", CodeWrapWouldChangeWorkload)
+	}
+	if CategoryFor(CodeWrapWouldChangeWorkload, true) != CategoryConfigurationViolation || SeverityFor(CodeWrapWouldChangeWorkload, true) != SeverityError {
+		t.Errorf("meta row = %s %s", CategoryFor(CodeWrapWouldChangeWorkload, true), SeverityFor(CodeWrapWouldChangeWorkload, true))
 	}
 }

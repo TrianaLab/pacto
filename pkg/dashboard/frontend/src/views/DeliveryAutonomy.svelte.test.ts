@@ -86,6 +86,16 @@ beforeEach(() => {
 });
 
 describe('path to autonomy', () => {
+  it('says a Stage is raised with its service-wide raise', async () => {
+    fns.autonomy.mockResolvedValue({ ...page, stages: [{ ...page.stages[0], raisedWith: 'payments-ramp-0123456789' }, page.stages[1]] });
+    const { target, destroy } = render(DeliveryAutonomyView);
+    await settle();
+    const rows = [...target.querySelectorAll('[data-testid="autonomy-stages"] > li')];
+    expect(text(rows[0].querySelector('[data-testid="raised-with"]')!)).toBe("Raised together with payments' service-wide raise, payments-ramp-0123456789.");
+    expect(rows[1].querySelector('[data-testid="raised-with"]')).toBeNull();
+    destroy();
+  });
+
   it('shows the share of services seen, promotions without a person, each level and its proposal', async () => {
     fns.autonomy.mockResolvedValue(page);
     const { target, destroy } = render(DeliveryAutonomyView);
@@ -313,6 +323,26 @@ describe('the level on a change', () => {
     expect(text(target.querySelector('[data-testid="change-level"]')!)).toContain('Advise');
     expect(target.querySelector('.page-hd-sub')?.textContent).toBe('The level of pay in prod from Advise to Auto non-breaking waits for a person.');
     expect(text(target)).not.toContain('version unknown');
+    destroy();
+  });
+});
+
+describe('a service-wide raise on its change page', () => {
+  it('asks to raise the service, not its anchor, and lists the Stages the approval lifts', async () => {
+    const spec = { type: 'delivery.pacto.trianalab.io/autonomy-ramp', stage: 'receipts', facet: 'ramp', actor: { user: 'system:serviceaccount:pacto:pacto-delivery' },
+      params: { stages: ['test/receipts', 'staging/receipts'] } };
+    fns.operation.mockResolvedValue({
+      explanation: { operation: 'test/receipts-ramp-0a1b2c3d4e', spec, status: { phase: 'Held', actorClass: 'controller' }, verdicts: [], stage: { name: 'receipts', service: { name: 'receipts' } } },
+      operation: { metadata: { name: 'receipts-ramp-0a1b2c3d4e', namespace: 'test' }, spec, status: { phase: 'Held' } },
+      actions: [],
+    });
+    const { target, destroy } = render(DeliveryChangeView, { namespace: 'test', name: 'receipts-ramp-0a1b2c3d4e' });
+    await settle();
+    expect(target.querySelector('.page-hd-sub')?.textContent).toBe('Raise receipts service-wide (2 Stages) waits for a person.');
+    const stages = target.querySelector('[data-testid="change-ramp-stages"] details') as HTMLDetailsElement;
+    expect(stages.open).toBe(false);
+    expect(text(stages.querySelector('summary')!)).toBe('2 Stages stop asking a person; production keeps asking');
+    expect([...stages.querySelectorAll('bdi')].map((b) => b.textContent)).toEqual(['test/receipts', 'staging/receipts']);
     destroy();
   });
 });

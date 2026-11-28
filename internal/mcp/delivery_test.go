@@ -13,6 +13,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 type stubDelivery struct {
@@ -328,12 +329,24 @@ func TestDeliveryWriteToolCalls(t *testing.T) {
 	}
 }
 
+// TestDeliveryProposeKeepsBuiltRefusal: a refusal Pacto built itself (an
+// agent naming no person) keeps its code and path beside the fresh plan.
+func TestDeliveryProposeKeepsBuiltRefusal(t *testing.T) {
+	api := &stubDelivery{plan: delivery.PlanAnswer{Plan: delivery.Plan{IntentDigest: "sha256:i", Predicted: delivery.PredictHeld}}}
+	server := mustNew("v", Authoring{}, Modes{Delivery: &DeliveryMode{API: api, Writes: true}})
+	api.err = refusal.New(refusal.NoPrincipal, "--on-behalf-of", "name the person")
+	res := callToolOn(t, server, "pacto_delivery_operation_propose", map[string]any{"namespace": "prod", "stage": "s"})
+	if r := structuredRefusal(t, res); r.Code != refusal.NoPrincipal || r.Path != "--on-behalf-of" || !strings.Contains(lastText(t, res), "sha256:i") {
+		t.Fatalf("a principal refusal after planning: %+v", r)
+	}
+}
+
 func TestDeliveryToolErrors(t *testing.T) {
 	api := &stubDelivery{plan: delivery.PlanAnswer{Plan: delivery.Plan{IntentDigest: "sha256:i", Predicted: delivery.PredictHeld}}}
 	server := mustNew("v", Authoring{}, Modes{Delivery: &DeliveryMode{API: api, Writes: true}})
 	api.op, api.err = nil, errors.New("PlanStale: moved")
 	res := callToolOn(t, server, "pacto_delivery_operation_propose", map[string]any{"namespace": "prod", "stage": "s"})
-	if !res.IsError || !strings.Contains(resultText(t, res), "PlanStale") || !strings.Contains(resultText(t, res), "sha256:i") {
+	if !res.IsError || !strings.Contains(resultText(t, res), "refused: PlanStale") || !strings.Contains(lastText(t, res), "sha256:i") {
 		t.Fatalf("a stale propose returns the fresh plan as an error: %s", resultText(t, res))
 	}
 	api.plan = delivery.PlanAnswer{}
@@ -574,6 +587,37 @@ func TestDeliveryStatusToolCarriesApplier(t *testing.T) {
 	}
 }
 
+// TestMCPStatusPaused: a paused row reaches the agent with its state first,
+// why and asOf, and the description says paused is never running.
+func TestMCPStatusPaused(t *testing.T) {
+	api := &stubDelivery{rows: []delivery.StageRow{{Namespace: "staging", Stage: "payments", State: "paused",
+		Paused: &delivery.Paused{Reason: delivery.PausedPromoterNotSeen, Message: "promoter not seen for 6m0s", AsOf: "2026-11-25T12:04:00Z"}}}}
+	server := mustNew("v", Authoring{}, Modes{Delivery: &DeliveryMode{API: api, Writes: false}})
+	var got delivery.ServiceStatus
+	decode(t, callToolOn(t, server, "pacto_delivery_status", map[string]any{"service": "payments"}), &got)
+	if len(got.Stages) != 1 || got.Stages[0].State != "paused" || got.Stages[0].Paused == nil || *got.Stages[0].Paused != *api.rows[0].Paused {
+		t.Fatalf("rows: %+v", got.Stages)
+	}
+	ctx := context.Background()
+	t1, t2 := mcpsdk.NewInMemoryTransports()
+	if _, err := server.Connect(ctx, t1, nil); err != nil {
+		t.Fatal(err)
+	}
+	s, err := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "c", Version: "1"}, nil).Connect(ctx, t2, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	tools, err := s.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(tools.Tools, func(x *mcpsdk.Tool) bool { return x.Name == "pacto_delivery_status" })
+	if i < 0 || !strings.Contains(tools.Tools[i].Description, "reads paused first") || !strings.Contains(tools.Tools[i].Description, "is never running") {
+		t.Fatal("the description does not say what paused means")
+	}
+}
+
 func TestRecordGetTool(t *testing.T) {
 	api := &stubDelivery{}
 	server := mustNew("v", Authoring{}, Modes{Delivery: &DeliveryMode{API: api, Writes: false}})
@@ -731,6 +775,11 @@ func TestPlanToolDescribesManifests(t *testing.T) {
 	if !strings.Contains(deliveryInstructions, manifestsNote) {
 		t.Fatal("the instructions do not describe the pacto.manifests citation")
 	}
+	for _, want := range []string{delivery.GateReadiness, delivery.CodeReadinessBelowMinimum, delivery.CodeReadinessUnknown, delivery.CodeGateUnverified} {
+		if !strings.Contains(tools.Tools[i].Description, want) {
+			t.Fatalf("the plan tool does not name %s", want)
+		}
+	}
 }
 
 // TestPlanToolMemberMode: with service and environment and no stage, the
@@ -754,7 +803,7 @@ func TestPlanToolMemberMode(t *testing.T) {
 		{"stage": "s"},
 	} {
 		res := callToolOn(t, server, "pacto_delivery_operation_plan", args)
-		if !res.IsError || !strings.Contains(resultText(t, res), delivery.RefusalStageOrMembers) {
+		if !res.IsError || !strings.Contains(resultText(t, res), string(refusal.StageOrMembers)) {
 			t.Errorf("%v: %v", args, resultText(t, res))
 		}
 	}
@@ -769,18 +818,19 @@ func TestProposeToolRefusesMemberMode(t *testing.T) {
 	args := map[string]any{"service": "billing", "environment": "production", "to": "sha256:ab", "reason": "INC-42 hotfix"}
 	res := callToolOn(t, server, "pacto_delivery_operation_propose", args)
 	got := resultText(t, res)
-	if !res.IsError || !strings.HasPrefix(got, delivery.RefusalMemberRequestNeedsPerson+": ") ||
+	if !res.IsError || !strings.HasPrefix(got, "refused: "+string(refusal.MemberRequestNeedsPerson)+"\n") ||
 		!strings.Contains(got, "pacto delivery propose --service billing --environment production --to sha256:ab") || !strings.Contains(got, "--confirm") {
 		t.Fatalf("%v %+v", got, api.req)
 	}
 	// The plan's own command carries the hub's registry and the reason.
 	next := "pacto delivery propose --service billing --environment production --to sha256:ab --reason 'INC-42 hotfix' --registry zot/acme --confirm"
 	api.plan = delivery.PlanAnswer{Members: &delivery.MemberPlan{Next: next}}
-	if res := callToolOn(t, server, "pacto_delivery_operation_propose", args); !res.IsError || !strings.HasSuffix(resultText(t, res), "a person runs: "+next) {
+	// It is the refusal's own next step, not words inside its message.
+	if res := callToolOn(t, server, "pacto_delivery_operation_propose", args); !res.IsError || structuredRefusal(t, res).CLI != "a person runs: "+next {
 		t.Fatalf("%v", resultText(t, res))
 	}
 	api.err = errors.New("DigestRequired: sha256:ab is not a sha256 manifest digest")
-	if res := callToolOn(t, server, "pacto_delivery_operation_propose", args); !res.IsError || !strings.HasPrefix(resultText(t, res), "DigestRequired") {
+	if res := callToolOn(t, server, "pacto_delivery_operation_propose", args); !res.IsError || !strings.HasPrefix(resultText(t, res), "refused: DigestRequired\n") {
 		t.Fatalf("%v", resultText(t, res))
 	}
 }

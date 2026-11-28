@@ -4,8 +4,8 @@
 // The recorder writes through it and every reader (CLI, MCP, dashboard) reads
 // through it, so both agree on the layout.
 //
-// Experimental: not covered by semantic versioning. Delivery is Alpha, and
-// this API may change in a minor release.
+// Stable: the signed record format followers verify is covered by semantic
+// versioning.
 package deliveryrecord
 
 import (
@@ -113,6 +113,11 @@ const (
 	// member's request stream.
 	KindRequest = "request"
 	KindOutcome = "outcome"
+	// KindProvisionIntent is a provision intent, on its cluster's intent
+	// stream, and KindProvisionRefusal a provision refusal, on its service's
+	// provision refusal stream.
+	KindProvisionIntent  = "provision-intent"
+	KindProvisionRefusal = "provision-refusal"
 )
 
 // KindTag is the write-once tag of an approval or intent record (kind) of
@@ -238,6 +243,10 @@ func kindOf(predicate string) string {
 		return KindRequest
 	case delivery.PredicateRequestOutcome:
 		return KindOutcome
+	case delivery.PredicateProvisionIntent:
+		return KindProvisionIntent
+	case delivery.PredicateProvisionRefusal:
+		return KindProvisionRefusal
 	}
 	return KindIntent
 }

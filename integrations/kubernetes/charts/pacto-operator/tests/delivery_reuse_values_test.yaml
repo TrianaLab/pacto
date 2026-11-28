@@ -64,6 +64,7 @@ tests:
             - --auth-freshness=0
             - --controller-user=system:serviceaccount:pacto-delivery:t-pacto-operator-delivery
             - --identities=/etc/pacto/identities/policy.json
+            - --linked-configmap=default/t-pacto-operator-detected
             - --admission-policies=t-pacto-operator-delivery-operation,t-pacto-operator-delivery-cancel,t-pacto-operator-delivery-approval,t-pacto-operator-delivery-pointer,t-pacto-operator-delivery-applier,t-pacto-operator-delivery-promoter-writes,t-pacto-operator-delivery-status
         template: templates/delivery/deployment.yaml
 
@@ -107,6 +108,7 @@ tests:
             - --auth-freshness=0
             - --controller-user=system:serviceaccount:pacto-delivery:t-pacto-operator-delivery
             - --identities=/etc/pacto/identities/policy.json
+            - --linked-configmap=default/t-pacto-operator-detected
             - --argocd
             - --admission-policies=t-pacto-operator-delivery-operation,t-pacto-operator-delivery-cancel,t-pacto-operator-delivery-approval,t-pacto-operator-delivery-pointer,t-pacto-operator-delivery-applier,t-pacto-operator-delivery-promoter-writes,t-pacto-operator-delivery-status,t-pacto-operator-delivery-pointer-argocd,t-pacto-operator-delivery-promoter-writes-argocd
         template: templates/delivery/deployment.yaml
@@ -156,6 +158,7 @@ tests:
             - --auth-freshness=0
             - --controller-user=system:serviceaccount:pacto-delivery:t-pacto-operator-delivery
             - --identities=/etc/pacto/identities/policy.json
+            - --linked-configmap=default/t-pacto-operator-detected
             - --flux-helm
             - --admission-policies=t-pacto-operator-delivery-operation,t-pacto-operator-delivery-cancel,t-pacto-operator-delivery-approval,t-pacto-operator-delivery-pointer,t-pacto-operator-delivery-applier,t-pacto-operator-delivery-promoter-writes,t-pacto-operator-delivery-status,t-pacto-operator-delivery-applier-helmrelease
         template: templates/delivery/deployment.yaml
@@ -181,6 +184,7 @@ tests:
             - --auth-freshness=0
             - --controller-user=system:serviceaccount:pacto-delivery:t-pacto-operator-delivery
             - --identities=/etc/pacto/identities/policy.json
+            - --linked-configmap=default/t-pacto-operator-detected
             - --admission-policies=t-pacto-operator-delivery-operation,t-pacto-operator-delivery-cancel,t-pacto-operator-delivery-approval,t-pacto-operator-delivery-pointer,t-pacto-operator-delivery-applier,t-pacto-operator-delivery-promoter-writes,t-pacto-operator-delivery-status
         template: templates/delivery/deployment.yaml
       - notExists:
@@ -223,7 +227,7 @@ tests:
           count: 0
         template: templates/delivery/rbac.yaml
 
-  - it: should add only manifestInspector to the policy for values without delivery.manifestInspector and delivery on
+  - it: should add only manifestInspector and productionEnvironments to the policy for values without delivery.manifestInspector and delivery on
     set:
       delivery.enabled: true
       delivery.identities.allowEmptyHumanGroups: true
@@ -233,7 +237,7 @@ tests:
     asserts:
       - equal:
           path: data["policy.json"]
-          value: '{"agentGroups":["pacto:agents"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":[],"manifestInspector":true,"requireOwnerTeam":false}'
+          value: '{"agentGroups":["pacto:agents"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":[],"manifestInspector":true,"productionEnvironments":["production"],"requireOwnerTeam":false}'
         template: templates/delivery/identities.yaml
         documentIndex: 0
       - equal:
@@ -247,6 +251,7 @@ tests:
             - --auth-freshness=0
             - --controller-user=system:serviceaccount:pacto-delivery:t-pacto-operator-delivery
             - --identities=/etc/pacto/identities/policy.json
+            - --linked-configmap=default/t-pacto-operator-detected
             - --admission-policies=t-pacto-operator-delivery-operation,t-pacto-operator-delivery-cancel,t-pacto-operator-delivery-approval,t-pacto-operator-delivery-pointer,t-pacto-operator-delivery-applier,t-pacto-operator-delivery-promoter-writes,t-pacto-operator-delivery-status
         template: templates/delivery/deployment.yaml
 

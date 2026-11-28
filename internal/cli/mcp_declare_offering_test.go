@@ -16,6 +16,8 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/viper"
@@ -126,7 +128,7 @@ func TestMCPDeclareOfferingWritesDraft(t *testing.T) {
 	from, detected := w.offeringContribution(t)
 	out := declareTwice(t, func() *mcpsdk.Server { return stdioOfferingServer(t, detected) }, w.offeringArgs(from))
 	if !out.Executed || out.Draft == nil || out.Draft.Tag != "draft-1" || out.Draft.Signed ||
-		!strings.HasPrefix(out.AcceptCLI, "pacto declare offering:xbucket --from "+from) {
+		!strings.HasPrefix(out.AcceptCLI, "pacto block plan offering/xbucket --start inferred:"+strings.TrimPrefix(from, "oci://")) {
 		t.Fatalf("%+v", out)
 	}
 	b := w.pulledClaim(t, "offerings/xbucket", "draft-1")
@@ -147,7 +149,7 @@ func TestMCPDeclareOfferingUnverifiedRefused(t *testing.T) {
 	w := newDeclareWorld(t)
 	from, _ := w.offeringContribution(t)
 	plan, res := callTool(t, stdioOfferingServer(t, ""), "pacto_declare", w.offeringArgs(from))
-	if !res.IsError || plan.Refusal == nil || plan.Refusal.Code != pactomcp.RefusalOfferingSourceUnverified {
+	if !res.IsError || plan.Refusal == nil || plan.Refusal.Code != refusal.OfferingSourceUnverified {
 		t.Fatalf("%+v", plan)
 	}
 }
@@ -196,7 +198,7 @@ func TestRemoteDeclareOfferingOnlyFromVisibleContribution(t *testing.T) {
 		a.From = c.from
 		for _, run := range []func(context.Context, pactomcp.DeclareArgs) (json.RawMessage, *pactomcp.Refused, error){rd.Plan, httpWriting(rd).Execute} {
 			raw, refused, err := run(remoteCtx(nil), a)
-			if err != nil || raw != nil || refused == nil || refused.Code != pactomcp.RefusalNotAllowed || !strings.Contains(refused.Message, "lists no inferred offering") {
+			if err != nil || raw != nil || refused == nil || refused.Code != refusal.NotAllowed || !strings.Contains(refused.Message, "lists no inferred offering") {
 				t.Errorf("%s: %s %+v %v", name, raw, refused, err)
 			}
 		}
@@ -229,7 +231,7 @@ func TestRemoteDeclareOfferingExecuteWritesNothing(t *testing.T) {
 	a := pactomcp.DeclareArgs{Service: "offering:xbucket", From: "oci://" + ref, Version: "1.0.0", Owner: "team-storage",
 		Registry: "ghcr.io/acme/offerings", IntentDigest: "sha256:intent"}
 	raw, refused, err := httpWriting(rd).Execute(remoteCtx(nil), a)
-	if err != nil || raw != nil || refused == nil || refused.Code != pactomcp.RefusalExecuteNeedsStdio || !strings.Contains(refused.CLI, "pacto declare offering:xbucket") {
+	if err != nil || raw != nil || refused == nil || refused.Code != refusal.ExecuteNeedsStdio || !strings.Contains(refused.CLI, "pacto block publish offering/xbucket") {
 		t.Fatalf("%s %+v %v", raw, refused, err)
 	}
 }
@@ -251,7 +253,7 @@ func TestOfferingHiddenByRepositoryKey(t *testing.T) {
 		"c/xbucket": {Key: "c/xbucket", Offering: "xbucket", Contribution: &fleet.ServiceContribution{Producer: "idp-c1"}}}})
 	showing := fleet.NewQuery(&fleet.FleetSnapshot{Services: map[fleet.ServiceKey]*fleet.ServiceRecord{key: {Key: key, Name: "xbucket"}}})
 	held := &app.DeclarePlan{Baseline: &app.DeclareBaseline{}}
-	mismatch := &app.DeclareError{Code: string(pactomcp.RefusalOfferingMismatch), Message: "ghcr.io/acme/team-b/xbucket already holds xbucket 3.4.1"}
+	mismatch := &app.DeclareError{Code: refusal.OfferingMismatch, Message: "ghcr.io/acme/team-b/xbucket already holds xbucket 3.4.1"}
 	for name, c := range map[string]struct {
 		q    *fleet.Query
 		p    *app.DeclarePlan
@@ -275,7 +277,7 @@ func TestOfferingAcceptanceRedactedOnBothSurfaces(t *testing.T) {
 	held := &app.DeclarePlan{Service: "offering:xbucket", Baseline: &app.DeclareBaseline{}}
 	req := app.DeclareRequest{Service: "offering:xbucket", Registry: "ghcr.io/acme/team-b"}
 	w := dashboard.DeclareWorkload{Name: "xbucket", Offering: "xbucket"}
-	if r := claimRedacted(w, req, held, nil); r == nil || r.Code != string(pactomcp.RefusalNotAllowed) || r.Message != offeringHiddenMessage {
+	if r := claimRedacted(w, req, held, nil); r == nil || r.Code != refusal.NotAllowed || r.Message != offeringHiddenMessage {
 		t.Fatalf("dashboard: %+v", r)
 	}
 	if r := claimRedacted(w, req, &app.DeclarePlan{}, nil); r != nil {
@@ -285,7 +287,7 @@ func TestOfferingAcceptanceRedactedOnBothSurfaces(t *testing.T) {
 	a := pactomcp.DeclareArgs{Service: "offering:xbucket", Registry: "ghcr.io/acme/team-b"}
 	p, err := rd.redact(context.Background(), a, held, nil)
 	var de *app.DeclareError
-	if p != nil || !errors.As(err, &de) || de.Code != string(pactomcp.RefusalNotAllowed) || de.Message != offeringHiddenMessage {
+	if p != nil || !errors.As(err, &de) || de.Code != refusal.NotAllowed || de.Message != offeringHiddenMessage {
 		t.Fatalf("mcp: %+v %v", p, err)
 	}
 }

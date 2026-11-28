@@ -23,6 +23,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/override"
 	"github.com/trianalab/pacto/v4/pkg/plugin"
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -271,7 +272,8 @@ const noTemplateKey = "signature not checked: no trust config names a template k
 
 // verifyTemplate checks repo@digest's signature against the trust config's
 // template keys for repo. With none configured the signature is unknown; with
-// some, anything short of a signature one of them verifies refuses creation.
+// some, anything short of a signature one of them verifies refuses creation
+// with BlockSignatureUnverified, a code only a person clears.
 func (s *Service) verifyTemplate(ctx context.Context, repo, digest string, trust *delivery.TrustConfig) (fleet.CreationStep, error) {
 	step := fleet.CreationStep{Step: fleet.StepSignature, Status: fleet.StepStatusUnknown, Detail: noTemplateKey}
 	if trust == nil || !trust.HasTemplateKeys() {
@@ -279,7 +281,7 @@ func (s *Service) verifyTemplate(ctx context.Context, repo, digest string, trust
 	}
 	keys := trust.TemplateKeys(repo)
 	if len(keys) == 0 {
-		return step, fmt.Errorf("the golden path %s is refused: no template key in the trust config may sign golden paths in %s", repo, repo)
+		return step, refusal.New(refusal.BlockSignatureUnverified, repo+"@"+digest, fmt.Sprintf("the golden path %s is refused: no template key in the trust config may sign golden paths in %s", repo, repo))
 	}
 	var signer string
 	verify := func(b, d []byte) (string, error) {
@@ -298,7 +300,7 @@ func (s *Service) verifyTemplate(ctx context.Context, repo, digest string, trust
 		return "", errors.Join(errs...)
 	}
 	if err := publish.VerifyDigest(ctx, s.env().publishRegistry(), verify, repo, digest); err != nil {
-		return step, fmt.Errorf("the golden path %s@%s is refused: no template key the trust config names verifies its signature: %w", repo, digest, err)
+		return step, refusal.New(refusal.BlockSignatureUnverified, repo+"@"+digest, fmt.Sprintf("the golden path %s@%s is refused: no template key the trust config names verifies its signature: %v", repo, digest, err))
 	}
 	step.Status, step.Detail = fleet.StepStatusDone, "signed by "+signer+", a template key of the trust config"
 	return step, nil

@@ -80,6 +80,9 @@ test-integration:
 	# silently outside CI, which is exactly how the fixture's own tests came to
 	# never run.
 	go test -race ./tests/acceptance/... -count=1 -timeout 180s
+	# The provider-adapter conformance fixture against an adapter that knows no
+	# provider; the operator's ci-test runs it against the Crossplane adapter.
+	go test -race ./tests/provideradapter/... -count=1 -timeout 180s
 
 # Performance — the dashboard's delivery and fleet views, and the promoter,
 # against a real kube-apiserver and etcd (envtest's binaries, fetched by the

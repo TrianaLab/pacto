@@ -32,6 +32,7 @@
   import HelpTip from '../components/HelpTip.svelte';
   import HistoryFigure from '../components/figure/HistoryFigure.svelte';
   import HistoryAt from '../components/HistoryAt.svelte';
+  import { clusterPrefix, clusterTitle } from '../lib/clusters.ts';
 
   // What happened on each Stage: from its signed records where the recorder
   // runs, otherwise from the changes still in the cluster. Every history says
@@ -46,7 +47,7 @@
   // (exact) narrow the changes and the timeline, never the Stages.
   // at (RFC 3339 or a duration before now) also asks what each Stage ran then, from
   // signed records; it takes none of the window, cause or correlation filters.
-  let { namespace = '', stage = '', offset = '', limit = '', q = '', service = '', domain = '', since = '', until = '', timed = '', cause = '', correlationID = '', at = '', refreshTick = 0, miraURL = '' } = $props();
+  let { namespace = '', stage = '', offset = '', limit = '', q = '', service = '', domain = '', since = '', until = '', timed = '', cause = '', correlationID = '', at = '', cluster = '', refreshTick = 0, miraURL = '' } = $props();
 
   const one = $derived(!!(namespace && stage));
   // The exact service filter narrows every Stage; one Stage is already one.
@@ -56,12 +57,19 @@
     offset: urlInt(offset) || undefined, limit: urlInt(limit) || undefined, q: q || undefined,
     service: svc || undefined, domain: dom || undefined, since: since || undefined, until: until || undefined, timed: timed ? true : undefined,
     cause: cause || undefined, correlationID: correlationID || undefined, at: at || undefined,
+    cluster: (one && cluster) || undefined,
   }));
-  const question = $derived(`${namespace}/${stage}@@${urlInt(offset)}@@${urlInt(limit)}@@${q}@@${dom}/${svc}@@${since}/${until}/${timed}@@${cause}@@${correlationID}@@${at}`);
+  const question = $derived(`${cluster}/${namespace}/${stage}@@${urlInt(offset)}@@${urlInt(limit)}@@${q}@@${dom}/${svc}@@${since}/${until}/${timed}@@${cause}@@${correlationID}@@${at}`);
   // The same question without its page: turning a page keeps the rows on screen.
-  const listQuestion = $derived(`${namespace}/${stage}@@${q}@@${dom}/${svc}@@${since}/${until}/${timed}@@${cause}@@${correlationID}@@${at}`);
+  const listQuestion = $derived(`${cluster}/${namespace}/${stage}@@${q}@@${dom}/${svc}@@${since}/${until}/${timed}@@${cause}@@${correlationID}@@${at}`);
   // Every link on the page keeps the cause and correlation filters.
-  const by = $derived({ cause, correlationID });
+  // One Stage of another cluster keeps its cluster in every link too.
+  const by = $derived({ cause, correlationID, cluster: (one && cluster) || undefined });
+  // An answer read from several clusters names each Stage's cluster before it.
+  const pre = (h) => clusterPrefix(h.cluster, data?.clusters);
+  // A change of another cluster only reads here: its label is text, never a link to this
+  // cluster's change page, and its title says where it is.
+  const elsewhere = (h) => (h.cluster ? `A change in ${clusterTitle(h.cluster, data?.clusters) || `cluster ${h.cluster}`}: open it in that cluster` : undefined);
   const filtered = $derived(!!(q || cause || correlationID));
   // The window in words, when there is one.
   const windowText = $derived(timed && (since || until) ? `with a time${since ? ` at or after ${timeLabel(since)}` : ''}${since && until ? ' and' : ''}${until ? ` before ${timeLabel(until)}` : ''}`
@@ -299,7 +307,7 @@
 
 <div class="product-page">
   <PageHeader
-    title={stage ? `History of ${namespace}/${stage}` : 'History'}
+    title={stage ? `History of ${clusterPrefix(cluster, data?.clusters)}${namespace}/${stage}` : 'History'}
     asOf={data?.asOf}
     revalidating={!!data && loader.loading}
     paging={answer.paging}
@@ -350,9 +358,9 @@
     {:else if !one}
       <!-- Every Stage's newest change, one card each by namespace and Stage name (#600 D1, no table). -->
       <ol class="hv-cards" data-testid="history-summary" aria-label="Every Stage's newest change, by namespace and Stage name">
-        {#each histories as h, hi (h.namespace + '/' + h.stage.name)}
+        {#each histories as h, hi (`${h.cluster ?? ''}/${h.namespace}/${h.stage.name}`)}
           {@const en = h.entries?.[0]}
-          {@const url = deliveryHistoryUrl({ namespace: h.namespace, stage: h.stage.name, since, until, timed: tm, ...by, at })}
+          {@const url = deliveryHistoryUrl({ namespace: h.namespace, stage: h.stage.name, since, until, timed: tm, ...by, cluster: h.cluster || undefined, at })}
           {@const issues = (h.problemCount ?? 0) + (h.unreadableCount ?? 0)}
           {@const total = h.entriesPage?.total ?? h.entries?.length ?? 0}
           {#if grouped(h.namespace) && histories[hi - 1]?.namespace !== h.namespace}
@@ -362,14 +370,14 @@
           {/if}
           <li class="hv-card" data-testid="history-stage-row" data-stage={`${h.namespace}/${h.stage.name}`}>
             <span class="hv-card-head">
-              <a class="hv-card-name" href={url} title={`${h.namespace}/${h.stage.name}`}>{h.stage.name}</a>
+              <a class="hv-card-name" href={url} title={[clusterTitle(h.cluster, data?.clusters), `${h.namespace}/${h.stage.name}`].filter(Boolean).join(': ')}>{pre(h)}{h.stage.name}</a>
               <span class="t-meta" class:visually-hidden={grouped(h.namespace)} title={h.namespace}>in {h.namespace}</span>
               <span class="t-meta hv-source" class:visually-hidden={grouped(h.namespace) && groupSource[h.namespace] === sourceShort(h)} class:hv-partial={h.completeness !== 'complete'} data-testid="history-source" title={sourceLabel(h)}>{sourceShort(h)}</span>
             </span>
             <span class="t-body-2" data-label="Runs">Runs <span title={h.stage.pointer || 'nothing yet'}>{h.stage.pointer ? version(h.stage.pointer) : 'nothing yet'}</span>{#if h.stage.frozen}{' '}<span class="badge badge-warn">Frozen</span>{/if}</span>
             <span class="hv-card-line" data-label="Newest change">
               {#if en}
-                <span>{#if en.operation}<a href={deliveryChangeUrl(h.namespace, en.operation)}>{changeLabel(en)}</a>{:else}{changeLabel(en)}{/if}</span>
+                <span>{#if en.operation}<svelte:element this={h.cluster ? 'span' : 'a'} href={h.cluster ? undefined : deliveryChangeUrl(h.namespace, en.operation)} title={elsewhere(h)}>{changeLabel(en)}</svelte:element>{:else}{changeLabel(en)}{/if}</span>
                 {#if en.from || en.to}<span class="t-meta" title={moveTitle(en)}>{move(en)}</span>{/if}
                 <span class="badge status-badge {outcomeTone(en.outcome)}">{en.outcome || en.phase || 'Not known'}</span>
                 <span class="t-meta">{@render when(en)}</span>
@@ -387,11 +395,11 @@
         {/each}
       </ol>
     {:else}
-      {#each histories as h (h.namespace + '/' + h.stage.name)}
+      {#each histories as h (`${h.cluster ?? ''}/${h.namespace}/${h.stage.name}`)}
         {@const known = knownIds(h)}
         {@const runs = runsOf(h)}
         <section class="hv-stage" aria-label={`History of ${h.namespace}/${h.stage.name}`}>
-          <h2 class="t-section-title" class:visually-hidden={histories.length === 1}>{h.namespace}/{h.stage.name}</h2>
+          <h2 class="t-section-title" class:visually-hidden={histories.length === 1}>{pre(h)}{h.namespace}/{h.stage.name}</h2>
           <div class="hv-facts t-body-2">
             <span>Runs {#if h.stage.pointer}<strong>{version(h.stage.pointer)}</strong>{#if data.versions?.[h.stage.pointer]}{' '}<code class="hv-digest" title={h.stage.pointer}>{shortDigest(h.stage.pointer)}</code>{/if}{:else}nothing yet{/if}</span>
             {#if h.stage.frozen}<span class="badge badge-warn">Frozen</span>{/if}
@@ -413,7 +421,7 @@
             {/if}
           </div>
           {#if isOpen('blame', h.namespace, h.stage.name)}
-            <BlamePanel namespace={h.namespace} stage={h.stage.name} {miraURL} onClose={close} />
+            <BlamePanel namespace={h.namespace} stage={h.stage.name} cluster={by.cluster} {miraURL} onClose={close} />
           {/if}
           {#if (h.entries ?? []).length === 0}
             <p class="t-body-2 hv-none">{filtered ? 'No change matches the filter.' : windowText ? 'No change in this window.' : 'No change kept for this Stage.'}</p>
@@ -425,7 +433,7 @@
                 <ol class="hv-tl">
                   {#each d.entries as en, i (`${en.seq ?? ''}/${en.record ?? ''}/${en.operation}/${i}`)}
                     <li class="hv-tl-i" data-testid="stage-entry">
-                      <span class="hv-tl-t">{#if en.seq}<span class="hv-seq">#{en.seq}</span>{' '}{/if}{#if en.operation}<a href={deliveryChangeUrl(h.namespace, en.operation)}>{changeLabel(en)}</a>{:else}{changeLabel(en)}{/if}{#if en.from || en.to}{' '}<span class="hv-move" title={moveTitle(en)}>{#if en.type === AUTONOMY_TYPE}{move(en)}{:else}{@render side2(en.from)} → {@render side2(en.to)}{/if}</span>{/if}</span>
+                      <span class="hv-tl-t">{#if en.seq}<span class="hv-seq">#{en.seq}</span>{' '}{/if}{#if en.operation}<svelte:element this={h.cluster ? 'span' : 'a'} href={h.cluster ? undefined : deliveryChangeUrl(h.namespace, en.operation)} title={elsewhere(h)}>{changeLabel(en)}</svelte:element>{:else}{changeLabel(en)}{/if}{#if en.from || en.to}{' '}<span class="hv-move" title={moveTitle(en)}>{#if en.type === AUTONOMY_TYPE}{move(en)}{:else}{@render side2(en.from)} → {@render side2(en.to)}{/if}</span>{/if}</span>
                       <span class="t-meta hv-tl-s"><span class="badge status-badge {outcomeTone(en.outcome)}">{en.outcome || en.phase || 'Not known'}</span>{' '}{@render when(en)}{#if en.actor}{' · '}<Person user={en.actor} people={data.people} />{/if}</span>
                     </li>
                   {/each}
@@ -449,7 +457,7 @@
                     <tr class:hv-run-more={run && runs.start[i] !== i}>
                       <td data-label="Change">
                         <div class="cell-stack">
-                          <span>{#if en.seq}<span class="hv-seq">#{en.seq}</span>{' '}{/if}{#if en.operation}<a href={deliveryChangeUrl(h.namespace, en.operation)}>{changeLabel(en)}</a>{:else}{changeLabel(en)}{/if}</span>
+                          <span>{#if en.seq}<span class="hv-seq">#{en.seq}</span>{' '}{/if}{#if en.operation}<svelte:element this={h.cluster ? 'span' : 'a'} href={h.cluster ? undefined : deliveryChangeUrl(h.namespace, en.operation)} title={elsewhere(h)}>{changeLabel(en)}</svelte:element>{:else}{changeLabel(en)}{/if}</span>
                           {@render undoCell(h, en)}
                           {#if run && runs.start[i] === i}<Button size="sm" class="hv-fold" data-testid="history-run" aria-expanded={runOpen}
                             aria-label={runOpen ? 'Fold the changes like this one' : `Show ${formatCount(run - 1)} more changes like this one`}
@@ -489,7 +497,7 @@
                     {/if}
                     {#if en.record && isOpen('record', h.namespace, en.record)}
                       <tr class="hv-undo-row"><td colspan="10">
-                        <RecordPanel namespace={h.namespace} stage={h.stage.name} id={en.record} {miraURL} onClose={close} />
+                        <RecordPanel namespace={h.namespace} stage={h.stage.name} id={en.record} cluster={by.cluster} {miraURL} onClose={close} />
                       </td></tr>
                     {/if}
                     {/if}

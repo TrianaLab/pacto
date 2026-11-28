@@ -175,6 +175,7 @@ type options struct {
 	inventory            detection.InventoryConfig
 	chartVersion         string
 	crossplaneOfferings  bool
+	adapter              adapterOptions
 	registryPullSecret   string
 	registryPushPrefixes []string
 
@@ -521,6 +522,7 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 	fs.BoolVar(&o.crossplaneOfferings, "crossplane-offerings", true,
 		"Push each Crossplane XRD as an inferred offering to <registry>/pacto-inferred/crossplane-<clusterID>/services. "+
 			"Needs --registry and a cluster-wide operator; the operator only reads XRDs and Compositions.")
+	bindAdapterFlags(fs, &o.adapter)
 	fs.BoolVar(&o.memberRequests, "member-requests", false,
 		"Take member requests: the elected leader reads this cluster's request stream in <registry>/pacto-targets and "+
 			"raises one promote, as an agent on the person's behalf, for each request a person signed that this cluster's "+
@@ -869,7 +871,7 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 	// While the Evidence Server runs, the dashboard and the target snapshot read
 	// its internal Service, so the dashboard consumes the evidence Operational
 	// Graph contribution read-only over HTTP (it never touches the evidence bucket).
-	gate, evidenceSourceURL, err := evidenceGate(mgr, o, namespace, ident, kc)
+	gate, adapter, evidenceSourceURL, err := evidenceComponents(mgr, o, namespace, ident, kc)
 	if err != nil {
 		return err
 	}
@@ -916,7 +918,7 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 	if d != nil {
 		d.Installation = inst
 		d.Wake, d.Offerings = pushed, offerings
-		d.Pieces = idpPieces(inst, gate, o.enableEvidence, recorder)
+		d.Pieces = idpPieces(inst, gate, o.enableEvidence, recorder, adapter)
 		d.Inventory = o.inventory
 		if err := mgr.Add(d); err != nil {
 			return fmt.Errorf("failed to add detection: %w", err)
@@ -969,6 +971,7 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 		Scheme:    mgr.GetScheme(),
 		Config:    evidenceCfg,
 		Gate:      gate,
+		Adapter:   adapter,
 	}); err != nil {
 		return fmt.Errorf("failed to add evidence reconciler: %w", err)
 	}
@@ -991,14 +994,84 @@ func newDetector(mgr ctrl.Manager, o *options, namespace string, ident kubeclust
 	return d
 }
 
-// idpPieces are the profile idp rows detection writes (the Evidence Server and the recorder), nil outside idp.
-func idpPieces(inst *detect.Installation, gate *evidence.Gate, enabled bool, recorder string) func() []detect.Entry {
+// idpPieces are the profile idp rows detection writes (the Evidence Server, the recorder and, under
+// --crossplane-adapter-auto, the provisioner), nil outside idp.
+func idpPieces(inst *detect.Installation, gate *evidence.Gate, enabled bool, recorder string,
+	adapter *evidence.Adapter) func() []detect.Entry {
 	if !slices.Contains(inst.Profile, "idp") {
 		return nil
 	}
 	return func() []detect.Entry {
-		return []detect.Entry{evidence.Piece(gate, enabled), detect.RecorderPiece(recorder)}
+		return append([]detect.Entry{evidence.Piece(gate, enabled), detect.RecorderPiece(recorder)},
+			evidence.ProvisionerPiece(adapter)...)
 	}
+}
+
+// adapterOptions are the provider adapter flags (profile idp).
+type adapterOptions struct {
+	auto                  bool
+	image, records, trust string
+	providerRepos         string
+	resources             component.Resources
+}
+
+func bindAdapterFlags(fs *flag.FlagSet, a *adapterOptions) {
+	fs.BoolVar(&a.auto, "crossplane-adapter-auto", false,
+		"Profile idp: run the Crossplane provider adapter Deployment only while apiextensions.crossplane.io/v1 is served, "+
+			"the Evidence Server runs and the delivery recorder has published its identity. Off removes the Deployment, "+
+			"never an XR.")
+	fs.StringVar(&a.image, "crossplane-adapter-image", "",
+		"The delivery image the adapter runs (/crossplane-adapter). Required with --crossplane-adapter-auto.")
+	fs.StringVar(&a.records, "crossplane-adapter-records-repository", "",
+		"The repository the delivery recorder pushes provision intents to. Required with --crossplane-adapter-auto.")
+	fs.StringVar(&a.trust, "crossplane-adapter-recorder-trust", "",
+		"namespace/name of the ConfigMap the delivery recorder publishes its identity in. "+
+			"Required with --crossplane-adapter-auto.")
+	fs.StringVar(&a.providerRepos, "crossplane-adapter-provider-repositories", "",
+		"Comma-separated provider repositories the adapter's key may report ResourceProvisioned on; "+
+			"empty is the installation registry.")
+	bindResourceFlags(fs, &a.resources, "crossplane-adapter", "Crossplane provider adapter")
+}
+
+// evidenceComponents are the Evidence Server's gate and URL (evidenceGate) and the provider adapter (newAdapter).
+func evidenceComponents(mgr ctrl.Manager, o *options, namespace string, ident kubecluster.Identity,
+	kc authn.Keychain) (*evidence.Gate, *evidence.Adapter, func() string, error) {
+	gate, url, err := evidenceGate(mgr, o, namespace, ident, kc)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	adapter, err := newAdapter(mgr, o)
+	return gate, adapter, url, err
+}
+
+// newAdapter is the provider adapter under --crossplane-adapter-auto, else an Off one that removes its Deployment
+// (nil with no OPERATOR_DEPLOYMENT_NAME). It needs the operator's fullname (OPERATOR_DEPLOYMENT_NAME), which names
+// its objects.
+func newAdapter(mgr ctrl.Manager, o *options) (*evidence.Adapter, error) {
+	a := o.adapter
+	fullname := os.Getenv("OPERATOR_DEPLOYMENT_NAME")
+	switch {
+	case !a.auto && fullname != "":
+		// Off still removes the Deployment an earlier configuration applied.
+		return &evidence.Adapter{Fullname: fullname, Off: true}, nil
+	case !a.auto:
+		return nil, nil
+	}
+	ns, name, ok := strings.Cut(a.trust, "/")
+	switch {
+	case a.image == "" || a.records == "" || !ok || fullname == "":
+		return nil, errors.New("--crossplane-adapter-auto needs --crossplane-adapter-image, " +
+			"--crossplane-adapter-records-repository, --crossplane-adapter-recorder-trust and OPERATOR_DEPLOYMENT_NAME")
+	case component.HasLatestTag(a.image):
+		return nil, fmt.Errorf("crossplane adapter image must not use 'latest' tag: %s", a.image)
+	}
+	if err := a.resources.Validate("crossplane adapter"); err != nil {
+		return nil, err
+	}
+	return &evidence.Adapter{Fullname: fullname, Image: a.image, RecordsRepository: a.records,
+		RecorderTrust: client.ObjectKey{Namespace: ns, Name: name}, Registry: o.registry,
+		ProviderRepos: strings.FieldsFunc(a.providerRepos, func(r rune) bool { return r == ',' }),
+		Served:        detection.ServedFor(mgr.GetConfig()), Resources: a.resources}, nil
 }
 
 // evidenceGate is the Evidence Server's gate under --evidence-server-auto (nil otherwise) and the URL the
@@ -1094,7 +1167,7 @@ func addPublishers(mgr ctrl.Manager, o *options, namespace string, ident kubeclu
 	if err != nil {
 		return nil, nil, err
 	}
-	inst := &detect.Installation{Profile: profiles, ChartVersion: o.chartVersion}
+	inst := &detect.Installation{Profile: profiles, ChartVersion: o.chartVersion, Member: o.hubURL != ""}
 	// The publisher starts after setup, so it reads intake as addIntake left it: nil while requests are off.
 	var intake *member.Intake
 	key, offerings, err := addTargetSnapshot(mgr, o, namespace, ident, evidenceURL, kc, inst, linked,

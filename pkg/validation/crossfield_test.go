@@ -8,6 +8,7 @@ import (
 	"testing/fstest"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/finding"
 )
 
 func validV20Contract() *contract.Contract {
@@ -1458,7 +1459,7 @@ func TestIdentityValid(t *testing.T) {
 
 // TestBuildDeprecatedWarning: a declared build in a 2.5 contract warns that
 // pacto ci --publish detects it; an artifact without one and a 2.4 contract
-// get no warning, and a warning is never an error.
+// get no warning, and a warning is never an error, as a finding either.
 func TestBuildDeprecatedWarning(t *testing.T) {
 	c := validV20Contract()
 	c.PactoVersion = "2.5"
@@ -1471,6 +1472,11 @@ func TestBuildDeprecatedWarning(t *testing.T) {
 	if len(r.Errors) != 0 || len(r.Warnings) != 1 || r.Warnings[0].Code != "PUBLISH_BUILD_DEPRECATED" || r.Warnings[0].Path != "publish.artifacts[0].build" ||
 		r.Warnings[0].Message != "deprecated in 2.5: pacto ci --publish detects the build; run pacto migrate to remove build when detection gives the same result" {
 		t.Fatalf("errors %v warnings %v", r.Errors, r.Warnings)
+	}
+	// The finding the operator reports is a warning too, so a deprecated
+	// build never makes a running service NonCompliant.
+	if f := r.Findings(); len(f) != 1 || f[0].Severity != finding.SeverityWarning {
+		t.Fatalf("findings %+v, want one warning", f)
 	}
 	c.PactoVersion = "2.4"
 	r = ValidationResult{}

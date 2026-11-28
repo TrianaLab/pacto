@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // Tools run what Pacto does not do itself. internal/app implements them by
@@ -41,6 +42,16 @@ type Tools interface {
 // ErrNotReady is a publish refused by its plan: a failed check, a conflict or
 // an unreadable registry. Nothing was written.
 var ErrNotReady = errors.New("publish refused")
+
+// refusedError is a publish its plan refused: ErrNotReady, saying why as
+// Refusal does, and the plan's first refusal, so a caller reads its code.
+type refusedError struct {
+	why   string
+	first *refusal.Refusal
+}
+
+func (e *refusedError) Error() string   { return ErrNotReady.Error() + ": " + e.why }
+func (e *refusedError) Unwrap() []error { return []error{ErrNotReady, e.first} }
 
 // ErrTagRace is a tag another publish wrote while this one ran: found just
 // before writing it, or read back right after. Nothing is overwritten.
@@ -92,7 +103,7 @@ func Apply(ctx context.Context, reg Registry, tools Tools, in Input) (*Result, e
 	}
 	res := &Result{Plan: p, Actions: []string{}, Digests: map[string]string{}, SBOMs: map[string]string{}}
 	if !p.Ready {
-		return res, fmt.Errorf("%w: %s", ErrNotReady, Refusal(p))
+		return res, &refusedError{why: Refusal(p), first: p.Refusals()[0]}
 	}
 	r := &applier{ctx: ctx, reg: reg, tools: tools, in: in, res: res, pub: p.pub}
 	if err := r.write(); err != nil {

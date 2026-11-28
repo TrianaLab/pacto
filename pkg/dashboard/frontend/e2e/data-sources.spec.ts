@@ -213,10 +213,10 @@ test.describe('the inventory says what Pacto detected', () => {
     const block = page.getByTestId('detected-providers');
     await expect(block.getByRole('heading', { level: 2, name: 'Detected providers' })).toBeVisible();
     const rows = block.getByTestId('provider-row');
-    // Eighteen reported rows (the Pacto CRD, the kernel-egress row,
+    // Nineteen reported rows (the Pacto CRD, the kernel-egress row,
     // Kubernetes workloads, the Argo CD, Flux and Helm rows that group the
     // inferred services, the Kargo promotion row, the Istio row of the mesh
-    // source, the demo and partner registries and six reporting adapter
+    // source, the demo and partner registries and seven reporting adapter
     // rows, signed reports apart from unsigned ones, acme-idp's producer row
     // from the Evidence Server and the producer row of the inferred offerings
     // the cluster's operator contributes), the operator's
@@ -234,8 +234,8 @@ test.describe('the inventory says what Pacto detected', () => {
     await expect(istio).toContainText('observed edges');
     await istio.getByText('Why partial').click();
     await expect(istio.locator('.dp-why li')).toHaveText(['1 namespace without sidecars']);
-    await block.getByRole('button', { name: 'Show all 38 providers' }).click();
-    await expect(rows).toHaveCount(38);
+    await block.getByRole('button', { name: 'Show all 39 providers' }).click();
+    await expect(rows).toHaveCount(39);
     await expect(block).toContainText('Pacto CRD');
     await expect(block).toContainText('reports provisioning');
     await expect(block).toContainText('Kubernetes workloads');
@@ -245,8 +245,8 @@ test.describe('the inventory says what Pacto detected', () => {
     await expect(block).toContainText('Registry demo.pacto.local');
     await expect(block).toContainText('Registry partners.demo.pacto.local');
     await expect(block).toContainText('no Referrers, no _catalog');
-    await expect(rows.nth(18)).not.toHaveClass(/dp-inferred/);
-    await expect(rows.nth(19)).toHaveClass(/dp-inferred/);
+    await expect(rows.nth(19)).not.toHaveClass(/dp-inferred/);
+    await expect(rows.nth(20)).toHaveClass(/dp-inferred/);
     // The running Crossplane is one more inferred row in the same block: its
     // version, what it serves and one provenance mark, never a block of its own.
     const crossplane = rows.filter({ has: page.locator('.dp-name bdi[title="Crossplane"]') });

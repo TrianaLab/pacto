@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/graph"
@@ -23,6 +24,8 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/logging"
 	"github.com/trianalab/pacto/v4/pkg/override"
 	"github.com/trianalab/pacto/v4/pkg/readiness"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -104,7 +107,8 @@ func (s *Service) Validate(ctx context.Context, opts ValidateOptions) (*Validate
 	if s.BundleStore != nil {
 		resolver = s.PolicyResolver(ref)
 	}
-	stages = append(stages, validation.ValidateStagesWithResolverAt(ctx, bundle.Contract, rawYAML, bundle.FS, resolver, s.env().now())...)
+	layers, refs := validation.ValidateStagesOfferingValuesApartAt(ctx, bundle.Contract, rawYAML, bundle.FS, resolver, s.env().now())
+	stages = append(stages, withBlockChecks(ctx, layers, bundle.Contract, bundle.FS, refs)...)
 	stages = withExpiredEnvironments(stages, bundle.Contract, s.env().now())
 	stages = append(stages, s.guaranteeStage(ctx, ref, bundle.Contract))
 
@@ -129,6 +133,112 @@ func (s *Service) Validate(ctx context.Context, opts ValidateOptions) (*Validate
 	stages = s.withBehind(ctx, stages, bundle.Contract, asWritten, resolver, local)
 
 	return implied(newValidateResult(ref, opts, rawYAML, stages...), bundle), nil
+}
+
+// withBlockChecks judges the values of every configuration of c whose ref
+// resolved to an offering (refs; the stages left them out) with block.Check,
+// inline and per environment: an inline refusal joins the
+// configuration-refs stage at configurations[<name>].values.<key>, a
+// per-environment one the environments stage at
+// environments[<env>].<name>.<key> in the values file. Each message names
+// the closest value the offering accepts, when there is one. A configuration
+// whose offering does not read, or is inferred, stays the stages'; nil refs
+// (an earlier stage failed) judge nothing.
+func withBlockChecks(ctx context.Context, stages []validation.Stage, c *contract.Contract, fsys fs.FS, refs validation.ConfigRefs) []validation.Stage {
+	if refs == nil {
+		return stages
+	}
+	at := func(name string) *validation.Stage {
+		return &stages[slices.IndexFunc(stages, func(s validation.Stage) bool { return s.Name == name })]
+	}
+	inline, perEnv := at("configuration-refs"), at("environments")
+	for _, cfg := range c.Configurations {
+		doc, why := validation.OfferingSchema(refs[cfg.Name])
+		if cfg.Ref == "" || why != "" {
+			continue
+		}
+		in, files, ok := blockInput(c, cfg, refs[cfg.Name].Offering.Service.Offering, doc, fsys, perEnv)
+		if !ok {
+			continue
+		}
+		for _, r := range block.Check(ctx, in) {
+			if e, inEnv := blockError(r, cfg.Name, refs[cfg.Name].Offering.Service, files, fsys); inEnv {
+				addError(perEnv, e)
+			} else {
+				addError(inline, e)
+			}
+		}
+	}
+	return stages
+}
+
+// blockInput is the block.Check input for cfg, an offering's configuration
+// whose schema is doc: its inline values and each environment's, and the
+// environment each one came from. A required configuration holds in every
+// environment, on its defaults where one sets nothing; an environment that
+// replaces the values whole is refused on perEnv. ok is false with nothing
+// set and nothing required: no value to judge.
+func blockInput(c *contract.Contract, cfg contract.Configuration, name string, doc map[string]any, fsys fs.FS, perEnv *validation.Stage) (block.Input, map[string]contract.Environment, bool) {
+	everyEnv := cfg.Required && validation.RefValuesAllowed(c.PactoVersion)
+	in := block.Input{Block: block.Block{Kind: block.KindOffering, Name: name, Params: doc}, Values: cfg.Values, Environments: map[string]map[string]any{}}
+	files := map[string]contract.Environment{}
+	for _, env := range c.Environments {
+		_, values, _ := contract.ReadEnvironmentValues(fsys, env) // the environments stage reports a file that does not read
+		switch given := values[cfg.Name].(type) {
+		case map[string]any:
+			in.Environments[env.Name], files[env.Name] = given, env
+		case nil:
+			if everyEnv {
+				in.Environments[env.Name], files[env.Name] = map[string]any{}, env
+			}
+		default:
+			addError(perEnv, contract.ValidationError{Path: "environments[" + env.Name + "]." + cfg.Name, Code: string(refusal.TierNotTunable), File: env.File,
+				Message: "environment " + env.Name + " replaces the values of configuration " + cfg.Name + " whole, and an environment changes only tunable fields"})
+		}
+	}
+	return in, files, len(cfg.Values) > 0 || len(in.Environments) > 0 || everyEnv
+}
+
+// blockError is block.Check's refusal r of configuration cfgName (offering
+// o) as a validate error ending with its next step, and whether it is an
+// environment's: in the values file that environment's entry in files
+// names, located there.
+func blockError(r refusal.Refusal, cfgName string, o contract.Service, files map[string]contract.Environment, fsys fs.FS) (contract.ValidationError, bool) {
+	env, key, inEnv := envField(r.Path)
+	if !inEnv {
+		key = strings.TrimPrefix(r.Path, "values.")
+	}
+	msg := "configuration " + cfgName + " of offering " + o.Name + " " + o.Version + ": "
+	if tail, named := strings.CutPrefix(r.Message, r.Path); named {
+		msg += key + tail
+	} else {
+		msg += r.Message // a refusal of the whole schema names no field
+	}
+	if r.Closest != "" {
+		msg += "; closest accepted value: " + r.Closest
+	}
+	entry, _ := refusal.Lookup(r.Code)
+	next := entry.Next
+	switch r.Code {
+	case refusal.TierNotTunable:
+		next = "set it once in configurations[" + cfgName + "].values, or ask " + cmp.Or(o.Owner.DisplayString(), "the offering owner") + " to mark it " + schemax.TierKeyword + ": " + schemax.TierTunable
+	case refusal.ParameterOutOfRange, refusal.ParameterNotDeclared, refusal.ClassNotOffered, refusal.ParameterRequired:
+		next += "; pacto fleet get " + o.Name + " lists the parameters"
+	}
+	msg += ". Next: " + next
+	if !inEnv {
+		return contract.ValidationError{Path: "configurations[" + cfgName + "]." + r.Path, Code: string(r.Code), Message: msg}, false
+	}
+	e := contract.ValidationError{Path: "environments[" + env + "]." + cfgName + "." + key, Code: string(r.Code), File: files[env].File, Message: "environment " + env + ": " + msg}
+	raw, _, _ := contract.ReadEnvironmentValues(fsys, files[env])
+	e.Line, e.Column = contract.LocateSegments(raw, append([]string{cfgName}, strings.Split(key, ".")...))
+	return e, true
+}
+
+// addError records e on st, which then fails.
+func addError(st *validation.Stage, e contract.ValidationError) {
+	st.Errors = append(st.Errors, e)
+	st.Status, st.Reason = validation.StageFail, ""
 }
 
 // implied records on res what the loaded bundle implied and how complete

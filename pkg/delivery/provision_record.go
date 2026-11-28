@@ -1,0 +1,317 @@
+package delivery
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"slices"
+	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// PredicateProvisionIntent is a signed provision intent: the resource changes
+// a provision operation was approved for, handed to the provider's adapter.
+// It is the only thing an adapter acts on.
+const PredicateProvisionIntent = "delivery.pacto.trianalab.io/provision-intent/v1"
+
+// ProvisionIntentChange is one planned change with the values the consumer
+// renders for it: contract values, never Secret data. It is never part of a
+// custom resource: only ProvisionChange is.
+type ProvisionIntentChange struct {
+	ProvisionChange
+	// Values are the rendered request: the configuration defaults with the
+	// environment's values merged over them. Empty for a delete.
+	Values map[string]any `json:"values,omitempty"`
+}
+
+// ProvisionIntent is delivery.pacto.trianalab.io/provision-intent/v1: the
+// changes one provision operation hands to the provider's adapter in one
+// cluster, on the stream [ProvisionIntentStream] of that cluster.
+type ProvisionIntent struct {
+	// Cluster is the uid of the cluster whose recorder signed it.
+	Cluster string `json:"cluster"`
+	// Seq is the intent's place on the cluster's intent stream, from 1 with
+	// no gap: an adapter applies intents in seq order.
+	Seq int64 `json:"seq"`
+	// Stage, Namespace and Environment name the Stage the operation ran on.
+	Stage       string `json:"stage"`
+	Namespace   string `json:"namespace"`
+	Environment string `json:"environment"`
+	// Service is the consumer.
+	Service ServiceRef `json:"service"`
+	// Revision is the consumer contract reference the changes render; empty
+	// while the environment retires.
+	Revision string `json:"revision,omitempty"`
+	// PlanDigest is the digest of the changes without their values
+	// (ProvisionPlanDigest): the one the approval covered.
+	PlanDigest string                  `json:"planDigest"`
+	Changes    []ProvisionIntentChange `json:"changes"`
+	// Record is the id of the operation record of the provision.
+	Record string `json:"record"`
+	// Operation is the name of the provision operation.
+	Operation string `json:"operation"`
+	// At is when the operation concluded (RFC 3339).
+	At string `json:"at"`
+}
+
+// Verify checks the intent's changes hash, without their values, to its
+// plan digest, and that they fit one plan.
+func (p ProvisionIntent) Verify() error {
+	changes := make([]ProvisionChange, len(p.Changes))
+	for i, c := range p.Changes {
+		changes[i] = c.ProvisionChange
+	}
+	switch {
+	case len(changes) == 0:
+		return errors.New("the provision intent names no change")
+	case len(changes) > MaxProvisionChanges:
+		return fmt.Errorf("the provision intent names %d changes, more than the %d of one plan", len(changes), MaxProvisionChanges)
+	case ProvisionPlanDigest(changes) != p.PlanDigest:
+		return fmt.Errorf("the provision intent's changes do not hash to its plan digest %s", short(p.PlanDigest))
+	}
+	return nil
+}
+
+// ProvisionIntentStream is the stream a cluster's provision intents are
+// attached to: provisions/<cluster uid>.
+func ProvisionIntentStream(clusterUID string) string {
+	return "provisions/" + url.PathEscape(clusterUID)
+}
+
+// NoIntentAnnotation, on a succeeded provision operation, says why the
+// recorder pushed no intent for it: the adapter was never asked, so the next
+// provision plans from what was handed off before it.
+const NoIntentAnnotation = "delivery.pacto.trianalab.io/no-intent"
+
+// ProvisionIntentOf is the intent op, a provision of svc that concluded
+// Succeeded, owes in cluster: the changes of its approved plan, which must
+// hash to Params.PlanDigest, each with the values to, the revision it
+// renders, asks for. A change to renders otherwise (another offering digest
+// or class) is an error: no intent carries values its approval did not
+// cover. Seq and Record are left to the caller.
+func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Revision) (ProvisionIntent, error) {
+	if op.Status.Plan == nil || op.Status.Plan.Provision == nil {
+		return ProvisionIntent{}, errors.New(op.Metadata.Name + " holds no provision plan")
+	}
+	plan := op.Status.Plan.Provision
+	if got := ProvisionPlanDigest(plan.Changes); got != op.Spec.Params.PlanDigest {
+		return ProvisionIntent{}, fmt.Errorf("the changes of %s (%s) are not the ones it was approved for (%s)", op.Metadata.Name, short(got), short(op.Spec.Params.PlanDigest))
+	}
+	reqs, unknown := provisionRequests(to, plan.Environment)
+	p := ProvisionIntent{Cluster: cluster, Stage: op.Spec.Stage, Namespace: op.Metadata.Namespace, Environment: plan.Environment,
+		Service: svc, Revision: op.Spec.Params.To, PlanDigest: op.Spec.Params.PlanDigest, Operation: op.Metadata.Name, At: op.Status.Times.Finished}
+	for _, c := range plan.Changes {
+		ic := ProvisionIntentChange{ProvisionChange: c}
+		if c.Action != ProvisionDelete {
+			r := reqs[c.Configuration]
+			if r == nil || r.digest != c.OfferingDigest || r.class != c.Class {
+				return ProvisionIntent{}, fmt.Errorf("%s no longer renders configuration %s as planned: %s", short(op.Spec.Params.To), c.Configuration, strings.Join(unknown, "; "))
+			}
+			ic.Values = r.values
+		}
+		p.Changes = append(p.Changes, ic)
+	}
+	return p, nil
+}
+
+// ProvisionIntentStatement is an in-toto Statement v1 carrying a provision
+// intent. Its subject is the consumer contract the changes render.
+type ProvisionIntentStatement struct {
+	Type          string          `json:"_type"`
+	Subject       []Subject       `json:"subject"`
+	PredicateType string          `json:"predicateType"`
+	Predicate     ProvisionIntent `json:"predicate"`
+}
+
+// contractSubject is the subject of a provision record about the contract
+// reference ref.
+func contractSubject(ref string) []Subject {
+	_, _, digest := contract.SplitOCIRef(ref)
+	return statement(RecordSubjects{Contract: digest}, RecordPredicate{}).Subject
+}
+
+// NewProvisionIntentStatement builds the statement of p.
+func NewProvisionIntentStatement(p ProvisionIntent) ProvisionIntentStatement {
+	return ProvisionIntentStatement{Type: StatementType, Subject: contractSubject(p.Revision), PredicateType: PredicateProvisionIntent, Predicate: p}
+}
+
+// SignProvisionIntent signs st and returns the bundle and its id, as
+// SignRecord does.
+func SignProvisionIntent(ctx context.Context, s Signer, st ProvisionIntentStatement) (bundle []byte, id string, err error) {
+	return signStatement(ctx, s, st)
+}
+
+// OpenProvisionIntent verifies a provision intent bundle with verify, as a
+// record at its seq of the stream of the cluster it names, checks its
+// changes hash to its plan digest, and returns its statement and id. A
+// bundle that is not one signed provision-intent/v1 statement is an error.
+func OpenProvisionIntent(bundle []byte, verify Verifier) (ProvisionIntentStatement, string, error) {
+	var st ProvisionIntentStatement
+	payload, err := openStatement(bundle, PredicateProvisionIntent, &st)
+	if err != nil {
+		return ProvisionIntentStatement{}, "", err
+	}
+	if err := verify(ProvisionIntentStream(st.Predicate.Cluster), st.Predicate.Seq, bundle); err != nil {
+		return ProvisionIntentStatement{}, "", fmt.Errorf("signature: %w", err)
+	}
+	if err := st.Predicate.Verify(); err != nil {
+		return ProvisionIntentStatement{}, "", err
+	}
+	return st, sha256Hex(payload), nil
+}
+
+// ProvisionTrust is the trust config an adapter verifies a cluster's
+// provision intents with: the keys of signer, the recorder's own published
+// identity, scoped to that cluster's intent stream, and the keys of
+// recordTrust that list that stream explicitly (TrustConfig.ProvisionKeys).
+// Any other record key, another cluster's recorder or a key that signs
+// every stream never mints an intent. Either may be empty, not both.
+func ProvisionTrust(signer, recordTrust []byte, clusterUID string) (TrustConfig, error) {
+	stream := ProvisionIntentStream(clusterUID)
+	var out TrustConfig
+	for i, raw := range [][]byte{signer, recordTrust} {
+		if len(raw) == 0 {
+			continue
+		}
+		t, err := ParseTrust(raw)
+		if err != nil {
+			return TrustConfig{}, err
+		}
+		if i == 1 {
+			t = t.ProvisionKeys(clusterUID)
+		}
+		for _, k := range t.Keys {
+			k.Streams = []string{stream}
+			out.Keys = append(out.Keys, k)
+		}
+	}
+	if len(out.Keys) == 0 {
+		return TrustConfig{}, errors.New("no key may sign the provision intents of cluster " + clusterUID)
+	}
+	return out, nil
+}
+
+// PredicateProvisionRefusal is a signed provision refusal: a provision
+// operation a gate refused, said once where a supervising person looks.
+const PredicateProvisionRefusal = "delivery.pacto.trianalab.io/provision-refusal/v1"
+
+// ProvisionRefusal is delivery.pacto.trianalab.io/provision-refusal/v1: one
+// provision operation its gates refused, before anything reached an adapter.
+type ProvisionRefusal struct {
+	// Service is the consumer.
+	Service ServiceRef `json:"service"`
+	// Stage, Namespace and Environment name the Stage the provision was
+	// refused on.
+	Stage       string `json:"stage"`
+	Namespace   string `json:"namespace"`
+	Environment string `json:"environment,omitempty"`
+	// Revision is the consumer contract reference the refused changes render.
+	Revision string `json:"revision,omitempty"`
+	// Codes are the catalog codes of every failed gate, once each; a code
+	// this catalog does not hold is kept as written.
+	Codes []refusal.Code `json:"codes"`
+	// Refused are the failed gates and why, at most MaxListedObjects.
+	Refused []string `json:"refused"`
+	// Next is the command that unblocks it.
+	Next string `json:"next,omitempty"`
+	// Message is the operation's conclusion message.
+	Message string `json:"message"`
+	// Record is the id of the operation record of the refused provision.
+	Record string `json:"record"`
+	// Operation is the name of the refused operation.
+	Operation string `json:"operation"`
+	// At is when it was refused (RFC 3339).
+	At string `json:"at"`
+}
+
+// ProvisionRefusalStatement is an in-toto Statement v1 carrying a provision
+// refusal. Its subject is the consumer contract the refused changes render.
+type ProvisionRefusalStatement struct {
+	Type          string           `json:"_type"`
+	Subject       []Subject        `json:"subject"`
+	PredicateType string           `json:"predicateType"`
+	Predicate     ProvisionRefusal `json:"predicate"`
+}
+
+// ProvisionRefusalStream is the stream a service's provision refusals are
+// attached to: provision-refusals/<domain or ->/<name>.
+func ProvisionRefusalStream(s ServiceRef) string {
+	return "provision-refusals/" + url.PathEscape(cmp.Or(s.Domain, "-")) + "/" + s.Name
+}
+
+// ProvisionRefusalOf is the provision refusal op owes, and false when it owes
+// none: only a provision that concluded Rejected with a failed gate citing a
+// code. A person's reject cites none. Record is left to the caller.
+func ProvisionRefusalOf(svc ServiceRef, op OperationObject) (ProvisionRefusal, bool) {
+	if op.Spec.Type != TypeProvision || op.Status.Outcome != Rejected {
+		return ProvisionRefusal{}, false
+	}
+	r := ProvisionRefusal{Service: svc, Stage: op.Spec.Stage, Namespace: op.Metadata.Namespace, Revision: op.Spec.Params.To,
+		Message: op.Status.Message, Operation: op.Metadata.Name, At: op.Status.Times.Finished}
+	var nexts []string
+	for _, v := range op.Status.Verdicts {
+		cited := v.Citation["code"]
+		if v.Result != Fail || cited == "" {
+			continue
+		}
+		for c := range strings.SplitSeq(cited, ",") {
+			if code := citedCode(c, refusal.FamilyProvision); !slices.Contains(r.Codes, code) {
+				r.Codes = append(r.Codes, code)
+			}
+		}
+		nexts = appendNew(nexts, v.Citation["next"])
+		r.Refused = append(r.Refused, v.Gate+": "+v.Message)
+	}
+	if len(r.Codes) == 0 {
+		return ProvisionRefusal{}, false
+	}
+	r.Next, r.Refused = strings.Join(nexts, "; "), r.Refused[:min(len(r.Refused), MaxListedObjects)]
+	switch {
+	case op.Status.Plan != nil && op.Status.Plan.Provision != nil:
+		r.Environment = op.Status.Plan.Provision.Environment
+	case op.Status.Policy != nil:
+		r.Environment = op.Status.Policy.Environment
+	}
+	return r, true
+}
+
+// Refusals are p as refusals on its Stage, one per code, each with p's next
+// step when it names one, else the catalog's.
+func (p ProvisionRefusal) Refusals() []*refusal.Refusal {
+	at, subject := p.Namespace+"/"+p.Stage, strings.TrimSpace(p.Service.Name+" "+p.Environment)
+	out := make([]*refusal.Refusal, len(p.Codes))
+	for i, c := range p.Codes {
+		out[i] = refusal.Recorded(string(c), refusal.FamilyProvision, at, p.Message).WithSubject(subject).WithCLI(p.Next)
+	}
+	return out
+}
+
+// NewProvisionRefusalStatement builds the statement of r.
+func NewProvisionRefusalStatement(r ProvisionRefusal) ProvisionRefusalStatement {
+	return ProvisionRefusalStatement{Type: StatementType, Subject: contractSubject(r.Revision), PredicateType: PredicateProvisionRefusal, Predicate: r}
+}
+
+// SignProvisionRefusal signs st and returns the bundle and its id, as
+// SignRecord does.
+func SignProvisionRefusal(ctx context.Context, s Signer, st ProvisionRefusalStatement) (bundle []byte, id string, err error) {
+	return signStatement(ctx, s, st)
+}
+
+// OpenProvisionRefusal verifies a provision refusal bundle with verify and
+// returns its statement and id. A bundle that is not one signed
+// provision-refusal/v1 statement is an error.
+func OpenProvisionRefusal(bundle []byte, verify func(bundle []byte) error) (ProvisionRefusalStatement, string, error) {
+	var st ProvisionRefusalStatement
+	payload, err := openStatement(bundle, PredicateProvisionRefusal, &st)
+	if err != nil {
+		return ProvisionRefusalStatement{}, "", err
+	}
+	if err := verify(bundle); err != nil {
+		return ProvisionRefusalStatement{}, "", fmt.Errorf("signature: %w", err)
+	}
+	return st, sha256Hex(payload), nil
+}

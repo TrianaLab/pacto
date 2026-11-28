@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // inspectedInput promotes payments 1.0.0 to a BREAKING 2.0.0 that checkout
@@ -16,11 +18,11 @@ func inspectedInput(t *testing.T, insp ManifestInspection, reads *int) PlanInput
 	old, next := bundle("payments", "1.0.0"), bundle("payments", "2.0.0")
 	old.Contract.Workload, next.Contract.Workload = "service", "job"
 	from, to := rev(dA, c1, old), rev(dB, c2, next)
-	snap, err := Snapshot(context.Background(), []PactoView{checkoutPacto("^1.0.0")}, nil, []Revision{from, to}, now)
+	snap, err := Snapshot(context.Background(), []PactoView{checkoutPacto("^1.0.0")}, nil, []Revision{from, to}, now, Members{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return PlanInput{Spec: promote(dA, dB), Stage: stageSpec(), From: from, To: to, Snapshot: snap, Class: ClassAgent,
+	return PlanInput{Spec: promote(dA, dB), Stage: stageSpec(), From: from, To: to, Snapshot: snap, Class: ClassAgent, Now: now,
 		Status:           StageStatus{Level: LevelAutonomous, Pointer: dA, Verified: []string{dA}, Published: []string{dB}},
 		InspectManifests: true,
 		Manifests: func(context.Context) ManifestInspection {
@@ -34,7 +36,7 @@ func inspectedInput(t *testing.T, insp ManifestInspection, reads *int) PlanInput
 func acceptedByCheckout(t *testing.T, in *PlanInput) {
 	t.Helper()
 	in.From.Bundle.Contract.Workload = "job"
-	snap, err := Snapshot(context.Background(), []PactoView{checkoutPacto(">=1.0.0")}, nil, []Revision{in.From, in.To}, now)
+	snap, err := Snapshot(context.Background(), []PactoView{checkoutPacto(">=1.0.0")}, nil, []Revision{in.From, in.To}, now, Members{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,10 +109,11 @@ func TestManifestsAndPublishUnknownBothAsked(t *testing.T) {
 	if p := PlanFor(context.Background(), in); p.Predicted != PredictRejected {
 		t.Fatalf("refused while unpublished-unknown: %+v", p)
 	}
-	// A clean artifact leaves the publication's own question.
+	// A clean artifact leaves the publication's own question, joined by the
+	// production readiness of a contract that cannot be read.
 	in = inspectedInput(t, passInspection, &reads)
 	in.To = Revision{Digest: dB, Err: "registry down"}
-	if p := PlanFor(context.Background(), in); !strings.HasPrefix(p.Question, "Pacto cannot tell whether pacto publish published") || strings.Contains(p.Question, "applies") {
+	if p := PlanFor(context.Background(), in); !strings.HasPrefix(p.Question, "the contract cannot be read, so its readiness is unknown. Pacto cannot tell whether pacto publish published") || strings.Contains(p.Question, "applies") {
 		t.Fatalf("pass while unpublished-unknown: %q", p.Question)
 	}
 }
@@ -231,11 +234,11 @@ func TestRawInfraRefusedOnlyUnderIDP(t *testing.T) {
 	in.RefuseRawInfra = true
 	p := PlanFor(context.Background(), in)
 	v := verdict(t, p, GateManifests)
-	if p.Predicted != PredictRejected || v.Result != Fail || v.Citation["code"] != CodeRawInfraInArtifact {
+	if p.Predicted != PredictRejected || v.Result != Fail || v.Citation["code"] != string(refusal.RawInfraInArtifact) {
 		t.Fatalf("idp refuses raw infrastructure: %+v", p)
 	}
 	op := OperationObject{Spec: promote(dA, dB), Status: OperationStatus{Outcome: Rejected, Verdicts: p.Verdicts}}
-	if r, ok := ApplyRefusalOf(ServiceRef{Name: "payments"}, op); !ok || r.Code != CodeRawInfraInArtifact ||
+	if r, ok := ApplyRefusalOf(ServiceRef{Name: "payments"}, op); !ok || r.Code != refusal.RawInfraInArtifact ||
 		r.Refused[0] != "PostgresClaim db is raw infrastructure: declare a dependency on an offering" {
 		t.Fatalf("the record carries the code: %+v %v", r, ok)
 	}

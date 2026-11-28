@@ -55,11 +55,16 @@ func NewPublishServer(version string, run PublishFunc, a Authoring) *mcpsdk.Serv
 			return resultOrError(nil, err)
 		}
 		// The plan with the notes pacto publish --plan prints (a Secret
-		// left out, not reproducible, ...), so an agent sees them too.
-		return resultOrError(struct {
+		// left out, not reproducible, ...), so an agent sees them too. A
+		// refused plan answers its first refusal, the plan beside it.
+		plan := struct {
 			publish.Plan
 			Notes []string `json:"notes,omitempty"`
-		}{res.Plan, res.Notes}, nil)
+		}{res.Plan, res.Notes}
+		if rs := res.Plan.Refusals(); len(rs) > 0 {
+			return refusedWith(rs[0], "plan", plan, plan)
+		}
+		return resultOrError(plan, nil)
 	})
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_publish",
@@ -70,12 +75,14 @@ func NewPublishServer(version string, run PublishFunc, a Authoring) *mcpsdk.Serv
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a args) (*mcpsdk.CallToolResult, any, error) {
 		res, err := run(ctx, a, false)
 		if err != nil && res != nil {
-			r, jerr := jsonResult(struct {
+			r, ok := asRefusal(err)
+			if !ok {
+				r = failed("pacto_publish", err.Error())
+			}
+			return refusedWith(r, "result", res, struct {
 				Error  string          `json:"error"`
 				Result *publish.Result `json:"result"`
 			}{err.Error(), res})
-			r.IsError = true
-			return r, nil, jerr
 		}
 		return resultOrError(res, err)
 	})

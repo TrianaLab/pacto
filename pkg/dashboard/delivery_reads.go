@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // ── reads ──────────────────────────────────────────────────────────────
@@ -31,11 +32,34 @@ type Listing struct {
 	everywhere bool
 	listed     []string
 	scope      string
+	// whole is, per remote cluster read, whether every namespace was.
+	whole map[string]bool
+	// seen is, per remote cluster read, when Pacto last heard from its
+	// promoter.
+	seen map[string]remoteSeen
+}
+
+// remoteSeen is when a remote cluster's promoter was last heard from: its
+// heartbeat Lease when the remote reads one (renew, held for duration), else
+// when its objects were recorded (asOf, a member's records), else never.
+type remoteSeen struct {
+	renew, asOf *time.Time
+	duration    *int32
+	// denied: the person may not read that cluster's heartbeat.
+	denied bool
 }
 
 // read says whether the listing read namespace ns in full, so a Stage of ns
 // it does not hold does not exist.
 func (l Listing) read(ns string) bool { return l.everywhere || slices.Contains(l.listed, ns) }
+
+// readIn is read for the namespaces of cluster ("" the dashboard's own).
+func (l Listing) readIn(cluster string) func(ns string) bool {
+	if cluster == "" {
+		return l.read
+	}
+	return func(string) bool { return l.whole[cluster] }
+}
 
 func forbidden(err error) bool {
 	var de *DeliveryError
@@ -130,7 +154,7 @@ func listEach(ctx context.Context, api DeliveryAPI, namespaces []string, l Listi
 // not there.
 func (s *Server) inScope(ns string) error {
 	if s.opts.DeliveryNamespace != "" && ns != s.opts.DeliveryNamespace {
-		return Refuse(http.StatusNotFound, "OutOfScope", "this dashboard shows only namespace "+s.opts.DeliveryNamespace)
+		return Refuse(http.StatusNotFound, refusal.OutOfScope, "this dashboard shows only namespace "+s.opts.DeliveryNamespace)
 	}
 	return nil
 }
@@ -168,6 +192,9 @@ func (s *Server) serviceOwners(ctx context.Context) map[string]string {
 
 // InboxItem is one operation waiting on someone.
 type InboxItem struct {
+	Cluster   string `json:"cluster,omitempty" doc:"The cluster the operation was read from, when the answer reads several; empty for the dashboard's own cluster"`
+	ReadOnly  bool   `json:"readOnly,omitempty" doc:"The operation is in another cluster: this dashboard only reads it"`
+	Next      string `json:"next,omitempty" doc:"With readOnly: the command that acts on the operation in its own cluster"`
 	Namespace string `json:"namespace"`
 	Name      string `json:"name"`
 	Stage     string `json:"stage"`
@@ -188,12 +215,16 @@ type InboxItem struct {
 	Consumers   []string                    `json:"consumers,omitempty" doc:"The services that made a person necessary"`
 	Order       *delivery.Order             `json:"order,omitempty" doc:"What must move first: the consumers whose declared range does not accept the new version, their Stages and any verified version upstream that can go first"`
 	Publisher   *delivery.PublisherIdentity `json:"publisher,omitempty" doc:"For a trust operation: the CI signer a person is asked to confirm"`
+	// Stages and HiddenStages are a service-wide raise's Stages, split by
+	// what the caller can read.
+	Stages       []string `json:"stages,omitempty" doc:"For a service-wide autonomy raise: the namespace/name of each Stage it lifts that the caller can read"`
+	HiddenStages int      `json:"hiddenStages,omitempty" doc:"For a service-wide autonomy raise: how many Stages it lifts that the caller cannot read"`
 }
 
 func inboxItem(o delivery.OperationObject) InboxItem {
-	it := InboxItem{Namespace: o.Metadata.Namespace, Name: o.Metadata.Name, Stage: o.Spec.Stage, Type: o.Spec.Type,
+	it := InboxItem{Cluster: o.Metadata.Cluster, Namespace: o.Metadata.Namespace, Name: o.Metadata.Name, Stage: o.Spec.Stage, Type: o.Spec.Type,
 		From: o.Spec.Params.From, To: o.Spec.Params.To, Phase: o.Status.Phase, Outcome: o.Status.Outcome, Reason: o.Status.Reason,
-		Question: o.Status.Question, Publisher: o.Spec.Params.Publisher}
+		Question: o.Status.Question, Publisher: o.Spec.Params.Publisher, Stages: o.Spec.Params.Stages}
 	if p := o.Status.Plan; p != nil {
 		it.Decision, it.Owners, it.Consumers = p.Floor.Decision, p.Floor.Owners, p.Floor.Consumers
 		if !o.Status.Applied { // once it shipped, what had to move first is history
@@ -252,7 +283,7 @@ func (s *Server) deliveryInbox(ctx context.Context, in *inboxInput) (*inboxOutpu
 	if err != nil {
 		return nil, err
 	}
-	stages, ops, l, err := s.lists(ctx, api, true)
+	stages, ops, l, f, err := s.listsAll(ctx, api, true)
 	if err != nil {
 		return nil, err
 	}
@@ -269,8 +300,10 @@ func (s *Server) deliveryInbox(ctx context.Context, in *inboxInput) (*inboxOutpu
 	// while the pause it caused lasts; after that it is history.
 	frozen, frozenStages := frozenOf(stages, mine, in.Q)
 	byStage := delivery.StagesByName(stages)
-	access := delivery.AccessMemo(stages, api.WorkloadAccess)
+	access := f.access(stages)
 	held, errored, unchecked := inboxQueues(ctx, ops, in.Q, frozen, caller, access)
+	f.readOnlyItems(held)
+	f.readOnlyItems(errored)
 	out := &inboxOutput{}
 	b := &out.Body
 	b.Listing = uncheckedPartial(l, caller, unchecked)
@@ -297,26 +330,44 @@ func (s *Server) deliveryInbox(ctx context.Context, in *inboxInput) (*inboxOutpu
 	// Every artifact the page names is read in one go.
 	var on []digestsOn
 	for _, it := range b.Held {
-		if st := byStage[it.Namespace+"/"+it.Stage]; st != nil { // nil: the caller cannot see the Stage
+		if st := byStage[it.key()]; st != nil { // nil: the caller cannot see the Stage
 			on = append(on, digestsOn{st, []string{it.From, it.To}})
 		}
 	}
 	for i := range page {
 		on = append(on, digestsOn{&page[i], []string{page[i].Status.Pointer, page[i].Status.Candidate}})
 	}
-	read := describedAll(ctx, api, nil, on...)
+	read := describedAll(ctx, f, nil, on...)
 	for i, it := range b.Held {
-		if st := byStage[it.Namespace+"/"+it.Stage]; st != nil {
+		if st := byStage[it.key()]; st != nil {
 			b.Held[i].Service, b.Held[i].FromVersion, b.Held[i].ToVersion = st.Spec.Service.Name, read[it.From].Version, read[it.To].Version
 		}
 	}
+	visibleStages(b.Held, byStage)
 	b.Frozen = []EnvironmentRow{}
+	paused := pausesOf(ctx, api, &b.Listing, page)
 	for _, st := range page {
-		b.Frozen = append(b.Frozen, environmentRowOf(st, nil, caller, read, false))
+		b.Frozen = append(b.Frozen, environmentRowOf(st, nil, paused, caller, read, false))
 	}
-	narrowRows(ctx, api, b.Frozen, caller.Class, access)
+	narrowRows(ctx, api, b.Frozen, caller.Class, access(""))
 	b.Errored, b.ErroredPage = pageOf(errored, in.Errored, in.Limit, inboxPage)
+	visibleStages(b.Errored, byStage)
 	return out, nil
+}
+
+// visibleStages keeps, on each of a service-wide raise's items, only the
+// Stages (namespace/name) the caller listed in byStage and counts the others
+// in HiddenStages: a Stage the caller cannot read is counted, never named.
+func visibleStages(items []InboxItem, byStage map[string]*delivery.StageObject) {
+	for i, it := range items {
+		var seen []string
+		for _, k := range it.Stages {
+			if byStage[k] != nil {
+				seen = append(seen, k)
+			}
+		}
+		items[i].Stages, items[i].HiddenStages = seen, len(it.Stages)-len(seen)
+	}
 }
 
 // ofService keeps the Stages of service and domain and the operations on
@@ -328,7 +379,9 @@ func ofService(stages []delivery.StageObject, ops []delivery.OperationObject, se
 	}
 	stages = filter(stages, func(st delivery.StageObject) bool { return delivery.OfService(st, service, domain) })
 	byStage := delivery.StagesByName(stages)
-	return stages, filter(ops, func(o delivery.OperationObject) bool { return byStage[o.Metadata.Namespace+"/"+o.Spec.Stage] != nil })
+	return stages, filter(ops, func(o delivery.OperationObject) bool {
+		return byStage[delivery.StageKey(o.Metadata, o.Spec.Stage)] != nil
+	})
 }
 
 // frozenOf returns the caller's frozen Stages by namespace/name, and those
@@ -338,7 +391,7 @@ func frozenOf(stages []delivery.StageObject, mine func(string) bool, q string) (
 	var frozenStages []delivery.StageObject
 	for _, st := range stages {
 		if st.Status.Frozen && mine(st.Spec.Service.Name) {
-			frozen[st.Metadata.Namespace+"/"+st.Metadata.Name] = true
+			frozen[delivery.StageKey(st.Metadata, st.Metadata.Name)] = true
 			if matches(q, st.Metadata.Namespace, st.Metadata.Name, st.Spec.Service.Name) {
 				frozenStages = append(frozenStages, st)
 			}
@@ -367,7 +420,7 @@ func uncheckedPartial(l Listing, caller delivery.Caller, unchecked []string) Lis
 // the caller may update the workload of a Stage. unchecked names, once per
 // Stage, the held changes left out because that could not be answered.
 func inboxQueues(ctx context.Context, ops []delivery.OperationObject, q string, frozen map[string]bool, caller delivery.Caller,
-	access delivery.StageAccess) (held, errored []InboxItem, unchecked []string) {
+	access func(cluster string) delivery.StageAccess) (held, errored []InboxItem, unchecked []string) {
 	held, errored = []InboxItem{}, []InboxItem{}
 	for _, o := range ops {
 		it := inboxItem(o)
@@ -376,17 +429,24 @@ func inboxQueues(ctx context.Context, ops []delivery.OperationObject, q string, 
 		}
 		switch {
 		case it.Phase == delivery.PhaseHeld:
-			waits, why := waitsOn(ctx, &o, it, caller, access)
-			if waits {
+			waits, why := waitsOn(ctx, &o, it, caller, access(it.Cluster))
+			// Who may decide in another cluster is answered there: its held
+			// change shows read-only, with the command that acts there.
+			if waits || it.Cluster != "" && why != "" {
 				held = append(held, it)
-			} else if note := it.Namespace + "/" + it.Stage + ": could not check update rights (" + why + ")"; why != "" && !slices.Contains(unchecked, note) {
+			} else if note := it.key() + ": could not check update rights (" + why + ")"; why != "" && !slices.Contains(unchecked, note) {
 				unchecked = append(unchecked, note)
 			}
-		case it.Outcome == delivery.Errored && frozen[it.Namespace+"/"+it.Stage]:
+		case it.Outcome == delivery.Errored && frozen[it.key()]:
 			errored = append(errored, it)
 		}
 	}
 	return held, errored, unchecked
+}
+
+// key is the Stage key of it's Stage (delivery.StageKey).
+func (it InboxItem) key() string {
+	return delivery.StageKey(delivery.ObjectMeta{Cluster: it.Cluster, Namespace: it.Namespace}, it.Stage)
 }
 
 // waitsOn: held op it waits on caller, whose decision the promoter would
@@ -403,7 +463,10 @@ func waitsOn(ctx context.Context, op *delivery.OperationObject, it InboxItem, ca
 		return false, ""
 	}
 	var asked delivery.WorkloadAccess
-	code := answerRefusal(op, caller, it.Decision, func() delivery.WorkloadAccess { asked = access(ctx, it.Namespace, it.Stage); return asked })
+	code := answerRefusal(op, caller, it.Decision, func() delivery.WorkloadAccess {
+		asked = delivery.OperationAccess(ctx, access, it.Namespace, op.Spec)
+		return asked
+	})
 	if code == "ApproverUnverified" {
 		return false, asked.Unverified
 	}
@@ -494,6 +557,15 @@ func (in installation) mark(row *EnvironmentRow, st delivery.StageObject) {
 	row.Source, row.Placement = source, placementView(&p, by)
 }
 
+// promotionOwnedBy is the products the promoter's view says own promotion,
+// none without a view.
+func (in installation) promotionOwnedBy() []string {
+	if in.view == nil {
+		return nil
+	}
+	return in.view.PromotionOwnedBy
+}
+
 // unplaced is the environments with no Stage that q narrows to, as far as
 // the caller may read them, and how many it hides: every one across the
 // installation, whatever q, when the caller may not read the placement rows
@@ -574,9 +646,13 @@ func inboxLadder(ctx context.Context, api DeliveryAPI, caller delivery.Caller, l
 // environmentRowOf is one Stage as the board shows it; held counts the held
 // operations by namespace/Stage and read says what each digest carries. The
 // level and shadow come from ladderOf, so tests can supply a ladder.
-func environmentRowOf(st delivery.StageObject, held map[string]int, caller delivery.Caller, read map[string]delivery.Described, withService bool) EnvironmentRow {
-	row := EnvironmentRow{StageRow: delivery.RowOf(st, delivery.RowInput{Held: held[st.Metadata.Namespace+"/"+st.Metadata.Name],
+func environmentRowOf(st delivery.StageObject, held map[string]int, paused map[string]*delivery.Paused, caller delivery.Caller, read map[string]delivery.Described, withService bool) EnvironmentRow {
+	key := delivery.StageKey(st.Metadata, st.Metadata.Name)
+	row := EnvironmentRow{StageRow: delivery.RowOf(st, delivery.RowInput{Held: held[key], Paused: paused[key],
 		Caller: caller, Read: read, WithService: withService})}
+	if row.Cluster != "" { // this dashboard only reads another cluster
+		row.Actions, row.Offers = []string{}, nil
+	}
 	if lad := ladderOf(st); lad.Level != "" {
 		row.Level = lad.Level
 		if lad.Level == "observe" {
@@ -586,6 +662,43 @@ func environmentRowOf(st delivery.StageObject, held map[string]int, caller deliv
 	return row
 }
 
+// pausesOf reads the promoter heartbeat once and says, by delivery.StageKey,
+// which of stages the promoter is down or degraded for (delivery.RowPaused, the rule
+// the CLI and MCP share). A heartbeat that cannot be read is named in l and
+// marks every Stage of this cluster paused, never running. A Stage of another
+// cluster is judged by when its own promoter was last heard from, never by
+// this cluster's heartbeat (delivery.RemotePaused): a member's records by
+// when they were recorded, held for this cluster's heartbeat threshold.
+func pausesOf(ctx context.Context, api DeliveryAPI, l *Listing, stages []delivery.StageObject) map[string]*delivery.Paused {
+	renew, duration, err := api.Heartbeat(ctx)
+	if err != nil {
+		l.Unreadable = append(l.Unreadable, "the promoter heartbeat (lease "+delivery.HeartbeatLease+"): "+err.Error())
+		l.Completeness = "partial"
+	}
+	names := map[string]string{}
+	for _, c := range l.Clusters {
+		names[c.ID] = cmp.Or(c.Name, c.ID)
+	}
+	now, out := time.Now(), map[string]*delivery.Paused{}
+	for _, st := range stages {
+		p := delivery.RowPaused(renew, duration, now, st.Status, err)
+		if c := st.Metadata.Cluster; c != "" {
+			seen := l.seen[c]
+			if seen.renew == nil && seen.asOf != nil && err == nil {
+				seen.renew, seen.duration = seen.asOf, duration
+			}
+			p = delivery.RemotePaused(st.Status, cmp.Or(names[c], c), seen.renew, seen.duration, now)
+			if seen.denied {
+				p = &delivery.Paused{Reason: delivery.PausedPromoterUnknown, Message: "you can't see " + cmp.Or(names[c], c) + "'s promoter status"}
+			}
+		}
+		if p != nil {
+			out[delivery.StageKey(st.Metadata, st.Metadata.Name)] = p
+		}
+	}
+	return out
+}
+
 // environmentsPage is how many services one page of the board holds.
 const environmentsPage = 25
 
@@ -593,7 +706,7 @@ type environmentsInput struct {
 	PageQuery
 	Environment string   `query:"environment" doc:"Keep only the services with a Stage in this environment, and only those Stages"`
 	Tier        string   `query:"tier" enum:"dev,test,prod" doc:"Keep only the services with a Stage in an environment whose name says this tier (inferred from the name, never an order), and only those Stages"`
-	State       string   `query:"state" enum:"failed,frozen,autohold,waiting,unverified,empty,verified" doc:"Keep only the services with a Stage in this state (the one counts.byEnvironment counts it in), and only those Stages"`
+	State       string   `query:"state" enum:"paused,failed,frozen,autohold,waiting,unverified,empty,verified" doc:"Keep only the services with a Stage in this state (the one counts.byEnvironment counts it in), and only those Stages"`
 	Service     string   `query:"service" doc:"Keep only the Stages of the service with exactly this name; with service, each row also offers freeze and undo"`
 	Domain      string   `query:"domain" doc:"With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any"`
 	Except      []string `query:"except,explode" doc:"Leave out the Stages in these environments (repeat the parameter), and the services left with none: the figure's folded station lists every environment but the ones it draws"`
@@ -639,6 +752,8 @@ type environmentsOutput struct {
 		UnplacedHidden int           `json:"unplacedHidden,omitempty" doc:"How many such environments are hidden from the caller: those in a namespace they cannot list or, with unplacedUnreadable, every environment not placed across the installation"`
 		// UnplacedUnreadable marks the hidden count installation-wide.
 		UnplacedUnreadable bool `json:"unplacedUnreadable,omitempty" doc:"The caller may not read the placement rows: unplacedHidden then counts every environment not placed across the installation, which no filter narrows, since the count names no service"`
+		// PromotionOwnedBy is the installation's, from the promoter's view.
+		PromotionOwnedBy []string `json:"promotionOwnedBy,omitempty" doc:"The products whose promoter Pacto found in the cluster (unknown when it could not check); Pacto then only gates and creates no Stage. Absent when none or the promoter publishes no installation ladder"`
 		// Members are read only with service, on a hub with members.
 		Members []delivery.MemberPlan `json:"members,omitempty" doc:"With service, on a hub with approved members: per environment of the service (its Stages' in promotion order, then those a member takes requests for), the members a promote there is placed on, where that placement came from and the newest request a person signed for each member with what the member answered; only environments placed on a member. Absent on a hub with no members"`
 	}
@@ -646,6 +761,7 @@ type environmentsOutput struct {
 
 // StageCounts is how many Stages are in each state that needs a person.
 type StageCounts struct {
+	Paused  int `json:"paused" doc:"Stages paused (the promoter is down or degraded, so what they show may be stale); a paused Stage is counted in no other state"`
 	Failed  int `json:"failed" doc:"Stages whose running digest failed"`
 	Frozen  int `json:"frozen"`
 	Waiting int `json:"waiting" doc:"Stages with a change waiting for a person"`
@@ -657,10 +773,10 @@ type StageCounts struct {
 // keeps is the environment, tier and state filters. They narrow the rows,
 // not the columns a person picks from: a service with no Stage there is left
 // out.
-func (in *environmentsInput) keeps(st delivery.StageObject, held map[string]int) bool {
+func (in *environmentsInput) keeps(st delivery.StageObject, held map[string]int, paused map[string]*delivery.Paused) bool {
 	return (in.Environment == "" || st.Spec.Environment == in.Environment) && !slices.Contains(in.Except, st.Spec.Environment) &&
 		(in.Tier == "" || envTier(st.Spec.Environment) == in.Tier) &&
-		(in.State == "" || stageState(st, held) == in.State)
+		(in.State == "" || stageState(st, held, paused) == in.State)
 }
 
 func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput) (*environmentsOutput, error) {
@@ -672,7 +788,7 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 	if err != nil {
 		return nil, err
 	}
-	stages, ops, l, err := s.lists(ctx, api, true)
+	stages, ops, l, f, err := s.listsAll(ctx, api, true)
 	if err != nil {
 		return nil, err
 	}
@@ -680,8 +796,9 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 	held, heldName := map[string]int{}, map[string]string{}
 	for _, o := range ops {
 		if o.Status.Phase == delivery.PhaseHeld {
-			held[o.Metadata.Namespace+"/"+o.Spec.Stage]++
-			heldName[o.Metadata.Namespace+"/"+o.Spec.Stage] = o.Metadata.Name
+			k := delivery.StageKey(o.Metadata, o.Spec.Stage)
+			held[k]++
+			heldName[k] = o.Metadata.Name
 		}
 	}
 	byStage := delivery.StagesByName(stages)
@@ -691,14 +808,15 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 	out := &environmentsOutput{}
 	out.Body.Listing, out.Body.Environments = l, []EnvironmentRow{}
 	out.Body.EnvironmentNames, out.Body.EnvironmentTiers = environmentsListed(stages)
-	byEnv := countByEnvironment(stages, held)
+	paused := pausesOf(ctx, api, &out.Body.Listing, stages)
+	byEnv := countByEnvironment(stages, held, paused)
 	if in.Service != "" {
 		out.Body.Promotion = promotionGraph(stages, byStage, l)
 		out.Body.Promotion.Last = lastPromotion(out.Body.Promotion, ops)
 	}
-	stages = filter(stages, func(st delivery.StageObject) bool { return in.keeps(st, held) })
+	stages = filter(stages, func(st delivery.StageObject) bool { return in.keeps(st, held, paused) })
 	var services []string
-	services, out.Body.Counts = countStages(stages, held)
+	services, out.Body.Counts = countStages(stages, held, paused)
 	out.Body.Counts.ByEnvironment = byEnv
 	var page []string
 	page, out.Body.Page = pageOf(slices.Compact(services), in.Offset, in.Limit, environmentsPage)
@@ -712,43 +830,51 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 	for i := range shown {
 		on = append(on, digestsOn{&shown[i], []string{shown[i].Status.Pointer, shown[i].Status.Candidate}})
 	}
-	read := describedAll(ctx, api, nil, on...)
+	read := describedAll(ctx, f, nil, on...)
 	for _, st := range shown {
-		row := environmentRowOf(st, held, caller, read, in.Service != "")
-		row.Upstream = delivery.UpstreamListed(&st, byStage, l.read, l.scope)
+		row := environmentRowOf(st, held, paused, caller, read, in.Service != "")
+		row.Upstream = delivery.UpstreamListed(&st, byStage, l.readIn(st.Metadata.Cluster), l.scope)
 		if row.Held == 1 {
-			row.HeldOperation = heldName[st.Metadata.Namespace+"/"+st.Metadata.Name]
+			row.HeldOperation = heldName[delivery.StageKey(st.Metadata, st.Metadata.Name)]
 		}
 		inst.mark(&row, st)
 		out.Body.Environments = append(out.Body.Environments, row)
 	}
 	out.Body.Unplaced, out.Body.UnplacedHidden = inst.unplaced(in, l)
 	out.Body.UnplacedUnreadable = out.Body.UnplacedHidden > 0 && !inst.readable
+	out.Body.PromotionOwnedBy = inst.promotionOwnedBy()
 	if in.Service != "" {
 		undoOffers(ctx, api, shown, out.Body.Environments, caller)
 		out.Body.Members = api.Members(ctx, in.Service, out.Body.EnvironmentNames)
 	}
-	narrowRows(ctx, api, out.Body.Environments, caller.Class, delivery.AccessMemo(shown, api.WorkloadAccess))
+	narrowRows(ctx, api, out.Body.Environments, caller.Class, f.access(shown)(""))
 	s.revisionLinks(ctx, out.Body.Environments)
 	slices.SortFunc(out.Body.Environments, func(a, b EnvironmentRow) int {
-		return cmp.Or(cmp.Compare(a.Service, b.Service), cmp.Compare(a.Environment, b.Environment), cmp.Compare(a.Namespace, b.Namespace))
+		return cmp.Or(cmp.Compare(a.Service, b.Service), cmp.Compare(a.Environment, b.Environment), cmp.Compare(a.Namespace, b.Namespace),
+			cmp.Compare(a.Cluster, b.Cluster))
 	})
 	return out, nil
 }
 
 // countStages is the sorted services of stages and how many of the stages
-// are failed, frozen or waiting for a person.
-func countStages(stages []delivery.StageObject, held map[string]int) ([]string, StageCounts) {
+// are paused, failed, frozen or waiting for a person. A paused Stage counts
+// only as paused, the way counts.byEnvironment counts it: every other field
+// of it may be stale.
+func countStages(stages []delivery.StageObject, held map[string]int, paused map[string]*delivery.Paused) ([]string, StageCounts) {
 	services, c := []string{}, StageCounts{}
 	for _, st := range stages {
 		services = append(services, st.Spec.Service.Name)
+		if paused[delivery.StageKey(st.Metadata, st.Metadata.Name)] != nil {
+			c.Paused++
+			continue
+		}
 		if slices.Contains(st.Status.FailedDigests, st.Status.Pointer) {
 			c.Failed++
 		}
 		if st.Status.Frozen {
 			c.Frozen++
 		}
-		if held[st.Metadata.Namespace+"/"+st.Metadata.Name] > 0 {
+		if held[delivery.StageKey(st.Metadata, st.Metadata.Name)] > 0 {
 			c.Waiting++
 		}
 	}
@@ -1050,6 +1176,7 @@ func (s *Server) deliveryTrust(ctx context.Context, in *trustInput) (*trustOutpu
 type historyInput struct {
 	Namespace     string `query:"namespace" doc:"Namespace of one Stage (with stage); empty lists every Stage the caller can see"`
 	Stage         string `query:"stage" doc:"One Stage's name"`
+	Cluster       string `query:"cluster" doc:"With namespace and stage: the cluster of the Stage, as the answer's cluster names it; empty for the dashboard's own"`
 	Service       string `query:"service" doc:"Without a stage: keep only the Stages of the service with exactly this name"`
 	Domain        string `query:"domain" doc:"With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any"`
 	Since         string `query:"since" doc:"RFC 3339 time: keep only changes that ran at or after it. A change with no time, or still in flight, is kept"`
@@ -1076,6 +1203,7 @@ const (
 // which the history itself does not carry. Its entries are newest first, and
 // only a page of them.
 type StageHistory struct {
+	Cluster   string `json:"cluster,omitempty" doc:"The cluster the Stage was read from, when the answer reads several or names one; empty for the dashboard's own cluster"`
 	Namespace string `json:"namespace"`
 	delivery.History
 	EntriesPage Page `json:"entriesPage" doc:"Which of the Stage's changes entries holds, newest first"`
@@ -1129,17 +1257,13 @@ func (s *Server) deliveryHistory(ctx context.Context, in *historyInput) (*histor
 	if !at.IsZero() {
 		until = at
 	}
-	api, err := s.deliveryFor(ctx)
-	if err != nil {
-		return nil, err
-	}
 	keep := delivery.EntryFilter{Cause: in.Cause, CorrelationID: in.CorrelationID}
 	out := &historyOutput{}
 	out.Body.Listing = Listing{Listing: delivery.Listing{AsOf: time.Now().UTC().Format(time.RFC3339), Completeness: "complete"}}
 	one := in.Namespace != "" && in.Stage != ""
 	// describe: the Stages were read, so their artifacts can be asked for
 	// versions. A Stage that cannot be read still has a history to ask for.
-	targets, describe, err := s.historyTargets(ctx, api, in, out, since, until, keep)
+	targets, describe, api, err := s.historyTargets(ctx, in, out, since, until, keep)
 	if err != nil {
 		return nil, err
 	}
@@ -1158,7 +1282,7 @@ func (s *Server) deliveryHistory(ctx context.Context, in *historyInput) (*histor
 			window = delivery.SliceEntries
 		}
 		h := new(delivery.FilterEntries(window(*hs[i], since, until), keep))
-		sh := StageHistory{Namespace: t.Metadata.Namespace, History: *h, ProblemCount: len(h.Problems), UnreadableCount: len(h.Unreadable)}
+		sh := StageHistory{Cluster: t.Metadata.Cluster, Namespace: t.Metadata.Namespace, History: *h, ProblemCount: len(h.Problems), UnreadableCount: len(h.Unreadable)}
 		entries := slices.Clone(h.Entries)
 		slices.Reverse(entries) // newest first: what a reader looks for is the latest change
 		if one {
@@ -1234,41 +1358,60 @@ func (s *Server) atAnswer(ctx context.Context, t time.Time, ats []delivery.Stage
 
 // historyTargets are the Stages a history page reads: the one named, else a
 // page of every Stage the caller can list that in keeps, with the listing,
-// page, counts and timeline set on out. describe says the Stages were read
-// from the apiserver; a named Stage that cannot be read is still asked for
-// its history.
-func (s *Server) historyTargets(ctx context.Context, api DeliveryAPI, in *historyInput, out *historyOutput, since, until time.Time,
-	keep delivery.EntryFilter) ([]delivery.StageObject, bool, error) {
+// page, counts and timeline set on out, and the API that reads them (the
+// named Stage's cluster, or every cluster listed). describe says the Stages
+// were read from the apiserver; a named Stage that cannot be read is still
+// asked for its history.
+func (s *Server) historyTargets(ctx context.Context, in *historyInput, out *historyOutput, since, until time.Time,
+	keep delivery.EntryFilter) ([]delivery.StageObject, bool, DeliveryAPI, error) {
 	if in.Namespace != "" && in.Stage != "" {
 		if err := s.inScope(in.Namespace); err != nil {
-			return nil, false, err
+			return nil, false, nil, err
+		}
+		api, err := s.deliveryAt(ctx, in.Cluster)
+		if err != nil {
+			return nil, false, nil, err
+		}
+		if home, _ := s.remotes(ctx); in.Cluster == home.ID {
+			in.Cluster = ""
 		}
 		out.Body.Page = Page{Total: 1, Limit: 1}
+		out.Body.Clusters = s.namedCluster(ctx, in.Cluster)
 		st, err := api.Stage(ctx, in.Namespace, in.Stage)
 		if err != nil {
-			return []delivery.StageObject{{Metadata: delivery.ObjectMeta{Namespace: in.Namespace, Name: in.Stage}}}, false, nil
+			st = &delivery.StageObject{Metadata: delivery.ObjectMeta{Namespace: in.Namespace, Name: in.Stage}}
 		}
-		return []delivery.StageObject{*st}, true, nil
+		t := *st
+		t.Metadata.Cluster = in.Cluster
+		return []delivery.StageObject{t}, err == nil, api, nil
 	}
-	stages, ops, l, err := s.lists(ctx, api, true)
+	if in.Cluster != "" {
+		return nil, false, nil, Refuse(http.StatusBadRequest, refusal.ClusterNeedsStage, "cluster reads one Stage: give namespace and stage with it")
+	}
+	api, err := s.deliveryFor(ctx)
 	if err != nil {
-		return nil, false, err
+		return nil, false, nil, err
+	}
+	stages, ops, l, f, err := s.listsAll(ctx, api, true)
+	if err != nil {
+		return nil, false, nil, err
 	}
 	stages = filter(stages, func(st delivery.StageObject) bool {
-		return matches(in.Q, st.Metadata.Namespace+"/"+st.Metadata.Name, st.Spec.Service.Name, st.Spec.Environment) &&
+		return matches(in.Q, delivery.StageKey(st.Metadata, st.Metadata.Name), st.Spec.Service.Name, st.Spec.Environment) &&
 			delivery.OfService(st, in.Service, in.Domain)
 	})
 	out.Body.Counts = historyCounts(stages, ops)
 	out.Body.Timeline = clusterTimeline(stages, ops, since, until, keep)
 	slices.SortFunc(stages, func(a, b delivery.StageObject) int {
-		return cmp.Or(cmp.Compare(a.Metadata.Namespace, b.Metadata.Namespace), cmp.Compare(a.Metadata.Name, b.Metadata.Name))
+		return cmp.Or(cmp.Compare(a.Metadata.Namespace, b.Metadata.Namespace), cmp.Compare(a.Metadata.Name, b.Metadata.Name),
+			cmp.Compare(a.Metadata.Cluster, b.Metadata.Cluster))
 	})
 	out.Body.Listing = l
 	// Only the page's histories are read: each one reads and verifies a
 	// whole record stream.
 	var targets []delivery.StageObject
 	targets, out.Body.Page = pageOf(stages, in.Offset, in.Limit, historyStagesPage)
-	return targets, true, nil
+	return targets, true, f, nil
 }
 
 // causeReason is the reason of c, empty when there is none.
@@ -1301,6 +1444,9 @@ func historyUndoOffers(ctx context.Context, api DeliveryAPI, targets []delivery.
 	rows := make([]*delivery.StageRow, len(hs))
 	for i := range hs {
 		rows[i] = &delivery.StageRow{Namespace: hs[i].Namespace}
+		if hs[i].Cluster != "" {
+			continue // this dashboard only reads another cluster
+		}
 		for _, e := range hs[i].Entries {
 			if e.Operation != "" && e.Pointer != nil && e.Pointer.After != "" {
 				rows[i].Offers = append(rows[i].Offers, delivery.UndoOffer(targets[i], e, caller))
@@ -1350,12 +1496,12 @@ func historyCounts(stages []delivery.StageObject, ops []delivery.OperationObject
 	held := map[string]bool{}
 	for _, o := range ops {
 		if o.Status.Phase == delivery.PhaseHeld {
-			held[o.Metadata.Namespace+"/"+o.Spec.Stage] = true
+			held[delivery.StageKey(o.Metadata, o.Spec.Stage)] = true
 		}
 	}
 	c := &HistoryCounts{}
 	for _, st := range stages {
-		if held[st.Metadata.Namespace+"/"+st.Metadata.Name] {
+		if held[delivery.StageKey(st.Metadata, st.Metadata.Name)] {
 			c.Waiting++
 		}
 		if st.Status.Frozen {
@@ -1372,7 +1518,7 @@ func clusterTimeline(stages []delivery.StageObject, ops []delivery.OperationObje
 	byStage := delivery.StagesByName(stages)
 	var entries []delivery.HistoryEntry
 	for _, o := range ops {
-		if e := delivery.StatusEntry(o); byStage[o.Metadata.Namespace+"/"+o.Spec.Stage] != nil && keep.Keeps(e) {
+		if e := delivery.StatusEntry(o); byStage[delivery.StageKey(o.Metadata, o.Spec.Stage)] != nil && keep.Keeps(e) {
 			entries = append(entries, e)
 		}
 	}
@@ -1543,11 +1689,15 @@ func (s *Server) revisionLabels(ctx context.Context, read map[string]delivery.De
 
 // undoOffers adds to each row the offer to undo the change its Stage runs,
 // one history read per row, delivery.DescribeParallel at once. rows[i] is shown[i].
+// A row of another cluster offers nothing: this dashboard only reads it.
 func undoOffers(ctx context.Context, api DeliveryAPI, shown []delivery.StageObject, rows []EnvironmentRow, caller delivery.Caller) {
 	offers := make([]*delivery.Offer, len(rows))
 	var g errgroup.Group
 	g.SetLimit(delivery.DescribeParallel)
 	for i := range rows {
+		if rows[i].Cluster != "" {
+			continue
+		}
 		g.Go(func() error {
 			b, err := api.Blame(ctx, rows[i].Namespace, rows[i].Stage, "")
 			offers[i] = delivery.UndoOfferFor(shown[i], b, err, caller)

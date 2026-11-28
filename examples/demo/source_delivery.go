@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/diff"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
 )
 
@@ -70,7 +71,10 @@ type demoDelivery struct {
 	approvals map[string]delivery.ApprovalSpec
 	streams   map[string]*stream
 	pins      map[string][]delivery.IdentityPin // the signed identity pins, by service, newest first
-	n         int
+	// provisionRefused are the refused provisions the cluster's records
+	// hold (source_provisioning.go).
+	provisionRefused []dashboard.ProvisionRefusal
+	n                int
 
 	key     ed25519.PrivateKey
 	keyHint string
@@ -151,7 +155,7 @@ func stageKey(ns, name string) string { return ns + "/" + name }
 func newStage(service, env string) *delivery.StageObject {
 	s := &delivery.StageObject{Metadata: delivery.ObjectMeta{Name: service, Namespace: env, UID: "stage-" + env + "-" + service}}
 	s.Spec = delivery.StageSpec{Service: delivery.ServiceRef{Name: service}, Environment: env, ApplyRef: delivery.ApplyRef{Name: service}}
-	if service == "payments" { // payments ships through Argo CD; every other service through Flux
+	if service == "payments" || service == rampService { // these ship through Argo CD in Stages Pacto created; every other service through Flux
 		s.Spec.ApplyRef.Kind = delivery.ApplierArgoCD
 		managedStage(s)
 	}
@@ -201,7 +205,7 @@ func versionOf(service, digest string) string {
 }
 
 var storyVersions = map[string][]string{
-	"payments":  {"2.3.0", "2.4.0", "2.4.1", "2.4.2", "2.4.3", "3.0.0"},
+	"payments":  {"2.3.0", "2.4.0", "2.4.1", "2.4.2", "2.4.3", "2.4.4", "3.0.0"},
 	"checkout":  {"1.8.0", "1.9.0"},
 	"orders":    {"1.4.0"},
 	"fraud":     {"1.0.0"},
@@ -232,9 +236,14 @@ func (d *demoDelivery) ownPaths() {
 	// prod Stage is fed from another cluster's signed records. None of them takes
 	// part in the story. audit-log's registry watch read a version signed by
 	// a CI identity no rule covers, so a person is asked to confirm it.
+	// The promoter's watch of checkout's prod-us applier keeps failing, so it
+	// reports the Stage paused: the demo's one paused Stage.
 	for _, region := range []string{"prod-eu", "prod-us"} {
 		s := newStage("checkout", region)
 		s.Status.Conditions = []delivery.Condition{ready}
+		if region == "prod-us" {
+			s.Status.Conditions = append(s.Status.Conditions, pausedWatch)
+		}
 		d.stages = append(d.stages, s)
 	}
 	audit := newStage("audit-log", story.Prod)
@@ -294,6 +303,11 @@ const demoCorrelation = "CHG-2041"
 // ready is the Ready condition the stage reconciler writes on a Stage that
 // can promote (candidateReady).
 var ready = delivery.Condition{Type: delivery.ConditionReady, Status: "True", Reason: delivery.ConditionReady, Message: "the Stage can promote published versions"}
+
+// pausedWatch is the DeliveryPaused the stage reconciler writes while its
+// watch of the Stage's applier fails; it moves nothing in the cluster.
+var pausedWatch = delivery.Condition{Type: delivery.ConditionDeliveryPaused, Status: "True", Reason: delivery.PausedWatchFailed,
+	Message: "the watch of the Stage's applier keeps failing, so what the promoter sees here may be stale", LastTransitionTime: "2026-11-25T12:04:00Z"}
 
 // replay builds the world the guided path starts from: every Stage, what
 // pacto publish published, and the story's beats up to B4 played through the
@@ -383,7 +397,67 @@ func (d *demoDelivery) replay(start time.Time) error {
 		s.Status.Proposal = d.proposal(s)
 	}
 	d.watchRegistry()
+	d.raiseRamp()
 	return nil
+}
+
+// rampService is the simulated service whose Stages Pacto created from the
+// installation ladder and that earned the service-wide raise: it takes no
+// part in the story, and team payments answers for it.
+const rampService = "receipts"
+
+// rampPromotions is how many verified promotes receipts' test Stage earned.
+const rampPromotions = 12
+
+// raiseRamp holds the one service-wide raise the promoter opened for
+// receipts: both Stages start autonomous with every promote held for a
+// person, test earned the raise and prod keeps asking. Simulated: the real
+// promoter plans it with delivery.PlanFor from the Stages' evidence.
+// ponytail: receipts has no story contract, so its Stages run no version
+// here and the 12 verified promotes are only the question's.
+func (d *demoDelivery) raiseRamp() {
+	for _, env := range []string{story.Test, story.Prod} {
+		s := newStage(rampService, env)
+		s.Spec.Approval.Always = true
+		if env == story.Test { // fed through a Flux OCIRepository, so no registry watch judges it
+			s.Spec.Candidates = delivery.Candidates{OCIRepositoryRef: &delivery.LocalRef{Name: rampService + "-candidates"}}
+		}
+		s.Status.Stream = delivery.Stream{ID: clusterID + "/" + env + "/" + rampService, Anchor: "registry.example/story/records@sha256:" + rampService + env, RegistryMode: "native"}
+		s.Status.Conditions = []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}, ready}
+		s.Status.Applier = adoptedApplier(s, d.clock())
+		d.streams[stageKey(env, rampService)] = &stream{}
+		d.stages = append(d.stages, s)
+	}
+	anchor := d.stage(story.Test, rampService)
+	prop := delivery.RampProposal{Anchor: delivery.StageRef{Name: rampService, Namespace: story.Test},
+		Stages: []string{stageKey(story.Test, rampService)}, Environments: []string{story.Test}, Promotions: rampPromotions}
+	q := delivery.RampQuestion(rampService, prop)
+	spec := delivery.OperationSpec{Type: delivery.TypeAutonomyRamp, Stage: rampService, Facet: delivery.FacetRamp,
+		Params: delivery.Params{Stages: prop.Stages}, Reason: q, Actor: delivery.Actor{User: story.Promoter.User}}
+	spec.IntentDigest = delivery.IntentDigest(spec, anchor.Spec)
+	at := stamp(d.clock())
+	class, by := story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
+	p := delivery.Plan{Predicted: delivery.PredictHeld, Question: q, IntentDigest: spec.IntentDigest,
+		Floor:    delivery.Floor{Human: true, Decision: delivery.Approve, Owners: []string{"payments"}},
+		Verdicts: []delivery.Verdict{{Gate: delivery.GateAutonomy, Phase: "pre", Result: delivery.Pass, Message: q}}}
+	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: story.Test, Name: rampService + "-ramp-0a1b2c3d4e",
+		UID: "op-ramp-" + rampService, CreationTimestamp: at}, Spec: spec}
+	o.Status.ActorClass, o.Status.ActorClassifiedBy = class, by
+	o.Status.Plan, o.Status.Verdicts, o.Status.Times.Admitted, o.Status.Phase, o.Status.Question = &p, p.Verdicts, at, delivery.PhaseHeld, q
+	d.ops = append(d.ops, o)
+}
+
+// applyRamp is the promoter concluding an approved service-wide raise: each
+// listed Stage stops asking a person for every promote, production keeps it.
+func (d *demoDelivery) applyRamp(o *delivery.OperationObject) {
+	for _, k := range o.Spec.Params.Stages {
+		ns, name, _ := strings.Cut(k, "/")
+		d.stage(ns, name).Spec.Approval.Always = false
+	}
+	o.Status.Question = ""
+	o.Status.Reason = "AutonomyRaised: " + d.stage(o.Metadata.Namespace, o.Spec.Stage).Spec.Service.Name + " automatic on " +
+		strings.Join(o.Spec.Params.Stages, ", ") + "; production keeps approval"
+	d.conclude(o, delivery.Succeeded, "")
 }
 
 // recheck is the promoter's re-check after release (the operator's
@@ -657,10 +731,10 @@ func (d *demoDelivery) spec(req delivery.Request, st *delivery.StageObject, acto
 	typ := cmpOr(req.Type, delivery.TypePromote)
 	t, ok := delivery.TypeByID(typ)
 	if !ok {
-		return delivery.OperationSpec{}, dashboard.Refuse(http.StatusBadRequest, "UnknownType", "unknown operation type "+typ)
+		return delivery.OperationSpec{}, dashboard.Refuse(http.StatusBadRequest, refusal.UnknownType, "unknown operation type "+typ)
 	}
 	if err := delivery.CheckCorrelationID(req.CorrelationID); err != nil {
-		return delivery.OperationSpec{}, dashboard.Refuse(http.StatusUnprocessableEntity, "Refused", err.Error()) // as the cluster dashboard answers it
+		return delivery.OperationSpec{}, dashboard.Refuse(http.StatusUnprocessableEntity, refusal.Refused, err.Error()) // as the cluster dashboard answers it
 	}
 	spec := delivery.OperationSpec{Type: typ, Stage: req.Stage, Facet: t.Facet, Reason: req.Reason, Cause: req.Cause,
 		Actor: delivery.Actor{User: actor.User, Groups: actor.Groups}, CorrelationID: req.CorrelationID}
@@ -671,12 +745,12 @@ func (d *demoDelivery) spec(req delivery.Request, st *delivery.StageObject, acto
 	case typ == delivery.TypeRollback:
 		cited := d.op(req.Namespace, req.Undoes)
 		if cited == nil {
-			return spec, dashboard.Refuse(http.StatusNotFound, "NotFound", "a rollback undoes one operation, and "+req.Undoes+" is not here")
+			return spec, dashboard.Refuse(http.StatusNotFound, refusal.NotFound, "a rollback undoes one operation, and "+req.Undoes+" is not here")
 		}
 		spec.Params = delivery.Params{From: cited.Status.Pointer.After, To: cited.Status.Pointer.Before, Undoes: cited.Metadata.UID}
 	case t.Facet == delivery.FacetPointer:
 		if versionOf(req.Stage, req.To) == "" {
-			return spec, dashboard.Refuse(http.StatusBadRequest, "UnknownVersion", req.To+" is not a version of "+req.Stage+" in this demo")
+			return spec, dashboard.Refuse(http.StatusBadRequest, refusal.UnknownVersion, req.To+" is not a version of "+req.Stage+" in this demo")
 		}
 		spec.Params = delivery.Params{From: cmpOr(req.From, st.Status.Pointer), To: req.To}
 	case t.Facet == delivery.FacetLevel:
@@ -699,7 +773,7 @@ func cmpOr(a, b string) string {
 func (d *demoDelivery) plan(req delivery.Request, actor story.Persona) (delivery.Plan, delivery.OperationSpec, error) {
 	st := d.stage(req.Namespace, req.Stage)
 	if st == nil {
-		return delivery.Plan{}, delivery.OperationSpec{}, dashboard.Refuse(http.StatusNotFound, "NotFound", "no Stage "+stageKey(req.Namespace, req.Stage))
+		return delivery.Plan{}, delivery.OperationSpec{}, dashboard.Refuse(http.StatusNotFound, refusal.NotFound, "no Stage "+stageKey(req.Namespace, req.Stage))
 	}
 	spec, err := d.spec(req, st, actor)
 	if err != nil {
@@ -721,7 +795,7 @@ func (d *demoDelivery) plan(req delivery.Request, actor story.Persona) (delivery
 	d.surroundings(&b, req)
 	in, err := b.PlanInput(context.Background())
 	if err != nil {
-		return delivery.Plan{}, spec, dashboard.Refuse(http.StatusBadRequest, "Unplannable", err.Error())
+		return delivery.Plan{}, spec, dashboard.Refuse(http.StatusBadRequest, refusal.Unplannable, err.Error())
 	}
 	in.Spec, in.Stage, in.Status = spec, st.Spec, st.Status
 	in.Status.Proposal = d.proposal(st)
@@ -784,12 +858,11 @@ func (d *demoDelivery) propose(req delivery.Request, actor story.Persona) (*deli
 	if err != nil {
 		return nil, p, err
 	}
-	if r := delivery.AdmitPrincipal(spec, actor.Class(), story.Policy); r != "" {
-		code, why, _ := strings.Cut(r, ": ")
+	if code, why := delivery.AdmitPrincipal(spec, actor.Class(), story.Policy); code != "" {
 		return nil, p, dashboard.Refuse(http.StatusForbidden, code, why) // as the cluster dashboard answers it
 	}
 	if req.IntentDigest != "" && req.IntentDigest != p.IntentDigest {
-		e := dashboard.Refuse(http.StatusConflict, "PlanStale", "the Stage moved since you planned; review the fresh plan and propose again")
+		e := dashboard.Refuse(http.StatusConflict, refusal.PlanStale, "the Stage moved since you planned; review the fresh plan and propose again")
 		fresh := d.answer(p, req, actor)
 		e.Plan = &fresh
 		if e.Differs = delivery.IntentDiffers(spec, d.stage(req.Namespace, req.Stage).Spec, req.IntentDigest); e.Differs != "" {
@@ -803,7 +876,7 @@ func (d *demoDelivery) propose(req delivery.Request, actor story.Persona) (*deli
 		why := delivery.AdmitRollback(spec, st.Status, &delivery.CitedOp{UID: cited.Metadata.UID, Type: cited.Spec.Type,
 			Applied: cited.Status.Applied, Pointer: cited.Status.Pointer}, actor.Class())
 		if why != "" {
-			return nil, p, dashboard.Refuse(http.StatusForbidden, "Refused", why)
+			return nil, p, dashboard.Refuse(http.StatusForbidden, refusal.Refused, why)
 		}
 	}
 	d.n++
@@ -1118,7 +1191,7 @@ func (d *demoDelivery) Operations(_ context.Context, ns string) ([]delivery.Oper
 }
 
 func notFound(what string) error {
-	return dashboard.Refuse(http.StatusNotFound, "NotFound", what+" is not here")
+	return dashboard.Refuse(http.StatusNotFound, refusal.NotFound, what+" is not here")
 }
 
 func (d *demoDelivery) Get(_ context.Context, ns, name string) (*delivery.OperationObject, error) {
@@ -1260,7 +1333,7 @@ func (d *demoDelivery) Approve(_ context.Context, ns, name string, decision deli
 	defer d.changed()
 	o := d.op(ns, name)
 	if o == nil || o.Status.Phase != delivery.PhaseHeld {
-		return "", dashboard.Refuse(http.StatusConflict, "NotHeld", name+" is not waiting for a decision")
+		return "", dashboard.Refuse(http.StatusConflict, refusal.NotHeld, name+" is not waiting for a decision")
 	}
 	return d.decide(o, d.caller(), decision, note, "recorder"), nil
 }
@@ -1304,6 +1377,8 @@ func (d *demoDelivery) decide(o *delivery.OperationObject, c delivery.Caller, de
 		d.conclude(o, delivery.Succeeded, delivery.AcceptedUnknown)
 	case o.Spec.Type == delivery.TypeTrust:
 		d.confirmSigner(o, c, approval)
+	case o.Spec.Type == delivery.TypeAutonomyRamp:
+		d.applyRamp(o)
 	default:
 		o.Status.Question = ""
 		d.start(o)
@@ -1319,7 +1394,7 @@ func (d *demoDelivery) Cancel(_ context.Context, ns, name string) error {
 	case i < 0:
 		return notFound("operation " + stageKey(ns, name))
 	case d.ops[i].Status.Applied || d.ops[i].Status.Phase == delivery.PhaseConcluded:
-		return dashboard.Refuse(http.StatusConflict, "TooLate", name+" already moved the pointer or concluded")
+		return dashboard.Refuse(http.StatusConflict, refusal.TooLate, name+" already moved the pointer or concluded")
 	}
 	d.ops = slices.Delete(d.ops, i, i+1)
 	d.changed()
@@ -1340,21 +1415,28 @@ func (d *demoDelivery) Describe(_ context.Context, st *delivery.StageObject, dig
 // and nothing here signed or checked that refusal. The refused promote shows
 // the row a cluster lists for a version the manifest inspector refused: it is
 // simulated, so it names no record (the tab keeps none for it) and says it is
-// not verified. All three are fixed data.
+// not verified. All three are fixed data. Beside them, the refused provision
+// of the narrative fleet (refusedProvision), once main wires it.
 func (d *demoDelivery) PublishRefusals(context.Context, string) (*dashboard.PublishRefusals, error) {
 	base, _ := story.Bundle("payments", "2.4.2")
 	tried, _ := story.Bundle("payments", "2.4.3")
 	c := diff.Compare(context.Background(), base.Contract, tried.Contract, base.FS, tried.FS).Classification
 	bump := diff.RequiredBump(c, "2.4.2")
-	return &dashboard.PublishRefusals{Completeness: "complete",
+	d.mu.Lock()
+	provision := clone(d.provisionRefused)
+	d.mu.Unlock()
+	refusedPublish := dashboard.PublishRefusal{Service: "payments", Version: "2.4.3", Check: "version", Baseline: "2.4.2",
+		RequiredBump: string(bump), Actor: story.PayAgent.User, At: stamp(d.now().Add(-3 * time.Hour)), Verified: false,
+		Reason: fmt.Sprintf("the change is %s, so it needs a %s bump from 2.4.2", c, bump)}
+	refusedPromote := dashboard.PublishRefusal{Service: "pay-agent", Version: "1.1.0", Check: "manifests", Namespace: story.Prod, Stage: "pay-agent",
+		Digest: story.ArtifactDigest("pay-agent", "1.1.0"), At: stamp(d.now().Add(-2 * time.Hour)),
+		Reason: "the manifest inspector refuses what the version applies: ClusterRoleBinding pay-agent-admin is cluster-scoped"}
+	return &dashboard.PublishRefusals{Completeness: "complete", Provision: provision,
 		Note: "Simulated: one fixed refused publish, one fixed refused promote and one fixed promote a member rejected, from the payments story; a cluster reads refused publishes and promotes from each service's contract bundle repository and delivery record stream, and a hub reads what its members refused from their request streams. " +
 			"The bump is computed by Pacto's diff; nothing here signed or checked the refused publish or the member's answer, and the refused promote is simulated with no record kept here.",
-		Refusals: []dashboard.PublishRefusal{{Service: "payments", Version: "2.4.3", Check: "version", Baseline: "2.4.2",
-			RequiredBump: string(bump), Actor: story.PayAgent.User, At: stamp(d.now().Add(-3 * time.Hour)), Verified: false,
-			Reason: fmt.Sprintf("the change is %s, so it needs a %s bump from 2.4.2", c, bump)},
-			{Service: "pay-agent", Version: "1.1.0", Check: "manifests", Namespace: story.Prod, Stage: "pay-agent",
-				Digest: story.ArtifactDigest("pay-agent", "1.1.0"), At: stamp(d.now().Add(-2 * time.Hour)),
-				Reason: "the manifest inspector refuses what the version applies: ClusterRoleBinding pay-agent-admin is cluster-scoped"},
+		Refusals: []dashboard.PublishRefusal{refusedPublish.Next(delivery.PublishRefusal{Service: refusedPublish.Service, Version: refusedPublish.Version,
+			Baseline: refusedPublish.Baseline, RequiredBump: refusedPublish.RequiredBump, Message: refusedPublish.Reason}.Refusal()),
+			refusedPromote.Next(refusal.New(refusal.ManifestRefused, story.Prod+"/pay-agent", refusedPromote.Reason)),
 			demoMemberRefusal()}}, nil
 }
 
@@ -1451,6 +1533,13 @@ const demoLeaf = "preview"
 // Members are the hub's member plans of service (source_clusters.go).
 func (d *demoDelivery) Members(_ context.Context, service string, envs []string) []delivery.MemberPlan {
 	return demoMemberPlans(service, envs)
+}
+
+// Heartbeat is a promoter that renewed its Lease just now: the demo's one
+// paused Stage says why through the DeliveryPaused it reported.
+func (d *demoDelivery) Heartbeat(context.Context) (*time.Time, *int32, error) {
+	now, duration := d.now(), int32(90)
+	return &now, &duration, nil
 }
 
 func (d *demoDelivery) Environments(context.Context) (*delivery.EnvironmentsView, []delivery.PlacementRow, bool, error) {

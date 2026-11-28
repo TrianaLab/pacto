@@ -57,7 +57,7 @@ type InferredOfferingFacts struct {
 	Generation int64      `json:"generation,omitempty" doc:"The source object's generation"`
 	Classes    []string   `json:"classes,omitempty" doc:"The classes its configuration schema offers"`
 	AsOf       *time.Time `json:"asOf,omitempty" doc:"When the producer made the record, from its signed manifest"`
-	Ref        string     `json:"ref,omitempty" doc:"The oci:// ref of the newest record: the from an acceptance (pacto declare offering:<name> --from, pacto_declare from) takes"`
+	Ref        string     `json:"ref,omitempty" doc:"The oci:// ref of the newest record: the start an acceptance takes (pacto block plan offering/<name> --start inferred:<ref>, pacto_declare from)"`
 	AcceptedAs *EntityRef `json:"acceptedAs,omitempty" doc:"The declared offering a person accepted it as, when visible"`
 }
 

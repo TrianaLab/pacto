@@ -569,6 +569,28 @@ Controller arguments derived from values
 {{- if include "pacto-operator.idp" . }}
 - --idp-recorder={{ include "pacto-operator.recorderState" . }}
 {{- end }}
+{{- if include "pacto-operator.crossplaneAdapter" . }}
+{{- $a := dig "adapter" dict (.Values.crossplane | default dict) }}
+- --crossplane-adapter-auto
+- --crossplane-adapter-image={{ (include "pacto-operator.image" (dict "ctx" . "image" .Values.delivery.image) | fromYaml).image }}
+- --crossplane-adapter-records-repository={{ include "pacto-operator.delivery.streamsRepository" . }}
+- --crossplane-adapter-recorder-trust={{ include "pacto-operator.crossplaneAdapter.recorderTrust" . }}
+{{- with dig "providerRepositories" list $a }}
+- --crossplane-adapter-provider-repositories={{ join "," . }}
+{{- end }}
+{{- with dig "resources" "requests" "cpu" "" $a }}
+- --crossplane-adapter-cpu-request={{ . }}
+{{- end }}
+{{- with dig "resources" "requests" "memory" "" $a }}
+- --crossplane-adapter-memory-request={{ . }}
+{{- end }}
+{{- with dig "resources" "limits" "cpu" "" $a }}
+- --crossplane-adapter-cpu-limit={{ . }}
+{{- end }}
+{{- with dig "resources" "limits" "memory" "" $a }}
+- --crossplane-adapter-memory-limit={{ . }}
+{{- end }}
+{{- end }}
 {{- end }}
 
 {{/*
@@ -1061,6 +1083,25 @@ trust Secret holds a public key (--evidence-server-auto).
 */}}
 {{- define "pacto-operator.evidenceManaged" -}}
 {{- if or .Values.evidence.enabled (include "pacto-operator.idp" .) }}true{{ end }}
+{{- end }}
+
+{{/*
+The Crossplane provider adapter the operator runs by itself
+(--crossplane-adapter-auto): profile idp, crossplane.adapter.enabled (a
+missing key reads as true) and the delivery recorder on, never under
+hardened. The operator still runs it only while Crossplane is served and the
+Evidence Server runs.
+*/}}
+{{- define "pacto-operator.crossplaneAdapter" -}}
+{{- if and (include "pacto-operator.idp" .) (not (include "pacto-operator.hardened" .)) (dig "adapter" "enabled" true (.Values.crossplane | default dict)) (include "pacto-operator.recorderEnabled" .) }}true{{ end }}
+{{- end }}
+
+{{/*
+The ConfigMap the delivery recorder publishes its identity in, as
+<delivery namespace>/<delivery fullname>-recorder-identity (<recorder>-trust is the chart's delivery.recorder.trust ConfigMap).
+*/}}
+{{- define "pacto-operator.crossplaneAdapter.recorderTrust" -}}
+{{- printf "%s/%s-recorder-identity" (include "pacto-operator.delivery.namespace" .) (include "pacto-operator.delivery.fullname" .) }}
 {{- end }}
 
 {{/*

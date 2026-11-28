@@ -32,6 +32,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/logging"
 	"github.com/trianalab/pacto/v4/pkg/override"
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 )
 
@@ -151,7 +152,7 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 	cmd.Flags().StringArray("auth", nil, "credential for a security scheme as name=value (repeatable)")
 	cmd.Flags().Bool("allow-writes", false, "expose mutating operations (POST/PUT/PATCH/DELETE) as tools")
 	cmd.Flags().Bool("fleet", false, "expose read-only operational-graph (fleet) query tools")
-	cmd.Flags().String("dashboard-url", "", "with --fleet: base URL of a Pacto dashboard; fleet answers then carry an href to each entity's page there")
+	cmd.Flags().String("dashboard-url", "", "with --fleet: base URL of a Pacto dashboard; fleet answers then carry an href to each entity's page there, and a pacto_create_service draft the page a person signs it at")
 	cmd.Flags().String("stats-read-registry", "", "with --fleet: the stats repository pacto_stats reads; it reads and never records. "+
 		"Over stdio the default is $PACTO_STATS_REGISTRY; over HTTP only this flag enables pacto_stats")
 	cmd.Flags().Bool("delivery", false, "expose the Pacto delivery tools over the ambient cluster")
@@ -396,6 +397,9 @@ func buildDeliveryMode(cmd *cobra.Command, svc *app.Service, d deps, fm *pactomc
 	// Over stdio the caller is this process's own user: members a hub
 	// detection names read unrestricted, as pacto delivery plan reads them.
 	id.members = newMemberDelivery(svc, mcpFleetOptions(cmd).ClusterJoins)
+	// The kubeconfig user reads every other context the fleet reads with
+	// that context's own credentials, as the fleet does.
+	id.entries = memoEntries(fleetEntries(svc, d, mcpFleetOptions(cmd)))
 	reads := mcpDeliveryReads(id, fm, deliveryNarrowing(flagNamespaces(cmd)))
 	return &pactomcp.DeliveryMode{API: mcpDelivery{Delivery: c, members: id.members}, Writes: caller.Class == delivery.ClassAgent, Caller: caller,
 		Reads: reads(c, ""), CallerAt: time.Now(), Installed: id.installedProbe(), InstalledAt: id.installedAt(), Refs: c}, nil
@@ -843,14 +847,14 @@ func mcpStatsProvider(cmd *cobra.Command, svc *app.Service, trusted bool, home f
 	return func(ctx context.Context, _ *auth.TokenInfo, full, view *fleet.Query, req pactomcp.StatsRequest) (*stats.Stats, error) {
 		now := statsNow()
 		if req.Registry != "" && !trusted {
-			return nil, errStatsRegistryOverHTTP
+			return nil, refusal.New(refusal.ArgumentInvalid, "registry", errStatsRegistryOverHTTP.Error())
 		}
 		repo := cmp.Or(req.Registry, flag)
 		if repo == "" {
 			repo = os.Getenv("PACTO_STATS_REGISTRY") // only a trusted server gets here without a flag
 		}
 		if repo == "" {
-			return nil, errNoStatsRegistryMCP
+			return nil, refusal.New(refusal.ArgumentInvalid, "registry", errNoStatsRegistryMCP.Error())
 		}
 		q, err := statsQuery(req.Since, req.Until, req.By, req.Service, []string{req.Kinds}, now)
 		if err != nil {

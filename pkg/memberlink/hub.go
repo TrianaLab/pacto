@@ -69,10 +69,10 @@ type Hub struct {
 	states map[string]*LinkState
 	// refusals is, per cluster and issuer, who was refused when, and the
 	// mark's expiry once enough distinct persons were.
-	refusals map[[2]string]*refusal
+	refusals map[[2]string]*issuerRefusal
 }
 
-type refusal struct {
+type issuerRefusal struct {
 	persons map[string]time.Time
 	until   time.Time
 }
@@ -88,7 +88,7 @@ func NewHub(opts HubOptions) (*Hub, error) {
 	if opts.Logger == nil {
 		opts.Logger = slog.Default()
 	}
-	return &Hub{opts: opts, links: map[string]*link{}, states: map[string]*LinkState{}, refusals: map[[2]string]*refusal{}}, nil
+	return &Hub{opts: opts, links: map[string]*link{}, states: map[string]*LinkState{}, refusals: map[[2]string]*issuerRefusal{}}, nil
 }
 
 // ServeHTTP upgrades a member's connection. Authentication is the signed
@@ -328,11 +328,11 @@ func (h *Hub) RefuseIssuer(uid, issuer string) {
 
 // refusal is the refusal record of uid and issuer, made when missing; the
 // caller holds h.mu.
-func (h *Hub) refusal(uid, issuer string) *refusal {
+func (h *Hub) refusal(uid, issuer string) *issuerRefusal {
 	key := [2]string{uid, issuer}
 	r := h.refusals[key]
 	if r == nil {
-		r = &refusal{persons: map[string]time.Time{}}
+		r = &issuerRefusal{persons: map[string]time.Time{}}
 		h.refusals[key] = r
 	}
 	return r

@@ -492,7 +492,7 @@ describe('service page: platform offerings', () => {
   // Resources is a fold (#600 P17): its meta counts the requests, failed first to open it.
   const section = (t: HTMLElement) => t.querySelector('[data-testid="fold-resources"]') as HTMLDetailsElement;
   const meta = (t: HTMLElement) => text(section(t).querySelector('.fold-meta'));
-  const FOOTER = "Resize or delete runs in the provider's tools. pacto_edit refuses a request the provider's schema rejects, and pacto validate and push fail on it.";
+  const FOOTER = "Where a provider's adapter runs, a resize or delete follows the new revision through a provision Operation and a stateful delete or shrink waits for a person; elsewhere it runs in the provider's tools. pacto_edit refuses a request the provider's schema rejects, and pacto validate and push fail on it.";
 
   it('lists each resource the service uses, with its provider, offering and range', async () => {
     const used = preview([

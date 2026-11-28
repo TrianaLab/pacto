@@ -3,8 +3,8 @@
 // certificate. Pacto runs no signing program; what it writes verifies with
 // standard Sigstore tooling.
 //
-// Experimental: not covered by semantic versioning. Delivery is Alpha, and
-// this API may change in a minor release.
+// Experimental: not covered by semantic versioning. This API may change in a
+// minor release.
 package signing
 
 import (

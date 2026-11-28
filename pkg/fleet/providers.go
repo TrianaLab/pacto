@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // LimitationProviderSourceDegraded: a detected-provider row is not available
@@ -90,6 +92,13 @@ const (
 	UseManagedResources = "managed-resources"
 	// ProviderCrossplane is the row of the Crossplane the operator detected.
 	ProviderCrossplane = "crossplane"
+	// ProviderProvisioner is the row of the provider adapter the operator
+	// runs under profile idp.
+	ProviderProvisioner = "provisioner"
+	// ProvisionerEvidenceOff starts the evidence of a provisioner row that is
+	// off because the Evidence Server is off; the row's first detail is the
+	// Evidence Server's reason.
+	ProvisionerEvidenceOff = "off: the Evidence Server is off"
 	// ProviderManagedResources is the row of the managed-resource objects
 	// the operator lists; a detail "unread <group>/<plural>" names a kind
 	// whose group appeared after install, so the chart grants no read of it.
@@ -102,6 +111,17 @@ const (
 // LimitationRegistryProbeFailed: Pacto could not probe a registry host, so it
 // does not know which mode it would use there.
 const LimitationRegistryProbeFailed = "REGISTRY_PROBE_FAILED"
+
+// Limitation codes of a consumable offering list (EntityFilter.Consumable).
+const (
+	// LimitationOfferingNotAccepted counts, per reason, the visible
+	// providers left out of the list; completeness is unchanged.
+	LimitationOfferingNotAccepted = string(refusal.OfferingNotAccepted)
+	// LimitationOfferingAcceptanceUnknown counts the providers whose
+	// acceptance Pacto could not check; the answer is partial, so a missing
+	// offering means unknown.
+	LimitationOfferingAcceptanceUnknown = "OFFERING_ACCEPTANCE_UNKNOWN"
+)
 
 // Limitation codes of a registry discovery source: why the golden paths and
 // offerings under a registry prefix may be more than it lists.

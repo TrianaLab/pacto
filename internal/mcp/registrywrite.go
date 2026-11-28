@@ -8,7 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
+	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/externalid"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
@@ -17,107 +19,13 @@ import (
 // agent's behalf follows it. A call plans by default (dry_run is true) and
 // returns the plan with its intent digest; it writes only with dry_run false
 // and that digest, and an agent's write is a draft a person accepts. Every
-// refusal carries a stable code from WriteRefusal and the command a person
+// refusal carries a stable code from pkg/refusal and the command a person
 // runs about it. pacto_declare is its first tool and pacto_accept its second; pacto_publish_plan and
 // pacto_publish stay outside it.
 
-// WriteRefusal is the stable code of a refused registry write. The enum is
-// published in each write tool's output schema.
-type WriteRefusal string
-
-// The write refusal codes. internal/app's declare refusals use the same
-// strings, the owner rule's come from pkg/delivery; IntentRequired,
-// ExecuteNeedsStdio, NotAllowed and ReviewFailed are this contract's own.
-const (
-	RefusalPlanStale              WriteRefusal = "PlanStale"
-	RefusalIntentRequired         WriteRefusal = "IntentRequired"
-	RefusalWorkloadNotFound       WriteRefusal = "WorkloadNotFound"
-	RefusalWorkloadAmbiguous      WriteRefusal = "WorkloadAmbiguous"
-	RefusalAlreadyDeclared        WriteRefusal = "AlreadyDeclared"
-	RefusalRangeNotProposed       WriteRefusal = "RangeNotProposed"
-	RefusalNoRegistry             WriteRefusal = "NoRegistry"
-	RefusalRegistryUnreadable     WriteRefusal = "RegistryUnreadable"
-	RefusalVersionConflict        WriteRefusal = "VersionConflict"
-	RefusalSignerNotAllowed       WriteRefusal = "SignerNotAllowed"
-	RefusalSignerUnverified       WriteRefusal = "SignerUnverified"
-	RefusalDraftNotFound          WriteRefusal = "DraftNotFound"
-	RefusalExecuteNeedsStdio      WriteRefusal = "ExecuteNeedsStdio"
-	RefusalBaselineNeedsMigration WriteRefusal = "BaselineNeedsMigration"
-	RefusalBundleRepoMismatch     WriteRefusal = "BundleRepoMismatch"
-	RefusalRepositoryUnknown      WriteRefusal = "RepositoryUnknown"
-	RefusalRepositoryUnconfirmed  WriteRefusal = "RepositoryUnconfirmed"
-	// The pull request codes: internal/gitexport's, and
-	// PullRequestNeedsLocalToken, an HTTP server's refusal of pr.
-	RefusalGitHostUnknown             WriteRefusal = "GitHostUnknown"
-	RefusalGitTokenMissing            WriteRefusal = "GitTokenMissing"
-	RefusalPullRequestFailed          WriteRefusal = "PullRequestFailed"
-	RefusalPullRequestNeedsLocalToken WriteRefusal = "PullRequestNeedsLocalToken"
-	// The claim codes: a claim names no owner, its repository holds another
-	// external system, it names no external system, or it would publish
-	// under pacto-inferred.
-	RefusalOwnerRequired           WriteRefusal = "OwnerRequired"
-	RefusalExternalMismatch        WriteRefusal = "ExternalMismatch"
-	RefusalExternalUnknown         WriteRefusal = "ExternalUnknown"
-	RefusalClaimRepositoryInferred WriteRefusal = "ClaimRepositoryInferred"
-	// The offering acceptance codes: an open parameter schema, a source
-	// that is no contribution or that no producer key verified, a bundle
-	// that offers another name, and no version.
-	RefusalOfferingSchemaOpen       WriteRefusal = "OfferingSchemaOpen"
-	RefusalOfferingSourceInvalid    WriteRefusal = "OfferingSourceInvalid"
-	RefusalOfferingSourceUnverified WriteRefusal = "OfferingSourceUnverified"
-	RefusalOfferingMismatch         WriteRefusal = "OfferingMismatch"
-	RefusalVersionRequired          WriteRefusal = "VersionRequired"
-	RefusalOfferingInvalid          WriteRefusal = "OfferingInvalid"
-	// An HTTP server's draft write: the caller may not update the workload,
-	// writes on behalf of someone else or into another workload's
-	// repository (NotAllowed), or the review of the caller failed.
-	RefusalNotAllowed   WriteRefusal = "NotAllowed"
-	RefusalReviewFailed WriteRefusal = "ReviewFailed"
-	// The pacto_accept codes.
-	RefusalAcceptNothingProposed    WriteRefusal = "AcceptNothingProposed"
-	RefusalFieldNotAcceptable       WriteRefusal = "FieldNotAcceptable"
-	RefusalBreakNotAnnounced        WriteRefusal = "BreakNotAnnounced"
-	RefusalNotPublished             WriteRefusal = "NotPublished"
-	RefusalPersonSigningUnavailable WriteRefusal = "PersonSigningUnavailable"
-	// The template:<namespace>/<name> codes: no such template, no catalog to
-	// read it from, a catalog that could not be read, a name no contract
-	// carries, a name a service already holds, and (an HTTP server's own) a
-	// catalog the installation did not configure.
-	RefusalTemplateNotFound           WriteRefusal = "TemplateNotFound"
-	RefusalTemplateCatalogUnset       WriteRefusal = "TemplateCatalogUnset"
-	RefusalTemplateCatalogUnavailable WriteRefusal = "TemplateCatalogUnavailable"
-	RefusalTemplateNameInvalid        WriteRefusal = "TemplateNameInvalid"
-	RefusalTemplateNameTaken          WriteRefusal = "TemplateNameTaken"
-	RefusalTemplateSourceUnverified   WriteRefusal = "TemplateSourceUnverified"
-	// The owner rule's codes, defined once in pkg/delivery.
-	RefusalOwnerSignerNotPerson  WriteRefusal = delivery.OwnerSignerNotPerson
-	RefusalOwnerSignerNotAllowed WriteRefusal = delivery.OwnerSignerNotAllowed
-	RefusalOwnerPolicyUnverified WriteRefusal = delivery.OwnerPolicyUnverified
-	RefusalOwnerSignerUnverified WriteRefusal = delivery.OwnerSignerUnverified
-)
-
-// writeRefusals is the enum, in the order the output schema lists it.
-var writeRefusals = []WriteRefusal{
-	RefusalPlanStale, RefusalIntentRequired, RefusalWorkloadNotFound, RefusalWorkloadAmbiguous, RefusalAlreadyDeclared,
-	RefusalRangeNotProposed, RefusalNoRegistry, RefusalRegistryUnreadable, RefusalVersionConflict,
-	RefusalSignerNotAllowed, RefusalSignerUnverified, RefusalDraftNotFound, RefusalExecuteNeedsStdio,
-	RefusalBaselineNeedsMigration, RefusalBundleRepoMismatch, RefusalRepositoryUnknown, RefusalRepositoryUnconfirmed,
-	RefusalGitHostUnknown, RefusalGitTokenMissing, RefusalPullRequestFailed, RefusalPullRequestNeedsLocalToken, RefusalNotAllowed, RefusalReviewFailed, RefusalAcceptNothingProposed, RefusalFieldNotAcceptable,
-	RefusalBreakNotAnnounced, RefusalNotPublished, RefusalPersonSigningUnavailable,
-	RefusalOwnerRequired, RefusalExternalMismatch, RefusalExternalUnknown, RefusalClaimRepositoryInferred, RefusalOfferingInvalid,
-	RefusalOfferingSchemaOpen, RefusalOfferingSourceInvalid, RefusalOfferingSourceUnverified, RefusalOfferingMismatch, RefusalVersionRequired,
-	RefusalTemplateNotFound, RefusalTemplateCatalogUnset, RefusalTemplateCatalogUnavailable, RefusalTemplateNameInvalid, RefusalTemplateNameTaken,
-	RefusalTemplateSourceUnverified,
-	RefusalOwnerSignerNotPerson, RefusalOwnerSignerNotAllowed, RefusalOwnerPolicyUnverified, RefusalOwnerSignerUnverified,
-}
-
-// Refused is a refused write: its code, what happened and the command a
-// person runs about it.
-type Refused struct {
-	Code    WriteRefusal `json:"code"`
-	Message string       `json:"message"`
-	CLI     string       `json:"cli"`
-}
+// Refused is a refused write: its code, the input it is about, what
+// happened and the command a person runs about it.
+type Refused = refusal.Refusal
 
 // DraftRef is the draft a write left: its tag, the bundle it pushed
 // (repo@digest) and whether it is signed.
@@ -139,8 +47,9 @@ type PullRequest struct {
 
 // WriteResult is what a write tool answers: the plan and its intent digest,
 // whether anything was written, the draft it left, the command a person
-// accepts that draft with, or the refusal; with pr, the pull request it
-// opened after the write or why that failed (the write stays).
+// accepts that draft with (the dashboard page for a created service), or the
+// refusal; with pr, the pull request it opened after the write or why that
+// failed (the write stays).
 type WriteResult struct {
 	Plan             any          `json:"plan,omitempty"`
 	IntentDigest     string       `json:"intentDigest,omitempty"`
@@ -150,72 +59,74 @@ type WriteResult struct {
 	Refusal          *Refused     `json:"refusal,omitempty"`
 	PullRequest      *PullRequest `json:"pullRequest,omitempty"`
 	PullRequestError *Refused     `json:"pullRequestError,omitempty"`
+	// Refusals are every refused input of a pacto_create_service plan, each
+	// at its field with the closest valid value and the fixes.
+	Refusals json.RawMessage `json:"refusals,omitempty"`
 }
 
 // dryRun is whether a call only plans: an unset dry_run does.
 func dryRun(arg *bool) bool { return arg == nil || *arg }
 
-// requireIntent refuses a write whose caller passed no intent digest, or
+// RequireIntent refuses a write whose caller passed no intent digest, or
 // one that is not the fresh plan's.
-func requireIntent(planned, passed string) *Refused {
+func RequireIntent(planned, passed string) *Refused {
 	switch {
 	case passed == "":
-		return &Refused{Code: RefusalIntentRequired, Message: "writing needs the intent_digest of the plan you reviewed: call again with dry_run true, " +
-			"review the plan, then pass its intent_digest with dry_run false"}
+		return refusal.New(refusal.IntentRequired, "intent_digest", "writing needs the intent_digest of the plan you reviewed: call again with dry_run true, "+
+			"review the plan, then pass its intent_digest with dry_run false")
 	case passed != planned:
-		return &Refused{Code: RefusalPlanStale, Message: "the plan changed since intent " + passed + " was reviewed; it is now " + planned +
-			": review the new plan and call again with its intent_digest"}
+		return refusal.StalePlan("intent_digest", passed, planned)
 	}
 	return nil
 }
 
-// writeResultSchema is a write tool's output schema, with the refusal enum.
+// writeResultSchema is a write tool's output schema, with the catalog's
+// refusal codes.
 func writeResultSchema() map[string]any {
-	codes := make([]string, len(writeRefusals))
-	for i, c := range writeRefusals {
-		codes[i] = string(c)
-	}
 	str := map[string]any{"type": "string"}
-	refusal := map[string]any{"type": "object", "required": []string{"code", "message", "cli"}, "properties": map[string]any{
-		"code": map[string]any{"type": "string", "enum": codes}, "message": str, "cli": str}}
-	return map[string]any{"type": "object", "required": []string{"executed"}, "properties": map[string]any{
+	schema := refusalSchema()
+	// A call that failed before it could tell whether it wrote answers only
+	// its refusal: executed is unknown then, so it is left out.
+	return map[string]any{"type": "object", "anyOf": []any{
+		map[string]any{"required": []string{"executed"}}, map[string]any{"required": []string{"refusal"}}}, "properties": map[string]any{
 		"plan":         map[string]any{},
 		"intentDigest": str,
 		"executed":     map[string]any{"type": "boolean"},
 		"acceptCLI":    str,
 		"draft": map[string]any{"type": "object", "properties": map[string]any{
 			"tag": str, "published": str, "signed": map[string]any{"type": "boolean"}}},
-		"refusal": refusal,
+		"refusal": schema,
 		"pullRequest": map[string]any{"type": "object", "properties": map[string]any{
 			"url": str, "login": str, "branch": str, "tokenSource": str}},
-		"pullRequestError": refusal,
+		"pullRequestError": schema,
+		"refusals":         map[string]any{"type": "array", "items": schema},
 	}}
 }
 
 // DeclareArgs are pacto_declare's arguments.
 type DeclareArgs struct {
-	Service      string   `json:"service"`
-	Namespace    string   `json:"namespace"`
-	Dir          string   `json:"dir"`
-	Registry     string   `json:"registry"`
-	Accept       []string `json:"accept"`
-	OnBehalfOf   string   `json:"on_behalf_of"`
-	DryRun       *bool    `json:"dry_run"`
-	IntentDigest string   `json:"intent_digest"`
-	MaxItems     int      `json:"max_items"`
-	CallWindow   string   `json:"call_window"`
-	Draft        bool     `json:"draft"`
+	Service      string   `json:"service,omitempty"`
+	Namespace    string   `json:"namespace,omitempty"`
+	Dir          string   `json:"dir,omitempty"`
+	Registry     string   `json:"registry,omitempty"`
+	Accept       []string `json:"accept,omitempty"`
+	OnBehalfOf   string   `json:"on_behalf_of,omitempty"`
+	DryRun       *bool    `json:"dry_run,omitempty"`
+	IntentDigest string   `json:"intent_digest,omitempty"`
+	MaxItems     int      `json:"max_items,omitempty"`
+	CallWindow   string   `json:"call_window,omitempty"`
+	Draft        bool     `json:"draft,omitempty"`
 	// PR, Repository, Folder and RepoMap are pacto declare's --pr,
 	// --repository, --folder and --repo-map (RepoMap stdio only).
-	PR         bool   `json:"pr"`
-	Repository string `json:"repository"`
-	Folder     string `json:"folder"`
-	RepoMap    string `json:"repo_map"`
+	PR         bool   `json:"pr,omitempty"`
+	Repository string `json:"repository,omitempty"`
+	Folder     string `json:"folder,omitempty"`
+	RepoMap    string `json:"repo_map,omitempty"`
 	// Owner, Name and Offering are set only on a claim (service
 	// external:<identity>): the owning team, the service name the claim
 	// publishes under and the platform offering it intends to join. Owner
 	// also names the owner of an accepted offering.
-	Owner    string `json:"owner"`
+	Owner    string `json:"owner,omitempty"`
 	Name     string `json:"name,omitempty"`
 	Offering string `json:"offering,omitempty"`
 	// Version and From are set only on an offering acceptance (service
@@ -246,11 +157,15 @@ func (a DeclareArgs) template() bool {
 	return strings.HasPrefix(a.Service, fleet.TemplateSubjectPrefix)
 }
 
-// Verb is the command a person runs for a: pacto claim for a claim, else
-// pacto declare.
+// Verb is the command a person runs for a: pacto claim for a claim, pacto
+// block plan for an offering or a template, else pacto declare.
 func (a DeclareArgs) Verb() string {
-	if _, ok := a.Claim(); ok {
+	_, offer := a.AcceptedOffering()
+	switch _, claim := a.Claim(); {
+	case claim:
 		return "pacto claim"
+	case offer || a.template():
+		return "pacto block plan"
 	}
 	return "pacto declare"
 }
@@ -268,22 +183,22 @@ func (a DeclareArgs) ArgsRefused() *Refused {
 	id, claim := a.Claim()
 	switch {
 	case a.Version != "" || a.From != "":
-		return &Refused{Code: RefusalFieldNotAcceptable, Message: "version and from are an offering acceptance's (service offering:<name>): " +
-			"call again without them", CLI: a.Command("")}
+		return refusal.New(refusal.FieldNotAcceptable, "version", "version and from are an offering acceptance's (service offering:<name>): "+
+			"call again without them").WithCLI(a.Command(""))
 	case claim && a.workloadArgs():
-		return &Refused{Code: RefusalFieldNotAcceptable, Message: "pacto claim takes owner, name, offering, registry, draft and intent: " +
-			"call again without namespace, dir, accept, max_items, call_window, pr, repository, folder and repo_map", CLI: a.Command("")}
+		return refusal.New(refusal.FieldNotAcceptable, "namespace", "pacto claim takes owner, name, offering, registry, draft and intent: "+
+			"call again without namespace, dir, accept, max_items, call_window, pr, repository, folder and repo_map").WithCLI(a.Command(""))
 	case claim:
 		if _, err := externalid.Parse(id); err != nil {
-			return &Refused{Code: RefusalExternalUnknown, Message: "service external:<identity> names no external identity: " +
-				"find its identity with pacto fleet search", CLI: "pacto claim <identity> --owner <team> --registry <registry>"}
+			return refusal.New(refusal.ExternalUnknown, "service", "service external:<identity> names no external identity: "+
+				"find its identity with pacto fleet search").WithCLI("pacto claim <identity> --owner <team> --registry <registry>")
 		}
 	case a.template() && (a.workloadArgs() || a.claimArgs()):
-		return &Refused{Code: RefusalFieldNotAcceptable, Message: "a golden path a catalog holds takes registry, draft and intent: " +
-			"call again without namespace, dir, accept, max_items, call_window, pr, repository, folder, repo_map, owner, name and offering", CLI: a.Command("")}
+		return refusal.New(refusal.FieldNotAcceptable, "namespace", "a golden path a catalog holds takes registry, draft and intent: "+
+			"call again without namespace, dir, accept, max_items, call_window, pr, repository, folder, repo_map, owner, name and offering").WithCLI(a.Command(""))
 	case a.claimArgs():
-		return &Refused{Code: RefusalFieldNotAcceptable, Message: "owner, name and offering are a claim's (service external:<identity>): " +
-			"a workload's owner, name and offering come from its contract", CLI: a.Command("")}
+		return refusal.New(refusal.FieldNotAcceptable, "owner", "owner, name and offering are a claim's (service external:<identity>): "+
+			"a workload's owner, name and offering come from its contract").WithCLI(a.Command(""))
 	}
 	return nil
 }
@@ -320,11 +235,11 @@ func (a DeclareArgs) workloadArgs() bool {
 func (a DeclareArgs) offeringRefused(name string) *Refused {
 	switch {
 	case !serviceNameRE.MatchString(name):
-		return &Refused{Code: RefusalFieldNotAcceptable, Message: "service offering:<name> names a lower-case offering of at most 63 characters: " +
-			"find its name with pacto_fleet_entities, kind offering and declaration inferred", CLI: "pacto fleet offerings --inferred"}
+		return refusal.New(refusal.FieldNotAcceptable, "service", "service offering:<name> names a lower-case offering of at most 63 characters: "+
+			"find its name with pacto_fleet_entities, kind offering and declaration inferred").WithCLI("pacto fleet offerings --inferred")
 	case a.workloadArgs() || a.Name != "" || a.Offering != "":
-		return &Refused{Code: RefusalFieldNotAcceptable, Message: "accepting an offering takes owner, version, from, registry, draft and intent: " +
-			"call again without namespace, dir, accept, max_items, call_window, pr, repository, folder, repo_map, name and offering", CLI: a.Command("")}
+		return refusal.New(refusal.FieldNotAcceptable, "namespace", "accepting an offering takes owner, version, from, registry, draft and intent: "+
+			"call again without namespace, dir, accept, max_items, call_window, pr, repository, folder, repo_map, name and offering").WithCLI(a.Command(""))
 	}
 	return nil
 }
@@ -341,10 +256,11 @@ func (a DeclareArgs) Command(intent string) string {
 	if id, ok := a.Claim(); ok {
 		return a.claimCommand(id, reg, intent)
 	}
-	parts := []string{"pacto declare", a.Service}
 	if a.template() {
-		parts = append(parts, "--backstage-url", "<backstage-url>")
+		_, name, _ := strings.Cut(a.Service, "/")
+		return app.DeclareRequest{TemplateSubject: a.Service, Service: name, Registry: reg}.Command(intent)
 	}
+	parts := []string{"pacto declare", a.Service}
 	if a.Namespace != "" {
 		parts = append(parts, "--namespace", a.Namespace)
 	}
@@ -378,18 +294,32 @@ func (a DeclareArgs) Command(intent string) string {
 // RefusalCLI is the command a person runs about a refusal of code that
 // names none: the pull request codes add what the person passes, every
 // other code replays the plan.
-func (a DeclareArgs) RefusalCLI(code WriteRefusal) string {
+func (a DeclareArgs) RefusalCLI(code refusal.Code) string {
 	pr := a
 	pr.PR = true
 	switch code {
-	case RefusalGitHostUnknown:
+	case refusal.GitHostUnknown:
 		return pr.Command("") + " --git-host github|gitlab|bitbucket|gitea"
-	case RefusalPullRequestFailed:
+	case refusal.PullRequestFailed:
 		return pr.Command("") + " --yes"
-	case RefusalGitTokenMissing, RefusalPullRequestNeedsLocalToken:
+	case refusal.GitTokenMissing, refusal.PullRequestNeedsLocalToken:
 		return pr.Command("")
 	}
 	return a.Command("")
+}
+
+// RefusalMCP is the pacto_declare call an agent makes about a refusal of
+// code: a replays as a dry run. A person code or a plan-binding code gets
+// none ("", so the catalog's read or plan tool stays): no next step routes
+// an agent around a person or re-proposes a stale plan.
+func (a DeclareArgs) RefusalMCP(code refusal.Code) string {
+	if e, _ := refusal.Lookup(code); e.Person || code == refusal.PlanStale || code == refusal.IntentRequired {
+		return ""
+	}
+	dry := true
+	a.DryRun, a.IntentDigest = &dry, ""
+	data, _ := json.Marshal(a) // ponytail: plain fields always marshal; omitempty keeps an unset one out of the replay, since "" fails its pattern
+	return "pacto_declare " + string(data)
 }
 
 // Declarer plans and writes declarations for pacto_declare. The command
@@ -424,18 +354,11 @@ type declaredRun struct {
 	} `json:"repository"`
 }
 
-// offeringCommand is the pacto declare offering:<name> a person runs for a,
-// with the flags that command defines. The --detected whose installation
-// key verifies from is the person's own: a stdio server's is its own
+// offeringCommand is the pacto block command a person runs for a, with
+// the flags that command defines. The --detected whose installation key
+// verifies from is the person's own: a stdio server's is its own
 // --detected, which a person's machine may not read.
 func (a DeclareArgs) offeringCommand(reg, intent string) string {
-	parts := []string{"pacto declare", a.Service, "--from", cmp.Or(a.From, "<contribution>"), "--detected", "k8s:<namespace>/<configmap>",
-		"--registry", reg, "--version", cmp.Or(a.Version, "<version>")}
-	if a.Owner != "" {
-		parts = append(parts, "--owner", a.Owner)
-	}
-	if intent != "" {
-		parts = append(parts, "--intent", intent)
-	}
-	return strings.Join(parts, " ")
+	return app.DeclareRequest{Service: a.Service, From: a.From, Detected: "k8s:<namespace>/<configmap>", Registry: reg, Version: cmp.Or(a.Version, "<version>"),
+		Owner: a.Owner}.Command(intent)
 }

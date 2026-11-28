@@ -106,18 +106,16 @@ func acceptSubject(opts *app.AcceptOptions, arg string) {
 	opts.Ref = arg
 }
 
-// printAccept prints the plan, then returns err: a refusal prints its
-// message and the command a person runs about it.
+// printAccept prints the plan, then returns err: main prints a refusal
+// with its next step.
 func printAccept(cmd *cobra.Command, json bool, p *app.AcceptPlan, err error) error {
-	var refusal *app.DeclareError
-	if errors.As(err, &refusal) && refusal.CLI != "" {
-		err = &declareRefusal{refusal}
-	}
+	var rf *app.DeclareError
+	errors.As(err, &rf)
 	if json {
 		return printJSONExit(cmd, struct {
 			*app.AcceptPlan
 			Refusal *app.DeclareError `json:"refusal,omitempty"`
-		}{p, refusal}, err)
+		}{p, rf}, err)
 	}
 	if p != nil {
 		printAcceptPlan(cmd.OutOrStdout(), p)
@@ -163,17 +161,15 @@ func printAcceptPlan(w io.Writer, p *app.AcceptPlan) {
 }
 
 // printAccepted prints what pacto accept did after the plan, then returns
-// err: a refusal prints its message and the command a person runs about it.
+// err: main prints a refusal with its next step.
 func printAccepted(cmd *cobra.Command, json bool, res *app.AcceptResult, err error) error {
-	var refusal *app.DeclareError
-	if errors.As(err, &refusal) && refusal.CLI != "" {
-		err = &declareRefusal{refusal}
-	}
+	var rf *app.DeclareError
+	errors.As(err, &rf)
 	if json {
 		return printJSONExit(cmd, struct {
 			*app.AcceptResult
 			Refusal *app.DeclareError `json:"refusal,omitempty"`
-		}{res, refusal}, err)
+		}{res, rf}, err)
 	}
 	if res == nil || res.Plan == nil {
 		return err

@@ -1,5 +1,7 @@
 package detect
 
+import "github.com/trianalab/pacto/v4/pkg/fleet"
+
 // EvidencePiece is the profile idp Evidence Server row: state (on, off or
 // unknown) and why, the objects it read (the trust Secret goes there, never
 // in why) and the detection's completeness and reason.
@@ -34,4 +36,12 @@ func RecorderPiece(state string) Entry {
 		value = "on"
 	}
 	return Entry{Kind: "recorder", Value: value, Evidence: why, Source: "chart values", Completeness: Complete}
+}
+
+// ProvisionerPiece is the profile idp provider adapter row: state (on, off or
+// unknown) and why, the details (the Evidence Server's reason when it is off
+// for that reason) and the detection's completeness and reason.
+func ProvisionerPiece(state, why string, details []string, completeness, reason string) Entry {
+	return Entry{Kind: fleet.ProviderProvisioner, Value: state, Evidence: why, Details: details,
+		Source: "operator provisioner gate", Completeness: completeness, Reason: reason}
 }

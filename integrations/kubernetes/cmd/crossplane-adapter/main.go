@@ -1,0 +1,114 @@
+/*
+Copyright 2026 TrianaLab.
+
+Licensed under the MIT License.
+See LICENSE file in the project root for full license text.
+*/
+
+// Command crossplane-adapter is Pacto's first-party provider adapter: it
+// reads the signed provision intents of its cluster from the registry,
+// renders them as Crossplane XRs or Claims and reports what it did, signed
+// with its own key, to the Evidence Server. It ships in the pacto-delivery
+// image and runs as its own Deployment. Every rule lives in
+// internal/crossplaneadapter; this is flag parsing and wiring only.
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+
+	"github.com/google/go-containerregistry/pkg/authn"
+	_ "k8s.io/client-go/plugin/pkg/client/auth"
+
+	"k8s.io/client-go/dynamic"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/log/zap"
+
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/crossplaneadapter"
+	"github.com/trianalab/pacto/v4/pkg/kubecluster"
+	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+)
+
+var version = "dev"
+
+func main() {
+	if err := run(os.Args[1:]); err != nil && !errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	fs := flag.NewFlagSet("crossplane-adapter", flag.ContinueOnError)
+	records := fs.String("records-repository", "",
+		"The repository (host/path) the delivery recorder pushes provision intents to.")
+	trust := fs.String("records-trust", "",
+		"The directory holding "+crossplaneadapter.SignerFile+" (the recorder's published identity) and, optionally, "+
+			crossplaneadapter.RecordTrustFile+" (extra record keys; only those scoped to this cluster's intent stream count).")
+	evidenceURL := fs.String("evidence-url", "",
+		"The Evidence Server the adapter posts its signed reports to. Empty: it posts nothing.")
+	keySecret := fs.String("key-secret", "", "The Secret holding the adapter's signing key, created by the operator.")
+	state := fs.String("state-configmap", "",
+		"The ConfigMap holding the seq of the last intent applied, created by the operator.")
+	namespace := fs.String("namespace", os.Getenv("POD_NAMESPACE"),
+		"The namespace of the key Secret and the state ConfigMap.")
+	interval := fs.Duration("interval", crossplaneadapter.DefaultInterval, "How often the adapter reads new intents.")
+	insecure := fs.String("insecure-registries", "", "Comma-separated registry hosts reached over plain HTTP.")
+	zopts := zap.Options{}
+	zopts.BindFlags(fs)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&zopts)))
+	if *records == "" || *trust == "" || *keySecret == "" || *state == "" || *namespace == "" {
+		return errors.New("--records-repository, --records-trust, --key-secret, --state-configmap " +
+			"and --namespace are required")
+	}
+
+	cfg, err := ctrl.GetConfig()
+	if err != nil {
+		return err
+	}
+	dyn, err := dynamic.NewForConfig(cfg)
+	if err != nil {
+		return err
+	}
+	kube, err := client.New(cfg, client.Options{})
+	if err != nil {
+		return err
+	}
+	ctx := ctrl.SetupSignalHandler()
+	cluster, err := kubecluster.ID(ctx, dyn)
+	if err != nil {
+		return err
+	}
+	verify, err := crossplaneadapter.LoadVerifier(*trust, cluster)
+	if err != nil {
+		return err
+	}
+	key, keyID, err := crossplaneadapter.LoadKey(ctx, kube, *namespace, *keySecret)
+	if err != nil {
+		return err
+	}
+	// The registry credentials are the mounted Docker config (DOCKER_CONFIG).
+	extra := strings.FieldsFunc(*insecure, func(r rune) bool { return r == ',' })
+	hosts := slices.Concat(oci.EnvInsecureRegistries(), extra)
+	repo, err := ocireferrer.Open(*records, ocireferrer.Options{Keychain: authn.DefaultKeychain, Insecure: hosts})
+	if err != nil {
+		return err
+	}
+	reg := oci.NewClient(authn.DefaultKeychain, oci.WithInsecureRegistries(hosts...))
+	log := ctrl.Log.WithName("crossplane-adapter")
+	log.Info("starting the Pacto Crossplane adapter", "version", version, "cluster", cluster, "keyId", keyID,
+		"evidence", *evidenceURL != "")
+	r := &crossplaneadapter.Runner{Repo: repo, Verify: verify, Cluster: cluster, Dynamic: dyn, Client: kube,
+		Namespace: *namespace, State: *state, Pull: reg.Pull, EvidenceURL: *evidenceURL, Key: key, KeyID: keyID,
+		Interval: *interval, Log: log}
+	return r.Start(ctx)
+}

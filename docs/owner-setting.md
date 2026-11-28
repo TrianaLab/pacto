@@ -9,7 +9,9 @@ pushed:
 
 ```text
 $ pacto declare invoices --registry ghcr.io/acme --yes
-refused: service.owner is attested as team payments (CODEOWNERS:7 at a1b2c3, signed by github.com/acme/invoices/.github/workflows/ci.yml); only payments members or default approvers (platform-admins) may set it
+refused: OWNER_SIGNER_NOT_ALLOWED
+  --owner: service.owner is attested as team payments (CODEOWNERS:7 at a1b2c3, signed by github.com/acme/invoices/.github/workflows/ci.yml); only payments members or default approvers (platform-admins) may set it
+  Next: pacto declare invoices --registry ghcr.io/acme --intent <digest>
 ```
 
 ## The rule

@@ -1,0 +1,313 @@
+package block
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	mmsemver "github.com/Masterminds/semver/v3"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v4/pkg/validation"
+)
+
+// The verdicts of a suite check and of a report.
+const (
+	VerdictPassed = "passed"
+	VerdictFailed = "failed"
+	// VerdictNotRun is a check this Pacto does not run yet.
+	VerdictNotRun = "not run"
+	// VerdictIncomplete is a report with no failed check and one not run:
+	// never read as passed.
+	VerdictIncomplete = "incomplete"
+)
+
+// CheckResult is one suite check's verdict and the refusals that failed it.
+type CheckResult struct {
+	Check    int
+	Name     string
+	Verdict  string
+	Refusals []refusal.Refusal
+}
+
+// Report is the conformance suite's verdict about one block, by digest:
+// failed when a check failed, incomplete when one did not run, passed only
+// when every check ran and passed.
+type Report struct {
+	Ref     Ref
+	Verdict string
+	Checks  []CheckResult
+}
+
+// suiteCheck is one numbered check of the suite; a nil run is not run yet.
+// unknown, when set and run refused nothing, says the check could not be
+// judged on what was read: it is then not run, with the refusals that say
+// why, never passed.
+type suiteCheck struct {
+	n       int
+	name    string
+	run     func(context.Context, *Kernel, Block) []refusal.Refusal
+	unknown func(context.Context, *Kernel, Block) ([]refusal.Refusal, bool)
+}
+
+// suite is the block conformance suite, in order. Checks 7 (upgrade
+// grading) and 9 (adapter render) are not run yet. Check 10 checks the
+// block's own suite files are in the bundle; Pacto never runs them.
+var suite = []suiteCheck{
+	{1, "identity and signature", identityCheck, signerUnknown},
+	{2, "closed and bounded", closedCheck, paramsUnread(true)},
+	{3, "tiers", tiersCheck, paramsUnread(false)},
+	{4, "defaults", defaultsCheck, paramsUnread(false)},
+	{5, "sensitive", sensitiveCheck, paramsUnread(false)},
+	{6, "outputs and requirements", outputsCheck, nil},
+	{7, "upgrade", nil, nil},
+	{8, "composition", compositionCheck, nil},
+	{9, "render", nil, nil},
+	{10, "own suite files", ownSuiteCheck, nil},
+}
+
+// Test runs the conformance suite on the block r pins. A block that cannot
+// be read fails check 1 and runs no other.
+func (k *Kernel) Test(ctx context.Context, r Ref) Report {
+	rep := Report{Ref: r}
+	b, err := k.resolve(ctx, r)
+	for _, c := range suite {
+		res := CheckResult{Check: c.n, Name: c.name, Verdict: VerdictNotRun}
+		switch {
+		case err != nil && c.n == 1:
+			res.Refusals = []refusal.Refusal{*err}
+		case err == nil && c.run != nil:
+			res.Refusals = c.run(ctx, k, b)
+		default:
+			rep.Checks = append(rep.Checks, res)
+			continue
+		}
+		if len(res.Refusals) == 0 && c.unknown != nil {
+			if why, unknown := c.unknown(ctx, k, b); unknown {
+				res.Refusals = why
+				rep.Checks = append(rep.Checks, res)
+				continue
+			}
+		}
+		res.Verdict = VerdictPassed
+		if len(res.Refusals) > 0 {
+			res.Verdict = VerdictFailed
+		}
+		rep.Checks = append(rep.Checks, res)
+	}
+	rep.Verdict = VerdictPassed
+	for _, c := range rep.Checks {
+		if c.Verdict == VerdictFailed {
+			rep.Verdict = VerdictFailed
+			break
+		}
+		if c.Verdict == VerdictNotRun {
+			rep.Verdict = VerdictIncomplete
+		}
+	}
+	return rep
+}
+
+// CheckParams runs the suite's parameter checks on a draft block before it
+// is published: closed (T1), tiers (T2), defaults (T4) and sensitive (T3).
+func CheckParams(ctx context.Context, b Block) []refusal.Refusal {
+	var out []refusal.Refusal
+	for _, c := range suite[1:5] {
+		out = append(out, c.run(ctx, nil, b)...)
+	}
+	return out
+}
+
+// identityCheck: the version the bundle declares is semver, and a signer
+// that verified is one the installation's trust policy accepts. The digest
+// pin was checked when the block was read (BlockRefNotPinned).
+func identityCheck(ctx context.Context, k *Kernel, b Block) []refusal.Refusal {
+	var out []refusal.Refusal
+	at := b.Ref.String()
+	if _, err := mmsemver.StrictNewVersion(b.Version); err != nil {
+		out = append(out, *refusal.New(refusal.ContractInvalid, "service.version", fmt.Sprintf("%s declares version %q, which is no semver version", at, b.Version)))
+	}
+	if trust := k.facts(ctx).Trust; b.Provenance.Signer != "" && trust != nil && !slices.Contains(trust.Signers, b.Provenance.Signer) {
+		out = append(out, *refusal.New(refusal.BlockSignatureUnverified, at, at+": its signer "+b.Provenance.Signer+" is not one the trust policy accepts"))
+	}
+	return out
+}
+
+// signerUnknown: no signature of the block verified, or no trust policy
+// was read, so whether its signer is accepted is unknown, which a person
+// decides: check 1 is not run, never failed on a check that did not run.
+func signerUnknown(ctx context.Context, k *Kernel, b Block) ([]refusal.Refusal, bool) {
+	at := b.Ref.String()
+	switch {
+	case b.Provenance.Signer == "":
+		// ponytail: the block registry verifies no signature yet, so this is every block's answer; drop the CLI override once it does.
+		return []refusal.Refusal{*refusal.New(refusal.BlockSignatureUnverified, at, at+": no signature of it was verified, so whether its signer is accepted is unknown").
+			WithCLI("verify the block's signature before you use it, as pacto block test verifies none yet")}, true
+	case k.facts(ctx).Trust == nil:
+		return []refusal.Refusal{*refusal.New(refusal.BlockSignatureUnverified, at, at+": no trust policy was read, so whether its signer "+b.Provenance.Signer+" is accepted is unknown")}, true
+	}
+	return nil, false
+}
+
+// paramsUnread: a parameter space not read in full is not judged; the
+// first parameter check carries why.
+func paramsUnread(say bool) func(context.Context, *Kernel, Block) ([]refusal.Refusal, bool) {
+	return func(_ context.Context, _ *Kernel, b Block) ([]refusal.Refusal, bool) {
+		if b.ParamsUnread == "" {
+			return nil, false
+		}
+		if !say {
+			return nil, true
+		}
+		return []refusal.Refusal{*refusal.New(refusal.OfferingSchemaOpen, "configurations", "the parameters were not judged: "+b.ParamsUnread)}, true
+	}
+}
+
+// closedCheck: the parameters are a closed space (schemax.OpenPaths). A
+// block with no parameters has nothing open.
+func closedCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
+	if b.Params == nil {
+		return nil
+	}
+	var out []refusal.Refusal
+	for _, p := range schemax.OpenPaths(map[string]any(b.Params)) {
+		out = append(out, *refusal.New(refusal.OfferingSchemaOpen, p, "the parameters are open at "+p))
+	}
+	return out
+}
+
+// eachNode calls f on every schema node of b's parameters with its path.
+func eachNode(b Block, f func(path string, node map[string]any)) {
+	var walk func(path string, node any)
+	walk = func(path string, node any) {
+		m, ok := node.(map[string]any)
+		if !ok {
+			return
+		}
+		f(path, m)
+		props, _ := m["properties"].(map[string]any)
+		for _, k := range sortedKeys(props) {
+			walk(path+".properties."+k, props[k])
+		}
+		walk(path+".items", m["items"])
+	}
+	walk("schema", map[string]any(b.Params))
+}
+
+// sortedKeys is m's keys in order.
+func sortedKeys(m map[string]any) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// tiersCheck: every tier a node declares is contract or tunable (a node
+// that declares none is contract).
+func tiersCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
+	var out []refusal.Refusal
+	eachNode(b, func(path string, m map[string]any) {
+		if t, has := m[schemax.TierKeyword]; has && t != schemax.TierContract && t != schemax.TierTunable {
+			out = append(out, *refusal.New(refusal.ContractInvalid, path, fmt.Sprintf("%s %v is neither %s nor %s", schemax.TierKeyword, t, schemax.TierContract, schemax.TierTunable)))
+		}
+	})
+	return out
+}
+
+// defaultsCheck: every default validates against its own node, and the
+// defaults together pass Check. Required values are the consumer's to set,
+// and an open space and a sensitive default are checks 2 and 5.
+func defaultsCheck(ctx context.Context, _ *Kernel, b Block) []refusal.Refusal {
+	var out []refusal.Refusal
+	eachNode(b, func(path string, m map[string]any) {
+		if d, has := m["default"]; has && !validation.ValueAccepted(m, d) {
+			out = append(out, *refusal.New(refusal.ParameterOutOfRange, path, fmt.Sprintf("the default %v is outside its own node", d)))
+		}
+	})
+	if len(out) > 0 {
+		return out
+	}
+	props, _ := b.Params["properties"].(map[string]any)
+	snippet := map[string]any{}
+	for k, p := range props {
+		if node, ok := p.(map[string]any); ok && node["default"] != nil {
+			snippet[k] = node["default"]
+		}
+	}
+	for _, r := range Check(ctx, Input{Block: b, Values: snippet}) {
+		if !slices.Contains([]refusal.Code{refusal.ParameterRequired, refusal.OfferingSchemaOpen, refusal.ParameterSensitive}, r.Code) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// sensitiveCheck: no writeOnly node holds a default, enum, example or
+// const, and no bundle file holds a URL that carries a credential.
+func sensitiveCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
+	var out []refusal.Refusal
+	eachNode(b, func(path string, m map[string]any) {
+		for _, k := range []string{"default", "enum", "examples", "const"} {
+			if _, has := m[k]; has && m["writeOnly"] == true {
+				out = append(out, *refusal.New(refusal.ParameterSensitive, path, "a sensitive field holds a "+k))
+			}
+		}
+	})
+	for _, name := range sortedFiles(b.Files) {
+		tokens := strings.FieldsFunc(string(b.Files[name]), func(r rune) bool { return strings.ContainsRune(" \t\r\n\"',", r) })
+		if slices.ContainsFunc(tokens, schemax.SensitiveValue) {
+			out = append(out, *refusal.New(refusal.ParameterSensitive, name, name+" holds a URL that carries a credential"))
+		}
+	}
+	return out
+}
+
+// sortedFiles is the bundle's file names in order.
+func sortedFiles(files map[string][]byte) []string {
+	names := make([]string, 0, len(files))
+	for n := range files {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// outputsCheck: outputs name keys only, never a value, and every external
+// requirement has a readiness claim that checks it once set up.
+func outputsCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
+	var out []refusal.Refusal
+	for _, o := range b.Produces {
+		if o.Name == "" || strings.ContainsAny(o.Name, "=:") {
+			out = append(out, *refusal.New(refusal.ContractInvalid, "produces["+o.Kind+"]", fmt.Sprintf("output %q is no key name", o.Name)))
+		}
+	}
+	for _, q := range b.Requires {
+		if q.Kind == RequirementExternal && q.Readiness == "" {
+			out = append(out, *refusal.New(refusal.ContractInvalid, "requires["+q.Name+"]", "external requirement "+q.Name+" declares no readiness claim that checks it once set up"))
+		}
+	}
+	return out
+}
+
+// compositionCheck: everything the block requires resolves by digest, with
+// no cycle.
+func compositionCheck(ctx context.Context, k *Kernel, b Block) []refusal.Refusal {
+	_, out := k.Resolve(ctx, []Ref{b.Ref})
+	return out
+}
+
+// ownSuiteCheck: every file of the block's own checks[] suite is in the
+// bundle the digest names, so the verdict is about that digest.
+func ownSuiteCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
+	var out []refusal.Refusal
+	for _, c := range b.Suite {
+		if len(b.Files[c.File]) == 0 {
+			out = append(out, *refusal.New(refusal.ContractInvalid, "checks["+c.Name+"]", "suite file "+c.File+" is not in the bundle"))
+		}
+	}
+	return out
+}

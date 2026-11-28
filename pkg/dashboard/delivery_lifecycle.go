@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 type lifecycleInput struct {
@@ -35,7 +36,7 @@ func (s *Server) deliveryLifecycle(ctx context.Context, in *lifecycleInput) (*li
 	}
 	q := delivery.LifecycleQuery{Service: in.Service, Domain: in.Domain, Digest: in.Digest, Version: in.Version, Contract: in.Contract}
 	if err := q.Check(); err != nil {
-		return nil, Refuse(http.StatusBadRequest, "LifecycleInvalid", err.Error())
+		return nil, Refuse(http.StatusBadRequest, refusal.LifecycleInvalid, err.Error())
 	}
 	stages, _, l, err := s.lists(ctx, api, false)
 	if err != nil {
@@ -46,17 +47,17 @@ func (s *Server) deliveryLifecycle(ctx context.Context, in *lifecycleInput) (*li
 	revs := describeAll(ctx, api, len(ds), func(i int) (*delivery.StageObject, string) { return from[i], ds[i] })
 	r, note, err := delivery.ResolveLifecycleDigest(q, revs, delivery.LifecycleGaps(gap, l.Unreadable, l.Completeness != "complete"))
 	if miss := (*delivery.LifecycleMiss)(nil); errors.As(err, &miss) && miss.Definite {
-		return nil, Refuse(http.StatusNotFound, "LifecycleNotFound", err.Error())
+		return nil, Refuse(http.StatusNotFound, refusal.LifecycleNotFound, err.Error())
 	}
 	if err != nil {
-		return nil, Refuse(http.StatusBadRequest, "LifecycleUnresolved", err.Error())
+		return nil, Refuse(http.StatusBadRequest, refusal.LifecycleUnresolved, err.Error())
 	}
 	hs, errs := historiesOf(ctx, api, stages, true)
 	var read []delivery.StageHistory
 	for i, h := range hs {
 		switch {
 		case errs[i] != nil:
-			l.Unreadable = append(l.Unreadable, stages[i].Metadata.Namespace+"/"+stages[i].Metadata.Name+": "+errs[i].Error())
+			l.Unreadable = append(l.Unreadable, delivery.StageKey(stages[i].Metadata, stages[i].Metadata.Name)+": "+errs[i].Error())
 		case h != nil:
 			sh := delivery.StageHistory{Namespace: stages[i].Metadata.Namespace, History: *h}
 			sh.Stage.Name = stages[i].Metadata.Name // read by index: the host may name it otherwise

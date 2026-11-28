@@ -454,7 +454,7 @@ func audit[T any](ctx context.Context, stages []delivery.StageObject, read func(
 func (d *Delivery) HistoryAll(ctx context.Context, namespace string, of delivery.ServiceRef) (*delivery.HistoriesAnswer, error) {
 	ctx, cancel := context.WithTimeout(ctx, auditTimeout) // the walk counts against the audit's time
 	defer cancel()
-	w, err := d.auditStages(ctx, namespace, of)
+	w, err := d.auditStages(ctx, namespace, of, true)
 	if err != nil {
 		return nil, err
 	}
@@ -576,14 +576,19 @@ func (w auditWalk) read(ns string) bool { return w.Everywhere || slices.Contains
 // every namespace for "". A caller who may not list Stages cluster-wide gets
 // the Stages of each namespace it can read, and every namespace it cannot is
 // named in Forbidden. Only the Stages of service of are kept in Stages when
-// it names one, and only those count toward the walk's bound.
-func (d *Delivery) auditStages(ctx context.Context, namespace string, of delivery.ServiceRef) (auditWalk, error) {
+// it names one, and only those count toward the walk's bound. anyDomain is
+// for a person's query: one that names no domain keeps the service's Stages
+// in every domain (each row names its own), since a person who types
+// --service payments rarely knows the registry domain the ladder wrote. A
+// service key keeps the strict rule, so another domain's payments is never
+// read as this one.
+func (d *Delivery) auditStages(ctx context.Context, namespace string, of delivery.ServiceRef, anyDomain bool) (auditWalk, error) {
 	all, err := d.Stages(ctx, namespace)
 	if namespace != "" || !apierrors.IsForbidden(err) {
 		if err != nil {
 			return auditWalk{}, err
 		}
-		w := auditWalk{All: all, Stages: ofService(slices.Clone(all), of), Everywhere: namespace == ""}
+		w := auditWalk{All: all, Stages: ofService(slices.Clone(all), of, anyDomain), Everywhere: namespace == ""}
 		if namespace != "" {
 			w.Listed = []string{namespace}
 		}
@@ -602,7 +607,7 @@ func (d *Delivery) auditStages(ctx context.Context, namespace string, of deliver
 	g.SetLimit(auditParallel)
 	for i, ns := range nss {
 		g.Go(func() error {
-			per[i], errs[i] = d.namespaceStages(ctx, ns.Metadata.Name, of, &read)
+			per[i], errs[i] = d.namespaceStages(ctx, ns.Metadata.Name, of, anyDomain, &read)
 			return nil
 		})
 	}
@@ -616,14 +621,14 @@ func (d *Delivery) auditStages(ctx context.Context, namespace string, of deliver
 		}
 		w.All = append(w.All, per[i]...)
 	}
-	w.Stages = ofService(slices.Clone(w.All), of)
+	w.Stages = ofService(slices.Clone(w.All), of, anyDomain)
 	return w, nil
 }
 
 // namespaceStages lists one namespace's Stages for the walk, unless the walk
 // already read auditLimit Stages of service of or ran out of time; read
 // counts the ones of service of.
-func (d *Delivery) namespaceStages(ctx context.Context, ns string, of delivery.ServiceRef, read *atomic.Int64) ([]delivery.StageObject, error) {
+func (d *Delivery) namespaceStages(ctx context.Context, ns string, of delivery.ServiceRef, anyDomain bool, read *atomic.Int64) ([]delivery.StageObject, error) {
 	switch {
 	case read.Load() >= auditLimit:
 		return nil, fmt.Errorf("namespace %s was not read: one walk reads at most %d Stages", ns, auditLimit)
@@ -631,13 +636,20 @@ func (d *Delivery) namespaceStages(ctx context.Context, ns string, of delivery.S
 		return nil, fmt.Errorf("namespace %s was not read: %w", ns, ctx.Err())
 	}
 	s, err := d.Stages(ctx, ns)
-	read.Add(int64(len(ofService(slices.Clone(s), of))))
+	read.Add(int64(len(ofService(slices.Clone(s), of, anyDomain))))
 	return s, err
 }
 
-// ofService keeps the Stages of service of; an empty of keeps them all.
-func ofService(stages []delivery.StageObject, of delivery.ServiceRef) []delivery.StageObject {
-	return slices.DeleteFunc(stages, func(st delivery.StageObject) bool { return !delivery.OfService(st, of.Name, of.Domain) })
+// ofService keeps the Stages of service of; an empty of keeps them all. With
+// anyDomain, an of that names no domain matches the service in every domain.
+func ofService(stages []delivery.StageObject, of delivery.ServiceRef, anyDomain bool) []delivery.StageObject {
+	return slices.DeleteFunc(stages, func(st delivery.StageObject) bool {
+		domain := of.Domain
+		if anyDomain && domain == "" {
+			domain = st.Spec.Service.Domain
+		}
+		return !delivery.OfService(st, of.Name, domain)
+	})
 }
 
 // Histories reads the history of each of stages.
@@ -673,7 +685,7 @@ func (d *Delivery) VerifyAll(ctx context.Context, namespace string) (*delivery.S
 	}
 	ctx, cancel := context.WithTimeout(ctx, auditTimeout)
 	defer cancel()
-	w, err := d.auditStages(ctx, namespace, delivery.ServiceRef{})
+	w, err := d.auditStages(ctx, namespace, delivery.ServiceRef{}, false)
 	if err != nil {
 		return nil, err
 	}

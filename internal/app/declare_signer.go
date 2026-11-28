@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/sigstore/sigstore/pkg/oauthflow"
@@ -193,7 +195,7 @@ func (s *Service) loginDeclareSigner(ctx context.Context, o declareSigning) (sig
 	if !c.MayDeclare {
 		c.Why = "the login names no person (" + id.ClassifiedBy + "): this run writes a draft"
 	} else if err := checkInstallationSigner(id, o.Policy); err != nil {
-		return signerChoice{}, &DeclareError{Code: codeSignerNotAllowed, Message: err.Error()}
+		return signerChoice{}, refusal.New(refusal.SignerNotAllowed, "--sign-key", err.Error())
 	}
 	c.Signer, err = declareKeyless(o, tok)
 	return c, err

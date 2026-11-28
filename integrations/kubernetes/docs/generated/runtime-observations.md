@@ -168,6 +168,8 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `PUBLISH_NEEDS_SERVICE_VERSION` | `InvalidVersion` |
 | `ParameterNotDeclared` | `ConfigurationViolation` |
 | `ParameterOutOfRange` | `ConfigurationViolation` |
+| `ParameterRequired` | `MissingConfiguration` |
+| `ParameterSensitive` | `ConfigurationViolation` |
 | `SCHEMA_ERROR` | `SchemaViolation` |
 | `SCHEMA_VIOLATION` | `SchemaViolation` |
 | `STATELESS_PERSISTENT_CONFLICT` | `StateMismatch` |
@@ -175,6 +177,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `UNSUPPORTED_PACTO_VERSION` | `InvalidVersion` |
 | `VALUES_WITHOUT_SCHEMA` | `MissingConfiguration` |
 | `WORKLOAD_MISMATCH` | `RuntimeDrift` |
+| `WrapWouldChangeWorkload` | `ConfigurationViolation` |
 | `YAML_PARSE_ERROR` | `SchemaViolation` |
 
 ### Severity `warning`
@@ -190,6 +193,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `DEPENDENCY_VERSION_MISMATCH` | `RuntimeDrift` |
 | `ENVIRONMENT_VALUES_UNVERIFIED` | `UnresolvedReference` |
 | `POLICY_REF_NOT_ENFORCED` | `UnresolvedReference` |
+| `PUBLISH_BUILD_DEPRECATED` | `OutdatedVersion` |
 | `TAG_NOT_DIGEST` | `InvalidReference` |
 
 ### Severity `unknown`

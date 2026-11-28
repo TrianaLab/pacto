@@ -13,7 +13,8 @@
   import { hashParam } from './lib/hashQuery.svelte.ts';
   import UpdateBar from './components/UpdateBar.svelte';
   import { api } from './lib/api.ts';
-  import { entityMiraURL } from './lib/delivery.ts';
+  import { entityMiraURL } from './lib/mira.ts';
+  import { createQueryOf } from './lib/createService.ts';
   import { session as auth, me, loadSession, hostSignsIn, teamGroups, personLabel } from './lib/session.svelte.ts';
   import { consumeSignInLink } from './lib/signInLink.ts';
   import Person from './components/Person.svelte';
@@ -523,13 +524,14 @@
   {:else if route.view === 'fleet-offerings'}
     <LazyView load={loadFleetOfferingsView} text={route.params.text || ''} offset={route.params.offset || ''}
       limit={route.params.limit || ''} lifecycle={route.params.lifecycle || ''} failed={route.params.failed || ''}
-      inferred={route.params.inferred || ''} sort={route.params.sort || ''} {refreshTick} />
+      inferred={route.params.inferred || ''} consumable={route.params.consumable || ''} sort={route.params.sort || ''} {refreshTick} />
   {:else if route.view === 'fleet-golden-paths'}
     <LazyView load={loadFleetGoldenPathsView} text={route.params.text || ''} offset={route.params.offset || ''}
       limit={route.params.limit || ''}
       sort={route.params.sort || ''} declaration={route.params.declaration || ''} declare={route.params.declare || ''}
       signed={route.params.signed || ''} canAccept={capabilities?.declareTemplate === true}
-      declares={capabilities ? capabilities.declare === true : null} {refreshTick} />
+      declares={capabilities ? capabilities.declare === true : null} canCreate={capabilities?.createService === true}
+      portalCreateURL={capabilities?.portalCreateURL || ''} {refreshTick} />
   {:else if route.view === 'metrics'}
     <LazyView load={loadFleetMetricsView} {capabilities}
       servicesOffset={route.params.servicesOffset || ''} servicesLimit={route.params.servicesLimit || ''} depth={route.params.depth || ''}
@@ -568,7 +570,8 @@
     {#key route.params.kind + '@@' + route.params.key}
       <LazyView load={loadFleetEntityView} kind={route.params.kind} entityKey={route.params.key} correlation={route.params.correlationID || ''}
         changesQuery={{ kind: route.params.changesKind || '', offset: route.params.changesOffset || '', limit: route.params.changesLimit || '', section: route.params.section || '' }} {refreshTick} {deliveryState} miraURL={entityMiraURL(capabilities)}
-        canDeclare={capabilities?.declare === true} portal={capabilities?.portal ?? null} declareQuery={{ open: route.params.declare === '1', signed: route.params.signed || '' }} />
+        canDeclare={capabilities?.declare === true} portal={capabilities?.portal ?? null} declareQuery={{ open: route.params.declare === '1', signed: route.params.create === '1' ? '' : route.params.signed || '' }}
+        createService={capabilities?.createService === true} portalCreateURL={capabilities?.portalCreateURL || ''} createQuery={createQueryOf(route.params)} />
     {/key}
   {:else if route.view === 'fleet-person'}
     {#key route.params.id}

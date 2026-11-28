@@ -39,7 +39,7 @@ What the chart installs:
 - Optional: the node agent `DaemonSet` (`nodeAgent.enabled`, off by default), in its own namespace (`nodeAgent.namespace`, default `pacto-node-agent`) that the chart creates privileged for Pod Security, with a `ValidatingAdmissionPolicy` binding each agent's writes to its own node
 - Optional: upstream Flux 2.10.1 (`idp.flux.install`, profile idp only), its source, kustomize and helm controllers vendored under `files/flux/` and upgraded with this release. Privilege: the Flux ClusterRoles, the cluster-admin ClusterRoleBinding upstream gives kustomize-controller and helm-controller (each applier object runs as its namespace's ServiceAccount under the lockdown) and the CRDs. Uninstalling Pacto or turning the value off leaves Flux running; see [IDP mode](https://pacto.run/latest/integrations/kubernetes/delivery-setup/#idp-mode) for the exit path
 
-The operator controller never modifies your workloads. It only reads them and reports whether they match their contracts. The same chart ships an opt-in delivery component (alpha, `delivery.enabled`), its own `Deployment`, which decides which version runs where and moves Flux or Argo CD source pointers. Its own admission policies guard each promotion. See [Delivery](https://pacto.run/latest/integrations/kubernetes/delivery/).
+The operator controller never modifies your workloads. It only reads them and reports whether they match their contracts. The same chart ships an opt-in delivery component (`delivery.enabled`), its own `Deployment`, which decides which version runs where and moves Flux or Argo CD source pointers. Its own admission policies guard each promotion. See [Delivery](https://pacto.run/latest/integrations/kubernetes/delivery/).
 
 ## Installation
 
@@ -213,6 +213,7 @@ The chart follows security best practices by default:
 |---|---|---|
 | Evidence Server | The registry serves OCI Referrers, a subject or subject prefix is set on that registry (default `oci://<registry>/` when `registry` has a path) and the trust Secret (`<fullname>-evidence-trust` or `evidence.trust.existingSecret`) holds a non-empty `.pub` key, or the `evidence.trust.configKey` key when that is set | Remove the keys from the trust Secret, or leave profile idp |
 | Recorder | A streams repository and exactly one complete signing method, with `delivery.recorder.enabled` unset | `delivery.recorder.enabled=false` |
+| Crossplane provider adapter | Crossplane is served (`apiextensions.crossplane.io/v1`), the Evidence Server runs, the recorder runs and has published its identity, and `crossplane.adapter.enabled` is true | `crossplane.adapter.enabled=false`, which removes the Deployment and keeps every XR, Claim and its data |
 | Upstream Crossplane | `idp.crossplane.install=true`; refused outside idp, under hardened and where another Crossplane runs | `idp.crossplane.install=false`, which keeps Crossplane's CRDs and resources |
 
 The privilege idp adds:
@@ -220,6 +221,7 @@ The privilege idp adds:
 - Pacto delivery's ClusterRoles, and the recorder's ClusterRole when the recorder runs
 - The read of ServiceMonitors and PodMonitors
 - `create`, `delete`, `get`, `patch` and `update` on Deployments and Services in the release namespace, for the Evidence Server
+- For the Crossplane provider adapter, its own ServiceAccount `<fullname>-crossplane-adapter` with a ClusterRole that aggregates only the per-XRD aggregate-to-edit ClusterRoles Crossplane's RBAC manager creates (labels `rbac.crossplane.io/aggregate-to-edit: "true"` and `rbac.crossplane.io/xrd`), so it writes only the XRs and Claims of installed XRDs and never `crossplane:aggregate-to-edit`, which grants Secrets and Crossplane packages; read on XRDs and Compositions; `get` on the namespaced Helm `Release` and Kubernetes `Object` resources a wrapped workload composes, which it compares and never writes; and `get` and `update` by name on its key Secret and state ConfigMap, which the operator creates. The operator gains `create` on Secrets and `patch` by name on `<fullname>-evidence-managed-trust` (the trust entry that lets the adapter's key report `ResourceProvisioned` only) and `get` on the recorder's identity ConfigMap in the delivery namespace; the recorder gains `create` on ConfigMaps and `get` and `update` by name on that ConfigMap
 - With `idp.crossplane.install=true` only, the upstream Crossplane chart's RBAC: the `crossplane` ServiceAccount writes CRDs, Secrets, ServiceAccounts, Services, Deployments and webhook configurations cluster-wide, the `rbac-manager` ServiceAccount may escalate and bind ClusterRoles, and the `crossplane:masters` group is bound to `crossplane-admin`
 
 ### Cluster inventory

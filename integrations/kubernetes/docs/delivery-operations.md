@@ -1,8 +1,5 @@
 # Delivery reference: plan, propose and approve
 
-!!! warning "Alpha"
-    Delivery is new: its settings and commands may still change.
-
 How a change is planned, proposed and approved, for
 [Pacto delivery](delivery.md). Setting up a Stage is in
 [Delivery reference: setup and gates](delivery-setup.md). To see first where
@@ -55,6 +52,19 @@ operation. It changes no pointer: a confirmed signer becomes a pin, and its
 versions still pass every gate. See
 [confirm a new signer](delivery-security.md#confirm-a-new-signer).
 
+## Provision an offering
+
+Under profile idp, the promoter raises an Operation of type
+`delivery.pacto.trianalab.io/provision`, named `<stage>-provision-<10 hex>`,
+when the revision running in the Stage's environment asks an accepted offering
+for a change. Its plan lists every create, update, replace and delete, and its
+`spec.params.planDigest` binds the approval to those changes. A destructive
+change or a production environment always waits for a person. It moves no
+pointer: `Succeeded` means the signed intent was handed to the provider's
+adapter, and Resources shows what the adapter reports. Plan one with
+`pacto delivery plan --type provision`. See
+[Provision with the first-party adapter](../../first-party-adapter.md).
+
 ## Cancel and roll back
 
 `cancel` works until the pointer moves; after that,
@@ -104,7 +114,7 @@ placed counts everywhere and, as a consumer, asks a person.
 | Agent (its service account or `pacto:agents`) | propose, read and cancel its own operations | approve, freeze, unfreeze, write status, edit the pointer |
 | Person | propose, read and cancel any operation, approve a question when they may update the workload (and, with team narrowing, are in a team asked), freeze, unfreeze | write status (beyond clearing a Stage's `upstreamSeen`) |
 | Break-glass (`pacto:break-glass`) | override and edit `spec.ref.digest` | |
-| Promoter | write status and raise its own operations | sign or push |
+| Promoter | write status, raise its own operations and open an `autonomy-ramp` | sign or push |
 | Recorder | write the record fields and finalizer, an Approval's `status.record`, `spec.record` and `spec.signedAt`; sign and push records | anything else |
 
 Admission requires an Approval's `spec.by` and `spec.groups` to match the
@@ -120,6 +130,13 @@ an Approval does not count. Once given, an Approval's spec cannot
 change; the promoter makes its operation its owner, so deleting the operation
 deletes its Approvals. A break-glass edit of the pointer is never undone: it
 is recorded as a witnessed override and the Stage freezes.
+
+Only the promoter may create an `autonomy-ramp` operation, the
+[service-wide raise](delivery-environments.md#the-service-wide-raise), and
+names ending in `-ramp-<10 hex>` are reserved to it. Its `params.stages` is
+part of the intent digest, so the approval binds exactly the Stages it lists.
+An approval of it counts only when the approver may update the workload of
+the first Stage and of every listed Stage.
 
 With the [recorder](delivery-signed-approvals.md) on, an
 Approval counts only once its signed record exists and verifies. The recorder
