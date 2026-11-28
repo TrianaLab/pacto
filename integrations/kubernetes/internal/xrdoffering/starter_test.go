@@ -91,7 +91,7 @@ func TestStarterOfferingsMatchMapper(t *testing.T) {
 		name := filepath.Base(dir)
 		xrd := unstructuredFile(t, xrdPath)
 		files, _ := filepath.Glob(filepath.Join(dir, "composition-*.yaml"))
-		var comps []unstructured.Unstructured
+		comps := make([]unstructured.Unstructured, 0, len(files))
 		for _, f := range files {
 			comps = append(comps, unstructuredFile(t, f))
 		}

@@ -10,7 +10,7 @@ spec:
   names: {kind: PostgreSQL, plural: postgresqls}
   scope: Namespaced
   versions:
-    - name: v1alpha1
+    - name: v1
       served: true
       referenceable: true
       schema:

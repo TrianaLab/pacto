@@ -10,7 +10,7 @@ kind: Composition
 metadata:
   name: seaweedfs
 spec:
-  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1alpha1, kind: Bucket}
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Bucket}
   mode: Pipeline
   pipeline:
     - step: compose
@@ -145,7 +145,7 @@ spec:
               ingress:
                 - from: [{podSelector: {}}]
             ---
-            apiVersion: catalog.pacto.trianalab.io/v1alpha1
+            apiVersion: catalog.pacto.trianalab.io/v1
             kind: Bucket
             status:
               secretName: {{ $name }}-s3

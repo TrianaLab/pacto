@@ -11,7 +11,7 @@ kind: Composition
 metadata:
   name: jetstream
 spec:
-  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1alpha1, kind: Queue}
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Queue}
   mode: Pipeline
   pipeline:
     - step: compose
@@ -165,7 +165,7 @@ spec:
               NATS_STREAM: {{ $name }}
               NATS_SUBJECTS: {{ $name }}.>
             ---
-            apiVersion: catalog.pacto.trianalab.io/v1alpha1
+            apiVersion: catalog.pacto.trianalab.io/v1
             kind: Queue
             status:
               configMapName: {{ $name }}-nats

@@ -9,7 +9,7 @@ kind: Composition
 metadata:
   name: small
 spec:
-  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1alpha1, kind: PostgreSQL}
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}
   mode: Pipeline
   pipeline:
     - step: compose
@@ -69,7 +69,7 @@ spec:
               cluster: {name: {{ $name }}}
             {{- end }}
             ---
-            apiVersion: catalog.pacto.trianalab.io/v1alpha1
+            apiVersion: catalog.pacto.trianalab.io/v1
             kind: PostgreSQL
             status:
               secretName: {{ $name }}-app

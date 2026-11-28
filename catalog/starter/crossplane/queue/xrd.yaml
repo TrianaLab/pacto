@@ -11,7 +11,7 @@ spec:
   names: {kind: Queue, plural: queues}
   scope: Namespaced
   versions:
-    - name: v1alpha1
+    - name: v1
       served: true
       referenceable: true
       schema:
