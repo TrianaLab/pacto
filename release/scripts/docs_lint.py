@@ -329,6 +329,11 @@ def selftest_anatomy() -> None:
     for want, page in cases.items():
         got = "\n".join(anatomy_violations("p.md", page))
         assert want in got, f"anatomy leg missed {want!r}: {got!r}"
+    hero = """<a href="{{ 'demo/' | url }}#/fleet">d</a><a href="{{ 'a/' | url }}">a</a><a href="#x">in page</a>"""
+    body = "[b](b.md) [c](c.md#y) [again](c.md) [up](#top)\n"
+    assert landing_violations("i.md", body, hero) == [], "landing leg rejects four targets"
+    assert "5 targets" in "".join(landing_violations("i.md", body + "[e](e.md)", hero)), \
+        "landing leg missed a fifth target"
 
 
 def check_budgets(files: list[str]) -> None:
@@ -453,12 +458,36 @@ def anatomy_violations(rel: str, raw: str) -> list[str]:
     return out
 
 
+# The landing is the one exception (`anatomy: landing`): it has no `## Next`,
+# because its paths are the hero's one action and the three pillar cards
+# (plan Decision 2). It links exactly four targets, counted over the page body
+# and the hero template it renders under; in-page anchors do not count.
+HERO = os.path.join(REPO_ROOT, "overrides", "home.html")
+HERO_LINK = re.compile(r"""href="\{\{ '([^']*)' \| url \}\}""")
+LANDING_TARGETS = 4
+
+
+def landing_violations(rel: str, raw: str, hero: str) -> list[str]:
+    targets = {t.split("#")[0].removesuffix(".md").removesuffix("/")
+               for t in LINK.findall(prose(raw)) + HERO_LINK.findall(hero) if not t.startswith("#")}
+    if len(targets) != LANDING_TARGETS:
+        return [f"{rel}: the landing links {len(targets)} targets (want {LANDING_TARGETS}: "
+                f"the demo and three pillar pages): {', '.join(sorted(targets))}"]
+    return []
+
+
 def check_anatomy(rows: list[dict]) -> None:
     bad: list[str] = []
     for r in rows:
-        if r.get("anatomy") and os.path.exists(os.path.join(REPO_ROOT, r["path"])):
-            with open(os.path.join(REPO_ROOT, r["path"]), encoding="utf-8") as fh:
-                bad += anatomy_violations(r["path"], fh.read())
+        if not r.get("anatomy") or not os.path.exists(os.path.join(REPO_ROOT, r["path"])):
+            continue
+        with open(os.path.join(REPO_ROOT, r["path"]), encoding="utf-8") as fh:
+            raw = fh.read()
+        if r["anatomy"] == "landing":
+            with open(HERO, encoding="utf-8") as fh:
+                bad += landing_violations(r["path"], raw, fh.read())
+        else:
+            bad += anatomy_violations(r["path"], raw)
     report(f"(f) page anatomy ({sum(1 for r in rows if r.get('anatomy'))} pages opted in)", bad)
 
 

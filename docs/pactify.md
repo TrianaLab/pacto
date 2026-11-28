@@ -30,7 +30,7 @@ You need:
   works for this page. The optional signed [record](glossary.md#record) of each
   change is stored next to what you publish, in a registry that serves OCI
   Referrers. Without records a Stage stops at advise; see
-  [What delivery needs](index.md#what-delivery-needs);
+  [What delivery needs](integrations/kubernetes/delivery.md#what-delivery-needs);
 - a CI that hands out an OIDC token (GitHub Actions or GitLab CI), so Pacto
   signs keyless, or a cosign key pair if you sign with a key;
 - for step 4, a Kubernetes cluster (1.30 or later), `kubectl` and `helm`.

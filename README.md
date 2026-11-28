@@ -21,7 +21,7 @@ A contract is one YAML file per service: who owns it, what it offers, which
 services it calls and which of their versions it accepts. You publish it to
 the OCI registry you already run.
 
-**[Documentation](https://pacto.run)** · **[Quickstart](https://pacto.run/latest/quickstart)** · **[Specification](https://pacto.run/latest/contract-reference)** · **[Examples](https://pacto.run/latest/examples)** · **[Live demo](https://pacto.run/latest/demo/#/fleet)**
+**[Live demo](https://pacto.run/latest/demo/#/fleet)** · **[Pacto for agents](https://pacto.run/latest/mcp-integration/)** · **[Quickstart](https://pacto.run/latest/quickstart/)** · **[Adopt Pacto in minutes](https://pacto.run/latest/platform-engineers/)** · **[Documentation](https://pacto.run)**
 
 > **Why Pacto exists:** [MANIFEST.md](MANIFEST.md)
 
@@ -222,8 +222,17 @@ uninstalling.
 
 Full documentation at **[pacto.run](https://pacto.run)**.
 
-[Where to start](https://pacto.run/latest/#where-to-start) picks the page for
-what you came to do.
+Start where the site starts: the
+[live demo](https://pacto.run/latest/demo/#/fleet), then the path for what you
+came to do.
+
+- **Context:** [Pacto for agents](https://pacto.run/latest/mcp-integration/)
+  connects an agent over MCP.
+- **Breaking-change impact:** the [Quickstart](https://pacto.run/latest/quickstart/)
+  writes a contract and checks a change.
+- **Delivery and the IDP side:**
+  [Adopt Pacto in minutes](https://pacto.run/latest/platform-engineers/) puts
+  Pacto on your platform.
 
 Every term is in the [glossary](https://pacto.run/latest/glossary/), and every
 command in the [CLI reference](https://pacto.run/latest/cli-reference).

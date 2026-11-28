@@ -61,7 +61,7 @@ person has raised it up [the autonomy ladder](../../autonomy.md).
 [record](../../glossary.md#record) in your registry. The signature shows the record was not
 changed later. Anyone can check who asked for what, who approved and what each
 check said. Records are off until you turn on the [recorder](../../glossary.md#recorder), and
-they need a registry that serves [OCI Referrers](../../index.md#what-delivery-needs).
+they need a registry that serves [OCI Referrers](#what-delivery-needs).
 
 ## Who is asked and why
 
@@ -129,6 +129,30 @@ names who accepted it.
   another tool also defines a Stage.
 - **AI agents** get the same tools through `pacto mcp --delivery`. MCP is the
   common way AI agents call tools. There is no approve tool.
+
+## What delivery needs
+
+Contracts work anywhere, and the [runtime checks](../../runtime-conformance.md)
+work on Linux. Delivery, the part that moves versions, is opt-in. It needs:
+
+- Kubernetes 1.30 or later, with Flux or Argo CD.
+- Your container registry, to hold contracts and versions.
+- For signed records, and so for the two automatic levels, any OCI registry.
+  Pacto checks whether it serves the OCI Referrers API (the feature that lets
+  a registry list the files attached to an image) and otherwise writes each
+  record as a write-once tag, as on GitHub's registry.
+- For checks on error rates after a release, traces in
+  [Mira](https://github.com/trianalab/mira), an OpenTelemetry trace store, or
+  a check you call over HTTP. Without them Pacto still checks the contract.
+- For a person to approve anything, a cluster that can tell how recently that
+  person signed in to your company login. That works where you set the
+  Kubernetes API server's flags yourself (tested on kind). EKS, GKE and AKS
+  are not verified yet. Where it does not work, nobody can approve, so no Stage
+  can move up the ladder. See
+  [where approving works](delivery-identity.md#where-approving-works).
+
+To try it, start a new service on observe, where Pacto moves nothing, or open
+the [live demo](../../examples/dashboard-demo.md) in your browser.
 
 ## Reference
 

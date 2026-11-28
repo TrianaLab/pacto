@@ -181,113 +181,93 @@ extra_javascript:
 # -- a first-time visitor should be able to try Pacto before absorbing it. Every
 # label is a word a reader would search for, and no two entries share a label.
 nav:
-  # Six tabs at most, so the header fits at 1280px. "Get started" holds one
-  # group or page per reader, in the order a newcomer meets them: someone deciding
-  # whether Pacto fits, a platform engineer pactifying a service, an approver, an
-  # auditor and an agent operator. Reference pages sit at the end and are never
-  # required reading. README.md and docs/index.md "Where to start" use the same paths.
+  # Six tabs at most, so the header fits at 1280px, and at most six entries per
+  # tab (docs_lint.py --stats prints both). The order follows the reader
+  # journeys of #494:
+  # - Home offers the live demo and three pillar paths: context leads to the
+  #   agent journey, breaking-change impact to the quickstart (the developer
+  #   journey) and delivery and the IDP side to "Adopt Pacto in minutes" (the
+  #   platform-engineer journey).
+  # - Get started holds the newcomer path and the three journey entries only.
+  # - Guides are grouped by pillar, in the order a reader meets them, with
+  #   Extend last.
+  # - Concepts explain each idea once; other pages link to them.
+  # - Reference is complete and never required reading.
+  # A page that a later phase merges keeps its own entry next to the page it
+  # merges into (release/docs-inventory.yaml `to`) until that phase merges it.
+  # README.md uses the same three journeys.
   - Home: index.md
   - Get started:
-      - What Pacto is:
-          - Why Pacto: why-pacto.md
-          - The autonomy ladder: autonomy.md
-          - Manifesto and OCIOps: manifesto.md
-          - How Pacto relates to other tools: comparison.md
-          - Glossary: glossary.md
-      - Try it:
-          - Live dashboard demo: examples/dashboard-demo.md
+      - Try the live demo:
+          - examples/dashboard-demo.md
           - Guided tour: examples/demo-tour.md
           - Run it locally: examples/compose-demo.md
           - Try it on Kubernetes: examples/kubernetes-demo.md
-      - Pactify your first service:
-          - Installation: installation.md
-          - Quickstart: quickstart.md
+      - Quickstart: quickstart.md
+      - Installation: installation.md
+      - Adopt Pacto in minutes:
+          - platform-engineers.md
+          - Quickstart profile: integrations/kubernetes/quickstart.md
+      - Pacto for agents: mcp-integration.md
+  - Guides:
+      - Context:
+          - Ask questions about your organization: ask-your-organization.md
+          - Investigate a problem with Mira: investigate-a-problem.md
+          - The fleet map: fleet-map.md
+          - Measure what Pacto does: measure-what-pacto-does.md
+      - Impact:
+          - Write and check contracts: developers.md
           - Generate contracts from what you already have: bootstrap-contracts.md
+          - Approve or unblock a change: pactify-decide.md
+          - Pactify a service: pactify.md
           - Put it in your repository: ci.md
           - Move an existing pipeline: ci-from-pipeline.md
-          - Pactify a service: pactify.md
-      - Approve or unblock a change: pactify-decide.md
-      - Verify a record: verify-a-record.md
-      - Drive Pacto from an agent: mcp-integration.md
-  - Guides:
-      - For developers: developers.md
-      - For platform engineers: platform-engineers.md
-      - Ask questions about your organization: ask-your-organization.md
-      - Investigate a problem with Mira: investigate-a-problem.md
-      - Provision infrastructure through contracts: provision-infrastructure.md
-      - Provision with the first-party adapter: first-party-adapter.md
-      - Create a service from a golden path: golden-paths.md
-      - Export services to Backstage: backstage.md
-      - Sit on top of any IDP: any-idp.md
-      - Export from the registry offline: backstage-registry.md
-      - Read owners from your Backstage catalog: backstage-catalog.md
-      - Example contracts: examples/index.md
-      - Composition patterns: patterns/index.md
-      - CI with GitHub Actions: github-actions.md
-      - Measure what Pacto does: measure-what-pacto-does.md
-  - How Pacto decides:
-      - How delivery works: integrations/kubernetes/delivery.md
-      - The model: model.md
-      - Operational graph: operational-graph.md
-      - The fleet map: fleet-map.md
-      - Fleet views: fleet-tools.md
-      - Impact analysis: impact.md
-      - Impact consumers and evidence: impact-consumers.md
-      - Ask what happens if: impact-what-if.md
-      - What runtime conformance checks: runtime-conformance.md
-      - Run a command under Pacto: runtime-run.md
-      - Watch a host with pacto agent: runtime-agent.md
-  - Reference:
-      - Ladder reference: autonomy-reference.md
-      - Operational graph reference: operational-graph-reference.md
-      - Operational graph tallies: operational-graph-tallies.md
-      - Clusters and target keys: operational-graph-clusters.md
-      - Multi-cluster: multi-cluster.md
-      - Member clusters: member-clusters.md
-      - Install members: install-members.md
-      - Inferred services: operational-graph-inferred.md
-      - Detected providers: operational-graph-providers.md
-      - Calls that leave the cluster: operational-graph-egress.md
-      - Calls a service mesh records: operational-graph-mesh.md
-      - External catalog reference: external-catalog-reference.md
-      - Inferred contracts: inferred-contracts.md
-      - Platform offerings reference: platform-offerings.md
-      - Inferred offerings: inferred-offerings.md
-      - Offering availability and lifecycle: offering-availability.md
-      - Golden paths reference: golden-paths-reference.md
-      - MCP reference:
-          - MCP reference: mcp-reference.md
-          - MCP publish and delivery tools: mcp-delivery-tools.md
-      - Publish reference: publishing.md
-      - Publish from CI: publish-from-ci.md
-      - Who may set a service owner: owner-setting.md
-      - Run record reference: run-record-reference.md
-      - Refusal reference: refusal-reference.md
-      - Dashboard reference:
-          - The service page: dashboard-service-page.md
-          - A service's changes and history: service-changes.md
-          - Dashboard authentication: integrations/kubernetes/dashboard-authentication.md
-          - Who sees what in the dashboard: integrations/kubernetes/dashboard-access.md
-          - Dashboard container: dashboard-docker.md
-      - Delivery reference:
-          - Approvals: integrations/kubernetes/delivery-identity.md
-          - Agents: integrations/kubernetes/delivery-agents.md
-          - Signed records and history: integrations/kubernetes/delivery-records.md
-          - Signed approvals: integrations/kubernetes/delivery-signed-approvals.md
-          - Record keys: integrations/kubernetes/delivery-record-keys.md
-          - Run records: integrations/kubernetes/delivery-run-records.md
-          - Setup and gates: integrations/kubernetes/delivery-setup.md
-          - Environments and the installation ladder: integrations/kubernetes/delivery-environments.md
-          - IDP mode: integrations/kubernetes/delivery-idp.md
+          - CI with GitHub Actions: github-actions.md
+      - Delivery and IDP:
+          - GitOps promotion gates: integrations/kubernetes/gitops.md
+          - Kargo promotion gate: integrations/kubernetes/gitops-kargo.md
+          - Create a service from a golden path: golden-paths.md
+          - Provision infrastructure through contracts: provision-infrastructure.md
+          - Provision with the first-party adapter: first-party-adapter.md
           - Plan, propose and approve: integrations/kubernetes/delivery-operations.md
           - Status, progress and lifecycle: integrations/kubernetes/delivery-status.md
-          - Health checks: integrations/kubernetes/delivery-health.md
-          - Eval providers: integrations/kubernetes/delivery-evals.md
-          - Appliers: integrations/kubernetes/delivery-reach.md
-          - Several clusters: integrations/kubernetes/delivery-members.md
-          - Security model: integrations/kubernetes/delivery-security.md
           - Leave Pacto delivery: integrations/kubernetes/delivery-exit.md
-      - Contract reference:
+          - Install the operator: integrations/kubernetes/installation.md
+          - Choose an installation profile: integrations/kubernetes/profiles.md
+          - Several clusters: multi-cluster.md
+          - Member clusters: member-clusters.md
+          - Deliver to member clusters: integrations/kubernetes/delivery-members.md
+          - Verify a record: verify-a-record.md
+      - Extend:
+          - Sit on top of any IDP: any-idp.md
+          - Export services to Backstage: backstage.md
+          - Export from the registry offline: backstage-registry.md
+          - Read owners from your Backstage catalog: backstage-catalog.md
+          - Write a source: write-a-source.md
+  - Concepts:
+      - Why Pacto:
+          - why-pacto.md
+          - Manifesto and OCIOps: manifesto.md
+          - How Pacto relates to other tools: comparison.md
+          - Glossary: glossary.md
+      - Contracts and the graph:
+          - The model: model.md
+          - Operational graph: operational-graph.md
+          - Evidence: evidence.md
+      - Impact analysis:
+          - impact.md
+          - Impact consumers and evidence: impact-consumers.md
+          - Ask what happens if: impact-what-if.md
+      - Runtime conformance:
+          - runtime-conformance.md
+          - Run a command under Pacto: runtime-run.md
+          - Watch a host with pacto agent: runtime-agent.md
+      - How delivery works:
+          - integrations/kubernetes/delivery.md
+          - The autonomy ladder: autonomy.md
+          - Kubernetes overview: integrations/kubernetes/overview.md
+  - Reference:
+      - Contract:
           - contract-reference/index.md
           - Contract sections: contract-reference/sections.md
           - Configuration and policy: contract-reference/configuration-and-policy.md
@@ -300,35 +280,74 @@ nav:
           - Overrides: contract-reference/overrides.md
           - Change classification: contract-reference/diff.md
           - Inferred record: contract-reference/inferred-record.md
-      - CLI reference: cli-reference.md
-      - Support policy: support-policy.md
-      - Lockfile: lockfile.md
-      - Packaging ignore: pactoignore.md
-      - Evidence: evidence.md
-      - Evidence storage: evidence-storage.md
-      - Provider reports: provider-reports.md
-      - Write a source: write-a-source.md
-      - Plugin development: plugins.md
+          - Lockfile: lockfile.md
+          - Packaging ignore: pactoignore.md
+          - Example contracts: examples/index.md
+          - Composition patterns: patterns/index.md
+      - CLI, MCP and dashboard:
+          - CLI reference: cli-reference.md
+          - MCP reference: mcp-reference.md
+          - MCP publish and delivery tools: mcp-delivery-tools.md
+          - Fleet views: fleet-tools.md
+          - Refusal reference: refusal-reference.md
+          - The service page: dashboard-service-page.md
+          - A service's changes and history: service-changes.md
+          - Dashboard container: dashboard-docker.md
+          - Support policy: support-policy.md
+      - Operational graph and evidence:
+          - Operational graph reference: operational-graph-reference.md
+          - Operational graph tallies: operational-graph-tallies.md
+          - Clusters and target keys: operational-graph-clusters.md
+          - Inferred services: operational-graph-inferred.md
+          - Detected providers: operational-graph-providers.md
+          - Calls that leave the cluster: operational-graph-egress.md
+          - Calls a service mesh records: operational-graph-mesh.md
+          - External catalog reference: external-catalog-reference.md
+          - Inferred contracts: inferred-contracts.md
+          - Provider reports: provider-reports.md
+          - Plugin development: plugins.md
+          - Evidence storage: evidence-storage.md
+      - Offerings and publishing:
+          - Platform offerings reference: platform-offerings.md
+          - Inferred offerings: inferred-offerings.md
+          - Offering availability and lifecycle: offering-availability.md
+          - Golden paths reference: golden-paths-reference.md
+          - Publish reference: publishing.md
+          - Publish from CI: publish-from-ci.md
+          - Who may set a service owner: owner-setting.md
+          - Run record reference: run-record-reference.md
+      - Delivery:
+          - Ladder reference: autonomy-reference.md
+          - Setup and gates: integrations/kubernetes/delivery-setup.md
+          - Environments and the installation ladder: integrations/kubernetes/delivery-environments.md
+          - IDP mode: integrations/kubernetes/delivery-idp.md
+          - Approvals: integrations/kubernetes/delivery-identity.md
+          - Agents: integrations/kubernetes/delivery-agents.md
+          - Signed records and history: integrations/kubernetes/delivery-records.md
+          - Signed approvals: integrations/kubernetes/delivery-signed-approvals.md
+          - Record keys: integrations/kubernetes/delivery-record-keys.md
+          - Run records: integrations/kubernetes/delivery-run-records.md
+          - Health checks: integrations/kubernetes/delivery-health.md
+          - Eval providers: integrations/kubernetes/delivery-evals.md
+          - Appliers: integrations/kubernetes/delivery-reach.md
+          - Security model: integrations/kubernetes/delivery-security.md
       # Kubernetes pages are owned by integrations/kubernetes/docs and assembled
       # into this site by release/scripts/mkdocs_integration_hook.py. Reference
       # pages (crd/helm/rbac/operator-config/contract-bindings/runtime-observations/
       # field-coverage/artifact-hub) are GENERATED by release/scripts/gen_integration_docs.py.
       - Kubernetes:
-          - Install the operator: integrations/kubernetes/installation.md
           - Run with least privilege: integrations/kubernetes/least-privilege.md
-          - Choose an installation profile: integrations/kubernetes/profiles.md
+          - Install members: install-members.md
           - Owner policy: integrations/kubernetes/owner-policy.md
           - What Pacto detects: integrations/kubernetes/detection.md
-          - Quickstart profile: integrations/kubernetes/quickstart.md
-          - Kubernetes overview: integrations/kubernetes/overview.md
           - Limitations and opt-in features: integrations/kubernetes/limitations.md
           - Troubleshooting: integrations/kubernetes/troubleshooting.md
           - Runtime conformance: integrations/kubernetes/runtime-conformance.md
           - Evaluate a workload with no Pacto: integrations/kubernetes/linked-workloads.md
           - Evidence Server: integrations/kubernetes/evidence-server.md
           - Upgrade the operator: integrations/kubernetes/upgrade.md
-          - GitOps promotion gates: integrations/kubernetes/gitops.md
-          - Kargo promotion gate: integrations/kubernetes/gitops-kargo.md
+          - Dashboard authentication: integrations/kubernetes/dashboard-authentication.md
+          - Who sees what in the dashboard: integrations/kubernetes/dashboard-access.md
           - CRD reference: integrations/kubernetes/crd-reference.md
           - Helm reference: integrations/kubernetes/helm-reference.md
           - RBAC: integrations/kubernetes/rbac.md

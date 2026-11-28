@@ -20,8 +20,9 @@ the evidence runs out.
 ## What GitlessOps means
 
 GitlessOps means signed artifacts in your registry and evidence decide which
-version runs where, while your code and manifests stay in git. GitlessOps is
-three principles, and each one holds only under its stated condition:
+version runs where, while your code and manifests stay in git. The rest of
+the docs call this model OCIOps. GitlessOps is three principles, and each one
+holds only under its stated condition:
 
 1. **Desired versions are immutable artifacts in a registry.** Every version
    Pacto promotes is an OCI digest that `pacto publish` signed. Which digest

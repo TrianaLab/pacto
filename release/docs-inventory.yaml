@@ -115,11 +115,12 @@
   - glossary
   pinned_by: []
   claims_moved_to: null
+  reason: 'P3 added OCI artifact and OCIOps, linked digest, repointed referrer and made GitlessOps a pointer; OCIOps links the manifesto until P7 writes docs/gitops-to-ociops.md (pending 511-S9), and #600 dashboard terms join after the rebase.'
   anatomy: false
   max_words: 1200
   llms_full: true
   phase: P3
-  done: false
+  done: true
   pending: '#600'
 - path: docs/index.md
   type: start
@@ -138,12 +139,21 @@
   - pkg/dashboard/frontend/e2e-docs-site/keyboard.spec.ts:13
   - 'pkg/fleet/providers_offer_test.go -> '
   - tests/architecture/collector_docs_test.go:73
-  claims_moved_to: null
-  anatomy: false
+  claims_moved_to:
+  - 'What is Pacto: the lead sentence, the differentiators and the pillars are in overrides/home.html and README.md; delivery,
+    OCIOps and the ladder in integrations/kubernetes/docs/delivery.md, MANIFEST.md and docs/autonomy.md'
+  - 'What each command answers: docs/developers.md#what-each-command-answers'
+  - 'Check what is actually running: docs/runtime-conformance.md (the three findings, pacto run, pacto agent and the eBPF scope)'
+  - 'What delivery needs: integrations/kubernetes/docs/delivery.md#what-delivery-needs (inbound links from glossary.md, pactify.md
+    and delivery.md moved with it)'
+  - 'Agents take the same path: MANIFEST.md#agents-take-the-same-path and integrations/kubernetes/docs/delivery-security.md'
+  - 'Where to start: the Get started tab and the three pillar cards; README.md lists the same three journeys'
+  - 'Credits: MANIFEST.md#credits'
+  anatomy: landing
   max_words: 600
   llms_full: true
   phase: P3
-  done: false
+  done: true
   pending: '#600'
 - path: docs/examples/compose-demo.md
   type: guide

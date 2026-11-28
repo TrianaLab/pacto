@@ -115,6 +115,20 @@ Golden paths page, then create your service with
 
 ---
 
+## What each command answers
+
+| Command | Question it answers |
+| --- | --- |
+| `pacto validate` | Is this contract legal? |
+| `pacto diff` | Is my change breaking for anyone who uses it? |
+| `pacto impact` | Which consumers, and where do they run? |
+| The [operator](integrations/kubernetes/overview.md), a controller you install in the cluster | Does reality still match what was declared? |
+
+`validate` and `diff` pay off at one service; `impact` and the graph of who
+calls whom pay off at the second consumer.
+
+---
+
 ## What's next
 
 - [Contract reference](contract-reference/index.md): every field, precisely

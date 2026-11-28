@@ -46,26 +46,21 @@
           Every dependency records the version range it accepts, so a change gets a verdict per consumer.
           Pacto checks what contracts declare against what runs, and what it cannot observe is Unknown, never counted as fine.
         </p>
-        {# Each label names its true destination: "Live demo" opens the running dashboard
-           at /demo/ (built into the docs tree by `make docs`), not the page describing it.
-           It leads because it costs the reader nothing — no install, no registry, no
-           account; Quickstart is for someone who has already decided. #}
+        {# The hero's one action (Decision 2 of the docs cut, #494). "Try the live demo"
+           opens the running dashboard at /demo/ (built into the docs tree by `make docs`),
+           not the page describing it. It costs the reader nothing: no install, no
+           registry, no account. The three pillar cards below are the other three paths,
+           so the landing links exactly four targets (docs_lint.py leg (f) counts them). #}
         <div class="pacto-hero__actions md-typeset">
           <a href="{{ 'demo/' | url }}#/fleet" class="md-button md-button--primary">Try the live demo</a>
-          <a href="{{ 'pactify/' | url }}" class="md-button">Pactify a service</a>
-          <a href="{{ 'quickstart/' | url }}" class="md-button">Quickstart</a>
         </div>
         {# The verified installer from docs/installation.md, which has the flags and
            the other ways to install. #}
         <div class="pacto-install"><b aria-hidden="true">$</b><code>curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/<wbr><span>scripts/get-pacto.sh | bash</span></code></div>
         {# Name the cost next to the button that spends it: the primary CTA fires an
-           ~5 MB download (4.3 MB of gzipped Wasm plus the UI). The second sentence points at the definition, not at the
-           list of exclusions — non-goals cannot build a model the reader lacks. #}
+           ~5 MB download (4.3 MB of gzipped Wasm plus the UI). #}
         <p class="pacto-hero__note">
-          Other ways to install are in <a href="{{ 'installation/' | url }}">Installation</a>.
           The demo runs in your browser and downloads about 5&nbsp;MB.
-          Pacto is for the teams who operate many services; start with
-          <a href="#what-is-pacto">what Pacto&nbsp;is</a>.
         </p>
       </div>
 
@@ -110,6 +105,31 @@
     </div>
   </section>
 
+  {# The three pillars, in the order README.md, `pacto --help` and the MCP
+     instructions give them (tests/architecture/positioning_test.go). One sentence
+     each: delivery and the IDP side carry the same weight as the other two. Each
+     card leads to its reader journey: context to the agent journey, impact to the
+     quickstart, delivery and the IDP side to "Adopt Pacto in minutes". #}
+  <section class="pacto-facts" aria-label="Pacto at a glance">
+    <div class="pacto-wrap pacto-facts__inner">
+      <div class="pacto-fact">
+        <p class="pacto-fact__k">01 · context</p>
+        <h2 class="pacto-fact__title"><a href="{{ 'mcp-integration/' | url }}">Organizational and operational context</a></h2>
+        <p>People and agents ask who owns a service, what it calls and what runs where, and every answer says what is declared, observed or inferred.</p>
+      </div>
+      <div class="pacto-fact">
+        <p class="pacto-fact__k">02 · impact</p>
+        <h2 class="pacto-fact__title"><a href="{{ 'quickstart/' | url }}">Breaking-change impact</a></h2>
+        <p><code>pacto diff</code> says whether a change is breaking and <code>pacto impact</code> names the consumers it breaks before it ships.</p>
+      </div>
+      <div class="pacto-fact">
+        <p class="pacto-fact__k">03 · delivery</p>
+        <h2 class="pacto-fact__title"><a href="{{ 'platform-engineers/' | url }}">Delivery and the IDP side</a></h2>
+        <p>Opt-in promotion through Stages on top of any IDP, public or private, or IDP mode with Crossplane provisioning when you have no platform.</p>
+      </div>
+    </div>
+  </section>
+
   {# The `pacto impact` output of the "Who breaks" section in docs/index.md, with the
      column padding shortened and the long note and gate reason left out. The exit
      code 2 is stated there too. Keep the two in step. #}
@@ -141,27 +161,5 @@ Affected consumers (2):
     </div>
   </section>
 
-  {# The three pillars, in the order README.md, `pacto --help` and the MCP
-     instructions give them (tests/architecture/positioning_test.go). One sentence
-     each: delivery and the IDP side carry the same weight as the other two. #}
-  <section class="pacto-facts" aria-label="Pacto at a glance">
-    <div class="pacto-wrap pacto-facts__inner">
-      <div class="pacto-fact">
-        <p class="pacto-fact__k">01 · context</p>
-        <h2 class="pacto-fact__title"><a href="{{ 'ask-your-organization/' | url }}">Organizational and operational context</a></h2>
-        <p>People and agents ask who owns a service, what it calls and what runs where, and every answer says what is declared, observed or inferred.</p>
-      </div>
-      <div class="pacto-fact">
-        <p class="pacto-fact__k">02 · impact</p>
-        <h2 class="pacto-fact__title"><a href="{{ 'quickstart/' | url }}">Breaking-change impact</a></h2>
-        <p><code>pacto diff</code> says whether a change is breaking and <code>pacto impact</code> names the consumers it breaks before it ships.</p>
-      </div>
-      <div class="pacto-fact">
-        <p class="pacto-fact__k">03 · delivery</p>
-        <h2 class="pacto-fact__title"><a href="{{ 'platform-engineers/' | url }}">Delivery and the IDP side</a></h2>
-        <p>Opt-in promotion through Stages on top of any IDP, public or private, or IDP mode with Crossplane provisioning when you have no platform.</p>
-      </div>
-    </div>
-  </section>
   </div>
 {% endblock %}
