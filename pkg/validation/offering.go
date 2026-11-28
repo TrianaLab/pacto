@@ -64,24 +64,39 @@ type paramFinding struct {
 	code string
 	path []string // inside the configuration's values
 	msg  string   // "<subject> <what>. Next: <step>"
+	note bool     // a note (family info): a warning, never a failure
 }
 
 // offeringParams judges values against an offering's schema: each
 // violation mapped through parameterCode, and the rest, the violations the
 // parameter codes do not cover, through legacy with the configuration's
-// usual code. subject names a path in messages.
+// usual code. subject names a path in messages. refs are the consumer's
+// configurations and lists the target installation's (nil: unread), which
+// the keyword rules read (see [checkOfferingRules]).
 type offeringParams struct {
 	r       ResolvedConfigRef
 	doc     any
 	cfgIdx  int
 	subject func(path []string) string
+	refs    ConfigRefs
+	lists   *AllowedLists
+}
+
+// rules is each finding of the offering's keyword rules on values (see
+// [checkOfferingRules]), its next step from the rule.
+func (o offeringParams) rules(values any) []paramFinding {
+	var out []paramFinding
+	for _, f := range checkOfferingRules(o.doc, values, o.refs, o.lists) {
+		out = append(out, paramFinding{code: string(f.Code), path: f.Path, msg: o.subject(f.Path) + ": " + f.Message + ". Next: " + f.Next, note: f.note()})
+	}
+	return out
 }
 
 // violations is each violation of schema by values as a parameter finding;
 // one that maps to no parameter code is passed to legacy.
 func (o offeringParams) violations(schema *jsonschema.Schema, values any, legacy func(*jsonschema.ValidationError)) []paramFinding {
 	var out []paramFinding
-	eachParameter(schema, values, legacy, func(code string, at []string, k jsonschema.ErrorKind) {
+	eachParameter(o.doc, schema, values, legacy, func(code string, at []string, k jsonschema.ErrorKind) {
 		suggest := ""
 		switch {
 		case code == string(finding.CodeParameterNotDeclared):
@@ -96,24 +111,43 @@ func (o offeringParams) violations(schema *jsonschema.Schema, values any, legacy
 
 // eachParameter calls fn with the parameter code, the instance path and the
 // error kind of each violation of schema by values that parameterCode
-// covers, once per key for an undeclared field; legacy takes the others.
-func eachParameter(schema *jsonschema.Schema, values any, legacy func(*jsonschema.ValidationError), fn func(code string, at []string, k jsonschema.ErrorKind)) {
+// covers, once per key for an undeclared field or a missing one; legacy
+// takes the others. A violation under a coded rule of doc (x-pacto-refusal,
+// see [refusalCode]) takes the rule's code, its kind a *ruleKind.
+func eachParameter(doc any, schema *jsonschema.Schema, values any, legacy func(*jsonschema.ValidationError), fn func(code string, at []string, k jsonschema.ErrorKind)) {
 	for _, v := range schemaViolations(schema.Validate(values)) {
-		switch code := parameterCode(v); code {
-		case "":
+		code, k := parameterCode(v), v.ErrorKind
+		if c, next, ok := refusalCode(doc, v.SchemaURL); ok {
+			code, k = string(c), &ruleKind{v.ErrorKind, next}
+		}
+		var keys []string
+		switch e := v.ErrorKind.(type) {
+		case *kind.AdditionalProperties:
+			keys = e.Properties
+		case *kind.Required:
+			keys = e.Missing
+		}
+		switch {
+		case code == "":
 			legacy(v)
-		case string(finding.CodeParameterNotDeclared):
-			for _, key := range v.ErrorKind.(*kind.AdditionalProperties).Properties {
-				fn(code, append(slices.Clone(v.InstanceLocation), key), v.ErrorKind)
-			}
-		case string(finding.CodeParameterRequired):
-			for _, key := range v.ErrorKind.(*kind.Required).Missing {
-				fn(code, append(slices.Clone(v.InstanceLocation), key), v.ErrorKind)
+		case keys != nil:
+			for _, key := range keys {
+				fn(code, append(slices.Clone(v.InstanceLocation), key), k)
 			}
 		default:
-			fn(code, v.InstanceLocation, v.ErrorKind)
+			fn(code, v.InstanceLocation, k)
 		}
 	}
+}
+
+// requiredKind reports whether k is a missing required key, under a coded
+// rule or not: required is judged on the merged values.
+func requiredKind(k jsonschema.ErrorKind) bool {
+	if r, ok := k.(*ruleKind); ok {
+		k = r.ErrorKind
+	}
+	_, ok := k.(*kind.Required)
+	return ok
 }
 
 // finding is the paramFinding for code at path.
@@ -127,6 +161,9 @@ func (o offeringParams) finding(code string, path []string, suggest string, k js
 		string(finding.CodeParameterRequired):    "is required by offering %s %s and has no value",
 		string(finding.CodeParameterSensitive):   "is writeOnly in offering %s %s, so a literal value is refused",
 	}[code]
+	if _, rule := k.(*ruleKind); rule {
+		what = "fails a rule of offering %s %s"
+	}
 	note := ""
 	if j := junctionAt(o.doc, path); code == string(finding.CodeTierNotTunable) && j != "" {
 		note = "; the tier sits behind a " + j + " Pacto does not follow"
@@ -253,7 +290,8 @@ func offeringFindings(o offeringParams, schema *jsonschema.Schema, defaults map[
 			out = append(out, f)
 		}
 	}
-	return append(out, o.tierFindings(given, reported)...)
+	out = append(out, o.tierFindings(given, reported)...)
+	return append(out, o.rules(given)...)
 }
 
 // sensitive is a ParameterSensitive finding for each literal values sets at
@@ -327,6 +365,9 @@ func parameterCode(v *jsonschema.ValidationError) string {
 func nextStep(code string, r ResolvedConfigRef, cfgIdx int, doc any, path []string, suggest string, k jsonschema.ErrorKind) string {
 	p := r.Offering.Service
 	lists := "; pacto fleet get " + p.Name + " lists the parameters"
+	if rule, ok := k.(*ruleKind); ok {
+		return rule.next
+	}
 	switch code {
 	case string(finding.CodeTierNotTunable):
 		owner := cmp.Or(p.Owner.DisplayString(), "the offering owner")

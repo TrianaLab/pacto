@@ -99,6 +99,13 @@ const (
 	OfferingAcceptanceUnknown Code = "OfferingAcceptanceUnknown"
 	ParameterRequired         Code = "ParameterRequired"
 	BlockSignatureUnverified  Code = "BlockSignatureUnverified"
+	// A value outside the installation list its field names
+	// (x-pacto-allowed), or one an offering's coded rule refuses
+	// (x-pacto-refusal).
+	HostNotAllowed             Code = "HostNotAllowed"
+	IssuerNotAllowed           Code = "IssuerNotAllowed"
+	IdentityProviderNotAllowed Code = "IdentityProviderNotAllowed"
+	PublicRouteWithoutTLS      Code = "PublicRouteWithoutTLS"
 
 	// Delivery family: operations, decisions, principals and the dashboard's
 	// delivery API.
@@ -204,6 +211,10 @@ const (
 	ArgumentInvalid      Code = "ArgumentInvalid"
 	InterfaceUnavailable Code = "InterfaceUnavailable"
 	CallFailed           Code = "CallFailed"
+
+	// Info family: notes a value check reports beside its refusals.
+	AllowedListUnchecked        Code = "ALLOWED_LIST_UNCHECKED"
+	DependencyOfferingUnchecked Code = "DEPENDENCY_OFFERING_UNCHECKED"
 )
 
 // Shared next steps and MCP tools.
@@ -322,6 +333,10 @@ var catalog = []Entry{
 	{Code: OfferingAcceptanceUnknown, Family: FamilyParameters, Meaning: "Pacto checked the offerings you may consume and the list it read was partial: the offering may exist", Next: "pacto fleet offerings", MCP: "pacto_fleet_search"},
 	{Code: ParameterRequired, Family: FamilyParameters, Meaning: "Pacto checked the values against the offering's parameter schema and a required parameter is missing", Next: "set the parameter the path names", MCP: "pacto_check"},
 	{Code: BlockSignatureUnverified, Family: FamilyParameters, Meaning: "Pacto checked the block's signature and could not verify it, so a person decides whether to use it", Next: "add a template key that signs the block to the trust config (pacto init --from <ref> --trust <file>)", MCP: "pacto_block_get", Person: true},
+	{Code: HostNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the host against the installation's allowed domains, or the hosts other services hold, and it is outside them or held", Next: "use a host under the installation's allowed domains, or ask the platform team to add the domain to idp.allowed.domains", MCP: "pacto_check"},
+	{Code: IssuerNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the certificate issuer against the installation's allowed issuers and it is not among them", Next: "use one of the installation's allowed issuers, or ask the platform team to add it to idp.allowed.issuers", MCP: "pacto_check"},
+	{Code: IdentityProviderNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the identity provider against the installation's allowed identity providers and it is not among them", Next: "use one of the installation's allowed identity providers, or ask the platform team to add it to idp.allowed.identityProviders", MCP: "pacto_check"},
+	{Code: PublicRouteWithoutTLS, Family: FamilyParameters, Meaning: "Pacto checked the route against the offering's rule for public routes and it is public without TLS", Next: "name a certificate configuration in tls.certificate, or make the route internal", MCP: "pacto_check"},
 
 	// delivery
 	{Code: NoPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked that an agent names the person it acts for and it names none", Next: "propose again with --on-behalf-of <person>", MCP: readOnly, Person: true},
@@ -424,4 +439,7 @@ var catalog = []Entry{
 	{Code: ArgumentInvalid, Family: FamilyCall, Meaning: "An argument of the call is missing or not valid", Next: "fix the argument the path names and call again", MCP: "the same tool with a valid argument"},
 	{Code: InterfaceUnavailable, Family: FamilyCall, Meaning: "The interface the tool calls is not available from this server", Next: "pacto fleet get <service>", MCP: "pacto_fleet_get"},
 	{Code: CallFailed, Family: FamilyCall, Meaning: "Pacto could not finish the call; whether it wrote anything is unknown", Next: "read back before you retry: " + nextDeclare + " or pacto delivery get <operation>", MCP: "pacto_delivery_get, pacto_fleet_get or " + declareDryRun},
+	// info
+	{Code: AllowedListUnchecked, Family: FamilyInfo, Meaning: "Pacto checked for the installation list a field names and read none: the plan checks the value against the list of the installation its environment targets", Next: "plan the change against its environment: the gate reads that installation's list", MCP: "pacto_check"},
+	{Code: DependencyOfferingUnchecked, Family: FamilyInfo, Meaning: "Pacto checked the configuration a field names and could not resolve it, so whether it provides the offering the field asks for is unknown", Next: "resolve the configuration's ref, then pacto validate --closure", MCP: "pacto_check"},
 }

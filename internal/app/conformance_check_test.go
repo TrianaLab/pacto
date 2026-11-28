@@ -167,3 +167,48 @@ func TestCheckOpenOfferingRefusesEveryValue(t *testing.T) {
 		t.Fatalf("got %+v", res.Errors)
 	}
 }
+
+// TestAllowedListUncheckedIsNotAnError: pacto check reads no installation
+// list, so a host closed against one is a note, inline and per
+// environment: a warning naming the next step, and the contract validates.
+func TestAllowedListUncheckedIsNotAnError(t *testing.T) {
+	files := map[string]string{
+		"orders/pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n  - {name: database, ref: ../pg, required: false, values: {region: eu, host: invoices.example.com}}\n" +
+			"environments:\n  - {name: production, file: environments/production.yaml}\n",
+		"orders/environments/production.yaml": "database: {region: us}\n",
+	}
+	for _, f := range []string{"pacto.yaml", "schema.json"} {
+		data, err := os.ReadFile(filepath.Join(conformanceDir, "conformance", "pg", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files["pg/"+f] = string(data)
+	}
+	orders := writeTree(t, "orders", files)
+	res, err := NewService(&testutil.MockBundleStore{}, nil).Validate(t.Context(), ValidateOptions{Path: orders})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var notes []string
+	for _, w := range res.Warnings {
+		if w.Code == string(refusal.AllowedListUnchecked) {
+			notes = append(notes, w.Path+" "+w.Message)
+		}
+	}
+	if !res.Valid || len(notes) != 1 || !strings.HasPrefix(notes[0], "configurations[database].values.host configuration database: host: checked at plan") ||
+		!strings.Contains(notes[0], ". Next: plan the change against its environment") {
+		t.Fatalf("valid=%v notes=%v errors=%+v", res.Valid, notes, res.Errors)
+	}
+	if err := os.WriteFile(filepath.Join(orders, "environments/production.yaml"), []byte("database: {host: a.apps.acme.io}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res, err = NewService(&testutil.MockBundleStore{}, nil).Validate(t.Context(), ValidateOptions{Path: orders}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(res.Warnings, func(w contract.ValidationWarning) bool {
+		return w.Code == string(refusal.AllowedListUnchecked) && w.Path == "environments[production].database.host" &&
+			strings.HasPrefix(w.Message, "environment production: configuration database: host: checked at plan")
+	}) {
+		t.Fatalf("no environment note: %+v", res.Warnings)
+	}
+}

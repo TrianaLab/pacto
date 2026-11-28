@@ -161,15 +161,37 @@ func withBlockChecks(ctx context.Context, stages []validation.Stage, c *contract
 		if !ok {
 			continue
 		}
-		for _, r := range block.Check(ctx, in) {
+		in.Refs = refs
+		out, notes := block.Checked(ctx, in)
+		for _, r := range out {
 			if e, inEnv := blockError(r, cfg.Name, refs[cfg.Name].Offering.Service, files, fsys); inEnv {
 				addError(perEnv, e)
 			} else {
 				addError(inline, e)
 			}
 		}
+		for _, n := range notes {
+			addNote(inline, perEnv, n, cfg.Name)
+		}
 	}
 	return stages
+}
+
+// addNote records block.Check's note n on configuration cfgName as a
+// warning, never a failure: on the environments stage for an environment's
+// value, on the inline stage otherwise.
+func addNote(inline, perEnv *validation.Stage, n block.Note, cfgName string) {
+	env, key, inEnv := envField(n.Path)
+	if !inEnv {
+		key = strings.TrimPrefix(n.Path, "values.")
+	}
+	msg := "configuration " + cfgName + ": " + key + strings.TrimPrefix(n.Message, n.Path) + ". Next: " + n.Next
+	if inEnv {
+		perEnv.Warnings = append(perEnv.Warnings, contract.ValidationWarning{Path: "environments[" + env + "]." + cfgName + "." + key, Code: string(n.Code),
+			Message: "environment " + env + ": " + msg})
+		return
+	}
+	inline.Warnings = append(inline.Warnings, contract.ValidationWarning{Path: "configurations[" + cfgName + "]." + n.Path, Code: string(n.Code), Message: msg})
 }
 
 // blockInput is the block.Check input for cfg, an offering's configuration

@@ -1,5 +1,12 @@
 package schemax
 
+import (
+	"regexp"
+	"slices"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
 // TierKeyword marks how far a consumer may change a field of an offering's
 // configuration schema per environment. Its value is TierTunable or
 // TierContract; JSON Schema validation ignores it.
@@ -55,3 +62,61 @@ func TierAt(doc any, path []string) (tier string, declared bool) {
 	}
 	return tier, declared
 }
+
+// AllowedKeyword closes a string field of an offering's configuration
+// schema against a list of the installation its environment targets: the
+// value must be in the list it names, one of AllowedListNames. JSON Schema
+// validation ignores it.
+const AllowedKeyword = "x-pacto-allowed"
+
+// The installation lists AllowedKeyword names. A host is allowed when it is
+// an allowed domain or under one; issuers and identity providers match
+// exactly.
+const (
+	AllowedDomains           = "domains"
+	AllowedIssuers           = "issuers"
+	AllowedIdentityProviders = "identity-providers"
+)
+
+// AllowedListNames are the installation lists, append-only.
+var AllowedListNames = []string{AllowedDomains, AllowedIssuers, AllowedIdentityProviders}
+
+// DependencyKeyword names the offering (a slug) another configuration of
+// the same consumer must provide: the field's value is that
+// configuration's name. JSON Schema validation ignores it.
+const DependencyKeyword = "x-pacto-dependency"
+
+// RefusalKeyword, on a then subschema, names the refusal code a value that
+// fails that subschema gets instead of the generic one; the node's
+// description is the next step. Its value is a code of the parameters
+// family. JSON Schema validation ignores it.
+const RefusalKeyword = "x-pacto-refusal"
+
+// Allowed is the installation list node closes its value against, when it
+// names one of AllowedListNames.
+func Allowed(node map[string]any) (list string, ok bool) {
+	list, _ = node[AllowedKeyword].(string)
+	return list, slices.Contains(AllowedListNames, list)
+}
+
+// Dependency is the offering slug node's value must name a configuration
+// of, when it names a DNS label.
+func Dependency(node map[string]any) (offering string, ok bool) {
+	offering, _ = node[DependencyKeyword].(string)
+	return offering, dnsLabel.MatchString(offering)
+}
+
+// Refusal is the code and next step a value failing node gets, when node
+// names a code of the parameters family.
+func Refusal(node map[string]any) (code refusal.Code, next string, ok bool) {
+	s, _ := node[RefusalKeyword].(string)
+	code, _ = refusal.Parse(s)
+	if !slices.Contains(refusal.CodesOf(refusal.FamilyParameters), code) {
+		return "", "", false
+	}
+	next, _ = node["description"].(string)
+	return code, next, true
+}
+
+// dnsLabel is an RFC 1123 label.
+var dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)

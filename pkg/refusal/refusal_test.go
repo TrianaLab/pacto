@@ -98,7 +98,8 @@ func TestCatalogHoldsAmendmentCodes(t *testing.T) {
 
 func TestCodeSchemaEnumIsCatalog(t *testing.T) {
 	s := CodeSchema()
-	if s["type"] != "string" || !slices.Equal(s["enum"].([]string), catalogCodes()) ||
+	refusals := slices.DeleteFunc(catalogCodes(), func(c string) bool { return slices.Contains(CodesOf(FamilyInfo), Code(c)) })
+	if s["type"] != "string" || !slices.Equal(s["enum"].([]string), refusals) ||
 		!strings.Contains(s["description"].(string), CatalogVersion) {
 		t.Fatalf("CodeSchema = %v", s)
 	}
@@ -200,5 +201,16 @@ func TestNoRemovedCode(t *testing.T) {
 	}
 	if code := err.(*exec.ExitError).ExitCode(); code != 1 {
 		t.Fatalf("git grep: %v\n%s", err, out)
+	}
+}
+
+// TestCodesOf: a family's codes in catalog order, notes only under info.
+func TestCodesOf(t *testing.T) {
+	params := CodesOf(FamilyParameters)
+	if !slices.Contains(params, PublicRouteWithoutTLS) || slices.Contains(params, AllowedListUnchecked) || params[0] != ParameterNotDeclared {
+		t.Fatalf("parameters %v", params)
+	}
+	if got := CodesOf(FamilyInfo); !slices.Equal(got, []Code{AllowedListUnchecked, DependencyOfferingUnchecked}) {
+		t.Fatalf("info %v", got)
 	}
 }

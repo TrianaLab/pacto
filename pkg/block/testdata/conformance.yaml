@@ -7,6 +7,9 @@
 # after_apply (TestConformanceAfterApply,
 # integrations/kubernetes/internal/observer); mcp, form and kind land with
 # the stories that own them; a story that adds a code appends its row.
+# check reads no installation list: a field closed against one is a note
+# (ALLOWED_LIST_UNCHECKED) there, and the plan judges it against the
+# installation's lists.
 rows:
   - name: out of range
     fixture: out-of-range
@@ -68,6 +71,46 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: ParameterRequired
+  - name: host not allowed
+    fixture: host
+    input: "host: invoices.example.com, outside the installation's allowed domains (apps.acme.io)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: HostNotAllowed
+    admission: n/a
+    after_apply: n/a
+    kind: HostNotAllowed
+  - name: issuer not allowed
+    fixture: issuer
+    input: "issuer: self-signed, not among the installation's allowed issuers (letsencrypt)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: IssuerNotAllowed
+    admission: n/a
+    after_apply: n/a
+    kind: IssuerNotAllowed
+  - name: identity provider not allowed
+    fixture: identity-provider
+    input: "identityProvider: github, not among the installation's allowed identity providers (corp)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: IdentityProviderNotAllowed
+    admission: n/a
+    after_apply: n/a
+    kind: IdentityProviderNotAllowed
+  - name: public route without TLS
+    fixture: public-route
+    input: "visibility: public with no tls, which the offering's coded rule refuses"
+    form: n/a
+    mcp: PublicRouteWithoutTLS
+    check: PublicRouteWithoutTLS
+    plan: PublicRouteWithoutTLS
+    admission: n/a
+    after_apply: n/a
+    kind: PublicRouteWithoutTLS
   - name: offering not accepted
     fixture: ""
     input: "an offering the caller may not consume, inferred, hidden or absent"

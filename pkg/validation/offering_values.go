@@ -49,14 +49,18 @@ type OfferingValueRefusal struct {
 // required parameter the values leave out (ParameterRequired: values alone,
 // or values merged with each environment's when perEnv names any). A schema
 // that is not closed refuses every value with one OfferingSchemaOpen
-// refusal. nil means every value is inside the parameter space.
-func BlockFindings(schema, values map[string]any, perEnv map[string]map[string]any) []OfferingValueRefusal {
+// refusal. The keyword rules judge each set too (see [checkOfferingRules]):
+// refs are the consumer's configurations, resolved, and lists the target
+// installation's, nil when unread; a rule that cannot be checked is a note
+// of family info, never a refusal. nil means every value is inside the
+// parameter space.
+func BlockFindings(schema, values map[string]any, perEnv map[string]map[string]any, refs ConfigRefs, lists *AllowedLists) []OfferingValueRefusal {
 	compiled, open := closedSchema(schema)
 	if open != "" {
 		return []OfferingValueRefusal{{Code: codeOfferingSchemaOpen, Field: "values",
 			Message: "the offering's configuration schema is " + open + ": its owner closes it before anyone consumes it"}}
 	}
-	c := valueCheck{doc: schema, schema: compiled}
+	c := valueCheck{doc: schema, schema: compiled, refs: refs, lists: lists}
 	c.check("values", values, false)
 	for _, env := range slices.Sorted(maps.Keys(perEnv)) {
 		c.check("environments["+env+"].values", perEnv[env], true)
@@ -74,8 +78,13 @@ func BlockFindings(schema, values map[string]any, perEnv map[string]map[string]a
 // required refuses each required parameter the effective values leave out,
 // at its field under prefix.
 func (c *valueCheck) required(prefix string, effective any) {
-	eachParameter(c.schema, effective, func(*jsonschema.ValidationError) {}, func(code string, at []string, _ jsonschema.ErrorKind) {
-		if code == string(finding.CodeParameterRequired) { // a missing key holds no other refusal
+	eachParameter(c.doc, c.schema, effective, func(*jsonschema.ValidationError) {}, func(code string, at []string, k jsonschema.ErrorKind) {
+		switch rule, coded := k.(*ruleKind); {
+		case !requiredKind(k): // a missing key holds no other refusal
+		case coded:
+			c.out = append(c.out, OfferingValueRefusal{Code: finding.Code(code), Field: fieldAt(prefix, at),
+				Message: fieldAt(prefix, at) + " is required by a rule of this offering: " + rule.next})
+		default:
 			c.out = append(c.out, OfferingValueRefusal{Code: finding.CodeParameterRequired, Field: fieldAt(prefix, at),
 				Message: fieldAt(prefix, at) + " is required by this offering and has no value"})
 		}
@@ -100,6 +109,8 @@ func closedSchema(schema map[string]any) (*jsonschema.Schema, string) {
 type valueCheck struct {
 	doc    map[string]any
 	schema *jsonschema.Schema
+	refs   ConfigRefs
+	lists  *AllowedLists
 	out    []OfferingValueRefusal
 }
 
@@ -110,17 +121,25 @@ func (c *valueCheck) check(prefix string, set map[string]any, perEnv bool) {
 	}
 	given := EffectiveValues(set, nil) // a JSON copy, the types the validator reads
 	refused := c.sensitive(prefix, set)
-	eachParameter(c.schema, given, func(v *jsonschema.ValidationError) {
+	eachParameter(c.doc, c.schema, given, func(v *jsonschema.ValidationError) {
 		// Every keyword parameterCode leaves out (items, dependent schemas)
 		// still refuses.
 		c.refuse(prefix, refused, finding.CodeParameterOutOfRange, v.InstanceLocation, v.ErrorKind)
 	}, func(code string, at []string, k jsonschema.ErrorKind) {
 		// One set alone may leave a required value to another: required
 		// is judged on the merged values (see required).
-		if code != string(finding.CodeParameterRequired) {
+		if !requiredKind(k) {
 			c.refuse(prefix, refused, finding.Code(code), at, k)
 		}
 	})
+	for _, f := range checkOfferingRules(c.doc, given, c.refs, c.lists) {
+		r := OfferingValueRefusal{Code: finding.Code(f.Code), Field: fieldAt(prefix, f.Path), Message: fieldAt(prefix, f.Path) + ": " + f.Message}
+		if f.note() {
+			c.out = append(c.out, r) // a note refuses nothing, so the field stays open to a refusal
+			continue
+		}
+		c.add(refused, f.Path, r)
+	}
 	if perEnv {
 		for _, at := range untunablePaths(c.doc, given, refused) {
 			c.add(refused, at, OfferingValueRefusal{Code: finding.CodeTierNotTunable, Field: fieldAt(prefix, at),
@@ -155,11 +174,14 @@ func (c *valueCheck) sensitive(prefix string, set map[string]any) map[string]boo
 // refuse adds the refusal for a parameter violation at path.
 func (c *valueCheck) refuse(prefix string, refused map[string]bool, code finding.Code, at []string, k jsonschema.ErrorKind) {
 	r := OfferingValueRefusal{Code: code, Field: fieldAt(prefix, at)}
-	switch code {
-	case finding.CodeParameterNotDeclared:
+	rule, coded := k.(*ruleKind)
+	switch {
+	case coded:
+		r.Message = r.Field + " fails a rule of this offering: " + rule.next
+	case code == finding.CodeParameterNotDeclared:
 		r.Closest = nearestName(at[len(at)-1], schemaProperties(c.doc, at[:len(at)-1]))
 		r.Message = r.Field + " is not a parameter of this offering"
-	case finding.CodeClassNotOffered:
+	case code == finding.CodeClassNotOffered:
 		r.Allowed = k.(*kind.Enum).Want
 		r.Closest = r.Allowed[0]
 		r.Message = r.Field + " names a class this offering does not offer: use one of " + joinValues(r.Allowed)

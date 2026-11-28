@@ -86,6 +86,15 @@ const (
 	CodeClassNotOffered      Code = Code(refusal.ClassNotOffered)      // a class the offering does not offer
 	CodeParameterSensitive   Code = Code(refusal.ParameterSensitive)   // a literal value for a writeOnly or sensitive-named field, which a Secret reference sets
 	CodeParameterRequired    Code = Code(refusal.ParameterRequired)    // a parameter the offering requires is missing
+	// Values outside an installation list (x-pacto-allowed) or an
+	// offering's coded rule (x-pacto-refusal), and the two notes of a check
+	// that could not read what it needs.
+	CodeHostNotAllowed              Code = Code(refusal.HostNotAllowed)              // a host outside the installation's allowed domains
+	CodeIssuerNotAllowed            Code = Code(refusal.IssuerNotAllowed)            // an issuer outside the installation's allowed issuers
+	CodeIdentityProviderNotAllowed  Code = Code(refusal.IdentityProviderNotAllowed)  // an identity provider outside the installation's list
+	CodePublicRouteWithoutTLS       Code = Code(refusal.PublicRouteWithoutTLS)       // a public route with no TLS
+	CodeAllowedListUnchecked        Code = Code(refusal.AllowedListUnchecked)        // no installation list was read for the field
+	CodeDependencyOfferingUnchecked Code = Code(refusal.DependencyOfferingUnchecked) // the configuration a field names did not resolve
 	// A wrapped workload whose render differs from what runs: managing it
 	// would change the running workload, so it stays observe-only.
 	CodeWrapWouldChangeWorkload Code = Code(refusal.WrapWouldChangeWorkload)
@@ -205,6 +214,12 @@ var registry = map[Code]codeMeta{
 	CodeClassNotOffered:                {CategoryConfigurationViolation, SeverityError},
 	CodeParameterSensitive:             {CategoryConfigurationViolation, SeverityError},
 	CodeParameterRequired:              {CategoryMissingConfiguration, SeverityError},
+	CodeHostNotAllowed:                 {CategoryConfigurationViolation, SeverityError},
+	CodeIssuerNotAllowed:               {CategoryConfigurationViolation, SeverityError},
+	CodeIdentityProviderNotAllowed:     {CategoryConfigurationViolation, SeverityError},
+	CodePublicRouteWithoutTLS:          {CategoryConfigurationViolation, SeverityError},
+	CodeAllowedListUnchecked:           {CategoryInconclusive, SeverityInfo},
+	CodeDependencyOfferingUnchecked:    {CategoryInconclusive, SeverityInfo},
 	CodeWrapWouldChangeWorkload:        {CategoryConfigurationViolation, SeverityError},
 	CodeInferredRecordInvalid:          {CategoryInvalidFile, SeverityError},
 	CodeDeclarationRangeNotAccepted:    {CategoryInvalidFile, SeverityError},

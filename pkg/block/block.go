@@ -9,6 +9,7 @@ package block
 import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // Kind names what a block is. Kinds are data: each is a row of Kinds().
@@ -101,13 +102,19 @@ type Facts struct {
 	// Trust is whose signatures are accepted; nil when no trust policy was
 	// read, which leaves every signature unknown.
 	Trust *Trust
+	// Allowed are the lists of the installation the values target; nil when
+	// none was read, which leaves every field closed against one unchecked.
+	Allowed *validation.AllowedLists
 }
 
 // Input is everything one check needs: the block, the values a consumer
-// sets once and per environment, and the facts.
+// sets once and per environment, the facts and the consumer's other
+// configurations, resolved, which a field naming one of them is judged
+// against (nil when not read).
 type Input struct {
 	Block        Block
 	Values       map[string]any
 	Environments map[string]map[string]any
 	Facts        Facts
+	Refs         validation.ConfigRefs
 }

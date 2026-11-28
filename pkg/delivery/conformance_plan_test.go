@@ -109,6 +109,8 @@ func TestConformancePlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, offering := conformanceOffering(t)
+	// The installation lists the fixtures' closed fields are judged against.
+	lists := &validation.AllowedLists{Domains: []string{"apps.acme.io"}, Issuers: []string{"letsencrypt"}, IdentityProviders: []string{"corp"}}
 	facts := map[string]block.Facts{
 		"offering not accepted":       {Consumable: []string{"redis"}, Read: true},
 		"offering acceptance unknown": {Consumable: []string{"redis"}},
@@ -123,7 +125,7 @@ func TestConformancePlan(t *testing.T) {
 			if row.Fixture != "" {
 				inline, production = fixtureValues(t, row.Fixture)
 				var gate []string
-				for _, n := range parameterNotes(r, inline, production, "production") {
+				for _, n := range parameterNotes(r, inline, production, "production", lists) {
 					gate = append(gate, string(n.code))
 				}
 				if len(gate) == 0 || slices.ContainsFunc(gate, func(c string) bool { return c != row.Plan }) {
@@ -133,7 +135,7 @@ func TestConformancePlan(t *testing.T) {
 				t.Fatalf("row %q has no fixture, no facts and no gate that pins it", row.Name)
 			}
 			k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: conformancePlanner{}}, Registry: conformanceRegistry{offering},
-				Facts: func(context.Context) block.Facts { return facts[row.Name] }})
+				Facts: func(context.Context) block.Facts { f := facts[row.Name]; f.Allowed = lists; return f }})
 			edit := &block.Edit{Block: &offering.Ref, Values: inline}
 			if m, ok := production.(map[string]any); ok {
 				edit.Environments = map[string]map[string]any{"production": m}

@@ -14,12 +14,17 @@ import (
 // such as schema.properties.backups. It walks
 // properties, items, prefixItems and the members of allOf, anyOf and oneOf
 // of a node that has no type, enum or const of its own. An array with no
-// items, or items: true, is open at its items.
+// items, or items: true, is open at its items. A keyword value no rule
+// reads is open too, at the keyword: an AllowedKeyword naming no
+// installation list, a DependencyKeyword that is no DNS label and a
+// RefusalKeyword naming no code of the parameters family, wherever they
+// sit (a then subschema included).
 // ponytail: $ref is not resolved, so a node that only refers reads open; a
 // resolver if refs ever appear in offering schemas.
 func OpenPaths(doc any) []string {
 	var out []string
 	openWalk(doc, "schema", &out)
+	keywordWalk(doc, "schema", &out)
 	slices.Sort(out)
 	return out
 }
@@ -97,4 +102,39 @@ func constrained(m map[string]any) bool {
 		}
 	}
 	return false
+}
+
+// keywordWalk appends the path of each Pacto keyword under node, at path,
+// whose value no rule reads (see [Allowed], [Dependency], [Refusal]). It
+// follows every subschema; the names under properties are names, and enum,
+// const, default and examples hold values, never keywords.
+func keywordWalk(node any, path string, out *[]string) {
+	switch n := node.(type) {
+	case []any:
+		for i, v := range n {
+			keywordWalk(v, path+"["+strconv.Itoa(i)+"]", out)
+		}
+	case map[string]any:
+		for kw, ok := range map[string]func(map[string]any) bool{
+			AllowedKeyword:    func(m map[string]any) bool { _, ok := Allowed(m); return ok },
+			DependencyKeyword: func(m map[string]any) bool { _, ok := Dependency(m); return ok },
+			RefusalKeyword:    func(m map[string]any) bool { _, _, ok := Refusal(m); return ok },
+		} {
+			if _, set := n[kw]; set && !ok(n) {
+				*out = append(*out, path+"."+kw)
+			}
+		}
+		for k, v := range n {
+			switch k {
+			case "enum", "const", "default", "examples":
+			case "properties", "patternProperties", "$defs", "definitions", "dependentSchemas":
+				subs, _ := v.(map[string]any)
+				for name, sub := range subs {
+					keywordWalk(sub, path+"."+k+"."+name, out)
+				}
+			default:
+				keywordWalk(v, path+"."+k, out)
+			}
+		}
+	}
 }

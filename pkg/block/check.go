@@ -17,16 +17,41 @@ import (
 // Each refusal's path is the field (values.<key> or
 // environments[<env>].values.<key>) and its closest value the nearest one
 // the schema accepts, never the refused value. nil means the values are
-// inside the block's parameters.
-func Check(_ context.Context, in Input) []refusal.Refusal {
+// inside the block's parameters. A rule Check could not judge, because a
+// fact it needs was not read, is a note only [Checked] returns: a caller
+// that decides calls Checked, so an unchecked rule never reads as a pass.
+func Check(ctx context.Context, in Input) []refusal.Refusal {
+	out, _ := Checked(ctx, in)
+	return out
+}
+
+// Note is a rule Check could not judge, a code of family info: the field
+// (Path), what was not read and the next step. A caller that decides reads
+// a note as unknown, never as a pass or a refusal.
+type Note struct {
+	Code          refusal.Code
+	Path, Message string
+	Next          string
+}
+
+// Checked is [Check] with its notes: each field closed against an
+// installation list when in.Facts.Allowed is nil, and each field naming a
+// configuration in.Refs did not resolve.
+func Checked(_ context.Context, in Input) ([]refusal.Refusal, []Note) {
 	if r := acceptance(in); r != nil {
-		return []refusal.Refusal{*r}
+		return []refusal.Refusal{*r}, nil
 	}
 	var out []refusal.Refusal
-	for _, f := range validation.BlockFindings(in.Block.Params, in.Values, in.Environments) {
+	var notes []Note
+	for _, f := range validation.BlockFindings(in.Block.Params, in.Values, in.Environments, in.Refs, in.Facts.Allowed) {
+		if c, _ := refusal.Parse(string(f.Code)); slices.Contains(refusal.CodesOf(refusal.FamilyInfo), c) {
+			e, _ := refusal.Lookup(c)
+			notes = append(notes, Note{Code: c, Path: f.Field, Message: f.Message, Next: e.Next})
+			continue
+		}
 		out = append(out, *refusal.Recorded(string(f.Code), refusal.FamilyParameters, f.Field, f.Message).WithClosest(closestOf(f)))
 	}
-	return out
+	return out, notes
 }
 
 // acceptance refuses a block the facts say the caller may not consume, and

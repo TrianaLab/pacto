@@ -38,6 +38,12 @@ func TestCategoryOf(t *testing.T) {
 		CodeParameterNotDeclared:         CategoryConfigurationViolation,
 		CodeClassNotOffered:              CategoryConfigurationViolation,
 		CodeParameterSensitive:           CategoryConfigurationViolation,
+		CodeHostNotAllowed:               CategoryConfigurationViolation,
+		CodeIssuerNotAllowed:             CategoryConfigurationViolation,
+		CodeIdentityProviderNotAllowed:   CategoryConfigurationViolation,
+		CodePublicRouteWithoutTLS:        CategoryConfigurationViolation,
+		CodeAllowedListUnchecked:         CategoryInconclusive,
+		CodeDependencyOfferingUnchecked:  CategoryInconclusive,
 		CodeTagNotDigest:                 CategoryInvalidReference,
 		CodeEmptyCompatibility:           CategoryInvalidDependency,
 		CodeDependencyNameRequired:       CategoryInvalidDependency,
@@ -99,7 +105,9 @@ func expectedSeverities() map[Code]Severity {
 		CodeEnvironmentValuesUnverified: SeverityWarning,
 		CodeDependencyUndeclared:        SeverityWarning,
 		// Info: a fact that never fails a run.
-		CodeContractBehind: SeverityInfo,
+		CodeContractBehind:              SeverityInfo,
+		CodeAllowedListUnchecked:        SeverityInfo,
+		CodeDependencyOfferingUnchecked: SeverityInfo,
 		// Family 2 — uncertainty -> Unknown.
 		CodeEvidenceMissing:        SeverityUnknown,
 		CodeObservationUnsupported: SeverityUnknown,

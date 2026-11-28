@@ -281,7 +281,8 @@ func TestWriteResultSchemaUsesCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := strings.Fields(string(raw))
+	// Notes (family info) are never refusals, so no refusal enum lists them.
+	want := slices.DeleteFunc(strings.Fields(string(raw)), func(c string) bool { return slices.Contains(refusal.CodesOf(refusal.FamilyInfo), refusal.Code(c)) })
 	tools := listTools(t, mustNew("test", Authoring{Declare: stubDeclarer{}, Accept: stubAcceptor{}}, Modes{}))
 	for _, name := range []string{"pacto_declare", "pacto_accept"} {
 		blob, _ := json.Marshal(tools[name].OutputSchema)

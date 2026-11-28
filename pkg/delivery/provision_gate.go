@@ -256,16 +256,18 @@ func parametersGate(in PlanInput, plan ProvisionPlan) Verdict {
 		given, _ := environmentValues(in.To, in.Stage.Environment) // read by PlanProvision already: an error left it no change
 		for _, r := range refs {
 			i := slices.IndexFunc(in.To.Bundle.Contract.Configurations, func(c contract.Configuration) bool { return c.Name == r.Name })
-			notes = append(notes, parameterNotes(r, in.To.Bundle.Contract.Configurations[i].Values, given[r.Name], in.Stage.Environment)...)
+			notes = append(notes, parameterNotes(r, in.To.Bundle.Contract.Configurations[i].Values, given[r.Name], in.Stage.Environment, nil)...)
 		}
 	}
 	return gateVerdict(GateParameters, "every value is inside its offering's parameters", notes)
 }
 
 // parameterNotes judges the values environment env gives (given) the
-// configuration r resolved, over its defaults: a Fail per refusal, or one
-// Unknown when the values cannot be checked.
-func parameterNotes(r validation.ResolvedConfigRef, defaults map[string]any, given any, env string) []note {
+// configuration r resolved, over its defaults, against lists, the target
+// installation's (nil: unread): a Fail per refusal, an Unknown per rule
+// that could not be checked (a person decides), or one Unknown when the
+// values cannot be checked.
+func parameterNotes(r validation.ResolvedConfigRef, defaults map[string]any, given any, env string, lists *validation.AllowedLists) []note {
 	subject, next := "configuration "+r.Name, "change the values of configuration "+r.Name+" in environment "+env
 	doc, why := validation.OfferingSchema(r)
 	if why != "" {
@@ -275,13 +277,18 @@ func parameterNotes(r validation.ResolvedConfigRef, defaults map[string]any, giv
 	if given != nil && !isMap {
 		return []note{{Fail, refusal.TierNotTunable, next, subject + ": environment " + env + " replaces the values whole, and an environment changes only tunable fields"}}
 	}
-	input := block.Input{Block: block.Block{Kind: block.KindOffering, Name: r.Offering.Service.Offering, Params: doc}, Values: defaults}
+	input := block.Input{Block: block.Block{Kind: block.KindOffering, Name: r.Offering.Service.Offering, Params: doc}, Values: defaults,
+		Facts: block.Facts{Allowed: lists}}
 	if values != nil {
 		input.Environments = map[string]map[string]any{env: values}
 	}
+	refused, unchecked := block.Checked(context.Background(), input)
 	var out []note
-	for _, f := range block.Check(context.Background(), input) {
+	for _, f := range refused {
 		out = append(out, note{Fail, f.Code, next, subject + ": " + f.Error()})
+	}
+	for _, n := range unchecked {
+		out = append(out, note{result: Unknown, next: n.Next, msg: subject + ": " + n.Path + ": " + n.Message})
 	}
 	return out
 }
