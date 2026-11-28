@@ -1230,3 +1230,55 @@ func TestStatsEmptyWindowStaysEmptyOnPartialSnapshot(t *testing.T) {
 		t.Fatalf("no records, partial snapshot: completeness %s, limitations %v", b.Completeness, b.Limitations)
 	}
 }
+
+// A bucket's since and until list exactly the records its bar counts.
+func TestStatsRecordsOfOneBucket(t *testing.T) {
+	recs := []runrecord.Record{
+		blockedRec("orders", sha('a'), sha('b'), ago(2)),
+		blockedRec("orders", sha('b'), sha('c'), ago(24*10)),
+		blockedRec("billing", sha('c'), sha('d'), ago(24*20)),
+	}
+	srv := statsServer(t, Options{Stats: fixedSet(recordSet(recs...))})
+	b, _ := getStatsBody(t, srv, "")
+	for _, bk := range b.Buckets {
+		want := 0
+		if bk.Metrics != nil {
+			want = bk.Metrics.Gates.Blocked
+		}
+		q := "?metric=blocked&since=" + bk.Since.Format(time.RFC3339) + "&until=" + bk.Until.Format(time.RFC3339)
+		if r, _ := getRecords(t, srv, q); r.Total != want {
+			t.Fatalf("bucket %s: %d records, the bar counts %d", bk.Since, r.Total, want)
+		}
+	}
+	// A cut outside the window never widens it.
+	if r, _ := getRecords(t, srv, "?metric=blocked&window=7d&since=2000-01-01T00:00:00Z&until=2100-01-01T00:00:00Z"); r.Total != 1 {
+		t.Fatalf("wide cut = %d records, want the window's 1", r.Total)
+	}
+}
+
+// The Showing filter keeps the records of the chosen teams' services and
+// the records that name no service; what it leaves out is never hidden.
+func TestStatsShowingFilter(t *testing.T) {
+	q := statsFleetQuery(t, false)
+	recs := recordSet(blockedRec("orders", sha('a'), sha('b'), ago(2)), blockedRec("ghost", sha('c'), sha('d'), ago(3)))
+	srv := statsServer(t, Options{Stats: fixedSet(recs), Fleet: fleetOf(q)})
+	r, raw := getRecords(t, srv, "?metric=blocked&scope=teams&teams=team:t")
+	if r.Total != 1 || r.Items[0].Record.Service != "orders" || r.Hidden.Present || !strings.Contains(raw, `"scope":{`) {
+		t.Fatalf("team t = %+v, hidden %+v", r.Items, r.Hidden)
+	}
+	if r, _ = getRecords(t, srv, "?metric=blocked&scope=teams&teams=team:other"); r.Total != 0 {
+		t.Fatalf("another team = %+v", r.Items)
+	}
+	b, _ := getStatsBody(t, srv, "?scope=teams&teams=team:other")
+	if b.ServicesTotal != 0 || b.Hidden.Present {
+		t.Fatalf("another team's stats = %d services, hidden %+v", b.ServicesTotal, b.Hidden)
+	}
+	// No one to resolve "my teams" from: the fleet, and the answer says why.
+	b, _ = getStatsBody(t, srv, "?scope=me")
+	if b.ServicesTotal != 2 || !hasLimitation(b.Limitations, fleet.LimitationScopeUnresolved) {
+		t.Fatalf("unresolved scope = %d services, %+v", b.ServicesTotal, b.Limitations)
+	}
+	if code, _ := fetch(t, srv, "/api/stats?scope=teams&teams=nope:"); code != http.StatusBadRequest {
+		t.Fatalf("bad owner key = %d, want 400", code)
+	}
+}

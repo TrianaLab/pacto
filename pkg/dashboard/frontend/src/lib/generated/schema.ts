@@ -10274,6 +10274,8 @@ export interface components {
              * @description Records in the window after retries of one record id count once
              */
             runs: number;
+            /** @description The scope the numbers cover, when one was asked */
+            scope?: components["schemas"]["Fleet.ViewScope"];
             /** @description One page of per-service numbers */
             services: components["schemas"]["StatsServiceRow"][] | null;
             /**
@@ -10441,6 +10443,8 @@ export interface components {
             recordsRead: number;
             /** @description Stats repository read */
             registry?: string;
+            /** @description The scope the records cover, when one was asked */
+            scope?: components["schemas"]["Fleet.ViewScope"];
             /** @description Records that could not be counted */
             skipped: components["schemas"]["Stats.Skipped"];
             /**
@@ -13760,6 +13764,10 @@ export interface operations {
                 servicesOffset?: number;
                 /** @description Service rows to return */
                 servicesLimit?: number;
+                /** @description Narrows the records to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation */
+                scope?: "me" | "teams" | "fleet";
+                /** @description With scope=teams: comma-separated canonical owner keys the reader chose; never reported as membership */
+                teams?: string;
             };
             header?: never;
             path?: never;
@@ -13818,6 +13826,14 @@ export interface operations {
                 offset?: number;
                 /** @description Records to return */
                 limit?: number;
+                /** @description Only the records at or after this time, UTC: a bucket's since, so a bar lists exactly its records */
+                since?: string;
+                /** @description Only the records before this time, UTC: a bucket's until */
+                until?: string;
+                /** @description Narrows the records to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation */
+                scope?: "me" | "teams" | "fleet";
+                /** @description With scope=teams: comma-separated canonical owner keys the reader chose; never reported as membership */
+                teams?: string;
             };
             header?: never;
             path?: never;

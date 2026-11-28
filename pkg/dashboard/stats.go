@@ -77,14 +77,26 @@ type statsInput struct {
 	Window         string `query:"window" enum:"7d,30d,90d" default:"30d" doc:"How far back the answer looks: daily buckets for 7d, weekly for 30d and 90d"`
 	ServicesOffset int    `query:"servicesOffset" minimum:"0" default:"0" doc:"First service row to return"`
 	ServicesLimit  int    `query:"servicesLimit" minimum:"1" maximum:"100" default:"25" doc:"Service rows to return"`
+	Scope          string `query:"scope" enum:"me,teams,fleet" doc:"Narrows the records to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation"`
+	Teams          string `query:"teams" doc:"With scope=teams: comma-separated canonical owner keys the reader chose; never reported as membership"`
 }
 
+// statsScopeInput is the Showing filter of Metrics (amendment 26g): the
+// records of the services of the person looking, of their teams or of the
+// teams the reader chose. Records that name no service, such as coverage,
+// stay: they describe the whole fleet.
+type statsScopeInput struct{ Scope, Teams string }
+
 type statsRecordsInput struct {
-	Window      string `query:"window" enum:"7d,30d,90d" default:"30d" doc:"How far back the answer looks"`
-	Metric      string `query:"metric" enum:"breaking,protected,clear,blocked,unverified,held,failed,rolledBack,verificationFailed,leadTime,coverage" required:"true" doc:"The number whose records to list"`
-	Environment string `query:"environment" maxLength:"253" doc:"Only the records that count under this environment; coverage ignores it"`
-	Offset      int    `query:"offset" minimum:"0" default:"0" doc:"First record to return"`
-	Limit       int    `query:"limit" minimum:"1" maximum:"100" default:"25" doc:"Records to return"`
+	Window      string    `query:"window" enum:"7d,30d,90d" default:"30d" doc:"How far back the answer looks"`
+	Metric      string    `query:"metric" enum:"breaking,protected,clear,blocked,unverified,held,failed,rolledBack,verificationFailed,leadTime,coverage" required:"true" doc:"The number whose records to list"`
+	Environment string    `query:"environment" maxLength:"253" doc:"Only the records that count under this environment; coverage ignores it"`
+	Offset      int       `query:"offset" minimum:"0" default:"0" doc:"First record to return"`
+	Limit       int       `query:"limit" minimum:"1" maximum:"100" default:"25" doc:"Records to return"`
+	Since       time.Time `query:"since" doc:"Only the records at or after this time, UTC: a bucket's since, so a bar lists exactly its records"`
+	Until       time.Time `query:"until" doc:"Only the records before this time, UTC: a bucket's until"`
+	Scope       string    `query:"scope" enum:"me,teams,fleet" doc:"Narrows the records to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation"`
+	Teams       string    `query:"teams" doc:"With scope=teams: comma-separated canonical owner keys the reader chose; never reported as membership"`
 }
 
 // StatsBucket is the numbers of one day or week of the window.
@@ -147,6 +159,7 @@ type StatsAnswer struct {
 	CoverageNow      *runrecord.Coverage  `json:"coverageNow,omitempty" doc:"Coverage of the caller's current fleet snapshot; absent without a fleet"`
 	EnvironmentsBy   StatsEnvironmentsBy  `json:"environmentsBy" doc:"Delivery numbers per environment of each owner and each domain, counting only that group's services"`
 	LeadTimeGroups   []StatsLeadTimeGroup `json:"leadTimeGroups" doc:"Lead time pooled over the chain-end environments and over each depth, or over every environment when none is a chain end; empty without environments"`
+	Scope            *fleet.ViewScope     `json:"scope,omitempty" doc:"The scope the numbers cover, when one was asked"`
 }
 
 // StatsEnvironmentGroup is one owner's or domain's delivery numbers per
@@ -202,6 +215,7 @@ type StatsRecordsAnswer struct {
 	Limitations  []fleet.Limitation `json:"limitations" doc:"Why the answer is incomplete"`
 	Total        int                `json:"total" doc:"Records behind the number across every page"`
 	Items        []StatsRecordRow   `json:"items" doc:"One page of records, newest first"`
+	Scope        *fleet.ViewScope   `json:"scope,omitempty" doc:"The scope the records cover, when one was asked"`
 }
 
 type statsRecordsOutput struct {
@@ -216,9 +230,13 @@ type statsRead struct {
 	view   *fleet.Query
 	window stats.Window
 	now    time.Time
+	// vs and scopeLim are the Showing filter's scope and, when it could
+	// not be resolved, why the answer covers the fleet.
+	vs       *fleet.ViewScope
+	scopeLim *fleet.Limitation
 }
 
-func (s *Server) readStats(ctx context.Context, window string) (*statsRead, error) {
+func (s *Server) readStats(ctx context.Context, window string, sc statsScopeInput) (*statsRead, error) {
 	now := s.now().UTC()
 	w, err := stats.ParseWindow(window, "", now)
 	if err != nil {
@@ -252,7 +270,45 @@ func (s *Server) readStats(ctx context.Context, window string) (*statsRead, erro
 		}
 		r.scope.OperationVisible, r.scope.Clusters = access.Visible, access.Clusters
 	}
+	if sc.Scope != "" && r.view != nil {
+		aud, vs, lim, err := s.scopeOf(ctx, r.view, sc.Scope, sc.Teams)
+		if err != nil {
+			return nil, err
+		}
+		r.vs, r.scopeLim = vs, lim
+		if aud != nil {
+			r.set = narrowRecords(r.set, r.view, r.view.AudienceHas(aud))
+		}
+	}
 	return r, nil
+}
+
+// narrowRecords keeps the records of the services view holds that keep
+// keeps, and every record that names no service. A record left out by the
+// filter is the reader's choice, so it never counts as hidden.
+func narrowRecords(set stats.RecordSet, view *fleet.Query, keep func(fleet.ServiceKey) bool) stats.RecordSet {
+	names := map[string]bool{}
+	for k, sv := range view.SnapshotForSerialization().Services {
+		if keep(k) {
+			names[sv.Name] = true
+		}
+	}
+	out := set
+	out.Entries = nil
+	for _, e := range set.Entries {
+		if e.Record.Service == "" || names[e.Record.Service] {
+			out.Entries = append(out.Entries, e)
+		}
+	}
+	return out
+}
+
+// withScope records the Showing filter's scope on an answer's limitations.
+func (r *statsRead) withScope(lims []fleet.Limitation) []fleet.Limitation {
+	if r.scopeLim != nil {
+		return append(slices.Clip(lims), *r.scopeLim)
+	}
+	return lims
 }
 
 // statsScope is what the caller may count (Decision 3): an identified local
@@ -325,7 +381,7 @@ func environmentsBy(r *statsRead) (StatsEnvironmentsBy, *fleet.Limitation) {
 }
 
 func (s *Server) getStats(ctx context.Context, in *statsInput) (*statsOutput, error) {
-	r, err := s.readStats(ctx, in.Window)
+	r, err := s.readStats(ctx, in.Window, statsScopeInput{in.Scope, in.Teams})
 	if err != nil {
 		return nil, err
 	}
@@ -368,16 +424,17 @@ func (s *Server) getStats(ctx context.Context, in *statsInput) (*statsOutput, er
 	if partial != nil && st.Completeness != fleet.CompletenessEmpty {
 		st.Limitations, st.Completeness = append(st.Limitations, *partial), fleet.CompletenessPartial
 	}
-	out.Body.Stats = *st
+	st.Limitations = r.withScope(st.Limitations)
+	out.Body.Stats, out.Body.Scope = *st, r.vs
 	return out, nil
 }
 
 func (s *Server) getStatsRecords(ctx context.Context, in *statsRecordsInput) (*statsRecordsOutput, error) {
-	r, err := s.readStats(ctx, in.Window)
+	r, err := s.readStats(ctx, in.Window, statsScopeInput{in.Scope, in.Teams})
 	if err != nil {
 		return nil, err
 	}
-	q := stats.Query{Window: r.window}
+	q := stats.Query{Window: narrowWindow(r.window, in.Since, in.Until)}
 	recs, err := stats.Behind(r.set, q, r.scope, r.now, in.Metric, in.Environment)
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
@@ -387,13 +444,25 @@ func (s *Server) getStatsRecords(ctx context.Context, in *statsRecordsInput) (*s
 	b := &out.Body
 	b.AsOf, b.Window, b.Registry, b.Provenance = st.AsOf, st.Window, s.opts.StatsRegistry, st.Provenance
 	b.RecordsRead, b.Skipped, b.Truncated, b.Hidden = st.RecordsRead, st.Skipped, st.Truncated, st.Hidden
-	b.Completeness, b.Limitations = st.Completeness, st.Limitations
+	b.Completeness, b.Limitations, b.Scope = st.Completeness, r.withScope(st.Limitations), r.vs
 	b.Total, b.Items = len(recs), []StatsRecordRow{}
 	links := newStatsLinks(r.view)
 	for _, rec := range fleet.Paginate(recs, in.Limit, in.Offset, statsPage, maxStatsPage).Items {
 		b.Items = append(b.Items, links.row(rec))
 	}
 	return out, nil
+}
+
+// narrowWindow is w cut to since and until, each when set; a cut never
+// widens the window.
+func narrowWindow(w stats.Window, since, until time.Time) stats.Window {
+	if since.After(w.Since) {
+		w.Since = since.UTC()
+	}
+	if !until.IsZero() && until.Before(w.Until) {
+		w.Until = until.UTC()
+	}
+	return w
 }
 
 // statsBuckets parts w into days for a 7-day window and weeks otherwise,
