@@ -66,8 +66,12 @@ type Target struct {
 }
 
 // Use is one place that uses a block: a service in an environment, or a
-// place named otherwise (a ladder, a cluster).
-type Use struct{ Service, Environment, Place string }
+// place named otherwise (a ladder, a cluster). A Hidden use is one the
+// caller may not see: it is counted, never named.
+type Use struct {
+	Service, Environment, Place string
+	Hidden                      bool
+}
 
 // Object is one Kubernetes object as unstructured JSON, without importing
 // Kubernetes.

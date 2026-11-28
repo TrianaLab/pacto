@@ -1,0 +1,213 @@
+package block
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// usesPort answers uses, or err, and records what it was asked.
+type usesPort struct {
+	uses  []Use
+	err   error
+	kinds []Kind
+	refs  []Ref
+}
+
+func (u *usesPort) read(_ context.Context, kind Kind, r Ref) ([]Use, error) {
+	u.kinds, u.refs = append(u.kinds, kind), append(u.refs, r)
+	return u.uses, u.err
+}
+
+func deletePg(a Action) Change {
+	return Change{Kind: KindOffering, Name: "pg", Registry: "reg.io/acme", Action: a}
+}
+
+func TestDeleteInUseRefusedWithCode(t *testing.T) {
+	pl, port := &fakePlanner{}, &usesPort{uses: []Use{{Service: "orders", Environment: "production"}}}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: pl}, Uses: port.read})
+	p, err := k.PlanChange(t.Context(), deletePg(ActionDelete))
+	r, _ := refusal.As(err)
+	if codeOf(err) != refusal.OfferingInUse || r.Path != "reg.io/acme/pg" || !strings.Contains(r.Message, "in use by orders in production") || len(pl.changes) != 0 ||
+		!slices.Equal(p.NeedsPerson, []refusal.Code{refusal.DestructiveNeedsPerson}) || port.kinds[0] != KindOffering {
+		t.Fatalf("%+v %v", p, err)
+	}
+}
+
+func TestRetireVersionInUse(t *testing.T) {
+	port := &usesPort{uses: []Use{{Place: "ladder main"}}}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: &fakePlanner{}}, Uses: port.read})
+	_, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "pay", Registry: "reg.io/acme", Version: "1.0.0", Action: ActionRetire})
+	if codeOf(err) != refusal.VersionInUse || !strings.Contains(err.Error(), "in use by ladder main") ||
+		port.refs[0] != (Ref{Repo: "reg.io/acme/pay", Version: "1.0.0"}) || port.kinds[0] != KindService {
+		t.Fatalf("%v %+v", err, port)
+	}
+}
+
+// TestInUseUnreadIsRefused: uses that cannot be read, or no reader at
+// all, refuse with the kind's code: unknown is never "not in use".
+func TestInUseUnreadIsRefused(t *testing.T) {
+	for want, uses := range map[string]func(context.Context, Kind, Ref) ([]Use, error){
+		"fleet down":                     (&usesPort{err: errors.New("fleet down")}).read,
+		"no reader of what uses a block": nil,
+	} {
+		pl := &fakePlanner{}
+		k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: pl}, Uses: uses})
+		_, err := k.PlanChange(t.Context(), deletePg(ActionRetire))
+		if codeOf(err) != refusal.OfferingInUse || !strings.Contains(err.Error(), "could not be read") || !strings.Contains(err.Error(), want) || len(pl.changes) != 0 {
+			t.Errorf("%s: %v", want, err)
+		}
+	}
+}
+
+// TestInUseNilKeepsRefusal: a kind whose row cannot tell what uses a block
+// refuses every delete with its own code.
+func TestInUseNilKeepsRefusal(t *testing.T) {
+	pl := &fakePlanner{}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindGoldenPath: pl}, Uses: (&usesPort{}).read})
+	_, err := k.PlanChange(t.Context(), Change{Kind: KindGoldenPath, Name: "http", Registry: "reg.io/acme", Action: ActionDelete})
+	if codeOf(err) != refusal.GoldenPathInUse || !strings.Contains(err.Error(), "cannot check what uses a golden-path block yet") || len(pl.changes) != 0 {
+		t.Fatal(err)
+	}
+	// A row with no in-use code answers ArgumentInvalid, never an empty code.
+	if _, r := k.inUse(t.Context(), KindSpec{Kind: KindSettings}, Change{}); r.Code != refusal.ArgumentInvalid {
+		t.Fatal(r)
+	}
+}
+
+// TestInUseNamesOnlyVisiblePlaces: at most ten places are named, then how
+// many more, and the places the caller cannot see are only counted.
+func TestInUseNamesOnlyVisiblePlaces(t *testing.T) {
+	var uses []Use
+	for i := range 12 {
+		uses = append(uses, Use{Service: "s" + strconv.Itoa(i)})
+	}
+	for want, u := range map[string][]Use{
+		"s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, 2 more and 2 places you cannot see": append(slices.Clone(uses), Use{Hidden: true, Service: "secret"}, Use{Hidden: true}),
+		"1 place you cannot see": {{Hidden: true, Service: "secret"}},
+		"orders":                 {{Service: "orders"}},
+		"a in prod and ladder x": {{Service: "a", Environment: "prod"}, {Place: "ladder x"}},
+	} {
+		if got := places(u); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+	port := &usesPort{uses: []Use{{Hidden: true, Service: "secret"}}}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: &fakePlanner{}}, Uses: port.read})
+	if _, err := k.PlanChange(t.Context(), deletePg(ActionDelete)); codeOf(err) != refusal.OfferingInUse || strings.Contains(err.Error(), "secret") {
+		t.Fatal(err)
+	}
+}
+
+// TestDeleteFreeBlockReachesPlanner: a block nothing uses goes to the
+// planner, still needing a person, with what the plan read about its uses
+// in the plan; an offering's delete names no producer.
+func TestDeleteFreeBlockReachesPlanner(t *testing.T) {
+	pl := &fakePlanner{}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: pl}, Uses: (&usesPort{uses: []Use{}}).read})
+	p, err := k.PlanChange(t.Context(), deletePg(ActionDelete))
+	if err != nil || len(pl.changes) != 1 || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.DestructiveNeedsPerson}) || p.FactsDigest == "" ||
+		p.FactsDigest != factsDigest(deletePg(ActionDelete), nil) || p.IntentDigest == "sha256:intent" {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if _, err := k.Publish(t.Context(), p, Approval{}); err != nil || len(pl.approvals) != 1 {
+		t.Fatal(err)
+	}
+}
+
+// servicePlanAt is a kernel over a registry whose reg.io/acme/pay head is
+// sha256:1, and the plan of an edit of pay.
+func servicePlanAt(t *testing.T) (*Kernel, *fakeRegistry, *fakePlanner, Plan) {
+	t.Helper()
+	pl, reg := &fakePlanner{}, (&fakeRegistry{}).add(Block{Ref: Ref{Repo: "reg.io/acme/pay", Digest: "sha256:1"}})
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: pl}, Registry: reg})
+	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "pay", Registry: "reg.io/acme"})
+	if err != nil || p.BaseDigest != "sha256:1" || p.FactsDigest != "" {
+		t.Fatalf("%+v %v", p, err)
+	}
+	return k, reg, pl, p
+}
+
+// TestPublishRefusesStaleBase: a plan whose block head moved since it was
+// planned is PlanStale, carried whole or named by its intent digest alone.
+func TestPublishRefusesStaleBase(t *testing.T) {
+	k, reg, pl, p := servicePlanAt(t)
+	byDigest := Plan{Kind: p.Kind, Change: p.Change, IntentDigest: p.IntentDigest}
+	if _, err := k.Publish(t.Context(), byDigest, Approval{}); err != nil || len(pl.approvals) != 1 {
+		t.Fatal(err)
+	}
+	reg.add(Block{Ref: Ref{Repo: "reg.io/acme/pay", Digest: "sha256:2"}})
+	if _, err := k.Publish(t.Context(), p, Approval{}); codeOf(err) != refusal.PlanStale || !strings.Contains(err.Error(), "moved from sha256:1 to sha256:2") {
+		t.Fatal(err)
+	}
+	if _, err := k.Publish(t.Context(), byDigest, Approval{}); codeOf(err) != refusal.PlanStale || len(pl.approvals) != 1 {
+		t.Fatal(err)
+	}
+	reg.headErr = errors.New("registry down")
+	if _, err := k.Publish(t.Context(), p, Approval{}); codeOf(err) != refusal.RegistryUnreadable {
+		t.Fatal(err)
+	}
+	if p, err := k.PlanChange(t.Context(), p.Change); codeOf(err) != refusal.RegistryUnreadable || len(p.Refusals) != 1 {
+		t.Fatal(err)
+	}
+}
+
+// TestPublishRefusesStaleFacts: a plan whose facts differ from what the
+// kernel reads again is PlanStale.
+func TestPublishRefusesStaleFacts(t *testing.T) {
+	pl := &fakePlanner{}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: pl}, Uses: (&usesPort{}).read})
+	p, err := k.PlanChange(t.Context(), deletePg(ActionDelete))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.FactsDigest = "sha256:old"
+	if _, err := k.Publish(t.Context(), p, Approval{}); codeOf(err) != refusal.PlanStale || !strings.Contains(err.Error(), "what uses the block changed") || len(pl.approvals) != 0 {
+		t.Fatal(err)
+	}
+}
+
+func TestDeleteRechecksInUseAtPublish(t *testing.T) {
+	pl, port := &fakePlanner{}, &usesPort{}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: pl}, Uses: port.read})
+	p, err := k.PlanChange(t.Context(), deletePg(ActionDelete))
+	if err != nil {
+		t.Fatal(err)
+	}
+	port.uses = []Use{{Service: "orders"}}
+	if _, err := k.Publish(t.Context(), p, Approval{}); codeOf(err) != refusal.OfferingInUse || len(pl.approvals) != 0 {
+		t.Fatal(err)
+	}
+}
+
+// TestIntentDigestCoversBaseAndFacts: the kernel's intent digest is the
+// planner's bound to the head and facts; the planner's alone when the plan
+// read neither, and a digest that names another plan is PlanStale.
+func TestIntentDigestCoversBaseAndFacts(t *testing.T) {
+	if folded("sha256:i", "", "") != "sha256:i" || folded("", "sha256:1", "") != "" || folded("sha256:i", "sha256:1", "") == folded("sha256:i", "sha256:2", "") ||
+		folded("sha256:i", "", "sha256:f") == folded("sha256:i", "", "sha256:g") {
+		t.Fatal("folded binds the head and the facts")
+	}
+	k, _, pl, p := servicePlanAt(t)
+	if p.IntentDigest != folded("sha256:intent", "sha256:1", "") || p.plannerIntent != "sha256:intent" {
+		t.Fatalf("%+v", p)
+	}
+	other := Plan{Kind: p.Kind, Change: p.Change, IntentDigest: "sha256:intent"}
+	if _, err := k.Publish(t.Context(), other, Approval{}); codeOf(err) != refusal.PlanStale || !strings.Contains(err.Error(), "the plan you passed") {
+		t.Fatal(err)
+	}
+	pl.err = errors.New("boom")
+	if _, err := k.Publish(t.Context(), other, Approval{}); err == nil || err.Error() != "boom" {
+		t.Fatal(err)
+	}
+	// A plan that read no head and no facts goes to its planner's own check.
+	fresh := NewKernel(Options{Planners: map[Kind]Planner{KindService: &fakePlanner{}}})
+	if _, err := fresh.Publish(t.Context(), Plan{Kind: KindService, IntentDigest: "sha256:intent"}, Approval{}); err != nil {
+		t.Fatal(err)
+	}
+}

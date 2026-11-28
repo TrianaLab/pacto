@@ -110,14 +110,14 @@ func TestKernelPlanDispatchesByKind(t *testing.T) {
 }
 
 // TestKernelPlanRefusesDestructiveAndOverlay: deleting or retiring needs a
-// person, and is refused while nothing checks what uses the block; an
-// overlay is refused too. The planner never runs.
+// person, and is refused with the kind's in-use code while nothing reads
+// what uses the block; an overlay is refused too. The planner never runs.
 func TestKernelPlanRefusesDestructiveAndOverlay(t *testing.T) {
 	off := &fakePlanner{}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: off}})
 	for _, a := range []Action{ActionDelete, ActionRetire} {
 		p, err := k.PlanChange(t.Context(), Change{Kind: KindOffering, Name: "pg", Action: a})
-		if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.DestructiveNeedsPerson}) || len(off.changes) != 0 {
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.OfferingInUse || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.DestructiveNeedsPerson}) || len(off.changes) != 0 {
 			t.Fatalf("%s: %+v %v", a, p, err)
 		}
 	}

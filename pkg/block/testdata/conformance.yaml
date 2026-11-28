@@ -239,3 +239,80 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: offering in use
+    fixture: ""
+    input: "deleting the offering pg while orders consumes it (Kernel.PlanChange, and again at Kernel.Publish)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: OfferingInUse
+    publish: OfferingInUse
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: version in use
+    fixture: ""
+    input: "retiring pay 1.0.0 while orders accepts only that version (Kernel.PlanChange, and again at Kernel.Publish)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: VersionInUse
+    publish: VersionInUse
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: golden path in use
+    fixture: ""
+    input: "deleting a golden path a service was created from"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: "pending: 515-S8"
+    publish: "pending: 515-S8"
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: ladder in use
+    fixture: ""
+    input: "deleting a ladder a Stage promotes along"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: "pending: 511-S9"
+    publish: "pending: 511-S9"
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: placement in use
+    fixture: ""
+    input: "removing a placement while services run in its environment (DM-27)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: "pending: 511-S9"
+    publish: "pending: 511-S9"
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: catalog in use
+    fixture: ""
+    input: "deleting a shared catalog another installation federates"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: "pending: 515-S14"
+    publish: "pending: 515-S14"
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: block in use
+    fixture: ""
+    input: "deleting a producer an offering names in producers.yaml"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: "pending: 515-S5b"
+    publish: "pending: 515-S5b"
+    admission: n/a
+    after_apply: n/a
+    kind: n/a

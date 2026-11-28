@@ -60,7 +60,6 @@ const (
 // The reasons the kernel's rows record for fields their owners fill.
 const (
 	bindingsLater = "filled by 512-S7b P4"
-	inUseLater    = "filled by 512-S7b P3"
 	noOwnSuite    = "no checks beyond the block suite"
 	grantsNothing = "grants nothing"
 )
@@ -74,11 +73,11 @@ func Kinds() []KindSpec {
 		{"helm.toolkit.fluxcd.io", "v2", "HelmRelease"}}
 	return []KindSpec{
 		{Kind: KindService, Document: doc, Adapter: "promoter", Person: destructive, SchemaSource: SchemaContract, Schema: contractSchema,
-			InUseCode: refusal.VersionInUse, Writes: promoter, AuditPredicate: predicateSigned,
-			NA: map[string]string{"Bindings": bindingsLater, "Suite": noOwnSuite, "InUse": inUseLater, "RBAC": grantsNothing}},
+			InUse: usesOf(KindService), InUseCode: refusal.VersionInUse, Writes: promoter, AuditPredicate: predicateSigned,
+			NA: map[string]string{"Bindings": bindingsLater, "Suite": noOwnSuite, "RBAC": grantsNothing}},
 		{Kind: KindOffering, Document: doc, Adapter: "crossplane", Consumed: true, Person: destructive, SchemaSource: SchemaProducerCRD,
-			Schema: contractSchema, InUseCode: refusal.OfferingInUse, AuditPredicate: predicateAcceptance,
-			NA: map[string]string{"Schema": "the producer schema: 515-S5b", "Bindings": bindingsLater, "Suite": noOwnSuite, "InUse": inUseLater,
+			Schema: contractSchema, InUse: usesOf(KindOffering), InUseCode: refusal.OfferingInUse, AuditPredicate: predicateAcceptance,
+			NA: map[string]string{"Schema": "the producer schema: 515-S5b", "Bindings": bindingsLater, "Suite": noOwnSuite,
 				"Writes": "the claim kind comes from the producer: 515-S5b", "RBAC": grantsNothing}},
 		{Kind: KindGoldenPath, Document: doc, Adapter: "none", Consumed: true, Person: destructive, SchemaSource: SchemaTemplateVars,
 			Schema: contractSchema, InUseCode: refusal.GoldenPathInUse, AuditPredicate: predicateSigned,

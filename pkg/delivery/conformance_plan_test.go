@@ -33,6 +33,13 @@ var planElsewhere = map[string]string{
 	"slot type mismatch":               "pkg/block TestResolveSlots",
 	"default out of range":             "pkg/block TestDefaultOutsideNodeIsDefaultOutOfRange",
 	"bundled offering unavailable in a ladder environment": "pending 515-S8, the DM-09 rule's emitter",
+	"offering in use":    "pkg/block TestDeleteInUseRefusedWithCode",
+	"version in use":     "pkg/block TestRetireVersionInUse",
+	"golden path in use": "pending 515-S8",
+	"ladder in use":      "pending 511-S9",
+	"placement in use":   "pending 511-S9",
+	"catalog in use":     "pending 515-S14",
+	"block in use":       "pending 515-S5b",
 }
 
 // conformancePlanner is a planner that plans nothing: the rows are judged

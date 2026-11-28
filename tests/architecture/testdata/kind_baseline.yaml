@@ -11,7 +11,7 @@ kinds:
     conformance:
       check: out of range
       plan: out of range
-      publish: "n/a: the publish column lands with the in-use rows (512-S7b P3)"
+      publish: version in use
       admission: raw claim applied by hand in a guarded namespace
       after_apply: out of range
     parity: block plan <kind>[/<name>]
@@ -20,7 +20,7 @@ kinds:
     conformance:
       check: required parameter missing
       plan: offering not accepted
-      publish: "n/a: the publish column lands with the in-use rows (512-S7b P3)"
+      publish: offering in use
       admission: raw claim applied by hand in a guarded namespace
       after_apply: out of range
     parity: block plan <kind>[/<name>]
@@ -29,7 +29,7 @@ kinds:
     conformance:
       check: "n/a: a golden path has no consumer values to check"
       plan: golden path signature unverified
-      publish: "n/a: the publish column lands with the in-use rows (512-S7b P3)"
+      publish: golden path in use
       admission: "n/a: a golden path writes nothing to a cluster"
       after_apply: "n/a: a golden path writes nothing to a cluster"
     parity: block plan <kind>[/<name>]

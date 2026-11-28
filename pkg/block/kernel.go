@@ -126,7 +126,8 @@ type GateResult struct {
 
 // Plan is what a change would publish, decided without writing: the exact
 // declarations, their grading, who they reach, the gates, the codes that
-// need a person, the intent digest that names exactly this plan and the
+// need a person, the intent digest that names exactly this plan, the head
+// of the block's repository and the facts it was planned from, and the
 // refusals that stop it.
 type Plan struct {
 	Kind         Kind
@@ -141,7 +142,14 @@ type Plan struct {
 	Gates        []GateResult
 	NeedsPerson  []refusal.Code
 	IntentDigest string
-	Refusals     []refusal.Refusal
+	// BaseDigest is the head digest of the block's repository at plan time
+	// ("" for a new block) and FactsDigest the digest of what the plan read
+	// about its uses; IntentDigest binds both, and publish compares them.
+	BaseDigest, FactsDigest string
+	Refusals                []refusal.Refusal
+	// plannerIntent is the planner's own intent digest, before the kernel
+	// bound the head and facts to it.
+	plannerIntent string
 }
 
 // Approval is who publishes a plan: a person signs, an agent writes a
@@ -166,12 +174,15 @@ type Resolver interface {
 	Head(ctx context.Context, repo string) (digest string, err error)
 }
 
-// Options are a kernel's planners, its registry and how it reads the
-// installation facts (nil reads none).
+// Options are a kernel's planners, its registry, how it reads the
+// installation facts (nil reads none) and who uses a block of a kind in the
+// caller's view (nil reads none, so nothing is deleted or retired; hidden
+// uses are counted, never named).
 type Options struct {
 	Planners map[Kind]Planner
 	Registry Resolver
 	Facts    func(context.Context) Facts
+	Uses     func(ctx context.Context, kind Kind, r Ref) ([]Use, error)
 }
 
 // ListQuery asks for one page of a registry's blocks of Kind (every kind
@@ -234,19 +245,24 @@ func (k *Kernel) planner(kind Kind) (Planner, KindSpec, error) {
 // kind whose schema cannot be read refuses every edit. A name no contract
 // carries is NameInvalid and a new block whose repository holds another
 // block NameTaken; an offering names what produces it.
-// Deleting or retiring is refused until the kind checks what still uses
-// the block (in use unknown is never "not in use"), and so is an overlay,
-// which nothing reads yet.
+// Deleting or retiring is refused with the kind's in-use code while
+// anything uses the block, or while nothing can tell (in use unknown is
+// never "not in use"); an overlay is refused, since nothing reads it yet.
+// The plan binds the head of the block's repository and what it read
+// about the uses into its intent digest, which Publish compares.
 func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	pl, spec, err := k.planner(c.Kind)
 	if err != nil {
 		return Plan{}, err
 	}
 	p := Plan{Kind: c.Kind, Name: c.Name, Change: c, NeedsPerson: spec.Person(c)}
+	var uses []Use
 	switch {
-	case c.Action == ActionDelete || c.Action == ActionRetire:
-		p.Refusals = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "action", "a "+string(c.Kind)+" block is not deleted or retired here yet: "+
-			"nothing checks what still uses it")}
+	case removes(c):
+		var r *refusal.Refusal
+		if uses, r = k.inUse(ctx, spec, c); r != nil {
+			p.Refusals = []refusal.Refusal{*r}
+		}
 	case c.Edit != nil && len(c.Edit.Overlay) > 0:
 		p.Refusals = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "overlay", "an overlay is not accepted yet: narrow the values instead")}
 	case c.Start != nil && c.Name != "" && !contract.ValidSlug(c.Name):
@@ -260,12 +276,15 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	planned, err := pl.Plan(ctx, c)
 	planned.Kind, planned.Change, planned.Name = c.Kind, c, cmp.Or(planned.Name, c.Name)
 	planned.NeedsPerson = p.NeedsPerson
-	if err == nil && c.Kind == KindOffering {
+	if err != nil {
+		return planned, err
+	}
+	if c.Kind == KindOffering && !removes(c) {
 		if planned.Refusals = append(planned.Refusals, k.producersOf(ctx, planned)...); len(planned.Refusals) > 0 {
-			err = &planned.Refusals[0]
+			return planned, &planned.Refusals[0]
 		}
 	}
-	return planned, err
+	return planned, k.seal(ctx, &planned, uses)
 }
 
 // nameTaken refuses a new block whose repository already holds a block of
@@ -373,7 +392,9 @@ func (k *Kernel) facts(ctx context.Context) Facts {
 
 // Publish writes p through its kind's planner: a person's approval signs,
 // an agent's writes a draft. A plan with refusals, or with no intent
-// digest, writes nothing.
+// digest, writes nothing; a delete or retire is checked for uses again,
+// and a plan whose block head or facts moved since it was planned is
+// PlanStale, so two plans from the same head cannot both publish.
 func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if len(p.Refusals) > 0 {
 		return Ref{}, &p.Refusals[0]
@@ -381,8 +402,18 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if p.IntentDigest == "" {
 		return Ref{}, refusal.New(refusal.IntentRequired, "plan", "publishing takes the plan a person reviewed, with its intent digest: plan the change first")
 	}
-	pl, _, err := k.planner(p.Kind)
+	pl, spec, err := k.planner(p.Kind)
 	if err != nil {
+		return Ref{}, err
+	}
+	var uses []Use
+	if removes(p.Change) {
+		var r *refusal.Refusal
+		if uses, r = k.inUse(ctx, spec, p.Change); r != nil {
+			return Ref{}, r
+		}
+	}
+	if p, err = k.swap(ctx, pl, p, uses); err != nil {
 		return Ref{}, err
 	}
 	return pl.Publish(ctx, p, a)
