@@ -514,7 +514,7 @@ func refusalsDetails(r Row) string {
 		if f.Subject != "" {
 			b.WriteString(mdCode(f.Subject) + ": ")
 		}
-		b.WriteString(mdCode(f.Message) + "  \nNext: " + mdCode(f.CLI) + "\n\n")
+		b.WriteString(mdCode(f.Message) + "\\\nNext: " + mdCode(f.CLI) + "\n\n")
 	}
 	if more := r.RefusalsTotal - len(r.Refusals); more > 0 {
 		b.WriteString("And " + strconv.Itoa(more) + " more in the plan artifact.\n\n")

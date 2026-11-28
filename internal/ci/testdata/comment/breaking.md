@@ -50,7 +50,7 @@ flowchart LR
 <details>
 <summary><b>Refusals</b> · 1</summary>
 
-**`DependencyRangeBroken`** · `checkout`: `checkout runs and its range ^3.0.0 rejects payments 4.0.0`  
+**`DependencyRangeBroken`** · `checkout`: `checkout runs and its range ^3.0.0 rejects payments 4.0.0`\
 Next: `pacto impact oci://ghcr.io/acme/payments@sha256:abababababababababababababababababababababababababababababababab services/payments`
 
 </details>

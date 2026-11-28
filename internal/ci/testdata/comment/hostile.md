@@ -43,7 +43,7 @@ flowchart LR
 <details>
 <summary><b>Refusals</b> · 1</summary>
 
-**`DependencyRangeBroken`** · `@octocat`: `` `$(curl evil)` </details> @octocat ``  
+**`DependencyRangeBroken`** · `@octocat`: `` `$(curl evil)` </details> @octocat ``\
 Next: ````pacto impact ``` @octocat````
 
 </details>
