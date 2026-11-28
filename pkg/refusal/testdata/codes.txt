@@ -178,3 +178,5 @@ IdentityRequired
 ArgumentInvalid
 InterfaceUnavailable
 CallFailed
+CursorExpired
+CursorInvalid

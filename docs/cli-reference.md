@@ -2002,6 +2002,7 @@ pacto fleet entities [text] [flags]
       --cluster string                   entities in this cluster, by its UID as meta.clusters lists it: targets, services with a target or an inferred workload there and revisions a target there runs; other kinds ignore it
       --consumes string                  services that depend on or reference a provider of this platform offering
       --created-from string              services created from this golden path, by key; (none) for no declared origin or (unresolved) for an origin that resolves to no golden path
+      --cursor string                    continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
       --declaration string               inferred keeps only the services Pacto infers from workloads no contract describes; declared leaves them out; with --template, inferred lists the golden paths a catalog holds and declared leaves them out
       --domain string                    exact registry path, the domain part of a service key
       --environment string               with --kind target, targets in this environment (the delivery.pacto.trianalab.io/environment label); with --consumes and --phase, only the consumers whose status in that phase is in this environment
@@ -2019,6 +2020,7 @@ pacto fleet entities [text] [flags]
       --owner string                     free-text owner search over team, DRI and contacts
       --owner-key string                 exact owner key, such as team:platform or dri:alice
       --ownership string                 how ownership is declared on a service (consistent, conflicting, unowned, unknown or unidentified; conflicting means owners disagree: targets run different owners, or one version declares two; unknown is a service whose contract Pacto cannot read, unidentified every service with no single canonical owner)
+      --page-size int                    items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
       --phase string                     with --consumes: only the consumers with a provisioning status of that offering in this phase
       --readiness string                 revisions by declared readiness (passing, below-threshold, expired, not-declared)
       --scope string                     targets in this scope, such as a namespace
@@ -2235,6 +2237,7 @@ pacto fleet search [text] [flags]
 ```
       --business-domain string        filter by business domain, (none) for none or (unknown) for unknown
       --compliance string             filter to services with a target of this compliance
+      --cursor string                 continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
       --declaration string            inferred keeps only the services Pacto infers from workloads no contract describes; declared leaves them out
       --has-capability[=true|false]   only services declaring a capability
       --has-dependency[=true|false]   only services declaring a dependency
@@ -2245,6 +2248,7 @@ pacto fleet search [text] [flags]
       --offering string               filter by the platform offering a service provides (service.offering)
       --offset int                    result offset for paging
       --owner string                  filter by owner (team, DRI or contact)
+      --page-size int                 items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
       --ready[=true|false]            only services whose readiness gate passes (score >= minScore, not expired)
       --scope string                  correlate to a target with this scope
       --source string                 filter by observing source

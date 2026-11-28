@@ -436,6 +436,7 @@ type remoteMCP struct {
 // answer authn.ErrNoCredential, a second server, built once here, answers the
 // callers whose token reads the fleet only.
 func (rm remoteMCP) middleware() (func(http.Handler) http.Handler, error) {
+	rm = rm.withAgentState()
 	cl, credless := rm.auth.(credentialless)
 	var fleetOnly *mcpsdk.Server
 	if credless {
@@ -468,6 +469,17 @@ func (rm remoteMCP) middleware() (func(http.Handler) http.Handler, error) {
 		}
 	}
 	return rc.middleware, nil
+}
+
+// withAgentState is rm with one AgentState every server it builds shares
+// (the snapshots cursors read), unless its modes carry one already: the
+// shared, fleet-only and per-request servers are separate servers of one
+// process.
+func (rm remoteMCP) withAgentState() remoteMCP {
+	if rm.modes.State == nil {
+		rm.modes.State = pactomcp.NewAgentState()
+	}
+	return rm
 }
 
 // fleetOnlyAuthoring is the authoring a for a caller with no client: pacto_declare,

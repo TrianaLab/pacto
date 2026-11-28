@@ -207,7 +207,9 @@ func logged[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolH
 }
 
 // callNote collects what a handler learns about the call for its audit line.
-type callNote struct{ snapshotID string }
+// contentID is the ContentID of the unrestricted snapshot the call read,
+// which its next cursor pins.
+type callNote struct{ snapshotID, contentID string }
 
 type callNoteKey struct{}
 

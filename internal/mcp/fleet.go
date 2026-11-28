@@ -129,9 +129,16 @@ const httpNotRead = "this server answers over HTTP and reads no delivery for its
 type FleetView func(ctx context.Context, caller *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error)
 
 // viewed is handler h over the current query from src, narrowed by view when
-// one is set.
+// one is set. An argument with a cursor reads the snapshot the cursor pins.
 func viewed[A any](src FleetQuerySource, view FleetView, h func(*fleet.Query) mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolHandlerFor[A, any] {
 	return func(ctx context.Context, req *mcpsdk.CallToolRequest, a A) (*mcpsdk.CallToolResult, any, error) {
+		if p, ok := any(a).(interface{ cursorPin() (string, error) }); ok {
+			pin, err := p.cursorPin()
+			if err != nil {
+				return nil, nil, err
+			}
+			ctx = withPin(ctx, pin)
+		}
 		q, err := viewQuery(ctx, req, src, view)
 		if err != nil {
 			return nil, nil, err
@@ -227,8 +234,9 @@ func fleetSearchTool() *mcpsdk.Tool {
 			"Returns a bounded, deterministically ordered list with an asOf time and completeness. " +
 			"Each service's 'owner' is the structured owner (team, dri, contacts), as in pacto_fleet_get. " +
 			"A search on text alone (no other filter, offset 0) also lists, in 'externals', up to 20 external systems whose identity, label or alias holds the text, " +
-			"with 'externalsTotal'; any other filter or a later page lists none.",
-		InputSchema: inputSchema(map[string]property{
+			"with 'externalsTotal'; any other filter or a later page lists none. " +
+			"Services are ordered by key; page with cursor and page_size: pass nextCursor, with the same arguments, for the next page.",
+		InputSchema: inputSchema(withPageProps(map[string]property{
 			"text":            {Type: "string", Description: "Substring over service name, summary and owner"},
 			"owner":           {Type: "string", Description: "Filter by owner team, DRI or contact"},
 			"business_domain": {Type: "string", Description: "Filter by business domain (service.domain), " + fleet.NoBusinessDomain + " for services that declare none, or " + fleet.UnknownBusinessDomain + " for services whose domain Pacto cannot tell"},
@@ -249,9 +257,9 @@ func fleetSearchTool() *mcpsdk.Tool {
 			"template":       {Type: "string", Description: "only: keep only golden paths (services whose contract declares service.template and that run nowhere); exclude: leave them out. Empty lists every service, golden paths marked 'template'", Enum: []string{fleet.TemplateOnly, fleet.TemplateExclude}},
 			"declaration":    {Type: "string", Description: "inferred: only services Pacto infers from workloads no contract describes; declared: leave them out. Empty lists every service, inferred ones marked 'declaration: inferred'", Enum: []string{fleet.DeclarationDeclared, fleet.DeclarationInferred}},
 			"label":          {Type: "array", Items: "string", Description: "Target labels as key=value; every pair must match one target of the service"},
-			"limit":          {Type: "integer", Description: "Maximum results (bounded)"},
-			"offset":         {Type: "integer", Description: "Number of results to skip, for paging"},
-		}, nil),
+			"limit":          {Type: "integer", Description: deprecatedPaging + "Maximum results (bounded)"},
+			"offset":         {Type: "integer", Description: deprecatedPaging + "Number of results to skip, for paging"},
+		}), nil),
 	}
 }
 
@@ -278,14 +286,20 @@ type fleetSearchArgs struct {
 	Label          []string `json:"label"`
 	Limit          int      `json:"limit"`
 	Offset         int      `json:"offset"`
+	pageArgs
 }
 
 func fleetSearchHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetSearchArgs, any] {
-	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetSearchArgs) (*mcpsdk.CallToolResult, any, error) {
+	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a fleetSearchArgs) (*mcpsdk.CallToolResult, any, error) {
 		labels, err := fleet.ParseLabels(a.Label)
 		if err != nil {
 			return nil, nil, argumentInvalid("label", err)
 		}
+		pg, err := a.resolve(ctx, a, a.Offset, a.Limit)
+		if err != nil {
+			return nil, nil, err
+		}
+		a.Offset, a.Limit = pg.offset, pg.limit
 		res, err := q.Search(fleet.SearchFilter{
 			Text: a.Text, Owner: a.Owner, BusinessDomain: a.BusinessDomain, Offering: a.Offering, Status: a.Status, Compliance: a.Compliance,
 			Source: a.Source, Workload: a.Workload, Scope: a.Scope,
@@ -296,7 +310,8 @@ func fleetSearchHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetSearchArgs, a
 		if err != nil {
 			return nil, nil, err
 		}
-		r, err := jsonResult(res)
+		next := a.Offset + res.Count
+		r, err := jsonResult(withNextCursor(res, pg, next, next < res.Total))
 		return r, nil, err
 	}
 }
@@ -567,8 +582,9 @@ func fleetEntitiesTool() *mcpsdk.Tool {
 			"offerings with a failed provisioning request. kind=external lists the external systems contracts name (vendors, " +
 			"managed services, legacy hosts), each keyed by its canonical identity; class keeps one class. consumable=true lists the " +
 			"offerings you may consume, each row's consumable naming per provider the version, digest, publisher, parameters, " +
-			"guarantees and a snippet to add to a contract; acceptance covers the listed digest; run pacto lock to pin it. Read-only.",
-		InputSchema: inputSchema(map[string]property{
+			"guarantees and a snippet to add to a contract; acceptance covers the listed digest; run pacto lock to pin it. " +
+			"Rows are ordered by sort (default: kind, then key); page with cursor and page_size: pass nextCursor, with the same arguments, for the next page. Read-only.",
+		InputSchema: inputSchema(withPageProps(map[string]property{
 			"text":              {Type: "string", Description: "Substring over name, key and owner"},
 			"kind":              {Type: "string", Description: "Entity kind (empty lists services, owners, domains and offerings)", Enum: fleet.EntityKinds()},
 			"owner":             {Type: "string", Description: "Free-text owner search over team, DRI and contacts"},
@@ -601,9 +617,9 @@ func fleetEntitiesTool() *mcpsdk.Tool {
 			"consumable":        {Type: "boolean", Description: "Only the offerings you may consume (implies kind=offering): accepted, closed parameter schema, visible to you. Each row's consumable lists providers with version, digest, publisher, classes, parameters (tier contract: set once; tunable: may differ per environment; bounds), guarantees and a snippet to add to a contract. A partial answer means a missing offering is unknown"},
 			"class":             {Type: "string", Description: "External systems of this class (lists kind external when kind is empty)", Enum: fleet.ExternalClasses()},
 			"outside_contract":  {Type: "boolean", Description: "External systems with a managed resource no offering produced (lists kind external when kind is empty)"},
-			"limit":             {Type: "integer", Description: "Maximum results (bounded)"},
-			"offset":            {Type: "integer", Description: "Number of results to skip, for paging"},
-		}, nil),
+			"limit":             {Type: "integer", Description: deprecatedPaging + "Maximum results (bounded)"},
+			"offset":            {Type: "integer", Description: deprecatedPaging + "Number of results to skip, for paging"},
+		}), nil),
 	}
 }
 
@@ -642,15 +658,21 @@ type fleetEntitiesArgs struct {
 	OutsideContract bool   `json:"outside_contract"`
 	Limit           int    `json:"limit"`
 	Offset          int    `json:"offset"`
+	pageArgs
 }
 
 func fleetEntitiesHandler(q *fleet.Query, link bool) mcpsdk.ToolHandlerFor[fleetEntitiesArgs, any] {
-	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetEntitiesArgs) (*mcpsdk.CallToolResult, any, error) {
+	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a fleetEntitiesArgs) (*mcpsdk.CallToolResult, any, error) {
 		if a.Environment != "" && a.Phase == "" && a.Kind != string(fleet.KindTarget) {
 			// ponytail: kind=target is the one listing where environment stands alone.
 			return nil, nil, &fleet.InvalidQueryError{Field: "environment", Value: a.Environment,
 				Reason: "needs consumes and phase: it narrows the consumers of an offering in one phase to one environment"}
 		}
+		pg, err := a.resolve(ctx, a, a.Offset, a.Limit)
+		if err != nil {
+			return nil, nil, err
+		}
+		a.Offset, a.Limit = pg.offset, pg.limit
 		f := fleet.EntityFilter{
 			Text: a.Text, Owner: a.Owner, OwnerKey: a.OwnerKey, BusinessDomain: a.BusinessDomain,
 			Offering: a.Offering, Consumes: a.Consumes, Phase: a.Phase, Environment: a.Environment, Cluster: a.Cluster, Ownership: a.Ownership, Gap: a.Gap, Status: a.Status, Sort: a.Sort, Limit: a.Limit, Offset: a.Offset,
@@ -663,7 +685,20 @@ func fleetEntitiesHandler(q *fleet.Query, link bool) mcpsdk.ToolHandlerFor[fleet
 			a.Kind = string(fleet.KindOffering) // ListKinds stays as is; validateConsumable refuses any other kind
 		}
 		f.Kinds = fleet.ListKinds(a.Kind, f)
-		return productResult(link, productview.ToEntityList)(q.Entities(f))
+		res, err := q.Entities(f)
+		if err != nil {
+			return nil, nil, err
+		}
+		var v any = res
+		if link {
+			v = productview.ToEntityList(res)
+		}
+		next := 0
+		if res.NextOffset != nil {
+			next = *res.NextOffset
+		}
+		r, err := jsonResult(withNextCursor(v, pg, next, res.NextOffset != nil))
+		return r, nil, err
 	}
 }
 

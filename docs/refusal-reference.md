@@ -230,3 +230,5 @@ These codes say Pacto could not finish a call; a call that fails may or may not 
 | `ArgumentInvalid` | An argument of the call is missing or not valid | fix the argument the path names and call again | the same tool with a valid argument |
 | `InterfaceUnavailable` | The interface the tool calls is not available from this server | `pacto fleet get <service>` | `pacto_fleet_get` |
 | `CallFailed` | Pacto could not finish the call; whether it wrote anything is unknown | read back before you retry: pacto declare &lt;service&gt; --registry &lt;registry&gt; or pacto delivery get &lt;operation&gt; | `pacto_delivery_get, pacto_fleet_get or pacto_declare {"dry_run":true}` |
+| `CursorExpired` | The snapshot the cursor was issued against is gone, so its next page cannot be read | run the command again without --cursor | the same tool without cursor |
+| `CursorInvalid` | The cursor does not decode or was issued for other arguments | pass the nextCursor value unchanged with the same filters | the same tool with the nextCursor value and the same arguments |

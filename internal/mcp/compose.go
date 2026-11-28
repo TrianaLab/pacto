@@ -36,6 +36,9 @@ type Modes struct {
 	// callers (a fleet-only server), so installation does not read it as
 	// absent.
 	DeliveryHidden bool
+	// State is what every server of this process shares (the snapshots
+	// cursors read); nil builds one for this server alone.
+	State *AgentState
 	// publish is set by NewPublishServer, the one server that serves it.
 	publish bool
 }
@@ -92,7 +95,11 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 	server := newBareServer(version, instructionsFor(a, m))
 	registerTools(server, version, a, editOptions(a, m))
 	if m.Fleet != nil {
-		registerFleetTools(server, m.Fleet.Src, m.Fleet.Opts, servedBy(a, m))
+		state := m.State
+		if state == nil {
+			state = NewAgentState()
+		}
+		registerFleetTools(server, pinnedSource(m.Fleet.Src, state.pinned, time.Now), m.Fleet.Opts, servedBy(a, m))
 	}
 	if m.Delivery != nil {
 		registerDelivery(server, m.Delivery.API, m.Delivery.Writes, m.Delivery.Refs, m.Delivery.Reads)

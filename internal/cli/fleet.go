@@ -429,11 +429,23 @@ func newFleetSearchCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			format := v.GetString(outputFormatKey)
+			key := f
+			key.Limit, key.Offset = 0, 0
+			p, offset, limit, err := cliPage(cmd, q, key, f.Offset, f.Limit)
+			if err != nil {
+				return err
+			}
+			f.Offset, f.Limit = offset, limit
 			res, err := q.Search(f)
 			if err != nil {
 				return err
 			}
-			return printFleetSearch(cmd, res, v.GetString(outputFormatKey))
+			if format == "json" {
+				next := f.Offset + res.Count
+				return printJSON(cmd, p.answer(res, next, next < res.Total))
+			}
+			return printFleetSearch(cmd, res, format)
 		},
 	}
 	cmd.Flags().String("owner", "", "filter by owner (team, DRI or contact)")
@@ -459,6 +471,7 @@ func newFleetSearchCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	addDeclarationFlag(cmd)
 	cmd.Flags().Int("limit", 0, fmt.Sprintf("maximum results (0 = %d, capped at %d)", fleet.DefaultSearchLimit, fleet.MaxSearchLimit))
 	cmd.Flags().Int("offset", 0, "result offset for paging")
+	addPageFlags(cmd)
 
 	// Three closed vocabularies the code already owns, so declaring them costs
 	// nothing at runtime and turns empty completion into real completion. The

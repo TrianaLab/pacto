@@ -46,6 +46,8 @@ type Query struct {
 	attention func() []AttentionItem
 	// contracts memoizes resourceContracts.
 	contracts func() map[ExternalKey][]ManagedResource
+	// content memoizes base.ContentID.
+	content func() string
 	// members memoizes mapMembers by grouping for pages of nodes and focuses
 	// (see pageMembers).
 	members *sync.Map
@@ -59,8 +61,13 @@ func NewQuery(s *FleetSnapshot) *Query {
 	q.snap, q.externals, q.folded = foldExternals(s)
 	q.attention = sync.OnceValue(q.gatherAttention)
 	q.contracts = sync.OnceValue(q.resourceContracts)
+	q.content = sync.OnceValue(s.ContentID)
 	return q
 }
+
+// ContentID is the clock-free content identity of the snapshot as built
+// (before any restriction narrowed it), computed once.
+func (q *Query) ContentID() string { return q.content() }
 
 // resolveService resolves a user-supplied identifier to exactly one service.
 // An exact canonical key (qualified "domain/name" or a bare default-domain name)

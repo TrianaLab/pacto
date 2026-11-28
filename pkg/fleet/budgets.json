@@ -1,0 +1,10 @@
+{
+  "defaults": {
+    "answerBytes": 8192,
+    "fullAnswerBytes": 65536,
+    "answerBytesMeasures": "encoded CallToolResult: text plus structured content",
+    "pageSize": 50,
+    "maxPageSize": 500
+  },
+  "reads": []
+}
