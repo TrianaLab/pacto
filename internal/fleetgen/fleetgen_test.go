@@ -315,26 +315,13 @@ func TestScaleFixturesPresent(t *testing.T) {
 	col := Collection(400, 1, genNow)
 	revs, targets, envs := map[string]int{}, map[string]int{}, map[string]map[string]bool{}
 	var wide *contract.Bundle
-	offerings := map[string]bool{}
 	for _, r := range col.Revisions {
-		c := r.Bundle.Contract
-		revs[c.Service.Name]++
-		if len(c.Metadata) == 200 {
+		revs[r.Bundle.Contract.Service.Name]++
+		if len(r.Bundle.Contract.Metadata) == 200 {
 			wide = r.Bundle
 		}
-		if c.Service.Offering != "" {
-			offerings[c.Service.Offering] = true
-		}
-		if c.Service.Owner.DRI == "" {
-			t.Errorf("%s names no DRI, so its team has no member", c.Service.Name)
-		}
 	}
-	if len(offerings) < 2 {
-		t.Errorf("offerings %v, want several", offerings)
-	}
-	if !slices.Contains(slices.Collect(maps.Values(revs)), 2) {
-		t.Errorf("no service with two revisions to compare: %v", revs)
-	}
+	checkPageEntities(t, col, revs)
 	for _, tr := range col.Targets {
 		targets[tr.Service]++
 		if envs[tr.Service] == nil {
@@ -363,6 +350,29 @@ func TestScaleFixturesPresent(t *testing.T) {
 	}
 	checkWide(t, wide)
 	checkEphemeral(t, col, spread)
+}
+
+// checkPageEntities checks the entities the offering, team, person and compare
+// pages open: several offerings, a DRI on every service and a service with two
+// revisions.
+func checkPageEntities(t *testing.T, col *fleet.Collection, revs map[string]int) {
+	t.Helper()
+	offerings := map[string]bool{}
+	for _, r := range col.Revisions {
+		c := r.Bundle.Contract
+		if c.Service.Offering != "" {
+			offerings[c.Service.Offering] = true
+		}
+		if c.Service.Owner.DRI == "" {
+			t.Errorf("%s names no DRI, so its team has no member", c.Service.Name)
+		}
+	}
+	if len(offerings) < 2 {
+		t.Errorf("offerings %v, want several", offerings)
+	}
+	if !slices.Contains(slices.Collect(maps.Values(revs)), 2) {
+		t.Errorf("no service with two revisions to compare: %v", revs)
+	}
 }
 
 // checkWide checks the wide revision's configuration keys, operations,
