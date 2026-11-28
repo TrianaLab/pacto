@@ -1437,8 +1437,20 @@ func (q *Query) Attention(f AttentionFilter) (*AttentionList, error) {
 func (q *Query) attentionList(items []AttentionItem, f AttentionFilter) *AttentionList {
 	filtered := items[:0:0]
 	audience := q.audienceServices(f.Audience)
+	// The service questions (owner, owner key, domain) are asked once per service,
+	// never once per item: an owner question walks the service's revisions, and a
+	// service with a long history carries many items.
+	served := map[string]bool{}
+	inScope := func(svc string) bool {
+		ok, seen := served[svc]
+		if !seen {
+			ok = q.attentionServiceMatches(svc, f)
+			served[svc] = ok
+		}
+		return ok
+	}
 	for _, it := range items {
-		if q.attentionMatches(it, f) && audience.has(ServiceKey(it.Service)) {
+		if q.attentionMatches(it, f) && inScope(it.Service) && audience.has(ServiceKey(it.Service)) {
 			filtered = append(filtered, it)
 		}
 	}
@@ -1720,12 +1732,15 @@ func (q *Query) attentionMatches(it AttentionItem, f AttentionFilter) bool {
 			return false
 		}
 	}
-	if f.StaleOnly && it.Code != "STALE_EVIDENCE" {
-		return false
-	}
-	return (f.Owner == "" || q.serviceOwnedBy(it.Service, f.Owner)) &&
-		(f.OwnerKey == "" || q.serviceOwnedByKey(it.Service, f.OwnerKey)) &&
-		(f.BusinessDomain == "" || q.serviceInBusinessDomain(it.Service, f.BusinessDomain))
+	return !f.StaleOnly || it.Code == "STALE_EVIDENCE"
+}
+
+// attentionServiceMatches applies the filters an item answers through its service:
+// owner, owner key and business domain.
+func (q *Query) attentionServiceMatches(svc string, f AttentionFilter) bool {
+	return (f.Owner == "" || q.serviceOwnedBy(svc, f.Owner)) &&
+		(f.OwnerKey == "" || q.serviceOwnedByKey(svc, f.OwnerKey)) &&
+		(f.BusinessDomain == "" || q.serviceInBusinessDomain(svc, f.BusinessDomain))
 }
 
 // serviceInBusinessDomain reports whether the service is in the business domain,
