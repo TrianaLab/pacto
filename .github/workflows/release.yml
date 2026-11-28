@@ -103,6 +103,14 @@ jobs:
       # guard). On workflow_dispatch (recovery), check out the EXACT source_sha the
       # transaction belongs to, so the transaction + manifest are loaded from that
       # commit — never a later main commit that happens to carry the same file.
+      # The input is checked as a full commit SHA before anything reads it.
+      - name: Guard — source_sha is a full commit SHA
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SOURCE_SHA: ${{ github.event.inputs.source_sha }}
+        run: |
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] \
+            || { echo "::error::source_sha must be a full 40-character lowercase hex commit SHA"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
@@ -146,9 +154,11 @@ jobs:
         run: bash release/orchestrator/verify-core-gosum.sh
       - name: Guard — recovery is bound to the exact source commit
         if: github.event_name == 'workflow_dispatch'
+        env:
+          SOURCE_SHA: ${{ github.event.inputs.source_sha }}
         run: |
           head="$(git rev-parse HEAD)"
-          test "$head" = "${{ github.event.inputs.source_sha }}" \
+          test "$head" = "$SOURCE_SHA" \
             || { echo "::error::checked-out HEAD ($head) != source_sha input — recovery must run against the exact transaction commit"; exit 1; }
           echo "recovery bound to source commit $head"
 
