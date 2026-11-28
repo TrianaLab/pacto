@@ -95,6 +95,8 @@ type watcher struct {
 	uris   map[string]bool
 	// deadline, when set, is when the review of the session's caller ends.
 	deadline time.Time
+	// delivery, when set, is the server's own delivery changes.
+	delivery *deliveryWatch
 }
 
 // watch is a watcher's state at one tick.
@@ -105,6 +107,7 @@ type watch struct {
 	ctx      context.Context
 	uris     []string
 	deadline time.Time
+	delivery *deliveryWatch
 }
 
 // changeHub diffs the fleet snapshots of the process while some agent
@@ -162,27 +165,50 @@ func (h *changeHub) observe(ctx context.Context) (prev, next *fleet.Query, chang
 }
 
 // tick observes the source and notifies every watcher of the changes it may
-// see. A watcher whose view fails gets nothing and is dropped.
+// see, then of its own delivery changes. A watcher whose view fails gets
+// nothing and is dropped.
 func (h *changeHub) tick(ctx context.Context) {
 	h.expire()
 	prev, next, changes, err := h.observe(ctx)
-	if err != nil || len(changes) == 0 {
-		return
-	}
+	fresh := err == nil && len(changes) > 0
 	for _, w := range h.watching() {
-		kept, meta, err := w.visible(prev, next, changes)
-		if err != nil {
-			h.remove(w.server, "")
+		if fresh && !h.notifyFleet(w, prev, next, changes) {
 			continue
 		}
-		for _, uri := range w.uris {
-			topic := strings.TrimPrefix(uri, changesURI)
-			of := slices.DeleteFunc(slices.Clone(kept), func(c fleet.Change) bool { return c.Topic != topic })
-			if len(of) > 0 {
-				_ = w.server.ResourceUpdated(w.ctx, &mcpsdk.ResourceUpdatedNotificationParams{URI: uri, Meta: notificationMeta(topic, meta, of)})
-			}
+		if w.delivery != nil && slices.Contains(w.uris, changesURI+fleet.TopicDelivery) {
+			w.notify(fleet.TopicDelivery, fleet.ProductMeta{AsOf: h.now()}, w.delivery.refresh(w.ctx))
 		}
 	}
+}
+
+// notifyFleet notifies w of the changes its view shows, by topic; false when
+// its view failed and it was dropped.
+func (h *changeHub) notifyFleet(w watch, prev, next *fleet.Query, changes []fleet.Change) bool {
+	kept, meta, err := w.visible(prev, next, changes)
+	if err != nil {
+		h.remove(w.server, "")
+		return false
+	}
+	for _, uri := range w.uris {
+		topic := strings.TrimPrefix(uri, changesURI)
+		w.notify(topic, meta, slices.DeleteFunc(slices.Clone(kept), func(c fleet.Change) bool { return c.Topic != topic }))
+	}
+	return true
+}
+
+// notify tells w's client of changes of topic, when there are any.
+func (w watch) notify(topic string, meta fleet.ProductMeta, changes []fleet.Change) {
+	if len(changes) > 0 {
+		_ = w.server.ResourceUpdated(w.ctx, &mcpsdk.ResourceUpdatedNotificationParams{URI: changesURI + topic, Meta: notificationMeta(topic, meta, changes)})
+	}
+}
+
+// watches reports whether server's client subscribed to uri.
+func (h *changeHub) watches(server *mcpsdk.Server, uri string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	w := h.watchers[server]
+	return w != nil && w.uris[uri]
 }
 
 // expire drops the watchers whose sessions ended and those past their
@@ -210,7 +236,7 @@ func (h *changeHub) watching() []watch {
 	defer h.mu.Unlock()
 	out := make([]watch, 0, len(h.watchers))
 	for s, w := range h.watchers {
-		out = append(out, watch{server: s, view: w.view, caller: w.caller, ctx: w.ctx, uris: slices.Sorted(maps.Keys(w.uris)), deadline: w.deadline})
+		out = append(out, watch{server: s, view: w.view, caller: w.caller, ctx: w.ctx, uris: slices.Sorted(maps.Keys(w.uris)), deadline: w.deadline, delivery: w.delivery})
 	}
 	return out
 }
@@ -296,8 +322,8 @@ func (h *changeHub) run(stop <-chan struct{}, refresh time.Duration) {
 
 // subscribeHandlers are the handlers of a live server: *server is the server
 // they are registered on, set once it is built; view narrows what its caller
-// is notified of.
-func (h *changeHub) subscribeHandlers(server **mcpsdk.Server, view FleetView) (sub func(context.Context, *mcpsdk.SubscribeRequest) error, unsub func(context.Context, *mcpsdk.UnsubscribeRequest) error) {
+// is notified of; dw, when set, is the server's own delivery changes.
+func (h *changeHub) subscribeHandlers(server **mcpsdk.Server, view FleetView, dw *deliveryWatch) (sub func(context.Context, *mcpsdk.SubscribeRequest) error, unsub func(context.Context, *mcpsdk.UnsubscribeRequest) error) {
 	sub = func(ctx context.Context, req *mcpsdk.SubscribeRequest) error {
 		if !slices.Contains(topicURIs(), req.Params.URI) {
 			return refusal.New(refusal.ArgumentInvalid, "uri", "subscribe to one of "+strings.Join(topicURIs(), ", "))
@@ -307,7 +333,7 @@ func (h *changeHub) subscribeHandlers(server **mcpsdk.Server, view FleetView) (s
 			caller = req.Extra.TokenInfo
 		}
 		deadline, _ := ctx.Value(deadlineKey{}).(time.Time)
-		h.subscribe(ctx, *server, req.Params.URI, watcher{view: view, caller: caller, ctx: context.WithoutCancel(ctx), deadline: deadline})
+		h.subscribe(ctx, *server, req.Params.URI, watcher{view: view, caller: caller, ctx: context.WithoutCancel(ctx), deadline: deadline, delivery: dw})
 		return nil
 	}
 	unsub = func(_ context.Context, req *mcpsdk.UnsubscribeRequest) error {
@@ -344,18 +370,27 @@ type changeNotice struct {
 	Cluster     string        `json:"cluster,omitempty"`
 	Code        string        `json:"code,omitempty"`
 	AsOf        time.Time     `json:"asOf,omitzero"`
+	// Operation, Stage, Outcome, CorrelationID and Record name a delivery
+	// operation: the outcome of one the agent proposed, with the correlation
+	// id it passed, or a refusal.
+	Operation     string `json:"operation,omitempty"`
+	Stage         string `json:"stage,omitempty"`
+	Outcome       string `json:"outcome,omitempty"`
+	CorrelationID string `json:"correlationId,omitempty"`
+	Record        string `json:"record,omitempty"`
 }
 
 // noticeEntity is an entity's structured identity.
 type noticeEntity struct {
 	Kind   fleet.EntityKind `json:"kind"`
-	Key    string           `json:"key"`
+	Key    string           `json:"key,omitempty"`
 	Name   string           `json:"name,omitempty"`
 	Domain string           `json:"domain,omitempty"`
 }
 
 func noticeOf(c fleet.Change) changeNotice {
-	n := changeNotice{Kind: c.Kind, Revision: c.Revision, Environment: c.Environment, Cluster: c.Cluster, Code: c.Code}
+	n := changeNotice{Kind: c.Kind, Revision: c.Revision, Environment: c.Environment, Cluster: c.Cluster, Code: c.Code,
+		Operation: c.Operation, Stage: c.Stage, Outcome: c.Outcome, CorrelationID: c.CorrelationID, Record: c.Record}
 	if c.Entity.Kind != "" {
 		n.Entity = &noticeEntity{Kind: c.Entity.Kind, Key: c.Entity.Key, Name: c.Entity.Label, Domain: c.Entity.BusinessDomain}
 	}
@@ -411,9 +446,10 @@ type changesMeta struct {
 }
 
 // topicResources registers the four topic resources and the since template,
-// read through hub's log and narrowed by view.
-func topicResources(server *mcpsdk.Server, hub *changeHub, src FleetQuerySource, view FleetView) {
-	read := changesHandler(hub, src, view)
+// read through hub's log and narrowed by view; the delivery topic also reads
+// dw, the server's own delivery changes, when set.
+func topicResources(server *mcpsdk.Server, hub *changeHub, src FleetQuerySource, view FleetView, dw *deliveryWatch) {
+	read := changesHandler(hub, src, view, server, dw)
 	for i, uri := range topicURIs() {
 		server.AddResource(&mcpsdk.Resource{
 			URI: uri, Name: "pacto_changes_" + changeTopics[i], MIMEType: catalogMIMEType,
@@ -431,8 +467,10 @@ func topicResources(server *mcpsdk.Server, hub *changeHub, src FleetQuerySource,
 
 // changesHandler answers a topic resource: the logged changes of its topic
 // after since that the caller may see, read after the hub observed the
-// source once more.
-func changesHandler(hub *changeHub, src FleetQuerySource, view FleetView) mcpsdk.ResourceHandler {
+// source once more. The delivery topic adds server's own delivery changes
+// from dw, read live when its client does not subscribe (the hub reads them
+// otherwise), never another caller's.
+func changesHandler(hub *changeHub, src FleetQuerySource, view FleetView, server *mcpsdk.Server, dw *deliveryWatch) mcpsdk.ResourceHandler {
 	return func(ctx context.Context, req *mcpsdk.ReadResourceRequest) (*mcpsdk.ReadResourceResult, error) {
 		topic, since, err := parseChangesURI(req.Params.URI)
 		if err != nil {
@@ -454,6 +492,14 @@ func changesHandler(hub *changeHub, src FleetQuerySource, view FleetView) mcpsdk
 			return nil, err
 		}
 		changes, from, complete := hub.log.since(since, topic)
+		if topic == fleet.TopicDelivery && dw != nil {
+			if !hub.watches(server, changesURI+topic) {
+				dw.refresh(ctx)
+			}
+			own, _, ownComplete := dw.log.since(since, topic)
+			changes, complete = slices.Concat(changes, own), complete && ownComplete
+			slices.SortStableFunc(changes, func(a, b fleet.Change) int { return a.AsOf.Compare(b.AsOf) })
+		}
 		meta := q.ProductMeta()
 		answer := changesAnswer{Meta: changesMeta{AsOf: meta.AsOf, SnapshotID: meta.SnapshotID, Completeness: meta.Completeness}, Since: from, Complete: complete, Changes: []changeNotice{}}
 		if !complete {

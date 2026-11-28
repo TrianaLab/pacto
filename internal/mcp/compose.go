@@ -119,9 +119,15 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 	if m.Fleet != nil {
 		src = pinnedSource(m.Fleet.Src, state.pinned, time.Now)
 	}
+	// A live server with delivery follows what its own agent proposed and
+	// the refusals it may read, with its own credential.
+	var dw *deliveryWatch
+	if live && m.Delivery != nil {
+		dw = newDeliveryWatch(m.Delivery.API, m.Delivery.Reads)
+	}
 	if live {
 		state.hub.use(src, m.Fleet.Refresh)
-		opts.SubscribeHandler, opts.UnsubscribeHandler = state.hub.subscribeHandlers(&server, m.Fleet.Opts.View)
+		opts.SubscribeHandler, opts.UnsubscribeHandler = state.hub.subscribeHandlers(&server, m.Fleet.Opts.View, dw)
 	}
 	server = newBareServer(version, opts)
 	registerTools(server, version, a, editOptions(a, m))
@@ -129,10 +135,10 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 		registerFleetTools(server, src, m.Fleet.Opts, servedBy(a, m))
 	}
 	if live {
-		topicResources(server, state.hub, src, m.Fleet.Opts.View)
+		topicResources(server, state.hub, src, m.Fleet.Opts.View, dw)
 	}
 	if m.Delivery != nil {
-		registerDelivery(server, m.Delivery.API, m.Delivery.Writes, m.Delivery.Refs, m.Delivery.Reads)
+		registerDelivery(server, m.Delivery.API, m.Delivery.Writes, m.Delivery.Refs, m.Delivery.Reads, dw)
 		if m.Delivery.Reads != nil {
 			registerDeliveryReads(server, m.Delivery.Reads)
 		}

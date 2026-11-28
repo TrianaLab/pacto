@@ -23,6 +23,11 @@ const (
 	ChangeReachable   = "reachable"
 	ChangeOpened      = "opened"
 	ChangeClosed      = "closed"
+	// ChangeConcluded and ChangeBlocked come from delivery reads, never from
+	// a snapshot: an operation an agent proposed concluded, or Pacto refused
+	// a publish, promote or provision.
+	ChangeConcluded = "concluded"
+	ChangeBlocked   = "blocked"
 	// ChangeTruncated says a diff held more changes of its topic than
 	// MaxChangesPerDiff let through: read the entities again.
 	ChangeTruncated = "truncated"
@@ -42,6 +47,13 @@ type Change struct {
 	Cluster     string    `json:"cluster,omitempty"`
 	Code        string    `json:"code,omitempty"`
 	AsOf        time.Time `json:"asOf"`
+	// Operation (namespace/name), Stage, Outcome, CorrelationID and Record
+	// name the delivery operation a concluded or blocked change is about.
+	Operation     string `json:"operation,omitempty"`
+	Stage         string `json:"stage,omitempty"`
+	Outcome       string `json:"outcome,omitempty"`
+	CorrelationID string `json:"correlationId,omitempty"`
+	Record        string `json:"record,omitempty"`
 	// Scope is where the entity runs, from the snapshot that held it, so a
 	// change is judged against a caller's view after its entity left: the
 	// namespaces of its Kubernetes targets, or the cluster itself (empty

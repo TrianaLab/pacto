@@ -287,7 +287,7 @@ func TestChangesResourceErrors(t *testing.T) {
 		t.Error("a refused view answered")
 	}
 	var server *mcpsdk.Server
-	sub, _ := newChangeHub().subscribeHandlers(&server, nil)
+	sub, _ := newChangeHub().subscribeHandlers(&server, nil, nil)
 	if err := sub(context.Background(), &mcpsdk.SubscribeRequest{Params: &mcpsdk.SubscribeParams{URI: "pacto://changes/other"}}); err == nil {
 		t.Error("an unknown topic was subscribed")
 	}
@@ -441,7 +441,7 @@ func TestChangesCarryTheCaller(t *testing.T) {
 	h := newChangeHub()
 	h.use(staticFleet(changeQuery(t, feedNow)), time.Hour)
 	server := connectedServer(t)
-	sub, unsub := h.subscribeHandlers(&server, view)
+	sub, unsub := h.subscribeHandlers(&server, view, nil)
 	extra := &mcpsdk.RequestExtra{TokenInfo: &auth.TokenInfo{UserID: "ana"}}
 	if err := sub(context.Background(), &mcpsdk.SubscribeRequest{Params: &mcpsdk.SubscribeParams{URI: "pacto://changes/fleet"}, Extra: extra}); err != nil {
 		t.Fatal(err)
@@ -450,7 +450,7 @@ func TestChangesCarryTheCaller(t *testing.T) {
 		t.Errorf("watchers %+v", w)
 	}
 	_ = unsub(context.Background(), &mcpsdk.UnsubscribeRequest{Params: &mcpsdk.UnsubscribeParams{URI: "pacto://changes/fleet"}})
-	read := changesHandler(h, staticFleet(changeQuery(t, feedNow)), view)
+	read := changesHandler(h, staticFleet(changeQuery(t, feedNow)), view, server, nil)
 	if _, err := read(context.Background(), &mcpsdk.ReadResourceRequest{Params: &mcpsdk.ReadResourceParams{URI: "pacto://changes/fleet"}, Extra: extra}); err != nil || !slices.Equal(seen, []string{"ana"}) {
 		t.Errorf("read as %v: %v", seen, err)
 	}
@@ -508,7 +508,7 @@ func TestSessionDeadlineReachesTheWatcher(t *testing.T) {
 	h.now = func() time.Time { return feedNow }
 	h.use(staticFleet(changeQuery(t, feedNow)), time.Hour)
 	server := connectedServer(t)
-	sub, _ := h.subscribeHandlers(&server, nil)
+	sub, _ := h.subscribeHandlers(&server, nil, nil)
 	ctx := WithSessionDeadline(context.Background(), feedNow.Add(time.Hour))
 	if err := sub(ctx, &mcpsdk.SubscribeRequest{Params: &mcpsdk.SubscribeParams{URI: "pacto://changes/fleet"}}); err != nil {
 		t.Fatal(err)
