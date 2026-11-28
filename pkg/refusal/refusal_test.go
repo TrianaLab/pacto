@@ -91,7 +91,7 @@ func TestCatalogWording(t *testing.T) {
 
 func TestCatalogHoldsAmendmentCodes(t *testing.T) {
 	for _, c := range []Code{OfferingNotAccepted, OfferingSchemaOpen, ParameterNotDeclared, ParameterOutOfRange,
-		ClassNotOffered, TierNotTunable, RawInfraInArtifact, DestructiveNeedsPerson, ProviderCannotSatisfy} {
+		ClassNotOffered, TierNotTunable, RawInfraInArtifact, DestructiveNeedsPerson, ProviderCannotSatisfy, NamespaceNotOwned} {
 		entry(t, c)
 	}
 }

@@ -959,7 +959,7 @@ func TestDetectorWritesPiecesOnlyUnderIDP(t *testing.T) {
 	if _, res := readResult(t, c); slices.ContainsFunc(res.Entries, func(e detect.Entry) bool { return e.Kind == "evidence" || e.Kind == "recorder" }) {
 		t.Fatalf("pieces outside idp: %+v", res.Entries)
 	}
-	d.Pieces = func() []detect.Entry {
+	d.Pieces = func(context.Context) []detect.Entry {
 		return []detect.Entry{detect.EvidencePiece("on", "x serves OCI Referrers", nil, detect.Complete, ""), detect.RecorderPiece("no-signer")}
 	}
 	_ = d.Sync(context.Background())

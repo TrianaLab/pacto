@@ -353,10 +353,3 @@ guarded namespace besides Crossplane itself and break-glass.
 {{- define "pacto-operator.namespaceGuard.exempt" -}}
 system:serviceaccount:{{ .Release.Namespace }}:{{ include "pacto-operator.fullname" . }}-crossplane-adapter
 {{- end }}
-
-{{/*
-The next step of a NamespaceNotOwned refusal, verbatim the catalog's.
-*/}}
-{{- define "pacto-operator.namespaceGuard.next" -}}
-pacto block list --kind offering, add the offering as a dependency of the service contract and run pacto block plan service/<name>
-{{- end }}

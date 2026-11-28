@@ -367,3 +367,81 @@ tests:
       - contains:
           path: rules
           content: {apiGroups: [delivery.pacto.trianalab.io], resources: [operations], verbs: [get, list, watch, create, update, patch]}
+---
+# The Namespace guard row of Detected providers (515-S10 P4): under profile
+# idp the chart passes what it decided as --idp-namespace-guard and, while the
+# guard renders, the policy and binding name the operator reads by name, so
+# the row says on only while the cluster refuses.
+suite: idp namespace guard row
+templates:
+  - templates/deployment.yaml
+  - templates/clusterrole.yaml
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+capabilities:
+  apiVersions:
+    - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+set:
+  profile: idp
+  registry: ghcr.io/acme
+  delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'
+  idp.crossplane.install: true
+tests:
+  - it: idp renders --idp-namespace-guard=on and the binding flag
+    template: templates/deployment.yaml
+    asserts:
+      - contains: {path: "spec.template.spec.containers[0].args", content: --idp-namespace-guard=on}
+      - contains: {path: "spec.template.spec.containers[0].args", content: --idp-namespace-guard-binding=pacto-operator-delivery-offering-only}
+
+  - it: adapter disabled renders --idp-namespace-guard=adapter-disabled and no binding flag
+    template: templates/deployment.yaml
+    set: {crossplane.adapter.enabled: false}
+    asserts:
+      - contains: {path: "spec.template.spec.containers[0].args", content: --idp-namespace-guard=adapter-disabled}
+      - notMatchRegex: {path: "spec.template.spec.containers[0].args[*]", pattern: ^--idp-namespace-guard-binding}
+
+  - it: no Crossplane namespace renders --idp-namespace-guard=crossplane-namespace-unset
+    template: templates/deployment.yaml
+    set: {idp.crossplane.install: false}
+    asserts:
+      - contains: {path: "spec.template.spec.containers[0].args", content: --idp-namespace-guard=crossplane-namespace-unset}
+      - notMatchRegex: {path: "spec.template.spec.containers[0].args[*]", pattern: ^--idp-namespace-guard-binding}
+
+  - it: enabled=false renders --idp-namespace-guard=off and no binding flag
+    template: templates/deployment.yaml
+    set: {idp.namespaceGuard.enabled: false}
+    asserts:
+      - contains: {path: "spec.template.spec.containers[0].args", content: --idp-namespace-guard=off}
+      - notMatchRegex: {path: "spec.template.spec.containers[0].args[*]", pattern: ^--idp-namespace-guard-binding}
+
+  - it: the operator may get only the guard policy and binding
+    template: templates/clusterrole.yaml
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: [admissionregistration.k8s.io]
+            resources: [validatingadmissionpolicies, validatingadmissionpolicybindings]
+            verbs: [get]
+            resourceNames: [pacto-operator-delivery-offering-only]
+
+  - it: the guard off renders no guard rule
+    template: templates/clusterrole.yaml
+    set: {idp.namespaceGuard.enabled: false}
+    asserts:
+      - notContains:
+          path: rules
+          content: {apiGroups: [admissionregistration.k8s.io], resources: [validatingadmissionpolicies, validatingadmissionpolicybindings]}
+          any: true
+
+  - it: profile default renders neither flag nor rule
+    set: {profile: default, idp.crossplane.install: false}
+    asserts:
+      - notMatchRegex: {path: "spec.template.spec.containers[0].args[*]", pattern: ^--idp-namespace-guard}
+        template: templates/deployment.yaml
+      - notContains:
+          path: rules
+          content: {apiGroups: [admissionregistration.k8s.io], resources: [validatingadmissionpolicies, validatingadmissionpolicybindings]}
+          any: true
+        template: templates/clusterrole.yaml

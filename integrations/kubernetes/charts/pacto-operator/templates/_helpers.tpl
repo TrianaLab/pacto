@@ -568,6 +568,10 @@ Controller arguments derived from values
 {{- end }}
 {{- if include "pacto-operator.idp" . }}
 - --idp-recorder={{ include "pacto-operator.recorderState" . }}
+- --idp-namespace-guard={{ include "pacto-operator.namespaceGuardState" . }}
+{{- if include "pacto-operator.namespaceGuard" . }}
+- --idp-namespace-guard-binding={{ include "pacto-operator.delivery.fullname" . }}-offering-only
+{{- end }}
 {{- end }}
 {{- if include "pacto-operator.crossplaneAdapter" . }}
 {{- $a := dig "adapter" dict (.Values.crossplane | default dict) }}
@@ -1356,7 +1360,7 @@ Whether a cluster-scoped need remains, so the ClusterRole renders: no
 namespace list, the node agent, the dashboard with delivery on, or a member.
 */}}
 {{- define "pacto-operator.clusterScoped" -}}
-{{- if or (not (include "pacto-operator.watchNamespaces" . | fromYamlArray)) .Values.nodeAgent.enabled (and (include "pacto-operator.dashboardEnabled" .) (include "pacto-operator.dashboardDeliveryNamespace" .)) (include "pacto-operator.member" .) }}true{{ end }}
+{{- if or (not (include "pacto-operator.watchNamespaces" . | fromYamlArray)) .Values.nodeAgent.enabled (and (include "pacto-operator.dashboardEnabled" .) (include "pacto-operator.dashboardDeliveryNamespace" .)) (include "pacto-operator.member" .) (include "pacto-operator.namespaceGuard" .) }}true{{ end }}
 {{- end }}
 
 {{/*

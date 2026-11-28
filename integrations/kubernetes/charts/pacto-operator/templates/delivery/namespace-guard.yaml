@@ -4,7 +4,6 @@
 {{- $adapter := include "pacto-operator.namespaceGuard.exempt" . }}
 {{- $crossplane := include "pacto-operator.namespaceGuard.crossplaneNamespace" . }}
 {{- $breakGlass := include "pacto-operator.delivery.celList" .Values.delivery.identities.breakGlassGroups }}
-{{- $next := include "pacto-operator.namespaceGuard.next" . }}
 {{- $managedKey := "'delivery.pacto.trianalab.io/managed-by'" }}
 {{- /* The crossplane.io/ annotations of an object as key=value strings:
 Crossplane reads external-name (which external resource the object adopts)
@@ -63,10 +62,10 @@ spec:
   validations:
     - expression: "!variables.decision.errored()"
       reason: Forbidden
-      messageExpression: {{ printf "'NamespaceNotOwned: Pacto could not tell whether ' + request.kind.kind + ' is infrastructure; retry. Next: %s'" $next | quote }}
+      messageExpression: {{ include "pacto-operator.refusal.NamespaceNotOwned" "Pacto could not tell whether ' + request.kind.kind + ' is infrastructure; retry" | printf "'%s'" | quote }}
     - expression: "!variables.decision.allowed()"
       reason: Forbidden
-      messageExpression: {{ printf "'NamespaceNotOwned: ' + request.namespace + ' is managed by Pacto; request ' + request.kind.kind + ' as a dependency on an accepted offering. Next: %s'" $next | quote }}
+      messageExpression: {{ include "pacto-operator.refusal.NamespaceNotOwned" "' + request.namespace + ' is managed by Pacto; request ' + request.kind.kind + ' as a dependency on an accepted offering" | printf "'%s'" | quote }}
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding

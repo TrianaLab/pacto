@@ -12,6 +12,9 @@ ControllerOutOfBounds: {{ . }}. Next: pacto delivery status, then read the logs 
 {{- define "pacto-operator.refusal.FreshLoginRequired" -}}
 FreshLoginRequired: {{ . }}. Next: pacto login
 {{- end }}
+{{- define "pacto-operator.refusal.NamespaceNotOwned" -}}
+NamespaceNotOwned: {{ . }}. Next: pacto block list --kind offering, add the offering as a dependency of the service contract and run pacto block plan service/<name>
+{{- end }}
 {{- define "pacto-operator.refusal.NoPrincipal" -}}
 NoPrincipal: {{ . }}. Next: propose again with --on-behalf-of <person>
 {{- end }}

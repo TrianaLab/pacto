@@ -35,6 +35,9 @@ import (
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
+	sigsyaml "sigs.k8s.io/yaml"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 const (
@@ -610,4 +613,66 @@ func TestTrustedRootSecretOnlyPromoter(t *testing.T) {
 	s.SetNamespace(open)
 	refusedWith(t, update(as("alice"), s, swap), code)
 	refusedWith(t, update(as("alice"), s, func(u *unstructured.Unstructured) { u.SetLabels(nil) }), code)
+}
+
+// TestOfferingOnlyMessageMatchesCatalog: the refusal names the namespace and
+// the kind and ends with the catalog's next step for NamespaceNotOwned.
+func TestOfferingOnlyMessageMatchesCatalog(t *testing.T) {
+	err := as("alice").Create(context.Background(), claim(guarded, uniq("db")))
+	refused(t, err, "PostgreSQLInstance")
+	e, _ := refusal.Lookup(refusal.NamespaceNotOwned)
+	if !strings.Contains(err.Error(), "NamespaceNotOwned: "+guarded+" is managed by Pacto") ||
+		!strings.HasSuffix(strings.TrimSpace(err.Error()), ". Next: "+e.Next) {
+		t.Fatalf("refusal %q does not end with the catalog's next step %q", err, e.Next)
+	}
+}
+
+// conformanceCases make the NamespaceNotOwned rows of the core's conformance
+// table by hand and return the apiserver's answer.
+var conformanceCases = map[string]func() error{
+	"raw claim applied by hand in a guarded namespace": func() error {
+		return as("alice").Create(context.Background(), claim(guarded, uniq("db")))
+	},
+}
+
+// TestConformanceAdmission drives the NamespaceNotOwned rows of the
+// conformance table's admission column (the admission package drives the
+// others): each is refused with a message that starts with the code and ends
+// with the catalog's next step.
+func TestConformanceAdmission(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "pkg", "block", "testdata", "conformance.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Rows []struct {
+			Name      string `json:"name"`
+			Admission string `json:"admission"`
+		} `json:"rows"`
+	}
+	if err := sigsyaml.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	e, _ := refusal.Lookup(refusal.NamespaceNotOwned)
+	ran := 0
+	for _, row := range doc.Rows {
+		if row.Admission != string(refusal.NamespaceNotOwned) {
+			continue
+		}
+		t.Run(row.Name, func(t *testing.T) {
+			mistake, ok := conformanceCases[row.Name]
+			if !ok {
+				t.Fatalf("no admission case makes %q", row.Name)
+			}
+			err := mistake()
+			if !apierrors.IsForbidden(err) || !strings.Contains(err.Error(), "denied request: "+row.Admission+": ") ||
+				!strings.HasSuffix(strings.TrimSpace(err.Error()), ". Next: "+e.Next) {
+				t.Fatalf("got %v, want a %s refusal ending with %q", err, row.Admission, e.Next)
+			}
+		})
+		ran++
+	}
+	if ran == 0 {
+		t.Fatal("no conformance row reaches the namespace guard")
+	}
 }

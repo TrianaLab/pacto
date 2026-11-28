@@ -3,7 +3,8 @@
 # conformance/pg), the invalid input and the code each layer answers.
 # n/a marks a layer that cannot see the mistake. Drivers: check
 # (TestConformanceCheck), plan (TestConformancePlan), admission
-# (TestConformanceAdmission, integrations/kubernetes/internal/admission) and
+# (TestConformanceAdmission, integrations/kubernetes/internal/admission, and
+# for NamespaceNotOwned integrations/kubernetes/internal/admission/offeringonly) and
 # after_apply (TestConformanceAfterApply,
 # integrations/kubernetes/internal/observer); mcp, form and kind land with
 # the stories that own them; a story that adds a code appends its row.
@@ -128,3 +129,13 @@ rows:
     admission: PointerGuarded
     after_apply: n/a
     kind: n/a
+  - name: raw claim applied by hand in a guarded namespace
+    fixture: ""
+    input: "a claim of an accepted offering's kind applied by a namespace editor into a namespace Pacto manages"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: NamespaceNotOwned
+    after_apply: n/a
+    kind: NamespaceNotOwned

@@ -71,6 +71,7 @@ import (
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 	"github.com/trianalab/pacto/v4/pkg/managedres"
 	"github.com/trianalab/pacto/v4/pkg/managedres/cloud"
@@ -141,6 +142,8 @@ type options struct {
 	enableEvidence            bool
 	evidenceAuto              bool
 	idpRecorder               string
+	idpNamespaceGuard         string
+	idpNamespaceGuardBinding  string
 	evidenceTrustSecret       string
 	evidenceTrustConfigKey    string
 	evidenceCredentialsSecret string
@@ -371,6 +374,12 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 	fs.StringVar(&o.idpRecorder, "idp-recorder", "",
 		"Profile idp: what the chart decided about the delivery recorder (on, off, no-signer, no-streams, "+
 			"signer-incomplete or delivery-off); advertised in the detected ConfigMap, never acted on.")
+	fs.StringVar(&o.idpNamespaceGuard, "idp-namespace-guard", "",
+		"Profile idp: what the chart decided about the namespace guard (on, off, adapter-disabled, "+
+			"crossplane-namespace-unset or hardened); advertised in the detected ConfigMap, never acted on.")
+	fs.StringVar(&o.idpNamespaceGuardBinding, "idp-namespace-guard-binding", "",
+		"Profile idp: the namespace guard's ValidatingAdmissionPolicy and binding (one name), read by name "+
+			"while --idp-namespace-guard is on so Detected providers shows on only when the cluster refuses.")
 	fs.Func("evidence-subject",
 		"Repeatable: an exact contract revision evidence is stored on, as oci://<repo>@sha256:<digest>. "+
 			"The registry holding it is the durable evidence store: accepted records are published as OCI 1.1 "+
@@ -859,6 +868,10 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 	if err != nil {
 		return err
 	}
+	guard, err := detection.ParseNamespaceGuardState(o.idpNamespaceGuard)
+	if err != nil {
+		return err
+	}
 
 	// The controller and the workloads it manages resolve contract refs against
 	// the same registries, so the plain-HTTP allowance is inherited from the
@@ -918,7 +931,8 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 	if d != nil {
 		d.Installation = inst
 		d.Wake, d.Offerings = pushed, offerings
-		d.Pieces = idpPieces(inst, gate, o.enableEvidence, recorder, adapter)
+		d.Pieces = idpPieces(inst, gate, o.enableEvidence, recorder, adapter,
+			namespaceGuard{r: mgr.GetAPIReader(), state: guard, name: o.idpNamespaceGuardBinding})
 		d.Inventory = o.inventory
 		if err := mgr.Add(d); err != nil {
 			return fmt.Errorf("failed to add detection: %w", err)
@@ -994,17 +1008,41 @@ func newDetector(mgr ctrl.Manager, o *options, namespace string, ident kubeclust
 	return d
 }
 
-// idpPieces are the profile idp rows detection writes (the Evidence Server, the recorder and, under
-// --crossplane-adapter-auto, the provisioner), nil outside idp.
+// namespaceGuard is what the Namespace guard row reads: the chart's state and,
+// when on, the policy and binding name, through r.
+type namespaceGuard struct {
+	r           client.Reader
+	state, name string
+}
+
+// idpPieces are the profile idp rows detection writes (the Evidence Server, the recorder, under
+// --crossplane-adapter-auto the provisioner and, with --idp-namespace-guard, the namespace guard),
+// nil outside idp. The guard row copies the provisioner's off reason.
 func idpPieces(inst *detect.Installation, gate *evidence.Gate, enabled bool, recorder string,
-	adapter *evidence.Adapter) func() []detect.Entry {
+	adapter *evidence.Adapter, guard namespaceGuard) func(context.Context) []detect.Entry {
 	if !slices.Contains(inst.Profile, "idp") {
 		return nil
 	}
-	return func() []detect.Entry {
-		return append([]detect.Entry{evidence.Piece(gate, enabled), detect.RecorderPiece(recorder)},
+	return func(ctx context.Context) []detect.Entry {
+		pieces := append([]detect.Entry{evidence.Piece(gate, enabled), detect.RecorderPiece(recorder)},
 			evidence.ProvisionerPiece(adapter)...)
+		if guard.state == "" {
+			return pieces
+		}
+		return append(pieces, detection.NamespaceGuardEntry(ctx, guard.r, guard.state, guard.name, provisionerOffWhy(pieces)))
 	}
+}
+
+// provisionerOffWhy is why the provisioner row among pieces is off, empty
+// when there is none or it is not off.
+func provisionerOffWhy(pieces []detect.Entry) string {
+	const off = "off"
+	for _, p := range pieces {
+		if p.Kind == fleet.ProviderProvisioner && p.Value == off {
+			return p.Evidence
+		}
+	}
+	return ""
 }
 
 // adapterOptions are the provider adapter flags (profile idp).

@@ -194,3 +194,44 @@ func TestProvisionerPieceOffForEvidenceFeedsTheHint(t *testing.T) {
 		t.Errorf("row = %+v", p)
 	}
 }
+
+func TestNamespaceGuardPiece(t *testing.T) {
+	refuses := "refuses hand-written Crossplane objects with NamespaceNotOwned"
+	for _, c := range []struct {
+		state, why, value, evidence, source, completeness string
+	}{
+		{"on", "", "on", refuses, "cluster", Complete},
+		{"on", "no adapter runs: x", "on", refuses + "; no adapter runs: x", "cluster", Complete},
+		{"off", "the binding b only warns", "off", "the binding b only warns", "cluster", Complete},
+		{"off", "", "off", "idp.namespaceGuard.enabled is false", "chart values", Complete},
+		{"adapter-disabled", "", "off", "crossplane.adapter.enabled is false, so nothing tells Crossplane objects apart; turn the adapter on", "chart values", Complete},
+		{"crossplane-namespace-unset", "", "off", "no Crossplane namespace: set idp.crossplane.install or idp.namespaceGuard.crossplaneNamespace", "chart values", Complete},
+		{"hardened", "", "off", "profile hardened renders no namespace guard", "chart values", Complete},
+		{"unknown", "reading the policy failed", "", "", "", Unknown},
+		{"maybe", "", "", "", "", Unknown},
+	} {
+		e := NamespaceGuardPiece(c.state, c.why)
+		if e.Kind != "namespace-guard" || e.Value != c.value || e.Evidence != c.evidence || e.Source != c.source || e.Completeness != c.completeness {
+			t.Errorf("%s %q = %+v", c.state, c.why, e)
+		}
+	}
+	if e := NamespaceGuardPiece("unknown", "reading the policy failed"); e.Reason != "reading the policy failed" {
+		t.Errorf("unknown reason = %+v", e)
+	}
+	if e := NamespaceGuardPiece("maybe", ""); !strings.Contains(e.Reason, "maybe") {
+		t.Errorf("unknown state = %+v", e)
+	}
+	if len(NamespaceGuardStates) != len(namespaceGuardWhy)+1 {
+		t.Errorf("NamespaceGuardStates = %v", NamespaceGuardStates)
+	}
+}
+
+func TestNamespaceGuardRow(t *testing.T) {
+	p := ProviderRows(Result{AsOf: time.Now(), Entries: []Entry{NamespaceGuardPiece("on", "")}}, "detected", time.Now())[0]
+	if p.ID != "namespace-guard" || p.Name != "Namespace guard" ||
+		!slices.Equal(p.UsedFor, []string{"refuses Crossplane objects in namespaces Pacto manages unless an accepted offering produced them (profile idp)"}) ||
+		!strings.HasPrefix(p.Evidence, "on: refuses hand-written Crossplane objects with NamespaceNotOwned (from cluster") ||
+		p.Status != fleet.SourceAvailable || p.Provenance != fleet.ProvenanceInferred {
+		t.Errorf("row = %+v", p)
+	}
+}
