@@ -993,7 +993,8 @@ func printChanges(w io.Writer, h fleet.ChangeHistoryPreview) {
 }
 
 // provisioningText renders one provisioning status: its phase, (unsigned) for
-// a report from an unsigned file and, for Unknown, why.
+// a report from an unsigned file, why (for Unknown, or in the provider's
+// words) and when the provider says the resource expires.
 func provisioningText(st fleet.ProvisioningStatus) string {
 	s := st.Phase
 	if st.Source != "" && !st.Verified {
@@ -1001,6 +1002,9 @@ func provisioningText(st fleet.ProvisioningStatus) string {
 	}
 	if st.Reason != "" {
 		s += ": " + st.Reason
+	}
+	if st.ExpiresAt != nil {
+		s += ", expires " + st.ExpiresAt.UTC().Format(time.RFC3339)
 	}
 	if st.Suggestion != "" {
 		s += "; " + st.Suggestion

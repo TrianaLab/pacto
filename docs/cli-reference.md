@@ -1715,6 +1715,7 @@ pacto evidence provisioned [flags]
       --contract string                   consumer contract revision: oci://<repo>@sha256:<digest>
       --dependency string                 consumer dependency that asked for the resource
       --environment string                consumer environment the resource serves
+      --expires-at string                 when the resource stops being usable unless renewed, such as a certificate's end of validity (RFC3339); within 14 days it raises PROVISIONING_EXPIRING
       --external-ref string               opaque handle of the resource at the provider (at most 253 printable bytes)
   -h, --help[=true|false]                 help for provisioned
       --mismatch-path stringArray         dot path where the resource observed after apply differs from the request (repeatable, at most 20; paths only, a value with a colon, an equals sign or a space is refused)
@@ -1722,6 +1723,7 @@ pacto evidence provisioned [flags]
       --outcome string                    collection outcome: Observed, Unsupported, Failed, Stale or Insufficient; anything but Observed carries no phase (default "Observed")
       --phase string                      provisioning phase: Requested, Provisioning, Ready, Failed or Deleting
       --provider string                   provider slug (lowercase letters, digits and hyphens)
+      --reason string                     why the resource is not Ready, in the provider's words (at most 256 printable bytes, never a URL with credentials)
       --subject string                    EvidenceSet subject (defaults to <repository>/<environment or default>/<kind>/<name>)
       --usage-not-reported[=true|false]   state that this adapter reports no usage for the resource, so readers tell it apart from a gap
 ```

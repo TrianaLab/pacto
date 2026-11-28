@@ -259,10 +259,10 @@ instructions point to once configured.
 
 A resource's phase is its lifecycle, never the service's health: a Failed
 resource leaves the service's compliance unchanged. It raises an item in the
-`provisioning` attention category instead: `PROVISIONING_FAILED` when a
-provider reports Failed and `PROVISIONING_STALE` when the last report about
-the current revision is older than the freshness window. A resource that no
-provider ever reported on stays Unknown and raises nothing.
+`provisioning` attention category instead: `PROVISIONING_FAILED`,
+`PROVISIONING_STALE` (the last report about the current revision is older
+than the freshness window) or `PROVISIONING_EXPIRING` (it expires within 14
+days). A resource no provider reported on stays Unknown and raises nothing.
 
 A restricted viewer never sees a provider it may not read. The service's
 `hiddenProviders` says at least that many resources come from such providers,

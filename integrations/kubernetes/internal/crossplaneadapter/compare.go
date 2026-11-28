@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"time"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
@@ -151,11 +152,33 @@ func Phase(observed *unstructured.Unstructured) evidence.ProvisionPhase {
 	return evidence.PhaseProvisioning
 }
 
-// condition is one status condition: its status, and whether it speaks of
-// the object's current generation (it names none, or one not behind).
+// statusExpiry is observed's status.expiresAt, the generic convention a
+// composition uses to say when the resource stops being usable unless
+// renewed; nil when it is absent or not RFC 3339.
+func statusExpiry(observed *unstructured.Unstructured) *time.Time {
+	s, _, _ := unstructured.NestedString(observed.Object, "status", "expiresAt")
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return nil
+	}
+	return &t
+}
+
+// readyReason is the message of observed's Ready condition when it is False,
+// made a valid report reason; empty otherwise.
+func readyReason(observed *unstructured.Unstructured) string {
+	if ready := conditions(observed)["Ready"]; ready.status == "False" {
+		return evidence.BoundProvisionReason(ready.message)
+	}
+	return ""
+}
+
+// condition is one status condition: its status and message, and whether it
+// speaks of the object's current generation (it names none, or one not
+// behind).
 type condition struct {
-	status  string
-	current bool
+	status, message string
+	current         bool
 }
 
 // conditions are observed's status conditions by type.
@@ -166,8 +189,9 @@ func conditions(observed *unstructured.Unstructured) map[string]condition {
 		m, _ := c.(map[string]any)
 		t, _ := m["type"].(string)
 		s, _ := m["status"].(string)
+		msg, _ := m["message"].(string)
 		gen, has, _ := unstructured.NestedInt64(m, "observedGeneration")
-		out[t] = condition{status: s, current: !has || gen >= observed.GetGeneration()}
+		out[t] = condition{status: s, message: msg, current: !has || gen >= observed.GetGeneration()}
 	}
 	return out
 }

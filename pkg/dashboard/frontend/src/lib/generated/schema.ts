@@ -6233,6 +6233,8 @@ export interface components {
             digest: string;
             domain?: string;
             environment?: string;
+            /** Format: date-time */
+            expiresAt?: string;
             externalRef?: string;
             /** @enum {string} */
             kind: "configuration" | "dependency";
@@ -6245,6 +6247,7 @@ export interface components {
             producer?: string;
             producerKeyId?: string;
             provider?: string;
+            reason?: string;
             service: string;
             serviceKey: string;
             source: string;
@@ -6264,6 +6267,11 @@ export interface components {
             conformance?: "mismatch";
             entry?: string;
             environment?: string;
+            /**
+             * Format: date-time
+             * @description When the provider says the resource stops being usable unless renewed, from the report that speaks for the use; empty when it states none
+             */
+            expiresAt?: string;
             externalRef?: string;
             /** @description The paths the current signed report found different after apply, never values */
             mismatches?: string[] | null;
@@ -8825,6 +8833,11 @@ export interface components {
             conformance?: "mismatch";
             entry?: string;
             environment?: string;
+            /**
+             * Format: date-time
+             * @description When the provider says the resource stops being usable unless renewed, from the report that speaks for the use; empty when it states none
+             */
+            expiresAt?: string;
             externalRef?: string;
             /** @description The paths the current signed report found different after apply, never values */
             mismatches?: string[] | null;

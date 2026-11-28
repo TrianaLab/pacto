@@ -120,6 +120,10 @@ type outcome struct {
 	mismatches []string
 	wrap       string
 	why        string
+	// expiresAt and reason are what the object's status says: when it stops
+	// being usable unless renewed, and why it is not Ready.
+	expiresAt *time.Time
+	reason    string
 }
 
 // Start ticks every Interval until ctx ends. A failed tick is logged and
@@ -260,7 +264,7 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	if err != nil {
 		return outcome{}, err
 	}
-	o := outcome{phase: Phase(obj), ref: ref}
+	o := outcome{phase: Phase(obj), ref: ref, expiresAt: statusExpiry(obj), reason: readyReason(obj)}
 	if o.phase == evidence.PhaseReady {
 		o.mismatches = Mismatches(c.Values, obj, sch.sensitive)
 	}
@@ -435,7 +439,8 @@ func (r *Runner) envelope(p delivery.ProvisionIntent, c delivery.ProvisionIntent
 	var obs evidence.Observation
 	if o.why == "" {
 		obs = evidence.NewResourceProvisioned(use, evidence.ProvisionedObservation{Provider: provider(c), ExternalRef: o.ref,
-			Phase: o.phase, Environment: p.Environment, UsageNotReported: true, Mismatches: o.mismatches, Wrap: o.wrap}, prov)
+			Phase: o.phase, Environment: p.Environment, UsageNotReported: true, Mismatches: o.mismatches, Wrap: o.wrap,
+			ExpiresAt: o.expiresAt, Reason: o.reason}, prov)
 	} else {
 		use.Environment = p.Environment
 		obs, _ = evidence.NewUnobserved(evidence.ResourceProvisioned, use, evidence.Insufficient, prov) // never Observed: no error
