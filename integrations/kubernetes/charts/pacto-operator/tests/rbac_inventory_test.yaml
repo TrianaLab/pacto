@@ -35,6 +35,10 @@
 # aggregate-to-edit roles, XRD and Composition read, get and update by name on
 # its key and state, and in the delivery namespace the recorder's identity
 # ConfigMap (recorder create and get/update by name, operator get by name).
+# The namespace guard (delivery/namespace-guard.yaml) adds one ClusterRole rule
+# wherever it renders: get by name on its own policy and binding, so the
+# Namespace guard row reads them. With controller.watchNamespaces it is the
+# only rule beyond the dashboard's delivery half.
 suite: rbac inventory
 templates:
   - templates/clusterrole.yaml
@@ -8953,3 +8957,16 @@ tests:
         value:
         - {kind: ServiceAccount, name: pacto-operator, namespace: pacto-operator-system}
       documentIndex: 10
+  - it: 'idp namespace guard: the ClusterRole gains get on the guard policy and binding by name only'
+    template: templates/clusterrole.yaml
+    set: {profile: idp, registry: ghcr.io/acme, delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder', idp.crossplane.install: true,
+      dashboard.enabled: false, controller.watchNamespaces: [payments]}
+    asserts:
+    - hasDocuments: {count: 1}
+    - equal:
+        path: rules
+        value:
+        - apiGroups: [admissionregistration.k8s.io]
+          resources: [validatingadmissionpolicies, validatingadmissionpolicybindings]
+          verbs: [get]
+          resourceNames: [pacto-operator-delivery-offering-only]

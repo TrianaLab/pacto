@@ -108,9 +108,9 @@ type Detector struct {
 	Wake <-chan struct{}
 	// Readers are the egress readers the operator started with.
 	Readers Readers
-	// Pieces are the profile idp rows (the Evidence Server and the recorder),
-	// read on every run; nil outside idp.
-	Pieces func() []detect.Entry
+	// Pieces are the profile idp rows (the Evidence Server, the recorder, the
+	// provisioner and the namespace guard), read on every run; nil outside idp.
+	Pieces func(context.Context) []detect.Entry
 	// Inventory is the cluster inventory a person turned on; off, the
 	// Detector only proposes the namespaces to grant.
 	Inventory InventoryConfig
@@ -320,7 +320,7 @@ func (d *Detector) detect(ctx context.Context) (detect.Result, *detect.Clusters)
 	d.managed(ctx, &res)
 	d.remote(ctx, &res)
 	if d.Pieces != nil {
-		res.Entries = append(res.Entries, d.Pieces()...)
+		res.Entries = append(res.Entries, d.Pieces(ctx)...)
 	}
 
 	svcs, svcErr := d.services(ctx)

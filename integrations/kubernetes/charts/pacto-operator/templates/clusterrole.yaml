@@ -246,4 +246,13 @@ rules:
     resourceNames:
       - {{ include "pacto-operator.nodeAgentNamespace" . }}
   {{- end }}
+  {{- if include "pacto-operator.namespaceGuard" . }}
+  # The Namespace guard row of Detected providers: the guard's policy and its
+  # binding, read by name, so the row says on only while the cluster holds a
+  # binding that denies and a policy that fails closed.
+  - apiGroups: [admissionregistration.k8s.io]
+    resources: [validatingadmissionpolicies, validatingadmissionpolicybindings]
+    verbs: [get]
+    resourceNames: [{{ include "pacto-operator.delivery.fullname" . }}-offering-only]
+  {{- end }}
 {{- end }}

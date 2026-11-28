@@ -43,9 +43,18 @@
 #      team-billing and nothing of the denied list;
 #   8. forged_intent: an intent on provisions/<uid> signed by a key outside
 #      the provision-scoped trust writes nothing;
+#   9. namespace_guard: team-billing carries the label Pacto puts on the
+#      namespaces it manages, so the adapter's XRs of steps 1 and 4 were
+#      admitted with the guard on, and the Namespace guard row reads on; an
+#      XR written by hand there, or the crossplane.io/paused annotation on the
+#      adapter's XR, is refused with NamespaceNotOwned and the catalog's next
+#      step; the same XR in an unlabelled namespace is created;
+#      idp.namespaceGuard.enabled=false removes only the two policies and
+#      their bindings (every XR keeps its uid, the row reads off) and turning
+#      it back on refuses again;
 #   6. TestUninstallLeavesXRs: crossplane.adapter.enabled=false removes the
 #      adapter Deployment and every XR and composed object stays (run last,
-#      since 7 and 8 need the adapter).
+#      since 7, 8 and 9 need the adapter).
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-provisioning}"
 NS=pacto-system
@@ -63,6 +72,8 @@ CI_SUBJECT="$SOURCE/.github/workflows/release.yml@refs/heads/main"
 CONTROLLERS=(source-controller kustomize-controller helm-controller)
 XR=xpostgresqls.e2e.pacto.run
 ADAPTER=pacto-operator-crossplane-adapter
+GUARD=pacto-operator-delivery-offering-only
+DETECTED=pacto-operator-detected
 PROVISION=delivery.pacto.trianalab.io/provision
 HERE="$(cd "$(dirname "$0")" && pwd)"
 FIX="$HERE/fixtures/provisioning"
@@ -122,6 +133,10 @@ infra "load the images into the cluster" load_images "$OP_IMG" "$DL_IMG" "$DASH_
 for n in "$NS" "$DNS" "$APP_NS"; do
   kubectl create namespace "$n" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 done
+# The label Pacto puts on the namespaces it creates: the namespace guard
+# (STEP 9) covers team-billing. Labelling at creation, before Pacto runs, is
+# what the guard leaves alone.
+kubectl label namespace "$APP_NS" delivery.pacto.trianalab.io/managed-by=pacto --overwrite >/dev/null
 CLUSTER_UID="$(kubectl get ns kube-system -o jsonpath='{.metadata.uid}')"
 
 section "Argo CD, before Pacto so the chart grants it, reading Applications in $APP_NS"
@@ -560,6 +575,95 @@ FORGED="$(reg "$FORGE_BIN" -repository "$REG_HOST/pacto-delivery-streams" -clust
 nothing_written() { ! kubectl -n "$APP_NS" get "$XR" forged-database-staging >/dev/null 2>&1 && [ "$(last_seq)" = "$SEQ" ]; }
 always 20 nothing_written || fail "the adapter acted on the forged intent at seq $FORGED: lastSeq $(last_seq), $(xr forged-database-staging | jq -c .metadata)"
 pass "the intent forged at seq $FORGED on provisions/$CLUSTER_UID wrote no XR, and the adapter stays at seq $SEQ"
+
+section "STEP 9 (namespace_guard): in team-billing infrastructure comes only through an offering"
+# The catalog's next step for NamespaceNotOwned, from the generated reference.
+NEXT="$(awk -F' [|] ' '$1 == "| `NamespaceNotOwned`" { gsub(/`/, "", $3); print $3 }' "$_PACTO_ROOT/docs/refusal-reference.md")"
+[ -n "$NEXT" ] || fail "docs/refusal-reference.md holds no NamespaceNotOwned entry"
+guard_row() { kubectl -n "$NS" get configmap "$DETECTED" -o jsonpath='{.data.detected\.json}' 2>/dev/null | jq -r '.entries[]? | select(.kind == "namespace-guard") | .value'; }
+guard_is() { [ "$(guard_row)" = "$1" ]; }
+guard_objects() { # VERB — VERB (exist or gone) both policies and both bindings
+  local k n
+  for k in validatingadmissionpolicy validatingadmissionpolicybinding; do
+    for n in "$GUARD" "$GUARD-label"; do
+      if [ "$1" = exist ]; then kubectl get "$k" "$n" >/dev/null 2>&1 || return 1
+      else ! kubectl get "$k" "$n" >/dev/null 2>&1 || return 1; fi
+    done
+  done
+}
+# The operator reads the row as on only once the apiserver checked the policy
+# at its current generation.
+guard_checked() {
+  kubectl get validatingadmissionpolicy "$GUARD" -o json 2>/dev/null \
+    | jq -e '.status.observedGeneration == .metadata.generation and ((.status.typeChecking.expressionWarnings // []) | length == 0)' >/dev/null
+}
+# hand_xr NS — an XR of the offering's kind, written by hand into NS as
+# kubernetes-admin (no break-glass group); prints kubectl's output.
+hand_xr() {
+  kubectl -n "$1" apply -f - 2>&1 <<YAML
+apiVersion: e2e.pacto.run/v1alpha1
+kind: XPostgreSQL
+metadata: {name: hand-database}
+spec: {storageGi: 20}
+YAML
+}
+# refused_hand_xr — the hand-written XR in team-billing is refused with
+# NamespaceNotOwned and the next step, and does not exist.
+refused_hand_xr() {
+  local out
+  if out="$(hand_xr "$APP_NS")"; then fail "a hand-written $XR in $APP_NS was admitted: $out"; fi
+  grep -qF NamespaceNotOwned <<<"$out" || fail "the refusal of the hand-written XR does not name NamespaceNotOwned: $out"
+  grep -qF -- "$NEXT" <<<"$out" || fail "the refusal of the hand-written XR does not carry the catalog's next step ($NEXT): $out"
+  ! xr hand-database >/dev/null || fail "the refused XR $APP_NS/hand-database exists"
+  echo "$out"
+}
+uid_of() { kubectl -n "$1" get "$XR" "$2" -o jsonpath='{.metadata.uid}'; }
+# guard_upgrade ENABLED — helm upgrade with idp.namespaceGuard.enabled=ENABLED
+# and wait for the operator's rollout.
+guard_upgrade() {
+  helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set "idp.namespaceGuard.enabled=$1" --wait --timeout 300s >/dev/null \
+    || fail "helm upgrade with idp.namespaceGuard.enabled=$1 did not roll out"
+  wait_ready pacto-operator >/dev/null || fail "the operator is not Ready after idp.namespaceGuard.enabled=$1"
+}
+guard_objects exist || fail "the policy $GUARD, $GUARD-label or their bindings are missing under profile idp"
+eventually 60 guard_is on || fail "the Namespace guard row reads $(guard_row), want on"
+pass "the policies $GUARD and $GUARD-label and their bindings exist; the Namespace guard row reads on"
+OUT="$(refused_hand_xr)"
+pass "a hand-written XR in $APP_NS is refused: $(grep -oE 'NamespaceNotOwned:.*' <<<"$OUT" | head -1)"
+if OUT="$(kubectl -n "$APP_NS" annotate "$XR" ledger-database-staging crossplane.io/paused=true 2>&1)"; then
+  fail "kubernetes-admin paused the adapter's XR ledger-database-staging: $OUT"
+fi
+grep -qF NamespaceNotOwned <<<"$OUT" || fail "pausing the adapter's XR was not refused with NamespaceNotOwned: $OUT"
+[ -z "$(xr ledger-database-staging | jq -r '.metadata.annotations["crossplane.io/paused"] // empty')" ] \
+  || fail "the adapter's XR carries crossplane.io/paused after the refusal"
+pass "the crossplane.io/paused annotation on the adapter's XR is refused with NamespaceNotOwned"
+xr ledger-database-staging | jq -e 'any(.metadata.managedFields[]; .manager == "pacto-crossplane-adapter")' >/dev/null \
+  || fail "ledger-database-staging carries no field manager pacto-crossplane-adapter"
+xr_ready ledger-database-staging || fail "the adapter's XR ledger-database-staging is not Ready under the guard"
+pass "the adapter created invoices-database-staging (STEP 1) and ledger-database-staging (STEP 4) with the guard on; ledger-database-staging is Ready"
+kubectl create namespace guard-free --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+OUT="$(hand_xr guard-free)" || fail "the hand-written XR in the unlabelled namespace guard-free was refused: $OUT"
+LEDGER_UID="$(uid_of "$APP_NS" ledger-database-staging)"
+FREE_UID="$(uid_of guard-free hand-database)"
+pass "the same hand-written XR in the unlabelled namespace guard-free is created"
+
+guard_upgrade false
+eventually 60 guard_objects gone || fail "idp.namespaceGuard.enabled=false left a namespace guard policy or binding"
+eventually 60 guard_is off || fail "the Namespace guard row reads $(guard_row) after idp.namespaceGuard.enabled=false, want off"
+[ "$(uid_of "$APP_NS" ledger-database-staging)" = "$LEDGER_UID" ] || fail "turning the guard off replaced or deleted ledger-database-staging"
+[ "$(uid_of guard-free hand-database)" = "$FREE_UID" ] || fail "turning the guard off replaced or deleted guard-free/hand-database"
+pass "idp.namespaceGuard.enabled=false removed the policies and bindings, the row reads off and both XRs keep their uids"
+
+guard_upgrade true
+eventually 60 guard_objects exist || fail "idp.namespaceGuard.enabled=true did not bring the policies and bindings back"
+eventually 60 guard_checked || fail "the apiserver never checked $GUARD: $(kubectl get validatingadmissionpolicy "$GUARD" -o jsonpath='{.status}')"
+# Detection runs at start and then every five minutes: a restart reads the
+# checked policy now.
+kubectl -n "$NS" rollout restart deploy/pacto-operator >/dev/null
+wait_ready pacto-operator >/dev/null || fail "the restarted operator is not Ready"
+eventually 60 guard_is on || fail "the Namespace guard row reads $(guard_row) after idp.namespaceGuard.enabled=true, want on"
+refused_hand_xr >/dev/null
+pass "idp.namespaceGuard.enabled=true brought the guard back: the row reads on and the hand-written XR is refused again"
 
 section "STEP 6 (TestUninstallLeavesXRs): turning the adapter off removes its Deployment, never an XR"
 helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set crossplane.adapter.enabled=false --wait --timeout 300s >/dev/null \

@@ -23,7 +23,7 @@ var rowNames = map[string]string{
 	"jaeger": "Jaeger", "datadog": "Datadog", "traces": "Traces",
 	"istio-egress": "Istio egress", "cilium-fqdn": "Cilium FQDN", "egress-gateway": "Egress gateway",
 	"crossplane": "Crossplane", "evidence": "Evidence", "recorder": "Recorder", fleet.ProviderProvisioner: "Provisioner", fleet.ProviderApplier: "Applier",
-	"backstage": "Backstage catalog", inventoryKind: "Cluster inventory", fleet.ProviderManagedResources: "Managed resources",
+	"namespace-guard": "Namespace guard", "backstage": "Backstage catalog", inventoryKind: "Cluster inventory", fleet.ProviderManagedResources: "Managed resources",
 	"terraform": "Terraform state", "cloud-inventory": "Cloud inventory",
 }
 
@@ -52,6 +52,7 @@ var usedFor = map[string]string{
 	"evidence":                "Evidence Server for provisioning reports (profile idp)",
 	"recorder":                "signed delivery records (profile idp)",
 	fleet.ProviderProvisioner: "provider adapter that applies signed provision intents and reports them (profile idp)",
+	"namespace-guard":         "refuses claims and namespaced XRs in namespaces Pacto manages unless the Crossplane adapter, Crossplane or break-glass writes them (profile idp)",
 	"backstage":               "inferred owners, domains, dependencies and golden paths, read by the dashboard; nothing is turned on",
 	inventoryKind:             "candidate clusters for pacto cluster install; nothing joins on its own",
 }
@@ -216,7 +217,7 @@ func evidence(e Entry, source, cluster string) string {
 }
 
 // stateKinds are the kinds whose Value is a bare state (on, off or unknown).
-var stateKinds = map[string]bool{"evidence": true, "recorder": true, fleet.ProviderProvisioner: true}
+var stateKinds = map[string]bool{"evidence": true, "recorder": true, fleet.ProviderProvisioner: true, "namespace-guard": true}
 
 // status is the row status of an entry of completeness c that is age old.
 // Unknown stays unavailable however old it is; anything else read longer ago

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/ed25519"
 	"flag"
 	"io"
@@ -124,10 +125,11 @@ func TestAddInstallationRefusesBadProfile(t *testing.T) {
 
 // Detection writes the evidence and recorder rows only under profile idp.
 func TestIDPPiecesOnlyUnderIDP(t *testing.T) {
-	if idpPieces(&detect.Installation{Profile: []string{"default"}}, nil, false, "", nil) != nil {
+	if idpPieces(&detect.Installation{Profile: []string{"default"}}, nil, false, "", nil, namespaceGuard{}) != nil {
 		t.Fatal("pieces outside idp")
 	}
-	got := idpPieces(&detect.Installation{Profile: []string{"idp"}}, nil, true, "no-signer", nil)()
+	got := idpPieces(&detect.Installation{Profile: []string{"idp"}}, nil, true, "no-signer", nil,
+		namespaceGuard{})(context.Background())
 	if len(got) != 2 ||
 		got[0].Kind != "evidence" || got[0].Value != "on" ||
 		got[1].Kind != "recorder" || got[1].Value != "off" {
@@ -136,9 +138,34 @@ func TestIDPPiecesOnlyUnderIDP(t *testing.T) {
 }
 
 func TestIdpPiecesListsProvisioner(t *testing.T) {
-	got := idpPieces(&detect.Installation{Profile: []string{"idp"}}, nil, true, "on", &evidence.Adapter{})()
+	got := idpPieces(&detect.Installation{Profile: []string{"idp"}}, nil, true, "on", &evidence.Adapter{},
+		namespaceGuard{})(context.Background())
 	if len(got) != 3 || got[2].Kind != fleet.ProviderProvisioner || got[2].Completeness != detect.Unknown {
 		t.Fatalf("pieces %+v", got)
+	}
+}
+
+// The namespace guard row follows the provisioner when the chart passed its
+// state; a chart state other than on reads nothing.
+func TestIdpPiecesListsNamespaceGuard(t *testing.T) {
+	got := idpPieces(&detect.Installation{Profile: []string{"idp"}}, nil, true, "on", &evidence.Adapter{},
+		namespaceGuard{state: "adapter-disabled"})(context.Background())
+	if len(got) != 4 || got[3].Kind != "namespace-guard" || got[3].Value != "off" || got[3].Source != "chart values" {
+		t.Fatalf("pieces %+v", got)
+	}
+}
+
+func TestProvisionerOffWhy(t *testing.T) {
+	off := detect.ProvisionerPiece("off", "the Evidence Server is off", nil, detect.Complete, "")
+	on := detect.ProvisionerPiece("on", "runs", nil, detect.Complete, "")
+	if got := provisionerOffWhy([]detect.Entry{detect.RecorderPiece("on"), off}); got != "the Evidence Server is off" {
+		t.Errorf("off: %q", got)
+	}
+	if got := provisionerOffWhy([]detect.Entry{on}); got != "" {
+		t.Errorf("on: %q", got)
+	}
+	if got := provisionerOffWhy(nil); got != "" {
+		t.Errorf("none: %q", got)
 	}
 }
 

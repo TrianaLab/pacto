@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"testing"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -95,7 +96,7 @@ func TestEnsureAppliersRepairsTamperedRoot(t *testing.T) {
 	}
 }
 
-func TestEnsureAppliersRefusesForeignRoot(t *testing.T) {
+func TestTrustedRootSecretNotPactosRefused(t *testing.T) {
 	foreign := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: "staging", Name: delivery.TrustedRootSecretName},
 		Data: map[string][]byte{"trusted_root.json": []byte(`{"root":"theirs"}`)}}
 	pe := idpEnv(t, contract.ArtifactManifests, interceptor.Funcs{}, namespace("staging"), namespace("production"), foreign)
@@ -112,7 +113,7 @@ func TestEnsureAppliersRefusesForeignRoot(t *testing.T) {
 	}
 }
 
-func TestEnsureAppliersAddsRootToExistingPointer(t *testing.T) {
+func TestSyncTrustedRootBackfillsVerifyingPointer(t *testing.T) {
 	pe := idpEnv(t, contract.ArtifactManifests, interceptor.Funcs{}, namespace("staging"), namespace("production"))
 	pe.pass(t)
 	before := pe.flux(t, "OCIRepository", "staging", "payments-staging")
@@ -127,22 +128,108 @@ func TestEnsureAppliersAddsRootToExistingPointer(t *testing.T) {
 	if !reflect.DeepEqual(before.Object["spec"], after.Object["spec"]) {
 		t.Fatalf("spec %v, was %v", after.Object["spec"], before.Object["spec"])
 	}
-	// A root no longer configured is cleared from the pointer.
+}
+
+// setVerify replaces spec.verify of the pointer ns/name with v, or drops it
+// when v is nil, as break-glass would.
+func (pe *placeEnv) setVerify(t *testing.T, ns, name string, v map[string]any) {
+	t.Helper()
+	ptr := pe.flux(t, "OCIRepository", ns, name)
+	if v == nil {
+		unstructured.RemoveNestedField(ptr.Object, "spec", "verify")
+	} else if err := unstructured.SetNestedMap(ptr.Object, v, "spec", "verify"); err != nil {
+		t.Fatal(err)
+	}
+	if err := pe.c.Update(t.Context(), ptr); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSyncTrustedRootLeavesDroppedVerify(t *testing.T) {
+	pe := idpEnv(t, contract.ArtifactManifests, interceptor.Funcs{}, namespace("staging"), namespace("production"))
+	pe.pass(t)
+	pe.setVerify(t, "staging", "payments-staging", nil)
+	pe.r.TrustedRoot = []byte(`{"root":1}`)
+	pe.pass(t)
+	if v, ok, _ := unstructured.NestedMap(pe.flux(t, "OCIRepository", "staging", "payments-staging").Object, "spec", "verify"); ok {
+		t.Fatalf("verify %v", v)
+	}
+	// A reference break-glass set to another Secret stays, with a root or
+	// without one.
+	pe.setVerify(t, "staging", "payments-staging", map[string]any{"provider": "cosign", "trustedRootSecretRef": map[string]any{"name": "ours"}})
+	pe.pass(t)
+	pe.r.TrustedRoot = nil
+	pe.pass(t)
+	if ref := rootRefOf(pe.flux(t, "OCIRepository", "staging", "payments-staging")); ref != "ours" {
+		t.Fatalf("ref %q", ref)
+	}
+}
+
+func TestSyncTrustedRootRemovesWhenUnset(t *testing.T) {
+	pe := idpEnv(t, contract.ArtifactManifests, interceptor.Funcs{}, namespace("staging"), namespace("production"))
+	pe.r.TrustedRoot = []byte(`{"root":1}`)
+	pe.pass(t)
 	pe.r.TrustedRoot = nil
 	pe.pass(t)
 	if ref := rootRefOf(pe.flux(t, "OCIRepository", "staging", "payments-staging")); ref != "" {
 		t.Fatalf("ref %q", ref)
 	}
-	// Break-glass removed spec.verify: Pacto never puts it back.
-	ptr := pe.flux(t, "OCIRepository", "staging", "payments-staging")
-	unstructured.RemoveNestedField(ptr.Object, "spec", "verify")
-	if err := pe.c.Update(t.Context(), ptr); err != nil {
-		t.Fatal(err)
+	if pe.rootSecret(t, "staging") != nil || pe.rootSecret(t, "production") != nil {
+		t.Fatal("a root Secret outlived the root")
 	}
+	for _, o := range pe.state(t).Objects {
+		if o.Kind == kindSecret {
+			t.Fatalf("still recorded %+v", o)
+		}
+	}
+}
+
+func TestSyncTrustedRootWithoutRootOrPointersUnchanged(t *testing.T) {
+	pe := idpEnv(t, contract.ArtifactManifests, interceptor.Funcs{}, namespace("staging"), namespace("production"))
+	pe.pass(t)
+	before := pe.flux(t, "OCIRepository", "staging", "payments-staging")
+	pe.pass(t)
+	if after := pe.flux(t, "OCIRepository", "staging", "payments-staging"); after.GetResourceVersion() != before.GetResourceVersion() {
+		t.Fatal("a pointer was written with no root configured")
+	}
+	// Without createAppliers nothing is read or written.
+	st := &placementState{state: managedState{Objects: []managedObject{{Kind: delivery.ApplierFlux, Namespace: "staging", Name: "x"}}}}
+	pe.r.CreateAppliers, pe.r.APIReader = false, nil
+	pe.r.syncTrustedRoot(t.Context(), st)
+	if len(st.missed) != 0 {
+		t.Fatal(st.missed)
+	}
+}
+
+// TestSyncTrustedRootRotatesSecretForKustomizationManagedPointer: once the
+// Kustomization Pacto created applies the workload, ensureAppliers no longer
+// runs for it, and the pass still rotates the root and back-fills the
+// pointer.
+func TestSyncTrustedRootRotatesSecretForKustomizationManagedPointer(t *testing.T) {
+	pe := idpEnv(t, contract.ArtifactManifests, interceptor.Funcs{}, namespace("staging"), namespace("production"))
 	pe.r.TrustedRoot = []byte(`{"root":1}`)
 	pe.pass(t)
-	if v, ok, _ := unstructured.NestedMap(pe.flux(t, "OCIRepository", "staging", "payments-staging").Object, "spec", "verify"); ok {
-		t.Fatalf("verify %v", v)
+	pacto := ladderPacto("staging", "payments")
+	_ = unstructured.SetNestedMap(pacto.Object, map[string]any{"serviceName": "payments", "workloadRef": map[string]any{"kind": "Deployment", "name": "payments"}}, "spec", "target")
+	_ = unstructured.SetNestedField(pacto.Object, "oci://"+pe.root+"/payments@sha256:aa", "status", "contract", "resolvedRef")
+	dep := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Namespace: "staging", Name: "payments",
+		Labels: map[string]string{"kustomize.toolkit.fluxcd.io/name": "payments-staging", "kustomize.toolkit.fluxcd.io/namespace": "staging"}}}
+	for _, o := range []client.Object{pacto, dep} {
+		if err := pe.c.Create(t.Context(), o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pe.setVerify(t, "staging", "payments-staging", map[string]any{"provider": "cosign"})
+	pe.r.TrustedRoot = []byte(`{"root":2}`)
+	pe.pass(t)
+	if s := pe.stage(t, "staging", "payments-staging"); s.Spec.ApplyRef != (delivery.ApplyRef{Kind: delivery.ApplierFlux, Name: "payments-staging"}) {
+		t.Fatalf("applyRef %+v", s.Spec.ApplyRef)
+	}
+	if s := pe.rootSecret(t, "staging"); string(s.Data["trusted_root.json"]) != `{"root":2}` {
+		t.Fatalf("secret %q", s.Data["trusted_root.json"])
+	}
+	if ref := rootRefOf(pe.flux(t, "OCIRepository", "staging", "payments-staging")); ref != delivery.TrustedRootSecretName {
+		t.Fatalf("ref %q", ref)
 	}
 }
 
@@ -196,21 +283,82 @@ func TestTrustedRootWriteFailures(t *testing.T) {
 	}
 	pe.r.Client = pe.c
 	pe.pass(t)
-	// The pointer's ref: a read and a write that fail say why.
+	// The pointer's ref: a read and a write that fail are missed.
+	failGet := func(name string) client.Reader {
+		return interceptor.NewClient(pe.c, interceptor.Funcs{
+			Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, o client.Object, opts ...client.GetOption) error {
+				if key.Name == name {
+					return boom
+				}
+				return c.Get(ctx, key, o, opts...)
+			}})
+	}
+	// Unsetting the root: a pointer write that fails is missed and keeps the
+	// Secret of its namespace, so the pointer never names a Secret that is
+	// gone; the other namespace's Secret is deleted.
 	pe.r.TrustedRoot = nil
-	pe.r.APIReader = interceptor.NewClient(pe.c, interceptor.Funcs{
-		Get: func(context.Context, client.WithWatch, client.ObjectKey, client.Object, ...client.GetOption) error {
+	pe.r.Client = failPatchOf(pe.c, "payments-staging", boom)
+	v := pe.pass(t)
+	if !pe.missedHas(t, v, "the OCIRepository payments-staging in staging could not be updated: boom") {
+		t.Fatalf("view %+v", v)
+	}
+	if pe.rootSecret(t, "staging") == nil || pe.rootSecret(t, "production") != nil {
+		t.Fatalf("staging %v production %v", pe.rootSecret(t, "staging"), pe.rootSecret(t, "production"))
+	}
+	// A Secret delete that fails is missed and the Secret stays recorded for
+	// the next pass.
+	pe.r.Client = interceptor.NewClient(pe.c, interceptor.Funcs{
+		Delete: func(context.Context, client.WithWatch, client.Object, ...client.DeleteOption) error {
 			return boom
 		}})
-	in := delivery.FluxApplierInput{Service: "payments", Environment: "staging", Namespace: "staging"}
-	if why := pe.r.syncRootRef(t.Context(), in); why != "the OCIRepository payments-staging in staging could not be read: boom" {
-		t.Fatal(why)
+	if v := pe.pass(t); !pe.missedHas(t, v, "the Secret pacto-trusted-root in staging could not be deleted: boom") {
+		t.Fatalf("view %+v", v)
+	}
+	pe.r.Client = pe.c
+	pe.r.APIReader = failGet("payments-staging")
+	if v := pe.pass(t); !pe.missedHas(t, v, "the OCIRepository payments-staging in staging could not be read: boom") {
+		t.Fatalf("view %+v", v)
 	}
 	pe.r.APIReader = pe.c
-	pe.r.Client = failPatchOf(pe.c, "payments-staging", boom)
+	// A rotation whose Secret read fails is missed and no pointer is read.
+	pe.r.TrustedRoot = []byte(`{"root":3}`)
+	pe.r.APIReader = failGet(delivery.TrustedRootSecretName)
+	if v := pe.pass(t); !pe.missedHas(t, v, "the Secret pacto-trusted-root in staging could not be read: boom") {
+		t.Fatalf("view %+v", v)
+	}
+}
+
+func TestTrustedRootSecretCreateFails(t *testing.T) {
+	boom := errors.New("boom")
+	pe := idpEnv(t, contract.ArtifactManifests, interceptor.Funcs{}, namespace("staging"), namespace("production"))
+	pe.r.Client = interceptor.NewClient(pe.r.Client.(client.WithWatch), interceptor.Funcs{
+		Create: func(ctx context.Context, c client.WithWatch, o client.Object, opts ...client.CreateOption) error {
+			if o.GetName() == delivery.TrustedRootSecretName {
+				return boom
+			}
+			return c.Create(ctx, o, opts...)
+		}})
+	pe.r.TrustedRoot = []byte(`{"root":1}`)
 	pe.pass(t)
-	if r := rowOf(t, pe.rows(t), "payments", "staging"); r.Reason != "the OCIRepository payments-staging in staging could not be updated: boom" {
+	if r := rowOf(t, pe.rows(t), "payments", "staging"); r.Reason != "the Secret pacto-trusted-root in staging could not be created: boom" {
 		t.Fatalf("staging %+v", r)
+	}
+	if pe.has(t, pe.fluxObj("OCIRepository"), "staging", "payments-staging") {
+		t.Fatal("a pointer was created without its root")
+	}
+}
+
+func TestSyncRootRefSkipsGoneOrReplacedPointer(t *testing.T) {
+	pe := idpEnv(t, contract.ArtifactManifests, interceptor.Funcs{}, namespace("staging"), namespace("production"))
+	pe.r.TrustedRoot = []byte(`{"root":1}`)
+	if why := pe.r.syncRootRef(t.Context(), managedObject{Kind: delivery.ApplierFlux, Namespace: "staging", Name: "gone"}); why != "" {
+		t.Fatal(why)
+	}
+	pe.pass(t)
+	o := managedObject{Kind: delivery.ApplierFlux, Namespace: "staging", Name: "payments-staging", UID: "another"}
+	pe.setVerify(t, "staging", "payments-staging", map[string]any{"provider": "cosign"})
+	if why := pe.r.syncRootRef(t.Context(), o); why != "" || rootRefOf(pe.flux(t, "OCIRepository", "staging", "payments-staging")) != "" {
+		t.Fatalf("why %q: a pointer Pacto did not create was touched", why)
 	}
 }
 

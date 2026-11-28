@@ -104,7 +104,7 @@ rules:
     verbs: [create, delete, get, patch, update]
   {{- end }}
   {{- if include "pacto-operator.crossplaneAdapter" . }}
-  {{- $adapter := printf "%s-crossplane-adapter" (include "pacto-operator.fullname" .) }}
+  {{- $adapter := include "pacto-operator.crossplaneAdapter.serviceAccountName" . }}
   # The Crossplane provider adapter (profile idp): the operator creates its key
   # Secret and empty state ConfigMap under its own identity, copies the
   # recorder's public identity to {{ $adapter }}-trust and writes the trust
