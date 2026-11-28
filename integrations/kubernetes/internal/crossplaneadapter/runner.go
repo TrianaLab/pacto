@@ -18,6 +18,7 @@ import (
 	"io"
 	"net/http"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -247,6 +248,9 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	if why != "" || err != nil {
 		return outcome{why: why}, err
 	}
+	if c.Values, err = resolveDependencyRefs(c.Values, sch.doc, p.Environment, renderedBy(p)); err != nil {
+		return outcome{why: err.Error()}, nil
+	}
 	if existing == nil || !appliedBy(existing, p, c) {
 		if why, err := r.write(ctx, ri, existing, p, c, sch, xrds, kind); why != "" || err != nil {
 			return outcome{why: why}, err
@@ -261,6 +265,19 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 		o.mismatches = Mismatches(c.Values, obj, sch.sensitive)
 	}
 	return o, nil
+}
+
+// renderedBy names the object each configuration of p's consumer renders
+// in p's environment (delivery.ResourceName), none for one p deletes.
+func renderedBy(p delivery.ProvisionIntent) func(string) (string, bool) {
+	return func(configuration string) (string, bool) {
+		if slices.ContainsFunc(p.Changes, func(c delivery.ProvisionIntentChange) bool {
+			return c.Configuration == configuration && c.Action == delivery.ProvisionDelete
+		}) {
+			return "", false
+		}
+		return delivery.ResourceName(p.Service.Domain, p.Service.Name, configuration, p.Environment), true
+	}
 }
 
 // write creates or server-side applies the object c asks for, when Writable

@@ -407,6 +407,59 @@
           "properties": {
             "install": { "type": "boolean", "description": "Install upstream Flux with this release (profile idp only)." }
           }
+        },
+        "allowed": {
+          "description": "The installation's lists an offering field closed with x-pacto-allowed takes its value from (profile idp only). An empty list allows nothing.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "domains": {
+              "type": "array",
+              "maxItems": 50,
+              "items": { "type": "string", "maxLength": 253, "pattern": "^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\\.)*[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$" }
+            },
+            "issuers": {
+              "type": "array",
+              "maxItems": 50,
+              "items": { "type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" }
+            },
+            "identityProviders": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "issuer", "clientID", "clientSecret"],
+                "properties": {
+                  "name": { "type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" },
+                  "issuer": { "type": "string", "maxLength": 512, "pattern": "^https://[^\\s@]+$" },
+                  "clientID": { "type": "string", "minLength": 1, "maxLength": 256 },
+                  "clientSecret": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["name", "key"],
+                    "properties": {
+                      "name": { "type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" },
+                      "key": { "type": "string", "minLength": 1, "maxLength": 253, "pattern": "^[-._a-zA-Z0-9]+$" }
+                    }
+                  },
+                  "namespaces": {
+                    "type": "array",
+                    "maxItems": 64,
+                    "items": { "type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "member": {
+          "description": "The operator chart a member environment installs inside itself (profile idp only).",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "chart": { "type": "string", "pattern": "^oci://[^\\s@]+$" }
+          }
         }
       }
     },

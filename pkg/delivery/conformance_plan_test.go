@@ -115,7 +115,7 @@ func gateFixture(t *testing.T, fixture, plan string, lists *validation.AllowedLi
 		inline, production = fixtureValues(t, fixture)
 	}
 	var gate []string
-	for _, n := range parameterNotes(r, inline, production, "production", lists) {
+	for _, n := range parameterNotes(r, nil, inline, production, "production", lists) {
 		gate = append(gate, string(n.code))
 	}
 	if len(gate) == 0 || slices.ContainsFunc(gate, func(c string) bool { return c != plan }) {

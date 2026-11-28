@@ -594,18 +594,18 @@ func TestWrapSwitchIsAGatedUpdate(t *testing.T) {
 // TierNotTunable, and values it cannot check are Unknown.
 func TestParameterNotesThroughBlockCheck(t *testing.T) {
 	r := offeringRef(c3, strictSchema, true)
-	if n := parameterNotes(r, nil, map[string]any{"storageGi": 500}, "staging", nil); len(n) != 1 || n[0].result != Fail || n[0].code != refusal.ParameterOutOfRange ||
+	if n := parameterNotes(r, nil, nil, map[string]any{"storageGi": 500}, "staging", nil); len(n) != 1 || n[0].result != Fail || n[0].code != refusal.ParameterOutOfRange ||
 		!strings.HasPrefix(n[0].msg, "configuration database: environments[staging].values.storageGi: ") {
 		t.Fatalf("out of range: %+v", n)
 	}
-	if n := parameterNotes(r, nil, "large", "staging", nil); len(n) != 1 || n[0].code != refusal.TierNotTunable {
+	if n := parameterNotes(r, nil, nil, "large", "staging", nil); len(n) != 1 || n[0].code != refusal.TierNotTunable {
 		t.Fatalf("whole: %+v", n)
 	}
-	if n := parameterNotes(r, map[string]any{"class": "small"}, nil, "staging", nil); len(n) != 0 {
+	if n := parameterNotes(r, nil, map[string]any{"class": "small"}, nil, "staging", nil); len(n) != 0 {
 		t.Fatalf("defaults alone: %+v", n)
 	}
 	r.Err, r.Schema = errors.New("registry down"), nil
-	if n := parameterNotes(r, nil, nil, "staging", nil); len(n) != 1 || n[0].result != Unknown || !strings.Contains(n[0].msg, "registry down") {
+	if n := parameterNotes(r, nil, nil, nil, "staging", nil); len(n) != 1 || n[0].result != Unknown || !strings.Contains(n[0].msg, "registry down") {
 		t.Fatalf("unknown: %+v", n)
 	}
 }
@@ -615,11 +615,11 @@ func TestParameterNotesThroughBlockCheck(t *testing.T) {
 // passes and never fails; read, the list refuses with its code.
 func TestParameterNotesUncheckedRuleIsUnknown(t *testing.T) {
 	r := offeringRef(c3, `{"type":"object","additionalProperties":false,"properties":{"host":{"type":"string","x-pacto-allowed":"domains","x-pacto-tier":"tunable"}}}`, true)
-	n := parameterNotes(r, nil, map[string]any{"host": "a.apps.acme.io"}, "staging", nil)
+	n := parameterNotes(r, nil, nil, map[string]any{"host": "a.apps.acme.io"}, "staging", nil)
 	if len(n) != 1 || n[0].result != Unknown || n[0].code != "" || !strings.Contains(n[0].msg, "environments[staging].values.host: checked at plan") || n[0].next == "" {
 		t.Fatalf("%+v", n)
 	}
-	n = parameterNotes(r, nil, map[string]any{"host": "a.example.com"}, "staging", &validation.AllowedLists{Domains: []string{"apps.acme.io"}})
+	n = parameterNotes(r, nil, nil, map[string]any{"host": "a.example.com"}, "staging", &validation.AllowedLists{Domains: []string{"apps.acme.io"}})
 	if len(n) != 1 || n[0].result != Fail || n[0].code != refusal.HostNotAllowed {
 		t.Fatalf("%+v", n)
 	}

@@ -231,3 +231,30 @@ func refusalCode(doc any, schemaURL string) (code refusal.Code, next string, ok 
 		}
 	}
 }
+
+// AllowedValue is a string value set at Path in a field closed against an
+// installation list.
+type AllowedValue struct {
+	Path  []string
+	Value string
+}
+
+// AllowedValues is every string value values sets in a field of the offering
+// schema doc closed against the installation list named list, in key order:
+// the hosts a consumer asks for when list is schemax.AllowedDomains.
+func AllowedValues(doc, values any, list string) []AllowedValue {
+	var out []AllowedValue
+	eachRuleField(doc, values, nil, func(node map[string]any, at []string, v any) {
+		s, isString := v.(string)
+		if l, ok := schemax.Allowed(node); ok && l == list && isString {
+			out = append(out, AllowedValue{Path: at, Value: s})
+		}
+	})
+	return out
+}
+
+// SameHost reports whether a and b name the same host, case-insensitive
+// and with a trailing dot removed.
+func SameHost(a, b string) bool {
+	return strings.EqualFold(strings.TrimSuffix(a, "."), strings.TrimSuffix(b, "."))
+}

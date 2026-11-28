@@ -199,6 +199,7 @@ Controller arguments derived from values
 {{- end }}
 {{- end }}
 - --chart-version={{ .Chart.Version }}
+{{- include "pacto-operator.allowedArgs" . }}
 {{- if not (dig "offerings" "enabled" true (.Values.crossplane | default dict)) }}
 - --crossplane-offerings=false
 {{- end }}
@@ -1069,6 +1070,20 @@ Whether the profile holds hardened, or idp. hardened wins where they disagree.
 {{- end }}
 
 {{/*
+The installation's lists (idp.allowed) as the --allowed-* flags the operator
+and the promoter take: all three under profile idp, an empty one allowing
+nothing; none elsewhere, so nothing is checked against a list nobody set.
+*/}}
+{{- define "pacto-operator.allowedArgs" -}}
+{{- if include "pacto-operator.idp" . }}
+{{- $a := dig "allowed" dict (.Values.idp | default dict) }}
+- --allowed-domains={{ join "," ($a.domains | default list) }}
+- --allowed-issuers={{ join "," ($a.issuers | default list) }}
+- --allowed-identity-providers={{ $names := list }}{{ range ($a.identityProviders | default list) }}{{ $names = append $names .name }}{{ end }}{{ join "," $names }}
+{{- end }}
+{{- end }}
+
+{{/*
 The managed dashboard: dashboard.enabled, off under hardened. Every template
 reads it here.
 */}}
@@ -1254,6 +1269,8 @@ The schema refuses an unknown name first: that fail backs up
 {{- if not (include "pacto-operator.idp" .) }}{{ fail "idp.flux.install needs profile idp" }}{{ end }}
 {{- if include "pacto-operator.fluxForeign" . }}{{ fail "Flux is already installed: leave idp.flux.install false" }}{{ end }}
 {{- end }}
+{{- $allowed := dig "allowed" dict (.Values.idp | default dict) }}
+{{- if and (or $allowed.domains $allowed.issuers $allowed.identityProviders) (not (include "pacto-operator.idp" .)) }}{{ fail "idp.allowed needs profile idp" }}{{ end }}
 {{- if dig "crossplane" "install" false (.Values.idp | default dict) }}
 {{- if include "pacto-operator.hardened" . }}{{ fail "profile hardened renders no ClusterRole: leave idp.crossplane.install false" }}{{ end }}
 {{- if not (include "pacto-operator.idp" .) }}{{ fail "idp.crossplane.install needs profile idp" }}{{ end }}

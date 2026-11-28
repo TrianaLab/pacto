@@ -35,6 +35,7 @@ import (
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
 )
 
@@ -96,6 +97,11 @@ type Cluster struct {
 	// sent, and why they are read in part. Nil reads none: with no report
 	// source pacto.impact cannot tell who else uses a resource.
 	Provisioned func(ctx context.Context) ([]fleet.RawProvisioning, string)
+	// Allowed are the installation's allowed domains, issuers and identity
+	// providers (--allowed-*) a provision's values are judged against; nil
+	// when none was configured, so every field closed against a list is
+	// unchecked and a person decides.
+	Allowed *validation.AllowedLists
 }
 
 // remote reads the upstream Stage in another cluster that stage follows, or

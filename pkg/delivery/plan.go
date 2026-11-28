@@ -164,6 +164,11 @@ type PlanInput struct {
 	// ProvisionedWhy says why the provisioning reports folded into Snapshot
 	// are not complete; "" when every report source was read.
 	ProvisionedWhy string
+	// Allowed are the lists of the installation the Stage runs in (the
+	// promoter's --allowed-* flags) that a provision's values are judged
+	// against; nil when none was read, which leaves every field closed
+	// against one unchecked (a person decides).
+	Allowed *validation.AllowedLists
 	// Production are the rungs that end the installation ladder
 	// (EnvironmentsView.Production), each one production; nil when the
 	// ladder is unknown, and then a provision outside development, staging

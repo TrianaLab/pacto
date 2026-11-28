@@ -151,6 +151,7 @@ func (c *valueCheck) check(prefix string, set map[string]any, perEnv bool) {
 			c.out = append(c.out, r) // a note refuses nothing, so the field stays open to a refusal
 			continue
 		}
+		r.Message += ". Next: " + f.Next // the rule's own step names the list, which the catalog's cannot
 		c.add(refused, f.Path, r)
 	}
 	if perEnv {

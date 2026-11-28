@@ -78,6 +78,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/signing"
+	pvalidation "github.com/trianalab/pacto/v4/pkg/validation"
 	// +kubebuilder:scaffold:imports
 )
 
@@ -168,12 +169,14 @@ type options struct {
 	nodeAgentPublishInterval time.Duration
 	nodeAgentResources       component.Resources
 
-	registry             string
-	profile              string
-	hubURL               string
-	hubCAFile            string
-	inventory            detection.InventoryConfig
-	chartVersion         string
+	registry     string
+	profile      string
+	hubURL       string
+	hubCAFile    string
+	inventory    detection.InventoryConfig
+	chartVersion string
+	// allowed are the installation's lists (--allowed-*), nil when none was given.
+	allowed              *pvalidation.AllowedLists
 	crossplaneOfferings  bool
 	adapter              adapterOptions
 	registryPullSecret   string
@@ -519,6 +522,7 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 	fs.StringVar(&o.chartVersion, "chart-version", "",
 		"The chart version this operator was installed with, advertised in the detected ConfigMap so a generated "+
 			"member install pins the same chart.")
+	delivery.BindAllowed(fs, &o.allowed)
 	fs.BoolVar(&o.crossplaneOfferings, "crossplane-offerings", true,
 		"Push each Crossplane XRD as an inferred offering to <registry>/pacto-inferred/crossplane-<clusterID>/services. "+
 			"Needs --registry and a cluster-wide operator; the operator only reads XRDs and Compositions.")
@@ -1167,7 +1171,8 @@ func addPublishers(mgr ctrl.Manager, o *options, namespace string, ident kubeclu
 	if err != nil {
 		return nil, nil, err
 	}
-	inst := &detect.Installation{Profile: profiles, ChartVersion: o.chartVersion, Member: o.hubURL != ""}
+	inst := &detect.Installation{Profile: profiles, ChartVersion: o.chartVersion, Member: o.hubURL != "",
+		Allowed: allowedAd(o.allowed)}
 	// The publisher starts after setup, so it reads intake as addIntake left it: nil while requests are off.
 	var intake *member.Intake
 	key, offerings, err := addTargetSnapshot(mgr, o, namespace, ident, evidenceURL, kc, inst, linked,
@@ -1179,6 +1184,14 @@ func addPublishers(mgr ctrl.Manager, o *options, namespace string, ident kubeclu
 		return nil, nil, err
 	}
 	return inst, offerings, addMember(mgr, o, ident, key)
+}
+
+// allowedAd is the advertisement of the installation's lists: names only, nil when none was given.
+func allowedAd(l *pvalidation.AllowedLists) *detect.AllowedAd {
+	if l == nil {
+		return nil
+	}
+	return &detect.AllowedAd{Domains: l.Domains, Issuers: l.Issuers, IdentityProviders: l.IdentityProviders}
 }
 
 // addIntake takes member requests when --member-requests is set: it opens <registry>/pacto-targets through

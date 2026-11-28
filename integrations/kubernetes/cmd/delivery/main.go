@@ -54,6 +54,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
 )
 
@@ -180,6 +181,8 @@ func runPromoter(args []string) error {
 		"reads (pacto.impact). Empty reads none, so pacto.impact is unknown and a person decides.")
 	zopts := zap.Options{}
 	zopts.BindFlags(fs)
+	var allowed *validation.AllowedLists
+	delivery.BindAllowed(fs, &allowed)
 	_ = fs.Parse(args)
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&zopts)))
 	if err := checkAppliers(*createAppliers, *deployerRole); err != nil {
@@ -211,7 +214,7 @@ func runPromoter(args []string) error {
 		return err
 	}
 	cluster := delivery.Cluster{Client: mgr.GetClient(), Cache: mgr.GetCache(), CacheApplications: *argocd,
-		NoFlux: !*flux, FluxHelm: *fluxHelm, Managers: managers,
+		NoFlux: !*flux, FluxHelm: *fluxHelm, Managers: managers, Allowed: allowed,
 		Registry: func(hosts ...string) core.Registry {
 			return oci.NewClient(keychain, oci.WithInsecureRegistries(slices.Concat(insecure, hosts)...))
 		}}

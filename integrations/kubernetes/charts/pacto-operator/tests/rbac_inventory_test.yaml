@@ -31,6 +31,9 @@
 # aggregate-to-edit roles, XRD and Composition read, get and update by name on
 # its key and state, and in the delivery namespace the recorder's identity
 # ConfigMap (recorder create and get/update by name, operator get by name).
+# Profile idp (idp/allowed.yaml) lets Crossplane's ServiceAccount get, by name,
+# the two ConfigMaps the reference compositions read and the client Secrets
+# idp.allowed.identityProviders lists, in the release namespace only.
 suite: rbac inventory
 templates:
   - templates/clusterrole.yaml
@@ -53,6 +56,7 @@ templates:
   # upstream Crossplane, rendered only with idp.crossplane.install
   - templates/idp/crossplane.yaml
   - templates/idp/crossplane-adapter-rbac.yaml
+  - templates/idp/allowed.yaml
 release:
   name: pacto-operator
   namespace: pacto-operator-system
@@ -8232,3 +8236,56 @@ tests:
         value:
         - {kind: ServiceAccount, name: pacto-operator, namespace: pacto-operator-system}
       documentIndex: 10
+  - it: 'idp allowed: every rule, roleRef and subject of idp/allowed.yaml is pinned'
+    template: templates/idp/allowed.yaml
+    set:
+      profile: idp
+      idp.allowed.identityProviders:
+        - {name: corp, issuer: 'https://idp.acme.io', clientID: pacto, clientSecret: {name: corp-oidc, key: secret}}
+        - {name: partners, issuer: 'https://partners.acme.io', clientID: pacto, clientSecret: {name: corp-oidc, key: partners}}
+    asserts:
+    - hasDocuments: {count: 4}
+    - equal: {path: kind, value: Role}
+      documentIndex: 2
+    - equal: {path: metadata.namespace, value: pacto-operator-system}
+      documentIndex: 2
+    - equal:
+        path: rules
+        value:
+        - apiGroups: ['']
+          resources: [configmaps]
+          resourceNames: [pacto-operator-idp-allowed, pacto-operator-idp-member]
+          verbs: [get]
+        - apiGroups: ['']
+          resources: [secrets]
+          resourceNames: [corp-oidc]
+          verbs: [get]
+      documentIndex: 2
+    - equal: {path: kind, value: RoleBinding}
+      documentIndex: 3
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-operator-idp-allowed-read}
+      documentIndex: 3
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: crossplane, namespace: crossplane-system}
+      documentIndex: 3
+  - it: 'idp allowed with crossplane install: the binding names the Crossplane this release installs, and no Secret rule without a provider'
+    template: templates/idp/allowed.yaml
+    set: {profile: idp, idp.crossplane.install: true}
+    asserts:
+    - equal:
+        path: rules
+        value:
+        - apiGroups: ['']
+          resources: [configmaps]
+          resourceNames: [pacto-operator-idp-allowed, pacto-operator-idp-member]
+          verbs: [get]
+      documentIndex: 2
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: crossplane, namespace: pacto-operator-system}
+      documentIndex: 3

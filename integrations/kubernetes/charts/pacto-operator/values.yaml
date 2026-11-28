@@ -63,6 +63,28 @@ idp:
     # Crossplane core and keeps its CRDs, XRDs, Compositions and claims. See
     # https://pacto.run/latest/integrations/kubernetes/profiles/#crossplane
     install: false
+  allowed:
+    # -- DNS names a host an offering field closed with `x-pacto-allowed: domains`
+    # may equal or sit under (no `*`). Needs profile idp. Empty allows no host.
+    # The operator advertises the names, the promoter's provision gate checks
+    # them and the reference compositions read them from the ConfigMap
+    # `<fullname>-idp-allowed`.
+    domains: []
+    # -- Certificate issuer names an offering field closed with
+    # `x-pacto-allowed: issuers` may take. Needs profile idp. Empty allows none.
+    issuers: []
+    # -- Identity providers an offering field closed with
+    # `x-pacto-allowed: identity-providers` may name. Needs profile idp. Each
+    # entry is `{name, issuer, clientID, clientSecret: {name, key}, namespaces: []}`:
+    # `issuer` an https:// URL, the client Secret in the release namespace, and
+    # `namespaces` the namespaces the oidc-auth composition may copy that
+    # secret into (default none). Only the names leave the release namespace.
+    identityProviders: []
+  member:
+    # -- The Pacto operator chart a member environment (the vcluster
+    # composition) installs inside itself, at this chart's version, read from
+    # the ConfigMap `<fullname>-idp-member`. Profile idp only.
+    chart: oci://ghcr.io/trianalab/pacto-operator/charts/pacto-operator
 
 crossplane:
   offerings:

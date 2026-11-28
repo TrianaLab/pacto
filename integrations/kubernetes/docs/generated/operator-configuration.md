@@ -18,6 +18,9 @@ Controller flags and their exact defaults are captured from the operator's real 
 
 | Flag | Type | Default | Via chart | Description |
 | --- | --- | --- | --- | --- |
+| `-allowed-domains` | `value` |  | chart value | Comma-separated installation list of DNS names a host must equal or sit under (idp.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving all three out checks nothing. |
+| `-allowed-identity-providers` | `value` |  | chart value | Comma-separated installation list of identity provider names (idp.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving all three out checks nothing. |
+| `-allowed-issuers` | `value` |  | chart value | Comma-separated installation list of certificate issuer names (idp.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving all three out checks nothing. |
 | `-caller-coverage-ignore-namespace` | `value` |  | chart value | Namespace whose host-network pods are taken not to call workloads, so they leave a Service's caller coverage complete (repeatable). kube-system and the other cluster namespaces and the node agent's are always ignored. |
 | `-chart-version` | `string` |  | always on | The chart version this operator was installed with, advertised in the detected ConfigMap so a generated member install pins the same chart. |
 | `-cloud-inventory` | `=cloud` |  | chart value | The cloud whose inventory to read managed resources from, written =cloud: aws (Resource Explorer), gcp (Cloud Asset Inventory), azure (Resource Graph) or off. Read only through the operator's workload identity for that cloud. off by default. |
