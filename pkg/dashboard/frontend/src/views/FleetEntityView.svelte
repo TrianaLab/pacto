@@ -29,6 +29,7 @@
   import OfferingEntity from './entity/OfferingEntity.svelte';
   import ExternalEntity from './entity/ExternalEntity.svelte';
   import InferredServiceEntity from './entity/InferredServiceEntity.svelte';
+  import { portalHref } from '../lib/portal.ts';
 
   // The unified entity route for every kind. It resolves the
   // product entity-detail endpoint (NarrowedEntityDetail) -- never the raw snapshot --
@@ -38,7 +39,7 @@
   // miraURL: Mira's address, only for a caller whose permissions hide nothing.
   // canDeclare and declareQuery reach the inferred service page's Declare panel; its
   // signed intent also reaches a declared service page's accept plan.
-  let { kind = '', entityKey = '', refreshTick = 0, deliveryState = 'unknown', miraURL = '', correlation = '', changesQuery = {}, canDeclare = false, declareQuery = {} } = $props();
+  let { kind = '', entityKey = '', refreshTick = 0, deliveryState = 'unknown', miraURL = '', correlation = '', changesQuery = {}, canDeclare = false, declareQuery = {}, portal = null } = $props();
 
   // Four lifecycle events, three behaviours -- the distinction this page used to lack.
   //
@@ -168,6 +169,11 @@
       // An inferred offering a person may accept here: the page's own Accept panel.
       else if (a === 'accept-offering' && canDeclare) out.push({ label: 'Accept', href: serviceDeclareUrl(e.key) });
     }
+    // The organization's portal, when one is configured: people keep using it, and
+    // Pacto links there instead of repeating its catalog.
+    const href = portalHref(portal, { kind: e.kind, key: e.key, name: e.parentService || (e.kind === 'service' ? e.key : e.label),
+      namespace: e.scope, owner: (detail.service ?? detail.target)?.ownership?.owner });
+    if (href) out.push({ label: `Open in ${portal.name}`, href, external: true });
     return out;
   });
 </script>

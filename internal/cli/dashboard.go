@@ -109,6 +109,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 				return err
 			}
 			externalCatalog := v.GetString("dashboard.external-catalog")
+			portal := dashboard.Portal{Name: v.GetString("dashboard.portal-name"), EntityURL: v.GetString("dashboard.portal-entity-url")}
 			svc.OwnerPolicyPath = v.GetString("dashboard.owner-policy")
 			// Named contexts outside a pod replace the ambient one, as a source
 			// and as the sign-in cluster.
@@ -117,7 +118,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 			receiver, receiverErr := startReceiver(cmd.Context(), v.GetString("dashboard.otlp-receiver"))
 			registry, registryErr := dashboardRegistry(v.GetString("dashboard.registry"))
 			if err := errors.Join(app.CheckExternalCatalogRef(externalCatalog), app.CheckDetectedRef(v.GetString("dashboard.detected")), dashboardIndexErr(v.GetString("dashboard.index")),
-				registryErr, signInErr, receiverErr); err != nil {
+				registryErr, signInErr, receiverErr, dashboard.CheckPortal(portal)); err != nil {
 				return err
 			}
 
@@ -205,6 +206,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 				AcceptPlan: dashboardAcceptPlan(svc, fopts.Provenance.Trust),
 				Refresh:    mgr.Refresh,
 				MiraURL:    v.GetString("dashboard.mira-url"),
+				Portal:     dashboardPortal(portal),
 
 				InstallationConfig: svc.InstallationConfig(det.detected),
 				OwnerPolicy:        dashboardOwnerPolicy(svc.OwnerPolicyPath),
@@ -278,6 +280,9 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	cmd.Flags().Bool("allow-anonymous", false, "serve beyond loopback without sign-in: everyone who reaches the address reads the whole fleet (also PACTO_DASHBOARD_ALLOW_ANONYMOUS)")
 	cmd.Flags().String("review", reviewCluster, reviewUsage+" (also PACTO_DASHBOARD_REVIEW)")
 	cmd.Flags().String("mira-url", "", "Mira's address, to link health-check citations and open a service in Mira")
+	cmd.Flags().String("portal-name", "", "your organization's portal, named on every entity page as Open in <name>; needs --portal-entity-url (also PACTO_DASHBOARD_PORTAL_NAME)")
+	cmd.Flags().String("portal-entity-url", "", "the portal's entity page as a URL template with the placeholders {kind}, {key}, {name}, {namespace} and {owner}, "+
+		"each filled URL-encoded; an unknown placeholder is refused at start (also PACTO_DASHBOARD_PORTAL_ENTITY_URL)")
 	// Not bound to viper, which also reads ./pacto.yaml, the contract.
 	cmd.Flags().String("stats-registry", "", "stats repository the Metrics page reads run records from (unsigned statistics; also PACTO_STATS_REGISTRY); "+
 		"a public repository is read anonymously, otherwise with the dashboard's registry credentials")
@@ -307,7 +312,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	_ = v.BindPFlag("dashboard.index", cmd.Flags().Lookup("index"))
 	for _, f := range []string{"oidc-issuer-url", "oidc-client-id", "oidc-redirect-url", "oidc-display-name", "oidc-extra-scopes", "oidc-ca-file", "oidc-internal-issuer-url",
 		"oidc-username-claim", "oidc-username-prefix", "oidc-groups-claim", "oidc-groups-prefix",
-		"session-idle-timeout", "session-max-age", "token-login", "mcp", "mcp-url", "mcp-exchange-audience", "allow-anonymous", "review", "mira-url", "delivery-namespace", "delivery-trust", "members-host", "members-token-audience"} {
+		"session-idle-timeout", "session-max-age", "token-login", "mcp", "mcp-url", "mcp-exchange-audience", "allow-anonymous", "review", "mira-url", "portal-name", "portal-entity-url", "delivery-namespace", "delivery-trust", "members-host", "members-token-audience"} {
 		_ = v.BindPFlag("dashboard."+f, cmd.Flags().Lookup(f))
 	}
 	// A secret never goes on a command line, where any process can read it.
@@ -317,6 +322,14 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	_ = v.BindEnv("evidence-source-url", "PACTO_EVIDENCE_SOURCE_URL")
 
 	return cmd
+}
+
+// dashboardPortal is the portal entity pages link to, nil when none is set.
+func dashboardPortal(p dashboard.Portal) *dashboard.Portal {
+	if p.EntityURL == "" {
+		return nil
+	}
+	return &p
 }
 
 // checkSourceURLs refuses a Mira or Backstage source the fleet would refuse.

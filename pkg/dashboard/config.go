@@ -52,6 +52,8 @@ type DashboardConfig struct {
 	DeliveryNamespace     string `json:"PACTO_DASHBOARD_DELIVERY_NAMESPACE,omitempty" default:"pacto-delivery" doc:"Namespace Pacto delivery runs in, whose published identity policy the dashboard reads"`
 	DeliveryTrust         string `json:"PACTO_DASHBOARD_DELIVERY_TRUST,omitempty" doc:"Trust config delivery records are verified with, so History reads signed records (the recorder's PEM public key or a YAML trust config)"`
 	MiraURL               string `json:"PACTO_DASHBOARD_MIRA_URL,omitempty" doc:"Mira's address, to link health-check citations and open a service in Mira"`
+	PortalName            string `json:"PACTO_DASHBOARD_PORTAL_NAME,omitempty" doc:"The organization's portal name, as in Open in <name> on every entity page"`
+	PortalEntityURL       string `json:"PACTO_DASHBOARD_PORTAL_ENTITY_URL,omitempty" doc:"The portal's entity page as a URL template with the placeholders {kind}, {key}, {name}, {namespace} and {owner}"`
 }
 
 // ExportConfigSchema generates a JSON Schema for DashboardConfig using Huma's

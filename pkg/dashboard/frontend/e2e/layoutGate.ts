@@ -142,6 +142,8 @@ export function installScaleFixture(): void {
     // A host that plans no declaration (513-S6): the inferred page says the command.
     // A host that declares nothing for this caller accepts no golden path either.
     if (route === '/api/capabilities' && (window as unknown as { __pactoNoDeclare?: boolean }).__pactoNoDeclare) { doc.declare = false; doc.declareTemplate = false; }
+    // #600 P32: a dashboard started with --portal-name and --portal-entity-url, the name at its longest.
+    if (route === '/api/capabilities' && (window as unknown as { __pactoPortal?: boolean }).__pactoPortal) doc.portal = { name: longName('Organization developer portal'), entityURL: 'https://catalog.example/{kind}/{name}' };
     // 510-S9: `sessionStorage['fixture.mcp'] = 'served'` answers as a token sign-in dashboard that
     // serves /mcp (a signed-in pacto-viewer), so the Connect an agent line shows its URL and
     // snippet instead of the demo's text. `issuer` answers as an issuer-only dashboard: /mcp at
@@ -4452,7 +4454,19 @@ export const ROUTES: Route[] = [
     await expect(page.getByTestId('drill-level')).toBeVisible({ timeout: 30_000 });
   } },
   { name: 'drill readiness, impact', open: openDrill('readiness', true) },
+  // #600 P32: with a portal, the Overview leads with impact and every entity header links to the portal.
+  { name: 'overview with a portal', open: openWithPortal('/#/fleet?showing=all', 'pillar-context-portal') },
+  { name: 'service entity with a portal', open: openWithPortal('/#/fleet/services/payments-service', 'portal-link') },
 ];
+
+function openWithPortal(path: string, testid: string): (page: Page) => Promise<void> {
+  return async (page) => {
+    await page.addInitScript(() => { (window as unknown as { __pactoPortal?: boolean }).__pactoPortal = true; });
+    await page.goto(path);
+    await page.reload(); // the init script only runs on a new document
+    await expect(page.getByTestId(testid)).toBeVisible({ timeout: 30_000 });
+  };
+}
 
 /** Flips the sidebar with its "[" shortcut and returns the state it lands in. */
 export async function toggleSidebar(page: Page): Promise<string> {

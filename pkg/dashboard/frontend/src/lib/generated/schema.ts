@@ -1527,6 +1527,8 @@ export interface components {
             miraURL?: string;
             /** @description An observation source backs impact analysis */
             observed: boolean;
+            /** @description The organization's portal each entity page links to; absent when none is configured */
+            portal?: components["schemas"]["Portal"];
             /** @description The Metrics page has a stats repository to read */
             stats: boolean;
         };
@@ -8011,6 +8013,12 @@ export interface components {
             title?: string;
             values?: components["schemas"]["Schemax.Property"][] | null;
             valuesAreCurrent?: boolean;
+        };
+        Portal: {
+            /** @description The portal's entity page as a URL template with the placeholders {kind}, {key}, {name}, {namespace} and {owner}, each filled URL-encoded; a page whose entity leaves a used placeholder empty shows no link */
+            entityURL: string;
+            /** @description The portal's name, as in Open in <name> */
+            name: string;
         };
         ProductAttentionItem: {
             /** @description The inferred service of an uncontracted caller, when Pacto sees its workload */

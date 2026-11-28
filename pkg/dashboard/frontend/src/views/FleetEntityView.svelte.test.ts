@@ -1288,3 +1288,34 @@ describe('FleetEntityView — inferred offering (515-S4)', () => {
     done();
   });
 });
+
+describe('FleetEntityView — portal deep link', () => {
+  beforeEach(() => detailFn.mockReset());
+
+  async function mountWith(portal: unknown, detail: Record<string, any>) {
+    detailFn.mockResolvedValue(detail);
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    const component = mount(FleetEntityView, { target, props: { kind: 'target', entityKey: 'prod/k8s/app', refreshTick: 0, portal } });
+    await vi.waitFor(() => expect(target.querySelector('.ev-body')).toBeTruthy());
+    return { target, component };
+  }
+
+  it('portalLinkRendersOnlyWhenSet', async () => {
+    let { target, component } = await mountWith(null, targetDetail());
+    expect(target.querySelector('[data-testid="portal-link"]')).toBeNull();
+    unmount(component); target.remove();
+
+    ({ target, component } = await mountWith({ name: 'Catalog', entityURL: 'https://catalog.example/{namespace}/{kind}/{name}' }, targetDetail()));
+    const link = target.querySelector('[data-testid="portal-link"]') as HTMLAnchorElement;
+    expect(link.textContent).toBe('Open in Catalog');
+    expect(link.getAttribute('href')).toBe('https://catalog.example/prod/target/app');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    unmount(component); target.remove();
+
+    // An owner the entity does not carry is unknown: no link to a guessed page.
+    ({ target, component } = await mountWith({ name: 'Catalog', entityURL: 'https://catalog.example/{owner}/{name}' }, targetDetail()));
+    expect(target.querySelector('[data-testid="portal-link"]')).toBeNull();
+    unmount(component); target.remove();
+  });
+});

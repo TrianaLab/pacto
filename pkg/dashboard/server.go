@@ -128,6 +128,9 @@ type Options struct {
 	InstallationConfig func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState)
 	// MiraURL, when set, turns Mira citations into links and lets a service page open the service in Mira.
 	MiraURL string
+	// Portal, when set, is the organization's portal every entity page links
+	// to; CheckPortal refuses a template the frontend could not fill.
+	Portal *Portal
 	// Stats reads the run records of the stats repository the Metrics page
 	// totals: those of services, or every record when services is nil. A
 	// restricted viewer's read names only the services in their view, so

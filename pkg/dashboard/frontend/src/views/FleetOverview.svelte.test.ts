@@ -886,6 +886,19 @@ describe('FleetOverview — Home over the fleet (#600 P14)', () => {
     unmount(component); document.body.removeChild(target);
   });
 
+  it('leads with impact and collapses the catalog context into a link when a portal is set', async () => {
+    overviewFn.mockResolvedValue(baseOverview(false));
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    const component = mount(FleetOverview, { target, props: { refreshTick: 0, params: {}, portal: { name: 'Catalog', entityURL: 'https://catalog.example/{name}' } } });
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="pillar-context-portal"]')).toBeTruthy());
+    expect([...target.querySelectorAll('.ov-pillars > article')].map((a) => a.getAttribute('data-testid'))).toEqual(['pillar-impact', 'pillar-delivery', 'pillar-context-portal']);
+    expect(target.querySelector('[data-testid="pillar-context"]')).toBeNull();
+    expect(target.querySelector('[data-testid="pillar-context-portal"]')?.textContent).toContain('live in Catalog');
+    expect(target.querySelector('[data-testid="pillar-context-portal"] a')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&declaration=declared');
+    unmount(component); document.body.removeChild(target);
+  });
+
   it('never says no dependency problem past a partial snapshot', async () => {
     overviewFn.mockResolvedValue(baseOverview(true));
     const { target, component } = mountView();

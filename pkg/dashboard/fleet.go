@@ -35,6 +35,7 @@ type capabilitiesOutput struct {
 		Delivery bool           `json:"delivery" doc:"The delivery views and actions are served"`
 		Auth     capabilityAuth `json:"auth" doc:"What this caller's Kubernetes permissions leave out of the fleet views"`
 		MiraURL  string         `json:"miraURL,omitempty" doc:"Mira's address, to link health-check citations and open a service in Mira"`
+		Portal   *Portal        `json:"portal,omitempty" doc:"The organization's portal each entity page links to; absent when none is configured"`
 		Stats    bool           `json:"stats" doc:"The Metrics page has a stats repository to read"`
 		Declare  bool           `json:"declare" doc:"This caller can plan declaring an inferred service: the host declares and knows who the caller is"`
 		// DeclareTemplate is Declare for a golden path a catalog holds.
@@ -95,6 +96,7 @@ func (s *Server) capabilities(ctx context.Context, _ *struct{}) (*capabilitiesOu
 		}
 	}
 	out.Body.MiraURL = s.opts.MiraURL
+	out.Body.Portal = s.opts.Portal
 	out.Body.Stats = s.opts.Stats != nil
 	// A sign-in link session is refused by every declare route.
 	out.Body.Declare = s.opts.Declare != nil && s.declares(ctx) && !s.authState(ctx).FleetOnly

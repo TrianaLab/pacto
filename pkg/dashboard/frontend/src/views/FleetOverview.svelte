@@ -50,7 +50,7 @@
   // Under the answer, the fleet's two figures and the whole fleet on one map, with what
   // needs attention listed beside it (509-S12): a #/fleet/attention link opens this page
   // with that list open and filtered. `params` is the map's state from the hash query.
-  let { refreshTick = 0, params = {}, delivery = false } = $props();
+  let { refreshTick = 0, params = {}, delivery = false, portal = null } = $props();
 
   let overview = $state(null);
   // The "How does Pacto know?" explainer opens on request: it explains, it reports nothing.
@@ -343,9 +343,7 @@
   {/if}
   {/snippet}
 
-  {#if pageState.kind === 'ready'}
-  <section class="ov-pillars" aria-labelledby="ov-pillars-h">
-    <h2 id="ov-pillars-h" class="visually-hidden">What the contracts give you</h2>
+  {#snippet contextPillar()}
     <article class="ov-pillar" data-testid="pillar-context">
       <h3 class="t-subsection-title">Organizational and operational context</h3>
       <p class="ov-big"><b>{@render cnt(totalServices, fleetServicesUrl({ declaration: 'declared' }))}</b> {totalServices === 1 ? 'service' : 'services'} with a contract.</p>
@@ -355,6 +353,8 @@
         {#if externals}<li><span>{formatCount(externals)} external {externals === 1 ? 'system' : 'systems'}</span><a href={fleetExternalsUrl()}>See them</a></li>{/if}
       </ul>
     </article>
+  {/snippet}
+  {#snippet impactPillar()}
     <article class="ov-pillar" data-testid="pillar-impact">
       <h3 class="t-subsection-title">Breaking-change impact</h3>
       {#if impactTotal}
@@ -367,6 +367,8 @@
         <li><span>What a change would break</span><a href={fleetChangesUrl()}>Check a change</a></li>
       </ul>
     </article>
+  {/snippet}
+  {#snippet deliveryPillar()}
     <article class="ov-pillar" data-testid="pillar-delivery">
       <h3 class="t-subsection-title">Delivery and platform</h3>
       <p class="ov-big"><b>{@render cnt(goldenPaths, fleetGoldenPathsUrl())}</b> golden {goldenPaths === 1 ? 'path' : 'paths'} · <b>{@render cnt(readinessGaps, fleetAttentionUrl({ category: 'readiness' }))}</b> readiness {readinessGaps === 1 ? 'gap' : 'gaps'}</p>
@@ -378,6 +380,26 @@
         {#if delivery}<li><span>Changes waiting for a decision</span><a href={deliveryInboxUrl()}>Open Delivery</a></li>{/if}
       </ul>
     </article>
+  {/snippet}
+  {#if pageState.kind === 'ready'}
+  <section class="ov-pillars" aria-labelledby="ov-pillars-h">
+    <h2 id="ov-pillars-h" class="visually-hidden">What the contracts give you</h2>
+    {#if portal}
+      <!-- With the organization's portal configured, the Overview leads with what a
+           portal does not show (ranges, impact, conformance) and the catalog context,
+           which the portal already shows, collapses into a link (views.yaml withPortal). -->
+      {@render impactPillar()}
+      {@render deliveryPillar()}
+      <article class="ov-pillar" data-testid="pillar-context-portal">
+        <h3 class="t-subsection-title">Organizational context</h3>
+        <p class="t-body-2">Owners and catalog details live in <bdi>{portal.name}</bdi>; each entity page links there.</p>
+        <ul class="ov-rows"><li><span>Services with a contract</span><a href={fleetServicesUrl({ declaration: 'declared' })}>See them</a></li></ul>
+      </article>
+    {:else}
+      {@render contextPillar()}
+      {@render impactPillar()}
+      {@render deliveryPillar()}
+    {/if}
   </section>
   {/if}
 

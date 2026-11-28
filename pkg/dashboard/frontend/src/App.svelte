@@ -516,7 +516,7 @@
     {:else if showingOf(route.params.showing) !== 'all'}
       <LazyView load={loadMyWorkView} params={route.params} {refreshTick} delivery={capabilities?.delivery === true} />
     {:else}
-      <LazyView load={loadFleetOverview} params={route.params} {refreshTick} delivery={capabilities?.delivery === true} />
+      <LazyView load={loadFleetOverview} params={route.params} {refreshTick} delivery={capabilities?.delivery === true} portal={capabilities?.portal ?? null} />
     {/if}
   {:else if route.view === 'fleet-feed'}
     <LazyView load={loadFeedView} params={route.params} {refreshTick} />
@@ -568,7 +568,7 @@
     {#key route.params.kind + '@@' + route.params.key}
       <LazyView load={loadFleetEntityView} kind={route.params.kind} entityKey={route.params.key} correlation={route.params.correlationID || ''}
         changesQuery={{ kind: route.params.changesKind || '', offset: route.params.changesOffset || '', limit: route.params.changesLimit || '', section: route.params.section || '' }} {refreshTick} {deliveryState} miraURL={entityMiraURL(capabilities)}
-        canDeclare={capabilities?.declare === true} declareQuery={{ open: route.params.declare === '1', signed: route.params.signed || '' }} />
+        canDeclare={capabilities?.declare === true} portal={capabilities?.portal ?? null} declareQuery={{ open: route.params.declare === '1', signed: route.params.signed || '' }} />
     {/key}
   {:else if route.view === 'fleet-person'}
     {#key route.params.id}

@@ -118,7 +118,7 @@
 
   {#if actions.length}
     <div class="page-hd-actions">
-      {#each actions as act}<a class="page-hd-action" href={act.href}>{act.label}</a>{/each}
+      {#each actions as act}<a class="page-hd-action" href={act.href} target={act.external ? '_blank' : undefined} rel={act.external ? 'noopener noreferrer' : undefined} data-testid={act.external ? 'portal-link' : undefined}>{act.label}</a>{/each}
     </div>
   {/if}
 
