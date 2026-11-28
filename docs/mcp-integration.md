@@ -1,9 +1,15 @@
 # Drive Pacto from an agent
 
-This page is for an engineer who wants an AI agent, such as Claude, Cursor
-or Copilot, to use Pacto. It covers how to connect the agent, what it can do
-and the limits that keep it safe. Every tool and input is listed
-in the [MCP reference](mcp-reference.md).
+Connect your AI agent, such as Claude, Cursor or Copilot, and it writes and
+checks contracts, answers who owns a service and what runs where and names
+the consumers a change breaks. Every tool and input is listed in the
+[MCP reference](mcp-reference.md).
+
+```mermaid
+flowchart LR
+  A["Your agent"] -->|"stdio: pacto mcp"| L["Local Pacto: contract files in your project"]
+  A -->|"HTTP: /mcp with a token"| D["Installed Pacto: services, owners, what runs and impact"]
+```
 
 Words in links are defined in the [glossary](glossary.md): [MCP](glossary.md#mcp),
 [contract](glossary.md#contract), [bundle](glossary.md#bundle),
