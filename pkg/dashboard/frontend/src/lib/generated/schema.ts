@@ -13768,6 +13768,10 @@ export interface operations {
                 scope?: "me" | "teams" | "fleet";
                 /** @description With scope=teams: comma-separated canonical owner keys the reader chose; never reported as membership */
                 teams?: string;
+                /** @description Narrows the window to the records at or after this time, UTC: a range brushed on the window; never widens it */
+                since?: string;
+                /** @description Narrows the window to the records before this time, UTC; never widens it */
+                until?: string;
             };
             header?: never;
             path?: never;

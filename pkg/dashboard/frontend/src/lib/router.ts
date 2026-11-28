@@ -23,7 +23,7 @@ export interface Route {
     | 'delivery-change'       // /delivery/changes/:namespace/:name
     | 'delivery-history'      // /delivery/history[?namespace=&stage=]
     | 'delivery-publish'      // /delivery/publish
-    | 'metrics'               // /metrics[?window=&servicesOffset=&servicesLimit=&depth=&lens=&showing=]
+    | 'metrics'               // /metrics[?window=&since=&until=&servicesOffset=&servicesLimit=&depth=&lens=&showing=]
     // The #600 frame (P10). Home is the overview with its own Showing filter (amendment
     // 26g): /me opens it. The pages a later phase draws open their closest page meanwhile
     // (interimTarget).
@@ -356,7 +356,7 @@ function parseFleet(path: string, query: string): Route {
   return { view: 'fleet-overview', params: {} };
 }
 
-const METRICS_QUERY = ['window', 'servicesOffset', 'servicesLimit', 'depth', 'lens', 'showing'] as const;
+const METRICS_QUERY = ['window', 'since', 'until', 'servicesOffset', 'servicesLimit', 'depth', 'lens', 'showing'] as const;
 const RUNS_QUERY = ['window', 'metric', 'environment', 'since', 'until', 'offset', 'limit', 'showing'] as const;
 
 function pick(query: string, keys: readonly string[]): Record<string, string> {

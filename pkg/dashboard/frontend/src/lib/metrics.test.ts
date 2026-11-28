@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { bucketRuns,
+import { bucketRuns, windowEdges,
   ratioText, protectedText, hiddenLine, bucketLabel, isDaily, windowDays,
   buckets, series, unknownReasons, headline, coverageSeries, environments, depthLabel, depthFilter,
   groupBy, groupOptions, attributionLine, pooledRate, worstEnvironment, smallMultipleDomain, bin, cell,
@@ -493,5 +493,19 @@ describe('delivery health at scale', () => {
     const gap = answer({ environments: [env('dev', [0, 1], { depth: 0 }), env('prod', [0, 1], { depth: 2, parents: ['staging'], upstream: ['dev', 'staging'] })] });
     expect(chainSummary(gap)).toEqual({ chains: 1, min: 3, max: 3 });
     expect(ladder(gap)).toEqual([['dev'], ['prod']]);
+  });
+});
+
+describe('windowEdges', () => {
+  const now = Date.UTC(2026, 10, 15, 12);
+  const DAY = 86_400_000;
+  it('parts 7d into days and 30d into weeks aligned back from now, the first one short', () => {
+    expect(windowEdges('7d', now)).toHaveLength(8);
+    const w = windowEdges('30d', now);
+    expect(w).toHaveLength(6);
+    expect(w[0]).toBe(now - 30 * DAY);
+    expect(w[1]).toBe(now - 28 * DAY);
+    expect(w.at(-1)).toBe(now);
+    expect(windowEdges('90d', now)).toHaveLength(14);
   });
 });

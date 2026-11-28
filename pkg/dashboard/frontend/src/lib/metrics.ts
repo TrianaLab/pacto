@@ -77,6 +77,19 @@ export function bucketLabel(b: Bucket, daily: boolean): string {
   return daily ? day(b.since) : `week of ${day(b.since)}`;
 }
 
+/** windowEdges are the bucket edges of a 7d, 30d or 90d window ending at now, as the
+ *  server parts it: days for 7d and weeks otherwise, aligned back from now, so only the
+ *  first bucket can be short. A RangeSelector brushes inside them. */
+export function windowEdges(window: string, now: number): number[] {
+  const days = Number.parseInt(window, 10) || 30;
+  const since = now - days * DAY_MS;
+  const size = (days <= 7 ? 1 : 7) * DAY_MS;
+  const out: number[] = [];
+  for (let e = now; e > since; e -= size) out.push(e);
+  out.push(since);
+  return out.reverse();
+}
+
 /** isDaily says whether the answer's buckets are days (a 7-day window) or weeks. */
 export function isDaily(st: ProductStats): boolean {
   return (st.buckets ?? []).every((b) => b.days <= 1);
@@ -368,15 +381,15 @@ function leadTitle(st: ProductStats, depth?: number | null): string {
   return leadGroup(st)?.key === 'chain-end' ? 'Lead time to production' : 'Lead time to any environment';
 }
 
-export interface HeadlineOptions { window?: string; depth?: number | null }
+export interface HeadlineOptions { window?: string; depth?: number | null; since?: string; until?: string }
 
 /** headline is the three tiles, from WINDOW totals only: a change with runs in two buckets
  *  counts once here and in each bucket's column. Null when the window holds no record. */
-export function headline(st: ProductStats, { window, depth }: HeadlineOptions = {}) {
+export function headline(st: ProductStats, { window, depth, since, until }: HeadlineOptions = {}) {
   const t = st.totals;
   if (!t) return null;
   const w = window || undefined;
-  const link = (metric: string, n: number, environment?: string) => (n > 0 ? { href: metricsRunsUrl({ window: w, metric, environment }), lists: n } : {});
+  const link = (metric: string, n: number, environment?: string) => (n > 0 ? { href: metricsRunsUrl({ window: w, since, until, metric, environment }), lists: n } : {});
   const ci = !noCI(t);
   const g = t.gates;
   const breaking = {
@@ -406,7 +419,7 @@ export function headline(st: ProductStats, { window, depth }: HeadlineOptions = 
     why: (lg?.buckets ?? []).map((b, i) => (b.p50Seconds != null || !st.buckets?.[i]?.metrics ? null : b.unjoined ? 'no promotion joined a publish record' : 'no promotion here')),
     // No lists: the records list each joined promotion with its publish record, and
     // promotions can share one publish, so no count is honest here.
-    ...(known && members.length === 1 ? { href: metricsRunsUrl({ window: w, metric: 'leadTime', environment: members[0] }) } : {}),
+    ...(known && members.length === 1 ? { href: metricsRunsUrl({ window: w, since, until, metric: 'leadTime', environment: members[0] }) } : {}),
   };
   return { breaking, gates, lead };
 }
@@ -465,7 +478,7 @@ export function coverageSeries(st: ProductStats) {
 export interface Cell { text: string; unknown?: boolean; href?: string; lists?: number; title?: string }
 export interface Table { caption: string; head: string[]; rows: Cell[][] }
 export type ChartKey = 'stopped' | 'gates' | 'health' | 'lead' | 'coverage';
-export interface TableOptions { window?: string; depth?: number | null; by?: GroupBy }
+export interface TableOptions { window?: string; depth?: number | null; by?: GroupBy; since?: string; until?: string }
 
 const num = (v: number | null | undefined, why = 'unknown'): Cell => (v == null ? { text: why, unknown: true } : { text: formatCount(v) });
 const dur = (v: number | null | undefined): Cell => (v == null ? { text: 'unknown', unknown: true } : { text: durationText(v) });
@@ -474,7 +487,7 @@ const head = (text: string): Cell => ({ text, title: text });
 /** tableRows are each chart's table view: the exact numbers it draws, the reason where it
  *  hatches, consumers protected in protectedText form and every countable rate linked to
  *  its records. `lead` also gives the selected group per bucket (the tile sparkline). */
-export function tableRows(st: ProductStats, chart: ChartKey, { window, depth, by = 'depth' }: TableOptions = {}): Table[] {
+export function tableRows(st: ProductStats, chart: ChartKey, { window, depth, by = 'depth', since, until }: TableOptions = {}): Table[] {
   const bl = buckets(st);
   const why = unknownReasons(st);
   const first = unit(st) === 'day' ? 'Day' : 'Week';
@@ -509,7 +522,7 @@ export function tableRows(st: ProductStats, chart: ChartKey, { window, depth, by
       const rateCell = (e: EnvMetrics, r: (typeof RATES)[number]): Cell => {
         const v = e[r.field];
         const text = ratioText(v);
-        return { text, ...(v.of ? {} : { unknown: true }), ...(by === 'depth' && v.count > 0 ? { href: metricsRunsUrl({ window: w, metric: r.metric, environment: e.environment }), lists: v.count } : {}) };
+        return { text, ...(v.of ? {} : { unknown: true }), ...(by === 'depth' && v.count > 0 ? { href: metricsRunsUrl({ window: w, since, until, metric: r.metric, environment: e.environment }), lists: v.count } : {}) };
       };
       return [{
         caption: 'Delivery health by environment', head: ['Environment', GROUP_WORD[by], ...RATES.map((r) => r.label)],
@@ -522,7 +535,7 @@ export function tableRows(st: ProductStats, chart: ChartKey, { window, depth, by
       // The rows the chart draws: an owner's or a domain's own lead time, linked to records
       // only by depth, where a row is the whole environment.
       const p50 = (e: EnvMetrics): Cell => ({ ...dur(e.leadTime.p50Seconds),
-        ...(by === 'depth' && e.leadTime.joined ? { href: metricsRunsUrl({ window: w, metric: 'leadTime', environment: e.environment }) } : {}) });
+        ...(by === 'depth' && e.leadTime.joined ? { href: metricsRunsUrl({ window: w, since, until, metric: 'leadTime', environment: e.environment }) } : {}) });
       return [
         { caption: 'Lead time by environment', head: ['Environment', GROUP_WORD[by], 'p50', 'p90', 'No publish record'],
           rows: groupBy(st, by, depth).flatMap((g) => g.envs.map((e) => [head(e.environment), { text: g.label, ...(g.unknown ? { unknown: true } : {}) },

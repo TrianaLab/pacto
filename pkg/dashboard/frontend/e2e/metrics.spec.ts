@@ -124,6 +124,16 @@ test('the window picker changes the URL and the bucket count', async ({ page }) 
   await expect(bars).toHaveCount(13);
 });
 
+test('the range selector brushes the window into the URL and the stats read', async ({ page }) => {
+  await openMetrics(page);
+  const start = page.getByRole('slider', { name: 'Range of the window start' });
+  await start.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page).toHaveURL((u) => u.hash.startsWith('#/metrics?') && !!new URLSearchParams(u.hash.split('?')[1]).get('since'));
+  await page.getByTestId('metrics-range-reset').click();
+  await expect(page).toHaveURL((u) => !new URLSearchParams(u.hash.split('?')[1] ?? '').get('since'));
+});
+
 test('clicking a week\'s Blocked bar lists exactly that week\'s blocked records', async ({ page }) => {
   await openMetrics(page);
   const gates = page.getByTestId('metrics-gates');

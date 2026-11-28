@@ -533,7 +533,7 @@
   {:else if route.view === 'metrics'}
     <LazyView load={loadFleetMetricsView} {capabilities}
       servicesOffset={route.params.servicesOffset || ''} servicesLimit={route.params.servicesLimit || ''} depth={route.params.depth || ''}
-      lens={route.params.lens || ''} showing={route.params.showing} {refreshTick} />
+      lens={route.params.lens || ''} showing={route.params.showing} since={route.params.since || ''} until={route.params.until || ''} {refreshTick} />
   {:else if route.view === 'metrics-runs'}
     <LazyView load={loadRunsView} {capabilities} params={route.params} {refreshTick} />
   {:else if route.view === 'fleet-sources'}

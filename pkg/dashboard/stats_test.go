@@ -1256,6 +1256,32 @@ func TestStatsRecordsOfOneBucket(t *testing.T) {
 	}
 }
 
+// A brushed range narrows /api/stats: its window, buckets and totals, never wider
+// than the window it sits in.
+func TestStatsBrushedRange(t *testing.T) {
+	recs := []runrecord.Record{
+		blockedRec("orders", sha('a'), sha('b'), ago(2)),
+		blockedRec("orders", sha('b'), sha('c'), ago(24*10)),
+		blockedRec("billing", sha('c'), sha('d'), ago(24*20)),
+	}
+	srv := statsServer(t, Options{Stats: fixedSet(recordSet(recs...))})
+	since, until := statsNowAt.Add(-14*day), statsNowAt.Add(-7*day)
+	b, _ := getStatsBody(t, srv, "?since="+since.Format(time.RFC3339)+"&until="+until.Format(time.RFC3339))
+	if !b.Window.Since.Equal(since) || !b.Window.Until.Equal(until) {
+		t.Fatalf("window %+v, want %v..%v", b.Window, since, until)
+	}
+	if b.Totals == nil || b.Totals.Gates.Blocked != 1 {
+		t.Fatalf("totals %+v, want the one blocked record of the range", b.Totals)
+	}
+	if len(b.Buckets) != 7 || !b.Buckets[0].Since.Equal(since) || !b.Buckets[6].Until.Equal(until) {
+		t.Fatalf("buckets %d from %v, want 7 days of the range", len(b.Buckets), b.Buckets[0].Since)
+	}
+	w, _ := getStatsBody(t, srv, "?window=7d&since=2000-01-01T00:00:00Z")
+	if !w.Window.Since.Equal(statsNowAt.Add(-7 * day)) {
+		t.Fatalf("wide cut window %+v, want the 7d window", w.Window)
+	}
+}
+
 // The Showing filter keeps the records of the chosen teams' services and
 // the records that name no service; what it leaves out is never hidden.
 func TestStatsShowingFilter(t *testing.T) {
@@ -1280,5 +1306,12 @@ func TestStatsShowingFilter(t *testing.T) {
 	}
 	if code, _ := fetch(t, srv, "/api/stats?scope=teams&teams=nope:"); code != http.StatusBadRequest {
 		t.Fatalf("bad owner key = %d, want 400", code)
+	}
+}
+
+func TestNarrowWindowInvertedIsEmpty(t *testing.T) {
+	w := narrowWindow(stats.Window{Since: statsNowAt.Add(-30 * day), Until: statsNowAt}, statsNowAt.Add(-day), statsNowAt.Add(-2*day))
+	if !w.Since.Equal(w.Until) {
+		t.Fatalf("inverted cut = %+v, want an empty window", w)
 	}
 }

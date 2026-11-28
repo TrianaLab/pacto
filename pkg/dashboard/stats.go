@@ -74,11 +74,13 @@ func (s *Server) registerStatsOperations(api huma.API) {
 }
 
 type statsInput struct {
-	Window         string `query:"window" enum:"7d,30d,90d" default:"30d" doc:"How far back the answer looks: daily buckets for 7d, weekly for 30d and 90d"`
-	ServicesOffset int    `query:"servicesOffset" minimum:"0" default:"0" doc:"First service row to return"`
-	ServicesLimit  int    `query:"servicesLimit" minimum:"1" maximum:"100" default:"25" doc:"Service rows to return"`
-	Scope          string `query:"scope" enum:"me,teams,fleet" doc:"Narrows the records to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation"`
-	Teams          string `query:"teams" doc:"With scope=teams: comma-separated canonical owner keys the reader chose; never reported as membership"`
+	Window         string    `query:"window" enum:"7d,30d,90d" default:"30d" doc:"How far back the answer looks: daily buckets for 7d, weekly for 30d and 90d"`
+	ServicesOffset int       `query:"servicesOffset" minimum:"0" default:"0" doc:"First service row to return"`
+	ServicesLimit  int       `query:"servicesLimit" minimum:"1" maximum:"100" default:"25" doc:"Service rows to return"`
+	Scope          string    `query:"scope" enum:"me,teams,fleet" doc:"Narrows the records to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation"`
+	Teams          string    `query:"teams" doc:"With scope=teams: comma-separated canonical owner keys the reader chose; never reported as membership"`
+	Since          time.Time `query:"since" doc:"Narrows the window to the records at or after this time, UTC: a range brushed on the window; never widens it"`
+	Until          time.Time `query:"until" doc:"Narrows the window to the records before this time, UTC; never widens it"`
 }
 
 // statsScopeInput is the Showing filter of Metrics (amendment 26g): the
@@ -385,6 +387,7 @@ func (s *Server) getStats(ctx context.Context, in *statsInput) (*statsOutput, er
 	if err != nil {
 		return nil, err
 	}
+	r.window = narrowWindow(r.window, in.Since, in.Until)
 	st := stats.Aggregate(r.set, stats.Query{Window: r.window, By: "service"}, r.scope, r.now)
 	st.Registry = s.opts.StatsRegistry
 	out := &statsOutput{}
@@ -461,6 +464,9 @@ func narrowWindow(w stats.Window, since, until time.Time) stats.Window {
 	}
 	if !until.IsZero() && until.Before(w.Until) {
 		w.Until = until.UTC()
+	}
+	if w.Until.Before(w.Since) {
+		w.Until = w.Since // an inverted cut is an empty window, never a wider one
 	}
 	return w
 }

@@ -8,6 +8,7 @@
   import { formatDateTime } from '../lib/dateFormat.ts';
   import { showingOf, showingQuery } from '../lib/scope.svelte.ts';
   import TimeRange from '../lib/primitives/TimeRange.svelte';
+  import RangeSelector from '../lib/primitives/RangeSelector.svelte';
   import ShowingChip from '../components/ShowingChip.svelte';
   import SegFilter from '../components/SegFilter.svelte';
   import TableToggle from '../components/TableToggle.svelte';
@@ -20,7 +21,7 @@
     GROUP_TOP, GROUP_PAGE, LEAD_TOP, LEAD_PAGE,
     buckets, series, unknownReasons, headline, coverageSeries, tableRows, caption, noteLimitations,
     environments, depthFilter, groupBy, groupOptions, attributionLine, healthGroups, pooledFoot, cell,
-    smallMultipleDomain, healthMode, collapsedByDefault, leadRows, chainSummary, ladder, lastPage, bucketRuns,
+    smallMultipleDomain, healthMode, collapsedByDefault, leadRows, chainSummary, ladder, lastPage, bucketRuns, windowEdges,
   } from '../lib/metrics.ts';
   import { matchOfCoverage } from '../lib/fleetHeadline.ts';
   import { pageFilters } from '../lib/pageFilters.svelte.ts';
@@ -46,7 +47,7 @@
   // the explainer, a failed read is an error, a window without records is a sentence.
   // Never a number the page does not have; every number leads to the records behind it.
   let {
-    capabilities = null, servicesOffset = '', servicesLimit = '', depth = '', lens = '', showing = undefined, refreshTick = 0,
+    capabilities = null, servicesOffset = '', servicesLimit = '', depth = '', lens = '', showing = undefined, since = '', until = '', refreshTick = 0,
   } = $props();
 
   const GUIDE = 'https://pacto.run/latest/measure-what-pacto-does/';
@@ -68,15 +69,21 @@
   const shown = $derived(showingOf(showing));
   const sq = $derived(showingQuery(shown));
   const cost = $derived(lens === 'cost');
+  // The range brushed on the window (URL since and until): the server narrows every
+  // figure to it. The strip's edges are the window's buckets as of the window's choice.
+  const at = $derived.by(() => { void w; return Date.now(); });
+  const edges = $derived(windowEdges(w || '30d', at));
+  const ms = (s) => { const t = Date.parse(s); return Number.isNaN(t) ? undefined : t; };
+  const brushed = $derived(since || until ? { since: since || undefined, until: until || undefined } : {});
   const int = (v) => Number.parseInt(v, 10) || undefined;
   const message = (e, fallback) => e?.message || fallback;
 
   // Both reads keep what is on screen while the next one loads (stale while revalidate): a
   // poll or a page turn never collapses the page, and a failed poll keeps the numbers and
   // says the refresh failed instead of blanking them.
-  const stats = createProductLoader(() => api.stats({ window: w || undefined, servicesOffset: int(servicesOffset), servicesLimit: int(servicesLimit), ...sq }));
-  const statsQuestion = $derived(`${w}@@${int(servicesOffset)}@@${int(servicesLimit)}@@${sq.scope ?? ''}@@${sq.teams ?? ''}`);
-  const statsFamily = $derived(`${w}@@${sq.scope ?? ''}@@${sq.teams ?? ''}`);
+  const stats = createProductLoader(() => api.stats({ window: w || undefined, ...brushed, servicesOffset: int(servicesOffset), servicesLimit: int(servicesLimit), ...sq }));
+  const statsQuestion = $derived(`${w}@@${since}@@${until}@@${int(servicesOffset)}@@${int(servicesLimit)}@@${sq.scope ?? ''}@@${sq.teams ?? ''}`);
+  const statsFamily = $derived(`${w}@@${since}@@${until}@@${sq.scope ?? ''}@@${sq.teams ?? ''}`);
   $effect(() => { if (enabled && !cost) stats.sync(`${statsQuestion}@@${refreshTick}`, statsQuestion, statsFamily); });
   const statsAnswer = $derived(stats.answer(statsQuestion, statsFamily));
   const data = $derived(statsAnswer.data);
@@ -105,7 +112,7 @@
   // The promotion-depth filter (URL `depth`): a depth the answer has, or none.
   const depths = $derived(data ? depthFilter(data) : null);
   const d = $derived(depths?.depths.some((x) => String(x.depth) === depth) ? Number(depth) : null);
-  const head = $derived(data ? headline(data, { window: w, depth: d }) : null);
+  const head = $derived(data ? headline(data, { window: w, since, until, depth: d }) : null);
   const breaking = $derived(data ? series(data, 'breaking') : { values: [], caps: [] });
   const runs = $derived(data ? series(data, 'runs') : { values: [], caps: [] });
   const protectedS = $derived(data ? series(data, 'protected') : { values: [], caps: [] });
@@ -116,7 +123,7 @@
   ];
   const gateSeries = $derived(data ? GATES.map((g) => ({ key: g.key, label: g.label, ...(g.texture ? { texture: g.texture } : { color: g.color }), values: series(data, g.key).values })) : []);
   const coverage = $derived(data ? coverageSeries(data) : null);
-  const opts = $derived({ window: w });
+  const opts = $derived({ window: w, since, until });
 
   const key = (g) => (g.texture ? { texture: g.texture } : { color: g.color });
   const stoppedTip = (i) => ({ title: bl[i].label, rows: [{ value: formatCount(breaking.values[i] ?? 0), label: 'Breaking changes caught', color: 'var(--chart-1)' }], foot: countOf(runs.values[i] ?? 0, 'run') });
@@ -213,7 +220,7 @@
   const setDepth = (v) => { leadPage = 0; go({ ...keep, depth: v == null ? '' : String(v) }); };
 
   const go = (q) => { location.hash = metricsUrl(q); };
-  const keep = $derived({ window: w, servicesOffset, servicesLimit, depth: d == null ? '' : String(d), lens, showing });
+  const keep = $derived({ window: w, since, until, servicesOffset, servicesLimit, depth: d == null ? '' : String(d), lens, showing });
   const servicesHref = (o, l) => metricsUrl({ ...keep, servicesOffset: o ? String(o) : '', servicesLimit: l && l !== 25 ? String(l) : '' });
   // The services figure: the page's rows by breaking changes caught, each opening its service.
   const serviceBars = $derived((data?.services ?? []).filter((s) => !noCI(s.metrics)).slice(0, 8)
@@ -243,9 +250,16 @@
   <PageHeader title="Metrics" subtitle="What has Pacto done for us lately?" />
   {#if enabled}<div class="mx-bar" data-testid="metrics-bar">
     <SegFilter key="lens" label="Lens" options={LENSES} testid="metrics-lens" page="servicesOffset" />
-    <TimeRange label="Window" value={w || '30d'} fallback="30d" presets={WINDOWS} onchange={(v) => go({ ...keep, window: v, servicesOffset: '' })} testid="metrics-window" />
+    <TimeRange label="Window" value={w || '30d'} fallback="30d" presets={WINDOWS} onchange={(v) => go({ ...keep, window: v, since: '', until: '', servicesOffset: '' })} testid="metrics-window" />
     <ShowingChip {showing} />
-  </div>{/if}
+  </div>
+  {#if !cost}<div class="mx-range" data-testid="metrics-range">
+    <RangeSelector {edges} from={ms(since)} to={ms(until)} label="Range of the window"
+      onchange={(r) => go({ ...keep, since: r ? new Date(r.from).toISOString() : '', until: r ? new Date(r.to).toISOString() : '', servicesOffset: '' })}>
+      <div class="mx-strip" aria-hidden="true"></div>
+    </RangeSelector>
+    {#if since || until}<p class="t-meta">{formatDateTime(since || new Date(edges[0]).toISOString())} to {formatDateTime(until || new Date(at).toISOString())} <a href={metricsUrl({ ...keep, since: '', until: '' })} data-testid="metrics-range-reset">Whole window</a></p>{/if}
+  </div>{/if}{/if}
 
   {#if enabled && cost}
     <!-- The Cost lens (amendment 2026-11-27l): cost comes from an OpenCost data source; until
@@ -379,7 +393,7 @@
       </div>
 
       <ChartCard title="Delivery health by environment" question="Share of promotions in the window, in promotion order"
-        tables={envs.length ? tableRows(data, 'health', { window: w, depth: d, by: gb }) : []} testid="metrics-health">
+        tables={envs.length ? tableRows(data, 'health', { window: w, since, until, depth: d, by: gb }) : []} testid="metrics-health">
         {#snippet chart()}
           {#if envs.length === 0}
             <p class="t-body-2">No delivery operation is recorded in this window.</p>
@@ -433,7 +447,7 @@
 
       <div class="mx-grid2">
         <ChartCard title="Lead time by environment" question="Publish to promotion, dot at p50, line to p90"
-          tables={envs.length ? tableRows(data, 'lead', { window: w, depth: d, by: mode === 'grid' ? gb : 'depth' }) : []} testid="metrics-lead">
+          tables={envs.length ? tableRows(data, 'lead', { window: w, since, until, depth: d, by: mode === 'grid' ? gb : 'depth' }) : []} testid="metrics-lead">
           {#snippet chart()}
             {#if envs.length === 0}
               <p class="t-body-2">No delivery operation is recorded in this window.</p>
@@ -561,6 +575,8 @@
   .mx-lims summary { min-height: var(--touch-min); }
   .mx-lims :global(.lim-list) { margin-top: var(--sp-2); }
   .mx-hidden { padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-neutral); border-radius: var(--radius-sm); background: var(--c-neutral-bg); }
+  .mx-range { display: grid; gap: var(--sp-1); max-inline-size: 40rem; }
+  .mx-strip { block-size: var(--touch-min); border-radius: var(--radius-sm); background: var(--c-surface); border: 1px solid var(--c-border); }
   .mx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); min-width: 0; }
   /* Headline tiles (#597): the number and its line on the left, the sparkline on the right. */
   .mx-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(30ch, 100%), 1fr)); gap: var(--sp-4); }
