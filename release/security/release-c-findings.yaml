@@ -20,4 +20,59 @@
 #       - frontend:src/x.test.ts#name                  # name in the dashboard frontend test file
 #     mutation: what was reverted and which test went red (fixed or refuted)
 #     refuter: why the path is unreachable and which test pins it (refuted only)
-[]
+
+- id: SEC-C-001
+  source: threat-model:A10
+  severity: high
+  actor: A10
+  scenario: A gate provider URL whose name resolves to loopback, a private range or a cloud metadata address (DNS rebinding included) got the promoter's gate input, because nothing checked the dialed address -> the promoter sent requests into the cluster network.
+  owner: 511-S9
+  files: [pkg/netguard/netguard.go, pkg/delivery/gate.go, integrations/kubernetes/internal/loader/resolver.go, integrations/kubernetes/charts/pacto-operator/values.schema.json]
+  status: fixed
+  fix: d1dea04b2
+  tests:
+    - pkg/delivery.TestGatesRefuseInternalAddresses
+    - pkg/netguard.TestControlRefusesInternalAddresses
+    - pkg/netguard.TestTransportRefusesAResolvedInternalAddress
+    - chart:tests/delivery_promoter_test.yaml#passes allowPrivate through for a provider inside the cluster
+  mutation: providerClient made to return the unguarded client for every provider; TestGatesRefuseInternalAddresses went red (a provider on an internal address got a request).
+- id: SEC-C-002
+  source: threat-model:A7
+  severity: high
+  actor: A7
+  scenario: The manager ClusterRole held create, patch, update and delete on every ClusterRole and ClusterRoleBinding, so whoever held the operator's identity could bind itself or another subject to any role -> cluster-admin through the operator.
+  owner: 510-S2
+  files: [integrations/kubernetes/charts/pacto-operator/templates/clusterrole.yaml, integrations/kubernetes/internal/dashboard/reconciler.go, integrations/kubernetes/config/rbac/role.yaml]
+  status: fixed
+  fix: 28ed98df5
+  tests:
+    - integrations/kubernetes/internal/dashboard.TestOperatorRBACWritesOnlyTheDashboardsOwn
+    - integrations/kubernetes/internal/dashboard.TestDashboardClusterRoleWithinOperatorRole
+    - chart:tests/rbac_inventory_test.yaml#the operator writes only the dashboard's own ClusterRole and binding, by name
+  mutation: config/rbac/role.yaml restored to the unnamed rule; TestOperatorRBACWritesOnlyTheDashboardsOwn went red (not limited to pacto-dashboard by name).
+- id: SEC-C-003
+  source: threat-model:A3
+  severity: medium
+  actor: A3
+  scenario: release.yml expanded the workflow_dispatch input source_sha inside a run script (and pacto.yml and the ci composite action expanded the PR number and make target the same way) -> a dispatched value became shell code in a job with release permissions.
+  owner: 515-S13
+  files: [.github/workflows/release.yml, .github/workflows/pacto.yml, .github/actions/ci/action.yml]
+  status: fixed
+  fix: 5b90212d6
+  tests:
+    - tests/release.TestNoUntrustedExpressionInRunBlocks
+    - tests/release.TestReleaseRecoveryValidatesSourceSHAFirst
+    - tests/release.TestRunInjectionsCases
+  mutation: release.yml restored to its previous text; TestNoUntrustedExpressionInRunBlocks and TestReleaseRecoveryValidatesSourceSHAFirst went red.
+- id: SEC-C-004
+  source: threat-model:A8
+  severity: low
+  actor: A8
+  scenario: The dashboard's OpenAPI document declared no security schemes, so a client generated from it could not read that a state-changing route needs a session or launch cookie, the CSRF header and a same-origin Origin -> undocumented credentials and no test tying the document to the guard.
+  owner: '#600'
+  files: [pkg/dashboard/security.go, pkg/dashboard/server.go, internal/authn/guard.go]
+  status: fixed
+  fix: 121040dc5
+  tests:
+    - internal/authn.TestOpenAPIDeclaresWhatTheGuardChecks
+  mutation: the declareSecurity call removed from RegisterOperations; TestOpenAPIDeclaresWhatTheGuardChecks went red (12 state-changing routes declared no session with its CSRF token).
