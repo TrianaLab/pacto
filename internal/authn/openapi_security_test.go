@@ -52,10 +52,11 @@ func (g guardCall) send(cookie *http.Cookie, csrf, origin string) int {
 
 // TestOpenAPIDeclaresWhatTheGuardChecks: the dashboard's API document
 // declares the credentials this middleware checks, by the names it reads, on
-// every state-changing route, and the middleware refuses each such route
-// without them: a shared dashboard without a session (401) and with one but
-// without a same-origin Origin or the CSRF header (403); a local dashboard's
-// delivery routes without the launch token or the CSRF header (403).
+// every state-changing route, with no alternative that needs none, and the
+// middleware refuses each such route without them: a shared dashboard without
+// a session (401) and with one but without a same-origin Origin or the CSRF
+// header (403); a local dashboard without the launch token, without the CSRF
+// header, from a cross origin or on a name that is not loopback (403).
 func TestOpenAPIDeclaresWhatTheGuardChecks(t *testing.T) {
 	raw, err := dashboard.ExportOpenAPI()
 	if err != nil {
@@ -98,12 +99,15 @@ func TestOpenAPIDeclaresWhatTheGuardChecks(t *testing.T) {
 			if want := []int{401, 403, 403, 403, http.StatusTeapot}; !slices.Equal(got, want) {
 				t.Errorf("shared %s: no session, no origin, cross origin, no csrf, all = %v, want %v", at, got, want)
 			}
-			if !strings.HasPrefix(path, "/api/delivery/") {
-				continue
-			}
 			l := guardCall{localH, m, "http://127.0.0.1:3000" + param.ReplaceAllString(path, "x")}
-			if got := []int{l.send(nil, local.launchCSRF, ""), l.send(launch, "", "")}; !slices.Equal(got, []int{403, 403}) || !requires(op.Security, dashboard.SecurityLaunch, dashboard.SecurityCSRF) {
-				t.Errorf("local %s: no launch token, no csrf = %v; declared %v", at, got, op.Security)
+			rebound := guardCall{localH, m, "http://evil.example:3000" + param.ReplaceAllString(path, "x")}
+			got = []int{l.send(nil, local.launchCSRF, ""), l.send(launch, "", ""), l.send(launch, local.launchCSRF, "https://evil.example"),
+				rebound.send(launch, local.launchCSRF, ""), l.send(launch, local.launchCSRF, "http://127.0.0.1:3000")}
+			if want := []int{403, 403, 403, 403, http.StatusTeapot}; !slices.Equal(got, want) || !requires(op.Security, dashboard.SecurityLaunch, dashboard.SecurityCSRF) {
+				t.Errorf("local %s: no launch token, no csrf, cross origin, rebound host, all = %v, want %v; declared %v", at, got, want, op.Security)
+			}
+			if slices.ContainsFunc(op.Security, func(r map[string][]string) bool { return len(r) == 0 }) {
+				t.Errorf("%s declares an alternative that needs no credentials: %v", at, op.Security)
 			}
 		}
 	}

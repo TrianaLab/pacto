@@ -21,9 +21,11 @@ const launchCookie = "pacto-launch"
 //
 // Local: bound to loopback with no OIDC, the process acts as the kubeconfig
 // user, like `pacto delivery`. Decisions are never served (any local process
-// could otherwise approve as that user). Other delivery actions need the
-// per-launch token printed in the URL `pacto dashboard` opens, kept in an
-// HttpOnly cookie, plus the CSRF header, from a loopback Host.
+// could otherwise approve as that user). Delivery reads and every
+// state-changing request need the per-launch token printed in the URL
+// `pacto dashboard` opens, kept in an HttpOnly cookie, from a loopback Host;
+// a state-changing request also needs the CSRF header and, when it sends
+// one, a same-origin Origin.
 //
 // Shared: people sign in, with OIDC or by pasting a Kubernetes bearer token
 // (TokenLogin), before the dashboard answers anything about the fleet. Every API endpoint and /metrics need a session; the static UI,
@@ -241,27 +243,28 @@ func (d *Dashboard) local(w http.ResponseWriter, r *http.Request) (State, bool) 
 	if c, err := r.Cookie(launchCookie); err == nil && equal(c.Value, d.launch) {
 		st = State{SignedIn: true, CSRF: d.launchCSRF}
 	}
-	if !delivery(r.URL.Path) {
+	if !delivery(r.URL.Path) && !isMutating(r.Method) {
 		return st, true
 	}
 	if why := d.refuseLocal(r, st); why != "" {
-		Refused(r.Context(), r, "local dashboard refused a delivery request", "reason", why)
+		Refused(r.Context(), r, "local dashboard refused a request", "reason", why)
 		http.Error(w, why, http.StatusForbidden)
 		return State{}, false
 	}
 	return st, true
 }
 
-// refuseLocal says why a local dashboard refuses a delivery request, or "".
+// refuseLocal says why a local dashboard refuses a delivery or
+// state-changing request, or "".
 func (d *Dashboard) refuseLocal(r *http.Request, st State) string {
 	switch {
 	case !loopback(r.Host):
-		return "a local dashboard answers delivery requests only on a loopback address"
+		return "a local dashboard answers delivery and state-changing requests only on a loopback address"
 	case !st.SignedIn && r.URL.Path != "/api/session":
 		// Reads too: they go to the cluster as the kubeconfig user, which only
 		// whoever saw the launch token may borrow. /api/session stays open so
 		// the UI can tell it is signed out.
-		return "delivery needs the dashboard's launch token; open the URL pacto dashboard printed"
+		return "this request needs the dashboard's launch token; open the URL pacto dashboard printed"
 	case isMutating(r.Method) && (!st.SignedIn || !equal(r.Header.Get(CSRFHeader), d.launchCSRF)):
 		return "this action needs the dashboard's launch token and the " + CSRFHeader + " header; open the URL pacto dashboard printed"
 	case isMutating(r.Method) && r.Header.Get("Origin") != "" && !sameOrigin(r):

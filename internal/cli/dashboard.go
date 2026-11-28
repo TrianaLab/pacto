@@ -228,7 +228,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 
 			addr := fmt.Sprintf("http://%s:%d", displayHost(host), port)
 			if identity.auth.Local() {
-				// The per-launch token: delivery actions in this browser need it.
+				// The per-launch token: delivery and every state-changing request in this browser need it.
 				addr = identity.auth.LaunchURL(addr)
 			}
 			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "\nPacto Dashboard running at %s\nSources: %s\n%s%sPress Ctrl+C to stop\n", addr, strings.Join(configured, ", "), signInLine(includeCurrent, contexts, clusterCfg != nil), mcpLine)

@@ -246,6 +246,47 @@ func TestCORSMiddleware(t *testing.T) {
 	}
 }
 
+// TestOpenDashboardRefusesCrossOriginStateChanges: a dashboard shared
+// without sign-in has no credential to check, so the server's origin check is
+// what keeps another site's page from driving every state-changing route in
+// the API document through a visitor's browser.
+func TestOpenDashboardRefusesCrossOriginStateChanges(t *testing.T) {
+	raw, err := ExportOpenAPI()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Paths map[string]map[string]json.RawMessage
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	h := NewServer(Options{}).corsMiddleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }))
+	param := regexp.MustCompile(`\{[^}]+\}`)
+	var mutating int
+	for path, ops := range doc.Paths {
+		for method := range ops {
+			m := strings.ToUpper(method)
+			if !isMutatingMethod(m) {
+				continue
+			}
+			mutating++
+			for origin, want := range map[string]int{"http://evil.example": http.StatusForbidden, "http://dash.local": http.StatusTeapot} {
+				r := httptest.NewRequest(m, "http://dash.local"+param.ReplaceAllString(path, "x"), nil)
+				r.Header.Set("Origin", origin)
+				rec := httptest.NewRecorder()
+				h.ServeHTTP(rec, r)
+				if rec.Code != want {
+					t.Errorf("open %s %s from %s = %d, want %d", m, path, origin, rec.Code, want)
+				}
+			}
+		}
+	}
+	if mutating < 5 {
+		t.Fatalf("the document lists %d state-changing routes; the walk no longer reaches them", mutating)
+	}
+}
+
 func TestServerLogger(t *testing.T) {
 	// A nil logger falls back to slog.Default() rather than leaving it unset.
 	if s := NewServer(Options{}); s.opts.Logger != slog.Default() {
