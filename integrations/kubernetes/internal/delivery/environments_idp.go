@@ -194,13 +194,16 @@ func (r *EnvironmentReconciler) ensureTrustedRoot(ctx context.Context, s *manage
 // the workload. With a root, the Secret of each namespace holding a pointer
 // Pacto created holds it and each such pointer that still verifies names it.
 // Without one, the pointers drop the fixed Secret and the Secrets Pacto
-// recorded are deleted, so removing the root removes it everywhere. What
-// fails goes to missed and is retried on the next pass.
+// recorded are deleted, so removing the root removes it everywhere; a
+// namespace where a pointer could not drop it keeps its Secret, so no
+// pointer names a Secret that is gone. What fails goes to missed and is
+// retried on the next pass.
 func (r *EnvironmentReconciler) syncTrustedRoot(ctx context.Context, st *placementState) {
 	if !r.CreateAppliers {
 		return
 	}
 	byNS := map[string][]managedObject{}
+	stillNamed := map[string]bool{}
 	for _, o := range st.state.Objects {
 		if o.Kind == delivery.ApplierFlux {
 			byNS[o.Namespace] = append(byNS[o.Namespace], o)
@@ -216,19 +219,21 @@ func (r *EnvironmentReconciler) syncTrustedRoot(ctx context.Context, st *placeme
 		for _, o := range byNS[ns] {
 			if why := r.syncRootRef(ctx, o); why != "" {
 				st.missed = append(st.missed, why)
+				stillNamed[ns] = true
 			}
 		}
 	}
 	if len(r.TrustedRoot) == 0 {
-		r.dropTrustedRoots(ctx, st)
+		r.dropTrustedRoots(ctx, st, stillNamed)
 	}
 }
 
 // dropTrustedRoots deletes every trusted root Secret the state records, once
-// no root is configured, and forgets the ones gone.
-func (r *EnvironmentReconciler) dropTrustedRoots(ctx context.Context, st *placementState) {
+// no root is configured, and forgets the ones gone. It keeps the Secret of
+// each namespace in keep, where a pointer may still name it.
+func (r *EnvironmentReconciler) dropTrustedRoots(ctx context.Context, st *placementState, keep map[string]bool) {
 	for _, o := range slices.Clone(st.state.Objects) {
-		if o.Kind != kindSecret || o.Name != delivery.TrustedRootSecretName {
+		if o.Kind != kindSecret || o.Name != delivery.TrustedRootSecretName || keep[o.Namespace] {
 			continue
 		}
 		if err := r.deleteOwned(ctx, o); err != nil {

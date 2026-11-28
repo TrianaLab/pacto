@@ -293,19 +293,26 @@ func TestTrustedRootWriteFailures(t *testing.T) {
 				return c.Get(ctx, key, o, opts...)
 			}})
 	}
-	// Unsetting the root: a pointer write and a Secret delete that fail are
-	// missed, and the Secret stays recorded for the next pass.
+	// Unsetting the root: a pointer write that fails is missed and keeps the
+	// Secret of its namespace, so the pointer never names a Secret that is
+	// gone; the other namespace's Secret is deleted.
 	pe.r.TrustedRoot = nil
-	pe.r.Client = interceptor.NewClient(failPatchOf(pe.c, "payments-staging", boom), interceptor.Funcs{
+	pe.r.Client = failPatchOf(pe.c, "payments-staging", boom)
+	v := pe.pass(t)
+	if !pe.missedHas(t, v, "the OCIRepository payments-staging in staging could not be updated: boom") {
+		t.Fatalf("view %+v", v)
+	}
+	if pe.rootSecret(t, "staging") == nil || pe.rootSecret(t, "production") != nil {
+		t.Fatalf("staging %v production %v", pe.rootSecret(t, "staging"), pe.rootSecret(t, "production"))
+	}
+	// A Secret delete that fails is missed and the Secret stays recorded for
+	// the next pass.
+	pe.r.Client = interceptor.NewClient(pe.c, interceptor.Funcs{
 		Delete: func(context.Context, client.WithWatch, client.Object, ...client.DeleteOption) error {
 			return boom
 		}})
-	v := pe.pass(t)
-	for _, want := range []string{"the OCIRepository payments-staging in staging could not be updated: boom",
-		"the Secret pacto-trusted-root in staging could not be deleted: boom"} {
-		if !pe.missedHas(t, v, want) {
-			t.Fatalf("%s: view %+v", want, v)
-		}
+	if v := pe.pass(t); !pe.missedHas(t, v, "the Secret pacto-trusted-root in staging could not be deleted: boom") {
+		t.Fatalf("view %+v", v)
 	}
 	pe.r.Client = pe.c
 	pe.r.APIReader = failGet("payments-staging")
