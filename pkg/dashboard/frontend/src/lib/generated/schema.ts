@@ -712,6 +712,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fleet/related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Related entities
+         * @description Returns one entity with everything related to it, in your view: a service's owner, domain, consumers, dependencies, offerings, environments, pending changes, evidence sources and attention; an owner's, a domain's or an offering's services; an offering's and an external system's users; a target's service and environment. Each list says its total, the items your permissions hide (counted, never named) and its completeness; each attention item and pending change carries its drill in (where it came from) and drill out (who it reaches and the revisions an impact analysis compares). A summary carries 5 items per list; detail full a page per list; list pages one list, continued with nextCursor.
+         */
+        get: operations["fleet-related"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fleet/revisions/document": {
         parameters: {
             query?: never;
@@ -3679,6 +3699,42 @@ export interface components {
             ref?: string;
             type?: string;
         };
+        "Fleet.ChangeEvent": {
+            /**
+             * @description present: declared by the oldest revision this answer holds, or the first after one it could not read (declared since at least that revision). For a finding, added: it appeared, removed: it resolved, changed: the readiness score crossed its minimum
+             * @enum {string}
+             */
+            change: "present" | "added" | "removed" | "changed";
+            /** @description changed: which declared fields changed */
+            fields?: string[] | null;
+            /** @description The value before the change, as the previous revision declares it; for a finding, its severity or the readiness "score N/M" (score and minimum) */
+            from?: string;
+            /**
+             * @description What changed: the owner, the business domain, the offering, one dependency, the lifecycle, one environment or a validation finding
+             * @enum {string}
+             */
+            kind: "owner" | "domain" | "offering" | "dependency" | "lifecycle" | "environment" | "finding";
+            /** @description The revision it was compared with: the change happened after it, at or before revision */
+            previous?: components["schemas"]["Fleet.EntityRef"];
+            /**
+             * @description declared: read from immutable contract revisions
+             * @enum {string}
+             */
+            provenance: "declared";
+            /** @description With reached: when the revision first reached each Stage the caller may read, at most one per Stage, from delivery records */
+            reached?: components["schemas"]["Fleet.ChangeReach"][] | null;
+            /** @description The first revision this answer holds that shows the change; versions between it and previous may not be held */
+            revision: components["schemas"]["Fleet.EntityRef"];
+            /**
+             * @description contract: an edit the contract declares; validation: a result of Pacto's own check of the revision
+             * @enum {string}
+             */
+            source: "contract" | "validation";
+            /** @description The dependency, environment or finding the change is about; empty for the owner, domain, offering and lifecycle */
+            subject?: string;
+            /** @description The value after the change, as the revision declares it */
+            to?: string;
+        };
         "Fleet.ChangeReach": {
             /** @description When the move that brought the revision reached the Stage (applied, else finished), RFC 3339 */
             at: string;
@@ -4070,6 +4126,10 @@ export interface components {
              * @description Services with at least one knowledge gap
              */
             withGaps: number;
+        };
+        "Fleet.Drill": {
+            in: components["schemas"]["Fleet.Origin"];
+            out: components["schemas"]["Fleet.Impact"];
         };
         "Fleet.EntityAggregate": {
             /** Format: int64 */
@@ -4791,6 +4851,25 @@ export interface components {
             root: string;
             truncated?: boolean;
             unresolved?: components["schemas"]["Fleet.Relationship"][] | null;
+        };
+        "Fleet.Impact": {
+            /** @enum {string} */
+            completeness: "complete" | "partial" | "empty";
+            consumers: components["schemas"]["Fleet.RelatedItem"][] | null;
+            /**
+             * @description unavailable: the item names no revision change to analyse
+             * @enum {string}
+             */
+            event?: "unavailable";
+            /** @description The revision an impact analysis compares from */
+            from?: string;
+            /** Format: int64 */
+            hidden?: number;
+            note?: string;
+            /** @description The revision an impact analysis compares to */
+            to?: string;
+            /** Format: int64 */
+            total: number;
         };
         "Fleet.InferredCoverageRow": {
             reason?: string;
@@ -5861,6 +5940,17 @@ export interface components {
              */
             unknown: number;
         };
+        "Fleet.Origin": {
+            change?: components["schemas"]["Fleet.ChangeEvent"];
+            /** Format: date-time */
+            observedAt?: string;
+            /** @description Who signed the revision, from its verified certificate */
+            publisher?: string;
+            revision?: components["schemas"]["Fleet.EntityRef"];
+            /** @enum {string} */
+            signature?: "verified" | "unverified" | "unsigned" | "unknown";
+            source?: string;
+        };
         "Fleet.OriginCount": {
             /** Format: int64 */
             nonCompliant: number;
@@ -6364,6 +6454,55 @@ export interface components {
             /** Format: int64 */
             total: number;
             truncated: boolean;
+        };
+        "Fleet.RelatedItem": {
+            /** @description The attention code of an attention item */
+            code?: string;
+            drill?: components["schemas"]["Fleet.Drill"];
+            entity: components["schemas"]["Fleet.EntityRef"];
+            note?: string;
+            /**
+             * Format: date-time
+             * @description The newest evidence behind the item
+             */
+            observedAt?: string;
+            /** @description declared, observed, inferred or a combination; absent for a fact about Pacto's own reading */
+            provenance?: string;
+            /** @description The declared range of a consumer or dependency and whether the provider meets it */
+            range?: components["schemas"]["Fleet.RelatedRange"];
+        };
+        "Fleet.RelatedList": {
+            /** @enum {string} */
+            completeness: "complete" | "partial" | "empty";
+            /**
+             * Format: int64
+             * @description Items your permissions hide, counted and never named
+             */
+            hidden?: number;
+            items: components["schemas"]["Fleet.RelatedItem"][] | null;
+            /**
+             * Format: int64
+             * @description The offset of the next page; absent on the last page
+             */
+            nextOffset?: number;
+            /** @description What the list cannot tell, such as a missing relation that is unknown */
+            note?: string;
+            /**
+             * Format: int64
+             * @description Every visible item of the list
+             */
+            total: number;
+            /** @description More items exist than this page carries */
+            truncated: boolean;
+        };
+        "Fleet.RelatedRange": {
+            compatibility?: string;
+            /** @enum {string} */
+            reason?: "INFERRED_PROVIDER";
+            /** @enum {string} */
+            status?: "satisfied" | "unsatisfied" | "unknown";
+            /** @description The provider's current version */
+            version?: string;
         };
         "Fleet.Relationship": {
             compatibility?: string;
@@ -8970,6 +9109,20 @@ export interface components {
             resolved: boolean;
             revision?: components["schemas"]["ProductRef"];
             service?: components["schemas"]["ProductRef"];
+        };
+        ProductRelated: {
+            /** @description The service's business domain; absent when it declares none */
+            domain?: components["schemas"]["Fleet.EntityRef"];
+            entity: components["schemas"]["Fleet.EntityRef"];
+            /** @description The related lists, by name */
+            lists: {
+                [key: string]: components["schemas"]["Fleet.RelatedList"];
+            };
+            meta: components["schemas"]["Fleet.ProductMeta"];
+            /** @description The cursor of the next page of the list asked for; absent on its last page */
+            nextCursor?: string;
+            /** @description The service's owner; absent when no canonical owner is declared */
+            owner?: components["schemas"]["Fleet.EntityRef"];
         };
         ProductRelationshipsPreview: {
             /** Format: int64 */
@@ -12799,6 +12952,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Fleet.ProvidersResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "fleet-related": {
+        parameters: {
+            query: {
+                /** @description Entity kind */
+                kind: "service" | "target" | "owner" | "domain" | "offering" | "external";
+                /** @description Canonical entity key */
+                key: string;
+                /** @description Page this one related list alone */
+                list?: "consumers" | "dependencies" | "offerings" | "environments" | "pendingChanges" | "sources" | "attention" | "services" | "users";
+                /** @description nextCursor of an earlier page of the same list; it answers while the snapshot holds the same content */
+                cursor?: string;
+                /** @description Items per page with list or detail full (0 = 50, at most 500) */
+                pageSize?: number;
+                /** @description summary (the default) carries 5 items per list; full carries a page per list */
+                detail?: "summary" | "full";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductRelated"];
                 };
             };
             /** @description Error */

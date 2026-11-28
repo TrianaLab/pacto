@@ -65,7 +65,7 @@ test:
 # twin: without the race detector or coverage, so the times are the
 # product's. 3000 services always; 10000 with PACTO_SCALE_FULL=1.
 test-fleet-budgets:
-	CGO_ENABLED=0 go test ./pkg/dashboard -run TestFleetMapBudget -count=1 -v
+	CGO_ENABLED=0 go test ./pkg/dashboard -run 'TestFleetMapBudget|TestFleetRelatedBudget' -count=1 -v
 	CGO_ENABLED=0 go test ./internal/mcp -run TestAgentBudget -count=1 -v
 	CGO_ENABLED=0 go test ./internal/cli -run TestAgentBudgetCLI -count=1 -v -timeout 30m
 

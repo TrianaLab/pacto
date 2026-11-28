@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // newFleetCommand builds the `pacto fleet` command group: a fleet-scoped,
@@ -695,11 +696,13 @@ func newFleetSnapshotCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 }
 
 func newFleetExplainCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "explain <subject>",
 		Short: "Explain the deterministic reasons for a service or target state",
-		Long: "Explain the deterministic reasons for a service or target state. Give external:<identity> " +
-			"to list the sources that declare an external system and the catalog entry that classified it.",
+		Long: "Explain the deterministic reasons for a service or target state, with everything related to it: " +
+			"owner, domain, consumers, dependencies, offerings, environments, pending changes, evidence sources and attention, " +
+			"each problem with where it came from (drill in) and the pacto impact command that shows who it reaches (drill out). " +
+			"Give external:<identity> to list the sources that declare an external system and the catalog entry that classified it.",
 		Args: cobra.ExactArgs(1),
 		// Same as `fleet get`: the subject resolves to a service or a target, both
 		// of which only a snapshot knows, and neither of which is ever a path.
@@ -709,11 +712,41 @@ func newFleetExplainCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res, err := q.Explain(args[0])
+			kind, _ := cmd.Flags().GetString("kind")
+			list, _ := cmd.Flags().GetString("list")
+			detail, _ := cmd.Flags().GetString("detail")
+			if detail != "" && detail != "summary" && detail != "full" {
+				return refusal.New(refusal.ArgumentInvalid, "--detail", "pass summary or full")
+			}
+			p, offset, limit, err := cliPage(cmd, q, explainKey{Subject: args[0], Kind: kind, List: list}, 0, 0)
 			if err != nil {
 				return err
+			}
+			res, err := q.ExplainWith(args[0], fleet.EntityKind(kind), &fleet.RelatedQuery{List: list, Offset: offset, Limit: limit, Full: detail == "full"})
+			if err != nil {
+				return err
+			}
+			if format := v.GetString(outputFormatKey); format == "json" {
+				next := res.Related.Lists[list].NextOffset
+				return printJSON(cmd, p.answer(res, next, list != "" && next > 0))
 			}
 			return printFleetExplain(cmd, res, v.GetString(outputFormatKey))
 		},
 	}
+	f := cmd.Flags()
+	f.String("kind", "", "resolve the subject as this kind: service, target, owner, domain, offering or external")
+	f.String("list", "", "page this one related list alone, with --page-size and --cursor")
+	f.String("detail", "", "summary (the default) prints 5 items a list; full prints a page of --page-size items a list")
+	addPageFlags(cmd)
+	_ = cmd.RegisterFlagCompletionFunc("kind", staticCompletions("service", "target", "owner", "domain", "offering", "external"))
+	_ = cmd.RegisterFlagCompletionFunc("detail", staticCompletions("summary", "full"))
+	return cmd
+}
+
+// explainKey is what a fleet explain cursor's digest covers: the subject and
+// the list, never the page.
+type explainKey struct {
+	Subject string `json:"subject"`
+	Kind    string `json:"kind"`
+	List    string `json:"list"`
 }

@@ -293,7 +293,7 @@ func TestFleetStatusHandler_EmptyInputMeansAll(t *testing.T) {
 
 func TestFleetExplainHandler(t *testing.T) {
 	q := buildFleetQuery(t)
-	res := callHandler(t, fleetExplainTool(), fleetExplainHandler(q), map[string]any{"subject": "orders"})
+	res := callHandler(t, fleetExplainTool(), fleetExplainHandler(q, nil), map[string]any{"subject": "orders"})
 	var out fleet.ExplainResult
 	decode(t, res, &out)
 	if out.Subject != "orders" || out.Kind != "service" {
@@ -306,7 +306,7 @@ func TestFleetExplainHandler(t *testing.T) {
 
 func TestFleetExplainHandler_NotFound(t *testing.T) {
 	q := buildFleetQuery(t)
-	res := callHandler(t, fleetExplainTool(), fleetExplainHandler(q), map[string]any{"subject": "ghost"})
+	res := callHandler(t, fleetExplainTool(), fleetExplainHandler(q, nil), map[string]any{"subject": "ghost"})
 	if !res.IsError {
 		t.Error("expected error result for unknown explain subject")
 	}
@@ -412,7 +412,7 @@ func TestSafety_ReadOnly(t *testing.T) {
 	_ = callHandler(t, fleetGraphTool(), fleetGraphHandler(q), map[string]any{"service": "orders", "transitive": true})
 	_ = callHandler(t, fleetGraphTool(), fleetGraphHandler(q), map[string]any{"service": "payments", "direction": "dependents"})
 	_ = callHandler(t, fleetStatusTool(), fleetStatusHandler(q), map[string]any{"needs_attention": true})
-	_ = callHandler(t, fleetExplainTool(), fleetExplainHandler(q), map[string]any{"subject": "orders"})
+	_ = callHandler(t, fleetExplainTool(), fleetExplainHandler(q, nil), map[string]any{"subject": "orders"})
 
 	after, err := json.Marshal(q.Snapshot())
 	if err != nil {

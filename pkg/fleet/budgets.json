@@ -39,8 +39,8 @@
       "surface": "mcp",
       "read": "pacto_fleet_explain",
       "bytes": 8192,
-      "ms3000": 100,
-      "ms10000": 100
+      "ms3000": 200,
+      "ms10000": 450
     },
     {
       "surface": "mcp",
@@ -135,9 +135,9 @@
     {
       "surface": "cli",
       "read": "fleet explain",
-      "bytes": 4096,
-      "ms3000": 100,
-      "ms10000": 100,
+      "bytes": 24576,
+      "ms3000": 200,
+      "ms10000": 200,
       "note": "--output-format json prints the whole answer; --page-size pages a list"
     },
     {
@@ -203,6 +203,14 @@
       "ms3000": 100,
       "ms10000": 100,
       "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "http",
+      "read": "fleet-related",
+      "bytes": 12288,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "the dashboard reads the whole answer; detail full a page per list"
     }
   ]
 }

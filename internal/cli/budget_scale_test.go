@@ -70,6 +70,8 @@ func cliBudgetCalls(t *testing.T, q *fleet.Query) [][]string {
 		{"fleet", "graph", svc},
 		{"fleet", "status"},
 		{"fleet", "explain", svc},
+		{"fleet", "explain", svc, "--detail", "full"},
+		{"fleet", "explain", owner, "--kind", "owner"},
 		{"fleet", "entities"},
 		{"fleet", "entities", "--kind", "service", "--page-size", "500"},
 		{"fleet", "entity", "service", svc},

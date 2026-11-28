@@ -66,10 +66,19 @@ type restCall struct {
 	Arguments map[string]any `json:"arguments"`
 }
 
+// sdkWire is what the SDK adds to a result a handler returns before it
+// sends it: _meta naming the server (its version taken at 32 bytes) and the
+// result type.
+var sdkWire = len(`"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"pacto","version":""}},`) + 32 + len(`,"resultType":"complete"`)
+
 // answerBytes is the size of res on the wire: the encoded CallToolResult,
-// text plus structured content.
+// text plus structured content, with what the SDK adds to a result a
+// handler returns (one a client received carries it already).
 func answerBytes(res *mcpsdk.CallToolResult) int {
 	b, _ := json.Marshal(res) //nolint:errchkjson // a result a handler built always encodes
+	if res.Meta == nil {
+		return len(b) + sdkWire
+	}
 	return len(b)
 }
 

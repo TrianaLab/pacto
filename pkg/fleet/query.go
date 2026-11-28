@@ -1415,6 +1415,8 @@ type ExplainResult struct {
 	// Fields and ReplacesHidden are set for a service, as in [ServiceView].
 	Fields         *FieldsPreview `json:"fields,omitempty" doc:"Where each field of the service's current revision comes from"`
 	ReplacesHidden int            `json:"replacesHidden,omitempty" doc:"Replacements of this service whose workload you may not see"`
+	// Related is set by [Query.ExplainWith] when it is asked for.
+	Related *Related `json:"related,omitempty" doc:"The subject with everything related to it: owner, domain and the related lists, each problem with its drill in and drill out"`
 }
 
 // ReasonReplacesInferred is the reason a service gives for each inferred
@@ -1426,6 +1428,76 @@ const ReasonReplacesInferred = "REPLACES_INFERRED"
 // service name first, then a target key/name. It never asserts absence or
 // compliance beyond the observed evidence.
 func (q *Query) Explain(subject string) (*ExplainResult, error) {
+	return q.ExplainWith(subject, "", nil)
+}
+
+// ExplainWith is [Query.Explain] of subject resolved as kind (as Explain
+// resolves it when kind is empty), with the subject's related entities
+// attached when rq is set: rq's List and paging apply, its Kind and Key are
+// the resolved subject's. An owner, a domain or an offering has no reasons
+// of its own, only its related entities.
+func (q *Query) ExplainWith(subject string, kind EntityKind, rq *RelatedQuery) (*ExplainResult, error) {
+	if kind == KindOwner || kind == KindDomain || kind == KindOffering {
+		return q.explainGroup(subject, kind, rq)
+	}
+	res, err := q.explainAs(subject, kind)
+	if err != nil || rq == nil {
+		return res, err
+	}
+	r := *rq
+	r.Kind, r.Key = EntityKind(res.Kind), res.Subject
+	res.Related, err = q.Related(r)
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// explainAs explains subject resolved as kind; an empty kind resolves it as
+// Explain always has.
+func (q *Query) explainAs(subject string, kind EntityKind) (*ExplainResult, error) {
+	switch kind {
+	case "":
+		return q.explainSubject(subject)
+	case KindService:
+		s, err := q.resolveService(subject)
+		if err != nil {
+			return nil, err
+		}
+		return q.explainService(s), nil
+	case KindTarget:
+		tv, err := q.GetTarget(subject)
+		if err != nil {
+			return nil, err
+		}
+		return q.explainTarget(tv.Target), nil
+	case KindExternal:
+		return q.explainExternal(subject)
+	}
+	return nil, &InvalidQueryError{Field: "kind", Value: string(kind), Reason: "explain answers " + strings.Join(relatedKinds(), ", ")}
+}
+
+// explainGroup explains an owner, a domain or an offering: no reasons of its
+// own, its related entities read once for both its identity and, when rq is
+// set, its related part.
+func (q *Query) explainGroup(subject string, kind EntityKind, rq *RelatedQuery) (*ExplainResult, error) {
+	r := RelatedQuery{}
+	if rq != nil {
+		r = *rq
+	}
+	r.Kind, r.Key = kind, subject
+	rel, err := q.Related(r)
+	if err != nil {
+		return nil, err
+	}
+	res := &ExplainResult{Meta: q.meta(), Subject: rel.Entity.Key, Kind: string(kind), Status: rel.Entity.Status, Reasons: []Reason{}}
+	if rq != nil {
+		res.Related = rel
+	}
+	return res, nil
+}
+
+func (q *Query) explainSubject(subject string) (*ExplainResult, error) {
 	if _, ok := ParseExternalSubject(subject); ok {
 		return q.explainExternal(subject)
 	}

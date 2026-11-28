@@ -2061,7 +2061,7 @@ pacto fleet entity <kind> <key> [flags]
 
 ### `pacto fleet explain`
 
-Explain the deterministic reasons for a service or target state. Give external:&lt;identity&gt; to list the sources that declare an external system and the catalog entry that classified it.
+Explain the deterministic reasons for a service or target state, with everything related to it: owner, domain, consumers, dependencies, offerings, environments, pending changes, evidence sources and attention, each problem with where it came from (drill in) and the pacto impact command that shows who it reaches (drill out). Give external:&lt;identity&gt; to list the sources that declare an external system and the catalog entry that classified it.
 
 ```
 pacto fleet explain <subject> [flags]
@@ -2070,7 +2070,12 @@ pacto fleet explain <subject> [flags]
 **Flags:**
 
 ```
+      --cursor string       continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
+      --detail string       summary (the default) prints 5 items a list; full prints a page of --page-size items a list
   -h, --help[=true|false]   help for explain
+      --kind string         resolve the subject as this kind: service, target, owner, domain, offering or external
+      --list string         page this one related list alone, with --page-size and --cursor
+      --page-size int       items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
 ```
 
 ### `pacto fleet get`

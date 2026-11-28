@@ -89,7 +89,7 @@ The committed budget per read, which `make test-fleet-budgets` checks:
 | mcp | `pacto_fleet_get` | 8192 | 100 | 100 |  |
 | mcp | `pacto_fleet_graph` | 8192 | 100 | 100 |  |
 | mcp | `pacto_fleet_status` | 8192 | 150 | 250 |  |
-| mcp | `pacto_fleet_explain` | 8192 | 100 | 100 |  |
+| mcp | `pacto_fleet_explain` | 8192 | 200 | 450 |  |
 | mcp | `pacto_fleet_entities` | 8192 | 200 | 500 |  |
 | mcp | `pacto_fleet_entity` | 8192 | 200 | 450 |  |
 | mcp | `pacto_fleet_attention` | 8192 | 100 | 150 |  |
@@ -102,7 +102,7 @@ The committed budget per read, which `make test-fleet-budgets` checks:
 | cli | `fleet get` | 20480 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet graph` | 16384 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet status` | 69632 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
-| cli | `fleet explain` | 4096 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
+| cli | `fleet explain` | 24576 | 200 | 200 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet entities` | 204800 | 150 | 550 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet entity` | 376832 | 200 | 750 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet attention` | 221184 | 100 | 150 | --output-format json prints the whole answer; --page-size pages a list |
@@ -111,6 +111,7 @@ The committed budget per read, which `make test-fleet-budgets` checks:
 | cli | `fleet overview` | 32768 | 200 | 600 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet offerings` | 4096 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet providers` | 4096 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
+| http | `fleet-related` | 12288 | 100 | 100 | the dashboard reads the whole answer; detail full a page per list |
 <!-- budgets:end -->
 
 ## Combine modes

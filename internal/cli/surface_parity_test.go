@@ -104,7 +104,7 @@ var surfaceRows = slices.Concat(fleetRows(), fleetDetailRows(), impactRows(), de
 // it raises the agent's answer cap, which the other surfaces do not have.
 func detailRows() []surfaceRow {
 	var out []surfaceRow
-	for _, tool := range []string{"pacto_fleet_search", "pacto_fleet_get", "pacto_fleet_graph", "pacto_fleet_status", "pacto_fleet_explain",
+	for _, tool := range []string{"pacto_fleet_search", "pacto_fleet_get", "pacto_fleet_graph", "pacto_fleet_status",
 		"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_attention", "pacto_fleet_neighborhood", "pacto_fleet_map", "pacto_fleet_versions",
 		"pacto_fleet_overview", "pacto_fleet_revision_document", "pacto_delivery_caller", "pacto_delivery_inbox", "pacto_delivery_environments",
 		"pacto_delivery_autonomy", "pacto_delivery_published", "pacto_delivery_refusals", "pacto_delivery_trust"} {
@@ -184,11 +184,14 @@ func fleetDetailRows() []surfaceRow {
 				"the CLI and MCP also root at external:<identity>; the dashboard focuses an external in its neighborhood graph"},
 			{"fleet graph --max-depth", "pacto_fleet_graph.max_depth", "GET /api/fleet/services/{name}/graph?maxDepth", ""},
 			{"", "", "GET /api/fleet/services/{name}/graph?maxNodes", "the dashboard bounds the graph it draws; the CLI and MCP answer the whole tree"},
-			{"fleet explain <subject>", "pacto_fleet_explain.subject", "", "the dashboard explains a subject, an external:<identity> included, on its entity pages"},
+			{"fleet explain <subject>", "pacto_fleet_explain.subject", "GET /api/fleet/related?key",
+				"the route answers the related part for a canonical key with kind; the CLI and MCP also resolve a name, a target or external:<identity>, and the dashboard explains the reasons on its entity pages"},
 			{"", "pacto_fleet_revision_document.key", "GET /api/fleet/revisions/document?key", "the CLI reads a bundle's documents with pacto doc on the bundle itself"},
 			{"", "pacto_fleet_revision_document.path", "GET /api/fleet/revisions/document?path", "the CLI reads a bundle's documents with pacto doc on the bundle itself"},
 		},
 		alike("fleet versions", "pacto_fleet_versions", "GET /api/fleet/versions", "", "provider", "range"),
+		// The dashboard view each matches is the linked selection of #600's context bar.
+		alike("fleet explain", "pacto_fleet_explain", "GET /api/fleet/related", "", "kind", "list", "detail", "cursor", "page-size"),
 		alike("fleet graph", "pacto_fleet_graph", "GET /api/fleet/services/{name}/graph", "", "direction", "revision", "target", "transitive"),
 	)
 }

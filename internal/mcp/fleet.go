@@ -3,8 +3,10 @@ package mcp
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
@@ -192,7 +194,9 @@ func registerFleetTools(server *mcpsdk.Server, src FleetQuerySource, opts FleetO
 	addFleetTool(server, fleetGetTool(), src, opts, fleetGetHandler)
 	addFleetTool(server, fleetGraphTool(), src, opts, fleetGraphHandler)
 	addFleetTool(server, fleetStatusTool(), src, opts, fleetStatusHandler, pagedSpec[fleetStatusArgs]())
-	addFleetTool(server, fleetExplainTool(), src, opts, fleetExplainHandler)
+	addFleetTool(server, fleetExplainTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetExplainArgs, any] {
+		return fleetExplainHandler(q, served)
+	})
 	addFleetTool(server, fleetEntitiesTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetEntitiesArgs, any] {
 		return fleetEntitiesHandler(q, link)
 	}, pagedSpec[fleetEntitiesArgs]())
@@ -548,25 +552,156 @@ func fleetExplainTool() *mcpsdk.Tool {
 		Description: "Explain the deterministic reasons for a service or target state (findings, missing " +
 			"evidence, staleness, unresolved dependencies). Returns structured reasons, not prose. For external:<identity> " +
 			"it lists one reason per declaring source, the catalog match or the name-only fallback and the cap; its status is " +
-			"always unknown. For a service it adds one REPLACES_INFERRED reason per inferred service it replaced. " + fleetProvenanceNote + " Read-only.",
-		InputSchema: inputSchema(map[string]property{
-			"subject": {Type: "string", Description: "Service name, operational target key/name or external:<identity>"},
-		}, []string{"subject"}),
+			"always unknown. For a service it adds one REPLACES_INFERRED reason per inferred service it replaced. " + fleetProvenanceNote + " " +
+			"'related' is the subject with everything related to it: owner, domain and the lists " + strings.Join(fleet.RelatedLists(fleet.KindService), ", ") +
+			" of a service (an owner, a domain or an offering lists its services, an offering and an external system their users, a target its service and environment), " +
+			"each item with its provenance, each list with total, hidden (counted, never named), completeness and, when it continues, nextOffset; " +
+			"a list over a partial snapshot says a missing relation is unknown. Each attention item and pending change carries drill.in (the revision, change or evidence source that raised it) " +
+			"and drill.out (the direct consumers it reaches, counted, and, when this server serves it, the pacto_impact call that expands it). " +
+			"A summary leaves out related.meta (meta carries the same asOf and completeness), each drill.out's consumers (related.lists.consumers lists them; detail full lists up to 5 with their range verdicts in each drill), " +
+			"a drill.in revision that is the item's own entity, a drill.in change's revision when it is the drill's own, and each reference's secondary, parentService and businessDomain. " +
+			"A summary carries 5 items per list (3 or 1 when 5 do not fit its cap); detail full carries a page of page_size items per list; list pages that one list alone, in kind then key order (attention: severity first): pass nextCursor, with the same arguments, for the next page. " +
+			"Use it first for one entity: it returns the entity with its owner, consumers, dependencies, offerings, environments, pending changes, evidence sources and attention, " +
+			"each problem with drill in (origin) and drill out (the pacto_impact call). Use pacto_fleet_entities to list many entities instead. Read-only.",
+		InputSchema: inputSchema(withPageProps(map[string]property{
+			"subject": {Type: "string", Description: "Service name, operational target key/name or external:<identity>; with kind, the entity's key"},
+			"kind":    {Type: "string", Description: "Resolve subject as this kind; absent resolves a service, then a target, or external:<identity>", Enum: explainKinds()},
+			"list":    {Type: "string", Description: "Page this one related list alone, with cursor and page_size", Enum: relatedListNames()},
+		}), []string{"subject"}),
 	}
+}
+
+// explainKinds are the kinds pacto_fleet_explain resolves.
+func explainKinds() []string {
+	return []string{string(fleet.KindService), string(fleet.KindTarget), string(fleet.KindOwner), string(fleet.KindDomain), string(fleet.KindOffering), string(fleet.KindExternal)}
+}
+
+// relatedListNames are every related list name, sorted.
+func relatedListNames() []string {
+	var out []string
+	for _, k := range explainKinds() {
+		out = append(out, fleet.RelatedLists(fleet.EntityKind(k))...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 type fleetExplainArgs struct {
 	Subject string `json:"subject"`
+	Kind    string `json:"kind"`
+	List    string `json:"list"`
+	Detail  string `json:"detail"`
+	pageArgs
 }
 
-func fleetExplainHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetExplainArgs, any] {
-	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetExplainArgs) (*mcpsdk.CallToolResult, any, error) {
-		res, err := q.Explain(a.Subject)
+// explainSummaryItems are the items per related list a summary tries, most
+// first, until its answer fits the answer cap; each list still says its
+// total and where it continues.
+var explainSummaryItems = []int{fleet.RelatedSummaryItems, 3, 1}
+
+// fleetExplainHandler answers the subject with its related entities. A
+// cursor pages the one list named by list; each drill out names the
+// pacto_impact call only when served registers it.
+func fleetExplainHandler(q *fleet.Query, served func(string) bool) mcpsdk.ToolHandlerFor[fleetExplainArgs, any] {
+	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a fleetExplainArgs) (*mcpsdk.CallToolResult, any, error) {
+		pg, err := a.resolve(ctx, a, 0, 0)
 		if err != nil {
 			return nil, nil, err
 		}
-		r, err := jsonResult(res)
-		return r, nil, err
+		full := a.Detail == detailFull
+		tries := explainSummaryItems
+		if full || a.List != "" {
+			tries = tries[:1]
+		}
+		var r *mcpsdk.CallToolResult
+		for _, n := range tries {
+			rq := &fleet.RelatedQuery{List: a.List, Offset: pg.offset, Limit: pg.limit, Full: full}
+			if n < fleet.RelatedSummaryItems {
+				rq.Full, rq.Limit = true, n
+			}
+			res, err := q.ExplainWith(a.Subject, fleet.EntityKind(a.Kind), rq)
+			if err != nil {
+				return nil, nil, err
+			}
+			next := res.Related.Lists[a.List].NextOffset
+			if r, err = jsonResult(withNextCursor(explainAnswer(res, served, full), pg, next, a.List != "" && next > 0)); err != nil || answerBytes(r) <= fleet.Budgets().Defaults.AnswerBytes {
+				return r, nil, err
+			}
+		}
+		return r, nil, nil
+	}
+}
+
+// impactNotServed is what a drill out says on a server with no pacto_impact.
+const impactNotServed = "this server serves no pacto_impact; run pacto impact with these revisions, or connect pacto mcp with an impact source"
+
+// explainAnswer is res as a JSON object whose every drill out with a from
+// and a to names the pacto_impact call that expands it when served
+// registers it, else says how to get the impact. A summary (full false)
+// leaves out what the answer already carries: related.meta (meta holds the
+// same asOf and completeness), each drill out's consumers (the head of
+// related.lists.consumers), what renderDrill and leanRef leave out.
+func explainAnswer(res *fleet.ExplainResult, served func(string) bool, full bool) map[string]any {
+	var m map[string]any
+	raw, _ := json.Marshal(res) //nolint:errchkjson // an explain answer always encodes
+	_ = json.Unmarshal(raw, &m)
+	related, _ := m["related"].(map[string]any)
+	if !full {
+		delete(related, "meta")
+	}
+	lists, _ := related["lists"].(map[string]any)
+	for _, l := range lists {
+		items, _ := l.(map[string]any)["items"].([]any)
+		for _, it := range items {
+			item := it.(map[string]any)
+			entity, _ := item["entity"].(map[string]any)
+			if drill, ok := item["drill"].(map[string]any); ok {
+				renderDrill(drill, entity, served, full)
+			}
+			if !full {
+				leanRef(entity)
+			}
+		}
+	}
+	return m
+}
+
+// leanRef leaves out of a summary's entity reference what its item and the
+// subject already say: the secondary label, the parent service and the
+// business domain.
+func leanRef(ref map[string]any) {
+	for _, k := range []string{"secondary", "parentService", "businessDomain"} {
+		delete(ref, k)
+	}
+}
+
+// renderDrill names drill's impact call (explainAnswer) and, in a summary,
+// leaves out what the rest of the answer carries: the consumers, the origin
+// revision when it is the item's own entity and a change's revision when it
+// is the origin's.
+func renderDrill(drill, entity map[string]any, served func(string) bool, full bool) {
+	out, _ := drill["out"].(map[string]any)
+	if !full {
+		delete(out, "consumers")
+		in, _ := drill["in"].(map[string]any)
+		rev, _ := in["revision"].(map[string]any)
+		if change, ok := in["change"].(map[string]any); ok && rev != nil {
+			if cr, _ := change["revision"].(map[string]any); cr["key"] == rev["key"] {
+				delete(change, "revision")
+			}
+		}
+		if rev != nil && rev["key"] == entity["key"] {
+			delete(in, "revision")
+		}
+		leanRef(rev)
+	}
+	from, to := out["from"], out["to"]
+	switch {
+	case from == nil || to == nil:
+	case served != nil && served("pacto_impact"):
+		out["call"] = map[string]any{"tool": "pacto_impact", "arguments": map[string]any{"old_ref": from, "new_ref": to}}
+	default:
+		out["impact"] = impactNotServed
 	}
 }
 
