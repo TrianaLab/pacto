@@ -5,8 +5,10 @@ The pull request looked safe: a minor version bump and a few lines of YAML.
 Review answers whether the change is correct. It rarely answers who the change
 breaks, because that knowledge sits in other teams' code.
 
-Pacto tells you which services a change breaks before it ships, and checks
-what is actually running. This page follows one change through review twice,
+Pacto is a contractual layer for agents over your platform, or your platform
+if you do not have one. Its contracts record the version range each
+dependency accepts, so a change gets a verdict per consumer before it ships.
+This page follows one change through review twice,
 first without Pacto and then with it.
 
 ## One change, two ways

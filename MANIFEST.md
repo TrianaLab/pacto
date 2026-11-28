@@ -79,8 +79,8 @@ that comparison before it concludes anything.
 
 ## Tenets
 
-Pacto tells you which services a change breaks before it ships, and checks
-what is actually running. These tenets decide its design questions. They are
+Pacto is a contractual layer for agents over your platform, or your platform
+if you do not have one. These tenets decide its design questions. They are
 in priority order: when two conflict, the earlier one wins.
 
 1. **Every feature answers who a change breaks.** A feature belongs in Pacto
@@ -106,8 +106,8 @@ in priority order: when two conflict, the earlier one wins.
    immutable OCI artifact, carried by the registries and the auth that
    already move container images. A contract references the schemas its
    interfaces already have, so it stays correct when they change.
-8. **The core observes. Acting is opt-in.** The core never changes what runs.
-   The opt-in delivery component moves a version only when this change's
+8. **The core observes. When acting is opted in, Pacto acts only through declared, planned, gated and refusable operations.**
+   The core never changes what runs. The opt-in delivery component moves a version only when this change's
    compatibility, its impact on the consumers and its checks back it. A
    [Stage](https://pacto.run/latest/glossary/#stage) earns the right to move
    on its own one level at a time, and a person confirms each level. When

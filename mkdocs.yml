@@ -1,8 +1,9 @@
 site_name: Pacto
 # With no social-cards plugin and no og:image, this string is the whole of the
-# shared-link preview. Not "standard": that promises governance, a conformance
-# suite and a second implementation, none of which exist.
-site_description: Pacto tells you which services a change breaks before it ships, and checks what is actually running.
+# shared-link preview. It is the lead sentence: tests/architecture/positioning_test.go
+# holds README.md, the hero, `pacto --help`, the MCP instructions and the
+# operator Chart.yaml to it. Change it in all six at once.
+site_description: Pacto is a contractual layer for agents over your platform, or your platform if you do not have one.
 site_url: https://pacto.run/
 repo_url: https://github.com/TrianaLab/pacto
 repo_name: TrianaLab/pacto

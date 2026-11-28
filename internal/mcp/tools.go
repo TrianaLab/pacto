@@ -531,7 +531,7 @@ func schemaTool() *mcpsdk.Tool {
 		Name:        "pacto_schema",
 		Annotations: readOnly(false),
 		Description: "Returns the Pacto contract JSON Schema, how to describe an AI agent as a service and the documentation link. " +
-			"Pacto tells you which services a change breaks before it ships, and checks what is actually running. " +
+			"Pacto is a contractual layer for agents over your platform, or your platform if you do not have one. " +
 			"Call this FIRST before creating or editing contracts to understand the format.",
 		InputSchema: inputSchema(map[string]property{}, nil),
 	}
@@ -564,7 +564,7 @@ func schemaHandler(remote bool) mcpsdk.ToolHandlerFor[struct{}, any] {
 	}
 	return func(_ context.Context, _ *mcpsdk.CallToolRequest, _ struct{}) (*mcpsdk.CallToolResult, any, error) {
 		result := schemaResult{
-			Description: "Pacto tells you which services a change breaks before it ships, and checks what is actually running. " +
+			Description: "Pacto is a contractual layer for agents over your platform, or your platform if you do not have one. " +
 				"A pacto.yaml file describes one service: who owns it (service.owner.team, a bare team name such as billing), " +
 				"its interfaces, the services it calls and the versions of each it accepts, its configuration, " +
 				"workload and state semantics, health and policies. The publish section is opt-in and only pacto publish reads it. " +

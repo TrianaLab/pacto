@@ -17,7 +17,11 @@ import (
 )
 
 // contractIntro opens every server's instructions: what Pacto and a contract are.
-const contractIntro = "Pacto tells you which services a change breaks before it ships, and checks what is actually running. " +
+const contractIntro = "Pacto is a contractual layer for agents over your platform, or your platform if you do not have one. " +
+	"Every dependency records the version range it accepts, so a change gets a verdict per consumer. Pacto checks what contracts declare against what runs, and what it cannot observe is Unknown, never counted as fine. " +
+	"Organizational and operational context: people and agents ask who owns a service, what it calls and what runs where, and every answer says what is declared, observed or inferred. " +
+	"Breaking-change impact: pacto diff says whether a change is breaking and pacto impact names the consumers it breaks before it ships. " +
+	"Delivery and the IDP side: opt-in promotion through Stages on top of any IDP, public or private, or IDP mode with Crossplane provisioning when you have no platform. " +
 	"A contract (pacto.yaml) describes one cloud-native service: who owns it, what it offers, " +
 	"which services it calls and which of their versions it accepts, its configuration, workload and state. " +
 	"Delivery (a publish section, signing and Stages) is opt-in: a contract that only describes a service needs none of it. " +

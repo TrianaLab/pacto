@@ -8,12 +8,12 @@ hide:
   - navigation
 ---
 
-<h1 hidden>Know which services a change breaks before it ships.</h1>
+<h1 hidden>A contractual layer for agents over your platform.</h1>
 
 ## What is Pacto? { #what-is-pacto }
 
-Pacto tells you which services a change breaks before it ships, and checks
-what is actually running. You describe each service once, in a contract: one
+Pacto is a contractual layer for agents over your platform, or your platform
+if you do not have one. You describe each service once, in a contract: one
 YAML file that says who owns the service, what it offers, which services it
 calls and which of their versions it accepts. It lives in the OCI registry
 you already run. `pacto diff` says whether a change is breaking and

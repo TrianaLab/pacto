@@ -1,6 +1,6 @@
 apiVersion: v2
 name: pacto-operator
-description: Pacto tells you which services a change breaks before it ships, and checks what is actually running. This chart installs the operator that checks running workloads, with an opt-in delivery component.
+description: Pacto is a contractual layer for agents over your platform, or your platform if you do not have one. This chart installs the operator that checks running workloads, with an opt-in delivery component.
 type: application
 version: 6.6.0
 appVersion: "6.6.0"

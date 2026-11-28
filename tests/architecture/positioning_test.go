@@ -73,6 +73,8 @@ func concatLiterals(e ast.Expr) string {
 
 // TestLeadSentenceIsIdentical pins the one positioning sentence to the six
 // places a reader or an agent meets it first. Change it in all six at once.
+// pacto-operator is the one user-facing chart; pacto-dev-gateway is a local
+// development chart, never published, so it keeps its own description.
 func TestLeadSentenceIsIdentical(t *testing.T) {
 	lead := leadSentence(t)
 	chart := regexp.MustCompile(`(?ms)^description: (?:>-\n)?(.+?)\n\S`).FindStringSubmatch(
@@ -98,6 +100,35 @@ func TestLeadSentenceIsIdentical(t *testing.T) {
 	}
 	if chart == nil {
 		t.Error("pacto-operator Chart.yaml has no description")
+	}
+}
+
+// pillars are the three equal pillars, in the order every first-contact
+// place gives them: delivery and the IDP side third, never dropped.
+var pillars = []string{"Organizational and operational context", "Breaking-change impact", "Delivery and the IDP side"}
+
+// TestPillarsInOrder holds the hero, README.md, `pacto --help` and the MCP
+// instructions to the three pillars in one order.
+func TestPillarsInOrder(t *testing.T) {
+	places := map[string]string{
+		"README.md":                      oneLine(readRepoFile(t, "README.md")),
+		"overrides/home.html":            oneLine(readRepoFile(t, "overrides", "home.html")),
+		"internal/cli/root.go (Long)":    goStringValue(t, "internal/cli/root.go", "Long"),
+		"internal/mcp/server.go (intro)": goStringValue(t, "internal/mcp/server.go", "contractIntro"),
+	}
+	for where, text := range places {
+		at := -1
+		for _, p := range pillars {
+			i := strings.Index(text, p)
+			if i < 0 {
+				t.Errorf("%s does not name the pillar %q", where, p)
+				break
+			}
+			if i < at {
+				t.Errorf("%s names %q out of order", where, p)
+			}
+			at = i
+		}
 	}
 }
 
