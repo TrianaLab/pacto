@@ -11,6 +11,7 @@
   // Space toggle and the list stays open; in a search field Space toggles until the
   // reader has typed, then it types. onchangeValues(values) fires on every change.
   import { tick } from 'svelte';
+  import { plainIds } from '../format.ts';
 
   export type Option = { value: string; label: string; disabled?: boolean };
   interface Props {
@@ -144,7 +145,7 @@
     aria-controls={open ? `${uid}-list` : undefined} aria-activedescendant={open && !search ? activeId : undefined}
     aria-label={label} title={multiple ? picked.map((o) => o.label).join(', ') || everything : summary}
     onclick={() => (open ? hide() : show())} onkeydown={onTriggerKey}>
-    <span class="lb-value" class:lb-placeholder={!multiple && !current}><bdi>{summary}</bdi></span>
+    <span class="lb-value" class:lb-placeholder={!multiple && !current}><bdi>{plainIds(summary)}</bdi></span>
     <span class="lb-caret" aria-hidden="true">▾</span>
   </button>
   {#if open}
@@ -162,7 +163,7 @@
           <li id={`${uid}-o${i}`} role="option" aria-selected={isSelected(o)} aria-disabled={o.disabled || undefined}
             class:lb-active={i === active} class:lb-action={o.kind !== 'option'} data-value={o.kind === 'matching' ? undefined : o.value} data-row={o.kind}
             title={o.label} onpointermove={() => { active = i; }} onclick={() => pick(o)}
-            >{#if multiple}<span class="lb-check" aria-hidden="true">{isSelected(o) ? '✓' : ''}</span>{/if}<bdi>{o.label}</bdi
+            >{#if multiple}<span class="lb-check" aria-hidden="true">{isSelected(o) ? '✓' : ''}</span>{/if}<bdi>{plainIds(o.label)}</bdi
             >{#if multiple && o.kind === 'option' && !o.disabled}<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (Shift+Enter is its key) --><span
               class="lb-only" data-only aria-hidden="true" title="Only this (Shift+Enter)" onclick={(e) => { e.stopPropagation(); pick(o, true); }}>Only this</span>{/if}</li>
         {/each}

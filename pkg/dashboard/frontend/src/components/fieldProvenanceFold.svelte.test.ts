@@ -150,8 +150,8 @@ describe('FieldProvenanceFold', () => {
     open(t);
     const row = t.querySelector('.fpf-row') as HTMLElement;
     const tip = row.querySelector('.prov-tip')?.textContent ?? '';
-    expect(tip).toBe(fieldProvenanceText({ ...rows[0], source }));
-    expect(tip).toContain(source);
+    expect(tip).toBe(fieldProvenanceText({ ...rows[0], source }).replace(/(sha256:[0-9a-f]{7})[0-9a-f]{5,}/g, '$1'));
+    expect(row.querySelector('.prov-mark')?.getAttribute('title')).toContain(source);
     const value = row.querySelector('bdi.fpf-value') as HTMLElement;
     expect(value.textContent).toBe(owner);
     expect(value.getAttribute('title')).toBe(owner);

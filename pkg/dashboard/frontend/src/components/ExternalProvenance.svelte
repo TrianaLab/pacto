@@ -4,7 +4,7 @@
   import ShowAll from './ShowAll.svelte';
   import { cap } from '../lib/cap.svelte.ts';
   import { fleetEntityUrl } from '../lib/router.ts';
-  import { formatCount, shortDigest } from '../lib/format.ts';
+  import { formatCount, shortDigest, plainIds } from '../lib/format.ts';
   import { formatRelative } from '../lib/dateFormat.ts';
 
   // Where an external system was recognized: one row per declaration, per
@@ -89,12 +89,12 @@
           <span class="xp-line">
             <span class="xp-mark" title={r.mark} aria-hidden="true">{MARK[r.provenance]}</span>
             <span class="visually-hidden">{r.mark}</span>
-            <a href={fleetEntityUrl('service', r.service)} class="xp-trunc"><bdi title={r.service}>{r.service}</bdi></a>
+            <a href={fleetEntityUrl('service', r.service)} class="xp-trunc"><bdi title={r.service}>{plainIds(r.service)}</bdi></a>
           </span>
         </div>
         <div class="xp-cell" data-cell="where">
           <span class="xp-k">Found in</span>
-          <span class="xp-line"><span class="xp-kind">{r.kind}</span> <bdi class="xp-trunc" title={r.where}>{r.where || 'unknown'}</bdi></span>
+          <span class="xp-line"><span class="xp-kind">{r.kind}</span> <bdi class="xp-trunc" title={r.where}>{plainIds(r.where) || 'unknown'}</bdi></span>
         </div>
         <div class="xp-cell" data-cell="host">
           <span class="xp-k">Host</span>
@@ -106,7 +106,7 @@
           <span>{r.confidence}</span>
         </div>
         {#if details && r.details.length}
-          <p class="xp-details t-meta" data-cell="details">{r.details.join(' · ')}</p>
+          <p class="xp-details t-meta" data-cell="details" title={r.details.join(' · ')}>{plainIds(r.details.join(' · '))}</p>
         {/if}
       </li>
     {/each}

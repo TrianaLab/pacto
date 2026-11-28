@@ -1,5 +1,6 @@
 <script>
   import { api } from '../lib/api.ts';
+  import { plainIds } from '../lib/format.ts';
   import { rangeRows, draftLine, draftMark, signUrl, signReturn, moved, completenessLine, claimId, claimFieldError, offeringFieldError, openPaths, isTemplateKey } from '../lib/declare.ts';
   import { formatCount } from '../lib/format.ts';
   import { hostSignsIn, signIn } from '../lib/session.svelte.ts';
@@ -283,8 +284,8 @@
         <p class="t-body-2 dp-p" data-testid="declare-draft-plan">Accepting <bdi>{draft.tag}</bdi>. <button type="button" class="dp-link" onclick={leaveDraft}>Back to a new declaration</button></p>
       {/if}
       <dl class="dp-facts">
-        <div><dt>Version</dt><dd><bdi>{p.version}</bdi>{#if p.unchanged} (nothing changed since {p.unchanged}, so nothing is written){/if}</dd></div>
-        {#if p.deploy}<div><dt>Deploy</dt><dd><bdi title={p.deploy}>{p.deploy}</bdi></dd></div>{/if}
+        <div><dt>Version</dt><dd><bdi title={p.version}>{plainIds(p.version)}</bdi>{#if p.unchanged} (nothing changed since {p.unchanged}, so nothing is written){/if}</dd></div>
+        {#if p.deploy}<div><dt>Deploy</dt><dd><bdi title={p.deploy}>{plainIds(p.deploy)}</bdi></dd></div>{/if}
         <div><dt>Signer</dt><dd data-testid="declare-signer">{#if signs}You, <bdi title={signing.identity}>{signing.identity}</bdi>, after you sign in again{:else if done}You, <bdi title={signing.identity}>{signing.identity}</bdi>{:else}You do not sign here{#if noSign}: <bdi>{noSign}</bdi>{/if}{/if}</dd></div>
         {#if p.owner}<div><dt>Owner</dt><dd><bdi title={p.owner}>{p.owner}</bdi></dd></div>{/if}
       </dl>
@@ -297,7 +298,7 @@
         </dl>
       {/if}
       {#if completeness}<p class="t-meta dp-p" data-testid="declare-completeness">{completeness}</p>{/if}
-      {#each p.notes ?? [] as n, i (i)}<p class="t-meta dp-p">{n}</p>{/each}
+      {#each p.notes ?? [] as n, i (i)}<p class="t-meta dp-p" title={n}>{plainIds(n)}</p>{/each}
       {#if p.policyNote}<p class="t-meta dp-p">{p.policyNote}</p>{/if}
       {#if draft && (p.unbacked?.length || p.unbackedUnchecked)}
         <div class="dp-unbacked" data-testid="declare-unbacked">

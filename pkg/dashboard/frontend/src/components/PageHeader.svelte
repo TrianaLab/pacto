@@ -1,6 +1,6 @@
 <script>
   import { kindLabel } from '../lib/entityLabels.ts';
-  import { abbreviateDigests } from '../lib/format.ts';
+  import { abbreviateDigests, plainIds } from '../lib/format.ts';
   import { identityContext, primaryLabel } from '../lib/identityContext.ts';
   import { formatRelative } from '../lib/dateFormat.ts';
   import EntityStatusBadge from './EntityStatusBadge.svelte';
@@ -74,7 +74,7 @@
     children,
   } = $props();
 
-  const heading = $derived(title || primaryLabel(ref));
+  const heading = $derived(plainIds(title || primaryLabel(ref)));
   const shownKind = $derived(kind || ref?.kind || '');
   const glyphKind = $derived(glyph || (shownKind in KIND_GLYPH ? shownKind : ''));
   const context = $derived(ref ? identityContext(ref) : []);

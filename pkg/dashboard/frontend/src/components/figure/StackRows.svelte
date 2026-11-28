@@ -3,6 +3,7 @@
   // right (version, then what it is), each wired from its layer's corner. The rows carry
   // every word, so a long version wraps or is elided in its own box (C6), never on a face.
   import Stack from './Stack.svelte';
+  import { plainIds } from '../../lib/format.ts';
   import { hashForHref } from '../../lib/router.ts';
   import { elidable } from '../../lib/elide.ts';
 
@@ -16,9 +17,9 @@
     {#each rows as r (r.a)}
       <li class="stack-row" data-a="l{r.a}">
         {#if r.ref}
-          <a class="id mono" href={hashForHref(r.ref.href)} title={r.label}><bdi class:fit={elidable(r.label)}>{r.label}</bdi></a>
+          <a class="id mono" href={hashForHref(r.ref.href)} title={r.label}><bdi class:fit={elidable(r.label)}>{plainIds(r.label)}</bdi></a>
         {:else}
-          <b class="id mono" title={r.label}><bdi class:fit={elidable(r.label)}>{r.label}</bdi></b>
+          <b class="id mono" title={r.label}><bdi class:fit={elidable(r.label)}>{plainIds(r.label)}</bdi></b>
         {/if}
         {#if r.note}<span class="t-meta">{r.note}</span>{/if}
       </li>

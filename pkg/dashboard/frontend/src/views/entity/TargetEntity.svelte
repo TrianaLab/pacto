@@ -1,5 +1,5 @@
 <script>
-  import { formatCount, shortDigest } from '../../lib/format.ts';
+  import { formatCount, shortDigest, plainIds } from '../../lib/format.ts';
   import ProvenanceMark from '../../components/ProvenanceMark.svelte';
   import {
     linkTip, linkStateLabel, linkStateTone, retrievabilityLabel, retrievabilityTone,
@@ -83,7 +83,7 @@
     return cluster.reportedBy ? `(reported by ${cluster.reportedBy} as ${how})` : `(from ${how})`;
   });
   const link = $derived(d.link ?? null);
-  const linkShort = $derived(link ? (link.signal === 'annotation' ? link.value : `sha256:${shortDigest(link.value, 12)}…`) : '');
+  const linkShort = $derived(link ? (link.signal === 'annotation' ? link.value : plainIds(link.value)) : '');
   const siblingTargetsHref = $derived(d.service?.key ? fleetEntityListUrl('target', { service: d.service.key }) : '');
 
   // Findings: grouped by code (tfg narrows to one), paged at ten (tf).
@@ -156,7 +156,7 @@
       <IdentityBadge label={retrievabilityLabel(id.identityClass, id.retrievable)} tone={retrievabilityTone(id.identityClass, id.retrievable)} />
     </div>
     {#if id.requestedRef || id.resolvedRef}
-      <div class="te-dim"><span class="te-k">Image</span><bdi class="te-long" title={id.resolvedRef || id.requestedRef}>{id.requestedRef || id.resolvedRef}</bdi></div>
+      <div class="te-dim"><span class="te-k">Image</span><bdi class="te-long" title={id.resolvedRef || id.requestedRef}>{plainIds(id.requestedRef || id.resolvedRef)}</bdi></div>
     {/if}
   </section>
 
@@ -260,12 +260,12 @@
     <Fold title="Observed runtime" id="observed-runtime" toc testid="target-runtime"
       meta={`${formatCount(d.observedRuntime?.total ?? d.observedRuntime?.count ?? 0)}${d.observedRuntime?.total == null && d.observedRuntime?.truncated ? '+' : ''} fields · ${formatCount(d.labels?.total ?? d.labels?.count ?? 0)}${d.labels?.total == null && d.labels?.truncated ? '+' : ''} labels`}>
       <dl class="te-kv" data-field="{previewFields(P, 'observedRuntime')} {df(P, 'observedRuntime.scanned')}">
-        {#each d.observedRuntime?.items ?? [] as f, i (i)}<dt title={f.key}>{f.key}</dt><dd>{f.value}</dd>{/each}
+        {#each d.observedRuntime?.items ?? [] as f, i (i)}<dt title={f.key}>{f.key}</dt><dd title={f.value}>{plainIds(f.value)}</dd>{/each}
       </dl>
       {#if d.observedRuntime?.truncated}<p class="te-note">{moreWords(d.observedRuntime)}</p>{/if}
       <h3 class="t-label">Workload labels</h3>
       <dl class="te-kv" data-field="{previewFields(P, 'labels')} {df(P, 'labels.scanned')}">
-        {#each d.labels?.items ?? [] as f, i (i)}<dt title={f.key}>{f.key}</dt><dd>{f.value}</dd>{/each}
+        {#each d.labels?.items ?? [] as f, i (i)}<dt title={f.key}>{f.key}</dt><dd title={f.value}>{plainIds(f.value)}</dd>{/each}
       </dl>
       {#if d.labels?.truncated}<p class="te-note">{moreWords(d.labels)}</p>{/if}
     </Fold>

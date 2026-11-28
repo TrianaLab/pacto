@@ -45,7 +45,7 @@
           {#if v.citation?.code}<code class="vl-code" data-testid="verdict-code" title={provenanceTitle(v.citation.provenance)}>{v.citation.code}</code>{/if}
           <span class="t-meta">{v.phase === 'pre' ? 'before the change' : v.phase === 'verify' ? 'after the change' : v.phase}</span>
         </div>
-        {#if v.message}<p class="vl-msg t-body-2">{v.message}</p>{/if}
+        {#if v.message}<p class="vl-msg t-body-2"><DigestText text={v.message} /></p>{/if}
         {#if pactos.length}
           <ul class="vl-pactos t-body-2" data-testid="contract-pactos" aria-label="Pactos it judged">
             {#each pactos as p (p.name)}

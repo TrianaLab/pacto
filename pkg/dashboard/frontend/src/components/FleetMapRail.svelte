@@ -24,7 +24,7 @@
   import ProblemGlyph from './ProblemGlyph.svelte';
   import { drillId } from '../lib/drill';
   import { hashHref } from '../lib/hashQuery.svelte';
-  import { countOf, formatCount, statusLabel } from '../lib/format';
+  import { countOf, formatCount, plainIds, statusLabel } from '../lib/format';
   import { SEVERITY_GLYPH } from '../lib/fleetMap/render';
   import { deliveryChangeUrl, deliveryInboxUrl, hashForHref } from '../lib/router';
   import { ownerKeyLabel, ownerKeyKind } from '../lib/owners';
@@ -172,15 +172,15 @@
               <li class="rrow">
                 <ProblemGlyph state={GLYPH_STATE[it.severity] ?? 'unknown'} subject={it.entity.label || it.entity.key} reason={it.reason || it.summary} href={hashHref({ drill: drillId(it), dp: null })} />
                 <button type="button" class="ritem" data-testid="fleet-map-rail-item" aria-current={same(current, it) ? 'true' : undefined} onclick={() => pick(it)}>
-                  <span class="ritem-t"><bdi>{it.entity.label}</bdi> <span class="ritem-c">{attentionCategoryLabel(it.category)}</span></span>
-                  <span class="ritem-s">{it.summary}{#if it.source}{' '}via {it.source}{/if}</span>
-                  {#if it.nextStep}<span class="ritem-n">Next: {it.nextStep}</span>{/if}
+                  <span class="ritem-t"><bdi>{plainIds(it.entity.label)}</bdi> <span class="ritem-c">{attentionCategoryLabel(it.category)}</span></span>
+                  <span class="ritem-s">{plainIds(it.summary)}{#if it.source}{' '}via {it.source}{/if}</span>
+                  {#if it.nextStep}<span class="ritem-n">Next: {plainIds(it.nextStep)}</span>{/if}
                   <!-- Words inside the button; a declare link cannot nest in it, so it follows. -->
                   {#if it.nextAction && !declareTarget(it.nextAction, it.caller ?? it.entity)}<NextActionLink action={it.nextAction} cls="ritem-n" />{/if}
                 </button>
                 {#if it.nextAction && declareTarget(it.nextAction, it.caller ?? it.entity)}<p class="ritem-caller"><NextActionLink action={it.nextAction} subject={it.caller ?? it.entity} /></p>{/if}
                 <!-- The caller with no contract opens its own (inferred) service page. -->
-                {#if it.caller}<p class="ritem-caller" data-testid="attention-caller">from <a href={hashForHref(it.caller.href)}><bdi>{it.caller.label || it.caller.key}</bdi></a></p>{/if}
+                {#if it.caller}<p class="ritem-caller" data-testid="attention-caller">from <a href={hashForHref(it.caller.href)}><bdi>{plainIds(it.caller.label || it.caller.key)}</bdi></a></p>{/if}
               </li>
             {/each}
           </ul>

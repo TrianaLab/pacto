@@ -6,6 +6,7 @@
   // tab stop (arrows walk them); Shift+arrow picks the card you leave as A and the one
   // you land on as B, Shift+click or the Pick button picks one at a time.
   import { tick } from 'svelte';
+  import { plainIds } from '../../lib/format.ts';
   import { groupModel, classOf, refName, STEP_CAP } from '../../lib/history.ts';
   import { fleetEntityUrl } from '../../lib/router.ts';
   import { formatCount } from '../../lib/format.ts';
@@ -72,9 +73,9 @@
               <a class="hst-card" href={fleetEntityUrl('revision', s.key)} tabindex={i === focus ? 0 : -1} onkeydown={(e) => walk(e, i)} onclick={(e) => click(e, s)} onfocus={() => { focus = i; }}>
                 {#if s.folded}
                   <b>{formatCount(s.folded)} compatible revisions</b>
-                  <span class="t-meta">{s.version || s.key} – {s.through?.version || s.through?.key || ''}</span>
+                  <span class="t-meta">{s.version || plainIds(s.key)} – {s.through?.version || plainIds(s.through?.key)}</span>
                 {:else}
-                  <b>{s.version || s.key}</b>
+                  <b>{s.version || plainIds(s.key)}</b>
                   {#if s.at}<span class="t-meta">{s.at.slice(0, 10)}</span>{/if}
                   {#if s.digest}<span class="hst-dig">{short(s.digest)}</span>{/if}
                 {/if}

@@ -10,7 +10,7 @@
  */
 import type { ProductImpact } from './api.ts';
 import { outcomeSegments } from './distributions.ts';
-import { countOf, formatCount, shortDigest } from './format.ts';
+import { countOf, formatCount, plainIds } from './format.ts';
 import type { FigTone, GlyphName, WireDef } from './figure.ts';
 import type { Step } from './narrate.ts';
 
@@ -199,7 +199,7 @@ const EVENT_GATE: Record<string, { cls: string; label: string; tone: FigTone; st
 /** What happens to the service: "becomes unavailable", "is removed", "regressed at 1.2.0". */
 function eventVerb(im: ProductImpact): string {
   const rev = im.event?.revision || '';
-  const at = rev.startsWith('sha256:') ? `sha256:${shortDigest(rev, 12)}` : rev;
+  const at = plainIds(rev);
   if (im.event?.kind === 'changed') return 'changes';
   if (im.event?.kind === 'removed') return 'is removed';
   if (im.event?.kind === 'regressed') return `regressed${at ? ` at ${at}` : ''}`;

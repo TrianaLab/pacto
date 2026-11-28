@@ -9,7 +9,7 @@
   import { createProductLoader } from '../lib/productLoader.svelte.ts';
   import { metricsUrl, metricsRunsUrl, hashForHref, deliveryEnvironmentsUrl, deliveryHistoryUrl } from '../lib/router.ts';
   import { formatDateTime } from '../lib/dateFormat.ts';
-  import { countOf, formatCount } from '../lib/format.ts';
+  import { countOf, formatCount, plainIds } from '../lib/format.ts';
   import { METRIC_LABEL } from '../lib/metrics.ts';
   import { andList } from '../lib/delivery.ts';
   import { showingOf, showingQuery } from '../lib/scope.svelte.ts';
@@ -108,7 +108,7 @@
                 <p class="rv-line rv-revs t-meta">
                   {#each [[row.oldRevision, r.oldRevision], [row.newRevision, r.newRevision]] as [ln, digest], i (i)}
                     {#if i === 1}<span aria-hidden="true"> → </span><span class="visually-hidden">to</span>{/if}
-                    {#if !digest}none{:else if ln}<a class="rv-clip" href={hashForHref(ln.href)} title={digest}>{digest}</a>{:else}<span class="rv-clip" title={digest}>{digest}</span>{/if}
+                    {#if !digest}none{:else if ln}<a class="rv-clip" href={hashForHref(ln.href)} title={digest}>{plainIds(digest)}</a>{:else}<span class="rv-clip" title={digest}>{plainIds(digest)}</span>{/if}
                   {/each}
                   {#if row.change}<a href={hashForHref(row.change.href)}>Change analysis</a>{/if}
                 </p>

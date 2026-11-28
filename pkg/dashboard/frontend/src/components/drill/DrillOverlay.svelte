@@ -10,6 +10,7 @@
   import { hashParam, hashHref, setHashParams } from '../../lib/hashQuery.svelte.ts';
   import { snapshotKnowledge } from '../../lib/knowledgeState.ts';
   import { hashForHref } from '../../lib/router.ts';
+  import { plainIds } from '../../lib/format.ts';
   import { buildDrill, heldInput, drillPath, levelAt, parseDrillId, showImpact, stepBack, zoomIn } from '../../lib/drill.ts';
   import FocusFigure from '../figure/FocusFigure.svelte';
   import NextActionLink from '../NextActionLink.svelte';
@@ -153,7 +154,7 @@
           </div>
         {/key}
         <section class="dfix" aria-label="What fixes it" data-testid="drill-action">
-          {#if model.action.nextStep}<p><strong>Next:</strong> {model.action.nextStep}</p>{/if}
+          {#if model.action.nextStep}<p title={model.action.nextStep}><strong>Next:</strong> {plainIds(model.action.nextStep)}</p>{/if}
           {#if model.action.nextAction}<p><NextActionLink action={model.action.nextAction} /></p>{/if}
           {#if model.action.decide}<p><a class="btn btn-primary" href={model.action.decide} data-testid="drill-decide">Decide on the change</a></p>{/if}
           {#if model.action.accept}<AcceptProposedRanges serviceKey={model.action.accept.key} service={model.action.accept.name} />{/if}

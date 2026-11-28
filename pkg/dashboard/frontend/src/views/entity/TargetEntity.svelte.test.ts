@@ -62,13 +62,13 @@ describe('TargetEntity link', () => {
   const DIGEST = `sha256:ab12${'0'.repeat(60)}`;
   const link = (el: HTMLElement) => el.querySelector('[data-testid="target-link"]') as HTMLElement | null;
 
-  it('shows one mark on a linked target, the full digest in its tip and title', () => {
+  it('shows one mark on a linked target, the full digest in its title', () => {
     mounted = render({ link: { signal: 'image-digest', value: DIGEST, since: '2026-11-20T11:57:00Z' } });
     const row = link(mounted.el);
-    expect(text(row)).toMatch(/^Linked image digest sha256:ab1200000000…/);
+    expect(text(row)).toMatch(/^Linked image digest sha256:ab12000\b/);
     expect(row?.querySelector(`[title="${DIGEST}"]`)).not.toBeNull();
     expect(mounted.el.querySelectorAll('.prov-mark')).toHaveLength(1);
-    expect(row?.querySelector('.prov-tip')?.textContent).toContain(DIGEST);
+    expect(row?.querySelector('.prov-mark')?.getAttribute('title')).toContain(DIGEST);
   });
 
   it('shows no link row and no mark on an unlinked target', () => {

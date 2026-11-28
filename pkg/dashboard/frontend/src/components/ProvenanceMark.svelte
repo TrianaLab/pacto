@@ -1,5 +1,6 @@
 <script>
   import HelpTip from './HelpTip.svelte';
+  import { plainIds } from '../lib/format.ts';
 
   // The one provenance mark: a discreet "i" beside a value whose tip says where Pacto
   // read it. It knows no provenance vocabulary, so callers compose the words: `label` is
@@ -19,7 +20,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<span class="prov-mark" class:prov-start={start} class:prov-right={right} style:--prov-room={room ? `${room}px` : null} onpointerenter={place} onfocusin={place}><HelpTip glyph="i" ariaLabel={label} {text} textClass="prov-tip" /></span>
+<span class="prov-mark" title={plainIds(text) === text ? undefined : text} class:prov-start={start} class:prov-right={right} style:--prov-room={room ? `${room}px` : null} onpointerenter={place} onfocusin={place}><HelpTip glyph="i" ariaLabel={plainIds(label)} text={plainIds(text)} textClass="prov-tip" /></span>
 
 <style>
   .prov-mark { display: inline-flex; flex-shrink: 0; }

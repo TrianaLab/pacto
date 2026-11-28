@@ -151,7 +151,8 @@ describe('ExternalEntity inferred contract', () => {
     expect(line.querySelector('.xe-change-words')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Changed 0.0.1 → 0.0.2 (2 hours ago)');
     expect(line.querySelector('button[aria-label="About this change"]')).toBeTruthy();
     const tip = line.querySelector('[role="note"]')?.textContent ?? '';
-    expect(tip).toContain(`OpenAPI oci://registry.example/vendor/stripe-openapi@sha256:${'a'.repeat(64)} → oci://registry.example/vendor/stripe-openapi@sha256:${'b'.repeat(64)}`);
+    expect(tip).toContain('OpenAPI oci://registry.example/vendor/stripe-openapi@sha256:aaaaaaa → oci://registry.example/vendor/stripe-openapi@sha256:bbbbbbb');
+    expect(line.querySelector('.prov-mark')?.getAttribute('title')).toContain(`stripe-openapi@sha256:${'a'.repeat(64)}`);
     expect(tip).toContain('added clients stripe-go/77');
     expect(tip).toContain('removed clients stripe-go/76');
   });

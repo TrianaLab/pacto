@@ -1,5 +1,5 @@
 <script>
-  import { offerLabel, offerRequest, shortDigest } from '../lib/delivery.ts';
+  import { offerLabel, offerRequest, shortDigest, shortDigests } from '../lib/delivery.ts';
   import { stageKey } from '../lib/envFigure.ts';
   import ProposePanel from './ProposePanel.svelte';
   import UndoPanel from './UndoPanel.svelte';
@@ -45,7 +45,7 @@
             <button type="button" class="btn btn-sm" data-testid="service-delivery-offer" disabled={!o.available}
               aria-label={label(r, o)} title={label(r, o)} onclick={(e) => act(e, r, o)}>{offerLabel(o.action)}</button>
           {/if}
-          {#if !o.available}<span class="t-meta">{offerLabel(o.action)}: {o.reason}</span>{/if}
+          {#if !o.available}<span class="t-meta">{offerLabel(o.action)}: {shortDigests(o.reason)}</span>{/if}
         </div>
       {/each}
     </div>

@@ -4,7 +4,7 @@
   import { draftLine, draftMark } from '../lib/declare.ts';
   import { boundsText, closestText, createFieldError, createReturn, createSignUrl, ENV_FIELD, fieldKey, moreText, offeringPicks, offeringRefused, params, perEnvField, perEnvTyped, placeRefusals, signatureText } from '../lib/createService.ts';
   import { zip } from '../lib/zip.ts';
-  import { formatCount } from '../lib/format.ts';
+  import { formatCount, plainIds } from '../lib/format.ts';
   import { hostSignsIn, signIn } from '../lib/session.svelte.ts';
   import Copyable from './Copyable.svelte';
   import { isCommand } from '../lib/delivery.ts';
@@ -224,7 +224,7 @@
 
 {#snippet fileText(f, note)}
   <Fold title={f.path} level={5} meta={f.truncated ? (f.text ? 'truncated' : 'not text') : ''} testid="create-file">
-    {#if note}<p class="t-meta cs-p">{note}</p>{/if}
+    {#if note}<p class="t-meta cs-p" title={note}>{plainIds(note)}</p>{/if}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (a long line scrolls inside the box; focus lets a keyboard reader scroll it) -->
     <pre class="cs-yaml" tabindex="0" aria-label={f.path}><code>{f.text ?? ''}</code></pre>
   </Fold>
@@ -298,7 +298,7 @@
             <div><dt>Revision</dt><dd><bdi title={p.revision}>{p.revision}</bdi></dd></div>
             {#if p.owner}<div><dt>Owner</dt><dd><bdi title={p.owner}>{p.owner}</bdi></dd></div>{/if}
           </dl>
-          {#each p.notes ?? [] as n, i (i)}<p class="t-meta cs-p">{n}</p>{/each}
+          {#each p.notes ?? [] as n, i (i)}<p class="t-meta cs-p" title={n}>{plainIds(n)}</p>{/each}
           {#if p.policyNote}<p class="t-meta cs-p">{p.policyNote}</p>{/if}
         {/if}
         {#if offerings.length && answer.consumableCompleteness === 'partial'}<p class="t-meta cs-p" data-testid="create-partial">The offerings list is partial{answer.consumableAsOf ? ` as of ${answer.consumableAsOf}` : ''}: an offering not listed may exist.</p>{/if}
@@ -370,7 +370,7 @@
             <p class="cs-p">Saved <bdi>{result.tag}</bdi>. A person who may create the service reviews and signs it here.</p>
             {#if result.acceptUrl}<a href={result.acceptUrl}>Review the draft</a>{/if}
           {:else}
-            <p class="cs-p">Published <bdi title={result.published}>{result.published}</bdi>{#if result.signed}{' '}by <bdi>{signing.identity}</bdi>{/if}{#if p?.revision}{' '}(<bdi>{p.revision}</bdi>){/if}.</p>
+            <p class="cs-p">Published <bdi title={result.published}>{plainIds(result.published)}</bdi>{#if result.signed}{' '}by <bdi>{signing.identity}</bdi>{/if}{#if p?.revision}{' '}(<bdi title={p.revision}>{plainIds(p.revision)}</bdi>){/if}.</p>
             <p class="t-meta cs-p">{result.appearsWithin || 'It shows in the fleet once a fleet source reads the organization index'}, declared at {p?.version ?? '0.1.0'} with nothing delivered.</p>
             {#if result.index}<p class="t-meta cs-p">{result.index}</p>{/if}
             {#if result.initCli}<div class="cs-cmd"><span class="t-meta">Start the folder</span> <Copyable value={result.initCli} label="pacto init command" /></div>{/if}

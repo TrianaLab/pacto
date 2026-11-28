@@ -1,6 +1,6 @@
 <script>
   import { fleetGraphFocusUrl, fleetEntityListUrl, fleetAttentionUrl, fleetServicesUrl, fleetEntityUrl, hashForHref } from '../../lib/router.ts';
-  import { abbreviateDigests } from '../../lib/format.ts';
+  import { abbreviateDigests, plainIds } from '../../lib/format.ts';
   import { formatDate, formatRelative } from '../../lib/dateFormat.ts';
   import EntityLink from '../../components/EntityLink.svelte';
   import IdentityBadge from '../../components/IdentityBadge.svelte';
@@ -201,7 +201,7 @@
   const replaced = $derived(d.replaces?.[0]);
   const replacedMore = $derived((d.replacesTotal ?? d.replaces?.length ?? 0) - 1);
   const replacedAge = $derived(replaced?.at ? formatRelative(replaced.at, Date.parse(detail.meta?.asOf ?? '') || Date.now()) : '');
-  const replacedTip = $derived(replacesTip(d.replaces ?? [], d.replacesTotal ?? d.replaces?.length ?? 0));
+  const replacedTip = $derived(plainIds(replacesTip(d.replaces ?? [], d.replacesTotal ?? d.replaces?.length ?? 0)));
 
   // The first screen (#600 P16): every verdict on it reads the server's entityStatus,
   // so the header, the strip and the sentences below tell one truth.
@@ -264,7 +264,7 @@
       <span class="se-k">{contributed ? 'Record' : 'Contract'}</span>
       {#if contract}
         <EntityLink ref={inService(contract.ref, self)} showStatus={false} showKind={false} />
-        <span class="se-note">{contract.note}</span>
+        <span class="se-note">{plainIds(contract.note)}</span>
       {:else}
         <span class="se-none">No known revision</span>
       {/if}
@@ -311,7 +311,7 @@
           {#if origin.revision}<EntityLink ref={origin.revision} showStatus={false} showKind={false} />{/if}
         {:else}
           <code class="se-code">{origin.ref}</code>
-          {#if origin.reason}<span class="se-note">{origin.reason}</span>{/if}
+          {#if origin.reason}<span class="se-note" title={origin.reason}>{plainIds(origin.reason)}</span>{/if}
         {/if}
       </div>
     {/if}
@@ -514,7 +514,7 @@
           <li data-step={st.step}>
             <span class="se-step">{STEP_LABEL[st.step] ?? st.step}{st.name ? ` ${st.name}` : ''}</span>
             <IdentityBadge {label} {tone} />
-            {#if st.detail}<span class="se-note">{st.detail}</span>{/if}
+            {#if st.detail}<span class="se-note" title={st.detail}>{plainIds(st.detail)}</span>{/if}
           </li>
         {/each}
       </ul>
@@ -740,7 +740,7 @@
         </div>
         {#if replaced}
           <div class="se-fact se-replaces" data-testid="service-replaces" data-field={REPLACES_FIELDS}>
-            <span>Replaces <bdi class="se-code" title={serviceKeyName(replaced.from)}>{serviceKeyName(replaced.from)}</bdi>{replacedAge ? ` · ${replacedAge}` : ''}{replacedMore > 0 ? ` +${formatCount(replacedMore)} more` : ''}</span>
+            <span>Replaces <bdi class="se-code" title={serviceKeyName(replaced.from)}>{plainIds(serviceKeyName(replaced.from))}</bdi>{replacedAge ? ` · ${replacedAge}` : ''}{replacedMore > 0 ? ` +${formatCount(replacedMore)} more` : ''}</span>
             <HelpTip label="Replaces" text={replacedTip} />
           </div>
         {:else}

@@ -90,8 +90,7 @@ test('a member cluster consumer blocks the breaking change, named by its cluster
   await chooseRevision(page, '#impact-new-rev', '2.0.1');
   await page.getByRole('button', { name: /Compare revisions/ }).click();
   await expect(page.getByTestId('impact-gate')).toContainText('Blocked', { timeout: 30_000 });
-  const fold = page.locator('#sec-affected-consumers');
-  if ((await fold.getAttribute('open')) === null) await fold.locator('> summary').click();
+  await page.locator('#sec-affected-consumers .tt-btn').click();
   const row = page.getByTestId('consumer-row')
     .filter({ has: page.locator('td[data-label="Consumer"]').getByRole('link', { name: 'Service api-gateway', exact: true }) });
   await expect(row.locator('td[data-label="Runs on"]')).toContainText('eu-prod / ', { timeout: 30_000 });

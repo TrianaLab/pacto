@@ -2484,7 +2484,7 @@ describe('names, versions and one clear sentence', () => {
     await settle();
     expect(target.querySelector('a[href="#/delivery/changes/prod/op1"]')?.textContent?.trim()).toBe('Promote on prod/pay: 2.4.0 to 3.0.0');
     expect(target.querySelector('a[href="#/delivery/changes/prod/op2"]')?.textContent?.trim()).toBe('Promote on prod/pay: 3.0.0');
-    expect(text(target)).toContain('Promote to sha256:222222222222?');
+    expect(text(target)).toContain('Promote to sha256:2222222?');
     expect(text(target)).not.toContain('2'.repeat(64));
     destroy();
   });
@@ -2540,7 +2540,7 @@ describe('names, versions and one clear sentence', () => {
     expect(text(target)).toContain('From2.4.0 111111111111To3.0.0 222222222222');
     expect(text(target)).toContain('Reject by Dave Lee');
     expect(target.querySelector('.page-hd-sub')?.textContent).toBe('Promote pay in prod from 2.4.0 to 3.0.0 waits for a person.');
-    expect(text(target)).toContain('Ship sha256:222222222222?');
+    expect(text(target)).toContain('Ship sha256:2222222?');
     expect(text(target)).not.toContain('2'.repeat(64));
     destroy();
   });
@@ -2596,7 +2596,7 @@ describe('history blame and undo', () => {
     expect(text(panel.querySelector('[data-testid="blame-change"]') as HTMLElement)).toContain('Promote by agents/pay-agent Agent (classification not recorded), for erin ⧉, from 2.4.0, finished 2026-10-21 11:00 UTC. Why: “ship the fix”.');
     expect(text(panel)).toContain('Approve by Carol Diaz ⧉');
     expect(text(panel.querySelector('[data-testid="blame-verdicts"]') as HTMLElement)).toContain('pacto.diff');
-    expect(text(panel.querySelector('[data-testid="blame-source"]') as HTMLElement).trim()).toBe('Read from its signed record. The newest change that moved the Stage to sha256:222222222222.');
+    expect(text(panel.querySelector('[data-testid="blame-source"]') as HTMLElement).trim()).toBe('Read from its signed record. The newest change that moved the Stage to sha256:2222222.');
     panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await settle();
     expect(target.querySelector('[data-testid="blame-panel"]')).toBeNull();
@@ -2700,7 +2700,7 @@ describe('history blame and undo', () => {
     undoBtn.click();
     await settle();
     panel = target.querySelector('[data-testid="undo-panel"]') as HTMLElement;
-    expect(text(panel.querySelector('[data-testid="undo-note"]') as HTMLElement).trim()).toBe('Promote to 2.4.0. The Stage changed since, so going back to sha256:111111111111 is a promote.');
+    expect(text(panel.querySelector('[data-testid="undo-note"]') as HTMLElement).trim()).toBe('Promote to 2.4.0. The Stage changed since, so going back to sha256:1111111 is a promote.');
     ([...panel.querySelectorAll('button')].find((b) => b.textContent === 'Plan this promote') as HTMLButtonElement).click();
     await settle();
     expect(fns.plan).toHaveBeenLastCalledWith({ namespace: 'prod', stage: 'pay', type: 'delivery.pacto.trianalab.io/promote', to: D1 });

@@ -6,6 +6,7 @@
   // now, and that station says so in words in the token's tone. Figure draws the wires
   // between the anchors `f0` to `f{n-1}` and walks the token through the slots `tk-{i}`.
   import Node from './Node.svelte';
+  import { plainIds } from '../../lib/format.ts';
   import Token from './Token.svelte';
 
   /** @typedef {{ key: string, label: string, sub: string, tone: string, hatch?: boolean, glyph?: any, shape?: 'circle' | 'square' | 'diamond', reached: boolean, here?: string }} RailStation */
@@ -20,8 +21,8 @@
       {#if token}<span class="rl-slot" data-tok={i}>{#if token.at === i}<Token tone={token.tone} />{/if}</span>{/if}
       <Node tone={s.tone} hatch={s.hatch} glyph={s.glyph ?? ''} shape={s.shape ?? 'circle'} big a="f{i}" m="f{i}" />
       <span class="rl-l">
-        <b><bdi>{s.label}</bdi></b>
-        <span class="t-meta">{s.sub}</span>
+        <b><bdi>{plainIds(s.label)}</bdi></b>
+        <span class="t-meta" title={s.sub}>{plainIds(s.sub)}</span>
         {#if s.here}<span class="badge wrap {BADGE[token?.tone ?? 'accent']} here">{s.here}</span>{/if}
       </span>
     </li>

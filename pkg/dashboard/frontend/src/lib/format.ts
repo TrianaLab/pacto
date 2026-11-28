@@ -269,7 +269,17 @@ export function shortDigest(digest: string | null | undefined, n: number = 8): s
  */
 export function abbreviateDigests(text: string | null | undefined, n: number = 12): string {
   if (!text) return '';
-  return text.replace(/[a-z0-9]+:([0-9a-f]{32,})/g, (_m, hex: string) => `${hex.slice(0, n)}…`);
+  return plainIds(text.replace(/[a-z0-9]+:([0-9a-f]{32,})/g, (_m, hex: string) => `${hex.slice(0, n)}…`));
+}
+
+/**
+ * plainIds is text as a label shows it (#600 Decision 5, fleet.DisplayLabel's twin): every
+ * cluster uid cut to its first 8 characters and every long sha256 digest to its first 7.
+ * The full value stays in the tooltip or a copy control.
+ */
+export function plainIds(text: string | null | undefined): string {
+  return (text ?? '').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]*|sha256:[0-9a-f]{12,}/gi, (id) =>
+    id.startsWith('sha256:') ? id.slice(0, 14) : id.slice(0, 8));
 }
 
 /** Badge class for drift status (locked, drift, unlocked, unknown). */

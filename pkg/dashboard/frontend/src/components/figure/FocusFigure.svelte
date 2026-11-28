@@ -10,6 +10,7 @@
   // the key (HowToRead), so the figure is complete without the drawing. Below 560px the
   // sides stack above and below the subject and the wires give way to the order.
   import { onMount, onDestroy, tick } from 'svelte';
+  import { plainIds } from '../../lib/format.ts';
   import { widthClass } from '../../lib/figure.ts';
   import { wirePaths } from '../../lib/figureLayout.ts';
   import { formatCount } from '../../lib/format.ts';
@@ -62,9 +63,9 @@
   <div class="ff-n" data-a={a} data-ent={n.ent || undefined}>
     <Node tone={figTone(n.tone)} hatch={n.tone === 'unknown'} glyph={n.tone ? NODE_GLYPH[n.tone] ?? '' : ''} />
     <span class="ff-words">
-      {#if n.href}<a class="ff-l" href={n.href} title={n.label}><bdi>{n.label}</bdi></a>{:else}<span class="ff-l" title={n.label}><bdi>{n.label}</bdi></span>{/if}
-      {#if n.sub}<span class="ff-s t-meta" title={n.sub}>{n.sub}</span>{/if}
-      {#if n.edge?.label}<span class="ff-s t-meta" title={n.edge.label}>{n.edge.label}</span>{/if}
+      {#if n.href}<a class="ff-l" href={n.href} title={n.label}><bdi>{plainIds(n.label)}</bdi></a>{:else}<span class="ff-l" title={n.label}><bdi>{plainIds(n.label)}</bdi></span>{/if}
+      {#if n.sub}<span class="ff-s t-meta" title={n.sub}>{plainIds(n.sub)}</span>{/if}
+      {#if n.edge?.label}<span class="ff-s t-meta" title={n.edge.label}>{plainIds(n.edge.label)}</span>{/if}
     </span>
     {#if n.problem && n.tone && n.tone in GLYPH}<ProblemGlyph state={n.tone} subject={n.label} reason={n.problem.reason} href={n.problem.href} />{/if}
   </div>

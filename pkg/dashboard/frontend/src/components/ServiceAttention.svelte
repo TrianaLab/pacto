@@ -10,7 +10,7 @@
   import { hashHref } from '../lib/hashQuery.svelte.ts';
   import { attentionCategoryLabel } from '../lib/entityLabels.ts';
   import { timeLabel } from '../lib/delivery.ts';
-  import { countOf, formatCount } from '../lib/format.ts';
+  import { countOf, formatCount, plainIds } from '../lib/format.ts';
   import { fleetAttentionUrl } from '../lib/router.ts';
   import { ownerContact, df, previewFields } from '../lib/serviceCore.ts';
   import ProblemGlyph from './ProblemGlyph.svelte';
@@ -69,16 +69,16 @@
         <li class="sa-row" data-testid="service-attention-item" data-code={it.code}>
           <ProblemGlyph state={GLYPH_STATE[it.severity] ?? 'unknown'} subject={it.entity?.label || it.entity?.key} reason={it.reason || it.summary} href={hashHref({ drill: drillId(it), dp: null })} />
           <div class="sa-body">
-            <p class="sa-sum"><bdi>{it.summary}</bdi></p>
+            <p class="sa-sum" title={it.summary}><bdi>{plainIds(it.summary)}</bdi></p>
             <p class="sa-meta t-meta">
               <code>{it.code}</code>
               <span>{attentionCategoryLabel(it.category)}</span>
-              {#if it.entity?.kind !== 'service'}<span><bdi>{it.entity?.label || it.entity?.key}</bdi></span>{/if}
+              {#if it.entity?.kind !== 'service'}<span title={it.entity?.key}><bdi>{plainIds(it.entity?.label || it.entity?.key)}</bdi></span>{/if}
               {#if it.source}<span>seen by {it.source}</span>{/if}
               {#if asOf}<span>as of {asOf}</span>{/if}
             </p>
-            {#if it.reason && it.reason !== it.summary}<p class="sa-reason t-body-2">{it.reason}</p>{/if}
-            {#if it.nextStep}<p class="sa-next t-body-2">Next: {it.nextStep}</p>{/if}
+            {#if it.reason && it.reason !== it.summary}<p class="sa-reason t-body-2" title={it.reason}>{plainIds(it.reason)}</p>{/if}
+            {#if it.nextStep}<p class="sa-next t-body-2" title={it.nextStep}>Next: {plainIds(it.nextStep)}</p>{/if}
             {#if it.nextAction}<p class="sa-next t-body-2"><NextActionLink action={it.nextAction} subject={it.caller ?? it.entity} /></p>{/if}
           </div>
         </li>

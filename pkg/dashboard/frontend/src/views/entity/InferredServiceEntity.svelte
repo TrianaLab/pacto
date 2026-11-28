@@ -1,5 +1,6 @@
 <script>
   import { formatDateTime } from '../../lib/dateFormat.ts';
+  import { plainIds } from '../../lib/format.ts';
   import EntityRefList from '../../components/EntityRefList.svelte';
   import PreviewSection from '../../components/PreviewSection.svelte';
   import Fold from '../../components/Fold.svelte';
@@ -60,7 +61,7 @@
 
 <div class="inferred-entity" data-testid="inferred-workload">
   <p class="ie-ident t-body-2" data-testid="inferred-identity">
-    {#if w.cluster}Cluster <bdi>{w.cluster}</bdi>, {/if}namespace <bdi>{w.namespace}</bdi>, {w.kind}. Inferred from <bdi>{src}</bdi>{#if asOf}, as of {asOf}{/if}. {#if w.declarationUnverified}Pacto could not read the Pacto targets in <bdi>{w.namespace}</bdi>, so a contract may describe this workload.{:else}No contract describes this workload.{/if}
+    {#if w.cluster}Cluster <bdi title={w.cluster}>{plainIds(w.cluster)}</bdi>, {/if}namespace <bdi>{w.namespace}</bdi>, {w.kind}. Inferred from <bdi>{src}</bdi>{#if asOf}, as of {asOf}{/if}. {#if w.declarationUnverified}Pacto could not read the Pacto targets in <bdi>{w.namespace}</bdi>, so a contract may describe this workload.{:else}No contract describes this workload.{/if}
   </p>
 
   {#if inferredOwner || inferredDomain}

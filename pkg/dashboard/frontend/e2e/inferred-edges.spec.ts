@@ -48,10 +48,10 @@ test.describe('WASM demo: inferred edges and replaced services', () => {
 
     await openFold(page, 'fold-referenced');
     const line = page.getByTestId('service-replaces');
-    await expect(line).toContainText(/Replaces k8s:5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11\/prod\/Deployment\/experiments · (\d+ minutes?|just now)/, { timeout: T });
+    await expect(line).toContainText(/Replaces k8s:5b0c6c3e\/prod\/Deployment\/experiments · (\d+ minutes?|just now)/, { timeout: T });
     await expect(line.locator('bdi')).toHaveAttribute('title', `k8s:${HUB}/prod/Deployment/experiments`);
     await line.getByRole('button', { name: 'About Replaces' }).click();
-    await expect(line.getByRole('note')).toContainText('Linked by the Pacto target 5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/experiment-service, which runs as the workload.');
+    await expect(line.getByRole('note')).toContainText('Linked by the Pacto target 5b0c6c3e/prod/Deployment/experiment-service, which runs as the workload.');
   });
 
   test('the key of the replaced inferred service opens the declared service with one notice line', async ({ page }) => {
@@ -60,7 +60,7 @@ test.describe('WASM demo: inferred edges and replaced services', () => {
 
     const notice = page.getByTestId('entity-replaced-from');
     await expect(notice).toHaveCount(1, { timeout: T });
-    await expect(notice).toContainText(/^k8s:5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11\/prod\/Deployment\/experiments was replaced by experiment-service .*, linked by Pacto 5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11\/prod\/Deployment\/experiment-service$/);
+    await expect(notice).toContainText(/^k8s:5b0c6c3e\/prod\/Deployment\/experiments was replaced by experiment-service .*, linked by Pacto 5b0c6c3e\/prod\/Deployment\/experiment-service$/);
     await expect(page.getByTestId('inferred-workload')).toHaveCount(0);
     await expect(page.getByTestId('service-contract')).toBeVisible();
   });

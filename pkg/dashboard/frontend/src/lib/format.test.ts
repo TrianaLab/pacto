@@ -1285,3 +1285,14 @@ describe('formatCount', () => {
     expect(formatCount(7)).toBe('7');
   });
 });
+
+describe('plainIds (#600 Decision 5)', async () => {
+  const { plainIds } = await import('./format.ts');
+  it('cuts a cluster uid to 8 characters and a long digest to 7, and leaves the rest', () => {
+    expect(plainIds('k8s:5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/shop/Deployment/x')).toBe('k8s:5b0c6c3e/shop/Deployment/x');
+    expect(plainIds(`ghcr.io/a/b@sha256:${'ab'.repeat(32)}`)).toBe('ghcr.io/a/b@sha256:abababa');
+    expect(plainIds('sha256:abababababab passed')).toBe('sha256:abababa passed');
+    expect(plainIds('sha256:abcdef1 and 2.4.0')).toBe('sha256:abcdef1 and 2.4.0');
+    expect(plainIds(undefined)).toBe('');
+  });
+});

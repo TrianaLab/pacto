@@ -6,6 +6,7 @@
   // stay where the reader is. Picking two revisions writes ?compare=A..B, which the
   // page answers above its figure.
   import { tick } from 'svelte';
+  import { plainIds } from '../../lib/format.ts';
   import { api } from '../../lib/api.ts';
   import { hashParam, replaceHashParams } from '../../lib/hashQuery.svelte.ts';
   import { lastVisit } from '../../lib/lastVisit.ts';
@@ -128,7 +129,7 @@
       <table class="kv-table">
         <caption>Revisions on this page</caption>
         <thead><tr><th scope="col" class="ch-n">Version and read</th><th scope="col" class="ch-c">Class</th><th scope="col">Digest and signers</th></tr></thead>
-        <tbody>{#each steps as s (s.key)}<tr><td class="ch-n"><bdi>{s.version || s.key}{#if s.folded} – {s.through?.version}{/if}</bdi>{#if s.at}<br />{dateOf(s.at)}{/if}</td><td class="ch-c">{classOf(s.class).word}{#if s.folded} ({formatCount(s.folded)}){/if}</td><td class="ch-w"><bdi>{s.digest || ''}</bdi>{#if s.signers?.length}<br /><bdi>{s.signers.join(', ')}</bdi>{/if}</td></tr>{/each}</tbody>
+        <tbody>{#each steps as s (s.key)}<tr><td class="ch-n"><bdi>{s.version || plainIds(s.key)}{#if s.folded} – {s.through?.version}{/if}</bdi>{#if s.at}<br />{dateOf(s.at)}{/if}</td><td class="ch-c">{classOf(s.class).word}{#if s.folded} ({formatCount(s.folded)}){/if}</td><td class="ch-w"><bdi title={s.digest}>{plainIds(s.digest)}</bdi>{#if s.signers?.length}<br /><bdi>{s.signers.join(', ')}</bdi>{/if}</td></tr>{/each}</tbody>
       </table>
     </TableToggle>
   {/if}

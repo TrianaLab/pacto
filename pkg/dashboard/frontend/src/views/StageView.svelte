@@ -3,7 +3,7 @@
   import { api } from '../lib/api.ts';
   import { createProductLoader } from '../lib/productLoader.svelte.ts';
   import { deliveryEnvironmentsUrl, deliveryInboxUrl, deliveryStageUrl, fleetEntityUrl, fleetEntityListUrl, hashForHref } from '../lib/router.ts';
-  import { shortDigest, typeLabel, versionLabel, timeLabel, decisionLabel, applierLine, serverNow } from '../lib/delivery.ts';
+  import { shortDigest, shortDigests, typeLabel, versionLabel, timeLabel, decisionLabel, applierLine, serverNow } from '../lib/delivery.ts';
   import { formatCount } from '../lib/format.ts';
   import { STATE_GLYPH, complianceState } from '../lib/status.ts';
   import { hashParam, hashHref } from '../lib/hashQuery.svelte.ts';
@@ -205,7 +205,7 @@
                 </span>
                 {#if en.reason}<span class="sv-reason">{en.reason}</span>{/if}
                 {#if undo}
-                  <span class="sv-reason" data-field={df(H, 'undoOffers{}.action', 'undoOffers{}.available', 'undoOffers{}.operation', 'undoOffers{}.reason', 'undoOffers{}.to')}>{undo.available ? `Undo available${undo.to ? `, back to ${versionLabel(undo.to, data?.versions)}` : ''}` : `No undo: ${undo.reason}`}</span>
+                  <span class="sv-reason" data-field={df(H, 'undoOffers{}.action', 'undoOffers{}.available', 'undoOffers{}.operation', 'undoOffers{}.reason', 'undoOffers{}.to')}>{undo.available ? `Undo available${undo.to ? `, back to ${versionLabel(undo.to, data?.versions)}` : ''}` : `No undo: ${shortDigests(undo.reason)}`}</span>
                   {#if undo.available}<a class="sv-rec" href={hashHref({ undo: undoOp === en.operation ? null : en.operation, blame: null, record: null })} aria-expanded={undoOp === en.operation} data-testid="stage-undo-link">{undoOp === en.operation ? 'Close the undo' : 'How to undo'}<span class="visually-hidden">{' '}{en.operation}</span></a>{/if}
                 {/if}
                 {#if en.record}

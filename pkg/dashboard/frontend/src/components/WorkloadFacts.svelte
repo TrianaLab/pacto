@@ -1,5 +1,6 @@
 <script>
   import ProvenanceMark from './ProvenanceMark.svelte';
+  import { plainIds } from '../lib/format.ts';
   import { fleetServicesUrl } from '../lib/router.ts';
 
   // What Pacto read from one workload: its group, repository, image, ports and probes,
@@ -48,7 +49,7 @@
     </span>{#if repos.length} <ProvenanceMark label="Where Pacto read the repository" text={`Read from ${repos.map((r) => r.from).join(', ')}`} />{/if}</dd>
   {/if}
   <dt>Image</dt>
-  <dd>{#if w.image}<bdi class="ie-value" title={w.image.value} data-testid="inferred-image">{w.image.value}</bdi> <ProvenanceMark {...mark(w.image.from)} />{:else}<span class="t-meta">{droppedAny('image') ? 'The image was read but not shown (invalid value)' : 'No image was read'}</span>{/if}</dd>
+  <dd>{#if w.image}<bdi class="ie-value" title={w.image.value} data-testid="inferred-image">{plainIds(w.image.value)}</bdi> <ProvenanceMark {...mark(w.image.from)} />{:else}<span class="t-meta">{droppedAny('image') ? 'The image was read but not shown (invalid value)' : 'No image was read'}</span>{/if}</dd>
   <dt>Ports</dt>
   <dd>{#if ports.length}<span class="ie-list">{#each ports as p (p.from)}<span><bdi class="ie-value">{portWords(p)}</bdi></span>{/each}</span> <ProvenanceMark {...mark(ports.map((p) => p.from).join(', '))} />{:else}<span class="t-meta">{droppedAny('ports') ? 'Ports were read but not shown (invalid value)' : 'No ports read'}</span>{/if}</dd>
   <dt>Probes</dt>

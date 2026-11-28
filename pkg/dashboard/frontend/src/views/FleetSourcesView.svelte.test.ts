@@ -254,7 +254,7 @@ describe('FleetSourcesView Clusters block', () => {
       const visible = Array.from(c.children).filter((e) => !e.classList.contains('prov-mark')).map((e) => `${e.textContent} ${e.getAttribute('title') ?? ''}`).join(' ');
       expect(visible).not.toContain(UID.slice(0, 8));
     }
-    expect(cards[0].querySelector('[role="note"]')?.textContent).toContain(UID);
+    expect(cards[0].querySelector('.prov-mark')?.getAttribute('title')).toContain(UID);
     done();
   });
 

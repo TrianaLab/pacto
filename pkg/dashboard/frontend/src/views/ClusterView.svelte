@@ -1,7 +1,7 @@
 <script>
   import { api } from '../lib/api.ts';
   import { fleetSourcesUrl, fleetEntityListUrl, fleetEntityUrl } from '../lib/router.ts';
-  import { formatCount } from '../lib/format.ts';
+  import { formatCount, plainIds } from '../lib/format.ts';
   import { formatDate, formatDateTime } from '../lib/dateFormat.ts';
   import { STATE_GLYPH, STATE_WORD } from '../lib/status.ts';
   import { clusterWord, clusterReason, CLUSTER_NAME_SOURCES, approvedWords } from '../lib/clusters.ts';
@@ -140,7 +140,7 @@
         {#if sources.length}
           <ul class="cv-cards">
             {#each sources as s (s.id)}
-              <li class="cv-card"><a href={fleetEntityUrl('source', s.id)}><bdi>{s.id}</bdi></a><span class="t-meta">{s.kind}{s.status ? ` · ${s.status}` : ''}{s.lastSuccessfulSync ? ` · last read ${formatDate(s.lastSuccessfulSync)}` : ''}</span></li>
+              <li class="cv-card"><a href={fleetEntityUrl('source', s.id)} title={s.id}><bdi>{plainIds(s.id)}</bdi></a><span class="t-meta">{s.kind}{s.status ? ` · ${s.status}` : ''}{s.lastSuccessfulSync ? ` · last read ${formatDate(s.lastSuccessfulSync)}` : ''}</span></li>
             {/each}
           </ul>
         {:else}

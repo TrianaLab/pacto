@@ -3345,7 +3345,7 @@ const openPropose = async (page: Page, stale = false) => {
 // The story's payments service and its 3.0.0 revision (examples/story): prod offers the
 // promote of 3.0.0's artifact, and test runs that artifact with an undo on offer.
 const STORY_PAYMENTS = 'registry.example%252Fstory%2Fpayments';
-const PAYMENTS_300 = 'sha256:a16380137bcba704971cd4258237e24fb8822d93f66bd3f280bd829005665323';
+const PAYMENTS_300 = 'sha256:5cdca7dfd41d00c69287e9c27412ecdc55ffe3cf44bbabfd267289ec9adf708c';
 const PAYMENTS_300_ARTIFACT = 'sha256:d08642a39559182a2b9bc69a8f7ad32e87fa058ebd250087dbc071bf3df809a4';
 const PLAN = /^Plan /;
 
@@ -4857,7 +4857,7 @@ export const ROUTES: Route[] = [
       await chooseRevision(page, '#impact-old-rev', '1.0.0');
       await chooseRevision(page, '#impact-new-rev', '2.0.1');
       await page.getByRole('button', { name: /Compare revisions/ }).click();
-      await page.locator('#sec-affected-consumers > summary').click({ timeout: 30_000 });
+      await page.locator('#sec-affected-consumers .tt-btn').click({ timeout: 30_000 });
       await expect(page.getByTestId('consumer-target-cluster-stale').first()).toBeVisible({ timeout: 30_000 });
       await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
     },

@@ -6,7 +6,7 @@
   import { sourceHealthLabel, sourceHealthTone } from '../lib/entityLabels.ts';
   import { fleetEntityUrl, fleetSourcesUrl } from '../lib/router.ts';
   import { cap } from '../lib/cap.svelte.ts';
-  import { formatCount } from '../lib/format.ts';
+  import { formatCount, plainIds } from '../lib/format.ts';
   import { formatRelative } from '../lib/dateFormat.ts';
   import { hashParam, setHashParams } from '../lib/hashQuery.svelte.ts';
   import ShowAll from './ShowAll.svelte';
@@ -97,7 +97,7 @@
                 <details class="disclosure dp-why">
                   <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span>More details</summary>
                   {#if why(r)}<ul class="t-meta">{#each r.limitations as l}<li>{l.message}</li>{/each}</ul>{/if}
-                  {#if r.details?.length}<ul class="t-meta">{#each r.details as d}<li><bdi>{d}</bdi></li>{/each}</ul>{/if}
+                  {#if r.details?.length}<ul class="t-meta">{#each r.details as d}<li title={d}><bdi>{plainIds(d)}</bdi></li>{/each}</ul>{/if}
                   {#if r.hint}<p class="dp-hint t-meta">Proposal to review: <Copyable value={r.hint} label="proposal" /></p>{/if}
                 </details>
               {/if}

@@ -6,7 +6,7 @@
 import { TIME_PRESETS, timeBounds, isoMinute } from './timeRange.ts';
 import { api } from './api.ts';
 import type { DeliveryDecision, DeliveryEnvironments, DeliveryInbox, DeliveryOffer, DeliveryOperation } from './api.ts';
-import { formatCount } from './format.ts';
+import { formatCount, plainIds } from './format.ts';
 
 /** The operation type that hands resource changes to a provider's adapter. */
 export const PROVISION_TYPE = 'delivery.pacto.trianalab.io/provision';
@@ -97,7 +97,7 @@ export function versionLabel(digest: string | undefined, versions: Record<string
  * version a digest carries when versions knows it.
  */
 export function shortDigests(text: string | undefined, versions?: Record<string, string> | null): string {
-  return (text ?? '').replace(/sha256:([0-9a-f]{12})[0-9a-f]{52}/g, (d, hex) => (versions?.[d] ? `${versions[d]} (${hex})` : `sha256:${hex}`));
+  return plainIds((text ?? '').replace(/sha256:([0-9a-f]{12})[0-9a-f]{52}/g, (d, hex) => (versions?.[d] ? `${versions[d]} (${hex})` : d)));
 }
 
 /** A piece of text, or a digest in it: short to read, full to hover and copy. */
@@ -117,12 +117,12 @@ export function digestParts(text: string | undefined, known: (string | undefined
   let last = 0;
   for (const m of s.matchAll(/sha256:[0-9a-f]{12}(?:[0-9a-f]{52})?(?![0-9a-f])/g)) {
     const idx = m.index ?? 0;
-    if (idx > last) out.push({ text: s.slice(last, idx) });
+    if (idx > last) out.push({ text: plainIds(s.slice(last, idx)) });
     const hits = m[0].length === 71 ? [m[0]] : [...new Set(known.filter((k) => k?.length === 71 && k.startsWith(m[0])))];
-    out.push(hits.length === 1 ? { text: shortDigest(hits[0]), full: hits[0] } : { text: m[0] });
+    out.push(hits.length === 1 ? { text: shortDigest(hits[0]), full: hits[0] } : { text: plainIds(m[0]) });
     last = idx + m[0].length;
   }
-  if (last < s.length) out.push({ text: s.slice(last) });
+  if (last < s.length) out.push({ text: plainIds(s.slice(last)) });
   return out;
 }
 
@@ -183,7 +183,7 @@ export function sentence(text: string | undefined): string {
 export function shortDigest(d: string | undefined): string {
   if (!d) return '';
   const hex = d.replace(/^sha256:/, '');
-  return /^[0-9a-f]{13,}$/i.test(hex) ? hex.slice(0, 12) : hex;
+  return /^[0-9a-f]{13,}$/i.test(hex) ? hex.slice(0, 12) : plainIds(hex);
 }
 
 /**

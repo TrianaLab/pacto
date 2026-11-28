@@ -48,7 +48,7 @@ test.describe('WASM demo: a declaration replaces its inferred service', () => {
     await expect(row('owner')).toBeVisible();
 
     // The replaced twin: one line and the workload it showed.
-    await expect(fold.getByTestId('field-provenance-replacement')).toContainText(`Declared by ana@acme.example from inferred k8s:${HUB}/billing/Deployment/invoices`);
+    await expect(fold.getByTestId('field-provenance-replacement')).toContainText(`Declared by ana@acme.example from inferred k8s:${HUB.slice(0, 8)}/billing/Deployment/invoices`);
     await expect(fold).toContainText('registry.example.com/billing/invoices:0.9.0');
   });
 
@@ -58,7 +58,7 @@ test.describe('WASM demo: a declaration replaces its inferred service', () => {
 
     await openFold(page, 'fold-referenced');
     const line = page.getByTestId('service-replaces');
-    await expect(line).toContainText(`Replaces k8s:${HUB}/billing/Deployment/invoices`, { timeout: T });
+    await expect(line).toContainText(`Replaces k8s:${HUB.slice(0, 8)}/billing/Deployment/invoices`, { timeout: T });
     await line.getByRole('button', { name: 'About Replaces' }).click();
     await expect(line.getByRole('note')).toContainText(/^Declared by ana@acme\.example from this inferred service in revision invoices@sha256:/);
   });
@@ -69,7 +69,7 @@ test.describe('WASM demo: a declaration replaces its inferred service', () => {
 
     const notice = page.getByTestId('entity-replaced-from');
     await expect(notice).toHaveCount(1, { timeout: T });
-    await expect(notice).toHaveText(`k8s:${HUB}/billing/Deployment/invoices was replaced by invoices`);
+    await expect(notice).toHaveText(`k8s:${HUB.slice(0, 8)}/billing/Deployment/invoices was replaced by invoices`);
     await expect(page.getByTestId('inferred-workload')).toHaveCount(0);
     await expect(page.getByTestId('field-provenance-fold')).toBeVisible();
   });

@@ -4,7 +4,7 @@
   import { createProductLoader } from '../lib/productLoader.svelte.ts';
   import { deliveryHistoryUrl, deliveryEnvironmentsUrl, deliveryInboxUrl, fleetEntityUrl } from '../lib/router.ts';
   import { deliveryServiceUrl } from '../lib/deliveryLinks.svelte.ts';
-  import { shortDigest, levelLabel, levelHelp, shadowLabel, heldButRan, timeLabel, sentence, andList, exceptList, exceptParam, offerLabel, offerRequest, checkText, applierLine, serverNow, placementTip, pausedTip, promotionOwnedText } from '../lib/delivery.ts';
+  import { shortDigest, shortDigests, levelLabel, levelHelp, shadowLabel, heldButRan, timeLabel, sentence, andList, exceptList, exceptParam, offerLabel, offerRequest, checkText, applierLine, serverNow, placementTip, pausedTip, promotionOwnedText } from '../lib/delivery.ts';
   import { urlInt, limitParam } from '../lib/paging.ts';
   import { formatCount, countOf } from '../lib/format.ts';
   import Pager from '../components/Pager.svelte';
@@ -231,8 +231,8 @@
             {#each r.offers as o (o.action + (o.operation ?? ''))}
               <span class="ev-offer">
                 <Button size="sm" disabled={!o.available} onclick={(e) => act(e, r, o)} aria-label={offerName(svc, env, r, o)}
-                  title={o.available && o.action === 'promote' && o.to ? `Promote to ${offerRequest(r, o).version || o.to}` : o.reason}>{offerLabel(o.action)}</Button>
-                {#if !o.available}<span class="t-meta">{offerLabel(o.action)}: {o.reason}</span>{/if}
+                  title={o.available && o.action === 'promote' && o.to ? `Promote to ${offerRequest(r, o).version || o.to}` : shortDigests(o.reason)}>{offerLabel(o.action)}</Button>
+                {#if !o.available}<span class="t-meta">{offerLabel(o.action)}: {shortDigests(o.reason)}</span>{/if}
               </span>
             {/each}
           </span>

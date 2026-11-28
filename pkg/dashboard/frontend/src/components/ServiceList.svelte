@@ -24,7 +24,7 @@
   import Pager from './Pager.svelte';
   import ListSort from './ListSort.svelte';
   import { urlInt, limitParam, pastEnd } from '../lib/paging.ts';
-  import { formatCount } from '../lib/format.ts';
+  import { formatCount, plainIds } from '../lib/format.ts';
   import { PHASE_WORDS } from '../lib/provisioning.ts';
   import { flip } from 'svelte/animate';
   import { MOTION, dur } from '../lib/motion.ts';
@@ -498,13 +498,13 @@
           {#if ref.contributedBy}
             <!-- A service only a producer's contribution describes: no workload, so no image. -->
             <EntityLink {ref} showStatus={false} showKind={false}>
-              <span class="pl-owner sv-image" title={`Contributed by ${ref.contributedBy}`}><bdi>Contributed by {ref.contributedBy}</bdi></span>
+              <span class="pl-owner sv-image" title={`Contributed by ${ref.contributedBy}`}><bdi>Contributed by {plainIds(ref.contributedBy)}</bdi></span>
               <span class="pl-num">inferred</span>
             </EntityLink>
             <ProvenanceMark label={`Inferred: contributed by ${ref.contributedBy}`} text={`Inferred: contributed by ${ref.contributedBy}; a producer's record, never a contract, and it never clears a gate.`} />
           {:else if ref.declaration === 'inferred'}
             <EntityLink {ref} showStatus={false} showKind={false}>
-              <span class="pl-owner sv-image" title={ref.image || 'No image read'}><bdi>{ref.image || 'No image read'}</bdi>{#if ref.group}<span class="sv-group t-meta" title={ref.group.label}><bdi>{ref.group.label}</bdi></span>{/if}</span>
+              <span class="pl-owner sv-image" title={ref.image || 'No image read'}><bdi>{plainIds(ref.image) || 'No image read'}</bdi>{#if ref.group}<span class="sv-group t-meta" title={ref.group.label}><bdi>{plainIds(ref.group.label)}</bdi></span>{/if}</span>
               <span class="pl-num">inferred</span>
             </EntityLink>
             <ProvenanceMark label={`Inferred service: from its ${ref.secondary || 'workload'}`} text={`Inferred from the ${ref.secondary || 'workload'} ${ref.label} in ${ref.scope || 'an unknown namespace'}: ${ref.declarationUnverified ? 'Pacto could not read the Pacto targets there, so a contract may describe it.' : 'no contract describes it.'}`} />

@@ -603,7 +603,7 @@ describe('ServiceList — inferred services (509-S1)', () => {
     expect(row.querySelector('.prov-mark button')?.getAttribute('aria-label')).toBe('Inferred service: from its Deployment');
     const img = row.querySelector('.sv-image') as HTMLElement;
     expect(img.getAttribute('title')).toBe('ghcr.io/acme/cart@sha256:0123456789abcdef');
-    expect(img.querySelector('bdi')?.textContent).toBe('ghcr.io/acme/cart@sha256:0123456789abcdef');
+    expect(img.querySelector('bdi')?.textContent).toBe('ghcr.io/acme/cart@sha256:0123456');
     // The mark sits beside the link, never inside it (no button inside an anchor).
     expect(row.querySelector('a.entity-link .prov-mark')).toBeNull();
     // Muted by the text token and nothing else: a fade fails axe on text.

@@ -1,5 +1,6 @@
 <script>
   import { api } from '../lib/api.ts';
+  import { plainIds } from '../lib/format.ts';
   import { acceptSignUrl } from '../lib/declare.ts';
   import { session } from '../lib/session.svelte.ts';
   import Copyable from './Copyable.svelte';
@@ -144,10 +145,10 @@
         {@const next = answer.refusal.cli || answer.refusal.command}
         {#if isCommand(next)}<Copyable value={next} label="command" />{:else if next}<p class="apr-text" data-testid="accept-refusal-next">Next: {next}</p>{/if}
       {:else if answer?.plan}
-        <p class="apr-text">Signs one record for <bdi title={answer.plan.subject}>{answer.plan.subject}</bdi>. {answer.plan.whoMayAccept}</p>
+        <p class="apr-text">Signs one record for <bdi title={answer.plan.subject}>{plainIds(answer.plan.subject)}</bdi>. {answer.plan.whoMayAccept}</p>
         <ul class="apr-list">
           {#each answer.plan.ranges ?? [] as r (r.field)}
-            <li><code><bdi>{r.field}</bdi></code> <bdi>{r.value}</bdi>{#if r.source}{" "}<span class="apr-src">from <bdi title={r.source}>{r.source}</bdi></span>{/if}</li>
+            <li><code><bdi>{r.field}</bdi></code> <bdi>{r.value}</bdi>{#if r.source}{" "}<span class="apr-src">from <bdi title={r.source}>{plainIds(r.source)}</bdi></span>{/if}</li>
           {/each}
         </ul>
         {#each waiting as a (a.record + a.state)}

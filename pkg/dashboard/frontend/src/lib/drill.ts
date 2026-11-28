@@ -319,7 +319,7 @@ export function buildDrill(inp: DrillInput): DrillModel {
   const svcName = inp.service?.entity.label || it.service || '';
   return {
     story,
-    headline: `${it.label}: ${it.reason}`,
+    headline: shortDigests(`${it.label}: ${it.reason}`),
     chain,
     // Open at the last level before the origin: the context is on screen, one zoom from the cause.
     start: Math.max(0, head.length - 1),

@@ -115,7 +115,7 @@ export const CSS_BUDGET_OVER: Record<string, number> = {
 export const LAYOUT_COHESION_PENDING: Record<'stretchedGroup' | 'unthemedField' | 'noUidLabels', string[]> = {
   stretchedGroup: [],
   unthemedField: [],
-  // ponytail: the pages whose labels still carry a raw uid or digest (repository paths
-  // with a cluster uid, k8s: workload keys, image digests); P39 empties it.
-  noUidLabels: ['changes', 'delivery-autonomy', 'delivery-change', 'delivery-environments', 'delivery-history', 'delivery-inbox', 'delivery-publish', 'fleet', 'fleet-cluster', 'fleet-entity:external', 'fleet-entity:revision', 'fleet-entity:service', 'fleet-entity:target', 'fleet-offerings', 'fleet-overview', 'fleet-sources', 'metrics-runs'],
+  // Empty since P35: every label goes through plainIds (lib/format.ts), the full value in
+  // its title or copy control. It stays empty; P39 asserts it.
+  noUidLabels: [],
 };

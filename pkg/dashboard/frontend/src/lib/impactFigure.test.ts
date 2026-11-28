@@ -248,7 +248,7 @@ describe('eventModel (an event answer)', () => {
   it('words removal and regression from the event kind', () => {
     expect(eventModel(event({ breaks: 1 }, { ev: { kind: 'removed' } })).lead).toBe('If redis is removed');
     expect(eventModel(event({ breaks: 1 }, { ev: { kind: 'regressed', revision: '1.2.0' } })).lead).toBe('If redis regressed at 1.2.0');
-    expect(eventModel(event({ breaks: 1 }, { ev: { kind: 'regressed', revision: `sha256:${'a'.repeat(64)}` } })).lead).toBe('If redis regressed at sha256:aaaaaaaaaaaa');
+    expect(eventModel(event({ breaks: 1 }, { ev: { kind: 'regressed', revision: `sha256:${'a'.repeat(64)}` } })).lead).toBe('If redis regressed at sha256:aaaaaaa');
   });
   it('draws an Attention lane only when a consumer needs attention', () => {
     const changed = eventModel(event({ attention: 3 }, { ev: { kind: 'changed', external: 'stripe' } }));

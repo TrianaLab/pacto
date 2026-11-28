@@ -5,6 +5,7 @@
   import { deliveryChangeUrl } from '../lib/router.ts';
   import { typeLabel, predictionLabel, shortDigest, sentence, timeLabel, outcomeTone, isProvision } from '../lib/delivery.ts';
   import VerdictList from './VerdictList.svelte';
+  import DigestText from './DigestText.svelte';
   import RefusalNotice from './RefusalNotice.svelte';
   import Button from '../lib/primitives/Button.svelte';
   import { hold, UNDO_MS } from '../lib/actions.ts';
@@ -124,7 +125,7 @@
     {#if plan.order?.moveFirst?.length || plan.order?.unknown?.length}
       <div data-testid="plan-order"><p class="t-body-2"><strong>What must move first</strong></p>
         <ul class="pp-list t-body-2">
-          {#each plan.order.moveFirst ?? [] as m, i (i)}<li><bdi>{m.message}</bdi></li>{/each}
+          {#each plan.order.moveFirst ?? [] as m, i (i)}<li><bdi><DigestText text={m.message} /></bdi></li>{/each}
           {#each plan.order.unknown ?? [] as u, i (i)}<li class="pp-unknown">Not known: <bdi>{u}</bdi></li>{/each}
         </ul></div>
     {/if}

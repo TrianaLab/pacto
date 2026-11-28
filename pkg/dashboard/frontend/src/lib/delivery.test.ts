@@ -154,10 +154,10 @@ describe('names and versions', () => {
   });
 
   it('shortens full digests inside sentences and turns notes into sentences', () => {
-    expect(shortDigests(`promote ${D} on Stage x`)).toBe('promote sha256:abababababab on Stage x');
+    expect(shortDigests(`promote ${D} on Stage x`)).toBe('promote sha256:abababa on Stage x');
     expect(shortDigests(undefined)).toBe('');
     expect(shortDigests(`${D} -> x`, { [D]: '2.4.0' })).toBe('2.4.0 (abababababab) -> x');
-    expect(sentence(`the Stage runs ${D}`)).toBe('The Stage runs sha256:abababababab.');
+    expect(sentence(`the Stage runs ${D}`)).toBe('The Stage runs sha256:abababa.');
     expect(sentence('Done!')).toBe('Done!');
     expect(sentence('  ')).toBe('');
     expect(sentence(undefined)).toBe('');
@@ -182,9 +182,9 @@ describe('names and versions', () => {
     const E = 'sha256:' + 'ab'.repeat(6) + 'cd'.repeat(26);
     expect(digestParts(`from ${D} on`)).toEqual([{ text: 'from ' }, { text: 'abababababab', full: D }, { text: ' on' }]);
     expect(digestParts('seq 2 from sha256:abababababab', [D, undefined, 'x'])).toEqual([{ text: 'seq 2 from ' }, { text: 'abababababab', full: D }]);
-    expect(digestParts('sha256:abababababab', [D, E])).toEqual([{ text: 'sha256:abababababab' }]);
+    expect(digestParts('sha256:abababababab', [D, E])).toEqual([{ text: 'sha256:abababa' }]);
     expect(digestParts('sha256:abababababab', [D, D])).toEqual([{ text: 'abababababab', full: D }]);
-    expect(digestParts('sha256:ababababababab is not one')).toEqual([{ text: 'sha256:ababababababab is not one' }]);
+    expect(digestParts('sha256:ababababababab is not one')).toEqual([{ text: 'sha256:abababa is not one' }]);
     expect(digestParts(undefined)).toEqual([]);
     // A fork: the record the history kept is known by its short id; a whole id in the text is cut short too.
     const F = 'sha256:' + 'ef'.repeat(32);

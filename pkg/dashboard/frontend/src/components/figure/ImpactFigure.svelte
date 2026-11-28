@@ -18,7 +18,7 @@
   import AnswerCard from './AnswerCard.svelte';
   import EntityLink from '../EntityLink.svelte';
   import { impactModel, eventModel, eventPhrase, eventQuestion, eventStamp, answerText, reachWords } from '../../lib/impactFigure.ts';
-  import { formatCount, countOf } from '../../lib/format.ts';
+  import { formatCount, countOf, plainIds } from '../../lib/format.ts';
   import { formatRelative } from '../../lib/dateFormat.ts';
   import { hashForHref } from '../../lib/router.ts';
   import { elidable } from '../../lib/elide.ts';
@@ -46,7 +46,7 @@
     { label: 'The line under a lane counts its consumers per cluster' },
   ];
   const gateLine = $derived.by(() => {
-    const r = impact.gateReason ?? '';
+    const r = plainIds(impact.gateReason);
     return `${m.gate?.says ?? ''}${r ? `: ${r}` : ''}${/[.!?]$/.test(r) ? '' : '.'}`;
   });
 </script>

@@ -7,6 +7,7 @@
   // with a link to the record. The modal dialog keeps focus inside and gives it back
   // to the opener when it closes (UX review A3).
   import { tick } from 'svelte';
+  import { plainIds } from '../lib/format.ts';
   import { ACTION_SPECS, UNDO_MS, hold } from '../lib/actions.ts';
   import RefusalNotice from './RefusalNotice.svelte';
   import Button from '../lib/primitives/Button.svelte';
@@ -88,7 +89,7 @@
   {#if plan.length}
     <ul class="ca-plan" data-testid="confirm-plan">{#each plan as line, i (i)}<li>{line}</li>{/each}</ul>
   {/if}
-  {#if impact}<p class="ca-impact" data-testid="confirm-impact">{impact}</p>{/if}
+  {#if impact}<p class="ca-impact" data-testid="confirm-impact">{plainIds(impact)}</p>{/if}
   {#if why}<p class="t-meta" data-testid="confirm-why">{why}</p>{/if}
 
   {#if stage === 'review'}

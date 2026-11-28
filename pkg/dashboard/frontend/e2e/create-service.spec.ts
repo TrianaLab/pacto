@@ -78,7 +78,7 @@ test.describe('create a service from a golden path', () => {
       await createServiceRoute('published', 'invoices', 'team-billing')(page);
       const result = page.getByTestId('create-service').getByTestId('create-result');
       await expect(result).toBeFocused();
-      await expect(result).toContainText(/Published ghcr\.io\/.+\/invoices@sha256:[0-9a-f]{64} by alice@acme\.io/);
+      await expect(result).toContainText(/Published ghcr\.io\/.+\/invoices@sha256:[0-9a-f]{7} by alice@acme\.io/);
       await expect(result).toContainText('It shows in the fleet within a minute, declared at 0.1.0 with nothing delivered');
       await expect(result).toContainText(/Start the folder.*pacto init invoices --from oci:\/\//s);
       await expect(result).toContainText(/Optional, with your own Git token.*gh repo create <org>\/invoices --private --clone/s);
