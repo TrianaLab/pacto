@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -368,6 +369,31 @@ func TestGatesRefuseInternalAddresses(t *testing.T) {
 	}
 	if _, err := NewGates([]ProviderConfig{{Name: "dd", Type: ProviderHTTP, URL: "https://hooks.example", AllowPrivate: true}}, odd, openAny); err != nil {
 		t.Errorf("allowPrivate with any transport: %v", err)
+	}
+}
+
+// TestGatesRefuseAProxiedProvider: an HTTP(S) proxy picks the address it
+// reaches, past the dial check, so a provider the proxy would carry is
+// refused unless it sets allowPrivate.
+func TestGatesRefuseAProxiedProvider(t *testing.T) {
+	var hit atomic.Bool
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hit.Store(true)
+		_, _ = io.WriteString(w, `{"subject":"`+dA+`","result":"Pass","citation":{"q":"up"}}`)
+	}))
+	defer proxy.Close()
+	via, _ := url.Parse(proxy.URL)
+	client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(via)}}
+	for name, allow := range map[string]bool{"refused": false, "allowPrivate": true} {
+		hit.Store(false)
+		gates, err := NewGates([]ProviderConfig{{Name: "dd", Type: ProviderHTTP, URL: "http://10.0.0.7:8080", AllowPlainHTTP: true, AllowPrivate: allow}}, client, openAny)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v := gates["dd"].Check(context.Background(), gateIn(), nil)
+		if allow != (v.Result == Pass) || allow != hit.Load() || !allow && !strings.Contains(v.Message, "allowPrivate") {
+			t.Errorf("%s: %+v, proxy reached %v", name, v, hit.Load())
+		}
 	}
 }
 

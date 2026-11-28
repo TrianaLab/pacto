@@ -177,8 +177,12 @@ func checkProviderURL(c ProviderConfig) error {
 // does not set allowPrivate. The check reads Unknown, never Pass.
 var errInternalProvider = errors.New("its address is loopback, private or link-local, and the provider does not set allowPrivate")
 
-// providerClient is client with its dials kept off internal addresses,
-// unless the provider sets allowPrivate.
+// errProxiedProvider is a provider request an HTTP(S) proxy would carry:
+// the proxy picks the address it reaches, past the dial check.
+var errProxiedProvider = errors.New("it would go through the HTTP(S) proxy the environment names, which reaches addresses the promoter cannot check, and the provider does not set allowPrivate")
+
+// providerClient is client with its dials kept off internal addresses and
+// its requests off any proxy, unless the provider sets allowPrivate.
 func providerClient(client *http.Client, c ProviderConfig) (*http.Client, error) {
 	if c.AllowPrivate {
 		return client, nil
@@ -187,8 +191,20 @@ func providerClient(client *http.Client, c ProviderConfig) (*http.Client, error)
 	if client.Transport != nil && !ok {
 		return nil, fmt.Errorf("gate provider %q: its client's transport cannot be kept off internal addresses: set allowPrivate", c.Name)
 	}
+	if base == nil {
+		base = http.DefaultTransport.(*http.Transport)
+	}
+	direct := base.Clone()
+	if proxy := base.Proxy; proxy != nil {
+		direct.Proxy = func(r *http.Request) (*url.URL, error) {
+			if u, err := proxy(r); err != nil || u != nil {
+				return nil, errProxiedProvider
+			}
+			return nil, nil
+		}
+	}
 	guarded := *client
-	guarded.Transport = netguard.Transport(base, errInternalProvider, nil)
+	guarded.Transport = netguard.Transport(direct, errInternalProvider, nil)
 	return &guarded, nil
 }
 

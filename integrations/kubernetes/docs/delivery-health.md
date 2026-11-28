@@ -75,7 +75,8 @@ redirect: a provider that answers one gets Unknown.
 
 A provider inside the cluster sets `allowPrivate: true`. Without it the
 promoter refuses a private or loopback address after name resolution, and the
-checks are Unknown.
+checks are Unknown. It also refuses a provider that `HTTPS_PROXY` would carry,
+since the proxy picks the address: list the host in `NO_PROXY`.
 
 A provider inside the cluster often has a certificate from an internal CA.
 Put that CA's PEM certificates in a ConfigMap in `delivery.namespace` and name

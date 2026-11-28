@@ -865,7 +865,8 @@ delivery:
     # Pass signed. Plain http works only on loopback, or with `allowPlainHTTP: true` on a test cluster.
     # The promoter dials a loopback, private or link-local address (a provider inside the cluster)
     # only for a provider that sets `allowPrivate: true`; it checks the address after name resolution,
-    # and a refused provider's checks are Unknown.
+    # and a refused provider's checks are Unknown. It sends a provider through an HTTP(S) proxy
+    # (HTTPS_PROXY) only with `allowPrivate: true`, since the proxy picks the address; list the host in NO_PROXY instead.
     # An `eval` provider also needs `signers`: the runners whose signed answers it trusts, each
     # `{name, publicKey}` or `{name, identity, issuer, trustedRoot}`. An answer no signer signed is
     # Unknown, and the verdict names the runner that signed it. Each provider's name and type (never its
