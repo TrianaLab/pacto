@@ -12,32 +12,62 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 )
 
+// apiDoc is the part of the dashboard's API document the guard test reads.
+type apiDoc struct {
+	Components struct {
+		SecuritySchemes map[string]struct{ Type, In, Name string } `json:"securitySchemes"`
+	} `json:"components"`
+	Paths map[string]map[string]struct {
+		Security []map[string][]string `json:"security"`
+	} `json:"paths"`
+}
+
+// requires reports whether one alternative of security names every scheme.
+func requires(security []map[string][]string, schemes ...string) bool {
+	return slices.ContainsFunc(security, func(r map[string][]string) bool {
+		return !slices.ContainsFunc(schemes, func(s string) bool { _, ok := r[s]; return !ok })
+	})
+}
+
+// guardCall sends one request through a middleware and returns its status.
+type guardCall struct {
+	h      http.Handler
+	method string
+	url    string
+}
+
+func (g guardCall) send(cookie *http.Cookie, csrf, origin string) int {
+	r := httptest.NewRequest(g.method, g.url, nil)
+	if cookie != nil {
+		r.AddCookie(cookie)
+	}
+	if csrf != "" {
+		r.Header.Set(CSRFHeader, csrf)
+	}
+	if origin != "" {
+		r.Header.Set("Origin", origin)
+	}
+	return serve(g.h, r).Code
+}
+
 // TestOpenAPIDeclaresWhatTheGuardChecks: the dashboard's API document
 // declares the credentials this middleware checks, by the names it reads, on
 // every state-changing route, and the middleware refuses each such route
 // without them: a shared dashboard without a session (401) and with one but
 // without a same-origin Origin or the CSRF header (403); a local dashboard's
-// delivery routes without the launch token (403).
+// delivery routes without the launch token or the CSRF header (403).
 func TestOpenAPIDeclaresWhatTheGuardChecks(t *testing.T) {
 	raw, err := dashboard.ExportOpenAPI()
 	if err != nil {
 		t.Fatal(err)
 	}
-	var doc struct {
-		Components struct {
-			SecuritySchemes map[string]struct{ Type, In, Name string } `json:"securitySchemes"`
-		} `json:"components"`
-		Paths map[string]map[string]struct {
-			Security []map[string][]string `json:"security"`
-		} `json:"paths"`
-	}
+	var doc apiDoc
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	schemes := doc.Components.SecuritySchemes
 	for name, want := range map[string]string{dashboard.SecuritySession: SessionCookie, dashboard.SecurityLaunch: launchCookie, dashboard.SecurityCSRF: CSRFHeader} {
-		if schemes[name].Type != "apiKey" || schemes[name].Name != want {
-			t.Errorf("security scheme %q = %+v, want the guard's %q", name, schemes[name], want)
+		if s := doc.Components.SecuritySchemes[name]; s.Type != "apiKey" || s.Name != want {
+			t.Errorf("security scheme %q = %+v, want the guard's %q", name, s, want)
 		}
 	}
 
@@ -45,10 +75,11 @@ func TestOpenAPIDeclaresWhatTheGuardChecks(t *testing.T) {
 	o := newTestOIDC(t, f)
 	shared := NewShared(o, nil).Middleware(echo(&State{}))
 	c := cookieNamed(t, login(t, o, f, ""), SessionCookie)
-	sess := o.sessions[c.Value]
+	csrf := o.sessions[c.Value].CSRF
 	local, launch := launched(t)
 	localH := local.Middleware(echo(&State{}))
 	param := regexp.MustCompile(`\{[^}]+\}`)
+	const dash = "https://dash.example"
 
 	var mutating int
 	for path, ops := range doc.Paths {
@@ -58,58 +89,21 @@ func TestOpenAPIDeclaresWhatTheGuardChecks(t *testing.T) {
 				continue
 			}
 			mutating++
-			delivery := strings.HasPrefix(path, "/api/delivery/")
-			if len(op.Security) == 0 || !slices.ContainsFunc(op.Security, func(r map[string][]string) bool {
-				_, s := r[dashboard.SecuritySession]
-				_, x := r[dashboard.SecurityCSRF]
-				return s && x
-			}) {
-				t.Errorf("%s %s declares no session with its CSRF token: %v", m, path, op.Security)
+			at := m + " " + path
+			if !requires(op.Security, dashboard.SecuritySession, dashboard.SecurityCSRF) {
+				t.Errorf("%s declares no session with its CSRF token: %v", at, op.Security)
 			}
-			url := param.ReplaceAllString(path, "x")
-			send := func(h http.Handler, host string, cookie *http.Cookie, csrf, origin string) int {
-				r := httptest.NewRequest(m, host+url, nil)
-				if cookie != nil {
-					r.AddCookie(cookie)
-				}
-				if csrf != "" {
-					r.Header.Set(CSRFHeader, csrf)
-				}
-				if origin != "" {
-					r.Header.Set("Origin", origin)
-				}
-				return serve(h, r).Code
+			g := guardCall{shared, m, dash + param.ReplaceAllString(path, "x")}
+			got := []int{g.send(nil, "", ""), g.send(c, csrf, ""), g.send(c, csrf, "https://evil.example"), g.send(c, "", dash), g.send(c, csrf, dash)}
+			if want := []int{401, 403, 403, 403, http.StatusTeapot}; !slices.Equal(got, want) {
+				t.Errorf("shared %s: no session, no origin, cross origin, no csrf, all = %v, want %v", at, got, want)
 			}
-			const dash = "https://dash.example"
-			for name, got := range map[string]int{
-				"no session":   send(shared, dash, nil, "", ""),
-				"no origin":    send(shared, dash, c, sess.CSRF, ""),
-				"cross origin": send(shared, dash, c, sess.CSRF, "https://evil.example"),
-				"no csrf":      send(shared, dash, c, "", dash),
-			} {
-				want := http.StatusForbidden
-				if name == "no session" {
-					want = http.StatusUnauthorized
-				}
-				if got != want {
-					t.Errorf("shared %s %s, %s: %d, want %d", m, path, name, got, want)
-				}
-			}
-			if got := send(shared, dash, c, sess.CSRF, dash); got != http.StatusTeapot {
-				t.Errorf("shared %s %s with session, CSRF and origin: %d, want through", m, path, got)
-			}
-			if !delivery {
+			if !strings.HasPrefix(path, "/api/delivery/") {
 				continue
 			}
-			const loop = "http://127.0.0.1:3000"
-			if got := send(localH, loop, nil, local.launchCSRF, ""); got != http.StatusForbidden {
-				t.Errorf("local %s %s without the launch token: %d", m, path, got)
-			}
-			if got := send(localH, loop, launch, "", ""); got != http.StatusForbidden {
-				t.Errorf("local %s %s without CSRF: %d", m, path, got)
-			}
-			if !slices.ContainsFunc(op.Security, func(r map[string][]string) bool { _, ok := r[dashboard.SecurityLaunch]; return ok }) {
-				t.Errorf("%s %s declares no launch token", m, path)
+			l := guardCall{localH, m, "http://127.0.0.1:3000" + param.ReplaceAllString(path, "x")}
+			if got := []int{l.send(nil, local.launchCSRF, ""), l.send(launch, "", "")}; !slices.Equal(got, []int{403, 403}) || !requires(op.Security, dashboard.SecurityLaunch, dashboard.SecurityCSRF) {
+				t.Errorf("local %s: no launch token, no csrf = %v; declared %v", at, got, op.Security)
 			}
 		}
 	}
