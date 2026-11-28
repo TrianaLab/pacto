@@ -3,7 +3,9 @@ The installation's lists under profile idp (idp.allowed), for the reference
 compositions, which re-check every value they read against them: a raw XR
 outside the lists composes nothing. Names, issuer URLs, client IDs and the
 client Secret's name and key; never a secret value. Beside them, the operator
-chart a member environment installs (idp.member, at this chart's version).
+chart a member environment installs (idp.member: at this chart's version or
+its digest, over plain HTTP from an insecure registry, with the platform's
+extra values).
 Crossplane's ServiceAccount may get only these two ConfigMaps and the listed
 client Secrets, by name.
 */}}
@@ -20,6 +22,7 @@ client Secrets, by name.
 {{- $providers = append $providers $p }}
 {{- $secrets = append $secrets .clientSecret.name }}
 {{- end }}
+{{- $memberChart := dig "member" "chart" "oci://ghcr.io/trianalab/pacto-operator/charts/pacto-operator" $idp }}
 {{- /* ponytail: Crossplane's ServiceAccount is upstream's crossplane, in this release's namespace when the chart installs it and in crossplane-system otherwise. */}}
 {{- $crossplaneNS := ternary .Release.Namespace "crossplane-system" (dig "crossplane" "install" false $idp) }}
 apiVersion: v1
@@ -45,8 +48,18 @@ metadata:
   labels:
     {{- $labels | nindent 4 }}
 data:
-  chart: {{ dig "member" "chart" "oci://ghcr.io/trianalab/pacto-operator/charts/pacto-operator" $idp | quote }}
+  chart: {{ $memberChart | quote }}
   version: {{ .Chart.Version | quote }}
+  {{- with dig "member" "chartDigest" "" $idp }}
+  digest: {{ . | quote }}
+  {{- end }}
+  {{- if has (regexReplaceAll "/.*$" (trimPrefix "oci://" $memberChart) "") (.Values.insecureRegistries | default list) }}
+  insecure: "true"
+  {{- end }}
+  {{- with dig "member" "values" dict $idp }}
+  values: |
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role

@@ -56,6 +56,39 @@ tests:
         documentIndex: 1
       - matchRegex: {path: data.version, pattern: '^\d+\.\d+\.\d+'}
         documentIndex: 1
+  - it: names the member chart by version alone, unless a digest, an insecure registry or member values are set
+    template: templates/idp/allowed.yaml
+    set:
+      profile: idp
+    asserts:
+      - notExists: {path: data.digest}
+        documentIndex: 1
+      - notExists: {path: data.insecure}
+        documentIndex: 1
+      - notExists: {path: data.values}
+        documentIndex: 1
+  - it: carries the member chart's digest, its insecure registry and the platform's member values
+    template: templates/idp/allowed.yaml
+    set:
+      profile: idp
+      insecureRegistries: [pacto-registry.idp.svc:5000]
+      idp.member.chart: oci://pacto-registry.idp.svc:5000/charts/pacto-operator
+      idp.member.chartDigest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      idp.member.values: {image: {pullPolicy: Never}}
+    asserts:
+      - equal: {path: data.digest, value: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'}
+        documentIndex: 1
+      - equal: {path: data.insecure, value: 'true'}
+        documentIndex: 1
+      - equal: {path: data.values, value: "image:\n  pullPolicy: Never\n"}
+        documentIndex: 1
+  - it: refuses a member chart digest that is no sha256 digest
+    template: templates/idp/allowed.yaml
+    set:
+      profile: idp
+      idp.member.chartDigest: latest
+    asserts:
+      - failedTemplate: {}
   - it: carries an identity provider's jwksURI for the oidc-auth composition when set
     template: templates/idp/allowed.yaml
     set:

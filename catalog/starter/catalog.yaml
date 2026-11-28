@@ -12,6 +12,7 @@ entries:
   - {name: certificate, kind: offering, path: offerings/certificate, version: 1.0.0}
   - {name: oidc-auth, kind: offering, path: offerings/oidc-auth, version: 1.0.0}
   - {name: dns-record, kind: offering, path: offerings/dns-record, version: 1.0.0}
+  - {name: vcluster, kind: offering, path: offerings/vcluster, version: 1.0.0}
   - {name: go-http-postgres, kind: template, path: templates/go-http-postgres, version: 1.0.0}
   - {name: worker-queue, kind: template, path: templates/worker-queue, version: 1.0.0}
   - {name: postgresql, kind: package, path: crossplane/postgresql, version: 1.0.0}
@@ -21,3 +22,4 @@ entries:
   - {name: certificate, kind: package, path: crossplane/certificate, version: 1.0.0}
   - {name: oidc-auth, kind: package, path: crossplane/oidc-auth, version: 1.0.0}
   - {name: dns-record, kind: package, path: crossplane/dns-record, version: 1.0.0}
+  - {name: vcluster, kind: package, path: crossplane/vcluster, version: 1.0.0}

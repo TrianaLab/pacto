@@ -168,10 +168,12 @@ func walkFiles(t *testing.T, fn func(path string, data []byte)) {
 }
 
 var (
-	imageLine = regexp.MustCompile(`(?m)^\s*(?:-\s+)?image:\s*(\S+)`)
+	imageLine = regexp.MustCompile(`(?m)^\s*(?:-\s+)?image:[ \t]*(\S+)`)
 	imageRef  = regexp.MustCompile(`"([a-z0-9.-]+\.[a-z]+(?:/[a-z0-9._-]+)+:[\w.-]+[^"]*)"`)
 	pinned    = regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
 	digestPin = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+	// A Flux GitRepository a composition composes is pinned by commit.
+	gitRef = regexp.MustCompile(`(?s)kind: GitRepository\n.*?\n\s*ref:\s*\{?\s*commit:\s*"?([0-9a-f]*)`)
 )
 
 func TestCatalogPinsByDigest(t *testing.T) {
@@ -187,6 +189,16 @@ func TestCatalogPinsByDigest(t *testing.T) {
 		for _, m := range imageRef.FindAllStringSubmatch(string(b), -1) {
 			if !pinned.MatchString(m[1]) {
 				t.Errorf("%s: %s is not pinned by digest", p, m[1])
+			}
+		}
+		// The one reference no entry pins: the vcluster composition's
+		// member operator chart, read from the host install's ConfigMap
+		// (pacto-operator-idp-member), so the inner operator matches the
+		// host and an operator release never changes a published entry.
+		if n := strings.Count(string(b), "kind: GitRepository\n"); n > 0 {
+			got := gitRef.FindAllStringSubmatch(string(b), -1)
+			if len(got) != n || slices.ContainsFunc(got, func(m []string) bool { return len(m[1]) != 40 }) {
+				t.Errorf("%s: a GitRepository is not pinned by commit", p)
 			}
 		}
 	})
@@ -293,7 +305,7 @@ func TestCatalogManifestListsEveryEntry(t *testing.T) {
 			t.Errorf("%s: published at %s", e.Name, e.Ref)
 		}
 	}
-	if kinds[catalogpack.KindOffering] != 7 || kinds[catalogpack.KindTemplate] != 2 || kinds[catalogpack.KindPackage] != 7 || p.Name != "starter-catalog" {
+	if kinds[catalogpack.KindOffering] != 8 || kinds[catalogpack.KindTemplate] != 2 || kinds[catalogpack.KindPackage] != 8 || p.Name != "starter-catalog" {
 		t.Fatalf("pack %s lists %v", p.Name, kinds)
 	}
 	// A golden path names each offering it consumes at the digest the pack

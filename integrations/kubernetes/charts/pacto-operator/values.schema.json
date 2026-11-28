@@ -508,7 +508,9 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "chart": { "type": "string", "pattern": "^oci://[^\\s@]+$" }
+            "chart": { "type": "string", "pattern": "^oci://[^\\s@]+$" },
+            "chartDigest": { "type": "string", "pattern": "^(sha256:[0-9a-f]{64})?$" },
+            "values": { "type": "object" }
           }
         }
       }

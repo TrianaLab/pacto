@@ -112,11 +112,12 @@ func offering(t *testing.T, name string) catalogsrc.Entry {
 // lists from.
 const allowedNS, allowedName = "pacto-operator-system", "pacto-operator-idp-allowed"
 
-// rendered is what crossplane render printed: the XR and the composed
-// objects by kind.
+// rendered is what crossplane render printed: the XR, the composed objects
+// by kind (the last of each kind) and every composed object in order.
 type rendered struct {
 	xr       map[string]any
 	composed map[string]map[string]any
+	all      []map[string]any
 }
 
 // condition is the XR's status condition of type, nil when it has none.
@@ -233,6 +234,7 @@ func render(t *testing.T, c renderCase) rendered {
 			continue
 		}
 		r.composed[m["kind"].(string)] = m
+		r.all = append(r.all, m)
 	}
 	return r
 }
