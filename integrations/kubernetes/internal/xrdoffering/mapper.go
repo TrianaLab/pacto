@@ -48,6 +48,16 @@ const Discovery = "xrdoffering/1"
 // offering has no class to provision with.
 const CodeNoClass = "NO_CLASS"
 
+// SlugAnnotation names the offering an XRD backs when no Kubernetes kind can
+// spell it (http-route, oidc-auth). Its value is the slug when it is a DNS
+// label; otherwise the kind rule applies and the record carries
+// CodeSlugAnnotationInvalid.
+const SlugAnnotation = "pacto.trianalab.io/offering"
+
+// CodeSlugAnnotationInvalid is the record finding of an XRD whose
+// SlugAnnotation is no DNS label: the slug falls back to its kind.
+const CodeSlugAnnotationInvalid = "SLUG_ANNOTATION_INVALID"
+
 // pactoFileName is the contract file of every bundle.
 const pactoFileName = "pacto.yaml"
 
@@ -117,10 +127,13 @@ func (o Offering) At(version string) Offering {
 	return o
 }
 
-// Slug is the offering slug of an XRD: the lowercased claim kind when the
-// XRD names one, else its kind, so the slug stays the same whichever API
-// version lists the XRD.
+// Slug is the offering slug of an XRD: its SlugAnnotation when that is a DNS
+// label, else the lowercased claim kind when the XRD names one, else its
+// kind, so the slug stays the same whichever API version lists the XRD.
 func Slug(xrd *unstructured.Unstructured) string {
+	if a := xrd.GetAnnotations()[SlugAnnotation]; contract.ValidServiceName(a) {
+		return a
+	}
 	kind, _, _ := unstructured.NestedString(xrd.Object, "spec", "claimNames", "kind")
 	if kind == "" {
 		kind, _, _ = unstructured.NestedString(xrd.Object, "spec", "names", "kind")
@@ -256,8 +269,12 @@ func bundleFiles(o Offering, xrd *unstructured.Unstructured, params map[string]a
 	// Unstructured content is JSON values, which always marshal.
 	schemaJSON, _ := json.MarshalIndent(params, "", "  ")
 	spec, _, _ := unstructured.NestedMap(xrd.Object, "spec")
-	object, _ := yaml.Marshal(map[string]any{"apiVersion": xrd.GetAPIVersion(), "kind": xrd.GetKind(),
-		"metadata": map[string]any{"name": xrd.GetName(), "generation": xrd.GetGeneration()}, "spec": spec})
+	meta := map[string]any{"name": xrd.GetName(), "generation": xrd.GetGeneration()}
+	annotation, annotated := xrd.GetAnnotations()[SlugAnnotation]
+	if annotated {
+		meta["annotations"] = map[string]any{SlugAnnotation: annotation}
+	}
+	object, _ := yaml.Marshal(map[string]any{"apiVersion": xrd.GetAPIVersion(), "kind": xrd.GetKind(), "metadata": meta, "spec": spec})
 	classesYAML, _ := yaml.Marshal(map[string]any{"compositions": cls})
 	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat,
 		Inputs: contract.InferredInputs{Pacto: pacto, Discovery: Discovery, Sources: []contract.InferredSourceFile{
@@ -275,6 +292,10 @@ func bundleFiles(o Offering, xrd *unstructured.Unstructured, params map[string]a
 		}
 		rec.Fields = append(rec.Fields, contract.Inferred{Field: "configurations[provisioning].class", Value: strings.Join(names, ", "),
 			Source: ClassesFile, Confidence: contract.ConfidenceLikely})
+	}
+	if annotated && annotation != o.Slug {
+		rec.Findings = append(rec.Findings, contract.InferredFinding{Code: CodeSlugAnnotationInvalid, Source: ObjectFile,
+			Message: SlugAnnotation + " is no DNS label; the slug is the kind"})
 	}
 	files := map[string][]byte{SchemaFile: append(schemaJSON, '\n'), ObjectFile: object, ClassesFile: classesYAML,
 		contract.InferredRecordFile: rec.Marshal()}

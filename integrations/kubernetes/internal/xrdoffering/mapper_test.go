@@ -102,6 +102,65 @@ func TestMapperSlugV2Kind(t *testing.T) {
 	}
 }
 
+func TestSlugAnnotationWins(t *testing.T) {
+	x := object(t, "xrd-v2.yaml")
+	_ = unstructured.SetNestedField(x.Object, "Route", "spec", "names", "kind")
+	x.SetAnnotations(map[string]string{SlugAnnotation: "http-route"})
+	o, err := Map(x, compositions(t), "6.5.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Slug != "http-route" {
+		t.Fatalf("slug %q", o.Slug)
+	}
+	b := bundle(t, o)
+	if b.Contract.Service.Name != "http-route" || b.Contract.Service.Offering != "http-route" {
+		t.Fatalf("service %s offering %s", b.Contract.Service.Name, b.Contract.Service.Offering)
+	}
+	if !bytes.Contains(o.Files[ObjectFile], []byte(SlugAnnotation+": http-route")) {
+		t.Errorf("the source object omits the slug annotation:\n%s", o.Files[ObjectFile])
+	}
+}
+
+func TestSlugAnnotationInvalidFallsBack(t *testing.T) {
+	x := object(t, "xrd-v2.yaml")
+	x.SetAnnotations(map[string]string{SlugAnnotation: "Http_Route"})
+	o, err := Map(x, compositions(t), "6.5.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Slug != "xqueue" {
+		t.Fatalf("slug %q", o.Slug)
+	}
+	rec, err := contract.ParseInferredRecord(o.Files[contract.InferredRecordFile])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(rec.Findings, func(f contract.InferredFinding) bool { return f.Code == CodeSlugAnnotationInvalid }) {
+		t.Fatalf("findings = %+v", rec.Findings)
+	}
+}
+
+func TestSlugWithoutAnnotationUnchanged(t *testing.T) {
+	for _, name := range []string{"xrd-v1.yaml", "xrd-v2.yaml"} {
+		plain := mapped(t, name)
+		x := object(t, name)
+		x.SetAnnotations(map[string]string{"other.example/key": "v"})
+		o, err := Map(x, compositions(t), "6.5.0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if o.Slug != plain.Slug {
+			t.Errorf("%s: slug %q, want %q", name, o.Slug, plain.Slug)
+		}
+		for f, data := range plain.Files {
+			if !bytes.Equal(o.Files[f], data) {
+				t.Errorf("%s: %s changed", name, f)
+			}
+		}
+	}
+}
+
 func TestMapperPicksReferenceableVersion(t *testing.T) {
 	p := params(t, mapped(t, "xrd-v1.yaml"))
 	if _, old := p["properties"].(map[string]any)["old"]; old {

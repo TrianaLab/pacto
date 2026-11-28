@@ -25,7 +25,7 @@ in the operator profiles for the flag, the chart value and the read-only rule.
 
 | Offering field | Read from the XRD |
 |---|---|
-| `service.name`, `service.offering` | The claim kind (`spec.claimNames.kind`), else the kind (`spec.names.kind`), lowercased |
+| `service.name`, `service.offering` | The annotation `pacto.trianalab.io/offering`, else the claim kind (`spec.claimNames.kind`), else the kind (`spec.names.kind`), lowercased |
 | `service.version` | `0.0.0-inferred.<generation>.<k>`, the XRD's generation; the person sets the real version on acceptance |
 | `service.summary` | The first line of the schema description, else `Inferred from XRD <name>` |
 | `provisioning` configuration | `openAPIV3Schema.properties.spec` of the served, referenceable version |
@@ -35,6 +35,13 @@ The mapper keeps every bound and enum, drops the `x-kubernetes-*` keywords
 and sets `additionalProperties: false` on every typed object. A field that
 keeps unknown values keeps no type, so acceptance names it open. An XRD that
 no Composition selects gets no `class` and a `NO_CLASS` finding.
+
+An XRD names the offering it backs with the annotation
+`pacto.trianalab.io/offering` when no kind can spell it, for example
+`http-route` on an XRD of kind `Route`. The value must be a DNS label; any
+other value falls back to the kind and the record gets a
+`SLUG_ANNOTATION_INVALID` finding. The Crossplane adapter resolves an offering
+to its XRD with the same rule.
 
 ## The format
 
