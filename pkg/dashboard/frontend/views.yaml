@@ -1886,12 +1886,12 @@ entries:
   - id: block.delivery-environments.provisioning
     kind: block
     page: Delivery environments
-    pending: 515-S5
     question: Which resources would this plan provision?
     users: [service-owner]
     decision: collapse
-    destination: the collapsed Provisioning list of the propose panel and the decision page (P29)
-    reason: the Provision Operation type and its plan are 515-S5's
+    destination: the collapsed Provisioning list of the propose panel and the decision page, deletes and destructive changes first (P29, 515-S5)
+    cli: delivery plan
+    mcp: pacto_delivery_operation_plan
     withPortal: keep
     mockup: '#/delivery/decisions/raise-payments'
 

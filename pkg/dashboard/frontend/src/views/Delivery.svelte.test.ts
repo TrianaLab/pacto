@@ -1260,6 +1260,26 @@ describe('change detail', () => {
     named.destroy();
   });
 
+  it("keeps a provision plan's resource changes in a collapsed Provisioning list under the decision (515-S5)", async () => {
+    const op = heldOperation();
+    (op.operation.status.plan as Record<string, unknown>).provision = { environment: 'staging', changes: [
+      { action: 'create', configuration: 'cache', deletionPolicy: 'Delete', name: 'invoices-cache-staging', namespace: 'billing', offering: 'redis' },
+      { action: 'delete', configuration: 'database', deletionPolicy: 'Orphan', destructive: true, stateful: true, kind: 'XPostgreSQL', name: 'invoices-database-staging', namespace: 'billing', offering: 'postgresql' },
+    ] };
+    fns.operation.mockResolvedValue(op);
+    const r = render(DeliveryChangeView, { namespace: 'prod', name: 'op1' });
+    await settle();
+    const fold = r.target.querySelector('[data-testid="provision-changes"]') as HTMLDetailsElement;
+    expect(fold.open).toBe(false);
+    expect(text(fold.querySelector('summary') as HTMLElement)).toContain('Provisioning 2 resource changes in staging');
+    const rows = [...fold.querySelectorAll('[data-testid="provision-change"]')];
+    expect(text(rows[0] as HTMLElement)).toContain('billing/invoices-database-staging');
+    expect(text(rows[1] as HTMLElement)).toContain("set by the provider's adapter");
+    const panel = r.target.querySelector('[data-testid="decision-panel"]')!;
+    expect(panel.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    r.destroy();
+  });
+
   it('says what the production readiness gate found among what the decision rests on (511-S7)', async () => {
     const op = heldOperation();
     const verdicts: Record<string, unknown>[] = [...op.operation.status.plan.verdicts,
