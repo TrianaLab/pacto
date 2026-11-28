@@ -34,7 +34,7 @@
   </span>
 {/snippet}
 
-<div class="fms" data-testid="fleet-map-search" role="search">
+<div class="fms" data-testid="fleet-map-search" role="search" aria-label="Find on the map">
   <EntityCombobox id="fleet-map-find" bind:value kinds={['service']} label="Find a service on the map" placeholder="Find a service" testid="fleet-map-find" {option}
     onselect={(r) => onfocus(r.key)} />
 </div>

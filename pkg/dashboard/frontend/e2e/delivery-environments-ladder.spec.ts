@@ -137,7 +137,7 @@ test('a ladder read in part offers no Confirm and says why', async ({ page }) =>
 test("receipts' service-wide raise waits in the inbox as one item with its Stages collapsed", async ({ page }) => {
   await inbox(page);
   await switchTo(page, 'alice');
-  const title = page.getByRole('link', { name: 'Raise receipts to automatic test and approval-gated production (12 verified test promotions, 0 rollbacks)?' });
+  const title = page.locator('a.dl-title', { hasText: 'Raise receipts to automatic test and approval-gated production (12 verified test promotions, 0 rollbacks)?' });
   await expect(title).toBeVisible({ timeout: T });
   const stages = page.getByTestId('ramp-stages');
   await expect(stages).toHaveCount(1);
