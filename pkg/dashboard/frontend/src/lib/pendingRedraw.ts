@@ -4,7 +4,8 @@
  * from the commit that redraws it; until then its entry here exempts it, in the Vitest
  * rules (by its files and the components only they reach) and in the layout gate's
  * noDefaultTable check (by its page id, which App.svelte sets on <main data-page>).
- * Each page phase (P14 to P31) deletes the entries it redraws; P31 leaves this empty.
+ * Each page phase deletes the entries it redraws. What remains belongs to P26 and P27a,
+ * which wait for the block kernel (amendment 26b) and delete their own entries.
  *
  * A page id is the route view, and for an entity page the view and the kind
  * (`fleet-entity:service`), since one view draws every kind and phases redraw them apart.
@@ -19,7 +20,6 @@ export interface Pending {
 const ENTITY = 'views/FleetEntityView.svelte';
 
 export const PENDING_REDRAW: Record<string, Pending> = {
-  'fleet-entity-list': { phase: 'P21', files: ['views/FleetEntityListView.svelte'] },
   'fleet-offerings': { phase: 'P26', files: ['views/FleetOfferingsView.svelte'] },
   'fleet-golden-paths': { phase: 'P26', files: ['views/FleetGoldenPathsView.svelte'] },
   'fleet-entity:offering': { phase: 'P26', files: [ENTITY, 'views/entity/OfferingEntity.svelte'] },
