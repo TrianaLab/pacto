@@ -153,29 +153,21 @@ def prose(text: str) -> str:
     return text
 
 
-def budget_violations(rel: str, raw: str | None = None) -> list[str]:
-    if raw is None:
-        with open(os.path.join(REPO_ROOT, rel), encoding="utf-8") as fh:
-            raw = fh.read()
-    text = prose(raw)
+def sections(raw: str) -> list[tuple[str, int, int]]:
+    """(heading, depth, counted prose words) per section, in page order.
 
-    out: list[str] = []
-    page = 0
-    heading, words = "(before the first heading)", 0
+    The one place that decides what counts as a word, so the budgets and the
+    `--stats` numbers can never disagree. Depth 0 is the text before the first
+    heading.
+    """
+    out: list[tuple[str, int, int]] = []
+    heading, depth, words = "(before the first heading)", 0, 0
     in_list = False
-
-    def close() -> None:
-        if words > MAX_SECTION_WORDS:
-            out.append(f"{rel}: section '{heading}' is {words} prose words (max {MAX_SECTION_WORDS})")
-
-    for line in text.split("\n"):
+    for line in prose(raw).split("\n"):
         m = HEADING.match(line)
         if m:
-            close()
-            depth = len(m.group(1))
-            if depth > MAX_HEADING_DEPTH:
-                out.append(f"{rel}: heading '{m.group(2)[:50]}' is h{depth} (max h{MAX_HEADING_DEPTH})")
-            heading, words, in_list = m.group(2)[:50], 0, False
+            out.append((heading, depth, words))
+            heading, depth, words, in_list = m.group(2)[:50], len(m.group(1)), 0, False
             continue
         if not line.strip():  # a blank line ends the list block
             in_list = False
@@ -186,11 +178,27 @@ def budget_violations(rel: str, raw: str | None = None) -> list[str]:
         # continuation lines belong to the item, so they go with it.
         if in_list or line.lstrip().startswith("|"):
             continue
-        n = len(line.split())
-        words += n
-        page += n
-    close()
+        words += len(line.split())
+    out.append((heading, depth, words))
+    return out
 
+
+def counted_words(raw: str) -> int:
+    """Counted prose words of a page: what MAX_PAGE_WORDS is measured against."""
+    return sum(w for _, _, w in sections(raw))
+
+
+def budget_violations(rel: str, raw: str | None = None) -> list[str]:
+    if raw is None:
+        with open(os.path.join(REPO_ROOT, rel), encoding="utf-8") as fh:
+            raw = fh.read()
+    out: list[str] = []
+    for heading, depth, words in sections(raw):
+        if depth > MAX_HEADING_DEPTH:
+            out.append(f"{rel}: heading '{heading}' is h{depth} (max h{MAX_HEADING_DEPTH})")
+        if words > MAX_SECTION_WORDS:
+            out.append(f"{rel}: section '{heading}' is {words} prose words (max {MAX_SECTION_WORDS})")
+    page = counted_words(raw)
     if page > MAX_PAGE_WORDS:
         out.append(f"{rel}: page is {page} prose words (max {MAX_PAGE_WORDS})")
     return out
@@ -261,6 +269,7 @@ def selftest() -> None:
     )
     assert budget_violations("x.md", page) == [], "counter is over-counting skipped blocks"
     assert budget_violations("x.md", page + word) != [], "counter no longer sees running text"
+    assert counted_words(page) == 1, "--stats and the budgets disagree on what a word is"
     assert budget_violations("x.md", "# H1\n\n##### deep\n") == [
         "x.md: heading 'deep' is h5 (max h4)"
     ], "heading-depth check is not firing"
@@ -313,9 +322,80 @@ def gate(label: str, cmd: list[str], files: list[str]) -> None:
     record(False, label, detail)
 
 
+# --- before and after numbers (`--stats`) -----------------------------------
+
+INVENTORY = os.path.join(REPO_ROOT, "release", "docs-inventory.yaml")
+
+
+def nav_tabs() -> list[tuple[str, list]]:
+    """(tab, children) from mkdocs.yml's nav; the python tags elsewhere are ignored."""
+    import yaml
+
+    class Loader(yaml.SafeLoader):
+        pass
+
+    Loader.add_multi_constructor("tag:yaml.org,2002:python/", lambda *_: None)
+    with open(os.path.join(REPO_ROOT, "mkdocs.yml"), encoding="utf-8") as fh:
+        nav = yaml.load(fh, Loader=Loader)["nav"]
+    tabs = []
+    for entry in nav:
+        name, value = next(iter(entry.items())) if isinstance(entry, dict) else (entry, entry)
+        tabs.append((name, value if isinstance(value, list) else [value]))
+    return tabs
+
+
+def leaves(node) -> int:
+    if isinstance(node, list):
+        return sum(leaves(n) for n in node)
+    if isinstance(node, dict):
+        return sum(leaves(v) for v in node.values())
+    return 1
+
+
+def stats(files: list[str]) -> None:
+    """Pages and counted prose words per inventory type, raw words and the nav shape.
+
+    Same counter as the budgets (`counted_words`), so the before and after
+    numbers of the cut and the budget verdict come from one definition.
+    """
+    types: dict[str, str] = {}
+    if os.path.exists(INVENTORY):
+        import yaml
+        with open(INVENTORY, encoding="utf-8") as fh:
+            types = {r["path"]: r["type"] for r in yaml.safe_load(fh) or []}
+    per: dict[str, list[int]] = {}
+    total = [0, 0, 0]
+    for rel in files:
+        with open(os.path.join(REPO_ROOT, rel), encoding="utf-8") as fh:
+            raw = fh.read()
+        n, r = counted_words(raw), len(raw.split())
+        total = [total[0] + 1, total[1] + n, total[2] + r]
+        if types:
+            row = per.setdefault(types.get(rel, "(no row)"), [0, 0, 0])
+            row[:] = [row[0] + 1, row[1] + n, row[2] + r]
+    print(f"{'type':<12}{'pages':>7}{'prose':>9}{'raw':>9}")
+    for t in sorted(per):
+        print(f"{t:<12}{per[t][0]:>7}{per[t][1]:>9}{per[t][2]:>9}")
+    narrative = [sum(per.get(t, [0, 0, 0])[i] for t in ("start", "guide", "concept")) for i in range(3)]
+    if types:  # Decision 12's target: the narrative halves
+        print(f"{'narrative':<12}{narrative[0]:>7}{narrative[1]:>9}{narrative[2]:>9}")
+    print(f"{'total':<12}{total[0]:>7}{total[1]:>9}{total[2]:>9}")
+    tabs = nav_tabs()
+    print(f"\nnav tabs: {len(tabs)}")
+    for name, children in tabs:
+        groups = [(k, leaves(v)) for c in children if isinstance(c, dict)
+                  for k, v in c.items() if isinstance(v, list)]
+        largest = max(groups, key=lambda g: g[1]) if groups else ("-", 0)
+        print(f"  {name}: {len(children)} entries, {leaves(children)} pages, "
+              f"largest group {largest[0]!r} ({largest[1]} pages)")
+
+
 def main() -> int:
     selftest()
     files = scope()
+    if "--stats" in sys.argv[1:]:
+        stats(files)
+        return 0
     print(f"docs-lint: {len(files)} hand-written Markdown files in scope\n")
 
     gate("(a) markdownlint (Markdown syntax)",

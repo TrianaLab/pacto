@@ -1,0 +1,2525 @@
+# Documentation inventory for the docs cut (#494, Decision 16 of the plan).
+#
+# One row per hand-written page in docs_lint.scope() under docs/ and
+# integrations/*/docs/, plus the root Markdown a reader meets (README.md,
+# MANIFEST.md, CONTRIBUTING.md) as type: record. It lives outside docs/ so it is
+# never published.
+#
+# Fields: path; type (start|guide|concept|reference|record); audience
+# (newcomer|developer|platform|agent|operator|all); job (one sentence);
+# duplicates (pages that explain the same thing); decision
+# (keep|rewrite|merge|move-to-reference|delete); to (target of a merge, move or
+# delete); canonical_for (concepts this page explains once); pinned_by (tests
+# and code links that name the page, from the P0 grep); claims_moved_to (where
+# content that left the page went); anatomy; max_words (target: 600 for start
+# pages, 1200 otherwise); llms_full; phase (the plan phase that applies the
+# row); done (false until that phase applies the decision); pending (stories
+# not yet merged into this branch that the row's target content depends on);
+# reason (why a keep row stays as is).
+#
+# Baseline: branch feat/494-docs-cut at d2499224b, cut early from
+# feat/452-adoption-w8 (waves 5-7 plus the closed wave-8 stories 512-S5,
+# 511-S7, 510-S8, 515-S5, 512-S7 and 515-S10). The wave-8 PR and #600 are not
+# merged yet; after they merge the inventory delta is rerun and these pages gain
+# rows (pending, by story): docs/gitops-to-ociops.md, docs/pacto-with-argo-cd.md,
+# docs/pacto-with-flux.md (511-S9); docs/ci-badges.md (508-S9);
+# docs/starter-catalog.md, docs/expose-a-service.md (515-S8);
+# docs/offering-only-check.md (515-S11); docs/environment-compositions.md
+# (515-S13); docs/share-building-blocks.md (515-S14); and any page #600 or
+# 510-S10 adds. Pages this cut creates get rows in the phase that writes them:
+# docs/agents.md (P12), docs/build-your-platform.md (P8),
+# docs/building-blocks.md (P8), docs/extend.md (P13),
+# integrations/kubernetes/docs/settings.md (P11).
+#
+# Before numbers (python3 release/scripts/docs_lint.py --stats, same counter as
+# the budgets; prose = counted prose words, raw = all words):
+#   type          pages    prose      raw
+#   (no row)          5     3742     8118
+#   concept          10     8006    18098
+#   guide            30    24492    42918
+#   record            5     2823     5975
+#   reference        79    66680   148846
+#   start             5     3495     6531
+#   narrative        45    35993    67547
+#   total           134   109238   230486
+#
+#   nav tabs: 6
+#     Home: 1 entries, 1 pages, largest group '-' (0 pages)
+#     Get started: 6 entries, 18 pages, largest group 'Pactify your first service' (6 pages)
+#     Guides: 15 entries, 15 pages, largest group '-' (0 pages)
+#     How Pacto decides: 11 entries, 11 pages, largest group '-' (0 pages)
+#     Reference: 36 entries, 90 pages, largest group 'Kubernetes' (23 pages)
+#     Changelog: 2 entries, 2 pages, largest group '-' (0 pages)
+#
+- path: CONTRIBUTING.md
+  type: record
+  audience: all
+  job: Takes a contributor from a fresh clone to a merged pull request.
+  duplicates: []
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P2
+  done: false
+  pending: null
+  reason: contributor record; P2 only aligns the tenet-8 quote if it has one
+- path: MANIFEST.md
+  type: record
+  audience: all
+  job: The design record of why Pacto exists and the tenets it follows; P2 writes tenet 8 (D8) and one sentence naming OCIOps.
+  duplicates:
+  - docs/why-pacto.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P2
+  done: false
+  pending: null
+- path: README.md
+  type: record
+  audience: all
+  job: 'The repository front page: the lead sentence, the three pillars and the paths into the docs.'
+  duplicates:
+  - docs/index.md
+  - docs/why-pacto.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P2
+  done: false
+  pending: null
+- path: docs/glossary.md
+  type: reference
+  audience: all
+  job: Defines every word the docs use with a special meaning; P3 adds OCIOps, OCI artifact, referrer, digest and the GitlessOps
+    pointer.
+  duplicates: []
+  decision: rewrite
+  to: null
+  canonical_for:
+  - glossary
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: true
+  phase: P3
+  done: false
+  pending: '#600'
+- path: docs/index.md
+  type: start
+  audience: newcomer
+  job: 'The landing page: the lead sentence, the live demo as the one hero action and three pillar cards.'
+  duplicates:
+  - README.md
+  - docs/why-pacto.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - 'internal/mcp/testdata/text-golden/schema.txt -> '
+  - 'internal/mcp/tools.go -> '
+  - pkg/dashboard/frontend/e2e-docs-site/axe.spec.ts:18
+  - pkg/dashboard/frontend/e2e-docs-site/keyboard.spec.ts:13
+  - 'pkg/fleet/providers_offer_test.go -> '
+  - tests/architecture/collector_docs_test.go:73
+  claims_moved_to: null
+  anatomy: false
+  max_words: 600
+  llms_full: true
+  phase: P3
+  done: false
+  pending: '#600'
+- path: docs/examples/compose-demo.md
+  type: guide
+  audience: newcomer
+  job: Run the demo yourself with Docker Compose (becomes 'Run the demo yourself', absorbing the Kubernetes demo).
+  duplicates:
+  - docs/examples/kubernetes-demo.md
+  - docs/examples/dashboard-demo.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - release/scripts/apply-release-plan.mjs:166
+  - tests/acceptance/scenario/compose.go:97
+  - tests/architecture/stats_mention_test.go:65,66
+  - tests/release/compose_native_test.go:157,379,419,589,601,606
+  - tests/release/docs_check_paths_test.go:118
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P4
+  done: false
+  pending: null
+- path: docs/examples/dashboard-demo.md
+  type: start
+  audience: newcomer
+  job: Try the live dashboard demo in the browser and see a first result with no install.
+  duplicates:
+  - docs/examples/demo-tour.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - pkg/dashboard/frontend/src/lib/demoEntry.test.ts:16
+  claims_moved_to: null
+  anatomy: false
+  max_words: 600
+  llms_full: false
+  phase: P4
+  done: false
+  pending: '#600'
+- path: docs/examples/demo-tour.md
+  type: guide
+  audience: newcomer
+  job: A guided tour of eight questions over the demo fleet, with drift-checked terminal transcripts.
+  duplicates:
+  - docs/examples/dashboard-demo.md
+  - docs/examples/compose-demo.md
+  decision: merge
+  to: docs/examples/dashboard-demo.md
+  canonical_for: []
+  pinned_by:
+  - release/scripts/docs_check.py:94
+  - tests/acceptance/local/demo-arc.sh:3
+  - tests/release/docs_check_paths_test.go:78
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P4
+  done: false
+  pending: null
+- path: docs/examples/kubernetes-demo.md
+  type: guide
+  audience: platform
+  job: Run Pacto delivery on a local kind cluster with Argo CD and a second cluster.
+  duplicates:
+  - docs/examples/compose-demo.md
+  decision: merge
+  to: docs/examples/compose-demo.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P4
+  done: false
+  pending: null
+- path: docs/installation.md
+  type: start
+  audience: newcomer
+  job: Install and verify the pacto CLI; the Kubernetes install is one link away.
+  duplicates:
+  - integrations/kubernetes/docs/installation.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - pkg/dashboard/frontend/e2e-docs-site/axe.spec.ts:21
+  - release/scripts/apply-release-plan.mjs:170
+  - release/scripts/docs_check.py:507,565,751,868,894,906,917
+  - release/scripts/gen_integration_docs.py:1185
+  - tests/release/k8s_shared_steps_test.go:154,161
+  - tests/release/pacto_version_compat_test.go:18
+  - tests/release/support_policy_test.go:57,1066,1222
+  claims_moved_to: null
+  anatomy: false
+  max_words: 600
+  llms_full: false
+  phase: P4
+  done: false
+  pending: 515-S12 P6a
+- path: docs/quickstart.md
+  type: start
+  audience: newcomer
+  job: Write the smallest contract, validate it, add a consumer with a range and catch a breaking change with pacto diff and
+    pacto impact.
+  duplicates:
+  - docs/pactify.md
+  - docs/developers.md
+  - docs/bootstrap-contracts.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - pkg/dashboard/frontend/e2e-docs-site/axe.spec.ts:20
+  - pkg/dashboard/frontend/e2e-docs-site/keyboard.spec.ts:13
+  - tests/architecture/collector_docs_test.go:75
+  claims_moved_to: null
+  anatomy: false
+  max_words: 600
+  llms_full: true
+  phase: P4
+  done: false
+  pending: 515-S12 P6a
+- path: docs/ask-your-organization.md
+  type: guide
+  audience: all
+  job: Ask questions that span the organization and read the answer with its asOf and completeness (context pillar).
+  duplicates:
+  - docs/fleet-tools.md
+  - docs/investigate-a-problem.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P5
+  done: false
+  pending: null
+- path: docs/bootstrap-contracts.md
+  type: guide
+  audience: developer
+  job: Generate contracts for many existing services with pacto init, from a cluster or from an agent.
+  duplicates:
+  - docs/pactify.md
+  - docs/developers.md
+  decision: merge
+  to: docs/developers.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P5
+  done: false
+  pending: null
+- path: docs/dashboard-service-page.md
+  type: reference
+  audience: developer
+  job: What each block of the dashboard service page answers (absorbs a service's changes and history).
+  duplicates:
+  - docs/service-changes.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P5
+  done: false
+  pending: '#600'
+- path: docs/developers.md
+  type: guide
+  audience: developer
+  job: 'The team-developer hub: write or generate a contract, check a change, read the service page, then connect CI.'
+  duplicates:
+  - docs/pactify.md
+  - docs/bootstrap-contracts.md
+  - docs/quickstart.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - internal/cli/tui_test.go:139
+  - tests/architecture/collector_docs_test.go:75
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P5
+  done: false
+  pending: null
+- path: docs/impact-consumers.md
+  type: reference
+  audience: developer
+  job: The consumers impact finds through configuration references, the organization index and target snapshots, and how it
+    weighs evidence.
+  duplicates:
+  - docs/impact.md
+  decision: merge
+  to: docs/impact.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P5
+  done: false
+  pending: null
+- path: docs/impact-what-if.md
+  type: guide
+  audience: developer
+  job: Ask what happens if a service or offering becomes unavailable with pacto impact --unavailable.
+  duplicates:
+  - docs/impact.md
+  - docs/offering-availability.md
+  decision: merge
+  to: docs/impact.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P5
+  done: false
+  pending: null
+- path: docs/impact.md
+  type: concept
+  audience: developer
+  job: How pacto impact projects a contract diff onto the graph to find the consumers a change affects, with a guide section
+    'Check a change before it ships'.
+  duplicates:
+  - docs/impact-consumers.md
+  - docs/impact-what-if.md
+  - docs/ci.md
+  decision: rewrite
+  to: null
+  canonical_for:
+  - impact
+  pinned_by:
+  - pkg/dashboard/frontend/e2e-docs-site/mermaid.spec.ts:30
+  - tests/architecture/collector_docs_test.go:74
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: true
+  phase: P5
+  done: false
+  pending: null
+- path: docs/investigate-a-problem.md
+  type: guide
+  audience: all
+  job: Investigate a misbehaving service from the service outward, as an engineer or an agent (context pillar).
+  duplicates:
+  - docs/ask-your-organization.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P5
+  done: false
+  pending: 510-S10
+- path: docs/pactify-decide.md
+  type: guide
+  audience: developer
+  job: 'For the person asked to decide on a held change: look, decide, unfreeze, roll back and break glass.'
+  duplicates:
+  - integrations/kubernetes/docs/delivery-operations.md
+  - integrations/kubernetes/docs/delivery-status.md
+  decision: merge
+  to: docs/developers.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: developer-facing decision steps to docs/developers.md; freeze, roll back and break-glass to integrations/kubernetes/docs/delivery-operations.md
+    (P10)
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P5
+  done: false
+  pending: null
+- path: docs/pactify.md
+  type: reference
+  audience: developer
+  job: What pactify reads from a service folder (discovery sources); the walkthrough moves to the developer hub.
+  duplicates:
+  - docs/developers.md
+  - docs/quickstart.md
+  - docs/bootstrap-contracts.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - internal/discover/docs_test.go:9,13,29
+  - release/scripts/docs_check.py:568
+  - tests/architecture/catalog_digest_pins_test.go:23
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P5
+  done: false
+  pending: null
+- path: docs/service-changes.md
+  type: reference
+  audience: developer
+  job: A service's changes, when each reached a Stage and what ran at a past time, from the dashboard, CLI and MCP.
+  duplicates:
+  - docs/dashboard-service-page.md
+  decision: merge
+  to: docs/dashboard-service-page.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P5
+  done: false
+  pending: '#600'
+- path: docs/ci-from-pipeline.md
+  type: guide
+  audience: developer
+  job: Replace an imperative pipeline of pacto commands with one step, on GitHub, GitLab or any CI.
+  duplicates:
+  - docs/ci.md
+  decision: merge
+  to: docs/ci.md
+  canonical_for: []
+  pinned_by:
+  - tests/architecture/ci_docs_flags_test.go:40
+  - tests/architecture/ci_guide_docs_test.go:96,100,104
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P6
+  done: false
+  pending: null
+- path: docs/ci.md
+  type: guide
+  audience: developer
+  job: 'Connect your CI and add a badge: one pipeline step that plans every service on each pull request.'
+  duplicates:
+  - docs/github-actions.md
+  - docs/ci-from-pipeline.md
+  - docs/publish-from-ci.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - tests/architecture/ci_docs_flags_test.go:40
+  - tests/architecture/ci_guide_docs_test.go:55,58,71,72,75,89,93
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P6
+  done: false
+  pending: 508-S9
+- path: docs/github-actions.md
+  type: reference
+  audience: developer
+  job: 'The GitHub Actions reusable workflow: jobs, inputs, secrets, outputs and annotations.'
+  duplicates:
+  - docs/ci.md
+  decision: merge
+  to: docs/ci.md
+  canonical_for: []
+  pinned_by:
+  - tests/architecture/ci_docs_flags_test.go:40
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P6
+  done: false
+  pending: release-C (trianalab/pacto@v5 at the monorepo root)
+- path: docs/publish-from-ci.md
+  type: reference
+  audience: developer
+  job: How pacto ci --publish derives, builds, signs and publishes every changed service on a merge.
+  duplicates:
+  - docs/publishing.md
+  - docs/ci.md
+  decision: merge
+  to: docs/publishing.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P6
+  done: false
+  pending: null
+- path: docs/publishing.md
+  type: reference
+  audience: developer
+  job: 'The publish reference: what pacto publish and pacto ci --publish check, sign and write to the registry.'
+  duplicates:
+  - docs/publish-from-ci.md
+  - docs/contract-reference/publish.md
+  decision: rewrite
+  to: null
+  canonical_for:
+  - publish
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P6
+  done: false
+  pending: null
+- path: docs/platform-engineers.md
+  type: start
+  audience: platform
+  job: 'Adopt Pacto in minutes: install read-only, see first value, then turn on the gate and OCIOps one application at a
+    time.'
+  duplicates:
+  - integrations/kubernetes/docs/quickstart.md
+  - integrations/kubernetes/docs/profiles.md
+  - docs/provision-infrastructure.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - tests/architecture/collector_docs_test.go:73
+  claims_moved_to: null
+  anatomy: false
+  max_words: 600
+  llms_full: false
+  phase: P7
+  done: false
+  pending: 511-S9, 510-S8
+- path: integrations/kubernetes/docs/detection.md
+  type: reference
+  audience: platform
+  job: What the operator detects in the cluster on start and every five minutes.
+  duplicates:
+  - docs/operational-graph-providers.md
+  decision: merge
+  to: docs/operational-graph-providers.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P7
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/gitops-kargo.md
+  type: reference
+  audience: platform
+  job: Gate every Kargo promotion with one shared ClusterAnalysisTemplate.
+  duplicates:
+  - integrations/kubernetes/docs/gitops.md
+  decision: merge
+  to: integrations/kubernetes/docs/gitops.md
+  canonical_for: []
+  pinned_by:
+  - examples/demo/fingerprints.yaml -> integrations/kubernetes/gitops-kargo/#kargo
+  - examples/demo/source_providers_test.go -> integrations/kubernetes/gitops-kargo/#kargo
+  - integrations/kubernetes/charts/pacto-operator/tests/fingerprints_test.yaml -> integrations/kubernetes/gitops-kargo/#kargo
+  - integrations/kubernetes/charts/pacto-operator/tests/golden/default.yaml -> integrations/kubernetes/gitops-kargo/#kargo
+  - integrations/kubernetes/charts/pacto-operator/values.yaml -> integrations/kubernetes/gitops-kargo/#kargo
+  - internal/cli/fleet_providers_offer_test.go -> integrations/kubernetes/gitops-kargo/#kargo
+  - internal/fleetsrc/workloads_test.go -> integrations/kubernetes/gitops-kargo/#kargo
+  - pkg/dashboard/frontend/e2e/data-sources.spec.ts -> integrations/kubernetes/gitops-kargo/#kargo
+  - pkg/dashboard/frontend/src/components/DetectedProviders.svelte.test.ts -> integrations/kubernetes/gitops-kargo/#kargo
+  - pkg/fleet/providers_offer_test.go -> integrations/kubernetes/gitops-kargo/#kargo
+  - pkg/workloadmanager/fingerprint_test.go -> integrations/kubernetes/gitops-kargo/#kargo
+  - tests/acceptance/kind/fixtures/gitops/kargo-cluster-analysis-template.yaml:1
+  - tests/acceptance/kind/fixtures/gitops/kargo-impact-rbac.yaml:1
+  - tests/acceptance/kind/gitops-kargo.sh:8
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P7
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/gitops.md
+  type: reference
+  audience: platform
+  job: 'The one GitOps reference: gate Flux, Argo CD and Kargo promotions on the contract check (guides pacto-with-argo-cd
+    and pacto-with-flux come from 511-S9).'
+  duplicates:
+  - integrations/kubernetes/docs/gitops-kargo.md
+  - integrations/kubernetes/docs/delivery-reach.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - pkg/dashboard/frontend/e2e/data-sources.spec.ts -> integrations/kubernetes/gitops/#gate-every-argo-cd-sync
+  - pkg/dashboard/frontend/e2e/layoutGate.ts -> integrations/kubernetes/gitops/#gate-every-argo-cd-sync
+  - pkg/dashboard/frontend/src/components/DetectedProviders.svelte.test.ts -> integrations/kubernetes/gitops/#gate-every-argo-cd-sync
+  - pkg/fleet/providers.go -> integrations/kubernetes/gitops/#gate-every-argo-cd-sync
+  - tests/acceptance/kind/fixtures/gitops/argocd-cm-pacto-health.yaml:4
+  - tests/acceptance/kind/fixtures/gitops/flux-kustomization.yaml:3
+  - tests/acceptance/kind/gitops-argocd-sync.sh:7
+  - tests/acceptance/kind/gitops-argocd.sh:5
+  - tests/acceptance/kind/gitops-flux.sh:15
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P7
+  done: false
+  pending: 511-S9
+- path: integrations/kubernetes/docs/limitations.md
+  type: reference
+  audience: operator
+  job: What the operator cannot see and the features you switch on yourself.
+  duplicates:
+  - integrations/kubernetes/docs/overview.md
+  - integrations/kubernetes/docs/runtime-conformance.md
+  decision: merge
+  to: integrations/kubernetes/docs/overview.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P7
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/linked-workloads.md
+  type: reference
+  audience: operator
+  job: How the operator evaluates a workload deployed with no Pacto resource by linking its image to a published contract.
+  duplicates:
+  - integrations/kubernetes/docs/overview.md
+  decision: merge
+  to: integrations/kubernetes/docs/overview.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P7
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/overview.md
+  type: concept
+  audience: operator
+  job: How the operator reconciles each service against its contract and what it reports (absorbs limitations and linked workloads).
+  duplicates:
+  - integrations/kubernetes/docs/limitations.md
+  - docs/model.md
+  decision: rewrite
+  to: null
+  canonical_for:
+  - kubernetes-operator
+  pinned_by:
+  - integrations/kubernetes/charts/pacto-operator/Chart.yaml -> integrations/kubernetes/overview/
+  - pkg/dashboard/frontend/e2e-docs-site/mermaid.spec.ts:38
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P7
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/quickstart.md
+  type: guide
+  audience: platform
+  job: An evaluation install with a bundled registry and sign-in (values-quickstart.yaml).
+  duplicates:
+  - docs/platform-engineers.md
+  - integrations/kubernetes/docs/installation.md
+  decision: merge
+  to: docs/platform-engineers.md
+  canonical_for: []
+  pinned_by:
+  - integrations/kubernetes/charts/pacto-operator/values-quickstart.yaml -> integrations/kubernetes/quickstart/
+  - tests/architecture/collector_docs_test.go:75
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P7
+  done: false
+  pending: 511-S9
+- path: docs/golden-paths-reference.md
+  type: reference
+  audience: platform
+  job: How the operational graph classifies, discovers and filters golden paths and follows a creation.
+  duplicates:
+  - docs/golden-paths.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P8
+  done: false
+  pending: null
+- path: docs/golden-paths.md
+  type: guide
+  audience: platform
+  job: Publish a golden path and create a service from it in the CLI, dashboard or an agent.
+  duplicates:
+  - docs/golden-paths-reference.md
+  decision: rewrite
+  to: null
+  canonical_for:
+  - golden-paths
+  pinned_by:
+  - pkg/dashboard/frontend/src/views/FleetGoldenPathsView.svelte -> golden-paths/
+  - tests/architecture/golden_paths_docs_test.go:52,54,62
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: true
+  phase: P8
+  done: false
+  pending: null
+- path: docs/inferred-offerings.md
+  type: reference
+  audience: platform
+  job: Offerings Pacto infers from Crossplane XRDs and registries, and how to accept or close one.
+  duplicates:
+  - docs/platform-offerings.md
+  decision: merge
+  to: docs/platform-offerings.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P8
+  done: false
+  pending: null
+- path: docs/offering-availability.md
+  type: reference
+  audience: platform
+  job: Whether an offering is available, deprecated, who calls it and what if it goes down.
+  duplicates:
+  - docs/platform-offerings.md
+  - docs/impact-what-if.md
+  decision: merge
+  to: docs/platform-offerings.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P8
+  done: false
+  pending: null
+- path: docs/platform-offerings.md
+  type: reference
+  audience: platform
+  job: 'The offerings reference: providers, consumers, consume snippet, versions and provisioning status.'
+  duplicates:
+  - docs/inferred-offerings.md
+  - docs/offering-availability.md
+  - docs/provision-infrastructure.md
+  decision: rewrite
+  to: null
+  canonical_for:
+  - offerings
+  pinned_by:
+  - pkg/dashboard/frontend/src/views/entity/OfferingEntity.svelte -> platform-offerings/#consumers
+  - pkg/dashboard/frontend/src/views/entity/offeringEntity.svelte.test.ts -> platform-offerings/#consumers
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: true
+  phase: P8
+  done: false
+  pending: 515-S8
+- path: docs/first-party-adapter.md
+  type: guide
+  audience: platform
+  job: Under profile idp, provision through Pacto's own Crossplane adapter, including wrapping a running workload.
+  duplicates:
+  - docs/provision-infrastructure.md
+  decision: merge
+  to: docs/provision-infrastructure.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: the wrap section to docs/build-your-platform.md (P8, 'wrap running workloads')
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P9
+  done: false
+  pending: null
+- path: docs/provision-infrastructure.md
+  type: guide
+  audience: developer
+  job: 'Create infrastructure with offerings: depend on an accepted offering, read the plan, approve and read ResourceProvisioned.'
+  duplicates:
+  - docs/first-party-adapter.md
+  - docs/platform-offerings.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - pkg/dashboard/frontend/e2e/layoutGate.ts -> provision-infrastructure/#write-an-adapter
+  - pkg/dashboard/frontend/src/components/ResourceList.svelte.test.ts -> provision-infrastructure/#write-an-adapter
+  - pkg/dashboard/frontend/src/views/entity/OfferingEntity.svelte -> provision-infrastructure/
+  - pkg/dashboard/frontend/src/views/entity/ServiceEntity.svelte -> provision-infrastructure/
+  - pkg/dashboard/frontend/src/views/entity/offeringEntity.svelte.test.ts -> provision-infrastructure/
+  - pkg/dashboard/frontend/src/views/entity/serviceContext.svelte.test.ts -> provision-infrastructure/
+  - pkg/fleet/provisioning.go -> provision-infrastructure/#write-an-adapter
+  - pkg/fleet/provisioning_suggestion_test.go -> provision-infrastructure/#write-an-adapter
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: true
+  phase: P9
+  done: false
+  pending: 515-S11
+- path: docs/autonomy-reference.md
+  type: reference
+  audience: platform
+  job: 'The rules of the autonomy ladder: levels, Stage fields, proposals, blockers and step-down.'
+  duplicates:
+  - docs/autonomy.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P10
+  done: false
+  pending: null
+- path: docs/autonomy.md
+  type: concept
+  audience: all
+  job: The four autonomy levels, earned autonomy and step-down.
+  duplicates:
+  - integrations/kubernetes/docs/delivery.md
+  - docs/autonomy-reference.md
+  decision: merge
+  to: integrations/kubernetes/docs/delivery.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P10
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/delivery-agents.md
+  type: reference
+  audience: agent
+  job: How a delivery agent names the person it acts for and delegates operational tasks.
+  duplicates:
+  - integrations/kubernetes/docs/delivery-identity.md
+  - docs/mcp-integration.md
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-identity.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P10
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/delivery-environments.md
+  type: reference
+  audience: platform
+  job: 'Environments and the installation ladder: rungs, the Stages Pacto creates and values per environment.'
+  duplicates:
+  - docs/contract-reference/environments.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P10
+  done: false
+  pending: 515-S13
+- path: integrations/kubernetes/docs/delivery-evals.md
+  type: reference
+  audience: platform
+  job: 'Eval providers: the runner''s answer, trusted runners and which model answered.'
+  duplicates:
+  - integrations/kubernetes/docs/delivery-health.md
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-setup.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P10
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/delivery-exit.md
+  type: guide
+  audience: platform
+  job: Turn delivery off and keep Flux or Argo CD on a version you choose.
+  duplicates:
+  - integrations/kubernetes/docs/delivery-operations.md
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-operations.md
+  canonical_for: []
+  pinned_by:
+  - tests/architecture/experimental_api_test.go:113,119
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P10
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/delivery-health.md
+  type: reference
+  audience: platform
+  job: 'Health checks a Stage runs beyond the contract check: Mira, HTTP and eval providers.'
+  duplicates:
+  - integrations/kubernetes/docs/delivery-setup.md
+  - integrations/kubernetes/docs/delivery-evals.md
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-setup.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P10
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/delivery-identity.md
+  type: reference
+  audience: platform
+  job: 'Approvals and identity: who counts as a person, an agent or a team and who may decide.'
+  duplicates:
+  - integrations/kubernetes/docs/delivery-agents.md
+  - integrations/kubernetes/docs/dashboard-authentication.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - pkg/dashboard/frontend/src/lib/delivery.ts -> integrations/kubernetes/delivery-identity/#where-approving-works
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P10
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/delivery-idp.md
+  type: reference
+  audience: platform
+  job: What the promoter creates under profile idp.
+  duplicates:
+  - integrations/kubernetes/docs/delivery-setup.md
+  - integrations/kubernetes/docs/profiles.md
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-setup.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P10
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/delivery-operations.md
+  type: guide
+  audience: developer
+  job: 'Promote through Stages and gates: plan, impact, readiness gate, approve and read the result.'
+  duplicates:
+  - integrations/kubernetes/docs/delivery-status.md
+  - integrations/kubernetes/docs/delivery-exit.md
+  - docs/pactify-decide.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P10
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/delivery-reach.md
+  type: reference
+  audience: platform
+  job: 'Which manager applies a Stage: a Flux HelmRelease or Argo CD.'
+  duplicates:
+  - integrations/kubernetes/docs/delivery-setup.md
+  - integrations/kubernetes/docs/gitops.md
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-setup.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P10
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/delivery-record-keys.md
+  type: reference
+  audience: platform
+  job: Record trust config, key rotation and revocation.
+  duplicates:
+  - integrations/kubernetes/docs/delivery-records.md
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-records.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P10
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/delivery-records.md
+  type: reference
+  audience: platform
+  job: 'Signed records and history: what the recorder writes, trust, key rotation, history and verification.'
+  duplicates:
+  - integrations/kubernetes/docs/delivery-signed-approvals.md
+  - integrations/kubernetes/docs/delivery-record-keys.md
+  - integrations/kubernetes/docs/delivery-run-records.md
+  - docs/verify-a-record.md
+  decision: rewrite
+  to: null
+  canonical_for:
+  - signed-records
+  pinned_by:
+  - tests/acceptance/kind/delivery-demo.sh:1715
+  - tests/architecture/ci_guide_docs_test.go:76
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P10
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/delivery-run-records.md
+  type: reference
+  audience: platform
+  job: The promoter's run record of every operation it concludes.
+  duplicates:
+  - docs/run-record-reference.md
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-records.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P10
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/delivery-security.md
+  type: reference
+  audience: platform
+  job: 'The delivery security model: who is acting, admission policies and the checks each operation runs.'
+  duplicates:
+  - integrations/kubernetes/docs/delivery-identity.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P10
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/delivery-setup.md
+  type: reference
+  audience: platform
+  job: 'Delivery setup and gates: registry, install, appliers, health and eval checks, IDP mode and Stage setup.'
+  duplicates:
+  - integrations/kubernetes/docs/delivery-reach.md
+  - integrations/kubernetes/docs/delivery-health.md
+  - integrations/kubernetes/docs/delivery-idp.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> integrations/kubernetes/delivery-setup/#idp-mode
+  - integrations/kubernetes/charts/pacto-operator/values.yaml -> integrations/kubernetes/delivery-setup/#idp-mode
+  - release/scripts/docs_check.py:567
+  - tests/architecture/flux_hint_docs_test.go:19,48
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P10
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/delivery-signed-approvals.md
+  type: reference
+  audience: platform
+  job: Signed approval and intent records for every decision on a held change.
+  duplicates:
+  - integrations/kubernetes/docs/delivery-records.md
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-records.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P10
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/delivery-status.md
+  type: reference
+  audience: developer
+  job: Where each Stage stands, why a version cannot move yet and what you may do.
+  duplicates:
+  - integrations/kubernetes/docs/delivery-operations.md
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-operations.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P10
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/delivery.md
+  type: concept
+  audience: all
+  job: How Pacto delivery decides which version runs in each Stage, who is asked and what Unknown means (absorbs the autonomy
+    ladder).
+  duplicates:
+  - docs/autonomy.md
+  - integrations/kubernetes/docs/delivery-setup.md
+  decision: rewrite
+  to: null
+  canonical_for:
+  - delivery
+  - autonomy-ladder
+  pinned_by:
+  - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> integrations/kubernetes/delivery/
+  - pkg/dashboard/frontend/src/lib/delivery.ts -> integrations/kubernetes/delivery/#what-unknown-means
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: true
+  phase: P10
+  done: false
+  pending: null
+- path: docs/dashboard-docker.md
+  type: reference
+  audience: platform
+  job: 'Run the dashboard as a container: image, environment variables, data sources and endpoints.'
+  duplicates: []
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - release/scripts/apply-release-plan.mjs:167
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P11
+  done: false
+  pending: null
+- path: docs/install-members.md
+  type: reference
+  audience: platform
+  job: 'Install members through Argo CD or Flux from a hub (path kept: chart and pkg/delivery links point at it).'
+  duplicates:
+  - docs/member-clusters.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> install-members/
+  - pkg/delivery/memberinstall.go -> install-members/
+  - pkg/delivery/testdata/memberinstall-argocd.golden.yaml -> install-members/
+  - pkg/delivery/testdata/memberinstall-flux.golden.yaml -> install-members/
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P11
+  done: false
+  pending: null
+- path: docs/member-clusters.md
+  type: reference
+  audience: platform
+  job: How a member joins a hub through the registry, approval, removal and identity models.
+  duplicates:
+  - docs/multi-cluster.md
+  decision: merge
+  to: docs/multi-cluster.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P11
+  done: false
+  pending: null
+- path: docs/multi-cluster.md
+  type: guide
+  audience: platform
+  job: 'Several clusters: read several clusters, join members through the registry and deliver across them.'
+  duplicates:
+  - docs/member-clusters.md
+  - integrations/kubernetes/docs/delivery-members.md
+  - docs/install-members.md
+  decision: rewrite
+  to: null
+  canonical_for:
+  - several-clusters
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P11
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/dashboard-access.md
+  type: reference
+  audience: platform
+  job: Who sees what in the dashboard once sign-in reuses Kubernetes permissions.
+  duplicates:
+  - integrations/kubernetes/docs/dashboard-authentication.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P11
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/dashboard-authentication.md
+  type: reference
+  audience: platform
+  job: Sign people in to a shared dashboard through your identity provider, sessions, tokens and MCP at /mcp.
+  duplicates:
+  - integrations/kubernetes/docs/dashboard-access.md
+  - integrations/kubernetes/docs/delivery-identity.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - integrations/kubernetes/charts/pacto-operator/values.yaml -> integrations/kubernetes/dashboard-authentication/
+  - pkg/dashboard/frontend/src/components/IdentityBar.test.ts -> integrations/kubernetes/dashboard-authentication/#token-sign-in
+  - pkg/dashboard/frontend/src/lib/session.svelte.ts -> integrations/kubernetes/dashboard-authentication/#token-sign-in
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P11
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/delivery-members.md
+  type: reference
+  audience: platform
+  job: Deliver through a member and follow a Stage in another cluster.
+  duplicates:
+  - docs/multi-cluster.md
+  decision: merge
+  to: docs/multi-cluster.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P11
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/evidence-server.md
+  type: reference
+  audience: platform
+  job: Install and trust the Evidence Server for places the operator cannot watch.
+  duplicates:
+  - docs/evidence.md
+  - docs/evidence-storage.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P11
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/installation.md
+  type: guide
+  audience: platform
+  job: Install the operator with Helm, choose a profile from one table and bind a first contract.
+  duplicates:
+  - docs/installation.md
+  - integrations/kubernetes/docs/profiles.md
+  - integrations/kubernetes/docs/upgrade.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> integrations/kubernetes/installation/
+  - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> integrations/kubernetes/installation/#common-overrides
+  - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> integrations/kubernetes/installation/#scraping-the-metrics
+  - integrations/kubernetes/charts/pacto-operator/templates/NOTES.txt -> integrations/kubernetes/installation/
+  - pkg/dashboard/frontend/e2e-docs-site/axe.spec.ts:25
+  - release/scripts/apply-release-plan.mjs:170
+  - release/scripts/docs_check.py:507,565,751,868,894,906,917
+  - tests/release/k8s_shared_steps_test.go:154,161
+  - tests/release/pacto_version_compat_test.go:18
+  - tests/release/support_policy_test.go:57
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P11
+  done: false
+  pending: 511-S9
+- path: integrations/kubernetes/docs/least-privilege.md
+  type: reference
+  audience: platform
+  job: 'Run the operator with least privilege: secrets, watched namespaces and registry pushes.'
+  duplicates:
+  - integrations/kubernetes/docs/delivery-security.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P11
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/owner-policy.md
+  type: reference
+  audience: platform
+  job: The owner policy ConfigMap that names who may set a service owner.
+  duplicates:
+  - docs/owner-setting.md
+  decision: merge
+  to: docs/owner-setting.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P11
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/profiles.md
+  type: reference
+  audience: platform
+  job: 'The chart value profile: default, hardened and idp, and what each turns on.'
+  duplicates:
+  - integrations/kubernetes/docs/installation.md
+  - integrations/kubernetes/docs/delivery-idp.md
+  decision: merge
+  to: integrations/kubernetes/docs/installation.md
+  canonical_for: []
+  pinned_by:
+  - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> integrations/kubernetes/profiles/
+  - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> integrations/kubernetes/profiles/#namespace-guard
+  - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> integrations/kubernetes/profiles/#what-idp-turns-on-when-the-cluster-supports-it
+  - integrations/kubernetes/charts/pacto-operator/templates/NOTES.txt -> integrations/kubernetes/profiles/
+  - integrations/kubernetes/charts/pacto-operator/values.yaml -> integrations/kubernetes/profiles/
+  - integrations/kubernetes/charts/pacto-operator/values.yaml -> integrations/kubernetes/profiles/#crossplane
+  - tests/architecture/flux_hint_docs_test.go:49
+  claims_moved_to: 'profile table to integrations/kubernetes/docs/installation.md; chart deep links with anchors (#namespace-guard,
+    #what-idp-turns-on-when-the-cluster-supports-it) move in the same commit'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P11
+  done: false
+  pending: release-C (profiles observe/govern/platform plus scope)
+- path: integrations/kubernetes/docs/troubleshooting.md
+  type: reference
+  audience: operator
+  job: Why a Pacto resource shows an unexpected status and what to do about it.
+  duplicates:
+  - integrations/kubernetes/docs/overview.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - release/scripts/docs_check.py:308,460
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P11
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/upgrade.md
+  type: reference
+  audience: operator
+  job: Upgrade the operator with helm upgrade, including major versions and CRD migrations.
+  duplicates:
+  - integrations/kubernetes/docs/installation.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> integrations/kubernetes/upgrade/
+  - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> integrations/kubernetes/upgrade/#hand-older-crds-to-helm
+  - release/scripts/docs_check.py:508,566
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P11
+  done: false
+  pending: null
+- path: docs/fleet-tools.md
+  type: reference
+  audience: all
+  job: One fleet question across the dashboard, CLI and MCP (the parity table surface_parity_test.go reads stays here).
+  duplicates:
+  - docs/ask-your-organization.md
+  - docs/mcp-reference.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - internal/cli/surface_parity_test.go:1062,1065,1068,1076
+  - tests/architecture/collector_docs_test.go:75
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: true
+  phase: P12
+  done: false
+  pending: 510-S10, release-C (TUI removed)
+- path: docs/mcp-delivery-tools.md
+  type: reference
+  audience: agent
+  job: The tools pacto mcp --publish and --delivery add.
+  duplicates:
+  - docs/mcp-reference.md
+  decision: merge
+  to: docs/mcp-reference.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P12
+  done: false
+  pending: 510-S10
+- path: docs/mcp-integration.md
+  type: guide
+  audience: agent
+  job: Connect an agent to Pacto (connection detail only; the rest moves to Pacto for agents, docs/agents.md).
+  duplicates:
+  - docs/mcp-reference.md
+  - integrations/kubernetes/docs/quickstart.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - integrations/kubernetes/charts/pacto-operator/templates/NOTES.txt -> mcp-integration/#connect-to-an-installed-pacto
+  - pkg/dashboard/frontend/e2e/data-sources.spec.ts -> mcp-integration/
+  - pkg/dashboard/frontend/src/components/ConnectAgent.svelte -> mcp-integration/
+  - pkg/dashboard/frontend/src/components/ConnectAgent.svelte.test.ts -> mcp-integration/
+  - pkg/dashboard/frontend/src/components/ConnectAgent.svelte.test.ts -> mcp-integration/#connect-to-an-installed-pacto
+  - tests/architecture/collector_docs_test.go:76
+  claims_moved_to: what the agent receives, safety and tool families to docs/agents.md (P12, page created by P12)
+  anatomy: false
+  max_words: 1200
+  llms_full: true
+  phase: P12
+  done: false
+  pending: '510-S10, #600'
+- path: docs/mcp-reference.md
+  type: reference
+  audience: agent
+  job: Every MCP tool, prompt and resource, its inputs and limits (absorbs the publish and delivery tools).
+  duplicates:
+  - docs/mcp-delivery-tools.md
+  - docs/fleet-tools.md
+  decision: rewrite
+  to: null
+  canonical_for:
+  - mcp
+  pinned_by:
+  - tests/architecture/collector_docs_test.go:76
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: true
+  phase: P12
+  done: false
+  pending: 510-S10
+- path: docs/any-idp.md
+  type: guide
+  audience: platform
+  job: Sit on top of any IDP through the three seams, with a private-IDP walkthrough ('Coming next' removed).
+  duplicates:
+  - docs/comparison.md
+  - docs/write-a-source.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - tests/architecture/any_idp_test.go:125,128,133
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P13
+  done: false
+  pending: null
+- path: docs/backstage-catalog.md
+  type: guide
+  audience: platform
+  job: Read owners and software templates from your Backstage catalog.
+  duplicates:
+  - docs/backstage.md
+  - docs/golden-paths.md
+  decision: merge
+  to: docs/backstage.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P13
+  done: false
+  pending: null
+- path: docs/backstage-registry.md
+  type: guide
+  audience: platform
+  job: Export the Backstage index from the registry offline.
+  duplicates:
+  - docs/backstage.md
+  decision: merge
+  to: docs/backstage.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P13
+  done: false
+  pending: null
+- path: docs/backstage.md
+  type: guide
+  audience: platform
+  job: Export services to Backstage and read owners from its catalog.
+  duplicates:
+  - docs/backstage-registry.md
+  - docs/backstage-catalog.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - internal/cli/export_internal_test.go:209,237,242,252
+  - tests/architecture/any_idp_test.go:137,138
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P13
+  done: false
+  pending: null
+- path: docs/comparison.md
+  type: concept
+  audience: platform
+  job: How Pacto relates to other tools, treating public and private IDPs alike and naming the two modes.
+  duplicates:
+  - docs/any-idp.md
+  - docs/why-pacto.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - release/scripts/docs_check.py:1032
+  - tests/release/docs_check_paths_test.go:145,167
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P13
+  done: false
+  pending: null
+- path: docs/evidence.md
+  type: concept
+  audience: platform
+  job: The external evidence protocol for places that cannot be watched, its wire format and producers.
+  duplicates:
+  - integrations/kubernetes/docs/evidence-server.md
+  - docs/provider-reports.md
+  decision: rewrite
+  to: null
+  canonical_for:
+  - evidence
+  pinned_by:
+  - tests/architecture/collector_docs_test.go:74
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P13
+  done: false
+  pending: null
+- path: docs/fleet-map.md
+  type: guide
+  audience: all
+  job: 'Read the fleet map: zoom, group, focus and follow the attention list (context pillar).'
+  duplicates:
+  - docs/operational-graph.md
+  - docs/fleet-tools.md
+  decision: rewrite
+  to: null
+  canonical_for:
+  - fleet-map
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P13
+  done: false
+  pending: '#600'
+- path: docs/manifesto.md
+  type: record
+  audience: all
+  job: Publishes MANIFEST.md on the site through a snippet include.
+  duplicates:
+  - MANIFEST.md
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P13
+  done: false
+  pending: null
+  reason: two-line include of MANIFEST.md, the single source; why-pacto links it
+- path: docs/model.md
+  type: concept
+  audience: all
+  job: 'How Pacto decides whether a running service matches its contract: declared versus observed, the four compliance states
+    and Unknown.'
+  duplicates:
+  - docs/operational-graph.md
+  - integrations/kubernetes/docs/overview.md
+  decision: rewrite
+  to: null
+  canonical_for:
+  - contract-model
+  - unknown
+  pinned_by:
+  - pkg/validation/collector_example_test.go:13
+  - tests/architecture/collector_docs_test.go:27,32,34,39,42,46,51,55,73
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: true
+  phase: P13
+  done: false
+  pending: null
+- path: docs/operational-graph-clusters.md
+  type: reference
+  audience: all
+  job: How the graph keys clusters and targets.
+  duplicates:
+  - docs/operational-graph-reference.md
+  - docs/multi-cluster.md
+  decision: merge
+  to: docs/operational-graph-reference.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P13
+  done: false
+  pending: null
+- path: docs/operational-graph-egress.md
+  type: reference
+  audience: all
+  job: Calls that leave the cluster, turned into External systems.
+  duplicates:
+  - docs/operational-graph-inferred.md
+  - docs/runtime-agent.md
+  decision: merge
+  to: docs/operational-graph-inferred.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P13
+  done: false
+  pending: null
+- path: docs/operational-graph-inferred.md
+  type: reference
+  audience: all
+  job: 'Inferred services and observed calls: workloads with no contract, egress and mesh calls, and handover to a contract.'
+  duplicates:
+  - docs/inferred-contracts.md
+  - docs/operational-graph-egress.md
+  - docs/operational-graph-mesh.md
+  decision: rewrite
+  to: null
+  canonical_for:
+  - inferred-services
+  pinned_by:
+  - pkg/fleet/handover.go -> operational-graph-inferred/#when-a-declaration-replaces-an-inferred-service
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P13
+  done: false
+  pending: null
+- path: docs/operational-graph-mesh.md
+  type: reference
+  audience: all
+  job: Calls Istio, Linkerd or Cilium Hubble record, joined to the graph.
+  duplicates:
+  - docs/operational-graph-inferred.md
+  decision: merge
+  to: docs/operational-graph-inferred.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P13
+  done: false
+  pending: null
+- path: docs/operational-graph-providers.md
+  type: reference
+  audience: platform
+  job: The providers Pacto detected, their fingerprints and producers (absorbs what the operator detects).
+  duplicates:
+  - integrations/kubernetes/docs/detection.md
+  - docs/provider-reports.md
+  decision: rewrite
+  to: null
+  canonical_for:
+  - detected-providers
+  pinned_by:
+  - pkg/fleet/providers_offer_test.go:111
+  - tests/architecture/flux_hint_docs_test.go:20
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P13
+  done: false
+  pending: '#600'
+- path: docs/operational-graph-reference.md
+  type: reference
+  audience: all
+  job: Sources, query semantics, ownership keys, tallies and cluster keys of the operational graph.
+  duplicates:
+  - docs/operational-graph-tallies.md
+  - docs/operational-graph-clusters.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P13
+  done: false
+  pending: null
+- path: docs/operational-graph-tallies.md
+  type: reference
+  audience: all
+  job: The counts and attention categories the operational graph reports.
+  duplicates:
+  - docs/operational-graph-reference.md
+  decision: merge
+  to: docs/operational-graph-reference.md
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P13
+  done: false
+  pending: null
+- path: docs/operational-graph.md
+  type: concept
+  audience: all
+  job: 'What the operational graph answers across services: identities, declared, observed and inferred relationships.'
+  duplicates:
+  - docs/operational-graph-reference.md
+  - docs/fleet-map.md
+  decision: rewrite
+  to: null
+  canonical_for:
+  - operational-graph
+  pinned_by:
+  - pkg/dashboard/frontend/e2e-docs-site/mermaid.spec.ts:22
+  - tests/architecture/collector_docs_test.go:74
+  - tests/architecture/knowledge_docs_test.go:55,96,103
+  - tests/architecture/otel_offline_test.go:12,45,58,85
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: true
+  phase: P13
+  done: false
+  pending: null
+- path: docs/plugins.md
+  type: reference
+  audience: platform
+  job: 'Write a generate plugin: discovery, protocol v1 and a minimal example (an Extend Pacto seam).'
+  duplicates: []
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P13
+  done: false
+  pending: null
+- path: docs/provider-reports.md
+  type: reference
+  audience: platform
+  job: 'Provider adapter reports: provisioning, usage and extension capabilities (an Extend Pacto seam).'
+  duplicates:
+  - docs/evidence.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P13
+  done: false
+  pending: null
+- path: docs/runtime-agent.md
+  type: guide
+  audience: platform
+  job: Watch every workload on a Linux host with the pacto agent node agent.
+  duplicates:
+  - docs/runtime-conformance.md
+  decision: merge
+  to: docs/runtime-conformance.md
+  canonical_for: []
+  pinned_by:
+  - tests/architecture/collector_docs_test.go:77
+  claims_moved_to: flags to the generated docs/cli-reference.md; setup to docs/runtime-conformance.md
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P13
+  done: false
+  pending: null
+- path: docs/runtime-conformance.md
+  type: concept
+  audience: all
+  job: What runtime conformance checks, kept, broken or unknown, and the three ways to run it.
+  duplicates:
+  - docs/runtime-run.md
+  - docs/runtime-agent.md
+  - integrations/kubernetes/docs/runtime-conformance.md
+  decision: rewrite
+  to: null
+  canonical_for:
+  - runtime-conformance
+  pinned_by:
+  - release/scripts/gen_integration_docs.py:1057
+  - tests/architecture/collector_docs_test.go:77
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: true
+  phase: P13
+  done: false
+  pending: null
+- path: docs/runtime-run.md
+  type: guide
+  audience: developer
+  job: Run a command under pacto run and check its network activity against the contract.
+  duplicates:
+  - docs/runtime-conformance.md
+  decision: merge
+  to: docs/runtime-conformance.md
+  canonical_for: []
+  pinned_by:
+  - tests/architecture/collector_docs_test.go:77
+  claims_moved_to: flags to the generated docs/cli-reference.md; steps to docs/runtime-conformance.md
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P13
+  done: false
+  pending: null
+- path: docs/why-pacto.md
+  type: concept
+  audience: newcomer
+  job: 'Why a team adopts Pacto: one change two ways, what changes per role and how to start with a pilot.'
+  duplicates:
+  - README.md
+  - MANIFEST.md
+  - docs/index.md
+  decision: rewrite
+  to: null
+  canonical_for:
+  - why-pacto
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P13
+  done: false
+  pending: null
+- path: docs/write-a-source.md
+  type: guide
+  audience: platform
+  job: Write a source so any tool contributes services and offerings to the graph (an Extend Pacto seam).
+  duplicates:
+  - docs/any-idp.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - tests/integration/write_a_source_test.go:24,28,35
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P13
+  done: false
+  pending: null
+- path: integrations/kubernetes/docs/runtime-conformance.md
+  type: reference
+  audience: operator
+  job: 'Runtime conformance on Kubernetes: turn it on, what the node agent observes and how evidence flows.'
+  duplicates:
+  - docs/runtime-conformance.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> integrations/kubernetes/runtime-conformance/
+  - tests/architecture/collector_docs_test.go:77
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P13
+  done: false
+  pending: null
+- path: docs/contract-reference/checks.md
+  type: reference
+  audience: developer
+  job: Reference for the checks section (test and eval suites).
+  duplicates: []
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by:
+  - internal/cli/init.go -> contract-reference/checks/#an-agent-is-a-service.
+  - internal/mcp/testdata/text-golden/schema.txt -> contract-reference/checks/#an-agent-is-a-service
+  - pkg/contract/schema_parity_test.go:83
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+  reason: field reference pinned by internal/cli/init.go deep link
+- path: docs/contract-reference/configuration-and-policy.md
+  type: reference
+  audience: developer
+  job: Reference for configurations and policies.
+  duplicates: []
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by:
+  - pkg/contract/schema_parity_test.go:83
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+  reason: field reference, no duplicate
+- path: docs/contract-reference/dependencies-and-state.md
+  type: reference
+  audience: developer
+  job: Reference for dependencies, breaks, workload and state.
+  duplicates: []
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by:
+  - pkg/contract/schema_parity_test.go:83
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+  reason: field reference, no duplicate
+- path: docs/contract-reference/diff.md
+  type: reference
+  audience: developer
+  job: What pacto diff classifies as a breaking change, field by field.
+  duplicates:
+  - docs/impact.md
+  decision: keep
+  to: null
+  canonical_for:
+  - change-classification
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+  reason: classification rules reference
+- path: docs/contract-reference/environments.md
+  type: reference
+  audience: developer
+  job: Reference for the environments section.
+  duplicates:
+  - integrations/kubernetes/docs/delivery-environments.md
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by:
+  - pkg/contract/schema_parity_test.go:83
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: 515-S13
+  reason: field reference; environment offerings (515-S13) extend it
+- path: docs/contract-reference/index.md
+  type: reference
+  audience: developer
+  job: 'The contract reference entry: schemas, bundle structure and the smallest contract.'
+  duplicates:
+  - docs/model.md
+  decision: rewrite
+  to: null
+  canonical_for:
+  - contract
+  pinned_by:
+  - tests/release/support_policy_test.go:56
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: true
+  phase: P14
+  done: false
+  pending: 515-S12 P6a
+- path: docs/contract-reference/inferred-record.md
+  type: reference
+  audience: developer
+  job: The pacto.inferred.yaml format.
+  duplicates:
+  - docs/pactify.md
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by:
+  - tests/architecture/catalog_digest_pins_test.go:24
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+  reason: format reference pinned by catalog_digest_pins_test.go
+- path: docs/contract-reference/overrides.md
+  type: reference
+  audience: developer
+  job: Override contract values at the command line.
+  duplicates: []
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+  reason: reference, no duplicate
+- path: docs/contract-reference/publish.md
+  type: reference
+  audience: developer
+  job: Reference for the publish section.
+  duplicates:
+  - docs/publishing.md
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by:
+  - pkg/contract/schema_parity_test.go:83
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+  reason: field reference; publishing.md links it
+- path: docs/contract-reference/readiness.md
+  type: reference
+  audience: developer
+  job: Reference for the readiness checklist.
+  duplicates: []
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by:
+  - pkg/contract/schema_parity_test.go:83
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+  reason: field reference, no duplicate
+- path: docs/contract-reference/sections.md
+  type: reference
+  audience: developer
+  job: Reference for pactoVersion, service, interfaces, capabilities, metadata and extensions.
+  duplicates: []
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by:
+  - pkg/contract/schema_parity_test.go:83
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+  reason: field reference, no duplicate
+- path: docs/contract-reference/validation.md
+  type: reference
+  audience: developer
+  job: The three validation layers of pacto validate.
+  duplicates: []
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by:
+  - pkg/dashboard/frontend/e2e-docs-site/axe.spec.ts:23
+  - tests/architecture/ci_guide_docs_test.go:61,62
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+  reason: pinned by axe.spec.ts and ci_guide_docs_test.go
+- path: docs/evidence-storage.md
+  type: reference
+  audience: platform
+  job: How the Evidence Server stores accepted reports as registry referrers, and subject prefixes.
+  duplicates:
+  - integrations/kubernetes/docs/evidence-server.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+- path: docs/examples/index.md
+  type: reference
+  audience: developer
+  job: Copy-ready example contracts for common services.
+  duplicates:
+  - docs/patterns/index.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+- path: docs/external-catalog-reference.md
+  type: reference
+  audience: platform
+  job: How the graph names external systems through catalogs.
+  duplicates:
+  - docs/inferred-contracts.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+- path: docs/inferred-contracts.md
+  type: reference
+  audience: platform
+  job: Inferred contracts the operator publishes for external systems, and claiming one.
+  duplicates:
+  - docs/external-catalog-reference.md
+  - docs/operational-graph-inferred.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+- path: docs/lockfile.md
+  type: reference
+  audience: developer
+  job: pacto.lock pins every contract version a service depends on.
+  duplicates: []
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+  reason: reference, no duplicate
+- path: docs/maintainers/releases-abandoned.md
+  type: record
+  audience: all
+  job: Records the release transactions that stopped part-way.
+  duplicates: []
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by:
+  - release/scripts/docs_check.py:943,949
+  - release/scripts/mkdocs_integration_hook.py:77,116
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+  reason: shipped record read by docs_check.py and the integration hook
+- path: docs/measure-what-pacto-does.md
+  type: guide
+  audience: platform
+  job: Record what Pacto catches as unsigned run records and read the totals on the Metrics page.
+  duplicates:
+  - docs/run-record-reference.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - pkg/dashboard/frontend/src/views/FleetMetricsView.svelte -> measure-what-pacto-does/
+  - pkg/dashboard/frontend/src/views/FleetMetricsView.svelte.test.ts -> measure-what-pacto-does/
+  - tests/architecture/stats_mention_test.go:22,27,35,45,56,61
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+- path: docs/owner-setting.md
+  type: reference
+  audience: platform
+  job: Who may set a service owner and where the policy comes from (absorbs the owner policy).
+  duplicates:
+  - integrations/kubernetes/docs/owner-policy.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+- path: docs/pactoignore.md
+  type: reference
+  audience: developer
+  job: Keep files out of a published bundle with .pactoignore.
+  duplicates: []
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+  reason: reference, no duplicate
+- path: docs/patterns/index.md
+  type: reference
+  audience: platform
+  job: Composition patterns once you have more than one contract.
+  duplicates:
+  - docs/examples/index.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by:
+  - tests/architecture/collector_docs_test.go:76
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+- path: docs/run-record-reference.md
+  type: reference
+  audience: platform
+  job: The run record format, layout, fields and pruning.
+  duplicates:
+  - docs/measure-what-pacto-does.md
+  - integrations/kubernetes/docs/delivery-run-records.md
+  decision: rewrite
+  to: null
+  canonical_for:
+  - run-records
+  pinned_by:
+  - tests/architecture/runrecord_docs_test.go:14,31
+  - tests/architecture/stats_mention_test.go:43
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+- path: docs/support-policy.md
+  type: reference
+  audience: operator
+  job: States how long each contract version, CRD version and release line is supported.
+  duplicates:
+  - docs/contract-reference/index.md
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by:
+  - tests/release/support_policy_test.go:23,54,135,153,421,423,458,460,474,532,533,539,540,939,1052,1055,1154,1276,1277
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+  reason: generated-adjacent policy page pinned by support_policy_test.go; linked from Installation
+- path: docs/verify-a-record.md
+  type: guide
+  audience: operator
+  job: 'For an auditor: verify one record or the whole history with and without Pacto.'
+  duplicates:
+  - integrations/kubernetes/docs/delivery-records.md
+  decision: rewrite
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
