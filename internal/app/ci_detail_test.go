@@ -114,15 +114,25 @@ func TestPlanJSONReadinessDelta(t *testing.T) {
 	if len(d.Checks) != 1 || d.Checks[0] != (ci.ReadinessCheck{Name: "dashboard", Before: "done", After: "not-done"}) {
 		t.Fatalf("checks = %+v", d.Checks)
 	}
-	// Only the baseline declares readiness: after is nil, min is the
-	// baseline's and every check it dropped is listed.
-	d = readinessDelta(readinessOf("runbook:done:84", "dashboard:not-done:16"), nil, now)
+}
+
+// Only the baseline declares readiness: after is nil, min is the
+// baseline's and every check it dropped is listed.
+func TestPlanJSONReadinessDeltaBaselineOnly(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC)
+	d := readinessDelta(readinessOf("runbook:done:84", "dashboard:not-done:16"), nil, now)
 	if d.After != nil || *d.Before != 84 || *d.Min != 80 || len(d.Checks) != 2 || d.Checks[1].After != "" {
 		t.Fatalf("delta = %+v", d)
 	}
 	if readinessDelta(nil, nil, now) != nil {
 		t.Fatal("no readiness must be nil")
 	}
+}
+
+func TestBundleReadiness(t *testing.T) {
+	t.Parallel()
+	nu := readinessOf("runbook:done:81")
 	if bundleReadiness(nil) != nil || bundleReadiness(&contract.Bundle{}) != nil {
 		t.Fatal("a missing bundle declares no readiness")
 	}
