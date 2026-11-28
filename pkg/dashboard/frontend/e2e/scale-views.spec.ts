@@ -49,7 +49,11 @@ const NOT_HERE: Record<string, string> = {
   'route.repository': 'the repository kind waits for 508-S9 (R-15); rechecked in P39',
   'route.welcome': 'no route of its own: #/build is the first-run entry',
   'route.settings': 'built by 511-S9 P15, after #600',
-  'route.delivery-change': 'names one Operation of the narrative demo, which a generated fleet does not carry',
+};
+
+// Routes whose route change may pass the budget, each with why. Every other route fits.
+const KNOWN_SLOW: Record<string, string> = {
+  'route.changes': 'the impact projection (POST /api/fleet/impact) resolves both bundles and diffs them; it is budgeted by the pacto_impact row, not as a page read',
 };
 
 // The read the app polls with (App.svelte), after which every view may ask again.
@@ -183,16 +187,26 @@ for (const n of SIZES) {
       await test.step(e.id, async () => {
         const mark = await page.evaluate(() => (window as unknown as Win).__served!.length);
         const start = Date.now();
-        await page.evaluate(async (h) => {
+        const pageStart = await page.evaluate(async (h) => {
+          const at = performance.now();
           location.hash = h;
           // The router answers hashchange; two frames later the new view has rendered.
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          return at;
         }, url);
         await loaded(page);
-        const took = Date.now() - start;
+        const drawn = Date.now() - start;
         await quiet(page);
         const served = await page.evaluate((m) => (window as unknown as Win).__served!.slice(m), mark);
         const paths = served.map((r) => r.path);
+        // The route change lasts until the reads the page started have settled, not
+        // only until its skeleton is drawn: a read that lands later still moves the page.
+        // The app's poll, and every read after it (each view asks again), is no read of
+        // the route change.
+        const polled = served.findIndex((r) => r.path === POLL);
+        const own = polled < 0 ? served : served.slice(0, polled);
+        const settled = own.filter((r) => r.end).reduce((x, r) => Math.max(x, r.end - pageStart), 0);
+        const took = Math.max(drawn, Math.round(settled));
         const slowest = served.filter((r) => r.end).reduce<Served | null>((x, r) => (!x || r.end - r.start > x.end - x.start ? r : x), null);
         const problems = [
           ...(await page.getByText(/Too many to draw/).count() ? ['refuses to draw: too many to draw'] : []),
@@ -200,7 +214,9 @@ for (const n of SIZES) {
           ...(await listProblems(page)),
           ...readProblems(paths),
         ];
-        if (ASSERT && took > ROUTE_BUDGET[n]) {
+        if (ASSERT && took > ROUTE_BUDGET[n] && KNOWN_SLOW[e.id]) {
+          report.push(`${e.id}: over the ${ROUTE_BUDGET[n]} ms budget, a known exception: ${KNOWN_SLOW[e.id]}`);
+        } else if (ASSERT && took > ROUTE_BUDGET[n]) {
           // Where the time went: each read, from the route change.
           const t = served[0]?.start ?? 0;
           const reads = served.map((r) => `${r.path} at ${Math.round(r.start - t)} to ${r.end ? Math.round(r.end - t) : '?'} ms`).join('; ');
