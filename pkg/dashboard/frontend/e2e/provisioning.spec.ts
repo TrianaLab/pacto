@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { appReady, settle } from './ready';
+import { openFold } from './serviceFolds';
 
 // Provisioning in the built WASM demo (examples/demo/source_provisioning.go), with no
 // mock: gift-cards' test Stage holds a provision Operation planned by Pacto's own
@@ -51,7 +52,7 @@ test.describe('WASM demo: provisioning', () => {
     await expect(row).toContainText('catalog-service');
     await expect(row).toContainText('Refused provision');
     await expect(row).toContainText('Signed record');
-    await expect(row).toContainText('ENVIRONMENT_VALUES_INVALID');
+    await expect(row).toContainText('ParameterOutOfRange');
     await expect(row.getByTestId('refused-next')).toContainText('change the values of configuration database in environment test');
     await expect(page.locator('#pv-refused')).toHaveText('Refused publishes, promotes and provisions');
     await axeClean(page, '[data-testid="refused-provision"]');
@@ -60,6 +61,7 @@ test.describe('WASM demo: provisioning', () => {
   test('gift-cards reads its database Ready from the adapter, which reports no usage', async ({ page }) => {
     await appReady(page);
     await page.goto('/#/fleet/services/gift-cards');
+    await openFold(page, 'fold-resources'); // Resources is a fold of the service page (#600 P17)
     const list = page.getByTestId('service-resources');
     await expect(list).toBeVisible({ timeout: T });
     const prod = list.getByTestId('resource-status').filter({ hasText: 'production' });
