@@ -214,6 +214,7 @@ the note says where that answer lives instead.
 | What is this service or target? | `pacto fleet get` | `pacto_fleet_get` | `GET /api/fleet/service`, `GET /api/fleet/target` | |
 | What is this service's dependency tree? | `pacto fleet graph` | `pacto_fleet_graph` | `GET /api/fleet/services/{name}/graph` | |
 | Why does Pacto say this, and what is related to it? | `pacto fleet explain` | `pacto_fleet_explain` | `GET /api/fleet/related` | The route answers the related entities with their drills; the dashboard explains the reasons on its entity pages |
+| What changed since I last read? | - | `pacto://changes/fleet`, `pacto://changes/attention`, `pacto://changes/delivery`, `pacto://changes/clusters`; `pacto://changes/{topic}{?since}` | - | MCP resources on a server with a live source: subscribe to be notified, read with `since` after a reconnect. The dashboard refreshes its views on its own interval; the CLI reads the fleet again |
 | Which versions of this offering exist? | `pacto fleet versions` | `pacto_fleet_versions` | `GET /api/fleet/versions` | |
 | What does a document in this revision say? | `pacto doc` | `pacto_fleet_revision_document` | `GET /api/fleet/revisions/document` | The CLI reads the bundle itself |
 | What is the whole read model? | `pacto fleet snapshot` | - | `GET /api/fleet/snapshot` | MCP answers through the fleet tools |

@@ -139,7 +139,7 @@ func TestAddToolPanicsWithoutAnnotations(t *testing.T) {
 			t.Errorf("addTool must refuse a tool without annotations, recovered %v", r)
 		}
 	}()
-	addTool(newBareServer("test", ""), &mcpsdk.Tool{Name: "bare", InputSchema: map[string]any{"type": "object"}},
+	addTool(newBareServer("test", mcpsdk.ServerOptions{}), &mcpsdk.Tool{Name: "bare", InputSchema: map[string]any{"type": "object"}},
 		func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error) {
 			return nil, nil, nil
 		})

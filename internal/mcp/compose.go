@@ -47,6 +47,13 @@ type Modes struct {
 type FleetMode struct {
 	Src  FleetQuerySource
 	Opts FleetOptions
+	// Live: some source reads a system that changes while the server runs
+	// (Kubernetes, an Evidence Server, Mira or a registry). Only a live server
+	// serves the change topics and lets an agent subscribe to them.
+	Live bool
+	// Refresh is how often a live server reads Src while an agent
+	// subscribes; zero is 30 seconds.
+	Refresh time.Duration
 }
 
 // DeliveryMode serves the delivery tools for one caller. Writes registers
@@ -91,15 +98,32 @@ type BundleMode struct {
 // New builds one server: the contract tools a allows, then each active mode
 // in m and pacto_capabilities. Pacto's own tools register before the bundle's,
 // and the bundle cannot take a pacto_ name, so it never shadows one.
+//
+// A live fleet mode also serves the change topics and the subscribe
+// handlers; any other server declares no subscription.
 func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
-	server := newBareServer(version, instructionsFor(a, m))
+	state := m.State
+	if state == nil {
+		state = NewAgentState()
+	}
+	opts := mcpsdk.ServerOptions{Instructions: instructionsFor(a, m)}
+	var server *mcpsdk.Server
+	var src FleetQuerySource
+	live := m.Fleet != nil && m.Fleet.Live
+	if m.Fleet != nil {
+		src = pinnedSource(m.Fleet.Src, state.pinned, time.Now)
+	}
+	if live {
+		state.hub.use(src, m.Fleet.Refresh)
+		opts.SubscribeHandler, opts.UnsubscribeHandler = state.hub.subscribeHandlers(&server, m.Fleet.Opts.View)
+	}
+	server = newBareServer(version, opts)
 	registerTools(server, version, a, editOptions(a, m))
 	if m.Fleet != nil {
-		state := m.State
-		if state == nil {
-			state = NewAgentState()
-		}
-		registerFleetTools(server, pinnedSource(m.Fleet.Src, state.pinned, time.Now), m.Fleet.Opts, servedBy(a, m))
+		registerFleetTools(server, src, m.Fleet.Opts, servedBy(a, m))
+	}
+	if live {
+		topicResources(server, state.hub, src, m.Fleet.Opts.View)
 	}
 	if m.Delivery != nil {
 		registerDelivery(server, m.Delivery.API, m.Delivery.Writes, m.Delivery.Refs, m.Delivery.Reads)

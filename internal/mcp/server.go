@@ -139,11 +139,8 @@ type Authoring struct {
 // surface must stay read-only cannot go through newServer, because two of the
 // authoring tools write to the filesystem; it still comes through here so every
 // mode shares one implementation identity and one place options are set.
-func newBareServer(version, instructions string) *mcpsdk.Server {
-	server := mcpsdk.NewServer(
-		&mcpsdk.Implementation{Name: "pacto", Version: version},
-		&mcpsdk.ServerOptions{Instructions: instructions},
-	)
+func newBareServer(version string, opts mcpsdk.ServerOptions) *mcpsdk.Server {
+	server := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "pacto", Version: version}, &opts)
 	server.AddReceivingMiddleware(argumentRefusals)
 	registerRefusals(server)
 	return server
@@ -151,7 +148,7 @@ func newBareServer(version, instructions string) *mcpsdk.Server {
 
 // newServer builds a server with the given instructions and the authoring tools.
 func newServer(version, instructions string, a Authoring, opts EditOptions) *mcpsdk.Server {
-	server := newBareServer(version, instructions)
+	server := newBareServer(version, mcpsdk.ServerOptions{Instructions: instructions})
 	registerTools(server, version, a, opts)
 	return server
 }

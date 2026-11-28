@@ -61,7 +61,7 @@ const catalogInstructions = "This Pacto server exposes a READ-ONLY contract cata
 // read of a deep copy, so a registry tag that moves while this server runs does
 // not move any answer it gives.
 func NewCatalogServer(version string, cat *catalog.Catalog) *mcpsdk.Server {
-	server := newBareServer(version, catalogInstructions)
+	server := newBareServer(version, mcpsdk.ServerOptions{Instructions: catalogInstructions})
 	registerCatalogSurface(server, cat)
 	return server
 }

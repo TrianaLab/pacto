@@ -6,7 +6,9 @@ package mcp
 type AgentState struct {
 	// pinned are the snapshots cursors read.
 	pinned *pinnedQueries
+	// hub diffs the fleet while an agent subscribes to a change topic.
+	hub *changeHub
 }
 
 // NewAgentState is a process's empty agent state.
-func NewAgentState() *AgentState { return &AgentState{pinned: &pinnedQueries{}} }
+func NewAgentState() *AgentState { return &AgentState{pinned: &pinnedQueries{}, hub: newChangeHub()} }

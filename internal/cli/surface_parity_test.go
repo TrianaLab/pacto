@@ -192,8 +192,21 @@ func fleetDetailRows() []surfaceRow {
 		alike("fleet versions", "pacto_fleet_versions", "GET /api/fleet/versions", "", "provider", "range"),
 		// The dashboard view each matches is the linked selection of #600's context bar.
 		alike("fleet explain", "pacto_fleet_explain", "GET /api/fleet/related", "", "kind", "list", "detail", "cursor", "page-size"),
+		changeTopicRows(),
 		alike("fleet graph", "pacto_fleet_graph", "GET /api/fleet/services/{name}/graph", "", "direction", "revision", "target", "transitive"),
 	)
+}
+
+// changeTopicRows are the change topics a live MCP server serves: a person
+// sees the same changes as the dashboard refreshes, and the CLI reads them
+// again.
+func changeTopicRows() []surfaceRow {
+	why := "the dashboard refreshes its views on its own interval; the CLI reads the fleet again"
+	var out []surfaceRow
+	for _, uri := range []string{"pacto://changes/fleet", "pacto://changes/attention", "pacto://changes/delivery", "pacto://changes/clusters", "pacto://changes/{topic}{?since}"} {
+		out = append(out, surfaceRow{"", "resource " + uri, "", why})
+	}
+	return out
 }
 
 func impactRows() []surfaceRow {
@@ -773,7 +786,7 @@ func mcpNames(t *testing.T) map[string]bool {
 	q := fleet.NewQuery(&fleet.FleetSnapshot{})
 	svc := app.NewService(nil, nil)
 	server, err := pactomcp.New("v", mcpAuthoring(newMCPCommand(svc, "v", defaultDeps()), svc), pactomcp.Modes{
-		Fleet: &pactomcp.FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: pactomcp.FleetOptions{Impact: signedInImpact(t, defaultDeps()),
+		Fleet: &pactomcp.FleetMode{Live: true, Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: pactomcp.FleetOptions{Impact: signedInImpact(t, defaultDeps()),
 			Stats:    mcpStatsProvider(newMCPCommand(svc, "v", defaultDeps()), svc, true, nil),
 			Clusters: func(context.Context) (delivery.ClusterJoinList, error) { return delivery.ClusterJoinList{}, nil }}},
 		Delivery: &pactomcp.DeliveryMode{Writes: true, Reads: func(context.Context, string, url.Values) (json.RawMessage, error) { return nil, nil }, Refs: &app.Delivery{}},
@@ -787,6 +800,19 @@ func mcpNames(t *testing.T) map[string]bool {
 	more, err := sessionOn(t, remote).ListTools(context.Background(), nil)
 	expect(t, err == nil, "remote tools: %v", err)
 	out := map[string]bool{}
+	// The change topics register on a live server only.
+	resources, err := sessionOn(t, server).ListResources(context.Background(), nil)
+	expect(t, err == nil, "resources: %v", err)
+	for _, r := range resources.Resources {
+		if strings.HasPrefix(r.URI, "pacto://changes/") {
+			out["resource "+r.URI] = true
+		}
+	}
+	templates, err := sessionOn(t, server).ListResourceTemplates(context.Background(), nil)
+	expect(t, err == nil, "templates: %v", err)
+	for _, r := range templates.ResourceTemplates {
+		out["resource "+r.URITemplate] = true
+	}
 	for _, tool := range slices.Concat(res.Tools, more.Tools) {
 		props, _ := tool.InputSchema.(map[string]any)["properties"].(map[string]any)
 		if len(props) == 0 {
@@ -1100,7 +1126,7 @@ func TestFleetToolsDocListsSurfaceRows(t *testing.T) {
 	expect(t, ok, "docs/fleet-tools.md has no One question, three surfaces section")
 	table, _, _ = strings.Cut(table, "\n## ")
 	for _, r := range surfaceRows {
-		tool, _, _ := strings.Cut(r.MCP, ".")
+		tool, _, _ := strings.Cut(strings.TrimPrefix(r.MCP, "resource "), ".")
 		route, _, _ := strings.Cut(r.HTTP, "?")
 		route, _, _ = strings.Cut(route, " body.")
 		for _, name := range []string{tool, route} {

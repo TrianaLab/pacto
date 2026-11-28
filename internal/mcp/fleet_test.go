@@ -87,7 +87,7 @@ func buildFleetQuery(t *testing.T) *fleet.Query {
 // an error instead of a zero value, so the tests would not exercise it.
 func callHandler[In any](t *testing.T, tool *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[In, any], args map[string]any) *mcpsdk.CallToolResult {
 	t.Helper()
-	server := newBareServer("test", "")
+	server := newBareServer("test", mcpsdk.ServerOptions{})
 	mcpsdk.AddTool(server, tool, h)
 	return callToolOn(t, server, tool.Name, args)
 }

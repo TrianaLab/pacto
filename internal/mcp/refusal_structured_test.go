@@ -187,7 +187,7 @@ func TestGeneratedToolKeepsUpstreamError(t *testing.T) {
 // TestUnavailableOperationIsInterfaceUnavailable: an operation Pacto could
 // not expose answers InterfaceUnavailable at its own name.
 func TestUnavailableOperationIsInterfaceUnavailable(t *testing.T) {
-	server := newBareServer("test", "")
+	server := newBareServer("test", mcpsdk.ServerOptions{})
 	registerUnavailable(server, &mcpsdk.Tool{Name: "broken", Description: "d"}, errDown)
 	res := callToolOn(t, server, "broken", nil)
 	if r := structuredRefusal(t, res); !res.IsError || r == nil || r.Code != refusal.InterfaceUnavailable || r.Path != "broken" {

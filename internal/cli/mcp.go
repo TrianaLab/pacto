@@ -261,7 +261,7 @@ func buildFleetMode(cmd *cobra.Command, svc *app.Service, d deps) (*pactomcp.Fle
 	// view is nil for an HTTP server without --auth-issuer too, so only the
 	// transport says whether the caller is this process's own user.
 	transport, _ := cmd.Flags().GetString("transport")
-	return &pactomcp.FleetMode{Src: src, Opts: pactomcp.FleetOptions{
+	return &pactomcp.FleetMode{Src: src, Live: liveFleet(fopts), Refresh: fleetRefreshInterval, Opts: pactomcp.FleetOptions{
 		// Under a view the new revision is never added: the rebuild would read
 		// the unrestricted sources.
 		Impact: mcpImpactProvider(cmd, svc, d, view == nil, transport == "stdio"), View: view, DashboardURL: url,
@@ -270,6 +270,13 @@ func buildFleetMode(cmd *cobra.Command, svc *app.Service, d deps) (*pactomcp.Fle
 		InstallationConfig: svc.InstallationConfig(fopts.Detected),
 		Clusters:           mcpClusters(svc, d, fopts.ClusterJoins, view != nil),
 	}}, nil
+}
+
+// liveFleet reports whether some source of fopts reads a system that changes
+// while the server runs: Kubernetes, an Evidence Server, Mira or a registry.
+// Local folders, trace files and state files change only when read again.
+func liveFleet(fopts app.FleetOptions) bool {
+	return fopts.IncludeK8s || len(fopts.K8sContexts)+len(fopts.EvidenceURLs)+len(fopts.MiraURLs)+len(fopts.OCIRefs) > 0
 }
 
 // errMCPTargetSnapshotHTTP refuses --target-snapshot on a server that answers
