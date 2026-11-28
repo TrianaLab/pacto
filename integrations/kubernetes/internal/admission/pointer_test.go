@@ -129,37 +129,6 @@ func TestPointerGuardsVerify(t *testing.T) {
 	allowed(t, as("root", breakGlass).Update(ctx, edit(cleared, provider)))
 }
 
-// pacto-trusted-root is written only by the promoter or break-glass: a
-// namespace editor cannot swap the root a pointer verifies against.
-func TestTrustedRootSecretIsThePromoters(t *testing.T) {
-	ctx := context.Background()
-	const msg = "only the promoter or break-glass changes it"
-	secret := func(name string) *unstructured.Unstructured {
-		u := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Secret",
-			"stringData": map[string]any{"trusted_root.json": "{}"}}}
-		u.SetNamespace(ns)
-		u.SetName(name)
-		return u
-	}
-	denied(t, as("alice").Create(ctx, secret("pacto-trusted-root")), msg)
-	s := mustCreate(t, as(controller), secret("pacto-trusted-root"))
-	s.Object["stringData"] = map[string]any{"trusted_root.json": `{"attacker":true}`}
-	denied(t, as("alice").Update(ctx, s), msg)
-	denied(t, as("alice").Delete(ctx, s), msg)
-	allowed(t, as("root", breakGlass).Update(ctx, s))
-	allowed(t, as(controller).Delete(ctx, s))
-	// Deleting the namespace deletes it: the namespace controller and the
-	// garbage collector may, though neither may write it.
-	for _, lifecycle := range []string{nsCtrl, "system:serviceaccount:kube-system:generic-garbage-collector"} {
-		denied(t, as(lifecycle).Create(ctx, secret("pacto-trusted-root")), msg)
-		allowed(t, as(lifecycle).Delete(ctx, mustCreate(t, as(controller), secret("pacto-trusted-root"))))
-	}
-	// Any other Secret is none of delivery's business.
-	other := secret(uniq("other"))
-	allowed(t, as("alice").Create(ctx, other))
-	allowed(t, as("alice").Delete(ctx, other))
-}
-
 // The promoter's one exception on a pointer it created: set
 // spec.verify.trustedRootSecretRef to pacto-trusted-root, or remove it when it
 // named that Secret, on a pointer that keeps spec.verify. Any other name, any

@@ -556,10 +556,11 @@ func (r *EnvironmentReconciler) place(ctx context.Context, view *delivery.Enviro
 	return st.unread, err
 }
 
-// finishPass retires what is due (nothing while another tool owns
-// promotion), bounds the private state, writes it with rows and then
+// finishPass keeps the trusted root of the pointers Pacto created, retires
+// what is due (nothing while another tool owns promotion), bounds the private state, writes it with rows and then
 // reports the environment events it records.
 func (r *EnvironmentReconciler) finishPass(ctx context.Context, rows []delivery.PlacementRow, st *placementState) error {
+	r.syncTrustedRoot(ctx, st)
 	if len(st.gateOnly) == 0 {
 		r.retireManaged(ctx, st)
 	}

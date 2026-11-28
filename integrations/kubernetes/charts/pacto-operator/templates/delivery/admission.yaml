@@ -19,7 +19,6 @@ replaces. Each is false, never an error, on the operation without it. */}}
 a service no applier runs, labelled managed-by=pacto, and unsuspends them on
 their first approved promote. */}}
 {{- $createAppliers := include "pacto-operator.delivery.createAppliers" . }}
-{{- $trustedRoot := dig "publishers" "trustedRoot" "" .Values.delivery }}
 {{- $promoterManaged := printf "request.userInfo.username == '%s' && (%s || %s)" $controller $managed $wasManaged }}
 {{- $applierLifecycle := $lifecycleRule }}
 {{- if $createAppliers }}{{ $applierLifecycle = printf "%s ||\n        (%s)" $lifecycleRule $promoterManaged }}{{ end }}
@@ -389,17 +388,21 @@ metadata:
 spec:
   policyName: {{ $fullname }}-pointer
   validationActions: [Deny]
-{{- if $trustedRoot }}
+{{- if $createAppliers }}
 ---
 # The Sigstore root the pointers Pacto created verify against
 # (spec.verify.trustedRootSecretRef): the promoter copies
 # delivery.publishers.trustedRoot into a Secret pacto-trusted-root in each
-# namespace it creates a pointer in. Only the promoter or break-glass writes
-# it, so a namespace editor cannot swap the root without touching the
-# pointer; the namespace controller and the garbage collector may delete it,
-# so deleting the namespace does not hang on it. It is guarded by name, not
-# by label: an unlabelled Secret of that name created first would otherwise
-# be the root a pointer verifies against.
+# namespace it creates a pointer in, and deletes it once the root is unset,
+# so the policy renders whenever the promoter creates pointers. Namespace
+# edit and admin grant secrets: *, so without it a namespace user could put
+# their own root there and sign as any identity a pointer matches. Only the
+# promoter or break-glass writes a pacto-trusted-root Secret that carries the
+# managed label, or any of that name in a namespace Pacto manages; the
+# namespace controller and the garbage collector may delete it, so deleting
+# the namespace does not hang on it. An unlabelled one of that name in a
+# namespace Pacto did not create is left alone: the promoter refuses to use a
+# Secret it did not create, and creates no pointer beside it.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -421,7 +424,9 @@ spec:
     - expression: >-
         request.userInfo.username == '{{ $controller }}' ||
         request.userInfo.groups.exists(g, g in {{ $breakGlass }}) ||
-        (request.operation == 'DELETE' && request.userInfo.username in ['system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector'])
+        (request.operation == 'DELETE' && request.userInfo.username in ['system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector']) ||
+        (!({{ $managed }}) && !({{ $wasManaged }}) &&
+        !(has(namespaceObject.metadata.labels) && {{ $managedKey }} in namespaceObject.metadata.labels && namespaceObject.metadata.labels[{{ $managedKey }}] == 'pacto'))
       message: {{ include "pacto-operator.refusal.PointerGuarded" "pacto-trusted-root is the Sigstore root Pacto delivery pointers verify against: only the promoter or break-glass changes it" | quote }}
       reason: Forbidden
 ---
@@ -876,12 +881,10 @@ spec:
         apiVersions: ["*"]
         operations: [CREATE, UPDATE, DELETE]
         resources: [rolebindings]
-      {{- if $trustedRoot }}
       - apiGroups: [""]
         apiVersions: ["*"]
         operations: [CREATE, UPDATE, DELETE]
         resources: [secrets]
-      {{- end }}
       {{- end }}
   matchConditions:
     - name: promoter
@@ -904,10 +907,16 @@ spec:
         request.operation == 'CREATE' || variables.wasManaged || variables.pointerWrite
       message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the promoter updates and deletes only objects labelled delivery.pacto.trianalab.io/managed-by=pacto" | quote }}
       reason: Forbidden
-    {{- if and $createAppliers $trustedRoot }}
+    {{- if $createAppliers }}
+    # The one Secret the promoter writes: pacto-trusted-root, of type Opaque,
+    # holding only trusted_root.json. Never a service account token, which
+    # would mint credentials, and never another key.
     - expression: >-
-        request.resource.resource != 'secrets' || (request.operation == 'DELETE' ? oldObject : object).metadata.name == 'pacto-trusted-root'
-      message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the promoter writes only the pacto-trusted-root Secret" | quote }}
+        request.resource.resource != 'secrets' ||
+        (request.operation == 'DELETE' ? oldObject.metadata.name == 'pacto-trusted-root' :
+        object.metadata.name == 'pacto-trusted-root' && (!has(object.type) || object.type == 'Opaque') &&
+        has(object.data) && object.data.size() == 1 && 'trusted_root.json' in object.data)
+      message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the promoter writes only the pacto-trusted-root Secret, of type Opaque with the one key trusted_root.json" | quote }}
       reason: Forbidden
     {{- end }}
 ---

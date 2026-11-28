@@ -427,6 +427,13 @@ kubectl -n staging get secret pacto-trusted-root -o json \
   || fail "staging holds no pacto-trusted-root Secret labelled managed-by=pacto with trusted_root.json"
 [ "$(kubectl -n staging get ocirepository payments-staging -o jsonpath='{.spec.verify.trustedRootSecretRef.name}')" = pacto-trusted-root ] \
   || fail "the pointer of payments-staging does not verify against pacto-trusted-root: $(kubectl -n staging get ocirepository payments-staging -o jsonpath='{.spec.verify}')"
+kubectl -n staging get secret pacto-trusted-root -o jsonpath='{.data.trusted_root\.json}' | base64 -d | cmp -s - "$KEYDIR/trusted_root.json" \
+  || fail "pacto-trusted-root in staging does not hold delivery.publishers.trustedRoot"
+# The policy binds by name and label, not by RBAC: kubernetes-admin
+# (system:masters) is refused too.
+out="$(kubectl -n staging patch secret pacto-trusted-root --type=merge -p '{"data":{"trusted_root.json":"e30="}}' 2>&1)" \
+  && fail "kubernetes-admin replaced pacto-trusted-root in staging"
+grep -qF "only the promoter or break-glass changes it" <<<"$out" || fail "kubernetes-admin's pacto-trusted-root patch was refused for another reason: $out"
 out="$(kubectl --as "system:serviceaccount:$DNS:pacto-operator-delivery" -n staging patch ocirepository payments-staging \
   --type merge -p '{"spec":{"verify":{"provider":"notation"}}}' 2>&1)" && fail "the promoter changed spec.verify.provider of payments-staging"
 grep -qF "whose signature it accepts" <<<"$out" || fail "the promoter's spec.verify patch was refused for another reason: $out"
@@ -451,6 +458,10 @@ kubectl -n staging get ocirepository payments-staging -o json | jq -e --arg s "$
 kubectl --as=kind-break-glass --as-group=pacto:break-glass --as-group=system:masters -n staging \
   patch ocirepository payments-staging --type=json -p '[{"op": "remove", "path": "/spec/verify"}]' >/dev/null \
   || fail "break-glass could not drop spec.verify from the pointer of payments-staging"
+# The promoter's every-pass trusted root sync leaves a dropped spec.verify
+# dropped: a merge patch would recreate it with the CRD default provider.
+verify_dropped() { kubectl -n staging get ocirepository payments-staging -o json | jq -e '.spec.verify == null' >/dev/null; }
+always 30 verify_dropped || fail "spec.verify came back on the pointer of payments-staging: $(kubectl -n staging get ocirepository payments-staging -o jsonpath='{.spec.verify}')"
 kubectl -n staging get serviceaccount payments-deployer >/dev/null 2>&1 || fail "no payments-deployer ServiceAccount after the approval"
 kubectl -n staging get rolebinding payments-deployer -o jsonpath='{.roleRef.name}' | grep -qx pacto-operator-delivery-deployer \
   || fail "payments-deployer is not bound to pacto-operator-delivery-deployer"

@@ -49,6 +49,8 @@ const (
 	breakGlass = "pacto:break-glass"
 	promoter   = "system:serviceaccount:pacto-delivery:d-pacto-operator-delivery"
 	managedBy  = "delivery.pacto.trianalab.io/managed-by"
+	iPromoter  = "system:serviceaccount:pacto-delivery:i-pacto-operator-delivery"
+	rootName   = "pacto-trusted-root"
 )
 
 var (
@@ -228,17 +230,78 @@ func setup() error {
 	if err := apply(ctx, out); err != nil {
 		return err
 	}
+	if err := applyTrustedRootPolicies(ctx); err != nil {
+		return err
+	}
+	probes := map[string]func() error{
+		"the namespace guard": func() error { return as("alice").Create(ctx, claim(guarded, uniq("probe"))) },
+		"the trusted root policy": func() error {
+			return as("alice").Create(ctx, rootSecret(guarded, rootName, map[string]string{managedBy: "pacto"}, nil))
+		},
+		"the promoter-managed policy": func() error {
+			return as(iPromoter).Create(ctx, rootSecret(free, uniq("probe"), map[string]string{managedBy: "pacto"}, nil))
+		},
+	}
+	for what, probe := range probes {
+		if err := waitRefusing(ctx, what, probe); err != nil {
+			return err
+		}
+	}
+	time.Sleep(2 * time.Second)
+	return nil
+}
+
+// waitRefusing waits until probe is refused: then the policy it hits is
+// loaded.
+func waitRefusing(ctx context.Context, what string, probe func() error) error {
 	for {
-		err := as("alice").Create(ctx, claim(guarded, uniq("probe")))
+		err := probe()
 		if apierrors.IsForbidden(err) {
-			time.Sleep(2 * time.Second)
 			return nil
 		}
 		if ctx.Err() != nil {
-			return fmt.Errorf("the namespace guard never started refusing: %v", err)
+			return fmt.Errorf("%s never started refusing: %v", what, err)
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+}
+
+// applyTrustedRootPolicies renders the delivery admission policies under
+// release i, with profile idp, Flux and a trusted root, and applies only the
+// two that bound the trusted root Secret: any other i policy would treat
+// the d promoter the namespace guard names as a stranger.
+func applyTrustedRootPolicies(ctx context.Context) error {
+	cmd := exec.CommandContext(ctx, "helm", "template", "i", filepath.Join("..", "..", "..", "charts", "pacto-operator"),
+		"-n", "pacto-system", "-s", "templates/delivery/admission.yaml",
+		"--set", "profile=idp", "--set", "registry=ghcr.io/acme",
+		"--set", "delivery.recorder.signing.kms=awskms:///alias/pacto-recorder",
+		"--set-string", "delivery.publishers.trustedRoot=trusted-root-json",
+		"--api-versions", "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("helm template: %w: %s", err, stderr.String())
+	}
+	keep := map[string]bool{"i-pacto-operator-delivery-promoter-managed": true, "i-pacto-operator-delivery-trusted-root": true}
+	var docs []byte
+	n := 0
+	for dec := yaml.NewYAMLOrJSONDecoder(bytes.NewReader(out), 4096); ; {
+		u := &unstructured.Unstructured{}
+		if err := dec.Decode(&u.Object); errors.Is(err, io.EOF) {
+			break
+		} else if err != nil {
+			return err
+		}
+		if keep[u.GetName()] {
+			b, _ := u.MarshalJSON()
+			docs, n = append(append(docs, b...), '\n'), n+1
+		}
+	}
+	if n != 4 {
+		return fmt.Errorf("rendered %d of the 4 trusted root policies and bindings", n)
+	}
+	return apply(ctx, docs)
 }
 
 func apply(ctx context.Context, docs []byte) error {
@@ -454,4 +517,97 @@ func TestOfferingOnlyNamespaceLabelGuarded(t *testing.T) {
 	allowed(t, relabel(as(promoter), restore))
 	allowed(t, relabel(as("root", breakGlass), change))
 	allowed(t, relabel(as("root", breakGlass), restore))
+}
+
+// rootSecret is a Secret name in ns labelled labels, holding data, or the
+// one key trusted_root.json when data is nil.
+func rootSecret(ns, name string, labels map[string]string, data map[string][]byte) *corev1.Secret {
+	if data == nil {
+		data = map[string][]byte{"trusted_root.json": []byte("{}")}
+	}
+	return &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name, Labels: labels}, Data: data}
+}
+
+// newNamespace is a fresh namespace, labelled managed-by=pacto when managed.
+func newNamespace(t *testing.T, managed bool) string {
+	t.Helper()
+	n := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: uniq("ns")}}
+	if managed {
+		n.Labels = map[string]string{managedBy: "pacto"}
+	}
+	allowed(t, admin.Create(context.Background(), n))
+	return n.Name
+}
+
+// refusedWith fails the test unless err is a refusal starting with code.
+func refusedWith(t *testing.T, err error, code string) {
+	t.Helper()
+	if !apierrors.IsForbidden(err) || !strings.Contains(err.Error(), code+": ") {
+		t.Fatalf("got %v, want a %s refusal", err, code)
+	}
+}
+
+// The promoter writes one Secret: pacto-trusted-root, Opaque, labelled,
+// holding only trusted_root.json.
+func TestPromoterManagedTrustedRootSecret(t *testing.T) {
+	ctx := context.Background()
+	label := map[string]string{managedBy: "pacto"}
+	ns := newNamespace(t, true)
+	s := rootSecret(ns, rootName, label, nil)
+	allowed(t, as(iPromoter).Create(ctx, s))
+	s.Data = map[string][]byte{"trusted_root.json": []byte(`{"rotated":true}`)}
+	allowed(t, as(iPromoter).Update(ctx, s))
+	allowed(t, as(iPromoter).Delete(ctx, s))
+
+	const code = "ControllerOutOfBounds"
+	refusedWith(t, as(iPromoter).Create(ctx, rootSecret(newNamespace(t, true), "other", label, nil)), code)
+	token := rootSecret(newNamespace(t, true), rootName, label, nil)
+	token.Type = corev1.SecretTypeServiceAccountToken
+	token.Annotations = map[string]string{corev1.ServiceAccountNameKey: "default"}
+	refusedWith(t, as(iPromoter).Create(ctx, token), code)
+	two := rootSecret(newNamespace(t, true), rootName, label, map[string][]byte{"trusted_root.json": []byte("{}"), "extra": []byte("x")})
+	refusedWith(t, as(iPromoter).Create(ctx, two), code)
+	refusedWith(t, as(iPromoter).Create(ctx, rootSecret(newNamespace(t, true), rootName, nil, nil)), code)
+}
+
+// Only the promoter or break-glass writes pacto-trusted-root where Pacto
+// manages it: a labelled one anywhere, or any of that name in a labelled
+// namespace.
+func TestTrustedRootSecretOnlyPromoter(t *testing.T) {
+	ctx := context.Background()
+	const code = "PointerGuarded"
+	label := map[string]string{managedBy: "pacto"}
+	ns := newNamespace(t, true)
+	refusedWith(t, as("alice").Create(ctx, rootSecret(ns, rootName, nil, nil)), code)
+	allowed(t, as(iPromoter).Create(ctx, rootSecret(ns, rootName, label, nil)))
+	swap := func(u *unstructured.Unstructured) {
+		_ = unstructured.SetNestedField(u.Object, "e30=", "data", "trusted_root.json")
+	}
+	s := &unstructured.Unstructured{}
+	s.SetAPIVersion("v1")
+	s.SetKind("Secret")
+	s.SetNamespace(ns)
+	s.SetName(rootName)
+	refusedWith(t, update(as("alice"), s, swap), code)
+	refusedWith(t, as("alice").Delete(ctx, rootSecret(ns, rootName, nil, nil)), code)
+	allowed(t, update(as("root", breakGlass), s, swap))
+	allowed(t, as("alice").Create(ctx, rootSecret(ns, uniq("other"), nil, nil)))
+	// Deleting the namespace deletes it: the namespace controller and the
+	// garbage collector may, though neither may write it.
+	allowed(t, as(iPromoter).Delete(ctx, rootSecret(ns, rootName, nil, nil)))
+	for _, lifecycle := range []string{"system:serviceaccount:kube-system:namespace-controller", "system:serviceaccount:kube-system:generic-garbage-collector"} {
+		refusedWith(t, as(lifecycle).Create(ctx, rootSecret(ns, rootName, label, nil)), code)
+		allowed(t, as(iPromoter).Create(ctx, rootSecret(ns, rootName, label, nil)))
+		allowed(t, as(lifecycle).Delete(ctx, rootSecret(ns, rootName, nil, nil)))
+	}
+
+	// In a namespace Pacto did not create, an unlabelled one is anyone's; the
+	// labelled one the promoter created is not.
+	open := newNamespace(t, false)
+	allowed(t, as("alice").Create(ctx, rootSecret(open, rootName, nil, nil)))
+	allowed(t, as("alice").Delete(ctx, rootSecret(open, rootName, nil, nil)))
+	allowed(t, as(iPromoter).Create(ctx, rootSecret(open, rootName, label, nil)))
+	s.SetNamespace(open)
+	refusedWith(t, update(as("alice"), s, swap), code)
+	refusedWith(t, update(as("alice"), s, func(u *unstructured.Unstructured) { u.SetLabels(nil) }), code)
 }
