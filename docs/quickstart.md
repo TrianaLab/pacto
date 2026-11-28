@@ -41,6 +41,7 @@ Check it:
 ```console
 $ pacto validate orders
 orders is valid (service.version not declared)
+...
 ```
 
 `pacto validate` checks the file's shape, that its fields agree with each
