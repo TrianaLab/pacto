@@ -2817,10 +2817,13 @@ export async function layoutProblems(page: Page): Promise<string[]> {
       if (elided) {
         const cp = (x: string) => [...x].length;
         const head = parts[0], tail = parts[parts.length - 1];
-        let at = head.length;
-        ok = cp(title) > 12 && cp(head) >= 4 && cp(tail) >= 5 && title.startsWith(head) && title.endsWith(tail)
-          && parts.slice(1, -1).every((m) => { const i = title.indexOf(m, at); if (i < 0 || !m) return false; at = i + m.length; return true; })
-          && at < title.length - tail.length;
+        // An elision of the title, or of the title as a label shows it.
+        ok = [title, plain].some((full) => {
+          let at = head.length;
+          return cp(full) > 12 && cp(head) >= 4 && cp(tail) >= 5 && full.startsWith(head) && full.endsWith(tail)
+            && parts.slice(1, -1).every((m) => { const i = full.indexOf(m, at); if (i < 0 || !m) return false; at = i + m.length; return true; })
+            && at < full.length - tail.length;
+        });
       }
       if (!ok) out.push(`identity "${t.slice(0, 40)}" is neither its title nor a head, middle and tail elision of it: "${title.slice(0, 40)}"`);
     }

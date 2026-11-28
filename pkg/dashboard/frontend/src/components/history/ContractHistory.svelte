@@ -128,8 +128,8 @@
     <TableToggle count={steps.length} testid="history-table-toggle">
       <table class="kv-table">
         <caption>Revisions on this page</caption>
-        <thead><tr><th scope="col" class="ch-n">Version and read</th><th scope="col" class="ch-c">Class</th><th scope="col">Digest and signers</th></tr></thead>
-        <tbody>{#each steps as s (s.key)}<tr><td class="ch-n"><bdi>{s.version || plainIds(s.key)}{#if s.folded} – {s.through?.version}{/if}</bdi>{#if s.at}<br />{dateOf(s.at)}{/if}</td><td class="ch-c">{classOf(s.class).word}{#if s.folded} ({formatCount(s.folded)}){/if}</td><td class="ch-w"><bdi title={s.digest}>{plainIds(s.digest)}</bdi>{#if s.signers?.length}<br /><bdi>{s.signers.join(', ')}</bdi>{/if}</td></tr>{/each}</tbody>
+        <thead><tr><th scope="col" class="ch-n">Version and read</th><th scope="col">Class</th><th scope="col">Digest and signers</th></tr></thead>
+        <tbody>{#each steps as s (s.key)}<tr><td class="ch-n"><bdi>{s.version || plainIds(s.key)}{#if s.folded} – {s.through?.version}{/if}</bdi>{#if s.at}<br />{dateOf(s.at)}{/if}</td><td>{classOf(s.class).word}{#if s.folded} ({formatCount(s.folded)}){/if}</td><td class="ch-w"><bdi title={s.digest}>{plainIds(s.digest)}</bdi>{#if s.signers?.length}<br /><bdi>{s.signers.join(', ')}</bdi>{/if}</td></tr>{/each}</tbody>
       </table>
     </TableToggle>
   {/if}
@@ -158,10 +158,9 @@
   .ch-filters, .ch-ab, .ch-page { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); align-items: center; }
   .ch-f { display: inline-flex; gap: var(--sp-1); align-items: center; font-size: var(--text-sm); color: var(--c-text-2); min-inline-size: 0; }
   .ch-in { min-inline-size: 0; max-inline-size: 14rem; }
-  /* Short words keep their width in the table view; the digest wraps. */
-  .ch-n { width: 11ch; overflow-wrap: anywhere; }
-  .ch-c { width: 11ch; }
-  .ch-w { overflow-wrap: anywhere; }
+  /* The columns share the width as their words ask: the digest is short, a long
+     version or signer wraps. */
+  .ch-n, .ch-w { overflow-wrap: anywhere; }
   .ch-compare { display: flex; flex-direction: column; gap: var(--sp-2); }
   .ch-compare h3, .ch-compare p { margin: 0; }
 </style>

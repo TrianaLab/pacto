@@ -408,7 +408,7 @@
 </div>
 
 <style>
-  .ev-stage { color: var(--c-text-2); font-family: var(--font-mono); }
+  .ev-stage { color: var(--c-text-2); font-family: var(--font-mono); overflow-wrap: anywhere; min-width: 0; }
   .ev-tools { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; justify-content: space-between; }
   .ev-legend { margin: 0; }
   /* One card per service, stacked: a card is as wide as the page, so a path has room to wrap. */

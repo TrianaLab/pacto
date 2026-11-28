@@ -865,7 +865,7 @@
   .fm-seg button + button { border-inline-start: 1px solid var(--c-border); }
   .fm-seg button[aria-pressed='true'], .fm-toggle[aria-pressed='true'], .fm-chip[aria-pressed='true'] { color: var(--c-accent); background: var(--c-accent-bg); font-weight: 600; }
   .fm-toggle, .fm-chip, .fm-clear { border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface); }
-  .fm-env { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--text-sm); color: var(--c-text-2); }
+  .fm-env { display: inline-flex; align-items: center; gap: var(--sp-2); min-inline-size: 0; max-inline-size: 100%; font-size: var(--text-sm); color: var(--c-text-2); }
   .fm-list { display: flex; flex-direction: column; gap: var(--sp-1); min-inline-size: 0; }
   .fm-list h2 { margin: 0; }
   .fm-list ol { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: 2px var(--sp-4); }

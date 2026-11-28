@@ -399,8 +399,10 @@
     position: sticky; top: var(--navbar-h); z-index: 99;
     background: var(--c-surface); border-bottom: 1px solid var(--c-border);
     padding: var(--sp-4);
-    /* Usable at a 375px-high landscape phone: the list scrolls inside the drawer. */
-    max-block-size: calc(100vh - var(--navbar-h)); max-block-size: calc(100dvh - var(--navbar-h));
+    /* Usable at a 375px-high landscape phone: the list scrolls inside the drawer. It
+       fills the window below the bar however short its list, so the page never shows
+       under it. */
+    block-size: calc(100vh - var(--navbar-h)); block-size: calc(100dvh - var(--navbar-h));
     overflow-y: auto; overscroll-behavior: contain;
     animation: slideDown 150ms ease-out both;
   }
