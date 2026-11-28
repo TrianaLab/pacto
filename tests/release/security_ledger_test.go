@@ -1,0 +1,305 @@
+package release
+
+import (
+	"bytes"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"gopkg.in/yaml.v3"
+)
+
+// The release-C security audit records every finding in one committed ledger,
+// release/security/release-c-findings.yaml. ledgerProblems is the one checker
+// the real ledger and every self-test case below run through, so the self-tests
+// check the same rules the committed file passes. Test references resolve at
+// grep level against the repository tree: a renamed or deleted test fails the
+// gate, which is the point.
+
+const ledgerPath = "release/security/release-c-findings.yaml"
+
+type ledgerRow struct {
+	ID       string   `yaml:"id"`
+	Source   string   `yaml:"source"`
+	Severity string   `yaml:"severity"`
+	Actor    string   `yaml:"actor"`
+	Scenario string   `yaml:"scenario"`
+	Owner    string   `yaml:"owner"`
+	Files    []string `yaml:"files"`
+	Status   string   `yaml:"status"`
+	Fix      string   `yaml:"fix"`
+	Tests    []string `yaml:"tests"`
+	Mutation string   `yaml:"mutation"`
+	Refuter  string   `yaml:"refuter"`
+}
+
+// ledgerRepo is what the checker reads besides the ledger: the tree (for test
+// references) and git ancestry (for fix commits).
+type ledgerRepo struct {
+	tree       fs.FS
+	isAncestor func(sha string) bool
+}
+
+var (
+	ledgerSeverities = []string{"critical", "high", "medium", "low"}
+	ledgerStatuses   = []string{"open", "fixed", "refuted"}
+	ledgerSources    = regexp.MustCompile(`^(kind-baseline|threat-model:A(1[0-3]|[1-9])|security-review|codeql|govulncheck|npm-audit|trivy|dependency-review|red-team)$`)
+	ledgerID         = regexp.MustCompile(`^(S-(0[1-9]|1[0-9]|2[0-8])|SEC-C-[0-9]{3})$`)
+)
+
+func parseLedger(data []byte) ([]ledgerRow, error) {
+	var rows []ledgerRow
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(&rows); err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+// ledgerProblems returns every rule the ledger breaks. final is SEC_C_FINAL=1:
+// no open row and every kind-baseline finding S-01 to S-28 present.
+func ledgerProblems(rows []ledgerRow, repo ledgerRepo, final bool) []string {
+	var problems []string
+	seen := map[string]bool{}
+	for _, r := range rows {
+		if seen[r.ID] {
+			problems = append(problems, fmt.Sprintf("%s: duplicate id", r.ID))
+		}
+		seen[r.ID] = true
+		problems = append(problems, rowProblems(r, repo, final)...)
+	}
+	if final {
+		for i := 1; i <= 28; i++ {
+			if id := fmt.Sprintf("S-%02d", i); !seen[id] {
+				problems = append(problems, fmt.Sprintf("%s: kind-baseline finding missing from the ledger", id))
+			}
+		}
+	}
+	return problems
+}
+
+func rowProblems(r ledgerRow, repo ledgerRepo, final bool) []string {
+	var p []string
+	for _, msg := range append(fieldProblems(r), statusProblems(r, repo, final)...) {
+		p = append(p, r.ID+": "+msg)
+	}
+	for _, ref := range r.Tests {
+		if err := resolveTestRef(repo.tree, ref); err != nil {
+			p = append(p, fmt.Sprintf("%s: test %q: %v", r.ID, ref, err))
+		}
+	}
+	return p
+}
+
+func fieldProblems(r ledgerRow) []string {
+	var p []string
+	if !ledgerID.MatchString(r.ID) {
+		p = append(p, "id is neither S-01..S-28 nor SEC-C-NNN")
+	}
+	if !ledgerSources.MatchString(r.Source) {
+		p = append(p, fmt.Sprintf("unknown source %q", r.Source))
+	}
+	if !slices.Contains(ledgerSeverities, r.Severity) {
+		p = append(p, fmt.Sprintf("unknown severity %q", r.Severity))
+	}
+	if !slices.Contains(ledgerStatuses, r.Status) {
+		p = append(p, fmt.Sprintf("unknown status %q", r.Status))
+	}
+	if r.Actor == "" || r.Scenario == "" || r.Owner == "" || len(r.Files) == 0 {
+		p = append(p, "actor, scenario, owner and files are required")
+	}
+	return p
+}
+
+func statusProblems(r ledgerRow, repo ledgerRepo, final bool) []string {
+	var p []string
+	switch r.Status {
+	case "open":
+		if final {
+			p = append(p, "still open")
+		}
+	case "fixed":
+		if r.Fix == "" || !repo.isAncestor(r.Fix) {
+			p = append(p, fmt.Sprintf("fix %q is not a commit on this branch", r.Fix))
+		}
+	case "refuted":
+		if r.Refuter == "" {
+			p = append(p, "refuted without a refuter line")
+		}
+	}
+	if r.Status != "open" && (len(r.Tests) == 0 || r.Mutation == "") {
+		p = append(p, "a closed row needs at least one test and a mutation line")
+	}
+	return p
+}
+
+// resolveTestRef checks that a ledger test reference names a test that exists.
+func resolveTestRef(tree fs.FS, ref string) error {
+	kind, rest, _ := strings.Cut(ref, ":")
+	file, name, _ := strings.Cut(rest, "#")
+	switch kind {
+	case "kind":
+		return fileMatches(tree, "tests/acceptance/kind/"+file+".sh",
+			regexp.MustCompile(`(?m)^\s*(function\s+)?case_`+regexp.QuoteMeta(name)+`\s*\(`), name)
+	case "chart":
+		return fileMatches(tree, "integrations/kubernetes/charts/pacto-operator/"+file,
+			regexp.MustCompile(regexp.QuoteMeta(name)), name)
+	case "frontend":
+		return fileMatches(tree, "pkg/dashboard/frontend/"+file,
+			regexp.MustCompile(regexp.QuoteMeta(name)), name)
+	}
+	return goTestExists(tree, ref)
+}
+
+func fileMatches(tree fs.FS, file string, re *regexp.Regexp, name string) error {
+	if name == "" {
+		return fmt.Errorf("no case name after #")
+	}
+	data, err := fs.ReadFile(tree, file)
+	if err != nil {
+		return err
+	}
+	if !re.Match(data) {
+		return fmt.Errorf("%s has no case %q", file, name)
+	}
+	return nil
+}
+
+// goTestExists resolves "pkg/path.TestName" to func TestName( in a Go file of
+// that package directory.
+func goTestExists(tree fs.FS, ref string) error {
+	i := strings.LastIndex(ref, ".")
+	if i <= 0 || i == len(ref)-1 {
+		return fmt.Errorf("want <package dir>.<TestName>")
+	}
+	dir, name := ref[:i], ref[i+1:]
+	files, err := fs.Glob(tree, path.Join(dir, "*.go"))
+	if err != nil || len(files) == 0 {
+		return fmt.Errorf("no Go files in %s", dir)
+	}
+	needle := []byte("func " + name + "(")
+	for _, f := range files {
+		if data, err := fs.ReadFile(tree, f); err == nil && bytes.Contains(data, needle) {
+			return nil
+		}
+	}
+	return fmt.Errorf("no func %s( in %s", name, dir)
+}
+
+// TestReleaseCSecurityLedgerIsClosed: the committed ledger is well formed and
+// every test it cites exists; with SEC_C_FINAL=1 nothing is open and every
+// kind-baseline finding is recorded.
+func TestReleaseCSecurityLedgerIsClosed(t *testing.T) {
+	root := repoRoot(t)
+	data, err := os.ReadFile(filepath.Join(root, ledgerPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := parseLedger(data)
+	if err != nil {
+		t.Fatalf("%s: %v", ledgerPath, err)
+	}
+	repo := ledgerRepo{
+		tree: os.DirFS(root),
+		isAncestor: func(sha string) bool {
+			return exec.Command("git", "-C", root, "merge-base", "--is-ancestor", sha, "HEAD").Run() == nil
+		},
+	}
+	for _, p := range ledgerProblems(rows, repo, os.Getenv("SEC_C_FINAL") == "1") {
+		t.Error(p)
+	}
+}
+
+// TestReleaseCSecurityLedgerSelfTest feeds the checker in-memory ledgers, one
+// per rule, and asserts each breaks exactly the rule it was built to break.
+func TestReleaseCSecurityLedgerSelfTest(t *testing.T) {
+	tree := fstest.MapFS{
+		"pkg/delivery/gate_test.go":                                          {Data: []byte("package delivery\nfunc TestGateHolds(t *testing.T) {}\n")},
+		"tests/acceptance/kind/security-attacks.sh":                          {Data: []byte("case_author_cannot_approve() {\n}\n")},
+		"integrations/kubernetes/charts/pacto-operator/tests/rbac_test.yaml": {Data: []byte("  - it: installer only at platform\n")},
+		"pkg/dashboard/frontend/src/x.test.ts":                               {Data: []byte("it('renders child names as text', () => {})\n")},
+	}
+	repo := ledgerRepo{tree: tree, isAncestor: func(sha string) bool { return sha == "abc123" }}
+	fixed := ledgerRow{
+		ID: "SEC-C-001", Source: "threat-model:A2", Severity: "high", Actor: "A2",
+		Scenario: "author approves own change -> unreviewed promotion", Owner: "511-S9",
+		Files: []string{"pkg/delivery/gate.go"}, Status: "fixed", Fix: "abc123",
+		Tests: []string{
+			"pkg/delivery.TestGateHolds",
+			"kind:security-attacks#author_cannot_approve",
+			"chart:tests/rbac_test.yaml#installer only at platform",
+			"frontend:src/x.test.ts#renders child names as text",
+		},
+		Mutation: "dropped the author check; TestGateHolds went red",
+	}
+	with := func(edit func(*ledgerRow)) ledgerRow {
+		r := fixed
+		r.Tests = slices.Clone(fixed.Tests)
+		edit(&r)
+		return r
+	}
+	allKB := func() []ledgerRow {
+		var rows []ledgerRow
+		for i := 1; i <= 28; i++ {
+			rows = append(rows, with(func(r *ledgerRow) { r.ID = fmt.Sprintf("S-%02d", i); r.Source = "kind-baseline" }))
+		}
+		return rows
+	}
+
+	cases := []struct {
+		name  string
+		rows  []ledgerRow
+		final bool
+		want  string // substring of the only problem; "" means no problem
+	}{
+		{"empty ledger passes", nil, false, ""},
+		{"well-formed fixed row passes", []ledgerRow{fixed}, false, ""},
+		{"all kind-baseline rows closed pass final", allKB(), true, ""},
+		{"duplicate id", []ledgerRow{fixed, fixed}, false, "duplicate id"},
+		{"closed row without a test", []ledgerRow{with(func(r *ledgerRow) { r.Tests = nil })}, false, "at least one test"},
+		{"closed row without a mutation", []ledgerRow{with(func(r *ledgerRow) { r.Mutation = "" })}, false, "mutation line"},
+		{"unresolvable Go test", []ledgerRow{with(func(r *ledgerRow) { r.Tests[0] = "pkg/delivery.TestGone" })}, false, "no func TestGone("},
+		{"unresolvable kind case", []ledgerRow{with(func(r *ledgerRow) { r.Tests[1] = "kind:security-attacks#nope" })}, false, `no case "nope"`},
+		{"unresolvable helm case", []ledgerRow{with(func(r *ledgerRow) { r.Tests[2] = "chart:tests/rbac_test.yaml#gone" })}, false, `no case "gone"`},
+		{"missing test file", []ledgerRow{with(func(r *ledgerRow) { r.Tests[3] = "frontend:src/y.test.ts#a" })}, false, "y.test.ts"},
+		{"fix not on the branch", []ledgerRow{with(func(r *ledgerRow) { r.Fix = "deadbeef" })}, false, "not a commit on this branch"},
+		{"refuted without refuter", []ledgerRow{with(func(r *ledgerRow) { r.Status = "refuted"; r.Fix = "" })}, false, "without a refuter"},
+		{"missing owner", []ledgerRow{with(func(r *ledgerRow) { r.Owner = "" })}, false, "owner and files are required"},
+		{"unknown severity", []ledgerRow{with(func(r *ledgerRow) { r.Severity = "urgent" })}, false, "unknown severity"},
+		{"bad id", []ledgerRow{with(func(r *ledgerRow) { r.ID = "S-29" })}, false, "neither S-01..S-28"},
+		{"open row allowed before final", []ledgerRow{with(func(r *ledgerRow) { r.Status = "open"; r.Tests = nil; r.Mutation = "" })}, false, ""},
+		{"open row under SEC_C_FINAL", append(allKB()[1:], with(func(r *ledgerRow) { r.ID = "S-01"; r.Status = "open" })), true, "still open"},
+		{"missing S-xx under SEC_C_FINAL", allKB()[1:], true, "S-01: kind-baseline finding missing"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ledgerProblems(tc.rows, repo, tc.final)
+			if tc.want == "" {
+				if len(got) != 0 {
+					t.Fatalf("want no problem, got %q", got)
+				}
+				return
+			}
+			if len(got) != 1 || !strings.Contains(got[0], tc.want) {
+				t.Fatalf("want exactly one problem containing %q, got %q", tc.want, got)
+			}
+		})
+	}
+}
+
+// TestReleaseCSecurityLedgerRejectsUnknownFields: a typo in a field name is a
+// parse error, never a silently empty field.
+func TestReleaseCSecurityLedgerRejectsUnknownFields(t *testing.T) {
+	if _, err := parseLedger([]byte("- id: S-01\n  stauts: fixed\n")); err == nil {
+		t.Fatal("want an error for the unknown field stauts")
+	}
+}

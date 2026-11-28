@@ -1,0 +1,23 @@
+# Release-C security audit ledger: one row per finding, appended by the audit
+# phase that finds it. tests/release/security_ledger_test.go
+# (TestReleaseCSecurityLedgerIsClosed) checks it; with SEC_C_FINAL=1 it also
+# requires every row closed and S-01 to S-28 present.
+#
+# Row schema:
+#   - id: S-01           # S-01..S-28 keep their kind-baseline id; new findings SEC-C-NNN
+#     source: kind-baseline | threat-model:<actor> | security-review | codeql | govulncheck | npm-audit | trivy | dependency-review | red-team
+#     severity: critical | high | medium | low
+#     actor: A1..A13       # threat-model actor, or n/a for dependency findings
+#     scenario: one sentence, scenario -> consequence
+#     owner: 511-S9        # owner story
+#     files: [pkg/delivery/gate.go]
+#     status: open | fixed | refuted
+#     fix: <commit sha>    # required when fixed; must be an ancestor of HEAD
+#     tests:               # at least one when fixed or refuted:
+#       - pkg/delivery.TestName                        # Go: func TestName( in that package directory
+#       - kind:security-attacks#name                   # case_name in tests/acceptance/kind/security-attacks.sh
+#       - chart:tests/x_test.yaml#case                 # case text in the operator chart test file
+#       - frontend:src/x.test.ts#name                  # name in the dashboard frontend test file
+#     mutation: what was reverted and which test went red (fixed or refuted)
+#     refuter: why the path is unreachable and which test pins it (refuted only)
+[]
