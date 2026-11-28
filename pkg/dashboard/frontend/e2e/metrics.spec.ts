@@ -51,7 +51,14 @@ test('the palette opens Metrics', async ({ page }) => {
   await page.keyboard.press('ControlOrMeta+k');
   await expect(page.locator('.cp-panel')).toBeVisible();
   await page.locator('.cp-panel input').fill('metrics');
-  await expect(page.locator('.cp-item.selected .cp-item-label')).toHaveText('Metrics');
+  // On a Fleet host the Search group comes first, so the entity search is selected first;
+  // the arrow keys walk down to the Metrics view under Views.
+  const selected = page.locator('.cp-item.selected .cp-item-label');
+  await expect(selected).toHaveText('Search entities for "metrics"');
+  await expect(async () => {
+    await page.keyboard.press('ArrowDown');
+    await expect(selected).toHaveText('Metrics', { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#\/metrics$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Metrics' })).toBeVisible();
