@@ -87,7 +87,6 @@ const (
 	whyAtServerStart    = "the MCP server and the dashboard take it once at startup (pacto mcp and pacto dashboard flags)"
 	whyRecordRef        = "a registry reference reads with the local machine's registry credentials, so only the CLI and the local MCP server take one; " +
 		"the remote MCP server and the dashboard read records through a Stage the caller can see"
-	whyStatsWindow  = "the Metrics page takes a closed window that ends now (GET /api/stats?window), with the same totals"
 	whyStatsPage    = "the Metrics page answers every service and environment at once and reads the stats repository pacto dashboard --stats-registry names"
 	whyStatsRecords = "the records behind one number of the Metrics page; pacto stats and pacto_stats answer totals"
 	whyMapPage      = "the dashboard asks a group's page on its own route; the CLI and MCP take the same --group-by with --group"
@@ -360,14 +359,19 @@ func authoringRows() []surfaceRow {
 func statsRows() []surfaceRow {
 	return slices.Concat(
 		[]surfaceRow{
-			{"stats --since", "pacto_stats.since", "GET /api/stats?window", "the Metrics page takes a closed 7d, 30d or 90d window that ends now"},
-			{"stats --until", "pacto_stats.until", "", whyStatsWindow},
+			{"stats --since", "pacto_stats.since", "GET /api/stats?since", "the Metrics page narrows its window with a brushed range and never widens it"},
+			{"stats --until", "pacto_stats.until", "GET /api/stats?until", "the Metrics page narrows its window with a brushed range and never widens it"},
+			{"", "", "GET /api/stats?window", "the Metrics page picks a 7d, 30d or 90d window that ends now; pacto stats and pacto_stats take since and until"},
+			{"", "", "GET /api/stats?scope", whyReaderScope},
+			{"", "", "GET /api/stats?teams", whyReaderScope},
+			{"", "", "GET /api/stats/records?scope", whyReaderScope},
+			{"", "", "GET /api/stats/records?teams", whyReaderScope},
 			{"stats --kind", "pacto_stats.kinds", "", whyStatsPage + "; the CLI repeats --kind, MCP takes comma-separated kinds"},
 			{"stats --registry", "pacto_stats.registry", "", whyStatsPage + "; pacto_stats honours it over stdio only"},
 		},
 		alike("stats", "pacto_stats", "", whyStatsPage, "by", "service"),
 		alike("", "", "GET /api/stats", whyDashboardPage, "services-offset", "services-limit"),
-		alike("", "", "GET /api/stats/records", whyStatsRecords, "window", "metric", "environment", "offset", "limit"),
+		alike("", "", "GET /api/stats/records", whyStatsRecords, "window", "metric", "environment", "offset", "limit", "since", "until"),
 	)
 }
 
