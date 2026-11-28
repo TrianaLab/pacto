@@ -1795,12 +1795,12 @@ entries:
   - id: block.delivery-inbox.paused
     kind: block
     page: Delivery inbox
-    pending: 511-S7
     question: Which Stages are paused, and which ramp waits?
     users: [approver]
     decision: keep
-    destination: paused mark and autonomy-ramp item in the Paused, gate only and refused fold (P29, P30)
-    reason: the DeliveryPaused condition and the autonomy-ramp Operation type are 511-S7's
+    destination: the Paused Stages fold with why each is paused, beside the frozen and failed folds; the autonomy-ramp item one held row with its Stages collapsed, decided on its page (P29, P30, 511-S7)
+    cli: delivery inbox
+    mcp: pacto_delivery_inbox
     withPortal: keep
     mockup: '#/delivery'
   - id: block.delivery-inbox.filter

@@ -132,3 +132,33 @@ describe('Stages and history across clusters', () => {
     r.destroy();
   });
 });
+
+describe('paused Stages in the inbox (511-S7)', () => {
+  const row = { namespace: 'staging', stage: 'payments', service: 'payments', environment: 'staging', pointer: D1, verified: true, failed: false, frozen: false, autoHold: false, held: 0, actions: [],
+    state: 'paused', paused: { reason: 'PromoterNotSeen', message: 'promoter not seen for 6 minutes', asOf: '2026-11-24T09:34:00Z' } };
+  it('folds the paused Stages with why each is paused and links to all of them past the preview', async () => {
+    fns.inbox.mockResolvedValue({ asOf: listing.asOf, completeness: 'complete', frozen: [], errored: [], held: [] });
+    fns.environments.mockImplementation((q: { state?: string }) => Promise.resolve(q.state === 'paused'
+      ? { asOf: listing.asOf, completeness: 'complete', environments: [row], counts: { paused: 7 } }
+      : { asOf: listing.asOf, completeness: 'complete', environments: [] }));
+    const { target, destroy } = render(DeliveryInboxView);
+    await settle();
+    const fold = target.querySelector('[data-testid="inbox-paused-section"]') as HTMLDetailsElement;
+    expect(fold.open).toBe(false);
+    expect(text(fold.querySelector('summary')!)).toContain('Paused Stages 7');
+    const a = fold.querySelector('[data-testid="inbox-paused"] a') as HTMLAnchorElement;
+    expect(text(a)).toBe('payments in staging paused');
+    expect(a.getAttribute('href')).toBe('#/delivery/stages/staging/payments');
+    expect(text(fold.querySelector('[data-testid="paused-why"]')!)).toMatch(/^Promoter not seen for 6 minutes\. \(asOf /);
+    expect(fold.querySelector('[data-testid="inbox-paused-all"]')?.getAttribute('href')).toBe('#/delivery/environments?state=paused');
+    expect(target.querySelector('[data-testid="inbox-calm"]')).toBeNull();
+    destroy();
+  });
+  it('shows no paused fold when no Stage is paused', async () => {
+    fns.inbox.mockResolvedValue({ asOf: listing.asOf, completeness: 'complete', frozen: [], errored: [], held: [] });
+    const { target, destroy } = render(DeliveryInboxView);
+    await settle();
+    expect(target.querySelector('[data-testid="inbox-paused-section"]')).toBeNull();
+    destroy();
+  });
+});

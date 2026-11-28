@@ -2,10 +2,10 @@
   import { onDestroy, tick } from 'svelte';
   import { api } from '../lib/api.ts';
   import { createProductLoader } from '../lib/productLoader.svelte.ts';
-  import { deliveryChangeUrl, deliveryHistoryUrl, deliveryInboxUrl, deliveryEnvironmentsUrl, deliveryAutonomyUrl } from '../lib/router.ts';
+  import { deliveryChangeUrl, deliveryHistoryUrl, deliveryInboxUrl, deliveryEnvironmentsUrl, deliveryAutonomyUrl, deliveryStageUrl } from '../lib/router.ts';
   import { deliveryServiceUrl } from '../lib/deliveryLinks.svelte.ts';
   import { session, me, teamGroups } from '../lib/session.svelte.ts';
-  import { typeLabel, TRUST_TYPE, RAMP_TYPE, shortDigest, shortDigests, andList, exceptList, exceptParam, offerRequest, ladderCommand } from '../lib/delivery.ts';
+  import { typeLabel, TRUST_TYPE, RAMP_TYPE, shortDigest, shortDigests, andList, exceptList, exceptParam, offerRequest, ladderCommand, pausedTip } from '../lib/delivery.ts';
   import PageHeader from '../components/PageHeader.svelte';
   import DeliveryNav from '../components/DeliveryNav.svelte';
   import DeliveryProblem from '../components/DeliveryProblem.svelte';
@@ -76,7 +76,11 @@
   // Zoomed: the Stages of that environment, each with what may be done there.
   const zoomLoader = createProductLoader(() => (focusEnv ? api.deliveryEnvironments({ environment: focusEnv, limit: 24, service: service || undefined, domain: keep.domain }) : Promise.resolve(null)));
   $effect(() => { zoomLoader.sync(`${focusEnv}/${service}/${keep.domain}@@${refreshTick}`); });
-  onDestroy(() => { loader.destroy(); envLoader.destroy(); zoomLoader.destroy(); });
+  // Paused Stages (511-S7): the promoter is down or degraded there, so what they show may
+  // be stale. A short preview over every page; the Stages board lists them all.
+  const pausedLoader = createProductLoader(() => api.deliveryEnvironments({ state: 'paused', limit: PREVIEW, service: service || undefined, domain: keep.domain }));
+  $effect(() => { pausedLoader.sync(`${service}/${keep.domain}@@${refreshTick}`); });
+  onDestroy(() => { loader.destroy(); envLoader.destroy(); zoomLoader.destroy(); pausedLoader.destroy(); });
 
   const answer = $derived(loader.answer(question, listQuestion));
   const inbox = $derived(answer.data);
@@ -87,6 +91,10 @@
   const teamFilter = $derived(shown === 'all' || shown === 'mine' ? null : teamNames(showingKeys(shown)));
   const held = $derived(teamFilter ? heldFor(inbox?.held ?? [], teamFilter) : inbox?.held ?? []);
   const frozen = $derived(inbox?.frozen ?? []);
+  const pausedData = $derived(pausedLoader.data);
+  const paused = $derived((pausedData?.environments ?? []).filter((r) => r.paused));
+  const pausedTotal = $derived(Math.max(pausedData?.counts?.paused ?? 0, paused.length));
+  const pausedPre = (r) => clusterPrefix(r.cluster, pausedData?.clusters);
   const errored = $derived(inbox?.errored ?? []);
   const total = (p, list) => p?.total ?? list.length;
   // A question one team owns waits on that team; one several teams own, any of them may answer.
@@ -293,6 +301,25 @@
   </div>
 {/snippet}
 
+{#snippet pausedFold()}
+  <details class="disclosure dl-more" data-testid="inbox-paused-section">
+    <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span><h2 id="inbox-paused" class="dl-more-title">Paused Stages</h2> <span class="t-meta dl-count">{formatCount(pausedTotal)}</span></summary>
+    <p class="t-body-2 dl-note">The promoter is down or degraded here, so what these Stages show may be stale. Nothing is applied until it is back.</p>
+    <ul class="pl-list" data-testid="inbox-paused">
+      {#each paused as row (keyOf(row))}
+        <li class="pl-row dl-line">
+          <a class="dl-title" href={row.cluster ? deliveryHistoryUrl({ namespace: row.namespace, stage: row.stage, cluster: row.cluster }) : deliveryStageUrl(row.namespace, row.stage)}
+            title={clusterTitle(row.cluster, pausedData?.clusters) || `${row.namespace}/${row.stage}`}>{`${pausedPre(row)}${row.service} in ${row.environment} paused`}</a>
+          <span class="t-body-2 dl-why" data-testid="paused-why">{pausedTip(row.paused)}</span>
+        </li>
+      {/each}
+    </ul>
+    {#if pausedTotal > paused.length}
+      <Button size="sm" class="dl-all" href={deliveryEnvironmentsUrl({ state: 'paused', ...keep })} data-testid="inbox-paused-all">Show all {formatCount(pausedTotal)} paused Stages</Button>
+    {/if}
+  </details>
+{/snippet}
+
 <svelte:window onkeydown={onKey} />
 
 <div class="product-page">
@@ -409,7 +436,7 @@
       </section>
       {/if}
 
-      {#if !frozen.length && !errored.length}
+      {#if !frozen.length && !errored.length && !paused.length}
         <p class="t-meta dl-calm" data-testid="inbox-calm">Nothing frozen and nothing failed in the services {myTeams.length ? `${whose} ${myTeams.length === 1 ? 'owns' : 'own'}` : 'you own'}{inbox.completeness === 'partial' ? ' that you can see' : ''}.</p>
       {/if}
       <!-- Frozen Stages and changes that could not finish fold behind their count:
@@ -468,6 +495,7 @@
         </details>
       {/if}
     {/if}
+    {#if paused.length && !whole}{@render pausedFold()}{/if}
 
     <!-- Peak-end: the page ends on what just happened, dated and signed. -->
     <section class="dl-recent" aria-labelledby="dl-recent-h" data-testid="delivery-recent">
