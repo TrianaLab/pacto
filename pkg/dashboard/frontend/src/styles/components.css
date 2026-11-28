@@ -113,6 +113,8 @@ td .badge:not(.status-badge), td .pill { max-width: 100%; min-width: 0; white-sp
 .btn {
   display: inline-flex;
   align-items: center;
+  /* A stretched button keeps its label centred (centredLabel, #600 P35). */
+  justify-content: center;
   gap: var(--sp-2);
   padding: var(--sp-2) var(--sp-4);
   min-height: var(--touch-min);

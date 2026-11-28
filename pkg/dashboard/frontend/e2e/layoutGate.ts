@@ -6,6 +6,8 @@ import { pickByLabelStart, pickOption } from './listbox';
 import { settle } from './ready';
 import { installDrillFixture } from './drillFixture';
 import { installMyWorkFixture } from './myWorkFixture';
+// The mockup's detector rules (#600 P35) live beside the gate and ship with it.
+export { detectorProblems, topbarProblems, openStateProblems, deadButtonProblems } from './detectors';
 
 // G1, the transversal layout gate, and the scale fixture it runs on.
 //

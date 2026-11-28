@@ -110,7 +110,12 @@ export const CSS_BUDGET_OVER: Record<string, number> = {
   zIndexes: 14,
 };
 
-export const LAYOUT_COHESION_PENDING: Record<'stretchedGroup' | 'unthemedField', string[]> = {
+/** The pages (main[data-page]) still to redraw for a layout-gate rule. noUidLabels
+ *  (#600 Decision 5, P35): pages that still show a raw uid or digest as a label. */
+export const LAYOUT_COHESION_PENDING: Record<'stretchedGroup' | 'unthemedField' | 'noUidLabels', string[]> = {
   stretchedGroup: [],
   unthemedField: [],
+  // ponytail: the pages whose labels still carry a raw uid or digest (repository paths
+  // with a cluster uid, k8s: workload keys, image digests); P39 empties it.
+  noUidLabels: ['changes', 'delivery-autonomy', 'delivery-change', 'delivery-environments', 'delivery-history', 'delivery-inbox', 'delivery-publish', 'fleet', 'fleet-cluster', 'fleet-entity:external', 'fleet-entity:revision', 'fleet-entity:service', 'fleet-entity:target', 'fleet-offerings', 'fleet-overview', 'fleet-sources', 'metrics-runs'],
 };

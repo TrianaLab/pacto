@@ -169,7 +169,7 @@
   aria-labelledby="fig-{id}-q" bind:this={el}>
   <div class="fig-head">
     <span class="fig-kind">{kind === 'explain' ? 'How this works' : 'Data figure'}</span>
-    <p class="fig-q" id="fig-{id}-q">{question}</p>
+    <h2 class="fig-q" id="fig-{id}-q">{question}</h2>
     {#if steps.length || compact}
       <div class="fig-ctl">
         {#if compact}<button type="button" class="btn btn-sm" aria-pressed={folded} onclick={toggleCompact}>Compact</button>{/if}

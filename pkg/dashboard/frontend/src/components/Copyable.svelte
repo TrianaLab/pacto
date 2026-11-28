@@ -58,6 +58,8 @@
     background: none; border: none; cursor: pointer; color: var(--c-text-3);
     font-size: var(--text-sm); line-height: 1; padding: 2px 4px; border-radius: var(--radius-xs);
     flex-shrink: 0;
+    /* WCAG 2.5.8: a 24px target, the glyph centred in it. */
+    display: inline-flex; align-items: center; justify-content: center; min-inline-size: 24px; min-block-size: 24px;
   }
   .copyable-btn:hover { color: var(--c-text); background: var(--c-surface-inset); }
 </style>

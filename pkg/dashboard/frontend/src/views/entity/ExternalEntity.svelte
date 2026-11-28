@@ -294,6 +294,8 @@
 </div>
 
 <style>
+  /* The mark before it keeps its 40px target: the Claim button stays clear of it (WCAG 2.5.8). */
+  :global(.xe-claim) { margin-inline-start: var(--sp-3); }
   .external-entity { display: flex; flex-direction: column; gap: var(--sp-4); }
   .xe-section { display: flex; flex-direction: column; gap: var(--sp-2); }
   .xe-section h2, .xe-caption, .xe-catalog, .xe-note, .xe-facts { margin: 0; }

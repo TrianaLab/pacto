@@ -20,7 +20,7 @@
 
 <style>
   .entity-link {
-    display: inline-flex; text-decoration: none; color: inherit; min-width: 0;
+    display: inline-flex; align-items: center; min-block-size: 24px; text-decoration: none; color: inherit; min-width: 0;
     border-radius: var(--radius-xs);
   }
   .entity-link:hover :global(.ei-label) { text-decoration: underline; color: var(--c-accent); }

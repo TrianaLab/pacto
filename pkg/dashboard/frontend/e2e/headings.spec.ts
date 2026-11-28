@@ -15,7 +15,8 @@ import { installScaleFixture } from './layoutGate';
  * coverage — a small structural rule set, run everywhere.
  *
  * Per route it asserts:
- *   1. exactly one non-empty h1 inside `main` (the page names itself),
+ *   1. exactly one non-empty h1 inside `main` (the page names itself), and every figure
+ *      question is an h2 (#600 A9),
  *   2. no skipped heading level anywhere in `main`,
  *   3. `document.title` names the page, and is not the same generic string on
  *      every route,
@@ -47,6 +48,7 @@ interface Structure {
   title: string;
   h1s: string[];
   levels: number[];
+  figureQuestions: string[];
   mains: number;
   banners: number;
   navs: Array<string | null>;
@@ -61,6 +63,8 @@ async function structure(page: Page): Promise<Structure> {
       title: document.title,
       h1s: hs.filter((e) => e.tagName === 'H1').map(text),
       levels: hs.map((e) => Number(e.tagName.slice(1))),
+      // A9 (#600 P35): every figure question is an h2.
+      figureQuestions: Array.from(main?.querySelectorAll('[data-fig] .fig-q') ?? []).filter((e) => e.tagName !== 'H2').map(text),
     };
   });
   // Landmarks go through Playwright's ROLE engine, not a tag selector: `<header>` is a
@@ -97,6 +101,7 @@ async function assertStructure(page: Page, label: string): Promise<Structure> {
 
   expect(s.h1s, `${label}: expected exactly one h1 in main, got ${JSON.stringify(s.h1s)}`).toHaveLength(1);
   expect(s.h1s[0].length, `${label}: the h1 is empty`).toBeGreaterThan(0);
+  expect(s.figureQuestions, `${label}: figure questions that are not an h2`).toEqual([]);
 
   expect(firstSkip(s.levels), `${label}: skipped heading level, levels=${s.levels.join(',')}`).toBeNull();
 

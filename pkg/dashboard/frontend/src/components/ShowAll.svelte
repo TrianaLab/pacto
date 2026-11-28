@@ -13,5 +13,5 @@
 {/if}
 
 <style>
-  .show-all { margin-top: var(--sp-2); }
+  .show-all { margin-top: var(--sp-2); align-self: flex-start; }
 </style>

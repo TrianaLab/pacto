@@ -538,6 +538,9 @@
   }
 
   const choices = $derived(environmentChoices(store.environments));
+  // A chosen environment names itself from the start: its label never arrives as the
+  // reader opens the picker and widens it under them (noLayoutShiftOnOpen, #600 P35).
+  $effect(() => { if (environment) untrack(() => store.loadEnvironments()); });
   const tipGroup = $derived(tip ? byKey.get(tip.key) ?? null : null);
   // Whole inside the map, clear of the rail and the zoom column, and under the HUD when beside it.
   const tipBox = $derived.by(() => {
@@ -895,7 +898,7 @@
   .fm-hud { position: absolute; inset-block-start: var(--sp-3); inset-inline-start: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-2); pointer-events: none; max-inline-size: calc(100% - 5rem); }
   .fm-hud > * { pointer-events: auto; }
   .fm-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-2); font-size: var(--text-sm); color: var(--c-text-2); background: color-mix(in srgb, var(--c-surface) 88%, transparent); padding: 2px var(--sp-2); border-radius: var(--radius-xs); align-self: flex-start; max-inline-size: 100%; box-sizing: border-box; }
-  .fm-crumbs button { border: 0; background: none; padding: 0; color: var(--c-accent); cursor: pointer; font-size: inherit; }
+  .fm-crumbs button { border: 0; background: none; padding: 0; min-block-size: 24px; color: var(--c-accent); cursor: pointer; font-size: inherit; }
   .fm-sep { color: var(--c-text-3); }
   /* One line per crumb, elided with its name in the title: a long name never grows the HUD into the zoom buttons. */
   .fm-crumbs > * { min-inline-size: 0; max-inline-size: 100%; }

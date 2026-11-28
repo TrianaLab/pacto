@@ -93,5 +93,6 @@
   .pt-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
   .pt-row { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-sm); min-inline-size: 0; }
   .pt-sub { margin: 0; padding-inline-start: var(--sp-5); }
+  .pt-sub a { color: var(--c-accent); text-decoration: underline; }
   .pt-mono { font-family: var(--font-mono); }
 </style>

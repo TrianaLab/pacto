@@ -321,7 +321,7 @@
   .gp-iname { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
   .gp-iname a { color: inherit; }
   .gp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); min-width: 0; }
-  .gp-actions a { color: var(--c-accent); }
+  .gp-actions a { color: var(--c-accent); display: inline-flex; align-items: center; min-block-size: 24px; }
   .gp-why { overflow-wrap: anywhere; white-space: normal; }
   .gp-more { align-self: flex-start; }
   .gp-partial p { margin: 0; overflow-wrap: anywhere; }

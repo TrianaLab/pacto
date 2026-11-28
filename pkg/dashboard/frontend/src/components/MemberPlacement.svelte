@@ -103,7 +103,7 @@
   .mp-env-name { font-weight: 500; overflow-wrap: anywhere; min-inline-size: 0; }
   .mp-members { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); margin: 0; padding: 0; list-style: none; }
   .mp-member { display: inline-flex; align-items: center; gap: var(--sp-1); min-inline-size: 0; font-size: var(--text-sm); }
-  .mp-mark { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--sp-2); min-inline-size: 0; overflow-wrap: anywhere; }
+  .mp-mark { display: inline-flex; flex-wrap: wrap; align-items: baseline; min-block-size: 28px; column-gap: var(--sp-2); min-inline-size: 24px; overflow-wrap: anywhere; }
   .mp-digest { font-family: var(--font-mono); font-size: var(--text-xs); white-space: nowrap; }
   .mp-glyph { display: inline-flex; align-items: center; justify-content: center; min-inline-size: 1.75rem; min-block-size: 1.75rem; padding: 0; border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface); color: var(--c-text); cursor: pointer; }
   .mp-glyph.tone-applied { color: var(--c-ok); }

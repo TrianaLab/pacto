@@ -216,11 +216,11 @@
                         <span class="mq-t"><b><bdi>{r.subject}</bdi></b> {r.title}</span>
                         {#if r.why}<span class="mq-why t-meta">{r.why}</span>{/if}
                       </a>
-                      {#if r.item}<ProvenanceMark label="Where {r.subject} needs attention comes from" text={whereFrom(r.item)} />{/if}
                     </div>
-                    {#if r.cmd || r.drill || r.held || r.item?.caller}
+                    {#if r.cmd || r.drill || r.held || r.item}
                       <div class="mq-acts">
                         {#if r.cmd}<code class="mq-cmd" title="Next command: {r.cmd}{r.tool ? `; agents: ${r.tool}` : ''}">{r.cmd}</code>{/if}
+                        {#if r.item}<span class="mq-from"><ProvenanceMark label="Where {r.subject} needs attention comes from" text={whereFrom(r.item)} /></span>{/if}
                         {#if r.item?.caller}<span class="t-meta" data-field-ref="{AI}:caller">called by <a href={hashForHref(r.item.caller.href)}><bdi>{r.item.caller.label || r.item.caller.key}</bdi></a></span>{/if}
                         {#if r.drill}<Button size="sm" href={r.drill}>Explain cause</Button>{/if}
                         {#if r.held}<button type="button" class="btn btn-sm btn-primary" data-testid="mywork-approve" onclick={() => { deciding = r; }}>Approve</button><a class="btn btn-sm" href={r.href}>Decline or review</a>{/if}
@@ -273,6 +273,8 @@
   .mq-main { display: flex; flex-direction: column; gap: 2px; flex: 1 1 0; min-inline-size: 0; color: var(--c-text); text-decoration: none; overflow-wrap: anywhere; }
   .mq-main:hover .mq-t, .mq-main:focus-visible .mq-t { text-decoration: underline; }
   .mq-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); min-inline-size: 0; }
+  /* The mark keeps its 40px target clear of the buttons beside it (WCAG 2.5.8). */
+  .mq-from { margin-inline: var(--sp-3); }
   .mq-cmd { flex: 1 1 12rem; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); }
   @media (pointer: coarse) { .mq-main, .mq-acts .btn { min-block-size: 44px; } }
 </style>

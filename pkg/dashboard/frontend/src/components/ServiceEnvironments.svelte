@@ -235,5 +235,6 @@
   .sv-diff-row code, .sv-diff-h code { overflow-wrap: anywhere; min-inline-size: 0; }
   .sv-foot { margin: var(--sp-3) 0 0; }
   .sv-empty { margin: 0; }
+  .sv-row a, .sv-foot a { display: inline-flex; align-items: center; min-block-size: 24px; }
   @media (pointer: coarse) { .sv-row a, .sv-foot a { display: inline-flex; align-items: center; min-block-size: 44px; } }
 </style>

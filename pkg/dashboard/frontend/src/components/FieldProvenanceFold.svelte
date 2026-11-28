@@ -114,7 +114,7 @@
   .fpf-rows { margin: 0; display: flex; flex-direction: column; }
   .fpf-ring { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-start; min-inline-size: 0; }
   .fpf-ring > .fpf-rows { flex: 1 1 18rem; min-inline-size: 0; }
-  .fpf-open { align-self: flex-start; }
+  .fpf-open { align-self: flex-start; display: inline-flex; align-items: center; min-block-size: 24px; }
   @media (pointer: coarse) { .fpf-open { display: inline-flex; align-items: center; min-block-size: 44px; } }
   /* The completeness rows; field rows draw through FieldProvenanceRow. */
   .fpf-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px var(--sp-3); padding: var(--sp-1) 0; border-block-end: 1px solid var(--c-border); min-inline-size: 0; }

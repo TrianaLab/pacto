@@ -85,7 +85,7 @@
   .wr-facet dd { margin: 0; min-inline-size: 0; }
   .wr-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
   .wr-chips li { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); min-inline-size: 0; overflow-wrap: anywhere; }
-  .wr-chips a { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); min-inline-size: 0; }
+  .wr-chips a { display: inline-flex; flex-wrap: wrap; align-items: center; min-block-size: 24px; gap: 0 var(--sp-2); min-inline-size: 0; }
   .wr-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
   .wr-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); padding: var(--sp-1) 0; border-block-end: 1px solid var(--c-border); min-inline-size: 0; overflow-wrap: anywhere; }
   .wr-g, .t-err > a > span, .t-warn > a > span { color: var(--tone, var(--c-text-3)); font-weight: 700; }
