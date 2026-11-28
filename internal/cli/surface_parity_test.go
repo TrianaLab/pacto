@@ -90,6 +90,7 @@ const (
 	whyStatsRecords = "the records behind one number of the Metrics page; pacto stats and pacto_stats answer totals"
 	whyMapPage      = "the dashboard asks a group's page on its own route; the CLI and MCP take the same --group-by with --group"
 	whyCursorPage   = "the dashboard pages by offset inside one loaded snapshot"
+	whyLiveCursor   = "the dashboard pages a delivery view by offset; delivery reads Stages live, so the CLI and MCP cursor pins nothing"
 	whyMigrateLocal = "a repository-wide rewrite of pacto.yaml files is a local CLI step; pacto_edit raises the version of the contract it edits and the dashboard writes no contract files"
 )
 
@@ -133,6 +134,13 @@ func fleetRows() []surfaceRow {
 		[]surfaceRow{{"fleet search --label", "pacto_fleet_search.label", "", whySearchRoute}},
 		alike("fleet search", "pacto_fleet_search", "", whyCursorPage, "cursor", "page-size"),
 		alike("fleet entities", "pacto_fleet_entities", "", whyCursorPage, "cursor", "page-size"),
+		alike("fleet status", "pacto_fleet_status", "", whyCursorPage, "cursor", "page-size"),
+		alike("fleet attention", "pacto_fleet_attention", "", whyCursorPage, "cursor", "page-size"),
+		alike("fleet map", "pacto_fleet_map", "", whyCursorPage, "cursor", "page-size"),
+		[]surfaceRow{
+			{"fleet offerings --cursor", "", "", "pacto fleet offerings is pacto fleet entities --kind offering; MCP pages pacto_fleet_entities with the same cursor"},
+			{"fleet offerings --page-size", "", "", "pacto fleet offerings is pacto fleet entities --kind offering; MCP pages pacto_fleet_entities with the same page_size"},
+		},
 		alike("fleet status", "pacto_fleet_status", "", whyStatusRoute, "golden-path-deployed", "invalid", "lifecycle", "limit", "missing-readiness", "needs-attention",
 			"non-compliant", "stale", "undeclared", "unknown", "unowned", "unresolved-deps", "unsatisfied-ranges"),
 		alike("fleet status", "", "", "a coverage run record is a statistic a scheduled CLI job writes; MCP and the dashboard record nothing",
@@ -300,6 +308,10 @@ func deliveryViewRows() []surfaceRow {
 		view("autonomy", "blockers", "domain", "level", "limit", "offset", "q", "service"),
 		view("published", "domain", "limit", "offset", "q", "service", "signed"),
 		view("trust", "domain", "limit", "offset", "q", "service"),
+		alike("delivery environments", "pacto_delivery_environments", "", whyLiveCursor, "cursor", "page-size"),
+		alike("delivery autonomy", "pacto_delivery_autonomy", "", whyLiveCursor, "cursor", "page-size"),
+		alike("delivery published", "pacto_delivery_published", "", whyLiveCursor, "cursor", "page-size"),
+		alike("delivery trust", "pacto_delivery_trust", "", whyLiveCursor, "cursor", "page-size"),
 		[]surfaceRow{
 			{"delivery refusals", "pacto_delivery_refusals", "GET /api/delivery/refusals", ""},
 			{"delivery refusals --registry", "", "", "the dashboard and the MCP server read the members of the hub they run on; the CLI names the registry its members publish to"},

@@ -1278,6 +1278,8 @@ type StatusQuery struct {
 	// GoldenPathDeployed reports running services that declare service.template.
 	GoldenPathDeployed bool
 	Limit              int
+	// Offset is where the page starts in the ordered list.
+	Offset int
 }
 
 // StatusItem is one attention-worthy finding.
@@ -1292,7 +1294,7 @@ type StatusItem struct {
 type StatusResult struct {
 	Meta Meta `json:"meta"`
 	// Total is how many items matched before the limit cut the list; Truncated
-	// reports that Items holds fewer than Total.
+	// reports that more items follow this page.
 	Total     int          `json:"total"`
 	Truncated bool         `json:"truncated,omitempty"`
 	Items     []StatusItem `json:"items"`
@@ -1362,19 +1364,14 @@ func (q *Query) Status(sq StatusQuery) *StatusResult {
 	// key because it is the only field that separates two unresolved dependencies
 	// of the same service: they share a Kind, a Name and a Code, and sort.Slice is
 	// not stable, so without it the truncated list would vary between runs on the
-	// same snapshot.
+	// same snapshot. Kind separates two entities of other kinds that share a key,
+	// so every page of the list reads it in one order.
 	sort.Slice(all, func(i, j int) bool {
 		a, b := all[i], all[j]
 		if a.sev != b.sev {
 			return a.sev < b.sev
 		}
-		if a.Code != b.Code {
-			return a.Code < b.Code
-		}
-		if a.Name != b.Name {
-			return a.Name < b.Name
-		}
-		return a.Reason < b.Reason
+		return cmp.Or(cmp.Compare(a.Code, b.Code), cmp.Compare(a.Name, b.Name), cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Reason, b.Reason)) < 0
 	})
 	items := make([]StatusItem, len(all))
 	for i, r := range all {
@@ -1385,11 +1382,10 @@ func (q *Query) Status(sq StatusQuery) *StatusResult {
 		limit = DefaultStatusLimit
 	}
 	total := len(items)
-	if total > limit {
-		items = items[:limit]
-	}
+	end := min(max(sq.Offset, 0)+limit, total)
+	items = items[min(max(sq.Offset, 0), end):end]
 	providers, providersTruncated := boundProviders(q.snap.Providers)
-	return &StatusResult{Meta: q.meta(), Total: total, Truncated: total > limit, Items: items, Providers: providers, ProvidersTruncated: providersTruncated,
+	return &StatusResult{Meta: q.meta(), Total: total, Truncated: end < total, Items: items, Providers: providers, ProvidersTruncated: providersTruncated,
 		ContractCompleteness: q.fleetCompleteness()}
 }
 

@@ -1065,11 +1065,13 @@ pacto delivery autonomy [flags]
 
 ```
       --blockers int        Where the page of blockers starts; limit and q apply to it too
+      --cursor string       continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
       --domain string       With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any
   -h, --help[=true|false]   help for autonomy
       --level string        Keep only the Stages at this level; none keeps those that report no level the ladder knows. It narrows the Stages, never byLevel or the blockers (observe, advise, auto-nonbreaking, autonomous, none)
       --limit int           How many per page; 0 means the list's default
       --offset int          Where the page starts. Past the end answers the last page
+      --page-size int       items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
       --q string            Keep only what contains this text, ignoring case
       --service string      Keep only the Stages of the service with exactly this name; it narrows byLevel too, never the blockers or promotionsWithoutPerson
 ```
@@ -1162,12 +1164,14 @@ pacto delivery environments [flags]
 **Flags:**
 
 ```
+      --cursor string        continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
       --domain string        With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any
       --environment string   Keep only the services with a Stage in this environment, and only those Stages
       --except stringArray   Leave out the Stages in these environments (repeat the parameter), and the services left with none: the figure's folded station lists every environment but the ones it draws
   -h, --help[=true|false]    help for environments
       --limit int            How many per page; 0 means the list's default
       --offset int           Where the page starts. Past the end answers the last page
+      --page-size int        items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
       --q string             Keep only what contains this text, ignoring case
       --registry string      on a hub, with --service: also read which members a promote is placed on and what each did with the newest request, from the members that publish to this registry
       --service string       Keep only the Stages of the service with exactly this name; with service, each row also offers freeze and undo
@@ -1385,10 +1389,12 @@ pacto delivery published [flags]
 **Flags:**
 
 ```
+      --cursor string       continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
       --domain string       With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any
   -h, --help[=true|false]   help for published
       --limit int           How many per page; 0 means the list's default
       --offset int          Where the page starts. Past the end answers the last page
+      --page-size int       items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
       --q string            Keep only what contains this text, ignoring case
       --service string      Keep only the versions of the service with exactly this name; it narrows counts too
       --signed string       yes: keep only the services whose every version is signed; no: keep only the services with an unsigned version, and only those versions; unknown: keep only the services with no unsigned version and a version whose signature Pacto cannot tell, and only those versions (yes, no, unknown)
@@ -1522,10 +1528,12 @@ pacto delivery trust [service] [flags]
 **Flags:**
 
 ```
+      --cursor string       continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
       --domain string       With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any
   -h, --help[=true|false]   help for trust
       --limit int           How many per page; 0 means the list's default
       --offset int          Where the page starts. Past the end answers the last page
+      --page-size int       items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
       --q string            Keep only what contains this text, ignoring case
       --service string      Keep only the service with exactly this name
 ```
@@ -1971,6 +1979,7 @@ pacto fleet attention [flags]
 ```
       --business-domain string    exact business domain, (none) for none or (unknown) for unknown
       --category string           attention category
+      --cursor string             continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
   -h, --help[=true|false]         help for attention
       --key string                items about the entity with this exact key
       --kind string               items about entities of this kind (service, revision, target, owner, source, domain, offering, external)
@@ -1978,6 +1987,7 @@ pacto fleet attention [flags]
       --offset int                result offset for paging
       --owner string              free-text owner search over team, DRI and contacts
       --owner-key string          exact owner key, such as team:platform or dri:alice
+      --page-size int             items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
       --service string            items of this service: its key, or a name only one domain uses
       --severity string           attention severity (error, warning, info)
       --source string             items a fleet source reported, by source key
@@ -2108,6 +2118,7 @@ pacto fleet map [flags]
 **Flags:**
 
 ```
+      --cursor string        continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
       --environment string   environment the services are read in: with --group, each says whether it runs there and its version
       --focus string         list this service's callers and callees: a name, or its key when the name is used in more than one domain
       --group string         list this group's services, by the key the map names
@@ -2116,6 +2127,7 @@ pacto fleet map [flags]
       --hops int             with --focus, hops out on each side (0 = 1, at most 2)
       --limit int            with --group, services a page (0 = 1000, at most 5000)
       --offset int           with --group, the first service of the page
+      --page-size int        items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
 ```
 
 ### `pacto fleet neighborhood`
@@ -2149,10 +2161,12 @@ pacto fleet offerings [flags]
 
 ```
       --consumable[=true|false]   only the offerings you may consume: accepted, with a closed parameter schema, visible to you, each with its version, digest, publisher, parameters, guarantees and a snippet; partial when Pacto could not check one. Acceptance covers the listed digest; run pacto lock to pin it
+      --cursor string             continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
   -h, --help[=true|false]         help for offerings
       --inferred[=true|false]     list the inferred offerings producers contributed instead of the declared ones (pacto fleet entities --kind offering --declaration inferred)
       --limit int                 maximum results (0 = 100, capped at 500)
       --offset int                result offset for paging
+      --page-size int             items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
 ```
 
 ### `pacto fleet overview`
@@ -2282,6 +2296,7 @@ pacto fleet status [flags]
 **Flags:**
 
 ```
+      --cursor string                       continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
       --golden-path-deployed[=true|false]   report running services that declare service.template (GOLDEN_PATH_DEPLOYED)
   -h, --help[=true|false]                   help for status
       --invalid[=true|false]                report structurally invalid contracts
@@ -2290,6 +2305,7 @@ pacto fleet status [flags]
       --missing-readiness[=true|false]      report revisions without a readiness assessment
       --needs-attention[=true|false]        report every attention category
       --non-compliant[=true|false]          report non-compliant targets
+      --page-size int                       items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
       --stale[=true|false]                  report targets with stale evidence
       --stats-file string                   also write the coverage run record to this file, for pacto stats publish in another job; never read from PACTO_STATS_FILE
       --stats-registry string               also write a coverage run record of the whole fleet to this stats repository (unsigned statistics; none with --namespace); never read from PACTO_STATS_REGISTRY

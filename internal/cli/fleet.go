@@ -626,9 +626,21 @@ func newFleetStatusCommand(svc *app.Service, v *viper.Viper, rec *runRecorder) *
 			if err != nil {
 				return err
 			}
-			res := q.Status(statusQueryFromCmd(cmd))
+			sq := statusQueryFromCmd(cmd)
+			key := sq
+			key.Limit = 0
+			p, offset, limit, err := cliPage(cmd, q, key, 0, sq.Limit)
+			if err != nil {
+				return err
+			}
+			sq.Offset, sq.Limit = offset, limit
+			res := q.Status(sq)
 			// The print result is the exit code; the coverage record never is.
-			err = printFleetStatus(cmd, res, v.GetString(outputFormatKey))
+			if format := v.GetString(outputFormatKey); format == "json" {
+				err = printJSON(cmd, p.answer(res, offset+len(res.Items), res.Truncated))
+			} else {
+				err = printFleetStatus(cmd, res, format)
+			}
 			recordCoverage(cmd, rec, q)
 			return err
 		},
@@ -647,6 +659,7 @@ func newFleetStatusCommand(svc *app.Service, v *viper.Viper, rec *runRecorder) *
 	cmd.Flags().Bool("undeclared", false, "report runtime calls no contract declares and callers with no contract")
 	cmd.Flags().Bool("golden-path-deployed", false, "report running services that declare service.template (GOLDEN_PATH_DEPLOYED)")
 	cmd.Flags().Int("limit", 0, fmt.Sprintf("maximum results (0 = %d)", fleet.DefaultStatusLimit))
+	addPageFlags(cmd)
 	return cmd
 }
 

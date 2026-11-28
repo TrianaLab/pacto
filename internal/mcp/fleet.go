@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -475,8 +476,9 @@ func fleetStatusTool() *mcpsdk.Tool {
 			"contracts from, with no provenance: Pacto probed it itself, usedFor and details give the mode it uses there and asOf " +
 			"when it probed; it is separate from the operator's inferred registry row. 'contractCompleteness' is how completely " +
 			"the contracts describe their services: the mean percentComplete over the judged services, how many were judged, how " +
-			"many could not be judged (unknown, never complete), how many declare every section and the most missing sections. Read-only.",
-		InputSchema: inputSchema(map[string]property{
+			"many could not be judged (unknown, never complete), how many declare every section and the most missing sections. " +
+			"Items are ordered most severe first, then by code, name, kind and reason; page with cursor and page_size: pass nextCursor, with the same arguments, for the next page. Read-only.",
+		InputSchema: inputSchema(withPageProps(map[string]property{
 			"needs_attention":      {Type: "boolean", Description: "Report every attention category"},
 			"non_compliant":        {Type: "boolean", Description: "Non-compliant targets"},
 			"unknown":              {Type: "boolean", Description: "Targets with unknown compliance"},
@@ -489,8 +491,8 @@ func fleetStatusTool() *mcpsdk.Tool {
 			"unowned":              {Type: "boolean", Description: "Services and external systems with no owner"},
 			"undeclared":           {Type: "boolean", Description: "Runtime calls no contract declares and callers with no contract"},
 			"golden_path_deployed": {Type: "boolean", Description: "Running services that declare service.template (GOLDEN_PATH_DEPLOYED)"},
-			"limit":                {Type: "integer", Description: "Maximum results (bounded)"},
-		}, nil),
+			"limit":                {Type: "integer", Description: deprecatedPaging + "Maximum results (bounded)"},
+		}), nil),
 	}
 }
 
@@ -511,23 +513,29 @@ type fleetStatusArgs struct {
 	// GoldenPathDeployed selects GOLDEN_PATH_DEPLOYED items.
 	GoldenPathDeployed bool `json:"golden_path_deployed"`
 	Limit              int  `json:"limit"`
+	pageArgs
 }
 
 func fleetStatusHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetStatusArgs, any] {
-	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetStatusArgs) (*mcpsdk.CallToolResult, any, error) {
+	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a fleetStatusArgs) (*mcpsdk.CallToolResult, any, error) {
+		pg, err := a.resolve(ctx, a, 0, a.Limit)
+		if err != nil {
+			return nil, nil, err
+		}
 		res := q.Status(fleet.StatusQuery{
+			Offset:         pg.offset,
 			NeedsAttention: a.NeedsAttention, NonCompliant: a.NonCompliant,
 			Unknown: a.Unknown, Invalid: a.Invalid,
 			StaleEvidence: a.Stale, MissingReadiness: a.MissingReadiness,
 			UnresolvedDeps: a.UnresolvedDeps, UnsatisfiedRanges: a.UnsatisfiedRanges, Lifecycle: a.Lifecycle,
-			Unowned: a.Unowned, Undeclared: a.Undeclared, GoldenPathDeployed: a.GoldenPathDeployed, Limit: a.Limit,
+			Unowned: a.Unowned, Undeclared: a.Undeclared, GoldenPathDeployed: a.GoldenPathDeployed, Limit: pg.limit,
 		})
 		// An agent gets no ready-to-paste hint: a person reviews it on the CLI
 		// or the dashboard. Providers is a copy, so the snapshot keeps it.
 		for i := range res.Providers {
 			res.Providers[i].Hint = ""
 		}
-		r, err := jsonResult(res)
+		r, err := jsonResult(withNextCursor(res, pg, pg.offset+len(res.Items), res.Truncated))
 		return r, nil, err
 	}
 }
@@ -693,11 +701,7 @@ func fleetEntitiesHandler(q *fleet.Query, link bool) mcpsdk.ToolHandlerFor[fleet
 		if link {
 			v = productview.ToEntityList(res)
 		}
-		next := 0
-		if res.NextOffset != nil {
-			next = *res.NextOffset
-		}
-		r, err := jsonResult(withNextCursor(v, pg, next, res.NextOffset != nil))
+		r, err := jsonResult(withNextCursor(v, pg, nextOf(res.NextOffset), res.NextOffset != nil))
 		return r, nil, err
 	}
 }
@@ -850,8 +854,9 @@ func fleetAttentionTool() *mcpsdk.Tool {
 			"'reason' and 'nextStep', paged ('total', 'truncated', 'nextOffset'), with 'severities' and " +
 			"'categories' tallied over every match. category=undeclared lists runtime calls no contract " +
 			"declares and callers with no contract. category=provisioning lists resources a provider reports " +
-			"Failed (PROVISIONING_FAILED) or whose last report about the current revision is stale (PROVISIONING_STALE). Read-only.",
-		InputSchema: inputSchema(map[string]property{
+			"Failed (PROVISIONING_FAILED) or whose last report about the current revision is stale (PROVISIONING_STALE). " +
+			"Items are ordered by severity, category, rank, label, kind, key, code and reason; page with cursor and page_size: pass nextCursor, with the same arguments, for the next page. Read-only.",
+		InputSchema: inputSchema(withPageProps(map[string]property{
 			"category":        {Type: "string", Description: "Attention category", Enum: fleet.AttentionCategoriesList()},
 			"severity":        {Type: "string", Description: "Attention severity", Enum: []string{"error", "warning", "info"}},
 			"owner":           {Type: "string", Description: "Free-text owner search over team, DRI and contacts"},
@@ -863,9 +868,9 @@ func fleetAttentionTool() *mcpsdk.Tool {
 			"source":          {Type: "string", Description: "Items a fleet source reported, by source key"},
 			"status":          {Type: "string", Description: "Items about entities with this canonical compliance status", Enum: fleet.CanonicalStatuses()},
 			"stale_only":      {Type: "boolean", Description: "Only the items about stale evidence"},
-			"limit":           {Type: "integer", Description: "Maximum results (bounded)"},
-			"offset":          {Type: "integer", Description: "Number of results to skip, for paging"},
-		}, nil),
+			"limit":           {Type: "integer", Description: deprecatedPaging + "Maximum results (bounded)"},
+			"offset":          {Type: "integer", Description: deprecatedPaging + "Number of results to skip, for paging"},
+		}), nil),
 	}
 }
 
@@ -883,19 +888,30 @@ type fleetAttentionArgs struct {
 	StaleOnly      bool   `json:"stale_only"`
 	Limit          int    `json:"limit"`
 	Offset         int    `json:"offset"`
+	pageArgs
 }
 
 func fleetAttentionHandler(q *fleet.Query, link bool, served func(string) bool) mcpsdk.ToolHandlerFor[fleetAttentionArgs, any] {
-	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetAttentionArgs) (*mcpsdk.CallToolResult, any, error) {
+	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a fleetAttentionArgs) (*mcpsdk.CallToolResult, any, error) {
+		pg, err := a.resolve(ctx, a, a.Offset, a.Limit)
+		if err != nil {
+			return nil, nil, err
+		}
 		res, err := q.Attention(fleet.AttentionFilter{
 			Category: a.Category, Severity: a.Severity, Owner: a.Owner, OwnerKey: a.OwnerKey,
-			BusinessDomain: a.BusinessDomain, Service: a.Service, Limit: a.Limit, Offset: a.Offset,
+			BusinessDomain: a.BusinessDomain, Service: a.Service, Limit: pg.limit, Offset: pg.offset,
 			Kind: a.Kind, Key: a.Key, Source: a.Source, Status: a.Status, StaleOnly: a.StaleOnly,
 		})
-		if err == nil {
-			fleet.KeepServedTools(res.Items, served)
+		if err != nil {
+			return nil, nil, err
 		}
-		return productResult(link, productview.ToAttentionList)(res, err)
+		fleet.KeepServedTools(res.Items, served)
+		var v any = res
+		if link {
+			v = productview.ToAttentionList(res)
+		}
+		r, err := jsonResult(withNextCursor(v, pg, nextOf(res.NextOffset), res.NextOffset != nil))
+		return r, nil, err
 	}
 }
 
@@ -949,16 +965,17 @@ func fleetMapTool() *mcpsdk.Tool {
 			"knowledge.contractCompleteness. With group, one page of that group's services; with focus, one service's callers " +
 			"and callees, one or two hops out, at most 9 a column, worst first, each call with its interface, range, " +
 			"provenance and problem. Environments read by name here (limitation ENVIRONMENT_ORDER_UNKNOWN); the dashboard " +
-			"orders them by Stages. Read-only.",
-		InputSchema: inputSchema(map[string]property{
+			"orders them by Stages. With group, the services are in the group's layout order; page with cursor and page_size " +
+			"(default 50): pass nextCursor, with the same arguments, for the next page. Read-only.",
+		InputSchema: inputSchema(withPageProps(map[string]property{
 			"group_by":    {Type: "string", Description: "Grouping (default domain)", Enum: []string{fleet.MapGroupByDomain, fleet.MapGroupByTeam, fleet.MapGroupByEnvironment}},
 			"environment": {Type: "string", Description: "Environment the services are read in: with group, each says whether it runs there and its version"},
 			"group":       {Type: "string", Description: "List this group's services, by the key the map names"},
-			"offset":      {Type: "integer", Description: "With group, the first service of the page"},
-			"limit":       {Type: "integer", Description: fmt.Sprintf("With group, services a page (0 = %d, at most %d)", fleet.DefaultMapNodes, fleet.MaxMapNodes)},
+			"offset":      {Type: "integer", Description: deprecatedPaging + "With group, the first service of the page"},
+			"limit":       {Type: "integer", Description: fmt.Sprintf(deprecatedPaging+"With group, services a page (0 = %d, at most %d)", fleet.Budgets().Defaults.PageSize, fleet.MaxMapNodes)},
 			"focus":       {Type: "string", Description: "List this service's callers and callees: a name, or its key when the name is used in more than one domain"},
 			"hops":        {Type: "integer", Description: "With focus, hops out on each side (0 = 1, at most 2)"},
-		}, nil),
+		}), nil),
 	}
 }
 
@@ -970,6 +987,12 @@ type fleetMapArgs struct {
 	Limit       int    `json:"limit"`
 	Focus       string `json:"focus"`
 	Hops        int    `json:"hops"`
+	pageArgs
+}
+
+// pages reports whether a asks for a page of a group.
+func (a fleetMapArgs) pages() bool {
+	return a.Offset != 0 || a.Limit != 0 || a.Cursor != "" || a.PageSize != 0
 }
 
 // check refuses an argument the question it asks does not read.
@@ -979,8 +1002,8 @@ func (a fleetMapArgs) check() error {
 		return errors.New("focus reads every environment and no grouping: drop group, group_by and environment")
 	case a.Focus == "" && a.Hops != 0:
 		return errors.New("hops needs focus")
-	case a.Group == "" && (a.Offset != 0 || a.Limit != 0):
-		return errors.New("offset and limit need group")
+	case a.Group == "" && a.pages():
+		return errors.New("offset, limit, cursor and page_size need group")
 	case a.Group == "" && a.Environment != "":
 		return errors.New("environment needs group: the groups read every environment")
 	case a.Environment != "" && a.GroupBy == fleet.MapGroupByEnvironment:
@@ -990,7 +1013,7 @@ func (a fleetMapArgs) check() error {
 }
 
 func fleetMapHandler(q *fleet.Query, link bool) mcpsdk.ToolHandlerFor[fleetMapArgs, any] {
-	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetMapArgs) (*mcpsdk.CallToolResult, any, error) {
+	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a fleetMapArgs) (*mcpsdk.CallToolResult, any, error) {
 		if err := a.check(); err != nil {
 			return nil, nil, argumentInvalid("pacto_fleet_map", err)
 		}
@@ -998,10 +1021,33 @@ func fleetMapHandler(q *fleet.Query, link bool) mcpsdk.ToolHandlerFor[fleetMapAr
 		case a.Focus != "":
 			return productResult(link, productview.ToMapFocus)(q.MapFocus(fleet.MapFocusQuery{Service: a.Focus, Hops: a.Hops}))
 		case a.Group != "":
-			return productResult(link, same[fleet.MapNodes])(q.MapNodes(fleet.MapNodesQuery{GroupBy: a.GroupBy, Group: a.Group, Environment: a.Environment, Offset: a.Offset, Limit: a.Limit}))
+			return mapNodesPage(ctx, q, a)
 		}
 		return productResult(link, same[fleet.FleetMap])(q.Map(fleet.MapQuery{GroupBy: a.GroupBy}))
 	}
+}
+
+// mapNodesPage is one page of a group's services: 50 a page unless limit or
+// page_size asks for another size.
+func mapNodesPage(ctx context.Context, q *fleet.Query, a fleetMapArgs) (*mcpsdk.CallToolResult, any, error) {
+	pg, err := a.resolve(ctx, a, a.Offset, a.Limit)
+	if err != nil {
+		return nil, nil, err
+	}
+	res, err := q.MapNodes(fleet.MapNodesQuery{GroupBy: a.GroupBy, Group: a.Group, Environment: a.Environment, Offset: pg.offset, Limit: cmp.Or(pg.limit, fleet.Budgets().Defaults.PageSize)})
+	if err != nil {
+		return nil, nil, err
+	}
+	r, err := jsonResult(withNextCursor(res, pg, res.Offset+len(res.Nodes), res.Truncated))
+	return r, nil, err
+}
+
+// nextOf is the offset a list continues at, 0 on its last page.
+func nextOf(next *int) int {
+	if next == nil {
+		return 0
+	}
+	return *next
 }
 
 // same is the transport of an answer that carries no entity reference.
