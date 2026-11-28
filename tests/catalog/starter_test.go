@@ -293,7 +293,7 @@ func TestCatalogManifestListsEveryEntry(t *testing.T) {
 			t.Errorf("%s: published at %s", e.Name, e.Ref)
 		}
 	}
-	if kinds[catalogpack.KindOffering] != 6 || kinds[catalogpack.KindTemplate] != 2 || kinds[catalogpack.KindPackage] != 6 || p.Name != "starter-catalog" {
+	if kinds[catalogpack.KindOffering] != 7 || kinds[catalogpack.KindTemplate] != 2 || kinds[catalogpack.KindPackage] != 7 || p.Name != "starter-catalog" {
 		t.Fatalf("pack %s lists %v", p.Name, kinds)
 	}
 	// A golden path names each offering it consumes at the digest the pack

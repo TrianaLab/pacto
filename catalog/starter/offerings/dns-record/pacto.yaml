@@ -1,0 +1,34 @@
+# The dns-record offering: a DNS record for one name under the
+# installation's allowed domains, provisioned from the Composition its class
+# names (the dns-record package in the same catalog) and published by the
+# external-dns the platform team runs.
+pactoVersion: "2.6"
+service:
+  name: dns-record
+  version: 1.0.0
+  offering: dns-record
+  summary: DNS records published by external-dns for a name under the allowed domains
+  owner:
+    team: platform
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/overview.md
+      weight: 100
+      description: What a consumer gets, which names it may use and when the record is removed

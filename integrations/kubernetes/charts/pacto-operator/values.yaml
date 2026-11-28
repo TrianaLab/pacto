@@ -80,6 +80,26 @@ idp:
     # when cert-manager is already installed. Any implementation of the cert-manager API works in its
     # place. Turning it off removes the cert-manager release and keeps its CRDs, issuers and certificates.
     install: false
+  externalDNS:
+    # -- Install upstream external-dns (the chart pinned by digest in files/external-dns/VERSION) through
+    # Flux, with its DNSEndpoint CRD. It publishes the host of every Gateway API route and the record of
+    # every dns-record resource, only under `idp.allowed.domains` (its domain filters), and removes a
+    # record when its route or resource goes. Needs profile idp, Flux (idp.flux.install or one already
+    # running), `provider` and at least one allowed domain. Another external-dns may run beside it with its
+    # own owner ID. Any DNS controller that reads the same annotation and DNSEndpoint works in its place. Turning it off removes the external-dns release and keeps its CRDs and the published records.
+    install: false
+    # -- The external-dns provider, such as `aws`, `google`, `azure` or `cloudflare`. Required with install.
+    provider: ""
+    # -- Annotations on the external-dns ServiceAccount that grant it the DNS zone through federated
+    # identity, such as `eks.amazonaws.com/role-arn`, `iam.gke.io/gcp-service-account` or
+    # `azure.workload.identity/client-id`. The credentials stay the platform team's.
+    serviceAccountAnnotations: {}
+    # -- The owner external-dns records in the zone's TXT registry, `<fullname>` when empty. Give each
+    # cluster its own when several share a zone, so none removes another's records.
+    ownerID: ""
+    # -- A Secret of static DNS provider keys. Refused under profile idp: grant the zone through
+    # `serviceAccountAnnotations` instead.
+    credentialsSecret: ""
   allowed:
     # -- DNS names a host an offering field closed with `x-pacto-allowed: domains`
     # may equal or sit under (no `*`). Needs profile idp. Empty allows no host.

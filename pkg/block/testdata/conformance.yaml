@@ -83,6 +83,16 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: HostNotAllowed
+  - name: dns record name not allowed
+    fixture: dns-name
+    input: "name: shop.example.com, a dns-record name outside the installation's allowed domains (apps.acme.io)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: HostNotAllowed
+    admission: n/a
+    after_apply: n/a
+    kind: HostNotAllowed
   - name: issuer not allowed
     fixture: issuer
     input: "issuer: self-signed, not among the installation's allowed issuers (letsencrypt)"

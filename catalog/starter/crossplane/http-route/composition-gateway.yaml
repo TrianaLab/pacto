@@ -3,6 +3,10 @@
 # Service (named by the XR's pacto.trianalab.io/service label) on port.
 # A public route uses GatewayClass pacto, an internal one pacto-internal;
 # with tls the listener serves HTTPS from the Secret <tls.certificate>-tls.
+# The HTTPRoute carries external-dns's hostname annotation, so an
+# external-dns watching Gateway API routes (idp.externalDNS.install in the
+# Pacto operator chart) publishes the host's DNS record and removes it with
+# the route.
 #
 # It never trusts its input: it reads the installation's lists from the
 # operator chart's ConfigMap pacto-operator-idp-allowed in
@@ -135,6 +139,7 @@ spec:
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: route
                 gotemplating.fn.crossplane.io/ready: {{ $routeReady | quote }}
+                external-dns.alpha.kubernetes.io/hostname: {{ $host }}
             spec:
               parentRefs: [{name: {{ $name }}}]
               hostnames: [{{ $host }}]

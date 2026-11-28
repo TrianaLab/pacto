@@ -12,6 +12,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -498,7 +499,8 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 	bindResourceFlags(fs, &o.nodeAgentResources, "node-agent", "node agent")
 	fs.StringVar(&o.profile, "profile", "default",
 		"Installation profile the chart rendered (default, hardened, idp or hardened,idp); "+
-			"advertised in the detected ConfigMap; under idp it also runs the Envoy Gateway and cert-manager installer.")
+			"advertised in the detected ConfigMap; under idp it also runs the Envoy Gateway, cert-manager and "+
+			"external-dns installer.")
 	fs.StringVar(&o.registry, "registry", "",
 		"The installation registry (host/path): Pacto publishes the target snapshot and inferred contracts under it "+
 			"and pushes nowhere else; empty turns those features off.")
@@ -1022,13 +1024,21 @@ func bindIdpInstallFlags(fs *flag.FlagSet, i *idpinstalls.Installer) {
 	fs.StringVar(&i.CertManagerChart, "idp-cert-manager-chart", "",
 		"Profile idp: the cert-manager chart (<oci chart>@<digest>) the operator installs through a Flux "+
 			"OCIRepository and HelmRelease once Flux is served. Empty removes that HelmRelease and keeps the CRDs.")
+	fs.StringVar(&i.ExternalDNSChart, "idp-external-dns-chart", "",
+		"Profile idp: the external-dns chart (<oci chart>@<digest>) the operator installs through a Flux "+
+			"OCIRepository and HelmRelease once Flux is served. Empty removes that HelmRelease and keeps the CRDs.")
+	fs.Func("idp-external-dns-values",
+		"Profile idp: the external-dns chart values as a JSON object (provider, sources, the allowed domains as "+
+			"domain filters, the ServiceAccount's federated identity), rendered by the chart.",
+		func(s string) error { return json.Unmarshal([]byte(s), &i.ExternalDNSValues) })
 	fs.StringVar(&i.GatewayClass, "idp-gateway-class", "",
 		"Profile idp: the public GatewayClass the operator creates once Envoy Gateway is served, beside "+
 			"<name>-internal (ClusterIP); it never deletes either.")
 }
 
-// addIdpInstalls runs the Envoy Gateway and cert-manager installer under profile idp (never hardened), so a
-// value turned off still removes its HelmRelease. It needs the operator's fullname, which names its objects.
+// addIdpInstalls runs the Envoy Gateway, cert-manager and external-dns installer under profile idp (never
+// hardened), so a value turned off still removes its HelmRelease. It needs the operator's fullname, which names
+// its objects.
 func addIdpInstalls(mgr ctrl.Manager, o *options, namespace string) {
 	profiles, _ := detection.ParseProfile(o.profile)
 	fullname := os.Getenv("OPERATOR_DEPLOYMENT_NAME")

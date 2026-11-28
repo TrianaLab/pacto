@@ -1,5 +1,5 @@
-# Envoy Gateway and cert-manager under idp.gateway.install and
-# idp.certManager.install: the chart passes the digest-pinned chart references
+# Envoy Gateway, cert-manager and external-dns under idp.gateway.install,
+# idp.certManager.install and idp.externalDNS.install: the chart passes the digest-pinned chart references
 # to the operator, which applies the Flux objects once Flux is served; the
 # chart itself renders no OCIRepository or HelmRelease.
 suite: idp exposure installs
@@ -200,3 +200,79 @@ tests:
     template: templates/NOTES.txt
     asserts:
       - notMatchRegexRaw: {pattern: offering catalog}
+
+  - it: external-dns install is opt-in and pinned
+    template: templates/deployment.yaml
+    set:
+      profile: idp
+      idp.flux.install: true
+      idp.externalDNS: {install: true, provider: aws, serviceAccountAnnotations: {eks.amazonaws.com/role-arn: "arn:aws:iam::123456789012:role/dns"}}
+      idp.allowed.domains: [apps.acme.io]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --idp-external-dns-chart=oci://registry.k8s.io/external-dns/charts/external-dns@sha256:1273036048cd516dfd077a27b653c15c28aba69b676ec3b081e00be90abec8a5
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: '--idp-external-dns-values={"domainFilters":["apps.acme.io"],"policy":"sync","provider":{"name":"aws"},"registry":"txt","serviceAccount":{"annotations":{"eks.amazonaws.com/role-arn":"arn:aws:iam::123456789012:role/dns"}},"sources":["gateway-httproute","crd"],"txtOwnerId":"pacto-operator"}'
+
+  - it: passes no external-dns flag with the value off
+    template: templates/deployment.yaml
+    set: {profile: idp, idp.allowed.domains: [apps.acme.io]}
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --idp-external-dns-chart=oci://registry.k8s.io/external-dns/charts/external-dns@sha256:1273036048cd516dfd077a27b653c15c28aba69b676ec3b081e00be90abec8a5
+
+  - it: names its own owner in the zone when ownerID is set
+    template: templates/deployment.yaml
+    set:
+      profile: idp
+      idp.flux.install: true
+      idp.externalDNS: {install: true, provider: cloudflare, ownerID: hub-eu}
+      idp.allowed.domains: [apps.acme.io]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: '--idp-external-dns-values={"domainFilters":["apps.acme.io"],"policy":"sync","provider":{"name":"cloudflare"},"registry":"txt","sources":["gateway-httproute","crd"],"txtOwnerId":"hub-eu"}'
+
+  - it: static dns credentials refused under idp
+    template: templates/deployment.yaml
+    set:
+      profile: idp
+      idp.flux.install: true
+      idp.externalDNS: {install: true, provider: aws, credentialsSecret: route53-keys}
+      idp.allowed.domains: [apps.acme.io]
+    asserts:
+      - failedTemplate:
+          errorMessage: "static DNS credentials (idp.externalDNS.credentialsSecret) are refused under profile idp: grant the zone through idp.externalDNS.serviceAccountAnnotations"
+
+  - it: refuses external-dns without a provider
+    template: templates/deployment.yaml
+    set: {profile: idp, idp.flux.install: true, idp.externalDNS.install: true, idp.allowed.domains: [apps.acme.io]}
+    asserts:
+      - failedTemplate: {errorMessage: idp.externalDNS.install needs idp.externalDNS.provider}
+
+  - it: refuses external-dns with no allowed domain, which would open every zone
+    template: templates/deployment.yaml
+    set: {profile: idp, idp.flux.install: true, idp.externalDNS: {install: true, provider: aws}}
+    asserts:
+      - failedTemplate:
+          errorMessage: "idp.externalDNS.install needs idp.allowed.domains: external-dns manages records only under them"
+
+  - it: refuses external-dns outside profile idp and without Flux
+    template: templates/deployment.yaml
+    set: {idp.externalDNS: {install: true, provider: aws}}
+    asserts:
+      - failedTemplate: {errorMessage: idp.externalDNS.install needs profile idp}
+
+  - it: renders the installer ServiceAccount for external-dns alone
+    template: templates/idp/installer.yaml
+    set:
+      profile: idp
+      idp.flux.install: true
+      idp.externalDNS: {install: true, provider: aws}
+      idp.allowed.domains: [apps.acme.io]
+    asserts:
+      - containsDocument: {kind: ServiceAccount, apiVersion: v1, name: pacto-operator-idp-installer, namespace: pacto-operator-system, any: true}
+      - hasDocuments: {count: 7}

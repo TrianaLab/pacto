@@ -282,7 +282,8 @@ var acmeLists = lists([]string{"apps.acme.io"}, []string{"e2e-ca"}, []string{"co
 
 // TestRouteCompositionInternalUsesInternalClass: an internal route lands on
 // GatewayClass pacto-internal, a public one on pacto, so an internal route
-// is never served by the public proxy.
+// is never served by the public proxy; external-dns reads the route's host
+// from its hostname annotation.
 func TestRouteCompositionInternalUsesInternalClass(t *testing.T) {
 	t.Parallel()
 	for visibility, class := range map[string]string{"internal": "pacto-internal", "public": "pacto"} {
@@ -291,8 +292,12 @@ func TestRouteCompositionInternalUsesInternalClass(t *testing.T) {
 		if got := gw["spec"].(map[string]any)["gatewayClassName"]; got != class {
 			t.Errorf("%s route on class %v", visibility, got)
 		}
-		if r.composed["HTTPRoute"] == nil {
-			t.Errorf("%s route composed no HTTPRoute", visibility)
+		route := r.composed["HTTPRoute"]
+		if route == nil {
+			t.Fatalf("%s route composed no HTTPRoute", visibility)
+		}
+		if got := route["metadata"].(map[string]any)["annotations"].(map[string]any)["external-dns.alpha.kubernetes.io/hostname"]; got != "invoices.apps.acme.io" {
+			t.Errorf("%s route publishes DNS name %v", visibility, got)
 		}
 	}
 }

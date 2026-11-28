@@ -9,6 +9,7 @@
     "region": {"type": "string", "x-pacto-tier": "tunable"},
     "password": {"type": "string", "writeOnly": true},
     "host": {"type": "string", "maxLength": 253, "x-pacto-allowed": "domains"},
+    "name": {"type": "string", "maxLength": 253, "x-pacto-allowed": "domains"},
     "issuer": {"type": "string", "maxLength": 63, "x-pacto-allowed": "issuers"},
     "identityProvider": {"type": "string", "maxLength": 63, "x-pacto-allowed": "identity-providers"},
     "visibility": {"type": "string", "enum": ["public", "internal"]},

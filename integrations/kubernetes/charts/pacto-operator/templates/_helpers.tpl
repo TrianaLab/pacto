@@ -207,6 +207,10 @@ Controller arguments derived from values
 {{- if include "pacto-operator.idpCertManager" . }}
 - --idp-cert-manager-chart={{ include "pacto-operator.pinnedChart" (list . "cert-manager") }}
 {{- end }}
+{{- if include "pacto-operator.idpExternalDNS" . }}
+- --idp-external-dns-chart={{ include "pacto-operator.pinnedChart" (list . "external-dns") }}
+- {{ printf "--idp-external-dns-values=%s" (include "pacto-operator.externalDNSValues" .) | quote }}
+{{- end }}
 {{- if not (dig "offerings" "enabled" true (.Values.crossplane | default dict)) }}
 - --crossplane-offerings=false
 {{- end }}
@@ -1278,13 +1282,19 @@ The schema refuses an unknown name first: that fail backs up
 {{- end }}
 {{- $allowed := dig "allowed" dict (.Values.idp | default dict) }}
 {{- if and (or $allowed.domains $allowed.issuers $allowed.identityProviders) (not (include "pacto-operator.idp" .)) }}{{ fail "idp.allowed needs profile idp" }}{{ end }}
-{{- range $key, $product := dict "gateway" "Envoy Gateway" "certManager" "cert-manager" }}
+{{- range $key, $product := dict "gateway" "Envoy Gateway" "certManager" "cert-manager" "externalDNS" "external-dns" }}
 {{- if dig $key "install" false ($.Values.idp | default dict) }}
 {{- if include "pacto-operator.hardened" $ }}{{ fail (printf "profile hardened renders no ClusterRole: leave idp.%s.install false" $key) }}{{ end }}
 {{- if not (include "pacto-operator.idp" $) }}{{ fail (printf "idp.%s.install needs profile idp" $key) }}{{ end }}
 {{- if not (or (include "pacto-operator.idpFlux" $) ($.Capabilities.APIVersions.Has "helm.toolkit.fluxcd.io/v2")) }}{{ fail (printf "idp.%s.install installs %s through Flux: set idp.flux.install=true or install Flux first" $key $product) }}{{ end }}
 {{- with include (printf "pacto-operator.%sForeign" $key) $ }}{{ fail (printf "%s is already installed (%s): leave idp.%s.install false" $product . $key) }}{{ end }}
 {{- end }}
+{{- end }}
+{{- $dns := dig "externalDNS" dict (.Values.idp | default dict) }}
+{{- if $dns.credentialsSecret }}{{ fail "static DNS credentials (idp.externalDNS.credentialsSecret) are refused under profile idp: grant the zone through idp.externalDNS.serviceAccountAnnotations" }}{{ end }}
+{{- if $dns.install }}
+{{- if not $dns.provider }}{{ fail "idp.externalDNS.install needs idp.externalDNS.provider" }}{{ end }}
+{{- if not $allowed.domains }}{{ fail "idp.externalDNS.install needs idp.allowed.domains: external-dns manages records only under them" }}{{ end }}
 {{- end }}
 {{- if dig "crossplane" "install" false (.Values.idp | default dict) }}
 {{- if include "pacto-operator.hardened" . }}{{ fail "profile hardened renders no ClusterRole: leave idp.crossplane.install false" }}{{ end }}
@@ -1338,6 +1348,23 @@ installs the Flux CRDs); profileChecks refuses the other combinations.
 {{- if and (dig "certManager" "install" false (.Values.idp | default dict)) (include "pacto-operator.idp" .) (not (include "pacto-operator.hardened" .)) }}true{{ end }}
 {{- end }}
 
+{{- define "pacto-operator.idpExternalDNS" -}}
+{{- if and (dig "externalDNS" "install" false (.Values.idp | default dict)) (include "pacto-operator.idp" .) (not (include "pacto-operator.hardened" .)) }}true{{ end }}
+{{- end }}
+
+{{/*
+The external-dns chart values, as JSON: Gateway API routes and DNSEndpoints
+as sources, only the allowed domains, records removed with their source and
+owned by ownerID (the fullname by default) in the TXT registry, and the
+ServiceAccount's federated identity.
+*/}}
+{{- define "pacto-operator.externalDNSValues" -}}
+{{- $d := .Values.idp.externalDNS }}
+{{- $v := dict "provider" (dict "name" $d.provider) "sources" (list "gateway-httproute" "crd") "domainFilters" .Values.idp.allowed.domains "policy" "sync" "registry" "txt" "txtOwnerId" ($d.ownerID | default (include "pacto-operator.fullname" .)) }}
+{{- with $d.serviceAccountAnnotations }}{{ $_ := set $v "serviceAccount" (dict "annotations" .) }}{{ end }}
+{{- toJson $v }}
+{{- end }}
+
 {{/*
 The upstream chart pinned in files/<name>/VERSION as <chart>@<digest>.
 */}}
@@ -1358,6 +1385,13 @@ pacto and pacto-internal: another Envoy Gateway serves it. Empty otherwise.
 {{- end }}
 {{- end }}
 {{- end }}
+{{- end }}
+
+{{/*
+Several external-dns instances may run side by side, each with its own owner
+ID in the zone, so another external-dns is never a reason to refuse.
+*/}}
+{{- define "pacto-operator.externalDNSForeign" -}}
 {{- end }}
 
 {{/*

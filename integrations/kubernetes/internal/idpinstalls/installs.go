@@ -5,9 +5,9 @@ Licensed under the MIT License.
 See LICENSE file in the project root for full license text.
 */
 
-// Package idpinstalls installs Envoy Gateway and cert-manager under profile
-// idp (idp.gateway.install, idp.certManager.install) through Flux objects the
-// operator applies, and the GatewayClasses pacto and pacto-internal the
+// Package idpinstalls installs Envoy Gateway, cert-manager and external-dns
+// under profile idp (idp.gateway.install, idp.certManager.install,
+// idp.externalDNS.install) through Flux objects the operator applies, and the GatewayClasses pacto and pacto-internal the
 // reference compositions target. The chart cannot render a Flux object in the
 // release that installs the Flux CRDs, so the operator applies them once Flux
 // is served.
@@ -65,6 +65,7 @@ var (
 	envoyGateway = product{suffix: "envoy-gateway", namespace: "envoy-gateway-system"}
 	certManager  = product{suffix: "cert-manager", namespace: "cert-manager",
 		values: map[string]any{"crds": map[string]any{"enabled": true}}}
+	externalDNS = product{suffix: "external-dns", namespace: "external-dns"}
 )
 
 // Installer is the leader-only runnable. An empty chart turns its product off.
@@ -74,8 +75,12 @@ type Installer struct {
 	Served func(gv string) (bool, error)
 	// Namespace is the release namespace; Fullname names every object.
 	Namespace, Fullname string
-	// GatewayChart and CertManagerChart are <oci chart>@<digest>.
-	GatewayChart, CertManagerChart string
+	// GatewayChart, CertManagerChart and ExternalDNSChart are <oci chart>@<digest>.
+	GatewayChart, CertManagerChart, ExternalDNSChart string
+	// ExternalDNSValues are the external-dns chart values the operator chart
+	// rendered: provider, sources, the allowed domains as domain filters and
+	// the ServiceAccount's federated identity.
+	ExternalDNSValues map[string]any
 	// GatewayClass is the public GatewayClass; the internal one is
 	// <GatewayClass>-internal. Empty creates neither.
 	GatewayClass string
@@ -114,6 +119,11 @@ func (i *Installer) run(ctx context.Context) error {
 		return err
 	}
 	if err := i.sync(ctx, certManager, i.CertManagerChart); err != nil {
+		return err
+	}
+	dns := externalDNS
+	dns.values = i.ExternalDNSValues
+	if err := i.sync(ctx, dns, i.ExternalDNSChart); err != nil {
 		return err
 	}
 	if i.GatewayClass == "" {

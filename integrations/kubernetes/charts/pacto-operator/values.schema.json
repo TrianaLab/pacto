@@ -411,6 +411,35 @@
             }
           }
         },
+        "externalDNS": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "install": {
+              "type": "boolean",
+              "description": "Install upstream external-dns through Flux, limited to idp.allowed.domains. Needs profile idp, Flux, provider and an allowed domain."
+            },
+            "provider": {
+              "type": "string",
+              "pattern": "^([a-z0-9][-a-z0-9]{0,62})?$",
+              "description": "The external-dns provider, such as aws, google, azure or cloudflare."
+            },
+            "serviceAccountAnnotations": {
+              "type": "object",
+              "additionalProperties": {"type": "string"},
+              "description": "Annotations on the external-dns ServiceAccount that grant it the DNS zone through federated identity."
+            },
+            "ownerID": {
+              "type": "string",
+              "pattern": "^([a-z0-9][-a-z0-9.]{0,62})?$",
+              "description": "The owner external-dns records in the zone's TXT registry; the release fullname when empty."
+            },
+            "credentialsSecret": {
+              "type": "string",
+              "description": "A Secret of static DNS provider keys. Refused under profile idp."
+            }
+          }
+        },
         "crossplane": {
           "type": "object",
           "additionalProperties": false,

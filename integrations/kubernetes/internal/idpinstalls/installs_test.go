@@ -234,6 +234,10 @@ func TestIdpInstallsRefusesUnpinnedChart(t *testing.T) {
 	if err := i.run(context.Background()); err == nil {
 		t.Error("an unpinned Envoy Gateway chart was applied")
 	}
+	i.GatewayChart, i.ExternalDNSChart = gwChart, "oci://registry.k8s.io/external-dns/charts/external-dns:1.24.0"
+	if err := i.run(context.Background()); err == nil {
+		t.Error("an unpinned external-dns chart was applied")
+	}
 }
 
 func TestIdpInstallsReturnsAPIErrors(t *testing.T) {
@@ -290,5 +294,32 @@ func TestIdpInstallsStartRunsUntilCancelled(t *testing.T) {
 	cancel()
 	if err := (&Installer{Client: c, Served: served(), Log: logr.Discard()}).Start(ctx); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestIdpInstallsAppliesExternalDNSWithItsValues(t *testing.T) {
+	c := newClient()
+	i := installer(c, served(sourceAPI, helmAPI))
+	i.ExternalDNSChart = "oci://registry.k8s.io/external-dns/charts/external-dns@sha256:cccc"
+	i.ExternalDNSValues = map[string]any{"provider": map[string]any{"name": "aws"}, "domainFilters": []any{"apps.acme.io"}}
+	ctx := context.Background()
+	if err := i.run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	name := fullname + "-external-dns"
+	digest, _, _ := unstructured.NestedString(get(t, c, ociRepositories, ns, name).Object, "spec", "ref", "digest")
+	hr := get(t, c, helmReleases, ns, name)
+	target, _, _ := unstructured.NestedString(hr.Object, "spec", "targetNamespace")
+	provider, _, _ := unstructured.NestedString(hr.Object, "spec", "values", "provider", "name")
+	domains, _, _ := unstructured.NestedStringSlice(hr.Object, "spec", "values", "domainFilters")
+	if digest != "sha256:cccc" || target != "external-dns" || provider != "aws" || !slices.Equal(domains, []string{"apps.acme.io"}) {
+		t.Errorf("external-dns digest=%q target=%q provider=%q domains=%v", digest, target, provider, domains)
+	}
+	i.ExternalDNSChart = ""
+	if err := i.run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Resource(helmReleases).Namespace(ns).Get(ctx, name, metav1.GetOptions{}); err == nil {
+		t.Error("the external-dns HelmRelease was kept after its value was turned off")
 	}
 }
