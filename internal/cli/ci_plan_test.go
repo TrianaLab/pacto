@@ -413,7 +413,7 @@ func TestCIIgnoresConfigFileCatalog(t *testing.T) {
 
 func TestCIExplainRowLinesAndUnreadableFolder(t *testing.T) {
 	svc := app.NewService(nil, nil)
-	cmd := newCICommand(svc, nil, defaultDeps(), nil)
+	cmd := newCICommand(svc, nil, defaultDeps(), nil, ci.Build{})
 	var out strings.Builder
 	cmd.SetOut(&out)
 	cmd.SetContext(t.Context())
@@ -516,7 +516,7 @@ func TestCILocalDefaultsToRoot(t *testing.T) {
 func TestCIRecordsDropDigestFailure(t *testing.T) {
 	statsOff(t)
 	file := filepath.Join(t.TempDir(), "run.json")
-	cmd := newCICommand(app.NewService(nil, nil), nil, defaultDeps(), nil)
+	cmd := newCICommand(app.NewService(nil, nil), nil, defaultDeps(), nil, ci.Build{})
 	var stderr strings.Builder
 	cmd.SetErr(&stderr)
 	if err := cmd.Flags().Set("stats-file", file); err != nil {

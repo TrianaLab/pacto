@@ -252,15 +252,14 @@ func TestCIInitRefusesMissingDirAndEscape(t *testing.T) {
 // action of that release, by the commit it was built from.
 func TestCIInitReleaseBuildPinsItsCommit(t *testing.T) {
 	ciEnvOff(t)
-	svc := app.NewService(nil, nil)
-	svc.Version, svc.GitCommit = "v4.6.1", "0123456789abcdef0123456789abcdef01234567"
-	root := newRootCommand(svc, VersionInfo{Version: svc.Version, GitCommit: svc.GitCommit}, defaultDeps())
+	info := VersionInfo{Version: "v4.6.1", GitCommit: "0123456789abcdef0123456789abcdef01234567"}
+	root := newRootCommand(app.NewService(nil, nil), info, defaultDeps())
 	out := &bytes.Buffer{}
 	root.SetOut(out)
 	if err := Execute(context.Background(), root, []string{"ci", "init", "--platform", "github", "--dry-run", t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}
-	if want := "- uses: trianalab/pacto@" + svc.GitCommit + " # v4.6.1\n"; strings.Count(out.String(), want) != 2 {
+	if want := "- uses: trianalab/pacto@" + info.GitCommit + " # v4.6.1\n"; strings.Count(out.String(), want) != 2 {
 		t.Fatalf("want two %q:\n%s", want, out)
 	}
 }

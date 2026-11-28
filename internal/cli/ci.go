@@ -22,7 +22,7 @@ import (
 
 // newCICommand builds `pacto ci [root]`: plan every service of a repository
 // for a CI run, or with --publish publish every changed service.
-func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder) *cobra.Command {
+func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder, b ci.Build) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "ci [root]",
 		Short: "Plan every service of a repository for a CI run",
@@ -131,7 +131,7 @@ func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder) *c
 	addFleetSourceFlags(cmd.Flags())
 	addStatsFlags(cmd)
 	addPolicyFlag(cmd)
-	cmd.AddCommand(newCIInitCommand(v, ci.Build{Version: svc.Version, Commit: svc.GitCommit}), newCICommentCommand())
+	cmd.AddCommand(newCIInitCommand(v, b), newCICommentCommand())
 	return cmd
 }
 
