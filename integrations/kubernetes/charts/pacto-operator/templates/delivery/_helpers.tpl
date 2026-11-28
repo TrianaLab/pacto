@@ -308,3 +308,55 @@ trusted root and the pin signer, each only when set. Empty when none is.
 {{- with include "pacto-operator.delivery.pinSigner" . }}{{ $_ := set $data "pin-signer.yaml" . }}{{ end }}
 {{- if $data }}{{ toYaml $data }}{{ end }}
 {{- end }}
+
+{{/*
+The namespace guard (templates/delivery/namespace-guard.yaml). Every helper
+reads idp through `default dict`, so a release upgraded with --reuse-values
+from before idp.namespaceGuard, or with idp: null, renders.
+
+The Crossplane namespace whose ServiceAccounts the guard exempts: the release
+namespace when this release installs Crossplane, else
+idp.namespaceGuard.crossplaneNamespace. There is no default such as
+crossplane-system: whoever could create that namespace and a ServiceAccount in
+it would be exempt.
+*/}}
+{{- define "pacto-operator.namespaceGuard.crossplaneNamespace" -}}
+{{- $idp := .Values.idp | default dict }}
+{{- if dig "crossplane" "install" false $idp }}{{ .Release.Namespace }}{{ else }}{{ dig "namespaceGuard" "crossplaneNamespace" "" $idp }}{{ end }}
+{{- end }}
+
+{{/*
+Whether the namespace guard runs, and why not: on, off
+(idp.namespaceGuard.enabled=false), hardened, adapter-disabled (no adapter
+ServiceAccount and rights to tell infrastructure apart) or
+crossplane-namespace-unset. Empty outside profile idp.
+*/}}
+{{- define "pacto-operator.namespaceGuardState" -}}
+{{- if include "pacto-operator.idp" . }}
+{{- $idp := .Values.idp | default dict }}
+{{- if include "pacto-operator.hardened" . }}hardened
+{{- else if not (dig "namespaceGuard" "enabled" true $idp) }}off
+{{- else if not (include "pacto-operator.crossplaneAdapter" .) }}adapter-disabled
+{{- else if not (include "pacto-operator.namespaceGuard.crossplaneNamespace" .) }}crossplane-namespace-unset
+{{- else }}on{{ end }}
+{{- end }}
+{{- end }}
+
+{{- define "pacto-operator.namespaceGuard" -}}
+{{- if eq (include "pacto-operator.namespaceGuardState" .) "on" }}true{{ end }}
+{{- end }}
+
+{{/*
+The adapter's apiserver username: the one writer of Crossplane objects in a
+guarded namespace besides Crossplane itself and break-glass.
+*/}}
+{{- define "pacto-operator.namespaceGuard.exempt" -}}
+system:serviceaccount:{{ .Release.Namespace }}:{{ include "pacto-operator.fullname" . }}-crossplane-adapter
+{{- end }}
+
+{{/*
+The next step of a NamespaceNotOwned refusal, verbatim the catalog's.
+*/}}
+{{- define "pacto-operator.namespaceGuard.next" -}}
+pacto block list --kind offering, add the offering as a dependency of the service contract and run pacto block plan service/<name>
+{{- end }}

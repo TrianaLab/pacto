@@ -1,0 +1,79 @@
+{{- if include "pacto-operator.namespaceGuard" . }}
+{{- $fullname := include "pacto-operator.delivery.fullname" . }}
+{{- $adapterName := printf "%s-crossplane-adapter" (include "pacto-operator.fullname" .) }}
+{{- $adapter := include "pacto-operator.namespaceGuard.exempt" . }}
+{{- $crossplane := include "pacto-operator.namespaceGuard.crossplaneNamespace" . }}
+{{- $breakGlass := include "pacto-operator.delivery.celList" .Values.delivery.identities.breakGlassGroups }}
+{{- $next := include "pacto-operator.namespaceGuard.next" . }}
+{{- /* The crossplane.io/ annotations of an object as key=value strings:
+Crossplane reads external-name (which external resource the object adopts)
+and paused (whether it converges), so a change to any of them counts as spec. */}}
+{{- $xp := "(has(%[1]s.metadata.annotations) ? %[1]s.metadata.annotations.filter(k, k.startsWith('crossplane.io/')).map(k, k + '=' + %[1]s.metadata.annotations[k]) : [])" }}
+{{- $xpNew := printf $xp "object" }}
+{{- $xpOld := printf $xp "oldObject" }}
+# Infrastructure in a namespace Pacto manages (labelled
+# delivery.pacto.trianalab.io/managed-by=pacto) comes only through an accepted
+# offering. The policy refuses CREATE, and any UPDATE that changes spec or a
+# crossplane.io/ annotation, of every namespaced kind the Crossplane adapter's
+# ServiceAccount may create there: claims and namespaced XRs today, and any
+# kind a new XRD or aggregated role grants it, with no list of kinds here.
+# Exempt: the adapter itself, Crossplane core, its providers and functions
+# (every ServiceAccount in the Crossplane namespace {{ $crossplane }}, since
+# they run under generated names) and break-glass. Built-in groups, other
+# metadata, status and DELETE never reach the check. An authorization error
+# refuses. Turning idp.namespaceGuard.enabled off removes this policy and its
+# binding and leaves every resource in place.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $fullname }}-offering-only
+  labels:
+    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        delivery.pacto.trianalab.io/managed-by: pacto
+    resourceRules:
+      - apiGroups: ["*"]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: ["*"]
+        scope: Namespaced
+  matchConditions:
+    - name: not-built-in
+      expression: >-
+        !(request.resource.group == '' || request.resource.group.endsWith('.k8s.io') ||
+        request.resource.group in ['apps', 'batch', 'policy', 'autoscaling'])
+    - name: not-exempt
+      expression: >-
+        !(request.userInfo.username == '{{ $adapter }}' ||
+        request.userInfo.groups.exists(g, g == 'system:serviceaccounts:{{ $crossplane }}' || g in {{ $breakGlass }}))
+    - name: changes-spec-or-crossplane-annotations
+      expression: >-
+        request.operation == 'CREATE' ||
+        (has(object.spec) ? object.spec : {}) != (has(oldObject.spec) ? oldObject.spec : {}) ||
+        !({{ $xpNew }}.all(e, e in {{ $xpOld }}) && {{ $xpOld }}.all(e, e in {{ $xpNew }}))
+  variables:
+    - name: decision
+      expression: >-
+        authorizer.serviceAccount('{{ .Release.Namespace }}', '{{ $adapterName }}').group(request.resource.group).resource(request.resource.resource).namespace(request.namespace).check('create')
+  validations:
+    - expression: "!variables.decision.errored()"
+      reason: Forbidden
+      messageExpression: {{ printf "'NamespaceNotOwned: Pacto could not tell whether ' + request.kind.kind + ' is infrastructure; retry. Next: %s'" $next | quote }}
+    - expression: "!variables.decision.allowed()"
+      reason: Forbidden
+      messageExpression: {{ printf "'NamespaceNotOwned: ' + request.namespace + ' is managed by Pacto; request ' + request.kind.kind + ' as a dependency on an accepted offering. Next: %s'" $next | quote }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $fullname }}-offering-only
+  labels:
+    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
+spec:
+  policyName: {{ $fullname }}-offering-only
+  validationActions: [Deny]
+{{- end }}

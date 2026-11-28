@@ -19,6 +19,7 @@ templates:
   - templates/owner-policy.yaml
   - templates/nodeagent-namespace.yaml
   - templates/idp/flux.yaml
+  - templates/delivery/namespace-guard.yaml
 set:
   # 6.x values carry no fingerprints key: --reuse-values keeps it absent.
   fingerprints: null
@@ -262,3 +263,37 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].args
           content: --evidence-server-auto
+
+  # 7.0 values carry no idp.namespaceGuard key (515-S10): --reuse-values reads
+  # it as on, and idp.crossplane.install exempts the release namespace, the one
+  # Crossplane runs in.
+  - it: reused 7.0 values without idp.namespaceGuard render the guard with the Crossplane exemption
+    template: templates/delivery/namespace-guard.yaml
+    capabilities:
+      apiVersions: [admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy]
+    set:
+      profile: idp
+      registry: ghcr.io/acme
+      delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'
+      idp.crossplane.install: true
+      idp.namespaceGuard: null
+    asserts:
+      - hasDocuments: {count: 2}
+      - matchRegex:
+          path: spec.matchConditions[1].expression
+          pattern: "g == 'system:serviceaccounts:NAMESPACE'"
+        documentIndex: 0
+
+  # idp: null names no Crossplane namespace, so no guard renders and the
+  # chart does not fail.
+  - it: idp null under profile idp renders without error
+    template: templates/delivery/namespace-guard.yaml
+    capabilities:
+      apiVersions: [admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy]
+    set:
+      profile: idp
+      registry: ghcr.io/acme
+      delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'
+      idp: null
+    asserts:
+      - hasDocuments: {count: 0}
