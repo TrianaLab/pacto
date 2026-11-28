@@ -102,7 +102,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="pp" bind:this={panelEl} aria-labelledby={preview ? undefined : 'pp-title'} onkeydown={onKeydown} data-testid="propose-panel" aria-label={preview ? 'The planned promote' : undefined}>
+<section class="pp" bind:this={panelEl} aria-labelledby={preview ? undefined : 'pp-title'} onkeydown={onKeydown} data-testid="propose-panel" aria-label={preview ? `The planned ${typeLabel(request.type).toLowerCase()}` : undefined}>
   <h3 id={preview ? undefined : 'pp-title'} class="t-subsection-title" tabindex="-1" bind:this={headingEl}>
     {typeLabel(request.type)} <bdi title={request.namespace}>{request.namespace}</bdi>/<bdi title={request.stage}>{request.stage}</bdi>{#if request.to}: <bdi title={toVersion || request.to}>{toVersion || shortDigest(request.to)}</bdi>{/if}
   </h3>

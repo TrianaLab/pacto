@@ -19,7 +19,8 @@ import { fullDetailFixture } from '../testkit.svelte.ts';
  * spaces. A reference rendered as a link (an EntityLink) carries
  * data-field-ref="<payload>:<path>": its attributes are the linked entity's, whose own
  * page renders them, so the link is their home here. A page phase that enforces only
- * some sections of a page lists them; the page's last phase drops the list.
+ * some sections of a page lists them; the page's last phase drops the list. Every
+ * page is enforced whole since #600 P35 (allPagesEnforced).
  */
 
 type Home = { today?: string; container?: string; home?: { page: string; section: string } };
@@ -35,14 +36,9 @@ export type PageRenderer = (target: HTMLElement) => Promise<void>;
 /** The pages whose homes are enforced, keyed by the page name field-homes.yaml uses. */
 export const ENFORCED_PAGES: Record<string, { render: PageRenderer; sections?: string[] }> = {
   service: { render: renderService },
-  // The contract page renders every home but the delivery lifecycle, which
-  // DeliveryLifecycle reads on its own (#600 P20, P21).
-  revision: { render: renderRevision, sections: ['header', 'owner', 'interfaces', 'dependencies', 'running-here', 'configuration', 'policies', 'environments', 'readiness',
-    'workload', 'capabilities', 'provenance', 'breaks', 'declaration', 'validation', 'fields', 'metadata', 'limitations', 'history'] },
+  revision: { render: renderRevision },
   target: { render: renderTarget },
-  // The Stage page renders its own answer; blame and undo open from Delivery history
-  // (BlamePanel, UndoPanel) until the delivery phases fold them in (#600 P30).
-  stage: { render: renderStage, sections: ['header', 'history', 'problems'] },
+  stage: { render: renderStage },
   cluster: { render: renderCluster },
   owner: { render: renderOwner },
   domain: { render: renderDomain },
@@ -52,6 +48,10 @@ export const ENFORCED_PAGES: Record<string, { render: PageRenderer; sections?: s
   decision: { render: renderDecision },
   source: { render: renderSource },
   runs: { render: renderRuns },
+  published: { render: renderPublished },
+  'golden-path': { render: renderGoldenPath },
+  offering: { render: renderOffering },
+  'my-work': { render: renderMyWork },
 };
 
 const { detailFn, attentionFn, served } = vi.hoisted(() => ({ detailFn: vi.fn(), attentionFn: vi.fn(), served: {} as Record<string, () => Promise<unknown>> }));
@@ -85,14 +85,19 @@ async function renderService(target: HTMLElement): Promise<void> {
 async function renderRevision(target: HTMLElement): Promise<void> {
   // @ts-expect-error — Svelte component has no declaration file
   const { default: FleetEntityView } = await import('../views/FleetEntityView.svelte');
+  // DeliveryLifecycle reads on its own: a partial answer, so its listing note shows too.
+  const lifecycle = await fullDetailFixture('LifecycleOutputBody');
+  lifecycle.completeness = 'partial';
+  served.deliveryLifecycle = async () => lifecycle;
   for (const current of [true, false]) {
     const revision = await fullDetailFixture('ProductRevisionDetail');
     revision.current = current;
     const entity: Record<string, unknown> = { ...(await fullDetailFixture('ProductRef')), kind: 'revision' };
     detailFn.mockResolvedValue({ entity, revision, entityStatus: await fullDetailFixture('Fleet.EntityStatus'), meta: await fullDetailFixture('Fleet.ProductMeta'), actions: [] });
     const host = target.appendChild(document.createElement('div'));
-    mount(FleetEntityView, { target: host, props: { kind: 'revision', entityKey: String(entity.key), refreshTick: 0 } });
+    mount(FleetEntityView, { target: host, props: { kind: 'revision', entityKey: String(entity.key), refreshTick: 0, deliveryState: 'enabled' } });
     await vi.waitFor(() => expect(host.querySelector('.rev-entity')).toBeTruthy());
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="lifecycle-more"]')).toBeTruthy());
     flushSync();
   }
 }
@@ -116,10 +121,26 @@ async function renderStage(target: HTMLElement): Promise<void> {
   // @ts-expect-error — Svelte component has no declaration file
   const { default: StageView } = await import('../views/StageView.svelte');
   const h = await fullDetailFixture('StageHistory');
+  // The undo offer names the change it undoes, by its operation.
+  const op = String((h.entries as { operation: string }[])[0].operation);
+  h.undoOffers = { [op]: { ...Object.values(h.undoOffers as object)[0], available: true } };
   served.deliveryHistory = async () => ({ histories: [h], asOf: h.asOf });
+  const blame = await fullDetailFixture('BlameOutputBody');
+  served.deliveryBlame = async () => blame;
+  const undo = await fullDetailFixture('UndoOutputBody');
+  undo.kind = 'rollback';
+  served.deliveryUndo = async () => undo;
+  // Who put the version here and how to undo the change open from the page, by their URL.
+  location.hash = `#/delivery/stages/ns/stage?blame=1&undo=${encodeURIComponent(op)}`;
   const host = target.appendChild(document.createElement('div'));
   mount(StageView, { target: host, props: { namespace: String(h.namespace), name: 'stage' } });
   await vi.waitFor(() => expect(host.querySelector('[data-testid="stage-changes"]')).toBeTruthy());
+  await vi.waitFor(() => expect(host.querySelector('[data-testid="blame-more"]')).toBeTruthy());
+  await vi.waitFor(() => expect(host.querySelector('[data-testid="undo-more"]')).toBeTruthy());
+  const fold = host.querySelector<HTMLDetailsElement>('[data-testid="undo-more"]')!;
+  fold.open = true;
+  fold.dispatchEvent(new Event('toggle'));
+  await vi.waitFor(() => expect(host.querySelector('[data-testid="undo-more"] [data-testid="propose-panel"]')).toBeTruthy());
   flushSync();
 }
 
@@ -222,6 +243,65 @@ async function renderSource(target: HTMLElement): Promise<void> {
   flushSync();
 }
 
+/** renderGoldenPath mounts the service page of a golden path: a service whose contract
+ *  declares service.template, over a full template detail. */
+async function renderGoldenPath(target: HTMLElement): Promise<void> {
+  // @ts-expect-error — Svelte component has no declaration file
+  const { default: FleetEntityView } = await import('../views/FleetEntityView.svelte');
+  attentionFn.mockResolvedValue({ items: [], total: 0, meta: { asOf: '2026-11-25T10:00:00Z', completeness: 'complete' } });
+  const service = await fullDetailFixture('ProductServiceDetail');
+  service.template = await fullDetailFixture('ProductTemplateDetail');
+  delete service.contribution;
+  const entity: Record<string, unknown> = { ...(await fullDetailFixture('ProductRef')), kind: 'service', declaration: 'declared', template: true };
+  detailFn.mockResolvedValue({ entity, service, entityStatus: await fullDetailFixture('Fleet.EntityStatus'), meta: await fullDetailFixture('Fleet.ProductMeta'), actions: [] });
+  const host = target.appendChild(document.createElement('div'));
+  mount(FleetEntityView, { target: host, props: { kind: 'service', entityKey: String(entity.key), refreshTick: 0 } });
+  await vi.waitFor(() => expect(host.querySelector('[data-testid="golden-path"]')).toBeTruthy());
+  flushSync();
+}
+
+/** renderOffering mounts the offering page over a full offering detail. */
+async function renderOffering(target: HTMLElement): Promise<void> {
+  // @ts-expect-error — Svelte component has no declaration file
+  const { default: FleetEntityView } = await import('../views/FleetEntityView.svelte');
+  const entity: Record<string, unknown> = { ...(await fullDetailFixture('ProductRef')), kind: 'offering' };
+  detailFn.mockResolvedValue({ entity, offering: await fullDetailFixture('ProductOfferingDetail'), meta: await fullDetailFixture('Fleet.ProductMeta'), actions: [] });
+  const host = target.appendChild(document.createElement('div'));
+  mount(FleetEntityView, { target: host, props: { kind: 'offering', entityKey: String(entity.key), refreshTick: 0 } });
+  await vi.waitFor(() => expect(host.querySelector('.offering-entity')).toBeTruthy());
+  flushSync();
+}
+
+/** renderMyWork mounts My work over one full attention item the reader must fix. */
+async function renderMyWork(target: HTMLElement): Promise<void> {
+  // @ts-expect-error — Svelte component has no declaration file
+  const { default: MyWorkView } = await import('../views/MyWorkView.svelte');
+  const item = await fullDetailFixture('ProductAttentionItem');
+  item.severity = 'error';
+  attentionFn.mockResolvedValue({ items: [item], total: 1, severities: { errors: 1, warnings: 0, infos: 0, unknown: 0 }, meta: { asOf: '2026-11-25T10:00:00Z', completeness: 'complete' } });
+  served.fleetFeed = async () => ({ events: [] });
+  const host = target.appendChild(document.createElement('div'));
+  mount(MyWorkView, { target: host, props: { params: {} } });
+  await vi.waitFor(() => expect(host.querySelector('[data-testid="mywork-fix"]')).toBeTruthy());
+  flushSync();
+}
+
+/** renderPublished mounts the Published page over a full trust answer: a partial one,
+ *  so its listing note shows, with a signer waiting, so the fold opens. */
+async function renderPublished(target: HTMLElement): Promise<void> {
+  // @ts-expect-error — Svelte component has no declaration file
+  const { default: DeliveryPublishView } = await import('../views/DeliveryPublishView.svelte');
+  const trust = await fullDetailFixture('TrustOutputBody');
+  trust.completeness = 'partial';
+  served.deliveryTrust = async () => trust;
+  served.deliveryPublished = async () => ({ services: [], page: { total: 0, offset: 0, limit: 20 }, asOf: trust.asOf, completeness: 'complete' });
+  served.deliveryRefusals = async () => ({ recorded: false, refusals: [] });
+  const host = target.appendChild(document.createElement('div'));
+  mount(DeliveryPublishView, { target: host, props: {} });
+  await vi.waitFor(() => expect(host.querySelector('[data-testid="trust-rule"]')).toBeTruthy());
+  flushSync();
+}
+
 /** renderRuns mounts the run records page over a full records answer. */
 async function renderRuns(target: HTMLElement): Promise<void> {
   // @ts-expect-error — Svelte component has no declaration file
@@ -266,6 +346,13 @@ describe('field homes', () => {
     for (const page of Object.keys(ENFORCED_PAGES)) expect(pages).toContain(page);
   });
 
+  // allPagesEnforced (#600 P35): every page of field-homes.yaml is rendered whole, no
+  // page and no section left out.
+  it('allPagesEnforced', () => {
+    expect(Object.keys(ENFORCED_PAGES).sort()).toEqual([...pages].sort());
+    expect(Object.entries(ENFORCED_PAGES).filter(([, p]) => p.sections).map(([name]) => name)).toEqual([]);
+  });
+
   it.each(Object.keys(doc.api))('fullDetailFixture carries every attribute of %s', async (payload) => {
     const fixture = await fullDetailFixture(payload);
     const missing = Object.entries(doc.api[payload])
@@ -276,7 +363,7 @@ describe('field homes', () => {
 
   describe.each(Object.entries(ENFORCED_PAGES))('page %s', (page, { render, sections }) => {
     let target: HTMLElement;
-    afterEach(() => target?.remove());
+    afterEach(() => { target?.remove(); location.hash = ''; });
 
     it('renders a data-field element for every home on it', async () => {
       target = document.body.appendChild(document.createElement('div'));

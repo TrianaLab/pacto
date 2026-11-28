@@ -1,9 +1,13 @@
 <script>
   import { onMount } from 'svelte';
   import { api } from '../lib/api.ts';
-  import { lifecycleWords as W, typeLabel, timeLabel, sentence, andList, verificationLabel, checkText, shortDigest, impactText } from '../lib/delivery.ts';
+  import { lifecycleWords as W, versionLabel, typeLabel, timeLabel, sentence, andList, verificationLabel, checkText, shortDigest, impactText } from '../lib/delivery.ts';
   import { completenessClass, completenessLabel } from '../lib/format.ts';
   import RecordPanel from './RecordPanel.svelte';
+  import ListingNote from './ListingNote.svelte';
+  import Person from './Person.svelte';
+  import { df } from '../lib/serviceCore.ts';
+  import { fleetEntityUrl } from '../lib/router.ts';
 
   // One artifact's way through a service's Stages: whether its signature was checked,
   // then per Stage each change that moved it there or off it, with its time and
@@ -32,6 +36,8 @@
   const unreached = (st) => !st.running && st.verified !== 'yes' && st.failed !== 'yes' && !st.offered && !st.lastCheck;
   const worst = (vs) => { const rs = (vs ?? []).map((v) => v.result); return rs.includes('Fail') ? 'Fail' : rs.includes('Unknown') ? 'Unknown' : 'Pass'; };
   const recKey = (st, id) => `${st.namespace}/${st.stage}/${id}`;
+  const L = 'LifecycleOutputBody';
+  const STAGE_FIELDS = df(L, ...['completeness', 'environment', 'events', 'failed', 'lastCheck', 'namespace', 'offered', 'recordsVerified', 'running', 'source', 'stage', 'verified'].map((f) => `stages[].${f}`));
 </script>
 
 <div class="lc" data-testid="delivery-lifecycle">
@@ -49,21 +55,21 @@
   {:else if !data}
     <p class="t-meta" role="status">Reading its lifecycle</p>
   {:else}
-    <p class="t-meta lc-line">
+    <ListingNote listing={data} payload={L} />
+    <p class="t-meta lc-line" data-field={df(L, 'signature', 'signedOn', 'unsignedOn', 'completeness', 'asOf')}>
       <span class="badge {SIG_TONE[data.signature] ?? 'badge-neutral'}">{W.signature[data.signature] ?? W.signature.unknown}</span>
       {#if data.signedOn?.length}<span>on {andList(data.signedOn, 3)}</span>{:else if data.unsignedOn?.length}<span>on {andList(data.unsignedOn, 3)}</span>{/if}
       <span class="badge {completenessClass(data.completeness)}">{completenessLabel(data.completeness)}</span>
       <span>As of {timeLabel(data.asOf)}</span>
     </p>
     {#if data.version || data.sourceRevision}
-      <p class="t-meta lc-line">
+      <p class="t-meta lc-line" data-field={df(L, 'version', 'sourceRevision')}>
         {#if data.version}<span>Version <bdi>{data.version}</bdi></span>{/if}
         {#if data.sourceRevision}<span data-testid="lifecycle-source">Source revision <bdi class="lc-mono">{data.sourceRevision}</bdi>, an annotation, not signed</span>{/if}
       </p>
     {/if}
-    {#if data.unreadable?.length}<p class="t-meta">Pacto could not list {andList(data.unreadable, 3)}, so a Stage may be missing.</p>{/if}
-    {#if data.note}<p class="t-meta">{sentence(data.note)}</p>{/if}
-    <ul class="lc-stages">
+    {#if data.note}<p class="t-meta" data-field={df(L, 'note')}>{sentence(data.note)}</p>{/if}
+    <ul class="lc-stages" data-field={STAGE_FIELDS}>
       {#each data.stages ?? [] as st (st.namespace + '/' + st.stage)}
         <li class="lc-stage">
           <span class="lc-env"><bdi>{st.environment}</bdi> <span class="t-meta"><bdi>{st.namespace}/{st.stage}</bdi></span></span>
@@ -78,7 +84,8 @@
               <ol class="lc-events">
                 {#each st.events as ev, i (i)}
                   <li class="t-meta lc-line">
-                    <span>{W.role[ev.role] ?? ev.role}: {typeLabel(ev.type)}</span>
+                    <span>{W.role[ev.role] ?? ev.role}: {typeLabel(ev.type)}{#if ev.from || ev.to}{' '}{versionLabel(ev.from, data.versions) || '–'} → {versionLabel(ev.to, data.versions) || '–'}{/if}</span>
+                    {#if ev.actor}<span data-field={df(L, 'people')}>by <Person user={ev.actor} people={data.people} /></span>{/if}
                     {#if ev.applied || ev.finished}<time datetime={ev.applied || ev.finished}>{timeLabel(ev.applied || ev.finished)}</time>{/if}
                     <!-- A line read from an Operation's status has no record: its time and cause are not signed. -->
                     {#if ev.verification}<span>{verificationLabel(ev.verification)}</span>{/if}
@@ -98,6 +105,15 @@
         </li>
       {/each}
     </ul>
+    <!-- What was asked, for an auditor: folded so the Stages lead. -->
+    <details class="disclosure" data-testid="lifecycle-more">
+      <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span>More details</summary>
+      <dl class="lc-dl t-meta">
+        <dt>Service</dt><dd data-field={df(L, 'service', 'domain')}><bdi>{data.domain ? `${data.domain}/` : ''}{data.service}</bdi></dd>
+        <dt>Artifact</dt><dd data-field={df(L, 'digest', 'versions', 'revisions')}>{#if data.revisions?.[data.digest]}<a href={fleetEntityUrl('revision', data.revisions[data.digest])} title={data.digest}>{versionLabel(data.digest, data.versions)}</a>{:else}<bdi class="lc-mono" title={data.digest}>{versionLabel(data.digest, data.versions)}</bdi>{/if}</dd>
+        {#if data.contract}<dt>Contract</dt><dd data-field={df(L, 'contract')}><bdi class="lc-mono" title={data.contract}>{shortDigest(data.contract)}</bdi></dd>{/if}
+      </dl>
+    </details>
   {/if}
 </div>
 
@@ -115,4 +131,6 @@
   .lc-mono { font-family: var(--font-mono); }
   .lc-unsigned { border: 1px solid var(--c-border); border-radius: var(--radius-sm); padding: 0 var(--sp-1); }
   .lc-impact { overflow-wrap: anywhere; }
+  .lc-dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); margin: var(--sp-2) 0 0; }
+  .lc-dl dd { margin: 0; min-inline-size: 0; overflow-wrap: anywhere; }
 </style>

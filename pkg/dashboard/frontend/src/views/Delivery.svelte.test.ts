@@ -27,6 +27,7 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
       deliveryCancel: (...a: unknown[]) => fns.cancel(...a), signOut: () => fns.signOut(),
       deliveryBlame: (...a: unknown[]) => fns.blame(...a), deliveryUndo: (...a: unknown[]) => fns.undo(...a), deliveryRecord: (...a: unknown[]) => fns.record(...a),
       deliveryRefusals: () => fns.refusals(),
+      deliveryTrust: () => Promise.resolve({ services: [], page: { total: 0, offset: 0, limit: 20 }, ruleSource: 'none', asOf: '2026-11-25T10:00:00Z', completeness: 'complete' }),
       fleetEntities: () => Promise.resolve({ entities: [], truncated: true }), fleetFeed: (...a: unknown[]) => fns.feed(...a),
     },
   };

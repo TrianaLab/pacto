@@ -3,11 +3,11 @@
   import { onMount } from 'svelte';
   import { api } from '../lib/api.ts';
   import { deliveryChangeUrl, fleetEntityUrl } from '../lib/router.ts';
-  import { typeLabel, decisionLabel, authTimeText, versionLabel, sentence, timeLabel, actorBadge, shortDigest, causeText, classSourceLabel,
-    verificationLabel, gateLabel, verdictBadge, OUTCOMES, PHASES } from '../lib/delivery.ts';
+  import { typeLabel, decisionLabel, authTimeText, versionLabel, sentence, timeLabel, actorBadge, shortDigest, causeText, classSourceLabel } from '../lib/delivery.ts';
   import { df } from '../lib/serviceCore.ts';
   import Button from '../lib/primitives/Button.svelte';
   import ApprovalAccess from './ApprovalAccess.svelte';
+  import EntryFacts from './EntryFacts.svelte';
   import VerdictList from './VerdictList.svelte';
   import RefusalNotice from './RefusalNotice.svelte';
 
@@ -72,13 +72,7 @@
       <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span>More details</summary>
       <dl class="rp-dl t-body-2">
         <dt>Stage</dt><dd data-field={df(R, 'namespace', 'stage')}><bdi>{rec.namespace}/{rec.stage}</bdi></dd>
-        <dt>Record</dt><dd data-field={E('record', 'kind', 'seq')}><code class="rp-mono" title={e.record || rec.record}>{shortDigest(e.record || rec.record)}</code>{#if e.kind}, {e.kind}{/if}{#if e.seq}, number {e.seq} in the stream{/if}</dd>
-        {#if e.unverifiedRecord}<dt>Unverified record</dt><dd data-field={E('unverifiedRecord')}><code class="rp-mono" title={e.unverifiedRecord}>{shortDigest(e.unverifiedRecord)}</code>: the recorder wrote it, but nothing vouches for it</dd>{/if}
-        <dt>How it ended</dt><dd data-field={E('phase', 'outcome', 'verification', 'reason')}>{[e.phase && (e.phase === 'Concluded' ? 'Concluded' : `It ${PHASES[e.phase] ?? e.phase}`), e.outcome && `it ${OUTCOMES[e.outcome] ?? e.outcome}`, verificationLabel(e.verification)].filter(Boolean).join(', ') || 'Not recorded'}{#if e.reason}: <bdi>{e.reason}</bdi>{/if}</dd>
-        {#if e.pointer}<dt>Moved</dt><dd data-field={E('pointer')}>{v(e.pointer.before) || 'nothing'} to {v(e.pointer.after) || 'nothing'}</dd>{/if}
-        {#if e.impact}{@const ib = verdictBadge(e.impact)}<dt>Consumer impact</dt><dd data-field={E('impact')}><span class="badge {ib.tone}">{ib.label}</span>{#if e.impact.message}{' '}{e.impact.message}{/if}{#if gateLabel(e.impact.gate) !== 'Consumer impact'}{' '}({gateLabel(e.impact.gate)}){/if}</dd>{/if}
-        {#if e.since}<dt>Waiting since</dt><dd data-field={E('since')}><time datetime={e.since}>{timeLabel(e.since)}</time></dd>{/if}
-        {#if e.operationUID}<dt>Operation uid</dt><dd data-field={E('operationUID')}><code class="rp-mono">{e.operationUID}</code></dd>{/if}
+        <EntryFacts {e} record={rec.record} versions={rec.versions} {E} />
         <dt>Read</dt><dd data-field={df(R, 'asOf')}><time datetime={rec.asOf}>{timeLabel(rec.asOf)}</time></dd>
       </dl>
     </details>

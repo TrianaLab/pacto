@@ -23,6 +23,7 @@
   import PublishFigure from '../components/figure/PublishFigure.svelte';
   import DeliveryServiceFilter from '../components/DeliveryServiceFilter.svelte';
   import DeliveryLifecycle from '../components/DeliveryLifecycle.svelte';
+  import PublisherTrust from '../components/PublisherTrust.svelte';
   import ShowAll from '../components/ShowAll.svelte';
   import Button from '../lib/primitives/Button.svelte';
   import { cap } from '../lib/cap.svelte.ts';
@@ -207,6 +208,8 @@
       </details>
     {/if}
   </section>
+
+  <PublisherTrust query={{ offset: urlInt(offset) || undefined, limit: urlInt(limit) || undefined, q: q || undefined, service: service || undefined, domain: keep.domain }} {refreshTick} />
 
   <h2 class="t-section-title" data-view-total={data ? serviceTotal : undefined}>Versions by service</h2>
   {#if signed}<p class="t-meta">{signed === 'no' ? 'Services with a version that is not signed, and only those versions.' : signed === 'unknown' ? 'Services with a version whose signature is not known here, and only those versions.' : 'Services whose every version is signed.'} <a href={deliveryPublishUrl({ q, ...keep })}>Show every service</a></p>{/if}

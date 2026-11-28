@@ -48,6 +48,19 @@ describe('StageView', () => {
     envFn.mockResolvedValue({ environments: [], promotion: { nodes: [], edges: [{ from: 'billing/staging', to: 'billing/production' }] } });
   });
 
+  it('opens who put the running version here and how to undo a change on the page itself', async () => {
+    const entries = [{ ...entry(0), operation: 'promote-7' }];
+    historyFn.mockResolvedValue(history({ entries, undoOffers: { 'promote-7': { action: 'undo', available: true, reason: '', to: '1.0.1' } } }));
+    entitiesFn.mockResolvedValue({ entities: [], total: 0, meta: { completeness: 'complete' } });
+    const { el, done } = await render();
+    expect(el.querySelector('[data-testid="stage-blame-link"]')?.getAttribute('href')).toContain('blame=1');
+    const undo = el.querySelector('[data-testid="stage-undo-link"]');
+    expect(undo?.getAttribute('href')).toContain('undo=promote-7');
+    expect(text(undo)).toBe('How to undo promote-7');
+    expect(text(el.querySelector('[data-testid="stage-changes"]'))).toContain('Undo available, back to 1.0.1');
+    done();
+  });
+
   it('pages a history of 400 changes: twenty on the page, the pager counts every one', async () => {
     historyFn.mockResolvedValue(history());
     entitiesFn.mockResolvedValue({ entities: [target('eu/billing/Deployment/api', 'Compliant')], total: 1, meta: { completeness: 'complete' } });
@@ -58,7 +71,7 @@ describe('StageView', () => {
     // The candidates come from the promotion graph, never name order.
     expect(el.querySelector('[data-testid="stage-figure"] a[href="#/delivery/stages/billing/staging"]')).toBeTruthy();
     // An approval opens its signed record.
-    expect(el.querySelector('.sv-rec')?.getAttribute('href')).toContain('record=rec-0');
+    expect(el.querySelector('[data-testid="stage-changes"] .sv-rec')?.getAttribute('href')).toContain('record=rec-0');
     done();
   });
 

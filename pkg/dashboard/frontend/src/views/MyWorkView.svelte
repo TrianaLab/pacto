@@ -29,12 +29,19 @@
   import ConfirmAction from '../components/ConfirmAction.svelte';
   import ShowingChip from '../components/ShowingChip.svelte';
   import WaitingStrip from '../components/WaitingStrip.svelte';
+  import ProvenanceMark from '../components/ProvenanceMark.svelte';
+  import { df } from '../lib/serviceCore.ts';
 
   let { params = {}, refreshTick = 0, delivery = false } = $props();
 
   // Miller: three rows a group; the rest sit behind "n more", which opens them all.
   const SHOWN = 3;
   const TONE = { error: 'err', warning: 'warn' };
+  // A Fix row names the attention fields it renders (field-homes.yaml, page my-work).
+  const AI = 'ProductAttentionItem';
+  const FIX_FIELDS = df(AI, 'category', 'label', 'summary', 'reason', 'nextStep', 'nextAction.cli', 'nextAction.tool', 'nextAction.verb', 'service', 'severity', 'code', 'check', 'source');
+  /** whereFrom says which check and source raised an item, for its mark. */
+  const whereFrom = (it) => [it.check && `Check ${it.check}`, it.code && `code ${it.code}`, it.source && `from ${it.source}`].filter(Boolean).join(', ') || 'No source recorded.';
 
   const showing = $derived(showingOf(params.showing));
   const mine = $derived(showing === 'mine');
@@ -88,7 +95,8 @@
 
   const fixRows = $derived((attn?.items ?? []).filter((it) => it.severity !== 'info').map((it) => ({
     key: `fix|${drillId(it)}`, tone: TONE[it.severity], subject: it.entity.label || it.entity.key, title: it.summary || it.reason || attentionCategoryLabel(it.category),
-    why: [attentionCategoryLabel(it.category), it.nextStep].filter(Boolean).join(' · '), cmd: it.nextAction?.cli || '',
+    why: [it.label || attentionCategoryLabel(it.category), it.nextStep].filter(Boolean).join(' · '), cmd: it.nextAction?.cli || '', item: it,
+    tool: it.nextAction?.tool ? `${it.nextAction.verb ? `${it.nextAction.verb} with ` : ''}${it.nextAction.tool}` : '',
     href: hashForHref(it.entity.href), service: serviceOf(it), drill: hashHref({ drill: drillId(it), dp: null }), reason: it.reason || it.summary,
   })));
   const decideRows = $derived(decisions.map((d) => ({
@@ -200,7 +208,7 @@
               <h3 id="mq-{k}" class="t-label">{label} <span class="t-meta" data-nofilter>{formatCount(total)}</span></h3>
               <ol class="mq-l">
                 {#each rows.slice(0, SHOWN) as r, i (r.key)}
-                  <li class="mq-i mq-{r.tone}" class:mq-on={base + i === cur} data-mq={base + i}>
+                  <li class="mq-i mq-{r.tone}" class:mq-on={base + i === cur} data-mq={base + i} data-field={r.item ? FIX_FIELDS : undefined} data-field-ref={r.item ? `${AI}:entity` : undefined}>
                     {#if base + i === 0}<span class="mq-flag t-meta">Most important</span>{/if}
                     <div class="mq-row">
                       {#if r.drill}<ProblemGlyph state={r.tone} subject={r.subject} reason={r.reason} href={r.drill} />{:else}<span class="mq-g-ic" aria-hidden="true">{r.tone === 'accent' ? '◆' : r.tone === 'unknown' ? '?' : r.key === 'review|changed' ? '↻' : 'i'}</span>{/if}
@@ -208,10 +216,12 @@
                         <span class="mq-t"><b><bdi>{r.subject}</bdi></b> {r.title}</span>
                         {#if r.why}<span class="mq-why t-meta">{r.why}</span>{/if}
                       </a>
+                      {#if r.item}<ProvenanceMark label="Where {r.subject} needs attention comes from" text={whereFrom(r.item)} />{/if}
                     </div>
-                    {#if r.cmd || r.drill || r.held}
+                    {#if r.cmd || r.drill || r.held || r.item?.caller}
                       <div class="mq-acts">
-                        {#if r.cmd}<code class="mq-cmd" title="Next command: {r.cmd}">{r.cmd}</code>{/if}
+                        {#if r.cmd}<code class="mq-cmd" title="Next command: {r.cmd}{r.tool ? `; agents: ${r.tool}` : ''}">{r.cmd}</code>{/if}
+                        {#if r.item?.caller}<span class="t-meta" data-field-ref="{AI}:caller">called by <a href={hashForHref(r.item.caller.href)}><bdi>{r.item.caller.label || r.item.caller.key}</bdi></a></span>{/if}
                         {#if r.drill}<Button size="sm" href={r.drill}>Explain cause</Button>{/if}
                         {#if r.held}<button type="button" class="btn btn-sm btn-primary" data-testid="mywork-approve" onclick={() => { deciding = r; }}>Approve</button><a class="btn btn-sm" href={r.href}>Decline or review</a>{/if}
                       </div>

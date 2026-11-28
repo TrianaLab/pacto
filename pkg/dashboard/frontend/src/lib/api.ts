@@ -131,6 +131,8 @@ export type DeliveryInbox = GetResponse<'/api/delivery/inbox'>;
 export type DeliveryEnvironments = GetResponse<'/api/delivery/environments'>;
 export type DeliveryAutonomy = GetResponse<'/api/delivery/autonomy'>;
 export type DeliveryPublished = GetResponse<'/api/delivery/published'>;
+/** Which publishers each service accepts: the rule or signed policy, pins and signers waiting for a person. */
+export type DeliveryTrust = GetResponse<'/api/delivery/trust'>;
 export type DeliveryHistory = GetResponse<'/api/delivery/history'>;
 export type DeliveryOperation = GetResponse<'/api/delivery/operations/{namespace}/{name}'>;
 export type DeliveryBlame = GetResponse<'/api/delivery/blame'>;
@@ -665,6 +667,8 @@ export const api = {
     unwrap(client.GET('/api/delivery/autonomy', { params: { query } })),
   deliveryPublished: (query: DeliveryQuery<'/api/delivery/published'> = {}): Promise<DeliveryPublished> =>
     unwrap(client.GET('/api/delivery/published', { params: { query } })),
+  deliveryTrust: (query: DeliveryQuery<'/api/delivery/trust'> = {}): Promise<DeliveryTrust> =>
+    unwrap(client.GET('/api/delivery/trust', { params: { query } })),
   deliveryHistory: (namespace = '', stage = '', query: DeliveryQuery<'/api/delivery/history'> = {}): Promise<DeliveryHistory> =>
     unwrap(client.GET('/api/delivery/history', {
       params: { query: { ...query, namespace: namespace || undefined, stage: stage || undefined } },

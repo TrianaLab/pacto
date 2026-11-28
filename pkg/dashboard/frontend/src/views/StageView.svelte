@@ -17,6 +17,8 @@
   import Pager from '../components/Pager.svelte';
   import TableToggle from '../components/TableToggle.svelte';
   import RecordPanel from '../components/RecordPanel.svelte';
+  import BlamePanel from '../components/BlamePanel.svelte';
+  import UndoPanel from '../components/UndoPanel.svelte';
   import MemberPlacement from '../components/MemberPlacement.svelte';
   import ProvenanceMark from '../components/ProvenanceMark.svelte';
   import Person from '../components/Person.svelte';
@@ -112,6 +114,9 @@
 
   // The record a reader opened (record=<id> in the URL), one at a time.
   const recordId = $derived(hashParam('record'));
+  // Who put the running version here (blame=1) and how to undo one change (undo=<operation>), one at a time.
+  const blameOpen = $derived(hashParam('blame') === '1');
+  const undoOp = $derived(hashParam('undo'));
   const deciders = (en) => (en.approvals ?? []).filter((a) => a.by);
   const outcomeState = (en) => (en.phase === 'Held' ? 'warn' : /fail|refus|roll/i.test(`${en.outcome} ${en.phase}`) ? 'err' : /succe|verif|appl/i.test(`${en.outcome} ${en.phase}`) ? 'ok' : 'unknown');
   const when = (en) => en.finished || en.applied || en.since || '';
@@ -138,7 +143,11 @@
         {#if clusterPrefix(h.cluster, data?.clusters)}<span title={clusterTitle(h.cluster, data?.clusters)}>In cluster {clusterPrefix(h.cluster, data?.clusters).slice(0, -3)}.</span>{/if}
         {#if st?.serviceFrom}Service read from {st.serviceFrom}.{/if}
         {#if h.note}{h.note}{/if}
+        {#if st?.pointer}<a class="sv-rec" href={hashHref({ blame: blameOpen ? null : '1', undo: null, record: null })} aria-expanded={blameOpen} data-testid="stage-blame-link">{blameOpen ? 'Close who put it here' : 'Who put it here'}</a>{/if}
       </p>
+      {#if blameOpen}
+        <BlamePanel {namespace} stage={name} {miraURL} onClose={() => (location.hash = hashHref({ blame: null }))} />
+      {/if}
       {#if st?.frozen || st?.autoHold}
         <p class="sv-mark t-body-2" data-testid="stage-paused" data-field={df(H, 'stage.frozen', 'stage.frozenReason', 'stage.autoHold')}>
           <span aria-hidden="true">{STATE_GLYPH.warn}</span> {st.frozen ? 'Frozen' : 'Holds every change for a person'}
@@ -179,8 +188,6 @@
           </div>
           <p class="t-meta sv-facts">{tlWords}</p>
         {/if}
-        <!-- An undo offer shows on the change it undoes; this marks the home of the offers. -->
-        <span hidden data-field={df(H, 'undoOffers{}.action', 'undoOffers{}.available', 'undoOffers{}.operation', 'undoOffers{}.reason', 'undoOffers{}.to')}></span>
         {#if !entries.length}
           <p class="t-body-2">No change on record yet.</p>
         {:else}
@@ -197,10 +204,16 @@
                   {:else if en.phase === 'Held'}waiting for a person{:else}{en.actorClass === 'human' ? 'the person who asked' : 'automatic'}{/if}
                 </span>
                 {#if en.reason}<span class="sv-reason">{en.reason}</span>{/if}
-                {#if undo}<span class="sv-reason">{undo.available ? 'Undo available' : `No undo: ${undo.reason}`}</span>{/if}
+                {#if undo}
+                  <span class="sv-reason" data-field={df(H, 'undoOffers{}.action', 'undoOffers{}.available', 'undoOffers{}.operation', 'undoOffers{}.reason', 'undoOffers{}.to')}>{undo.available ? `Undo available${undo.to ? `, back to ${versionLabel(undo.to, data?.versions)}` : ''}` : `No undo: ${undo.reason}`}</span>
+                  {#if undo.available}<a class="sv-rec" href={hashHref({ undo: undoOp === en.operation ? null : en.operation, blame: null, record: null })} aria-expanded={undoOp === en.operation} data-testid="stage-undo-link">{undoOp === en.operation ? 'Close the undo' : 'How to undo'}<span class="visually-hidden">{' '}{en.operation}</span></a>{/if}
+                {/if}
                 {#if en.record}
-                  <a class="sv-rec" href={hashHref({ record: recordId === en.record ? null : en.record })} aria-expanded={recordId === en.record}>{recordId === en.record ? 'Close the record' : 'Read the signed record'}<span class="visually-hidden"> {en.record}</span></a>
+                  <a class="sv-rec" href={hashHref({ record: recordId === en.record ? null : en.record })} aria-expanded={recordId === en.record}>{recordId === en.record ? 'Close the record' : 'Read the signed record'}<span class="visually-hidden">{' '}{en.record}</span></a>
                 {:else if en.unverifiedRecord}<span class="sv-reason">Recorded, not verified</span>{/if}
+                {#if undo?.available && undoOp === en.operation}
+                  <div class="sv-panel"><UndoPanel {namespace} stage={name} name={en.operation} {miraURL} onClose={() => (location.hash = hashHref({ undo: null }))} /></div>
+                {/if}
                 {#if en.record && recordId === en.record}
                   <div class="sv-panel"><RecordPanel {namespace} stage={name} id={en.record} {miraURL} onClose={() => (location.hash = hashHref({ record: null }))} /></div>
                 {/if}

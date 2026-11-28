@@ -4,6 +4,7 @@
   import { formatDate, formatRelative } from '../../lib/dateFormat.ts';
   import EntityLink from '../../components/EntityLink.svelte';
   import IdentityBadge from '../../components/IdentityBadge.svelte';
+  import ProvenanceMark from '../../components/ProvenanceMark.svelte';
   import HelpTip from '../../components/HelpTip.svelte';
   import { acceptsLabel, businessDomainLabel, replacesTip, serviceKeyName, UNKNOWN_DOMAIN } from '../../lib/entityLabels.ts';
   import OwnershipFact from '../../components/OwnershipFact.svelte';
@@ -236,6 +237,16 @@
     { label: 'Stale record', line: 'stale' },
   ];
   const CONTRIB_FIELDS = df(P, 'contribution.asOf', 'contribution.cluster', 'contribution.keyId', 'contribution.newerRefused', 'contribution.producer', 'contribution.readAt', 'contribution.ref', 'contribution.repository', 'contribution.stale');
+  // The golden path's own payload (field-homes.yaml, page golden-path).
+  const GT = 'ProductTemplateDetail';
+  // What the signature check read, for its mark: who signed, from where, against what.
+  const signatureDetail = (sg) => [
+    sg.reason,
+    sg.issuer && `Issuer ${sg.issuer}.`,
+    (sg.expectedSigner || sg.expectedIssuer) && `Expected ${[sg.expectedSigner, sg.expectedIssuer].filter(Boolean).join(' from ')}.`,
+    sg.signerRepository && `Signed from ${sg.signerRepository}${sg.signerCommit ? ` at ${sg.signerCommit}` : ''}.`,
+    sg.source && `Checked by ${sg.source}, ${sg.bundles ?? 0} signature ${sg.bundles === 1 ? 'bundle' : 'bundles'}.`,
+  ].filter(Boolean).join(' ') || 'No signature detail recorded.';
   const GP_FIELDS = df(P, 'template.createdServices', 'template.hiddenCreatedServices', 'template.hiddenRequirements', 'template.instantiate', 'template.instantiateReason',
     'template.plugins', 'template.provenance', 'template.requirements', 'template.signature', 'template.signatureNote', 'template.unresolvedRequirements');
   const COMPLETENESS_FIELDS = df(P, 'contractCompleteness.asOf', 'contractCompleteness.completeness', 'contractCompleteness.percentComplete', 'contractCompleteness.sections',
@@ -391,7 +402,7 @@
     <section class="se-gp" id="sec-golden-path" data-toc="Golden path" aria-labelledby="se-gp-h" data-testid="golden-path" data-field={GP_FIELDS}>
       <div class="se-gp-head">
         <h2 id="se-gp-h" class="t-section-title">Golden path</h2>
-        <IdentityBadge label="Golden path" tone="info" title="Its contract declares service.template and nothing runs it." describe />
+        <span data-field={df(GT, 'provenance')}><IdentityBadge label="Golden path" tone="info" title={gp.provenance === 'declared' ? 'Its contract declares service.template and nothing runs it.' : `Nothing runs it; its golden path is ${gp.provenance}, not declared.`} describe /></span>
       </div>
       {#if detail.entity?.summary}<p class="se-lead t-body-2">{detail.entity.summary}</p>{/if}
 
@@ -401,7 +412,7 @@
       <CreateServicePanel pathKey={key} pathName={self} pathVersion={d.currentRevision?.version ?? ''} {requested} canCreate={createService && !!gp.instantiate?.ref?.includes('@sha256:')} {portalCreateURL} signed={createQuery.signed ?? ''}
         draftName={createQuery.name ?? ''} draftTag={createQuery.draft ?? ''} draftRepository={createQuery.repository ?? ''}>
         {#snippet commands()}
-          <div class="se-create" data-testid="golden-path-create">
+          <div class="se-create" data-testid="golden-path-create" data-field={df(GT, 'instantiate.cli', 'instantiate.mcp', 'instantiate.ref', 'instantiateReason')}>
             {#if gp.instantiate}
               <div class="se-cmd">
                 <span class="se-k">CLI</span>
@@ -427,17 +438,18 @@
         {/snippet}
       </CreateServicePanel>
 
-      <div class="se-fact" data-testid="golden-path-signature">
+      <div class="se-fact" data-testid="golden-path-signature" data-field={df(GT, 'signatureNote', ...['bundles', 'expectedIssuer', 'expectedSigner', 'issuer', 'reason', 'signer', 'signerCommit', 'signerRepository', 'source', 'status'].map((f) => `signature.${f}`))}>
         <span class="se-k">Signature</span>
         <IdentityBadge label={gpSig.label} tone={gpSig.value === 'verified' ? 'neutral' : gpSig.tone} title={gp.signature?.reason ?? ''} describe />
         {#if gpSig.value === 'verified' && gp.signature?.signer}<span class="se-sig-signer">Signer {gp.signature.signer}</span>{/if}
         {#if gp.signature && gp.signatureNote}<span class="se-note">{gp.signatureNote}</span>{/if}
+        {#if gp.signature}<ProvenanceMark label="How Pacto checked the golden path's signature" text={signatureDetail(gp.signature)} />{/if}
       </div>
 
       <h3 class="t-subsection-title">Plugins</h3>
       {#if (gp.plugins ?? []).length}
         <!-- One card per plugin: its name, what it does and its options. -->
-        <ul class="se-plugins" data-testid="golden-path-plugins" aria-label="Generate plugins the golden path names">
+        <ul class="se-plugins" data-testid="golden-path-plugins" aria-label="Generate plugins the golden path names" data-field="{df(GT, 'plugins[].name', 'plugins[].description', 'plugins[].options')} service.template.plugins[].name service.template.plugins[].description service.template.plugins[].options">
           {#each gp.plugins as p (p.name)}
             <li class="se-plugin">
               <code>{p.name}</code>
@@ -452,7 +464,7 @@
       {/if}
 
       <h3 class="t-subsection-title">Requirements</h3>
-      <div data-testid="golden-path-requirements">
+      <div data-testid="golden-path-requirements" data-field="{previewFields(GT, 'requirements')} {previewFields(GT, 'unresolvedRequirements')} {df(GT, 'requirements.failed', 'requirements.phaseConsumers', 'requirements.phases', 'requirements.range', 'hiddenRequirements')}">
         {#if (gp.requirements?.items ?? []).length || (gp.unresolvedRequirements?.items ?? []).length}
           <ul class="se-reqs">
             {#each gp.requirements?.items ?? [] as u, ui (`${u.offering}:${u.provider?.key}:${u.via}:${ui}`)}
@@ -476,7 +488,7 @@
       </div>
     </section>
 
-    <div class="se-wrap" data-testid="golden-path-created">
+    <div class="se-wrap" data-testid="golden-path-created" data-field="{previewFields(GT, 'createdServices')} {df(GT, 'hiddenCreatedServices')}">
       <PreviewSection title="Services created from it" total={gp.createdServices?.total ?? 0} count={gp.createdServices?.count ?? 0} truncated={gp.createdServices?.truncated} viewAllHref={fleetServicesUrl({ createdFrom: key })} viewAllLabel="View all" empty="No service you can see declares it as its origin." help="Services whose contract records this golden path as its origin, matched by content digest.">
         <EntityRefList items={gp.createdServices?.items ?? []} showStatus={false} />
       </PreviewSection>

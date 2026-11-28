@@ -4,8 +4,11 @@
   // refresh failed says it may be out of date.
   import CappedList from './CappedList.svelte';
   import { clusterListingWords } from '../lib/clusters.ts';
+  import { df } from '../lib/serviceCore.ts';
 
-  let { listing = null, error = null, onRetry = () => {} } = $props();
+  // payload names the answer for its field homes (field-homes.yaml), when a page renders them here.
+  let { listing = null, error = null, onRetry = () => {}, payload = '' } = $props();
+  const fieldsOf = (...paths) => (payload ? df(payload, ...paths) : undefined);
   const unreadable = $derived(listing?.unreadable ?? []);
   // '*': the caller may not list across the cluster, so only the namespaces
   // Pacto could guess were read.
@@ -24,7 +27,7 @@
   <p class="ln-stale t-body-2" role="alert" data-testid="listing-stale">The last refresh failed, so this may be out of date. <button type="button" class="btn btn-sm" onclick={onRetry}>Retry</button></p>
 {/if}
 {#if listing?.completeness === 'partial'}
-  <p class="ln-partial t-body-2" role="status" data-testid="listing-partial">
+  <p class="ln-partial t-body-2" role="status" data-testid="listing-partial" data-field={fieldsOf('completeness', 'unreadable')}>
     {#if guessed}
       You may not list delivery objects across the cluster, so this shows only the namespaces Pacto knows of and may be incomplete.
     {/if}
@@ -32,7 +35,7 @@
       You may not read {refused.length === 1 ? 'the namespace' : 'the namespaces'}{' '}<CappedList items={refused} max={5} inline={true} label="Namespaces you may not read">{#snippet item(ns)}{ns}{/snippet}</CappedList>, so this may be incomplete.
     {/if}
     {#if clusterWords.length || hiddenClusters}
-      <span data-testid="listing-clusters">Showing {shownClusters} of {clusters.length + hiddenClusters} clusters:{' '}<CappedList items={clusterWords} max={5} inline={true} label="Clusters read in part">{#snippet item(w)}{w}{/snippet}</CappedList>{#if hiddenClusters}{clusterWords.length ? '; ' : ''}{hiddenClusters} cluster{hiddenClusters === 1 ? '' : 's'} hidden{/if}.</span>
+      <span data-testid="listing-clusters" data-field={fieldsOf('hiddenClusters', ...['asOf', 'completeness', 'hidden', 'id', 'name', 'unreadable', 'why'].map((f) => `clusters[].${f}`))}>Showing {shownClusters} of {clusters.length + hiddenClusters} clusters:{' '}<CappedList items={clusterWords} max={5} inline={true} label="Clusters read in part">{#snippet item(w)}{w}{/snippet}</CappedList>{#if hiddenClusters}{clusterWords.length ? '; ' : ''}{hiddenClusters} cluster{hiddenClusters === 1 ? '' : 's'} hidden{/if}.</span>
     {/if}
   </p>
 {/if}
