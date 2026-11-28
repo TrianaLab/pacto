@@ -147,9 +147,10 @@ func Aggregate(set RecordSet, q Query, sc Scope, now time.Time) *Stats {
 	entries, coverage := splitCoverage(sel.inWindow)
 	st.Runs, st.Coverage = len(entries), newestCoverage(coverage, q.Window.Until)
 	if len(entries) > 0 {
-		m, changes := metricsOf(entries, sel.history)
+		h := indexHistory(sel.history)
+		m, changes := metricsOf(entries, h)
 		st.Totals, st.DistinctChanges = &m, changes
-		st.Groups = groups(entries, sel.history, q.By, sc)
+		st.Groups = groups(entries, h, q.By, sc)
 	}
 	if a := sc.Snapshot; a != nil && (q.By == "owner" || q.By == "domain") {
 		attr := *a
@@ -195,7 +196,7 @@ func selectRecords(set RecordSet, q Query, sc Scope, now time.Time) selection {
 // metricsOf is the CI and delivery numbers of entries and their distinct
 // changes. history is every visible record, in the window or before it, that
 // lead times join against.
-func metricsOf(entries, history []Entry) (Metrics, int) {
+func metricsOf(entries []Entry, history historyIndex) (Metrics, int) {
 	m, changes := ciMetrics(entries)
 	m.Environments = environmentMetrics(entries, history)
 	return m, changes

@@ -702,6 +702,15 @@ type ServiceView struct {
 	ContractCompleteness *ServiceCompleteness `json:"contractCompleteness,omitempty"`
 }
 
+// LookupService resolves name as [GetService] does, a visible replacement
+// included, and returns the service record alone: no revisions, targets, edges
+// or meta are read, so a caller resolving every service of a fleet stays linear.
+// The record is the snapshot's own; the caller must not modify it.
+func (q *Query) LookupService(name string) (*ServiceRecord, error) {
+	s, _, err := q.resolveServiceOrReplaced(name)
+	return s, err
+}
+
 // GetService returns the logical service, its revisions and targets, its declared
 // dependency edges (across all revisions), its dependents, and per-revision tools
 // and skills. It returns a [NotFoundError] when the service is absent.
