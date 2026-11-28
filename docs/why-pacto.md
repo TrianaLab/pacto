@@ -1,15 +1,13 @@
 # Why Pacto
 
-A team ships a change to its service, and a service another team owns breaks.
-The pull request looked safe: a minor version bump and a few lines of YAML.
-Review answers whether the change is correct. It rarely answers who the change
-breaks, because that knowledge sits in other teams' code.
+Pacto gives agents and teams the context of your organization: who owns each
+service, what it calls, which versions it accepts and what actually runs.
+Knowing which services a change breaks before it ships follows from that
+context.
 
-Pacto is a contractual layer for agents over your platform, or your platform
-if you do not have one. Its contracts record the version range each
-dependency accepts, so a change gets a verdict per consumer before it ships.
-This page follows one change through review twice,
-first without Pacto and then with it.
+Code review tells you whether a change is correct. It rarely tells you who the
+change breaks, because that knowledge sits in other teams' code. This page
+follows one change through review twice, first without Pacto and then with it.
 
 ## One change, two ways
 

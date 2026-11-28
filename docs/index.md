@@ -8,7 +8,7 @@ hide:
   - navigation
 ---
 
-<h1 hidden>A contractual layer for agents over your platform.</h1>
+<h1 hidden>Organizational context for agents.</h1>
 
 ## Two ways to run it { #two-ways-to-run-it }
 
@@ -60,10 +60,6 @@ Release gate: unverified
 unverified: the change is BREAKING and 2 consumers depend on auth, but none is shown to be both incompatible and running. Review each consumer, and add a source that knows where services run (for example --target-state) to tell deployed impact apart
 ```
 
-auth 3.0.0 removes or changes something 2.1.0 offered, so the change is
-BREAKING and `pacto diff` lists what. `checkout` accepts `^2.0.0` and 3.0.0
-falls outside it. `reporting` accepts `>=2.0.0 <4.0.0` and 3.0.0 is inside,
-so check that reporting does not use what changed. `direct` means each one
-declares auth itself, and `contractual` means the answer comes from the
-declared ranges alone. Nothing in the folder says where the consumers run, so
-the release gate is `unverified` and the command exits 2.
+`direct` means each consumer declares auth itself and `contractual` means the
+verdict comes from the declared ranges alone. Nothing in the folder says where
+the consumers run, so the release gate is `unverified` and the command exits 2.

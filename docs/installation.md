@@ -1,22 +1,17 @@
 # Installation
 
-This page installs the `pacto` command-line tool (CLI) and checks that it runs.
-
-<!-- TODO(494-rebase): say core 5.x and `go install github.com/trianalab/pacto/v5/cmd/pacto@latest` once the /v5 module path lands, and link MIGRATION.md "Core 5" for upgrades from 4.x. -->
-
-Use the installer script; the other two ways need Go and suit contributors. To run Pacto on Kubernetes, see [Install the operator](integrations/kubernetes/installation.md).
-
-| Method | Installs | `pacto version` reports |
-|---|---|---|
-| [Installer script](#via-installer-script) | `pacto` plus both official plugins | the release you installed |
-| [`go install`](#via-go) | `pacto` only | `dev`, with commit and date `unknown` |
-| [From source](#from-source) | `pacto` only | version, commit and date from your checkout |
-
-## Via installer script
+One command installs the `pacto` CLI and its two plugins:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/scripts/get-pacto.sh | bash
+pacto version   # the first line names the release you installed
 ```
+
+<!-- TODO(494-rebase): say core 5.x and `go install github.com/trianalab/pacto/v5/cmd/pacto@latest` once the /v5 module path lands, and link MIGRATION.md "Core 5" for upgrades from 4.x. -->
+
+To run Pacto on Kubernetes, see [Install the operator](integrations/kubernetes/installation.md).
+
+## Via installer script
 
 The script checks each download's SHA-256 checksum and puts `pacto` and the two [official plugins](plugins.md) in `/usr/local/bin`. A plugin that fails to install leaves a warning. Pass `--version` for a specific release: `bash -s -- --version v4.0.0`.
 

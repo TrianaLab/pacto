@@ -7,13 +7,17 @@ search:
 
 # Quickstart
 
-This tutorial takes you from an empty directory to a breaking change caught
-before it ships, in five short steps on your own machine.
+Catch a breaking change before it ships and see which consumer it breaks, in
+five short steps on your machine. You need no account, registry or cluster.
 
-You write a [contract](glossary.md#contract) for a service called `orders`,
-add two services that depend on it, change `orders` in a way that breaks one
-of them and let Pacto say which one. You need no account, registry or
-cluster.
+You write a [contract](glossary.md#contract) for `orders`, give it two
+consumers, then break one of them and let Pacto name it:
+
+```mermaid
+flowchart LR
+    checkout["checkout<br/>accepts ^1.0.0"] -->|"✕ incompatible"| orders["orders 1.0.0 → 2.0.0<br/>BREAKING"]
+    reporting["reporting<br/>accepts >=1.0.0"] -->|"✓ compatible"| orders
+```
 
 ## Step 1 of 5: Install Pacto
 

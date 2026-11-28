@@ -15,7 +15,9 @@
 # pages, 1200 otherwise); llms_full; phase (the plan phase that applies the
 # row); done (false until that phase applies the decision); pending (stories
 # not yet merged into this branch that the row's target content depends on);
-# reason (why a keep row stays as is).
+# reason (why a keep row stays as is); visual (set only on a narrative page
+# with no diagram, screenshot or short console output in its first screen, to
+# say why: the 2026-11-28 readability amendment).
 #
 # Baseline: branch feat/494-docs-cut at d2499224b, cut early from
 # feat/452-adoption-w8 (waves 5-7 plus the closed wave-8 stories 512-S5,
@@ -116,6 +118,7 @@
   pinned_by: []
   claims_moved_to: null
   reason: 'P3 added OCI artifact and OCIOps, linked digest, repointed referrer and made GitlessOps a pointer; OCIOps links the manifesto until P7 writes docs/gitops-to-ociops.md (pending 511-S9), and #600 dashboard terms join after the rebase.'
+  visual: 'none: a lookup table read by search or anchor, so its first screen is the table itself.'
   anatomy: false
   max_words: 1200
   llms_full: true
@@ -171,7 +174,7 @@
   - tests/architecture/stats_mention_test.go:65,66
   - tests/release/compose_native_test.go:157,379,419,589,601,606
   - tests/release/docs_check_paths_test.go:118
-  claims_moved_to: null
+  claims_moved_to: "P5b: the cold-start walkthrough was cut as a repeat (Try the CLI in the demo runs pacto init; Try the live demo holds the terminal tour); the edge legend became the diagram under the H1."
   anatomy: true
   max_words: 1200
   llms_full: false

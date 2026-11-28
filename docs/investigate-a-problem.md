@@ -1,16 +1,22 @@
 # Investigate a problem with Mira
 
-This guide takes you from a misbehaving service to the changes made around the time it started, the services it affects and the teams that own them, with the evidence to cite.
+Go from a misbehaving service to the changes made when it started, the services it affects and the teams to call, with evidence you can cite.
+
+```mermaid
+flowchart LR
+    M["Mira traces<br/>when it started"] --> S["payments<br/>misbehaves"]
+    S --> C["Pacto delivery records<br/>what changed then"]
+    S --> D["Pacto graph<br/>who depends on it"]
+    D --> O["owners<br/>who to call"]
+```
 
 <!-- TODO(494-rebase): add the pacto_investigate MCP prompt once 510-S10 lands. -->
 
-When a service misbehaves, an engineer or an agent starts from that service and
-asks what changed, what it depends on, who depends on it and who owns them.
-Pacto answers from contracts, delivery records and the operational graph.
+An engineer or an agent starts from the service. Pacto answers what changed,
+what it depends on, who depends on it and who owns them, from contracts,
+delivery records and the operational graph.
 [Mira](https://github.com/trianalab/mira), an OpenTelemetry trace store,
-answers from the traces your services send: when the problem started and which
-signals show it. This guide maps each question to the tool that answers it and
-says what to cite.
+answers when the problem started and which signals show it.
 
 ## Set up
 

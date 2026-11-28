@@ -7,26 +7,23 @@ search:
 
 # Try the live demo
 
-This page opens the Pacto dashboard in your browser on a made-up fleet, then
-asks the same questions of that fleet from a terminal.
-
-Pacto and the demo contracts are compiled to WebAssembly, so the demo needs no
-server and its data stays in the tab.
+See what Pacto tells you about a made-up fleet: who owns each service, what
+runs where and which consumers a breaking change reaches. You install nothing.
 
 <a href="../../demo/#/fleet" class="md-button md-button--primary">Open the live dashboard demo →</a>
 
-The first visit downloads about 4.7 MB; the browser keeps a copy afterwards.
+The demo runs in your browser as WebAssembly, so its data stays in the tab. The
+first visit downloads about 4.7 MB.
 
 ![The demo's fleet overview: "Is anything wrong?" answered yes, the declared ↔ observed match and contract completeness tiles, then the fleet map with the attention list beside it](../assets/screenshots/dashboard-overview-light.png#only-light)
 ![The demo's fleet overview: "Is anything wrong?" answered yes, the declared ↔ observed match and contract completeness tiles, then the fleet map with the attention list beside it](../assets/screenshots/dashboard-overview-dark.png#only-dark)
 
 ## Step 1 of 3: Read the fleet
 
-The overview opens on its answer to **Is anything wrong?** and says which
-information is missing, because Pacto reports what it could not see. The
-[fleet map](../fleet-map.md) and the attention list follow. Press **Take the
-guided tour** in the strip at the top for a walk through the questions people ask about services they
-did not build.
+The overview answers **Is anything wrong?** first and names what Pacto could
+not see. The [fleet map](../fleet-map.md) and the attention list follow. Press
+**Take the guided tour** in the strip at the top to walk through the questions
+people ask about services they did not build.
 
 Then open `payments-service`. Its change analysis from `v1.2.1` to `v2.0.1`
 removes the `/charges` API and shows which
@@ -41,8 +38,8 @@ back, a breaking change asks only the teams it would break and every step
 reads back as a signed record. **Switch person** lets you act as an AI agent
 or as a person to see who may decide what.
 
-The delivery screens use recorded data and say "simulated". Records are signed
-with a key made in your tab, and a reload starts over.
+The delivery screens use recorded data and say "simulated". A reload starts
+over.
 
 ## Step 3 of 3: Ask the same questions from a terminal
 

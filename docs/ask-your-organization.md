@@ -1,12 +1,18 @@
 # Ask questions about your organization
 
-This guide maps each question you can ask about your organization to the MCP tool, CLI command and dashboard view that answers it.
+Ask who owns a service, what depends on it or what breaks if it goes down, and get one answer whether an agent, the CLI or the dashboard asks.
 
-Pacto joins your contracts, the clusters they run in and the traffic it
-observes into one [operational graph](operational-graph.md). An AI agent asks
-that graph questions through the read-only tools of `pacto mcp --fleet`, a
-person through `pacto fleet` or the dashboard. All three answer from the same
-queries, so an agent and a person asking the same question get the same answer.
+```console
+$ pacto fleet graph payments-service --direction dependents --local examples/demo/bundles
+dependents of payments-service (aggregated across revisions) (2 node(s)):
+    api-gateway (depth 1, declared)
+    orders-service (depth 1, declared)
+```
+
+Pacto gives agents and teams the context of your organization: it joins your
+contracts, the clusters they run in and the traffic it observes into one
+[operational graph](operational-graph.md). An agent asks through the read-only
+tools of `pacto mcp --fleet`, a person through `pacto fleet` or the dashboard:
 
 <!-- TODO(494-rebase): rename the dashboard views in this table to the #600 navigation (Overview, Needs attention and Operational graph merge into the fleet map). -->
 

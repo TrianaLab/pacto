@@ -1,8 +1,13 @@
 # Write a contract and check a change
 
-This guide takes a service you own from no contract to published versions whose changes Pacto checks before they ship.
+Give each service you own a contract, and Pacto tells you before every merge which consumers your change breaks.
 
-At the end, each service has a checked `pacto.yaml` next to its code, `pacto diff` and `pacto impact` tell you who a change breaks, and each version you publish moves through your environments' Stages. The [Quickstart](quickstart.md) runs steps 1 to 4 on a two-line contract first.
+```mermaid
+flowchart LR
+    A["1 pacto init"] --> B["2 fill in<br/>what init missed"] --> C["3 pacto validate"] --> D["4 pacto diff<br/>pacto impact"] --> E["5 pacto ci --publish"] --> F["6 Stages"]
+```
+
+The [Quickstart](quickstart.md) runs steps 1 to 4 on a two-line contract first.
 
 ## Step 1 of 6: Write or generate the contract
 

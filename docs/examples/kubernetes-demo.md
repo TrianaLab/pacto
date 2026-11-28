@@ -6,17 +6,25 @@ search:
 
 # Try it on Kubernetes
 
-This demo runs Pacto delivery on a real Kubernetes cluster on your machine
-and follows one service, payments, through its releases. Use it to see every
-part working before you try your own service. The parts
-are real: the registry, Flux, [delivery](../glossary.md#delivery), the
-[recorder](../glossary.md#recorder), a health check, the node
-agent (which sees calls between services), sign-in and the dashboard. The
-services themselves, their traffic and the people signing in are made up
-(see [What is generated](#what-is-generated)). Its [Stages](../glossary.md#stage) start on fixed
-[levels](../glossary.md#level): payments on autonomous in test and prod, the
-other services on autonomous in test and advise in prod, and fraud on
-observe. To see a Stage earn a proposal to move up a level, use the
+Watch Pacto ship one service, payments, through its releases on a real
+Kubernetes cluster on your machine: safe changes go out alone, a bad release
+rolls back and a breaking change asks only the teams it breaks.
+
+```mermaid
+flowchart LR
+    A["Pactify fraud<br/>pacto init"] --> B["2.4.0 ships<br/>on its own"]
+    B --> C["2.4.0 fails in prod<br/>rolls back"]
+    C --> D["3.0.0 breaks checkout and orders<br/>only they are asked"]
+    D --> E["Every step<br/>a signed record"]
+```
+
+The registry, Flux, [delivery](../glossary.md#delivery), the
+[recorder](../glossary.md#recorder), the health check, the node agent, sign-in
+and the dashboard are real. The services, their traffic and the people are made
+up (see [What is generated](#what-is-generated)). The
+[Stages](../glossary.md#stage) start on fixed [levels](../glossary.md#level):
+payments on autonomous in test and prod, fraud on observe and the other
+services on autonomous in test and advise in prod. To see a Stage earn a proposal to move up a level, use the
 [browser demo](dashboard-demo.md).
 
 ## Run it

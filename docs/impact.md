@@ -1,20 +1,11 @@
 # Impact analysis (`pacto impact`)
 
-Impact analysis answers the question a reviewer asks before merging: *if this
-revision ships, who is affected?* Give it the old and new contract and it lists
-the services that depend on this one, whether each still works with the new
-version, where they run and who owns them.
+Before you merge, `pacto impact` names every service your change affects,
+whether each still accepts the new version, where it runs and who owns it.
 
 ```bash
 pacto impact ./payments-api@1.4.0 ./payments-api@2.0.0 --local ./services
 ```
-
-It joins two things Pacto already has. The semantic diff says *how* the contract
-changed ([change classification](contract-reference/diff.md)). The
-[operational graph](operational-graph.md) says *who depends on the service and
-where it runs*. The CLI command, the MCP tool and the dashboard's
-**Change analysis** workspace run the same analysis and, given the same
-snapshot, return the same answer.
 
 ## Diff × graph → impact
 
@@ -32,6 +23,12 @@ flowchart LR
     IMPACT --> TARGETS["Active targets<br/>where the change lands"]
     IMPACT --> OWNERS["Owners to notify"]
 ```
+
+The semantic diff says *how* the contract changed
+([change classification](contract-reference/diff.md)) and the
+[operational graph](operational-graph.md) says *who depends on the service and
+where it runs*. The CLI, the MCP tool and the dashboard's **Change analysis**
+return the same answer over the same snapshot.
 
 A change can break consumers while every spec stays identical, such as an
 amount switching from cents to euros. Raise the interface's
@@ -318,15 +315,6 @@ your view, as `pacto_impact` does over HTTP. Only a local dashboard reads local
 folders, and only `pacto_impact` over stdio reads the
 [organization index](impact-consumers.md#consumers-from-the-organization-index).
 
-## What's next
+## Next
 
-- [Ask what happens if](impact-what-if.md): impact for a service that becomes
-  unavailable, is removed or regresses
-- [Impact consumers and evidence](impact-consumers.md): configuration and
-  policy referrers, observed callers and evidence freshness
-- [The Pacto Operational Graph](operational-graph.md): the read model impact
-  projects onto, and the knowledge vocabulary every answer carries
-- [Change classification rules](contract-reference/diff.md): the semantic diff
-  impact composes with the graph
-- [MCP integration](mcp-integration.md): the fleet query tool family
-  `pacto_impact` belongs to
+Run this check on every pull request: [Put it in your repository](ci.md#on-every-pull-request-who-breaks).

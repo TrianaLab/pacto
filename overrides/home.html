@@ -16,9 +16,9 @@
     <div class="pacto-hero__grid" aria-hidden="true"></div>
     <div class="pacto-wrap pacto-hero__inner">
       <div class="pacto-hero__copy">
-        {# The category. Not "standard": that word promises governance, a
-           conformance suite and a second implementation. The mark spins on click
-           (javascripts/logo-spin.js). #}
+        {# The mechanism; the headline below names the category. Not "standard":
+           that word promises governance, a conformance suite and a second
+           implementation. The mark spins on click (javascripts/logo-spin.js). #}
         <p class="pacto-hero__eyebrow">
           <svg class="pacto-hero__logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
                fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
@@ -32,8 +32,11 @@
         {# This is the page's only <h1>. Material injects one when the rendered markdown
            has no h1, and here that lands as a meaningless "Home" below the hero.
            docs/index.md therefore opens with a `hidden` h1 whose only job is to suppress
-           it. Change the headline here and there together. #}
-        <h1 class="pacto-hero__title">A contractual layer for <em>agents</em> over your platform.</h1>
+           it. Change the headline here and there together. The headline names the new
+           category; breaking-change detection is a consequence of it, so it follows.
+           Everything above the fold (eyebrow, headline and the two taglines) stays
+           under 60 words: readers decide here whether to read on. #}
+        <h1 class="pacto-hero__title">Organizational context for <em>agents</em>.</h1>
         {# The lead sentence, identical in mkdocs.yml site_description, the first
            paragraph of README.md, `pacto --help`, the MCP instructions and the
            operator Chart.yaml; tests/architecture/positioning_test.go pins all six.
@@ -43,8 +46,9 @@
           Pacto is a contractual layer for agents over your platform, or your platform if you do not have one.
         </p>
         <p class="pacto-hero__tagline">
-          Every dependency records the version range it accepts, so a change gets a verdict per consumer.
-          Pacto checks what contracts declare against what runs, and what it cannot observe is Unknown, never counted as fine.
+          You see who owns each service, what it calls and what actually runs where.
+          Consumers name the versions they accept, so each change gets a per-consumer verdict.
+          What Pacto cannot see is Unknown.
         </p>
         {# The hero's one action (Decision 2 of the docs cut, #494). "Try the live demo"
            opens the running dashboard at /demo/ (built into the docs tree by `make docs`),

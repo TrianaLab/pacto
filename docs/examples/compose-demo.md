@@ -6,34 +6,31 @@ search:
 
 # Runnable demo (Docker Compose)
 
-This demo runs a small set of services and Pacto on your machine with Docker.
-Use it to see Pacto work against real parts:
+Watch Pacto catch real problems on real containers on your laptop, with one
+command and no cluster: a call no contract declares, a declared call that never
+happens and a service that says it is up but serves nothing.
 
-- a container registry holds published contracts;
-- an [Evidence Server](../glossary.md#evidence-server) holds a signed report
-  from a pretend remote environment;
-- the dashboard shows all of it as one graph of who calls whom;
-- `pacto agent` watches the containers' network connections and reports a
-  service that says it is up but serves nothing.
+```mermaid
+flowchart LR
+    orders -->|"declared and seen"| checkout
+    orders -.->|"declared, never seen"| payments
+    checkout ==>|"seen, never declared"| payments
+    inventory["inventory<br/>up, serves nothing"]
+```
 
-It shows contracts and checks on running services, with no cluster and no
-sign-in, so its sidebar shows no Delivery item. For the autonomy ladder, see
-the [browser demo](dashboard-demo.md); for delivery on a real cluster, see the
-[Kubernetes demo](kubernetes-demo.md). To run the dashboard against your own
-services, see [Dashboard container](../dashboard-docker.md).
-
-The demo is published as an OCI artifact that Docker Compose runs directly from
-the registry.
+A registry holds the published contracts, an
+[Evidence Server](../glossary.md#evidence-server) holds signed evidence from a
+pretend remote environment and `pacto agent` watches every container's network
+connections. The demo runs no delivery; the
+[Kubernetes demo](kubernetes-demo.md) does. To run the dashboard against your
+own services, see [Dashboard container](../dashboard-docker.md).
 
 ## Run it
 
 You need only [Docker Compose](https://docs.docker.com/compose/) 2.34 or
-newer. That release added `docker compose publish` and `-f oci://…`. Older
-versions cannot run this artifact, and the application says so itself in
-`x-pacto-demo.minimum-compose-version`. The demo's registry is public, so no
-login is needed; against a private registry, `docker login <registry>` first.
-
-Resolve the release you want to the digest it published, then run that digest:
+newer, the release that added `-f oci://…`. The demo's registry is public, so
+no login is needed. Resolve the release to the digest it published, then run
+that digest:
 
 ```sh
 DEMO=$(docker manifest inspect -v ghcr.io/trianalab/pacto/demo:4.6.1 \
@@ -43,57 +40,24 @@ docker compose -f "oci://ghcr.io/trianalab/pacto/demo@$DEMO" \
   -p pacto-demo up -d --wait -y
 ```
 
-Each release publishes the demo under one tag, and you run the digest that tag
-resolved to. `-p pacto-demo` names the project, which is
-how you operate the stack afterwards: `docker compose -p pacto-demo ps`, `logs`,
-`stop`, `start` and `down -v` all address it by name.
-
-`-y` answers the one question Compose asks before it runs a stack fetched from a
-registry: it lists the variables the artifact declares (the three ports below)
-and waits for a yes.
+`-p pacto-demo` names the project, so `docker compose -p pacto-demo ps`,
+`logs`, `stop`, `start` and `down -v` address the stack by name. `-y` answers
+yes to the question Compose asks before it runs a stack fetched from a
+registry.
 
 Then open <http://localhost:8080/#/fleet>.
 
 ## What you get
 
-The demo has four services. `checkout` has two published revisions, and 1.1.0
-drops an API path 1.0.0 exposed. `orders` declares `checkout` and is seen calling it, declares
-`payments` and is never seen calling it. `payments` reaches the fleet as signed
-evidence from a remote environment; `checkout` is seen calling it with no
-contract declaring so.
-
-The three edges show one of each on purpose: matched, declared but never
-observed and observed but never declared. The observed calls come from a
-recorded trace file. Follow the graph from `orders` to
-`checkout`, open a revision to read its contract and compare `checkout` 1.0.0
-with 1.1.0 to see a change analysed.
+`checkout` has two published revisions, and 1.1.0 drops an API path 1.0.0
+exposed. `payments` reaches the fleet as signed evidence from a remote
+environment. The observed calls come from a recorded trace file. Follow the
+graph from `orders` to `checkout`, open a revision to read its contract and
+compare `checkout` 1.0.0 with 1.1.0 to see a change analysed.
 
 The Metrics page totals the run records the demo's seed published to its own
-registry, as unsigned statistics. They are CI records only (diffs, impact checks
-and publishes), because the Compose demo runs no delivery.
+registry, as unsigned statistics: diffs, impact checks and publishes.
 [Measure what Pacto does](../measure-what-pacto-does.md) explains recording.
-
-### The cold start, step by step
-
-Every Pacto rollout starts the same way. Every service in this demo already
-has a contract, so it shows the moves on a contracted fleet:
-
-1. **Watch what runs.** Pacto reads the contracts it has and what it sees
-   running, and changes nothing.
-2. **Find what no contract declares.** `checkout` calls `payments`, but
-   `checkout`'s contract does not say so. The graph marks that call as observed
-   but not declared.
-3. **Pactify a service.** `pacto init` writes a first contract from what a
-   service already has. The demo shows it on a plain copy of `checkout`, since
-   every running service has a contract (see
-   [Try the CLI in the demo](#try-the-cli-in-the-demo)).
-
-The second half is delivery, where Pacto ships changes and a person confirms
-what it may do on its own. Delivery runs on Kubernetes only; the
-[Kubernetes demo](kubernetes-demo.md) shows it.
-
-For the same moves at the command line, follow
-[Ask the same questions from a terminal](dashboard-demo.md#step-3-of-3-ask-the-same-questions-from-a-terminal).
 
 ## Try the CLI in the demo
 
@@ -237,8 +201,7 @@ PACTO_DEMO_REGISTRY_PORT=5052 \
     -p pacto-demo-next up -d --wait -y
 ```
 
-Two project names, two sets of ports: both run at once, and `down -v` on one
-leaves the other untouched.
+Both projects run at once, and `down -v` on one leaves the other untouched.
 
 ## Offline
 
@@ -254,11 +217,9 @@ Creating the project reads the artifact from the registry, once. After that
 `stop`, `start`, `restart`, `logs` and `down -v` work by project name with no
 network beyond the stack's own.
 
-Evidence is published as an OCI 1.1 referrer of the exact contract revision it
-reports on, so the registry is the store and the Evidence Server keeps nothing.
-The demo's registry is zot because the demo needs the native Referrers
-API. `docker compose -p pacto-demo down -v`
-removes the registry volume and the evidence with it.
+Evidence lives in the registry, as an OCI 1.1 referrer of the contract
+revision it reports on, so `docker compose -p pacto-demo down -v` removes the
+evidence with the registry volume.
 
 ## Next
 

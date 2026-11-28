@@ -1,10 +1,8 @@
 # Glossary
 
-This page defines every word these docs use with a special meaning, in
-alphabetical order. Each word is defined here once, and the link after it
-leads to the page that explains it in full. Other pages link here instead of
-explaining the word again. The dashboard and the command line use the same
-words. Where the dashboard shows a different label, the last column gives it.
+Look up any word these docs, the dashboard and the CLI use with a special
+meaning. Each row links to the page that explains it in full, and the last
+column gives the dashboard label where it differs.
 
 | Word | Meaning | In the dashboard |
 |---|---|---|
