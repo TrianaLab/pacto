@@ -159,3 +159,54 @@ func TestTrustedRootSecretIsThePromoters(t *testing.T) {
 	allowed(t, as("alice").Create(ctx, other))
 	allowed(t, as("alice").Delete(ctx, other))
 }
+
+// The promoter's one exception on a pointer it created: set
+// spec.verify.trustedRootSecretRef to pacto-trusted-root, or remove it when it
+// named that Secret, on a pointer that keeps spec.verify. Any other name, any
+// other verify field, and adding or dropping spec.verify are refused: a
+// break-glass drop of spec.verify is final for that pointer.
+func TestPointerPromoterTrustedRootOnly(t *testing.T) {
+	ctx := context.Background()
+	const msg = "decide what the Pacto delivery pointer runs and whose signature it accepts"
+	managed := map[string]string{applyRef: "payments", "delivery.pacto.trianalab.io/managed-by": "pacto"}
+	mk := func(verify map[string]any) *unstructured.Unstructured {
+		u := ociRepo(uniq("r"))
+		if verify != nil {
+			u.Object["spec"].(map[string]any)["verify"] = verify
+		}
+		u.SetLabels(managed)
+		return mustCreate(t, as(fluxUser), u)
+	}
+	edit := func(u *unstructured.Unstructured, f func(spec map[string]any)) *unstructured.Unstructured {
+		c := u.DeepCopy()
+		f(c.Object["spec"].(map[string]any))
+		return c
+	}
+	verifying := func() map[string]any {
+		return map[string]any{"provider": "cosign",
+			"matchOIDCIdentity": []any{map[string]any{"issuer": "^https://ci$", "subject": "^ci$"}}}
+	}
+	setRoot := func(name string) func(map[string]any) {
+		return func(s map[string]any) {
+			s["verify"].(map[string]any)["trustedRootSecretRef"] = map[string]any{"name": name}
+		}
+	}
+
+	p := mk(verifying())
+	withRoot := edit(p, setRoot("pacto-trusted-root"))
+	allowed(t, as(controller).Update(ctx, withRoot))
+	cleared := edit(withRoot, func(s map[string]any) { delete(s["verify"].(map[string]any), "trustedRootSecretRef") })
+	allowed(t, as(controller).Update(ctx, cleared))
+
+	denied(t, as(controller).Update(ctx, edit(cleared, setRoot("attacker-root"))), msg)
+	denied(t, as(controller).Update(ctx, edit(cleared, func(s map[string]any) {
+		s["verify"].(map[string]any)["matchOIDCIdentity"] = []any{map[string]any{"issuer": ".*", "subject": ".*"}}
+	})), msg)
+	denied(t, as(controller).Update(ctx, edit(cleared, func(s map[string]any) { delete(s, "verify") })), msg)
+
+	// A pointer whose spec.verify is gone stays without one.
+	bare := mk(nil)
+	denied(t, as(controller).Update(ctx, edit(bare, func(s map[string]any) {
+		s["verify"] = map[string]any{"provider": "cosign", "trustedRootSecretRef": map[string]any{"name": "pacto-trusted-root"}}
+	})), msg)
+}

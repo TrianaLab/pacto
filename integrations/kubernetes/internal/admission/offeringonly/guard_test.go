@@ -27,7 +27,9 @@ import (
 	"testing"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/util/yaml"
 	"k8s.io/client-go/rest"
@@ -45,6 +47,8 @@ const (
 	xpGroup    = "system:serviceaccounts:crossplane-system"
 	kustomize  = "system:serviceaccount:flux-system:kustomize-controller"
 	breakGlass = "pacto:break-glass"
+	promoter   = "system:serviceaccount:pacto-delivery:d-pacto-operator-delivery"
+	managedBy  = "delivery.pacto.trianalab.io/managed-by"
 )
 
 var (
@@ -419,4 +423,35 @@ func TestOfferingOnlyIgnoresBuiltIns(t *testing.T) {
 	cm.SetNamespace(guarded)
 	cm.SetName(uniq("cm"))
 	allowed(t, as("alice").Create(context.Background(), cm))
+}
+
+// The managed label is what puts a namespace under the guard: only the
+// promoter or break-glass changes or removes it, and other labels pass.
+func TestOfferingOnlyNamespaceLabelGuarded(t *testing.T) {
+	ctx := context.Background()
+	const msg = "only the Pacto delivery promoter or break-glass changes it"
+	n := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: uniq("team"), Labels: map[string]string{managedBy: "pacto"}}}
+	allowed(t, admin.Create(ctx, n))
+	relabel := func(c client.Client, change func(map[string]string)) error {
+		fresh := &corev1.Namespace{}
+		if err := admin.Get(ctx, client.ObjectKeyFromObject(n), fresh); err != nil {
+			return err
+		}
+		change(fresh.Labels)
+		return c.Update(ctx, fresh)
+	}
+	drop := func(l map[string]string) { delete(l, managedBy) }
+	change := func(l map[string]string) { l[managedBy] = "someone" }
+	restore := func(l map[string]string) { l[managedBy] = "pacto" }
+	for _, edit := range []func(map[string]string){drop, change} {
+		err := relabel(as("alice"), edit)
+		if !apierrors.IsForbidden(err) || !strings.Contains(err.Error(), msg) {
+			t.Fatalf("alice relabelling the namespace: got %v, want a refusal naming %q", err, msg)
+		}
+	}
+	allowed(t, relabel(as("alice"), func(l map[string]string) { l["team"] = "billing" }))
+	allowed(t, relabel(as(promoter), drop))
+	allowed(t, relabel(as(promoter), restore))
+	allowed(t, relabel(as("root", breakGlass), change))
+	allowed(t, relabel(as("root", breakGlass), restore))
 }

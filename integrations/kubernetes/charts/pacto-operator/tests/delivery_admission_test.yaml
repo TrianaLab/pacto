@@ -800,7 +800,7 @@ tests:
           path: 'spec.validations[?(@.message == "PointerGuarded: spec.url, spec.layerSelector, spec.ignore and spec.verify decide what the Pacto delivery pointer runs and whose signature it accepts: only break-glass changes them. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].expression'
           pattern: "request.operation != 'UPDATE' \\|\\| variables.breakGlass \\|\\| \\("
 
-  - it: promoter may set only trustedRootSecretRef
+  - it: the pointer lets the promoter set or remove only the fixed trusted root reference
     documentSelector:
       path: spec.validations[0].message
       value: "PointerGuarded: the delivery.pacto.trianalab.io/apply-ref label marks a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
@@ -808,9 +808,17 @@ tests:
       - equal:
           path: 'spec.variables[?(@.name == "verifyNoRoot")].expression'
           value: "variables.verify.all(k, k == 'trustedRootSecretRef' || (k in variables.oldVerify && variables.verify[k] == variables.oldVerify[k])) && variables.oldVerify.all(k, k == 'trustedRootSecretRef' || k in variables.verify)"
+      - equal:
+          path: 'spec.variables[?(@.name == "rootName")].expression'
+          value: "has(object.spec.verify) && has(object.spec.verify.trustedRootSecretRef) ? object.spec.verify.trustedRootSecretRef.name : ''"
+      # Only on a pointer the promoter created that keeps spec.verify, and only
+      # to the fixed Secret name or away from it.
+      - equal:
+          path: 'spec.variables[?(@.name == "promoterRoot")].expression'
+          value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && request.operation != 'CREATE' && has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in oldObject.metadata.labels && oldObject.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto' && has(oldObject.spec.verify) && has(object.spec.verify) && variables.verifyNoRoot && (variables.rootName == variables.oldRootName || variables.rootName == 'pacto-trusted-root' || (variables.rootName == '' && variables.oldRootName == 'pacto-trusted-root'))"
       - matchRegex:
           path: 'spec.validations[?(@.message == "PointerGuarded: spec.url, spec.layerSelector, spec.ignore and spec.verify decide what the Pacto delivery pointer runs and whose signature it accepts: only break-glass changes them. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].expression'
-          pattern: "\\(\\(request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && request.operation != 'CREATE' && has\\(oldObject.metadata.labels\\) && 'delivery.pacto.trianalab.io/managed-by' in oldObject.metadata.labels && oldObject.metadata.labels\\['delivery.pacto.trianalab.io/managed-by'\\] == 'pacto'\\) \\? variables.verifyNoRoot : variables.verify == variables.oldVerify\\)\\)$"
+          pattern: "\\(variables.verify == variables.oldVerify \\|\\| variables.promoterRoot\\)\\)$"
 
   - it: gitops controller cannot change spec.verify
     set:

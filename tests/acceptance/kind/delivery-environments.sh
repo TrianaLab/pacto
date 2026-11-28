@@ -441,7 +441,10 @@ pass "the pointer of payments-staging verifies against pacto-trusted-root; the p
 # drops spec.verify as break-glass, the only one the pointer policy lets
 # change it, after reading it, so Flux applies what the promote pinned; the
 # promoter checked the same signature against this root before it placed
-# payments, and never puts back a spec.verify break-glass removed.
+# payments. Dropping a pointer's signature check is a break-glass act and
+# final for that pointer: the promoter may only set or remove the fixed
+# trusted root reference on a pointer that keeps spec.verify, so it never
+# puts spec.verify back.
 kubectl -n staging get ocirepository payments-staging -o json | jq -e --arg s "$CI_SUBJECT" \
   '.spec.verify.provider == "cosign" and (.spec.verify.matchOIDCIdentity[0].subject | gsub("\\\\"; "")) == "^\($s)$"' >/dev/null \
   || fail "the pointer of payments-staging does not pin $CI_SUBJECT: $(kubectl -n staging get ocirepository payments-staging -o jsonpath='{.spec.verify}')"

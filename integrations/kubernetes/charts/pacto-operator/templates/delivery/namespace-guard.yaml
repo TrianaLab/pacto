@@ -5,6 +5,7 @@
 {{- $crossplane := include "pacto-operator.namespaceGuard.crossplaneNamespace" . }}
 {{- $breakGlass := include "pacto-operator.delivery.celList" .Values.delivery.identities.breakGlassGroups }}
 {{- $next := include "pacto-operator.namespaceGuard.next" . }}
+{{- $managedKey := "'delivery.pacto.trianalab.io/managed-by'" }}
 {{- /* The crossplane.io/ annotations of an object as key=value strings:
 Crossplane reads external-name (which external resource the object adopts)
 and paused (whether it converges), so a change to any of them counts as spec. */}}
@@ -75,5 +76,46 @@ metadata:
     {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
 spec:
   policyName: {{ $fullname }}-offering-only
+  validationActions: [Deny]
+---
+# The delivery.pacto.trianalab.io/managed-by label is what puts a namespace
+# under the policy above, so only the Pacto delivery promoter or break-glass
+# changes or removes it on a namespace that carries it: nobody unlabels a
+# namespace to write a Crossplane object by hand. Creating a namespace with
+# the label only widens the guard, so it is left alone.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $fullname }}-offering-only-label
+  labels:
+    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    objectSelector:
+      matchLabels:
+        delivery.pacto.trianalab.io/managed-by: pacto
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [UPDATE]
+        resources: [namespaces]
+  validations:
+    - expression: >-
+        (has(object.metadata.labels) && {{ $managedKey }} in object.metadata.labels ? object.metadata.labels[{{ $managedKey }}] : '') ==
+        (has(oldObject.metadata.labels) && {{ $managedKey }} in oldObject.metadata.labels ? oldObject.metadata.labels[{{ $managedKey }}] : '') ||
+        request.userInfo.username == '{{ include "pacto-operator.delivery.controllerUser" . }}' ||
+        request.userInfo.groups.exists(g, g in {{ $breakGlass }})
+      message: {{ include "pacto-operator.refusal.WrittenByPacto" "the delivery.pacto.trianalab.io/managed-by label marks a namespace Pacto manages: only the Pacto delivery promoter or break-glass changes it" | quote }}
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $fullname }}-offering-only-label
+  labels:
+    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
+spec:
+  policyName: {{ $fullname }}-offering-only-label
   validationActions: [Deny]
 {{- end }}
