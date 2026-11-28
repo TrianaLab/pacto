@@ -1706,41 +1706,41 @@ api:
     "version": {today: "DeliveryLifecycle", home: {page: revision, section: lifecycle}}
     "versions": {today: "RecordPanel", home: {page: revision, section: lifecycle}}
   TrustOutputBody:
-    "asOf": {today: "none", home: {page: published, section: trust}}
+    "asOf": {today: "PublisherTrust", home: {page: published, section: trust}}
     "clusters": {container: its fields have their own entries}
-    "clusters[].asOf": {today: "none", home: {page: published, section: trust}}
-    "clusters[].completeness": {today: "none", home: {page: published, section: trust}}
-    "clusters[].hidden": {today: "none", home: {page: published, section: trust}}
-    "clusters[].id": {today: "none", home: {page: published, section: trust}}
-    "clusters[].name": {today: "none", home: {page: published, section: trust}}
-    "clusters[].unreadable": {today: "none", home: {page: published, section: trust}}
-    "clusters[].why": {today: "none", home: {page: published, section: trust}}
-    "completeness": {today: "none", home: {page: published, section: trust}}
-    "hiddenClusters": {today: "none", home: {page: published, section: trust}}
-    "noRule": {today: "none", home: {page: published, section: trust}}
+    "clusters[].asOf": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "clusters[].completeness": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "clusters[].hidden": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "clusters[].id": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "clusters[].name": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "clusters[].unreadable": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "clusters[].why": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "completeness": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "hiddenClusters": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "noRule": {today: "PublisherTrust", home: {page: published, section: trust}}
     "page": {container: its fields have their own entries}
-    "page.limit": {today: "none", home: {page: published, section: trust}}
-    "page.nextOffset": {today: "none", home: {page: published, section: trust}}
-    "page.offset": {today: "none", home: {page: published, section: trust}}
-    "page.total": {today: "none", home: {page: published, section: trust}}
+    "page.limit": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "page.nextOffset": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "page.offset": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "page.total": {today: "PublisherTrust", home: {page: published, section: trust}}
     "policy": {container: its fields have their own entries}
-    "policy.at": {today: "none", home: {page: published, section: trust}}
-    "policy.digest": {today: "none", home: {page: published, section: trust}}
-    "policy.ref": {today: "none", home: {page: published, section: trust}}
+    "policy.at": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "policy.digest": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "policy.ref": {today: "PublisherTrust", home: {page: published, section: trust}}
     "rule": {container: its fields have their own entries}
-    "rule.issuer": {today: "none", home: {page: published, section: trust}}
-    "rule.name": {today: "none", home: {page: published, section: trust}}
-    "rule.ref": {today: "none", home: {page: published, section: trust}}
-    "rule.repository": {today: "none", home: {page: published, section: trust}}
-    "rule.services": {today: "none", home: {page: published, section: trust}}
-    "rule.subject": {today: "none", home: {page: published, section: trust}}
-    "ruleSource": {today: "none", home: {page: published, section: trust}}
+    "rule.issuer": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "rule.name": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "rule.ref": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "rule.repository": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "rule.services": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "rule.subject": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "ruleSource": {today: "PublisherTrust", home: {page: published, section: trust}}
     "services": {container: its fields have their own entries}
-    "services[].pending": {today: "none", home: {page: published, section: trust}}
-    "services[].pins": {today: "none", home: {page: published, section: trust}}
-    "services[].service": {today: "none", home: {page: published, section: trust}}
-    "services[].verdicts": {today: "none", home: {page: published, section: trust}}
-    "unreadable": {today: "none", home: {page: published, section: trust}}
+    "services[].pending": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "services[].pins": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "services[].service": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "services[].verdicts": {today: "PublisherTrust", home: {page: published, section: trust}}
+    "unreadable": {today: "PublisherTrust", home: {page: published, section: trust}}
   BlameOutputBody:
     "approvals": {container: its fields have their own entries}
     "approvals[].access": {today: "parent: BlamePanel", home: {page: stage, section: blame}}
@@ -1790,17 +1790,17 @@ api:
     "revisions": {today: "none", home: {page: stage, section: blame}}
     "source": {today: "none", home: {page: stage, section: blame}}
     "stage": {container: its fields have their own entries}
-    "stage.autoHold": {today: "none", home: {page: stage, section: blame}}
-    "stage.environment": {today: "none", home: {page: stage, section: blame}}
-    "stage.failedDigests": {today: "none", home: {page: stage, section: blame}}
-    "stage.frozen": {today: "none", home: {page: stage, section: blame}}
-    "stage.frozenReason": {today: "none", home: {page: stage, section: blame}}
-    "stage.lastCheck": {today: "none", home: {page: stage, section: blame}}
-    "stage.name": {today: "none", home: {page: stage, section: blame}}
-    "stage.pointer": {today: "none", home: {page: stage, section: blame}}
-    "stage.service": {today: "none", home: {page: stage, section: blame}}
-    "stage.serviceFrom": {today: "none", home: {page: stage, section: blame}}
-    "stage.verified": {today: "none", home: {page: stage, section: blame}}
+    "stage.autoHold": {today: "BlamePanel", home: {page: stage, section: blame}}
+    "stage.environment": {today: "BlamePanel", home: {page: stage, section: blame}}
+    "stage.failedDigests": {today: "BlamePanel", home: {page: stage, section: blame}}
+    "stage.frozen": {today: "BlamePanel", home: {page: stage, section: blame}}
+    "stage.frozenReason": {today: "BlamePanel", home: {page: stage, section: blame}}
+    "stage.lastCheck": {today: "BlamePanel", home: {page: stage, section: blame}}
+    "stage.name": {today: "BlamePanel", home: {page: stage, section: blame}}
+    "stage.pointer": {today: "BlamePanel", home: {page: stage, section: blame}}
+    "stage.service": {today: "BlamePanel", home: {page: stage, section: blame}}
+    "stage.serviceFrom": {today: "BlamePanel", home: {page: stage, section: blame}}
+    "stage.verified": {today: "BlamePanel", home: {page: stage, section: blame}}
     "unreadable": {today: "none", home: {page: stage, section: blame}}
     "unsigned": {today: "BlamePanel", home: {page: stage, section: blame}}
     "verdicts": {container: its fields have their own entries}
@@ -1817,22 +1817,22 @@ api:
     "operation": {today: "ProposePanel", home: {page: stage, section: undo}}
     "people": {today: "none", home: {page: stage, section: undo}}
     "plan": {container: its fields have their own entries}
-    "plan.conflicts": {today: "ProposePanel", home: {page: stage, section: undo}}
-    "plan.floor": {today: "ProposePanel", home: {page: stage, section: undo}}
-    "plan.from": {today: "parent: UndoPanel", home: {page: stage, section: undo}}
-    "plan.impactDigest": {today: "parent: UndoPanel", home: {page: stage, section: undo}}
-    "plan.intentDigest": {today: "ProposePanel", home: {page: stage, section: undo}}
-    "plan.members": {today: "parent: UndoPanel", home: {page: stage, section: undo}}
-    "plan.next": {today: "ProposePanel", home: {page: stage, section: undo}}
-    "plan.order": {today: "ProposePanel", home: {page: stage, section: undo}}
-    "plan.precedent": {today: "ProposePanel", home: {page: stage, section: undo}}
-    "plan.predicted": {today: "ProposePanel", home: {page: stage, section: undo}}
-    "plan.provision": {today: "ProposePanel", home: {page: stage, section: undo}}
-    "plan.question": {today: "ProposePanel", home: {page: stage, section: undo}}
+    "plan.conflicts": {today: "UndoPanel", home: {page: stage, section: undo}}
+    "plan.floor": {today: "UndoPanel", home: {page: stage, section: undo}}
+    "plan.from": {today: "UndoPanel", home: {page: stage, section: undo}}
+    "plan.impactDigest": {today: "UndoPanel", home: {page: stage, section: undo}}
+    "plan.intentDigest": {today: "UndoPanel", home: {page: stage, section: undo}}
+    "plan.members": {today: "UndoPanel", home: {page: stage, section: undo}}
+    "plan.next": {today: "UndoPanel", home: {page: stage, section: undo}}
+    "plan.order": {today: "UndoPanel", home: {page: stage, section: undo}}
+    "plan.precedent": {today: "UndoPanel", home: {page: stage, section: undo}}
+    "plan.predicted": {today: "UndoPanel", home: {page: stage, section: undo}}
+    "plan.provision": {today: "UndoPanel", home: {page: stage, section: undo}}
+    "plan.question": {today: "UndoPanel", home: {page: stage, section: undo}}
     "plan.to": {today: "UndoPanel", home: {page: stage, section: undo}}
-    "plan.toVersion": {today: "parent: UndoPanel", home: {page: stage, section: undo}}
-    "plan.type": {today: "parent: UndoPanel", home: {page: stage, section: undo}}
-    "plan.verdicts": {today: "ProposePanel", home: {page: stage, section: undo}}
+    "plan.toVersion": {today: "UndoPanel", home: {page: stage, section: undo}}
+    "plan.type": {today: "UndoPanel", home: {page: stage, section: undo}}
+    "plan.verdicts": {today: "UndoPanel", home: {page: stage, section: undo}}
     "revisions": {today: "none", home: {page: stage, section: undo}}
     "versions": {today: "UndoPanel", home: {page: stage, section: undo}}
   StatsRecordsAnswer:
