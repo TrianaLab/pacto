@@ -55,7 +55,10 @@ func suiteBlock(t *testing.T) Block {
 	return Block{Ref: pinned("reg.io/acme/postgresql"), Kind: KindOffering, Name: "postgresql", Version: "1.0.0", Params: doc,
 		Produces: []Output{{Kind: "connection", Name: "host"}}, Requires: []Requirement{{Kind: RequirementExternal, Name: "aws", Readiness: "readiness/aws"}},
 		Suite: []contract.Check{{Name: "smoke", File: "checks/smoke.yaml"}}, Provenance: Provenance{Signer: "ci@acme"},
-		Files: map[string][]byte{"pacto.yaml": []byte("service:\n  name: postgresql\n  url: https://docs.acme.io\n"), "checks/smoke.yaml": []byte("steps: []\n")}}
+		Files: map[string][]byte{"pacto.yaml": []byte("service:\n  name: postgresql\n  url: https://docs.acme.io\n"), "checks/smoke.yaml": []byte("steps: []\n"),
+			"composition.yaml": []byte("patches:\n  - {fromFieldPath: spec.class, toFieldPath: spec.forProvider.instanceClass}\n" +
+				"  - {fromFieldPath: spec.storageGi, toFieldPath: spec.forProvider.allocatedStorage}\n  - {fromFieldPath: spec.region}\n" +
+				"  - {fromFieldPath: spec.password, toFieldPath: spec.forProvider.masterPassword}\n")}}
 }
 
 // verdicts is a report's verdict per check, in order.
@@ -175,13 +178,13 @@ func TestKernelTestUnknown(t *testing.T) {
 // (closed, tiers, defaults, sensitive) before it is published.
 func TestCheckParams(t *testing.T) {
 	b := suiteBlock(t)
-	if got := CheckParams(t.Context(), b); len(got) != 0 {
+	if got := CheckParams(t.Context(), NewKernel(Options{}), b); len(got) != 0 {
 		t.Fatalf("%+v", got)
 	}
 	delete(b.Params, "additionalProperties")
 	b.Params["properties"].(map[string]any)["password"].(map[string]any)["default"] = "x"
 	var codes []refusal.Code
-	for _, r := range CheckParams(t.Context(), b) {
+	for _, r := range CheckParams(t.Context(), NewKernel(Options{}), b) {
 		codes = append(codes, r.Code)
 	}
 	if !slices.Equal(codes, []refusal.Code{refusal.OfferingSchemaOpen, refusal.ParameterSensitive}) {

@@ -114,6 +114,7 @@ const (
 	SlotRequired              Code = "SlotRequired"
 	SlotTypeMismatch          Code = "SlotTypeMismatch"
 	DefaultOutOfRange         Code = "DefaultOutOfRange"
+	ParameterPrivileged       Code = "ParameterPrivileged"
 
 	// Delivery family: operations, decisions, principals and the dashboard's
 	// delivery API.
@@ -353,6 +354,7 @@ var catalog = []Entry{
 	{Code: SlotRequired, Family: FamilyParameters, Meaning: "Pacto checked the slots the block declares and a required one is empty", Next: "fill the slot with a block of the kind it names, pinned to its digest", MCP: "pacto_block_get"},
 	{Code: SlotTypeMismatch, Family: FamilyParameters, Meaning: "Pacto checked the block that fills a slot and it is of another kind than the slot names", Next: "fill the slot with a block of the kind it names", MCP: "pacto_block_get"},
 	{Code: DefaultOutOfRange, Family: FamilyParameters, Meaning: "Pacto checked each default of the block's parameters against its own node and one is outside it", Next: "set the default inside the bounds, enum, type or pattern of its node", MCP: "pacto_block_get"},
+	{Code: ParameterPrivileged, Family: FamilyParameters, Meaning: "Pacto checked the offering's parameters and one exposes a field that grants access, so a person approves its values", Next: "a person publishes: pacto block publish <kind>/<name>", MCP: "pacto_block_get", Person: true},
 
 	// delivery
 	{Code: NoPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked that an agent names the person it acts for and it names none", Next: "propose again with --on-behalf-of <person>", MCP: readOnly, Person: true},

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
 // fakeRegistry holds blocks by repo@digest and lists them in order.
@@ -71,6 +72,7 @@ type fakePlanner struct {
 	approvals []Approval
 	err       error
 	files     map[string][]byte
+	params    schemax.Doc
 }
 
 // observed is a producers file naming a producer a detection observed.
@@ -81,7 +83,7 @@ func (f *fakePlanner) Plan(_ context.Context, c Change) (Plan, error) {
 	if f.err != nil {
 		return Plan{}, f.err
 	}
-	return Plan{Declarations: []byte("service: " + c.Name), Files: f.files, IntentDigest: "sha256:intent"}, nil
+	return Plan{Declarations: []byte("service: " + c.Name), Files: f.files, Params: f.params, IntentDigest: "sha256:intent"}, nil
 }
 
 func (f *fakePlanner) Publish(_ context.Context, p Plan, a Approval) (Ref, error) {

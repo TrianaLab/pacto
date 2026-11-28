@@ -207,7 +207,7 @@ func TestResolveChecksProducers(t *testing.T) {
 func TestDefaultOutsideNodeIsDefaultOutOfRange(t *testing.T) {
 	b := suiteBlock(t)
 	b.Params["properties"].(map[string]any)["storageGi"].(map[string]any)["default"] = 900
-	if got := codesOf(CheckParams(t.Context(), b)); !slices.Equal(got, []refusal.Code{refusal.DefaultOutOfRange}) {
+	if got := codesOf(CheckParams(t.Context(), NewKernel(Options{}), b)); !slices.Equal(got, []refusal.Code{refusal.DefaultOutOfRange}) {
 		t.Fatalf("%v", got)
 	}
 }

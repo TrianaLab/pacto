@@ -9,11 +9,10 @@ import (
 	"strings"
 	"sync"
 
-	"gopkg.in/yaml.v3"
-
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/diff"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
 // Scratch starts a block from nothing: Dir is the folder a person wrote.
@@ -135,8 +134,10 @@ type Plan struct {
 	Change       Change
 	Declarations []byte
 	// Files are the draft's other files, by path, when it writes more than
-	// its declarations (a wrapped workload's schema and composition).
+	// its declarations (a wrapped workload's schema and composition), and
+	// Params the parameter schema it drafts, nil when it drafts none.
 	Files        map[string][]byte
+	Params       schemax.Doc
 	Diff         diff.Result
 	Impact       []Affected
 	Gates        []GateResult
@@ -279,8 +280,12 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	if err != nil {
 		return planned, err
 	}
-	if c.Kind == KindOffering && !removes(c) {
-		if planned.Refusals = append(planned.Refusals, k.producersOf(ctx, planned)...); len(planned.Refusals) > 0 {
+	if !removes(c) {
+		if c.Kind == KindOffering {
+			planned.Refusals = append(planned.Refusals, k.producersOf(ctx, planned)...)
+		}
+		planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, &planned)...)
+		if len(planned.Refusals) > 0 {
 			return planned, &planned.Refusals[0]
 		}
 	}
@@ -334,39 +339,18 @@ func (k *Kernel) producersOf(ctx context.Context, p Plan) []refusal.Refusal {
 	return out
 }
 
-// hostsProducer is whether one of files patches composed objects from the
-// offering's parameters: a YAML or JSON file with a fromFieldPath key.
-// ponytail: a key scan of each YAML or JSON file; the binding reader of
-// 512-S7b P4 reads the same keys in full.
-func hostsProducer(files map[string][]byte) bool {
-	for name, data := range files {
-		if !strings.HasSuffix(name, ".yaml") && !strings.HasSuffix(name, ".yml") && !strings.HasSuffix(name, ".json") {
-			continue
-		}
-		var doc any
-		if yaml.Unmarshal(data, &doc) == nil && hasKey(doc, "fromFieldPath") {
-			return true
-		}
+// checkDraft holds the parameters plan p drafts to the suite's parameter
+// checks, bindings included, and adds ParameterPrivileged to the codes that
+// need a person when one exposes a field that grants access.
+func (k *Kernel) checkDraft(ctx context.Context, spec KindSpec, p *Plan) []refusal.Refusal {
+	if p.Params == nil {
+		return nil
 	}
-	return false
-}
-
-// hasKey is whether key is a map key anywhere in v.
-func hasKey(v any, key string) bool {
-	switch x := v.(type) {
-	case map[string]any:
-		if _, ok := x[key]; ok {
-			return true
-		}
-		for _, e := range x {
-			if hasKey(e, key) {
-				return true
-			}
-		}
-	case []any:
-		return slices.ContainsFunc(x, func(e any) bool { return hasKey(e, key) })
-	}
-	return false
+	c := p.Change
+	draft := Block{Ref: Ref{Repo: path.Join(c.Registry, p.Name), Version: c.Version}, Kind: c.Kind, Name: p.Name, Params: p.Params, Files: p.Files}
+	_, person := checkBindings(ctx, k, spec, draft)
+	p.NeedsPerson = append(p.NeedsPerson, person...)
+	return CheckParams(ctx, k, draft)
 }
 
 // checkEdit is block.Check over the values c's edit gives the block they

@@ -59,7 +59,6 @@ const (
 
 // The reasons the kernel's rows record for fields their owners fill.
 const (
-	bindingsLater = "filled by 512-S7b P4"
 	noOwnSuite    = "no checks beyond the block suite"
 	grantsNothing = "grants nothing"
 )
@@ -73,15 +72,16 @@ func Kinds() []KindSpec {
 		{"helm.toolkit.fluxcd.io", "v2", "HelmRelease"}}
 	return []KindSpec{
 		{Kind: KindService, Document: doc, Adapter: "promoter", Person: destructive, SchemaSource: SchemaContract, Schema: contractSchema,
-			InUse: usesOf(KindService), InUseCode: refusal.VersionInUse, Writes: promoter, AuditPredicate: predicateSigned,
-			NA: map[string]string{"Bindings": bindingsLater, "Suite": noOwnSuite, "RBAC": grantsNothing}},
+			Bindings: unbound,
+			InUse:    usesOf(KindService), InUseCode: refusal.VersionInUse, Writes: promoter, AuditPredicate: predicateSigned,
+			NA: map[string]string{"Suite": noOwnSuite, "RBAC": grantsNothing}},
 		{Kind: KindOffering, Document: doc, Adapter: "crossplane", Consumed: true, Person: destructive, SchemaSource: SchemaProducerCRD,
-			Schema: contractSchema, InUse: usesOf(KindOffering), InUseCode: refusal.OfferingInUse, AuditPredicate: predicateAcceptance,
-			NA: map[string]string{"Schema": "the producer schema: 515-S5b", "Bindings": bindingsLater, "Suite": noOwnSuite,
+			Schema: contractSchema, Bindings: offeringBindings, InUse: usesOf(KindOffering), InUseCode: refusal.OfferingInUse, AuditPredicate: predicateAcceptance,
+			NA: map[string]string{"Schema": "the producer schema: 515-S5b", "Suite": noOwnSuite,
 				"Writes": "the claim kind comes from the producer: 515-S5b", "RBAC": grantsNothing}},
 		{Kind: KindGoldenPath, Document: doc, Adapter: "none", Consumed: true, Person: destructive, SchemaSource: SchemaTemplateVars,
-			Schema: contractSchema, InUseCode: refusal.GoldenPathInUse, AuditPredicate: predicateSigned,
-			NA: map[string]string{"Bindings": bindingsLater, "Suite": noOwnSuite, "InUse": "pending 515-S8",
+			Schema: contractSchema, Bindings: unbound, InUseCode: refusal.GoldenPathInUse, AuditPredicate: predicateSigned,
+			NA: map[string]string{"Suite": noOwnSuite, "InUse": "pending 515-S8",
 				"Writes": "a golden path writes nothing to a cluster", "RBAC": grantsNothing}},
 		pending(KindEnvironmentOffering, SchemaProducerCRD, refusal.BlockInUse, "515-S13"),
 		pending(KindLadder, SchemaSettings, refusal.LadderInUse, "511-S9"),

@@ -99,6 +99,7 @@ ProducerVersionMissing
 SlotRequired
 SlotTypeMismatch
 DefaultOutOfRange
+ParameterPrivileged
 NoPrincipal
 SelfPrincipal
 NotAPerson

@@ -67,10 +67,5 @@ func (k *Kernel) schemaRead(ctx context.Context, spec KindSpec, c Change) []refu
 	if err == nil {
 		return nil
 	}
-	code := refusal.RegistryUnreadable
-	if spec.SchemaSource == SchemaProducerCRD || spec.SchemaSource == SchemaClusterOpenAPI {
-		code = refusal.ClusterUnreachable
-	}
-	return []refusal.Refusal{*refusal.New(code, "schema", "reading the "+string(spec.SchemaSource)+" schema of a "+string(c.Kind)+
-		" block: "+err.Error()+"; nothing the change sets can be judged")}
+	return []refusal.Refusal{unreadableSchema(spec, c.Kind, err)}
 }

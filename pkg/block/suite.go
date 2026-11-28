@@ -111,11 +111,12 @@ func (k *Kernel) Test(ctx context.Context, r Ref) Report {
 }
 
 // CheckParams runs the suite's parameter checks on a draft block before it
-// is published: closed (T1), tiers (T2), defaults (T4) and sensitive (T3).
-func CheckParams(ctx context.Context, b Block) []refusal.Refusal {
+// is published: closed and bound (T1), tiers (T2), defaults (T4) and
+// sensitive (T3).
+func CheckParams(ctx context.Context, k *Kernel, b Block) []refusal.Refusal {
 	var out []refusal.Refusal
 	for _, c := range suite[1:5] {
-		out = append(out, c.run(ctx, nil, b)...)
+		out = append(out, c.run(ctx, k, b)...)
 	}
 	return out
 }
@@ -165,9 +166,10 @@ func paramsUnread(say bool) func(context.Context, *Kernel, Block) ([]refusal.Ref
 	}
 }
 
-// closedCheck: the parameters are a closed space (schemax.OpenPaths). A
-// block with no parameters has nothing open.
-func closedCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
+// closedCheck: the parameters are a closed space (schemax.OpenPaths) and
+// each binds to a field no wider than it, a privileged one only fixed or
+// enumerated (checkBindings). A block with no parameters has nothing open.
+func closedCheck(ctx context.Context, k *Kernel, b Block) []refusal.Refusal {
 	if b.Params == nil {
 		return nil
 	}
@@ -175,7 +177,8 @@ func closedCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
 	for _, p := range schemax.OpenPaths(map[string]any(b.Params)) {
 		out = append(out, *refusal.New(refusal.OfferingSchemaOpen, p, "the parameters are open at "+p))
 	}
-	return out
+	bound, _ := checkBindings(ctx, k, specOf(b.Kind), b)
+	return append(out, bound...)
 }
 
 // eachNode calls f on every schema node of b's parameters with its path.

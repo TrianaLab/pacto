@@ -31,7 +31,7 @@ func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 		p.Files = observedProducer(cmp.Or(c.Name, p.Name), c.Start.Inferred.String())
 		return p, err
 	case "wrap":
-		return planWrap(ctx, c)
+		return planWrap(c)
 	}
 	return block.Plan{}, block.NoStart(c)
 }
@@ -66,9 +66,9 @@ func offeringRequest(ctx context.Context, c block.Change) DeclareRequest {
 // planWrap drafts an offering from the running workload c's wrap start
 // names: wrapgen closes the chosen values into tiered parameters with
 // today's values as defaults and every sensitive value as a Secret
-// reference, and block.CheckParams holds the draft to T1 to T4. The intent
+// reference, and the kernel holds the drafted parameters to T1 to T4. The intent
 // digest names every file of the draft.
-func planWrap(ctx context.Context, c block.Change) (block.Plan, error) {
+func planWrap(c block.Change) (block.Plan, error) {
 	w := c.Start.Wrap
 	choices := make([]wrapgen.Choice, len(w.Choices))
 	for i, x := range w.Choices {
@@ -83,9 +83,7 @@ func planWrap(ctx context.Context, c block.Change) (block.Plan, error) {
 	if d.Files == nil {
 		return p, &p.Refusals[0] // wrapgen drafts nothing only when it refused
 	}
-	draft := block.Block{Kind: block.KindOffering, Name: p.Name, Params: schemaDoc(d.Files[wrapSchemaFile]), Files: d.Files}
-	p.Refusals = append(p.Refusals, block.CheckParams(ctx, draft)...)
-	p.Declarations, p.Files = d.Files[DefaultContractPath], d.Files
+	p.Declarations, p.Files, p.Params = d.Files[DefaultContractPath], d.Files, schemaDoc(d.Files[wrapSchemaFile])
 	h := sha256.New()
 	names := make([]string, 0, len(d.Files))
 	for name := range d.Files {

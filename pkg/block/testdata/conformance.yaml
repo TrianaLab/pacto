@@ -316,3 +316,47 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: unbound parameter
+    fixture: ""
+    input: "an offering parameter tier that no Composition patch reads, so it sets no field"
+    form: "pending: #600"
+    mcp: "pending: 510-S10"
+    check: n/a
+    plan: ParameterNotDeclared
+    publish: ParameterNotDeclared
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: parameter wider than its field
+    fixture: ""
+    input: "storageGi up to 900 bound to a field whose maximum is 500"
+    form: "pending: #600"
+    mcp: "pending: 510-S10"
+    check: n/a
+    plan: ParameterOutOfRange
+    publish: ParameterOutOfRange
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: privileged field tunable
+    fixture: ""
+    input: "a tunable parameter with no enum bound to spec.forProvider.serviceAccountName"
+    form: "pending: #600"
+    mcp: "pending: 510-S10"
+    check: n/a
+    plan: TierNotTunable
+    publish: TierNotTunable
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: privileged field exposed
+    fixture: ""
+    input: "a tunable parameter with an enum bound to spec.forProvider.serviceAccountName, which a person approves"
+    form: "pending: #600"
+    mcp: "pending: 510-S10"
+    check: n/a
+    plan: ParameterPrivileged
+    publish: ParameterPrivileged
+    admission: n/a
+    after_apply: n/a
+    kind: n/a

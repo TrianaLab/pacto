@@ -129,6 +129,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `SlotRequired` | Pacto checked the slots the block declares and a required one is empty | fill the slot with a block of the kind it names, pinned to its digest | `pacto_block_get` |
 | `SlotTypeMismatch` | Pacto checked the block that fills a slot and it is of another kind than the slot names | fill the slot with a block of the kind it names | `pacto_block_get` |
 | `DefaultOutOfRange` | Pacto checked each default of the block's parameters against its own node and one is outside it | set the default inside the bounds, enum, type or pattern of its node | `pacto_block_get` |
+| `ParameterPrivileged` | Pacto checked the offering's parameters and one exposes a field that grants access, so a person approves its values | a person publishes: pacto block publish &lt;kind&gt;/&lt;name&gt; | `pacto_block_get` |
 
 ## Delivery
 
