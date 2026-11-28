@@ -6,7 +6,7 @@
   import { deliveryInboxUrl, deliveryHistoryUrl, deliveryChangeUrl, fleetEntityUrl } from '../lib/router.ts';
   import { deliveryServiceUrl } from '../lib/deliveryLinks.svelte.ts';
   import { typeLabel, shortDigest, shortDigests, predictionLabel, decisionLabel, authTimeText, actorBadge,
-    undoCause, versionLabel, levelLabel, levelHelp, timeLabel, AUTONOMY_TYPE, RAMP_TYPE, TRUST_TYPE, isProvision, reasonWords, reasonAfter, gateLabel, andList, decisionAsked, classSourceLabel } from '../lib/delivery.ts';
+    undoCause, versionLabel, levelLabel, levelHelp, timeLabel, AUTONOMY_TYPE, RAMP_TYPE, TRUST_TYPE, isProvision, reasonWords, reasonAfter, gateLabel, verdictBadge, andList, decisionAsked, classSourceLabel } from '../lib/delivery.ts';
   import { changeSummary } from '../lib/changeFigure.ts';
   import ApprovalAccess from '../components/ApprovalAccess.svelte';
   import DeliveryLead from '../components/DeliveryLead.svelte';
@@ -132,11 +132,15 @@
   const closeFold = (id) => { const d = pageEl?.querySelector(`[data-testid="${id}"]`); if (d) d.open = false; };
   // What the decision rests on, before what it does: the prediction, the checks and the
   // services that made a person necessary, each from the plan the server recorded.
+  // A promote toward production carries the readiness gate's verdict (511-S7): its line
+  // says what the declared readiness scored against the minimum.
+  const readinessVerdict = $derived((st?.plan?.verdicts ?? []).find((v) => v.gate === 'pacto.readiness') ?? null);
   const restsOn = $derived.by(() => {
     if (!held || !st?.plan) return [];
     return [
       `What Pacto predicted: ${predictionLabel(st.plan.predicted).replace(/\.$/, '')}.`,
       checksMeta && `Checks: ${checksMeta}.`,
+      readinessVerdict && `${gateLabel(readinessVerdict.gate)}: ${verdictBadge(readinessVerdict).label || 'not decided'}${readinessVerdict.message ? `, ${readinessVerdict.message.replace(/\.$/, '')}` : ''}.`,
       consumers.length && `${consumers.length === 1 ? 'One service' : `${formatCount(consumers.length)} services`} made a person necessary: ${andList(consumers, 3)}.`,
     ].filter(Boolean);
   });

@@ -2071,12 +2071,12 @@ entries:
   - id: block.delivery-change.readiness
     kind: block
     page: Delivery change
-    pending: 511-S7
     question: Is the service ready for production?
     users: [approver]
     decision: keep
-    destination: the Production readiness line in the verdict list (P29)
-    reason: the readiness gate pacto.readiness and its verdicts are 511-S7's
+    destination: the Production readiness line in the verdict list and among what the decision rests on (P29, 511-S7)
+    cli: delivery explain
+    mcp: pacto_delivery_explain
     withPortal: keep
     mockup: '#/delivery/decisions/promote-billing'
   - id: block.delivery-change.details

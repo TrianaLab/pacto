@@ -1260,6 +1260,24 @@ describe('change detail', () => {
     named.destroy();
   });
 
+  it('says what the production readiness gate found among what the decision rests on (511-S7)', async () => {
+    const op = heldOperation();
+    const verdicts: Record<string, unknown>[] = [...op.operation.status.plan.verdicts,
+      { gate: 'pacto.readiness', phase: 'pre', result: 'Fail', message: 'readiness 62 is below minScore 70', citation: { code: 'READINESS_BELOW_MINIMUM' } }];
+    (op.operation.status.plan as Record<string, unknown>).verdicts = verdicts;
+    fns.operation.mockResolvedValue(op);
+    const r = render(DeliveryChangeView, { namespace: 'prod', name: 'op1' });
+    await settle();
+    const rests = r.target.querySelector('[data-testid="change-rests-on"]') as HTMLElement;
+    expect(text(rests)).toContain('Production readiness: Fail, readiness 62 is below minScore 70.');
+    r.destroy();
+    fns.operation.mockResolvedValue(heldOperation());
+    const none = render(DeliveryChangeView, { namespace: 'prod', name: 'op1' });
+    await settle();
+    expect(text(none.target.querySelector('[data-testid="change-rests-on"]') as HTMLElement)).not.toContain('Production readiness');
+    none.destroy();
+  });
+
   it('leads with the decision and folds the affected services, the checks and the details, opening the checks on a problem', async () => {
     const op = heldOperation();
     op.operation.status.plan.floor.consumers = ['a', 'b', 'c', 'd', 'e'];
