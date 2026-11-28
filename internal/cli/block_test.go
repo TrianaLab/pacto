@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -63,13 +64,15 @@ func (fakeRegistry) List(_ context.Context, q block.ListQuery) (block.ListPage, 
 	return block.ListPage{Blocks: []block.Block{fakeOffering}, Next: "1", Partial: "the index was partial: " + q.Registry}, nil
 }
 
-func (fakeRegistry) Head(context.Context, string) (string, error) { return "", nil }
+func (fakeRegistry) Head(context.Context, string) (string, error)           { return "", nil }
+func (fakeRegistry) Previous(context.Context, block.Ref) (block.Ref, error) { return block.Ref{}, nil }
 
 // blockWorld is a pacto block run against a fake kernel.
 type blockWorld struct {
 	planned, published block.Change
 	approval           block.Approval
 	refuse             error
+	sandbox            block.Sandbox
 }
 
 func (w *blockWorld) deps() deps {
@@ -77,7 +80,7 @@ func (w *blockWorld) deps() deps {
 	d.blockKernel = func(*app.Service) *block.Kernel {
 		p := fakePlanner{planned: &w.planned, published: &w.published, approval: &w.approval, refuse: w.refuse}
 		return block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: p, block.KindOffering: p, block.KindGoldenPath: p},
-			Registry: fakeRegistry{}, Facts: func(context.Context) block.Facts {
+			Registry: fakeRegistry{}, Sandbox: w.sandbox, Facts: func(context.Context) block.Facts {
 				return block.Facts{Read: true, Trust: &block.Trust{Signers: []string{"ana@acme.com"}}}
 			}})
 	}
@@ -446,6 +449,44 @@ func TestBlockTest(t *testing.T) {
 	}
 	if out, _, err = w.run(t, "test", ref, "-o", "json"); err != nil || !strings.Contains(out, `"Verdict": "incomplete"`) {
 		t.Fatalf("%v %s", err, out)
+	}
+}
+
+// fakeSandbox starts sandbox-1, or answers err.
+type fakeSandbox struct{ err error }
+
+func (f fakeSandbox) Start(context.Context, block.Block, map[string]any, time.Time) (string, error) {
+	return "sandbox-1", f.err
+}
+
+// TestBlockTestSandboxCLI: --sandbox starts a test instance that expires,
+// says why none started, and exits 1 when it was refused; with --intent the
+// draft of the reviewed plan is tested, and a plan that moved is refused.
+func TestBlockTestSandboxCLI(t *testing.T) {
+	noKube(t)
+	w := &blockWorld{}
+	out, _, err := w.run(t, "test", fakeRef, "--sandbox")
+	if err != nil || !strings.Contains(out, "sandbox: not started: no sandbox is configured") || !strings.Contains(out, "  11 parameters render not run\n     no renderer") {
+		t.Fatalf("%v %q", err, out)
+	}
+	w.sandbox = fakeSandbox{}
+	if out, _, err = w.run(t, "test", fakeRef, "--sandbox"); err != nil || !strings.Contains(out, "sandbox: sandbox-1, expires 20") {
+		t.Fatalf("%v %q", err, out)
+	}
+	w.sandbox = fakeSandbox{err: refusal.New(refusal.ProvisionTooLarge, "sandbox", "too big")}
+	if out, _, err = w.run(t, "test", fakeRef, "--sandbox"); !isCode(err, refusal.ProvisionTooLarge) || !strings.Contains(out, "sandbox: ProvisionTooLarge: too big") {
+		t.Fatalf("%v %q", err, out)
+	}
+	if out, _, err = w.run(t, "test", "offering/pg", "--start", "inferred:r/x:1", "--registry", "r/acme", "--version", "1.1.0", "--intent", "sha256:i"); err != nil || !strings.HasPrefix(out, "r/acme/pg:1.1.0: incomplete\n") || w.planned.Name != "pg" {
+		t.Fatalf("%v %q", err, out)
+	}
+	if out, _, err = w.run(t, "test", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:old"); !isCode(err, refusal.PlanStale) {
+		t.Fatalf("%v %q", err, out)
+	}
+	for _, args := range [][]string{{"test"}, {"test", "--intent", "sha256:i"}, {"test", "service", "--start", "workload:billing/invoices", "--registry", "r/acme", "--intent", "sha256:i"}} {
+		if _, _, err := w.run(t, args...); err == nil {
+			t.Errorf("%v: no error", args)
+		}
 	}
 }
 

@@ -33,13 +33,17 @@ var planElsewhere = map[string]string{
 	"slot type mismatch":               "pkg/block TestResolveSlots",
 	"default out of range":             "pkg/block TestDefaultOutsideNodeIsDefaultOutOfRange",
 	"bundled offering unavailable in a ladder environment": "pending 515-S8, the DM-09 rule's emitter",
-	"offering in use":    "pkg/block TestDeleteInUseRefusedWithCode",
-	"version in use":     "pkg/block TestRetireVersionInUse",
-	"golden path in use": "pending 515-S8",
-	"ladder in use":      "pending 511-S9",
-	"placement in use":   "pending 511-S9",
-	"catalog in use":     "pending 515-S14",
-	"block in use":       "pending 515-S5b",
+	"offering in use":                "pkg/block TestDeleteInUseRefusedWithCode",
+	"version in use":                 "pkg/block TestRetireVersionInUse",
+	"golden path in use":             "pending 515-S8",
+	"ladder in use":                  "pending 511-S9",
+	"placement in use":               "pending 511-S9",
+	"catalog in use":                 "pending 515-S14",
+	"block in use":                   "pending 515-S5b",
+	"unbound parameter":              "pkg/block TestUnboundParameterNotDeclared",
+	"parameter wider than its field": "pkg/block TestWiderThanBoundIsOutOfRange",
+	"privileged field tunable":       "pkg/block TestPrivilegedTunableIsTierNotTunable",
+	"privileged field exposed":       "pkg/block TestPrivilegedEnumNeedsPerson",
 }
 
 // conformancePlanner is a planner that plans nothing: the rows are judged
@@ -67,6 +71,10 @@ func (g conformanceRegistry) List(context.Context, block.ListQuery) (block.ListP
 
 func (g conformanceRegistry) Head(context.Context, string) (string, error) {
 	return "", nil
+}
+
+func (g conformanceRegistry) Previous(context.Context, block.Ref) (block.Ref, error) {
+	return block.Ref{}, nil
 }
 
 // readConformance reads a file of the conformance fixtures.

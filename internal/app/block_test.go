@@ -292,7 +292,7 @@ func TestBlockRegistryResolve(t *testing.T) {
 func TestBlockTestThroughTheRealRegistry(t *testing.T) {
 	e := newCreateEnv(t, nil)
 	k := e.svc.BlockKernel()
-	rep := k.Test(t.Context(), block.Ref{Repo: e.host + "/acme/postgresql", Digest: e.pg})
+	rep := k.Test(t.Context(), block.Ref{Repo: e.host + "/acme/postgresql", Digest: e.pg}, block.TestOptions{})
 	if rep.Verdict != block.VerdictFailed || rep.Checks[1].Refusals[0].Code != refusal.ParameterNotDeclared {
 		t.Fatalf("no producer: %+v", rep)
 	}
@@ -302,13 +302,13 @@ func TestBlockTestThroughTheRealRegistry(t *testing.T) {
 		"configuration/provisioning.schema.json": pgSchema,
 		block.ProducersFile:                      "producers:\n  - {name: postgresql, observed: \"k8s:db/postgresql\"}\n",
 	}, nil)
-	rep = k.Test(t.Context(), block.Ref{Repo: e.host + "/acme/pg-observed", Digest: pg})
+	rep = k.Test(t.Context(), block.Ref{Repo: e.host + "/acme/pg-observed", Digest: pg}, block.TestOptions{})
 	if rep.Verdict != block.VerdictIncomplete || rep.Checks[0].Verdict != block.VerdictNotRun || rep.Checks[0].Refusals[0].Code != refusal.BlockSignatureUnverified {
 		t.Fatalf("%+v", rep)
 	}
 	d := e.publishBundle(t, e.host+"/acme/refd", "1.0.0", map[string]string{
 		"pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: refd, version: 1.0.0, offering: refd}\nconfigurations:\n  - {name: p, ref: \"oci://reg.io/acme/base:1.0.0\"}\n"}, nil)
-	rep = k.Test(t.Context(), block.Ref{Repo: e.host + "/acme/refd", Version: "1.0.0", Digest: d})
+	rep = k.Test(t.Context(), block.Ref{Repo: e.host + "/acme/refd", Version: "1.0.0", Digest: d}, block.TestOptions{})
 	for _, c := range rep.Checks[1:5] {
 		if c.Verdict != block.VerdictNotRun {
 			t.Errorf("ref schema: check %d %s", c.Check, c.Verdict)
@@ -377,6 +377,37 @@ func TestBlockRegistryHead(t *testing.T) {
 	}
 	if _, err := g.Head(with(&faultyRegistry{Registry: real, tags: errors.New("timeout")}), e.host+"/acme/web"); err == nil {
 		t.Fatal("a failed listing read as no repository")
+	}
+}
+
+// TestBlockRegistryPrevious: Previous is the newest version below the one
+// asked for, pinned by digest, none below the first; a failed listing or
+// head is the store's error.
+func TestBlockRegistryPrevious(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	files := func(v string) map[string]string {
+		return map[string]string{"pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: web, version: " + v + ", offering: web}\n"}
+	}
+	d1 := e.publishBundle(t, e.host+"/acme/web", "1.0.0", files("1.0.0"), nil)
+	e.publishBundle(t, e.host+"/acme/web", "1.1.0", files("1.1.0"), nil)
+	g, repo := blockRegistry{e.svc}, e.host+"/acme/web"
+	if got, err := g.Previous(t.Context(), block.Ref{Repo: repo, Version: "1.1.0"}); err != nil || got != (block.Ref{Repo: repo, Version: "1.0.0", Digest: d1}) {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if got, err := g.Previous(t.Context(), block.Ref{Repo: repo, Version: "1.0.0"}); err != nil || got.Digest != "" {
+		t.Fatalf("first: %+v %v", got, err)
+	}
+	with := func(reg publish.Registry) context.Context {
+		return WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Store: reg}})
+	}
+	real := e.svc.store(DeclareRequest{})
+	for _, reg := range []publish.Registry{&faultyRegistry{Registry: real, tags: errors.New("timeout")}, &faultyRegistry{Registry: real, head: errors.New("timeout")}} {
+		if _, err := g.Previous(with(reg), block.Ref{Repo: repo, Version: "1.1.0"}); err == nil {
+			t.Fatal("a failed read answered no version before")
+		}
+	}
+	if got, err := g.Previous(with(&faultyRegistry{Registry: real, vanish: "1.0.0"}), block.Ref{Repo: repo, Version: "1.1.0"}); err != nil || got.Digest != "" {
+		t.Fatalf("vanished: %+v %v", got, err)
 	}
 }
 

@@ -256,40 +256,101 @@ func newBlockCheckCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 }
 
 func newBlockTestCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
-	var output string
+	var a blockArgs
+	var planFile string
+	var opts block.TestOptions
 	cmd := &cobra.Command{
-		Use:   "test <oci://repo:version@digest>",
-		Short: "Run a published block's conformance suite",
+		Use:   "test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>",
+		Short: "Run a published block's conformance suite, or a reviewed plan's",
 		Long: `Runs the conformance suite on the block the reference pins: its identity and
 signature, a closed and bounded parameter space, tiers, defaults, sensitive
 values, outputs and requirements, composition and that the files of the
-block's own checks are in the bundle (Pacto never runs them). A check that
-does not run, or cannot be judged on what was read (a signature nobody
-verified), keeps the verdict incomplete, never passed. A failed check exits 1.`,
-		Args: cobra.ExactArgs(1),
+block's own checks are in the bundle (Pacto never runs them). Then it
+renders every parameter at its minimum, default and maximum, re-applies and
+rolls back the render as a dry run and checks every object carries the
+block's labels; without a renderer or an applier those checks do not run,
+and a kind no adapter applies has no re-apply or rollback (n/a).
+
+With --intent (or --plan) and the arguments of pacto block plan, it tests
+the draft that plan would publish, refused when the plan moved since you
+reviewed it. --sandbox also starts a test instance that expires on its own.
+
+A check that does not run, or cannot be judged on what was read (a signature
+nobody verified), keeps the verdict incomplete, never passed. A failed check
+exits 1.`,
+		Example: `  # Test a published block
+  pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:...
+
+  # Test the plan you reviewed, and start a sandbox instance of it
+  pacto block test offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --intent sha256:... --sandbox`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			rep := d.blockKernel(svc).Test(cmd.Context(), block.ParseRef(args[0]))
-			var failed error
-			for _, c := range rep.Checks {
-				if c.Verdict == block.VerdictFailed {
-					failed = &c.Refusals[0] // a failed check carries its refusals
-					break
+			var rep block.Report
+			if planFile == "" && a.req.IntentDigest == "" {
+				if len(args) == 0 {
+					return refusal.New(refusal.ArgumentInvalid, "<ref>", "name the block to test by its pinned reference, or a plan with --intent or --plan")
 				}
-			}
-			if blockJSON(v, output) {
-				return printJSONExit(cmd, rep, failed)
-			}
-			w := cmd.OutOrStdout()
-			_, _ = fmt.Fprintf(w, "%s: %s\n", rep.Ref.String(), rep.Verdict)
-			for _, c := range rep.Checks {
-				_, _ = fmt.Fprintf(w, "  %2d %-12s %s\n", c.Check, c.Name, c.Verdict)
-				for _, r := range c.Refusals {
-					_, _ = fmt.Fprintf(w, "     %s %s: %s\n", r.Code, r.Path, r.Message)
+				rep = d.blockKernel(svc).Test(cmd.Context(), block.ParseRef(args[0]), opts)
+			} else {
+				p, err := a.publishPlan(planFile, args)
+				if err != nil {
+					return err
 				}
+				bc, err := a.caller(cmd, svc, d, p.Change)
+				if err != nil {
+					return err
+				}
+				rep = d.blockKernel(svc).TestPlan(app.WithBlockCaller(cmd.Context(), bc), p, opts)
 			}
-			return failed
+			return printBlockTest(cmd, v, a.output, rep)
 		},
 	}
-	cmd.Flags().StringVarP(&output, "output", "o", "text", "output: text or json")
+	a.register(cmd.Flags())
+	f := cmd.Flags()
+	f.Lookup("output").Usage = "output: text or json"
+	f.StringVar(&planFile, "plan", "", "the plan pacto block plan -o json printed, to test its draft")
+	f.StringVar(&a.req.IntentDigest, "intent", "", "the intent digest of the plan you reviewed, to test its draft: a plan that moved is refused")
+	f.BoolVar(&opts.Sandbox, "sandbox", false, "also start a test instance of the block that expires on its own")
 	return cmd
+}
+
+// printBlockTest prints a test report: a failed check, or a refused
+// sandbox, exits 1 with its first refusal.
+func printBlockTest(cmd *cobra.Command, v *viper.Viper, output string, rep block.Report) error {
+	var failed error
+	for _, c := range rep.Checks {
+		if c.Verdict == block.VerdictFailed {
+			failed = &c.Refusals[0] // a failed check carries its refusals
+			break
+		}
+	}
+	if sb := rep.Sandbox; failed == nil && sb != nil && len(sb.Refusals) > 0 {
+		failed = &sb.Refusals[0]
+	}
+	if blockJSON(v, output) {
+		return printJSONExit(cmd, rep, failed)
+	}
+	w := cmd.OutOrStdout()
+	_, _ = fmt.Fprintf(w, "%s: %s\n", rep.Ref.String(), rep.Verdict)
+	for _, c := range rep.Checks {
+		_, _ = fmt.Fprintf(w, "  %2d %-12s %s\n", c.Check, c.Name, c.Verdict)
+		if c.Why != "" {
+			_, _ = fmt.Fprintf(w, "     %s\n", c.Why)
+		}
+		for _, r := range c.Refusals {
+			_, _ = fmt.Fprintf(w, "     %s %s: %s\n", r.Code, r.Path, r.Message)
+		}
+	}
+	if sb := rep.Sandbox; sb != nil {
+		switch {
+		case sb.Operation != "":
+			_, _ = fmt.Fprintf(w, "sandbox: %s, expires %s\n", sb.Operation, sb.Expires)
+		case sb.Why != "":
+			_, _ = fmt.Fprintf(w, "sandbox: not started: %s\n", sb.Why)
+		}
+		for _, r := range sb.Refusals {
+			_, _ = fmt.Fprintf(w, "sandbox: %s: %s\n", r.Code, r.Message)
+		}
+	}
+	return failed
 }

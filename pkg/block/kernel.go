@@ -147,7 +147,10 @@ type Plan struct {
 	// ("" for a new block) and FactsDigest the digest of what the plan read
 	// about its uses; IntentDigest binds both, and publish compares them.
 	BaseDigest, FactsDigest string
-	Refusals                []refusal.Refusal
+	// Render is the objects the draft writes at its defaults, every secret
+	// value scrubbed; nil with no renderer.
+	Render   []Object
+	Refusals []refusal.Refusal
 	// plannerIntent is the planner's own intent digest, before the kernel
 	// bound the head and facts to it.
 	plannerIntent string
@@ -167,23 +170,30 @@ type Planner interface {
 }
 
 // Resolver reads published blocks: one by its pinned reference, a page of
-// those a registry lists, and the digest of a repository's newest version
-// ("" when the repository holds none).
+// those a registry lists, the digest of a repository's newest version (""
+// when the repository holds none) and the pinned reference of the newest
+// version before r's (no digest when there is none).
 type Resolver interface {
 	Resolve(ctx context.Context, r Ref) (Block, error)
 	List(ctx context.Context, q ListQuery) (ListPage, error)
 	Head(ctx context.Context, repo string) (digest string, err error)
+	Previous(ctx context.Context, r Ref) (Ref, error)
 }
 
 // Options are a kernel's planners, its registry, how it reads the
-// installation facts (nil reads none) and who uses a block of a kind in the
+// installation facts (nil reads none), who uses a block of a kind in the
 // caller's view (nil reads none, so nothing is deleted or retired; hidden
-// uses are counted, never named).
+// uses are counted, never named), and the ports that render, dry-run and
+// start a sandbox instance of a block: a nil port leaves the checks that
+// need it not run, never passed.
 type Options struct {
 	Planners map[Kind]Planner
 	Registry Resolver
 	Facts    func(context.Context) Facts
 	Uses     func(ctx context.Context, kind Kind, r Ref) ([]Use, error)
+	Renderer Renderer
+	Applier  Applier
+	Sandbox  Sandbox
 }
 
 // ListQuery asks for one page of a registry's blocks of Kind (every kind
@@ -285,6 +295,9 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 			planned.Refusals = append(planned.Refusals, k.producersOf(ctx, planned)...)
 		}
 		planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, &planned)...)
+		var refused []refusal.Refusal
+		planned.Render, refused = k.render(ctx, draftOf(planned))
+		planned.Refusals = append(planned.Refusals, refused...)
 		if len(planned.Refusals) > 0 {
 			return planned, &planned.Refusals[0]
 		}
@@ -346,8 +359,7 @@ func (k *Kernel) checkDraft(ctx context.Context, spec KindSpec, p *Plan) []refus
 	if p.Params == nil {
 		return nil
 	}
-	c := p.Change
-	draft := Block{Ref: Ref{Repo: path.Join(c.Registry, p.Name), Version: c.Version}, Kind: c.Kind, Name: p.Name, Params: p.Params, Files: p.Files}
+	draft := draftOf(*p)
 	_, person := checkBindings(ctx, k, spec, draft)
 	p.NeedsPerson = append(p.NeedsPerson, person...)
 	return CheckParams(ctx, k, draft)
@@ -376,7 +388,8 @@ func (k *Kernel) facts(ctx context.Context) Facts {
 
 // Publish writes p through its kind's planner: a person's approval signs,
 // an agent's writes a draft. A plan with refusals, or with no intent
-// digest, writes nothing; a delete or retire is checked for uses again,
+// digest, writes nothing; an object its render writes without the block's
+// labels is ObjectNotLabeled; a delete or retire is checked for uses again,
 // and a plan whose block head or facts moved since it was planned is
 // PlanStale, so two plans from the same head cannot both publish.
 func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
@@ -390,6 +403,9 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if err != nil {
 		return Ref{}, err
 	}
+	if err := k.labelled(ctx, pl, spec, p); err != nil {
+		return Ref{}, err
+	}
 	var uses []Use
 	if removes(p.Change) {
 		var r *refusal.Refusal
@@ -401,6 +417,28 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 		return Ref{}, err
 	}
 	return pl.Publish(ctx, p, a)
+}
+
+// labelled refuses publishing p when an object its draft renders lacks the
+// block's labels. The draft is planned and rendered again, never read from
+// p, so a plan cannot carry a render of its own; with no renderer nothing
+// is rendered.
+func (k *Kernel) labelled(ctx context.Context, pl Planner, spec KindSpec, p Plan) error {
+	if k.o.Renderer == nil || removes(p.Change) {
+		return nil
+	}
+	fresh, err := pl.Plan(ctx, p.Change)
+	if err != nil {
+		return err
+	}
+	fresh.Change, fresh.Name = p.Change, cmp.Or(fresh.Name, p.Name)
+	draft := draftOf(fresh)
+	objs, refused := k.render(ctx, draft)
+	refused = append(refused, CheckLabels(written(spec, objs), blockLabels(draft))...)
+	if len(refused) > 0 {
+		return &refused[0]
+	}
+	return nil
 }
 
 // List is one page of the registry's blocks, at most MaxListPage.

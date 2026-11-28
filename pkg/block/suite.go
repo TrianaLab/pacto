@@ -3,6 +3,7 @@ package block
 import (
 	"context"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 
@@ -17,85 +18,112 @@ import (
 const (
 	VerdictPassed = "passed"
 	VerdictFailed = "failed"
-	// VerdictNotRun is a check this Pacto does not run yet.
+	// VerdictNotRun is a check this Pacto does not run yet, or could not
+	// run on what it was given.
 	VerdictNotRun = "not run"
+	// VerdictNotApplicable is a check that does not apply to the block (a
+	// kind no adapter applies): it never makes a report incomplete.
+	VerdictNotApplicable = "n/a"
 	// VerdictIncomplete is a report with no failed check and one not run:
 	// never read as passed.
 	VerdictIncomplete = "incomplete"
 )
 
-// CheckResult is one suite check's verdict and the refusals that failed it.
+// CheckResult is one suite check's verdict, the refusals that failed it and
+// why it did not run or does not apply.
 type CheckResult struct {
 	Check    int
 	Name     string
 	Verdict  string
+	Why      string `json:",omitempty"`
 	Refusals []refusal.Refusal
 }
 
 // Report is the conformance suite's verdict about one block, by digest:
 // failed when a check failed, incomplete when one did not run, passed only
-// when every check ran and passed.
+// when every check ran and passed or does not apply; and the sandbox
+// instance the test started, when it asked for one.
 type Report struct {
 	Ref     Ref
 	Verdict string
 	Checks  []CheckResult
+	Sandbox *SandboxResult `json:",omitempty"`
 }
 
-// SuiteCheck is one numbered check of the suite; a nil run is not run yet.
-// unknown, when set and run refused nothing, says the check could not be
-// judged on what was read: it is then not run, with the refusals that say
-// why, never passed.
+// SuiteCheck is one numbered check of the suite; a nil run and judge is not
+// run yet. unknown, when set and run refused nothing, says the check could
+// not be judged on what was read: it is then not run, with the refusals
+// that say why, never passed. judge, for a check that needs a port, answers
+// its own verdict and why when it did not run or does not apply ("" when
+// the refusals decide).
 type SuiteCheck struct {
 	n       int
 	name    string
 	run     func(context.Context, *Kernel, Block) []refusal.Refusal
 	unknown func(context.Context, *Kernel, Block) ([]refusal.Refusal, bool)
+	judge   func(context.Context, *Kernel, Block) (verdict, why string, out []refusal.Refusal)
 }
 
 // suite is the block conformance suite, in order. Checks 7 (upgrade
 // grading) and 9 (adapter render) are not run yet. Check 10 checks the
-// block's own suite files are in the bundle; Pacto never runs them.
+// block's own suite files are in the bundle; Pacto never runs them. Checks
+// 11 to 14 render, re-apply, roll back and label-check through the
+// kernel's ports, not run without them.
 var suite = []SuiteCheck{
-	{1, "identity and signature", identityCheck, signerUnknown},
-	{2, "closed and bounded", closedCheck, paramsUnread(true)},
-	{3, "tiers", tiersCheck, paramsUnread(false)},
-	{4, "defaults", defaultsCheck, paramsUnread(false)},
-	{5, "sensitive", sensitiveCheck, paramsUnread(false)},
-	{6, "outputs and requirements", outputsCheck, nil},
-	{7, "upgrade", nil, nil},
-	{8, "composition", compositionCheck, nil},
-	{9, "render", nil, nil},
-	{10, "own suite files", ownSuiteCheck, nil},
+	{n: 1, name: "identity and signature", run: identityCheck, unknown: signerUnknown},
+	{n: 2, name: "closed and bounded", run: closedCheck, unknown: paramsUnread(true)},
+	{n: 3, name: "tiers", run: tiersCheck, unknown: paramsUnread(false)},
+	{n: 4, name: "defaults", run: defaultsCheck, unknown: paramsUnread(false)},
+	{n: 5, name: "sensitive", run: sensitiveCheck, unknown: paramsUnread(false)},
+	{n: 6, name: "outputs and requirements", run: outputsCheck},
+	{n: 7, name: "upgrade"},
+	{n: 8, name: "composition", run: compositionCheck},
+	{n: 9, name: "render"},
+	{n: 10, name: "own suite files", run: ownSuiteCheck},
+	{n: 11, name: "parameters render", judge: renderCheck},
+	{n: 12, name: "re-apply", judge: reapplyCheck},
+	{n: 13, name: "rollback", judge: rollbackCheck},
+	{n: 14, name: "labels", judge: labelsCheck},
 }
 
-// Test runs the conformance suite on the block r pins. A block that cannot
-// be read fails check 1 and runs no other.
-func (k *Kernel) Test(ctx context.Context, r Ref) Report {
-	rep := Report{Ref: r}
+// Test runs the conformance suite on the block r pins, and starts the
+// sandbox instance opts asks for. A block that cannot be read fails check 1
+// and runs no other.
+func (k *Kernel) Test(ctx context.Context, r Ref, opts TestOptions) Report {
 	b, err := k.resolve(ctx, r)
-	for _, c := range suite {
-		res := CheckResult{Check: c.n, Name: c.name, Verdict: VerdictNotRun}
-		switch {
-		case err != nil && c.n == 1:
-			res.Refusals = []refusal.Refusal{*err}
-		case err == nil && c.run != nil:
-			res.Refusals = c.run(ctx, k, b)
-		default:
-			rep.Checks = append(rep.Checks, res)
-			continue
+	return k.test(ctx, r, b, err, opts)
+}
+
+// TestPlan runs the suite on the draft plan p would publish: the change is
+// planned again and must still carry p's intent digest, so the verdict is
+// about the plan a person reviewed. A plan with no intent digest, refused,
+// or moved since fails check 1 and runs no other.
+func (k *Kernel) TestPlan(ctx context.Context, p Plan, opts TestOptions) Report {
+	r := Ref{Repo: path.Join(p.Change.Registry, p.Name)}
+	if p.IntentDigest == "" {
+		return k.test(ctx, r, Block{}, refusal.New(refusal.IntentRequired, "plan", "testing a plan takes its intent digest: plan the change first"), opts)
+	}
+	fresh, err := k.PlanChange(ctx, p.Change)
+	if err != nil {
+		re, ok := refusal.As(err)
+		if !ok {
+			re = refusal.New(refusal.ArgumentInvalid, "plan", err.Error())
 		}
-		if len(res.Refusals) == 0 && c.unknown != nil {
-			if why, unknown := c.unknown(ctx, k, b); unknown {
-				res.Refusals = why
-				rep.Checks = append(rep.Checks, res)
-				continue
-			}
-		}
-		res.Verdict = VerdictPassed
-		if len(res.Refusals) > 0 {
-			res.Verdict = VerdictFailed
-		}
-		rep.Checks = append(rep.Checks, res)
+		return k.test(ctx, r, Block{}, re, opts)
+	}
+	if fresh.IntentDigest != p.IntentDigest {
+		return k.test(ctx, r, Block{}, stale("the block, its head or what uses it moved since the plan you passed"), opts)
+	}
+	b := draftOf(fresh)
+	return k.test(ctx, b.Ref, b, nil, opts)
+}
+
+// test runs the suite on b (unreadable when err is set) and the row's own
+// checks after it.
+func (k *Kernel) test(ctx context.Context, r Ref, b Block, err *refusal.Refusal, opts TestOptions) Report {
+	rep := Report{Ref: r}
+	for _, c := range slices.Concat(suite, specOf(b.Kind).Suite) {
+		rep.Checks = append(rep.Checks, k.runCheck(ctx, c, b, err))
 	}
 	rep.Verdict = VerdictPassed
 	for _, c := range rep.Checks {
@@ -107,7 +135,43 @@ func (k *Kernel) Test(ctx context.Context, r Ref) Report {
 			rep.Verdict = VerdictIncomplete
 		}
 	}
+	if opts.Sandbox && err == nil {
+		rep.Sandbox = k.sandbox(ctx, b, opts.Approval)
+	}
 	return rep
+}
+
+// runCheck is c's verdict on b, unreadable when err is set.
+func (k *Kernel) runCheck(ctx context.Context, c SuiteCheck, b Block, err *refusal.Refusal) CheckResult {
+	res := CheckResult{Check: c.n, Name: c.name, Verdict: VerdictNotRun}
+	switch {
+	case err != nil && c.n == 1:
+		res.Refusals = []refusal.Refusal{*err}
+	case err != nil:
+		return res
+	case c.judge != nil:
+		var verdict string
+		verdict, res.Why, res.Refusals = c.judge(ctx, k, b)
+		if verdict != "" {
+			res.Verdict = verdict
+			return res
+		}
+	case c.run != nil:
+		res.Refusals = c.run(ctx, k, b)
+		if len(res.Refusals) == 0 && c.unknown != nil {
+			if why, unknown := c.unknown(ctx, k, b); unknown {
+				res.Refusals = why
+				return res
+			}
+		}
+	default:
+		return res
+	}
+	res.Verdict = VerdictPassed
+	if len(res.Refusals) > 0 {
+		res.Verdict = VerdictFailed
+	}
+	return res
 }
 
 // CheckParams runs the suite's parameter checks on a draft block before it
@@ -301,9 +365,18 @@ func outputsCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
 }
 
 // compositionCheck: everything the block requires resolves by digest, with
-// no cycle.
+// no cycle; a draft, not yet published, from what it requires.
 func compositionCheck(ctx context.Context, k *Kernel, b Block) []refusal.Refusal {
-	_, out := k.Resolve(ctx, []Ref{b.Ref})
+	refs := []Ref{b.Ref}
+	if b.Ref.Digest == "" {
+		refs = nil
+		for _, q := range b.Requires {
+			if q.Ref != "" {
+				refs = append(refs, ParseRef(q.Ref))
+			}
+		}
+	}
+	_, out := k.Resolve(ctx, refs)
 	return out
 }
 

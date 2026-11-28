@@ -39,8 +39,8 @@ func TestOfferingWithoutProducerAtPublish(t *testing.T) {
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.OfferingWithoutProducer || r.Path != ProducersFile || len(p.Refusals) != 1 {
 		t.Fatalf("%+v %v", p, err)
 	}
-	p, err = planOffering(t, nil, map[string][]byte{ProducersFile: []byte("producers:\n  - name: aws\n    cost: none\n")})
-	if r, ok := refusal.As(err); !ok || r.Code != refusal.ContractInvalid || !strings.Contains(r.Message, "cost") {
+	p, err = planOffering(t, nil, map[string][]byte{ProducersFile: []byte("producers:\n  - name: aws\n    price: none\n")})
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ContractInvalid || !strings.Contains(r.Message, "price") {
 		t.Fatalf("%+v %v", p, err)
 	}
 }

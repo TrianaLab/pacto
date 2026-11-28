@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // BlockKernel is the kernel every block goes through, with this service's
@@ -134,6 +135,28 @@ func (g blockRegistry) Head(ctx context.Context, repo string) (string, error) {
 		return "", err
 	}
 	return r.Digest, nil
+}
+
+// Previous is the pinned reference of the newest version of r's repository
+// below r's version, no digest when none is, read through the registry the
+// caller's declare engine writes to.
+func (g blockRegistry) Previous(ctx context.Context, r block.Ref) (block.Ref, error) {
+	reg := g.s.store(blockCaller(ctx).Declare)
+	tags, err := reg.Tags(ctx, r.Repo)
+	if err != nil {
+		return block.Ref{}, err
+	}
+	for _, t := range semver.Filter(tags) {
+		if semver.Compare(t, r.Version) >= 0 {
+			continue
+		}
+		head, err := reg.Head(ctx, r.Repo+":"+t)
+		if err != nil || head == nil {
+			return block.Ref{}, err
+		}
+		return block.Ref{Repo: r.Repo, Version: t, Digest: head.Digest}, nil
+	}
+	return block.Ref{}, nil
 }
 
 // List is one page of the blocks the registry's organization index lists,

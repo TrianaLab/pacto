@@ -125,7 +125,8 @@ const ProducersFile = "producers.yaml"
 const maxProducers = 32
 
 // ReadProducers reads a producers file: producers: [{name, ref}] or, for a
-// producer a detection observed, [{name, observed}]. An unknown key, an
+// producer a detection observed, [{name, observed}], each with the cost it
+// declares (none, or unset). An unknown key, an
 // entry with no name or with neither or both of ref and observed, and more
 // than maxProducers entries are refused.
 func ReadProducers(data []byte) ([]Requirement, error) {
@@ -134,6 +135,7 @@ func ReadProducers(data []byte) ([]Requirement, error) {
 			Name     string `yaml:"name"`
 			Ref      string `yaml:"ref"`
 			Observed string `yaml:"observed"`
+			Cost     string `yaml:"cost"`
 		} `yaml:"producers"`
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
@@ -149,7 +151,7 @@ func ReadProducers(data []byte) ([]Requirement, error) {
 		if p.Name == "" || (p.Ref == "") == (p.Observed == "") {
 			return nil, fmt.Errorf("%s: producers[%d] names a producer and exactly one of ref and observed", ProducersFile, i)
 		}
-		out = append(out, Requirement{Kind: RequirementProducer, Name: p.Name, Ref: p.Ref, Observed: p.Observed})
+		out = append(out, Requirement{Kind: RequirementProducer, Name: p.Name, Ref: p.Ref, Observed: p.Observed, Cost: p.Cost})
 	}
 	return out, nil
 }

@@ -17,6 +17,7 @@ type fakeRegistry struct {
 	order   []string
 	err     error
 	headErr error
+	prevErr error
 }
 
 func (f *fakeRegistry) add(b Block) *fakeRegistry {
@@ -64,6 +65,23 @@ func (f *fakeRegistry) Head(_ context.Context, repo string) (string, error) {
 		}
 	}
 	return "", nil
+}
+
+// Previous is the block of r's repository added just before the one at
+// r's version, none when that is the first.
+func (f *fakeRegistry) Previous(_ context.Context, r Ref) (Ref, error) {
+	var prev Ref
+	for _, key := range f.order {
+		b := f.blocks[key]
+		if b.Ref.Repo != r.Repo {
+			continue
+		}
+		if b.Version == r.Version {
+			return prev, f.prevErr
+		}
+		prev = b.Ref
+	}
+	return Ref{}, f.prevErr
 }
 
 // fakePlanner records what it was asked and answers a plan per change.

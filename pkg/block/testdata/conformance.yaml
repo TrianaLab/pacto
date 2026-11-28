@@ -191,11 +191,12 @@ rows:
     kind: n/a
   - name: object not labeled
     fixture: ""
-    input: "an object the adapter writes without pacto.trianalab.io/block-version (publish and pacto block test land with 512-S7b P6)"
+    input: "an object the draft's render writes without pacto.trianalab.io/block-version (TestObjectNotLabeledAtPublish; pacto block test check 14)"
     form: n/a
     mcp: n/a
     check: n/a
     plan: n/a
+    publish: ObjectNotLabeled
     admission: n/a
     after_apply: n/a
     kind: n/a

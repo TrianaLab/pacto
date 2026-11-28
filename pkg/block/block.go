@@ -130,6 +130,9 @@ type Requirement struct {
 	Kind, Name, Ref, Readiness string
 	Optional                   bool
 	Observed                   string
+	// Cost is what a producer says its instances cost: CostNone, or "" when
+	// it says nothing, which is a cost.
+	Cost string
 }
 
 // The requirement kinds the kernel reads beyond slots.
