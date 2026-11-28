@@ -1417,6 +1417,8 @@ type ExplainResult struct {
 	ReplacesHidden int            `json:"replacesHidden,omitempty" doc:"Replacements of this service whose workload you may not see"`
 	// Related is set by [Query.ExplainWith] when it is asked for.
 	Related *Related `json:"related,omitempty" doc:"The subject with everything related to it: owner, domain and the related lists, each problem with its drill in and drill out"`
+	// Readiness is set for a service.
+	Readiness *ExplainReadiness `json:"readiness,omitempty" doc:"The service's readiness: score, minScore, each claim with its evidence, what is missing and the production promotions it would refuse"`
 }
 
 // ReasonReplacesInferred is the reason a service gives for each inferred
@@ -1522,7 +1524,7 @@ func (q *Query) explainService(s *ServiceRecord) *ExplainResult {
 	// The canonical ServiceKey, matching explainTarget's TargetKey: ExplainResult
 	// carries no domain field, so a bare name would name a DIFFERENT service (with a
 	// different status) in any fleet holding two domains' worth of the same name.
-	res := &ExplainResult{Meta: q.meta(), Subject: string(s.Key), Kind: "service", Status: s.Status, Reasons: []Reason{}, Fields: q.fieldsOf(s)}
+	res := &ExplainResult{Meta: q.meta(), Subject: string(s.Key), Kind: "service", Status: s.Status, Reasons: []Reason{}, Fields: q.fieldsOf(s), Readiness: q.explainReadiness(s)}
 	var replaces []Replacement
 	replaces, _, res.ReplacesHidden = q.replacesOf(s.Key)
 	for _, r := range replaces {

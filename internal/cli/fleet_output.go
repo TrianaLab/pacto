@@ -712,10 +712,42 @@ func printFleetExplain(cmd *cobra.Command, res *fleet.ExplainResult, format stri
 			_, _ = fmt.Fprintf(w, "  [%s] %s\n", r.Code, r.Message)
 		}
 		printFields(w, res.Fields, res.ReplacesHidden)
+		printExplainReadiness(w, res.Readiness)
 		printRelated(w, res.Related)
 		warnPartial(cmd, res.Meta)
 		return nil
 	}, nil)
+}
+
+// printExplainReadiness prints a service's readiness on one line (score,
+// code and the production environments it blocks) and, when it does not
+// pass, a fix line naming the claims to complete.
+func printExplainReadiness(w io.Writer, r *fleet.ExplainReadiness) {
+	if r == nil {
+		return
+	}
+	line := "not declared"
+	if r.Declared {
+		line = fmt.Sprintf("%d/%d", r.Score, r.MinScore)
+	}
+	if r.Code == "" {
+		_, _ = fmt.Fprintf(w, "  %-15s %s passing\n", "readiness", line)
+		return
+	}
+	line += " " + r.Code
+	if len(r.Blocks) > 0 {
+		line += ", blocks " + strings.Join(r.Blocks, ", ")
+	}
+	_, _ = fmt.Fprintf(w, "  %-15s %s\n", "readiness", line)
+	fix := r.Fix
+	if len(r.Missing) > 0 {
+		ids := make([]string, 0, len(r.Missing))
+		for _, m := range r.Missing {
+			ids = append(ids, m.ID)
+		}
+		fix += " (" + strings.Join(ids, ", ") + ")"
+	}
+	_, _ = fmt.Fprintf(w, "  %-15s %s\n", "fix", fix)
 }
 
 // printRelated prints the subject's related entities: owner, domain and

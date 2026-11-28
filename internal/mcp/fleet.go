@@ -564,7 +564,9 @@ func fleetExplainTool() *mcpsdk.Tool {
 			"a drill.in revision that is the item's own entity, a drill.in change's revision when it is the drill's own, and each reference's secondary, parentService and businessDomain. " +
 			"A summary carries 5 items per list (3 or 1 when 5 do not fit its cap); detail full carries a page of page_size items per list; list pages that one list alone, in kind then key order (attention: severity first): pass nextCursor, with the same arguments, for the next page. " +
 			"Use it first for one entity: it returns the entity with its owner, consumers, dependencies, offerings, environments, pending changes, evidence sources and attention, " +
-			"each problem with drill in (origin) and drill out (the pacto_impact call). Use pacto_fleet_entities to list many entities instead. Read-only.",
+			"each problem with drill in (origin) and drill out (the pacto_impact call). " +
+			"For a service, 'readiness' says why a production promotion would be refused: its code (READINESS_BELOW_MINIMUM refuses the promote, READINESS_UNKNOWN holds it for a person; absent when readiness passes), " +
+			"the production environments it blocks, the missing or expired claims with their evidence and the fix that clears it (detail full adds every claim). Use pacto_fleet_entities to list many entities instead. Read-only.",
 		InputSchema: inputSchema(withPageProps(map[string]property{
 			"subject": {Type: "string", Description: "Service name, operational target key/name or external:<identity>; with kind, the entity's key"},
 			"kind":    {Type: "string", Description: "Resolve subject as this kind; absent resolves a service, then a target, or external:<identity>", Enum: explainKinds()},
@@ -625,6 +627,7 @@ func fleetExplainHandler(q *fleet.Query, served func(string) bool) mcpsdk.ToolHa
 			if err != nil {
 				return nil, nil, err
 			}
+			ExplainReadinessCode(res)
 			next := res.Related.Lists[a.List].NextOffset
 			if r, err = jsonResult(withNextCursor(explainAnswer(res, served, full), pg, next, a.List != "" && next > 0)); err != nil || answerBytes(r) <= fleet.Budgets().Defaults.AnswerBytes {
 				return r, nil, err
@@ -650,6 +653,9 @@ func explainAnswer(res *fleet.ExplainResult, served func(string) bool, full bool
 	related, _ := m["related"].(map[string]any)
 	if !full {
 		delete(related, "meta")
+		if r, ok := m["readiness"].(map[string]any); ok {
+			delete(r, "checks")
+		}
 	}
 	lists, _ := related["lists"].(map[string]any)
 	for _, l := range lists {

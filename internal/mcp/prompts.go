@@ -126,7 +126,7 @@ func textFilter(offering string) string {
 func promoteSteps(args map[string]string, s served) []string {
 	svc, stage := arg(args, "service"), arg(args, "stage")
 	return []string{
-		s.step("Read readiness and what is related: call pacto_fleet_explain with kind service and subject "+svc+". Its pending changes and attention say what may block the promote.",
+		s.step("Read readiness and what is related: call pacto_fleet_explain with kind service and subject "+svc+". Its readiness says whether a production promote would pass: READINESS_BELOW_MINIMUM refuses it and READINESS_UNKNOWN holds it for a person; act on its fix and missing claims before you propose. Its pending changes and attention say what else may block the promote.",
 			"pacto_fleet_explain"),
 		s.step("List the versions "+stage+" may take with pacto_delivery_candidates.", "pacto_delivery_candidates"),
 		s.step("Plan: call pacto_delivery_operation_plan with stage "+stage+" and to. Read predicted, verdicts and floor; a verdict that reads Unknown never counts as Pass.",

@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/trianalab/pacto/v4/internal/app"
+	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/backstage"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -726,6 +727,7 @@ func newFleetExplainCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			pactomcp.ExplainReadinessCode(res)
 			if format := v.GetString(outputFormatKey); format == "json" {
 				next := res.Related.Lists[list].NextOffset
 				return printJSON(cmd, p.answer(res, next, list != "" && next > 0))

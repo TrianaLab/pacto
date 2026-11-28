@@ -71,6 +71,8 @@ func runExplain(t *testing.T, q *fleet.Query, args ...string) (string, error) {
 
 const explainRelatedGolden = `service pay: Compliant
   no reasons recorded
+  readiness       not declared READINESS_UNKNOWN, blocks production
+  fix             declare readiness claims with their evidence in the contract (readiness.claims) and publish a new revision
   owner team-pay  domain payments  completeness complete
   consumers       2 (cart ^3.0.0 unsatisfied, shop >=1.0.0 satisfied)
   dependencies    0
@@ -204,5 +206,25 @@ func TestExplainSignedInRestricted(t *testing.T) {
 	dash, _ := views["dashboard"].ExplainWith("prod-eu-prod", "", &fleet.RelatedQuery{})
 	if again, _ := json.Marshal(dash.Related.Lists); string(again) != string(raw) {
 		t.Errorf("dashboard related = %s, dashboard mcp %s", again, raw)
+	}
+}
+
+func TestFleetExplainReadinessText(t *testing.T) {
+	for _, tc := range []struct {
+		r    *fleet.ExplainReadiness
+		want string
+	}{
+		{nil, ""},
+		{&fleet.ExplainReadiness{Declared: true, Score: 100, MinScore: 90}, "  readiness       100/90 passing\n"},
+		{&fleet.ExplainReadiness{Declared: true, Score: 50, MinScore: 90, Code: "READINESS_BELOW_MINIMUM", Fix: "complete them",
+			Missing: []fleet.ReadinessEvidence{{ID: "load-test"}, {ID: "runbook"}}, Blocks: []string{"prod-eu", "production"}},
+			"  readiness       50/90 READINESS_BELOW_MINIMUM, blocks prod-eu, production\n  fix             complete them (load-test, runbook)\n"},
+		{&fleet.ExplainReadiness{Code: "READINESS_UNKNOWN", Fix: "declare them"}, "  readiness       not declared READINESS_UNKNOWN\n  fix             declare them\n"},
+	} {
+		var b bytes.Buffer
+		printExplainReadiness(&b, tc.r)
+		if b.String() != tc.want {
+			t.Errorf("readiness %+v =\n%q\nwant\n%q", tc.r, b.String(), tc.want)
+		}
 	}
 }
