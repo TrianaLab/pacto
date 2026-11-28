@@ -131,7 +131,7 @@ func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder) *c
 	addFleetSourceFlags(cmd.Flags())
 	addStatsFlags(cmd)
 	addPolicyFlag(cmd)
-	cmd.AddCommand(newCIInitCommand(v), newCICommentCommand())
+	cmd.AddCommand(newCIInitCommand(v, ci.Build{Version: svc.Version, Commit: svc.GitCommit}), newCICommentCommand())
 	return cmd
 }
 

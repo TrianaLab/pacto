@@ -12,18 +12,22 @@ import (
 	"github.com/trianalab/pacto/v4/internal/ci"
 )
 
-// The dogfood ci-step job in pacto.yml calls the pacto-actions reusable
-// workflow exactly as the caller pacto ci init writes, over the demo
-// monorepo, with the pacto this pull request builds.
+// The dogfood ci-step job in pacto.yml runs the root action.yml as uses: ./
+// over the demo monorepo, with the pacto this pull request builds and the
+// permissions of the plan job pacto ci init writes.
 type dogfoodJob struct {
 	If          string            `yaml:"if"`
 	Uses        string            `yaml:"uses"`
 	Permissions map[string]string `yaml:"permissions"`
-	With        map[string]any    `yaml:"with"`
 	Outputs     map[string]string `yaml:"outputs"`
+	Steps       []struct {
+		Uses string         `yaml:"uses"`
+		With map[string]any `yaml:"with"`
+	} `yaml:"steps"`
 }
 
-func loadPactoWorkflow(t *testing.T) map[string]dogfoodJob {
+// pactoWorkflow is .github/workflows/pacto.yml, raw and parsed.
+func pactoWorkflow(t *testing.T) (string, map[string]dogfoodJob) {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(repoRoot(t), ".github", "workflows", "pacto.yml"))
 	if err != nil {
@@ -38,53 +42,79 @@ func loadPactoWorkflow(t *testing.T) map[string]dogfoodJob {
 	if _, ok := doc.Jobs["ci-step"]; !ok {
 		t.Fatal("pacto.yml has no ci-step job")
 	}
-	return doc.Jobs
+	return string(b), doc.Jobs
 }
 
-// generatedCaller is the caller pacto ci init writes for GitHub, parsed.
-func generatedCaller(t *testing.T) (uses string, permissions map[string]string) {
+func loadPactoWorkflow(t *testing.T) map[string]dogfoodJob {
 	t.Helper()
-	_, content := ci.Caller("github")
+	_, jobs := pactoWorkflow(t)
+	return jobs
+}
+
+// generatedPlanPermissions is the permissions map of the plan job of the
+// caller pacto ci init writes for GitHub.
+func generatedPlanPermissions(t *testing.T) map[string]string {
+	t.Helper()
+	_, content := ci.Caller("github", ci.Build{})
 	var doc struct {
-		Permissions map[string]string `yaml:"permissions"`
-		Jobs        map[string]struct {
-			Uses string `yaml:"uses"`
+		Jobs map[string]struct {
+			Permissions map[string]string `yaml:"permissions"`
 		} `yaml:"jobs"`
 	}
 	if err := yaml.Unmarshal([]byte(content), &doc); err != nil {
 		t.Fatalf("parse ci.Caller(github): %v", err)
 	}
-	return doc.Jobs["pacto"].Uses, doc.Permissions
+	return doc.Jobs["plan"].Permissions
 }
 
-func TestDogfoodCallsTheGeneratedCaller(t *testing.T) {
-	want, _ := generatedCaller(t)
-	if got := loadPactoWorkflow(t)["ci-step"].Uses; got != want {
-		t.Errorf("ci-step uses %q, pacto ci init writes %q: move ActionsSHA and ActionsTag in internal/ci/caller.go to the pin Dependabot bumped", got, want)
+// localActionStep is the with: of ci-step's uses: ./ step, after a pinned
+// checkout that keeps no credentials.
+func localActionStep(t *testing.T, j dogfoodJob) map[string]any {
+	t.Helper()
+	if len(j.Steps) != 2 || !strings.HasPrefix(j.Steps[0].Uses, "actions/checkout@") || j.Steps[0].With["persist-credentials"] != false || j.Steps[1].Uses != "./" {
+		t.Fatalf("ci-step steps %+v, want a checkout with persist-credentials: false, then uses: ./", j.Steps)
+	}
+	return j.Steps[1].With
+}
+
+func TestDogfoodUsesTheLocalAction(t *testing.T) {
+	j := loadPactoWorkflow(t)["ci-step"]
+	if j.Uses != "" {
+		t.Fatalf("ci-step calls %s; it runs the root action.yml as uses: ./", j.Uses)
+	}
+	with := localActionStep(t, j)
+	if with["path"] != "examples/demo/monorepo" || with["pacto-artifact"] != "pacto-bin" {
+		t.Errorf("ci-step with %v", with)
 	}
 }
 
-func TestDogfoodGrantsTheCallerCeiling(t *testing.T) {
-	_, want := generatedCaller(t)
-	if got := loadPactoWorkflow(t)["ci-step"].Permissions; !maps.Equal(got, want) {
-		t.Errorf("ci-step permissions %v, the generated caller grants %v: GitHub refuses to start the reusable workflow when any of its jobs asks for more", got, want)
+func TestDogfoodGrantsThePlanJobPermissions(t *testing.T) {
+	want := generatedPlanPermissions(t)
+	if got := loadPactoWorkflow(t)["ci-step"].Permissions; len(want) == 0 || !maps.Equal(got, want) {
+		t.Errorf("ci-step permissions %v, the plan job pacto ci init writes grants %v", got, want)
 	}
 }
 
 func TestDogfoodNeverPublishes(t *testing.T) {
-	if got, ok := loadPactoWorkflow(t)["ci-step"].With["publish"].(bool); !ok || got {
-		t.Errorf("ci-step with.publish = %v, want false: pacto.yml also runs on push to main", loadPactoWorkflow(t)["ci-step"].With["publish"])
+	if got := localActionStep(t, loadPactoWorkflow(t)["ci-step"])["command"]; got != "plan" {
+		t.Errorf("ci-step with.command = %v, want plan: pacto.yml also runs on push to main", got)
 	}
 }
 
 func TestDogfoodFilterIsWired(t *testing.T) {
-	jobs := loadPactoWorkflow(t)
+	raw, jobs := pactoWorkflow(t)
 	if jobs["changes"].Outputs["ci-step"] == "" {
 		t.Error("changes.outputs has no ci-step: every ci-step job would be skipped and pacto-required would read skipped as a pass")
 	}
 	for _, name := range []string{"pacto-bin", "ci-step"} {
 		if !strings.Contains(jobs[name].If, "needs.changes.outputs.ci-step") {
 			t.Errorf("job %s if %q does not read needs.changes.outputs.ci-step", name, jobs[name].If)
+		}
+	}
+	filter := raw[strings.Index(raw, "ci-step:\n"):]
+	for _, p := range []string{"'action.yml'", "'integrations/github-action/**'", "'internal/ci/**'"} {
+		if !strings.Contains(filter, "- "+p) {
+			t.Errorf("the ci-step filter does not list %s", p)
 		}
 	}
 }

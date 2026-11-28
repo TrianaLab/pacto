@@ -21,7 +21,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
   changes:
@@ -40,6 +39,9 @@ jobs:
               - 'pkg/dashboard/**'
               - '.github/workflows/pacto.yml'
             ci-step:
+              - 'action.yml'
+              - 'integrations/github-action/**'
+              - 'release/units/pacto-core/package.json'
               - 'examples/demo/monorepo/**'
               - 'examples/ci/**'
               - 'internal/ci/**'
@@ -61,16 +63,9 @@ jobs:
           go-version-file: go.mod
 
       # Build pacto from source so that bundle generation and validation
-      # always use the contract model from this branch. On releases, fall
-      # back to the published binary via pacto-actions.
+      # always use the contract model from this branch.
       - name: Build pacto from source
-        if: github.event_name != 'release'
         run: bash release/scripts/retry.sh go install ./cmd/pacto
-
-      - uses: trianalab/pacto-actions@3ae26607b3d6f33caec1213e148ba3feab571ef4 # v1.8.2
-        if: github.event_name == 'release'
-        with:
-          command: setup
 
       # Install syft and generate SBOM
       - name: Install syft
@@ -109,8 +104,8 @@ jobs:
           pacto doc ./pactos/pacto-dashboard \
             --set service.version=0.0.0-pr.${{ github.event.pull_request.number }}
 
-  # The pacto this pull request builds, as an artifact the reusable workflow
-  # runs instead of downloading a release (its pacto-artifact input).
+  # The pacto this pull request builds, as an artifact the action runs
+  # instead of downloading a release (its pacto-artifact input).
   pacto-bin:
     needs: changes
     if: needs.changes.outputs.ci-step == 'true'
@@ -134,21 +129,25 @@ jobs:
           path: ${{ runner.temp }}/pacto-bin/pacto
           retention-days: 1
 
-  # Dogfood: the caller pacto ci init writes, run over the demo monorepo with
-  # this pull request's pacto. uses: and permissions: stay equal to
-  # ci.Caller("github") (tests/release/ci_step_pin_test.go): the permissions
-  # are the union of the reusable workflow's job maps, since GitHub refuses to
-  # start it when any job, skipped or not, asks for more. publish: false keeps
-  # the push-to-main trigger from publishing.
+  # Dogfood: the root action.yml, run as uses: ./ over the demo monorepo with
+  # this pull request's pacto. permissions: stay equal to the plan job of
+  # ci.Caller("github") (tests/release/ci_step_pin_test.go). command: plan
+  # keeps the push-to-main trigger from publishing.
   ci-step:
     needs: [changes, pacto-bin]
     if: needs.changes.outputs.ci-step == 'true'
-    permissions: {contents: read, packages: write, id-token: write, pull-requests: write}
-    uses: TrianaLab/pacto-actions/.github/workflows/ci.yml@8b64cfe46f01f82a1b990afc5b64a01a73d0f4d0 # v2.0.0
-    with:
-      path: examples/demo/monorepo
-      pacto-artifact: pacto-bin
-      publish: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: {contents: read, packages: read, pull-requests: write, checks: write}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./
+        with:
+          path: examples/demo/monorepo
+          pacto-artifact: pacto-bin
+          command: plan
 
   # Single required status for branch protection, mirroring ci.yml's `required`
   # and docs-check.yml's `docs-required`: green when the bundle validated AND
