@@ -17,17 +17,14 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // MaxProvisionChanges is the most resource changes one provision plan
-// carries; a plan with more is refused (CodeProvisionTooLarge).
+// carries; a plan with more is refused (refusal.ProvisionTooLarge).
 const MaxProvisionChanges = 20
-
-// CodeProvisionTooLarge: the running revision asks for more resource changes
-// in one environment than one plan carries.
-const CodeProvisionTooLarge = "ProvisionTooLarge"
 
 // The actions of a provision change.
 const (
@@ -227,7 +224,7 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 		p.Changes = append(p.Changes, c)
 	}
 	if n := len(p.Changes); n > MaxProvisionChanges {
-		p.Unknown = append(p.Unknown, fmt.Sprintf("%s: %d changes, at most %d per plan; split the contract's configurations or ask a person to provision them", CodeProvisionTooLarge, n, MaxProvisionChanges))
+		p.Unknown = append(p.Unknown, fmt.Sprintf("%s: %d changes, at most %d per plan; split the contract's configurations or ask a person to provision them", refusal.ProvisionTooLarge, n, MaxProvisionChanges))
 		p.Changes = p.Changes[:MaxProvisionChanges]
 	}
 	return p

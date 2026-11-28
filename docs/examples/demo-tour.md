@@ -248,10 +248,10 @@ tools, register this server only where you want contracts written. See
 
 --8<-- "examples/demo/generated/_beat-13.md"
 
-Each stage has its own line, and `Next` names the first fix: the new chart
-schema requires an ingress host that production leaves out. `preview`'s
-`platform` values pass the schema Pacto fetched from `platform-app-config`.
-When Pacto cannot fetch it, validation fails.
+Each stage has its own line, and `Next` names the first fix:
+`platform-app-config` 1.0.1 publishes an open parameter schema, which refuses
+every value. The new chart schema also requires an ingress host production
+leaves out.
 
 --8<-- "examples/demo/generated/_beat-14.md"
 

@@ -131,7 +131,7 @@ $ pacto fleet entities --template --backstage-url https://backstage.acme.interna
 Inferred golden paths (complete, asOf 2026-11-23T09:00:00Z):
   springboot-service  inferred from Backstage (backstage.acme.internal)  template:default/springboot-service
     open: https://backstage.acme.internal/create/templates/default/springboot-service
-    accept: pacto declare template:default/springboot-service --registry <registry> --backstage-url https://backstage.acme.internal
+    accept: pacto block plan golden-path/springboot-service --start inferred:default/springboot-service --backstage-url https://backstage.acme.internal --registry <registry>
 ```
 
 - The link is `/create/templates/<namespace>/<name>` under the configured
@@ -164,17 +164,17 @@ the same flow as [`pacto declare`](publishing.md#declare-a-running-service):
 
 ```bash
 export PACTO_BACKSTAGE_TOKEN=...
-pacto declare template:default/springboot-service \
+pacto block plan golden-path/springboot-service --start inferred:default/springboot-service \
   --registry ghcr.io/acme/paths --backstage-url https://backstage.acme.internal
 ```
 
-Without `--yes` it prints the plan and writes nothing. The plan drafts a
+It prints the plan and writes nothing. The plan drafts a
 `pacto.yaml` that names the template, takes its description or title as
 `service.summary` and declares `service.template`. The golden path holds the
 contract only: Backstage keeps the template's steps and skeleton, and "Open in
 Backstage" stays the way to scaffold code from it. The owner Backstage names
-is a plan note: declare `service.owner` in a later version. With `--yes` you
-sign the bundle at `<registry>/<name>`.
+is a plan note: declare `service.owner` in a later version. `pacto block publish` with the same
+arguments and `--intent <digest>` signs the bundle at `<registry>/<name>`.
 
 An agent calls `pacto_declare` with `service: template:<namespace>/<name>` and
 writes a draft a person accepts with `--from-draft`. The dashboard's **Accept

@@ -417,8 +417,9 @@ func printInferredTemplate(w io.Writer, it fleet.InferredTemplate, catalogURL st
 	case !it.Acceptable:
 		_, _ = fmt.Fprintln(w, "    set --backstage-url to accept templates from this catalog")
 	default:
-		subject := fleet.TemplateSubjectPrefix + strings.TrimPrefix(it.Entity, backstage.TemplateEntityPrefix)
-		_, _ = fmt.Fprintf(w, "    accept: pacto declare %s --registry <registry> --backstage-url %s\n", subject, cmp.Or(catalogURL, "<url>"))
+		ref := strings.TrimPrefix(it.Entity, backstage.TemplateEntityPrefix)
+		_, name, _ := strings.Cut(ref, "/")
+		_, _ = fmt.Fprintf(w, "    accept: %s\n", app.DeclareRequest{TemplateSubject: fleet.TemplateSubjectPrefix + ref, Service: name, BackstageURL: cmp.Or(catalogURL, "<url>")}.Command(""))
 	}
 }
 

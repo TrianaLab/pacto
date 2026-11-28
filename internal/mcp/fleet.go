@@ -11,6 +11,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // fleetInstructions describe the read-only fleet query tools and how they differ
@@ -133,7 +134,7 @@ func viewed[A any](src FleetQuerySource, view FleetView, h func(*fleet.Query) mc
 	return func(ctx context.Context, req *mcpsdk.CallToolRequest, a A) (*mcpsdk.CallToolResult, any, error) {
 		q, err := viewQuery(ctx, req, src, view)
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		if n := noteFrom(ctx); n != nil {
 			n.snapshotID = q.SnapshotID()
@@ -283,7 +284,7 @@ func fleetSearchHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetSearchArgs, a
 	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetSearchArgs) (*mcpsdk.CallToolResult, any, error) {
 		labels, err := fleet.ParseLabels(a.Label)
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, argumentInvalid("label", err)
 		}
 		res, err := q.Search(fleet.SearchFilter{
 			Text: a.Text, Owner: a.Owner, BusinessDomain: a.BusinessDomain, Offering: a.Offering, Status: a.Status, Compliance: a.Compliance,
@@ -293,7 +294,7 @@ func fleetSearchHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetSearchArgs, a
 			Labels: labels,
 		})
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		r, err := jsonResult(res)
 		return r, nil, err
@@ -365,10 +366,10 @@ func fleetGetHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetGetArgs, any] {
 		default:
 			// Exactly one of the two is required, which no schema keyword the
 			// declared map can carry expresses, so the handler still checks it.
-			return errorResult(fmt.Errorf("provide either 'service' or 'target'")), nil, nil
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, "service", "provide either 'service' or 'target'")
 		}
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		r, err := jsonResult(res)
 		return r, nil, err
@@ -430,7 +431,7 @@ func fleetGraphHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetGraphArgs, any
 			IncludeObserved: true,
 		})
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		r, err := jsonResult(res)
 		return r, nil, err
@@ -537,7 +538,7 @@ func fleetExplainHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetExplainArgs,
 	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetExplainArgs) (*mcpsdk.CallToolResult, any, error) {
 		res, err := q.Explain(a.Subject)
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		r, err := jsonResult(res)
 		return r, nil, err
@@ -647,8 +648,8 @@ func fleetEntitiesHandler(q *fleet.Query, link bool) mcpsdk.ToolHandlerFor[fleet
 	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetEntitiesArgs) (*mcpsdk.CallToolResult, any, error) {
 		if a.Environment != "" && a.Phase == "" && a.Kind != string(fleet.KindTarget) {
 			// ponytail: kind=target is the one listing where environment stands alone.
-			return errorResult(&fleet.InvalidQueryError{Field: "environment", Value: a.Environment,
-				Reason: "needs consumes and phase: it narrows the consumers of an offering in one phase to one environment"}), nil, nil
+			return nil, nil, &fleet.InvalidQueryError{Field: "environment", Value: a.Environment,
+				Reason: "needs consumes and phase: it narrows the consumers of an offering in one phase to one environment"}
 		}
 		f := fleet.EntityFilter{
 			Text: a.Text, Owner: a.Owner, OwnerKey: a.OwnerKey, BusinessDomain: a.BusinessDomain,
@@ -800,7 +801,7 @@ func fleetVersionsHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetVersionsArg
 	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetVersionsArgs) (*mcpsdk.CallToolResult, any, error) {
 		res, err := q.OfferingVersions(a.Offering, a.Provider, a.Range)
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		r, err := jsonResult(res)
 		return r, nil, err
@@ -956,7 +957,7 @@ func (a fleetMapArgs) check() error {
 func fleetMapHandler(q *fleet.Query, link bool) mcpsdk.ToolHandlerFor[fleetMapArgs, any] {
 	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetMapArgs) (*mcpsdk.CallToolResult, any, error) {
 		if err := a.check(); err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, argumentInvalid("pacto_fleet_map", err)
 		}
 		switch {
 		case a.Focus != "":
@@ -998,7 +999,7 @@ func fleetOverviewHandler(q *fleet.Query, link bool, served func(string) bool) m
 func productResult[T, P any](link bool, to func(*T) P) func(*T, error) (*mcpsdk.CallToolResult, any, error) {
 	return func(res *T, err error) (*mcpsdk.CallToolResult, any, error) {
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		var v any = res
 		if link {

@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	mmsemver "github.com/Masterminds/semver/v3"
 	"gopkg.in/yaml.v3"
 
@@ -51,8 +53,8 @@ func (pl *declarePlanner) offeringSource(ctx context.Context) error {
 		return err
 	}
 	if repo, _, _ := publish.Layout(pl.req.Registry, pl.offer, ""); inferredRepo(repo) {
-		return &DeclareError{Code: codeClaimRepositoryInferred, Message: repo + " is where Pacto publishes inferred contracts: accept the offering into a registry path outside " +
-			contract.InferredRepository, CLI: pl.req.command("")}
+		return refusal.New(refusal.ClaimRepositoryInferred, "--registry", repo+" is where Pacto publishes inferred contracts: accept the offering into a registry path outside "+
+			contract.InferredRepository).WithCLI(pl.req.command(""))
 	}
 	b, err := pl.contribution(ctx)
 	if err != nil {
@@ -77,10 +79,10 @@ func (pl *declarePlanner) offeringSource(ctx context.Context) error {
 // is no release (MAJOR.MINOR.PATCH, no prerelease or build).
 func (req DeclareRequest) checkOfferingVersion() error {
 	if req.Version == "" {
-		return &DeclareError{Code: codeVersionRequired, Message: "accepting an offering publishes the version you set: pass --version", CLI: req.command("")}
+		return refusal.New(refusal.VersionRequired, "--version", "accepting an offering publishes the version you set: pass --version").WithCLI(req.command(""))
 	}
 	if v, err := mmsemver.StrictNewVersion(req.Version); err != nil || v.Prerelease() != "" || v.Metadata() != "" {
-		return &DeclareError{Code: codeVersionConflict, Message: req.Version + " is no release version: pass --version MAJOR.MINOR.PATCH", CLI: req.command("")}
+		return refusal.New(refusal.VersionConflict, "--version", req.Version+" is no release version: pass --version MAJOR.MINOR.PATCH").WithCLI(req.command(""))
 	}
 	return nil
 }
@@ -93,15 +95,14 @@ func (pl *declarePlanner) contribution(ctx context.Context) (*contract.Bundle, e
 	from := contract.TrimOCIScheme(pl.req.From)
 	producer, ok := contract.ContributionRef(from)
 	if !ok {
-		return nil, &DeclareError{Code: codeOfferingSourceInvalid, CLI: pl.req.command(""),
-			Message: "accepting an offering starts from the contribution it was inferred as, <registry>/" + contract.InferredRepository + "/<producer>/" +
-				contract.ContributionsRepository + ":<tag>: pass it with --from"}
+		return nil, refusal.New(refusal.OfferingSourceInvalid, "--from", "accepting an offering starts from the contribution it was inferred as, <registry>/"+contract.InferredRepository+"/<producer>/"+
+			contract.ContributionsRepository+":<tag>: pass it with --from").WithCLI(pl.req.command(""))
 	}
 	repo, tag, digest := contract.SplitOCIRef(from)
 	if digest == "" {
 		r, err := pl.reg.Head(ctx, repo+":"+tag)
 		if err != nil || r == nil {
-			return nil, &DeclareError{Code: codeRegistryUnreadable, Message: "reading " + from + ": " + cmp.Or(fmt.Sprint(err), "no such tag")}
+			return nil, refusal.New(refusal.RegistryUnreadable, "--from", "reading "+from+": "+cmp.Or(fmt.Sprint(err), "no such tag"))
 		}
 		digest = r.Digest
 	}
@@ -111,15 +112,15 @@ func (pl *declarePlanner) contribution(ctx context.Context) (*contract.Bundle, e
 	}
 	b, err := pl.reg.Pull(ctx, repo+"@"+digest)
 	if err != nil {
-		return nil, &DeclareError{Code: codeRegistryUnreadable, Message: "reading " + repo + "@" + digest + ": " + err.Error()}
+		return nil, refusal.New(refusal.RegistryUnreadable, "--from", "reading "+repo+"@"+digest+": "+err.Error())
 	}
 	rec, err := contract.ReadInferredRecord(b.FS)
 	if why := contract.ContributionRefusal(b, rec); err != nil || why != "" {
-		return nil, &DeclareError{Code: codeOfferingSourceInvalid, Message: repo + "@" + digest + " is no contribution: " + cmp.Or(why, fmt.Sprint(err))}
+		return nil, refusal.New(refusal.OfferingSourceInvalid, "--from", repo+"@"+digest+" is no contribution: "+cmp.Or(why, fmt.Sprint(err)))
 	}
 	if o := b.Contract.Service.Offering; o != pl.offer {
-		return nil, &DeclareError{Code: codeOfferingMismatch, Message: repo + "@" + digest + " offers " + cmp.Or(o, "nothing") + ", not " + pl.offer +
-			": accept it as offering:" + cmp.Or(o, "<name>")}
+		return nil, refusal.New(refusal.OfferingMismatch, "--from", repo+"@"+digest+" offers "+cmp.Or(o, "nothing")+", not "+pl.offer+
+			": accept it as offering:"+cmp.Or(o, "<name>"))
 	}
 	pl.offeringFrom = contract.OfferingInferredFrom(producer, b.Contract.Service.Name, digest)
 	pl.plan.Notes = append(pl.plan.Notes, "accepted from "+repo+"@"+digest+", signed by "+who)
@@ -150,9 +151,8 @@ func (pl *declarePlanner) verifyProducer(ctx context.Context, repo, digest, prod
 	if sub.ContributionTrust == "" {
 		sub.Detected = cmp.Or(sub.Detected, detectedPlaceholder)
 	}
-	return "", &DeclareError{Code: codeOfferingSourceUnverified, CLI: sub.command(""),
-		Message: "no key of " + producer + " verified " + repo + "@" + digest + " (" + why + "): pass --detected with the detection of the operator installation that produced it, " +
-			"or --contribution-trust with a contribution trust config that grants a third-party producer"}
+	return "", refusal.New(refusal.OfferingSourceUnverified, "--detected", "no key of "+producer+" verified "+repo+"@"+digest+" ("+why+"): pass --detected with the detection of the operator installation that produced it, "+
+		"or --contribution-trust with a contribution trust config that grants a third-party producer").WithCLI(sub.command(""))
 }
 
 // producerKeys are the keys that may have signed producer's contributions in
@@ -268,7 +268,7 @@ func (pl *declarePlanner) offeringFolder() error {
 		return err
 	}
 	if o := b.Contract.Service.Offering; o != pl.offer {
-		return &DeclareError{Code: codeOfferingMismatch, Message: "the folder offers " + cmp.Or(o, "nothing") + ", not " + pl.offer}
+		return refusal.New(refusal.OfferingMismatch, "--dir", "the folder offers "+cmp.Or(o, "nothing")+", not "+pl.offer)
 	}
 	raw := setServiceKeys(b.RawYAML, map[string]*yaml.Node{"name": {Kind: yaml.ScalarNode, Value: pl.offer}})
 	if pl.req.Owner != "" {
@@ -285,9 +285,8 @@ func (pl *declarePlanner) offeringFolder() error {
 		}
 	}
 	if len(open) > 0 {
-		return &DeclareError{Code: codeOfferingSchemaOpen, CLI: pl.req.command(""),
-			Message: "the offering's parameters are not a closed space, open at " + strings.Join(open, ", ") +
-				": close each path in a folder (additionalProperties: false, a type, a class enum) and accept it with --dir"}
+		return refusal.New(refusal.OfferingSchemaOpen, "offering:"+pl.offer, "the offering's parameters are not a closed space, open at "+strings.Join(open, ", ")+
+			": close each path in a folder (additionalProperties: false, a type, a class enum) and accept it with --dir").WithCLI(pl.req.command(""))
 	}
 	return nil
 }
@@ -397,35 +396,42 @@ func (pl *declarePlanner) checkOfferingBaseline(base *contract.Bundle) error {
 		return nil
 	}
 	svc := base.Contract.Service
-	return &DeclareError{Code: codeOfferingMismatch, Message: fmt.Sprintf("%s already holds %s %s, which offers %s, not %s: accept into another registry path",
-		pl.repo(), svc.Name, svc.Version, cmp.Or(svc.Offering, "nothing"), pl.offer)}
+	return refusal.New(refusal.OfferingMismatch, "--registry", fmt.Sprintf("%s already holds %s %s, which offers %s, not %s: accept into another registry path",
+		pl.repo(), svc.Name, svc.Version, cmp.Or(svc.Offering, "nothing"), pl.offer))
 }
 
 // offeringVersion is the person's version, refused when it is not above the
 // newest version the repository holds.
 func (pl *declarePlanner) offeringVersion() (string, error) {
 	if newest := semver.Latest(pl.tags); newest != "" && semver.Compare(pl.req.Version, newest) <= 0 {
-		return "", &DeclareError{Code: codeVersionConflict, Message: pl.repo() + " already holds " + newest + ": pass a --version above it", CLI: pl.req.command("")}
+		return "", refusal.New(refusal.VersionConflict, "--version", pl.repo()+" already holds "+newest+": pass a --version above it").WithCLI(pl.req.command(""))
 	}
 	return pl.req.Version, nil
 }
 
-// offeringCommand is the pacto declare that replays an offering acceptance.
+// offeringCommand is the pacto block command that replays an offering
+// acceptance: the plan, or with intent the publish bound to it.
 func (req DeclareRequest) offeringCommand(intent string) string {
-	parts := []string{"pacto declare", req.Service}
-	add := func(flag, v string) {
-		if v != "" {
-			parts = append(parts, flag, v)
+	name, _ := strings.CutPrefix(req.Service, fleet.OfferingSubjectPrefix)
+	return blockCommand(intent, "offering/"+name, "inferred:"+cmp.Or(contract.TrimOCIScheme(req.From), "<contribution>"),
+		"--detected", req.Detected, "--contribution-trust", req.ContributionTrust, "--dir", req.Dir, "--registry", cmp.Or(req.Registry, "<registry>"),
+		"--version", cmp.Or(req.Version, "<version>"), "--owner", req.Owner, "--from-draft", req.FromDraft)
+}
+
+// blockCommand is pacto block plan <subject> --start <start> with each
+// flag whose value is set, or with intent pacto block publish bound to it.
+func blockCommand(intent, subject, start string, flags ...string) string {
+	parts := []string{"pacto block plan", subject, "--start", start}
+	if intent != "" {
+		parts[0] = "pacto block publish"
+	}
+	for i := 0; i+1 < len(flags); i += 2 {
+		if flags[i+1] != "" {
+			parts = append(parts, flags[i], flags[i+1])
 		}
 	}
-	add("--from", cmp.Or(req.From, "<contribution>"))
-	add("--detected", req.Detected)
-	add("--contribution-trust", req.ContributionTrust)
-	add("--dir", req.Dir)
-	add("--registry", cmp.Or(req.Registry, "<registry>"))
-	add("--version", cmp.Or(req.Version, "<version>"))
-	add("--owner", req.Owner)
-	add("--from-draft", req.FromDraft)
-	add("--intent", intent)
+	if intent != "" {
+		parts = append(parts, "--intent", intent)
+	}
 	return strings.Join(parts, " ")
 }

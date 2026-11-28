@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
 	"github.com/trianalab/pacto/v4/internal/pactify"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -146,13 +146,13 @@ func createHandler(a Authoring, served func(string) bool, version string) mcpsdk
 			return createFromPath(ctx, args, a.Init)
 		}
 		if args.Values != "" || args.Set != "" || args.RunPlugins != "" {
-			return nil, nil, errors.New("values, set and run_plugins go with from")
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, "from", "values, set and run_plugins go with from")
 		}
 		if args.Pactify {
 			return pactifyFolder(ctx, args, base)
 		}
 		if args.Cluster || args.Namespaces != "" || args.MaxItems != 0 || args.CallWindow != "" || args.Continue != "" {
-			return nil, nil, errors.New("cluster, namespaces, max_items, call_window and continue go with pactify")
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, "pactify", "cluster, namespaces, max_items, call_window and continue go with pactify")
 		}
 		input := CreateInput{
 			Name:                      args.Name,
@@ -238,13 +238,11 @@ func pactifyFolder(ctx context.Context, args createArgs, base pactify.Options) (
 	}
 	// A folder or draft that failed does not hide the ones already written:
 	// the results come first and the error after, as the CLI prints them.
-	res, jerr := jsonResult(b)
-	if jerr != nil || err == nil {
+	if err == nil {
+		res, jerr := jsonResult(b)
 		return res, nil, jerr
 	}
-	res.IsError = true
-	res.Content = append(res.Content, &mcpsdk.TextContent{Text: err.Error()})
-	return res, nil, nil
+	return refusedWith(failed("pacto_create", err.Error()), "written", b, b)
 }
 
 // clusterArgs is the cluster read pacto_create asks for, written at path;
@@ -254,37 +252,42 @@ func clusterArgs(args createArgs) (pactify.ClusterOptions, error) {
 	c := pactify.ClusterOptions{Out: args.Path, MaxItems: args.MaxItems, Continue: args.Continue}
 	switch {
 	case !args.Cluster && (args.Namespaces != "" || args.MaxItems != 0 || args.CallWindow != "" || args.Continue != ""):
-		return c, errors.New("namespaces, max_items, call_window and continue go with cluster")
+		return c, refusal.New(refusal.ArgumentInvalid, "cluster", "namespaces, max_items, call_window and continue go with cluster")
 	case args.MaxItems < 0:
-		return c, errors.New("max_items must not be negative")
+		return c, refusal.New(refusal.ArgumentInvalid, "max_items", "max_items must not be negative")
 	case args.CallWindow == "":
 		return c, nil
 	}
 	d, err := time.ParseDuration(args.CallWindow)
 	switch {
 	case err != nil:
-		return c, fmt.Errorf("call_window %q is not a duration such as 24h", args.CallWindow)
+		return c, refusal.New(refusal.ArgumentInvalid, "call_window", fmt.Sprintf("call_window %q is not a duration such as 24h", args.CallWindow))
 	case d < time.Minute:
-		return c, fmt.Errorf("call_window %q is shorter than the 1m minimum", args.CallWindow)
+		return c, refusal.New(refusal.ArgumentInvalid, "call_window", fmt.Sprintf("call_window %q is shorter than the 1m minimum", args.CallWindow))
 	}
 	c.CallWindow = d
 	return c, nil
 }
 
 // errFromOverHTTP refuses pacto_create from on a server with no Initializer:
-// the command layer passes none over HTTP.
-var errFromOverHTTP = errors.New("creating from a golden path serves stdio only: over HTTP every caller would pull with this " +
-	"process's registry credentials; run pacto mcp over stdio beside the agent")
+// the command layer passes none over HTTP. Nothing was read or written, so
+// it is no CallFailed, and its next step is the CLI or a stdio server.
+func errFromOverHTTP() *refusal.Refusal {
+	r := refusal.New(refusal.ExecuteNeedsStdio, "from", "creating from a golden path serves stdio only: over HTTP every caller would pull with this "+
+		"process's registry credentials; run pacto mcp over stdio beside the agent").WithCLI("pacto init --from <ref>")
+	r.MCP = "" // no tool on this server creates from a golden path
+	return r
+}
 
 // createFromPath is pacto_create with from: `pacto init --from` for an agent.
 // A nil init refuses before anything is read, pulled or written.
 func createFromPath(ctx context.Context, args createArgs, init Initializer) (*mcpsdk.CallToolResult, any, error) {
 	if init == nil {
-		return nil, nil, errFromOverHTTP
+		return nil, nil, errFromOverHTTP()
 	}
 	if bad := fromConflicts(args); len(bad) > 0 {
-		return nil, nil, fmt.Errorf("from creates the service from a golden path, so it does not take %s: "+
-			"change the path's contract with values or set", strings.Join(bad, ", "))
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "from", fmt.Sprintf("from creates the service from a golden path, so it does not take %s: "+
+			"change the path's contract with values or set", strings.Join(bad, ", ")))
 	}
 	opts := pactify.Options{Dir: args.Path, Name: args.Name, Owner: args.Owner, Domain: args.Domain, Registry: args.Registry,
 		DescribeOnly: args.DescribeOnly, Plan: args.DryRun != nil && *args.DryRun, NoTransparencyLog: args.NoTransparencyLog,

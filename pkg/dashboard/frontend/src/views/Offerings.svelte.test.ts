@@ -373,7 +373,7 @@ describe('FleetOfferingsView', () => {
 
   it('a complete consumable answer names the providers it left out', async () => {
     const msg = 'Not consumable, not accepted: 1 provider of an offering you may see (redis); fix';
-    entitiesFn.mockResolvedValue(listResp([], { ...meta, limitations: [{ code: 'OFFERING_NOT_CONSUMABLE', message: msg }] }));
+    entitiesFn.mockResolvedValue(listResp([], { ...meta, limitations: [{ code: 'OfferingNotAccepted', message: msg }] }));
     const { target, done } = mountView({ consumable: '1' });
     await vi.waitFor(() => expect(target.textContent).toContain('No matching offerings you may consume'));
     const left = target.querySelector('[data-testid="offering-consumable-left-out"]') as HTMLElement;

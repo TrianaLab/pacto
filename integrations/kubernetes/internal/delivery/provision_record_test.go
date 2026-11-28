@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
@@ -141,7 +142,7 @@ func TestRecorderPushesNoIntentForUnapprovedPlan(t *testing.T) {
 	if v1.Status.Record == nil || v1.Annotations[delivery.NoIntentAnnotation] == "" {
 		t.Fatalf("the operation was held or left unmarked: %+v", v1.ObjectMeta)
 	}
-	if got := re.provisionRefusals(); len(got) != 2 || got[0].Refusal.Codes[0] != "PlanStale" {
+	if got := re.provisionRefusals(); len(got) != 2 || got[0].Refusal.Codes[0] != refusal.PlanStale {
 		t.Fatalf("refusals %+v", got)
 	}
 	if last := lastProvisioned([]dv1.Operation{*v1, *re.getOp("v2")}); last != "" {
@@ -193,7 +194,7 @@ func TestRecorderPushesProvisionRefusal(t *testing.T) {
 	re := provisionRecEnv(t)
 	gateFail := func(o *dv1.Operation) {
 		o.Status.Verdicts = []delivery.Verdict{{Gate: delivery.GateOffering, Phase: "pre", Result: delivery.Fail, Message: "postgresql is inferred",
-			Citation: map[string]string{"code": delivery.CodeOfferingNotAccepted, "next": "pacto declare offering"}}}
+			Citation: map[string]string{"code": string(refusal.OfferingNotAccepted), "next": "pacto declare offering"}}}
 	}
 	re.provisionConcluded("v1", 1, delivery.Rejected, gateFail)
 	re.provisionConcluded("v2", 2, delivery.Rejected) // a person rejected it
@@ -203,7 +204,7 @@ func TestRecorderPushesProvisionRefusal(t *testing.T) {
 	if len(got) != 1 || len(re.intents()) != 0 {
 		t.Fatalf("refusals %+v", got)
 	}
-	if r := got[0].Refusal; r.Operation != "v1" || r.Record != recordOf(recs, "uid-v1") || r.Codes[0] != delivery.CodeOfferingNotAccepted || r.Next != "pacto declare offering" {
+	if r := got[0].Refusal; r.Operation != "v1" || r.Record != recordOf(recs, "uid-v1") || r.Codes[0] != refusal.OfferingNotAccepted || r.Next != "pacto declare offering" {
 		t.Fatalf("refusal %+v", r)
 	}
 	w := &writer{Recorder: re.rec, stage: re.getStage()}

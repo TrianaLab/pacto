@@ -15,6 +15,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/google/go-containerregistry/pkg/registry"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -161,7 +164,7 @@ func callTool(t *testing.T, server *mcpsdk.Server, name string, args map[string]
 		t.Fatal(err)
 	}
 	var out pactomcp.WriteResult
-	_ = json.Unmarshal([]byte(res.Content[0].(*mcpsdk.TextContent).Text), &out)
+	_ = json.Unmarshal([]byte(res.Content[len(res.Content)-1].(*mcpsdk.TextContent).Text), &out)
 	return out, res
 }
 
@@ -276,7 +279,7 @@ func TestMCPDeclareRequestErrors(t *testing.T) {
 	}
 	// A refusal with no plan carries no plan.
 	raw, refused, err := decl.Plan(ctx, pactomcp.DeclareArgs{Service: "invoices"})
-	if err != nil || raw != nil || refused == nil || refused.Code != pactomcp.RefusalNoRegistry || refused.CLI == "" {
+	if err != nil || raw != nil || refused == nil || refused.Code != refusal.NoRegistry || refused.CLI == "" {
 		t.Fatalf("%s %+v %v", raw, refused, err)
 	}
 	if _, _, err := declareAnswer[app.DeclarePlan](nil, errors.New("boom")); err == nil {
@@ -312,7 +315,7 @@ func TestMCPDeclareHTTPReadsWithCallerToken(t *testing.T) {
 func TestMCPDeclareHTTPRefusesDir(t *testing.T) {
 	rd := newRemoteDeclarer(app.NewService(nil, nil), []string{"oci://ghcr.io/acme/ledger"}, nil)
 	_, refused, err := rd.Plan(remoteCtx(nil), pactomcp.DeclareArgs{Service: "invoices", Dir: "/srv", Registry: "ghcr.io/acme"})
-	if err != nil || refused == nil || refused.Code != pactomcp.RefusalExecuteNeedsStdio || !strings.Contains(refused.CLI, "--dir /srv") {
+	if err != nil || refused == nil || refused.Code != refusal.ExecuteNeedsStdio || !strings.Contains(refused.CLI, "--dir /srv") {
 		t.Fatalf("%+v %v", refused, err)
 	}
 }
@@ -322,7 +325,7 @@ func TestMCPDeclareHTTPRefusesDir(t *testing.T) {
 func TestMCPDeclareHTTPRefusesDraftArgument(t *testing.T) {
 	rd := newRemoteDeclarer(app.NewService(nil, nil), []string{"oci://ghcr.io/acme/ledger"}, nil)
 	_, refused, err := rd.Plan(remoteCtx(nil), pactomcp.DeclareArgs{Service: "invoices", Draft: true, Registry: "ghcr.io/acme"})
-	if err != nil || refused == nil || refused.Code != pactomcp.RefusalExecuteNeedsStdio || !strings.Contains(refused.Message, "pacto declare --draft") {
+	if err != nil || refused == nil || refused.Code != refusal.ExecuteNeedsStdio || !strings.Contains(refused.Message, "pacto declare --draft") {
 		t.Fatalf("%+v %v", refused, err)
 	}
 }
@@ -349,7 +352,7 @@ func TestMCPDeclareHTTPRefusesForeignRegistry(t *testing.T) {
 		t.Error("only the namespace directly holding a repository reads")
 	}
 	_, refused, err := rd.Plan(remoteCtx(nil), pactomcp.DeclareArgs{Service: "invoices", Registry: "ghcr.io/evil"})
-	if err != nil || refused == nil || refused.Code != pactomcp.RefusalNoRegistry || !strings.Contains(refused.Message, "ghcr.io/acme/ledger, ghcr.io/acme/orders") {
+	if err != nil || refused == nil || refused.Code != refusal.NoRegistry || !strings.Contains(refused.Message, "ghcr.io/acme/ledger, ghcr.io/acme/orders") {
 		t.Fatalf("%+v %v", refused, err)
 	}
 }
@@ -413,7 +416,7 @@ func TestMCPDeclareHTTPRestrictsBaselineEndToEnd(t *testing.T) {
 		t.Fatalf("%s %+v %v", raw, refused, err)
 	}
 	// The refusal names nothing the hidden baseline holds: no tag, signer or repository.
-	if refused.Code != pactomcp.RefusalVersionConflict || !strings.Contains(refused.Message, "the published baseline of invoices is hidden") ||
+	if refused.Code != refusal.VersionConflict || !strings.Contains(refused.Message, "the published baseline of invoices is hidden") ||
 		strings.Contains(refused.Message, "0.1.0") || strings.Contains(refused.Message, "signed by") || strings.Contains(refused.Message, w.host) {
 		t.Fatalf("%+v", refused)
 	}
@@ -463,7 +466,7 @@ func TestMCPDeclareOverHTTPWithoutRegistryNeverWrites(t *testing.T) {
 	_ = json.Unmarshal(raw, &p)
 	a.IntentDigest = p.IntentDigest
 	raw, refused, err := rd.Execute(ctx, a)
-	if err != nil || raw != nil || refused == nil || refused.Code != pactomcp.RefusalExecuteNeedsStdio ||
+	if err != nil || raw != nil || refused == nil || refused.Code != refusal.ExecuteNeedsStdio ||
 		refused.CLI != "pacto declare invoices --namespace billing --registry "+w.host+"/acme --accept ledger --intent "+p.IntentDigest {
 		t.Fatalf("%+v %v", refused, err)
 	}
@@ -602,7 +605,7 @@ func TestMCPDeclareExternalRequiresOwner(t *testing.T) {
 	a := w.claimArgs(nil)
 	delete(a, "owner")
 	out, res := callTool(t, stdioDeclareServer(t), "pacto_declare", a)
-	if !res.IsError || out.Refusal == nil || out.Refusal.Code != pactomcp.RefusalOwnerRequired ||
+	if !res.IsError || out.Refusal == nil || out.Refusal.Code != refusal.OwnerRequired ||
 		out.Refusal.CLI != "pacto claim stripe --owner <team> --registry "+w.host+"/acme" {
 		t.Fatalf("%+v", out)
 	}
@@ -664,7 +667,7 @@ func claimFleet(t *testing.T, services []string, externals map[fleet.ExternalKey
 func TestRemoteDeclareExternalOutsideReposRefused(t *testing.T) {
 	rd := newRemoteDeclarer(app.NewService(nil, nil), []string{"oci://ghcr.io/acme/ledger"}, claimFleet(t, nil, map[fleet.ExternalKey]*fleet.ExternalClaim{"stripe": nil}))
 	_, refused, err := rd.Plan(remoteCtx(nil), pactomcp.DeclareArgs{Service: "external:stripe", Owner: "team-platform", Registry: "ghcr.io/evil"})
-	if err != nil || refused == nil || refused.Code != pactomcp.RefusalNoRegistry || refused.CLI != "pacto claim stripe --owner team-platform --registry ghcr.io/evil" ||
+	if err != nil || refused == nil || refused.Code != refusal.NoRegistry || refused.CLI != "pacto claim stripe --owner team-platform --registry ghcr.io/evil" ||
 		!strings.Contains(refused.Message, "run pacto claim on your machine") {
 		t.Fatalf("%+v %v", refused, err)
 	}
@@ -680,7 +683,7 @@ func TestRemoteDeclareExternalHiddenRefused(t *testing.T) {
 		rd := newRemoteDeclarer(app.NewService(nil, nil), []string{"oci://ghcr.io/acme/ledger"}, mode)
 		for _, run := range []func(context.Context, pactomcp.DeclareArgs) (json.RawMessage, *pactomcp.Refused, error){rd.Plan, httpWriting(rd).Execute} {
 			raw, refused, err := run(remoteCtx(nil), a)
-			if err != nil || raw != nil || refused == nil || refused.Code != pactomcp.RefusalNotAllowed || !strings.Contains(refused.Message, "lists no external system stripe") {
+			if err != nil || raw != nil || refused == nil || refused.Code != refusal.NotAllowed || !strings.Contains(refused.Message, "lists no external system stripe") {
 				t.Errorf("%s: %s %+v %v", name, raw, refused, err)
 			}
 		}
@@ -730,10 +733,10 @@ func checkClaimRedacted(t *testing.T, w *declareWorld, name string, mode *pactom
 	t.Helper()
 	raw, refused, err := newRemoteDeclarer(app.NewService(nil, nil), []string{"oci://" + w.host + "/acme"}, mode).Plan(remoteCtx(declareCluster()), a)
 	if !hidden {
-		expect(t, err == nil && raw != nil && (refused == nil || refused.Code != pactomcp.RefusalNotAllowed), "%s: %s %+v %v", name, raw, refused, err)
+		expect(t, err == nil && raw != nil && (refused == nil || refused.Code != refusal.NotAllowed), "%s: %s %+v %v", name, raw, refused, err)
 		return
 	}
-	if err != nil || raw != nil || refused == nil || refused.Code != pactomcp.RefusalNotAllowed || refused.CLI != a.Command("") ||
+	if err != nil || raw != nil || refused == nil || refused.Code != refusal.NotAllowed || refused.CLI != a.Command("") ||
 		refused.Message != "the repository for this name holds a service you may not read: claim with the CLI and --name" {
 		t.Errorf("%s: %s %+v %v", name, raw, refused, err)
 	}
@@ -746,7 +749,7 @@ func checkClaimExecuteRefused(t *testing.T, w *declareWorld, name string, mode *
 	t.Helper()
 	a.IntentDigest = "sha256:" + strings.Repeat("0", 64)
 	raw, refused, err := httpDeclarer(w).withFleet(mode).Execute(callerCtx("alice", newSelfReviewed(true), &bytes.Buffer{}), a)
-	if err != nil || raw != nil || refused == nil || refused.Code != pactomcp.RefusalExecuteNeedsStdio || strings.Contains(refused.Message, "repository") {
+	if err != nil || raw != nil || refused == nil || refused.Code != refusal.ExecuteNeedsStdio || strings.Contains(refused.Message, "repository") {
 		t.Errorf("%s execute: %s %+v %v", name, raw, refused, err)
 	}
 }
@@ -787,5 +790,20 @@ func TestRemoteDeclareClaimOfferingReadsCallerView(t *testing.T) {
 	_ = json.Unmarshal(raw, &p)
 	if err != nil || refused != nil || !slices.Contains(p.Notes, "proposes offering postgresql (no provider yet)") {
 		t.Fatalf("%s %+v %v", raw, refused, err)
+	}
+}
+
+func TestAtArgumentKeepsTheRefusal(t *testing.T) {
+	d := dashboard.Refused(refusal.New(refusal.PlanStale, dashboard.RequestPath, "stale").WithCLI("pacto x"))
+	if r := atArgument(d, "intent_digest"); r.Code != refusal.PlanStale || r.Path != "intent_digest" || r.CLI != "pacto x" || d.Path != dashboard.RequestPath {
+		t.Fatalf("%+v %+v", r, d)
+	}
+	// Any other refusal keeps the input it names: the whole request is the
+	// subject, a flag the argument of its name, never intent_digest.
+	for in, want := range map[string]string{dashboard.RequestPath: "service", "--owner": "owner", "values.size": "values.size", "": "intent_digest"} {
+		d := dashboard.Refused(refusal.New(refusal.NotAllowed, in, "no"))
+		if r := atArgument(d, "intent_digest"); r.Path != want {
+			t.Errorf("%q: %q, want %q", in, r.Path, want)
+		}
 	}
 }

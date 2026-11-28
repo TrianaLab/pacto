@@ -55,26 +55,3 @@ func TierAt(doc any, path []string) (tier string, declared bool) {
 	}
 	return tier, declared
 }
-
-// Tiered reports whether any node of the configuration schema doc declares
-// TierKeyword.
-func Tiered(doc any) bool {
-	switch v := doc.(type) {
-	case map[string]any:
-		if _, ok := v[TierKeyword]; ok {
-			return true
-		}
-		for _, child := range v {
-			if Tiered(child) {
-				return true
-			}
-		}
-	case []any:
-		for _, child := range v {
-			if Tiered(child) {
-				return true
-			}
-		}
-	}
-	return false
-}

@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 	sigtest "github.com/trianalab/pacto/v4/pkg/signing/testutil"
 )
@@ -178,7 +179,7 @@ func TestPrintMemberPlanEveryPart(t *testing.T) {
 // a member request needs a registry.
 func TestDeliveryPlanMemberModeNeedsDigest(t *testing.T) {
 	e := newRequestHub(t)
-	if _, _, err := e.delivery(t, memberArgs("plan", "1.5.0")...); err == nil || !strings.HasPrefix(err.Error(), delivery.RefusalDigestRequired+":") {
+	if _, _, err := e.delivery(t, memberArgs("plan", "1.5.0")...); err == nil || !strings.HasPrefix(err.Error(), string(refusal.DigestRequired)+":") {
 		t.Fatal(err)
 	}
 	if _, _, err := runRoot(t, e.d, nil, append([]string{"delivery"}, memberArgs("plan", memberDigest)...)...); err == nil || !strings.Contains(err.Error(), "pass --registry") {
@@ -200,7 +201,7 @@ func TestRequestFlagsStageOrMembers(t *testing.T) {
 		"service": {"plan", "--service", "billing", "--to", memberDigest},
 		"type":    memberArgs("plan", memberDigest, "--type", "rollback"),
 	} {
-		if _, _, err := e.delivery(t, args...); err == nil || !strings.HasPrefix(err.Error(), delivery.RefusalStageOrMembers+":") {
+		if _, _, err := e.delivery(t, args...); err == nil || !strings.HasPrefix(err.Error(), string(refusal.StageOrMembers)+":") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -213,7 +214,7 @@ func TestProposeMemberModeNeedsPerson(t *testing.T) {
 	e := newRequestHub(t, eu)
 	logins := e.logins
 	_, _, err := e.delivery(t, memberArgs("propose", memberDigest)...)
-	if err == nil || !strings.HasPrefix(err.Error(), delivery.RefusalMemberRequestNeedsPerson+":") || !strings.Contains(err.Error(), "--confirm") ||
+	if err == nil || !strings.HasPrefix(err.Error(), string(refusal.MemberRequestNeedsPerson)+":") || !strings.Contains(err.Error(), "--confirm") ||
 		e.logins != logins || len(e.requests(t, eu.uid)) != 0 {
 		t.Fatalf("%v, %d logins", err, e.logins-logins)
 	}
@@ -274,16 +275,16 @@ func TestDeliveryProposeMemberUnknownMember(t *testing.T) {
 	e.publishJoin(t, ap, nil)
 	logins := e.logins
 	for want, member := range map[string]string{
-		delivery.RefusalNotAMember + ": no approved member dddd0000": "dddd0000",
-		delivery.RefusalNotAMember + ": ap-dev (" + ap.uid + ")":     ap.uid,
-		delivery.RefusalMemberTakesNoRequests + ": us-prod":          us.uid,
+		string(refusal.NotAMember) + ": no approved member dddd0000": "dddd0000",
+		string(refusal.NotAMember) + ": ap-dev (" + ap.uid + ")":     ap.uid,
+		string(refusal.MemberTakesNoRequests) + ": us-prod":          us.uid,
 	} {
 		if _, _, err := e.delivery(t, memberArgs("propose", memberDigest, "--confirm", "--member", member)...); err == nil || !strings.HasPrefix(err.Error(), want) {
 			t.Errorf("%s: %v", want, err)
 		}
 	}
 	if _, _, err := e.delivery(t, "propose", "--service", "billing", "--environment", "staging", "--to", memberDigest, "--confirm"); err == nil ||
-		!strings.HasPrefix(err.Error(), delivery.RefusalNotAMember+": no member is placed") {
+		!strings.HasPrefix(err.Error(), string(refusal.NotAMember)+": no member is placed") {
 		t.Error(err)
 	}
 	if e.logins != logins || len(e.requests(t, us.uid)) != 0 {
@@ -303,7 +304,7 @@ func TestProposeMemberIssuerNotAccepted(t *testing.T) {
 		t.Fatalf("%v %s", err, errOut)
 	}
 	logins := e.logins
-	if _, _, err := e.delivery(t, memberArgs("propose", memberDigest, "--confirm")...); err == nil || !strings.HasPrefix(err.Error(), delivery.RefusalIssuerNotAccepted+": eu-prod") || e.logins != logins {
+	if _, _, err := e.delivery(t, memberArgs("propose", memberDigest, "--confirm")...); err == nil || !strings.HasPrefix(err.Error(), string(refusal.IssuerNotAccepted)+": eu-prod") || e.logins != logins {
 		t.Fatal(err)
 	}
 	if _, _, err := e.delivery(t, memberArgs("propose", memberDigest, "--confirm", "--issuer", "https://nope.example")...); err == nil || !strings.Contains(err.Error(), "--issuer") {
@@ -367,7 +368,7 @@ func TestApproveIntentMemberWithoutRecorderKey(t *testing.T) {
 	r, eu, intent, _ := memberIntentEnv(t, false)
 	logins := r.logins
 	if _, _, err := r.run(t, "text", "approve", "--intent", intent, "--signers", r.signers, "--registry", eu.repo); err == nil ||
-		!strings.HasPrefix(err.Error(), delivery.RefusalMemberRecorderUnknown+": eu-prod") || r.logins != logins {
+		!strings.HasPrefix(err.Error(), string(refusal.MemberRecorderUnknown)+": eu-prod") || r.logins != logins {
 		t.Fatal(err)
 	}
 	if _, _, err := r.run(t, "text", "approve", "--intent", r.host+"/nothing@sha256:"+strings.Repeat("0", 64), "--signers", r.signers, "--registry", eu.repo); err == nil {
@@ -428,7 +429,7 @@ func TestProposeMemberKeyChangedDuringLogin(t *testing.T) {
 	eu := newJoinMember(euProd, "eu-prod")
 	e := newRequestHub(t, eu)
 	e.onLogin = func() { e.publishJoin(t, newJoinMember(euProd, "eu-prod"), nil) }
-	if _, _, err := e.delivery(t, memberArgs("propose", memberDigest, "--confirm")...); err == nil || !strings.HasPrefix(err.Error(), delivery.RefusalNotAMember+":") ||
+	if _, _, err := e.delivery(t, memberArgs("propose", memberDigest, "--confirm")...); err == nil || !strings.HasPrefix(err.Error(), string(refusal.NotAMember)+":") ||
 		len(e.requests(t, eu.uid)) != 0 {
 		t.Fatal(err)
 	}
@@ -446,7 +447,7 @@ func TestDeliveryProposeMemberNotPlaced(t *testing.T) {
 	}
 	logins := e.logins
 	if _, _, err := e.delivery(t, memberArgs("propose", memberDigest, "--confirm", "--member", us.uid)...); err == nil ||
-		!strings.HasPrefix(err.Error(), delivery.RefusalMemberNotPlaced+": us-prod") || e.logins != logins || len(e.requests(t, us.uid)) != 0 {
+		!strings.HasPrefix(err.Error(), string(refusal.MemberNotPlaced)+": us-prod") || e.logins != logins || len(e.requests(t, us.uid)) != 0 {
 		t.Fatal(err)
 	}
 }
@@ -456,7 +457,7 @@ func TestDeliveryProposeMemberNotPlaced(t *testing.T) {
 func TestMemberRequestsRefuseUnknownPlacement(t *testing.T) {
 	req := delivery.Request{Service: "billing", Environment: "production", To: memberDigest}
 	err := confirmable(delivery.MemberPlan{Notes: []string{"the placement policy could not be verified"}}, req, "zot/acme")
-	if err == nil || !strings.HasPrefix(err.Error(), delivery.RefusalPlacementUnknown+": nothing was signed") || !strings.Contains(err.Error(), "the placement policy could not be verified") {
+	if err == nil || !strings.HasPrefix(err.Error(), string(refusal.PlacementUnknown)+": nothing was signed") || !strings.Contains(err.Error(), "the placement policy could not be verified") {
 		t.Fatal(err)
 	}
 	if err := confirmable(delivery.MemberPlan{Next: "pacto delivery propose"}, req, "zot/acme"); err != nil {

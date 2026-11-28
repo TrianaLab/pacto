@@ -273,6 +273,10 @@ test.describe('Browser demo: the delivery story', () => {
     const refused = page.getByTestId('refused-publishes');
     await expect(refused).toContainText('2.4.3', { timeout: T });
     await expect(refused).toContainText('major');
+    // Its catalog code is a discreet mark, its next command a line of the row.
+    const row = refused.locator('li.pv-row').filter({ hasText: 'payments 2.4.3' });
+    await expect(row.getByRole('button', { name: 'Refusal code VersionBumpRequired' })).toBeVisible();
+    await expect(row.getByTestId('refused-next')).toContainText('Next: pacto publish --set service.version=3.0.0');
   });
 
   test('shows a refused promote with its stage', async ({ page }) => {
@@ -308,6 +312,9 @@ test.describe('Browser demo: the delivery story', () => {
     const row = page.getByTestId('refused-publishes').locator('li.pv-row').filter({ hasText: 'Refused on a member' });
     await expect(row).toContainText('on us-west', { timeout: T });
     await expect(row).toContainText("The member's gates rejected the promote");
+    // Its next step reads why on the member, in words, with no template to copy.
+    await expect(row.getByTestId('refused-next')).toContainText('Next: on us-west, read why: pacto delivery explain payments-req-');
+    await expect(row.getByTestId('refused-next').locator('.copyable')).toHaveCount(0);
   });
 
   test('member placement shows no uid in a visible label', async ({ page }) => {

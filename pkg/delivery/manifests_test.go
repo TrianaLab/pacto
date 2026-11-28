@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // tgz is a gzipped tar of files, in name order.
@@ -416,7 +418,7 @@ func TestInspectRawInfra(t *testing.T) {
 			t.Errorf("%s: no code outside idp: %+v", c.name, v.Citation)
 		}
 		in.RefuseInfra = true
-		if v := wantVerdict(t, c.name+" idp", in, Fail, c.sentence); v.Citation["code"] != CodeRawInfraInArtifact || !strings.Contains(v.Citation["refused"], c.sentence) {
+		if v := wantVerdict(t, c.name+" idp", in, Fail, c.sentence); v.Citation["code"] != string(refusal.RawInfraInArtifact) || !strings.Contains(v.Citation["refused"], c.sentence) {
 			t.Errorf("%s: idp refuses with the code: %+v", c.name, v.Citation)
 		}
 	}
@@ -443,7 +445,7 @@ func TestInspectRawInfra(t *testing.T) {
 		ManifestTarget{Namespace: "prod", Infra: infra}, served)
 	wantVerdict(t, "composition default", comp, Fail, "the manifest inspector refuses what the version applies: Composition c is cluster-scoped")
 	comp.RefuseInfra = true
-	if v := wantVerdict(t, "composition idp", comp, Fail, "Composition c is cluster-scoped; Composition c is raw infrastructure"); v.Citation["code"] != CodeRawInfraInArtifact {
+	if v := wantVerdict(t, "composition idp", comp, Fail, "Composition c is cluster-scoped; Composition c is raw infrastructure"); v.Citation["code"] != string(refusal.RawInfraInArtifact) {
 		t.Errorf("composition idp: %+v", v.Citation)
 	}
 	// Without discovery, Crossplane groups still count.

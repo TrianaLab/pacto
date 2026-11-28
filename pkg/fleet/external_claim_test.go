@@ -9,6 +9,7 @@ import (
 	"testing/fstest"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // claimOf shapes claimRev.
@@ -523,7 +524,7 @@ func TestClaimOwnerKeyOfDRIOnlyClaimer(t *testing.T) {
 func TestClaimOwnerRuleVerdictGatesTheClaim(t *testing.T) {
 	for code, why := range map[string]string{"OWNER_SIGNER_NOT_ALLOWED": "the owner rule refused its owner", ownerPolicyUnverified: "the owner rule could not check its owner"} {
 		prov := anaSigned()
-		prov.OwnerRight = &OwnerRightCheck{Code: code}
+		prov.OwnerRight = &OwnerRightCheck{Code: refusal.Code(code)}
 		refused := claimRev(claimOf{service: "stripe-mine", external: "stripe", from: "external:stripe", owner: "team-m", prov: prov})
 		q := claimFleet(t, []RawRevision{refused, stripeClaim()}, checkoutStripe())
 		if c := q.snap.Externals["stripe"].Claim; c == nil || c.Service != NewServiceKey("stripe") || q.snap.Externals["stripe"].Claimants != 0 {

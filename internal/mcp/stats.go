@@ -64,7 +64,7 @@ func statsHandler(src FleetQuerySource, view FleetView, p StatsProvider) mcpsdk.
 	return func(ctx context.Context, req *mcpsdk.CallToolRequest, a statsArgs) (*mcpsdk.CallToolResult, any, error) {
 		full, err := src(ctx)
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		var caller *auth.TokenInfo
 		if req != nil && req.Extra != nil {
@@ -73,7 +73,7 @@ func statsHandler(src FleetQuerySource, view FleetView, p StatsProvider) mcpsdk.
 		var viewed *fleet.Query
 		if view != nil {
 			if viewed, err = view(ctx, caller, full); err != nil {
-				return errorResult(err), nil, nil
+				return nil, nil, err
 			}
 		}
 		if n := noteFrom(ctx); n != nil {
@@ -81,7 +81,7 @@ func statsHandler(src FleetQuerySource, view FleetView, p StatsProvider) mcpsdk.
 		}
 		st, err := p(ctx, caller, full, viewed, StatsRequest(a))
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		r, err := jsonResult(st)
 		return r, nil, err

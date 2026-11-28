@@ -1496,7 +1496,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 }
 
 // ActionAcceptOffering is the detail action of a verified inferred offering:
-// a person accepts it as a declared offering (pacto declare offering:<name>).
+// a person accepts it as a declared offering (pacto block plan offering/<name> --start inferred:<ref>).
 const ActionAcceptOffering = "accept-offering"
 
 func (q *Query) revisionDetail(key string) (*EntityDetail, error) {

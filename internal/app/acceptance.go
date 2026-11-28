@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/opencontainers/go-digest"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/sigstore/sigstore-go/pkg/root"
@@ -529,8 +531,7 @@ func (s *Service) AcceptPlan(ctx context.Context, opts AcceptOptions) (*AcceptPl
 	}
 	p.IntentDigest = delivery.AcceptanceIntent(r, p.Subject)
 	if opts.Intent != "" && opts.Intent != p.IntentDigest {
-		return p, &DeclareError{Code: codePlanStale, Message: "the plan changed since you reviewed it (intent " + opts.Intent + ", now " + p.IntentDigest + ")",
-			CLI: acceptCommand(opts, "--intent "+p.IntentDigest)}
+		return p, refusal.StalePlan("--intent", opts.Intent, p.IntentDigest).WithCLI(acceptCommand(opts, "--intent "+p.IntentDigest))
 	}
 	return p, nil
 }
@@ -568,7 +569,7 @@ func acceptConflict(opts AcceptOptions) error {
 	default:
 		return nil
 	}
-	return &DeclareError{Code: codeFieldNotAcceptable, Message: msg, CLI: "pacto accept " + cmp.Or(opts.Dir, opts.Ref) + " --proposed --dry-run"}
+	return refusal.New(refusal.FieldNotAcceptable, "--draft", msg).WithCLI("pacto accept " + cmp.Or(opts.Dir, opts.Ref) + " --proposed --dry-run")
 }
 
 // planDraft plans accepting the acceptance draft opts.Draft: the draft's
@@ -580,7 +581,7 @@ func (s *Service) planDraft(ctx context.Context, opts AcceptOptions) (*AcceptPla
 	if err != nil {
 		return nil, err
 	}
-	notFound := &DeclareError{Code: codeDraftNotFound, Message: opts.Draft + " holds no acceptance draft for " + repo, CLI: acceptCommand(AcceptOptions{Ref: repo}, "--proposed --dry-run")}
+	notFound := refusal.New(refusal.DraftNotFound, "--draft", opts.Draft+" holds no acceptance draft for "+repo).WithCLI(acceptCommand(AcceptOptions{Ref: repo}, "--proposed --dry-run"))
 	if repoOf(opts.Draft) != repo {
 		return nil, notFound
 	}
@@ -644,7 +645,7 @@ func draftSignature(d delivery.AcceptanceDraft, bundle []byte, trustedRoot strin
 		err = sameSigner(delivery.PublisherIdentity{Subject: a.Subject, Issuer: a.Issuer}, []delivery.PublisherIdentity{got})
 	}
 	if err != nil {
-		return "", &DeclareError{Code: codeSignerUnverified, Message: "the draft is not signed by the asker it names: " + err.Error()}
+		return "", refusal.New(refusal.SignerUnverified, "--draft", "the draft is not signed by the asker it names: "+err.Error())
 	}
 	return "the draft is signed by " + a.Subject + " (" + a.Issuer + ")", nil
 }
@@ -682,8 +683,7 @@ func acceptRepo(opts AcceptOptions) (string, error) {
 		return "", err
 	}
 	if b.Contract.Publish == nil || b.Contract.Publish.Bundle == "" {
-		return "", &DeclareError{Code: codeNotPublished, Message: opts.Dir + " declares no publish.bundle, so no published version can be accepted for it",
-			CLI: "pacto ci --publish " + opts.Dir}
+		return "", refusal.New(refusal.NotPublished, "--dir", opts.Dir+" declares no publish.bundle, so no published version can be accepted for it").WithCLI("pacto ci --publish " + opts.Dir)
 	}
 	return publish.Repo(b.Contract.Publish.Bundle), nil
 }
@@ -709,8 +709,7 @@ func newestPublished(ctx context.Context, reg publish.Registry, repo string, opt
 		}
 		return t, head.Digest, b, nil
 	}
-	return "", "", nil, &DeclareError{Code: codeNotPublished, Message: repo + " holds no published version to attach an acceptance to",
-		CLI: "pacto ci --publish " + cmp.Or(opts.Dir, ".")}
+	return "", "", nil, refusal.New(refusal.NotPublished, repo, repo+" holds no published version to attach an acceptance to").WithCLI("pacto ci --publish " + cmp.Or(opts.Dir, "."))
 }
 
 // declaredOwner is c's owner unless its record says the owner was inferred:
@@ -753,8 +752,7 @@ func acceptFields(rec *contract.InferredRecord, opts AcceptOptions) ([]delivery.
 		chosen[a.Field] = a
 	}
 	if len(chosen) == 0 {
-		return nil, &DeclareError{Code: codeAcceptNothingProposed, Message: "the newest published version proposes no dependency range to accept",
-			CLI: "pacto ci --publish " + cmp.Or(opts.Dir, ".")}
+		return nil, refusal.New(refusal.AcceptNothingProposed, "--proposed", "the newest published version proposes no dependency range to accept").WithCLI("pacto ci --publish " + cmp.Or(opts.Dir, "."))
 	}
 	out := make([]delivery.AcceptedRange, 0, len(chosen))
 	for _, k := range slices.Sorted(maps.Keys(chosen)) {
@@ -768,7 +766,7 @@ func acceptField(proposals map[string]contract.Inferred, arg string) (delivery.A
 	key, value, hasValue := strings.Cut(arg, "=")
 	f, ok := proposals[key]
 	refuse := func(msg string) error {
-		return &DeclareError{Code: codeFieldNotAcceptable, Message: msg, CLI: "pacto declare <service> --registry <registry>"}
+		return refusal.New(refusal.FieldNotAcceptable, "--field", msg).WithCLI("pacto declare <service> --registry <registry>")
 	}
 	switch {
 	case !ok:
@@ -798,7 +796,7 @@ func acceptBreak(ctx context.Context, reg publish.Registry, repo string, c *cont
 	notAnnounced := func(msg string) error {
 		o := *opts
 		o.From = ""
-		return &DeclareError{Code: codeBreakNotAnnounced, Message: msg, CLI: acceptCommand(o, "--from <checkout of "+name+" "+version+">")}
+		return refusal.New(refusal.BreakNotAnnounced, "--break", msg).WithCLI(acceptCommand(o, "--from <checkout of "+name+" "+version+">"))
 	}
 	prepo := providerRepo(c, rec, name)
 	pb, bundle, err := breakSource(ctx, reg, prepo, name, version, opts.From)
@@ -952,49 +950,6 @@ func (s *Service) writeAcceptance(ctx context.Context, open func(string) (*remot
 	return repo + "@" + art.ManifestDesc.Digest.String(), nil
 }
 
-// writeAcceptanceDraft writes d to repo under the next free
-// pacto-accept-draft-<n> tag and returns that tag: signed by signer, or
-// unsigned when it is nil. When the newest draft already holds d (a CI or
-// agent run repeated), its tag is returned and nothing is signed or
-// written. A number another run took meanwhile is retried once at the next
-// one; a second loss is VersionConflict.
-func (s *Service) writeAcceptanceDraft(ctx context.Context, open func(string) (*remote.Repository, error), repo string, d delivery.AcceptanceDraft, signer *signing.Signer) (string, error) {
-	r, err := s.writeRepo(open, repo)
-	if err != nil {
-		return "", err
-	}
-	tags, err := ocireferrer.Tags(ctx, r, acceptanceDraftPrefix)
-	if err != nil {
-		return "", fmt.Errorf("listing the acceptance drafts in %s: %w", repo, err)
-	}
-	n := publish.NextDraft(tags, acceptanceDraftPrefix)
-	payload, _ := json.Marshal(d) // plain data; marshalling cannot fail
-	// ponytail: the newest draft is compared unverified; whoever may push to
-	// the service's own repository could plant a look-alike, and the person
-	// accepting it verifies its signature anyway.
-	newest := acceptanceDraftPrefix + strconv.Itoa(n-1)
-	if prev, _, err := s.readAcceptanceDraft(ctx, repo+":"+newest); err == nil {
-		if same, _ := json.Marshal(prev); string(same) == string(payload) {
-			return newest, nil
-		}
-	}
-	layer := delivery.AcceptanceDraftArtifactType
-	if signer != nil {
-		if payload, _, err = delivery.SignAcceptanceDraft(ctx, signer, d); err != nil {
-			return "", fmt.Errorf("signing the acceptance draft: %w", err)
-		}
-		layer = delivery.BundleMediaType
-	}
-	art := ocireferrer.Build(delivery.AcceptanceDraftArtifactType, layer, payload, nil, nil)
-	for try := n; try <= n+1; try++ {
-		tag := acceptanceDraftPrefix + strconv.Itoa(try)
-		if err = ocireferrer.PushWriteOnce(ctx, r, art, tag); !errors.Is(err, ocireferrer.ErrTagTaken) {
-			return tag, err
-		}
-	}
-	return "", &DeclareError{Code: codeVersionConflict, Message: "another run took " + acceptanceDraftPrefix + strconv.Itoa(n) + " and the next draft number in " + repo + ": " + err.Error()}
-}
-
 // readAcceptanceDraft reads the acceptance draft ref
 // (<repo>:pacto-accept-draft-<n>), strictly decoded and unverified, and
 // its signed bundle (nil when it is unsigned). A tag that is not there, or
@@ -1003,7 +958,7 @@ func (s *Service) writeAcceptanceDraft(ctx context.Context, open func(string) (*
 func (s *Service) readAcceptanceDraft(ctx context.Context, ref string) (delivery.AcceptanceDraft, []byte, error) {
 	repo := repoOf(ref)
 	tag := ref[strings.LastIndex(ref, ":")+1:]
-	notFound := &DeclareError{Code: codeDraftNotFound, Message: "there is no acceptance draft " + ref}
+	notFound := refusal.New(refusal.DraftNotFound, ref, "there is no acceptance draft "+ref)
 	if !strings.HasPrefix(tag, acceptanceDraftPrefix) {
 		return delivery.AcceptanceDraft{}, nil, notFound
 	}
@@ -1101,9 +1056,8 @@ func (s *Service) Accept(ctx context.Context, opts AcceptOptions) (*AcceptResult
 // personSigningUnavailable refuses accepting draft with c, a signer that
 // names no person.
 func personSigningUnavailable(c signerChoice, repo, draft string) error {
-	return &DeclareError{Code: codePersonSigningUnavailable, Message: "accepting a draft needs a person's signature: " + c.Why +
-		"; run it without --sign-key and with no ambient OIDC token (SIGSTORE_ID_TOKEN), so you sign after a Sigstore login",
-		CLI: "pacto accept " + repo + " --draft " + draft}
+	return refusal.New(refusal.PersonSigningUnavailable, "--draft", "accepting a draft needs a person's signature: "+c.Why+
+		"; run it without --sign-key and with no ambient OIDC token (SIGSTORE_ID_TOKEN), so you sign after a Sigstore login").WithCLI("pacto accept " + repo + " --draft " + draft)
 }
 
 // installationSigners is the installation signer policy trust reads, nil
@@ -1117,50 +1071,6 @@ func installationSigners(ctx context.Context, trust func(context.Context) (Insta
 		return nil
 	}
 	return &delivery.ClassPolicy{Signers: in.Signers}
-}
-
-// signAcceptance signs r as the person c logged in as, checks the bundle is
-// signed by exactly that person, attaches it to the plan's subject and
-// judges it as readers will.
-func (s *Service) signAcceptance(ctx context.Context, res *AcceptResult, r delivery.AcceptanceRecord, c signerChoice, rules []delivery.SignerClassRule, open func(string) (*remote.Repository, error)) error {
-	p := res.Plan
-	st := delivery.NewAcceptanceStatement(p.Subject, r)
-	bundle, _, err := delivery.SignAcceptance(ctx, c.Signer, st)
-	if err != nil {
-		return err
-	}
-	got, _, err := signing.VerifyKeyless(bundle, c.Signer.Root)
-	if err == nil {
-		err = sameSigner(c.Identity, []delivery.PublisherIdentity{got})
-	}
-	if err != nil {
-		return &DeclareError{Code: codeSignerUnverified, Message: "nothing was written: " + err.Error()}
-	}
-	_, dgst, _ := strings.Cut(p.Subject, "@")
-	if res.Record, err = s.writeAcceptance(ctx, open, p.repo, dgst, bundle); err != nil {
-		return err
-	}
-	res.Executed = true
-	res.State, res.Reason = delivery.JudgeAcceptance(st, got, rules, p.owner, p.Expires, s.env().now())
-	return nil
-}
-
-// draftAcceptance writes r as an acceptance draft signed by c (unsigned
-// when c has no signer), on behalf of opts.OnBehalfOf.
-func (s *Service) draftAcceptance(ctx context.Context, res *AcceptResult, r delivery.AcceptanceRecord, c signerChoice, opts AcceptOptions) error {
-	p := res.Plan
-	var signer *signing.Signer
-	if c.Source != signerNone {
-		signer = &c.Signer
-	}
-	tag, err := s.writeAcceptanceDraft(ctx, opts.Write, p.repo, delivery.AcceptanceDraft{Record: r, Subject: p.Subject, OnBehalfOf: opts.OnBehalfOf, Asker: askerOf(c)}, signer)
-	if err != nil {
-		return err
-	}
-	res.Executed, res.Draft = true, p.repo+":"+tag
-	// The person reads an unpublished break from the same --from.
-	res.AcceptCLI = acceptCommand(AcceptOptions{Dir: opts.Dir, Ref: opts.Ref, From: opts.From, draftOf: res.Draft}, "")
-	return nil
 }
 
 // AcceptDraftView is one pacto-accept-draft-<n> of the accepting service:

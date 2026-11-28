@@ -20,6 +20,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // Kind is a Git host's API.
@@ -34,17 +36,11 @@ const (
 	KindGitea     Kind = "gitea"
 )
 
-// The refusal codes.
-const (
-	CodeGitHostUnknown    = "GitHostUnknown"
-	CodeGitTokenMissing   = "GitTokenMissing"
-	CodePullRequestFailed = "PullRequestFailed"
-)
-
 // Error is a refusal: a stable code and what happened. It never holds the
 // token.
 type Error struct {
-	Code, Message string
+	Code    refusal.Code
+	Message string
 	// exists marks a branch a previous run left.
 	exists bool
 }
@@ -52,7 +48,7 @@ type Error struct {
 func (e *Error) Error() string { return e.Message }
 
 func failed(format string, a ...any) *Error {
-	return &Error{Code: CodePullRequestFailed, Message: fmt.Sprintf(format, a...)}
+	return &Error{Code: refusal.PullRequestFailed, Message: fmt.Sprintf(format, a...)}
 }
 
 // Declaration is what the pull request commits: the service, its version or
@@ -135,7 +131,7 @@ func Open(ctx context.Context, r Request) (*Opened, *Error) {
 	case KindGitea:
 		h = newGitea(u, c)
 	default:
-		return nil, &Error{Code: CodeGitHostUnknown, Message: "unknown Git host kind " + string(r.Kind) + ": " + kindsHint}
+		return nil, &Error{Code: refusal.GitHostUnknown, Message: "unknown Git host kind " + string(r.Kind) + ": " + kindsHint}
 	}
 	return open(ctx, h, r, files)
 }

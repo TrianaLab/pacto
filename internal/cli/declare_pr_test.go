@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // prEnv sets GITHUB_TOKEN to token (empty for none) and clears every other
@@ -122,7 +123,7 @@ func TestPRRefusedBeforeWriteWithoutToken(t *testing.T) {
 	gitlab.Repository.URL = "https://gitlab.example/acme/invoices"
 	for _, c := range []struct {
 		plan *app.DeclarePlan
-		code string
+		code refusal.Code
 	}{{prPlanFixture(), "GitTokenMissing"}, {gitlab, "GitHostUnknown"}} {
 		wrote := false
 		run := func(req app.DeclareRequest) (*app.DeclareResult, error) {

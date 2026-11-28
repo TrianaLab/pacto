@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"path"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // launchCookie holds the local mode's per-launch token.
@@ -312,14 +314,16 @@ func (d *Dashboard) sessionState(r *http.Request) State {
 	return State{}
 }
 
-// refusal answers 401 in the dashboard's refusal shape (status, code,
-// detail), so every view reads the same refusal.
-func refusal(w http.ResponseWriter, code, detail string) {
+// writeRefusal401 answers r as 401 in the dashboard's refusal shape (status,
+// code, detail, plus cli: the next step), so every view reads the same
+// refusal.
+func writeRefusal401(w http.ResponseWriter, r *refusal.Refusal) {
 	b, _ := json.Marshal(struct {
-		Status int    `json:"status"`
-		Code   string `json:"code"`
-		Detail string `json:"detail"`
-	}{http.StatusUnauthorized, code, detail}) // ponytail: a struct of strings always marshals
+		Status int          `json:"status"`
+		Code   refusal.Code `json:"code"`
+		Detail string       `json:"detail"`
+		CLI    string       `json:"cli"`
+	}{http.StatusUnauthorized, r.Code, r.Message, r.CLI}) // ponytail: a struct of strings always marshals
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusUnauthorized)
@@ -328,7 +332,7 @@ func refusal(w http.ResponseWriter, code, detail string) {
 
 // loginRequired is the LoginRequired refusal every signed-out view reads.
 func loginRequired(w http.ResponseWriter) {
-	refusal(w, "LoginRequired", "sign in to use this dashboard")
+	writeRefusal401(w, refusal.New(refusal.LoginRequired, "session", "sign in to use this dashboard"))
 }
 
 // bearer answers a server-side reader's bearer token on a bearer path. handled
@@ -344,20 +348,20 @@ func (d *Dashboard) bearer(w http.ResponseWriter, r *http.Request) (st State, ok
 		return State{}, false, true
 	}
 	if d.bearerReview == nil {
-		refusal(w, "BearerRefused", "this dashboard checks no bearer tokens: bearer readers need token sign-in and a cluster to check tokens against")
+		writeRefusal401(w, refusal.New(refusal.BearerRefused, "Authorization", "this dashboard checks no bearer tokens: bearer readers need token sign-in and a cluster to check tokens against"))
 		return State{}, false, true
 	}
 	rv, err := d.bearerReview(r.Context(), token)
 	if err != nil || rv.Person.User == "" {
 		// The same cause token sign-in names (a missing tokenreviews grant
 		// included), never the token itself.
-		code, msg := "BearerRefused", refuseReviewed(rv, err, false)
+		ref := refusal.New(refusal.BearerRefused, "Authorization", refuseReviewed(rv, err, false))
 		var tr *TokenRefusal
 		if errors.As(err, &tr) {
-			code, msg = tr.Code, tr.Message
+			ref = refusal.New(tr.Code, "Authorization", tr.Message).WithCLI(tr.CLI)
 		}
-		Refused(r.Context(), r, "dashboard refused a bearer reader", "reason", code+": "+msg)
-		refusal(w, code, msg)
+		Refused(r.Context(), r, "dashboard refused a bearer reader", "reason", string(ref.Code)+": "+ref.Message)
+		writeRefusal401(w, ref)
 		return State{}, false, true
 	}
 	st = State{SignedIn: true, Person: rv.Person, Method: "bearer"}

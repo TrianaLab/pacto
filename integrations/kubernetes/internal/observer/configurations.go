@@ -11,11 +11,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io/fs"
-	"sync"
 	"time"
 
-	"github.com/santhosh-tekuri/jsonschema/v6"
 	"gopkg.in/yaml.v3"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -23,8 +20,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	unversioned "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // observeConfigurationsDim observes all declared configurations (spec section 7.7 / B6 Secret + B7 ConfigMap).
@@ -187,17 +187,17 @@ func (o *Observer) observeConfigMapConfiguration(
 	}
 
 	// Validate parsed doc against the configuration's local schema, or the resolved schema of its ref.
-	conforms, err := validateConfigAgainstSchema(parsed, cfg, input)
+	conforms, mismatches, err := validateConfigAgainstSchema(ctx, parsed, cfg, input)
 	if err != nil {
 		// Schema remote/unresolvable -> Insufficient (collector cannot validate).
 		obs, _ := evidence.NewUnobserved(evidence.ConfigurationPresent, subj, evidence.Insufficient, prov)
 		return obs, resetWindow(kindConfiguration, cfg.Name)
 	}
 
-	// Discard source content (INV-5). Emit only the boolean result.
-	// ConfigMap with key+format, values read+parsed+validated -> (Present, Conformant) per validation result.
+	// Discard source content (INV-5). Emit only the result: conformance and, for an offering's
+	// values, the parameter code and path of each mismatch, never a value.
 	// Conformant=true (satisfied) or Conformant=false -> CONFIGURATION_MISMATCH.
-	obs := evidence.NewConfigurationPresent(subj, true, conforms, prov)
+	obs := evidence.NewConfigurationPresent(subj, true, conforms, prov, mismatches...)
 	return obs, resetWindow(kindConfiguration, cfg.Name)
 }
 
@@ -218,86 +218,51 @@ func parseConfigContent(content, format string) (any, error) {
 }
 
 // validateConfigAgainstSchema validates a parsed config document against the configuration's local schema,
-// or against the provider schema its ref resolved to (input.ConfigRefs).
-// Returns (conforms, error). error != nil means schema unresolvable (unresolved ref / not in bundle).
+// or against the provider schema its ref resolved to (input.ConfigRefs), and returns the parameter
+// mismatches of an offering's values. error != nil means schema unresolvable (unresolved ref / not in bundle).
 // cfg.Schema is a BUNDLE-RELATIVE PATH, not inline JSON — same reading as pkg/validation/crossfield.go.
-// ponytail: reuse pkg/validation compileConfigSchema pattern (santhosh-tekuri/jsonschema/v6), no new dep.
-func validateConfigAgainstSchema(parsed any, cfg contract.Configuration, input CollectInput) (bool, error) {
-	bundleFS := input.BundleFS
+func validateConfigAgainstSchema(ctx context.Context, parsed any, cfg contract.Configuration, input CollectInput) (bool, []evidence.ParameterMismatch, error) {
 	// Ref schema: the resolved provider schema, or unresolved -> error (Insufficient).
 	if cfg.Ref != "" {
-		resolved := input.ConfigRefs[cfg.Name].Schema
-		if resolved == nil {
-			return false, fmt.Errorf("remote ref schema could not be resolved")
+		resolved := input.ConfigRefs[cfg.Name]
+		if resolved.Schema == nil {
+			return false, nil, fmt.Errorf("remote ref schema could not be resolved")
 		}
-		return resolved.Validate(parsed) == nil, nil
+		mismatches := parameterMismatches(ctx, resolved, parsed)
+		return resolved.Schema.Validate(parsed) == nil && len(mismatches) == 0, mismatches, nil
 	}
 	if cfg.Schema == "" {
 		// No schema -> cannot validate -> error.
-		return false, fmt.Errorf("no schema defined")
+		return false, nil, fmt.Errorf("no schema defined")
 	}
 	// Inline contracts carry no bundle files, so the declared schema path cannot be read.
-	if bundleFS == nil {
-		return false, fmt.Errorf("no bundle filesystem to read schema %q from", cfg.Schema)
+	if input.BundleFS == nil {
+		return false, nil, fmt.Errorf("no bundle filesystem to read schema %q from", cfg.Schema)
 	}
-
-	compiledSchema, err := compiledConfigSchema(bundleFS, input.BundleDigest, cfg.Schema)
+	compiledSchema, err := validation.CompileBundleSchema(input.BundleFS, input.BundleDigest, cfg.Schema)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
-
 	// Validate the parsed doc: a failure is non-conformance, not an error.
-	return compiledSchema.Validate(parsed) == nil, nil
+	return compiledSchema.Validate(parsed) == nil, nil, nil
 }
 
-// schemaCacheSize bounds the compiled configuration-schema cache.
-const schemaCacheSize = 256
-
-// schemaCache holds compiled configuration schemas keyed by (bundle digest, schema path). A digest names
-// immutable content, so an entry never goes stale; a bundle without a digest is never cached.
-// ponytail: the whole map is dropped when full, an LRU if a fleet ever holds more live schemas than the cap.
-var schemaCache = struct {
-	sync.Mutex
-	m map[string]*jsonschema.Schema
-}{m: map[string]*jsonschema.Schema{}}
-
-// compiledConfigSchema reads and compiles the schema at path in bundleFS, or returns the cached compilation.
-func compiledConfigSchema(bundleFS fs.FS, digest, path string) (*jsonschema.Schema, error) {
-	key := digest + "\x00" + path
-	if digest != "" {
-		schemaCache.Lock()
-		cached, ok := schemaCache.m[key]
-		schemaCache.Unlock()
-		if ok {
-			return cached, nil
+// parameterMismatches judges the values a configuration hands an offering with block.Check, the
+// validator pacto check and the delivery gate use, so a running value gets the code and path it
+// gets before it ships. nil when the ref names no offering whose schema reads, or the values are
+// not an object. OfferingSchemaOpen describes the offering's schema, not the running value, so it
+// is no mismatch: conformance then rests on the schema's own validation.
+func parameterMismatches(ctx context.Context, r validation.ResolvedConfigRef, parsed any) []evidence.ParameterMismatch {
+	params, why := validation.OfferingSchema(r)
+	values, ok := parsed.(map[string]any)
+	if why != "" || !ok {
+		return nil
+	}
+	var out []evidence.ParameterMismatch
+	for _, f := range block.Check(ctx, block.Input{Block: block.Block{Params: params}, Values: values}) {
+		if f.Code != refusal.OfferingSchemaOpen {
+			out = append(out, evidence.ParameterMismatch{Code: string(f.Code), Path: f.Path})
 		}
 	}
-
-	schemaData, err := fs.ReadFile(bundleFS, path)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read schema %q: %w", path, err)
-	}
-
-	// Parse the schema file into a JSON doc (per pkg/validation/crossfield.go compileConfigSchema pattern).
-	var schemaDoc any
-	if err := json.Unmarshal(schemaData, &schemaDoc); err != nil {
-		return nil, fmt.Errorf("failed to parse schema: %w", err)
-	}
-
-	compiler := jsonschema.NewCompiler()
-	compiler.AddResource("mem:///config-schema.json", schemaDoc) //nolint:errcheck
-	compiled, err := compiler.Compile("mem:///config-schema.json")
-	if err != nil {
-		return nil, fmt.Errorf("failed to compile schema: %w", err)
-	}
-
-	if digest != "" {
-		schemaCache.Lock()
-		if len(schemaCache.m) >= schemaCacheSize {
-			clear(schemaCache.m)
-		}
-		schemaCache.m[key] = compiled
-		schemaCache.Unlock()
-	}
-	return compiled, nil
+	return out
 }

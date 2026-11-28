@@ -49,6 +49,10 @@ type ConfigRefOptions struct {
 	Resolver BundleResolver
 	Strict   bool
 	Now      time.Time
+	// OfferingValuesApart leaves the values of an offering-backed
+	// configuration out of the stages: the caller judges them with
+	// block.Check (see [ValidateStagesOfferingValuesApartAt]).
+	OfferingValuesApart bool
 }
 
 // configRefProblem is why a configuration ref yields no schema. An empty code
@@ -270,7 +274,7 @@ func ConfigRefStage(c *contract.Contract, refs ConfigRefs, res ValidationResult,
 		r := refs[cfg.Name]
 		if r.Schema == nil {
 			unverified = append(unverified, cfg.Name)
-		} else {
+		} else if _, offering, _ := offeringDoc(r); !offering || !opts.OfferingValuesApart {
 			checkRefValues(&res, at+".values", i, cfg, r)
 		}
 		if r.Provider != nil {
@@ -289,9 +293,11 @@ func ConfigRefStage(c *contract.Contract, refs ConfigRefs, res ValidationResult,
 }
 
 // checkRefValues reports each violation of r's schema by the inline values
-// of cfg, configuration i. On a tiered offering a violation its parameters
-// cover carries a parameter code; the inline values apply in every
-// environment, so they are never tier-checked.
+// of cfg, configuration i. On an offering, tiered or not, a violation its
+// parameters cover carries a parameter code, a missing required parameter
+// ParameterRequired and a literal at a writeOnly path ParameterSensitive;
+// the inline values apply in every environment, so they are never
+// tier-checked. A service's own schema keeps CONFIG_VALUES_VALIDATION_FAILED.
 func checkRefValues(res *ValidationResult, path string, i int, cfg contract.Configuration, r ResolvedConfigRef) {
 	if len(cfg.Values) == 0 {
 		return
@@ -301,8 +307,8 @@ func checkRefValues(res *ValidationResult, path string, i int, cfg contract.Conf
 		res.AddError(path, "CONFIG_VALUES_VALIDATION_FAILED", fmt.Sprintf("configuration %s at %s: %s", cfg.Name, "/"+strings.TrimPrefix(jsonPointer(v.InstanceLocation), "/"), msg))
 	}
 	values := EffectiveValues(cfg.Values, nil)
-	doc, tiered, _ := tieredOffering(r) // an inferred or unreadable offering keeps the generic code
-	if !tiered {
+	doc, offering, _ := offeringDoc(r) // an inferred or unreadable offering keeps the generic code
+	if !offering {
 		for _, v := range schemaViolations(r.Schema.Validate(values)) {
 			legacy(v)
 		}
@@ -311,8 +317,12 @@ func checkRefValues(res *ValidationResult, path string, i int, cfg contract.Conf
 	o := offeringParams{r: r, doc: doc, cfgIdx: i, subject: func(p []string) string {
 		return "configuration " + cfg.Name + ": " + strings.Join(p, ".")
 	}}
-	for _, f := range o.violations(r.Schema, values, legacy) {
-		res.AddError(path, f.code, f.msg)
+	reported := map[string]bool{}
+	for _, f := range append(o.sensitive(values), o.violations(r.Schema, values, legacy)...) {
+		if !reported[paramKey(f.path)] {
+			reported[paramKey(f.path)] = true
+			res.AddError(path, f.code, f.msg)
+		}
 	}
 }
 

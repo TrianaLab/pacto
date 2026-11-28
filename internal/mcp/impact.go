@@ -220,11 +220,11 @@ func impactHandler(provide impactProvider, snap *fleet.FleetSnapshot) mcpsdk.Too
 	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a impactArgs) (*mcpsdk.CallToolResult, any, error) {
 		req, err := a.request()
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, argumentInvalid("pacto_impact", err)
 		}
 		res, err := provide(ctx, snap, req)
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, err
 		}
 		r, err := jsonResult(res)
 		return r, nil, err

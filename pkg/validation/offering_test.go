@@ -3,10 +3,10 @@ package validation
 import (
 	"errors"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/finding"
@@ -285,17 +285,25 @@ func TestInferredOfferingValuesStayUnverified(t *testing.T) {
 	}
 }
 
-func TestUntieredOfferingKeepsEnvironmentValues(t *testing.T) {
+// TestUntieredOfferingParameterCodes: an offering that declares no tier
+// gets the parameter codes too, every field contract: a per-environment
+// value is TierNotTunable, a value outside the schema ParameterOutOfRange,
+// inline or per environment.
+func TestUntieredOfferingParameterCodes(t *testing.T) {
 	const shared = `{"type":"object","properties":{"platform":{"type":"object","properties":{"region":{"enum":["eu-west-1","us-east-1"]}}}}}`
 	b := offeringBundle("platform-app-config", "shared-config", shared, nil)
-	c, fsys := offeringConsumer(nil, "database: {platform: {region: eu-west-1}}\n", "database: {platform: {region: us-east-1}}\n")
+	c, fsys := offeringConsumer(nil, "database: {platform: {region: eu-west-1}}\n", "{}\n")
 	c.Configurations[0].Required = false
-	if st, _ := runOffering(t, c, fsys, b); st.Status != StagePass {
-		t.Fatalf("got %+v", st)
+	if st, _ := runOffering(t, c, fsys, b); codes(st) != string(finding.CodeTierNotTunable) {
+		t.Fatalf("got %+v", st.Errors)
 	}
 	c, fsys = offeringConsumer(nil, "{}\n", "database: {platform: {region: mars}}\n")
-	if st, _ := runOffering(t, c, fsys, b); codes(st) != "ENVIRONMENT_VALUES_INVALID" {
+	if st, _ := runOffering(t, c, fsys, b); codes(st) != string(finding.CodeParameterOutOfRange) {
 		t.Fatalf("got %+v", st.Errors)
+	}
+	c.Configurations[0].Values = map[string]any{"platform": map[string]any{"region": "mars"}}
+	if _, refs := runOffering(t, c, fsys, b); codes(refs) != string(finding.CodeParameterOutOfRange) {
+		t.Fatalf("got %+v", refs.Errors)
 	}
 }
 
@@ -303,14 +311,17 @@ func TestNonOfferingRefKeepsEnvironmentCodes(t *testing.T) {
 	required := strings.Replace(offeringSchema, `"additionalProperties":false,"properties"`, `"additionalProperties":false,"required":["class"],"properties"`, 1)
 	plain := offeringBundle("postgresql", "", required, nil)
 	tiered := offeringBundle("postgresql", "postgresql", required, nil)
-	for name, b := range map[string]*contract.Bundle{"plain": plain, "tiered": tiered} {
-		// A required value the environment leaves out keeps today's codes.
-		c, fsys := offeringConsumer(nil, "database: {replicas: 2}\n", "{}\n")
-		if st, _ := runOffering(t, c, fsys, b); codes(st) != "ENVIRONMENT_VALUES_INVALID,ENVIRONMENT_VALUES_MISSING" {
-			t.Fatalf("%s: got %+v", name, st.Errors)
-		}
+	// A required value the environment leaves out keeps today's codes on a
+	// service's own schema, and is ParameterRequired on an offering.
+	c, fsys := offeringConsumer(nil, "database: {replicas: 2}\n", "{}\n")
+	if st, _ := runOffering(t, c, fsys, plain); codes(st) != "ENVIRONMENT_VALUES_INVALID,ENVIRONMENT_VALUES_MISSING" {
+		t.Fatalf("plain: got %+v", st.Errors)
 	}
-	c, fsys := offeringConsumer(baseValues(), "{}\n", "database: {storageGB: 1000}\n")
+	if st, _ := runOffering(t, c, fsys, tiered); codes(st) != "ParameterRequired,ParameterRequired" ||
+		!strings.Contains(st.Errors[0].Message, "database.class is required by offering postgresql 16.1.0 and has no value. Next: set it;") {
+		t.Fatalf("offering: got %+v", st.Errors)
+	}
+	c, fsys = offeringConsumer(baseValues(), "{}\n", "database: {storageGB: 1000}\n")
 	if st, _ := runOffering(t, c, fsys, plain); codes(st) != "ENVIRONMENT_VALUES_INVALID" {
 		t.Fatalf("got %+v", st.Errors)
 	}
@@ -347,7 +358,7 @@ func TestUnreadableOfferingSchemaIsUnverified(t *testing.T) {
 
 func TestParameterErrorNeverEchoesWriteOnlyValue(t *testing.T) {
 	st := envProduction(t, `database: {password: "short-secret"}`+"\n")
-	if codes(st) != string(finding.CodeParameterOutOfRange) {
+	if codes(st) != string(finding.CodeParameterSensitive) {
 		t.Fatalf("got %+v", st.Errors)
 	}
 	for _, e := range st.Errors {
@@ -411,8 +422,8 @@ func TestFormatViolationNeverEchoesValue(t *testing.T) {
 	draft7 = strings.Replace(draft7, `"properties":{`, `"properties":{"admin":{"type":"string","format":"email","writeOnly":true,"x-pacto-tier":"tunable"},`, 1)
 	c, fsys := offeringConsumer(baseValues(), "{}\n", "database: {admin: secret-not-an-address}\n")
 	st, _ := runOffering(t, c, fsys, offeringBundle("postgresql", "postgresql", draft7, nil))
-	if codes(st) != string(finding.CodeParameterOutOfRange) || strings.Contains(st.Errors[0].Message, "secret-not-an-address") ||
-		!strings.Contains(st.Errors[0].Message, "Next: use a value of type string, in format email;") {
+	if codes(st) != string(finding.CodeParameterSensitive) || strings.Contains(st.Errors[0].Message, "secret-not-an-address") ||
+		!strings.Contains(st.Errors[0].Message, "Next: set it from a Secret reference") {
 		t.Fatalf("got %+v", st.Errors)
 	}
 }
@@ -427,62 +438,45 @@ func TestTierNotTunableField(t *testing.T) {
 	}
 }
 
-// TestOfferingFindingsExported: the export finds what pacto validate finds
-// over the same values, code for code, and says unknown when the values
-// cannot be checked.
-func TestOfferingFindingsExported(t *testing.T) {
-	prod := "database: {replicas: 9, storageGB: 100, replica: 2, class: medim}\n"
-	c, fsys := offeringConsumer(baseValues(), "{}\n", prod)
-	refs, _ := ResolveConfigRefs(t.Context(), c, fsys, ConfigRefOptions{Resolver: pgResolver(map[string]*contract.Bundle{offeringRef: pg()}), Strict: true})
-	st := EnvironmentStageWith(c, fsys, refs)
-	given := map[string]any{"replicas": 9, "storageGB": 100, "replica": 2, "class": "medim"}
-	got := OfferingFindings(refs["database"], baseValues(), given)
-	var gotCodes []string
-	for _, f := range got {
-		gotCodes = append(gotCodes, string(f.Code))
-		if f.Severity != finding.SeverityError || !strings.Contains(f.Message, "Next: ") {
-			t.Errorf("finding %+v", f)
-		}
-	}
-	want := strings.Split(codes(st), ",")
-	slices.Sort(gotCodes)
-	slices.Sort(want)
-	if !slices.Equal(gotCodes, want) || len(got) != 4 {
-		t.Fatalf("export %v, validate %v", gotCodes, want)
-	}
-	if i := slices.IndexFunc(got, func(f finding.Finding) bool { return f.Code == finding.CodeTierNotTunable }); !strings.Contains(got[i].Message, "set it once in the values of configuration database") {
-		t.Errorf("tier next step = %q", got[len(got)-1].Message)
-	}
-	if len(OfferingFindings(refs["database"], baseValues(), map[string]any{"replicas": 2})) != 0 {
-		t.Error("values inside the parameters give findings")
-	}
-}
-
-// TestOfferingFindingsOtherCodes: a violation no parameter code covers
-// keeps the configuration's code, an untiered offering judges plain schema
-// violations and values that cannot be checked are unknown.
-func TestOfferingFindingsOtherCodes(t *testing.T) {
+// TestOfferingSchema: the schema an offering's values follow, or why
+// they cannot be checked: an unresolved ref, a ref that names no offering
+// and an inferred offering.
+func TestOfferingSchema(t *testing.T) {
 	c, fsys := offeringConsumer(baseValues(), "{}\n", "{}\n")
-	// A violation no parameter code covers keeps the configuration's code.
-	required := offeringBundle("postgresql", "postgresql", strings.Replace(offeringSchema, `"additionalProperties":false,"properties"`, `"additionalProperties":false,"required":["zone"],"properties"`, 1), nil)
-	refs, _ := ResolveConfigRefs(t.Context(), c, fsys, ConfigRefOptions{Resolver: pgResolver(map[string]*contract.Bundle{offeringRef: required})})
-	if f := OfferingFindings(refs["database"], baseValues(), nil); len(f) != 1 || f[0].Code != finding.CodeEnvironmentValuesInvalid {
-		t.Errorf("required = %+v", f)
+	refs, _ := ResolveConfigRefs(t.Context(), c, fsys, ConfigRefOptions{Resolver: pgResolver(map[string]*contract.Bundle{offeringRef: pg()})})
+	if doc, why := OfferingSchema(refs["database"]); why != "" || doc["properties"] == nil {
+		t.Fatalf("%v %q", doc, why)
 	}
-	// An untiered offering judges plain schema violations.
-	plain := offeringBundle("postgresql", "postgresql", `{"type":"object","properties":{"storageGB":{"type":"integer"}}}`, nil)
-	refs, _ = ResolveConfigRefs(t.Context(), c, fsys, ConfigRefOptions{Resolver: pgResolver(map[string]*contract.Bundle{offeringRef: plain})})
-	if f := OfferingFindings(refs["database"], nil, map[string]any{"storageGB": "x"}); len(f) != 1 || f[0].Code != finding.CodeEnvironmentValuesInvalid {
-		t.Errorf("untiered = %+v", f)
-	}
-	// Unknown: an unresolved ref and an inferred offering.
 	for name, r := range map[string]ResolvedConfigRef{
-		"unresolved": {Name: "database", Ref: offeringRef, Offering: pg().Contract, Err: errors.New("registry down")},
+		"unresolved":  {Name: "database", Ref: offeringRef, Offering: pg().Contract, Err: errors.New("registry down")},
+		"no offering": {Name: "database", Ref: offeringRef, Schema: refs["database"].Schema},
 		"inferred": {Name: "database", Ref: offeringRef, Offering: pg().Contract, Schema: refs["database"].Schema,
 			OfferingFS: fstest.MapFS{contract.InferredRecordFile: {Data: []byte("format: pacto.inferred/v1\n")}}},
 	} {
-		if f := OfferingFindings(r, nil, nil); len(f) != 1 || f[0].Severity != finding.SeverityUnknown || f[0].Code != finding.CodeEnvironmentValuesUnverified {
-			t.Errorf("%s = %+v", name, f)
+		if doc, why := OfferingSchema(r); doc != nil || why == "" {
+			t.Errorf("%s = %v %q", name, doc, why)
 		}
+	}
+}
+
+// TestOfferingValuesApartLeavesOfferingValuesOut: with offering values
+// apart, neither stage judges an offering-backed configuration's values
+// (block.Check does, in the caller), and the refs come back for it.
+func TestOfferingValuesApartLeavesOfferingValuesOut(t *testing.T) {
+	c, fsys := offeringConsumer(map[string]any{"class": "small", "storageGB": 900}, "{}\n", "database: {storageGB: 900}\n")
+	raw := []byte("pactoVersion: \"2.5\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n  - {name: database, ref: \"" + offeringRef + "\", configuration: default, required: true, values: {class: small, storageGB: 900}}\n" +
+		"environments:\n  - {name: staging, file: environments/staging.yaml}\n  - {name: production, file: environments/production.yaml}\n")
+	stages, refs := ValidateStagesOfferingValuesApartAt(t.Context(), c, raw, fsys, pgResolver(map[string]*contract.Bundle{offeringRef: pg()}), time.Now())
+	if refs["database"].Offering == nil {
+		t.Fatalf("refs %+v", refs)
+	}
+	for _, st := range stages {
+		if len(st.Errors) > 0 {
+			t.Errorf("%s judged offering values: %+v", st.Name, st.Errors)
+		}
+	}
+	// The same contract, values judged in the stages, fails inline and in both environments.
+	if r := Merged(ValidateStagesWithResolverAt(t.Context(), c, raw, fsys, pgResolver(map[string]*contract.Bundle{offeringRef: pg()}), time.Now())); len(r.Errors) != 3 {
+		t.Fatalf("got %+v", r.Errors)
 	}
 }

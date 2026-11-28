@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -10,10 +11,12 @@ import (
 
 	"github.com/Masterminds/semver/v3"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/lock"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
@@ -200,15 +203,18 @@ func demoDeclaredObjectstore() (fleet.RawRevision, *contract.Bundle) {
 var demoDeclaredOfferings = map[string]string{"objectstore": "1.0.0"}
 
 // planOffering is what accepting the inferred offering w as a declared
-// offering would publish: planned in the tab, signed by nobody.
+// offering would publish: planned in the tab through the block kernel with
+// demoOfferingPlanner, signed by nobody.
 func planOffering(w dashboard.DeclareWorkload, in *dashboard.OfferingInput) *dashboard.DeclareAnswer {
 	in = cmp.Or(in, &dashboard.OfferingInput{})
 	name := cmp.Or(in.Name, w.Offering)
-	repo, _, digest := contract.SplitOCIRef(w.From)
-	producer, _ := contract.ContributionRef(repo)
 	registry := cmp.Or(in.Registry, demoDeclareRegistry)
 	command := func(intent string) string {
-		parts := []string{"pacto declare", "offering:" + name, "--from", contract.OCIScheme + w.From,
+		verb := "plan"
+		if intent != "" {
+			verb = "publish"
+		}
+		parts := []string{"pacto block " + verb, "offering/" + name, "--start", "inferred:" + w.From,
 			"--detected", "k8s:pacto-system/pacto-operator-detected", "--registry", registry, "--version", cmp.Or(in.Version, "<version>")}
 		if in.Owner != "" {
 			parts = append(parts, "--owner", in.Owner)
@@ -219,48 +225,84 @@ func planOffering(w dashboard.DeclareWorkload, in *dashboard.OfferingInput) *das
 		return strings.Join(parts, " ")
 	}
 	ans := &dashboard.DeclareAnswer{Signing: demoSigning(), Write: dashboard.DeclareWrite{Available: true}, NoDraft: demoOfferingNoDraft}
-	refuse := func(code, msg string) *dashboard.DeclareAnswer {
-		ans.Refusal = &dashboard.DeclareRefusal{Code: code, Message: msg, Command: command("")}
+	from := block.ParseRef(w.From)
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindOffering: demoOfferingPlanner{}}})
+	planned, err := k.PlanChange(context.Background(), block.Change{Kind: block.KindOffering, Name: name, Registry: registry, Version: in.Version, Owner: in.Owner,
+		Start: &block.Start{Inferred: &from}})
+	if r, ok := refusal.As(err); ok {
+		ans.Refusal = dashboard.Refused(r.WithCLI(command("")))
 		return ans
 	}
-	x, ok := demoOfferingSources()[w.From]
-	declared := demoDeclaredOfferings[name]
-	v, verr := semver.StrictNewVersion(in.Version)
-	switch {
-	case !ok:
-		return refuse("OfferingSourceInvalid", w.From+" is no inferred offering this tab read")
-	case name != x.slug:
-		return refuse("OfferingMismatch", "the inferred offering offers "+x.slug+", not "+name)
-	case in.Version == "":
-		return refuse("VersionRequired", "set the version the declared offering is published at")
-	case verr != nil || v.Prerelease() != "" || (declared != "" && !v.GreaterThan(semver.MustParse(declared))):
-		return refuse("VersionConflict", in.Version+" is no release version above "+cmp.Or(declared, "0.0.0"))
-	}
-	var doc any
-	_ = json.Unmarshal([]byte(x.schema()), &doc) // a constant above
-	if open := schemax.OpenPaths(doc); len(open) > 0 {
-		return refuse("OfferingSchemaOpen", "the offering's parameters are not a closed space, open at provisioning: "+strings.Join(open, ", provisioning: ")+
-			": close each path in a folder (additionalProperties: false, a type, a class enum) and accept it with --dir")
-	}
-	if in.Owner == "" && declared == "" {
-		return refuse("OwnerRequired", "name the team that owns "+name+": it is accepted for the first time")
-	}
-	text := fmt.Sprintf("pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n  offering: %s\n  summary: %s\n", name, in.Version, name, x.summary)
-	if in.Owner != "" {
-		text += "  owner:\n    team: " + in.Owner + "\n"
-	}
-	text += "configurations:\n- name: provisioning\n  schema: " + demoOfferingSchema + "\n  required: true\n"
-	from := contract.OfferingInferredFrom(producer, name, digest)
-	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat, Inputs: contract.InferredInputs{Pacto: "4.6.0"},
-		Declaration: &contract.InferredDeclaration{State: contract.DeclarationDeclared, Asker: unsignedAsker, InferredFrom: from}}
+	x := demoOfferingSources()[w.From]
+	producer, _ := contract.ContributionRef(from.Repo)
+	inferredFrom := contract.OfferingInferredFrom(producer, name, from.Digest)
 	p := &dashboard.DeclarePlan{Service: name, Version: in.Version, BundleRepo: registry + "/" + name, State: contract.DeclarationDeclared,
-		InferredFrom: from, Cluster: w.Cluster, Deploy: "none", Ranges: []dashboard.DeclareRange{}, Owner: in.Owner,
+		InferredFrom: inferredFrom, Cluster: w.Cluster, Deploy: "none", Ranges: []dashboard.DeclareRange{}, Owner: in.Owner,
 		Signer:   dashboard.DeclareSigner{Class: contract.SignerClassAgent, Source: "none", Why: demoNoSignIn},
-		Contract: dashboard.NewDeclareText([]byte(text)), Record: dashboard.NewDeclareText(rec.Marshal()),
+		Contract: dashboard.NewDeclareText(planned.Declarations), Record: dashboard.NewDeclareText(offeringRecord(inferredFrom)),
 		Notes: []string{"Accepted from " + x.kind + " " + x.name + " generation " + fmt.Sprint(x.generation) + ", signed by " + producer}}
-	p.IntentDigest = digestOf(p.Contract.Text + p.Record.Text)
+	p.IntentDigest = planned.IntentDigest
 	ans.Plan, ans.Command = p, command(p.IntentDigest)
 	return ans
+}
+
+// offeringRecord is the inferred record of an offering accepted from
+// inferredFrom, asked by nobody.
+func offeringRecord(inferredFrom string) []byte {
+	return (&contract.InferredRecord{Format: contract.InferredRecordFormat, Inputs: contract.InferredInputs{Pacto: "4.6.0"},
+		Declaration: &contract.InferredDeclaration{State: contract.DeclarationDeclared, Asker: unsignedAsker, InferredFrom: inferredFrom}}).Marshal()
+}
+
+// demoOfferingPlanner plans, for the block kernel, the acceptance of an
+// inferred offering the tab read: the checks pacto block plan offering/<name>
+// runs, in its order (a release version, a contribution, the name it
+// offers, a closed schema, a version above the declared one, an owner the
+// first time), with the tab's inferred offerings as the source.
+// TestDemoAcceptMatchesApp pins its codes and their order to the app's
+// planner. It signs nothing.
+type demoOfferingPlanner struct{}
+
+// Plan is the declared offering c accepts, or the first check it fails.
+func (demoOfferingPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
+	refuse := func(code refusal.Code, msg string) (block.Plan, error) {
+		return block.Plan{}, refusal.New(code, dashboard.RequestPath, msg)
+	}
+	declared := demoDeclaredOfferings[c.Name]
+	v, verr := semver.StrictNewVersion(c.Version)
+	x, ok := demoOfferingSources()[c.Start.Inferred.String()]
+	var doc any
+	_ = json.Unmarshal([]byte(x.schema()), &doc) // a constant above
+	open := schemax.OpenPaths(doc)
+	switch {
+	case c.Version == "":
+		return refuse(refusal.VersionRequired, "set the version the declared offering is published at")
+	case verr != nil || v.Prerelease() != "":
+		return refuse(refusal.VersionConflict, c.Version+" is no release version: set MAJOR.MINOR.PATCH")
+	case !ok:
+		return refuse(refusal.OfferingSourceInvalid, c.Start.Inferred.String()+" is no inferred offering this tab read")
+	case c.Name != x.slug:
+		return refuse(refusal.OfferingMismatch, "the inferred offering offers "+x.slug+", not "+c.Name)
+	case len(open) > 0:
+		return refuse(refusal.OfferingSchemaOpen, "the offering's parameters are not a closed space, open at provisioning: "+strings.Join(open, ", provisioning: ")+
+			": close each path in a folder (additionalProperties: false, a type, a class enum) and accept it with --dir")
+	case declared != "" && !v.GreaterThan(semver.MustParse(declared)):
+		return refuse(refusal.VersionConflict, c.Version+" is no release version above "+declared)
+	case c.Owner == "" && declared == "":
+		return refuse(refusal.OwnerRequired, "name the team that owns "+c.Name+": it is accepted for the first time")
+	}
+	text := fmt.Sprintf("pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n  offering: %s\n  summary: %s\n", c.Name, c.Version, c.Name, x.summary)
+	if c.Owner != "" {
+		text += "  owner:\n    team: " + c.Owner + "\n"
+	}
+	text += "configurations:\n- name: provisioning\n  schema: " + demoOfferingSchema + "\n  required: true\n"
+	producer, _ := contract.ContributionRef(c.Start.Inferred.Repo)
+	record := offeringRecord(contract.OfferingInferredFrom(producer, c.Name, c.Start.Inferred.Digest))
+	return block.Plan{Name: c.Name, Declarations: []byte(text), IntentDigest: digestOf(text + string(record))}, nil
+}
+
+// Publish writes nothing: the tab signs nothing.
+func (demoOfferingPlanner) Publish(context.Context, block.Plan, block.Approval) (block.Ref, error) {
+	return block.Ref{}, refusal.New(refusal.PersonSigningUnavailable, dashboard.RequestPath, demoOfferingNoDraft)
 }
 
 // demoOfferingSources are the inferred offerings the tab read, by the

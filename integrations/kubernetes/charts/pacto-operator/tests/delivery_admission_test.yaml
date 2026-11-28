@@ -27,11 +27,11 @@ tests:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     documentSelector:
-      path: 'spec.validations[?(@.message == "spec.actor.user must be the user creating the operation")].message'
-      value: "spec.actor.user must be the user creating the operation"
+      path: 'spec.validations[?(@.message == "ActorMismatch: spec.actor.user must be the user creating the operation. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are")].message'
+      value: "ActorMismatch: spec.actor.user must be the user creating the operation. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are"
     asserts:
       - equal:
-          path: 'spec.validations[?(@.message == "spec.actor.user must be the user creating the operation")].expression'
+          path: 'spec.validations[?(@.message == "ActorMismatch: spec.actor.user must be the user creating the operation. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are")].expression'
           value: object.spec.actor.user == request.userInfo.username
 
   - it: bounds the correlation id
@@ -39,14 +39,14 @@ tests:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     documentSelector:
-      path: 'spec.validations[?(@.message == "spec.correlationID is at most 128 printable ASCII characters")].message'
-      value: "spec.correlationID is at most 128 printable ASCII characters"
+      path: 'spec.validations[?(@.message == "OperationInvalid: spec.correlationID is at most 128 printable ASCII characters. Next: pacto delivery propose --stage <stage> --type <type>, which sets both")].message'
+      value: "OperationInvalid: spec.correlationID is at most 128 printable ASCII characters. Next: pacto delivery propose --stage <stage> --type <type>, which sets both"
     asserts:
       - equal:
-          path: 'spec.validations[?(@.message == "spec.correlationID is at most 128 printable ASCII characters")].expression'
+          path: 'spec.validations[?(@.message == "OperationInvalid: spec.correlationID is at most 128 printable ASCII characters. Next: pacto delivery propose --stage <stage> --type <type>, which sets both")].expression'
           value: "!has(object.spec.correlationID) || (size(object.spec.correlationID) <= 128 && object.spec.correlationID.matches('^[ -~]*$'))"
       - equal:
-          path: 'spec.validations[?(@.message == "spec.correlationID is at most 128 printable ASCII characters")].reason'
+          path: 'spec.validations[?(@.message == "OperationInvalid: spec.correlationID is at most 128 printable ASCII characters. Next: pacto delivery propose --stage <stage> --type <type>, which sets both")].reason'
           value: Invalid
 
   - it: requires an agent to name the person it acts for
@@ -54,14 +54,14 @@ tests:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     documentSelector:
-      path: 'spec.validations[?(@.message == "an agent must name the person it acts for in spec.onBehalfOf, a person other than itself and never a service account, a system user or the promoter: that person may not approve the change")].message'
-      value: "an agent must name the person it acts for in spec.onBehalfOf, a person other than itself and never a service account, a system user or the promoter: that person may not approve the change"
+      path: 'spec.validations[?(@.message == "NoPrincipal: an agent must name the person it acts for in spec.onBehalfOf, a person other than itself and never a service account, a system user or the promoter: that person may not approve the change. Next: propose again with --on-behalf-of <person>")].message'
+      value: "NoPrincipal: an agent must name the person it acts for in spec.onBehalfOf, a person other than itself and never a service account, a system user or the promoter: that person may not approve the change. Next: propose again with --on-behalf-of <person>"
     asserts:
       - equal:
-          path: 'spec.validations[?(@.message == "an agent must name the person it acts for in spec.onBehalfOf, a person other than itself and never a service account, a system user or the promoter: that person may not approve the change")].expression'
+          path: 'spec.validations[?(@.message == "NoPrincipal: an agent must name the person it acts for in spec.onBehalfOf, a person other than itself and never a service account, a system user or the promoter: that person may not approve the change. Next: propose again with --on-behalf-of <person>")].expression'
           value: "!variables.agent || variables.breakGlass || request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' || (has(object.spec.onBehalfOf) && size(object.spec.onBehalfOf.user.trim()) > 0 && object.spec.onBehalfOf.user.trim().lowerAscii() != request.userInfo.username.trim().lowerAscii() && !object.spec.onBehalfOf.user.trim().startsWith('system:') && object.spec.onBehalfOf.user.trim().lowerAscii() != 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery'.lowerAscii())"
       - equal:
-          path: 'spec.validations[?(@.message == "an agent must name the person it acts for in spec.onBehalfOf, a person other than itself and never a service account, a system user or the promoter: that person may not approve the change")].reason'
+          path: 'spec.validations[?(@.message == "NoPrincipal: an agent must name the person it acts for in spec.onBehalfOf, a person other than itself and never a service account, a system user or the promoter: that person may not approve the change. Next: propose again with --on-behalf-of <person>")].reason'
           value: Forbidden
 
   - it: lets only the promoter set witnessed
@@ -69,11 +69,11 @@ tests:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     documentSelector:
-      path: 'spec.validations[?(@.message == "only the Pacto delivery promoter may raise a witnessed operation")].message'
-      value: "only the Pacto delivery promoter may raise a witnessed operation"
+      path: 'spec.validations[?(@.message == "WrittenByPacto: only the Pacto delivery promoter may raise a witnessed operation. Next: leave it to Pacto and read it with pacto delivery get <operation>")].message'
+      value: "WrittenByPacto: only the Pacto delivery promoter may raise a witnessed operation. Next: leave it to Pacto and read it with pacto delivery get <operation>"
     asserts:
       - equal:
-          path: 'spec.validations[?(@.message == "only the Pacto delivery promoter may raise a witnessed operation")].expression'
+          path: 'spec.validations[?(@.message == "WrittenByPacto: only the Pacto delivery promoter may raise a witnessed operation. Next: leave it to Pacto and read it with pacto delivery get <operation>")].expression'
           value: "!variables.witnessed || request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery'"
 
   - it: lets only the promoter raise a service-wide autonomy raise
@@ -81,14 +81,14 @@ tests:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     documentSelector:
-      path: 'spec.validations[?(@.message == "only the Pacto delivery promoter raises a service-wide autonomy raise")].message'
-      value: "only the Pacto delivery promoter raises a service-wide autonomy raise"
+      path: 'spec.validations[?(@.message == "WrittenByPacto: only the Pacto delivery promoter raises a service-wide autonomy raise. Next: leave it to Pacto and read it with pacto delivery get <operation>")].message'
+      value: "WrittenByPacto: only the Pacto delivery promoter raises a service-wide autonomy raise. Next: leave it to Pacto and read it with pacto delivery get <operation>"
     asserts:
       - equal:
-          path: 'spec.validations[?(@.message == "only the Pacto delivery promoter raises a service-wide autonomy raise")].expression'
+          path: 'spec.validations[?(@.message == "WrittenByPacto: only the Pacto delivery promoter raises a service-wide autonomy raise. Next: leave it to Pacto and read it with pacto delivery get <operation>")].expression'
           value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' || object.spec.type != 'delivery.pacto.trianalab.io/autonomy-ramp'"
       - equal:
-          path: 'spec.validations[?(@.message == "only the Pacto delivery promoter raises a service-wide autonomy raise")].reason'
+          path: 'spec.validations[?(@.message == "WrittenByPacto: only the Pacto delivery promoter raises a service-wide autonomy raise. Next: leave it to Pacto and read it with pacto delivery get <operation>")].reason'
           value: Forbidden
 
   - it: reserves the -ramp- names to the promoter
@@ -96,23 +96,23 @@ tests:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     documentSelector:
-      path: 'spec.validations[?(@.message == "names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust- or -ramp- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name")].message'
-      value: "names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust- or -ramp- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name"
+      path: 'spec.validations[?(@.message == "WrittenByPacto: names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust-, -ramp- or -provision- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name. Next: leave it to Pacto and read it with pacto delivery get <operation>")].message'
+      value: "WrittenByPacto: names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust-, -ramp- or -provision- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name. Next: leave it to Pacto and read it with pacto delivery get <operation>"
     asserts:
       - equal:
-          path: 'spec.validations[?(@.message == "names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust- or -ramp- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name")].expression'
-          value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' || !(object.metadata.name.endsWith('-rollback') || object.metadata.name.endsWith('-freeze') || object.metadata.name.endsWith('-stepdown') || object.metadata.name.matches('-(auto|witnessed|trust|ramp)-[0-9a-f]{10}$'))"
+          path: 'spec.validations[?(@.message == "WrittenByPacto: names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust-, -ramp- or -provision- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name. Next: leave it to Pacto and read it with pacto delivery get <operation>")].expression'
+          value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' || !(object.metadata.name.endsWith('-rollback') || object.metadata.name.endsWith('-freeze') || object.metadata.name.endsWith('-stepdown') || object.metadata.name.matches('-(auto|witnessed|trust|ramp|provision)-[0-9a-f]{10}$'))"
 
   - it: lets a person, break-glass or the promoter freeze, never an agent
     capabilities:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     documentSelector:
-      path: 'spec.validations[?(@.message == "only a person, break-glass or the promoter may freeze a Stage; agents may not")].message'
-      value: "only a person, break-glass or the promoter may freeze a Stage; agents may not"
+      path: 'spec.validations[?(@.message == "NotPermitted: only a person, break-glass or the promoter may freeze a Stage; agents may not. Next: ask a person to propose the change")].message'
+      value: "NotPermitted: only a person, break-glass or the promoter may freeze a Stage; agents may not. Next: ask a person to propose the change"
     asserts:
       - equal:
-          path: 'spec.validations[?(@.message == "only a person, break-glass or the promoter may freeze a Stage; agents may not")].expression'
+          path: 'spec.validations[?(@.message == "NotPermitted: only a person, break-glass or the promoter may freeze a Stage; agents may not. Next: ask a person to propose the change")].expression'
           value: "object.spec.type != 'delivery.pacto.trianalab.io/freeze' || variables.breakGlass || !variables.agent || request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery'"
 
   - it: lets only a person or break-glass acknowledge an upstream stand-in, with a reason
@@ -120,11 +120,11 @@ tests:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     documentSelector:
-      path: 'spec.validations[?(@.message == "only a person or break-glass may acknowledge an upstream stand-in, and only with a reason; agents and the promoter may not")].message'
-      value: "only a person or break-glass may acknowledge an upstream stand-in, and only with a reason; agents and the promoter may not"
+      path: 'spec.validations[?(@.message == "NotPermitted: only a person or break-glass may acknowledge an upstream stand-in, and only with a reason; agents and the promoter may not. Next: ask a person to propose the change")].message'
+      value: "NotPermitted: only a person or break-glass may acknowledge an upstream stand-in, and only with a reason; agents and the promoter may not. Next: ask a person to propose the change"
     asserts:
       - equal:
-          path: 'spec.validations[?(@.message == "only a person or break-glass may acknowledge an upstream stand-in, and only with a reason; agents and the promoter may not")].expression'
+          path: 'spec.validations[?(@.message == "NotPermitted: only a person or break-glass may acknowledge an upstream stand-in, and only with a reason; agents and the promoter may not. Next: ask a person to propose the change")].expression'
           value: "object.spec.type != 'delivery.pacto.trianalab.io/acknowledge' || ((variables.breakGlass || (!variables.agent && request.userInfo.username != 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery')) && has(object.spec.reason) && size(object.spec.reason) > 0)"
 
   - it: lets the promoter only step down one level from an automatic level, and never an agent to observe
@@ -132,11 +132,11 @@ tests:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     documentSelector:
-      path: 'spec.validations[?(@.message == "the promoter only steps a Stage down one level from an automatic level, and an agent never lowers a Stage to observe")].message'
-      value: "the promoter only steps a Stage down one level from an automatic level, and an agent never lowers a Stage to observe"
+      path: 'spec.validations[?(@.message == "NotPermitted: the promoter only steps a Stage down one level from an automatic level, and an agent never lowers a Stage to observe. Next: ask a person to propose the change")].message'
+      value: "NotPermitted: the promoter only steps a Stage down one level from an automatic level, and an agent never lowers a Stage to observe. Next: ask a person to propose the change"
     asserts:
       - equal:
-          path: 'spec.validations[?(@.message == "the promoter only steps a Stage down one level from an automatic level, and an agent never lowers a Stage to observe")].expression'
+          path: 'spec.validations[?(@.message == "NotPermitted: the promoter only steps a Stage down one level from an automatic level, and an agent never lowers a Stage to observe. Next: ask a person to propose the change")].expression'
           value: "object.spec.type != 'delivery.pacto.trianalab.io/autonomy' || variables.breakGlass || (request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' ? variables.stepsDown : !(variables.agent && variables.levelTo == 'observe'))"
       - equal:
           path: 'spec.variables[?(@.name == "stepsDown")].expression'
@@ -149,11 +149,11 @@ tests:
     set:
       delivery.recorder.enabled: true
     documentSelector:
-      path: 'spec.validations[?(@.message == "the Pacto delivery recorder writes records, never what runs or how an operation ended")].message'
-      value: "the Pacto delivery recorder writes records, never what runs or how an operation ended"
+      path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder")].message'
+      value: "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder"
     asserts:
       - matchRegex:
-          path: 'spec.validations[?(@.message == "the Pacto delivery recorder writes records, never what runs or how an operation ended")].expression'
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder")].expression'
           pattern: "variables\\.status\\.all\\(k, k in \\['record', 'intentRecord', 'stream', 'conditions'\\] \\|\\| \\(k in variables\\.oldStatus && variables\\.status\\[k\\] == variables\\.oldStatus\\[k\\]\\)\\)"
 
   - it: lets an agent cancel only its own operations
@@ -161,14 +161,14 @@ tests:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     documentSelector:
-      path: 'spec.validations[?(@.message == "an agent may cancel only an operation it proposed itself; a person or break-glass cancels the rest")].message'
-      value: "an agent may cancel only an operation it proposed itself; a person or break-glass cancels the rest"
+      path: 'spec.validations[?(@.message == "NotPermitted: an agent may cancel only an operation it proposed itself; a person or break-glass cancels the rest. Next: ask a person to propose the change")].message'
+      value: "NotPermitted: an agent may cancel only an operation it proposed itself; a person or break-glass cancels the rest. Next: ask a person to propose the change"
     asserts:
       - equal:
-          path: 'spec.validations[?(@.message == "an agent may cancel only an operation it proposed itself; a person or break-glass cancels the rest")].expression'
+          path: 'spec.validations[?(@.message == "NotPermitted: an agent may cancel only an operation it proposed itself; a person or break-glass cancels the rest. Next: ask a person to propose the change")].expression'
           value: "oldObject.spec.actor.user == request.userInfo.username || request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' || request.userInfo.username == 'system:serviceaccount:kube-system:namespace-controller' || request.userInfo.groups.exists(g, g in ['pacto:break-glass']) || !(request.userInfo.username.startsWith('system:') || 'system:unauthenticated' in request.userInfo.groups || request.userInfo.groups.exists(g, g in ['pacto:agents']))"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "the pointer moved for this operation, so it can no longer be cancelled (roll it back instead), and once it concludes only the promoter or the namespace controller removes it: re-checks, rollbacks and the Stage''s history cite it")].expression'
+          path: 'spec.validations[?(@.message == "TooLate: the pointer moved for this operation, so it can no longer be cancelled (roll it back instead), and once it concludes only the promoter or the namespace controller removes it: re-checks, rollbacks and the Stage''s history cite it. Next: pacto delivery get <operation>")].expression'
           pattern: "oldObject.status.phase == 'Concluded' && request.userInfo.username in \\['system:serviceaccount:pacto-delivery:d-pacto-operator-delivery', 'system:serviceaccount:kube-system:namespace-controller'\\]"
 
   - it: refuses approvals from agents, service accounts and system users
@@ -176,11 +176,11 @@ tests:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     documentSelector:
-      path: 'spec.validations[?(@.message == "agents cannot approve: service accounts, system users and members of agentGroups are agents")].message'
-      value: "agents cannot approve: service accounts, system users and members of agentGroups are agents"
+      path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>")].message'
+      value: "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>"
     asserts:
       - matchRegex:
-          path: 'spec.validations[?(@.message == "agents cannot approve: service accounts, system users and members of agentGroups are agents")].expression'
+          path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>")].expression'
           pattern: "g in \\['pacto:agents'\\]"
 
   - it: counts nobody outside identities.humanGroups as a person
@@ -191,23 +191,23 @@ tests:
       delivery.identities.humanGroups: [staff]
     asserts:
       - matchRegex:
-          path: 'spec.validations[?(@.message == "agents cannot approve: service accounts, system users and members of agentGroups are agents")].expression'
+          path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>")].expression'
           pattern: "!request.userInfo.groups.exists\\(g, g in \\['staff'\\]\\)\\)$"
         documentSelector:
-          path: 'spec.validations[?(@.message == "agents cannot approve: service accounts, system users and members of agentGroups are agents")].message'
-          value: "agents cannot approve: service accounts, system users and members of agentGroups are agents"
+          path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>")].message'
+          value: "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "an agent may cancel only an operation it proposed itself; a person or break-glass cancels the rest")].expression'
+          path: 'spec.validations[?(@.message == "NotPermitted: an agent may cancel only an operation it proposed itself; a person or break-glass cancels the rest. Next: ask a person to propose the change")].expression'
           pattern: "!request.userInfo.groups.exists\\(g, g in \\['staff'\\]\\)\\)$"
         documentSelector:
-          path: 'spec.validations[?(@.message == "an agent may cancel only an operation it proposed itself; a person or break-glass cancels the rest")].message'
-          value: "an agent may cancel only an operation it proposed itself; a person or break-glass cancels the rest"
+          path: 'spec.validations[?(@.message == "NotPermitted: an agent may cancel only an operation it proposed itself; a person or break-glass cancels the rest. Next: ask a person to propose the change")].message'
+          value: "NotPermitted: an agent may cancel only an operation it proposed itself; a person or break-glass cancels the rest. Next: ask a person to propose the change"
       - matchRegex:
           path: 'spec.variables[?(@.name == "agent")].expression'
           pattern: "!request.userInfo.groups.exists\\(g, g in \\['staff'\\]\\)$"
         documentSelector:
-          path: 'spec.validations[?(@.message == "spec.actor.user must be the user creating the operation")].message'
-          value: "spec.actor.user must be the user creating the operation"
+          path: 'spec.validations[?(@.message == "ActorMismatch: spec.actor.user must be the user creating the operation. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are")].message'
+          value: "ActorMismatch: spec.actor.user must be the user creating the operation. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are"
 
   - it: adds no human allowlist by default
     capabilities:
@@ -215,26 +215,26 @@ tests:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     asserts:
       - notMatchRegex:
-          path: 'spec.validations[?(@.message == "agents cannot approve: service accounts, system users and members of agentGroups are agents")].expression'
+          path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>")].expression'
           pattern: "!request.userInfo.groups.exists"
         documentSelector:
-          path: 'spec.validations[?(@.message == "agents cannot approve: service accounts, system users and members of agentGroups are agents")].message'
-          value: "agents cannot approve: service accounts, system users and members of agentGroups are agents"
+          path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>")].message'
+          value: "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>"
 
   - it: binds an approval's groups to the approving user's groups
     capabilities:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     documentSelector:
-      path: 'spec.validations[?(@.message == "spec.groups must be the groups of the user creating the approval")].message'
-      value: "spec.groups must be the groups of the user creating the approval"
+      path: 'spec.validations[?(@.message == "ActorMismatch: spec.groups must be the groups of the user creating the approval. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are")].message'
+      value: "ActorMismatch: spec.groups must be the groups of the user creating the approval. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are"
     asserts:
       # Both directions: no group the user lacks, and none of theirs left out.
       - matchRegex:
-          path: 'spec.validations[?(@.message == "spec.groups must be the groups of the user creating the approval")].expression'
+          path: 'spec.validations[?(@.message == "ActorMismatch: spec.groups must be the groups of the user creating the approval. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are")].expression'
           pattern: "variables\\.groups\\.all\\(g, g in request\\.userInfo\\.groups\\) &&"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "spec.groups must be the groups of the user creating the approval")].expression'
+          path: 'spec.validations[?(@.message == "ActorMismatch: spec.groups must be the groups of the user creating the approval. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are")].expression'
           pattern: "request\\.userInfo\\.groups\\.all\\(g, g in variables\\.groups\\)"
 
   - it: protects only labelled OCIRepositories
@@ -242,8 +242,8 @@ tests:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     documentSelector:
-      path: 'spec.validations[?(@.message == "spec.ref.digest is the Pacto delivery pointer: propose a promote, or use break-glass")].message'
-      value: "spec.ref.digest is the Pacto delivery pointer: propose a promote, or use break-glass"
+      path: 'spec.validations[?(@.message == "PointerGuarded: spec.ref.digest is the Pacto delivery pointer: propose a promote, or use break-glass. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].message'
+      value: "PointerGuarded: spec.ref.digest is the Pacto delivery pointer: propose a promote, or use break-glass. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
     asserts:
       - equal:
           path: spec.matchConstraints.objectSelector.matchExpressions[0].key
@@ -262,35 +262,35 @@ tests:
           path: spec.matchConstraints.resourceRules[0].resources
           value: [applications]
         documentSelector:
-          path: 'spec.validations[?(@.message == "spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass")].message'
-          value: "spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass"
+          path: 'spec.validations[?(@.message == "PointerGuarded: spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].message'
+          value: "PointerGuarded: spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
       - equal:
           path: spec.matchConstraints.objectSelector.matchExpressions[0].key
           value: delivery.pacto.trianalab.io/apply-ref
         documentSelector:
-          path: 'spec.validations[?(@.message == "spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass")].message'
-          value: "spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass"
+          path: 'spec.validations[?(@.message == "PointerGuarded: spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].message'
+          value: "PointerGuarded: spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass")].expression'
+          path: 'spec.validations[?(@.message == "PointerGuarded: spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].expression'
           pattern: "request\\.userInfo\\.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery'"
         documentSelector:
-          path: 'spec.validations[?(@.message == "spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass")].message'
-          value: "spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass"
+          path: 'spec.validations[?(@.message == "PointerGuarded: spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].message'
+          value: "PointerGuarded: spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
 
-  - it: keeps the label, the url and the layer selector of a labelled OCIRepository to break-glass
+  - it: keeps the label, the url, the layer selector and spec.verify of a labelled OCIRepository to break-glass
     capabilities:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     documentSelector:
-      path: 'spec.validations[?(@.message == "spec.url, spec.layerSelector and spec.ignore decide what the Pacto delivery pointer runs: only break-glass changes them")].message'
-      value: "spec.url, spec.layerSelector and spec.ignore decide what the Pacto delivery pointer runs: only break-glass changes them"
+      path: 'spec.validations[?(@.message == "PointerGuarded: spec.url, spec.layerSelector, spec.ignore and spec.verify decide what the Pacto delivery pointer runs and whose signature it accepts: only break-glass changes them. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].message'
+      value: "PointerGuarded: spec.url, spec.layerSelector, spec.ignore and spec.verify decide what the Pacto delivery pointer runs and whose signature it accepts: only break-glass changes them. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
     asserts:
       - equal:
-          path: 'spec.validations[?(@.message == "the delivery.pacto.trianalab.io/apply-ref label guards the Pacto delivery pointer: only break-glass removes it")].expression'
+          path: 'spec.validations[?(@.message == "PointerGuarded: the delivery.pacto.trianalab.io/apply-ref label guards the Pacto delivery pointer: only break-glass removes it. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].expression'
           value: "request.operation != 'UPDATE' || variables.breakGlass || has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "spec.url, spec.layerSelector and spec.ignore decide what the Pacto delivery pointer runs: only break-glass changes them")].expression'
-          pattern: "object\\.spec\\.url.*object\\.spec\\.layerSelector.*object\\.spec\\.ignore"
+          path: 'spec.validations[?(@.message == "PointerGuarded: spec.url, spec.layerSelector, spec.ignore and spec.verify decide what the Pacto delivery pointer runs and whose signature it accepts: only break-glass changes them. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].expression'
+          pattern: "object\\.spec\\.url.*object\\.spec\\.layerSelector.*object\\.spec\\.ignore.*variables\\.verify == variables\\.oldVerify"
 
   - it: keeps the rest of an Argo CD Application's source and its label to break-glass
     capabilities:
@@ -299,14 +299,14 @@ tests:
     set:
       delivery.argocd.enabled: true
     documentSelector:
-      path: 'spec.validations[?(@.message == "spec.source, spec.sources, spec.destination and spec.project decide what the Pacto delivery pointer runs: only break-glass changes them")].message'
-      value: "spec.source, spec.sources, spec.destination and spec.project decide what the Pacto delivery pointer runs: only break-glass changes them"
+      path: 'spec.validations[?(@.message == "PointerGuarded: spec.source, spec.sources, spec.destination and spec.project decide what the Pacto delivery pointer runs: only break-glass changes them. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].message'
+      value: "PointerGuarded: spec.source, spec.sources, spec.destination and spec.project decide what the Pacto delivery pointer runs: only break-glass changes them. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
     asserts:
       - matchRegex:
-          path: 'spec.validations[?(@.message == "the delivery.pacto.trianalab.io/apply-ref label guards the Pacto delivery pointer: only break-glass removes it")].expression'
+          path: 'spec.validations[?(@.message == "PointerGuarded: the delivery.pacto.trianalab.io/apply-ref label guards the Pacto delivery pointer: only break-glass removes it. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].expression'
           pattern: "'delivery\\.pacto\\.trianalab\\.io/apply-ref' in object\\.metadata\\.labels"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "spec.source, spec.sources, spec.destination and spec.project decide what the Pacto delivery pointer runs: only break-glass changes them")].expression'
+          path: 'spec.validations[?(@.message == "PointerGuarded: spec.source, spec.sources, spec.destination and spec.project decide what the Pacto delivery pointer runs: only break-glass changes them. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].expression'
           pattern: "k == 'targetRevision' \\|\\| \\(k in variables\\.oldSource.*object\\.spec\\.sources"
 
   - it: keeps what a labelled Kustomization applies, and its label, to break-glass
@@ -314,8 +314,8 @@ tests:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     documentSelector:
-      path: 'spec.validations[?(@.message == "sourceRef, path, images, patches, components, postBuild, namePrefix, nameSuffix, targetNamespace, serviceAccountName, kubeConfig, suspend and decryption decide what the Pacto delivery pointer runs: only break-glass changes them")].message'
-      value: "sourceRef, path, images, patches, components, postBuild, namePrefix, nameSuffix, targetNamespace, serviceAccountName, kubeConfig, suspend and decryption decide what the Pacto delivery pointer runs: only break-glass changes them"
+      path: 'spec.validations[?(@.message == "PointerGuarded: sourceRef, path, images, patches, components, postBuild, namePrefix, nameSuffix, targetNamespace, serviceAccountName, kubeConfig, suspend and decryption decide what the Pacto delivery pointer runs: only break-glass changes them. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].message'
+      value: "PointerGuarded: sourceRef, path, images, patches, components, postBuild, namePrefix, nameSuffix, targetNamespace, serviceAccountName, kubeConfig, suspend and decryption decide what the Pacto delivery pointer runs: only break-glass changes them. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
     asserts:
       - equal:
           path: metadata.name
@@ -330,7 +330,7 @@ tests:
           path: 'spec.variables[?(@.name == "guarded")].expression'
           value: "['sourceRef', 'path', 'images', 'patches', 'components', 'postBuild', 'namePrefix', 'nameSuffix', 'targetNamespace', 'serviceAccountName', 'kubeConfig', 'suspend', 'decryption']"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "sourceRef, path, images, patches, components, postBuild, namePrefix, nameSuffix, targetNamespace, serviceAccountName, kubeConfig, suspend and decryption decide what the Pacto delivery pointer runs: only break-glass changes them")].expression'
+          path: 'spec.validations[?(@.message == "PointerGuarded: sourceRef, path, images, patches, components, postBuild, namePrefix, nameSuffix, targetNamespace, serviceAccountName, kubeConfig, suspend and decryption decide what the Pacto delivery pointer runs: only break-glass changes them. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].expression'
           pattern: "variables\\.guarded\\.all\\(f,"
 
   - it: holds the promoter to labelled objects and the pointer field alone
@@ -341,26 +341,26 @@ tests:
           path: 'spec.matchConditions[?(@.name == "promoter")].expression'
           value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery'"
         documentSelector:
-          path: 'spec.validations[?(@.message == "the promoter may change only spec.ref.digest")].message'
-          value: "the promoter may change only spec.ref.digest"
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the promoter may change only spec.ref.digest. Next: pacto delivery status, then read the logs of the promoter and the recorder")].message'
+          value: "ControllerOutOfBounds: the promoter may change only spec.ref.digest. Next: pacto delivery status, then read the logs of the promoter and the recorder"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "the promoter may change only spec.ref.digest")].expression'
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the promoter may change only spec.ref.digest. Next: pacto delivery status, then read the logs of the promoter and the recorder")].expression'
           pattern: "k == 'digest'"
         documentSelector:
-          path: 'spec.validations[?(@.message == "the promoter may change only spec.ref.digest")].message'
-          value: "the promoter may change only spec.ref.digest"
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the promoter may change only spec.ref.digest. Next: pacto delivery status, then read the logs of the promoter and the recorder")].message'
+          value: "ControllerOutOfBounds: the promoter may change only spec.ref.digest. Next: pacto delivery status, then read the logs of the promoter and the recorder"
       - equal:
           path: spec.matchConstraints.resourceRules[0].resources
           value: [applications]
         documentSelector:
-          path: 'spec.validations[?(@.message == "the promoter may change only spec.source.targetRevision")].message'
-          value: "the promoter may change only spec.source.targetRevision"
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the promoter may change only spec.source.targetRevision. Next: pacto delivery status, then read the logs of the promoter and the recorder")].message'
+          value: "ControllerOutOfBounds: the promoter may change only spec.source.targetRevision. Next: pacto delivery status, then read the logs of the promoter and the recorder"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "the promoter may change only spec.source.targetRevision")].expression'
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the promoter may change only spec.source.targetRevision. Next: pacto delivery status, then read the logs of the promoter and the recorder")].expression'
           pattern: "k == 'targetRevision'"
         documentSelector:
-          path: 'spec.validations[?(@.message == "the promoter may change only spec.source.targetRevision")].message'
-          value: "the promoter may change only spec.source.targetRevision"
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the promoter may change only spec.source.targetRevision. Next: pacto delivery status, then read the logs of the promoter and the recorder")].message'
+          value: "ControllerOutOfBounds: the promoter may change only spec.source.targetRevision. Next: pacto delivery status, then read the logs of the promoter and the recorder"
 
   - it: pins a recorded native registry mode for everyone, the recorder included
     capabilities:
@@ -370,13 +370,13 @@ tests:
       delivery.recorder.enabled: true
     asserts:
       - equal:
-          path: 'spec.validations[?(@.message == "status.stream.registryMode is native and may not narrow to write-once-tags")].expression'
+          path: 'spec.validations[?(@.message == "WrittenByPacto: status.stream.registryMode is native and may not narrow to write-once-tags. Next: leave it to Pacto and read it with pacto delivery get <operation>")].expression'
           value: >-
             !('registryMode' in variables.oldStream && variables.oldStream['registryMode'] == 'native') ||
             ('registryMode' in variables.stream && variables.stream['registryMode'] == 'native')
         documentSelector:
           path: 'spec.validations[0].message'
-          value: "status.stream.registryMode is native and may not narrow to write-once-tags"
+          value: "WrittenByPacto: status.stream.registryMode is native and may not narrow to write-once-tags. Next: leave it to Pacto and read it with pacto delivery get <operation>"
 
   - it: keeps an approval's record to the recorder and pins a Stage's approvals reference
     capabilities:
@@ -386,18 +386,18 @@ tests:
       delivery.recorder.enabled: true
     documentSelector:
       path: 'spec.validations[0].message'
-      value: "status.stream.registryMode is native and may not narrow to write-once-tags"
+      value: "WrittenByPacto: status.stream.registryMode is native and may not narrow to write-once-tags. Next: leave it to Pacto and read it with pacto delivery get <operation>"
     asserts:
       - equal:
           path: spec.matchConstraints.resourceRules[0].resources
           value: [stages/status, operations/status, approvals/status]
       - equal:
-          path: 'spec.validations[?(@.message == "status.stream.approvals never changes once set")].expression'
+          path: 'spec.validations[?(@.message == "WrittenByPacto: status.stream.approvals never changes once set. Next: leave it to Pacto and read it with pacto delivery get <operation>")].expression'
           value: >-
             !('approvals' in variables.oldStream && variables.oldStream['approvals'] != '') ||
             ('approvals' in variables.stream && variables.stream['approvals'] == variables.oldStream['approvals'])
       - matchRegex:
-          path: 'spec.validations[?(@.message == "status.record, status.intentRecord and status.stream.{recordedSeq,head,anchor,registryMode,approvals} are written only by the Pacto delivery recorder")].expression'
+          path: 'spec.validations[?(@.message == "WrittenByPacto: status.record, status.intentRecord and status.stream.{recordedSeq,head,anchor,registryMode,approvals} are written only by the Pacto delivery recorder. Next: leave it to Pacto and read it with pacto delivery get <operation>")].expression'
           pattern: "object\\.status\\.record\\.ref.*object\\.status\\.intentRecord\\.digest.*object\\.status\\.intentRecord\\.ref.*object\\.status\\.stream\\.approvals"
 
   - it: keeps the record fields to the recorder, and the recorder away from what runs
@@ -413,56 +413,56 @@ tests:
           path: 'spec.variables[?(@.name == "recorder")].expression'
           value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery-recorder'"
         documentSelector:
-          path: 'spec.validations[?(@.message == "the Pacto delivery recorder writes records, never what runs or how an operation ended")].message'
-          value: "the Pacto delivery recorder writes records, never what runs or how an operation ended"
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder")].message'
+          value: "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "status.record, status.intentRecord and status.stream.{recordedSeq,head,anchor,registryMode,approvals} are written only by the Pacto delivery recorder")].expression'
+          path: 'spec.validations[?(@.message == "WrittenByPacto: status.record, status.intentRecord and status.stream.{recordedSeq,head,anchor,registryMode,approvals} are written only by the Pacto delivery recorder. Next: leave it to Pacto and read it with pacto delivery get <operation>")].expression'
           pattern: "has\\(object.status.stream.head\\) \\? object.status.stream.head : ''\\) == \\(has\\(oldObject.status\\)"
         documentSelector:
-          path: 'spec.validations[?(@.message == "the Pacto delivery recorder writes records, never what runs or how an operation ended")].message'
-          value: "the Pacto delivery recorder writes records, never what runs or how an operation ended"
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder")].message'
+          value: "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "the Pacto delivery recorder writes records, never what runs or how an operation ended")].expression'
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder")].expression'
           pattern: "^!variables.recorder \\|\\|"
         documentSelector:
-          path: 'spec.validations[?(@.message == "the Pacto delivery recorder writes records, never what runs or how an operation ended")].message'
-          value: "the Pacto delivery recorder writes records, never what runs or how an operation ended"
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder")].message'
+          value: "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "the Pacto delivery recorder writes records, never what runs or how an operation ended")].expression'
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder")].expression'
           pattern: "variables\\.status\\.all\\(k, k in \\['record', 'intentRecord', 'stream', 'conditions'\\] \\|\\|"
         documentSelector:
-          path: 'spec.validations[?(@.message == "the Pacto delivery recorder writes records, never what runs or how an operation ended")].message'
-          value: "the Pacto delivery recorder writes records, never what runs or how an operation ended"
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder")].message'
+          value: "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "the Pacto delivery recorder writes records, never what runs or how an operation ended")].expression'
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder")].expression'
           pattern: "variables\\.stream\\.all\\(k, k in \\['recordedSeq', 'head', 'anchor', 'registryMode', 'approvals'\\] \\|\\|"
         documentSelector:
-          path: 'spec.validations[?(@.message == "the Pacto delivery recorder writes records, never what runs or how an operation ended")].message'
-          value: "the Pacto delivery recorder writes records, never what runs or how an operation ended"
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder")].message'
+          value: "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "the Pacto delivery recorder writes records, never what runs or how an operation ended")].expression'
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder")].expression'
           pattern: "variables\\.oldStream\\.all\\(k, k in \\['recordedSeq', 'head', 'anchor', 'registryMode', 'approvals'\\] \\|\\|"
         documentSelector:
-          path: 'spec.validations[?(@.message == "the Pacto delivery recorder writes records, never what runs or how an operation ended")].message'
-          value: "the Pacto delivery recorder writes records, never what runs or how an operation ended"
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder")].message'
+          value: "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "status.record, status.intentRecord and status.stream.{recordedSeq,head,anchor,registryMode,approvals} are written only by the Pacto delivery recorder")].expression'
+          path: 'spec.validations[?(@.message == "WrittenByPacto: status.record, status.intentRecord and status.stream.{recordedSeq,head,anchor,registryMode,approvals} are written only by the Pacto delivery recorder. Next: leave it to Pacto and read it with pacto delivery get <operation>")].expression'
           pattern: "has\\(object.status.stream.registryMode\\) \\? object.status.stream.registryMode : ''\\) == \\(has\\(oldObject.status\\)"
         documentSelector:
-          path: 'spec.validations[?(@.message == "the Pacto delivery recorder writes records, never what runs or how an operation ended")].message'
-          value: "the Pacto delivery recorder writes records, never what runs or how an operation ended"
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder")].message'
+          value: "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "the Pacto delivery recorder writes records, never what runs or how an operation ended")].expression'
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder")].expression'
           pattern: "variables\\.conditions == variables\\.oldConditions\\)$"
         documentSelector:
-          path: 'spec.validations[?(@.message == "the Pacto delivery recorder writes records, never what runs or how an operation ended")].message'
-          value: "the Pacto delivery recorder writes records, never what runs or how an operation ended"
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder")].message'
+          value: "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder"
       - matchRegex:
           path: 'spec.variables[?(@.name == "conditions")].expression'
           pattern: "filter\\(c, c\\.type != 'RecordStoreReady'\\)"
         documentSelector:
-          path: 'spec.validations[?(@.message == "the Pacto delivery recorder writes records, never what runs or how an operation ended")].message'
-          value: "the Pacto delivery recorder writes records, never what runs or how an operation ended"
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder")].message'
+          value: "ControllerOutOfBounds: the Pacto delivery recorder writes records, never what runs or how an operation ended. Next: pacto delivery status, then read the logs of the promoter and the recorder"
 
   - it: leaves the status of Stages and Operations to the promoter and the recorder
     capabilities:
@@ -473,11 +473,11 @@ tests:
       delivery.recorder.streamsRepository: reg.example/streams
       delivery.recorder.signing.kms: awskms://k
     documentSelector:
-      path: 'spec.validations[?(@.message == "the status of a Stage or an Operation is written only by the Pacto delivery promoter; a person may only clear a Stage''s status.upstreamSeen")].message'
-      value: "the status of a Stage or an Operation is written only by the Pacto delivery promoter; a person may only clear a Stage's status.upstreamSeen"
+      path: 'spec.validations[?(@.message == "WrittenByPacto: the status of a Stage or an Operation is written only by the Pacto delivery promoter; a person may only clear a Stage''s status.upstreamSeen. Next: leave it to Pacto and read it with pacto delivery get <operation>")].message'
+      value: "WrittenByPacto: the status of a Stage or an Operation is written only by the Pacto delivery promoter; a person may only clear a Stage's status.upstreamSeen. Next: leave it to Pacto and read it with pacto delivery get <operation>"
     asserts:
       - matchRegex:
-          path: 'spec.validations[?(@.message == "the status of a Stage or an Operation is written only by the Pacto delivery promoter; a person may only clear a Stage''s status.upstreamSeen")].expression'
+          path: 'spec.validations[?(@.message == "WrittenByPacto: the status of a Stage or an Operation is written only by the Pacto delivery promoter; a person may only clear a Stage''s status.upstreamSeen. Next: leave it to Pacto and read it with pacto delivery get <operation>")].expression'
           pattern: "request.userInfo.username in \\['system:serviceaccount:pacto-delivery:d-pacto-operator-delivery', 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery-recorder'\\]"
 
   - it: lets only the recorder set an approval's record, and its view pass the person rules
@@ -487,23 +487,23 @@ tests:
     set:
       delivery.recorder.enabled: true
     documentSelector:
-      path: 'spec.validations[?(@.message == "spec.groups must be the groups of the user creating the approval")].message'
-      value: "spec.groups must be the groups of the user creating the approval"
+      path: 'spec.validations[?(@.message == "ActorMismatch: spec.groups must be the groups of the user creating the approval. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are")].message'
+      value: "ActorMismatch: spec.groups must be the groups of the user creating the approval. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are"
     asserts:
       - equal:
           path: 'spec.variables[?(@.name == "recorderView")].expression'
           value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery-recorder' && has(object.spec.record)"
       - equal:
-          path: 'spec.validations[?(@.message == "spec.record and spec.signedAt are set only by the Pacto delivery recorder")].expression'
+          path: 'spec.validations[?(@.message == "WrittenByPacto: spec.record and spec.signedAt are set only by the Pacto delivery recorder. Next: leave it to Pacto and read it with pacto delivery get <operation>")].expression'
           value: "(!has(object.spec.record) && !has(object.spec.signedAt)) || request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery-recorder'"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "spec.by must be the user creating the approval")].expression'
+          path: 'spec.validations[?(@.message == "ActorMismatch: spec.by must be the user creating the approval. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are")].expression'
           pattern: "^variables\\.recorderView \\|\\| object\\.spec\\.by == request\\.userInfo\\.username$"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "agents cannot approve: service accounts, system users and members of agentGroups are agents")].expression'
+          path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>")].expression'
           pattern: "^variables\\.recorderView \\|\\| !\\("
       - matchRegex:
-          path: 'spec.validations[?(@.message == "spec.groups must be the groups of the user creating the approval")].expression'
+          path: 'spec.validations[?(@.message == "ActorMismatch: spec.groups must be the groups of the user creating the approval. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are")].expression'
           pattern: "^variables\\.recorderView \\|\\| \\(variables\\.groups"
 
   - it: lets a recorder view pass the login rule with authFreshness set
@@ -514,11 +514,11 @@ tests:
       delivery.recorder.enabled: true
       delivery.promoter.authFreshness: 15m
     documentSelector:
-      path: 'spec.validations[?(@.message == "spec.groups must be the groups of the user creating the approval")].message'
-      value: "spec.groups must be the groups of the user creating the approval"
+      path: 'spec.validations[?(@.message == "ActorMismatch: spec.groups must be the groups of the user creating the approval. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are")].message'
+      value: "ActorMismatch: spec.groups must be the groups of the user creating the approval. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are"
     asserts:
       - matchRegex:
-          path: 'spec.validations[?(@.message == "approving needs a fresh interactive login: spec.authTime must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]")].expression'
+          path: 'spec.validations[?(@.message == "FreshLoginRequired: approving needs a fresh interactive login: spec.authTime must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]. Next: pacto login")].expression'
           pattern: "^variables\\.recorderView \\|\\| 'delivery"
 
   - it: lets nobody set an approval's record without the recorder
@@ -526,14 +526,14 @@ tests:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     documentSelector:
-      path: 'spec.validations[?(@.message == "spec.groups must be the groups of the user creating the approval")].message'
-      value: "spec.groups must be the groups of the user creating the approval"
+      path: 'spec.validations[?(@.message == "ActorMismatch: spec.groups must be the groups of the user creating the approval. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are")].message'
+      value: "ActorMismatch: spec.groups must be the groups of the user creating the approval. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are"
     asserts:
       - equal:
           path: 'spec.variables[?(@.name == "recorderView")].expression'
           value: "false"
       - equal:
-          path: 'spec.validations[?(@.message == "spec.record and spec.signedAt are set only by the Pacto delivery recorder")].expression'
+          path: 'spec.validations[?(@.message == "WrittenByPacto: spec.record and spec.signedAt are set only by the Pacto delivery recorder. Next: leave it to Pacto and read it with pacto delivery get <operation>")].expression'
           value: "(!has(object.spec.record) && !has(object.spec.signedAt))"
 
   - it: dates an approval's login only when it gives one, by default
@@ -541,14 +541,14 @@ tests:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     documentSelector:
-      path: 'spec.validations[?(@.message == "spec.authTime, when given, must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]")].message'
-      value: "spec.authTime, when given, must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]"
+      path: 'spec.validations[?(@.message == "ActorMismatch: spec.authTime, when given, must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are")].message'
+      value: "ActorMismatch: spec.authTime, when given, must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are"
     asserts:
       - matchRegex:
-          path: 'spec.validations[?(@.message == "spec.authTime, when given, must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]")].expression'
+          path: 'spec.validations[?(@.message == "ActorMismatch: spec.authTime, when given, must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are")].expression'
           pattern: "^variables\\.recorderView \\|\\| !has\\(object\\.spec\\.authTime\\) \\|\\|"
       - notExists:
-          path: 'spec.validations[?(@.message == "approving needs a fresh interactive login: spec.authTime must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]")]'
+          path: 'spec.validations[?(@.message == "FreshLoginRequired: approving needs a fresh interactive login: spec.authTime must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]. Next: pacto login")]'
 
   - it: dates an approval's login only when it gives one, with authFreshness 0s
     capabilities:
@@ -557,14 +557,14 @@ tests:
     set:
       delivery.promoter.authFreshness: 0s
     documentSelector:
-      path: 'spec.validations[?(@.message == "spec.authTime, when given, must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]")].message'
-      value: "spec.authTime, when given, must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]"
+      path: 'spec.validations[?(@.message == "ActorMismatch: spec.authTime, when given, must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are")].message'
+      value: "ActorMismatch: spec.authTime, when given, must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are"
     asserts:
       - matchRegex:
-          path: 'spec.validations[?(@.message == "spec.authTime, when given, must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]")].expression'
+          path: 'spec.validations[?(@.message == "ActorMismatch: spec.authTime, when given, must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are")].expression'
           pattern: "^variables\\.recorderView \\|\\| !has\\(object\\.spec\\.authTime\\) \\|\\|"
       - notExists:
-          path: 'spec.validations[?(@.message == "approving needs a fresh interactive login: spec.authTime must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]")]'
+          path: 'spec.validations[?(@.message == "FreshLoginRequired: approving needs a fresh interactive login: spec.authTime must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]. Next: pacto login")]'
 
   - it: requires a dated login on every approval with authFreshness set
     capabilities:
@@ -573,14 +573,14 @@ tests:
     set:
       delivery.promoter.authFreshness: 15m
     documentSelector:
-      path: 'spec.validations[?(@.message == "approving needs a fresh interactive login: spec.authTime must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]")].message'
-      value: "approving needs a fresh interactive login: spec.authTime must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]"
+      path: 'spec.validations[?(@.message == "FreshLoginRequired: approving needs a fresh interactive login: spec.authTime must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]. Next: pacto login")].message'
+      value: "FreshLoginRequired: approving needs a fresh interactive login: spec.authTime must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]. Next: pacto login"
     asserts:
       - matchRegex:
-          path: 'spec.validations[?(@.message == "approving needs a fresh interactive login: spec.authTime must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]")].expression'
+          path: 'spec.validations[?(@.message == "FreshLoginRequired: approving needs a fresh interactive login: spec.authTime must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]. Next: pacto login")].expression'
           pattern: "^variables\\.recorderView \\|\\| 'delivery\\.pacto\\.trianalab\\.io/auth-time' in request\\.userInfo\\.extra &&"
       - notExists:
-          path: 'spec.validations[?(@.message == "spec.authTime, when given, must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]")]'
+          path: 'spec.validations[?(@.message == "ActorMismatch: spec.authTime, when given, must be the login time in userInfo.extra[delivery.pacto.trianalab.io/auth-time]. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are")]'
 
   - it: should guard a labelled HelmRelease
     capabilities:
@@ -609,10 +609,10 @@ tests:
           path: 'spec.variables[?(@.name == "guarded")].expression'
           value: "['chartRef', 'chart', 'values', 'valuesFrom', 'postRenderers', 'targetNamespace', 'storageNamespace', 'serviceAccountName', 'kubeConfig', 'suspend']"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "chartRef, chart, values, valuesFrom, postRenderers, targetNamespace, storageNamespace, serviceAccountName, kubeConfig and suspend decide what the Pacto delivery pointer runs: only break-glass changes them")].expression'
+          path: 'spec.validations[?(@.message == "PointerGuarded: chartRef, chart, values, valuesFrom, postRenderers, targetNamespace, storageNamespace, serviceAccountName, kubeConfig and suspend decide what the Pacto delivery pointer runs: only break-glass changes them. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].expression'
           pattern: "variables\\.guarded\\.all\\(f,"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "spec.chartRef.namespace names the chart source the Pacto delivery pointer runs: only break-glass changes it")].expression'
+          path: 'spec.validations[?(@.message == "PointerGuarded: spec.chartRef.namespace names the chart source the Pacto delivery pointer runs: only break-glass changes it. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].expression'
           pattern: "object\\.spec\\.chartRef\\.namespace"
 
   - it: should bind the applier-helmrelease policy with Deny when HelmReleases are served
@@ -636,7 +636,7 @@ tests:
   - it: promoter-managed admits only managed objects
     documentSelector:
       path: 'spec.validations[?(@.reason == "Forbidden")].message'
-      value: "the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto"
+      value: "ControllerOutOfBounds: the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto. Next: pacto delivery status, then read the logs of the promoter and the recorder"
     asserts:
       - equal:
           path: kind
@@ -651,7 +651,7 @@ tests:
           path: 'spec.matchConditions[?(@.name == "promoter")].expression'
           value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery'"
       - equal:
-          path: 'spec.validations[?(@.message == "the promoter updates and deletes only objects labelled delivery.pacto.trianalab.io/managed-by=pacto")].expression'
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the promoter updates and deletes only objects labelled delivery.pacto.trianalab.io/managed-by=pacto. Next: pacto delivery status, then read the logs of the promoter and the recorder")].expression'
           value: "request.operation == 'CREATE' || variables.wasManaged || variables.pointerWrite"
       # A missing label key is false, never an evaluation error.
       - equal:
@@ -666,11 +666,11 @@ tests:
   - it: promoter-managed admits creating a managed Stage
     documentSelector:
       path: 'spec.validations[?(@.reason == "Forbidden")].message'
-      value: "the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto"
+      value: "ControllerOutOfBounds: the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto. Next: pacto delivery status, then read the logs of the promoter and the recorder"
     asserts:
       # A CREATE has no oldObject: only the object's label is read.
       - equal:
-          path: 'spec.validations[?(@.message == "the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto")].expression'
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto. Next: pacto delivery status, then read the logs of the promoter and the recorder")].expression'
           value: "request.operation == 'DELETE' || variables.managed || variables.pointerWrite"
       - equal:
           path: 'spec.variables[?(@.name == "managed")].expression'
@@ -687,8 +687,8 @@ tests:
 
   - it: promoter-writes skips a managed OCIRepository so it can be unsuspended
     documentSelector:
-      path: 'spec.validations[?(@.message == "the promoter may change only spec.ref.digest")].message'
-      value: "the promoter may change only spec.ref.digest"
+      path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the promoter may change only spec.ref.digest. Next: pacto delivery status, then read the logs of the promoter and the recorder")].message'
+      value: "ControllerOutOfBounds: the promoter may change only spec.ref.digest. Next: pacto delivery status, then read the logs of the promoter and the recorder"
     asserts:
       - equal:
           path: 'spec.matchConditions[?(@.name == "managed")].expression'
@@ -696,8 +696,8 @@ tests:
 
   - it: promoter-writes keeps an unlabelled OCIRepository digest-only
     documentSelector:
-      path: 'spec.validations[?(@.message == "the promoter may change only spec.ref.digest")].message'
-      value: "the promoter may change only spec.ref.digest"
+      path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the promoter may change only spec.ref.digest. Next: pacto delivery status, then read the logs of the promoter and the recorder")].message'
+      value: "ControllerOutOfBounds: the promoter may change only spec.ref.digest. Next: pacto delivery status, then read the logs of the promoter and the recorder"
     asserts:
       # Only the managed label lifts it; every other OCIRepository the
       # promoter updates is still held to the digest.
@@ -705,7 +705,7 @@ tests:
           path: spec.matchConstraints.resourceRules[0].operations
           value: [UPDATE]
       - matchRegex:
-          path: 'spec.validations[?(@.message == "the promoter may change only spec.ref.digest")].expression'
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the promoter may change only spec.ref.digest. Next: pacto delivery status, then read the logs of the promoter and the recorder")].expression'
           pattern: "k == 'digest'"
 
   - it: renders no promoter-managed policy with the installation ladder off
@@ -731,7 +731,7 @@ tests:
       delivery.environments.createNamespaces: true
     documentSelector:
       path: spec.validations[0].message
-      value: "the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto"
+      value: "ControllerOutOfBounds: the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto. Next: pacto delivery status, then read the logs of the promoter and the recorder"
     asserts:
       - contains:
           path: spec.matchConstraints.resourceRules
@@ -751,7 +751,7 @@ tests:
       value: kustomizations
     asserts:
       - matchRegex:
-          path: 'spec.validations[?(@.message == "the delivery.pacto.trianalab.io/apply-ref label marks what applies a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one")].expression'
+          path: 'spec.validations[?(@.message == "PointerGuarded: the delivery.pacto.trianalab.io/apply-ref label marks what applies a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].expression'
           pattern: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && \\(request.operation != 'DELETE' && has\\(object.metadata.labels\\) && 'delivery.pacto.trianalab.io/managed-by' in object.metadata.labels"
       # Only suspend, and only on an object it created, besides break-glass.
       - matchRegex:
@@ -778,11 +778,136 @@ tests:
     documentIndex: 0
     asserts:
       - matchRegex:
-          path: 'spec.validations[?(@.message == "names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust- or -provision- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name")].expression'
+          path: 'spec.validations[?(@.message == "WrittenByPacto: names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust-, -ramp- or -provision- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name. Next: leave it to Pacto and read it with pacto delivery get <operation>")].expression'
           pattern: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' \\|\\|"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust- or -provision- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name")].expression'
-          pattern: -\(auto\|witnessed\|trust\|provision\)-\[0-9a-f\]\{10\}\$
+          path: 'spec.validations[?(@.message == "WrittenByPacto: names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust-, -ramp- or -provision- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name. Next: leave it to Pacto and read it with pacto delivery get <operation>")].expression'
+          pattern: -\(auto\|witnessed\|trust\|ramp\|provision\)-\[0-9a-f\]\{10\}\$
+
+  - it: pointer guards spec.verify
+    documentSelector:
+      path: spec.validations[0].message
+      value: "PointerGuarded: the delivery.pacto.trianalab.io/apply-ref label marks a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+    asserts:
+      - equal:
+          path: 'spec.variables[?(@.name == "verify")].expression'
+          value: "has(object.spec.verify) ? object.spec.verify : {}"
+      - equal:
+          path: 'spec.variables[?(@.name == "oldVerify")].expression'
+          value: "has(oldObject.spec.verify) ? oldObject.spec.verify : {}"
+      # Anyone but the promoter on a pointer it created compares it in full.
+      - matchRegex:
+          path: 'spec.validations[?(@.message == "PointerGuarded: spec.url, spec.layerSelector, spec.ignore and spec.verify decide what the Pacto delivery pointer runs and whose signature it accepts: only break-glass changes them. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].expression'
+          pattern: "request.operation != 'UPDATE' \\|\\| variables.breakGlass \\|\\| \\("
+
+  - it: promoter may set only trustedRootSecretRef
+    documentSelector:
+      path: spec.validations[0].message
+      value: "PointerGuarded: the delivery.pacto.trianalab.io/apply-ref label marks a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+    asserts:
+      - equal:
+          path: 'spec.variables[?(@.name == "verifyNoRoot")].expression'
+          value: "variables.verify.all(k, k == 'trustedRootSecretRef' || (k in variables.oldVerify && variables.verify[k] == variables.oldVerify[k])) && variables.oldVerify.all(k, k == 'trustedRootSecretRef' || k in variables.verify)"
+      - matchRegex:
+          path: 'spec.validations[?(@.message == "PointerGuarded: spec.url, spec.layerSelector, spec.ignore and spec.verify decide what the Pacto delivery pointer runs and whose signature it accepts: only break-glass changes them. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].expression'
+          pattern: "\\(\\(request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && request.operation != 'CREATE' && has\\(oldObject.metadata.labels\\) && 'delivery.pacto.trianalab.io/managed-by' in oldObject.metadata.labels && oldObject.metadata.labels\\['delivery.pacto.trianalab.io/managed-by'\\] == 'pacto'\\) \\? variables.verifyNoRoot : variables.verify == variables.oldVerify\\)\\)$"
+
+  - it: gitops controller cannot change spec.verify
+    set:
+      delivery.admissionPolicies.gitopsUsers: [system:serviceaccount:flux-system:kustomize-controller]
+    documentSelector:
+      path: spec.validations[0].message
+      value: "PointerGuarded: the delivery.pacto.trianalab.io/apply-ref label marks a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+    asserts:
+      # The GitOps controller is exempt only on create and delete.
+      - notMatchRegex:
+          path: 'spec.validations[?(@.message == "PointerGuarded: spec.url, spec.layerSelector, spec.ignore and spec.verify decide what the Pacto delivery pointer runs and whose signature it accepts: only break-glass changes them. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].expression'
+          pattern: "kustomize-controller"
+
+  - it: only the promoter writes pacto-trusted-root
+    set:
+      profile: idp
+      delivery.publishers.trustedRoot: trusted-root-json
+    documentSelector:
+      path: spec.validations[0].message
+      value: "PointerGuarded: pacto-trusted-root is the Sigstore root Pacto delivery pointers verify against: only the promoter or break-glass changes it. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+    asserts:
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content: {apiGroups: [""], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [secrets]}
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: "(request.operation == 'DELETE' ? oldObject : object).metadata.name == 'pacto-trusted-root'"
+      # A namespace editor (the built-in edit role writes Secrets) is neither;
+      # the namespace controller and the garbage collector may delete it, so a
+      # namespace being deleted does not hang on it.
+      - equal:
+          path: spec.validations[0].expression
+          value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' || request.userInfo.groups.exists(g, g in ['pacto:break-glass']) || (request.operation == 'DELETE' && request.userInfo.username in ['system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector'])"
+      - equal:
+          path: spec.validations[0].message
+          value: "PointerGuarded: pacto-trusted-root is the Sigstore root Pacto delivery pointers verify against: only the promoter or break-glass changes it. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+
+  - it: binds the trusted-root policy with Deny
+    set:
+      profile: idp
+      delivery.publishers.trustedRoot: trusted-root-json
+    documentSelector:
+      path: spec.policyName
+      value: d-pacto-operator-delivery-trusted-root
+    asserts:
+      - equal:
+          path: spec.validationActions
+          value: [Deny]
+
+  - it: promoter deletes only pacto-trusted-root
+    set:
+      profile: idp
+      delivery.publishers.trustedRoot: trusted-root-json
+    documentSelector:
+      path: spec.validations[0].message
+      value: "ControllerOutOfBounds: the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto. Next: pacto delivery status, then read the logs of the promoter and the recorder"
+    asserts:
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content: {apiGroups: [""], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [secrets]}
+      - equal:
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the promoter writes only the pacto-trusted-root Secret. Next: pacto delivery status, then read the logs of the promoter and the recorder")].expression'
+          value: "request.resource.resource != 'secrets' || (request.operation == 'DELETE' ? oldObject : object).metadata.name == 'pacto-trusted-root'"
+
+  - it: trusted-root policy absent without a root
+    set:
+      profile: idp
+    asserts:
+      - notEqual:
+          path: metadata.name
+          value: d-pacto-operator-delivery-trusted-root
+      - notContains:
+          path: spec.matchConstraints.resourceRules
+          content: {apiGroups: [""], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [secrets]}
+        documentSelector:
+          path: spec.validations[0].message
+          value: "ControllerOutOfBounds: the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto. Next: pacto delivery status, then read the logs of the promoter and the recorder"
+
+  - it: admission messages start with a catalog code
+    capabilities:
+      apiVersions:
+        - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+    set:
+      delivery.argocd.enabled: true
+      delivery.flux.enabled: true
+      delivery.recorder.enabled: true
+      delivery.recorder.streamsRepository: reg.example/streams
+      delivery.recorder.signing.kms: awskms://k
+      delivery.publishers.trustedRoot: trusted-root-json
+    documentSelector:
+      path: kind
+      value: ValidatingAdmissionPolicy
+      matchMany: true
+    asserts:
+      - matchRegex:
+          path: spec.validations[*].message
+          pattern: '^[A-Z][A-Za-z_]+: .+\. Next: .+$'
 
 ---
 suite: node agent admission policy tests

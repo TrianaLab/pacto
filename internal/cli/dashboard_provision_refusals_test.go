@@ -19,13 +19,14 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // provisionRefusalFixture is a provision refusal of payments on ns/stage,
 // the i-th one, as the recorder signs it.
 func provisionRefusalFixture(ns, stage string, i int) delivery.ProvisionRefusal {
 	return delivery.ProvisionRefusal{Service: delivery.ServiceRef{Name: "payments"}, Namespace: ns, Stage: stage, Environment: "prod",
-		Revision: "oci://reg/pactos/payments@" + cliA, Codes: []string{"ParameterOutOfRange"},
+		Revision: "oci://reg/pactos/payments@" + cliA, Codes: []refusal.Code{refusal.ParameterOutOfRange},
 		Refused: []string{"pacto.parameters: storageGB 900 is above 500"}, Next: "pacto edit . --set configurations[database].values.storageGB=500",
 		Message: "Rejected: a gate failed", Record: fmt.Sprintf("prov-%d", i), Operation: fmt.Sprintf("payments-prod-provision-%d", i),
 		At: fmt.Sprintf("2026-11-22T10:%02d:00Z", i)}
@@ -91,7 +92,7 @@ func TestDeliveryRefusalsListsProvisionWithNext(t *testing.T) {
 	r := refusals()
 	expect(t, len(r.Provision) == 1, "only the listed Stage's: %+v", r.Provision)
 	p := r.Provision[0]
-	expect(t, p.Service.Name == "payments" && p.Namespace == "prod" && p.Stage == "b-payments" && p.Codes[0] == "ParameterOutOfRange" &&
+	expect(t, p.Service.Name == "payments" && p.Namespace == "prod" && p.Stage == "b-payments" && p.Codes[0] == refusal.ParameterOutOfRange &&
 		p.Next == "pacto edit . --set configurations[database].values.storageGB=500" && p.Record == "prov-1" && !p.Verified, "a refused provision: %+v", p)
 	trust, _ := app.DeliveryTrust(writeTrust(t, pub))
 	id.trust = trust

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 const testToken = "ghp_secret123"
@@ -159,7 +161,7 @@ func TestGitHubPushDenied(t *testing.T) {
 	h.answers["POST https://api.github.com/repos/acme/invoices/git/trees"] = answer{status: 403,
 		body: `{"message":"Resource not accessible by personal access token ` + strings.Repeat("x", 300) + `"}`}
 	_, e := Open(t.Context(), request("https://github.com/acme/invoices", h))
-	if e == nil || e.Code != CodePullRequestFailed || !strings.Contains(e.Message, "403: Resource not accessible by personal access token") ||
+	if e == nil || e.Code != refusal.PullRequestFailed || !strings.Contains(e.Message, "403: Resource not accessible by personal access token") ||
 		len([]rune(e.Message)) > 300 {
 		t.Fatalf("%v", e)
 	}
@@ -358,7 +360,7 @@ func TestDetectHostKinds(t *testing.T) {
 	for _, c := range []struct {
 		url, override string
 		want          Kind
-		code          string
+		code          refusal.Code
 	}{
 		{"https://github.com/acme/invoices", "", KindGitHub, ""},
 		{"https://git.acme.com/acme/invoices", "", KindGitHub, ""},
@@ -371,9 +373,9 @@ func TestDetectHostKinds(t *testing.T) {
 		{"https://git.other.com/acme/invoices", "gitlab", KindGitLab, ""},
 		{"https://git.other.com/acme/invoices", "bitbucket", KindBitbucket, ""},
 		{"https://git.other.com/acme/invoices", "gitea", KindGitea, ""},
-		{"https://git.other.com/acme/invoices", "", "", CodeGitHostUnknown},
-		{"https://github.com/acme/invoices", "svn", "", CodeGitHostUnknown},
-		{"%zz", "", "", CodeGitHostUnknown},
+		{"https://git.other.com/acme/invoices", "", "", refusal.GitHostUnknown},
+		{"https://github.com/acme/invoices", "svn", "", refusal.GitHostUnknown},
+		{"%zz", "", "", refusal.GitHostUnknown},
 	} {
 		got, e := Detect(c.url, c.override, env)
 		if got != c.want || (e == nil) != (c.code == "") || (e != nil && e.Code != c.code) {
@@ -487,7 +489,7 @@ func TestTokenMissingNamesVariables(t *testing.T) {
 	_, _, e := Token(t.Context(), KindGitHub, "https://github.com/acme/invoices", func(string) string { return "" },
 		func(context.Context, string) (string, error) { return "", errors.New("exit status 128") })
 	want := "no Git token for github.com: set GITHUB_TOKEN or GH_TOKEN or GH_ENTERPRISE_TOKEN for that host, or store a token in a git credential helper"
-	if e == nil || e.Code != CodeGitTokenMissing || e.Message != want {
+	if e == nil || e.Code != refusal.GitTokenMissing || e.Message != want {
 		t.Fatal(e)
 	}
 }

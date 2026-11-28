@@ -169,11 +169,11 @@ func TestCreateServiceParameterRefusal(t *testing.T) {
 	ans := h.plan(t, in)
 	expect(t, ans.Plan == nil && ans.Refusal != nil && ans.Refusal.Code == "ParameterOutOfRange" && len(ans.Refusals) == 1, "%+v", ans)
 	r := ans.Refusals[0]
-	expect(t, r.Code == "ParameterOutOfRange" && r.Field == "configurations[database].values.storageGB" && r.Closest == float64(500) &&
+	expect(t, r.Code == "ParameterOutOfRange" && r.Field == "configurations[database].values.storageGB" && r.Closest == "500" &&
 		strings.HasPrefix(r.CLI, "pacto init invoices") && strings.Contains(r.CLI, "storageGB=500") && strings.Contains(r.MCP, `"storageGB":500`), "%+v", r)
 	in.Offerings = []dashboard.CreateServiceOffering{{Offering: "redis", Values: map[string]any{"memoryMi": 64}}}
 	ans = h.plan(t, in)
-	expect(t, len(ans.Refusals) == 1 && ans.Refusals[0].Code == "OfferingNotConsumable", "%+v", ans.Refusals)
+	expect(t, len(ans.Refusals) == 1 && ans.Refusals[0].Code == "OfferingNotAccepted", "%+v", ans.Refusals)
 }
 
 func TestCreateServiceSARDenied403(t *testing.T) {

@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v4/examples/story"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // demoServer is the dashboard the wasm binary serves, over the story.
@@ -766,7 +767,7 @@ func TestDemoAgentProposeNeedsPrincipal(t *testing.T) {
 	for behalf, code := range map[string]string{"": "NoPrincipal", story.PayAgent.User: "SelfPrincipal", story.Promoter.User: "NotAPerson"} {
 		_, _, err := d.Propose(t.Context(), delivery.Request{Namespace: story.Prod, Stage: "checkout", To: to, OnBehalfOf: behalf})
 		var refused *dashboard.DeliveryError
-		if !errors.As(err, &refused) || refused.Status != 403 || refused.Code != code {
+		if !errors.As(err, &refused) || refused.Status != 403 || string(refused.Code) != code {
 			t.Errorf("on behalf of %q: %v", behalf, err)
 		}
 	}
@@ -822,7 +823,7 @@ func TestDemoApproverWithoutRights(t *testing.T) {
 func answerRefusalOf(op *delivery.OperationObject, c delivery.Caller, access delivery.WorkloadAccess) string {
 	a := delivery.ApprovalSpec{OperationUID: op.Metadata.UID, IntentDigest: op.Spec.IntentDigest, Decision: delivery.Approve, By: c.User, Groups: c.Groups}
 	code, _ := delivery.ApprovalRefusal(op.Spec, op.Status, op.Metadata.UID, a, time.Now(), c.Policy, 0, access)
-	return code
+	return string(code)
 }
 
 // TestDemoApprovalRecordsAccess: a decision keeps how its author was
@@ -1100,5 +1101,26 @@ func TestDemoRampItem(t *testing.T) {
 	if o.Status.Outcome != delivery.Succeeded || !strings.HasPrefix(o.Status.Reason, "AutonomyRaised: receipts automatic on test/receipts") ||
 		test.Spec.Approval.Always || !prod.Spec.Approval.Always {
 		t.Fatalf("after approval: %s %q, test always %v, prod always %v", o.Status.Outcome, o.Status.Reason, test.Spec.Approval.Always, prod.Spec.Approval.Always)
+	}
+}
+
+// TestDemoRefusalsCarryNext: every refused row the demo lists carries its
+// catalog code and the next command, and the refused publish is the version
+// rule's VersionBumpRequired.
+func TestDemoRefusalsCarryNext(t *testing.T) {
+	_, h := demoServer(t)
+	var out struct {
+		Refusals []dashboard.PublishRefusal `json:"refusals"`
+	}
+	if code := call(t, h, "GET", "/api/delivery/refusals", "", &out); code != 200 || len(out.Refusals) == 0 {
+		t.Fatalf("refusals %d %+v", code, out)
+	}
+	for _, r := range out.Refusals {
+		if r.Code == "" || r.CLI == "" {
+			t.Errorf("%s %s (%s): code %q cli %q", r.Service, r.Version, r.Check, r.Code, r.CLI)
+		}
+		if r.Check == "version" && r.Code != refusal.VersionBumpRequired {
+			t.Errorf("refused publish code %q, want %s", r.Code, refusal.VersionBumpRequired)
+		}
 	}
 }

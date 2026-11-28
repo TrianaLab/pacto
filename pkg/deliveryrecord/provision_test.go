@@ -14,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // intentAt is cluster's intent at seq: one create, its digest right.
@@ -142,7 +143,7 @@ func TestListProvisionIntentsSkipsUnverified(t *testing.T) {
 }
 
 func provisionRefusalOf(svc delivery.ServiceRef, op, at string) delivery.ProvisionRefusal {
-	return delivery.ProvisionRefusal{Service: svc, Stage: "invoices-staging", Namespace: "team-billing", Codes: []string{delivery.CodeOfferingNotAccepted},
+	return delivery.ProvisionRefusal{Service: svc, Stage: "invoices-staging", Namespace: "team-billing", Codes: []refusal.Code{refusal.OfferingNotAccepted},
 		Refused: []string{"pacto.offering: not accepted"}, Message: "m", Record: "r-" + op + at, Operation: op, At: at}
 }
 

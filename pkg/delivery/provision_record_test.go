@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 const (
@@ -88,7 +90,7 @@ func assertIntentSignsAndOpens(t *testing.T, p ProvisionIntent) {
 }
 
 func TestOpenProvisionIntentRejectsOtherPredicate(t *testing.T) {
-	r := ProvisionRefusal{Service: ServiceRef{Name: "invoices"}, Codes: []string{"x"}}
+	r := ProvisionRefusal{Service: ServiceRef{Name: "invoices"}, Codes: []refusal.Code{"x"}}
 	b, _, _ := SignProvisionRefusal(t.Context(), plainSigner{}, NewProvisionRefusalStatement(r))
 	if _, _, err := OpenProvisionIntent(b, accept); err == nil {
 		t.Fatal("a provision refusal opened as an intent")
@@ -167,9 +169,9 @@ func failedProvision(t *testing.T) OperationObject {
 	op.Status.Message = "a gate refused it"
 	op.Status.Verdicts = []Verdict{
 		{Gate: GateProvisionTarget, Result: Pass},
-		{Gate: GateOffering, Result: Fail, Message: "postgresql is not accepted", Citation: map[string]string{"code": CodeOfferingNotAccepted, "next": "pacto declare offering"}},
+		{Gate: GateOffering, Result: Fail, Message: "postgresql is not accepted", Citation: map[string]string{"code": string(refusal.OfferingNotAccepted), "next": "pacto declare offering"}},
 		{Gate: GateParameters, Result: Fail, Message: "storageGi out of range", Citation: map[string]string{"code": "ParameterOutOfRange,TierNotTunable", "next": "pacto check"}},
-		{Gate: GateDestructive, Result: Unknown, Citation: map[string]string{"code": CodeDestructiveNeedsPerson}},
+		{Gate: GateDestructive, Result: Unknown, Citation: map[string]string{"code": string(refusal.DestructiveNeedsPerson)}},
 	}
 	return op
 }
@@ -179,7 +181,7 @@ func TestProvisionRefusalOfRejected(t *testing.T) {
 	op := failedProvision(t)
 	r, ok := ProvisionRefusalOf(svc, op)
 	want := ProvisionRefusal{Service: svc, Stage: "invoices-staging", Namespace: "team-billing", Environment: "staging", Revision: op.Spec.Params.To,
-		Codes:   []string{CodeOfferingNotAccepted, "ParameterOutOfRange", "TierNotTunable"},
+		Codes:   []refusal.Code{refusal.OfferingNotAccepted, refusal.ParameterOutOfRange, refusal.TierNotTunable},
 		Refused: []string{GateOffering + ": postgresql is not accepted", GateParameters + ": storageGi out of range"},
 		Next:    "pacto declare offering; pacto check", Message: "a gate refused it", Operation: op.Metadata.Name, At: "2026-11-26T10:00:00Z"}
 	if !ok || !reflect.DeepEqual(r, want) {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // RemoteDelivery is the delivery of a cluster other than the dashboard's own,
@@ -87,12 +88,12 @@ func (s *Server) deliveryAt(ctx context.Context, cluster string) (DeliveryAPI, e
 		switch {
 		case r.Cluster.ID != cluster || r.Hidden:
 		case r.Err != nil:
-			return nil, Refuse(http.StatusServiceUnavailable, "ClusterUnreachable", "cluster "+cmp.Or(r.Cluster.Name, r.Cluster.ID)+" could not be read: "+r.Err.Error())
+			return nil, Refuse(http.StatusServiceUnavailable, refusal.ClusterUnreachable, "cluster "+cmp.Or(r.Cluster.Name, r.Cluster.ID)+" could not be read: "+r.Err.Error())
 		default:
 			return readOnly{r.API}, nil
 		}
 	}
-	return nil, Refuse(http.StatusNotFound, "ClusterUnknown", "no cluster "+cluster+" is read here")
+	return nil, Refuse(http.StatusNotFound, refusal.ClusterUnknown, "no cluster "+cluster+" is read here")
 }
 
 // refuseRemote refuses a write in a cluster other than the dashboard's own,
@@ -112,7 +113,7 @@ func (s *Server) refuseRemote(ctx context.Context, cluster, command string) erro
 			r = rd
 		}
 	}
-	return Refuse(http.StatusConflict, "RemoteClusterReadOnly", "this dashboard only reads cluster "+cmp.Or(r.Cluster.Name, r.Cluster.ID)+
+	return Refuse(http.StatusConflict, refusal.RemoteClusterReadOnly, "this dashboard only reads cluster "+cmp.Or(r.Cluster.Name, r.Cluster.ID)+
 		": act there with "+r.next(command))
 }
 

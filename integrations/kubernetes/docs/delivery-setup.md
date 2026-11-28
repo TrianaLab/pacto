@@ -278,13 +278,16 @@ names what else decides what runs.
 ### What only break-glass may change
 
 On labelled objects, only break-glass may change: removing
-the label, the `OCIRepository`'s `spec.url`, `spec.layerSelector` and
-`spec.ignore`, the rest of an Application's `spec.source`, its `spec.sources`,
+the label, the `OCIRepository`'s `spec.url`, `spec.layerSelector`,
+`spec.ignore` and `spec.verify`, the rest of an Application's `spec.source`, its `spec.sources`,
 `spec.destination` and `spec.project`, and a Kustomization's
 `sourceRef`, `path`, `images`, `patches`, `components`, `postBuild`,
 `namePrefix`, `nameSuffix`, `targetNamespace`, `serviceAccountName`,
 `kubeConfig`, `suspend` and `decryption`. A GitOps tool that applies
 those objects must leave these fields alone or run as break-glass.
+A `spec.verify` change kept in Git now needs break-glass too; the promoter
+only sets or clears `trustedRootSecretRef` on pointers it created
+([trusted root](delivery-environments.md#trusted-root-on-created-pointers)).
 Deleting a labelled object, or creating one with the label, is an edit too:
 only break-glass, `system:masters`, the namespace controller, the garbage
 collector and the users in `delivery.admissionPolicies.gitopsUsers` (Flux's

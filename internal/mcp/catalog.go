@@ -8,6 +8,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/pkg/catalog"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // Resource URIs for the catalog discovery surface. They are fixed, so a client
@@ -204,7 +205,7 @@ func catalogRevisionHandler(cat *catalog.Catalog) mcpsdk.ToolHandlerFor[catalogR
 		// version arriving here is refused instead of quietly missing.
 		content, err := catalog.NewContentID(catalog.ContentScheme(a.Scheme), a.Digest)
 		if err != nil {
-			return errorResult(err), nil, nil
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, "digest", err.Error())
 		}
 		id := catalog.RevisionID{
 			Service: catalog.ServiceID{Domain: a.Domain, Name: a.Name},

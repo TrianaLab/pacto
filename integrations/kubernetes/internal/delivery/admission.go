@@ -20,6 +20,7 @@ import (
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // admit validates the intent once. Everything checked here is a property of
@@ -62,17 +63,17 @@ func (r *OperationReconciler) refusal(ctx context.Context, op *dv1.Operation, st
 	s := op.Spec
 	switch {
 	case !known:
-		return "UnknownType: " + s.Type + " is not an operation type", nil
+		return string(refusal.UnknownType) + ": " + s.Type + " is not an operation type", nil
 	case s.Facet != t.Facet:
-		return fmt.Sprintf("WrongFacet: %s changes the %s facet, not %s", s.Type, t.Facet, s.Facet), nil
+		return fmt.Sprintf(string(refusal.WrongFacet)+": %s changes the %s facet, not %s", s.Type, t.Facet, s.Facet), nil
 	case !delivery.MayRaise(s.Type, op.Status.ActorClass, s.Witnessed):
-		return fmt.Sprintf("NotPermitted: a %s actor may not raise %s", op.Status.ActorClass, s.Type), nil
+		return fmt.Sprintf(string(refusal.NotPermitted)+": a %s actor may not raise %s", op.Status.ActorClass, s.Type), nil
 	}
-	if reason := delivery.AdmitPrincipal(s, op.Status.ActorClass, r.Policy); reason != "" {
-		return reason, nil
+	if code, why := delivery.AdmitPrincipal(s, op.Status.ActorClass, r.Policy); code != "" {
+		return string(code) + ": " + why, nil
 	}
 	if s.IntentDigest != delivery.IntentDigest(s, stage.Spec) {
-		return "PlanStale: the intent digest does not match this Stage's policy; plan again", nil
+		return string(refusal.PlanStale) + ": the intent digest does not match this Stage's policy; plan again", nil
 	}
 	if reason, err := r.causeRefusal(ctx, op, stage); reason != "" || err != nil {
 		return reason, err
@@ -92,19 +93,19 @@ func (r *OperationReconciler) refusal(ctx context.Context, op *dv1.Operation, st
 func (r *OperationReconciler) pointerRefusal(ctx context.Context, op *dv1.Operation, stage *dv1.Stage) (string, error) {
 	s := op.Spec
 	if s.Type == delivery.TypeFreeze && s.Params.From != stage.Status.Pointer {
-		return fmt.Sprintf("PointerMoved: a freeze stays on %q but the Stage runs %q", s.Params.From, stage.Status.Pointer), nil
+		return fmt.Sprintf(string(refusal.PointerMoved)+": a freeze stays on %q but the Stage runs %q", s.Params.From, stage.Status.Pointer), nil
 	}
 	if s.Facet != delivery.FacetPointer {
 		return "", nil
 	}
 	if _, err := delivery.ParseDigest(s.Params.To); err != nil {
-		return "InvalidDigest: to must be an OCI manifest digest, not " + strconv.Quote(s.Params.To), nil
+		return string(refusal.InvalidDigest) + ": to must be an OCI manifest digest, not " + strconv.Quote(s.Params.To), nil
 	}
 	if _, err := delivery.ParseDigest(s.Params.From); s.Params.From != "" && err != nil {
-		return "InvalidDigest: from must be an OCI manifest digest, not " + strconv.Quote(s.Params.From), nil
+		return string(refusal.InvalidDigest) + ": from must be an OCI manifest digest, not " + strconv.Quote(s.Params.From), nil
 	}
 	if s.Params.From != stage.Status.Pointer {
-		return fmt.Sprintf("PointerMoved: from is %q but the Stage runs %q", s.Params.From, stage.Status.Pointer), nil
+		return fmt.Sprintf(string(refusal.PointerMoved)+": from is %q but the Stage runs %q", s.Params.From, stage.Status.Pointer), nil
 	}
 	if s.Type != delivery.TypeRollback {
 		return "", nil
@@ -138,7 +139,7 @@ func (r *OperationReconciler) causeRefusal(ctx context.Context, op *dv1.Operatio
 		from = parseOr(shipped.Status.Times.Applied)
 	}
 	if from.IsZero() {
-		return "CauseUnconfirmed: the running version has no applied time, so no cited " + c.Verdict.Gate + " window can be about it", nil
+		return string(refusal.CauseUnconfirmed) + ": the running version has no applied time, so no cited " + c.Verdict.Gate + " window can be about it", nil
 	}
 	// The re-run is about the running version, so its contract version comes
 	// from the operation that shipped it, never from op's own plan.
@@ -149,7 +150,7 @@ func (r *OperationReconciler) causeRefusal(ctx context.Context, op *dv1.Operatio
 	}
 	v := delivery.Rerun(ctx, r.Gates, stage.Spec.Gates.Verify.Checks, base, *c.Verdict)
 	if v.Result == delivery.Unknown || v.Result != c.Verdict.Result {
-		return fmt.Sprintf("CauseUnconfirmed: the cited %s verdict says %s, re-running it now says %s: %s",
+		return fmt.Sprintf(string(refusal.CauseUnconfirmed)+": the cited %s verdict says %s, re-running it now says %s: %s",
 			c.Verdict.Gate, c.Verdict.Result, v.Result, v.Message), nil
 	}
 	v.Phase, v.Message = "pre", "the cited cause re-ran: "+v.Message
@@ -195,10 +196,10 @@ func (r *OperationReconciler) unfreezeRefusal(ctx context.Context, op *dv1.Opera
 		return r.updateRefusal(ctx, op, stage, verb)
 	}
 	if len(team) == 0 {
-		return "NoOwnerTeam: the contract running on " + stage.Name + " declares no team or cannot be read (" + running.Err +
+		return string(refusal.NoOwnerTeam) + ": the contract running on " + stage.Name + " declares no team or cannot be read (" + running.Err +
 			"), and only an owner team may " + verb + "; break-glass can", nil
 	}
-	return "NotYourTeam: " + op.Spec.Actor.User + " is not in " + team[0] + ", the team of the service " + stage.Name +
+	return string(refusal.NotYourTeam) + ": " + op.Spec.Actor.User + " is not in " + team[0] + ", the team of the service " + stage.Name +
 		" runs, so they may not " + verb + "; that team or break-glass can", nil
 }
 
@@ -213,10 +214,10 @@ func (r *OperationReconciler) updateRefusal(ctx context.Context, op *dv1.Operati
 	case err != nil:
 		return "", err
 	case a.Unverified != "":
-		return "ApproverUnverified: Pacto could not ask whether " + op.Spec.Actor.User + " may " + a.Phrase() + " (" + a.Unverified +
+		return string(refusal.ApproverUnverified) + ": Pacto could not ask whether " + op.Spec.Actor.User + " may " + a.Phrase() + " (" + a.Unverified +
 			"), so they may not " + verb + "; someone who may, or break-glass, can", nil
 	case !a.Allowed:
-		return "CannotUpdateWorkload: " + op.Spec.Actor.User + " cannot " + a.Phrase() + ", so they may not " + verb + "; someone who may, or break-glass, can", nil
+		return string(refusal.CannotUpdateWorkload) + ": " + op.Spec.Actor.User + " cannot " + a.Phrase() + ", so they may not " + verb + "; someone who may, or break-glass, can", nil
 	}
 	return "", nil
 }

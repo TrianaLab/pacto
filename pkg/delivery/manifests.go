@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -93,11 +95,6 @@ func ChainScope(first, then ScopeFunc) ScopeFunc {
 		return then(group, kind)
 	}
 }
-
-// CodeRawInfraInArtifact is the stable code of a pacto.manifests refusal of
-// raw infrastructure under profile idp (ClassPolicy.RefuseRawInfra); it
-// travels in the verdict's citation and the apply refusal record.
-const CodeRawInfraInArtifact = "RawInfraInArtifact"
 
 // rawInfraStep is the next step a raw infrastructure sentence names.
 const rawInfraStep = "declare a dependency on an offering"
@@ -910,7 +907,8 @@ func judgeBinding(ns, what, name string, f facts) (refused, unread string) {
 
 // Verdict is the pacto.manifests verdict: Fail on any refusal, else Unknown on
 // anything unread, else Pass. Raw infrastructure is a refusal with code
-// CodeRawInfraInArtifact when RefuseInfra holds, else unread. The citation
+// refusal.RawInfraInArtifact when RefuseInfra holds, else unread; any other
+// refusal cites refusal.ManifestRefused. The citation
 // lists the objects and the refusals, each bounded to MaxListedObjects.
 func (in ManifestInspection) Verdict() Verdict {
 	v := Verdict{Gate: GateManifests, Phase: "pre", Result: Pass, Citation: map[string]string{"artifact": in.Artifact}}
@@ -925,13 +923,16 @@ func (in ManifestInspection) Verdict() Verdict {
 	}
 	refused, unread := in.Refused, in.Unread
 	if in.RefuseInfra && len(in.Infra) > 0 {
-		refused, v.Citation["code"] = slices.Concat(refused, in.Infra), CodeRawInfraInArtifact
+		refused, v.Citation["code"] = slices.Concat(refused, in.Infra), string(refusal.RawInfraInArtifact)
 	} else {
 		unread = slices.Concat(unread, in.Infra)
 	}
 	switch {
 	case len(refused) > 0:
 		v.Result, v.Citation["refused"] = Fail, listed(refused)
+		if _, cited := v.Citation["code"]; !cited { // the inspector refused it, with no more specific code
+			v.Citation["code"] = string(refusal.ManifestRefused)
+		}
 		v.Message = "the manifest inspector refuses what the version applies: " + v.Citation["refused"]
 		if len(in.Refused) == 0 {
 			v.Message = "the version carries raw infrastructure: " + v.Citation["refused"]

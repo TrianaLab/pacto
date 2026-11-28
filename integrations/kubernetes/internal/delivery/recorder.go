@@ -33,6 +33,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // ConditionRecordStoreReady is the recorder's Stage condition.
@@ -771,7 +772,7 @@ func (w *writer) provisionIntent(ctx context.Context, live *dv1.Operation, op de
 			}
 		}
 		r := delivery.ProvisionRefusal{Service: w.stage.Spec.Service, Stage: op.Spec.Stage, Namespace: op.Metadata.Namespace,
-			Revision: op.Spec.Params.To, Codes: []string{"PlanStale"}, Refused: []string{err.Error()},
+			Revision: op.Spec.Params.To, Codes: []refusal.Code{refusal.PlanStale}, Refused: []string{err.Error()},
 			Next: "plan the provision again and review the new changes", Message: op.Status.Message, Operation: op.Metadata.Name, At: op.Status.Times.Finished}
 		if op.Status.Plan != nil && op.Status.Plan.Provision != nil {
 			r.Environment = op.Status.Plan.Provision.Environment

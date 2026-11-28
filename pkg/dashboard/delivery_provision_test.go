@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // provisionDelivery is fakeDelivery whose plans carry a provision plan.
@@ -43,7 +44,7 @@ func TestRefusalsAPIListsProvision(t *testing.T) {
 	f.refusals = &PublishRefusals{Completeness: "complete"}
 	for i := range recentRefusals + 2 {
 		f.refusals.Provision = append(f.refusals.Provision, ProvisionRefusal{ProvisionRefusal: delivery.ProvisionRefusal{
-			Service: delivery.ServiceRef{Name: "payments"}, Namespace: "prod", Stage: "b-payments", Codes: []string{"ParameterOutOfRange"},
+			Service: delivery.ServiceRef{Name: "payments"}, Namespace: "prod", Stage: "b-payments", Codes: []refusal.Code{refusal.ParameterOutOfRange},
 			Next: "pacto edit . --set configurations[database].values.storageGB=500", Record: fmt.Sprintf("prov-%d", i),
 			At: fmt.Sprintf("2026-11-22T10:%02d:00Z", i)}, Verified: true})
 	}

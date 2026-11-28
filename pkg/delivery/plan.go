@@ -20,6 +20,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -211,7 +212,7 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 	if in.To.Bundle != nil && in.To.Bundle.Contract != nil {
 		p.ToVersion = in.To.Bundle.Contract.Service.Version
 	}
-	rejected := refusal(in)
+	rejected := planRefusal(in)
 	if rejected != "" {
 		p.Conflicts = append(p.Conflicts, rejected)
 		p.Predicted = PredictRejected
@@ -337,8 +338,8 @@ func describeUnmet(cs []impact.AffectedConsumer) string {
 	return strings.Join(parts, "; ")
 }
 
-// refusal is why an operation is rejected before any gate runs, or "".
-func refusal(in PlanInput) string {
+// planRefusal is why an operation is rejected before any gate runs, or "".
+func planRefusal(in PlanInput) string {
 	switch {
 	case !MayRaise(in.Spec.Type, in.Class, in.Spec.Witnessed):
 		return fmt.Sprintf("NotPermitted: a %s actor may not raise %s", in.Class, in.Spec.Type)
@@ -587,7 +588,7 @@ func environmentGate(in PlanInput, p *Plan, ins ManifestInspection) bool {
 	code, refused := parameterRefusal(codes)
 	switch {
 	case refused:
-		v.Result, v.Citation["code"], v.Message = Fail, code, strings.Join(errs, "; ")
+		v.Result, v.Citation["code"], v.Message = Fail, string(code), strings.Join(errs, "; ")
 		return false
 	case len(errs) > 0:
 		v.Message = strings.Join(errs, "; ")
@@ -631,7 +632,7 @@ func offeringRefused(in PlanInput, p *Plan) bool {
 	code, refused := parameterRefusal(codes)
 	if refused {
 		p.Verdicts = append(p.Verdicts, Verdict{Gate: GateEnvironment, Phase: "pre", Result: Fail, Message: strings.Join(errs, "; "),
-			Citation: map[string]string{"environment": env, "contract": in.To.ContractRef, "code": code}})
+			Citation: map[string]string{"environment": env, "contract": in.To.ContractRef, "code": string(code)}})
 	}
 	return refused
 }
@@ -730,17 +731,21 @@ func chartConfiguration(c *contract.Contract) (string, bool) {
 	return names[0], true
 }
 
-// parameterRefusal is the first of codes that refuses values outside a tiered
+// parameterRefusal is the first of codes that refuses values outside an
 // offering's parameter space, and whether there is one.
-func parameterRefusal(codes []string) (string, bool) {
+func parameterRefusal(codes []string) (refusal.Code, bool) {
 	for _, c := range codes {
-		switch finding.Code(c) {
-		case finding.CodeTierNotTunable, finding.CodeParameterOutOfRange, finding.CodeParameterNotDeclared, finding.CodeClassNotOffered:
-			return c, true
+		if code, _ := refusal.Parse(c); slices.Contains(spaceCodes, code) {
+			return code, true
 		}
 	}
 	return "", false
 }
+
+// spaceCodes are the codes of values outside an offering's parameter space,
+// the ones block.Check gives.
+var spaceCodes = []refusal.Code{refusal.TierNotTunable, refusal.ParameterOutOfRange, refusal.ParameterNotDeclared, refusal.ClassNotOffered,
+	refusal.ParameterRequired, refusal.ParameterSensitive}
 
 // environmentFindings runs the environments stage on a contract and returns
 // the errors, located in their values file, with their codes, and the

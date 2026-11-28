@@ -7,6 +7,7 @@
   import { formatCount } from '../lib/format.ts';
   import { hostSignsIn, signIn } from '../lib/session.svelte.ts';
   import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import { isCommand } from '../lib/delivery.ts';
   import Fold from './Fold.svelte';
   import ProvenanceMark from './ProvenanceMark.svelte';
   import RefusalNotice from './RefusalNotice.svelte';
@@ -194,8 +195,8 @@
 {#snippet refusalLine(r)}
   <div class="cs-refusal" data-testid="create-refusal" data-code={r.code}>
     <p class="cs-p"><strong>{r.code}</strong>: <bdi>{r.message}</bdi>{#if closestText(r)}<span class="cs-closest" data-testid="create-closest">, {closestText(r)}</span>{/if}</p>
-    {#if r.cli}<div class="cs-cmd"><span class="t-meta">CLI</span> <CopyableIdentifier value={r.cli} label="CLI command" /></div>{/if}
-    {#if r.mcp}<div class="cs-cmd"><span class="t-meta">MCP</span> <CopyableIdentifier value={`pacto_create_service ${r.mcp}`} label="MCP arguments" /></div>{/if}
+    {#if isCommand(r.cli)}<div class="cs-cmd"><span class="t-meta">CLI</span> <CopyableIdentifier value={r.cli} label="CLI command" /></div>{:else if r.cli}<p class="cs-p" data-testid="create-next">Next: {r.cli}</p>{/if}
+    {#if r.mcp?.startsWith('{')}<div class="cs-cmd"><span class="t-meta">MCP</span> <CopyableIdentifier value={`pacto_create_service ${r.mcp}`} label="MCP arguments" /></div>{/if}
   </div>
 {/snippet}
 
@@ -284,7 +285,6 @@
         <h4 class="cs-h" tabindex="-1" bind:this={planHeading} data-testid="create-plan-heading">{p ? `Plan: ${p.service} ${p.version}` : 'Nothing can be published as it stands'}</h4>
         {#if answer.refusal}
           <RefusalNotice error={answer.refusal} />
-          {#if answer.refusal.command}<div class="cs-cmd" data-testid="create-refusal-command"><span class="t-meta">Next</span> <CopyableIdentifier value={answer.refusal.command} label="command" /></div>{/if}
         {/if}
         {#each placed.rest as r, i (i)}{@render refusalLine(r)}{/each}
         {#if p}
@@ -334,7 +334,6 @@
         {/if}
         {#if refusal}
           <RefusalNotice error={refusal} />
-          {#if refusal.command}<CopyableIdentifier value={refusal.command} label="command" />{/if}
         {/if}
         {#if p}
           <Fold title="pacto.yaml" level={4} meta={p.contract?.truncated ? 'truncated' : ''} testid="create-contract">

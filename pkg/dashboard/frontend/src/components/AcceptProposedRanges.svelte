@@ -3,6 +3,7 @@
   import { acceptSignUrl } from '../lib/declare.ts';
   import { session } from '../lib/session.svelte.ts';
   import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import { isCommand } from '../lib/delivery.ts';
   import ProvenanceMark from './ProvenanceMark.svelte';
   import RefusalNotice from './RefusalNotice.svelte';
 
@@ -128,7 +129,8 @@
         <p class="apr-error" role="alert">{error}</p>
       {:else if answer?.refusal}
         <p class="apr-text" data-testid="accept-refusal">{answer.refusal.message}</p>
-        {#if answer.refusal.command}<CopyableIdentifier value={answer.refusal.command} label="command" />{/if}
+        {@const next = answer.refusal.cli || answer.refusal.command}
+        {#if isCommand(next)}<CopyableIdentifier value={next} label="command" />{:else if next}<p class="apr-text" data-testid="accept-refusal-next">Next: {next}</p>{/if}
       {:else if answer?.plan}
         <p class="apr-text">Signs one record for <bdi title={answer.plan.subject}>{answer.plan.subject}</bdi>. {answer.plan.whoMayAccept}</p>
         <ul class="apr-list">

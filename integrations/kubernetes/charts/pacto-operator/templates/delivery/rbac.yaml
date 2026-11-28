@@ -147,6 +147,35 @@ rules:
 ---
 {{ include "pacto-operator.binding" (dict "kind" "ClusterRoleBinding" "name" (printf "%s-promoter" (include "pacto-operator.delivery.fullname" .)) "labels" (include "pacto-operator.delivery.labels" (dict "ctx" . "component" "delivery-promoter")) "serviceAccount" (include "pacto-operator.delivery.serviceAccountName" .) "serviceAccountNamespace" (include "pacto-operator.delivery.namespace" .)) }}
 {{- if include "pacto-operator.delivery.createAppliers" . }}
+{{- $trustedRoot := dig "publishers" "trustedRoot" "" .Values.delivery }}
+{{- range $ns := dig "publishers" "trustedRootNamespaces" list .Values.delivery | sortAlpha }}
+---
+# The copy of delivery.publishers.trustedRoot the pointers Pacto creates in
+# this namespace verify against, the one Secret pacto-trusted-root: a Role
+# here, since no ClusterRole names Secrets. The promoter reads, rotates and
+# retires that one by name (create cannot be scoped by name), and lists or
+# watches no Secret. Reading and retiring stay once the root is removed, so
+# the last pointer of the namespace still retires the copy it recorded.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "pacto-operator.delivery.fullname" $ }}-trusted-root
+  namespace: {{ $ns }}
+  labels:
+    {{- include "pacto-operator.delivery.labels" (dict "ctx" $ "component" "delivery-promoter") | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [pacto-trusted-root]
+    verbs: [get, {{ if $trustedRoot }}patch, {{ end }}delete]
+  {{- if $trustedRoot }}
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+  {{- end }}
+---
+{{ include "pacto-operator.binding" (dict "kind" "RoleBinding" "name" (printf "%s-trusted-root" (include "pacto-operator.delivery.fullname" $)) "namespace" $ns "labels" (include "pacto-operator.delivery.labels" (dict "ctx" $ "component" "delivery-promoter")) "serviceAccount" (include "pacto-operator.delivery.serviceAccountName" $) "serviceAccountNamespace" (include "pacto-operator.delivery.namespace" $)) }}
+{{- end }}
 ---
 # What a service's deployer account may touch in its own namespace: the
 # promoter binds it there with a RoleBinding when it creates the Flux objects

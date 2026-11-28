@@ -48,13 +48,19 @@ func EnvironmentStage(c *contract.Contract, bundleFS fs.FS) Stage {
 // EnvironmentStageWith is [EnvironmentStage] with the configuration refs that
 // were resolved.
 func EnvironmentStageWith(c *contract.Contract, bundleFS fs.FS, refs ConfigRefs) Stage {
+	return environmentStage(c, bundleFS, refs, false)
+}
+
+// environmentStage is [EnvironmentStageWith]; offeringsApart leaves the
+// values of an offering-backed configuration to the caller.
+func environmentStage(c *contract.Contract, bundleFS fs.FS, refs ConfigRefs, offeringsApart bool) Stage {
 	if len(c.Environments) == 0 {
 		return SkippedStages(skipNoEnvironments, "environments")[0]
 	}
 	var r ValidationResult
 	var unverified []string
 	for i, env := range c.Environments {
-		unverified = append(unverified, checkEnvironment(c, i, env, bundleFS, refs, &r)...)
+		unverified = append(unverified, checkEnvironment(c, i, env, bundleFS, refs, offeringsApart, &r)...)
 	}
 	st := RanStage("environments", r)
 	if st.Status == StagePass && len(unverified) > 0 {
@@ -88,7 +94,7 @@ func ExpiredEnvironmentWarnings(c *contract.Contract, now time.Time) []contract.
 // each environment/configuration pair it could not verify. An environment
 // with no file (pactoVersion 2.6) reads nothing: each configuration is
 // checked on its defaults, and its findings are at environments[i].
-func checkEnvironment(c *contract.Contract, i int, env contract.Environment, bundleFS fs.FS, refs ConfigRefs, r *ValidationResult) []string {
+func checkEnvironment(c *contract.Contract, i int, env contract.Environment, bundleFS fs.FS, refs ConfigRefs, offeringsApart bool, r *ValidationResult) []string {
 	path := fmt.Sprintf("environments[%d].file", i)
 	if env.File == "" {
 		path = fmt.Sprintf("environments[%d]", i)
@@ -129,10 +135,13 @@ func checkEnvironment(c *contract.Contract, i int, env contract.Environment, bun
 		if !valuesChecked(c, cfg, ok) {
 			continue
 		}
-		schema, doc, tiered, err := environmentSchema(cfg, bundleFS, refs)
+		schema, doc, offering, err := environmentSchema(cfg, bundleFS, refs)
 		if err != nil {
 			r.AddWarning(path, "ENVIRONMENT_VALUES_UNVERIFIED", fmt.Sprintf("environment %s: cannot check the values for configuration %s: %v", env.Name, cfg.Name, err))
 			unverified = append(unverified, env.Name+"/"+cfg.Name)
+			continue
+		}
+		if offering && offeringsApart {
 			continue
 		}
 		code := "ENVIRONMENT_VALUES_INVALID"
@@ -146,7 +155,7 @@ func checkEnvironment(c *contract.Contract, i int, env contract.Environment, bun
 		o := offeringParams{r: refs[cfg.Name], doc: doc, cfgIdx: j, subject: func(p []string) string {
 			return "environment " + env.Name + ": " + strings.Join(append([]string{cfg.Name}, p...), ".")
 		}}
-		for _, f := range valuesFindings(o, schema, tiered, cfg.Values, given, legacy) {
+		for _, f := range valuesFindings(o, schema, offering, cfg.Values, given, legacy) {
 			fail(f.code, append([]string{cfg.Name}, f.path...), raw, f.msg)
 		}
 	}
@@ -180,18 +189,18 @@ func valuesChecked(c *contract.Contract, cfg contract.Configuration, given bool)
 }
 
 // environmentSchema is the schema environment values for cfg are checked
-// against and, when it comes from a tiered offering, that offering's schema
-// decoded (see [tieredOffering]).
+// against and, when it comes from an offering, that offering's schema
+// decoded (see [offeringDoc]).
 func environmentSchema(cfg contract.Configuration, bundleFS fs.FS, refs ConfigRefs) (*jsonschema.Schema, any, bool, error) {
 	schema, err := loadConfigSchema(cfg, bundleFS, refs)
 	if err != nil {
 		return nil, nil, false, err
 	}
-	doc, tiered, why := tieredOffering(refs[cfg.Name])
+	doc, offering, why := offeringDoc(refs[cfg.Name])
 	if why != "" {
 		return nil, nil, false, errors.New(why)
 	}
-	return schema, doc, tiered, nil
+	return schema, doc, offering, nil
 }
 
 // loadConfigSchema compiles a configuration's schema from the bundle, or

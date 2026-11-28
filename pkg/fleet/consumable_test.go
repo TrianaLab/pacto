@@ -112,7 +112,7 @@ func TestConsumablePublisherRuleAccepted(t *testing.T) {
 		t.Run(source, func(t *testing.T) {
 			l := consumableList(t, csmFleet(t, nil, csmRev("pg", "17.0.0", "postgresql", csmProv(SignatureVerified, source))))
 			wantProvider(t, l, AcceptancePublisher, csmRule().Signature.Signer)
-			if l.Meta.Completeness != CompletenessComplete || len(csmLimitations(l, LimitationOfferingNotConsumable)) != 0 {
+			if l.Meta.Completeness != CompletenessComplete || len(csmLimitations(l, LimitationOfferingNotAccepted)) != 0 {
 				t.Errorf("meta = %+v", l.Meta)
 			}
 		})
@@ -121,7 +121,7 @@ func TestConsumablePublisherRuleAccepted(t *testing.T) {
 
 func TestConsumableOperatorSignatureNeverAccepts(t *testing.T) {
 	l := consumableList(t, csmFleet(t, nil, csmRev("pg", "17.0.0", "postgresql", csmProv(SignatureUnverified, SignatureSourceOperator))))
-	wantExcluded(t, l, LimitationOfferingNotConsumable, "postgresql", "operator", CompletenessComplete)
+	wantExcluded(t, l, LimitationOfferingNotAccepted, "postgresql", "operator", CompletenessComplete)
 }
 
 func TestConsumableInferredRuleIsUnknownAndPartial(t *testing.T) {
@@ -132,29 +132,29 @@ func TestConsumableInferredRuleIsUnknownAndPartial(t *testing.T) {
 
 func TestConsumableUnverifiedSignatureNotAccepted(t *testing.T) {
 	l := consumableList(t, csmFleet(t, nil, csmRev("pg", "17.0.0", "postgresql", csmProv(SignatureUnverified, "rule"))))
-	wantExcluded(t, l, LimitationOfferingNotConsumable, "postgresql", "its signature is unverified", CompletenessComplete)
+	wantExcluded(t, l, LimitationOfferingNotAccepted, "postgresql", "its signature is unverified", CompletenessComplete)
 	// A verified signer no rule, pin, policy or release covers.
 	l = consumableList(t, csmFleet(t, nil, csmRev("pg", "17.0.0", "postgresql", csmProv(SignatureVerified, "none"))))
-	wantExcluded(t, l, LimitationOfferingNotConsumable, "postgresql", "covers its signer", CompletenessComplete)
+	wantExcluded(t, l, LimitationOfferingNotAccepted, "postgresql", "covers its signer", CompletenessComplete)
 }
 
 func TestConsumableUnsignedNotAccepted(t *testing.T) {
 	l := consumableList(t, csmFleet(t, nil, csmRev("pg", "17.0.0", "postgresql", csmProv(SignatureUnsigned, "none"))))
-	wantExcluded(t, l, LimitationOfferingNotConsumable, "postgresql", "not accepted: 1 provider of an offering you may see (postgresql: its signature is unsigned)", CompletenessComplete)
+	wantExcluded(t, l, LimitationOfferingNotAccepted, "postgresql", "not accepted: 1 provider of an offering you may see (postgresql: its signature is unsigned)", CompletenessComplete)
 }
 
 func TestConsumableDeclarationRefusedNotAccepted(t *testing.T) {
 	pol := &DeclarationSignerPolicy{Signers: []PolicySigner{{Issuer: anaIssuer, Subjects: `[^@]+@example\.com`}}}
 	// The dropped cluster facts make the snapshot partial; the list keeps it.
 	q := csmFleet(t, pol, csmDeclRev(t, ana, anaSigned()))
-	wantExcluded(t, consumableList(t, q), LimitationOfferingNotConsumable, "postgresql", "matches none of the subjects", q.snap.Completeness)
+	wantExcluded(t, consumableList(t, q), LimitationOfferingNotAccepted, "postgresql", "matches none of the subjects", q.snap.Completeness)
 }
 
 func TestConsumableDeclarationUnmatchedNotAccepted(t *testing.T) {
 	prov := anaSigned()
 	prov.Signers[0].Subject = "bob@acme.com"
 	q := csmFleet(t, anaPolicy(), csmDeclRev(t, ana, prov))
-	wantExcluded(t, consumableList(t, q), LimitationOfferingNotConsumable, "postgresql", "no verified person signer matches its asker", q.snap.Completeness)
+	wantExcluded(t, consumableList(t, q), LimitationOfferingNotAccepted, "postgresql", "no verified person signer matches its asker", q.snap.Completeness)
 }
 
 func TestConsumableUncheckedIsUnknownAndPartial(t *testing.T) {
@@ -215,7 +215,7 @@ func TestConsumableNewestUnreadableIsUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 	l = consumableList(t, NewQuery(snap))
-	if len(csmLimitations(l, LimitationOfferingNotConsumable)) != 0 {
+	if len(csmLimitations(l, LimitationOfferingNotAccepted)) != 0 {
 		t.Errorf("an unreadable provider was a known exclusion: %+v", l.Meta.Limitations)
 	}
 	wantExcluded(t, l, LimitationOfferingAcceptanceUnknown, "postgresql", "newest revision is invalid", CompletenessPartial)
@@ -250,7 +250,7 @@ func TestConsumableExcludesObservedOnlyOffering(t *testing.T) {
 	if s := q.snap.Services[NewServiceKeyDomain(csmDomain, "pg")]; s.OfferingProvenance != ProvenanceObserved {
 		t.Fatalf("service = %+v", s)
 	}
-	wantExcluded(t, consumableList(t, q), LimitationOfferingNotConsumable, "postgresql", "only targets report the offering", CompletenessComplete)
+	wantExcluded(t, consumableList(t, q), LimitationOfferingNotAccepted, "postgresql", "only targets report the offering", CompletenessComplete)
 	// A provider with no revision at all is known observed-only, never unknown.
 	snap, err = Build(context.Background(), BuildOptions{Now: fixedNow},
 		NewMemorySource("k8s", SourceKindKubernetes, &Collection{Targets: []RawTarget{
@@ -259,7 +259,7 @@ func TestConsumableExcludesObservedOnlyOffering(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := consumableList(t, NewQuery(snap))
-	wantExcluded(t, l, LimitationOfferingNotConsumable, "postgresql", "only targets report the offering", snap.Completeness)
+	wantExcluded(t, l, LimitationOfferingNotAccepted, "postgresql", "only targets report the offering", snap.Completeness)
 	if len(csmLimitations(l, LimitationOfferingAcceptanceUnknown)) != 0 {
 		t.Errorf("a provider with no revision read unknown: %+v", l.Meta.Limitations)
 	}
@@ -268,7 +268,7 @@ func TestConsumableExcludesObservedOnlyOffering(t *testing.T) {
 func TestConsumableSunsetExcludedDeprecatedListed(t *testing.T) {
 	sunset := csmRev("pg", "17.0.0", "postgresql", csmRule())
 	sunset.Bundle.Contract.Service.Lifecycle = &contract.InterfaceLifecycle{Deprecated: "2020-01-01", Sunset: "2021-01-01"}
-	wantExcluded(t, consumableList(t, csmFleet(t, nil, sunset)), LimitationOfferingNotConsumable, "postgresql", "past the sunset date", CompletenessComplete)
+	wantExcluded(t, consumableList(t, csmFleet(t, nil, sunset)), LimitationOfferingNotAccepted, "postgresql", "past the sunset date", CompletenessComplete)
 	deprecated := csmRev("pg", "17.0.0", "postgresql", csmRule())
 	deprecated.Bundle.Contract.Service.Lifecycle = &contract.InterfaceLifecycle{Deprecated: "2020-01-01"}
 	if p := wantProvider(t, consumableList(t, csmFleet(t, nil, deprecated)), AcceptancePublisher, csmRule().Signature.Signer); p.Lifecycle != LifecycleDeprecated {
@@ -281,13 +281,13 @@ func TestConsumableNotPublishedExcluded(t *testing.T) {
 	c.Workload = contract.WorkloadService
 	local := RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{}}, Digest: "sha256:local", Provenance: csmRule()}
 	q := buildDomainSnap(t, "local", &Collection{Revisions: []RawRevision{local}})
-	wantExcluded(t, consumableList(t, q), LimitationOfferingNotConsumable, "postgresql", "no registry repository", CompletenessComplete)
+	wantExcluded(t, consumableList(t, q), LimitationOfferingNotAccepted, "postgresql", "no registry repository", CompletenessComplete)
 }
 
-// TestContributedOfferingNotConsumable: a signed contribution declaring
+// TestContributedOfferingNotAccepted: a signed contribution declaring
 // an offering is an inferred service, never consumable, and a consumer's
 // dependency on it stays unmet.
-func TestContributedOfferingNotConsumable(t *testing.T) {
+func TestContributedOfferingNotAccepted(t *testing.T) {
 	rev := ctbRev("pg", ctbYAML("pg"), ctbRepo, "acme-idp", ctbRecord(), fixedNow().Add(-time.Hour))
 	rev.Bundle.Contract.Service.Offering, rev.Bundle.Contract.Workload = "postgresql", contract.WorkloadService
 	rev.Provenance = csmRule()
@@ -319,7 +319,7 @@ func TestConsumableNewestRevisionSpeaks(t *testing.T) {
 		t.Errorf("an older accepted version spoke for the newest: %+v", l.Entities)
 	}
 	l = consumableList(t, csmFleet(t, nil, csmRev("pg", "16.1.0", "postgresql", csmRule()), csmRev("pg", "17.0.0", "postgresql", csmProv(SignatureUnsigned, "none"))))
-	wantExcluded(t, l, LimitationOfferingNotConsumable, "postgresql", "not accepted", CompletenessComplete)
+	wantExcluded(t, l, LimitationOfferingNotAccepted, "postgresql", "not accepted", CompletenessComplete)
 }
 
 func TestConsumableTwoProvidersOneRow(t *testing.T) {
@@ -329,7 +329,7 @@ func TestConsumableTwoProvidersOneRow(t *testing.T) {
 	if len(l.Entities) != 1 || l.Entities[0].Key != "postgresql" || l.Entities[0].Consumable.ProvidersTotal != 1 || l.Entities[0].Consumable.ProvidersTruncated {
 		t.Fatalf("entities = %+v", l.Entities)
 	}
-	lims := csmLimitations(l, LimitationOfferingNotConsumable)
+	lims := csmLimitations(l, LimitationOfferingNotAccepted)
 	if len(lims) != 1 || !strings.HasPrefix(lims[0].Message, "Not consumable, not accepted: 2 providers of offerings you may see (postgresql: its signature is unsigned; redis: ") {
 		t.Errorf("limitations = %+v", lims)
 	}
@@ -349,7 +349,7 @@ func TestConsumableRestrictedViewHidesProviders(t *testing.T) {
 	}
 	l := consumableList(t, NewQuery(snap).Restrict(anyCluster(func(ns string) bool { return ns != "secret" }), anyClusterKind(nil)))
 	blob, _ := json.Marshal(l)
-	if len(l.Entities) != 0 || strings.Contains(string(blob), `"pg`) || len(csmLimitations(l, LimitationOfferingNotConsumable))+len(csmLimitations(l, LimitationOfferingAcceptanceUnknown)) != 0 {
+	if len(l.Entities) != 0 || strings.Contains(string(blob), `"pg`) || len(csmLimitations(l, LimitationOfferingNotAccepted))+len(csmLimitations(l, LimitationOfferingAcceptanceUnknown)) != 0 {
 		t.Errorf("the hidden provider leaks: %s", blob)
 	}
 }
@@ -386,7 +386,7 @@ func TestConsumableNothingToConsumeIsNotUnpublished(t *testing.T) {
 	rev := csmRev("pg", "17.0.0", "postgresql", csmRule())
 	rev.Bundle.Contract.Workload = ""
 	l := consumableList(t, csmFleet(t, nil, rev))
-	wantExcluded(t, l, LimitationOfferingNotConsumable, "postgresql", "declares nothing a consumer references", CompletenessComplete)
+	wantExcluded(t, l, LimitationOfferingNotAccepted, "postgresql", "declares nothing a consumer references", CompletenessComplete)
 	if strings.Contains(l.Meta.Limitations[0].Message, "registry") {
 		t.Errorf("told to publish a published provider: %+v", l.Meta.Limitations)
 	}

@@ -42,6 +42,7 @@ import (
 var corePackages = []string{
 	"github.com/trianalab/pacto/v4/internal/fleetgen",
 	"github.com/trianalab/pacto/v4/pkg/backstage/...",
+	"github.com/trianalab/pacto/v4/pkg/block/...",
 	"github.com/trianalab/pacto/v4/pkg/catalog/...",
 	"github.com/trianalab/pacto/v4/pkg/contract/...",
 	"github.com/trianalab/pacto/v4/pkg/contractview/...",
@@ -61,6 +62,7 @@ var corePackages = []string{
 	"github.com/trianalab/pacto/v4/pkg/memberlink/...",
 	"github.com/trianalab/pacto/v4/pkg/oci/...",
 	"github.com/trianalab/pacto/v4/pkg/orgindex/...",
+	"github.com/trianalab/pacto/v4/pkg/refusal/...",
 	"github.com/trianalab/pacto/v4/pkg/otelobserver/...",
 	"github.com/trianalab/pacto/v4/pkg/probe/...",
 	"github.com/trianalab/pacto/v4/pkg/readiness/...",
@@ -242,6 +244,34 @@ func TestWorkloadShapeReadsNoCluster(t *testing.T) {
 		for _, bad := range []string{"k8s.io/", "sigs.k8s.io/", "github.com/trianalab/pacto/"} {
 			if strings.HasPrefix(dep, bad) && dep != self {
 				t.Errorf("boundary violation: pkg/workloadshape reaches %q; it imports only the standard library", dep)
+			}
+		}
+	}
+}
+
+// TestRefusalIsALeaf keeps pkg/refusal on the standard library alone, so
+// every layer (pkg/delivery, pkg/publish, internal/*, the WASM demo and the
+// operator) imports the catalog without a cycle.
+func TestRefusalIsALeaf(t *testing.T) {
+	out, err := exec.Command("go", "list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}", "github.com/trianalab/pacto/v4/pkg/refusal").CombinedOutput()
+	if err != nil {
+		t.Fatalf("go list: %v\n%s", err, out)
+	}
+	if got := strings.TrimSpace(string(out)); got != "github.com/trianalab/pacto/v4/pkg/refusal" {
+		t.Errorf("boundary violation: pkg/refusal reaches %q; it imports only the standard library", got)
+	}
+}
+
+// TestBlockImportsNoDelivery keeps the block kernel below every caller:
+// pkg/delivery's gates, the CLI and the adapters call block.Check, so
+// pkg/block reaching pkg/delivery, internal/* or an adapter would invert
+// the layering (one validator, called from every layer).
+func TestBlockImportsNoDelivery(t *testing.T) {
+	const mod = "github.com/trianalab/pacto/v4/"
+	for _, dep := range deps(t, mod+"pkg/block/...") {
+		for _, bad := range []string{mod + "pkg/delivery", mod + "internal/", mod + "pkg/wrapgen", mod + "pkg/managedres", "github.com/trianalab/pacto/integrations/"} {
+			if strings.HasPrefix(dep, bad) {
+				t.Errorf("boundary violation: pkg/block reaches %q; the kernel imports no delivery, internal package or adapter", dep)
 			}
 		}
 	}

@@ -101,7 +101,7 @@ func registerCreateService(server *mcpsdk.Server, c CreateServicer) {
 func createService(ctx context.Context, c CreateServicer, a CreateServiceArgs) (*mcpsdk.CallToolResult, any, error) {
 	raw, refused, err := c.Plan(ctx, a)
 	if err != nil {
-		return errorResult(err), nil, nil
+		return nil, nil, err
 	}
 	var plan createdRun
 	_ = json.Unmarshal(raw, &plan) // ponytail: the CreateServicer marshals the plan it returns
@@ -116,7 +116,7 @@ func createService(ctx context.Context, c CreateServicer, a CreateServiceArgs) (
 		return writeAnswer(out, refused, "")
 	}
 	if raw, refused, err = c.Execute(ctx, a); err != nil {
-		return errorResult(err), nil, nil
+		return nil, nil, err
 	}
 	var run createdRun
 	_ = json.Unmarshal(raw, &run)

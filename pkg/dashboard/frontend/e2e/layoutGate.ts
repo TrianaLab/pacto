@@ -1182,6 +1182,16 @@ export function installScaleFixture(): void {
         if (i % 5 === 4) Object.assign(r, { check: 'member', cluster: i === 4 ? 'productioneuropewestclusterzeroonefortheledgerservicesandothers' : longName(`member-${i}`), code: i % 10 === 4 ? 'Rejected' : 'OutsideAllowlist',
           requiredBump: undefined, baseline: undefined, reason: longName(`member refusal ${i}`) });
       }
+      // refusalNext (512-S7): every row's next command and MCP tool at 200 characters.
+      if (flags.__pactoRefusalNext) {
+        for (const [i, r] of (doc.refusals as Record<string, unknown>[]).entries()) {
+          // Every other row's Next is an instruction in words, which renders as text.
+          const cli = i % 2 ? `move the infrastructure of payments-settlement into an offering ${'and consume it from the contract '.repeat(6)}`.slice(0, 200)
+            : `pacto publish --version 2.0.${i} ${'--registry ghcr.io/acme/payments-settlement '.repeat(5)}`.slice(0, 200);
+          Object.assign(r, { code: r.code ?? 'VersionBumpRequired', cli,
+            mcp: `pacto_check ${'payments-settlement-'.repeat(10)}`.slice(0, 200) });
+        }
+      }
     }
     // A version's lifecycle at its longest: long environment, Stage and record names, a
     // long note and the newest 50 events on every Stage.
@@ -1537,7 +1547,7 @@ export function installScaleFixture(): void {
   // multiCluster (514-S2) answers every entities list as a view over three clusters with
   // 63-character names: the demo's own cluster, one the reader may not read and one whose
   // review failed, so the Cluster filter, its caption and the Clusters block render.
-  const flags = window as unknown as { __pactoNewSigner?: boolean; __pactoLongPropose?: boolean; __pactoStalePropose?: boolean; __pactoAmbiguousTarget?: boolean; __pactoInferredUnreadable?: boolean; __pactoAccept?: 'plan' | 'refused' | 'breaks' | 'forbidden' | 'execute' | 'drafts' | 'nowrite' | 'nosign' | 'signed'; __pactoNoDeclare?: boolean; __pactoClusterFacts?: boolean | 'dropped' | 'notAllowed' | 'external'; __pactoMultiCluster?: boolean; __pactoDeclare?: DeclareMode; __pactoClusterJoin?: boolean | 'viewer' | 'off' | 'candidates' | 'candidates-zero' | 'candidates-fail'; __pactoInspected?: boolean; __pactoCreateService?: CreateServiceMode; __pactoDeliveryClusters?: boolean };
+  const flags = window as unknown as { __pactoNewSigner?: boolean; __pactoLongPropose?: boolean; __pactoStalePropose?: boolean; __pactoAmbiguousTarget?: boolean; __pactoInferredUnreadable?: boolean; __pactoAccept?: 'plan' | 'refused' | 'breaks' | 'forbidden' | 'execute' | 'drafts' | 'nowrite' | 'nosign' | 'signed'; __pactoNoDeclare?: boolean; __pactoClusterFacts?: boolean | 'dropped' | 'notAllowed' | 'external'; __pactoMultiCluster?: boolean; __pactoDeclare?: DeclareMode; __pactoClusterJoin?: boolean | 'viewer' | 'off' | 'candidates' | 'candidates-zero' | 'candidates-fail'; __pactoInspected?: boolean; __pactoCreateService?: CreateServiceMode; __pactoDeliveryClusters?: boolean; __pactoRefusalNext?: boolean };
   const shortOf = (v: unknown) => [...memo].find(([, l]) => l === v)?.[0] ?? v;
   const engineBody = (path: string, body: string | null): string | null => {
     if (!flags.__pactoLongPropose || !body || !/^\/api\/delivery\/(plan|operations)$/.test(path)) return body;
@@ -1959,9 +1969,13 @@ export function installScaleFixture(): void {
     const repo = `ghcr.io/${longName('acme')}/${name}`;
     const who = `${longName('ana')}@acme.example`;
     const command = `pacto declare ${name} --namespace ${longName('shop')} --registry ghcr.io/${longName('acme')}`;
-    if (mode === 'refused') {
+    if (mode === 'refused' || mode === 'longnext') {
+      // longnext (512-S7): the catalog shape at its longest, a 200-character next command,
+      // path, closest value and MCP tool.
+      const long = mode === 'longnext' ? { cli: `${command} --accept ${'payments-service-'.repeat(12)}`.slice(0, 200), path: `owner.team/${'settlement-reconciliation-'.repeat(8)}`.slice(0, 200),
+        closest: `team-${'billing-ledger-'.repeat(14)}`.slice(0, 200), mcp: `pacto_declare ${'{"dry_run":true}'.repeat(12)}`.slice(0, 200) } : {};
       return { signing: { mode: 'none', reason: longName('a token sign-in signs nothing') }, write: { available: false, reason: longName('the installation gave the dashboard no push credential: run the command') }, command,
-        refusal: { code: 'OWNER_SIGNER_NOT_ALLOWED', message: `${who} may not set the owner of ${name}: ${longName('the owner policy names who may')}`, command: `${command} --accept ${longName('payments-service')}` } };
+        refusal: { code: 'OWNER_SIGNER_NOT_ALLOWED', message: `${who} may not set the owner of ${name}: ${longName('the owner policy names who may')}`, command: `${command} --accept ${longName('payments-service')}`, path: 'owner.team', ...long } };
     }
     const deps = Array.from({ length: 12 }, (_, i) => longName(`provider-${i}`));
     const ranges = deps.map((d, i) => ({ dependency: d, compatibility: i % 3 === 0 ? `^${i + 1}.0.0` : 'unknown', proposed: i % 3 === 2 ? undefined : `^${i + 1}.0.0`,
@@ -2869,7 +2883,7 @@ const openInferredNoDeclare = async (page: Page) => {
 };
 
 /** The declare fixture's states (513-S6): see declareAnswer in installScaleFixture. */
-export type DeclareMode = 'panel' | 'drafts' | 'refused' | 'signed' | 'expired' | 'nowrite' | 'stale' | 'saved';
+export type DeclareMode = 'panel' | 'drafts' | 'refused' | 'longnext' | 'signed' | 'expired' | 'nowrite' | 'stale' | 'saved';
 
 /** The intent the declare fixture's plan names, which a signing login comes back with. */
 export const DECLARE_INTENT = `sha256:${'b3'.repeat(32)}`;
@@ -2887,8 +2901,12 @@ export const declareRoute = (mode: DeclareMode | '') => async (page: Page) => {
   await page.goto(`/${await a.getAttribute('href')}?declare=1${signed}`);
   await page.reload();
   const panel = page.getByTestId('declare');
-  await expect(panel.getByTestId(mode === 'refused' ? 'refusal' : mode === 'signed' ? 'declare-signed-return' : 'declare-ranges').first()).toBeVisible({ timeout: 30_000 });
-  if (mode === 'panel') {
+  await expect(panel.getByTestId(mode === 'refused' || mode === 'longnext' ? 'refusal' : mode === 'signed' ? 'declare-signed-return' : 'declare-ranges').first()).toBeVisible({ timeout: 30_000 });
+  if (mode === 'longnext') {
+    await expect(panel.getByTestId('refusal-next')).toBeVisible({ timeout: 30_000 });
+    await panel.locator('[data-testid="refusal"] details.rn-more > summary').click();
+    await expect(panel.getByTestId('refusal-mcp')).toBeVisible({ timeout: 30_000 });
+  } else if (mode === 'panel') {
     for (const id of ['declare-contract', 'declare-record']) await panel.getByTestId(id).locator('> summary').click();
   } else if (mode === 'drafts') {
     await panel.getByTestId('declare-drafts').locator('> summary').click();
@@ -3847,6 +3865,15 @@ export const ROUTES: Route[] = [
   { name: 'delivery autonomy', list: true, hash: '#/delivery/autonomy' },
   { name: 'delivery publish', list: true, hash: '#/delivery/publish' },
   {
+    name: 'delivery publish, refused row with next',
+    open: async (page) => {
+      await page.evaluate(() => { (window as unknown as { __pactoRefusalNext?: boolean }).__pactoRefusalNext = true; });
+      await page.goto('/#/delivery/publish');
+      await expect(page.getByTestId('refused-next').first()).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  {
     name: 'delivery publish, publisher line',
     open: async (page) => {
       await page.evaluate(() => { (window as unknown as { __pactoNewSigner?: boolean }).__pactoNewSigner = true; });
@@ -4092,6 +4119,8 @@ export const ROUTES: Route[] = [
   { name: 'inferred entity, declare panel', open: declareRoute('panel') },
   { name: 'inferred entity, declare drafts', open: declareRoute('drafts') },
   { name: 'inferred entity, declare refused', open: declareRoute('refused') },
+  // RefusalNotice is a component: hosted on the declare route.
+  { name: 'refusal notice, long next command', open: declareRoute('longnext') },
   { name: 'inferred entity, declare signed return', open: declareRoute('signed') },
   { name: 'inferred entity, declare login expired', open: declareRoute('expired') },
   { name: 'inferred entity, declare no write', open: declareRoute('nowrite') },

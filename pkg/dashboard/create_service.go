@@ -7,6 +7,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // ServiceCreator plans and carries out creating a service from a declared
@@ -65,16 +66,19 @@ type CreateServiceAcceptInput struct {
 	Mode string `json:"mode" enum:"sign,draft" doc:"sign: publish 0.1.0 signed by your fresh login; draft: save a draft-<n> a person signs later"`
 }
 
-// CreateServiceRefusal is one refused input of a create, at its field, with
-// the closest valid value and the pacto init and pacto_create_service fixes.
+// CreateServiceRefusal is one refused input of a create: the catalog
+// refusal at its path, with the closest valid value and the pacto init and
+// pacto_create_service fixes, Field (the path under its released key) and
+// the values an enum or class allows.
 type CreateServiceRefusal struct {
-	Code    string `json:"code" enum:"OfferingNotConsumable,OfferingUnknown,ParameterNotDeclared,ParameterOutOfRange,ParameterSensitive,ClassNotOffered,TierNotTunable,EnvironmentNotDeclared"`
-	Message string `json:"message"`
-	Field   string `json:"field" doc:"configurations[<name>].values.<key>, environments[<env>].<configuration>.<key>, environments[<env>] or offerings[<offering>]"`
-	Closest any    `json:"closest,omitempty" doc:"The closest valid value, when there is one"`
-	Allowed []any  `json:"allowed,omitempty" doc:"The values an enum or class allows"`
-	CLI     string `json:"cli,omitempty" doc:"The pacto init command that sets the fix"`
-	MCP     string `json:"mcp,omitempty" doc:"The pacto_create_service argument fragment that sets the fix"`
+	refusal.Refusal
+	Field   string   `json:"field,omitempty" doc:"Kept for compatibility; read path"`
+	Allowed []string `json:"allowed,omitempty" doc:"Kept for compatibility and left empty: closest names the valid value or values"`
+}
+
+// CreateRefused is r as one refused input of a create.
+func CreateRefused(r *refusal.Refusal) CreateServiceRefusal {
+	return CreateServiceRefusal{Refusal: *r, Field: r.Path}
 }
 
 // CreateServiceFile is one file the first version publishes.
@@ -241,10 +245,10 @@ func (s *Server) creatablePath(ctx context.Context, key string) (CreateServicePa
 	}
 	p, why := q.CreatablePath(fleet.ServiceKey(key))
 	if why == fleet.UnconfirmedCreatablePath {
-		return CreateServicePath{}, Refuse(http.StatusNotFound, "GoldenPathUnknown", why)
+		return CreateServicePath{}, Refuse(http.StatusNotFound, refusal.GoldenPathUnknown, why)
 	}
 	if why != "" {
-		return CreateServicePath{}, Refuse(http.StatusNotFound, "GoldenPathNotDeclared", why)
+		return CreateServicePath{}, Refuse(http.StatusNotFound, refusal.GoldenPathNotDeclared, why)
 	}
 	return CreateServicePath{CreatablePath: p, View: q}, nil
 }

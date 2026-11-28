@@ -212,26 +212,29 @@ contract; see [Secret references](configuration-and-policy.md#secret-references)
 
 ### Offering parameters
 
-When a configuration's `ref` reaches a [platform offering](../platform-offerings.md#environment-values)
-whose schema declares tiers (`x-pacto-tier`), an environment may change only
-its `tunable` fields, within the offering's bounds, enums and classes. An
-untiered field of such a schema is `contract`: set it once in
-`configurations[].values`, which apply everywhere and are never tier-checked.
-An untiered offering keeps the plain schema check, and an inferred one leaves
-the values `ENVIRONMENT_VALUES_UNVERIFIED`.
+When a configuration's `ref` reaches a [platform offering](../platform-offerings.md#environment-values),
+an environment may change only the fields its schema marks `tunable`
+(`x-pacto-tier`), within the offering's bounds. A field
+with no tier is `contract`, tiered offering or not: set it once in
+`configurations[].values`, which apply everywhere, skip the tier check and get
+the same parameter codes. An inferred offering leaves the values `ENVIRONMENT_VALUES_UNVERIFIED`.
+The generic codes (`CONFIG_VALUES_VALIDATION_FAILED`,
+`ENVIRONMENT_VALUES_INVALID` and `ENVIRONMENT_VALUES_MISSING`) stay for a
+service's own configuration schema.
 
-Pacto's principle:
-infrastructure only through offerings; every change planned and checked before it applies.
-`pacto validate`, `pacto ci`, `pacto_check` and the
-delivery plan refuse the rest with a code, the closest valid name and a `Next:`
-step, and no approval clears the plan's refusal.
+`pacto validate`, `pacto ci`, `pacto_check` and the delivery plan refuse the
+rest with a code at its field, the closest valid value and a `Next:` step.
 
-| Code | Example, for an offering `postgresql` that marks `class` and `replicas` tunable |
+| Code | Example (`class` and `replicas` tunable) |
 |---|---|
-| `TierNotTunable` | `database.storageGB is contract-tier in offering postgresql 16.2.0, so it cannot change per environment. Next: set it once in configurations[0].values, or ask infra-data to mark it x-pacto-tier: tunable`. Pacto does not follow `$ref`, `oneOf`, `anyOf` or `allOf`, so a field behind one is contract, and the message adds `the tier sits behind a $ref Pacto does not follow` |
-| `ParameterOutOfRange` | `database.replicas is outside the parameters of offering postgresql 16.2.0. Next: use a value of type integer, >= 1, <= 5; pacto fleet get postgresql lists the parameters` |
-| `ParameterNotDeclared` | `database.replica is not a parameter of offering postgresql 16.2.0. Next: remove it (did you mean "replicas"?); pacto fleet get postgresql lists the parameters` |
-| `ClassNotOffered` | `database.class names a class offering postgresql 16.2.0 does not offer. Next: use one of small, medium, large (did you mean "large"?)` |
+| `TierNotTunable` | `storageGB is contract-tier in this offering, so it cannot change per environment` |
+| `ParameterOutOfRange` | `replicas is outside this offering's parameters: use a value <= 5; closest accepted value: 5` |
+| `ParameterNotDeclared` | `replica is not a parameter of this offering; closest accepted value: replicas` |
+| `ClassNotOffered` | `class names a class this offering does not offer: use one of small, large` |
+| `ParameterRequired` | `region is required by this offering and has no value` |
+| `ParameterSensitive` | `password is sensitive: set it through a Secret reference, never a literal` |
+
+An open parameter schema refuses every value with `OfferingSchemaOpen`.
 
 ### Catch a chart change that breaks an environment
 

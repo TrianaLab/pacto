@@ -27,6 +27,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 	sigtest "github.com/trianalab/pacto/v4/pkg/signing/testutil"
 )
@@ -161,7 +162,7 @@ func stateCases() []stateCase {
 		{name: "no request", state: delivery.MemberNoRequest},
 		{name: "waiting", state: delivery.MemberWaiting, reason: "no answer yet", asked: true},
 		{name: "refused", state: delivery.MemberRefused, reason: "NotAllowedHere: alice may not", next: "kubectl create rolebinding", asked: true,
-			outcome: &delivery.RequestOutcome{State: delivery.RequestRefused, Code: delivery.RefusalNotAllowedHere, Reason: "alice may not", Next: "kubectl create rolebinding"}},
+			outcome: &delivery.RequestOutcome{State: delivery.RequestRefused, Code: string(refusal.NotAllowedHere), Reason: "alice may not", Next: "kubectl create rolebinding"}},
 		{name: "raised", state: delivery.MemberRaised, op: "billing/billing-prod-req-0123456789", asked: true,
 			outcome: &delivery.RequestOutcome{State: delivery.RequestRaised, Operation: raisedOp(), Reason: "this member keeps no intent records"}},
 		{name: "held", state: delivery.MemberHeld, next: "pacto delivery approve --intent zot/acme/intents@sha256:1", asked: true,
@@ -242,7 +243,7 @@ func TestMemberPlanNoTarget(t *testing.T) {
 func TestMemberPlanDigestRequired(t *testing.T) {
 	t.Parallel()
 	e := newPlanEnv(t)
-	if _, err := e.svc.MemberPlan(t.Context(), planReq("1.5.0"), e.planOpts()); err == nil || !strings.HasPrefix(err.Error(), delivery.RefusalDigestRequired+":") {
+	if _, err := e.svc.MemberPlan(t.Context(), planReq("1.5.0"), e.planOpts()); err == nil || !strings.HasPrefix(err.Error(), string(refusal.DigestRequired)+":") {
 		t.Fatal(err)
 	}
 }
@@ -593,7 +594,7 @@ func TestMemberPlanNarrowsToMembers(t *testing.T) {
 	}
 	for _, uid := range []string{"dddd0000-0000-4000-8000-00000000000d", c.uid} {
 		req.Members = []string{uid}
-		if _, err := e.svc.MemberPlan(t.Context(), req, e.planOpts()); err == nil || !strings.HasPrefix(err.Error(), delivery.RefusalNotAMember+":") {
+		if _, err := e.svc.MemberPlan(t.Context(), req, e.planOpts()); err == nil || !strings.HasPrefix(err.Error(), string(refusal.NotAMember)+":") {
 			t.Errorf("%s: %v", uid, err)
 		}
 	}
@@ -614,9 +615,9 @@ func TestMemberPlanRefusalNamespaceHiddenForRestricted(t *testing.T) {
 	a, b := newMember(memberA, "eu-prod"), newMember(memberB, "us-prod")
 	e := newPlanEnv(t, a, b)
 	ra, rb := e.ask(t, a, "alice@acme.com", planDigest), e.ask(t, b, "alice@acme.com", planDigest)
-	e.answer(t, a.uid, a.key, delivery.RequestOutcome{Request: ra, Cluster: a.uid, State: delivery.RequestRefused, Code: delivery.RefusalNotAllowedHere,
+	e.answer(t, a.uid, a.key, delivery.RequestOutcome{Request: ra, Cluster: a.uid, State: delivery.RequestRefused, Code: string(refusal.NotAllowedHere),
 		Namespace: "payments-secure", Reason: "alice may not create operations in namespace payments-secure on this member", Next: "kubectl create rolebinding x -n payments-secure"})
-	e.answer(t, b.uid, b.key, delivery.RequestOutcome{Request: rb, Cluster: b.uid, State: delivery.RequestRefused, Code: delivery.RefusalAmbiguousStage,
+	e.answer(t, b.uid, b.key, delivery.RequestOutcome{Request: rb, Cluster: b.uid, State: delivery.RequestRefused, Code: string(refusal.AmbiguousStage),
 		Reason: "2 Stages of billing in production: team-a/billing, secret/billing", Next: "keep one Stage"})
 	opts := e.planOpts()
 	opts.Restrict = func(_, ns string) bool { return ns == "team-a" }
@@ -712,9 +713,9 @@ func TestWriteOperationRequestsRefusesChangedKey(t *testing.T) {
 	bad := opRequest(b.uid, "alice@acme.com", planDigest)
 	bad.Hub = ""
 	for want, r := range map[string]delivery.OperationRequest{
-		delivery.RefusalNotAMember + ": eu-prod":              opRequest(a.uid, "alice@acme.com", planDigest),
-		delivery.RefusalMemberTakesNoRequests + ": us-prod":   opRequest(b.uid, "alice@acme.com", planDigest),
-		delivery.RefusalNotAMember + ": no approved member c": opRequest("cccc0000-0000-4000-8000-00000000000c", "alice@acme.com", planDigest),
+		string(refusal.NotAMember) + ": eu-prod":              opRequest(a.uid, "alice@acme.com", planDigest),
+		string(refusal.MemberTakesNoRequests) + ": us-prod":   opRequest(b.uid, "alice@acme.com", planDigest),
+		string(refusal.NotAMember) + ": no approved member c": opRequest("cccc0000-0000-4000-8000-00000000000c", "alice@acme.com", planDigest),
 		"no hub": bad,
 	} {
 		if _, _, err := e.svc.WriteOperationRequests(t.Context(), []delivery.OperationRequest{r}, e.keyless(t, "alice@acme.com"), e.planOpts()); err == nil || !strings.HasPrefix(err.Error(), want) {

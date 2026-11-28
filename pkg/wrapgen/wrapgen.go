@@ -349,7 +349,7 @@ func (w *wrap) scrub(r *resource, node any, path []string, rel int, forced, heur
 	case []any:
 		for i := range n {
 			p := append(slices.Clone(path), "["+strconv.Itoa(i)+"]")
-			if hot := forced && isSecretLiteral(n[i]); hot {
+			if hot := forced && isSecretLiteral(n[i]) || credentialURL(n[i]); hot {
 				n[i] = ""
 				w.secret(r, p, rel)
 				continue
@@ -362,9 +362,9 @@ func (w *wrap) scrub(r *resource, node any, path []string, rel int, forced, heur
 // visit scrubs the value at key k of the map m.
 func (w *wrap) visit(r *resource, m map[string]any, k string, path []string, rel int, forced, heuristic bool) {
 	p := append(slices.Clone(path), k)
-	hot := forced || w.forced[strings.Join(p, ".")] || (heuristic && schemax.SensitiveKey(k)) ||
-		(k == "value" && sensitiveName(m["name"]))
 	v := m[k]
+	hot := forced || w.forced[strings.Join(p, ".")] || (heuristic && schemax.SensitiveKey(k)) ||
+		(k == "value" && sensitiveName(m["name"])) || credentialURL(v)
 	switch {
 	case hot && isSecretLiteral(v):
 		delete(m, k)
@@ -395,6 +395,13 @@ func isSecretLiteral(v any) bool {
 		return true
 	}
 	return false
+}
+
+// credentialURL reports whether v is a URL that carries a credential,
+// wherever it sits: its value is never copied.
+func credentialURL(v any) bool {
+	s, ok := v.(string)
+	return ok && schemax.SensitiveValue(s)
 }
 
 // sensitiveName reports whether an env-style entry's name reads sensitive.

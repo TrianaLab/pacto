@@ -206,7 +206,7 @@ func freshOK(caller delivery.Caller, published string) bool {
 func answerRefusal(op *delivery.OperationObject, caller delivery.Caller, decision delivery.Decision, access func() delivery.WorkloadAccess) string {
 	// Freshness zero: how old the login is does not count here.
 	code, _, _ := delivery.ApprovalRefusalAsking(op.Spec, op.Status, op.Metadata.UID, approvalOf(op, caller, decision), time.Now(), caller.Policy, 0, access)
-	return code
+	return string(code)
 }
 
 // decisionsServed: a decision is offered only to a session decisionSession

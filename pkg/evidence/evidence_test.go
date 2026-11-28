@@ -666,3 +666,24 @@ func TestProvisionedWrapState(t *testing.T) {
 		t.Error("an unknown wrap state accepted")
 	}
 }
+
+// TestConfigurationMismatchesRoundTrip: parameter mismatches survive the
+// strict decode, and a conformant observation carries none on the wire.
+func TestConfigurationMismatchesRoundTrip(t *testing.T) {
+	want := ParameterMismatch{Code: "ParameterOutOfRange", Path: "values.storageGi"}
+	raw, err := json.Marshal(NewConfigurationPresent(SubjectRef{Kind: "configuration", Name: "db"}, true, false, prov(), want))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var o Observation
+	if err := json.Unmarshal(raw, &o); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := o.GetConfigurationObservation(); err != nil || len(p.Mismatches) != 1 || p.Mismatches[0] != want {
+		t.Fatalf("got %+v, %v", p, err)
+	}
+	clean, _ := json.Marshal(NewConfigurationPresent(SubjectRef{Kind: "configuration", Name: "db"}, true, true, prov()))
+	if strings.Contains(string(clean), "mismatches") {
+		t.Fatalf("a conformant observation names mismatches: %s", clean)
+	}
+}

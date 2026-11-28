@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/diff"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
 )
 
@@ -730,10 +731,10 @@ func (d *demoDelivery) spec(req delivery.Request, st *delivery.StageObject, acto
 	typ := cmpOr(req.Type, delivery.TypePromote)
 	t, ok := delivery.TypeByID(typ)
 	if !ok {
-		return delivery.OperationSpec{}, dashboard.Refuse(http.StatusBadRequest, "UnknownType", "unknown operation type "+typ)
+		return delivery.OperationSpec{}, dashboard.Refuse(http.StatusBadRequest, refusal.UnknownType, "unknown operation type "+typ)
 	}
 	if err := delivery.CheckCorrelationID(req.CorrelationID); err != nil {
-		return delivery.OperationSpec{}, dashboard.Refuse(http.StatusUnprocessableEntity, "Refused", err.Error()) // as the cluster dashboard answers it
+		return delivery.OperationSpec{}, dashboard.Refuse(http.StatusUnprocessableEntity, refusal.Refused, err.Error()) // as the cluster dashboard answers it
 	}
 	spec := delivery.OperationSpec{Type: typ, Stage: req.Stage, Facet: t.Facet, Reason: req.Reason, Cause: req.Cause,
 		Actor: delivery.Actor{User: actor.User, Groups: actor.Groups}, CorrelationID: req.CorrelationID}
@@ -744,12 +745,12 @@ func (d *demoDelivery) spec(req delivery.Request, st *delivery.StageObject, acto
 	case typ == delivery.TypeRollback:
 		cited := d.op(req.Namespace, req.Undoes)
 		if cited == nil {
-			return spec, dashboard.Refuse(http.StatusNotFound, "NotFound", "a rollback undoes one operation, and "+req.Undoes+" is not here")
+			return spec, dashboard.Refuse(http.StatusNotFound, refusal.NotFound, "a rollback undoes one operation, and "+req.Undoes+" is not here")
 		}
 		spec.Params = delivery.Params{From: cited.Status.Pointer.After, To: cited.Status.Pointer.Before, Undoes: cited.Metadata.UID}
 	case t.Facet == delivery.FacetPointer:
 		if versionOf(req.Stage, req.To) == "" {
-			return spec, dashboard.Refuse(http.StatusBadRequest, "UnknownVersion", req.To+" is not a version of "+req.Stage+" in this demo")
+			return spec, dashboard.Refuse(http.StatusBadRequest, refusal.UnknownVersion, req.To+" is not a version of "+req.Stage+" in this demo")
 		}
 		spec.Params = delivery.Params{From: cmpOr(req.From, st.Status.Pointer), To: req.To}
 	case t.Facet == delivery.FacetLevel:
@@ -772,7 +773,7 @@ func cmpOr(a, b string) string {
 func (d *demoDelivery) plan(req delivery.Request, actor story.Persona) (delivery.Plan, delivery.OperationSpec, error) {
 	st := d.stage(req.Namespace, req.Stage)
 	if st == nil {
-		return delivery.Plan{}, delivery.OperationSpec{}, dashboard.Refuse(http.StatusNotFound, "NotFound", "no Stage "+stageKey(req.Namespace, req.Stage))
+		return delivery.Plan{}, delivery.OperationSpec{}, dashboard.Refuse(http.StatusNotFound, refusal.NotFound, "no Stage "+stageKey(req.Namespace, req.Stage))
 	}
 	spec, err := d.spec(req, st, actor)
 	if err != nil {
@@ -794,7 +795,7 @@ func (d *demoDelivery) plan(req delivery.Request, actor story.Persona) (delivery
 	d.surroundings(&b, req)
 	in, err := b.PlanInput(context.Background())
 	if err != nil {
-		return delivery.Plan{}, spec, dashboard.Refuse(http.StatusBadRequest, "Unplannable", err.Error())
+		return delivery.Plan{}, spec, dashboard.Refuse(http.StatusBadRequest, refusal.Unplannable, err.Error())
 	}
 	in.Spec, in.Stage, in.Status = spec, st.Spec, st.Status
 	in.Status.Proposal = d.proposal(st)
@@ -857,12 +858,11 @@ func (d *demoDelivery) propose(req delivery.Request, actor story.Persona) (*deli
 	if err != nil {
 		return nil, p, err
 	}
-	if r := delivery.AdmitPrincipal(spec, actor.Class(), story.Policy); r != "" {
-		code, why, _ := strings.Cut(r, ": ")
+	if code, why := delivery.AdmitPrincipal(spec, actor.Class(), story.Policy); code != "" {
 		return nil, p, dashboard.Refuse(http.StatusForbidden, code, why) // as the cluster dashboard answers it
 	}
 	if req.IntentDigest != "" && req.IntentDigest != p.IntentDigest {
-		e := dashboard.Refuse(http.StatusConflict, "PlanStale", "the Stage moved since you planned; review the fresh plan and propose again")
+		e := dashboard.Refuse(http.StatusConflict, refusal.PlanStale, "the Stage moved since you planned; review the fresh plan and propose again")
 		fresh := d.answer(p, req, actor)
 		e.Plan = &fresh
 		if e.Differs = delivery.IntentDiffers(spec, d.stage(req.Namespace, req.Stage).Spec, req.IntentDigest); e.Differs != "" {
@@ -876,7 +876,7 @@ func (d *demoDelivery) propose(req delivery.Request, actor story.Persona) (*deli
 		why := delivery.AdmitRollback(spec, st.Status, &delivery.CitedOp{UID: cited.Metadata.UID, Type: cited.Spec.Type,
 			Applied: cited.Status.Applied, Pointer: cited.Status.Pointer}, actor.Class())
 		if why != "" {
-			return nil, p, dashboard.Refuse(http.StatusForbidden, "Refused", why)
+			return nil, p, dashboard.Refuse(http.StatusForbidden, refusal.Refused, why)
 		}
 	}
 	d.n++
@@ -1191,7 +1191,7 @@ func (d *demoDelivery) Operations(_ context.Context, ns string) ([]delivery.Oper
 }
 
 func notFound(what string) error {
-	return dashboard.Refuse(http.StatusNotFound, "NotFound", what+" is not here")
+	return dashboard.Refuse(http.StatusNotFound, refusal.NotFound, what+" is not here")
 }
 
 func (d *demoDelivery) Get(_ context.Context, ns, name string) (*delivery.OperationObject, error) {
@@ -1333,7 +1333,7 @@ func (d *demoDelivery) Approve(_ context.Context, ns, name string, decision deli
 	defer d.changed()
 	o := d.op(ns, name)
 	if o == nil || o.Status.Phase != delivery.PhaseHeld {
-		return "", dashboard.Refuse(http.StatusConflict, "NotHeld", name+" is not waiting for a decision")
+		return "", dashboard.Refuse(http.StatusConflict, refusal.NotHeld, name+" is not waiting for a decision")
 	}
 	return d.decide(o, d.caller(), decision, note, "recorder"), nil
 }
@@ -1394,7 +1394,7 @@ func (d *demoDelivery) Cancel(_ context.Context, ns, name string) error {
 	case i < 0:
 		return notFound("operation " + stageKey(ns, name))
 	case d.ops[i].Status.Applied || d.ops[i].Status.Phase == delivery.PhaseConcluded:
-		return dashboard.Refuse(http.StatusConflict, "TooLate", name+" already moved the pointer or concluded")
+		return dashboard.Refuse(http.StatusConflict, refusal.TooLate, name+" already moved the pointer or concluded")
 	}
 	d.ops = slices.Delete(d.ops, i, i+1)
 	d.changed()
@@ -1425,15 +1425,18 @@ func (d *demoDelivery) PublishRefusals(context.Context, string) (*dashboard.Publ
 	d.mu.Lock()
 	provision := clone(d.provisionRefused)
 	d.mu.Unlock()
+	refusedPublish := dashboard.PublishRefusal{Service: "payments", Version: "2.4.3", Check: "version", Baseline: "2.4.2",
+		RequiredBump: string(bump), Actor: story.PayAgent.User, At: stamp(d.now().Add(-3 * time.Hour)), Verified: false,
+		Reason: fmt.Sprintf("the change is %s, so it needs a %s bump from 2.4.2", c, bump)}
+	refusedPromote := dashboard.PublishRefusal{Service: "pay-agent", Version: "1.1.0", Check: "manifests", Namespace: story.Prod, Stage: "pay-agent",
+		Digest: story.ArtifactDigest("pay-agent", "1.1.0"), At: stamp(d.now().Add(-2 * time.Hour)),
+		Reason: "the manifest inspector refuses what the version applies: ClusterRoleBinding pay-agent-admin is cluster-scoped"}
 	return &dashboard.PublishRefusals{Completeness: "complete", Provision: provision,
 		Note: "Simulated: one fixed refused publish, one fixed refused promote and one fixed promote a member rejected, from the payments story; a cluster reads refused publishes and promotes from each service's contract bundle repository and delivery record stream, and a hub reads what its members refused from their request streams. " +
 			"The bump is computed by Pacto's diff; nothing here signed or checked the refused publish or the member's answer, and the refused promote is simulated with no record kept here.",
-		Refusals: []dashboard.PublishRefusal{{Service: "payments", Version: "2.4.3", Check: "version", Baseline: "2.4.2",
-			RequiredBump: string(bump), Actor: story.PayAgent.User, At: stamp(d.now().Add(-3 * time.Hour)), Verified: false,
-			Reason: fmt.Sprintf("the change is %s, so it needs a %s bump from 2.4.2", c, bump)},
-			{Service: "pay-agent", Version: "1.1.0", Check: "manifests", Namespace: story.Prod, Stage: "pay-agent",
-				Digest: story.ArtifactDigest("pay-agent", "1.1.0"), At: stamp(d.now().Add(-2 * time.Hour)),
-				Reason: "the manifest inspector refuses what the version applies: ClusterRoleBinding pay-agent-admin is cluster-scoped"},
+		Refusals: []dashboard.PublishRefusal{refusedPublish.Next(delivery.PublishRefusal{Service: refusedPublish.Service, Version: refusedPublish.Version,
+			Baseline: refusedPublish.Baseline, RequiredBump: refusedPublish.RequiredBump, Message: refusedPublish.Reason}.Refusal()),
+			refusedPromote.Next(refusal.New(refusal.ManifestRefused, story.Prod+"/pay-agent", refusedPromote.Reason)),
 			demoMemberRefusal()}}, nil
 }
 

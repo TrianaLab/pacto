@@ -429,6 +429,7 @@ describe('what a Stage row says', () => {
   it('tells a command to copy from a fix in words', () => {
     expect(isCommand('pacto delivery approve -n prod op-1')).toBe(true);
     expect(isCommand('a person of team-a approves it themselves; you cannot answer it')).toBe(false);
+    expect(isCommand('pacto delivery plan --service <service> --environment <environment> --to <digest>')).toBe(false);
     expect(isCommand(undefined)).toBe(false);
   });
 });
@@ -592,6 +593,7 @@ describe('memberRefusalLine', () => {
   it('says whether the member refused the request or its gates rejected the promote', () => {
     expect(memberRefusalLine({ code: 'NotAllowedHere', reason: 'alice may not create operations in billing' })).toBe('The member refused the request (NotAllowedHere): alice may not create operations in billing.');
     expect(memberRefusalLine({ code: 'Rejected', reason: 'pacto.published: no publisher signature' })).toBe("The member's gates rejected the promote: pacto.published: no publisher signature.");
+    expect(memberRefusalLine({ code: 'Refused', reason: 'pacto.published: no publisher signature' })).toBe("The member's gates rejected the promote: pacto.published: no publisher signature.");
     expect(memberRefusalLine({ reason: 'x' })).toBe('The member refused the request: x.');
   });
 });

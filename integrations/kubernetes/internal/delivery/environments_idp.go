@@ -8,6 +8,7 @@ See LICENSE file in the project root for full license text.
 package delivery
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -34,7 +35,11 @@ const (
 	kindNamespace      = "Namespace"
 	kindServiceAccount = "ServiceAccount"
 	kindRoleBinding    = "RoleBinding"
+	kindSecret         = "Secret"
 )
+
+// trustedRootKey is the key Flux reads a trusted root from.
+const trustedRootKey = "trusted_root.json"
 
 // fluxKinds are the Flux objects Pacto creates for a service no applier runs.
 var fluxKinds = []string{delivery.ApplierFlux, "Kustomization", delivery.ApplierHelmRelease}
@@ -113,6 +118,9 @@ func (r *EnvironmentReconciler) ensureAppliers(ctx context.Context, st *placemen
 	in.Environment, in.Namespace = e.row.Environment, p.Namespace
 	host, _, _ := strings.Cut(delivery.RepoFromURL(in.URL), "/")
 	in.Insecure = slices.Contains(r.RecordOptions.Insecure, host)
+	if len(r.TrustedRoot) > 0 {
+		in.TrustedRootSecret = delivery.TrustedRootSecretName
+	}
 	objs := delivery.FluxApplierObjects(in)
 	if why := r.Cluster.unserved(objs); why != "" {
 		return delivery.ApplyRef{}, why
@@ -122,10 +130,18 @@ func (r *EnvironmentReconciler) ensureAppliers(ctx context.Context, st *placemen
 			return delivery.ApplyRef{}, why
 		}
 	}
+	if len(r.TrustedRoot) > 0 {
+		if why := r.ensureTrustedRoot(ctx, &st.state, p.Namespace); why != "" {
+			return delivery.ApplyRef{}, why
+		}
+	}
 	for _, o := range objs {
 		if why := r.createOwned(ctx, &st.state, &unstructured.Unstructured{Object: o}, o["kind"].(string), svc, e.row.Environment); why != "" {
 			return delivery.ApplyRef{}, why
 		}
+	}
+	if why := r.syncRootRef(ctx, in); why != "" {
+		return delivery.ApplyRef{}, why
 	}
 	if in.Chart {
 		return delivery.ApplyRef{Kind: delivery.ApplierHelmRelease, Name: name}, ""
@@ -140,6 +156,67 @@ func (r *EnvironmentReconciler) ensureDeployer(ctx context.Context, s *managedSt
 		if why := r.createOwned(ctx, s, &unstructured.Unstructured{Object: o}, o["kind"].(string), svc, ""); why != "" {
 			return why
 		}
+	}
+	return ""
+}
+
+// ensureTrustedRoot makes sure the Secret delivery.TrustedRootSecretName in
+// ns holds TrustedRoot: created when missing and recorded with no service
+// (every pointer in ns shares it), patched back when one Pacto created
+// drifted (a rotated root, or a tampered one), and never touched when one
+// Pacto did not create exists: then it says why, and no pointer is created.
+// Only a namespace the chart grants the promoter a Role in
+// (delivery.publishers.trustedRootNamespaces) holds one: no ClusterRole
+// names Secrets.
+func (r *EnvironmentReconciler) ensureTrustedRoot(ctx context.Context, s *managedState, ns string) string {
+	what := kindSecret + " " + delivery.TrustedRootSecretName + " in " + ns
+	cur := &corev1.Secret{}
+	err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: ns, Name: delivery.TrustedRootSecretName}, cur)
+	switch {
+	case apierrors.IsNotFound(err):
+		return r.createOwned(ctx, s, &unstructured.Unstructured{Object: delivery.TrustedRootObject(ns, r.TrustedRoot)},
+			kindSecret, delivery.ServiceRef{}, "")
+	case apierrors.IsForbidden(err):
+		return "the promoter may not read the " + what + ": add " + ns + " to delivery.publishers.trustedRootNamespaces"
+	case err != nil:
+		return "the " + what + " could not be read: " + err.Error()
+	case !s.owns(cur.UID):
+		return "a " + what + " not created by Pacto exists"
+	case bytes.Equal(cur.Data[trustedRootKey], r.TrustedRoot):
+		return ""
+	}
+	if err := mergePatch(ctx, r.Client, cur, map[string]any{"data": map[string]any{trustedRootKey: r.TrustedRoot}}); err != nil {
+		return "the " + what + " could not be updated: " + err.Error()
+	}
+	return ""
+}
+
+// syncRootRef sets exactly spec.verify.trustedRootSecretRef on the pointer
+// of in, which createOwned just made sure Pacto created, to the Secret in
+// names, or clears it when in names none: a pointer created before a root
+// was configured, or after one was removed, follows it. A pointer with no
+// spec.verify had it removed by break-glass, the only one admission lets
+// change it: Pacto never verifies it again.
+// ponytail: one read of the pointer per pass; fold it into createOwned if
+// the apiserver load ever matters.
+func (r *EnvironmentReconciler) syncRootRef(ctx context.Context, in delivery.FluxApplierInput) string {
+	u := &unstructured.Unstructured{}
+	u.SetGroupVersionKind(gvkOCIRepository)
+	name := in.Service + "-" + in.Environment
+	what := delivery.ApplierFlux + " " + name + " in " + in.Namespace
+	if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: in.Namespace, Name: name}, u); err != nil {
+		return "the " + what + " could not be read: " + err.Error()
+	}
+	verify, _, _ := unstructured.NestedMap(u.Object, "spec", "verify")
+	if have, _, _ := unstructured.NestedString(verify, "trustedRootSecretRef", "name"); verify == nil || have == in.TrustedRootSecret {
+		return ""
+	}
+	var ref any // JSON null drops the key
+	if in.TrustedRootSecret != "" {
+		ref = map[string]any{"name": in.TrustedRootSecret}
+	}
+	if err := mergePatch(ctx, r.Client, u, map[string]any{"spec": map[string]any{"verify": map[string]any{"trustedRootSecretRef": ref}}}); err != nil {
+		return "the " + what + " could not be updated: " + err.Error()
 	}
 	return ""
 }

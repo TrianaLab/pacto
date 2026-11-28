@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/orgindex"
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
 )
 
@@ -85,10 +86,10 @@ func newPublishCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorde
 				err = proposePublished(cmd, d, ns, stage, res, timeout, format)
 			}
 			if format == "json" {
-				return printJSONExit(cmd, res, err)
+				return printJSONExit(cmd, res, planRefusal(res.Plan, err))
 			}
 			_ = printPublishResult(cmd, res, format, failed) // ponytail: text and markdown output never fail
-			return err
+			return printRefusals(cmd, res.Plan, err)
 		},
 	}
 	cmd.Flags().StringP("path", "p", "", "path to contract directory, the same as [dir] (default: current directory)")
@@ -279,6 +280,34 @@ func printPublishResult(cmd *cobra.Command, res *publish.Result, format string, 
 		}
 		return nil
 	}, nil)
+}
+
+// planRefusal is err carrying the plan's first refusal, for the JSON exit
+// document, when the plan refused the publish; err otherwise.
+func planRefusal(p publish.Plan, err error) error {
+	if _, ok := refusal.As(err); ok || !publishRefused(err) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", err, p.Refusals()[0])
+}
+
+// printRefusals prints every refusal of a refused plan on stderr, with its
+// next step, and exits 1 having said all there is to say; any other err is
+// returned as it is.
+func printRefusals(cmd *cobra.Command, p publish.Plan, err error) error {
+	if !publishRefused(err) {
+		return err
+	}
+	rs := p.Refusals()
+	for _, r := range rs {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), r.Text())
+	}
+	return &ExitError{Code: 1, Reason: rs[0].Error()}
+}
+
+// publishRefused reports whether err is the plan refusing the publish.
+func publishRefused(err error) bool {
+	return errors.Is(err, errPlanNotReady) || errors.Is(err, publish.ErrNotReady)
 }
 
 func writePublishChecks(w io.Writer, checks []publish.Check) {

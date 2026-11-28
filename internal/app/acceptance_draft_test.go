@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/impact"
@@ -29,7 +31,7 @@ func (e *acceptEnv) draftOpts(draft string) AcceptOptions {
 	return opts
 }
 
-func refusalCode(err error) string {
+func refusalCode(err error) refusal.Code {
 	var de *DeclareError
 	if errors.As(err, &de) {
 		return de.Code
@@ -91,7 +93,7 @@ func TestAcceptDraftStale(t *testing.T) {
 	e.publishBundle(t, e.repo, "1.7.0", e.reportsFiles("1.7.0", true), nil)
 	calls := e.login(personToken("ana@acme.com"))
 	_, err := e.svc.Accept(t.Context(), e.draftOpts(draft))
-	if refusalCode(err) != codePlanStale || *calls != 0 {
+	if refusalCode(err) != refusal.PlanStale || *calls != 0 {
 		t.Fatal(err)
 	}
 }
@@ -103,7 +105,7 @@ func TestAcceptDraftNonHumanRefused(t *testing.T) {
 	t.Setenv("SIGSTORE_ID_TOKEN", ciWorkflowToken())
 	_, err := e.svc.Accept(t.Context(), e.draftOpts(draft))
 	var de *DeclareError
-	if !errors.As(err, &de) || de.Code != codePersonSigningUnavailable || de.CLI != "pacto accept "+e.repo+" --draft "+draft {
+	if !errors.As(err, &de) || de.Code != refusal.PersonSigningUnavailable || de.CLI != "pacto accept "+e.repo+" --draft "+draft {
 		t.Fatal(err)
 	}
 	// A key that cannot be read fails before anything.
@@ -115,7 +117,7 @@ func TestAcceptDraftNonHumanRefused(t *testing.T) {
 	}
 	// A login that names no person is refused after it.
 	e.login(ciWorkflowToken())
-	if _, err := e.svc.Accept(t.Context(), e.draftOpts(draft)); refusalCode(err) != codePersonSigningUnavailable {
+	if _, err := e.svc.Accept(t.Context(), e.draftOpts(draft)); refusalCode(err) != refusal.PersonSigningUnavailable {
 		t.Fatal(err)
 	}
 	if tags := e.acceptTags(t); len(tags) != 1 {
@@ -146,7 +148,7 @@ func TestAcceptDraftSignatureChecked(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.Asker.Subject = "mallory@acme.com"
-	if _, err := draftSignature(d, bundle, e.root); refusalCode(err) != codeSignerUnverified {
+	if _, err := draftSignature(d, bundle, e.root); refusalCode(err) != refusal.SignerUnverified {
 		t.Fatal(err)
 	}
 	d.Asker = contract.InferredSigner{Issuer: signerKey}
@@ -169,18 +171,18 @@ func TestAcceptDraftNotFound(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := e.svc.AcceptPlan(t.Context(), e.draftOpts(e.repo+":"+tag)); refusalCode(err) != codeDraftNotFound {
+		if _, err := e.svc.AcceptPlan(t.Context(), e.draftOpts(e.repo+":"+tag)); refusalCode(err) != refusal.DraftNotFound {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	for _, ref := range []string{e.host + "/acme/billing:pacto-accept-draft-1", e.repo + ":pacto-accept-draft-9"} {
-		if _, err := e.svc.AcceptPlan(t.Context(), e.draftOpts(ref)); refusalCode(err) != codeDraftNotFound {
+		if _, err := e.svc.AcceptPlan(t.Context(), e.draftOpts(ref)); refusalCode(err) != refusal.DraftNotFound {
 			t.Errorf("%s: %v", ref, err)
 		}
 	}
 	opts := e.draftOpts(draft)
 	opts.Ref, opts.Dir = "", writeDir(t, map[string]string{"pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: reports, version: 1.0.0}\n"})
-	if _, err := e.svc.AcceptPlan(t.Context(), opts); refusalCode(err) != codeNotPublished {
+	if _, err := e.svc.AcceptPlan(t.Context(), opts); refusalCode(err) != refusal.NotPublished {
 		t.Fatal(err)
 	}
 }

@@ -314,6 +314,7 @@ func TestReviewedRemoteOnlyReads(t *testing.T) {
 	expect(t, ns == nil && err == nil, "stage namespaces %v %v", ns, err)
 	v, rows, readable, err := api.Environments(ctx)
 	expect(t, v == nil && rows == nil && !readable && err == nil, "environments")
+	expect(t, api.Members(ctx, "prod", nil) == nil, "members are planned on the hub")
 	pr, err := api.PublishRefusals(ctx, "")
 	expect(t, pr == nil && err == nil, "refusals %v %v", pr, err)
 	wa := api.WorkloadAccess(ctx, "prod", delivery.WorkloadRef{Kind: "Deployment", Name: "payments"})

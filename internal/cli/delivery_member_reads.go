@@ -9,6 +9,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // memberDelivery is how a host on a hub reads its members' requests: svc
@@ -47,7 +48,7 @@ func (m *memberDelivery) options(ctx context.Context) (app.MemberPlanOptions, er
 }
 
 // errNoMembers refuses a member request on a host that reads no members.
-var errNoMembers = &delivery.HubRefusalError{Code: "NoMembers", Why: "this host reads no members",
+var errNoMembers = &delivery.HubRefusalError{Code: refusal.NoMembers, Why: "this host reads no members",
 	Next: "plan it on the hub: pacto delivery plan --service <service> --environment <environment> --to <sha256 digest> --registry <registry>"}
 
 // plan plans req, a member request, over the hub's members, the options
@@ -115,7 +116,7 @@ func (a dashDelivery) memberPlan(ctx context.Context, req delivery.Request) (del
 		m = a.id.members
 	}
 	p, err := m.plan(ctx, req, func(o *app.MemberPlanOptions) { a.restrictMembers(ctx, o) })
-	return p, refusal(err)
+	return p, deliveryRefusalOf(err)
 }
 
 // Members are the member plans of service with no target, one per
@@ -168,15 +169,15 @@ func (a dashDelivery) memberRefusals(ctx context.Context, out *dashboard.Publish
 func memberRefusalRow(m app.MemberRefusal) dashboard.PublishRefusal {
 	o := m.Outcome
 	row := dashboard.PublishRefusal{Service: m.Request.Service.Name, Check: "member", Cluster: m.Member.Name, Digest: m.Request.Digest,
-		Code: o.Code, Reason: o.Reason, Actor: m.Request.Requester, At: o.At, Verified: true}
+		Reason: o.Reason, Actor: m.Request.Requester, At: o.At, Verified: true}
 	if o.State == delivery.RequestConcluded {
-		row.Code, row.Reason = string(o.Outcome), cmp.Or(o.Published, o.Reason)
+		row.Reason = cmp.Or(o.Published, o.Reason)
 	}
 	row.Namespace = o.Namespace
 	if o.Operation != nil {
 		row.Namespace, row.Stage = o.Operation.Namespace, o.Operation.Stage
 	}
-	return row
+	return row.Next(dashboard.MemberRefused(o, m.Member.Name, row.Reason))
 }
 
 // memberRequest reports a plan request that names members rather than a

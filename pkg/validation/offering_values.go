@@ -36,18 +36,21 @@ type OfferingValueRefusal struct {
 	Allowed []any
 }
 
-// CheckOfferingValues judges the values a consumer sets on an offering
-// against its configuration schema: values once for every environment,
+// BlockFindings is the one value check behind block.Check, and only
+// pkg/block calls it: it judges the values a consumer sets on an offering
+// against its configuration schema, values once for every environment and
 // perEnv per environment name. It returns every refusal, sorted by field:
 // a field the schema does not declare (ParameterNotDeclared), a value
 // outside its bounds, enum, type or pattern (ParameterOutOfRange), a class
 // the offering does not offer (ClassNotOffered), a per-environment value on
 // a field that is not x-pacto-tier: tunable (TierNotTunable; no tier reads
-// contract) and any literal for a writeOnly field, one under a writeOnly
-// object or one whose name reads sensitive (ParameterSensitive). A schema
+// contract), any literal for a writeOnly field, one under a writeOnly
+// object or one whose name reads sensitive (ParameterSensitive), and a
+// required parameter the values leave out (ParameterRequired: values alone,
+// or values merged with each environment's when perEnv names any). A schema
 // that is not closed refuses every value with one OfferingSchemaOpen
 // refusal. nil means every value is inside the parameter space.
-func CheckOfferingValues(schema, values map[string]any, perEnv map[string]map[string]any) []OfferingValueRefusal {
+func BlockFindings(schema, values map[string]any, perEnv map[string]map[string]any) []OfferingValueRefusal {
 	compiled, open := closedSchema(schema)
 	if open != "" {
 		return []OfferingValueRefusal{{Code: codeOfferingSchemaOpen, Field: "values",
@@ -58,8 +61,25 @@ func CheckOfferingValues(schema, values map[string]any, perEnv map[string]map[st
 	for _, env := range slices.Sorted(maps.Keys(perEnv)) {
 		c.check("environments["+env+"].values", perEnv[env], true)
 	}
+	if len(perEnv) == 0 {
+		c.required("values", EffectiveValues(values, nil))
+	}
+	for _, env := range slices.Sorted(maps.Keys(perEnv)) {
+		c.required("environments["+env+"].values", EffectiveValues(values, perEnv[env]))
+	}
 	slices.SortStableFunc(c.out, func(a, b OfferingValueRefusal) int { return strings.Compare(a.Field, b.Field) })
 	return c.out
+}
+
+// required refuses each required parameter the effective values leave out,
+// at its field under prefix.
+func (c *valueCheck) required(prefix string, effective any) {
+	eachParameter(c.schema, effective, func(*jsonschema.ValidationError) {}, func(code string, at []string, _ jsonschema.ErrorKind) {
+		if code == string(finding.CodeParameterRequired) { // a missing key holds no other refusal
+			c.out = append(c.out, OfferingValueRefusal{Code: finding.CodeParameterRequired, Field: fieldAt(prefix, at),
+				Message: fieldAt(prefix, at) + " is required by this offering and has no value"})
+		}
+	})
 }
 
 // closedSchema compiles schema, or says why it is no closed parameter space:
@@ -91,14 +111,15 @@ func (c *valueCheck) check(prefix string, set map[string]any, perEnv bool) {
 	given := EffectiveValues(set, nil) // a JSON copy, the types the validator reads
 	refused := c.sensitive(prefix, set)
 	eachParameter(c.schema, given, func(v *jsonschema.ValidationError) {
-		// ponytail: a missing required value is no value this check refuses,
-		// the contract's own validation names it; every other keyword
-		// parameterCode leaves out (format, items, not) still refuses.
-		if _, missing := v.ErrorKind.(*kind.Required); !missing {
-			c.refuse(prefix, refused, finding.CodeParameterOutOfRange, v.InstanceLocation, v.ErrorKind)
-		}
+		// Every keyword parameterCode leaves out (items, dependent schemas)
+		// still refuses.
+		c.refuse(prefix, refused, finding.CodeParameterOutOfRange, v.InstanceLocation, v.ErrorKind)
 	}, func(code string, at []string, k jsonschema.ErrorKind) {
-		c.refuse(prefix, refused, finding.Code(code), at, k)
+		// One set alone may leave a required value to another: required
+		// is judged on the merged values (see required).
+		if code != string(finding.CodeParameterRequired) {
+			c.refuse(prefix, refused, finding.Code(code), at, k)
+		}
 	})
 	if perEnv {
 		for _, at := range untunablePaths(c.doc, given, refused) {

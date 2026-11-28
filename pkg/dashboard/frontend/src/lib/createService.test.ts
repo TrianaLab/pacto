@@ -20,7 +20,7 @@ describe('placeRefusals', () => {
       { code: 'TierNotTunable', message: 'contract tier', field: 'environments[prod].database.class' },
       { code: 'TierNotTunable', message: 'm', field: 'environments[prod].database.storageGi', mcp: '{"offerings":[{"offering":"postgresql"}]}' },
       { code: 'EnvironmentNotDeclared', message: 'm', field: 'environments[qa]' },
-      { code: 'OfferingNotConsumable', message: 'absent', field: 'offerings[mysql]' },
+      { code: 'OfferingNotAccepted', message: 'absent', field: 'offerings[mysql]' },
       { code: 'ParameterNotDeclared', message: 'm', field: 'offerings[redis]' },
       { code: 'ParameterOutOfRange', message: 'ambiguous', field: 'configurations[x].values.storageGi', mcp: 'not json' },
       { code: 'ParameterSensitive', message: 'whole', field: 'configurations[database]' },
@@ -37,6 +37,14 @@ describe('placeRefusals', () => {
     // With no tunable field there is no environment input either.
     expect(placeRefusals([{ code: 'EnvironmentNotDeclared', message: 'm', field: 'environments[qa]' }], [REDIS]).rest).toHaveLength(1);
     expect(placeRefusals(null, []).rest).toEqual([]);
+  });
+
+  it('reads path and falls back to the released field key', () => {
+    const { at } = placeRefusals([
+      { code: 'ParameterNotDeclared', message: 'by path', path: 'configurations[cache].values.size', field: 'ignored' },
+      { code: 'ParameterNotDeclared', message: 'by field', field: 'configurations[cache].values.size' },
+    ], [PG, REDIS]);
+    expect(at[fieldKey('redis', 'size')].map((r) => r.message)).toEqual(['by path', 'by field']);
   });
 
   it('reads a fragment that names no offering as no offering', () => {

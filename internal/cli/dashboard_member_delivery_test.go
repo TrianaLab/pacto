@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -265,7 +266,7 @@ func TestMemberRemotesFromTheHub(t *testing.T) {
 	if len(rs) != 2 || euR.API == nil || euR.AsOf == nil || !strings.Contains(euR.Act, "--intent") {
 		t.Fatalf("%+v", rs)
 	}
-	if usR.Err == nil || !strings.Contains(usR.Err.Error(), delivery.RefusalMemberRecorderUnknown) {
+	if usR.Err == nil || !strings.Contains(usR.Err.Error(), string(refusal.MemberRecorderUnknown)) {
 		t.Fatalf("no recorder key: %+v", usR)
 	}
 	if sts, err := euR.API.Stages(ctx, ""); err != nil || len(sts) != 1 {

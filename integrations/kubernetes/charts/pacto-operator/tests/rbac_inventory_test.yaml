@@ -50,6 +50,7 @@ templates:
   - templates/delivery/identities.yaml
   - templates/delivery/environments.yaml
   - templates/delivery/heartbeat.yaml
+  - templates/delivery/linked-rbac.yaml
   - templates/delivery/uninstall-hook.yaml
   - templates/delivery/member-intake-rbac.yaml
   - templates/dashboard-signin.yaml
@@ -903,6 +904,10 @@ tests:
     template: templates/delivery/heartbeat.yaml
     asserts:
     - hasDocuments: {count: 0}
+  - it: 'default: every rule, roleRef and subject of delivery/linked-rbac.yaml is pinned'
+    template: templates/delivery/linked-rbac.yaml
+    asserts:
+    - hasDocuments: {count: 0}
   - it: 'default: every rule, roleRef and subject of delivery/uninstall-hook.yaml is pinned'
     template: templates/delivery/uninstall-hook.yaml
     asserts:
@@ -1316,6 +1321,11 @@ tests:
     - hasDocuments: {count: 0}
   - it: 'watchNamespaces: every rule, roleRef and subject of delivery/heartbeat.yaml is pinned'
     template: templates/delivery/heartbeat.yaml
+    set: *id001
+    asserts:
+    - hasDocuments: {count: 0}
+  - it: 'watchNamespaces: every rule, roleRef and subject of delivery/linked-rbac.yaml is pinned'
+    template: templates/delivery/linked-rbac.yaml
     set: *id001
     asserts:
     - hasDocuments: {count: 0}
@@ -1733,6 +1743,11 @@ tests:
     - hasDocuments: {count: 0}
   - it: 'watchNamespaces with the release namespace: every rule, roleRef and subject of delivery/heartbeat.yaml is pinned'
     template: templates/delivery/heartbeat.yaml
+    set: *id002
+    asserts:
+    - hasDocuments: {count: 0}
+  - it: 'watchNamespaces with the release namespace: every rule, roleRef and subject of delivery/linked-rbac.yaml is pinned'
+    template: templates/delivery/linked-rbac.yaml
     set: *id002
     asserts:
     - hasDocuments: {count: 0}
@@ -2451,6 +2466,40 @@ tests:
         value:
         - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: 'system:authenticated'}
       documentIndex: 3
+  - it: 'delivery: every rule, roleRef and subject of delivery/linked-rbac.yaml is pinned'
+    template: templates/delivery/linked-rbac.yaml
+    set: *id003
+    asserts:
+    - hasDocuments: {count: 2}
+    - equal: {path: kind, value: Role}
+      documentIndex: 0
+    - equal: {path: metadata.name, value: pacto-operator-delivery-linked}
+      documentIndex: 0
+    - equal: {path: metadata.namespace, value: pacto-operator-system}
+      documentIndex: 0
+    - equal:
+        path: rules
+        value:
+        - apiGroups: ['']
+          resourceNames: [pacto-operator-detected]
+          resources: [configmaps]
+          verbs: [get]
+      documentIndex: 0
+    - equal: {path: kind, value: RoleBinding}
+      documentIndex: 1
+    - equal: {path: metadata.name, value: pacto-operator-delivery-linked}
+      documentIndex: 1
+    - equal: {path: metadata.namespace, value: pacto-operator-system}
+      documentIndex: 1
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-operator-delivery-linked}
+      documentIndex: 1
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-operator-delivery, namespace: pacto-delivery}
+      documentIndex: 1
   - it: 'delivery: every rule, roleRef and subject of delivery/uninstall-hook.yaml is pinned'
     template: templates/delivery/uninstall-hook.yaml
     set: *id003
@@ -3355,6 +3404,40 @@ tests:
         value:
         - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: 'system:authenticated'}
       documentIndex: 3
+  - it: 'watchNamespaces with delivery: every rule, roleRef and subject of delivery/linked-rbac.yaml is pinned'
+    template: templates/delivery/linked-rbac.yaml
+    set: *id004
+    asserts:
+    - hasDocuments: {count: 2}
+    - equal: {path: kind, value: Role}
+      documentIndex: 0
+    - equal: {path: metadata.name, value: pacto-operator-delivery-linked}
+      documentIndex: 0
+    - equal: {path: metadata.namespace, value: pacto-operator-system}
+      documentIndex: 0
+    - equal:
+        path: rules
+        value:
+        - apiGroups: ['']
+          resourceNames: [pacto-operator-detected]
+          resources: [configmaps]
+          verbs: [get]
+      documentIndex: 0
+    - equal: {path: kind, value: RoleBinding}
+      documentIndex: 1
+    - equal: {path: metadata.name, value: pacto-operator-delivery-linked}
+      documentIndex: 1
+    - equal: {path: metadata.namespace, value: pacto-operator-system}
+      documentIndex: 1
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-operator-delivery-linked}
+      documentIndex: 1
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-operator-delivery, namespace: pacto-delivery}
+      documentIndex: 1
   - it: 'watchNamespaces with delivery: every rule, roleRef and subject of delivery/uninstall-hook.yaml is pinned'
     template: templates/delivery/uninstall-hook.yaml
     set: *id004
@@ -3736,6 +3819,11 @@ tests:
     set: *id005
     asserts:
     - hasDocuments: {count: 0}
+  - it: 'nodeAgent: every rule, roleRef and subject of delivery/linked-rbac.yaml is pinned'
+    template: templates/delivery/linked-rbac.yaml
+    set: *id005
+    asserts:
+    - hasDocuments: {count: 0}
   - it: 'nodeAgent: every rule, roleRef and subject of delivery/uninstall-hook.yaml is pinned'
     template: templates/delivery/uninstall-hook.yaml
     set: *id005
@@ -4036,6 +4124,11 @@ tests:
     - hasDocuments: {count: 0}
   - it: 'metrics observation: every rule, roleRef and subject of delivery/heartbeat.yaml is pinned'
     template: templates/delivery/heartbeat.yaml
+    set: *id006
+    asserts:
+    - hasDocuments: {count: 0}
+  - it: 'metrics observation: every rule, roleRef and subject of delivery/linked-rbac.yaml is pinned'
+    template: templates/delivery/linked-rbac.yaml
     set: *id006
     asserts:
     - hasDocuments: {count: 0}
@@ -4860,6 +4953,11 @@ tests:
     set: {profile: hardened, controller.watchNamespaces: [payments, ledger]}
     asserts:
     - hasDocuments: {count: 0}
+  - it: 'hardened: every rule, roleRef and subject of delivery/linked-rbac.yaml is pinned'
+    template: templates/delivery/linked-rbac.yaml
+    set: {profile: hardened, controller.watchNamespaces: [payments, ledger]}
+    asserts:
+    - hasDocuments: {count: 0}
   - it: 'hardened: every rule, roleRef and subject of delivery/uninstall-hook.yaml is pinned'
     template: templates/delivery/uninstall-hook.yaml
     set: {profile: hardened, controller.watchNamespaces: [payments, ledger]}
@@ -5182,6 +5280,11 @@ tests:
     - hasDocuments: {count: 0}
   - it: 'hardened with registry: every rule, roleRef and subject of delivery/heartbeat.yaml is pinned'
     template: templates/delivery/heartbeat.yaml
+    set: {profile: hardened, controller.watchNamespaces: [payments, ledger], registry: ghcr.io/acme}
+    asserts:
+    - hasDocuments: {count: 0}
+  - it: 'hardened with registry: every rule, roleRef and subject of delivery/linked-rbac.yaml is pinned'
+    template: templates/delivery/linked-rbac.yaml
     set: {profile: hardened, controller.watchNamespaces: [payments, ledger], registry: ghcr.io/acme}
     asserts:
     - hasDocuments: {count: 0}
@@ -5944,6 +6047,40 @@ tests:
         value:
         - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: 'system:authenticated'}
       documentIndex: 3
+  - it: 'idp: every rule, roleRef and subject of delivery/linked-rbac.yaml is pinned'
+    template: templates/delivery/linked-rbac.yaml
+    set: {profile: idp}
+    asserts:
+    - hasDocuments: {count: 2}
+    - equal: {path: kind, value: Role}
+      documentIndex: 0
+    - equal: {path: metadata.name, value: pacto-operator-delivery-linked}
+      documentIndex: 0
+    - equal: {path: metadata.namespace, value: pacto-operator-system}
+      documentIndex: 0
+    - equal:
+        path: rules
+        value:
+        - apiGroups: ['']
+          resourceNames: [pacto-operator-detected]
+          resources: [configmaps]
+          verbs: [get]
+      documentIndex: 0
+    - equal: {path: kind, value: RoleBinding}
+      documentIndex: 1
+    - equal: {path: metadata.name, value: pacto-operator-delivery-linked}
+      documentIndex: 1
+    - equal: {path: metadata.namespace, value: pacto-operator-system}
+      documentIndex: 1
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-operator-delivery-linked}
+      documentIndex: 1
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-operator-delivery, namespace: pacto-delivery}
+      documentIndex: 1
   - it: 'idp: every rule, roleRef and subject of delivery/uninstall-hook.yaml is pinned'
     template: templates/delivery/uninstall-hook.yaml
     set: {profile: idp}
@@ -6341,6 +6478,11 @@ tests:
     - hasDocuments: {count: 0}
   - it: 'hardened and idp: every rule, roleRef and subject of delivery/heartbeat.yaml is pinned'
     template: templates/delivery/heartbeat.yaml
+    set: {profile: [hardened, idp], controller.watchNamespaces: [payments, ledger]}
+    asserts:
+    - hasDocuments: {count: 0}
+  - it: 'hardened and idp: every rule, roleRef and subject of delivery/linked-rbac.yaml is pinned'
+    template: templates/delivery/linked-rbac.yaml
     set: {profile: [hardened, idp], controller.watchNamespaces: [payments, ledger]}
     asserts:
     - hasDocuments: {count: 0}
@@ -7601,6 +7743,40 @@ tests:
         value:
         - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: 'system:authenticated'}
       documentIndex: 3
+  - it: 'idp with registry: every rule, roleRef and subject of delivery/linked-rbac.yaml is pinned'
+    template: templates/delivery/linked-rbac.yaml
+    set: {profile: idp, registry: ghcr.io/acme, delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'}
+    asserts:
+    - hasDocuments: {count: 2}
+    - equal: {path: kind, value: Role}
+      documentIndex: 0
+    - equal: {path: metadata.name, value: pacto-operator-delivery-linked}
+      documentIndex: 0
+    - equal: {path: metadata.namespace, value: pacto-operator-system}
+      documentIndex: 0
+    - equal:
+        path: rules
+        value:
+        - apiGroups: ['']
+          resourceNames: [pacto-operator-detected]
+          resources: [configmaps]
+          verbs: [get]
+      documentIndex: 0
+    - equal: {path: kind, value: RoleBinding}
+      documentIndex: 1
+    - equal: {path: metadata.name, value: pacto-operator-delivery-linked}
+      documentIndex: 1
+    - equal: {path: metadata.namespace, value: pacto-operator-system}
+      documentIndex: 1
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-operator-delivery-linked}
+      documentIndex: 1
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-operator-delivery, namespace: pacto-delivery}
+      documentIndex: 1
   - it: 'idp with registry: every rule, roleRef and subject of delivery/uninstall-hook.yaml is pinned'
     template: templates/delivery/uninstall-hook.yaml
     set: {profile: idp, registry: ghcr.io/acme, delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'}

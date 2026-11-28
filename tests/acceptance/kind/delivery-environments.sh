@@ -277,6 +277,7 @@ helm install pacto "$PACTO_CHART" -n "$NS" --set profile=idp --set idp.flux.inst
   --set delivery.environments.enabled=false --set delivery.environments.retireAfter=1m --set delivery.environments.createNamespaces=true \
   --set delivery.uninstall.wait=30s \
   --set delivery.publishers.registry=ghcr.io/acme --set-file delivery.publishers.trustedRoot="$KEYDIR/trusted_root.json" \
+  --set "delivery.publishers.trustedRootNamespaces={staging,production,preview,pr-412}" \
   --set delivery.recorder.enabled=true --set delivery.recorder.streamsRepository="$REG_HOST/pacto-delivery-streams" --set delivery.recorder.poll=5s \
   --set delivery.recorder.signing.ed25519.secretName=recorder-key --set delivery.recorder.signing.allowOperatorReadableKey=true \
   --wait --timeout 300s >/dev/null || fail "helm install pacto with profile idp did not roll out"
@@ -418,17 +419,35 @@ unsuspended() {
     kubectl -n staging get kustomization payments-staging -o json | jq -e '.spec.suspend == false' >/dev/null
 }
 eventually 30 unsuspended || fail "the Flux objects of payments-staging were not unsuspended at $P150"
+# delivery.publishers.trustedRoot reaches the pointer Pacto created: a copy,
+# pacto-trusted-root, in its namespace, which only the promoter or
+# break-glass writes, and spec.verify, which only break-glass changes.
+kubectl -n staging get secret pacto-trusted-root -o json \
+  | jq -e '.metadata.labels["delivery.pacto.trianalab.io/managed-by"] == "pacto" and (.data["trusted_root.json"] // "" | length > 0)' >/dev/null \
+  || fail "staging holds no pacto-trusted-root Secret labelled managed-by=pacto with trusted_root.json"
+[ "$(kubectl -n staging get ocirepository payments-staging -o jsonpath='{.spec.verify.trustedRootSecretRef.name}')" = pacto-trusted-root ] \
+  || fail "the pointer of payments-staging does not verify against pacto-trusted-root: $(kubectl -n staging get ocirepository payments-staging -o jsonpath='{.spec.verify}')"
+out="$(kubectl --as "system:serviceaccount:$DNS:pacto-operator-delivery" -n staging patch ocirepository payments-staging \
+  --type merge -p '{"spec":{"verify":{"provider":"notation"}}}' 2>&1)" && fail "the promoter changed spec.verify.provider of payments-staging"
+grep -qF "whose signature it accepts" <<<"$out" || fail "the promoter's spec.verify patch was refused for another reason: $out"
+kubectl -n staging create rolebinding kind-editor --clusterrole=edit --user=kind-editor --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+out="$(kubectl --as kind-editor -n staging patch secret pacto-trusted-root --type merge -p '{"stringData":{"trusted_root.json":"{}"}}' 2>&1)" \
+  && fail "a namespace editor replaced pacto-trusted-root in staging"
+grep -qF "only the promoter or break-glass changes it" <<<"$out" || fail "the editor's pacto-trusted-root patch was refused for another reason: $out"
+pass "the pointer of payments-staging verifies against pacto-trusted-root; the promoter cannot change spec.verify, nor an editor the root"
 # The pointer pins the CI identity, but Flux cannot check it here: with a
 # custom trusted root source-controller wants a Rekor log in it, and the
 # private Sigstore keylesssign runs has only a timestamp authority. The run
-# drops spec.verify after reading it, so Flux applies what the promote pinned;
-# the promoter checked the same signature against this root before it placed
-# payments.
+# drops spec.verify as break-glass, the only one the pointer policy lets
+# change it, after reading it, so Flux applies what the promote pinned; the
+# promoter checked the same signature against this root before it placed
+# payments, and never puts back a spec.verify break-glass removed.
 kubectl -n staging get ocirepository payments-staging -o json | jq -e --arg s "$CI_SUBJECT" \
   '.spec.verify.provider == "cosign" and (.spec.verify.matchOIDCIdentity[0].subject | gsub("\\\\"; "")) == "^\($s)$"' >/dev/null \
   || fail "the pointer of payments-staging does not pin $CI_SUBJECT: $(kubectl -n staging get ocirepository payments-staging -o jsonpath='{.spec.verify}')"
-kubectl -n staging patch ocirepository payments-staging --type=json -p '[{"op": "remove", "path": "/spec/verify"}]' >/dev/null \
-  || fail "the run could not drop spec.verify from the pointer of payments-staging"
+kubectl --as=kind-break-glass --as-group=pacto:break-glass --as-group=system:masters -n staging \
+  patch ocirepository payments-staging --type=json -p '[{"op": "remove", "path": "/spec/verify"}]' >/dev/null \
+  || fail "break-glass could not drop spec.verify from the pointer of payments-staging"
 kubectl -n staging get serviceaccount payments-deployer >/dev/null 2>&1 || fail "no payments-deployer ServiceAccount after the approval"
 kubectl -n staging get rolebinding payments-deployer -o jsonpath='{.roleRef.name}' | grep -qx pacto-operator-delivery-deployer \
   || fail "payments-deployer is not bound to pacto-operator-delivery-deployer"
@@ -437,6 +456,8 @@ runs_payments() {
     [ "$(kubectl -n staging get deploy payments -o jsonpath='{.spec.template.metadata.annotations.version}')" = 1.5.0 ]
 }
 eventually 60 runs_payments || fail "payments 1.5.0 does not run in staging: $(kubectl -n staging get ocirepository,kustomization payments-staging -o yaml)"
+pointer_ready() { [ "$(kubectl -n staging get ocirepository payments-staging -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')" = True ]; }
+eventually 30 pointer_ready || fail "the pointer of payments-staging is not Ready: $(kubectl -n staging get ocirepository payments-staging -o jsonpath='{.status.conditions}')"
 pass "carol's approval confirmed the placement, created payments-deployer, unsuspended the Flux objects at 1.5.0 and payments runs in staging"
 
 section "STEP 6: alice confirms the proposed preview rung; payments waits for namespace preview"

@@ -16,7 +16,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -231,11 +233,11 @@ func TestWrapParamsClosedAndTiered(t *testing.T) {
 		if open := schemax.OpenPaths(s); len(open) != 0 {
 			t.Errorf("%s: open paths %v", src.Kind, open)
 		}
-		if refused := validation.CheckOfferingValues(s, nil, nil); len(refused) != 0 {
+		if refused := block.Check(t.Context(), block.Input{Block: block.Block{Params: s}}); len(refused) != 1 || refused[0].Code != refusal.ParameterRequired {
 			t.Errorf("%s: %+v", src.Kind, refused)
 		}
-		if !schemax.Tiered(s) {
-			t.Errorf("%s: not tiered", src.Kind)
+		if tier, declared := schemax.TierAt(s, strings.Split(choices[0].Path, ".")); tier != schemax.TierTunable || !declared {
+			t.Errorf("%s: %s tier = %s %v", src.Kind, choices[0].Path, tier, declared)
 		}
 	}
 	d, _ := Generate(helmSource(t), []Choice{{Path: "replicaCount", Tier: schemax.TierTunable}, {Path: "image.tag"}})
@@ -511,4 +513,26 @@ func TestWrapKeepsCollidingNames(t *testing.T) {
 	d, f = Generate(Source{Kind: KindHelm}, nil)
 	noFindings(t, f)
 	eq(t, "a release with no values", d.Source.Values, map[string]any{})
+}
+
+// TestCredentialURLNeverCopied: a URL that carries a credential becomes a
+// Secret reference wherever it sits, chosen or not, in a map or a list.
+func TestCredentialURLNeverCopied(t *testing.T) {
+	src := Source{Kind: KindHelm, Name: "web", Values: map[string]any{
+		"database": map[string]any{"url": "postgres://app:s3cret@db:5432/app"},
+		"mirrors":  []any{"https://ci:t0ken@git.acme.io/repo.git", "https://git.acme.io/public.git"}}}
+	d, f := Generate(src, nil)
+	if len(f) != 0 {
+		t.Fatalf("%+v", f)
+	}
+	for name, data := range d.Files {
+		for _, secret := range []string{"s3cret", "t0ken"} {
+			if strings.Contains(string(data), secret) {
+				t.Errorf("%s holds %s", name, secret)
+			}
+		}
+	}
+	if !slices.Equal(d.SecretRefs, []string{"database.url", "mirrors[0]"}) || !strings.Contains(string(d.Files[compositionFile]), "https://git.acme.io/public.git") {
+		t.Fatalf("%v\n%s", d.SecretRefs, d.Files[compositionFile])
+	}
 }

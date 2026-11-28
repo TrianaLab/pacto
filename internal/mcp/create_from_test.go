@@ -98,7 +98,7 @@ func TestCreateFromRefusesIntentArgs(t *testing.T) {
 	// values, set and run_plugins need from.
 	for _, k := range []string{"values", "set", "run_plugins"} {
 		text, isErr := callFrom(t, f.init, map[string]any{"name": "a", k: "[]"})
-		if !isErr || !strings.Contains(text, "go with from") {
+		if !isErr || !strings.Contains(text, "go with from") || !strings.Contains(text, "ArgumentInvalid") {
 			t.Errorf("%s without from: %q", k, text)
 		}
 	}
@@ -117,7 +117,7 @@ func TestCreateFromRefusesIntentArgs(t *testing.T) {
 func TestCreateFromWithoutInitializer(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "svc")
 	text, isErr := callFrom(t, nil, map[string]any{"from": "./path", "name": "a", "owner": "o", "path": dir})
-	if !isErr || !strings.Contains(text, "creating from a golden path serves stdio only") {
+	if !isErr || !strings.Contains(text, "creating from a golden path serves stdio only") || !strings.Contains(text, "ExecuteNeedsStdio") {
 		t.Fatalf("got %q", text)
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {

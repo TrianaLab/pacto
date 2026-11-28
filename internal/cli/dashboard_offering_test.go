@@ -77,12 +77,12 @@ func TestDashboardAcceptOfferingPlan(t *testing.T) {
 	p := ans.Plan
 	expect(t, ans.Refusal == nil && p != nil && p.BundleRepo == h.w.host+"/acme/offerings/xbucket" && p.Version == "1.0.0" &&
 		p.InferredFrom == selfFrom(w) && strings.HasPrefix(p.InferredFrom, "offering:idp-c1/xbucket@sha256:"), "%+v %+v", ans.Refusal, p)
-	expect(t, strings.HasPrefix(ans.Command, "pacto declare offering:xbucket --from "+w.From+" --detected ") && strings.HasSuffix(ans.Command, " --intent "+p.IntentDigest) &&
+	expect(t, strings.HasPrefix(ans.Command, "pacto block publish offering/xbucket --start inferred:"+strings.TrimPrefix(w.From, "oci://")+" --detected ") && strings.HasSuffix(ans.Command, " --intent "+p.IntentDigest) &&
 		ans.PRCLI == "" && ans.NoDraft == "", "%q %q", ans.Command, ans.PRCLI)
 	// No offering input plans the offering the fleet names, and is refused for
 	// its missing version.
 	none := h.claimPlan(t, w, dashboard.DeclareInput{})
-	expect(t, none.Refusal != nil && none.Refusal.Code == "VersionRequired" && strings.HasPrefix(none.Command, "pacto declare offering:xbucket "), "%+v", none.Refusal)
+	expect(t, none.Refusal != nil && none.Refusal.Code == "VersionRequired" && strings.HasPrefix(none.Command, "pacto block plan offering/xbucket "), "%+v", none.Refusal)
 	// Another registry than the dashboard's is refused before anything is read.
 	off := h.storage()
 	off.Registry = "evil.example/acme"

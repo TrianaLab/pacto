@@ -38,7 +38,7 @@ func ValidateDocumentStages(c *contract.Contract, doc *contract.Document, bundle
 		return ResolvePoliciesFromBundle(c, bundleFS)
 	}, func() (ConfigRefs, ValidationResult) {
 		return configRefsNotEnforced(c, bundleFS)
-	}, time.Now())
+	}, ConfigRefOptions{Now: time.Now()})
 }
 
 // ValidateDocumentStagesWith is [ValidateDocumentStages] with configuration
@@ -49,7 +49,7 @@ func ValidateDocumentStagesWith(ctx context.Context, c *contract.Contract, doc *
 		return ResolvePoliciesFromBundle(c, bundleFS)
 	}, func() (ConfigRefs, ValidationResult) {
 		return ResolveConfigRefs(ctx, c, bundleFS, opts)
-	}, opts.Now)
+	}, opts)
 }
 
 // ValidateWithResolver runs all three validation layers, the
@@ -76,7 +76,24 @@ func ValidateStagesWithResolverAt(ctx context.Context, c *contract.Contract, raw
 		return ResolvePoliciesWithResolver(ctx, c, bundleFS, resolver)
 	}, func() (ConfigRefs, ValidationResult) {
 		return ResolveConfigRefs(ctx, c, bundleFS, ConfigRefOptions{Resolver: resolver, Strict: true, Now: now})
-	}, now)
+	}, ConfigRefOptions{Now: now})
+}
+
+// ValidateStagesOfferingValuesApartAt is [ValidateStagesWithResolverAt]
+// with the values of every offering-backed configuration left out of the
+// configuration-refs and environments stages, and the refs it resolved
+// (nil when an earlier stage failed): the caller judges those values with
+// block.Check, the one value validator, which this package cannot import.
+func ValidateStagesOfferingValuesApartAt(ctx context.Context, c *contract.Contract, rawYAML []byte, bundleFS fs.FS, resolver BundleResolver, now time.Time) ([]Stage, ConfigRefs) {
+	var refs ConfigRefs
+	stages := runLayers(c, contract.DecodeDocument(rawYAML), bundleFS, func() ([]ResolvedPolicy, ValidationResult) {
+		return ResolvePoliciesWithResolver(ctx, c, bundleFS, resolver)
+	}, func() (ConfigRefs, ValidationResult) {
+		var res ValidationResult
+		refs, res = ResolveConfigRefs(ctx, c, bundleFS, ConfigRefOptions{Resolver: resolver, Strict: true, Now: now})
+		return refs, res
+	}, ConfigRefOptions{Now: now, OfferingValuesApart: true})
+	return stages, refs
 }
 
 // Stage statuses.
@@ -129,9 +146,10 @@ func Merged(stages []Stage) ValidationResult {
 // nothing: environments checks what the refs that did resolve allow. Policy
 // resolution is delegated to resolvePolicies and configuration-ref resolution
 // to resolveRefs, the steps that differ between the local-only Validate and the
-// resolver-based ValidateWithResolver; now dates lifecycle warnings.
+// resolver-based ValidateWithResolver; opts.Now dates lifecycle warnings and
+// opts.OfferingValuesApart leaves offering-backed values to the caller.
 // The structural layer also checks the bundle's inferred record.
-func runLayers(c *contract.Contract, doc *contract.Document, bundleFS fs.FS, resolvePolicies func() ([]ResolvedPolicy, ValidationResult), resolveRefs func() (ConfigRefs, ValidationResult), now time.Time) []Stage {
+func runLayers(c *contract.Contract, doc *contract.Document, bundleFS fs.FS, resolvePolicies func() ([]ResolvedPolicy, ValidationResult), resolveRefs func() (ConfigRefs, ValidationResult), opts ConfigRefOptions) []Stage {
 	// Layer 1: Structural validation via JSON Schema.
 	sr := validateStructuralDoc(doc)
 	inferredRecordStage(&sr, c, bundleFS)
@@ -160,8 +178,8 @@ func runLayers(c *contract.Contract, doc *contract.Document, bundleFS fs.FS, res
 	// when every layer before them passed.
 	refs, refResult := resolveRefs()
 	return []Stage{structural, crossField, policy,
-		ConfigRefStage(c, refs, refResult, ConfigRefOptions{Now: now}),
-		EnvironmentStageWith(c, bundleFS, refs)}
+		ConfigRefStage(c, refs, refResult, ConfigRefOptions{Now: opts.Now, OfferingValuesApart: opts.OfferingValuesApart}),
+		environmentStage(c, bundleFS, refs, opts.OfferingValuesApart)}
 }
 
 // ValidateStructuralRaw performs Layer 1 (JSON Schema) validation on raw YAML bytes.

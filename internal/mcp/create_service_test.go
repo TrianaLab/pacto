@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -40,7 +42,7 @@ func (s stubCreator) Execute(_ context.Context, a CreateServiceArgs) (json.RawMe
 		return nil, nil, s.execErr
 	}
 	if s.execRefuse != nil {
-		return json.RawMessage(`{"refusals":[{"code":"ParameterOutOfRange","message":"m","field":"f"}]}`), s.execRefuse, nil
+		return json.RawMessage(`{"refusals":[{"code":"ParameterOutOfRange","path":"f","message":"m","cli":"c"}]}`), s.execRefuse, nil
 	}
 	return json.RawMessage(`{"executed":true,"tag":"draft-1","published":"r@sha256:1","draft":true,"acceptURL":"https://d/#/fleet/services/k?draft=draft-1"}`), nil, nil
 }
@@ -62,7 +64,7 @@ func callCreate(t *testing.T, c CreateServicer, args map[string]any) (WriteResul
 	t.Helper()
 	res := callToolOn(t, mustNew("test", Authoring{Remote: true, CreateService: c}, Modes{}), "pacto_create_service", args)
 	var out WriteResult
-	_ = json.Unmarshal([]byte(resultText(t, res)), &out)
+	_ = json.Unmarshal([]byte(lastText(t, res)), &out)
 	return out, res
 }
 
@@ -105,7 +107,7 @@ func TestCreateServiceDryRunDefault(t *testing.T) {
 func TestCreateServiceNeedsIntentDigest(t *testing.T) {
 	var execs []CreateServiceArgs
 	out, res := callCreate(t, stubCreator{execs: &execs}, withArgs(map[string]any{"dry_run": false}))
-	if !res.IsError || len(execs) != 0 || out.Refusal == nil || out.Refusal.Code != RefusalIntentRequired {
+	if !res.IsError || len(execs) != 0 || out.Refusal == nil || out.Refusal.Code != refusal.IntentRequired {
 		t.Fatalf("%+v", out)
 	}
 }
@@ -113,13 +115,13 @@ func TestCreateServiceNeedsIntentDigest(t *testing.T) {
 func TestCreateServicePlanStale(t *testing.T) {
 	var execs []CreateServiceArgs
 	out, res := callCreate(t, stubCreator{execs: &execs}, withArgs(map[string]any{"dry_run": false, "intent_digest": "sha256:old"}))
-	if !res.IsError || len(execs) != 0 || out.Refusal == nil || out.Refusal.Code != RefusalPlanStale || out.IntentDigest != createDigest {
+	if !res.IsError || len(execs) != 0 || out.Refusal == nil || out.Refusal.Code != refusal.PlanStale || out.IntentDigest != createDigest {
 		t.Fatalf("%+v", out)
 	}
 	// Execute's own staleness check reaches the caller the same way.
-	out, res = callCreate(t, stubCreator{execRefuse: &Refused{Code: RefusalPlanStale, Message: "moved"}},
+	out, res = callCreate(t, stubCreator{execRefuse: &Refused{Code: refusal.PlanStale, Message: "moved"}},
 		withArgs(map[string]any{"dry_run": false, "intent_digest": createDigest}))
-	if !res.IsError || out.Executed || out.Refusal == nil || out.Refusal.Code != RefusalPlanStale || len(out.Refusals) == 0 {
+	if !res.IsError || out.Executed || out.Refusal == nil || out.Refusal.Code != refusal.PlanStale || len(out.Refusals) == 0 {
 		t.Fatalf("%+v", out)
 	}
 }
@@ -134,12 +136,12 @@ func TestCreateServiceWritesDraft(t *testing.T) {
 }
 
 func TestCreateServicePlanRefusalsAtTheirField(t *testing.T) {
-	plan := `{"refusals":[{"code":"ParameterOutOfRange","message":"too big","field":"configurations[database].values.storageGB","closest":500}]}`
-	out, res := callCreate(t, stubCreator{plan: plan, refuse: &Refused{Code: RefusalParameterOutOfRange, Message: "too big", CLI: "pacto init invoices"}},
+	plan := `{"refusals":[{"code":"ParameterOutOfRange","path":"configurations[database].values.storageGB","message":"too big","closest":"500","cli":"c"}]}`
+	out, res := callCreate(t, stubCreator{plan: plan, refuse: &Refused{Code: refusal.ParameterOutOfRange, Message: "too big", CLI: "pacto init invoices"}},
 		withArgs(map[string]any{"dry_run": false, "intent_digest": createDigest}))
 	var refusals []map[string]any
 	_ = json.Unmarshal(out.Refusals, &refusals)
-	if !res.IsError || out.Refusal == nil || out.Refusal.CLI != "pacto init invoices" || len(refusals) != 1 || refusals[0]["closest"] != float64(500) {
+	if !res.IsError || out.Refusal == nil || out.Refusal.CLI != "pacto init invoices" || len(refusals) != 1 || refusals[0]["closest"] != "500" {
 		t.Fatalf("%+v", out)
 	}
 }
@@ -181,9 +183,9 @@ func TestCreateServiceOutputSchemaListsCodes(t *testing.T) {
 		} `json:"properties"`
 	}
 	_ = json.Unmarshal(raw, &schema)
-	for _, c := range []WriteRefusal{RefusalServiceExists, RefusalGoldenPathNotDeclared, RefusalRepositoryOutsideRegistry, RefusalOfferingNotConsumable,
-		RefusalOfferingUnknown, RefusalParameterNotDeclared, RefusalParameterOutOfRange, RefusalParameterSensitive, RefusalClassNotOffered,
-		RefusalTierNotTunable, RefusalEnvironmentNotDeclared, RefusalNotAllowed, RefusalReviewFailed, RefusalExecuteNeedsStdio} {
+	for _, c := range []refusal.Code{refusal.ServiceExists, refusal.GoldenPathNotDeclared, refusal.RepositoryOutsideRegistry, refusal.OfferingNotAccepted,
+		refusal.OfferingAcceptanceUnknown, refusal.ParameterNotDeclared, refusal.ParameterOutOfRange, refusal.ParameterSensitive, refusal.ClassNotOffered,
+		refusal.TierNotTunable, refusal.EnvironmentNotDeclared, refusal.NotAllowed, refusal.ReviewFailed, refusal.ExecuteNeedsStdio} {
 		if !slices.Contains(schema.Properties.Refusal.Properties.Code.Enum, string(c)) || !slices.Contains(schema.Properties.Refusals.Items.Properties.Code.Enum, string(c)) {
 			t.Errorf("the output schema does not list %s", c)
 		}

@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // Operation type ids: the four Tier 0 types, freeze, autonomy, acknowledge,
@@ -431,9 +433,9 @@ func ApproverIdentity(issuer, san string, p ClassPolicy) (Identity, ClassSource,
 // KeylessRefusal is the guard every keyless approval path asks before
 // ApprovalRefusalAsking: a signer ApproverIdentity calls an agent never
 // approves. IsHuman alone would call a URI SAN a person.
-func KeylessRefusal(id Identity, source ClassSource) (code, why string) {
+func KeylessRefusal(id Identity, source ClassSource) (code refusal.Code, why string) {
 	if source == ClassBySignerURI {
-		return "AgentsMayNotApprove", "agents cannot approve: " + id.User + " is " + sourcePhrase(source)
+		return refusal.AgentsMayNotApprove, "agents cannot approve: " + id.User + " is " + sourcePhrase(source)
 	}
 	return "", ""
 }

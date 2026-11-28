@@ -66,7 +66,7 @@ also previews the provisioning it would cause.
 |---|---|---|
 | `pacto.provisionTarget` | The revision to provision is the one running in the environment | `ProvisionNotRunning` |
 | `pacto.offering` | The reference or the consumer's `pacto.lock` pins a digest, and the offering is declared, accepted, in the dependency's range and meets what the dependency requires | `OfferingNotAccepted`, `ProviderCannotSatisfy` |
-| `pacto.parameters` | Every value is inside the offering's parameters | `ParameterOutOfRange` and the other parameter codes, or `ENVIRONMENT_VALUES_INVALID` for an untiered offering |
+| `pacto.parameters` | Every value is inside the offering's parameters | `ParameterOutOfRange` and the other parameter codes, for a tiered or an untiered offering |
 | `pacto.impact` | No other consumer's current report names the resource; a delete or replace also needs a current report of the resource itself | none: it asks the other consumer's owners |
 | `pacto.destructive` | No change deletes, replaces or shrinks a stateful resource | `DestructiveNeedsPerson` (Unknown) |
 

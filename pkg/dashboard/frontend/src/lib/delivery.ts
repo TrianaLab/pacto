@@ -804,9 +804,10 @@ export function progressStamp(state: string | undefined): { label: string; tone:
   return PROGRESS_STAMP[state ?? ''] ?? { label: 'Not known', tone: 'neutral' };
 }
 
-/** isCommand says whether a fix is a pacto command to copy rather than words about who acts. */
+/** isCommand says whether a fix is a pacto command to copy rather than words about who acts. A template
+ * with a placeholder left to fill (`<digest>`) is words too: pasted into a shell, `<` redirects. */
 export function isCommand(fix: string | undefined): boolean {
-  return !!fix?.startsWith('pacto ');
+  return !!fix?.startsWith('pacto ') && !/<[^<>\s]+>/.test(fix);
 }
 
 /**
@@ -904,7 +905,8 @@ export function placementSourceLabel(p: Pick<MemberPlanOf['placement'], 'source'
 /** memberRefusalLine is one refused-list row from a member: its intake refused the
  *  request, or its gates rejected the promote it raised (code Rejected). */
 export function memberRefusalLine(r: { code?: string; reason: string }): string {
-  if (r.code === 'Rejected') return `The member's gates rejected the promote: ${r.reason}.`.replace(/\.\.$/, '.');
+  // A promote the member's gates rejected is Refused (Rejected from a hub before refusal-catalog/v1).
+  if (r.code === 'Refused' || r.code === 'Rejected') return `The member's gates rejected the promote: ${r.reason}.`.replace(/\.\.$/, '.');
   return `The member refused the request${r.code ? ` (${r.code})` : ''}: ${r.reason}.`.replace(/\.\.$/, '.');
 }
 

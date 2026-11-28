@@ -8,12 +8,14 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/examples/story"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/lock"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -107,16 +109,19 @@ func (d *demoDelivery) provisioning(src *EmbedSource, snap *fleet.FleetSnapshot)
 // refusedProvision is one provision the parameters gate refused: someone
 // asked 2000 GiB for catalog-service's database in test, and the
 // postgresql offering allows at most 1000. The request is simulated; the
-// code and the message are the offering's own parameter check (an untiered
-// offering, so ENVIRONMENT_VALUES_INVALID: ParameterOutOfRange is for a
-// tiered one), and the record is signed with the tab's key and read back as
-// a cluster reads it.
+// code and the message are block.Check's, the parameter check every surface
+// runs (ParameterOutOfRange, tiered offering or not), and the record is
+// signed with the tab's key and read back as a cluster reads it.
 func (d *demoDelivery) refusedProvision(src *EmbedSource) dashboard.ProvisionRefusal {
 	rev := lockedRevision(src, "catalog-service", "1.3.0")
 	cfg := rev.Bundle.Contract.Configurations[0]
-	var codes, refused []string
-	for _, f := range validation.OfferingFindings(rev.ConfigRefs[cfg.Name], cfg.Values, map[string]any{"storageGi": 2000}) {
-		codes, refused = append(codes, string(f.Code)), append(refused, delivery.GateParameters+": "+f.Message)
+	var codes []refusal.Code
+	var refused []string
+	schema, _ := validation.OfferingSchema(rev.ConfigRefs[cfg.Name]) // the locked demo offering always reads
+	in := block.Input{Block: block.Block{Kind: block.KindOffering, Name: "postgresql", Params: schema}, Values: cfg.Values,
+		Environments: map[string]map[string]any{demoProvisionEnv: {"storageGi": 2000}}}
+	for _, f := range block.Check(context.Background(), in) {
+		codes, refused = append(codes, f.Code), append(refused, delivery.GateParameters+": configuration "+cfg.Name+": "+f.Error())
 	}
 	r := delivery.ProvisionRefusal{Service: delivery.ServiceRef{Name: "catalog-service"}, Stage: "catalog-service", Namespace: demoProvisionEnv,
 		Environment: demoProvisionEnv, Revision: rev.ContractRef, Codes: codes, Refused: refused,

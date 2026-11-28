@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/ignore"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/lock"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"gopkg.in/yaml.v3"
 )
 
@@ -845,7 +846,8 @@ func provisionChangeIs(c, want delivery.ProvisionChange) bool {
 
 // TestDemoProvisionRefused: the demo's one refused provision is a signed
 // record read back with the tab's key, citing the offering's own parameter
-// check: postgresql is untiered, so ENVIRONMENT_VALUES_INVALID.
+// check: ParameterOutOfRange, the code block.Check gives tiered offering or
+// not.
 func TestDemoProvisionRefused(t *testing.T) {
 	dd, _ := heldProvision(t)
 	refusals, err := dd.PublishRefusals(t.Context(), "")
@@ -853,10 +855,10 @@ func TestDemoProvisionRefused(t *testing.T) {
 		t.Fatalf("refusals = %+v, %v", refusals, err)
 	}
 	r := refusals.Provision[0]
-	if !r.Verified || r.Record == "" || !slices.Equal(r.Codes, []string{"ENVIRONMENT_VALUES_INVALID"}) || r.Next == "" {
+	if !r.Verified || r.Record == "" || !slices.Equal(r.Codes, []refusal.Code{refusal.ParameterOutOfRange}) || r.Next == "" {
 		t.Errorf("refused provision = %+v", r)
 	}
-	if len(r.Refused) != 1 || !strings.Contains(r.Refused[0], "1,000") {
+	if len(r.Refused) != 1 || !strings.Contains(r.Refused[0], "<= 1000") {
 		t.Errorf("refused = %v", r.Refused)
 	}
 }

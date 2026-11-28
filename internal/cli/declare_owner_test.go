@@ -23,12 +23,14 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 	"github.com/trianalab/pacto/v4/pkg/signing/testutil"
 )
 
-// TestDeclareRefusedPrintsSentence: an owner refusal prints refused: and the
-// approved sentence, and exits as every declare refusal does.
+// TestDeclareRefusedPrintsSentence: an owner refusal reads as refused: with
+// its code, the approved sentence and the next command, and exits as every
+// declare refusal does.
 func TestDeclareRefusedPrintsSentence(t *testing.T) {
 	noKube(t)
 	var got app.DeclareRequest
@@ -37,7 +39,7 @@ func TestDeclareRefusedPrintsSentence(t *testing.T) {
 	refused := &app.DeclareError{Code: delivery.OwnerSignerNotAllowed, Message: msg, CLI: "pacto declare invoices --registry r"}
 	fail := func(app.DeclareRequest) (*app.DeclareResult, error) { return &app.DeclareResult{}, refused }
 	_, _, err := runRoot(t, declareDeps(t, &got, nil, refused, fail), nil, "declare", "invoices", "--yes")
-	if err == nil || err.Error() != "refused: "+msg+"\nrun: pacto declare invoices --registry r" || jsonExitOf(err).Code != 1 {
+	if r, ok := refusal.As(err); !ok || r.Text() != "refused: OWNER_SIGNER_NOT_ALLOWED\n  "+msg+"\n  Next: pacto declare invoices --registry r" || jsonExitOf(err).Code != 1 {
 		t.Fatalf("%v", err)
 	}
 }
@@ -189,7 +191,7 @@ func TestDeclareToolRunsAsAgentAndPerson(t *testing.T) {
 	var person struct {
 		Refusal app.DeclareError `json:"refusal"`
 	}
-	if err == nil || json.Unmarshal([]byte(o), &person) != nil || !strings.HasPrefix(person.Refusal.Code, "OWNER_") || e.logins != 1 {
+	if err == nil || json.Unmarshal([]byte(o), &person) != nil || !strings.HasPrefix(string(person.Refusal.Code), "OWNER_") || e.logins != 1 {
 		t.Fatalf("%v\n%s", err, o)
 	}
 	if _, err := reg.Pull(t.Context(), e.host+"/acme/invoices:"+plan.Version); err == nil {

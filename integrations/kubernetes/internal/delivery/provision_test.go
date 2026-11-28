@@ -27,7 +27,7 @@ import (
 const (
 	offDigest = "sha256:4444444444444444444444444444444444444444444444444444444444444444"
 	offRef    = "oci://reg.example/offerings/postgresql@" + offDigest
-	pgOffer   = `{"type":"object","properties":{
+	pgOffer   = `{"type":"object","additionalProperties":false,"properties":{
   "class":{"type":"string","enum":["small","large"],"x-pacto-tier":"contract"},
   "storageGi":{"type":"integer","x-pacto-tier":"tunable"}}}`
 )

@@ -11,6 +11,7 @@ import (
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // acceptPlanFixture accepts ledger's proposed range, a range of audit other
@@ -88,9 +89,9 @@ func TestAcceptDryRunPrintsBreak(t *testing.T) {
 
 func TestAcceptRefusalPrintsCommand(t *testing.T) {
 	var got app.AcceptOptions
-	refusal := &app.DeclareError{Code: "PlanStale", Message: "the plan changed", CLI: "pacto accept r --proposed"}
-	out, _, err := runRoot(t, acceptDeps(&got, acceptPlanFixture(), refusal), nil, "accept", "r", "--proposed", "--intent", "sha256:00", "--dry-run")
-	if err == nil || !strings.Contains(err.Error(), "the plan changed\nrun: pacto accept r --proposed") || strings.Contains(out, "nothing was written") || got.Intent != "sha256:00" {
+	refused := refusal.New(refusal.PlanStale, "--intent", "the plan changed").WithCLI("pacto accept r --proposed")
+	out, _, err := runRoot(t, acceptDeps(&got, acceptPlanFixture(), refused), nil, "accept", "r", "--proposed", "--intent", "sha256:00", "--dry-run")
+	if r, ok := refusal.As(err); !ok || r.Text() != "refused: PlanStale\n  --intent: the plan changed\n  Next: pacto accept r --proposed" || strings.Contains(out, "nothing was written") || got.Intent != "sha256:00" {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 	if _, _, err := runRoot(t, acceptDeps(&got, nil, errors.New("registry down")), nil, "accept", "r", "--proposed", "--dry-run"); err == nil || err.Error() != "registry down" {

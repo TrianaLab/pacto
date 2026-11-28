@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // Declarer plans and carries out declaring an inferred service for the
@@ -230,12 +231,17 @@ type DeclareWrite struct {
 	Reason    string `json:"reason,omitempty"`
 }
 
-// DeclareRefusal is a declaration that was refused, with the command a person
-// runs about it.
+// DeclareRefusal is a declaration that was refused: the catalog refusal
+// (its code, the input it is about, why, the closest valid value and the
+// next step) and Command, the next step under its released key.
 type DeclareRefusal struct {
-	Code    string `json:"code" enum:"PlanStale,IntentRequired,WorkloadNotFound,WorkloadAmbiguous,AlreadyDeclared,RangeNotProposed,NoRegistry,RegistryUnreadable,VersionConflict,SignerNotAllowed,SignerUnverified,DraftNotFound,ExecuteNeedsStdio,BaselineNeedsMigration,BundleRepoMismatch,AcceptNothingProposed,FieldNotAcceptable,BreakNotAnnounced,NotPublished,PersonSigningUnavailable,OWNER_SIGNER_NOT_PERSON,OWNER_SIGNER_NOT_ALLOWED,OWNER_POLICY_UNVERIFIED,OWNER_SIGNER_UNVERIFIED,IdentityRequired,SignInLinkReadsFleet,ReviewFailed,ClusterNotReviewable,NotAllowed,OwnerRequired,ExternalMismatch,ExternalUnknown,ClaimRepositoryInferred,OfferingInvalid,OfferingSchemaOpen,OfferingSourceInvalid,OfferingSourceUnverified,OfferingMismatch,VersionRequired,DraftNotOffered,TemplateNotFound,TemplateCatalogUnset,TemplateCatalogUnavailable,TemplateNameInvalid,TemplateNameTaken,TemplateSourceUnverified,ServiceExists,GoldenPathNotDeclared,RepositoryOutsideRegistry,OfferingNotConsumable,OfferingUnknown,ParameterNotDeclared,ParameterOutOfRange,ParameterSensitive,ClassNotOffered,TierNotTunable,EnvironmentNotDeclared" doc:"The pacto declare, pacto claim and create service refusal codes, plus the dashboard's own: IdentityRequired, SignInLinkReadsFleet, ReviewFailed, ClusterNotReviewable, NotAllowed, DraftNotOffered (a shared dashboard claims only with the person's own signature) and TemplateSourceUnverified (a golden path is accepted only from the catalog the installation configured)"`
-	Message string `json:"message"`
-	Command string `json:"command,omitempty" doc:"The command a person runs about it"`
+	refusal.Refusal
+	Command string `json:"command,omitempty" doc:"Kept for compatibility; read cli"`
+}
+
+// Refused is r as a declaration refusal.
+func Refused(r *refusal.Refusal) *DeclareRefusal {
+	return &DeclareRefusal{Refusal: *r, Command: r.CLI}
 }
 
 // DeclareAnswer is a declaration plan with the drafts waiting and what this
@@ -334,10 +340,10 @@ func (s *Server) declares(ctx context.Context) bool {
 func (s *Server) declareIdentity(ctx context.Context) error {
 	switch {
 	case !s.declares(ctx):
-		return Refuse(http.StatusForbidden, "IdentityRequired",
+		return Refuse(http.StatusForbidden, refusal.IdentityRequired,
 			"sign in to declare a service: Pacto reads the cluster and writes as you")
 	case s.authState(ctx).FleetOnly:
-		return Refuse(http.StatusForbidden, "SignInLinkReadsFleet",
+		return Refuse(http.StatusForbidden, refusal.SignInLinkReadsFleet,
 			"a sign-in link reads the fleet only: sign in with your identity provider or paste your own token to declare a service")
 	}
 	return nil
@@ -401,9 +407,9 @@ func inferredTemplate(q *fleet.Query, key string) (DeclareWorkload, error) {
 	case t != nil:
 		return DeclareWorkload{Key: key, Name: t.Name, Template: t, View: q}, nil
 	case q.InferredTemplates("") == nil:
-		return DeclareWorkload{}, Refuse(http.StatusConflict, "TemplateCatalogUnset", "this dashboard reads no catalog: set dashboard.backstage.url to accept "+key)
+		return DeclareWorkload{}, Refuse(http.StatusConflict, refusal.TemplateCatalogUnset, "this dashboard reads no catalog: set dashboard.backstage.url to accept "+key)
 	case !known:
-		return DeclareWorkload{}, Refuse(http.StatusServiceUnavailable, "TemplateCatalogUnavailable",
+		return DeclareWorkload{}, Refuse(http.StatusServiceUnavailable, refusal.TemplateCatalogUnavailable,
 			"the catalog could not be read whole, so Pacto cannot tell whether it holds "+key+": try again once it reads complete")
 	}
 	return DeclareWorkload{}, huma.Error404NotFound("no inferred service with this serviceKey")

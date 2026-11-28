@@ -123,9 +123,9 @@
     return { line, title: `${line}; publisher ${p.publisher}${asOf}`, count: `${formatCount(total)} of ${plural(services, 'provider', 'providers')} you may consume` };
   };
   // A complete consumable answer still names the providers it left out and why
-  // (OFFERING_NOT_CONSUMABLE), in one muted line: an exclusion is never silent.
+  // (OfferingNotAccepted), in one muted line: an exclusion is never silent.
   const leftOut = $derived(onlyConsumable
-    ? (list?.meta?.limitations ?? []).filter((l) => l.code === 'OFFERING_NOT_CONSUMABLE').map((l) => l.message).join(' · ')
+    ? (list?.meta?.limitations ?? []).filter((l) => l.code === 'OfferingNotAccepted').map((l) => l.message).join(' · ')
     : '');
   const inferredHref = $derived(urlWith(INFERRED_ON));
   // The inferred row's tip: who produced it, from which source object and when.

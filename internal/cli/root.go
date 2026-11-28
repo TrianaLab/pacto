@@ -24,6 +24,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/runtimewatch/evalsink"
 	"github.com/trianalab/pacto/v4/internal/tui"
 	"github.com/trianalab/pacto/v4/internal/update"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/doc"
@@ -84,6 +85,8 @@ type deps struct {
 	// gitCredentialFill asks git's credential helper for the person's token (nil runs git credential fill).
 	gitTransport      http.RoundTripper
 	gitCredentialFill func(ctx context.Context, stdin string) (string, error)
+	// blockKernel is the kernel `pacto block` calls: the service's planners and registry.
+	blockKernel func(svc *app.Service) *block.Kernel
 	// planAccept plans `pacto accept`: it reads the registry and writes nothing.
 	planAccept func(svc *app.Service, ctx context.Context, opts app.AcceptOptions) (*app.AcceptPlan, error)
 	// accept carries out `pacto accept`: it signs as the person, or drafts, and writes to the service's bundle repository.
@@ -130,10 +133,11 @@ func defaultDeps() deps {
 		resolveBundle:       (*app.Service).ResolveBundle,
 		publish:             (*app.Service).Publish,
 		ciPublish:           (*app.Service).CIPublish,
-		planDeclare:         planDeclare,
-		declare:             (*app.Service).Declare,
-		planAccept:          (*app.Service).AcceptPlan,
-		accept:              (*app.Service).Accept,
+		planDeclare:         (*app.Service).KernelPlanDeclare,
+		declare:             (*app.Service).KernelDeclare,
+		blockKernel:         (*app.Service).BlockKernel,
+		planAccept:          (*app.Service).KernelPlanAccept,
+		accept:              (*app.Service).KernelAccept,
 		publishRunRecord:    defaultPublishRunRecord,
 		selfProc:            runtimewatch.OSProcFS{Root: "/proc"},
 		attachTimeout:       10 * time.Second,
@@ -282,6 +286,7 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 	root.AddCommand(newPackCommand(svc, v))
 	root.AddCommand(newPushCommand(svc, v))
 	root.AddCommand(newPublishCommand(svc, v, d, rec))
+	root.AddCommand(newBlockCommand(svc, v, d))
 	root.AddCommand(newDeclareCommand(svc, v, d))
 	root.AddCommand(newClaimCommand(svc, v, d))
 	root.AddCommand(newAcceptCommand(svc, v, d))

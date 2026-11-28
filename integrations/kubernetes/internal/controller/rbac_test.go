@@ -74,13 +74,16 @@ type rbacDoc struct {
 		Namespace string `yaml:"namespace"`
 	} `yaml:"metadata"`
 	Rules []rbacRule `yaml:"rules"`
+	// AggregationRule set means the apiserver fills the rules from the selected ClusterRoles.
+	AggregationRule any `yaml:"aggregationRule"`
 }
 
 // chartDirective is any template line: the metadata labels and the `if`/`end` around feature-gated rules.
 // Dropping only the directive lines keeps the gated rules, so the parsed template is the role with every
 // feature enabled. A templated resourceNames entry is dropped with them, which reads as unscoped: the
-// check is about the verbs the chart grants, and helm-unittest pins the names.
-var chartDirective = regexp.MustCompile(`(?m)^.*\{\{.*\}\}.*$`)
+// check is about the verbs the chart grants, and helm-unittest pins the names. A multi-line template
+// comment is dropped whole.
+var chartDirective = regexp.MustCompile(`(?s:\{\{-?\s*/\*.*?\*/\s*-?\}\})|(?m)^.*\{\{.*\}\}.*$`)
 
 // readRoles parses every ClusterRole and Role document of a manifest, after dropping template lines when
 // strip is set, so no helm binary is needed.
@@ -109,7 +112,7 @@ func parseRoles(t *testing.T, path string, data []byte) []rbacDoc {
 			t.Fatalf("parse %s: %v", path, err)
 		}
 		if d.Kind == "ClusterRole" || d.Kind == "Role" {
-			if len(d.Rules) == 0 {
+			if len(d.Rules) == 0 && d.AggregationRule == nil {
 				t.Fatalf("%s: a %s has no rules", path, d.Kind)
 			}
 			docs = append(docs, d)

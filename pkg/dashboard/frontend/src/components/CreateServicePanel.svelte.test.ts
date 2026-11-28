@@ -163,8 +163,8 @@ describe('CreateServicePanel', () => {
     const refusals = [
       { code: 'ParameterOutOfRange', message: 'storageGi 900 is above 500', field: 'configurations[database].values.storageGi', closest: 500, cli: CLI, mcp: MCP },
       { code: 'ClassNotOffered', message: 'size xl is not offered', field: 'configurations[database].values.size', closest: 'small', allowed: ['small', 'large'], cli: CLI },
-      { code: 'EnvironmentNotDeclared', message: 'the golden path declares no environment qa', field: 'environments[qa]' },
-      { code: 'OfferingNotConsumable', message: 'mysql is not an offering you may consume here', field: 'offerings[mysql]' },
+      { code: 'EnvironmentNotDeclared', message: 'the golden path declares no environment qa', field: 'environments[qa]', cli: 'name an environment the golden path declares' },
+      { code: 'OfferingNotAccepted', message: 'mysql is not an offering you may consume here', field: 'offerings[mysql]', mcp: 'pacto_check' },
     ];
     planFn.mockResolvedValue(answer({ ...FRESH, refusals }, { intentDigest: '' }));
     render();
@@ -180,7 +180,11 @@ describe('CreateServicePanel', () => {
     expect(text(pg.querySelector('[data-field="size"]'))).toContain('closest small (also large)');
     expect((tid('create-per-env') as HTMLDetailsElement).open).toBe(true);
     expect(text(tid('create-per-env'))).toContain('EnvironmentNotDeclared');
-    expect(text(target)).toContain('OfferingNotConsumable');
+    expect(text(tid('create-next'))).toBe('Next: name an environment the golden path declares');
+    expect(tid('create-next')?.querySelector('.copyable')).toBeNull();
+    expect(text(target)).toContain('OfferingNotAccepted');
+    // A tool name is no replacement arguments: no MCP row to copy.
+    expect(text(target)).not.toContain('pacto_create_service pacto_check');
     expect(tid('create-sign')).toBeNull();
     expect(tid('create-save-draft')).toBeNull();
   });
@@ -213,7 +217,7 @@ describe('CreateServicePanel', () => {
     await fillAndReview();
     expect(text(tid('create-plan-heading'))).toBe('Nothing can be published as it stands');
     expect(text(q('[data-testid="refusal"]'))).toContain('invoices is already taken in this registry: pick another name');
-    expect(text(tid('create-refusal-command'))).toContain('pacto init invoices --from x');
+    expect(text(tid('refusal-next'))).toContain('pacto init invoices --from x');
     expect(tid('create-save-draft')).toBeNull();
   });
 

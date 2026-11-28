@@ -1059,3 +1059,22 @@ func TestFleetToolDescriptionNamesContributions(t *testing.T) {
 		}
 	}
 }
+
+// TestClosestRespectsRestrict: a restricted caller asking for a near miss of
+// a service hidden from them reads no name of it in the refusal.
+func TestClosestRespectsRestrict(t *testing.T) {
+	view := func(_ context.Context, _ *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error) {
+		return q.Restrict(func(_, ns string) bool { return ns != "secretns" }, nil), nil
+	}
+	server := mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(offeringFleet(t)), Opts: FleetOptions{View: view}}})
+	res := callToolOn(t, server, "pacto_fleet_get", map[string]any{"service": "vaul"})
+	r := structuredRefusal(t, res)
+	if !res.IsError || r == nil || r.Closest != "" {
+		t.Fatalf("%+v %s", r, resultText(t, res))
+	}
+	for _, s := range []string{r.Closest, r.Message, r.Path, resultText(t, res)} {
+		if strings.Contains(s, "vault") || strings.Contains(s, "secretns") {
+			t.Errorf("the refusal names a hidden service: %q", s)
+		}
+	}
+}
