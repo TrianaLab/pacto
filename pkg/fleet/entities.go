@@ -1460,17 +1460,19 @@ func (q *Query) entityFromSource(r EntityRef, source string) bool {
 // Revisions of one service go newest version first (see siblingRevisions): their
 // key ends in a content digest, and digest order is no order a reader can use.
 func sortEntityRefs(refs []EntityRef) {
-	sort.SliceStable(refs, func(i, j int) bool {
-		a, b := refs[i], refs[j]
+	// The generic sort moves the refs without reflection, and needs no stable merge:
+	// a kind and key name one entity. A source's page sorts every service, revision
+	// and target of a large fleet.
+	slices.SortFunc(refs, func(a, b EntityRef) int {
 		if a.Kind != b.Kind {
-			return a.Kind < b.Kind
+			return cmp.Compare(a.Kind, b.Kind)
 		}
 		if a.Kind == KindRevision && a.ParentService == b.ParentService {
 			if c := semver.Compare(a.Version, b.Version); c != 0 {
-				return c > 0
+				return -c
 			}
 		}
-		return a.Key < b.Key
+		return cmp.Compare(a.Key, b.Key)
 	})
 }
 
