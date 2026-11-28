@@ -15,20 +15,35 @@ var errRefused = errors.New("internal address refused")
 
 func TestControlRefusesInternalAddresses(t *testing.T) {
 	for addr, refused := range map[string]bool{
-		"127.0.0.1:443":              true, // loopback
-		"[::1]:443":                  true,
-		"[::ffff:127.0.0.1]:443":     true, // v4-mapped loopback
-		"10.0.0.7:80":                true, // RFC 1918
-		"172.16.4.2:80":              true,
-		"192.168.1.1:80":             true,
-		"169.254.169.254:80":         true, // cloud metadata (link-local)
-		"[fd00:ec2::254]:80":         true, // cloud metadata over IPv6 (unique local)
-		"[fe80::1]:80":               true, // link-local
-		"0.0.0.0:80":                 true, // unspecified
-		"8.8.8.8:443":                false,
-		"[2001:4860:4860::8888]:443": false,
-		"garbage":                    true,
-		"not-an-ip:80":               true,
+		"127.0.0.1:443":               true, // loopback
+		"[::1]:443":                   true,
+		"[::ffff:127.0.0.1]:443":      true, // v4-mapped loopback
+		"10.0.0.7:80":                 true, // RFC 1918
+		"172.16.4.2:80":               true,
+		"192.168.1.1:80":              true,
+		"169.254.169.254:80":          true, // cloud metadata (link-local)
+		"[fd00:ec2::254]:80":          true, // cloud metadata over IPv6 (unique local)
+		"[fe80::1]:80":                true, // link-local
+		"0.0.0.0:80":                  true, // unspecified
+		"0.1.2.3:80":                  true, // 0.0.0.0/8 ("this network")
+		"100.100.100.200:80":          true, // shared address space, a cloud metadata endpoint
+		"100.64.0.1:80":               true,
+		"100.128.0.1:80":              false, // just past 100.64.0.0/10
+		"[::ffff:10.0.0.7]:80":        true,  // v4-mapped private
+		"[::ffff:169.254.169.254]:80": true,
+		"[64:ff9b::a9fe:a9fe]:80":     true,  // NAT64 of 169.254.169.254
+		"[64:ff9b::7f00:1]:80":        true,  // NAT64 of 127.0.0.1
+		"[64:ff9b::808:808]:80":       false, // NAT64 of 8.8.8.8
+		"[64:ff9b:1::1]:80":           true,  // local-use NAT64
+		"[2002:a9fe:a9fe::1]:80":      true,  // 6to4 of 169.254.169.254
+		"[2002:a00:7::1]:80":          true,  // 6to4 of 10.0.0.7
+		"[2002:808:808::1]:80":        false, // 6to4 of 8.8.8.8
+		"[fc00::1]:80":                true,  // unique local (fc00::/7)
+		"[fdff::1]:80":                true,
+		"8.8.8.8:443":                 false,
+		"[2001:4860:4860::8888]:443":  false,
+		"garbage":                     true,
+		"not-an-ip:80":                true,
 	} {
 		if err := Control(errRefused)("tcp", addr, nil); (err != nil) != refused {
 			t.Errorf("Control(%q) = %v, want refused %v", addr, err, refused)

@@ -1,6 +1,7 @@
 // Package netguard keeps an outbound request whose address comes from
 // configuration or a contract off the internal network: loopback, private,
-// link-local (cloud metadata included) and unspecified addresses. The check
+// shared, link-local (cloud metadata included) and unspecified addresses, in
+// any IPv6 form that carries one. The check
 // runs in the dialer, after name resolution, so a name that resolves to an
 // internal address (DNS rebinding included) is refused as a literal IP is.
 package netguard
@@ -15,10 +16,36 @@ import (
 	"time"
 )
 
-// InternalIP reports whether ip is a loopback, private, link-local or
-// unspecified address.
+// internalNets are the internal ranges the net.IP predicates do not name:
+// 0.0.0.0/8, the shared address space (a cloud metadata endpoint lives
+// there), unique local IPv6 and local-use NAT64.
+var internalNets = cidrs("0.0.0.0/8", "100.64.0.0/10", "fc00::/7", "64:ff9b:1::/48")
+
+// nat64 and sixToFour carry an IPv4 address inside an IPv6 one.
+var nat64, sixToFour = cidrs("64:ff9b::/96")[0], cidrs("2002::/16")[0]
+
+func cidrs(s ...string) []*net.IPNet {
+	nets := make([]*net.IPNet, len(s))
+	for i, c := range s {
+		_, nets[i], _ = net.ParseCIDR(c) // ponytail: constant ranges always parse
+	}
+	return nets
+}
+
+// InternalIP reports whether ip is a loopback, private, shared, link-local or
+// unspecified address, or an IPv6 form (v4-mapped, NAT64, 6to4) of one.
 func InternalIP(ip net.IP) bool {
-	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified()
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() ||
+		slices.ContainsFunc(internalNets, func(n *net.IPNet) bool { return n.Contains(ip) }) {
+		return true
+	}
+	switch {
+	case nat64.Contains(ip):
+		return InternalIP(ip[12:16])
+	case sixToFour.Contains(ip):
+		return InternalIP(ip[2:6])
+	}
+	return false
 }
 
 // Control is a [net.Dialer] Control func that answers refusal for an
