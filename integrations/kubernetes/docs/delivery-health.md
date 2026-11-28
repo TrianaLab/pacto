@@ -73,11 +73,9 @@ forged on the way could get a Pass signed. Plain http works only on loopback,
 or with `allowPlainHTTP: true` on a test cluster. The promoter never follows a
 redirect: a provider that answers one gets Unknown.
 
-The promoter dials a loopback, private or link-local address only for a
-provider that sets `allowPrivate: true`, as a provider inside the cluster
-needs. It checks the address after name resolution, so a public name that
-resolves into the cluster network or to a cloud metadata endpoint gets no
-request, and the provider's checks are Unknown.
+A provider inside the cluster sets `allowPrivate: true`. Without it the
+promoter refuses a private or loopback address after name resolution, and the
+checks are Unknown.
 
 A provider inside the cluster often has a certificate from an internal CA.
 Put that CA's PEM certificates in a ConfigMap in `delivery.namespace` and name

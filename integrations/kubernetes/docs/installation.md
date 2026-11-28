@@ -38,14 +38,10 @@ release: `helm upgrade` updates them and `helm uninstall` keeps them.
 
 !!! note "At chart defaults the operator writes the dashboard's own RBAC"
 
-    Managing the dashboard means creating the dashboard's own RBAC, so the
-    default install lets the operator write the `pacto-dashboard` ClusterRole
-    and ClusterRoleBinding, by name and no others. It holds no `escalate` or
-    `bind`, so Kubernetes lets it grant only rights it already holds.
-    Its *observation* of your workloads is read-only, and the install as a whole
-    can write. Use `--set dashboard.enabled=false` for an install whose only
-    writes are Events and its own custom resources, and deploy the dashboard
-    yourself from the
+    The operator writes the `pacto-dashboard` ClusterRole and binding by name,
+    and holds no `escalate` or `bind`, so it grants only rights it holds.
+    Its *observation* of your workloads is read-only. Use
+    `--set dashboard.enabled=false` and deploy the dashboard yourself from the
     [container manifest](../../dashboard-docker.md#kubernetes-deployment).
     [RBAC](rbac.md) lists every rule, generated from the chart.
 
