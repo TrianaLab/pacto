@@ -152,10 +152,6 @@ func publicOnlyTransport(allowed []string) http.RoundTripper {
 	return t
 }
 
-// refuseInternalIP is a [net.Dialer] Control func: it runs after name resolution, on the address
-// about to be dialed, and refuses an internal one.
-var refuseInternalIP = netguard.Control(errInternalConfigRef)
-
 // boundPullError is a registry error's first line, at most maxPullErrorBytes long.
 func boundPullError(msg string) string {
 	msg, _, _ = strings.Cut(msg, "\n")
