@@ -40,6 +40,8 @@ var httpBudgets = []httpBudget{
 	{"fleet-map-nodes", 300_000, 200, 200, func(k scaleKeys) string { return "/api/fleet/map/nodes?group=" + url.QueryEscape(k.group) }},
 	{"fleet-map-focus", 60_000, 100, 100, func(k scaleKeys) string { return "/api/fleet/map/focus?hops=2&service=" + url.QueryEscape(k.service) }},
 	{"fleet-entity-detail", 250_000, 300, 900, func(k scaleKeys) string { return "/api/fleet/entities/service?key=" + url.QueryEscape(k.service) }},
+	// The owner page's read: its attention walks every service's owner claims.
+	{"fleet-entity-detail", 250_000, 300, 900, func(k scaleKeys) string { return "/api/fleet/entities/owner?key=" + url.QueryEscape(k.owner) }},
 	{"fleet-service-detail", 250_000, 300, 900, func(k scaleKeys) string { return "/api/fleet/service?key=" + url.QueryEscape(k.service) }},
 	{"fleet-target-detail", 250_000, 300, 900, func(k scaleKeys) string { return "/api/fleet/target?key=" + url.QueryEscape(k.target) }},
 	{"fleet-revision-document", 250_000, 300, 900, func(k scaleKeys) string {
@@ -49,12 +51,7 @@ var httpBudgets = []httpBudget{
 		return "/api/fleet/neighborhood?kind=service&key=" + url.QueryEscape(k.service)
 	}},
 	{"fleet-graph", 250_000, 300, 900, func(k scaleKeys) string { return "/api/fleet/services/" + url.PathEscape(k.service) + "/graph" }},
-	{"fleet-versions", 250_000, 300, 900, func(k scaleKeys) string {
-		if k.offering == "" {
-			return ""
-		}
-		return "/api/fleet/versions?offering=" + url.QueryEscape(k.offering)
-	}},
+	{"fleet-versions", 250_000, 300, 900, func(k scaleKeys) string { return "/api/fleet/versions?offering=" + url.QueryEscape(k.offering) }},
 	{"fleet-providers", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/providers" }},
 	{"fleet-feed", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/feed" }},
 	{"fleet-history", 250_000, 300, 900, func(k scaleKeys) string { return "/api/fleet/history?service=" + url.QueryEscape(k.deep) }},

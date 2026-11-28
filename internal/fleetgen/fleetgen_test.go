@@ -315,11 +315,25 @@ func TestScaleFixturesPresent(t *testing.T) {
 	col := Collection(400, 1, genNow)
 	revs, targets, envs := map[string]int{}, map[string]int{}, map[string]map[string]bool{}
 	var wide *contract.Bundle
+	offerings := map[string]bool{}
 	for _, r := range col.Revisions {
-		revs[r.Bundle.Contract.Service.Name]++
-		if len(r.Bundle.Contract.Metadata) == 200 {
+		c := r.Bundle.Contract
+		revs[c.Service.Name]++
+		if len(c.Metadata) == 200 {
 			wide = r.Bundle
 		}
+		if c.Service.Offering != "" {
+			offerings[c.Service.Offering] = true
+		}
+		if c.Service.Owner.DRI == "" {
+			t.Errorf("%s names no DRI, so its team has no member", c.Service.Name)
+		}
+	}
+	if len(offerings) < 2 {
+		t.Errorf("offerings %v, want several", offerings)
+	}
+	if !slices.Contains(slices.Collect(maps.Values(revs)), 2) {
+		t.Errorf("no service with two revisions to compare: %v", revs)
 	}
 	for _, tr := range col.Targets {
 		targets[tr.Service]++

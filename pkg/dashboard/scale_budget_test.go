@@ -32,11 +32,7 @@ func scaleKeysOf(t *testing.T, q *fleet.Query, c *countingDelivery) scaleKeys {
 	k.owner = first(fleet.KindOwner, fleet.EntityFilter{})
 	m, _ := q.Map(fleet.MapQuery{})
 	k.group = m.Groups[0].Key
-	// ponytail: fleetgen declares no offering yet, so the offering reads
-	// skip until it does (empty key).
-	if r, _ := q.Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}, Limit: 1}); len(r.Entities) > 0 {
-		k.offering = r.Entities[0].Key
-	}
+	k.offering = first(fleet.KindOffering, fleet.EntityFilter{})
 	svc := q.SnapshotForSerialization().Services[fleet.ServiceKey(k.deep)]
 	k.revision, k.oldRevision = string(svc.Revisions[len(svc.Revisions)-1]), string(svc.Revisions[0])
 	for _, s := range q.SnapshotForSerialization().Services {
@@ -76,9 +72,6 @@ func TestDashboardReadsWithinBudget(t *testing.T) {
 			}
 			path := r.path(k)
 			t.Run(fmt.Sprintf("%d/%s", n, r.read), func(t *testing.T) {
-				if path == "" {
-					t.Skip("the generated fleet has no entity this read names")
-				}
 				took, size := median(func() (time.Duration, int) { return timedGet(t, base, path) })
 				t.Logf("%s: %v, %d bytes", path, took.Round(time.Millisecond), size)
 				if took > time.Duration(ms)*time.Millisecond || size > r.bytes {
