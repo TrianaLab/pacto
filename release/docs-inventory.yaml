@@ -162,7 +162,7 @@
   duplicates:
   - docs/examples/kubernetes-demo.md
   - docs/examples/dashboard-demo.md
-  decision: rewrite
+  decision: keep
   to: null
   canonical_for: []
   pinned_by:
@@ -172,12 +172,13 @@
   - tests/release/compose_native_test.go:157,379,419,589,601,606
   - tests/release/docs_check_paths_test.go:118
   claims_moved_to: null
-  anatomy: false
+  anatomy: true
   max_words: 1200
   llms_full: false
   phase: P4
-  done: false
+  done: true
   pending: null
+  reason: 'P4: kept as its own guide (Guides, Context): the Compose stack and the Kubernetes delivery demo run on different runtimes for different readers, so they share little prose; The other demos became one Next link.'
 - path: docs/examples/dashboard-demo.md
   type: start
   audience: newcomer
@@ -189,12 +190,17 @@
   canonical_for: []
   pinned_by:
   - pkg/dashboard/frontend/src/lib/demoEntry.test.ts:16
-  claims_moved_to: null
-  anatomy: false
+  - examples/demo/boot.js:73
+  - examples/demo/tours.js:350
+  - pkg/dashboard/frontend/e2e/demo.spec.ts:835,1276
+  - release/scripts/docs_check.py:95
+  - tests/release/docs_check_paths_test.go:78
+  claims_moved_to: 'P4: absorbed docs/examples/demo-tour.md (every transcript snippet and the two prose-only beats, pinned by TestTheDemoTourTeachesEveryRecordedCommand); the delivery story walk-through and the sidebar description are narrated by the demo''s own tours (examples/demo/tours.js); Metrics links docs/measure-what-pacto-does.md; the fleet table and target-state YAML live in examples/demo/fleet-targets.yaml and the demo bundles.'
+  anatomy: true
   max_words: 600
   llms_full: false
   phase: P4
-  done: false
+  done: true
   pending: '#600'
 - path: docs/examples/demo-tour.md
   type: guide
@@ -210,12 +216,12 @@
   - release/scripts/docs_check.py:94
   - tests/acceptance/local/demo-arc.sh:3
   - tests/release/docs_check_paths_test.go:78
-  claims_moved_to: null
+  claims_moved_to: 'P4: merged into docs/examples/dashboard-demo.md Step 3 (all beat snippets, the pacto mcp and pacto dashboard commands, the compose-demo link); per-story commentary trimmed to the claims the transcripts do not already print; the demo recap link (examples/demo/tours.js) and demo.spec.ts follow it.'
   anatomy: false
   max_words: 1200
   llms_full: false
   phase: P4
-  done: false
+  done: true
   pending: null
 - path: docs/examples/kubernetes-demo.md
   type: guide
@@ -223,17 +229,18 @@
   job: Run Pacto delivery on a local kind cluster with Argo CD and a second cluster.
   duplicates:
   - docs/examples/compose-demo.md
-  decision: merge
-  to: docs/examples/compose-demo.md
+  decision: keep
+  to: null
   canonical_for: []
   pinned_by: []
   claims_moved_to: null
-  anatomy: false
+  anatomy: true
   max_words: 1200
   llms_full: false
   phase: P4
-  done: false
+  done: true
   pending: null
+  reason: 'P4: kept as its own guide (Guides, Delivery and IDP) instead of merging into compose-demo.md: it is the delivery demo on kind, the merge would exceed the 1200-word budget and the two share little prose.'
 - path: docs/installation.md
   type: start
   audience: newcomer
@@ -251,13 +258,13 @@
   - tests/release/k8s_shared_steps_test.go:154,161
   - tests/release/pacto_version_compat_test.go:18
   - tests/release/support_policy_test.go:57,1066,1222
-  claims_moved_to: null
-  anatomy: false
+  claims_moved_to: 'P4: the plugins section folded into each install method (installer installs both, go install and make build none) and docs/plugins.md (manual install and the not-found error); the Versions sentences, supply-chain table and verify commands stay (pinned by support_policy_test and docs_check legs n and o).'
+  anatomy: true
   max_words: 600
   llms_full: false
   phase: P4
-  done: false
-  pending: 515-S12 P6a
+  done: true
+  pending: 515-S12 P6a (TODO(494-rebase) marker for core 5.x, the /v5 go install line and the MIGRATION.md Core 5 link)
 - path: docs/quickstart.md
   type: start
   audience: newcomer
@@ -274,13 +281,13 @@
   - pkg/dashboard/frontend/e2e-docs-site/axe.spec.ts:20
   - pkg/dashboard/frontend/e2e-docs-site/keyboard.spec.ts:13
   - tests/architecture/collector_docs_test.go:75
-  claims_moved_to: null
-  anatomy: false
+  claims_moved_to: 'P4: the publish round trip (push, explain, pull) left for the CI guide (docs/ci.md, P6) and docs/publishing.md; pacto init scaffolding is in docs/pactify.md and the CLI reference; the What''s next table became one Next link to docs/developers.md.'
+  anatomy: true
   max_words: 600
   llms_full: true
   phase: P4
-  done: false
-  pending: 515-S12 P6a
+  done: true
+  pending: 515-S12 P6a (TODO(494-rebase) marker for the core 5.x line)
 - path: docs/ask-your-organization.md
   type: guide
   audience: all

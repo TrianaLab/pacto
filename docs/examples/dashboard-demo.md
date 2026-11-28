@@ -1,142 +1,140 @@
 ---
-# The three "Try it" pages are the fastest answer to "what is this?", so they
-# outrank pages that merely mention a demo in passing.
+# The "Try the live demo" page is the fastest answer to "what is this?", so it
+# outranks pages that merely mention a demo in passing.
 search:
   boost: 3
 ---
 
-# Live dashboard demo
+# Try the live demo
 
-This page runs the Pacto dashboard, Pacto's web page, in your browser. Pacto
-and a set of demo contracts are compiled to WebAssembly, a format browsers run
-directly. The demo needs no server, and all its data stays in the tab.
+This page opens the Pacto dashboard in your browser on a made-up fleet, then
+asks the same questions of that fleet from a terminal.
+
+Pacto and the demo contracts are compiled to WebAssembly, so the demo needs no
+server and its data stays in the tab.
 
 <a href="../../demo/#/fleet" class="md-button md-button--primary">Open the live dashboard demo →</a>
 
-The first visit downloads about 4.7 MB (19.3 MB unpacked). On a slow
-connection give it a moment: the loading strip counts the seconds, and the
-browser keeps a copy afterwards.
+The first visit downloads about 4.7 MB; the browser keeps a copy afterwards.
 
 ![The demo's fleet overview: "Is anything wrong?" answered yes, the declared ↔ observed match and contract completeness tiles, then the fleet map with the attention list beside it](../assets/screenshots/dashboard-overview-light.png#only-light)
 ![The demo's fleet overview: "Is anything wrong?" answered yes, the declared ↔ observed match and contract completeness tiles, then the fleet map with the attention list beside it](../assets/screenshots/dashboard-overview-dark.png#only-dark)
 
-The sidebar groups the pages: **Overview**, with what needs attention, first,
-then the **Organization**, **Change and delivery** and **System** groups. Its top button, or the `[` key,
-folds it to a rail of icons, and on a wide screen the dashboard remembers the choice. On a
-phone, **Menu** in the top bar opens the same list.
+## Step 1 of 3: Read the fleet
 
-![The dashboard sidebar: Overview with its attention count, then the "Organization", "Change and delivery" and "System" groups, with a data source health dot](../assets/screenshots/dashboard-sidebar-light.png#only-light)
-![The dashboard sidebar: Overview with its attention count, then the "Organization", "Change and delivery" and "System" groups, with a data source health dot](../assets/screenshots/dashboard-sidebar-dark.png#only-dark)
+The overview opens on its answer to **Is anything wrong?** and says which
+information is missing, because Pacto reports what it could not see. The
+[fleet map](../fleet-map.md) and the attention list follow. Press **Take the
+guided tour** in the strip at the top for a walk through the questions people ask about services they
+did not build.
 
-## What to look at
+Then open `payments-service`. Its change analysis from `v1.2.1` to `v2.0.1`
+removes the `/charges` API and shows which
+[consumers](../glossary.md#consumer) the break reaches. `?fleet=3000` in the
+address opens a generated fleet of that size.
 
-- **Fleet overview**: forty-five made-up services and who calls whom: the
-  services of the [CLI tour](demo-tour.md), two from a partner registry (a
-  second domain) and the services of the delivery story. The tour's golden path is listed apart, under Golden paths. The page opens on its answer to **Is anything wrong?**
-  and says some of the information is missing. The
-  [fleet map](../fleet-map.md) and the attention list follow; posture,
-  ownership and data sources stay open below them. `?fleet=400`, `3000` or
-  `10000` in the address opens a generated fleet of that size instead. Pacto always reports what it could not see.
-- **One service's dependency graph**: `payments-service` has six published
-  versions. The graph shows which services call it and what a change would
-  reach.
-- **Change analysis**: the `v1.2.1 → v2.0.1` step removes the `/charges` API
-  and shows which [consumers](../glossary.md#consumer) the break reaches.
-- **Promises, schedules and environments**: `inventory-service` retires one
-  interface past its sunset and one before it, and each consumer shows whether
-  it gets the guarantees it requires: met, refused or not verified. Change
-  analysis from 2.1.0 to 3.0.0 lists the consumers it refuses, and the
-  operational graph marks the refused edges. `storefront-web` 1.2.0 checks three
-  environments: one passes, one fails at a line of its values file and one is
-  not verified. The guided tour stops on `inventory-service` before
-  it hands off to the CLI tour.
-- **Delivery, simulated**: press **Play the delivery story**. First
-  `pacto init` gives a plain service a contract. Then a safe change ships on
-  its own, a bad release is rolled back, a breaking change asks only the
-  teams it would break, and every step reads back as a signed record. Last,
-  the tour opens the **Autonomy** tab and an eval check signed by the runner
-  that ran it (see below). **Switch person** lets you act as an AI agent
-  (`pay-agent`), Alice or Carol, to see who may decide what.
+## Step 2 of 3: Play the delivery story
 
-The demo includes two oddities on purpose. `platform-app-config` appears
-twice because two different services share that name, and Pacto tells services
-apart by more than their name. One
-history shows a gap and one record is signed by a key nobody trusts, so you
-can see how Pacto reports them.
+Press **Play the delivery story** in the same strip. `pacto init` gives a
+plain service a contract, a safe change ships on its own, a bad release rolls
+back, a breaking change asks only the teams it would break and every step
+reads back as a signed record. **Switch person** lets you act as an AI agent
+or as a person to see who may decide what.
 
-## Metrics
+The delivery screens use recorded data and say "simulated". Records are signed
+with a key made in your tab, and a reload starts over.
 
-**Metrics**, under Change and delivery, draws the [run records](../run-record-reference.md)
-in a stats repository as charts: headline tiles for breaking changes caught,
-release gates and lead time to production, then charts of what Pacto stopped,
-gate outcomes, delivery health by environment, lead time by environment and
-coverage over time. Each chart has a table view, and every count is labelled
-unsigned statistics and linked to the records behind it. In the demo it shows
-about 90 days of generated run records that follow the payments story; [Measure what Pacto does](../measure-what-pacto-does.md)
-explains how to record your own.
+## Step 3 of 3: Ask the same questions from a terminal
 
-![The Metrics page with the demo's run records: headline tiles with sparklines, charts of what Pacto stopped and gate outcomes per week, delivery health and lead time per environment, labelled unsigned statistics](../assets/screenshots/dashboard-metrics-light.png#only-light)
-![The Metrics page with the demo's run records: headline tiles with sparklines, charts of what Pacto stopped and gate outcomes per week, delivery health and lead time per environment, labelled unsigned statistics](../assets/screenshots/dashboard-metrics-dark.png#only-dark)
+The same fleet is committed to the repository, so these commands run offline
+with the [Pacto CLI](../installation.md) from a clone:
 
-## What the delivery story shows
+```bash
+git clone https://github.com/TrianaLab/pacto.git && cd pacto
+```
 
-The delivery screens play the payments story, the scenario every demo shares.
+### List the fleet and its state
 
-![The Stages tab: a figure of where the services stand in test, prod, prod-eu and prod-us, and below it each service with its running version, autonomy level, a discreet mark for where it runs and check result per environment, why a Stage cannot promote with its fix and the actions you may take](../assets/screenshots/dashboard-delivery-stages-light.png#only-light)
-![The Stages tab: a figure of where the services stand in test, prod, prod-eu and prod-us, and below it each service with its running version, autonomy level, a discreet mark for where it runs and check result per environment, why a Stage cannot promote with its fix and the actions you may take](../assets/screenshots/dashboard-delivery-stages-dark.png#only-dark)
+--8<-- "examples/demo/generated/_beat-01.md"
 
-Before the tour starts, the tab has already played its first steps, so the
-screens show:
+`--target-state` adds what a platform observed about the running deployments,
+from `examples/demo/fleet-targets.yaml`:
 
-- **A new service that only watches.** `pacto init` wrote fraud's contract,
-  and its Stages start on observe, the lowest level of the
-  [autonomy ladder](../autonomy.md). GitOps shipped fraud 1.0.0 to test.
-  Pacto moved nothing and noted it would have shipped it with nobody
-  involved. That one verified version earns a proposal to move test up to
-  advise: the demo sets the Stage to propose after one version, where the
-  default is 10. **Propose** opens the raise, and only a person on team risk
-  may answer it. Nobody in the demo is on team risk, so it stays a proposal.
-- **A step down after a failure.** payments 2.4.0 shipped to prod with nobody
-  involved and failed its health check, so Pacto rolled it back and stepped
-  the Stage down one level, to auto for non-breaking changes. Lowering a level
-  needs no approval. payments in test stepped down the same way when 2.4.2
-  failed.
-- **A version that names no prod environment.** payments 2.4.1 is the first
-  version to declare [environments](../contract-reference/environments.md#environments-and-stages),
-  and it declares only test. It shipped to test, but its promote to prod
-  waited for team payments, and Alice rejected it. 2.4.2 declares every
-  environment, and its values pass the same check.
-- **A caller with no contract.** ledger-export runs in test with no contract
-  and calls payments. So the breaking payments 3.0.0 waited in test until
-  Alice accepted that unknown, and the Autonomy tab lists the missing
-  contract as one thing that keeps payments in test from autonomous.
-- **An agent with a signed eval.** pay-agent, the AI agent, is a service like
-  any other: its contract ships its eval suite as a check. Its test Stage ran
-  the suite through a runner that signs its count. 1.0.0 passed 2 of 2.
-  1.1.0 passed 1 of 2, so it rolled back and test stepped down. The
-  **Checks** on the change page say who ran the suite and signed the result.
-- **A re-check after release.** Pacto ran the checks again on each version
-  that shipped verified, so its Stage reads watched. Once a Stage moves to a
-  newer version, it reads not re-checked until the next re-check.
-- **A frozen Stage with a held promote.** checkout in prod-us is frozen and
-  advises, so its promote of 1.9.0 waits for a person of team checkout and,
-  once approved, still waits until someone unfreezes the Stage.
-- **A Stage that is not ready.** audit-log's candidate OCIRepository names no
-  publisher to verify, so its Stage never promotes and says what to set.
+--8<-- "examples/demo/generated/_beat-02.md"
 
-## Limitations
+`Compliant` is backed by evidence, `NonCompliant` is a confirmed
+contradiction, `Unknown` is evidence that never arrived and `NotEvaluated`
+means nothing runs there.
 
-The checks on running services and the delivery screens use recorded data, and every delivery screen says "simulated". The
-plans, checks and history do come from Pacto's own code. Records are signed
-with a key made in your tab, so nothing outside it can check them, and a
-reload starts over. The eval runner is a stand-in in the tab whose key anyone
-can derive, so its signature means nothing outside the demo. On the
-Autonomy tab, the share of services with a contract counts only the fleet
-demo's services.
+### Find the reason behind a verdict
 
-To run Pacto for real, the [Docker Compose demo](compose-demo.md) runs the same
-dashboard on your machine and the [Kubernetes demo](kubernetes-demo.md) runs
-delivery on a local cluster. The [guided tour](demo-tour.md) shows the same
-facts from the command line, and the [Quickstart](../quickstart.md) has you
-write a contract of your own. To run the dashboard against your own services,
-see [Dashboard container](../dashboard-docker.md).
+--8<-- "examples/demo/generated/_beat-03.md"
+
+--8<-- "examples/demo/generated/_beat-04.md"
+
+Missing evidence and an expired readiness assessment both count as Unknown.
+`Coverage: 5/5 evaluated` makes the second verdict a conclusion.
+
+### Check a change and who it affects
+
+--8<-- "examples/demo/generated/_beat-05.md"
+
+--8<-- "examples/demo/generated/_beat-06.md"
+
+--8<-- "examples/demo/generated/_beat-07.md"
+
+`confidence=contractual` means the consumer declares the dependency in its own
+contract, and `compat=incompatible` means 2.0.1 falls outside its declared
+range. The gate is `unverified` and the command exits 2, because the bundles
+say nothing about where anything runs.
+
+Observed traffic adds `audit-log`, a consumer no contract declares:
+
+--8<-- "examples/demo/generated/_beat-08.md"
+
+Where the services run turns the gate from `unverified` to `blocked`:
+
+--8<-- "examples/demo/generated/_beat-09.md"
+
+### Compare declared and observed dependencies
+
+--8<-- "examples/demo/generated/_beat-10.md"
+
+### Check what a provider promises
+
+--8<-- "examples/demo/generated/_beat-13.md"
+
+--8<-- "examples/demo/generated/_beat-14.md"
+
+--8<-- "examples/demo/generated/_beat-15.md"
+
+### Start a service from a golden path
+
+--8<-- "examples/demo/generated/_beat-16.md"
+
+--8<-- "examples/demo/generated/_beat-17.md"
+
+A golden path never counts as a running service or as a consumer.
+
+### Give an agent read-only tools
+
+Point a person and an agent at one process:
+
+```bash
+pacto dashboard examples/demo/bundles --port 8899
+pacto mcp examples/demo/pacto-dashboard --base-url http://127.0.0.1:8899
+```
+
+Serving a bundle drops its mutating operations unless you pass
+`--allow-writes`:
+
+```bash
+pacto mcp examples/demo/bundles/payments-service/v2.1.0 --base-url http://127.0.0.1:1
+```
+
+[MCP integration](../mcp-integration.md) has the full wiring. To run the
+whole stack on your machine, use the [Docker Compose demo](compose-demo.md).
+
+## Next
+
+Write a contract of your own in the [Quickstart](../quickstart.md).

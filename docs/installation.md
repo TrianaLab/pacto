@@ -1,6 +1,10 @@
 # Installation
 
-Install the `pacto` command-line tool (CLI). Use the installer script: it installs `pacto` and the plugins with one command. The other two ways need Go and suit contributors.
+This page installs the `pacto` command-line tool (CLI) and checks that it runs.
+
+<!-- TODO(494-rebase): say core 5.x and `go install github.com/trianalab/pacto/v5/cmd/pacto@latest` once the /v5 module path lands, and link MIGRATION.md "Core 5" for upgrades from 4.x. -->
+
+Use the installer script; the other two ways need Go and suit contributors. To run Pacto on Kubernetes, see [Install the operator](integrations/kubernetes/installation.md).
 
 | Method | Installs | `pacto version` reports |
 |---|---|---|
@@ -8,20 +12,16 @@ Install the `pacto` command-line tool (CLI). Use the installer script: it instal
 | [`go install`](#via-go) | `pacto` only | `dev`, with commit and date `unknown` |
 | [From source](#from-source) | `pacto` only | version, commit and date from your checkout |
 
-To look first, open the [live dashboard demo](examples/dashboard-demo.md). It runs Pacto in your browser.
-
 ## Via installer script
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/scripts/get-pacto.sh | bash
 ```
 
-This puts three programs in `/usr/local/bin`: `pacto`, `pacto-plugin-schema-infer` and `pacto-plugin-openapi-infer`. The script checks each download's SHA-256 checksum first. If a plugin fails to install, the script warns and still installs `pacto`.
-
-Pass `--version` for a specific release: `bash -s -- --version v4.0.0`. The CLI, the charts and the images each have their own version numbers. See [Versions](#versions).
+The script checks each download's SHA-256 checksum and puts `pacto` and the two [official plugins](plugins.md) in `/usr/local/bin`. A plugin that fails to install leaves a warning. Pass `--version` for a specific release: `bash -s -- --version v4.0.0`.
 
 !!! warning "If the script cannot find a version (GitHub API rate limit)"
-    The script asks the GitHub API for the latest version. Without a token GitHub allows 60 requests per hour per IP address, so on a shared network it can fail with `Failed to fetch latest version`. Set `GH_TOKEN` to any GitHub token and run it again:
+    On a shared network the unauthenticated GitHub API limit can make the script fail with `Failed to fetch latest version`. Set `GH_TOKEN` to any GitHub token and run it again:
 
     ```bash
     curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/scripts/get-pacto.sh \
@@ -30,14 +30,14 @@ Pass `--version` for a specific release: `bash -s -- --version v4.0.0`. The CLI,
 
 ### Installing without sudo
 
-The installer calls `sudo` to write to `/usr/local/bin`. To install into your home directory with no `sudo` at all:
+To install into your home directory without `sudo`:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/scripts/get-pacto.sh \
   | PACTO_INSTALL_DIR="$HOME/.local/bin" bash -s -- --no-sudo
 ```
 
-`$HOME/.local/bin` must be on your `PATH`, and the directory must already exist.
+The directory must exist and be on your `PATH`.
 
 ## Via Go
 
@@ -45,14 +45,11 @@ curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/scripts/get-pa
 go install github.com/trianalab/pacto/v4/cmd/pacto@latest
 ```
 
-Requires [Go 1.27.4](https://go.dev/dl/) or later. The binary is placed in `$GOBIN` (typically `~/go/bin`).
-
-!!! warning "`go install` builds report as `dev`"
-    `pacto version` prints `Pacto: dev` and `pacto update` refuses to run. Use the installer script if you need version metadata.
+This needs [Go 1.27.4](https://go.dev/dl/) or later and writes the binary to `$GOBIN` (typically `~/go/bin`). It installs no plugins, `pacto version` prints `Pacto: dev` and `pacto update` refuses to run.
 
 ## From source
 
-Requires Go 1.27.4 or later, `make` and `git`.
+This needs Go 1.27.4 or later, `make` and `git`.
 
 ```bash
 git clone https://github.com/TrianaLab/pacto.git
@@ -60,11 +57,9 @@ cd pacto
 make build
 ```
 
-`make build` installs into `$GOBIN` (typically `~/go/bin`) and stamps the version, commit and build date.
+`make build` installs into `$GOBIN` with the version, commit and build date. It installs no plugins.
 
 ## Versions
-
-Pacto uses three version numbers:
 
 | Version | What it versions | Current major |
 |---|---|---|
@@ -83,7 +78,7 @@ later. A contract with `pactoVersion: "2.5"` needs Pacto core 4.6.0 or later and
 operator 6.6.0 or later. A contract with `pactoVersion: "2.6"` needs Pacto core
 4.7.0 or later and operator 7.0.0 or later. Older releases reject it. The integration's
 [version compatibility table](integrations/kubernetes/upgrade.md#version-compatibility)
-lists the current releases. The [support policy](support-policy.md) says how
+lists the current releases, and the [support policy](support-policy.md) says how
 long each version is supported.
 
 ## Verify the installation
@@ -92,19 +87,7 @@ long each version is supported.
 pacto version
 ```
 
-The first line should match the release you installed, or say `dev` if you used `go install`. If it names an older release, an earlier copy is ahead on your `PATH`: `which pacto` shows which one won.
-
-## Installing the official plugins
-
-The two official plugins (`pacto-plugin-schema-infer` and `pacto-plugin-openapi-infer`) are separate binaries from the [pacto-plugins](https://github.com/TrianaLab/pacto-plugins) repository.
-
-| Install method | Plugins |
-|----------------|---------|
-| [Installer script](#via-installer-script) | Installed (best-effort) |
-| [`go install`](#via-go) | Not installed |
-| [From source](#from-source) | Not installed |
-
-Without them, `pacto generate schema-infer` fails with `plugin "schema-infer" not found`. To install by hand, download from [pacto-plugins releases](https://github.com/TrianaLab/pacto-plugins/releases) and put them on your `PATH`. See [Plugins](plugins.md).
+The first line names the release you installed, or `dev` after `go install`. An older release means an earlier copy is ahead on your `PATH`; `which pacto` shows it.
 
 ## Update the CLI
 
@@ -113,11 +96,11 @@ pacto update              # latest release
 pacto update v4.0.0       # a specific version
 ```
 
-This verifies the new binary's SHA-256 before replacing the current one. A `go install` build cannot use it; re-run `go install github.com/trianalab/pacto/v4/cmd/pacto@latest` instead.
+`pacto update` checks the new binary's SHA-256 before it replaces the current one. After `go install`, run `go install` again instead.
 
 ## Uninstall
 
-Pacto has no uninstaller. Remove the binaries, then the state they wrote:
+Remove the binaries, then the state they wrote:
 
 ```bash
 # 1. The binaries (adjust the directory if you set PACTO_INSTALL_DIR, or use
@@ -133,11 +116,11 @@ rm -rf ~/.config/pacto
 rm -rf ~/.cache/pacto
 ```
 
-The last two follow `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` where you set them. Removing `~/.config/pacto` deletes stored registry credentials; run [`pacto logout <registry>`](cli-reference.md#pacto-logout) first if you would rather drop them one registry at a time.
+The last two follow `XDG_CONFIG_HOME` and `XDG_CACHE_HOME`. To drop credentials one registry at a time, run [`pacto logout <registry>`](cli-reference.md#pacto-logout) instead.
 
 ## Supply chain: signatures, provenance and checksums { #supply-chain-what-is-signed-and-what-is-not }
 
-Check what ships with each release artifact before you rely on a signature:
+Each release artifact ships with these checks:
 
 | Artifact | What ships with it |
 | --- | --- |
@@ -150,7 +133,7 @@ Check what ships with each release artifact before you rely on a signature:
 | `ghcr.io/trianalab/pacto/dashboard-contract` | Nothing. **Unsigned.** |
 | The demo contract bundles (`ghcr.io/trianalab/pacto/<service>`) | Nothing. **Unsigned.** |
 
-The release workflow signs the three images, the chart and the default external catalog with [Cosign](https://docs.sigstore.dev/cosign/) "keyless" signing: the signature is tied to the GitHub workflow that built the image, so you store no key. Verifying it shows *who built it*:
+The release workflow signs with [Cosign](https://docs.sigstore.dev/cosign/) keyless signing, which ties each signature to the workflow that built the artifact. Verify who built an image:
 
 ```bash
 cosign verify \
@@ -159,11 +142,11 @@ cosign verify \
   ghcr.io/trianalab/pacto/operator:<version>
 ```
 
-A successful run prints the certificate subject and the workflow ref it was issued to. Any other output, including `no signatures found`, means do not deploy it.
+Any output other than the certificate subject and workflow ref, such as `no signatures found`, means do not deploy it.
 
 ### Build provenance
 
-The release workflow records SLSA build provenance as GitHub artifact attestations for the CLI binaries, `checksums.txt` and the three images. The provenance names the workflow, the run and the commit it built from. Verify a binary or an image with the [GitHub CLI](https://cli.github.com/). First look up the commit the version's tag points at, then pass it to `--source-digest`. Use `v<version>` for the CLI and the dashboard, `integrations/kubernetes/v<version>` for the operator and delivery images:
+SLSA build provenance names the workflow, run and commit that built an artifact. Verify it with the [GitHub CLI](https://cli.github.com/), passing the commit of the version's tag to `--source-digest`: `v<version>` for the CLI and the dashboard, `integrations/kubernetes/v<version>` for the operator and delivery images:
 
 ```bash
 sha="$(git ls-remote https://github.com/TrianaLab/pacto refs/tags/v<version> | cut -f1)"
@@ -176,11 +159,7 @@ gh attestation verify oci://ghcr.io/trianalab/pacto/operator:<version> --repo Tr
   --source-digest "${k8s_sha:?tag not found}" --deny-self-hosted-runners
 ```
 
-An empty `--source-digest` turns the commit check off without a warning. `${sha:?tag not found}` stops the command when the tag lookup returned nothing. The identity pins the release workflow on `main`, and `--source-digest` pins the tag's commit.
-
-The command exits with status 0 and prints `✓ Verification succeeded!` when the provenance verifies. Any other exit status means do not run it. Scripts should check the exit status, or add `--format json` and read `.[].verificationResult.statement.predicateType`, which is `https://slsa.dev/provenance/v1`.
-
-Core v4.5.0, Kubernetes v6.5.0 and earlier releases carry no attestation. The first attested release is the one whose [core changelog](https://github.com/TrianaLab/pacto/blob/main/release/units/pacto-core/CHANGELOG.md) or [Kubernetes changelog](https://github.com/TrianaLab/pacto/blob/main/release/units/k8s-module/CHANGELOG.md) entry announces SLSA build-provenance attestations.
+`${sha:?tag not found}` stops the command when the tag lookup returns nothing, since an empty `--source-digest` turns the commit check off. The command exits 0 and prints `✓ Verification succeeded!` when the provenance verifies; any other status means do not run it. Scripts can add `--format json` and read `.[].verificationResult.statement.predicateType`, which is `https://slsa.dev/provenance/v1`. Core v4.5.0, Kubernetes v6.5.0 and earlier carry no attestation.
 
 To check that a download matches the release page, use the checksum:
 
@@ -188,8 +167,8 @@ To check that a download matches the release page, use the checksum:
 shasum -a 256 -c checksums.txt --ignore-missing
 ```
 
-`pacto update` performs the checksum check, and `gh attestation verify` shows who built the binary. For a release without an attestation, `checksums.txt` shows only that the download matches what the release published and says nothing about who built it, so build from source at the tag if that matters.
+A checksum shows only that the download matches the release page. For a release without an attestation, build from source at the tag when who built it matters.
 
----
+## Next
 
-Next: [Quickstart](quickstart.md).
+Write your first contract in the [Quickstart](quickstart.md).

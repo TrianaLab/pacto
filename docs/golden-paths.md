@@ -7,7 +7,7 @@ service from it with `pacto init --from`. The fleet then links the new service
 back to the path it came from.
 
 This guide follows the `http-service` path of the
-[demo](examples/demo-tour.md#story-8-start-a-service-from-a-golden-path) from
+[demo](examples/dashboard-demo.md#start-a-service-from-a-golden-path) from
 both sides.
 
 ## Publish a golden path

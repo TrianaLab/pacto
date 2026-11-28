@@ -198,11 +198,7 @@ nav:
   # README.md uses the same three journeys.
   - Home: index.md
   - Get started:
-      - Try the live demo:
-          - examples/dashboard-demo.md
-          - Guided tour: examples/demo-tour.md
-          - Run it locally: examples/compose-demo.md
-          - Try it on Kubernetes: examples/kubernetes-demo.md
+      - Try the live demo: examples/dashboard-demo.md
       - Quickstart: quickstart.md
       - Installation: installation.md
       - Adopt Pacto in minutes:
@@ -215,6 +211,7 @@ nav:
           - Investigate a problem with Mira: investigate-a-problem.md
           - The fleet map: fleet-map.md
           - Measure what Pacto does: measure-what-pacto-does.md
+          - Run the demo with Docker Compose: examples/compose-demo.md
       - Impact:
           - Write and check contracts: developers.md
           - Generate contracts from what you already have: bootstrap-contracts.md
@@ -238,6 +235,7 @@ nav:
           - Member clusters: member-clusters.md
           - Deliver to member clusters: integrations/kubernetes/delivery-members.md
           - Verify a record: verify-a-record.md
+          - Run the delivery demo on Kubernetes: examples/kubernetes-demo.md
       - Extend:
           - Sit on top of any IDP: any-idp.md
           - Export services to Backstage: backstage.md

@@ -1,5 +1,5 @@
 ---
-# See the note on the sibling "Try it" pages.
+# Same boost as examples/dashboard-demo.md: a demo answers "what is this?".
 search:
   boost: 3
 ---
@@ -16,9 +16,11 @@ Use it to see Pacto work against real parts:
 - `pacto agent` watches the containers' network connections and reports a
   service that says it is up but serves nothing.
 
-It shows contracts and checks on running services. For the autonomy ladder,
-see the [browser demo](dashboard-demo.md). For delivery on a real cluster, see
-the [Kubernetes demo](kubernetes-demo.md).
+It shows contracts and checks on running services, with no cluster and no
+sign-in, so its sidebar shows no Delivery item. For the autonomy ladder, see
+the [browser demo](dashboard-demo.md); for delivery on a real cluster, see the
+[Kubernetes demo](kubernetes-demo.md). To run the dashboard against your own
+services, see [Dashboard container](../dashboard-docker.md).
 
 The demo is published as an OCI artifact that Docker Compose runs directly from
 the registry.
@@ -90,9 +92,8 @@ The second half is delivery, where Pacto ships changes and a person confirms
 what it may do on its own. Delivery runs on Kubernetes only; the
 [Kubernetes demo](kubernetes-demo.md) shows it.
 
-For the same moves at the command line, follow the
-[guided tour](demo-tour.md). Its seven stories go from listing a fleet to
-checking what a provider promises.
+For the same moves at the command line, follow
+[Ask the same questions from a terminal](dashboard-demo.md#step-3-of-3-ask-the-same-questions-from-a-terminal).
 
 ## Try the CLI in the demo
 
@@ -259,15 +260,6 @@ The demo's registry is zot because the demo needs the native Referrers
 API. `docker compose -p pacto-demo down -v`
 removes the registry volume and the evidence with it.
 
-## The other demos
+## Next
 
-- [Live dashboard demo](dashboard-demo.md): the same UI in your browser,
-  without Docker. The engine and a curated fleet are compiled to WebAssembly.
-- [Dashboard container](../dashboard-docker.md): the dashboard against your own
-  services.
-- [Kubernetes demo](kubernetes-demo.md): delivery: promotions, approvals,
-  rollbacks and signed records. This demo has no cluster and no sign-in, so its
-  dashboard's sidebar shows no Delivery item.
-
-Next: the [Quickstart](../quickstart.md) takes an empty directory to a validated
-contract and a caught breaking change in about five minutes.
+Write a contract of your own in the [Quickstart](../quickstart.md).

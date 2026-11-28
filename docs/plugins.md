@@ -23,7 +23,7 @@ temporary copy of the new service's files, and adds the files they return. See
 
 Both read files you already have and write contract inputs, so you can skip writing a schema by hand. **Pacto ships no deployment-artifact plugin.** To use `pacto generate helm`, write or install a `pacto-plugin-helm` yourself. Without a `pacto-plugin-helm` on your `PATH` it exits 1 with `plugin "helm" not found (looked for pacto-plugin-helm in $PATH and ~/.config/pacto/plugins/)`.
 
-See [Installation](installation.md#installing-the-official-plugins) for how to install them. Refer to each plugin's README for usage:
+The [installer script](installation.md#via-installer-script) installs both; `go install` and `make build` install neither. To install them by hand, download them from [pacto-plugins releases](https://github.com/TrianaLab/pacto-plugins/releases) and put them on your `PATH`. Without them, `pacto generate schema-infer` fails with `plugin "schema-infer" not found`. Refer to each plugin's README for usage:
 
 - [pacto-plugin-schema-infer](https://github.com/TrianaLab/pacto-plugins/tree/main/plugins/pacto-plugin-schema-infer)
 - [pacto-plugin-openapi-infer](https://github.com/TrianaLab/pacto-plugins/tree/main/plugins/pacto-plugin-openapi-infer)

@@ -92,7 +92,7 @@ def integration_docs_dirs() -> list[str]:
 
 def generated_paths() -> list[str]:
     # examples/demo/generated holds the guided tour's terminal transcripts. They
-    # are snippet-included into docs/examples/demo-tour.md, so the drift gate is
+    # are snippet-included into docs/examples/dashboard-demo.md, so the drift gate is
     # the only thing standing between "what pacto prints" and what the page
     # claims it prints -- FENCE_RE executes yaml and nothing else.
     paths = [os.path.join("docs", "cli-reference.md"),
@@ -193,7 +193,12 @@ def check_contracts(pacto_bin: str, md_files: list[str]) -> None:
                     refs: set[str] = set()
                     collect_local_refs(doc, refs)
                     for ref in refs:
-                        dest = os.path.join(tmp, ref)
+                        dest = os.path.normpath(os.path.join(tmp, ref))
+                        # A dependency ref such as ../orders points at a sibling
+                        # contract, which validate does not open; stubbing it
+                        # would write outside the temp dir.
+                        if not dest.startswith(tmp + os.sep):
+                            continue
                         os.makedirs(os.path.dirname(dest), exist_ok=True)
                         with open(dest, "w", encoding="utf-8") as fh:
                             # A stub has to be exactly as parseable as the real

@@ -105,7 +105,7 @@ Open and local dashboards serve the route without a token. Whenever
 `pacto export backstage` would write nothing, the route answers 503 naming why,
 and Backstage keeps the entities it had. A reader whose grants show nothing
 gets an empty catalog and Backstage drops every entity, so check the reader's
-RoleBinding first when Backstage empties. The [browser demo](examples/demo-tour.md) answers 503 on
+RoleBinding first when Backstage empties. The [browser demo](examples/dashboard-demo.md) answers 503 on
 purpose: its `edge-cluster` source is down. On a laptop, a partial bundle cache
 or an unreachable cluster does the same; try `--no-cache` or another kubeconfig.
 
@@ -205,7 +205,7 @@ hidden service or edge is only ever counted, never named.
 
 ## An exported Component
 
-This Component comes from the [demo](examples/demo-tour.md):
+This Component comes from the [demo](examples/dashboard-demo.md):
 
 ```yaml
 kind: Component

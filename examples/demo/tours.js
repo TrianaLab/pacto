@@ -347,7 +347,7 @@
   }, {
     title: "Recap",
     text: "You have now seen what runs, what state it is in, whether a change breaks anyone, what happens if a service goes away or regresses, who a change reaches, who owns a service and when its changes reached a Stage, what a provider promises, which clusters report here, where new services start, whether a platform offering is available and who can move off it, how a workload with no contract is declared and who owns an external system, all from contracts and observations.",
-    href: "../examples/demo-tour/",
+    href: "../examples/dashboard-demo/#step-3-of-3-ask-the-same-questions-from-a-terminal",
     linkText: "The same questions from a terminal"
   }];
 

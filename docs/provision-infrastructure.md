@@ -7,7 +7,7 @@ lets them control. The consumer contract is the request. Pacto validates it
 against the provider's published schema, and an adapter provisions the
 resource. Pacto then shows what the adapter reports back.
 
-This guide follows the PostgreSQL offering of the [demo](examples/demo-tour.md)
+This guide follows the PostgreSQL offering of the [demo](examples/dashboard-demo.md)
 from both sides.
 
 ## Publish an infrastructure contract

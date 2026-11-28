@@ -93,7 +93,7 @@ jobs:
               - 'pkg/finding/**'
               - 'cmd/gendocs/**'
               - 'release/release-manifest.json'
-              # docs/examples/demo-tour.md snippet-includes the transcripts in
+              # docs/examples/dashboard-demo.md snippet-includes the transcripts in
               # examples/demo/generated, and generated_paths() puts them under the
               # drift gate. Every beat's committed output comes from one of five
               # subsystems, so a change to any of them can drift the page: fleet

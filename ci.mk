@@ -399,7 +399,7 @@ ci-oci:
 ci-release-version:
 	bash release/orchestrator/test-release-version.sh
 
-# The guided tour's terminal transcripts (docs/examples/demo-tour.md). Generated
+# The guided tour's terminal transcripts (docs/examples/dashboard-demo.md). Generated
 # rather than transcribed, so docs-check's drift gate holds them to what the CLI
 # actually prints. Offline: it reads the committed demo fixture and nothing else.
 gen-demo-transcripts:

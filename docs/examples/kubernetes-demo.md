@@ -1,5 +1,5 @@
 ---
-# See the note on the sibling "Try it" pages.
+# Same boost as examples/dashboard-demo.md: a demo answers "what is this?".
 search:
   boost: 3
 ---
@@ -148,3 +148,7 @@ restored, alice and ops act through admin credentials that impersonate them,
 with a sign-in time the script makes up.
 
 To see the operational graph on its own, run `make e2e-operational-graph-up`.
+
+## Next
+
+Bring Pacto to your own cluster with [Adopt Pacto in minutes](../platform-engineers.md).

@@ -75,9 +75,9 @@ func TestDocsCheckPathsCoverDemoTranscripts(t *testing.T) {
 func TestTheDemoTourTeachesEveryRecordedCommand(t *testing.T) {
 	root := repoRoot(t)
 	// The tour is one page covering all six stories.
-	page, err := os.ReadFile(filepath.Join(root, "docs", "examples", "demo-tour.md"))
+	page, err := os.ReadFile(filepath.Join(root, "docs", "examples", "dashboard-demo.md"))
 	if err != nil {
-		t.Fatalf("read demo-tour.md: %v", err)
+		t.Fatalf("read dashboard-demo.md: %v", err)
 	}
 	doc := string(page)
 
