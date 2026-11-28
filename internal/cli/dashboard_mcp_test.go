@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/viper"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -598,4 +599,21 @@ func TestDashboardMCPKeepsMemberRoute(t *testing.T) {
 	expect(t, err == nil, "mount: %v", err)
 	_, hasMCP := opts.Outside["/mcp"]
 	expect(t, hasMCP && opts.Outside[memberlink.Path] != nil && opts.MCPServed, "outside routes: %v", opts.Outside)
+}
+
+// TestDashboardMCPServesSubscriptions: the dashboard's /mcp is live: an
+// agent that initializes gets a session it subscribes to change topics on,
+// with a person's token and with the NOTES fleet-only token alike.
+func TestDashboardMCPServesSubscriptions(t *testing.T) {
+	_, h := newDashMCP(t)
+	ts := httptest.NewServer(h)
+	defer ts.Close()
+	for _, token := range []string{"person", "viewer"} {
+		s, _ := connectAs(t, ts.URL+"/mcp", token, "2025-11-25")
+		r := s.InitializeResult().Capabilities.Resources
+		expect(t, s.ID() != "" && r != nil && r.Subscribe, "%s: session %q, resources %+v", token, s.ID(), r)
+		expect(t, s.Subscribe(context.Background(), &mcpsdk.SubscribeParams{URI: "pacto://changes/fleet"}) == nil, "%s subscribes", token)
+		res, err := s.ListResources(context.Background(), nil)
+		expect(t, err == nil && len(res.Resources) >= 4, "%s resources: %v %+v", token, err, res)
+	}
 }

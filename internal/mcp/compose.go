@@ -39,6 +39,9 @@ type Modes struct {
 	// State is what every server of this process shares (the snapshots
 	// cursors read); nil builds one for this server alone.
 	State *AgentState
+	// SessionID, when set, is the id of the one HTTP session this server
+	// answers: the session guard picks it before the session opens.
+	SessionID string
 	// publish is set by NewPublishServer, the one server that serves it.
 	publish bool
 }
@@ -107,6 +110,9 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 		state = NewAgentState()
 	}
 	opts := mcpsdk.ServerOptions{Instructions: instructionsFor(a, m)}
+	if m.SessionID != "" {
+		opts.GetSessionID = func() string { return m.SessionID }
+	}
 	var server *mcpsdk.Server
 	var src FleetQuerySource
 	live := m.Fleet != nil && m.Fleet.Live

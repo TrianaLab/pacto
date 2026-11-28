@@ -112,7 +112,9 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 	}
 	rm := remoteMCP{version: version, auth: a, cluster: id.cluster, newClient: d.dynamicFor,
 		claims: claimsFlags(func(name string) string { return v.GetString("dashboard." + name) })}
-	rm.modes = pactomcp.Modes{Transport: "http", Fleet: &pactomcp.FleetMode{Src: src, Opts: pactomcp.FleetOptions{
+	// The dashboard's fleet is always live: agents may subscribe to its
+	// change topics, read at the dashboard's own refresh interval.
+	rm.modes = pactomcp.Modes{Transport: "http", Fleet: &pactomcp.FleetMode{Src: src, Live: true, Refresh: fleetRefreshInterval, Opts: pactomcp.FleetOptions{
 		View: viewerFleetView(id.viewer), Impact: dashboardMCPImpact(svc, prov), DashboardURL: strings.TrimSuffix(resource, "/mcp")}}}
 	rm.authoring = dashboardAuthoring(v, svc, repos, rm.modes.Fleet, id.policyNS)
 	if rm.authoring.CreateService, err = dashboardMCPCreator(v, svc, rm.modes.Fleet, id.trust); err != nil {
@@ -126,8 +128,8 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 	rm.id = id
 	// ponytail: only a bundle can fail to register, and the dashboard serves
 	// none; check the error here once a mode that can fail is added.
-	mw, _ := rm.middleware()
-	s := mcpServe{auth: a, resource: resource, perRequest: mw}
+	s := mcpServe{auth: a, resource: resource}
+	_ = rm.serve(&s)
 	if a.oidc != nil {
 		s.issuer = issuer
 	}

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
@@ -318,7 +320,7 @@ func TestHubTicksOnItsOwn(t *testing.T) {
 		t.Errorf("refresh %v", h.refresh)
 	}
 	h.use(src.src, time.Millisecond)
-	server := newBareServer("test", mcpsdk.ServerOptions{})
+	server := connectedServer(t)
 	h.subscribe(context.Background(), server, "pacto://changes/fleet", watcher{})
 	defer h.remove(server, "")
 	src.set(changeQuery(t, feedNow.Add(time.Minute), svcAt{"pay", "1.0.0", "", ""}))
@@ -404,7 +406,7 @@ func TestHubDropsRefusedView(t *testing.T) {
 	refused := func(context.Context, *auth.TokenInfo, *fleet.Query) (*fleet.Query, error) {
 		return nil, refusal.New(refusal.ArgumentInvalid, "x", "no")
 	}
-	h.subscribe(context.Background(), newBareServer("test", mcpsdk.ServerOptions{}), "pacto://changes/fleet", watcher{view: refused})
+	h.subscribe(context.Background(), connectedServer(t), "pacto://changes/fleet", watcher{view: refused})
 	src.set(changeQuery(t, feedNow, svcAt{"pay", "1.0.0", "", ""}))
 	h.tick(context.Background())
 	if h.running() || len(h.watchers) != 0 {
@@ -438,7 +440,7 @@ func TestChangesCarryTheCaller(t *testing.T) {
 	}
 	h := newChangeHub()
 	h.use(staticFleet(changeQuery(t, feedNow)), time.Hour)
-	server := newBareServer("test", mcpsdk.ServerOptions{})
+	server := connectedServer(t)
 	sub, unsub := h.subscribeHandlers(&server, view)
 	extra := &mcpsdk.RequestExtra{TokenInfo: &auth.TokenInfo{UserID: "ana"}}
 	if err := sub(context.Background(), &mcpsdk.SubscribeRequest{Params: &mcpsdk.SubscribeParams{URI: "pacto://changes/fleet"}, Extra: extra}); err != nil {
@@ -451,6 +453,85 @@ func TestChangesCarryTheCaller(t *testing.T) {
 	read := changesHandler(h, staticFleet(changeQuery(t, feedNow)), view)
 	if _, err := read(context.Background(), &mcpsdk.ReadResourceRequest{Params: &mcpsdk.ReadResourceParams{URI: "pacto://changes/fleet"}, Extra: extra}); err != nil || !slices.Equal(seen, []string{"ana"}) {
 		t.Errorf("read as %v: %v", seen, err)
+	}
+}
+
+// connectedServer is a bare server with one client connected: the hub keeps
+// a watcher only while its server has a session.
+func connectedServer(t *testing.T) *mcpsdk.Server {
+	t.Helper()
+	server := newBareServer("test", mcpsdk.ServerOptions{})
+	t1, t2 := mcpsdk.NewInMemoryTransports()
+	if _, err := server.Connect(context.Background(), t1, nil); err != nil {
+		t.Fatal(err)
+	}
+	session, err := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "c", Version: "1"}, nil).Connect(context.Background(), t2, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	return server
+}
+
+// TestHubExpiresEndedAndPastSessions: a watcher whose session ended is
+// dropped, and one past its deadline is dropped and its session closed,
+// notified of nothing.
+func TestHubExpiresEndedAndPastSessions(t *testing.T) {
+	src := &swapFleet{q: changeQuery(t, feedNow)}
+	h := newChangeHub()
+	h.now = func() time.Time { return feedNow }
+	h.use(src.src, time.Hour)
+	ended := newBareServer("test", mcpsdk.ServerOptions{})
+	h.subscribe(context.Background(), ended, "pacto://changes/fleet", watcher{})
+	if len(h.watchers) != 0 || h.running() {
+		t.Error("a server with no session keeps its watcher")
+	}
+	past := connectedServer(t)
+	h.subscribe(context.Background(), past, "pacto://changes/fleet", watcher{deadline: feedNow.Add(time.Minute)})
+	if len(h.watchers) != 1 {
+		t.Fatal("a session before its deadline was dropped")
+	}
+	h.now = func() time.Time { return feedNow.Add(time.Minute) }
+	h.tick(context.Background())
+	if len(h.watchers) != 0 || h.running() {
+		t.Error("a session past its deadline keeps its watcher")
+	}
+	for range past.Sessions() {
+		t.Error("a session past its deadline stays open")
+	}
+}
+
+// TestSessionDeadlineReachesTheWatcher: the deadline the session guard puts
+// on a session's context is the watcher's.
+func TestSessionDeadlineReachesTheWatcher(t *testing.T) {
+	h := newChangeHub()
+	h.now = func() time.Time { return feedNow }
+	h.use(staticFleet(changeQuery(t, feedNow)), time.Hour)
+	server := connectedServer(t)
+	sub, _ := h.subscribeHandlers(&server, nil)
+	ctx := WithSessionDeadline(context.Background(), feedNow.Add(time.Hour))
+	if err := sub(ctx, &mcpsdk.SubscribeRequest{Params: &mcpsdk.SubscribeParams{URI: "pacto://changes/fleet"}}); err != nil {
+		t.Fatal(err)
+	}
+	if w := h.watching(); len(w) != 1 || !w[0].deadline.Equal(feedNow.Add(time.Hour)) {
+		t.Errorf("watchers %+v", w)
+	}
+	h.remove(server, "")
+}
+
+// TestSessionIDIsTheGuardsChoice: a server built for one HTTP session opens
+// it under the id the session guard picked.
+func TestSessionIDIsTheGuardsChoice(t *testing.T) {
+	server := mustNew("test", Authoring{}, Modes{SessionID: "picked"})
+	ts := httptest.NewServer(mcpsdk.NewStreamableHTTPHandler(func(*http.Request) *mcpsdk.Server { return server }, nil))
+	defer ts.Close()
+	s, err := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "c", Version: "1"}, nil).Connect(context.Background(), &mcpsdk.StreamableClientTransport{Endpoint: ts.URL}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	if s.ID() != "picked" {
+		t.Errorf("session %q", s.ID())
 	}
 }
 

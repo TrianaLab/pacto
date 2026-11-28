@@ -93,15 +93,18 @@ type watcher struct {
 	caller *auth.TokenInfo
 	ctx    context.Context
 	uris   map[string]bool
+	// deadline, when set, is when the review of the session's caller ends.
+	deadline time.Time
 }
 
 // watch is a watcher's state at one tick.
 type watch struct {
-	server *mcpsdk.Server
-	view   FleetView
-	caller *auth.TokenInfo
-	ctx    context.Context
-	uris   []string
+	server   *mcpsdk.Server
+	view     FleetView
+	caller   *auth.TokenInfo
+	ctx      context.Context
+	uris     []string
+	deadline time.Time
 }
 
 // changeHub diffs the fleet snapshots of the process while some agent
@@ -161,6 +164,7 @@ func (h *changeHub) observe(ctx context.Context) (prev, next *fleet.Query, chang
 // tick observes the source and notifies every watcher of the changes it may
 // see. A watcher whose view fails gets nothing and is dropped.
 func (h *changeHub) tick(ctx context.Context) {
+	h.expire()
 	prev, next, changes, err := h.observe(ctx)
 	if err != nil || len(changes) == 0 {
 		return
@@ -181,13 +185,32 @@ func (h *changeHub) tick(ctx context.Context) {
 	}
 }
 
+// expire drops the watchers whose sessions ended and those past their
+// deadline, whose sessions it closes: a caller whose review ended is told
+// nothing more and initializes again to be reviewed again.
+func (h *changeHub) expire() {
+	now := h.now()
+	for _, w := range h.watching() {
+		past := !w.deadline.IsZero() && !now.Before(w.deadline)
+		open := false
+		for ss := range w.server.Sessions() {
+			if open = true; past {
+				_ = ss.Close()
+			}
+		}
+		if past || !open {
+			h.remove(w.server, "")
+		}
+	}
+}
+
 // watching is every watcher as it is now.
 func (h *changeHub) watching() []watch {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	out := make([]watch, 0, len(h.watchers))
 	for s, w := range h.watchers {
-		out = append(out, watch{server: s, view: w.view, caller: w.caller, ctx: w.ctx, uris: slices.Sorted(maps.Keys(w.uris))})
+		out = append(out, watch{server: s, view: w.view, caller: w.caller, ctx: w.ctx, uris: slices.Sorted(maps.Keys(w.uris)), deadline: w.deadline})
 	}
 	return out
 }
@@ -283,7 +306,8 @@ func (h *changeHub) subscribeHandlers(server **mcpsdk.Server, view FleetView) (s
 		if req.Extra != nil {
 			caller = req.Extra.TokenInfo
 		}
-		h.subscribe(ctx, *server, req.Params.URI, watcher{view: view, caller: caller, ctx: context.WithoutCancel(ctx)})
+		deadline, _ := ctx.Value(deadlineKey{}).(time.Time)
+		h.subscribe(ctx, *server, req.Params.URI, watcher{view: view, caller: caller, ctx: context.WithoutCancel(ctx), deadline: deadline})
 		return nil
 	}
 	unsub = func(_ context.Context, req *mcpsdk.UnsubscribeRequest) error {
@@ -291,6 +315,15 @@ func (h *changeHub) subscribeHandlers(server **mcpsdk.Server, view FleetView) (s
 		return nil
 	}
 	return sub, unsub
+}
+
+type deadlineKey struct{}
+
+// WithSessionDeadline marks ctx, the context an HTTP session opens in, with
+// the time the review of its caller ends: after it the session is notified
+// of nothing and closed.
+func WithSessionDeadline(ctx context.Context, t time.Time) context.Context {
+	return context.WithValue(ctx, deadlineKey{}, t)
 }
 
 // topicURIs are the subscribable topic resources.

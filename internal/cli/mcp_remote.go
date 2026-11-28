@@ -47,9 +47,13 @@ type mcpServe struct {
 	// each request's caller).
 	server     *mcpsdk.Server
 	perRequest func(http.Handler) http.Handler
-	auth       mcpAuth
-	issuer     string
-	resource   string
+	// sessions, set over a live fleet, opens a stateful session for each
+	// initialize so its agent can subscribe to change topics; every other
+	// request stays on the stateless path.
+	sessions *sessionGuard
+	auth     mcpAuth
+	issuer   string
+	resource string
 	// remoteAuthoring: the server answers over HTTP and offers only
 	// pacto_schema from the contract tools (pactomcp.Authoring.Remote).
 	remoteAuthoring bool
@@ -89,6 +93,9 @@ func mcpHandler(s mcpServe) http.Handler {
 		}
 		return s.server
 	}, &mcpsdk.StreamableHTTPOptions{Stateless: s.perRequest != nil})
+	if s.sessions != nil {
+		h = s.sessions.handler(h)
+	}
 	if s.perRequest != nil {
 		h = s.perRequest(h)
 	}
@@ -371,7 +378,7 @@ func remoteCallerFor(cmd *cobra.Command, svc *app.Service, version string, args 
 		rm.reads = mcpDeliveryReads(id, rm.modes.Fleet, deliveryNarrowing(flagNamespaces(cmd)))
 		rm.installed, rm.installedAt = id.installedProbe(), id.installedAt()
 	}
-	if s.perRequest, err = rm.middleware(); err != nil {
+	if err = rm.serve(s); err != nil {
 		return err
 	}
 	s.remoteAuthoring = true
@@ -428,6 +435,41 @@ type remoteMCP struct {
 	// id is the dashboard's identity on its /mcp: members plan through it,
 	// as each caller may see them; nil reads no members.
 	id *dashboardIdentity
+}
+
+// serve sets s's per-request middleware and, over a live fleet, the session
+// guard, both over one AgentState. The servers the stateless path picks
+// declare no subscription: shared and fleet-only servers answer many
+// callers, and a subscription on one would notify all of them through the
+// first caller's view. Only a session's own server is live.
+func (rm remoteMCP) serve(s *mcpServe) error {
+	rm = rm.withAgentState()
+	stateless := rm
+	if f := rm.modes.Fleet; f != nil && f.Live {
+		quiet := *f
+		quiet.Live = false
+		stateless.modes.Fleet = &quiet
+		s.sessions = newSessionGuard(rm.sessionServer(fleetOnlyModes(rm.modes, authn.APIAudience(rm.cluster))))
+	}
+	var err error
+	s.perRequest, err = stateless.middleware()
+	return err
+}
+
+// sessionServer builds the server of one session, for its caller alone:
+// never the shared or fleet-only server another session reaches, since the
+// hub notifies every subscriber of a server. fleetOnly is the modes of a
+// caller whose token reads the fleet only.
+func (rm remoteMCP) sessionServer(fleetOnly pactomcp.Modes) func(context.Context, string) *mcpsdk.Server {
+	return func(ctx context.Context, id string) *mcpsdk.Server {
+		a, m := rm.authoring, rm.callerModes(ctx)
+		if reviewedFrom(ctx).fleetOnly {
+			a, m = fleetOnlyAuthoring(a), fleetOnly
+		}
+		m.SessionID = id
+		srv, _ := pactomcp.New(rm.version, a, m) // registered once at startup
+		return srv
+	}
 }
 
 // middleware names each request's caller and picks their server. The modes
@@ -518,17 +560,22 @@ func quietBundle(b *pactomcp.BundleMode) *pactomcp.BundleMode {
 // caller may see them, as the dashboard's own reads do. The bundle's notices
 // went out once at startup, so the per-request builds discard them.
 func (rm remoteMCP) perCallerBuild() func(context.Context) *mcpsdk.Server {
-	m := rm.modes
-	m.Bundle = quietBundle(m.Bundle)
 	return func(ctx context.Context) *mcpsdk.Server {
-		mm := m
-		if who := reviewedFrom(ctx); who.delivery != nil {
-			mm.Delivery = &pactomcp.DeliveryMode{API: rm.deliveryAPI(who.delivery), Writes: who.writes, Caller: who.caller,
-				Reads: rm.reads(who.delivery, remoteCallerKey(who.person)), CallerAt: time.Now(), Installed: rm.installed, InstalledAt: rm.installedAt}
-		}
-		srv, _ := pactomcp.New(rm.version, rm.authoring, mm) // registered once at startup
+		srv, _ := pactomcp.New(rm.version, rm.authoring, rm.callerModes(ctx)) // registered once at startup
 		return srv
 	}
+}
+
+// callerModes is rm's modes for the caller ctx names: with delivery, their
+// own delivery tools. The bundle's notices went out once at startup.
+func (rm remoteMCP) callerModes(ctx context.Context) pactomcp.Modes {
+	m := rm.modes
+	m.Bundle = quietBundle(m.Bundle)
+	if who := reviewedFrom(ctx); who.delivery != nil {
+		m.Delivery = &pactomcp.DeliveryMode{API: rm.deliveryAPI(who.delivery), Writes: who.writes, Caller: who.caller,
+			Reads: rm.reads(who.delivery, remoteCallerKey(who.person)), CallerAt: time.Now(), Installed: rm.installed, InstalledAt: rm.installedAt}
+	}
+	return m
 }
 
 // deliveryAPI is a caller's delivery tools over their client d: on the
