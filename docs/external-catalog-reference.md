@@ -229,7 +229,7 @@ Give it by digest:
 
 | Surface | Setting |
 |---|---|
-| `pacto fleet`, `pacto impact`, `pacto mcp`, `pacto stats`, `pacto tui` | `--external-catalog oci://REPOSITORY@sha256:DIGEST` |
+| `pacto fleet`, `pacto impact`, `pacto mcp`, `pacto stats` | `--external-catalog oci://REPOSITORY@sha256:DIGEST` |
 | `pacto init` | `--external-catalog` or `PACTO_EXTERNAL_CATALOG`, which `pacto pack`, `pacto push` and `pacto explain` also read |
 | `pacto dashboard` | `--external-catalog` or `PACTO_DASHBOARD_EXTERNAL_CATALOG` |
 | The operator-managed dashboard | Chart value `dashboard.externalCatalog` |

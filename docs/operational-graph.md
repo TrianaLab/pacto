@@ -332,5 +332,5 @@ demand and versioned by its as-of time.
   this graph
 - [The fleet map](fleet-map.md): the whole fleet on one map, its zoom
   levels, lenses and focus
-- [Fleet tools](fleet-tools.md): the dashboard, `pacto fleet` and the terminal UI
+- [Fleet tools](fleet-tools.md): the dashboard and `pacto fleet`
 - [MCP integration](mcp-integration.md): the three MCP tool families
