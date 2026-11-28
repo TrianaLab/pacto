@@ -206,14 +206,14 @@ tests:
     asserts:
       - matchRegex:
           path: spec.validations[0].expression
-          pattern: "object.metadata.labels\\['delivery.pacto.trianalab.io/managed-by'\\] : ''\\) ==\n\\(has\\(oldObject.metadata.labels\\)"
+          pattern: "object.metadata.labels\\['delivery.pacto.trianalab.io/managed-by'\\] : ''\\) ==\\s+\\(has\\(oldObject.metadata.labels\\)"
       - matchRegex:
           path: spec.validations[0].expression
           pattern: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:pacto-operator-delivery' \\|\\|\n?\\s*request.userInfo.groups.exists\\(g, g in \\['pacto:break-glass'\\]\\)$"
       - equal:
           path: spec.validations[0].message
           value: "WrittenByPacto: the delivery.pacto.trianalab.io/managed-by label marks a namespace Pacto manages: only the Pacto delivery promoter or break-glass changes it. Next: leave it to Pacto and read it with pacto delivery get <operation>"
-      - equal: {path: spec.validations[0].reason, value: Forbidden}
+      - equal: {path: "spec.validations[0].reason", value: Forbidden}
 
   - it: enabled=false renders no label policy either
     template: templates/delivery/namespace-guard.yaml

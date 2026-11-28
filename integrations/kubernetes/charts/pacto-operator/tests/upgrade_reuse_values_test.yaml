@@ -278,7 +278,7 @@ tests:
       idp.crossplane.install: true
       idp.namespaceGuard: null
     asserts:
-      - hasDocuments: {count: 2}
+      - hasDocuments: {count: 4}
       - matchRegex:
           path: spec.matchConditions[1].expression
           pattern: "g == 'system:serviceaccounts:NAMESPACE'"
