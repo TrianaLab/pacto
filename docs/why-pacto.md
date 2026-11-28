@@ -1,9 +1,9 @@
 # Why Pacto
 
-Pacto gives agents and teams the context of your organization: who owns each
-service, what it calls, which versions it accepts and what actually runs.
-Knowing which services a change breaks before it ships follows from that
-context.
+Pacto lets agents and people change your platform safely: every change goes
+through a contract and is checked against who it affects before it applies.
+The checks work because Pacto knows who owns each service, what it calls,
+which versions it accepts and what actually runs.
 
 Code review tells you whether a change is correct. It rarely tells you who the
 change breaks, because that knowledge sits in other teams' code. This page

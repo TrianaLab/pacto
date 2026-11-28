@@ -1,0 +1,9 @@
+extends: existence
+message: "'%s' is the retired headline. Say what Pacto lets you change, or name operational context."
+level: error
+ignorecase: true
+# The 2026-11-28 positioning: the promise is governed change, and the context
+# behind it is operational. tests/architecture/positioning_test.go applies the
+# same token to Go strings and Chart.yaml, where Vale cannot see.
+tokens:
+  - organi[sz]ational context

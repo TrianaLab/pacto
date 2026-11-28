@@ -19,7 +19,7 @@ func leadSentence(t *testing.T) string {
 	if m == nil {
 		t.Fatal("mkdocs.yml has no site_description")
 	}
-	return strings.TrimSpace(m[1])
+	return strings.Trim(strings.TrimSpace(m[1]), `"`)
 }
 
 // oneLine collapses the line wrapping of Markdown and HTML so a sentence
@@ -103,13 +103,13 @@ func TestLeadSentenceIsIdentical(t *testing.T) {
 	}
 }
 
-// pillars are the three equal pillars, in the order every first-contact
-// place gives them: delivery and the platform side third, never dropped.
-var pillars = []string{"Organizational and operational context", "Breaking-change impact", "Delivery and the platform side"}
+// rungs are the three rungs of the story, in the order every first-contact
+// place gives them: See, Gate, Deliver. Delivery is the third, never dropped.
+var rungs = []string{"See what runs", "Gate every change", "Deliver through Stages"}
 
-// TestPillarsInOrder holds the hero, README.md, `pacto --help` and the MCP
-// instructions to the three pillars in one order.
-func TestPillarsInOrder(t *testing.T) {
+// TestRungsInOrder holds the hero, README.md, `pacto --help` and the MCP
+// instructions to the three rungs in one order.
+func TestRungsInOrder(t *testing.T) {
 	places := map[string]string{
 		"README.md":                      oneLine(readRepoFile(t, "README.md")),
 		"overrides/home.html":            oneLine(readRepoFile(t, "overrides", "home.html")),
@@ -118,10 +118,10 @@ func TestPillarsInOrder(t *testing.T) {
 	}
 	for where, text := range places {
 		at := -1
-		for _, p := range pillars {
+		for _, p := range rungs {
 			i := strings.Index(text, p)
 			if i < 0 {
-				t.Errorf("%s does not name the pillar %q", where, p)
+				t.Errorf("%s does not name the rung %q", where, p)
 				break
 			}
 			if i < at {
@@ -132,9 +132,25 @@ func TestPillarsInOrder(t *testing.T) {
 	}
 }
 
+// headline is the landing's one H1.
+const headline = "Let agents change your platform safely."
+
+// TestHeadlineOnTheLanding pins the visible hero H1 and the hidden H1 in
+// docs/index.md that keeps Material from injecting its own.
+func TestHeadlineOnTheLanding(t *testing.T) {
+	hero := regexp.MustCompile(`<h1 class="pacto-hero__title">(.+?)</h1>`).FindStringSubmatch(readRepoFile(t, "overrides", "home.html"))
+	if hero == nil || regexp.MustCompile(`<[^>]+>`).ReplaceAllString(hero[1], "") != headline {
+		t.Errorf("overrides/home.html hero H1 is %q, want %q", hero, headline)
+	}
+	if !strings.Contains(readRepoFile(t, "docs", "index.md"), "<h1 hidden>"+headline+"</h1>") {
+		t.Errorf("docs/index.md has no hidden H1 %q", headline)
+	}
+}
+
 // bannedOutsideDocs mirrors .vale/styles/Pacto/Absolute.yml and Internal.yml
-// for the copy Vale cannot see: Go strings and Chart.yaml.
-var bannedOutsideDocs = regexp.MustCompile(`(?i)\b(?:prove[sn]|prove that|proof that|impossible|safe by construction|GitlessOps)\b`)
+// and the retired headline (Positioning.yml) for the copy Vale cannot see:
+// Go strings and Chart.yaml.
+var bannedOutsideDocs = regexp.MustCompile(`(?i)\b(?:prove[sn]|prove that|proof that|impossible|safe by construction|GitlessOps|organi[sz]ational context)\b`)
 
 // TestBannedWordsOutsideDocs applies the absolute-claim and retired-name
 // tokens to the CLI help, the MCP instructions and tool descriptions, and the
@@ -176,7 +192,7 @@ func TestBannedWordsOutsideDocs(t *testing.T) {
 
 // TestBannedWordsPatternBites keeps the scan from failing open.
 func TestBannedWordsPatternBites(t *testing.T) {
-	for _, s := range []string{"this proves it", "Impossible", "safe by construction", "GitlessOps"} {
+	for _, s := range []string{"this proves it", "Impossible", "safe by construction", "GitlessOps", "Organizational context"} {
 		if !bannedOutsideDocs.MatchString(s) {
 			t.Errorf("pattern misses %q", s)
 		}

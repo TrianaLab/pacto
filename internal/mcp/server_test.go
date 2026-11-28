@@ -166,7 +166,7 @@ func TestRemoteSchemaNamesNoFileTool(t *testing.T) {
 // line first and describes delivery as opt-in, promoting and gating within
 // approvals; delivery is out of Alpha, so no instruction says alpha.
 func TestInstructionsDescribeDeliveryAsOptIn(t *testing.T) {
-	for _, want := range []string{"Pacto is a contractual layer for agents over your platform, or your platform if you do not have one.", "is opt-in", "delivery promotes", "within the approvals"} {
+	for _, want := range []string{"Pacto is the control plane for what agents and people change in your platform: every change goes through a contract and is planned and checked against who it affects before it applies.", "is opt-in", "delivery promotes", "within the approvals"} {
 		if !strings.Contains(contractIntro, want) {
 			t.Errorf("contractIntro lacks %q", want)
 		}

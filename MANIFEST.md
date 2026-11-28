@@ -80,8 +80,9 @@ that comparison before it concludes anything.
 
 ## Tenets
 
-Pacto is a contractual layer for agents over your platform, or your platform
-if you do not have one. These tenets decide its design questions. They are
+Pacto is the control plane for what agents and people change in your
+platform: every change goes through a contract and is planned and checked
+against who it affects before it applies. These tenets decide its design questions. They are
 in priority order: when two conflict, the earlier one wins.
 
 1. **Every feature answers who a change breaks.** A feature belongs in Pacto

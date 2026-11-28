@@ -8,18 +8,43 @@ hide:
   - navigation
 ---
 
-<h1 hidden>Organizational context for agents.</h1>
+<h1 hidden>Let agents change your platform safely.</h1>
+
+## See, gate, deliver { #see-gate-deliver }
+
+Every change an agent or a person makes goes through the same three rungs.
+Start on the first and climb when you are ready.
+
+```mermaid
+flowchart LR
+  change["A change from an agent or a person"] --> see["See: who owns it, who calls it, where it runs"]
+  see --> gate["Gate: planned and checked against each consumer"]
+  gate --> deliver["Deliver: promoted through Stages"]
+```
+
+- **See what runs.** Pacto reads your contracts, registries and clusters and
+  answers who owns a service, what it calls and what runs where. Every answer
+  says what is declared, observed or inferred.
+- **Gate every change.** Each dependency records the versions it accepts, so a
+  change gets a verdict per consumer before it ships. What Pacto cannot
+  observe is Unknown, never counted as fine.
+- **Deliver through Stages.** When you opt in, Pacto promotes the versions the
+  contracts clear and holds the rest for a person to decide.
 
 ## Two ways to run it { #two-ways-to-run-it }
 
 <!-- TODO(494-rebase): 511-S9 renames profile idp to platform; write profile: platform (and its values) here once it lands. -->
 
-Pacto sits on top of the platform you already run, public such as Port,
-Humanitec or Backstage or one your organization built in house. When you have
-no platform, platform mode (`profile: idp`) provisions infrastructure through
-Crossplane and Flux applies every version. Either way your registry is the
-source of truth, a model called OCIOps: signed artifacts and evidence decide
-what runs where, and Git is optional.
+Both ways are stable and get the same three rungs:
+
+- **On top of your platform.** Pacto sits on the platform you already run,
+  public such as Port, Humanitec or Backstage or one your organization built
+  in house.
+- **Platform mode.** When you have no platform, platform mode (`profile: idp`)
+  provisions infrastructure through Crossplane and Flux applies every version.
+
+Either way your registry is the source of truth, a model called OCIOps: signed
+artifacts and evidence decide what runs where, and Git is optional.
 
 ## A contract { #a-contract }
 

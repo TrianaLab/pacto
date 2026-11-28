@@ -11,6 +11,11 @@ flowchart LR
   A -->|"HTTP: /mcp with a token"| D["Installed Pacto: services, owners, what runs and impact"]
 ```
 
+<!-- TODO(494-rebase): 515-S12 P6a writes the MIGRATION.md "Core 5" section; check the #core-5 anchor once it lands. -->
+
+An agent written against core 4 finds its tool and refusal-code maps in the
+[core 5 migration guide](https://github.com/TrianaLab/pacto/blob/main/MIGRATION.md#core-5).
+
 Words in links are defined in the [glossary](glossary.md): [MCP](glossary.md#mcp),
 [contract](glossary.md#contract), [bundle](glossary.md#bundle),
 [fleet](glossary.md#fleet), [delivery](glossary.md#delivery) and

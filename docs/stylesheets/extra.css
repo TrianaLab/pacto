@@ -609,6 +609,14 @@
   font: 500 13px/1.55 var(--md-code-font-family);
   animation: pacto-fade-up 0.6s ease 0.24s both;
 }
+/* Material's code-copy button (md-clipboard), placed in the line instead of
+   absolutely over a code block's corner. */
+.pacto-install .pacto-install__copy {
+  position: static;
+  flex: none;
+  align-self: center;
+  margin-left: 10px;
+}
 .pacto-install b {
   margin-right: 10px;
   color: var(--c-accent);

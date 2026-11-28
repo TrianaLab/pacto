@@ -9,14 +9,14 @@ relations lack, through three seams that need no Pacto code per platform.
 
 On the services your platform already lists, Pacto adds:
 
-- **Context**: who owns each service, what it offers, which services it calls
+- **See what runs**: who owns each service, what it offers, which services it calls
   and how Pacto knows each fact (declared, observed or inferred).
-- **Breaking-change impact**: the range each dependency accepts and whether the
+- **Gate every change**: the range each dependency accepts and whether the
   provider revisions Pacto reads from the registry satisfy it (the locked
   revision, or every published one), so `pacto impact` names the consumers a
   new version breaks. The versions a running target reaches show up in its
   conformance.
-- **Delivery and platform**: each service's runtime conformance and the
+- **Deliver through Stages**: each service's runtime conformance and the
   provisioning reports your platform sends back, read next to the contract.
 
 ## The three seams
