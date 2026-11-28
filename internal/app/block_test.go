@@ -10,6 +10,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -114,6 +115,9 @@ func TestBlockStartParity(t *testing.T) {
 			t.Fatal(err)
 		}
 		wantParity(t, w.svc, w.offerReq(from), p)
+		if got := string(p.Files[block.ProducersFile]); !strings.Contains(got, `name: "xbucket"`) || !strings.Contains(got, "observed: ") {
+			t.Fatalf("producers: %q", got)
+		}
 		w.login(personToken("admin@acme.com"))
 		r, err := w.svc.BlockKernel().Publish(kernelCtx(t.Context(), base), p, block.Approval{})
 		if err != nil || r.Repo != w.host+"/acme/offerings/xbucket" || r.Version != "1.0.0" || r.Digest == "" {
@@ -325,6 +329,46 @@ func TestBlockRegistryResolveServices(t *testing.T) {
 		t.Fatal("a missing bundle read")
 	}
 }
+
+// TestBlockRegistryHead: Head is the digest of a repository's newest
+// version, "" for a repository the registry does not hold or one with no
+// version tag; a listing that fails is the store's error. A published
+// producers file reads as producer requirements.
+func TestBlockRegistryHead(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	d := e.publishBundle(t, e.host+"/acme/web", "1.0.0", map[string]string{
+		"pacto.yaml":     "pactoVersion: \"2.5\"\nservice: {name: web, version: 1.0.0, offering: web}\n",
+		"producers.yaml": "producers:\n  - {name: aws, observed: k8s:crossplane-system/aws}\n"}, nil)
+	g := blockRegistry{e.svc}
+	if got, err := g.Head(t.Context(), e.host+"/acme/web"); err != nil || got != d {
+		t.Fatalf("%q %v", got, err)
+	}
+	if got, err := g.Head(t.Context(), e.host+"/acme/none"); err != nil || got != "" {
+		t.Fatalf("%q %v", got, err)
+	}
+	b, err := g.Resolve(t.Context(), block.Ref{Repo: e.host + "/acme/web", Digest: d})
+	if err != nil || len(b.Requires) != 1 || b.Requires[0].Kind != block.RequirementProducer || b.Requires[0].Observed != "k8s:crossplane-system/aws" {
+		t.Fatalf("%+v %v", b.Requires, err)
+	}
+	with := func(reg publish.Registry) context.Context {
+		return WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Store: reg}})
+	}
+	real := e.svc.store(DeclareRequest{})
+	if got, err := g.Head(with(untagged{real}), e.host+"/acme/web"); err != nil || got != "" {
+		t.Fatalf("untagged: %q %v", got, err)
+	}
+	if got, err := g.Head(with(&faultyRegistry{Registry: real, vanish: "1.0.0"}), e.host+"/acme/web"); err != nil || got != "" {
+		t.Fatalf("vanished: %q %v", got, err)
+	}
+	if _, err := g.Head(with(&faultyRegistry{Registry: real, tags: errors.New("timeout")}), e.host+"/acme/web"); err == nil {
+		t.Fatal("a failed listing read as no repository")
+	}
+}
+
+// untagged is a registry whose repositories hold no version tag.
+type untagged struct{ publish.Registry }
+
+func (untagged) Tags(context.Context, string) ([]string, error) { return []string{"latest"}, nil }
 
 // TestBlockRegistryList: the organization index lists the newest version
 // of each service, paged and filtered by kind; an index that is not there,

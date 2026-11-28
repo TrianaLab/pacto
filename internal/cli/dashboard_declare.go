@@ -664,9 +664,9 @@ func templateRefusal(t *fleet.InferredTemplate, subject string) *dashboard.Decla
 	case !t.Acceptable:
 		return refused(refusal.TemplateSourceUnverified, noTemplateSource, "")
 	case t.DeclaredAs != "":
-		return refused(refusal.TemplateNameTaken, "the golden path "+t.DeclaredAs+" already holds the name "+t.Name+": "+subject+" is its link, never accepted again", "")
+		return refused(refusal.NameTaken, "the golden path "+t.DeclaredAs+" already holds the name "+t.Name+": "+subject+" is its link, never accepted again", "")
 	case t.NameTaken:
-		return refused(refusal.TemplateNameTaken, "a service already holds the name "+t.Name+": "+subject+" is never accepted under it", "")
+		return refused(refusal.NameTaken, "a service already holds the name "+t.Name+": "+subject+" is never accepted under it", "")
 	}
 	return nil
 }

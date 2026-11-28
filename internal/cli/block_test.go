@@ -29,7 +29,11 @@ type fakePlanner struct {
 
 func (f fakePlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
 	*f.planned = c
-	return block.Plan{Name: c.Name, Declarations: []byte("service:\n  name: " + c.Name + "\n"), IntentDigest: "sha256:i"}, f.refuse
+	var files map[string][]byte
+	if c.Kind == block.KindOffering { // an inferred offering names the producer its detection observed
+		files = map[string][]byte{block.ProducersFile: []byte("producers:\n  - {name: " + c.Name + ", observed: k8s:db/" + c.Name + "}\n")}
+	}
+	return block.Plan{Name: c.Name, Declarations: []byte("service:\n  name: " + c.Name + "\n"), Files: files, IntentDigest: "sha256:i"}, f.refuse
 }
 
 func (f fakePlanner) Publish(_ context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
@@ -56,6 +60,8 @@ func (fakeRegistry) Resolve(_ context.Context, r block.Ref) (block.Block, error)
 func (fakeRegistry) List(_ context.Context, q block.ListQuery) (block.ListPage, error) {
 	return block.ListPage{Blocks: []block.Block{fakeOffering}, Next: "1", Partial: "the index was partial: " + q.Registry}, nil
 }
+
+func (fakeRegistry) Head(context.Context, string) (string, error) { return "", nil }
 
 // blockWorld is a pacto block run against a fake kernel.
 type blockWorld struct {

@@ -92,7 +92,7 @@ func TestKernelTestChecks(t *testing.T) {
 		{3, refusal.ContractInvalid, func(b *Block) {
 			b.Params["properties"].(map[string]any)["region"].(map[string]any)["x-pacto-tier"] = "sometimes"
 		}, trusted},
-		{4, refusal.ParameterOutOfRange, func(b *Block) { b.Params["properties"].(map[string]any)["storageGi"].(map[string]any)["default"] = 900 }, trusted},
+		{4, refusal.DefaultOutOfRange, func(b *Block) { b.Params["properties"].(map[string]any)["storageGi"].(map[string]any)["default"] = 900 }, trusted},
 		{4, refusal.ParameterOutOfRange, func(b *Block) { b.Params["maxProperties"] = 1 }, trusted},
 		{5, refusal.ParameterSensitive, func(b *Block) { b.Params["properties"].(map[string]any)["password"].(map[string]any)["default"] = "x" }, trusted},
 		{5, refusal.ParameterSensitive, func(b *Block) { b.Files["pacto.yaml"] = []byte("url: 'postgres://app:hunter2@db:5432/app'\n") }, trusted},

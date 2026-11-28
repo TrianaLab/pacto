@@ -12,9 +12,10 @@ import (
 
 // fakeRegistry holds blocks by repo@digest and lists them in order.
 type fakeRegistry struct {
-	blocks map[string]Block
-	order  []string
-	err    error
+	blocks  map[string]Block
+	order   []string
+	err     error
+	headErr error
 }
 
 func (f *fakeRegistry) add(b Block) *fakeRegistry {
@@ -51,19 +52,36 @@ func (f *fakeRegistry) List(_ context.Context, q ListQuery) (ListPage, error) {
 	return page, nil
 }
 
+// Head is the digest of the block last added under repo, "" for none.
+func (f *fakeRegistry) Head(_ context.Context, repo string) (string, error) {
+	if f.headErr != nil {
+		return "", f.headErr
+	}
+	for i := len(f.order) - 1; i >= 0; i-- {
+		if b := f.blocks[f.order[i]]; b.Ref.Repo == repo {
+			return b.Ref.Digest, nil
+		}
+	}
+	return "", nil
+}
+
 // fakePlanner records what it was asked and answers a plan per change.
 type fakePlanner struct {
 	changes   []Change
 	approvals []Approval
 	err       error
+	files     map[string][]byte
 }
+
+// observed is a producers file naming a producer a detection observed.
+var observed = map[string][]byte{ProducersFile: []byte("producers:\n  - name: pg\n    observed: k8s:db/pg\n")}
 
 func (f *fakePlanner) Plan(_ context.Context, c Change) (Plan, error) {
 	f.changes = append(f.changes, c)
 	if f.err != nil {
 		return Plan{}, f.err
 	}
-	return Plan{Declarations: []byte("service: " + c.Name), IntentDigest: "sha256:intent"}, nil
+	return Plan{Declarations: []byte("service: " + c.Name), Files: f.files, IntentDigest: "sha256:intent"}, nil
 }
 
 func (f *fakePlanner) Publish(_ context.Context, p Plan, a Approval) (Ref, error) {
@@ -78,7 +96,7 @@ func (f *fakePlanner) Publish(_ context.Context, p Plan, a Approval) (Ref, error
 func pinned(repo string) Ref { return Ref{Repo: repo, Version: "1.0.0", Digest: "sha256:" + repo} }
 
 func TestKernelPlanDispatchesByKind(t *testing.T) {
-	svc, off := &fakePlanner{}, &fakePlanner{}
+	svc, off := &fakePlanner{}, &fakePlanner{files: observed}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: svc, KindOffering: off}})
 	w := "billing/invoices"
 	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "invoices", Start: &Start{Workload: &w}})

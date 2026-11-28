@@ -69,6 +69,10 @@ type Target struct {
 // place named otherwise (a ladder, a cluster).
 type Use struct{ Service, Environment, Place string }
 
+// Object is one Kubernetes object as unstructured JSON, without importing
+// Kubernetes.
+type Object = map[string]any
+
 // Origin says where a block's draft came from.
 type Origin string
 
@@ -113,13 +117,22 @@ type Block struct {
 type Output struct{ Kind, Name string }
 
 // Requirement is one thing a block needs from elsewhere: a dependency, an
-// external system or a provider configuration. Ref is the OCI reference of
-// a required block; Readiness is the claim that checks an external
-// requirement once it is set up.
-type Requirement struct{ Kind, Name, Ref, Readiness string }
+// external system, a provider configuration, a producer or a slot. Ref is
+// the OCI reference of a required block; Readiness is the claim that checks
+// an external requirement once it is set up. A requirement whose Kind names
+// a block kind is a slot, filled by Ref and required unless Optional.
+// Observed is the detection that observed a producer Pacto never installs.
+type Requirement struct {
+	Kind, Name, Ref, Readiness string
+	Optional                   bool
+	Observed                   string
+}
 
-// RequirementExternal is the kind of a requirement on an external system.
-const RequirementExternal = "external"
+// The requirement kinds the kernel reads beyond slots.
+const (
+	RequirementExternal = "external"
+	RequirementProducer = "producer"
+)
 
 // Trust is whose signatures the installation accepts on a block.
 type Trust struct{ Signers []string }

@@ -225,7 +225,7 @@ func defaultsCheck(ctx context.Context, _ *Kernel, b Block) []refusal.Refusal {
 	var out []refusal.Refusal
 	eachNode(b, func(path string, m map[string]any) {
 		if d, has := m["default"]; has && !validation.ValueAccepted(m, d) {
-			out = append(out, *refusal.New(refusal.ParameterOutOfRange, path, fmt.Sprintf("the default %v is outside its own node", d)))
+			out = append(out, *refusal.New(refusal.DefaultOutOfRange, path, fmt.Sprintf("the default %v is outside its own node", d)))
 		}
 	})
 	if len(out) > 0 {
@@ -276,10 +276,14 @@ func sortedFiles(files map[string][]byte) []string {
 	return names
 }
 
-// outputsCheck: outputs name keys only, never a value, and every external
-// requirement has a readiness claim that checks it once set up.
+// outputsCheck: outputs name keys only, never a value, every external
+// requirement has a readiness claim that checks it once set up, and a
+// producers file reads.
 func outputsCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
 	var out []refusal.Refusal
+	if _, err := ReadProducers(b.Files[ProducersFile]); err != nil {
+		out = append(out, *refusal.New(refusal.ContractInvalid, ProducersFile, err.Error()))
+	}
 	for _, o := range b.Produces {
 		if o.Name == "" || strings.ContainsAny(o.Name, "=:") {
 			out = append(out, *refusal.New(refusal.ContractInvalid, "produces["+o.Kind+"]", fmt.Sprintf("output %q is no key name", o.Name)))

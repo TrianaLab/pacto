@@ -24,6 +24,15 @@ var planElsewhere = map[string]string{
 	"unknown environment":              "TestProvisionEnvironmentNotDeclaredRefused",
 	"raw claim in the deploy artifact": "TestRawInfraRefusedOnlyUnderIDP",
 	"golden path signature unverified": "internal/app TestCreateUnverifiedPathHeld",
+	"offering without producer":        "pkg/block TestOfferingWithoutProducerAtPublish",
+	"producer not found":               "pkg/block TestProducerNotFound",
+	"producer version missing":         "pkg/block TestProducerVersionMissing",
+	"name taken":                       "pkg/block TestNameTakenByAnotherBlock",
+	"name invalid":                     "pkg/block TestNameInvalidReplacesTemplateName",
+	"slot required":                    "pkg/block TestResolveSlots",
+	"slot type mismatch":               "pkg/block TestResolveSlots",
+	"default out of range":             "pkg/block TestDefaultOutsideNodeIsDefaultOutOfRange",
+	"bundled offering unavailable in a ladder environment": "pending 515-S8, the DM-09 rule's emitter",
 }
 
 // conformancePlanner is a planner that plans nothing: the rows are judged
@@ -47,6 +56,10 @@ func (g conformanceRegistry) Resolve(context.Context, block.Ref) (block.Block, e
 
 func (g conformanceRegistry) List(context.Context, block.ListQuery) (block.ListPage, error) {
 	return block.ListPage{}, nil
+}
+
+func (g conformanceRegistry) Head(context.Context, string) (string, error) {
+	return "", nil
 }
 
 // readConformance reads a file of the conformance fixtures.

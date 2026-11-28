@@ -115,6 +115,26 @@ func (g blockRegistry) Resolve(ctx context.Context, r block.Ref) (block.Block, e
 	return blockOf(r, b), nil
 }
 
+// Head is the digest of repo's newest version, "" when the registry holds
+// no such repository or no version in it, read through the registry the
+// caller's declare engine writes to.
+func (g blockRegistry) Head(ctx context.Context, repo string) (string, error) {
+	reg := g.s.store(blockCaller(ctx).Declare)
+	tags, err := reg.Tags(ctx, repo)
+	if err != nil {
+		return "", err
+	}
+	tag := newestTag(tags)
+	if tag == "" {
+		return "", nil
+	}
+	r, err := reg.Head(ctx, repo+":"+tag)
+	if err != nil || r == nil {
+		return "", err
+	}
+	return r.Digest, nil
+}
+
 // List is one page of the blocks the registry's organization index lists,
 // read newest entry per service, from the cursor (an entry index) and
 // filtered by kind. A page reads at most q.Limit entries, matching or not,
@@ -155,8 +175,9 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 // declares service.offering (its parameters are its one configuration's
 // inline schema; a ref or more than one configuration leaves them unread),
 // a golden path when it declares service.template, else a service; what it
-// requires is its configuration refs. Its signer is left unknown: nothing
-// here verified a signature.
+// requires is its configuration refs and the producers its producers file
+// names (one that does not read fails suite check 6). Its signer is left
+// unknown: nothing here verified a signature.
 func blockOf(r block.Ref, b *contract.Bundle) block.Block {
 	c := b.Contract
 	out := block.Block{Ref: r, Kind: block.KindService, Name: c.Service.Name, Version: c.Service.Version, Suite: c.Checks, Files: map[string][]byte{}}
@@ -192,6 +213,8 @@ func blockOf(r block.Ref, b *contract.Bundle) block.Block {
 		}
 		return nil
 	})
+	producers, _ := block.ReadProducers(out.Files[block.ProducersFile])
+	out.Requires = append(out.Requires, producers...)
 	return out
 }
 

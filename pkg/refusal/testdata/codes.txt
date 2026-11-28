@@ -39,8 +39,6 @@ VersionRequired
 TemplateNotFound
 TemplateCatalogUnset
 TemplateCatalogUnavailable
-TemplateNameInvalid
-TemplateNameTaken
 TemplateSourceUnverified
 ServiceExists
 GoldenPathNotDeclared
@@ -60,6 +58,8 @@ LadderInUse
 EnvironmentInUse
 CatalogInUse
 BlockInUse
+NameInvalid
+NameTaken
 VersionBumpRequired
 PublishSectionMissing
 SigningNeedsTransparencyLog
@@ -76,6 +76,7 @@ CheckoutNotClean
 ManifestRefused
 RawInfraInArtifact
 OtherEnvironmentValues
+ObjectNotLabeled
 OfferingNotAccepted
 DestructiveNeedsPerson
 ProviderCannotSatisfy
@@ -92,6 +93,12 @@ TierNotTunable
 OfferingAcceptanceUnknown
 ParameterRequired
 BlockSignatureUnverified
+OfferingWithoutProducer
+ProducerNotFound
+ProducerVersionMissing
+SlotRequired
+SlotTypeMismatch
+DefaultOutOfRange
 NoPrincipal
 SelfPrincipal
 NotAPerson

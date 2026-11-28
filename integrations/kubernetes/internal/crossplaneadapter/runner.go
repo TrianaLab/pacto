@@ -274,6 +274,9 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 	if err != nil {
 		return err.Error(), nil
 	}
+	if why := labelBlock(obj, c.ProvisionChange, p.Service, p.Environment, sch.version); why != "" {
+		return why, nil
+	}
 	ann := obj.GetAnnotations()
 	ann[AnnotationRevision], ann[AnnotationOfferingRef] = p.Revision, c.OfferingRepository+"@"+c.OfferingDigest
 	if existing != nil && existing.GetAnnotations()[AnnotationWrapPhase] == WrapManaged {

@@ -139,3 +139,103 @@ rows:
     admission: NamespaceNotOwned
     after_apply: n/a
     kind: NamespaceNotOwned
+  - name: offering without producer
+    fixture: ""
+    input: "an offering draft that names no producer in producers.yaml and hosts no composition"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: OfferingWithoutProducer
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: producer not found
+    fixture: ""
+    input: "producers.yaml names ref reg.io/acme/none@sha256:..., a repository the registry does not hold"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: ProducerNotFound
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: producer version missing
+    fixture: ""
+    input: "producers.yaml names a producer at a digest its repository does not hold"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: ProducerVersionMissing
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: name taken
+    fixture: ""
+    input: "a new offering block named pg whose repository already holds the service block pg"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: NameTaken
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: name invalid
+    fixture: ""
+    input: "a new block named Payments_API, which no contract can carry"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: NameInvalid
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: object not labeled
+    fixture: ""
+    input: "an object the adapter writes without pacto.trianalab.io/block-version (publish and pacto block test land with 512-S7b P6)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: slot required
+    fixture: ""
+    input: "a block whose required database slot (kind offering) no ref fills"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: SlotRequired
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: slot type mismatch
+    fixture: ""
+    input: "a block whose database slot (kind offering) is filled by a service block"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: SlotTypeMismatch
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: default out of range
+    fixture: ""
+    input: "a wrapped draft whose replicas default 0 is below its minimum 1"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: DefaultOutOfRange
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: bundled offering unavailable in a ladder environment
+    fixture: ""
+    input: "a golden path bundling an offering one environment of its ladder does not offer (DM-09; the other layers land with 515-S8)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: OfferingNotAccepted
+    admission: n/a
+    after_apply: n/a
+    kind: n/a

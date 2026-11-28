@@ -308,8 +308,8 @@ A refusal has the shape in [Refusals](#refusals). Its codes include:
 | `TemplateNotFound` | The catalog, read whole, holds no template with that name |
 | `TemplateCatalogUnset` | A `template:` subject with no Backstage URL to read it from |
 | `TemplateCatalogUnavailable` | The catalog could not be read whole, so a missing template is unknown |
-| `TemplateNameInvalid` | The subject is no `template:<namespace>/<name>`, or the name is no name a contract can carry |
-| `TemplateNameTaken` | A golden path or service already holds the name, or `<registry>/<name>` already holds a version |
+| `NameInvalid` | The subject is no `template:<namespace>/<name>`, or the name is no name a contract can carry |
+| `NameTaken` | A golden path or service already holds the name, or `<registry>/<name>` already holds a version |
 | `TemplateSourceUnverified` | The template comes from a detected catalog: set `dashboard.backstage.url` to accept it |
 | `OWNER_SIGNER_NOT_PERSON` | Only a person sets `service.owner`: an agent, CI or workload signer never does, whoever it acts for |
 | `OWNER_SIGNER_NOT_ALLOWED` | The person is no member of the current owner and no default approver |

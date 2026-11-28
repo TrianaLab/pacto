@@ -3,9 +3,13 @@ package block
 import (
 	"cmp"
 	"context"
+	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"sync"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/diff"
@@ -153,11 +157,13 @@ type Planner interface {
 	Publish(ctx context.Context, p Plan, a Approval) (Ref, error)
 }
 
-// Resolver reads published blocks: one by its pinned reference, and a page
-// of those a registry lists.
+// Resolver reads published blocks: one by its pinned reference, a page of
+// those a registry lists, and the digest of a repository's newest version
+// ("" when the repository holds none).
 type Resolver interface {
 	Resolve(ctx context.Context, r Ref) (Block, error)
 	List(ctx context.Context, q ListQuery) (ListPage, error)
+	Head(ctx context.Context, repo string) (digest string, err error)
 }
 
 // Options are a kernel's planners, its registry and how it reads the
@@ -225,7 +231,9 @@ func (k *Kernel) planner(kind Kind) (Planner, KindSpec, error) {
 // person, the edit's values are checked against the block they fill, then
 // the kind's planner drafts the declarations and the intent. A refused
 // change returns the plan with its refusals and the first as the error. A
-// kind whose schema cannot be read refuses every edit.
+// kind whose schema cannot be read refuses every edit. A name no contract
+// carries is NameInvalid and a new block whose repository holds another
+// block NameTaken; an offering names what produces it.
 // Deleting or retiring is refused until the kind checks what still uses
 // the block (in use unknown is never "not in use"), and so is an overlay,
 // which nothing reads yet.
@@ -241,8 +249,10 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 			"nothing checks what still uses it")}
 	case c.Edit != nil && len(c.Edit.Overlay) > 0:
 		p.Refusals = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "overlay", "an overlay is not accepted yet: narrow the values instead")}
+	case c.Start != nil && c.Name != "" && !contract.ValidSlug(c.Name):
+		p.Refusals = []refusal.Refusal{*refusal.New(refusal.NameInvalid, "name", fmt.Sprintf("%q is no name a contract can carry: a block is named in lower-case letters, digits and dashes, at most 63 characters", c.Name))}
 	default:
-		p.Refusals = append(k.schemaRead(ctx, spec, c), k.checkEdit(ctx, c)...)
+		p.Refusals = slices.Concat(k.schemaRead(ctx, spec, c), k.checkEdit(ctx, c), k.nameTaken(ctx, c))
 	}
 	if len(p.Refusals) > 0 {
 		return p, &p.Refusals[0]
@@ -250,7 +260,94 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	planned, err := pl.Plan(ctx, c)
 	planned.Kind, planned.Change, planned.Name = c.Kind, c, cmp.Or(planned.Name, c.Name)
 	planned.NeedsPerson = p.NeedsPerson
+	if err == nil && c.Kind == KindOffering {
+		if planned.Refusals = append(planned.Refusals, k.producersOf(ctx, planned)...); len(planned.Refusals) > 0 {
+			err = &planned.Refusals[0]
+		}
+	}
 	return planned, err
+}
+
+// nameTaken refuses a new block whose repository already holds a block of
+// another kind or name; a change with no start, registry or name starts no
+// new block here.
+func (k *Kernel) nameTaken(ctx context.Context, c Change) []refusal.Refusal {
+	if c.Start == nil || c.Registry == "" || c.Name == "" || k.o.Registry == nil {
+		return nil
+	}
+	repo := path.Join(c.Registry, c.Name)
+	head, err := k.o.Registry.Head(ctx, repo)
+	if err != nil {
+		return []refusal.Refusal{*refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+": "+err.Error()+"; whether the name is free is unknown")}
+	}
+	if head == "" {
+		return nil
+	}
+	b, rerr := k.resolve(ctx, Ref{Repo: repo, Digest: head})
+	if rerr != nil {
+		return []refusal.Refusal{*rerr}
+	}
+	if b.Kind != c.Kind || b.Name != c.Name {
+		return []refusal.Refusal{*refusal.New(refusal.NameTaken, "name", repo+" already holds the "+string(b.Kind)+" block "+b.Name+": a "+string(c.Kind)+
+			" block named "+c.Name+" cannot be published there")}
+	}
+	return nil
+}
+
+// producersOf checks what produces the offering plan p drafts: the
+// producers its producers file names, each pinned and held by the
+// registry, or a producer the draft hosts itself (a file of patches that
+// set the composed objects from the offering's parameters). An offering
+// with neither is OfferingWithoutProducer.
+func (k *Kernel) producersOf(ctx context.Context, p Plan) []refusal.Refusal {
+	reqs, err := ReadProducers(p.Files[ProducersFile])
+	if err != nil {
+		return []refusal.Refusal{*refusal.New(refusal.ContractInvalid, ProducersFile, err.Error())}
+	}
+	if len(reqs) == 0 && !hostsProducer(p.Files) {
+		return []refusal.Refusal{*refusal.New(refusal.OfferingWithoutProducer, ProducersFile, "the "+p.Name+" offering names no producer in "+ProducersFile+
+			" and hosts none, so nothing would make what a consumer asks for")}
+	}
+	var out []refusal.Refusal
+	for _, q := range reqs {
+		out = append(out, k.producerRule(ctx, q)...)
+	}
+	return out
+}
+
+// hostsProducer is whether one of files patches composed objects from the
+// offering's parameters: a YAML or JSON file with a fromFieldPath key.
+// ponytail: a key scan of each YAML or JSON file; the binding reader of
+// 512-S7b P4 reads the same keys in full.
+func hostsProducer(files map[string][]byte) bool {
+	for name, data := range files {
+		if !strings.HasSuffix(name, ".yaml") && !strings.HasSuffix(name, ".yml") && !strings.HasSuffix(name, ".json") {
+			continue
+		}
+		var doc any
+		if yaml.Unmarshal(data, &doc) == nil && hasKey(doc, "fromFieldPath") {
+			return true
+		}
+	}
+	return false
+}
+
+// hasKey is whether key is a map key anywhere in v.
+func hasKey(v any, key string) bool {
+	switch x := v.(type) {
+	case map[string]any:
+		if _, ok := x[key]; ok {
+			return true
+		}
+		for _, e := range x {
+			if hasKey(e, key) {
+				return true
+			}
+		}
+	case []any:
+		return slices.ContainsFunc(x, func(e any) bool { return hasKey(e, key) })
+	}
+	return false
 }
 
 // checkEdit is block.Check over the values c's edit gives the block they

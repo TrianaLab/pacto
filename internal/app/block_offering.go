@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"slices"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -26,7 +27,9 @@ type offeringPlanner struct{ s *Service }
 func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	switch c.Start.Name() {
 	case "inferred":
-		return planDeclared(ctx, pl.s, offeringRequest(ctx, c))
+		p, err := planDeclared(ctx, pl.s, offeringRequest(ctx, c))
+		p.Files = observedProducer(cmp.Or(c.Name, p.Name), c.Start.Inferred.String())
+		return p, err
 	case "wrap":
 		return planWrap(ctx, c)
 	}
@@ -40,6 +43,13 @@ func (pl offeringPlanner) Publish(ctx context.Context, p block.Plan, a block.App
 		return declareBlock(ctx, pl.s, offeringRequest(ctx, p.Change), p, a)
 	}
 	return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "start", "a wrapped draft is published from its folder: write the plan's files, review them, then run pacto publish in that folder")
+}
+
+// observedProducer is the producers file of an offering accepted from an
+// inferred contribution: the installation the detection observed, which
+// Pacto never installs.
+func observedProducer(name, detection string) map[string][]byte {
+	return map[string][]byte{block.ProducersFile: fmt.Appendf(nil, "producers:\n  - name: %q\n    observed: %q\n", name, detection)}
 }
 
 // offeringRequest is the caller's declare request accepting the offering c
