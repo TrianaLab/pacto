@@ -42,6 +42,10 @@ type ValidateOptions struct {
 	// against the policies the ROOT resolves. Off by default: it fetches every
 	// dependency, and a dependency's own policies stay its owner's business.
 	Closure bool
+	// Profile is the installation profile the contract is checked for
+	// (pacto block check --profile): under block.ProfilePlatform an offering
+	// reference that names no digest is an error, elsewhere a warning.
+	Profile string
 }
 
 // ValidateResult holds the result of the validate command. Stages lists every
@@ -109,6 +113,7 @@ func (s *Service) Validate(ctx context.Context, opts ValidateOptions) (*Validate
 	}
 	layers, refs := validation.ValidateStagesOfferingValuesApartAt(ctx, bundle.Contract, rawYAML, bundle.FS, resolver, s.env().now())
 	stages = append(stages, withOfferingSchemaRules(withBlockChecks(ctx, layers, bundle.Contract, bundle.FS, refs), bundle.Contract, bundle.FS)...)
+	withUnpinnedOfferings(stages, bundle.Contract, refs, opts.Profile)
 	stages = withExpiredEnvironments(stages, bundle.Contract, s.env().now())
 	stages = append(stages, s.guaranteeStage(ctx, ref, bundle.Contract))
 
@@ -192,6 +197,34 @@ func withOfferingSchemaRules(stages []validation.Stage, c *contract.Contract, fs
 	}
 	stages[i].Warnings = append(stages[i].Warnings, r.Warnings...)
 	return stages
+}
+
+// unreadProfile ends an unpinned offering warning when no profile was
+// given: the same reference is an error under the platform profile.
+const unreadProfile = "; profile not read: under profile " + block.ProfilePlatform + " this is an error (pacto block check --profile " + block.ProfilePlatform + ")"
+
+// withUnpinnedOfferings adds to the configuration-refs stage
+// OfferingRefNotPinned for each offering reference of c that names no
+// digest (block.UnpinnedOfferings): an error under profile, the platform
+// profile, a warning otherwise, saying so when no profile was given. nil
+// refs (an earlier stage failed) add nothing.
+func withUnpinnedOfferings(stages []validation.Stage, c *contract.Contract, refs validation.ConfigRefs, profile string) {
+	if refs == nil {
+		return
+	}
+	st := &stages[slices.IndexFunc(stages, func(s validation.Stage) bool { return s.Name == "configuration-refs" })]
+	found, refused := block.UnpinnedOfferings(c, refs, block.Facts{Profile: profile})
+	for _, r := range found {
+		msg := r.Message + ". Next: " + r.CLI
+		switch {
+		case refused:
+			addError(st, contract.ValidationError{Path: r.Path, Code: string(r.Code), Message: msg})
+		case profile == "":
+			st.Warnings = append(st.Warnings, contract.ValidationWarning{Path: r.Path, Code: string(r.Code), Message: r.Message + unreadProfile + ". Next: " + r.CLI})
+		default:
+			st.Warnings = append(st.Warnings, contract.ValidationWarning{Path: r.Path, Code: string(r.Code), Message: msg})
+		}
+	}
 }
 
 // addNote records block.Check's note n on configuration cfgName as a
@@ -522,6 +555,9 @@ func rerunCommand(ref string, opts ValidateOptions) string {
 	}
 	if opts.Closure {
 		args = append(args, "--closure")
+	}
+	if opts.Profile != "" {
+		args = append(args, "--profile", opts.Profile)
 	}
 	for _, f := range opts.Overrides.ValueFiles {
 		args = append(args, "-f", f)

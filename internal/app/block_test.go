@@ -72,6 +72,7 @@ func TestBlockStartParity(t *testing.T) {
 		e.at()
 		legacy := e.createReq(t, OfferingPick{Offering: "postgresql", Values: map[string]any{"storageGi": 40}, Environments: map[string]map[string]any{"prod": {"storageGi": 60}}},
 			OfferingPick{Offering: "redis", Values: map[string]any{"memoryMi": 128}})
+		legacy.Create.Trust = e.signPath(t)
 		base := claimBase(e.declareEnv)
 		from := *legacy.Create
 		from.Path, from.Owner, from.Offerings = "", "", nil

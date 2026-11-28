@@ -34,12 +34,16 @@ func newValidateCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
   pacto validate --readiness my-service
 
   # Also check every dependency against this contract's policies
-  pacto validate --closure my-service`,
+  pacto validate --closure my-service
+
+  # Check for an installation in profile idp: every offering reference must pin a digest
+  pacto validate --profile idp my-service`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path := optionalArg(args)
 			checkReadiness, _ := cmd.Flags().GetBool("readiness")
 			closure, _ := cmd.Flags().GetBool("closure")
+			profile, _ := cmd.Flags().GetString("profile")
 			format := v.GetString(outputFormatKey)
 
 			sp := startSpinner(cmd, format, "Validating")
@@ -48,6 +52,7 @@ func newValidateCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 				Overrides: getOverrides(cmd),
 				Readiness: checkReadiness,
 				Closure:   closure,
+				Profile:   profile,
 			})
 			sp.Stop()
 			if err != nil {
@@ -68,6 +73,7 @@ func newValidateCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 
 	cmd.Flags().Bool("readiness", false, "also check the readiness gate: fail if the derived readiness score is below the declared (or default 100) minScore. Opt-in because gate evaluation is time-dependent (check expiry is compared against the run time), which would otherwise make plain validation non-deterministic")
 	cmd.Flags().Bool("closure", false, "also check every contract in the dependency closure against the policies this contract resolves. Fails when a dependency cannot be resolved and warns about deprecated interfaces of direct dependencies. Fetches each dependency once")
+	cmd.Flags().String("profile", "", "the installation profile the contract is checked for: under idp an offering reference that names no digest is an error, under any other a warning")
 	addOverrideFlags(cmd)
 
 	return cmd

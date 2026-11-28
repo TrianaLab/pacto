@@ -11,6 +11,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -24,6 +25,7 @@ var planElsewhere = map[string]string{
 	"unknown environment":              "TestProvisionEnvironmentNotDeclaredRefused",
 	"raw claim in the deploy artifact": "TestRawInfraRefusedOnlyUnderIDP",
 	"golden path signature unverified": "internal/app TestCreateUnverifiedPathHeld",
+	"offering reference not pinned":    "TestUnpinnedRefSameCodeCheckAndGate",
 }
 
 // conformancePlanner is a planner that plans nothing: the rows are judged
@@ -168,5 +170,34 @@ func TestConformancePlan(t *testing.T) {
 				t.Fatalf("Kernel.PlanChange answered %v, the table says %s", codes, row.Plan)
 			}
 		})
+	}
+}
+
+// TestUnpinnedRefSameCodeCheckAndGate: the conformance fixture's tag-only
+// offering reference is OfferingRefNotPinned from the check pacto check
+// runs (block.UnpinnedOfferings, refused under the platform profile), from
+// the provision gate (Unknown, held) and from Kernel.PlanChange.
+func TestUnpinnedRefSameCodeCheckAndGate(t *testing.T) {
+	c, err := contract.Parse(strings.NewReader(string(readConformance(t, "conformance/unpinned/pacto.yaml"))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, offering := conformanceOffering(t, "pg")
+	r.Ref = c.Configurations[0].Ref
+	found, refused := block.UnpinnedOfferings(c, validation.ConfigRefs{"database": r}, block.Facts{Profile: block.ProfilePlatform})
+	if !refused || len(found) != 1 || found[0].Code != refusal.OfferingRefNotPinned {
+		t.Fatalf("check: %v %v", refused, found)
+	}
+	to := consumer(c2, "", r)
+	in := provisionIn(Revision{}, to)
+	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Unknown || v.Citation["code"] != string(refusal.OfferingRefNotPinned) {
+		t.Fatalf("gate: %+v", v)
+	}
+	unpinned := offering.Ref
+	unpinned.Digest = ""
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: conformancePlanner{}}, Registry: conformanceRegistry{offering}})
+	p, _ := k.PlanChange(t.Context(), block.Change{Kind: block.KindService, Name: "orders", Edit: &block.Edit{Block: &unpinned}})
+	if len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.OfferingRefNotPinned || p.IntentDigest != "" {
+		t.Fatalf("kernel: %+v", p)
 	}
 }

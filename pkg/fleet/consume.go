@@ -47,15 +47,16 @@ func consumeSnippet(snap *FleetSnapshot, provider *ServiceRecord, newest *Contra
 	}
 	var b strings.Builder
 	writeDeprecation(&b, provider.Name, newest.Version, c.Service.Lifecycle)
+	pinned := consumePinned(repo, newest)
 	if sn.Dependency {
 		sn.Compatibility = majorRange(newest.Version)
-		sn.Entries.Dependency = &contract.Dependency{Name: provider.Name, Ref: sn.Ref, Required: true, Compatibility: sn.Compatibility}
+		sn.Entries.Dependency = &contract.Dependency{Name: provider.Name, Ref: cmp.Or(pinned, sn.Ref), Required: true, Compatibility: sn.Compatibility}
 		writeDependency(&b, sn.Entries.Dependency)
 	}
 	if sn.Configuration {
 		var skeletons []string
-		sn.Entries.Configurations, skeletons = configurationRefs(snap, provider, newest, sn.Ref)
-		writeConfigurationRefs(&b, sn.Entries.Configurations, skeletons)
+		sn.Entries.Configurations, skeletons = configurationRefs(snap, provider, newest, cmp.Or(pinned, versionedRef(sn.Ref, newest.Version)))
+		writeConfigurationRefs(&b, sn.Entries.Configurations, skeletons, pinned != "")
 	}
 	if sn.Policy {
 		sn.Entries.Policy = &contract.Policy{Name: provider.Name, Ref: sn.Ref}
@@ -90,6 +91,28 @@ func consumeRepo(snap *FleetSnapshot, provider *ServiceRecord, newest *ContractR
 	return ""
 }
 
+// consumePinned is newest's reference in repo pinned to its version and
+// digest (oci://<repo>:<version>@<digest>), "" when newest was not read
+// from repo, so its digest is not one repo serves.
+func consumePinned(repo string, newest *ContractRevision) string {
+	read, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(cmp.Or(newest.ResolvedRef, newest.RequestedRef)))
+	if read != repo || newest.Digest == "" {
+		return ""
+	}
+	return versionedRef(contract.OCIScheme+repo, newest.Version) + "@" + newest.Digest
+}
+
+// versionedRef is ref tagged with version, ref alone when there is none.
+//
+// ponytail: a version with build metadata ("+") is no valid tag; the
+// digest still pins it.
+func versionedRef(ref, version string) string {
+	if version == "" {
+		return ref
+	}
+	return ref + ":" + version
+}
+
 // writeDeprecation writes a comment saying version of name is deprecated,
 // nothing when it is not.
 func writeDeprecation(b *strings.Builder, name, version string, l *contract.InterfaceLifecycle) {
@@ -115,14 +138,10 @@ func writeDependency(b *strings.Builder, d *contract.Dependency) {
 }
 
 // configurationRefs is one configuration entry per required configuration of
-// rev, pinned to rev's version, named after the provider (and the
+// rev, each referencing ref, named after the provider (and the
 // configuration when there are several entries), with a selector when rev
 // declares more than one configuration, plus the values block YAML of each.
 func configurationRefs(snap *FleetSnapshot, provider *ServiceRecord, rev *ContractRevision, ref string) ([]ConsumeConfiguration, []string) {
-	if rev.Version != "" {
-		// ponytail: a version with build metadata ("+") is no valid tag; pacto lock pins it by digest.
-		ref += ":" + rev.Version
-	}
 	var required []contract.Configuration
 	for _, cfg := range rev.Contract.Configurations {
 		if cfg.Required {
@@ -154,9 +173,14 @@ func configurationRefs(snap *FleetSnapshot, provider *ServiceRecord, rev *Contra
 }
 
 // writeConfigurationRefs writes the configurations block of a consume snippet
-// from its entries and the values block YAML of each.
-func writeConfigurationRefs(b *strings.Builder, entries []ConsumeConfiguration, skeletons []string) {
-	b.WriteString("# values and configuration need pactoVersion \"2.4\"; run pacto lock to pin the reference\nconfigurations:\n")
+// from its entries and the values block YAML of each, asking for pacto
+// lock when the entries pin no digest.
+func writeConfigurationRefs(b *strings.Builder, entries []ConsumeConfiguration, skeletons []string, pinned bool) {
+	b.WriteString("# values and configuration need pactoVersion \"2.4\"")
+	if !pinned {
+		b.WriteString("; run pacto lock to pin the reference")
+	}
+	b.WriteString("\nconfigurations:\n")
 	for i, e := range entries {
 		fmt.Fprintf(b, "  - name: %s\n    ref: %s\n", e.Name, e.Ref)
 		if e.ProviderConfiguration != "" {

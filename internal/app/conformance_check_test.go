@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v4/internal/testutil"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -29,13 +31,13 @@ func TestConformanceCheck(t *testing.T) {
 	if err := contract.DecodeYAML(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	svc := NewService(&testutil.MockBundleStore{}, nil)
+	svc := conformanceService()
 	for _, row := range doc.Rows {
 		if row.Check == "n/a" {
 			continue
 		}
 		t.Run(row.Name, func(t *testing.T) {
-			res, err := svc.Validate(t.Context(), ValidateOptions{Path: filepath.Join(conformanceDir, "conformance", row.Fixture)})
+			res, err := svc.Validate(t.Context(), ValidateOptions{Path: filepath.Join(conformanceDir, "conformance", row.Fixture), Profile: block.ProfilePlatform})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -49,6 +51,37 @@ func TestConformanceCheck(t *testing.T) {
 				t.Fatalf("pacto check answered %v, the table says %s: %+v", codes, row.Check, res.Errors)
 			}
 		})
+	}
+}
+
+// conformanceService validates against a registry whose every reference
+// pulls the conformance offering pg.
+func conformanceService() *Service {
+	return NewService(&testutil.MockBundleStore{PullFn: func(context.Context, string) (*contract.Bundle, error) {
+		return loadLocalBundle(filepath.Join(conformanceDir, "conformance", "pg"))
+	}}, nil)
+}
+
+// TestUnpinnedRefExitCodes: pacto check --profile idp refuses the
+// fixture's tag-only offering reference with OfferingRefNotPinned and
+// Next: pacto lock; with no profile it passes with the warning, which
+// says the profile was not read; under another profile it warns alone.
+func TestUnpinnedRefExitCodes(t *testing.T) {
+	path := filepath.Join(conformanceDir, "conformance", "unpinned")
+	idp, err := conformanceService().Validate(t.Context(), ValidateOptions{Path: path, Profile: block.ProfilePlatform})
+	if err != nil || idp.Valid || len(idp.Errors) != 1 || idp.Errors[0].Code != string(refusal.OfferingRefNotPinned) ||
+		!strings.HasSuffix(idp.Errors[0].Message, "Next: pacto lock") || !strings.Contains(idp.Next, "pacto validate --profile idp") {
+		t.Fatalf("%+v %v", idp, err)
+	}
+	for profile, unread := range map[string]bool{"": true, "hardened": false} {
+		res, err := conformanceService().Validate(t.Context(), ValidateOptions{Path: path, Profile: profile})
+		if err != nil || !res.Valid {
+			t.Fatalf("%q: %+v %v", profile, res, err)
+		}
+		i := slices.IndexFunc(res.Warnings, func(w contract.ValidationWarning) bool { return w.Code == string(refusal.OfferingRefNotPinned) })
+		if i < 0 || strings.Contains(res.Warnings[i].Message, "profile not read") != unread || !strings.HasSuffix(res.Warnings[i].Message, "Next: pacto lock") {
+			t.Fatalf("%q: %+v", profile, res.Warnings)
+		}
 	}
 }
 

@@ -242,15 +242,19 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	}
 	planned, err := pl.Plan(ctx, c)
 	planned.Kind, planned.Change, planned.Name = c.Kind, c, cmp.Or(planned.Name, c.Name)
-	planned.NeedsPerson = p.NeedsPerson
+	planned.NeedsPerson = append(p.NeedsPerson, planned.NeedsPerson...)
 	return planned, err
 }
 
 // checkEdit is block.Check over the values c's edit gives the block they
-// fill, nil when the edit fills none.
+// fill, nil when the edit fills none. A block named by no digest is
+// OfferingRefNotPinned: the values would fill whatever it resolves to next.
 func (k *Kernel) checkEdit(ctx context.Context, c Change) []refusal.Refusal {
 	if c.Edit == nil || c.Edit.Block == nil {
 		return nil
+	}
+	if r := *c.Edit.Block; r.Digest == "" {
+		return []refusal.Refusal{*refusal.New(refusal.OfferingRefNotPinned, r.String(), r.String()+" names no digest, so what it resolves to may change")}
 	}
 	b, err := k.resolve(ctx, *c.Edit.Block)
 	if err != nil {

@@ -90,6 +90,7 @@ IdentityProviderNotAllowed
 PublicRouteWithoutTLS
 DefaultOutOfRange
 SchemaTooLarge
+OfferingRefNotPinned
 NoPrincipal
 SelfPrincipal
 NotAPerson

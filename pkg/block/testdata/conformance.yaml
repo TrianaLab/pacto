@@ -10,7 +10,8 @@
 # the stories that own them; a story that adds a code appends its row.
 # check reads no installation list: a field closed against one is a note
 # (ALLOWED_LIST_UNCHECKED) there, and the plan judges it against the
-# installation's lists.
+# installation's lists. check runs under the platform profile (pacto block
+# check --profile idp), where an unpinned offering reference is an error.
 rows:
   - name: out of range
     fixture: out-of-range
@@ -142,6 +143,16 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: offering reference not pinned
+    fixture: unpinned
+    input: "ref: oci://reg.example/offerings/postgresql:16.1.0, a tag with no digest, under the platform profile (a warning under any other)"
+    form: n/a
+    mcp: OfferingRefNotPinned
+    check: OfferingRefNotPinned
+    plan: OfferingRefNotPinned
+    admission: n/a
+    after_apply: n/a
+    kind: OfferingRefNotPinned
   - name: offering not accepted
     fixture: ""
     input: "an offering the caller may not consume, inferred, hidden or absent"

@@ -68,6 +68,10 @@ type CreateFrom struct {
 	// targets, nil when they are not read (then the gate checks them at
 	// plan); a nil AllowedFor reads none.
 	AllowedFor func(env string) *validation.AllowedLists
+	// SignedOnly holds a golden path whose signature no template key
+	// verified (unknown or unverified) with BlockSignatureUnverified, for
+	// a person: the block planner never creates from one.
+	SignedOnly bool
 }
 
 // OfferingPick is the values a create sets on one offering: once for every
@@ -149,6 +153,8 @@ const (
 	serviceExistsText  = "%s is already taken in this registry: pick another name, or adopt your own service with pacto declare"
 	noWorkloadYet      = "a created service has no workload yet"
 	unverifiedPathNote = "the golden path's signature is not verified (" + string(refusal.BlockSignatureUnverified) + "): it is held for a person, who reviews and signs what it creates; an agent's create stays a draft"
+	heldPathText       = "the golden path %s has no verified signature (%s)"
+	whoSigns           = "it is held for a person: one who holds a template key the trust config names signs it, or passes --trust with the key that signed it"
 	envValuesNote      = "pacto init sets no per-environment value: the environment files this plan publishes hold them, and the published files (the zip or pacto pull) carry them"
 )
 
@@ -179,6 +185,9 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 	r, err := pl.s.InitFrom(ctx, InitOptions{Dir: pl.dir, Name: name, Owner: c.Owner, Registry: path.Dir(repo)}, InitFrom{From: c.Path, Trust: c.Trust})
 	if err != nil {
 		return err
+	}
+	if sig := signatureStep(r.Steps); c.SignedOnly && sig.Status != fleet.StepStatusDone {
+		return refusal.New(refusal.BlockSignatureUnverified, c.Path, fmt.Sprintf(heldPathText, c.Path, sig.Detail))
 	}
 	valuesFile, err := pl.applyOfferings(ctx)
 	if err != nil {

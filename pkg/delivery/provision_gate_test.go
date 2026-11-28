@@ -140,7 +140,7 @@ func TestProvisionUnpinnedRefIsUnknown(t *testing.T) {
 	r := offeringRef(c3, pgSchema, false)
 	r.Ref = "oci://reg.example/offerings/postgresql:1.0.0"
 	v := verdictOf(t, planOf(provisionIn(Revision{}, consumer(c2, "", r))), GateOffering)
-	if v.Result != Unknown || v.Citation["next"] != "pacto lock" {
+	if v.Result != Unknown || v.Citation["next"] != "pacto lock" || v.Citation["code"] != string(refusal.OfferingRefNotPinned) {
 		t.Fatalf("got %+v", v)
 	}
 }

@@ -149,7 +149,7 @@ func TestKernelPlanChecksTheEditFirst(t *testing.T) {
 		reg  Resolver
 		code refusal.Code
 	}{
-		{Ref{Repo: "reg.io/acme/postgresql", Version: "1.0.0"}, reg, refusal.BlockRefNotPinned},
+		{Ref{Repo: "reg.io/acme/postgresql", Version: "1.0.0"}, reg, refusal.OfferingRefNotPinned},
 		{pinned("reg.io/acme/gone"), reg, refusal.NotFound},
 		{ref, &fakeRegistry{err: errors.New("registry down")}, refusal.RegistryUnreadable},
 		{ref, nil, refusal.RegistryUnreadable},

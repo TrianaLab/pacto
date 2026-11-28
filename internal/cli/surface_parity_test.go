@@ -354,6 +354,7 @@ func authoringRows() []surfaceRow {
 		alike("", "pacto_create", "", whyNoCreateFlag, "config-properties", "data-loss-impact", "data-shared-across-instances", "data-survives-restart",
 			"dependencies", "description", "interfaces", "metadata", "stores-data", "version", "workload"),
 		alike("validate", "", "", "checks of pacto validate that pacto_check runs through its suggestions; the dashboard validates nothing", "closure", "readiness", "set", "values"),
+		alike("validate", "", "", whyProfile, "profile"),
 		alike("explain", "", "", "overrides the CLI applies to a local contract before explaining it; pacto_check reads the contract as it is", "set", "values"),
 		alike("", "pacto_edit", "", whyNoEdit, "add-config-properties", "add-configuration-refs", "add-dependencies", "add-environments", "add-interfaces",
 			"add-policy-refs", "data-loss-impact", "data-shared-across-instances", "data-survives-restart", "domain", "dry-run", "lifecycle", "name",
@@ -496,6 +497,9 @@ func offeringRows() []surfaceRow {
 	}
 }
 
+// whyProfile is why --profile has no MCP or HTTP twin.
+const whyProfile = "pacto_check reports an unpinned offering reference as OfferingRefNotPinned, a warning that says the profile was not read; the provision gate holds it under every profile"
+
 // blockRows map the pacto block family. The pacto_block_* tools and the
 // /api/block routes land with 510-S10; until then each row says so.
 func blockRows() []surfaceRow {
@@ -514,6 +518,7 @@ func blockRows() []surfaceRow {
 		alike("block get", "", "", why, "output"),
 		alike("block test", "", "", why, "output"),
 		alike("block check", "", "", why, "readiness", "closure", "set", "values"),
+		alike("block check", "", "", whyProfile, "profile"),
 		alike("block plan", "", "", why, "values", "values-json", "environment-values", "output", "registry", "namespace", "dir", "offering", "from-draft"),
 		alike("block publish", "", "", why, "start", "values", "values-json", "environment-values", "output", "registry", "namespace", "dir", "version",
 			"owner", "offering", "detected", "contribution-trust", "backstage-url", "from-draft", "plan", "intent", "draft", "on-behalf-of", "delivery-trust"),

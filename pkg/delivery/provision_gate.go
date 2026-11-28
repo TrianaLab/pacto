@@ -162,7 +162,7 @@ func offeringGate(in PlanInput, plan ProvisionPlan) Verdict {
 func offeringNotes(in PlanInput, r validation.ResolvedConfigRef) []note {
 	slug := r.Offering.Service.Offering
 	if _, _, digest := contract.SplitOCIRef(r.Ref); digest == "" {
-		return []note{{result: Unknown, code: "", next: "pacto lock",
+		return []note{{result: Unknown, code: refusal.OfferingRefNotPinned, next: "pacto lock",
 			msg: "configuration " + r.Name + " names offering " + slug + " by " + r.Ref + ", which pins no digest; run pacto lock"}}
 	}
 	for _, fsys := range []fs.FS{r.OfferingFS, r.ProviderFS} {
