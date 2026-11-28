@@ -724,6 +724,9 @@ func printOfferingProvider(w io.Writer, p fleet.OfferingProvider) {
 	if p.CurrentRevision != nil {
 		_, _ = fmt.Fprintf(w, "    current: %s\n", p.CurrentRevision.Label)
 	}
+	if p.Signature != nil {
+		_, _ = fmt.Fprintf(w, "    publisher: %s (signature %s)\n", p.Publisher, p.Signature.Status)
+	}
 	if l := lifecycleText(p.Lifecycle); l != "" {
 		_, _ = fmt.Fprintf(w, "    lifecycle: %s\n", l)
 	}

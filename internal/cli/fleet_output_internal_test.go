@@ -1052,3 +1052,16 @@ func TestFleetGetPrintsExtensionChecks(t *testing.T) {
 		t.Errorf("got:\n%s\nwant:\n%s", buf.String(), want)
 	}
 }
+
+// TestPrintOfferingTextPublisher: a provider with a current revision names
+// who signed it beside the signature status; one without prints no line.
+func TestPrintOfferingTextPublisher(t *testing.T) {
+	var buf bytes.Buffer
+	printOfferingText(&buf, &fleet.OfferingDetailData{Providers: fleet.OfferingProvidersPreview{Items: []fleet.OfferingProvider{
+		{Service: fleet.EntityRef{Label: "pg"}, Signature: &fleet.BundleSignature{Status: fleet.SignatureUnverified}, Publisher: "trianalab"},
+		{Service: fleet.EntityRef{Label: "kv"}},
+	}}})
+	if got := buf.String(); strings.Count(got, "publisher:") != 1 || !strings.Contains(got, "    publisher: trianalab (signature unverified)\n") {
+		t.Errorf("offering text:\n%s", got)
+	}
+}

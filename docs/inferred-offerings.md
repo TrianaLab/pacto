@@ -90,8 +90,8 @@ producer, its classes, when it was made and the command that accepts it:
 
 ```text
 $ pacto fleet offerings --inferred --detected k8s:pacto-system/pacto-operator-detected --discover ghcr.io/acme
-OFFERING  PROVENANCE  FROM                                                        CLASSES       ASOF
-xbucket   inferred    CompositeResourceDefinition xbuckets.storage.acme.io gen 2  large, small  2026-11-23T10:02:00Z
+OFFERING  PROVENANCE  FROM                                                        CLASSES       ASOF                  PUBLISHER
+xbucket   inferred    CompositeResourceDefinition xbuckets.storage.acme.io gen 2  large, small  2026-11-23T10:02:00Z  -
                       producer crossplane-6f1c
           accept: pacto block plan offering/xbucket --start inferred:ghcr.io/acme/pacto-inferred/crossplane-6f1c/services:xbucket_0.0.0-inferred.2.0 --detected k8s:pacto-system/pacto-operator-detected --registry <registry> --version <version> --owner <team>
 asOf 2026-11-23T10:05:00Z  completeness complete
@@ -174,8 +174,8 @@ offering page adds it to the provider:
 
 ```text
 $ pacto fleet offerings
-OFFERING    PROVENANCE  FROM                                      CLASSES  ASOF
-postgresql  declared    ghcr.io/acme/offerings/postgresql 16.1.0  -        2026-11-23T10:00:00Z
+OFFERING    PROVENANCE  FROM                                      CLASSES  ASOF                  PUBLISHER
+postgresql  declared    ghcr.io/acme/offerings/postgresql 16.1.0  -        2026-11-23T10:00:00Z  acme
             drift: source object changed since accepted (now generation 4)
 asOf 2026-11-23T10:05:00Z  completeness complete  (+1 inferred: pacto fleet offerings --inferred)
 ```

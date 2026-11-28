@@ -4176,6 +4176,8 @@ export interface components {
             /** @enum {string} */
             lifecycle?: "supported" | "deprecated" | "sunset" | "unknown";
             nameInferred?: components["schemas"]["Contract.Inferred"];
+            /** @description On a golden path row: its newest revision declares no readiness checks */
+            noReadiness?: boolean;
             /** Format: int64 */
             nonCompliant?: number;
             offering?: string;
@@ -4185,6 +4187,13 @@ export interface components {
             owned?: number;
             owner?: string;
             parentService?: string;
+            /** @description On an offering list row: who signed its visible providers' current revisions, at most 3. Never says whether an offering is accepted */
+            publishers?: string[] | null;
+            /**
+             * Format: int64
+             * @description On an offering list row: how many more publishers than Publishers lists
+             */
+            publishersMore?: number;
             /** @description The first repository URL of an inferred service's group, on list rows */
             repository?: string;
             scope?: string;
@@ -8653,7 +8662,11 @@ export interface components {
             offeringProvenance: "declared" | "observed";
             ownership?: components["schemas"]["ProductOwnership"];
             policies: components["schemas"]["ProductPoliciesPreview"];
+            /** @description Who signed the provider's current revision: a GitHub owner, an email, key:<fingerprint>, unsigned or not checked. Never says whether it is accepted */
+            publisher?: string;
             service: components["schemas"]["ProductRef"];
+            /** @description The signature check of the provider's current revision: who signed it, whether an installation rule, pin or policy accepted it */
+            signature?: components["schemas"]["Fleet.BundleSignature"];
             successor?: components["schemas"]["ProductSuccessorInfo"];
             summary?: string;
             versions: components["schemas"]["ProductProviderVersions"];
@@ -8916,6 +8929,8 @@ export interface components {
             /** @enum {string} */
             lifecycle?: "supported" | "deprecated" | "sunset" | "unknown";
             nameInferred?: components["schemas"]["Contract.Inferred"];
+            /** @description On a golden path row: its newest revision declares no readiness checks */
+            noReadiness?: boolean;
             /** Format: int64 */
             nonCompliant?: number;
             offering?: string;
@@ -8925,6 +8940,13 @@ export interface components {
             owned?: number;
             owner?: string;
             parentService?: string;
+            /** @description On an offering list row: who signed its visible providers' current revisions, at most 3. Never says whether an offering is accepted */
+            publishers?: string[] | null;
+            /**
+             * Format: int64
+             * @description On an offering list row: how many more publishers than Publishers lists
+             */
+            publishersMore?: number;
             /** @description The first repository URL of an inferred service's group, on list rows */
             repository?: string;
             scope?: string;

@@ -120,3 +120,17 @@ func TestFleetEntitiesConsumableCarriesAllowed(t *testing.T) {
 		t.Errorf("host with no installation read = %+v", h)
 	}
 }
+
+// TestFleetEntitiesOfferingPublishers: an offering row tells an agent who
+// signed its providers through the same fleet type the dashboard reads.
+func TestFleetEntitiesOfferingPublishers(t *testing.T) {
+	var out fleet.EntityList
+	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(consumableFleet(t), false, nil), map[string]any{"kind": "offering"}), &out)
+	got := map[string][]string{}
+	for _, e := range out.Entities {
+		got[e.Key] = e.Publishers
+	}
+	if !reflect.DeepEqual(got, map[string][]string{"postgresql": {"ci"}, "redis": {"not checked"}}) {
+		t.Errorf("publishers = %v", got)
+	}
+}

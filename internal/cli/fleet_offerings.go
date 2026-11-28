@@ -220,18 +220,27 @@ func printOfferingRows(w io.Writer, res *fleetOfferings, detected string) {
 		return
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "OFFERING\tPROVENANCE\tFROM\tCLASSES\tASOF")
+	_, _ = fmt.Fprintln(tw, "OFFERING\tPROVENANCE\tFROM\tCLASSES\tASOF\tPUBLISHER")
 	for _, o := range res.Offerings {
 		if f := o.InferredOffering; f != nil {
 			printInferredOffering(tw, o, f, detected)
 			continue
 		}
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t-\t%s\n", o.Label, fleet.DeclarationDeclared, orDash(o.From), timeText(o.AsOf))
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t-\t%s\t%s\n", o.Label, fleet.DeclarationDeclared, orDash(o.From), timeText(o.AsOf), publishersText(o.EntityRef))
 		for _, d := range o.Drift {
 			_, _ = fmt.Fprintf(tw, "\t%s\n", driftLine(d))
 		}
 	}
 	_ = tw.Flush()
+}
+
+// publishersText is who signed an offering row's providers, or a dash.
+func publishersText(e fleet.EntityRef) string {
+	t := orDash(strings.Join(e.Publishers, ", "))
+	if e.PublishersMore > 0 {
+		t += fmt.Sprintf(" +%d more", e.PublishersMore)
+	}
+	return t
 }
 
 // printInferredOffering prints an inferred offering's row, its producer and
@@ -242,7 +251,7 @@ func printInferredOffering(w io.Writer, o fleetOffering, f *fleet.InferredOfferi
 		from += fmt.Sprintf(" gen %d", f.Generation)
 	}
 	classes := orDash(strings.Join(f.Classes, ", "))
-	_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", f.Offering, fleet.DeclarationInferred, from, classes, timeText(f.AsOf))
+	_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t-\n", f.Offering, fleet.DeclarationInferred, from, classes, timeText(f.AsOf))
 	_, _ = fmt.Fprintf(w, "\t\tproducer %s\n", f.Producer)
 	accept := app.DeclareRequest{Service: fleet.OfferingSubjectPrefix + f.Offering, From: o.From, Detected: cmp.Or(detected, "k8s:<namespace>/<configmap>")}.Command("")
 	if f.AcceptedAs != nil {
