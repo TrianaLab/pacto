@@ -28,11 +28,13 @@ ci: ci-static ci-gates ci-engine ci-dashboard ci-integration-kubernetes ci-e2e-e
 # tests/architecture holds the structural rules about the repository itself (core
 # must stay k8s-free, collector docs exist, fleet routes stay neutral, the OTel
 # path stays offline, the U+00A7 checker really rejects the glyph); tests/release
-# holds the one-publisher, demo-ref and release-plan gates. Both live under
-# /tests/, which ci-test EXCLUDES (grep -v /tests/), so they get their own leg
-# here and an ALWAYS-run CI job — a gate that never runs is not a gate.
+# holds the one-publisher, demo-ref and release-plan gates; tests/catalog holds
+# the starter catalog's static checks (closed, tiered, pinned, no credential).
+# All live under /tests/, which ci-test EXCLUDES (grep -v /tests/), so they get
+# their own leg here and an ALWAYS-run CI job — a gate that never runs is not a
+# gate.
 ci-gates:
-	go test ./tests/architecture/... ./tests/release/...
+	go test ./tests/architecture/... ./tests/catalog/... ./tests/release/...
 
 # Static leg: engine + kubernetes integration static gates.
 ci-static: ci-static-engine
@@ -522,7 +524,7 @@ verify-k8s-standalone:
 # it loads a program into the kernel, so it is covered by `make test-ebpf` (a
 # privileged container) and the kind e2e shards, not by unit tests.
 # COVER_PKGS is the package set behind the 100% gate; `make coverage` reuses it.
-COVER_LIST = go list ./... | grep -v /tests/ | grep -v /testutil | grep -v /cmd/gendocs | grep -v /cmd/genbundle | grep -v /cmd/genexternalcatalog | grep -v /examples/ | grep -v /internal/runtimewatch/ebpf
+COVER_LIST = go list ./... | grep -v /tests/ | grep -v /testutil | grep -v /cmd/gendocs | grep -v /cmd/genbundle | grep -v /cmd/genexternalcatalog | grep -v /cmd/gencatalogpack | grep -v /examples/ | grep -v /internal/runtimewatch/ebpf
 COVER_PKGS = $$($(COVER_LIST))
 
 # ENGINE_SHARD splits ci-engine over two CI runners (the ci-engine matrix in

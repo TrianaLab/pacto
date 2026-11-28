@@ -66,6 +66,9 @@ jobs:
             kubernetes:
               - 'integrations/kubernetes/**'
               - 'go.work'
+              # The starter catalog, which xrdoffering's starter test maps
+              # with the operator's XRD mapper.
+              - 'catalog/**'
               # The core packages the operator module compiles in, as in the e2e
               # filter: a change there alone must still run the operator's unit
               # tests, coverage gate, chart checks and envtest.
@@ -866,7 +869,8 @@ jobs:
             *) exit "$rc" ;;
           esac
 
-  # Cross-cutting architecture + release gates (tests/architecture + tests/release).
+  # Cross-cutting architecture, catalog and release gates (tests/architecture,
+  # tests/catalog and tests/release).
   # These live under /tests/ which the ci-engine coverage run EXCLUDES, so without
   # this leg the import-boundary, one-publisher and demo-ref gates never run in CI.
   # No path filter: it ALWAYS runs so a gate can never be silently skipped-green.

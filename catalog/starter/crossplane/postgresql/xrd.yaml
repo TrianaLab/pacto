@@ -1,0 +1,56 @@
+# A PostgreSQL database for one service. The offering's class picks the
+# Composition (the named size); version is set once. Status names the
+# Secret CloudNativePG writes the connection details into.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: postgresqls.catalog.pacto.trianalab.io
+spec:
+  group: catalog.pacto.trianalab.io
+  names: {kind: PostgreSQL, plural: postgresqls}
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: A PostgreSQL database for one service, run by CloudNativePG in its namespace.
+          properties:
+            spec:
+              type: object
+              required: [version]
+              properties:
+                version:
+                  type: string
+                  description: The PostgreSQL major version, set once.
+                  enum: ["16", "17", "18"]
+                  default: "17"
+                  x-kubernetes-validations:
+                    - {rule: self == oldSelf, message: version is set once}
+                storageGi:
+                  type: integer
+                  description: The volume size of each instance in GiB.
+                  minimum: 1
+                  maximum: 500
+                  default: 10
+                backupRetentionDays:
+                  type: integer
+                  description: How many days of backups and write-ahead log are kept, with backupBucket.
+                  minimum: 1
+                  maximum: 35
+                  default: 7
+                backupBucket:
+                  type: string
+                  description: The bucket the database archives its write-ahead log and daily base backups to, for point-in-time recovery. Without it the database keeps no backup.
+                  pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+                  maxLength: 63
+                  x-kubernetes-validations:
+                    - {rule: self == oldSelf, message: backupBucket is set once}
+            status:
+              type: object
+              properties:
+                secretName:
+                  type: string
+                  description: The Secret holding the database's connection details (uri, host, port, dbname, user, password).

@@ -21,7 +21,7 @@ func valid() Pack {
 	return Pack{Name: "starter", Version: "1.2.0", Entries: []Entry{
 		{Name: "postgresql", Kind: KindOffering, Ref: "ghcr.io/x/catalog/postgresql@" + dg, Version: "1.0.0"},
 		{Name: "go-http", Kind: KindTemplate, Ref: "ghcr.io/x/catalog/go-http@" + dg, Version: "1.0.0", References: []string{"postgresql"}},
-		{Name: "pg-package", Kind: KindPackage, Ref: "localhost:5000/x/pg@" + dg, Version: "1.0.0"},
+		{Name: "postgresql", Kind: KindPackage, Ref: "localhost:5000/x/pg@" + dg, Version: "1.0.0"},
 	}}
 }
 
@@ -31,7 +31,7 @@ func TestPackRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, err := Decode(b)
-	if err != nil || p.Entries[1].References[0] != "postgresql" || p.Entries[0].Repo() != "ghcr.io/x/catalog/postgresql" || p.Entries[0].Digest() != dg {
+	if err != nil || p.Entries[1].References[0] != "postgresql" || p.Entries[2].Path() != "crossplane/postgresql" || p.Entries[0].Path() != "postgresql" || p.Entries[0].Repo() != "ghcr.io/x/catalog/postgresql" || p.Entries[0].Digest() != dg {
 		t.Fatal(p, err)
 	}
 }

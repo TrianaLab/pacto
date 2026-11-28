@@ -62,6 +62,15 @@ func (e Entry) Repo() string {
 	return repo
 }
 
+// Path is where e lands under a registry: <name>, a package under
+// crossplane/<name>, so an offering and the package behind it share a name.
+func (e Entry) Path() string {
+	if e.Kind == KindPackage {
+		return "crossplane/" + e.Name
+	}
+	return e.Name
+}
+
 // Digest is the digest e's source is pinned by.
 func (e Entry) Digest() string {
 	_, d, _ := strings.Cut(e.Ref, "@")
@@ -93,12 +102,12 @@ func (p Pack) Validate() error {
 	case len(p.Entries) == 0 || len(p.Entries) > MaxEntries:
 		return fmt.Errorf("the pack lists %d entries; a pack lists 1 to %d", len(p.Entries), MaxEntries)
 	}
-	names := map[string]bool{}
+	names, paths := map[string]bool{}, map[string]bool{}
 	for _, e := range p.Entries {
-		if names[e.Name] {
-			return fmt.Errorf("entry %s is listed twice", e.Name)
+		if paths[e.Path()] {
+			return fmt.Errorf("entry %s is listed twice", e.Path())
 		}
-		names[e.Name] = true
+		names[e.Name], paths[e.Path()] = true, true
 	}
 	for i, e := range p.Entries {
 		if err := e.validate(names); err != nil {

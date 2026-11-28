@@ -245,10 +245,7 @@ func (pl catalogPlanner) planEntry(ctx context.Context, e catalogpack.Entry, reg
 // targetRepo is where e lands: <registry>/<name>, a package under
 // <registry>/crossplane/<name>.
 func targetRepo(registry string, e catalogpack.Entry) string {
-	if e.Kind == catalogpack.KindPackage {
-		return registry + "/crossplane/" + e.Name
-	}
-	return registry + "/" + e.Name
+	return registry + "/" + e.Path()
 }
 
 // Publish plans p's change again and, when it still has p's intent digest,

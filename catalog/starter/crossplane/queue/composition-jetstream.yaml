@@ -1,0 +1,173 @@
+# Class jetstream of Queue: one NATS server with JetStream in the XR's
+# namespace and one file-backed stream that keeps each message for
+# retentionHours. It composes the server's configuration, a 10 GiB volume,
+# a Deployment, a Service, a NetworkPolicy that admits only pods of the
+# same namespace, a Job that creates the stream (creating a stream with the
+# same configuration again succeeds) and the ConfigMap a service reads to
+# connect. Images are pinned by digest; each tag names the release the
+# digest was read from.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: jetstream
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1alpha1, kind: Queue}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $url := printf "nats://%s.%s.svc:4222" $name $xr.metadata.namespace }}
+            {{- $observed := default (dict) .observed.resources }}
+            {{- $available := 0 }}
+            {{- with index $observed "server" }}
+            {{- $available = default 0 .resource.status.availableReplicas }}
+            {{- end }}
+            {{- $created := 0 }}
+            {{- with index $observed "stream" }}
+            {{- $created = default 0 .resource.status.succeeded }}
+            {{- end }}
+            ---
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: {{ $name }}-server
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: server-config
+                gotemplating.fn.crossplane.io/ready: "True"
+            data:
+              nats.conf: |
+                port: 4222
+                max_payload: {{ mul $xr.spec.maxMessageKiB 1024 }}
+                jetstream { store_dir: /data }
+            ---
+            apiVersion: v1
+            kind: PersistentVolumeClaim
+            metadata:
+              name: {{ $name }}-data
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: data
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              accessModes: [ReadWriteOnce]
+              resources:
+                requests: {storage: 10Gi}
+            ---
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata:
+              name: {{ $name }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: server
+                gotemplating.fn.crossplane.io/ready: {{ if ge (int $available) 1 }}"True"{{ else }}"False"{{ end }}
+            spec:
+              replicas: 1
+              strategy: {type: Recreate}
+              selector:
+                matchLabels: {app.kubernetes.io/instance: {{ $name }}, app.kubernetes.io/name: nats}
+              template:
+                metadata:
+                  labels: {app.kubernetes.io/instance: {{ $name }}, app.kubernetes.io/name: nats}
+                  annotations:
+                    # A new configuration restarts the server.
+                    catalog.pacto.trianalab.io/max-payload: "{{ $xr.spec.maxMessageKiB }}"
+                spec:
+                  containers:
+                    - name: nats
+                      # 2.15.3-alpine
+                      image: nats:2.15.3-alpine@sha256:558394a23dd3c36f2d3a64b51865fd09908010e80a542cea5e75c2af543ed62a
+                      args: [-c, /etc/nats/nats.conf, -m, "8222"]
+                      ports:
+                        - {name: client, containerPort: 4222}
+                        - {name: monitor, containerPort: 8222}
+                      readinessProbe:
+                        httpGet: {path: "/healthz?js-enabled-only=true", port: monitor}
+                      volumeMounts:
+                        - {name: data, mountPath: /data}
+                        - {name: config, mountPath: /etc/nats, readOnly: true}
+                  volumes:
+                    - name: data
+                      persistentVolumeClaim: {claimName: {{ $name }}-data}
+                    - name: config
+                      configMap: {name: {{ $name }}-server}
+            ---
+            apiVersion: v1
+            kind: Service
+            metadata:
+              name: {{ $name }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: service
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              selector: {app.kubernetes.io/instance: {{ $name }}, app.kubernetes.io/name: nats}
+              ports:
+                - {name: client, port: 4222, targetPort: client}
+            ---
+            apiVersion: networking.k8s.io/v1
+            kind: NetworkPolicy
+            metadata:
+              name: {{ $name }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: network-policy
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              podSelector:
+                matchLabels: {app.kubernetes.io/instance: {{ $name }}, app.kubernetes.io/name: nats}
+              policyTypes: [Ingress]
+              ingress:
+                - from: [{podSelector: {}}]
+            ---
+            apiVersion: batch/v1
+            kind: Job
+            metadata:
+              name: {{ $name }}-stream
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: stream
+                gotemplating.fn.crossplane.io/ready: {{ if ge (int $created) 1 }}"True"{{ else }}"False"{{ end }}
+            spec:
+              backoffLimit: 20
+              template:
+                spec:
+                  restartPolicy: OnFailure
+                  containers:
+                    - name: create-stream
+                      # 0.20.2
+                      image: natsio/nats-box:0.20.2@sha256:5162fca0f56ebe6f78e612e1ded143ce978e088393476033020e6251358dba6f
+                      args:
+                        - nats
+                        - --server={{ $url }}
+                        - stream
+                        - add
+                        - {{ $name }}
+                        - --subjects={{ $name }}.>
+                        - --max-age={{ $xr.spec.retentionHours }}h
+                        - --storage=file
+                        - --replicas=1
+                        - --retention=limits
+                        - --defaults
+            ---
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: {{ $name }}-nats
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: connection
+                gotemplating.fn.crossplane.io/ready: "True"
+            data:
+              NATS_URL: {{ $url }}
+              NATS_STREAM: {{ $name }}
+              NATS_SUBJECTS: {{ $name }}.>
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1alpha1
+            kind: Queue
+            status:
+              configMapName: {{ $name }}-nats
+    - step: ready
+      functionRef: {name: crossplane-contrib-function-auto-ready}
