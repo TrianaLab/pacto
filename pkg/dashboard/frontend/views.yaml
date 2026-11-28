@@ -1447,12 +1447,12 @@ entries:
   - id: block.golden-paths.create-service
     kind: block
     page: Golden paths
-    pending: 515-S6
+    pending: 510-S10
     question: How do I create a service from this path, refused at the field when invalid?
     users: [service-owner]
     decision: keep
-    destination: create service stations with refusals at the field (P27)
-    reason: CreateServicePanel and CreateRefusal are 515-S6's and are not on this base yet
+    destination: create service stations with refusals at the field (P27); 515-S6's Create service panel shows each refusal at its field with its code and Next command today
+    reason: the station flow plans and publishes through /api/block/plan and /api/block/publish, which are 510-S10's and are not on this base yet
     withPortal: keep
     mockup: '#/golden-paths/web-service/create'
 
