@@ -286,6 +286,8 @@
 
 <style>
   .ov-filters { display: flex; gap: var(--sp-3); flex-wrap: wrap; align-items: flex-end; }
+  /* Four filters and the sort wrap onto lines of their own on a phone: none outgrows the row. */
+  .ov-filters > :global(*) { min-width: 0; max-width: 100%; }
   .lv-search { display: flex; gap: var(--sp-2); max-width: 420px; flex: 1; min-width: 220px; }
   /* The input yields its intrinsic width, so the button stays inside the form at its floor. */
   .lv-search :global(.input) { flex: 1; min-width: 0; }

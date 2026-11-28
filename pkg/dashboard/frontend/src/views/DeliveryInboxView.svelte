@@ -260,7 +260,7 @@
     </div>
     {#if it.readOnly}
       <!-- Where Decide would be: the command that decides it in its own cluster. -->
-      <span class="dl-decide dl-next t-meta" data-testid="inbox-next">Decide there: <code>{it.next}</code></span>
+      <span class="dl-next t-meta" data-testid="inbox-next">Decide there: <code>{it.next}</code></span>
     {:else if decided[keyOfHeld(it)]}
       <span class="dl-done" role="status" data-testid="inbox-decided">Approved by you · signed <bdi>{decided[keyOfHeld(it)]}</bdi></span>
     {:else if inline(it)}
@@ -540,11 +540,13 @@
   .dl-recent h2, .dl-recent p { margin: 0; }
   .dl-rl { margin: 0; padding-inline-start: var(--sp-5); overflow-wrap: anywhere; }
   .dl-recent a { color: var(--c-accent); text-decoration: underline; }
-  .dl-row { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); overflow-wrap: break-word; }
-  .dl-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+  .dl-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); overflow-wrap: break-word; }
+  .dl-main { flex: 1 1 14rem; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
   .dl-row :global(.dl-decide) { flex: none; }
   .dl-done { flex: none; color: var(--c-ok); font-weight: var(--weight-semibold); }
-  .dl-next { flex: 0 1 auto; min-inline-size: 0; overflow-wrap: anywhere; }
+  .dl-next { flex: 1 1 12rem; min-inline-size: 0; overflow-wrap: anywhere; }
+  .dl-next code { white-space: normal; overflow-wrap: anywhere; }
+  .dl-stages > summary { white-space: normal; overflow-wrap: anywhere; min-inline-size: 0; }
   .dl-stage-list { margin: var(--sp-1) 0 0; padding-inline-start: var(--sp-4); }
   .dl-stage-list bdi { overflow-wrap: anywhere; }
   /* One line per frozen Stage or stuck change: what, then why. The why wraps

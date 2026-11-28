@@ -5081,6 +5081,7 @@ export function provisionRoute(mode: 'plan' | 'refusals' | 'mismatch'): (page: P
       await fold.locator('> summary').click({ timeout: 30_000 });
       await expect(fold.getByTestId('provision-change').first()).toBeVisible({ timeout: 30_000 });
     } else {
+      if (mode === 'mismatch') await openFold(page, 'fold-resources'); // Resources is a fold of the service page (#600 P17)
       await expect(page.getByTestId(mode === 'refusals' ? 'refused-provision' : 'resource-mismatch').first()).toBeVisible({ timeout: 30_000 });
     }
     await page.mouse.move(0, 0);
