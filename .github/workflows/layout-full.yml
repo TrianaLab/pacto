@@ -18,7 +18,8 @@ name: Layout matrix (full)
 #
 # The fleet-budgets job runs the fleet map's Go time and byte budgets at 10000
 # services (make test-fleet-budgets with PACTO_SCALE_FULL=1); pull requests run
-# them at 3000 inside ci-engine.
+# them at 3000 inside ci-engine. The ociindex-budgets job runs the registry
+# index's p95 budgets over 1,000,000 referrers (make test-ociindex-budgets).
 
 on:
   schedule:
@@ -81,3 +82,15 @@ jobs:
       - name: Fleet map budgets at 10000 services
         timeout-minutes: 15
         run: CGO_ENABLED=0 PACTO_SCALE_FULL=1 make test-fleet-budgets
+
+  ociindex-budgets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - name: Registry index budgets at 1,000,000 referrers
+        timeout-minutes: 30
+        run: make test-ociindex-budgets

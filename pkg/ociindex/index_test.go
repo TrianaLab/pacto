@@ -1,6 +1,7 @@
 package ociindex
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -48,6 +49,12 @@ func (f *fakeRegistry) refer(path, subject string, d Descriptor) {
 		f.referrers[path] = map[string][]Descriptor{}
 	}
 	f.referrers[path][subject] = append(f.referrers[path][subject], d)
+	if f.manifests[path] == nil {
+		f.manifests[path] = map[string]Descriptor{}
+	}
+	m := d
+	m.Subject = subject
+	f.manifests[path][d.Digest] = m
 }
 
 func (f *fakeRegistry) count(op string) int {
@@ -88,7 +95,11 @@ func (f *fakeRegistry) Manifest(_ context.Context, path, ref string) (Descriptor
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.manifests[path][f.tags[path][ref]], nil
+	m, ok := f.manifests[path][cmp.Or(f.tags[path][ref], ref)]
+	if !ok {
+		return Descriptor{}, fmt.Errorf("%s@%s: not found", path, ref)
+	}
+	return m, nil
 }
 
 func (f *fakeRegistry) Referrers(_ context.Context, path, subject string, fn func([]Descriptor) error) error {
@@ -117,7 +128,8 @@ func desc(name, kind string, at time.Time) Descriptor {
 	return Descriptor{Digest: digestOf(name), MediaType: "application/vnd.oci.image.manifest.v1+json", ArtifactType: kind, Annotations: ann}
 }
 
-var t0 = time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+// t0 is a week ago, so the entries tests write stay inside the default window.
+var t0 = time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -7)
 
 func all(t *testing.T, ix *Index, q Query) Page {
 	t.Helper()

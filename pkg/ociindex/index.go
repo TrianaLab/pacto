@@ -16,8 +16,16 @@
 // referrer of it, and a sha256-<hex> tag holding an image index lists the
 // referrers of that digest.
 //
+// Entries stay in full for [Options.Window] (90 days by default). Older ones
+// fold into per-object [Summary] rows and daily [Bucket] counts, so memory
+// follows the window rather than the history; [Index.History] reads the detail of
+// one old subject back from the registry, paged. [Index.Checkpoint] and
+// [Index.Restore] (with [Index.SaveCheckpoint] and [Index.LoadCheckpoint] over
+// a signed [CheckpointStore]) let a process restart from the newest verified
+// checkpoint plus a delta, without a volume.
+//
 // Answers carry asOf and completeness. A repository never read, failed or with
-// subjects still pending reads as Unknown in [Page.Unknown], never as empty.
+// subjects still pending reads as Unknown in [Coverage.Unknown], never as empty.
 //
 // The package is core and k8s-free: it reaches a registry only through the
 // [Registry] port. pkg/ociindex/registry adapts Pacto's referrer client to it.
@@ -28,10 +36,13 @@ package ociindex
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -42,8 +53,8 @@ var (
 	// registry serves no Referrers API. The index then reads the tag schema.
 	ErrReferrersUnsupported = errors.New("the registry serves no Referrers API")
 	// ErrFull is returned when a walk would take the index past
-	// [Options.MaxEntries]. What was read before the cap stays indexed and the
-	// repository reads as incomplete.
+	// [Options.MaxEntries] or [Options.MaxCold]. What was read before the cap
+	// stays indexed and the repository reads as incomplete.
 	ErrFull = errors.New("the index is full")
 	// ErrPagesExceeded is returned when one listing passed [Options.MaxPages]:
 	// the listing failed, it was never truncated.
@@ -52,12 +63,35 @@ var (
 
 // Default caps. Each is a memory or work ceiling an operator may raise.
 const (
-	// ponytail: every entry lives in memory (roughly 0.5 KiB each, so the
-	// default is about 500 MiB). Spill the cold tail to per-object summaries
-	// when an installation outgrows it.
+	// ponytail: every entry inside the window lives in memory (roughly 0.6
+	// KiB each with its sort and field indexes, so the default is about 600
+	// MiB). Shorten Options.Window before raising it.
 	DefaultMaxEntries = 1 << 20
+	// DefaultMaxCold bounds the entries folded past the window. Each costs a
+	// 32-byte key (about 60 bytes with the map), kept so a relisting never
+	// counts it twice.
+	//
+	// ponytail: one key per folded entry, about 500 MiB at the cap; replace
+	// the keys with per-subject watermarks when an installation outgrows it.
+	DefaultMaxCold = 1 << 23
 	// DefaultMaxPages bounds one tag or referrers listing.
 	DefaultMaxPages = 1000
+	// DefaultWindow is how long an entry stays in full.
+	DefaultWindow = 90 * 24 * time.Hour
+	// DefaultPerRegistry is how many repositories of one registry host
+	// [Index.SyncAll] walks at once.
+	DefaultPerRegistry = 4
+)
+
+// The annotations the default classifier reads: one schema every Pacto record
+// family writes, so a reader filters records of any family the same way.
+const (
+	AnnAction = "io.pacto.action"
+	AnnActor  = "io.pacto.actor"
+	AnnObject = "io.pacto.object"
+	// AnnName is the object of a record written before AnnObject existed.
+	AnnName    = "io.pacto.name"
+	AnnCreated = "org.opencontainers.image.created"
 )
 
 // Descriptor is one manifest as the registry describes it.
@@ -78,6 +112,7 @@ type Descriptor struct {
 // stops with fn's error.
 type Registry interface {
 	Tags(ctx context.Context, path string, fn func(tags []string) error) error
+	// Manifest reads a manifest by tag or by digest.
 	Manifest(ctx context.Context, path, reference string) (Descriptor, error)
 	// Referrers returns ErrReferrersUnsupported (wrapped or not) when the
 	// registry serves no Referrers API.
@@ -97,14 +132,27 @@ type Fields struct {
 // Options configures an [Index]. The zero value is usable.
 type Options struct {
 	MaxEntries int
+	MaxCold    int
 	MaxPages   int
+	// Window is how long an entry stays in full; older entries fold into
+	// summaries and daily buckets. An entry with no time stays in full.
+	Window time.Duration
+	// PerRegistry caps the repositories of one registry host walked at once
+	// by [Index.SyncAll] and [Index.ReconcileAll].
+	PerRegistry int
 	// Classify reads the filter fields of a descriptor. The default reads the
-	// kind from the artifact type (or media type), the time from
-	// org.opencontainers.image.created and the object from io.pacto.name; each
-	// record family supplies its own classifier for action, actor and verdict
-	// (the signature verdict comes from the caller's verifier).
+	// kind from the artifact type (or media type), the time from AnnCreated,
+	// and action, actor and object from AnnAction, AnnActor and AnnObject
+	// (AnnName when AnnObject is absent).
 	Classify func(Descriptor) Fields
-	Now      func() time.Time
+	// Verdict, when set, is the signature verdict of an entry inside the
+	// window: the caller's verifier, which may read the registry. It replaces
+	// whatever Classify set.
+	Verdict func(ctx context.Context, path string, d Descriptor) string
+	Now     func() time.Time
+	// Logger receives what the index drops, such as a checkpoint that fails
+	// verification. The default is slog.Default().
+	Logger *slog.Logger
 }
 
 // Entry is one indexed manifest.
@@ -130,33 +178,49 @@ type Index struct {
 	count int
 }
 
+// The fields with a value index, in the order of [Fields.values].
+const nFields = 6
+
 type repo struct {
 	walking     sync.Mutex        // one walk per repository at a time
 	tags        map[string]string // tag -> digest
-	items       map[string]*Entry // digest -> entry
-	pending     map[string]bool   // subjects whose referrers are to be listed
+	items       map[string]*Entry // digest -> entry inside the window
+	pending     map[string]bool   // digests to read and list the referrers of
 	noReferrers bool
 	synced      bool
 	asOf        time.Time
 	err         error
+	cold        cold // what fell out of the window
+	// Derived from items after every change: newest first, per field value,
+	// and daily counts.
+	sorted []*Entry
+	by     [nFields]map[string][]*Entry
+	hot    map[bucketKey]int
 }
 
 // New returns an empty index over reg.
 func New(reg Registry, opts Options) *Index {
 	opts.MaxEntries = cmp.Or(opts.MaxEntries, DefaultMaxEntries)
+	opts.MaxCold = cmp.Or(opts.MaxCold, DefaultMaxCold)
 	opts.MaxPages = cmp.Or(opts.MaxPages, DefaultMaxPages)
+	opts.Window = cmp.Or(opts.Window, DefaultWindow)
+	opts.PerRegistry = cmp.Or(opts.PerRegistry, DefaultPerRegistry)
 	if opts.Classify == nil {
 		opts.Classify = defaultFields
 	}
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
+	if opts.Logger == nil {
+		opts.Logger = slog.Default()
+	}
 	return &Index{reg: reg, opts: opts, repos: map[string]*repo{}}
 }
 
 func defaultFields(d Descriptor) Fields {
-	f := Fields{Kind: cmp.Or(d.ArtifactType, d.MediaType), Object: d.Annotations["io.pacto.name"]}
-	f.Time, _ = time.Parse(time.RFC3339, d.Annotations["org.opencontainers.image.created"]) // unparsable reads as unknown (zero)
+	a := d.Annotations
+	f := Fields{Kind: cmp.Or(d.ArtifactType, d.MediaType), Action: a[AnnAction], Actor: a[AnnActor], Object: cmp.Or(a[AnnObject], a[AnnName])}
+	f.Time, _ = time.Parse(time.RFC3339, a[AnnCreated]) // unparsable reads as unknown (zero)
 	return f
 }
 
@@ -164,7 +228,8 @@ func defaultFields(d Descriptor) Fields {
 func (ix *Index) Sync(ctx context.Context, path string) error { return ix.sync(ctx, path, false) }
 
 // Reconcile re-reads every tag and subject of path, probes the Referrers API
-// again and forgets what the registry no longer holds.
+// again and forgets what the registry no longer holds; the summaries past the
+// window are recounted from what it still holds.
 //
 // ponytail: a full pass per call; walk a round-robin slice per period when one
 // repository's pass outlasts the reconcile period.
@@ -172,26 +237,39 @@ func (ix *Index) Reconcile(ctx context.Context, path string) error {
 	return ix.sync(ctx, path, true)
 }
 
-// Notify marks subject in path for a referrers listing on the next Sync; a
-// registry webhook calls it with the subject of a pushed referrer.
-func (ix *Index) Notify(path, subject string) error {
+// Notify marks digest in path for the next Sync: a manifest the index does
+// not hold is read (a referrer pushed by digest), and the referrers of digest
+// are listed. A registry webhook calls it with the digest of a push, or with
+// the subject of a pushed referrer.
+func (ix *Index) Notify(path, digest string) error {
 	ix.mu.Lock()
 	defer ix.mu.Unlock()
 	r := ix.repo(path)
 	if len(r.pending) >= ix.opts.MaxEntries {
 		return ErrFull
 	}
-	r.pending[subject] = true
+	r.pending[digest] = true
 	return nil
+}
+
+// indexed reports whether path has been walked or restored.
+func (ix *Index) indexed(path string) bool {
+	ix.mu.RLock()
+	defer ix.mu.RUnlock()
+	return ix.repos[path] != nil
 }
 
 func (ix *Index) repo(path string) *repo {
 	r := ix.repos[path]
 	if r == nil {
-		r = &repo{tags: map[string]string{}, items: map[string]*Entry{}, pending: map[string]bool{}}
+		r = newRepo()
 		ix.repos[path] = r
 	}
 	return r
+}
+
+func newRepo() *repo {
+	return &repo{tags: map[string]string{}, items: map[string]*Entry{}, pending: map[string]bool{}, cold: newCold()}
 }
 
 func (ix *Index) sync(ctx context.Context, path string, full bool) error {
@@ -200,7 +278,7 @@ func (ix *Index) sync(ctx context.Context, path string, full bool) error {
 	ix.mu.Unlock()
 	r.walking.Lock()
 	defer r.walking.Unlock()
-	w := ix.begin(path, full)
+	w := ix.begin(path, r, full)
 	err := w.run(ctx)
 	ix.finish(path, w, full, err)
 	if err != nil {
@@ -210,19 +288,20 @@ func (ix *Index) sync(ctx context.Context, path string, full bool) error {
 }
 
 // begin snapshots what the walk needs under the lock.
-func (ix *Index) begin(path string, full bool) *walk {
+func (ix *Index) begin(path string, r *repo, full bool) *walk {
 	ix.mu.Lock()
 	defer ix.mu.Unlock()
-	r := ix.repo(path)
 	w := &walk{
-		ix: ix, path: path, full: full,
+		ix: ix, path: path, full: full, r: r, cutoff: ix.opts.Now().Add(-ix.opts.Window),
 		known: maps.Clone(r.tags), have: map[string]bool{}, budget: ix.opts.MaxEntries - ix.count,
 		noReferrers: r.noReferrers && !full, found: map[string]*Entry{}, tags: map[string]string{}, done: map[string]bool{},
+		seen: map[[32]byte]bool{},
 	}
 	for d := range r.items {
 		w.have[d] = true
 	}
-	w.queue = append(w.queue, mapKeys(r.pending)...)
+	w.notified = mapKeys(r.pending)
+	w.queue = append(w.queue, w.notified...)
 	if full {
 		w.queue = append(w.queue, mapKeys(w.have)...)
 	}
@@ -243,9 +322,17 @@ func (ix *Index) finish(path string, w *walk, full bool, err error) {
 	ix.mu.Lock()
 	defer ix.mu.Unlock()
 	r := ix.repo(path)
+	if full && err == nil {
+		r.cold = newCold() // the walk saw everything the registry still holds
+	}
+	for _, e := range w.folded {
+		r.cold.add(e)
+	}
 	for d, e := range w.found {
 		r.items[d] = e
 	}
+	before := len(r.items)
+	changed := len(w.found) > 0 || !maps.Equal(r.tags, w.tags)
 	if w.tagsListed {
 		r.tags = w.tags
 	} else {
@@ -254,29 +341,49 @@ func (ix *Index) finish(path string, w *walk, full bool, err error) {
 	if full && err == nil {
 		maps.DeleteFunc(r.items, func(d string, _ *Entry) bool { return w.found[d] == nil })
 	}
+	r.age(w.cutoff)
+	if changed || len(r.items) != before {
+		r.derive()
+	}
 	for s := range w.done {
 		delete(r.pending, s)
 	}
 	for _, s := range w.queue { // unlisted after a failure: the next Sync lists them
 		r.pending[s] = true
 	}
-	retag(r)
 	r.noReferrers = w.noReferrers
 	r.err = err
 	if err == nil {
 		r.synced, r.asOf = true, ix.opts.Now()
 	}
+	ix.recount()
+}
+
+func (ix *Index) recount() {
 	ix.count = 0
 	for _, rr := range ix.repos {
 		ix.count += len(rr.items)
 	}
 }
 
-// retag rebuilds every entry's tag list from the tag map.
+// age folds the entries the clock moved past the window.
+func (r *repo) age(cutoff time.Time) {
+	for d, e := range r.items {
+		if old(e.Time, cutoff) {
+			delete(r.items, d)
+			r.cold.add(e)
+		}
+	}
+}
+
+func old(t, cutoff time.Time) bool { return !t.IsZero() && t.Before(cutoff) }
+
+// derive rebuilds the tag lists, the order, the field indexes and the daily
+// counts of the entries inside the window.
 //
-// ponytail: O(entries in the repository) per sync; keep a reverse map when a
-// repository's sync shows up in a profile.
-func retag(r *repo) {
+// ponytail: O(n log n) in the repository's window per sync; maintain the
+// order incrementally when a repository's sync shows up in a profile.
+func (r *repo) derive() {
 	for _, e := range r.items {
 		e.Tags = nil
 	}
@@ -285,19 +392,46 @@ func retag(r *repo) {
 			e.Tags = append(e.Tags, t)
 		}
 	}
+	r.sorted = slices.SortedFunc(maps.Values(r.items), compare)
+	for i := range r.by {
+		r.by[i] = map[string][]*Entry{}
+	}
+	r.hot = map[bucketKey]int{}
+	for _, e := range r.sorted {
+		for i, v := range e.values() {
+			if v != "" {
+				r.by[i][v] = append(r.by[i][v], e)
+			}
+		}
+		if !e.Time.IsZero() {
+			r.hot[bucketOf(e.Kind, e.Action, e.Time)]++
+		}
+	}
 }
 
-// walk is one Sync or Reconcile of one repository, run without the lock.
+// values are the indexed fields of e.
+func (e *Entry) values() [nFields]string {
+	return [nFields]string{e.Kind, e.Action, e.Actor, e.Object, e.Subject, e.Verdict}
+}
+
+// walk is one Sync or Reconcile of one repository, run without the lock. It
+// reads r.cold without the lock too: only the walk that holds r.walking
+// writes it, in finish.
 type walk struct {
 	ix          *Index
+	r           *repo
 	path        string
 	full        bool
+	cutoff      time.Time
 	known       map[string]string // tag -> digest before the walk
 	have        map[string]bool   // digests indexed before the walk
 	budget      int
 	noReferrers bool
+	notified    []string
 	queue       []string
 	found       map[string]*Entry
+	folded      []*Entry // read past the window: summarized, never kept
+	seen        map[[32]byte]bool
 	tags        map[string]string
 	tagsListed  bool
 	done        map[string]bool // subjects listed
@@ -314,6 +448,11 @@ func (w *walk) run(ctx context.Context) error {
 			return err
 		}
 	}
+	for _, d := range w.notified {
+		if err := w.readNotified(ctx, d); err != nil {
+			return err
+		}
+	}
 	for len(w.queue) > 0 {
 		s := w.queue[0]
 		w.queue = w.queue[1:]
@@ -324,6 +463,18 @@ func (w *walk) run(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// readNotified reads a notified digest the index does not hold.
+func (w *walk) readNotified(ctx context.Context, d string) error {
+	if w.have[d] || w.found[d] != nil || w.seen[coldKey(d)] || (!w.full && w.r.cold.has(d)) {
+		return nil
+	}
+	m, err := w.ix.reg.Manifest(ctx, w.path, d)
+	if err != nil {
+		return err
+	}
+	return w.add(ctx, m, m.Subject)
 }
 
 func (w *walk) listTags(ctx context.Context) ([]string, error) {
@@ -353,7 +504,7 @@ func (w *walk) readTag(ctx context.Context, tag string) error {
 		return err
 	}
 	w.tags[tag] = m.Digest
-	if err := w.add(m, m.Subject); err != nil {
+	if err := w.add(ctx, m, m.Subject); err != nil {
 		return err
 	}
 	if !referrersTag.MatchString(tag) {
@@ -361,27 +512,50 @@ func (w *walk) readTag(ctx context.Context, tag string) error {
 	}
 	subject := strings.Replace(tag, "-", ":", 1)
 	for _, d := range m.Manifests {
-		if err := w.add(d, subject); err != nil {
+		if err := w.add(ctx, d, subject); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// add indexes d and queues it as a subject when it is new to the index.
-func (w *walk) add(d Descriptor, subject string) error {
-	isNew := !w.have[d.Digest] && w.found[d.Digest] == nil
-	if isNew {
+// add indexes d and queues it as a subject when it is new to the index. An
+// entry past the window is summarized instead, once.
+func (w *walk) add(ctx context.Context, d Descriptor, subject string) error {
+	host, repository, _ := strings.Cut(w.path, "/")
+	e := &Entry{
+		Registry: host, Repository: repository, Digest: d.Digest, MediaType: d.MediaType,
+		ArtifactType: d.ArtifactType, Subject: cmp.Or(subject, d.Subject), Fields: w.ix.opts.Classify(d),
+	}
+	if old(e.Time, w.cutoff) && !w.have[d.Digest] {
+		return w.fold(e)
+	}
+	if !w.have[d.Digest] && w.found[d.Digest] == nil {
 		if w.budget--; w.budget < 0 {
 			return ErrFull
 		}
 		w.queue = append(w.queue, d.Digest)
 	}
-	host, repository, _ := strings.Cut(w.path, "/")
-	w.found[d.Digest] = &Entry{
-		Registry: host, Repository: repository, Digest: d.Digest, MediaType: d.MediaType,
-		ArtifactType: d.ArtifactType, Subject: cmp.Or(subject, d.Subject), Fields: w.ix.opts.Classify(d),
+	if w.ix.opts.Verdict != nil {
+		e.Verdict = w.ix.opts.Verdict(ctx, w.path, d)
 	}
+	w.found[d.Digest] = e
+	return nil
+}
+
+// fold records e, past the window, for its summary; a delta skips what the
+// summaries already count.
+func (w *walk) fold(e *Entry) error {
+	k := coldKey(e.Digest)
+	if w.seen[k] || (!w.full && w.r.cold.has(e.Digest)) {
+		return nil
+	}
+	if len(w.r.cold.keys)+len(w.seen) >= w.ix.opts.MaxCold {
+		return ErrFull
+	}
+	w.seen[k] = true
+	w.folded = append(w.folded, e)
+	w.queue = append(w.queue, e.Digest)
 	return nil
 }
 
@@ -399,7 +573,7 @@ func (w *walk) listReferrers(ctx context.Context, subject string) error {
 			return ErrPagesExceeded
 		}
 		for _, d := range page {
-			if err := w.add(d, subject); err != nil {
+			if err := w.add(ctx, d, subject); err != nil {
 				return err
 			}
 		}
@@ -411,3 +585,5 @@ func (w *walk) listReferrers(ctx context.Context, subject string) error {
 	}
 	return err
 }
+
+func coldKey(digest string) [32]byte { return sha256.Sum256([]byte(digest)) }

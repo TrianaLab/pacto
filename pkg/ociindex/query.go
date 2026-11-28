@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 )
@@ -37,17 +38,22 @@ type Query struct {
 	Cursor     string
 }
 
-// Page is one page of a query, newest first.
-type Page struct {
-	Entries []Entry
-	// Next is the cursor of the next page, or "" on the last.
-	Next string
+// Coverage is how far an answer can be trusted.
+type Coverage struct {
 	// AsOf is the oldest successful sync among the repositories in scope.
 	AsOf time.Time
 	// Complete is false when any repository in scope is Unknown.
 	Complete bool
 	// Unknown says, per repository, why its part of the answer is unknown.
 	Unknown []string
+}
+
+// Page is one page of a query, newest first.
+type Page struct {
+	Entries []Entry
+	// Next is the cursor of the next page, or "" on the last.
+	Next string
+	Coverage
 }
 
 type cursor struct {
@@ -58,11 +64,9 @@ type cursor struct {
 	D string `json:"d"`
 }
 
-// Query answers q.
-//
-// ponytail: a linear scan and sort of the matches per query (about 0.1 s at
-// 100k entries); add per-field secondary indexes when a query shows up in a
-// profile.
+// Query answers q. Each repository answers from the narrowest of its value
+// indexes among the fields q names (its whole window when it names none),
+// newest first from the cursor, and stops once it has a page.
 func (ix *Index) Query(q Query) (Page, error) {
 	after, err := decodeCursor(q.Cursor)
 	if err != nil {
@@ -71,12 +75,13 @@ func (ix *Index) Query(q Query) (Page, error) {
 	limit := min(cmp.Or(q.Limit, DefaultLimit), MaxLimit)
 	ix.mu.RLock()
 	defer ix.mu.RUnlock() // a sync rewrites entries in place: copy the page under the lock
-	p, matches := ix.scope(q, after)
+	var matches []*Entry
+	cov := ix.each(q, func(_ string, r *repo) { matches = append(matches, r.query(q, after, limit+1)...) })
 	slices.SortFunc(matches, compare)
+	p := Page{Coverage: cov}
 	if len(matches) > limit {
-		last := matches[limit-1]
-		p.Next = encodeCursor(cursor{S: last.Time.Unix(), N: last.Time.Nanosecond(), R: last.Registry, P: last.Repository, D: last.Digest})
 		matches = matches[:limit]
+		p.Next = cursorAt(matches[limit-1])
 	}
 	p.Entries = make([]Entry, len(matches))
 	for i, e := range matches {
@@ -86,15 +91,44 @@ func (ix *Index) Query(q Query) (Page, error) {
 	return p, nil
 }
 
-// scope collects the entries matching q after the cursor and the
-// completeness of the repositories in scope; the caller holds the read lock.
-func (ix *Index) scope(q Query, after *cursor) (Page, []*Entry) {
-	p := Page{Complete: true}
+// query returns at most n entries of r matching q after the cursor, newest
+// first.
+func (r *repo) query(q Query, after *cursor, n int) []*Entry {
+	cands := r.sorted
+	for i, v := range q.values() {
+		if l := r.by[i][v]; v != "" && len(l) < len(cands) {
+			cands = l
+		}
+	}
 	var out []*Entry
-	named := q.Registry != "" && q.Repository != ""
-	if named && ix.repos[q.Registry+"/"+q.Repository] == nil {
-		p.Complete = false
-		p.Unknown = append(p.Unknown, q.Registry+"/"+q.Repository+": not indexed")
+	for _, e := range cands[sort.Search(len(cands), func(i int) bool { return after.before(cands[i]) }):] {
+		if !q.Since.IsZero() && e.Time.Before(q.Since) {
+			break // newest first: every later entry is older still
+		}
+		if q.matches(e) {
+			if out = append(out, e); len(out) == n {
+				break
+			}
+		}
+	}
+	return out
+}
+
+func (q Query) values() [nFields]string {
+	return [nFields]string{q.Kind, q.Action, q.Actor, q.Object, q.Subject, q.Verdict}
+}
+
+func cursorAt(e *Entry) string {
+	return encodeCursor(cursor{S: e.Time.Unix(), N: e.Time.Nanosecond(), R: e.Registry, P: e.Repository, D: e.Digest})
+}
+
+// each calls fn for every repository in q's scope, under the caller's read
+// lock, and returns their coverage.
+func (ix *Index) each(q Query, fn func(path string, r *repo)) Coverage {
+	c := Coverage{Complete: true}
+	if q.Registry != "" && q.Repository != "" && ix.repos[q.Registry+"/"+q.Repository] == nil {
+		c.Complete = false
+		c.Unknown = append(c.Unknown, q.Registry+"/"+q.Repository+": not indexed")
 	}
 	for _, path := range sortedKeys(ix.repos) {
 		host, repository, _ := strings.Cut(path, "/")
@@ -103,19 +137,15 @@ func (ix *Index) scope(q Query, after *cursor) (Page, []*Entry) {
 		}
 		r := ix.repos[path]
 		if why := unknown(r); why != "" {
-			p.Complete = false
-			p.Unknown = append(p.Unknown, path+": "+why)
+			c.Complete = false
+			c.Unknown = append(c.Unknown, path+": "+why)
 		}
-		if r.synced && (p.AsOf.IsZero() || r.asOf.Before(p.AsOf)) {
-			p.AsOf = r.asOf
+		if r.synced && (c.AsOf.IsZero() || r.asOf.Before(c.AsOf)) {
+			c.AsOf = r.asOf
 		}
-		for _, e := range r.items {
-			if q.matches(e) && after.before(e) {
-				out = append(out, e)
-			}
-		}
+		fn(path, r)
 	}
-	return p, out
+	return c
 }
 
 // before reports whether e sorts after the cursor; a nil cursor admits all.
