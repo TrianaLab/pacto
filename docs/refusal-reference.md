@@ -101,7 +101,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `ProvisionNotRunning` | Pacto checked that the revision to provision is the one running in the Stage's environment, and it is not | `pacto delivery explain <operation>` | `pacto_delivery_explain` |
 | `EnvironmentNotDeclared` | Pacto checked the environments the contract declares and the one named is not among them | declare the environment in the contract | `pacto_edit` |
 | `WrapWouldChangeWorkload` | Pacto checked the wrapped workload's render against what runs and managing it would change the workload | align the wrap's values with what runs; the workload stays observe-only until then | `pacto_delivery_explain` |
-| `NamespaceNotOwned` | Pacto checked who writes a Crossplane object in a namespace Pacto manages, and it is neither the adapter of an accepted offering nor Crossplane; the cluster returns this on kubectl apply | `pacto block list --kind offering, add the offering as a dependency of the service contract and run pacto block plan service/<name>` | `pacto_fleet_search` |
+| `NamespaceNotOwned` | Pacto checked who writes a Crossplane object in a namespace Pacto manages, and it is neither the adapter of an accepted offering nor Crossplane; the cluster returns this on kubectl apply | list the offerings you may consume with pacto fleet offerings --consumable, add one as a dependency of the service contract and run pacto block plan service/&lt;name&gt; | `pacto_fleet_search` |
 
 ## Offering parameters
 

@@ -48,17 +48,15 @@ policies:
   Offerings page, in `pacto fleet search --offering postgresql` and in
   `pacto_fleet_search`.
 
-Publish each version with `pacto push` or `pacto publish`: each published
-version is an interface consumers pin.
+Publish each version with `pacto push` or `pacto publish`; consumers pin each
+published version.
 
 ## Consume it
 
 Developers find the offering on the Offerings page or with
 `pacto fleet versions postgresql --range '^16.0.0'` and `pacto_fleet_versions`.
 Each version shows its lifecycle and whether it satisfies the range. The list
-comes from the contract revisions the fleet holds, and the registry may publish
-others. The Offerings page also gives a snippet to copy, built from the version
-it shows as current.
+comes from the fleet, and the registry may publish others. The Offerings page also gives a snippet to copy.
 
 A consumer uses both forms:
 
@@ -199,6 +197,11 @@ gated `provision` Operation and adopts
 [wrapped workloads](first-party-adapter.md#adopt-a-wrapped-workload)
 observe-only; see [Provision with the first-party adapter](first-party-adapter.md).
 
+In a namespace Pacto manages, Pacto refuses a claim written by hand with
+[`NamespaceNotOwned`](refusal-reference.md#provision); request the offering
+as a dependency instead
+([Namespace guard](integrations/kubernetes/profiles.md#namespace-guard)).
+
 ## Follow provisioning status
 
 The dashboard's Offerings page, `pacto fleet entity offering postgresql` and
@@ -254,8 +257,7 @@ Only one signed, fresh report about the newest revision that uses the
 resource (`revision`) reads `reported`. Any other reads `unknown`: an
 untrusted report's figures sit under `reported`, disagreeing producers under
 `conflict`. For live utilization, ask
-[Mira](investigate-a-problem.md), which the dashboard and the MCP
-instructions point to once configured.
+[Mira](investigate-a-problem.md) once configured.
 
 A resource's phase is its lifecycle, never the service's health: a Failed
 resource leaves the service's compliance unchanged. It raises an item in the

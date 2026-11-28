@@ -132,7 +132,7 @@ tests:
           value:
             expression: "!variables.decision.allowed()"
             reason: Forbidden
-            messageExpression: "'NamespaceNotOwned: ' + request.namespace + ' is managed by Pacto; request ' + request.kind.kind + ' as a dependency on an accepted offering. Next: pacto block list --kind offering, add the offering as a dependency of the service contract and run pacto block plan service/<name>'"
+            messageExpression: "'NamespaceNotOwned: ' + request.namespace + ' is managed by Pacto; request ' + request.kind.kind + ' as a dependency on an accepted offering. Next: list the offerings you may consume with pacto fleet offerings --consumable, add one as a dependency of the service contract and run pacto block plan service/<name>'"
 
   - it: an authorization error refuses
     template: templates/delivery/namespace-guard.yaml
