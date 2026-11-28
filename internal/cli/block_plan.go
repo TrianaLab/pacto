@@ -199,6 +199,7 @@ func viewOfPlan(p block.Plan) blockPlanView {
 
 func newBlockPlanCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	var a blockArgs
+	var explain string
 	cmd := &cobra.Command{
 		Use:   "plan <kind>[/<name>]",
 		Short: "Plan a change to a block: the exact declarations it would publish, writing nothing",
@@ -212,7 +213,10 @@ declare does), external:<identity> claims an external system, inferred:<ref>
 accepts an inferred offering (its contribution ref) or a golden path from a
 Backstage template (<namespace>/<name>), wrap:<file> drafts an offering from
 a running workload read into a file, golden-path:<ref> creates a service from
-a golden path. Values are typed: a file or a JSON object, never key=value.`,
+a golden path. Values are typed: a file or a JSON object, never key=value.
+
+--explain <path> plans nothing: it explains the field at the path of the
+block the start pins, as pacto block get --detail schema --path does.`,
 		Example: `  # Plan accepting the inferred offering postgresql
   pacto block plan offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform
 
@@ -220,12 +224,18 @@ a golden path. Values are typed: a file or a JSON object, never key=value.`,
   pacto block plan golden-path/invoices --start golden-path:ghcr.io/acme/paths/http:1.0.0@sha256:... --registry ghcr.io/acme --values values.yaml
 
   # The declarations alone
-  pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml`,
+  pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
+
+  # Explain the storageGi parameter of the offering a catalog start pins, planning nothing
+  pacto block plan offering/postgresql --start catalog:ghcr.io/acme/catalog/postgresql:1.0.0@sha256:... --explain storageGi`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := a.change(args[0])
 			if err != nil {
 				return err
+			}
+			if explain != "" {
+				return explainBlock(cmd, svc, v, d, &a, c, explain)
 			}
 			bc, err := a.caller(cmd, svc, d, c)
 			if err != nil {
@@ -236,7 +246,25 @@ a golden path. Values are typed: a file or a JSON object, never key=value.`,
 		},
 	}
 	a.register(cmd.Flags())
+	cmd.Flags().StringVar(&explain, "explain", "", "explain the field at this path of the block the start pins, planning nothing")
 	return cmd
+}
+
+// explainBlock prints the detail of the field at path of the block c's
+// start pins (inferred:, golden-path:, catalog: or import:), planning
+// nothing.
+func explainBlock(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d deps, a *blockArgs, c block.Change, path string) error {
+	_, ref, _ := strings.Cut(a.start, ":")
+	switch c.Start.Name() {
+	case "inferred", "golden-path", "catalog", "import":
+	default:
+		return refusal.New(refusal.ArgumentInvalid, "--explain", "--explain reads the block a start pins: inferred:, golden-path:, catalog: or import: <ref>")
+	}
+	page, err := d.blockSchema(svc, cmd.Context(), ref, path, "", 0)
+	if err != nil {
+		return err
+	}
+	return printBlockSchema(cmd, v, a.output, page)
 }
 
 // printBlockPlan prints p: its declarations alone (-o yaml), the plan as

@@ -45,10 +45,12 @@ func (f fakePlanner) Publish(_ context.Context, p block.Plan, a block.Approval) 
 type fakeRegistry struct{}
 
 var fakeOffering = block.Block{Ref: block.Ref{Repo: "r/acme/offerings/pg", Version: "1.0.0", Digest: "sha256:pg"}, Kind: block.KindOffering, Name: "pg", Version: "1.0.0",
-	Params:   map[string]any{"type": "object", "additionalProperties": false},
+	Params: map[string]any{"type": "object", "additionalProperties": false, "required": []any{"storageGi"}, "properties": map[string]any{
+		"storageGi": map[string]any{"type": "integer", "minimum": 10.0, "maximum": 100.0, "default": 20.0, "deprecated": true, "description": "Disk in GiB."},
+		"tier":      map[string]any{"type": "string", "enum": []any{"gold"}}}},
 	Produces: []block.Output{{Kind: "interface", Name: "sql"}}, Requires: []block.Requirement{{Kind: "external", Name: "dns", Readiness: "dns-ready"}},
 	Provenance: block.Provenance{Signer: "ana@acme.com"},
-	Files:      map[string][]byte{"docs/setup/aws.md": nil}}
+	Files:      map[string][]byte{"docs/setup/aws.md": nil, block.ProducersFile: []byte("producers:\n  - {name: pg, observed: \"k8s:db/pg\"}\n")}}
 
 func (fakeRegistry) Resolve(_ context.Context, r block.Ref) (block.Block, error) {
 	if r.Repo != fakeOffering.Ref.Repo {
@@ -78,6 +80,10 @@ func (w *blockWorld) deps() deps {
 			Registry: fakeRegistry{}, Facts: func(context.Context) block.Facts {
 				return block.Facts{Read: true, Trust: &block.Trust{Signers: []string{"ana@acme.com"}}}
 			}})
+	}
+	d.blockSchema = func(svc *app.Service, ctx context.Context, ref, path, cursor string, limit int) (app.BlockSchemaPage, error) {
+		page, err := d.blockKernel(svc).Schema(ctx, block.ParseRef(ref), path, block.Page{Cursor: cursor, Limit: limit})
+		return app.BlockSchemaPage{Fields: page.Fields, Next: page.Next, AsOf: "2026-11-28T00:00:00Z", Completeness: "complete", Partial: page.Partial}, err
 	}
 	return d
 }
@@ -362,6 +368,62 @@ func TestBlockGet(t *testing.T) {
 		t.Fatalf("%v %s", err, out)
 	}
 	if _, _, err = w.run(t, "get", "oci://r/acme/offerings/pg:1.0.0"); !isCode(err, refusal.BlockRefNotPinned) {
+		t.Fatal(err)
+	}
+}
+
+// TestBlockGetDetailSchemaCLI: --detail schema explains a block's fields,
+// as text, JSON or YAML, one page at a time; --path narrows it to a field,
+// and a detail no one knows or a paging flag without --detail schema is
+// ArgumentInvalid.
+func TestBlockGetDetailSchemaCLI(t *testing.T) {
+	w := &blockWorld{}
+	out, _, err := w.run(t, "get", fakeRef, "--detail", "schema", "--path", "storageGi", "-o", "json")
+	if err != nil || !strings.Contains(out, `"path": "storageGi"`) || !strings.Contains(out, `"binding": "spec.storageGi"`) || !strings.Contains(out, `"reference": "none"`) || !strings.Contains(out, `"completeness": "complete"`) {
+		t.Fatalf("%v %s", err, out)
+	}
+	if out, _, err = w.run(t, "get", fakeRef, "--detail", "schema", "-o", "yaml"); err != nil || !strings.Contains(out, "path: tier") || !strings.Contains(out, "asOf:") {
+		t.Fatalf("%v %s", err, out)
+	}
+	want := "storageGi  integer  required  deprecated  minimum 10  maximum 100  default 20\n  Disk in GiB.\n  binds to: spec.storageGi\n  reference: none\nnext page: --cursor 1\n"
+	if out, _, err = w.run(t, "get", fakeRef, "--detail", "schema", "--limit", "1"); err != nil || out != want {
+		t.Fatalf("%v %q", err, out)
+	}
+	if out, _, err = w.run(t, "get", fakeRef, "--detail", "schema", "--cursor", "1"); err != nil || out != "tier  string  enum [gold]\n  binds to: spec.tier\n  reference: none\n" {
+		t.Fatalf("%v %q", err, out)
+	}
+	for _, args := range [][]string{{"--detail", "live"}, {"--path", "storageGi"}, {"--detail", "schema", "--path", "storage"}} {
+		if _, _, err = w.run(t, append([]string{"get", fakeRef}, args...)...); !isCode(err, refusal.ArgumentInvalid) && !isCode(err, refusal.ParameterNotDeclared) {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+}
+
+// TestBlockSchemaPrintsPartial: a page whose parameters were not read
+// whole says so after its fields.
+func TestBlockSchemaPrintsPartial(t *testing.T) {
+	cmd := &cobra.Command{}
+	var out strings.Builder
+	cmd.SetOut(&out)
+	if err := printBlockSchema(cmd, viper.New(), "text", app.BlockSchemaPage{Partial: "a ref"}); err != nil || out.String() != "partial: a ref\n" {
+		t.Fatalf("%v %q", err, out.String())
+	}
+}
+
+// TestBlockPlanExplainCLI: --explain prints the detail of a field of the
+// block the start pins and plans nothing; a start that pins no block is
+// ArgumentInvalid.
+func TestBlockPlanExplainCLI(t *testing.T) {
+	noKube(t)
+	w := &blockWorld{}
+	out, _, err := w.run(t, "plan", "golden-path/invoices", "--start", "inferred:"+fakeRef, "--explain", "tier")
+	if err != nil || out != "tier  string  enum [gold]\n  binds to: spec.tier\n  reference: none\n" || w.planned.Kind != "" {
+		t.Fatalf("%v %q %+v", err, out, w.planned)
+	}
+	if _, _, err = w.run(t, "plan", "service", "--start", "workload:billing/invoices", "--explain", "tier"); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+	if _, _, err = w.run(t, "plan", "service", "--start", "inferred:"+fakeRef, "--explain", "nope"); !isCode(err, refusal.ParameterNotDeclared) {
 		t.Fatal(err)
 	}
 }

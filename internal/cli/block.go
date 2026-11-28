@@ -4,13 +4,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // newBlockCommand is pacto block: the one CLI path to every building block,
@@ -106,12 +109,33 @@ func newBlockListCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 }
 
 func newBlockGetCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
-	var output string
+	var output, detail, field, cursor string
+	var limit int
 	cmd := &cobra.Command{
 		Use:   "get <oci://repo:version@digest>",
 		Short: "Read one published block: its kind, parameters, outputs, requirements and setup steps",
-		Args:  cobra.ExactArgs(1),
+		Long: `Reads one published block. --detail schema explains its fields instead, from
+its kind's schema at the block's exact version: each field's type, enum,
+bounds, default, description, deprecation, whether it is required, the field
+a parameter binds to and the reference page its schema source declares
+(none when it declares none). --path narrows the answer to one field and
+the fields under it.`,
+		Example: `  # Explain the storageGi parameter of an offering
+  pacto block get oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --detail schema --path storageGi -o json`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			switch {
+			case detail == blockDetailSchema:
+				page, err := d.blockSchema(svc, cmd.Context(), args[0], field, cursor, limit)
+				if err != nil {
+					return err
+				}
+				return printBlockSchema(cmd, v, output, page)
+			case detail != blockDetailBlock:
+				return refusal.New(refusal.ArgumentInvalid, "--detail", "no detail "+detail+": use "+blockDetailBlock+" or "+blockDetailSchema)
+			case field != "" || cursor != "" || limit != 0:
+				return refusal.New(refusal.ArgumentInvalid, "--path", "--path, --cursor and --limit page the fields of --detail "+blockDetailSchema)
+			}
 			b, idx, err := d.blockKernel(svc).Get(cmd.Context(), block.ParseRef(args[0]))
 			if err != nil {
 				return err
@@ -128,8 +152,75 @@ func newBlockGetCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command
 			return nil
 		},
 	}
-	cmd.Flags().StringVarP(&output, "output", "o", "text", "output: text or json")
+	f := cmd.Flags()
+	f.StringVarP(&output, "output", "o", "text", "output: text or json; with --detail schema also yaml")
+	f.StringVar(&detail, "detail", blockDetailBlock, "what to read: "+blockDetailBlock+" (the block) or "+blockDetailSchema+" (its fields, explained)")
+	f.StringVar(&field, "path", "", "with --detail schema, the field to explain and the fields under it")
+	f.StringVar(&cursor, "cursor", "", "with --detail schema, the cursor the previous page printed")
+	f.IntVar(&limit, "limit", 0, fmt.Sprintf("with --detail schema, the most fields on one page (at most %d)", block.MaxListPage))
 	return cmd
+}
+
+// The values of pacto block get --detail.
+const (
+	blockDetailBlock  = "block"
+	blockDetailSchema = "schema"
+)
+
+// printBlockSchema prints a page of field details: as JSON, as YAML or one
+// field per paragraph.
+func printBlockSchema(cmd *cobra.Command, v *viper.Viper, output string, page app.BlockSchemaPage) error {
+	if blockJSON(v, output) {
+		return printJSON(cmd, page)
+	}
+	w := cmd.OutOrStdout()
+	if output == "yaml" {
+		raw, _ := json.Marshal(page) // ponytail: a page of decoded JSON always marshals
+		var doc any
+		_ = json.Unmarshal(raw, &doc)
+		return yaml.NewEncoder(w).Encode(doc)
+	}
+	for _, f := range page.Fields {
+		printField(w, f)
+	}
+	if page.Partial != "" {
+		_, _ = fmt.Fprintf(w, "partial: %s\n", page.Partial)
+	}
+	if page.Next != "" {
+		_, _ = fmt.Fprintf(w, "next page: --cursor %s\n", page.Next)
+	}
+	return nil
+}
+
+// printField prints one field's detail as text.
+func printField(w io.Writer, f block.FieldDetail) {
+	line := []string{f.Path, f.Type}
+	if f.Required {
+		line = append(line, "required")
+	}
+	if f.Deprecated {
+		line = append(line, "deprecated")
+	}
+	if len(f.Enum) > 0 {
+		line = append(line, fmt.Sprintf("enum %v", f.Enum))
+	}
+	if f.Minimum != nil {
+		line = append(line, fmt.Sprintf("minimum %v", *f.Minimum))
+	}
+	if f.Maximum != nil {
+		line = append(line, fmt.Sprintf("maximum %v", *f.Maximum))
+	}
+	if f.Default != nil {
+		line = append(line, fmt.Sprintf("default %v", f.Default))
+	}
+	_, _ = fmt.Fprintln(w, strings.Join(slices.DeleteFunc(line, func(s string) bool { return s == "" }), "  "))
+	if f.Description != "" {
+		_, _ = fmt.Fprintf(w, "  %s\n", f.Description)
+	}
+	if f.Binding != "" {
+		_, _ = fmt.Fprintf(w, "  binds to: %s\n", f.Binding)
+	}
+	_, _ = fmt.Fprintf(w, "  reference: %s\n", f.Reference)
 }
 
 // printBlock prints one block's view as text.

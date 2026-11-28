@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -78,4 +79,126 @@ func TestContractSchemaIsTheNewest(t *testing.T) {
 	if err != nil || v != contract.Current() || string(doc) != string(validation.SchemaBytes()) {
 		t.Fatalf("%q %v", v, err)
 	}
+}
+
+// detailSchema is a producer schema whose bound field carries the
+// description and deprecation a parameter that states none inherits.
+const detailSchema = `{"properties":{"spec":{"properties":{"size":{"type":"integer","description":"Disk in GiB.","deprecated":true}}}}}`
+
+// detailBlock is an offering whose storageGi binds to spec.size and whose
+// tier binds to nothing.
+func detailBlock(t *testing.T) Block {
+	t.Helper()
+	return boundBlock(t, `{"storageGi":{"type":"integer","minimum":10,"maximum":100,"default":20},
+		"tier":{"type":"string","enum":["gold","silver"],"description":"The tier."},
+		"net":{"properties":{"cidr":{"type":"string"}},"required":["cidr"]}}`,
+		"{fromFieldPath: spec.storageGi, toFieldPath: spec.size}")
+}
+
+// detailSpec is the offering row reading doc.
+func detailSpec(doc string, err error) KindSpec {
+	s := specOf(KindOffering)
+	s.Schema = func(context.Context, *Kernel, Target) ([]byte, string, error) { return []byte(doc), "v1", err }
+	return s
+}
+
+// TestSchemaDetailFields: each parameter reads with its type, enum,
+// bounds, default, description, deprecation and required, and the field
+// it binds to, whose description and deprecation it inherits.
+func TestSchemaDetailFields(t *testing.T) {
+	b := detailBlock(t)
+	b.Params["required"] = []any{"storageGi"}
+	page, err := NewKernel(Options{}).schemaPage(t.Context(), detailSpec(detailSchema, nil), b, "", Page{})
+	if err != nil || len(page.Fields) != 3 || page.Next != "" {
+		t.Fatalf("%+v %v", page, err)
+	}
+	cidr, storage, tier := page.Fields[0], page.Fields[1], page.Fields[2]
+	if cidr.Path != "net.cidr" || !cidr.Required || cidr.Type != "string" || cidr.Binding != "" {
+		t.Errorf("cidr %+v", cidr)
+	}
+	if storage.Path != "storageGi" || *storage.Minimum != 10 || *storage.Maximum != 100 || storage.Default != 20.0 || !storage.Required ||
+		storage.Binding != "spec.size" || storage.Description != "Disk in GiB." || !storage.Deprecated || storage.Reference != "none" {
+		t.Errorf("storageGi %+v", storage)
+	}
+	if tier.Description != "The tier." || len(tier.Enum) != 2 || tier.Required || tier.Deprecated || tier.Minimum != nil {
+		t.Errorf("tier %+v", tier)
+	}
+	page, err = NewKernel(Options{}).schemaPage(t.Context(), KindSpec{Kind: KindOffering}, b, "", Page{})
+	if err != nil || page.Fields[1].Binding != "" {
+		t.Errorf("a kind with no schema or bindings binds nothing: %+v %v", page, err)
+	}
+	b.ParamsUnread = "a ref"
+	if page, _ := NewKernel(Options{}).schemaPage(t.Context(), detailSpec("[]", nil), b, "", Page{}); page.Partial != "a ref" || page.Fields[1].Description != "" {
+		t.Errorf("unread parameters keep the page partial: %+v", page)
+	}
+	if _, err := NewKernel(Options{}).schemaPage(t.Context(), detailSpec("", errors.New("no CRD")), b, "", Page{}); !isCode(err, refusal.ClusterUnreachable) {
+		t.Errorf("an unread schema is refused: %v", err)
+	}
+}
+
+// TestSchemaReferenceNoneWhenUndeclared: a block with no parameters
+// explains its kind's schema, with the page the contract source declares;
+// a source that declares none reads none.
+func TestSchemaReferenceNoneWhenUndeclared(t *testing.T) {
+	svc := Block{Ref: pinned("reg.io/acme/api"), Kind: KindService, Name: "api"}
+	k := NewKernel(Options{Registry: (&fakeRegistry{}).add(svc).add(detailBlock(t))})
+	page, err := k.Schema(t.Context(), svc.Ref, "service.name", Page{})
+	if err != nil || len(page.Fields) != 1 || page.Fields[0].Reference != "https://pacto.run/latest/contract-reference/" || page.Fields[0].Type != "string" {
+		t.Fatalf("%+v %v", page, err)
+	}
+	page, err = k.Schema(t.Context(), pinned("reg.io/acme/pg"), "storageGi", Page{})
+	if err != nil || page.Fields[0].Reference != "none" {
+		t.Fatalf("%+v %v", page, err)
+	}
+	if _, err := k.Schema(t.Context(), Ref{Repo: "reg.io/acme/api"}, "", Page{}); !isCode(err, refusal.BlockRefNotPinned) {
+		t.Fatal(err)
+	}
+}
+
+// TestSchemaPathUnknownIsParameterNotDeclared: a path naming no field is
+// ParameterNotDeclared with the closest path; a path naming an object
+// answers the fields under it.
+func TestSchemaPathUnknownIsParameterNotDeclared(t *testing.T) {
+	k, b := NewKernel(Options{}), detailBlock(t)
+	_, err := k.schemaPage(t.Context(), detailSpec(detailSchema, nil), b, "storageG", Page{})
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ParameterNotDeclared || r.Path != "storageG" || r.Closest != "storageGi" {
+		t.Fatalf("%+v", err)
+	}
+	b.Params["properties"].(map[string]any)["bad"] = true // a property that is no schema node is no field
+	if page, err := k.schemaPage(t.Context(), detailSpec(detailSchema, nil), b, "net", Page{}); err != nil || len(page.Fields) != 1 || page.Fields[0].Path != "net.cidr" {
+		t.Fatalf("%+v %v", page, err)
+	}
+}
+
+// TestSchemaDetailPaged: a page holds at most its limit and answers the
+// next cursor; a cursor that is no position is ArgumentInvalid.
+func TestSchemaDetailPaged(t *testing.T) {
+	k, b, spec := NewKernel(Options{}), detailBlock(t), detailSpec(detailSchema, nil)
+	var paths []string
+	for cursor := ""; ; {
+		page, err := k.schemaPage(t.Context(), spec, b, "", Page{Cursor: cursor, Limit: 2})
+		if err != nil || len(page.Fields) > 2 {
+			t.Fatalf("%+v %v", page, err)
+		}
+		for _, f := range page.Fields {
+			paths = append(paths, f.Path)
+		}
+		if cursor = page.Next; cursor == "" {
+			break
+		}
+	}
+	if strings.Join(paths, " ") != "net.cidr storageGi tier" {
+		t.Fatal(paths)
+	}
+	for _, c := range []string{"x", "-1", "4"} {
+		if _, err := k.schemaPage(t.Context(), spec, b, "", Page{Cursor: c}); !isCode(err, refusal.ArgumentInvalid) {
+			t.Errorf("%s: %v", c, err)
+		}
+	}
+}
+
+// isCode is whether err is a refusal with code.
+func isCode(err error, code refusal.Code) bool {
+	r, ok := refusal.As(err)
+	return ok && r.Code == code
 }

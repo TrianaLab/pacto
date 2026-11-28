@@ -289,17 +289,33 @@ pacto block check [dir | oci://ref] [flags]
 
 ### `pacto block get`
 
-Read one published block: its kind, parameters, outputs, requirements and setup steps
+Reads one published block. --detail schema explains its fields instead, from
+its kind's schema at the block's exact version: each field's type, enum,
+bounds, default, description, deprecation, whether it is required, the field
+a parameter binds to and the reference page its schema source declares
+(none when it declares none). --path narrows the answer to one field and
+the fields under it.
 
 ```
 pacto block get <oci://repo:version@digest> [flags]
 ```
 
+**Examples:**
+
+```
+  # Explain the storageGi parameter of an offering
+  pacto block get oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --detail schema --path storageGi -o json
+```
+
 **Flags:**
 
 ```
+      --cursor string       with --detail schema, the cursor the previous page printed
+      --detail string       what to read: block (the block) or schema (its fields, explained) (default "block")
   -h, --help[=true|false]   help for get
-  -o, --output string       output: text or json (default "text")
+      --limit int           with --detail schema, the most fields on one page (at most 50)
+  -o, --output string       output: text or json; with --detail schema also yaml (default "text")
+      --path string         with --detail schema, the field to explain and the fields under it
 ```
 
 ### `pacto block list`
@@ -342,6 +358,9 @@ Backstage template (&lt;namespace&gt;/&lt;name&gt;), wrap:&lt;file&gt; drafts an
 a running workload read into a file, golden-path:&lt;ref&gt; creates a service from
 a golden path. Values are typed: a file or a JSON object, never key=value.
 
+--explain &lt;path&gt; plans nothing: it explains the field at the path of the
+block the start pins, as pacto block get --detail schema --path does.
+
 ```
 pacto block plan <kind>[/<name>] [flags]
 ```
@@ -357,6 +376,9 @@ pacto block plan <kind>[/<name>] [flags]
 
   # The declarations alone
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
+
+  # Explain the storageGi parameter of the offering a catalog start pins, planning nothing
+  pacto block plan offering/postgresql --start catalog:ghcr.io/acme/catalog/postgresql:1.0.0@sha256:... --explain storageGi
 ```
 
 **Flags:**
@@ -367,6 +389,7 @@ pacto block plan <kind>[/<name>] [flags]
       --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref: k8s:<namespace>/<name> or a file
       --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft
       --environment-values stringArray   an environment's values as <environment>=<file>; repeat it for more
+      --explain string                   explain the field at this path of the block the start pins, planning nothing
       --from-draft string                accept this draft-<n> tag, signed by you
   -h, --help[=true|false]                help for plan
       --namespace string                 with workload:, the namespace of the workload
