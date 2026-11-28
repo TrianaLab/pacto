@@ -97,6 +97,31 @@ func fixtureValues(t *testing.T, fixture string) (inline map[string]any, product
 	return inline, production
 }
 
+// gateFixture loads a conformance fixture, asserts the delivery parameters
+// gate answers only the row's plan code for it, and returns the offering and
+// values the kernel is then asked to plan with.
+func gateFixture(t *testing.T, fixture, plan string, lists *validation.AllowedLists) (offering block.Block, inline map[string]any, production any) {
+	t.Helper()
+	c, err := contract.Parse(strings.NewReader(string(readConformance(t, "conformance/"+fixture+"/pacto.yaml"))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, offering := conformanceOffering(t, "pg")
+	if c.Service.Offering != "" {
+		r, offering = conformanceOffering(t, fixture)
+	} else {
+		inline, production = fixtureValues(t, fixture)
+	}
+	var gate []string
+	for _, n := range parameterNotes(r, inline, production, "production", lists) {
+		gate = append(gate, string(n.code))
+	}
+	if len(gate) == 0 || slices.ContainsFunc(gate, func(c string) bool { return c != plan }) {
+		t.Fatalf("the parameters gate answered %v, the table says %s", gate, plan)
+	}
+	return offering, inline, production
+}
+
 // TestConformancePlan: every row the plan layer sees gets its plan code
 // from both the delivery parameters gate and Kernel.PlanChange, the same
 // code at both; the acceptance rows are judged by the kernel from the
@@ -122,24 +147,9 @@ func TestConformancePlan(t *testing.T) {
 		t.Run(row.Name, func(t *testing.T) {
 			var inline map[string]any
 			var production any
-			r, offering := conformanceOffering(t, "pg")
+			_, offering := conformanceOffering(t, "pg")
 			if row.Fixture != "" {
-				c, err := contract.Parse(strings.NewReader(string(readConformance(t, "conformance/"+row.Fixture+"/pacto.yaml"))))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if c.Service.Offering != "" {
-					r, offering = conformanceOffering(t, row.Fixture)
-				} else {
-					inline, production = fixtureValues(t, row.Fixture)
-				}
-				var gate []string
-				for _, n := range parameterNotes(r, inline, production, "production", lists) {
-					gate = append(gate, string(n.code))
-				}
-				if len(gate) == 0 || slices.ContainsFunc(gate, func(c string) bool { return c != row.Plan }) {
-					t.Fatalf("the parameters gate answered %v, the table says %s", gate, row.Plan)
-				}
+				offering, inline, production = gateFixture(t, row.Fixture, row.Plan, lists)
 			} else if _, ok := facts[row.Name]; !ok {
 				t.Fatalf("row %q has no fixture, no facts and no gate that pins it", row.Name)
 			}
