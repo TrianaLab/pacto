@@ -49,6 +49,64 @@ describe('identical reads in flight', () => {
   });
 });
 
+describe('a sharer aborting an identical read in flight', () => {
+  /** pending answers the shared fetch only when released, and rejects when its signal aborts. */
+  function pending(): { release: () => void; signal: () => AbortSignal } {
+    let release = () => {};
+    let seen: AbortSignal | undefined;
+    mockFetch.mockImplementation((req: Request) => {
+      seen = req.signal;
+      return new Promise<Response>((resolve, reject) => {
+        release = () => resolve(jsonResponse({ version: '1.0.0' }));
+        req.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      });
+    });
+    return { release: () => release(), signal: () => seen as AbortSignal };
+  }
+
+  it('detaches only that caller: the other sharer still gets its answer', async () => {
+    const { dashboardFetch } = await import('./transport.ts');
+    const fetchState = pending();
+    const first = new AbortController();
+    const a = dashboardFetch(new Request('http://x.local/health', { signal: first.signal }));
+    const b = dashboardFetch(new Request('http://x.local/health'));
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    first.abort();
+    await expect(a).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchState.signal().aborted).toBe(false);
+    fetchState.release();
+    expect(await (await b).json()).toEqual({ version: '1.0.0' });
+  });
+
+  it('aborts the shared request when the last sharer leaves', async () => {
+    const { dashboardFetch } = await import('./transport.ts');
+    const fetchState = pending();
+    const one = new AbortController();
+    const two = new AbortController();
+    const a = dashboardFetch(new Request('http://x.local/health', { signal: one.signal }));
+    const b = dashboardFetch(new Request('http://x.local/health', { signal: two.signal }));
+    one.abort();
+    await expect(a).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchState.signal().aborted).toBe(false);
+    two.abort();
+    await expect(b).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchState.signal().aborted).toBe(true);
+    // A new read after everyone left starts a fresh request.
+    mockFetch.mockResolvedValue(jsonResponse({ version: '1.0.1' }));
+    const c = await dashboardFetch(new Request('http://x.local/health'));
+    expect(await c.json()).toEqual({ version: '1.0.1' });
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects a caller whose signal is already aborted without fetching', async () => {
+    const { dashboardFetch } = await import('./transport.ts');
+    const gone = new AbortController();
+    gone.abort();
+    await expect(dashboardFetch(new Request('http://x.local/health', { signal: gone.signal }))).rejects.toBeDefined();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});
+
 describe('legacy endpoint serialization (generated client owns the URL)', () => {
   it('GET /health', async () => {
     mockFetch.mockResolvedValue(jsonResponse({ version: '1.0.0' }));
