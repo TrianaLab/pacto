@@ -20,7 +20,9 @@ const T = 45_000;
 async function watch(page: Page): Promise<string[]> {
   const errors: string[] = [];
   await page.addInitScript(() => {
-    window.addEventListener('unhandledrejection', (e) => console.error(`unhandled rejection: ${(e.reason && e.reason.stack) || e.reason}`));
+    window.addEventListener('unhandledrejection', (e) =>
+      console.error(`unhandled rejection: ${(e.reason && e.reason.stack) || e.reason}`),
+    );
   });
   page.on('console', (m) => {
     if (m.type() === 'error' || m.text().includes('RangeError')) errors.push(m.text());
@@ -29,7 +31,8 @@ async function watch(page: Page): Promise<string[]> {
   return errors;
 }
 
-const engineFailures = (errors: string[]) => errors.filter((e) => /RangeError|engine failed|unhandled rejection/.test(e));
+const engineFailures = (errors: string[]) =>
+  errors.filter((e) => /RangeError|engine failed|unhandled rejection/.test(e));
 
 /** fits asserts the page at rest: no sideways scroll and every touch target at 44px. */
 async function fits(page: Page, where: string) {
@@ -65,11 +68,16 @@ async function walk(page: Page, info: TestInfo) {
   });
 
   await test.step('a contract page with its history strip', async () => {
-    const key = await page.evaluate(async () => (await (await fetch('/api/fleet/history?service=payments-service')).json()).anchors.latest.key as string);
+    const key = await page.evaluate(
+      async () =>
+        (await (await fetch('/api/fleet/history?service=payments-service')).json()).anchors.latest.key as string,
+    );
     await page.goto(`/#/fleet/revisions/${encodeURIComponent(key)}`);
     const h = page.getByTestId('contract-history');
     // The demo's revisions carry no read date, so the strip names them without bars.
-    await expect(h.getByTestId('history-strip-draw')).toHaveAttribute('aria-label', /^\d[\d,]* revisions?\b/, { timeout: T });
+    await expect(h.getByTestId('history-strip-draw')).toHaveAttribute('aria-label', /^\d[\d,]* revisions?\b/, {
+      timeout: T,
+    });
     await fits(page, at('contract page'));
   });
 
@@ -79,7 +87,10 @@ async function walk(page: Page, info: TestInfo) {
     await expect(dialog).toBeVisible();
     expect(await touchProblems(page), at('palette: touch targets')).toEqual([]);
     await dialog.getByRole('combobox').fill('payments-service');
-    await dialog.getByRole('option', { name: /^payments-service service$/ }).first().tap({ timeout: T });
+    await dialog
+      .getByRole('option', { name: /^payments-service service$/ })
+      .first()
+      .tap({ timeout: T });
     await expect(page).toHaveURL(/#\/fleet\/services\/payments-service/);
     await expect(dialog).toHaveCount(0);
   });

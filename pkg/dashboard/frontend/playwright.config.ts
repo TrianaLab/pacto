@@ -29,7 +29,8 @@ const MOBILE = /mobile\.spec\.ts/;
 // also turns to landscape inside the spec).
 const WEBKIT = /[\\/]webkit\.spec\.ts$/;
 const leg = process.env.PW_LEG;
-if (leg && leg !== 'layout' && leg !== 'rest' && leg !== 'scale') throw new Error(`PW_LEG=${leg}: want layout, scale or rest`);
+if (leg && leg !== 'layout' && leg !== 'rest' && leg !== 'scale')
+  throw new Error(`PW_LEG=${leg}: want layout, scale or rest`);
 // The legs that open neither the doc export nor a phone or WebKit page.
 const desktopOnly = leg === 'layout' || leg === 'scale';
 

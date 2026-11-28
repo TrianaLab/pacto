@@ -1,8 +1,14 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {
-  boot, canonicalKeys, runAnalysis, sampleRoles, normalBody,
-  assertPageHierarchy, assertRoleCoherence, type RoleSample,
+  boot,
+  canonicalKeys,
+  runAnalysis,
+  sampleRoles,
+  normalBody,
+  assertPageHierarchy,
+  assertRoleCoherence,
+  type RoleSample,
 } from './typographyChecks';
 
 // mobileReady opens the Overview once the wasm engine answers and the page title is
@@ -88,7 +94,8 @@ test.describe('typography hierarchy on mobile', () => {
     for (const [label, hash] of routes) {
       await boot(page, hash);
       if (label === 'Change analysis') await runAnalysis(page);
-      if (label === 'Change analysis (unscoped)') await expect(page.getByTestId('changes-discovery-placeholder')).toBeAttached({ timeout: 20_000 });
+      if (label === 'Change analysis (unscoped)')
+        await expect(page.getByTestId('changes-discovery-placeholder')).toBeAttached({ timeout: 20_000 });
       const s = await sampleRoles(page, label);
       assertPageHierarchy(s, `mobile ${label}`, await normalBody(page));
       all.push(...s);
@@ -145,8 +152,10 @@ test('the contents navigator is the same control on a phone, and lands clear of 
   // WCAG 2.5.8 (AA) asks for 24x24 CSS px; the product declares more than that and this
   // control has to honour what the product declared.
   expect(closed.touchMin).toBeGreaterThanOrEqual(24);
-  expect(closed.height, `the contents summary is ${closed.height}px, under the product's own ${closed.touchMin}px minimum`)
-    .toBeGreaterThanOrEqual(closed.touchMin);
+  expect(
+    closed.height,
+    `the contents summary is ${closed.height}px, under the product's own ${closed.touchMin}px minimum`,
+  ).toBeGreaterThanOrEqual(closed.touchMin);
   expect(closed.right).toBeLessThanOrEqual(closed.width);
   expect(closed.sticky, 'a sticky rail on a phone would eat the column it sits in').not.toBe('sticky');
 
@@ -170,8 +179,10 @@ test('the contents navigator is the same control on a phone, and lands clear of 
   }, label);
 
   expect(after.collapsed, `"${label}" was still closed after being chosen from the contents`).toBe(false);
-  expect(after.top, `"${label}" landed under the sticky header (${after.top} < ${after.headerBottom})`)
-    .toBeGreaterThanOrEqual(after.headerBottom);
+  expect(
+    after.top,
+    `"${label}" landed under the sticky header (${after.top} < ${after.headerBottom})`,
+  ).toBeGreaterThanOrEqual(after.headerBottom);
   expect(after.top).toBeLessThan(after.viewport);
 
   // The same one control also says where the reader is, on the same one implementation:
@@ -193,7 +204,7 @@ test('the contents navigator is the same control on a phone, and lands clear of 
   });
   expect(spot, 'no inert pixel on this screen to tap').not.toBeNull();
   await page.touchscreen.tap(spot!.x, spot!.y);
-  for (let i = 0; i < 20 && await page.evaluate(() => window.scrollY) > 0; i++) {
+  for (let i = 0; i < 20 && (await page.evaluate(() => window.scrollY)) > 0; i++) {
     await page.mouse.wheel(0, -4000);
   }
   expect(await page.evaluate(() => Math.round(window.scrollY))).toBe(0);
@@ -218,9 +229,19 @@ test('a ranked bar keeps its number beside its label at 393px', async ({ page })
     const row = document.querySelector('.hb-row .hb-inner')!;
     const box = (sel: string) => {
       const b = row.querySelector(sel)!.getBoundingClientRect();
-      return { top: Math.round(b.top), bottom: Math.round(b.bottom), left: Math.round(b.left), width: Math.round(b.width) };
+      return {
+        top: Math.round(b.top),
+        bottom: Math.round(b.bottom),
+        left: Math.round(b.left),
+        width: Math.round(b.width),
+      };
     };
-    return { row: Math.round(row.getBoundingClientRect().width), label: box('.hb-label'), value: box('.hb-value'), track: box('.hb-track') };
+    return {
+      row: Math.round(row.getBoundingClientRect().width),
+      label: box('.hb-label'),
+      value: box('.hb-value'),
+      track: box('.hb-track'),
+    };
   });
 
   // Same line, number to the right of the name.
@@ -250,9 +271,18 @@ test('a data source fits the phone: facts stack, and nothing sits in a gutter', 
   await expect(page.locator('.toc')).toBeVisible();
 
   const m = await page.evaluate(() => {
-    const rect = (el: Element) => { const b = el.getBoundingClientRect(); return { top: Math.round(b.top), left: Math.round(b.left), right: Math.round(b.right), width: Math.round(b.width) }; };
+    const rect = (el: Element) => {
+      const b = el.getBoundingClientRect();
+      return {
+        top: Math.round(b.top),
+        left: Math.round(b.left),
+        right: Math.round(b.right),
+        width: Math.round(b.width),
+      };
+    };
     const facts = [...document.querySelectorAll('.se-fact')].map((f) => ({
-      ...rect(f), label: f.querySelector('.se-k')!.textContent!.trim(),
+      ...rect(f),
+      label: f.querySelector('.se-k')!.textContent!.trim(),
     }));
     const main = document.querySelector('.page-toc-main')!;
     return {
@@ -267,7 +297,9 @@ test('a data source fits the phone: facts stack, and nothing sits in a gutter', 
   // Every fact is on its own row, in order, and none of them runs off the screen.
   expect(m.facts.length).toBeGreaterThanOrEqual(3);
   for (let i = 1; i < m.facts.length; i++) {
-    expect(m.facts[i].top, `"${m.facts[i].label}" beside "${m.facts[i - 1].label}"`).toBeGreaterThan(m.facts[i - 1].top);
+    expect(m.facts[i].top, `"${m.facts[i].label}" beside "${m.facts[i - 1].label}"`).toBeGreaterThan(
+      m.facts[i - 1].top,
+    );
   }
   for (const f of m.facts) expect(f.right, `"${f.label}" right edge`).toBeLessThanOrEqual(m.viewport);
   expect(m.overflow, 'the page scrolls sideways').toBeLessThanOrEqual(m.viewport);
