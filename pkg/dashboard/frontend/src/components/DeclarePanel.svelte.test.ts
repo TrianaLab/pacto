@@ -465,7 +465,11 @@ describe('DeclarePanel claim', () => {
     expect(field).toBeTruthy();
     // A combobox of the fleet's offerings that also takes a new name.
     await vi.waitFor(() => expect(entitiesFn).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['offering'] })));
-    await vi.waitFor(() => expect([...target.querySelectorAll(`#${field.getAttribute('list')} option`)].map((o) => (o as HTMLOptionElement).value)).toEqual(['postgresql', 'kafka']));
+    await vi.waitFor(() => {
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      flushSync();
+      expect([...target.querySelectorAll('[role="option"]')].map((o) => (o as HTMLElement).dataset.value)).toEqual(['postgresql', 'kafka']);
+    });
     type('claim-owner', 'team-shop');
     type('claim-offering', 'Bad Slug');
     submit();

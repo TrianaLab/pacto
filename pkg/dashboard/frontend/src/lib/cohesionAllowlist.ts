@@ -8,9 +8,7 @@
  * stylelint-allowlist.json under the same rule (scripts/stylelint-ratchet.mjs).
  */
 export const COHESION_ALLOWLIST: Record<string, Record<string, number>> = {
-  datalist: {
-    'components/DeclarePanel.svelte': 1,
-  },
+  datalist: {},
   buttonLookalike: {
     'App.svelte': 1,
     'GraphPanel.svelte': 3,

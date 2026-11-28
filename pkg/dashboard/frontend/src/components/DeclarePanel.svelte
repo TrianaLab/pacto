@@ -3,6 +3,7 @@
   import { rangeRows, draftLine, draftMark, signUrl, signReturn, moved, completenessLine, claimId, claimFieldError, offeringFieldError, openPaths, isTemplateKey } from '../lib/declare.ts';
   import { formatCount } from '../lib/format.ts';
   import { hostSignsIn, signIn } from '../lib/session.svelte.ts';
+  import Combobox from '../lib/primitives/Combobox.svelte';
   import Copyable from './Copyable.svelte';
   import FieldProvenanceRow from './FieldProvenanceRow.svelte';
   import Fold from './Fold.svelte';
@@ -250,8 +251,7 @@
     <form class="dp-claim" onsubmit={planClaim} novalidate data-testid="claim-fields">
       <label class="dp-field"><span>Owner team</span><input class="input" bind:value={owner} required maxlength="253" autocomplete="off" aria-invalid={claimTouched && claimError.field === 'owner' ? 'true' : undefined} aria-describedby="dp-claim-error" data-testid="claim-owner" /></label>
       <label class="dp-field"><span>Service name <span class="t-meta">(optional)</span></span><input class="input" bind:value={name} maxlength="63" autocomplete="off" placeholder={claimedName || claim.split('/').pop()} aria-invalid={claimTouched && claimError.field === 'name' ? 'true' : undefined} aria-describedby="dp-claim-error" data-testid="claim-name" /></label>
-      <label class="dp-field"><span>Offering <span class="t-meta">(optional)</span></span><input class="input" bind:this={offeringEl} bind:value={claimOffering} maxlength="63" autocomplete="off" list="dp-offerings" placeholder={offeringFocus.startsWith('propose') ? 'A new offering name' : 'An offering of the fleet'} aria-invalid={claimTouched && claimError.field === 'offering' ? 'true' : undefined} aria-describedby="dp-claim-error" data-testid="claim-offering" /></label>
-      <datalist id="dp-offerings">{#each offerings as o (o.key)}<option value={o.key}>{o.label && o.label !== o.key ? o.label : ''}</option>{/each}</datalist>
+      <label class="dp-field"><span>Offering <span class="t-meta">(optional)</span></span><Combobox bind:input={offeringEl} bind:value={claimOffering} options={offerings.map((o) => ({ value: o.key, label: o.label }))} maxlength={63} placeholder={offeringFocus.startsWith('propose') ? 'A new offering name' : 'An offering of the fleet'} invalid={claimTouched && claimError.field === 'offering'} describedby="dp-claim-error" testid="claim-offering" /></label>
       <button type="submit" class="btn btn-sm" aria-disabled={loading ? 'true' : undefined} data-testid="claim-plan">Show the plan</button>
       <p class="t-meta dp-p" id="dp-claim-error" role={claimTouched && claimError.message ? 'alert' : undefined}>{claimTouched ? claimError.message : ''}</p>
       {#if otherTeam}<p class="t-meta dp-p" data-testid="claim-offering-draft"><bdi>{otherTeam}</bdi> provides <bdi>{claimOffering.trim()}</bdi>, so the claim is saved as a draft that a person of <bdi>{otherTeam}</bdi> accepts.</p>{/if}
