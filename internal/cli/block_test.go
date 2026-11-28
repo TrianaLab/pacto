@@ -374,8 +374,7 @@ func TestBlockGet(t *testing.T) {
 
 // TestBlockGetDetailSchemaCLI: --detail schema explains a block's fields,
 // as text, JSON or YAML, one page at a time; --path narrows it to a field,
-// and a detail no one knows or a paging flag without --detail schema is
-// ArgumentInvalid.
+// and TestBlockGetDetailSchemaRefusedCLI covers the refusals.
 func TestBlockGetDetailSchemaCLI(t *testing.T) {
 	w := &blockWorld{}
 	out, _, err := w.run(t, "get", fakeRef, "--detail", "schema", "--path", "storageGi", "-o", "json")
@@ -392,8 +391,14 @@ func TestBlockGetDetailSchemaCLI(t *testing.T) {
 	if out, _, err = w.run(t, "get", fakeRef, "--detail", "schema", "--cursor", "1"); err != nil || out != "tier  string  enum [gold]\n  binds to: spec.tier\n  reference: none\n" {
 		t.Fatalf("%v %q", err, out)
 	}
+}
+
+// TestBlockGetDetailSchemaRefusedCLI: a detail no one knows, a --path
+// without --detail schema, or a path naming no field is refused.
+func TestBlockGetDetailSchemaRefusedCLI(t *testing.T) {
+	w := &blockWorld{}
 	for _, args := range [][]string{{"--detail", "live"}, {"--path", "storageGi"}, {"--detail", "schema", "--path", "storage"}} {
-		if _, _, err = w.run(t, append([]string{"get", fakeRef}, args...)...); !isCode(err, refusal.ArgumentInvalid) && !isCode(err, refusal.ParameterNotDeclared) {
+		if _, _, err := w.run(t, append([]string{"get", fakeRef}, args...)...); !isCode(err, refusal.ArgumentInvalid) && !isCode(err, refusal.ParameterNotDeclared) {
 			t.Errorf("%v: %v", args, err)
 		}
 	}

@@ -112,16 +112,10 @@ func TestSchemaDetailFields(t *testing.T) {
 	if err != nil || len(page.Fields) != 3 || page.Next != "" {
 		t.Fatalf("%+v %v", page, err)
 	}
-	cidr, storage, tier := page.Fields[0], page.Fields[1], page.Fields[2]
-	if cidr.Path != "net.cidr" || !cidr.Required || cidr.Type != "string" || cidr.Binding != "" {
-		t.Errorf("cidr %+v", cidr)
-	}
-	if storage.Path != "storageGi" || *storage.Minimum != 10 || *storage.Maximum != 100 || storage.Default != 20.0 || !storage.Required ||
-		storage.Binding != "spec.size" || storage.Description != "Disk in GiB." || !storage.Deprecated || storage.Reference != "none" {
-		t.Errorf("storageGi %+v", storage)
-	}
-	if tier.Description != "The tier." || len(tier.Enum) != 2 || tier.Required || tier.Deprecated || tier.Minimum != nil {
-		t.Errorf("tier %+v", tier)
+	for i, ok := range []func(FieldDetail) bool{wantCidr, wantStorage, wantTier} {
+		if !ok(page.Fields[i]) {
+			t.Errorf("field %d %+v", i, page.Fields[i])
+		}
 	}
 	page, err = NewKernel(Options{}).schemaPage(t.Context(), KindSpec{Kind: KindOffering}, b, "", Page{})
 	if err != nil || page.Fields[1].Binding != "" {
@@ -134,6 +128,21 @@ func TestSchemaDetailFields(t *testing.T) {
 	if _, err := NewKernel(Options{}).schemaPage(t.Context(), detailSpec("", errors.New("no CRD")), b, "", Page{}); !isCode(err, refusal.ClusterUnreachable) {
 		t.Errorf("an unread schema is refused: %v", err)
 	}
+}
+
+// wantCidr, wantStorage and wantTier are whether each field of
+// detailSchema reads as TestSchemaDetailFields expects.
+func wantCidr(f FieldDetail) bool {
+	return f.Path == "net.cidr" && f.Required && f.Type == "string" && f.Binding == ""
+}
+
+func wantStorage(f FieldDetail) bool {
+	return f.Path == "storageGi" && *f.Minimum == 10 && *f.Maximum == 100 && f.Default == 20.0 && f.Required &&
+		f.Binding == "spec.size" && f.Description == "Disk in GiB." && f.Deprecated && f.Reference == "none"
+}
+
+func wantTier(f FieldDetail) bool {
+	return f.Description == "The tier." && len(f.Enum) == 2 && !f.Required && !f.Deprecated && f.Minimum == nil
 }
 
 // TestSchemaReferenceNoneWhenUndeclared: a block with no parameters
