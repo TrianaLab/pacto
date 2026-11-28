@@ -68,8 +68,9 @@ idp:
     # namespaces Pacto manages (labelled delivery.pacto.trianalab.io/managed-by=pacto):
     # infrastructure there comes only through offerings. A kind is checked when the
     # Crossplane adapter may create it; the adapter, Crossplane and break-glass keep
-    # writing. Adds no privilege: the apiserver evaluates the ValidatingAdmissionPolicy
-    # with the rights it already has. Needs crossplane.adapter.enabled and the delivery
+    # writing. The apiserver evaluates the ValidatingAdmissionPolicy; the operator gains
+    # only get by name on the policy and its binding, for the Namespace guard row (a
+    # ClusterRole, even under controller.watchNamespaces). Needs crossplane.adapter.enabled and the delivery
     # recorder (without it there is no adapter ServiceAccount); never renders
     # under profile default or hardened. Turning it off removes the policy and its
     # binding and leaves every resource in place.

@@ -42,7 +42,7 @@ func NamespaceGuardEntry(ctx context.Context, r client.Reader, state, name, prov
 	}
 	state, why := readNamespaceGuard(ctx, r, name)
 	if state == "on" && provisionerWhy != "" {
-		why = "no adapter runs: " + provisionerWhy + "; hand-written Crossplane objects are refused and nothing provisions them"
+		why = "no adapter runs: " + provisionerWhy + "; hand-written claims are refused and nothing provisions them"
 	}
 	return detect.NamespaceGuardPiece(state, why)
 }

@@ -52,7 +52,7 @@ var usedFor = map[string]string{
 	"evidence":                "Evidence Server for provisioning reports (profile idp)",
 	"recorder":                "signed delivery records (profile idp)",
 	fleet.ProviderProvisioner: "provider adapter that applies signed provision intents and reports them (profile idp)",
-	"namespace-guard":         "refuses Crossplane objects in namespaces Pacto manages unless an accepted offering produced them (profile idp)",
+	"namespace-guard":         "refuses claims and namespaced XRs in namespaces Pacto manages unless the Crossplane adapter, Crossplane or break-glass writes them (profile idp)",
 	"backstage":               "inferred owners, domains, dependencies and golden paths, read by the dashboard; nothing is turned on",
 	inventoryKind:             "candidate clusters for pacto cluster install; nothing joins on its own",
 }

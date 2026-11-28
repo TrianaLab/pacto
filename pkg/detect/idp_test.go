@@ -196,7 +196,7 @@ func TestProvisionerPieceOffForEvidenceFeedsTheHint(t *testing.T) {
 }
 
 func TestNamespaceGuardPiece(t *testing.T) {
-	refuses := "refuses hand-written Crossplane objects with NamespaceNotOwned"
+	refuses := "refuses hand-written claims and namespaced XRs (kinds the Crossplane adapter may create) with NamespaceNotOwned"
 	for _, c := range []struct {
 		state, why, value, evidence, source, completeness string
 	}{
@@ -229,8 +229,8 @@ func TestNamespaceGuardPiece(t *testing.T) {
 func TestNamespaceGuardRow(t *testing.T) {
 	p := ProviderRows(Result{AsOf: time.Now(), Entries: []Entry{NamespaceGuardPiece("on", "")}}, "detected", time.Now())[0]
 	if p.ID != "namespace-guard" || p.Name != "Namespace guard" ||
-		!slices.Equal(p.UsedFor, []string{"refuses Crossplane objects in namespaces Pacto manages unless an accepted offering produced them (profile idp)"}) ||
-		!strings.HasPrefix(p.Evidence, "on: refuses hand-written Crossplane objects with NamespaceNotOwned (from cluster") ||
+		!slices.Equal(p.UsedFor, []string{"refuses claims and namespaced XRs in namespaces Pacto manages unless the Crossplane adapter, Crossplane or break-glass writes them (profile idp)"}) ||
+		!strings.HasPrefix(p.Evidence, "on: refuses hand-written claims and namespaced XRs (kinds the Crossplane adapter may create) with NamespaceNotOwned (from cluster") ||
 		p.Status != fleet.SourceAvailable || p.Provenance != fleet.ProvenanceInferred {
 		t.Errorf("row = %+v", p)
 	}

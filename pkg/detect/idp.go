@@ -70,7 +70,7 @@ func NamespaceGuardPiece(state, why string) Entry {
 	const kind = "namespace-guard"
 	switch {
 	case state == "on":
-		evidence := "refuses hand-written Crossplane objects with " + string(refusal.NamespaceNotOwned)
+		evidence := "refuses hand-written claims and namespaced XRs (kinds the Crossplane adapter may create) with " + string(refusal.NamespaceNotOwned)
 		if why != "" {
 			evidence += "; " + why
 		}

@@ -75,9 +75,9 @@ func TestNamespaceGuardEntry(t *testing.T) {
 		value, ev   string
 		complete    string
 	}{
-		{name: "present and refusing", objs: guardObjects(none), value: "on", ev: "refuses hand-written Crossplane objects with NamespaceNotOwned", complete: detect.Complete},
+		{name: "present and refusing", objs: guardObjects(none), value: "on", ev: "refuses hand-written claims and namespaced XRs (kinds the Crossplane adapter may create) with NamespaceNotOwned", complete: detect.Complete},
 		{name: "provisioner off", objs: guardObjects(none), provisioner: "the Evidence Server is off", value: "on",
-			ev: "refuses hand-written Crossplane objects with NamespaceNotOwned; no adapter runs: the Evidence Server is off; hand-written Crossplane objects are refused and nothing provisions them", complete: detect.Complete},
+			ev: "refuses hand-written claims and namespaced XRs (kinds the Crossplane adapter may create) with NamespaceNotOwned; no adapter runs: the Evidence Server is off; hand-written claims are refused and nothing provisions them", complete: detect.Complete},
 		{name: "warn only", objs: guardObjects(actions(admissionregistrationv1.Warn)), value: "off", ev: "the binding " + guardName + " only warns or audits", complete: detect.Complete},
 		{name: "audit only", objs: guardObjects(actions(admissionregistrationv1.Audit)), value: "off", ev: "the binding " + guardName + " only warns or audits", complete: detect.Complete},
 		{name: "wrong policyName", objs: guardObjects(func(b *admissionregistrationv1.ValidatingAdmissionPolicyBinding, _ *admissionregistrationv1.ValidatingAdmissionPolicy) {
