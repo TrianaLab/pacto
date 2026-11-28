@@ -531,6 +531,34 @@ pacto ci [root] [flags]
       --traces stringArray                 OTLP/JSON trace file supplying runtime-observed dependency edges, folded into the snapshot as observed relationships (repeatable)
 ```
 
+### `pacto ci comment`
+
+Reads the plan pacto ci --output-format json wrote and prints the pull request comment: the verdict, who the change affects, an impact diagram, what changed in the contract, readiness and compliance, refusals, an agent prompt and links to the dashboard and the run. It reads only the plan, never the pull request.
+
+--mode auto (the default) prints nothing when no contract changed and one line when the change is safe and affects no consumer; always prints the whole comment; off prints nothing. Every text a pull request can shape is printed as code, and the comment stays under 65 000 characters, dropping detail sections first.
+
+```
+pacto ci comment <plan.json> [flags]
+```
+
+**Examples:**
+
+```
+  # Render the comment for a plan
+  pacto ci --output-format json > plan.json
+  pacto ci comment plan.json --dashboard-url https://pacto.acme.io --commit "$GITHUB_SHA"
+```
+
+**Flags:**
+
+```
+      --commit string          the commit the plan checked, printed as its first 7 characters
+      --dashboard-url string   the Pacto dashboard URL the comment links to and the agent prompt connects to over MCP
+  -h, --help[=true|false]      help for comment
+      --mode string            how much to print: auto, always or off (default "auto")
+      --run-url string         the CI run that holds the plan artifact
+```
+
 ### `pacto ci init`
 
 Writes the CI caller that runs pacto ci into the repository at dir (default .). With a .github folder it writes .github/workflows/pacto.yml, five lines that call the pacto-actions reusable workflow pinned by commit. With .gitlab-ci.yml it adds the pacto-actions GitLab component to its include list, or moves the commit of the entry already there, and leaves every other byte of the file as it was. --platform picks one when the repository has both or neither.

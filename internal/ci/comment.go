@@ -1,0 +1,623 @@
+package ci
+
+import (
+	"cmp"
+	"fmt"
+	"net/url"
+	"path"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/impact"
+)
+
+// CommentMarker starts the sticky pull request comment, so a later run finds
+// and updates it.
+const CommentMarker = "<!-- pacto-ci -->"
+
+// MaxCommentBody bounds a comment body below GitHub's 65 536 limit.
+const MaxCommentBody = 65000
+
+// truncatedNote ends a body that dropped detail sections to fit.
+const truncatedNote = "Truncated: the plan artifact holds every row"
+
+// The comment modes: auto posts nothing when there is nothing to say and one
+// line when all is clear, always posts the full comment, off posts nothing.
+const (
+	CommentAuto   = "auto"
+	CommentAlways = "always"
+	CommentOff    = "off"
+)
+
+// CommentModes are the modes in the order the flag lists them.
+var CommentModes = []string{CommentAuto, CommentAlways, CommentOff}
+
+// CommentOptions are what the comment links to and how much it says: the
+// dashboard base URL, the CI run that holds the plan artifact, the commit
+// checked and the mode.
+type CommentOptions struct {
+	DashboardURL, RunURL, Commit, Mode string
+}
+
+// Comment is what a pull request shows for a plan: Body to post (nothing
+// when Quiet), Summary the full comment for the check run and the step
+// summary, Annotations for the check run and Inline the review comments on
+// the changed pacto.yaml lines.
+type Comment struct {
+	Body        string
+	Summary     string
+	Quiet       bool
+	Annotations []Annotation
+	Inline      []Inline
+}
+
+// Annotation is one check-run annotation: Level is notice, warning or
+// failure.
+type Annotation struct {
+	Path    string
+	Line    int
+	EndLine int
+	Level   string
+	Title   string
+	Message string
+}
+
+// Inline is one review comment on lines Line to EndLine of Path: Body is
+// the rendered comment, Code and Replace the suggestion it carries.
+type Inline struct {
+	Path    string
+	Line    int
+	EndLine int
+	Code    string
+	Replace string
+	Body    string
+}
+
+// The verdicts of a comment, worst first.
+const (
+	verdictRefused   = "refused"
+	verdictBreaks    = "breaks"
+	verdictUnknown   = "unknown"
+	verdictSafe      = "safe"
+	verdictUnchanged = "unchanged"
+)
+
+// RenderComment renders the pull request comment for p from the plan alone.
+// Every text a pull request can shape is a code span or a reduced mermaid
+// label; the body fits MaxCommentBody.
+func RenderComment(p *Plan, o CommentOptions) Comment {
+	v, n := planVerdict(p)
+	shown := shownRows(p)
+	full := renderFull(p, o, v, n, shown)
+	c := Comment{Body: full, Summary: full, Annotations: annotations(p), Inline: inlines(p)}
+	switch o.Mode {
+	case CommentOff:
+		c.Quiet = true
+	case CommentAlways:
+	default:
+		if line, quiet, ok := oneLine(p, o, v, shown); ok {
+			c.Body, c.Quiet = CommentMarker+"\n"+line+"\n", quiet
+		}
+	}
+	return c
+}
+
+// planVerdict is the plan's one verdict and the count its heading names.
+func planVerdict(p *Plan) (string, int) {
+	switch {
+	case p.Refused != "" || slices.ContainsFunc(p.Rows, func(r Row) bool { return r.State == StateRefused }):
+		return verdictRefused, 0
+	case slices.ContainsFunc(p.Rows, func(r Row) bool { return r.Impact.Gate == impact.GateBlocked }):
+		return verdictBreaks, len(brokenConsumers(p))
+	case unverified(p):
+		return verdictUnknown, countRows(p, func(r Row) bool { return r.Impact.Gate == impact.GateUnverified }) + p.Unreadable
+	case slices.ContainsFunc(p.Rows, changedRow):
+		return verdictSafe, len(p.Rows)
+	}
+	return verdictUnchanged, len(p.Rows)
+}
+
+// unverified reports whether anything in p is unknown: an unverified row,
+// an unreadable folder, an unverified gate or a partial snapshot. Unknown is
+// never read as safe.
+func unverified(p *Plan) bool {
+	return p.Gate == impact.GateUnverified || p.Unreadable > 0 || p.Snapshot.Completeness == "partial" ||
+		slices.ContainsFunc(p.Rows, func(r Row) bool { return r.Impact.Gate == impact.GateUnverified })
+}
+
+// brokenConsumers are the distinct consumers a row's change breaks.
+func brokenConsumers(p *Plan) []string {
+	var out []string
+	for _, r := range p.Rows {
+		for _, c := range r.Consumers {
+			if c.Verdict == VerdictBreaks && !slices.Contains(out, c.Service) {
+				out = append(out, c.Service)
+			}
+		}
+	}
+	return out
+}
+
+// countRows counts the rows f holds for.
+func countRows(p *Plan, f func(Row) bool) int {
+	n := 0
+	for _, r := range p.Rows {
+		if f(r) {
+			n++
+		}
+	}
+	return n
+}
+
+// changedRow reports whether r's contract changed.
+func changedRow(r Row) bool { return r.Changed == "yes" }
+
+// shownRows are the rows with something to say: changed, refused, failed,
+// not clear or carrying refusals.
+func shownRows(p *Plan) []Row {
+	var out []Row
+	for _, r := range p.Rows {
+		if changedRow(r) || r.Impact.Gate != impact.GateClear || len(r.Refusals) > 0 || (r.State != "" && r.State != StatePublished && r.State != StateUnchanged) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// oneLine is the one line auto mode posts when there is little to say:
+// nothing changed (quiet, posted only to shrink an earlier comment) or all
+// clear with no consumer affected. ok is false when the full comment is
+// needed.
+func oneLine(p *Plan, o CommentOptions, v string, shown []Row) (line string, quiet, ok bool) {
+	tail := ""
+	if c := shortSHA(o.Commit); c != "" {
+		tail = " · " + c
+	}
+	checked := count(len(p.Rows), "service") + " checked"
+	switch {
+	case v == verdictUnchanged && len(shown) == 0:
+		return "✓ No contract changed · " + checked + tail, true, true
+	case v == verdictSafe && !slices.ContainsFunc(p.Rows, func(r Row) bool { return r.ConsumersTotal > 0 }):
+		return "✓ Safe to merge · " + checked + ", no consumer affected" + tail, false, true
+	}
+	return "", false, false
+}
+
+// block is one part of the full comment; drop orders what goes first when
+// the body is too long (0 never goes).
+type block struct {
+	text string
+	drop int
+}
+
+// The drop order of the detail sections.
+const (
+	dropAgent = iota + 1
+	dropReadiness
+	dropRefusals
+	dropMermaid
+	dropChanges
+	dropConsumers
+	dropLast = dropConsumers
+)
+
+// renderFull is the full comment: marker, verdict, badges, sentence, one
+// section group per shown row, then the links line.
+func renderFull(p *Plan, o CommentOptions, v string, n int, shown []Row) string {
+	bs := []block{{text: CommentMarker + "\n## " + heading(p, v, n) + "\n\n" + badges(v, shown) + "\n\n" + sentence(p, v, n) + "\n"}}
+	level := "###"
+	if len(shown) > 1 {
+		level = "####"
+	}
+	for _, r := range shown {
+		if len(shown) > 1 {
+			bs = append(bs, block{text: "\n### " + mdCode(r.Service) + " " + ver(r.Baseline) + " → " + ver(rowTo(r)) + "\n"})
+		}
+		bs = append(bs, rowBlocks(o, r, level)...)
+	}
+	return assemble(bs, "\n"+links(p, o, shown)+"\n")
+}
+
+// assemble joins the blocks and tail within MaxCommentBody: it drops the
+// detail sections in drop order, then cuts at a line, and names the cut.
+func assemble(bs []block, tail string) string {
+	var s string
+	for lvl := 0; lvl <= dropLast; lvl++ {
+		var b strings.Builder
+		for _, x := range bs {
+			if x.drop == 0 || x.drop > lvl {
+				b.WriteString(x.text)
+			}
+		}
+		s = b.String()
+		if lvl > 0 {
+			s += "\n" + truncatedNote + "\n"
+		}
+		if len(s)+len(tail) <= MaxCommentBody {
+			return s + tail
+		}
+	}
+	note := "\n" + truncatedNote + "\n"
+	return truncate(s, MaxCommentBody-len(tail)-len(note)) + note + tail
+}
+
+// heading is the verdict heading, naming the one changed row when there is
+// exactly one.
+func heading(p *Plan, v string, n int) string {
+	var h string
+	switch v {
+	case verdictRefused:
+		return "✕ Refused: " + mdCode(cmp.Or(p.Refused, refusedReason(p)))
+	case verdictBreaks:
+		h = "✕ Breaks " + count(n, "consumer")
+	case verdictUnknown:
+		h = "? Pacto cannot verify " + count(n, "service")
+		if n == 0 {
+			h = "? Pacto cannot verify this change"
+		}
+	case verdictSafe:
+		h = "✓ Safe to merge"
+	default:
+		return "✓ No contract changed"
+	}
+	if i := slices.IndexFunc(p.Rows, changedRow); i >= 0 && countRows(p, changedRow) == 1 {
+		r := p.Rows[i]
+		h += " · " + mdCode(r.Service) + " " + ver(r.Baseline) + " → " + ver(rowTo(r))
+	}
+	return h
+}
+
+// refusedReason is the reason of the first refused row.
+func refusedReason(p *Plan) string {
+	i := slices.IndexFunc(p.Rows, func(r Row) bool { return r.State == StateRefused })
+	return p.Rows[i].Reason
+}
+
+// rowTo is the version a row publishes or would publish.
+func rowTo(r Row) string { return cmp.Or(r.To, r.Next) }
+
+// sentence is the one plain sentence under the badges.
+func sentence(p *Plan, v string, n int) string {
+	switch v {
+	case verdictRefused:
+		return "Pacto refused this run before it built, signed or published anything."
+	case verdictBreaks:
+		return "This change breaks " + count(n, "consumer") + ". Fix the contract or coordinate with their owners before merging."
+	case verdictUnknown:
+		return "Pacto cannot verify every consumer of this change, so it does not mark it safe. Each service below says what is missing."
+	case verdictSafe:
+		return count(len(p.Rows), "service") + " checked. Every consumer Pacto found stays compatible."
+	}
+	return count(len(p.Rows), "service") + " checked. No contract changed."
+}
+
+// badges are the impact, compliance and readiness badges.
+func badges(v string, shown []Row) string {
+	impactValue := map[string][2]string{
+		verdictRefused: {"refused", colourRed}, verdictBreaks: {"breaking", colourRed}, verdictUnknown: {"unknown", colourGrey},
+		verdictSafe: {"safe", colourGreen}, verdictUnchanged: {"unchanged", colourGrey},
+	}[v]
+	out := []string{badge("impact", impactValue[0], impactValue[1])}
+	if len(shown) > 0 {
+		c := worstCompliance(shown)
+		out = append(out, badge("compliance", c, complianceColour[c]))
+	}
+	if len(shown) == 1 {
+		if d := shown[0].Readiness; d != nil && d.After != nil {
+			out = append(out, badge("readiness", strconv.Itoa(*d.After), readinessColour(d)))
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+// complianceColour is each compliance value's badge colour.
+var complianceColour = map[string]string{
+	ComplianceCompliant: colourGreen, ComplianceNonCompliant: colourRed, ComplianceInvalid: colourRed, ComplianceUnknown: colourGrey,
+}
+
+// worstCompliance is the worst compliance over rows: invalid, noncompliant,
+// unknown (also for a row whose snapshot was not read), then compliant.
+func worstCompliance(rows []Row) string {
+	order := []string{ComplianceInvalid, ComplianceNonCompliant, ComplianceUnknown, ComplianceCompliant}
+	worst := len(order) - 1
+	for _, r := range rows {
+		i := slices.Index(order, r.Compliance)
+		if i < 0 {
+			i = slices.Index(order, ComplianceUnknown)
+		}
+		worst = min(worst, i)
+	}
+	return order[worst]
+}
+
+// readinessColour is red below the minimum, amber when the score dropped,
+// else green.
+func readinessColour(d *ReadinessDelta) string {
+	switch {
+	case d.Min != nil && *d.After < *d.Min:
+		return colourRed
+	case d.Before != nil && *d.After < *d.Before:
+		return colourAmber
+	}
+	return colourGreen
+}
+
+// rowBlocks are a row's sections: who it affects, the impact diagram, what
+// changed, readiness and compliance, refusals and the agent prompt.
+func rowBlocks(o CommentOptions, r Row, level string) []block {
+	var bs []block
+	if r.Impact.Gate != impact.GateClear && r.Impact.Text != "" {
+		bs = append(bs, block{text: "\n" + gateMark(r) + " " + mdCode(r.Impact.Text) + "\n"})
+	}
+	if len(r.Consumers) > 0 {
+		bs = append(bs, block{text: consumersTable(r, level), drop: dropConsumers}, block{text: mermaid(r), drop: dropMermaid})
+	}
+	if r.Changes != nil {
+		bs = append(bs, block{text: changesList(r.Changes, level), drop: dropChanges})
+	}
+	if r.Readiness != nil || r.Compliance != "" {
+		bs = append(bs, block{text: readinessDetails(r), drop: dropReadiness})
+	}
+	if len(r.Refusals) > 0 {
+		bs = append(bs, block{text: refusalsDetails(r), drop: dropRefusals})
+	}
+	if r.Impact.Gate == impact.GateBlocked || r.Impact.Gate == impact.GateUnverified {
+		bs = append(bs, block{text: agentDetails(o, r), drop: dropAgent})
+	}
+	return bs
+}
+
+// gateMark is ✕ for a blocked row, else ?.
+func gateMark(r Row) string {
+	if r.Impact.Gate == impact.GateBlocked {
+		return "✕"
+	}
+	return "?"
+}
+
+// consumersTable is "Who this affects": one row per consumer.
+func consumersTable(r Row, level string) string {
+	var b strings.Builder
+	b.WriteString("\n" + level + " Who this affects\n\n| Consumer | Team | Environment | Confidence |\n|---|---|---|---|\n")
+	for _, c := range r.Consumers {
+		envs := make([]string, len(c.Environments))
+		for i, e := range c.Environments {
+			envs[i] = cellCode(e)
+		}
+		b.WriteString("| " + cellCode(c.Service) + " | " + cellCode(cmp.Or(c.Owner, c.OwnerKey)) + " | " + cmp.Or(strings.Join(envs, ", "), "—") +
+			" | " + confidence(c.Confidence) + " |\n")
+	}
+	if more := r.ConsumersTotal - len(r.Consumers); more > 0 {
+		b.WriteString("| and " + strconv.Itoa(more) + " more in the plan artifact | | | |\n")
+	}
+	return b.String()
+}
+
+// confidence is the Confidence cell, keeping declared, observed and
+// inferred apart; anything else reads unknown.
+func confidence(c string) string {
+	switch impact.Confidence(c) {
+	case impact.ConfidenceObserved:
+		return "✓ observed"
+	case impact.ConfidenceCorroborated:
+		return "✓ declared and observed"
+	case impact.ConfidenceContractual:
+		return "contractual"
+	case impact.ConfidenceDeclared:
+		return "? declared only"
+	case impact.ConfidenceInferred:
+		return "? inferred"
+	}
+	return "? unknown"
+}
+
+// maxMermaidConsumers bounds the consumer nodes of the impact diagram.
+const maxMermaidConsumers = 12
+
+// mermaid is the impact diagram: the changed service and its consumers,
+// each edge marked by its verdict.
+func mermaid(r Row) string {
+	var b strings.Builder
+	b.WriteString("\n```mermaid\nflowchart LR\n  P[\"" + mermaidLabel(r.Service+" "+rowTo(r)) + "\"]:::changed\n")
+	shown := r.Consumers[:min(len(r.Consumers), maxMermaidConsumers)]
+	for i, c := range shown {
+		class, mark := edge(c.Verdict)
+		fmt.Fprintf(&b, "  C%d[\"%s\"]:::%s\n  C%d -- \"%s\" --> P\n", i, mermaidLabel(c.Service), class, i, mark)
+	}
+	if more := r.ConsumersTotal - len(shown); more > 0 {
+		fmt.Fprintf(&b, "  M[\"and %d more\"]:::unknown\n  M -.-> P\n", more)
+	}
+	b.WriteString("  classDef changed fill:#ede9fe,stroke:#6d28d9,color:#1e1b4b\n" +
+		"  classDef broken fill:#fee2e2,stroke:#b91c1c,color:#450a0a\n" +
+		"  classDef unknown fill:#fef9c3,stroke:#a16207,color:#422006\n" +
+		"  classDef ok fill:#dcfce7,stroke:#15803d,color:#052e16\n```\n")
+	return b.String()
+}
+
+// edge is a consumer's diagram class and edge mark: broken ✕, ok ✓, else
+// unknown ?.
+func edge(verdict string) (string, string) {
+	switch verdict {
+	case VerdictBreaks:
+		return "broken", "✕"
+	case VerdictCompatible:
+		return "ok", "✓"
+	}
+	return "unknown", "?"
+}
+
+// changesList is "What changed in the contract": breaking, compatible and
+// unknown changes in turn.
+func changesList(c *Changes, level string) string {
+	var b strings.Builder
+	b.WriteString("\n" + level + " What changed in the contract\n\n")
+	for _, g := range []struct {
+		label string
+		cs    []Change
+		total int
+	}{{"✕ **Breaking:**", c.Breaking, c.BreakingTotal}, {"✓ Compatible:", c.Compatible, c.CompatibleTotal}, {"? Unknown:", c.Unknown, c.UnknownTotal}} {
+		for _, ch := range g.cs {
+			b.WriteString("- " + g.label + " " + mdCode(ch.Path) + " " + ch.Type)
+			if ch.Reason != "" {
+				b.WriteString(" · " + mdCode(ch.Reason))
+			}
+			b.WriteString("\n")
+		}
+		if more := g.total - len(g.cs); more > 0 {
+			b.WriteString("- " + g.label + " and " + strconv.Itoa(more) + " more in the plan artifact\n")
+		}
+	}
+	return b.String()
+}
+
+// readinessDetails is the "Readiness and compliance" section, collapsed
+// over the checks whose status changed, one line when none did.
+func readinessDetails(r Row) string {
+	var summary []string
+	if d := r.Readiness; d != nil {
+		s := "readiness " + score(d.Before) + " → " + score(d.After)
+		if d.Min != nil {
+			s += " (minimum " + strconv.Itoa(*d.Min) + ")"
+		}
+		summary = append(summary, s)
+	}
+	summary = append(summary, "compliance "+cmp.Or(r.Compliance, ComplianceUnknown))
+	if r.Readiness == nil || len(r.Readiness.Checks) == 0 {
+		return "\n**Readiness and compliance** · " + strings.Join(summary, " · ") + "\n"
+	}
+	var b strings.Builder
+	b.WriteString("\n<details>\n<summary><b>Readiness and compliance</b> · " + strings.Join(summary, " · ") + "</summary>\n\n| Check | Before | After |\n|---|---|---|\n")
+	for _, c := range r.Readiness.Checks {
+		b.WriteString("| " + cellCode(c.Name) + " | " + cellCode(c.Before) + " | " + cellCode(c.After) + " |\n")
+	}
+	b.WriteString("\n</details>\n")
+	return b.String()
+}
+
+// score is a readiness score, "—" for a side that declares none.
+func score(n *int) string {
+	if n == nil {
+		return "—"
+	}
+	return strconv.Itoa(*n)
+}
+
+// refusalsDetails is the collapsed "Refusals" section: code, subject,
+// message and next step of each.
+func refusalsDetails(r Row) string {
+	var b strings.Builder
+	b.WriteString("\n<details>\n<summary><b>Refusals</b> · " + strconv.Itoa(max(r.RefusalsTotal, len(r.Refusals))) + "</summary>\n\n")
+	for _, f := range r.Refusals {
+		b.WriteString("**" + mdCode(string(f.Code)) + "** · ")
+		if f.Subject != "" {
+			b.WriteString(mdCode(f.Subject) + ": ")
+		}
+		b.WriteString(mdCode(f.Message) + "  \nNext: " + mdCode(f.CLI) + "\n\n")
+	}
+	if more := r.RefusalsTotal - len(r.Refusals); more > 0 {
+		b.WriteString("And " + strconv.Itoa(more) + " more in the plan artifact.\n\n")
+	}
+	b.WriteString("</details>\n")
+	return b.String()
+}
+
+// agentDetails is the collapsed "Fix it with an agent" section: an MCP
+// prompt when the dashboard URL is set, else the CLI commands.
+func agentDetails(o CommentOptions, r Row) string {
+	text := "pacto check " + r.Dir + "\n"
+	if r.Baseline != "" {
+		text = "pacto impact oci://" + r.Repository + "@" + r.BaselineDigest + " " + r.Dir + "\n" + text
+	}
+	if d := linkURL(o.DashboardURL); d != "" {
+		text = "Connect to Pacto over MCP (" + strings.TrimSuffix(d, "/") + "/mcp) and, for service " + r.Service + " in " + r.Dir + ":\n" +
+			"1. Call pacto_impact from " + cmp.Or(r.Baseline, "the published revision") + " to " + rowTo(r) + " and list the consumers it breaks or cannot verify.\n" +
+			"2. Change pacto.yaml so every consumer keeps working, or name what to coordinate with their owners.\n" +
+			"3. Run pacto_check until it passes, then push to this branch.\n"
+	}
+	f := fence(text)
+	return "\n<details>\n<summary><b>Fix it with an agent</b></summary>\n\n" + f + "text\n" + text + f + "\n\n</details>\n"
+}
+
+// links is the links line: the dashboard, the run holding the plan
+// artifact, then the Pacto build and the commit checked.
+func links(p *Plan, o CommentOptions, shown []Row) string {
+	var out []string
+	if d := linkURL(o.DashboardURL); d != "" {
+		target := strings.TrimSuffix(d, "/") + "/#/"
+		if len(shown) == 1 {
+			r := shown[0]
+			q := url.Values{"to": {rowTo(r)}}
+			if r.Baseline != "" {
+				q.Set("from", r.Baseline)
+			}
+			target += "services/" + url.PathEscape(r.Service) + "/diff?" + q.Encode()
+		}
+		out = append(out, "[Open in the dashboard]("+linkURL(target)+")")
+	}
+	if u := linkURL(o.RunURL); u != "" {
+		out = append(out, "[Machine-readable result]("+u+")")
+	}
+	sub := "Pacto " + ver(p.Pacto.Version)
+	if c := shortSHA(o.Commit); c != "" {
+		sub += " · checked " + c
+	}
+	return strings.Join(append(out, "<sub>"+sub+" · updated on every push</sub>"), " · ")
+}
+
+// hexSHA matches a commit id.
+var hexSHA = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
+
+// shortSHA is the first 7 characters of a commit id, "" for anything else.
+func shortSHA(c string) string {
+	if !hexSHA.MatchString(c) {
+		return ""
+	}
+	return c[:7]
+}
+
+// count is "1 <noun>" or "<n> <noun>s".
+func count(n int, noun string) string {
+	return strconv.Itoa(n) + " " + plural(n, noun, noun+"s")
+}
+
+// annotations are the check-run annotations: one per suggestion at its
+// lines and one per refusal on the row's pacto.yaml.
+func annotations(p *Plan) []Annotation {
+	var out []Annotation
+	for _, r := range p.Rows {
+		level := "warning"
+		if r.Impact.Gate == impact.GateBlocked {
+			level = "failure"
+		}
+		for _, f := range r.Refusals {
+			out = append(out, Annotation{Path: path.Join(r.Dir, "pacto.yaml"), Line: 1, EndLine: 1, Level: "failure", Title: string(f.Code), Message: f.Error()})
+		}
+		for _, s := range r.Suggestions {
+			out = append(out, Annotation{Path: s.File, Line: s.Line, EndLine: s.EndLine, Level: level, Title: cmp.Or(s.Code, "Pacto"), Message: s.Message})
+		}
+	}
+	return out
+}
+
+// inlines are the review comments: one per suggestion, with a suggestion
+// block when it carries a replacement.
+func inlines(p *Plan) []Inline {
+	var out []Inline
+	for _, r := range p.Rows {
+		for _, s := range r.Suggestions {
+			body := "**" + mdCode(s.File) + " line " + strconv.Itoa(s.Line) + "** · " + gateMark(r)
+			if s.Code != "" {
+				body += " " + mdCode(s.Code)
+			}
+			body += "\n" + mdCode(s.Message) + "\n"
+			if s.Replace != "" {
+				f := fence(s.Replace)
+				body += "\n" + f + "suggestion\n" + s.Replace + "\n" + f + "\n"
+			}
+			out = append(out, Inline{Path: s.File, Line: s.Line, EndLine: s.EndLine, Code: s.Code, Replace: s.Replace, Body: body})
+		}
+	}
+	return out
+}
