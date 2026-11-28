@@ -66,7 +66,10 @@ type Reconciler struct {
 // Role there; the Evidence Server's Deployment and Service ride on the same rules.
 // +kubebuilder:rbac:groups="",resources=serviceaccounts;secrets;services,verbs=get;create;update;patch;delete,namespace=system
 // +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;create;update;patch;delete,namespace=system
-// +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterroles;clusterrolebindings,verbs=get;list;watch;create;update;patch;delete
+// The ClusterRole and its binding are the dashboard's own, by name: the operator applies, reads
+// and deletes them by name and never lists them, and it holds no escalate or bind, so the
+// apiserver lets it grant only rights it already holds.
+// +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterroles;clusterrolebindings,verbs=get;create;update;patch;delete,resourceNames=pacto-dashboard
 // The dashboard reads the delivery objects into one cache and asks which
 // namespaces a signed-in person may read, so the operator must hold the
 // rights it grants the dashboard's ClusterRole.

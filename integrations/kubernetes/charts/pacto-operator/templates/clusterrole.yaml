@@ -179,10 +179,14 @@ rules:
   {{- end }}
   {{- if $dashboard }}
   # Dashboard lifecycle management, cluster-scoped half: the ClusterRole and
-  # binding that let the dashboard read Pactos across namespaces.
+  # binding that let the dashboard read Pactos across namespaces. By name
+  # only: the operator applies, reads and deletes these two and no other, and
+  # it holds no escalate or bind, so the apiserver lets it grant only rights
+  # it already holds.
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [clusterroles, clusterrolebindings]
-    verbs: [create, delete, get, list, patch, update, watch]
+    verbs: [create, delete, get, patch, update]
+    resourceNames: [pacto-dashboard]
   # The dashboard asks the apiserver which namespaces a signed-in person may
   # read (SubjectAccessReview), and Kubernetes lets the operator grant that
   # right in the dashboard's ClusterRole only if it holds it too. It reveals

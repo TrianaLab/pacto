@@ -109,7 +109,8 @@ tests:
               verbs: [get]
             - apiGroups: [rbac.authorization.k8s.io]
               resources: [clusterroles, clusterrolebindings]
-              verbs: [create, delete, get, list, patch, update, watch]
+              verbs: [create, delete, get, patch, update]
+              resourceNames: [pacto-dashboard]
             - apiGroups: [authorization.k8s.io]
               resources: [subjectaccessreviews]
               verbs: [create]
@@ -428,6 +429,23 @@ tests:
             resources: [secrets]
           any: true
 
+  - it: the operator writes only the dashboard's own ClusterRole and binding, by name
+    template: templates/clusterrole.yaml
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: [rbac.authorization.k8s.io]
+            resources: [clusterroles, clusterrolebindings]
+            verbs: [create, delete, get, patch, update]
+            resourceNames: [pacto-dashboard]
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [rbac.authorization.k8s.io]
+            resources: [clusterroles, clusterrolebindings]
+            verbs: [create, delete, get, list, patch, update, watch]
+
   - it: watching the node agent namespace fails
     template: templates/watch-namespaces.yaml
     set:
@@ -726,7 +744,8 @@ tests:
           verbs: [get]
         - apiGroups: [rbac.authorization.k8s.io]
           resources: [clusterroles, clusterrolebindings]
-          verbs: [create, delete, get, list, patch, update, watch]
+          verbs: [create, delete, get, patch, update]
+          resourceNames: [pacto-dashboard]
         - apiGroups: [authorization.k8s.io]
           resources: [subjectaccessreviews]
           verbs: [create]
@@ -1862,7 +1881,8 @@ tests:
           verbs: [get]
         - apiGroups: [rbac.authorization.k8s.io]
           resources: [clusterroles, clusterrolebindings]
-          verbs: [create, delete, get, list, patch, update, watch]
+          verbs: [create, delete, get, patch, update]
+          resourceNames: [pacto-dashboard]
         - apiGroups: [authorization.k8s.io]
           resources: [subjectaccessreviews]
           verbs: [create]
@@ -2562,7 +2582,8 @@ tests:
           verbs: [get]
         - apiGroups: [rbac.authorization.k8s.io]
           resources: [clusterroles, clusterrolebindings]
-          verbs: [create, delete, get, list, patch, update, watch]
+          verbs: [create, delete, get, patch, update]
+          resourceNames: [pacto-dashboard]
         - apiGroups: [authorization.k8s.io]
           resources: [subjectaccessreviews]
           verbs: [create]
@@ -3579,7 +3600,8 @@ tests:
           verbs: [get]
         - apiGroups: [rbac.authorization.k8s.io]
           resources: [clusterroles, clusterrolebindings]
-          verbs: [create, delete, get, list, patch, update, watch]
+          verbs: [create, delete, get, patch, update]
+          resourceNames: [pacto-dashboard]
         - apiGroups: [authorization.k8s.io]
           resources: [subjectaccessreviews]
           verbs: [create]
@@ -3937,7 +3959,8 @@ tests:
           verbs: [get]
         - apiGroups: [rbac.authorization.k8s.io]
           resources: [clusterroles, clusterrolebindings]
-          verbs: [create, delete, get, list, patch, update, watch]
+          verbs: [create, delete, get, patch, update]
+          resourceNames: [pacto-dashboard]
         - apiGroups: [authorization.k8s.io]
           resources: [subjectaccessreviews]
           verbs: [create]
@@ -5437,7 +5460,8 @@ tests:
           verbs: [get, list, watch]
         - apiGroups: [rbac.authorization.k8s.io]
           resources: [clusterroles, clusterrolebindings]
-          verbs: [create, delete, get, list, patch, update, watch]
+          verbs: [create, delete, get, patch, update]
+          resourceNames: [pacto-dashboard]
         - apiGroups: [authorization.k8s.io]
           resources: [subjectaccessreviews]
           verbs: [create]
@@ -7224,7 +7248,8 @@ tests:
           verbs: [get, list, watch]
         - apiGroups: [rbac.authorization.k8s.io]
           resources: [clusterroles, clusterrolebindings]
-          verbs: [create, delete, get, list, patch, update, watch]
+          verbs: [create, delete, get, patch, update]
+          resourceNames: [pacto-dashboard]
         - apiGroups: [authorization.k8s.io]
           resources: [subjectaccessreviews]
           verbs: [create]
