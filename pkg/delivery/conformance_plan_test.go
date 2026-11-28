@@ -59,15 +59,15 @@ func readConformance(t *testing.T, rel string) []byte {
 	return data
 }
 
-// conformanceOffering is the pg fixture as a resolved configuration ref and
-// as the block the kernel resolves.
-func conformanceOffering(t *testing.T) (validation.ResolvedConfigRef, block.Block) {
+// conformanceOffering is the offering fixture dir (pg, or a row's own) as a
+// resolved configuration ref and as the block the kernel resolves.
+func conformanceOffering(t *testing.T, dir string) (validation.ResolvedConfigRef, block.Block) {
 	t.Helper()
-	o, err := contract.Parse(strings.NewReader(string(readConformance(t, "conformance/pg/pacto.yaml"))))
+	o, err := contract.Parse(strings.NewReader(string(readConformance(t, "conformance/"+dir+"/pacto.yaml"))))
 	if err != nil {
 		t.Fatal(err)
 	}
-	schema := string(readConformance(t, "conformance/pg/schema.json"))
+	schema := string(readConformance(t, "conformance/"+dir+"/schema.json"))
 	fsys := fstest.MapFS{"schema.json": {Data: []byte(schema)}}
 	r := validation.ResolvedConfigRef{Name: "database", Ref: "oci://reg.example/offerings/postgresql@sha256:pg", Provider: o, Offering: o,
 		OfferingFS: fsys, ProviderFS: fsys, SchemaPath: "schema.json", Schema: compileSchema(schema)}
@@ -75,7 +75,7 @@ func conformanceOffering(t *testing.T) (validation.ResolvedConfigRef, block.Bloc
 	if why != "" {
 		t.Fatal(why)
 	}
-	return r, block.Block{Ref: block.Ref{Repo: "reg.example/offerings/postgresql", Version: "16.1.0", Digest: "sha256:pg"}, Kind: block.KindOffering, Name: "postgresql", Params: doc}
+	return r, block.Block{Ref: block.Ref{Repo: "reg.example/offerings/" + o.Service.Offering, Version: o.Service.Version, Digest: "sha256:pg"}, Kind: block.KindOffering, Name: o.Service.Offering, Params: doc}
 }
 
 // fixtureValues are the database values a fixture sets inline and in its
@@ -100,7 +100,8 @@ func fixtureValues(t *testing.T, fixture string) (inline map[string]any, product
 // TestConformancePlan: every row the plan layer sees gets its plan code
 // from both the delivery parameters gate and Kernel.PlanChange, the same
 // code at both; the acceptance rows are judged by the kernel from the
-// facts, and the rows another gate answers name the test that pins them.
+// facts, and the rows another gate answers name the test that pins them. A
+// row whose fixture is an offering consumes it with no values.
 func TestConformancePlan(t *testing.T) {
 	var doc struct {
 		Rows []struct{ Name, Fixture, Plan string }
@@ -108,7 +109,6 @@ func TestConformancePlan(t *testing.T) {
 	if err := contract.DecodeYAML(readConformance(t, "conformance.yaml"), &doc); err != nil {
 		t.Fatal(err)
 	}
-	r, offering := conformanceOffering(t)
 	// The installation lists the fixtures' closed fields are judged against.
 	lists := &validation.AllowedLists{Domains: []string{"apps.acme.io"}, Issuers: []string{"letsencrypt"}, IdentityProviders: []string{"corp"}}
 	facts := map[string]block.Facts{
@@ -122,8 +122,17 @@ func TestConformancePlan(t *testing.T) {
 		t.Run(row.Name, func(t *testing.T) {
 			var inline map[string]any
 			var production any
+			r, offering := conformanceOffering(t, "pg")
 			if row.Fixture != "" {
-				inline, production = fixtureValues(t, row.Fixture)
+				c, err := contract.Parse(strings.NewReader(string(readConformance(t, "conformance/"+row.Fixture+"/pacto.yaml"))))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if c.Service.Offering != "" {
+					r, offering = conformanceOffering(t, row.Fixture)
+				} else {
+					inline, production = fixtureValues(t, row.Fixture)
+				}
 				var gate []string
 				for _, n := range parameterNotes(r, inline, production, "production", lists) {
 					gate = append(gate, string(n.code))

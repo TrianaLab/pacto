@@ -167,16 +167,21 @@ func writeConfigurationRefs(b *strings.Builder, entries []ConsumeConfiguration, 
 	}
 }
 
+// secretPlaceholder stands for the Secret name a consumer fills in.
+const secretPlaceholder = "<secret>"
+
 // valuesSkeleton is the values of the schema's required top-level properties
 // and their values block, indented for a configuration entry. Each property
 // takes the first candidate its schema accepts: its default, its first enum
 // value, its minimum (numbers) or the empty value of its type; a line comments
 // the type, the allowed values and the default. A property no candidate fits
 // is left out of values, listed in missing and written as a comment asking for
-// a value. A property that is writeOnly or holds a writeOnly node takes
-// neither its default nor an enum value, since either can hold that node's
-// value, and its comment says sensitive instead. It is all empty when the schema
-// cannot be parsed or requires nothing.
+// a value. A property that is writeOnly or holds a writeOnly node never
+// takes a literal, its default or an enum value included, since any can
+// hold that node's value: it takes a Secret reference whose name is a
+// placeholder (the shape block.InputSchema gives it), is listed in missing
+// and its comment says sensitive. It is all empty when the schema cannot be
+// parsed or requires nothing.
 func valuesSkeleton(schema []byte, path string) (values map[string]any, missing []string, block string) {
 	doc, err := schemax.Parse(schema, path)
 	required, _ := doc["required"].([]any)
@@ -195,14 +200,17 @@ func valuesSkeleton(schema []byte, path string) (values map[string]any, missing 
 		typ := schemaType(prop["type"])
 		enum, _ := prop["enum"].([]any)
 		def, hasDef := prop["default"]
-		mark := ""
 		if schemax.HoldsWriteOnly(prop) {
-			enum, def, hasDef, mark = nil, nil, false, ", sensitive"
+			values[key] = map[string]any{"secretKeyRef": map[string]any{"name": secretPlaceholder, "key": key}}
+			missing = append(missing, key)
+			fmt.Fprintf(&lines, "      %s: {secretKeyRef: {name: %s, key: %s}} # %s, sensitive: name the Secret that holds it\n",
+				yamlKey(key), secretPlaceholder, yamlKey(key), strings.TrimSpace("required "+typ))
+			continue
 		}
 		value, ok := skeletonValue(prop, typ, enum, def, hasDef)
 		if !ok {
 			missing = append(missing, key)
-			fmt.Fprintf(&lines, "      # %s: %s%s, set a value\n", yamlKey(key), strings.TrimSpace("required "+typ), mark)
+			fmt.Fprintf(&lines, "      # %s: %s, set a value\n", yamlKey(key), strings.TrimSpace("required "+typ))
 			continue
 		}
 		values[key] = value
@@ -217,7 +225,7 @@ func valuesSkeleton(schema []byte, path string) (values map[string]any, missing 
 		if hasDef {
 			comment += ", default " + plainValue(def)
 		}
-		fmt.Fprintf(&lines, "      %s: %s # %s%s\n", yamlKey(key), jsonValue(value), comment, mark)
+		fmt.Fprintf(&lines, "      %s: %s # %s\n", yamlKey(key), jsonValue(value), comment)
 	}
 	head := "    values:\n"
 	if len(values) == 0 {

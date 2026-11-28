@@ -13,6 +13,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
@@ -55,10 +56,10 @@ type OfferingValueRefusal struct {
 // of family info, never a refusal. nil means every value is inside the
 // parameter space.
 func BlockFindings(schema, values map[string]any, perEnv map[string]map[string]any, refs ConfigRefs, lists *AllowedLists) []OfferingValueRefusal {
-	compiled, open := closedSchema(schema)
-	if open != "" {
-		return []OfferingValueRefusal{{Code: codeOfferingSchemaOpen, Field: "values",
-			Message: "the offering's configuration schema is " + open + ": its owner closes it before anyone consumes it"}}
+	compiled, code, why := closedSchema(schema)
+	if why != "" {
+		return []OfferingValueRefusal{{Code: code, Field: "values",
+			Message: "the offering's configuration schema is " + why + ": its owner fixes it before anyone consumes it"}}
 	}
 	c := valueCheck{doc: schema, schema: compiled, refs: refs, lists: lists}
 	c.check("values", values, false)
@@ -91,18 +92,30 @@ func (c *valueCheck) required(prefix string, effective any) {
 	})
 }
 
-// closedSchema compiles schema, or says why it is no closed parameter space:
-// open at some paths, or not a schema that compiles.
-func closedSchema(schema map[string]any) (*jsonschema.Schema, string) {
+// closedSchema compiles schema, or says why it is no parameter space to
+// judge values in, with the code: past the size bounds (SchemaTooLarge,
+// charged before it compiles), open at some paths (OfferingSchemaOpen), a
+// default outside its own node (DefaultOutOfRange) or not a schema that
+// compiles (OfferingSchemaOpen).
+// ponytail: resolving the configuration ref already compiled the schema
+// once (readConfigSchema); charge the bounds there too if that compile
+// ever costs.
+func closedSchema(schema map[string]any) (*jsonschema.Schema, finding.Code, string) {
+	if breach := schemax.CheckBounds(schema); breach != nil {
+		return nil, finding.Code(refusal.SchemaTooLarge), "too large: " + breach[0]
+	}
 	if paths := schemax.OpenPaths(schema); len(paths) > 0 {
-		return nil, "open at " + strings.Join(paths, ", ")
+		return nil, codeOfferingSchemaOpen, "open at " + strings.Join(paths, ", ")
+	}
+	if paths := schemax.DefaultsOutOfRange(schema, ValueAccepted); len(paths) > 0 {
+		return nil, finding.Code(refusal.DefaultOutOfRange), "defaulted outside its own fields at " + strings.Join(paths, ", ")
 	}
 	data, _ := json.Marshal(schema) // a decoded JSON document always marshals
 	compiled, err := compileConfigSchema(data)
 	if err != nil {
-		return nil, "unreadable (" + err.Error() + ")"
+		return nil, codeOfferingSchemaOpen, "unreadable (" + err.Error() + ")"
 	}
-	return compiled, ""
+	return compiled, "", ""
 }
 
 // valueCheck collects the refusals of one offering's values.

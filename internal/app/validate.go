@@ -108,7 +108,7 @@ func (s *Service) Validate(ctx context.Context, opts ValidateOptions) (*Validate
 		resolver = s.PolicyResolver(ref)
 	}
 	layers, refs := validation.ValidateStagesOfferingValuesApartAt(ctx, bundle.Contract, rawYAML, bundle.FS, resolver, s.env().now())
-	stages = append(stages, withBlockChecks(ctx, layers, bundle.Contract, bundle.FS, refs)...)
+	stages = append(stages, withOfferingSchemaRules(withBlockChecks(ctx, layers, bundle.Contract, bundle.FS, refs), bundle.Contract, bundle.FS)...)
 	stages = withExpiredEnvironments(stages, bundle.Contract, s.env().now())
 	stages = append(stages, s.guaranteeStage(ctx, ref, bundle.Contract))
 
@@ -174,6 +174,23 @@ func withBlockChecks(ctx context.Context, stages []validation.Stage, c *contract
 			addNote(inline, perEnv, n, cfg.Name)
 		}
 	}
+	return stages
+}
+
+// withOfferingSchemaRules adds to the cross-field stage, when it ran, what
+// validation.OfferingSchemaRules finds in the parameter schemas of c, an
+// offering: pacto check refuses an open or badly defaulted one with the
+// codes acceptance and the plan give.
+func withOfferingSchemaRules(stages []validation.Stage, c *contract.Contract, fsys fs.FS) []validation.Stage {
+	i := slices.IndexFunc(stages, func(s validation.Stage) bool { return s.Name == "cross-field" })
+	if i < 0 || stages[i].Status == validation.StageSkip {
+		return stages
+	}
+	r := validation.OfferingSchemaRules(c, fsys)
+	for _, e := range r.Errors {
+		addError(&stages[i], e)
+	}
+	stages[i].Warnings = append(stages[i].Warnings, r.Warnings...)
 	return stages
 }
 

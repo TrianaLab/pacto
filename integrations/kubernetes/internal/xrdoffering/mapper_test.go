@@ -182,13 +182,18 @@ func TestMapperUntieredIsContract(t *testing.T) {
 	}
 }
 
-func TestMapperPreserveUnknownStaysOpen(t *testing.T) {
-	e := prop(params(t, mapped(t, "xrd-v1.yaml")), "extra")
-	if _, typed := e["type"]; typed {
-		t.Errorf("extra keeps a type: %v", e)
+// TestMapperKeepsObjectType: a node that preserves unknown fields keeps
+// type: object (an untyped one takes it) and is closed, so the mapped
+// offering takes no value Pacto cannot name and acceptance finds nothing
+// open there.
+func TestMapperKeepsObjectType(t *testing.T) {
+	p := params(t, mapped(t, "xrd-v1.yaml"))
+	if e := prop(p, "extra"); e["type"] != "object" || e["additionalProperties"] != false || e["x-kubernetes-preserve-unknown-fields"] != nil {
+		t.Errorf("extra = %v", e)
 	}
-	if _, closed := e["additionalProperties"]; closed {
-		t.Errorf("extra was closed: %v", e)
+	untyped := mapSchema(map[string]any{"type": "object", "properties": map[string]any{"free": map[string]any{"x-kubernetes-preserve-unknown-fields": true}}})
+	if f := prop(untyped, "free"); f["type"] != "object" || f["additionalProperties"] != false || len(schemax.OpenPaths(untyped)) != 0 {
+		t.Errorf("free = %v, open at %v", f, schemax.OpenPaths(untyped))
 	}
 }
 

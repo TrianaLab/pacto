@@ -77,7 +77,7 @@ func openWalk(node any, path string, out *[]string) {
 // open reports whether the node m itself leaves its values open.
 func open(m map[string]any) bool {
 	switch {
-	case m["x-kubernetes-preserve-unknown-fields"] == true, m["patternProperties"] != nil:
+	case m[preserveUnknown] == true, m["patternProperties"] != nil:
 		return true
 	case isObject(m["type"]):
 		return m["additionalProperties"] != false
@@ -105,16 +105,10 @@ func constrained(m map[string]any) bool {
 }
 
 // keywordWalk appends the path of each Pacto keyword under node, at path,
-// whose value no rule reads (see [Allowed], [Dependency], [Refusal]). It
-// follows every subschema; the names under properties are names, and enum,
-// const, default and examples hold values, never keywords.
+// whose value no rule reads (see [Allowed], [Dependency], [Refusal]),
+// wherever it sits (see [eachPath]).
 func keywordWalk(node any, path string, out *[]string) {
-	switch n := node.(type) {
-	case []any:
-		for i, v := range n {
-			keywordWalk(v, path+"["+strconv.Itoa(i)+"]", out)
-		}
-	case map[string]any:
+	eachPath(node, path, 1, func(path string, _ int, n map[string]any) bool {
 		for kw, ok := range map[string]func(map[string]any) bool{
 			AllowedKeyword:    func(m map[string]any) bool { _, ok := Allowed(m); return ok },
 			DependencyKeyword: func(m map[string]any) bool { _, ok := Dependency(m); return ok },
@@ -124,16 +118,35 @@ func keywordWalk(node any, path string, out *[]string) {
 				*out = append(*out, path+"."+kw)
 			}
 		}
+		return true
+	})
+}
+
+// eachPath calls fn on every object under node with its path and depth
+// (node itself at depth), and descends into an object only when fn returns
+// true. It follows every key: the names under properties,
+// patternProperties, $defs, definitions and dependentSchemas are names,
+// and enum, const, default and examples hold values, never subschemas.
+func eachPath(node any, path string, depth int, fn func(path string, depth int, m map[string]any) bool) {
+	switch n := node.(type) {
+	case []any:
+		for i, v := range n {
+			eachPath(v, path+"["+strconv.Itoa(i)+"]", depth, fn)
+		}
+	case map[string]any:
+		if !fn(path, depth, n) {
+			return
+		}
 		for k, v := range n {
 			switch k {
 			case "enum", "const", "default", "examples":
 			case "properties", "patternProperties", "$defs", "definitions", "dependentSchemas":
 				subs, _ := v.(map[string]any)
 				for name, sub := range subs {
-					keywordWalk(sub, path+"."+k+"."+name, out)
+					eachPath(sub, path+"."+k+"."+name, depth+1, fn)
 				}
 			default:
-				keywordWalk(v, path+"."+k, out)
+				eachPath(v, path+"."+k, depth+1, fn)
 			}
 		}
 	}

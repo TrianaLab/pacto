@@ -145,10 +145,12 @@ func pickVersion(xrd *unstructured.Unstructured) (map[string]any, error) {
 }
 
 // mapSchema is a closed copy of the XRD's spec schema: every x-kubernetes-*
-// keyword is dropped once read (provider hints stay out of the contract), a
-// node that preserves unknown fields keeps no type, so acceptance names it
-// open, every typed object is closed and every property is written
-// schemax.TierContract. An immutable field (self == oldSelf) is contract, and
+// keyword is dropped (provider hints stay out of the contract) but
+// x-kubernetes-preserve-unknown-fields, which schemax.Close reads: a node
+// that preserves unknown fields keeps its type (object when it has none)
+// and is closed like every object, so it takes no value Pacto cannot name;
+// one Close cannot close keeps the keyword and acceptance names it open.
+// Every property is written schemax.TierContract. An immutable field (self == oldSelf) is contract, and
 // so is every other one (#452 D2): tunable is a person's choice in the
 // declared offering, never the mapper's.
 func mapSchema(spec any) map[string]any {
@@ -163,11 +165,8 @@ func mapSchema(spec any) map[string]any {
 				p[schemax.TierKeyword] = schemax.TierContract
 			}
 		}
-		if keep, _ := m["x-kubernetes-preserve-unknown-fields"].(bool); keep {
-			delete(m, "type")
-		}
 		for k := range m {
-			if strings.HasPrefix(k, "x-kubernetes-") {
+			if strings.HasPrefix(k, "x-kubernetes-") && k != "x-kubernetes-preserve-unknown-fields" {
 				delete(m, k)
 			}
 		}

@@ -13,7 +13,7 @@ PASS structural
 PASS cross-field
 PASS policy
 FAIL configuration-refs
-  examples/demo/bundles/storefront-web/v1.2.1/pacto.yaml:25:3: ERROR [OfferingSchemaOpen] configurations[platform].values: configuration platform of offering platform-app-config 1.0.1: the offering's configuration schema is open at schema: its owner closes it before anyone consumes it. Next: close the offering's parameter schema (additionalProperties: false) and publish it again
+  examples/demo/bundles/storefront-web/v1.2.1/pacto.yaml:25:3: ERROR [OfferingSchemaOpen] configurations[platform].values: configuration platform of offering platform-app-config 1.0.1: the offering's configuration schema is open at schema: its owner fixes it before anyone consumes it. Next: close the offering's parameter schema (additionalProperties: false) and publish it again
 FAIL environments
   examples/demo/bundles/storefront-web/v1.2.1/environments/production.yaml:5:3: ERROR [ENVIRONMENT_VALUES_INVALID] environments[1].file: environment production: configuration chart at /chart/ingress: missing property 'host'
 SKIP guarantees         no dependency declares requires

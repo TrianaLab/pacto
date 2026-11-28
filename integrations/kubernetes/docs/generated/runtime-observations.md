@@ -135,6 +135,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `ENVIRONMENT_VALUES_INVALID` | `ConfigurationViolation` |
 | `ENVIRONMENT_VALUES_MISSING` | `MissingConfiguration` |
 | `FILE_NOT_FOUND` | `InvalidFile` |
+| `HostNotAllowed` | `ConfigurationViolation` |
 | `INFERRED_RECORD_INVALID` | `InvalidFile` |
 | `INTERFACE_ABSENT` | `RuntimeDrift` |
 | `INTERFACE_PROTOCOL_MISMATCH` | `RuntimeDrift` |
@@ -154,6 +155,8 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `INVALID_READINESS_EXPIRES` | `InvalidReadiness` |
 | `INVALID_READINESS_REVISION` | `InvalidReadiness` |
 | `INVALID_SEMVER` | `InvalidVersion` |
+| `IdentityProviderNotAllowed` | `ConfigurationViolation` |
+| `IssuerNotAllowed` | `ConfigurationViolation` |
 | `NEEDS_PACTO_2_1` | `InvalidVersion` |
 | `NEEDS_PACTO_2_2` | `InvalidVersion` |
 | `NEEDS_PACTO_2_3` | `InvalidVersion` |
@@ -170,6 +173,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `ParameterOutOfRange` | `ConfigurationViolation` |
 | `ParameterRequired` | `MissingConfiguration` |
 | `ParameterSensitive` | `ConfigurationViolation` |
+| `PublicRouteWithoutTLS` | `ConfigurationViolation` |
 | `SCHEMA_ERROR` | `SchemaViolation` |
 | `SCHEMA_VIOLATION` | `SchemaViolation` |
 | `STATELESS_PERSISTENT_CONFLICT` | `StateMismatch` |
@@ -210,4 +214,6 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 
 | Code | Category |
 | --- | --- |
+| `ALLOWED_LIST_UNCHECKED` | `Inconclusive` |
 | `CONTRACT_BEHIND` | `OutdatedVersion` |
+| `DEPENDENCY_OFFERING_UNCHECKED` | `Inconclusive` |

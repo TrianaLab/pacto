@@ -182,7 +182,7 @@ func TestCheckOfferingValuesOpenSchemaRefusesAll(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			got := BlockFindings(decodeSchema(t, text), map[string]any{"storageGi": 20}, nil, nil, nil)
 			if len(got) != 1 || got[0].Code != "OfferingSchemaOpen" || got[0].Field != "values" ||
-				!strings.HasSuffix(got[0].Message, ": its owner closes it before anyone consumes it") {
+				!strings.HasSuffix(got[0].Message, ": its owner fixes it before anyone consumes it") {
 				t.Fatalf("got %#v", got)
 			}
 		})

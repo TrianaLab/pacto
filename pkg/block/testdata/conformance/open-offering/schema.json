@@ -1,0 +1,6 @@
+{
+  "type": "object",
+  "properties": {
+    "sizeGi": {"type": "integer", "minimum": 1, "maximum": 64}
+  }
+}

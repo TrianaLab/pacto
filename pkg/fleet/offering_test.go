@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -994,19 +995,19 @@ func TestServiceDetailCurrentRevisionUnchanged(t *testing.T) {
 	}
 }
 
-// The consume snippet never copies a writeOnly property's default, in the
-// values or in the comment.
-func TestConsumeSnippetOmitsWriteOnlyDefault(t *testing.T) {
+// TestSnippetNeverInlinesSensitive: the consume snippet sets a writeOnly
+// property from a Secret reference placeholder, never a literal (its
+// default, an enum value or an empty value), and lists it as missing.
+func TestSnippetNeverInlinesSensitive(t *testing.T) {
+	want := "    values:\n      DB_PASSWORD: {secretKeyRef: {name: <secret>, key: DB_PASSWORD}} # required string, sensitive: name the Secret that holds it\n"
+	ref := map[string]any{"secretKeyRef": map[string]any{"name": "<secret>", "key": "DB_PASSWORD"}}
 	schema := `{"required":["DB_PASSWORD"],"properties":{"DB_PASSWORD":{"type":"string","writeOnly":true,"default":"hunter2"}}}`
-	values, missing, block := valuesSkeleton([]byte(schema), "s.json")
-	if values["DB_PASSWORD"] != "" || len(missing) != 0 || block != "    values:\n      DB_PASSWORD: \"\" # required string, sensitive\n" {
-		t.Errorf("values %v, missing %v, block %q", values, missing, block)
-	}
-	// An enum is no candidate either: nothing fits, so the consumer sets it.
 	enum := `{"required":["DB_PASSWORD"],"properties":{"DB_PASSWORD":{"type":"string","writeOnly":true,"enum":["hunter2"]}}}`
-	if _, missing, block := valuesSkeleton([]byte(enum), "s.json"); len(missing) != 1 || strings.Contains(block, "hunter2") ||
-		!strings.Contains(block, "# DB_PASSWORD: required string, sensitive, set a value") {
-		t.Errorf("enum: missing %v, block %q", missing, block)
+	for _, s := range []string{schema, enum} {
+		values, missing, block := valuesSkeleton([]byte(s), "s.json")
+		if !reflect.DeepEqual(values["DB_PASSWORD"], ref) || !slices.Equal(missing, []string{"DB_PASSWORD"}) || block != want {
+			t.Errorf("values %v, missing %v, block %q", values, missing, block)
+		}
 	}
 	files := fstest.MapFS{"configuration/schema.json": {Data: []byte(schema)}}
 	q := buildDomainSnap(t, "oci", &Collection{Revisions: []RawRevision{ociRev("ghcr.io/trianalab/pacto", pgOffering(), files)}})

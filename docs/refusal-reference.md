@@ -118,6 +118,8 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `IssuerNotAllowed` | Pacto checked the certificate issuer against the installation's allowed issuers and it is not among them | use one of the installation's allowed issuers, or ask the platform team to add it to idp.allowed.issuers | `pacto_check` |
 | `IdentityProviderNotAllowed` | Pacto checked the identity provider against the installation's allowed identity providers and it is not among them | use one of the installation's allowed identity providers, or ask the platform team to add it to idp.allowed.identityProviders | `pacto_check` |
 | `PublicRouteWithoutTLS` | Pacto checked the route against the offering's rule for public routes and it is public without TLS | name a certificate configuration in tls.certificate, or make the route internal | `pacto_check` |
+| `DefaultOutOfRange` | Pacto checked each default of the offering's parameter schema against its own field and one is outside its enum, bounds, type or pattern | set the default inside the field's own range, or remove it | `pacto_check` |
+| `SchemaTooLarge` | Pacto checked the size of the offering's parameter schema before compiling it and it nests deeper than 32 schemas or declares more than 256 properties | split the offering, or flatten its parameter schema within the bounds | `pacto_check` |
 
 ## Delivery
 

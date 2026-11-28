@@ -212,3 +212,57 @@ func TestAllowedListUncheckedIsNotAnError(t *testing.T) {
 		t.Fatalf("no environment note: %+v", res.Warnings)
 	}
 }
+
+// TestCheckRefusesOpenOffering: pacto check on a contract that declares
+// service.offering refuses its own open parameter schema with
+// OfferingSchemaOpen, the code acceptance and the plan give, naming the
+// open paths and the next step.
+func TestCheckRefusesOpenOffering(t *testing.T) {
+	res, err := NewService(&testutil.MockBundleStore{}, nil).Validate(t.Context(), ValidateOptions{Path: filepath.Join(conformanceDir, "conformance", "open-offering")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Valid || len(res.Errors) != 1 || res.Errors[0].Code != string(refusal.OfferingSchemaOpen) || res.Errors[0].Path != "configurations[0].schema" ||
+		res.Errors[0].Message != "the parameter schema schema.json is open at schema. Next: close the offering's parameter schema (additionalProperties: false) and publish it again" {
+		t.Fatalf("valid=%v errors=%+v", res.Valid, res.Errors)
+	}
+	// The same schema on a service that offers nothing is its own business.
+	dir := writeTree(t, "svc", map[string]string{
+		"svc/pacto.yaml":  "pactoVersion: \"2.5\"\nservice: {name: svc, version: 1.0.0, owner: {team: t}}\nconfigurations:\n  - {name: default, schema: schema.json, required: false}\n",
+		"svc/schema.json": `{"type":"object","properties":{"sizeGi":{"type":"integer","default":900,"maximum":64}}}`,
+	})
+	if res, err := NewService(&testutil.MockBundleStore{}, nil).Validate(t.Context(), ValidateOptions{Path: dir}); err != nil || !res.Valid {
+		t.Fatalf("err=%v errors=%+v", err, res.Errors)
+	}
+}
+
+// TestCheckRefusesInlineSensitive: a literal for a writeOnly parameter, or
+// one whose name reads sensitive, is ParameterSensitive inline and per
+// environment, and no message echoes it.
+func TestCheckRefusesInlineSensitive(t *testing.T) {
+	orders := writeTree(t, "orders", map[string]string{
+		"pg/pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: postgresql, version: 16.1.0, offering: postgresql, owner: {team: t}}\nconfigurations:\n  - {name: default, schema: schema.json, required: false}\n",
+		"pg/schema.json": `{"type":"object","additionalProperties":false,"properties":{"password":{"type":"string","writeOnly":true,"x-pacto-tier":"tunable"},` +
+			`"apiToken":{"type":"string","x-pacto-tier":"tunable"}}}`,
+		"orders/pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n  - {name: database, ref: ../pg, required: false, values: {password: hunter2, apiToken: tok-123}}\n" +
+			"environments:\n  - {name: production, file: environments/production.yaml}\n",
+		"orders/environments/production.yaml": "database: {password: hunter3}\n",
+	})
+	res, err := NewService(&testutil.MockBundleStore{}, nil).Validate(t.Context(), ValidateOptions{Path: orders})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var at []string
+	for _, e := range res.Errors {
+		if strings.Contains(e.Message, "hunter") || strings.Contains(e.Message, "tok-123") {
+			t.Errorf("%s echoes the value: %s", e.Path, e.Message)
+		}
+		at = append(at, e.Code+" "+e.Path)
+	}
+	want := []string{"ParameterSensitive configurations[database].values.apiToken", "ParameterSensitive configurations[database].values.password",
+		"ParameterSensitive environments[production].database.password"}
+	slices.Sort(at)
+	if res.Valid || !slices.Equal(at, want) {
+		t.Fatalf("got %v", at)
+	}
+}

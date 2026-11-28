@@ -88,6 +88,8 @@ HostNotAllowed
 IssuerNotAllowed
 IdentityProviderNotAllowed
 PublicRouteWithoutTLS
+DefaultOutOfRange
+SchemaTooLarge
 NoPrincipal
 SelfPrincipal
 NotAPerson

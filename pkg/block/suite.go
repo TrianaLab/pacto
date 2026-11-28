@@ -165,11 +165,15 @@ func paramsUnread(say bool) func(context.Context, *Kernel, Block) ([]refusal.Ref
 	}
 }
 
-// closedCheck: the parameters are a closed space (schemax.OpenPaths). A
-// block with no parameters has nothing open.
+// closedCheck: the parameters are inside the size bounds
+// (schemax.CheckBounds) and a closed space (schemax.OpenPaths). A block
+// with no parameters has nothing open.
 func closedCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
 	if b.Params == nil {
 		return nil
+	}
+	if breach := schemax.CheckBounds(map[string]any(b.Params)); breach != nil {
+		return []refusal.Refusal{*refusal.New(refusal.SchemaTooLarge, "schema", "the parameters are too large: "+breach[0])}
 	}
 	var out []refusal.Refusal
 	for _, p := range schemax.OpenPaths(map[string]any(b.Params)) {
@@ -220,14 +224,12 @@ func tiersCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
 
 // defaultsCheck: every default validates against its own node, and the
 // defaults together pass Check. Required values are the consumer's to set,
-// and an open space and a sensitive default are checks 2 and 5.
+// and an open or oversized space and a sensitive default are checks 2 and 5.
 func defaultsCheck(ctx context.Context, _ *Kernel, b Block) []refusal.Refusal {
 	var out []refusal.Refusal
-	eachNode(b, func(path string, m map[string]any) {
-		if d, has := m["default"]; has && !validation.ValueAccepted(m, d) {
-			out = append(out, *refusal.New(refusal.ParameterOutOfRange, path, fmt.Sprintf("the default %v is outside its own node", d)))
-		}
-	})
+	for _, path := range schemax.DefaultsOutOfRange(map[string]any(b.Params), validation.ValueAccepted) {
+		out = append(out, *refusal.New(refusal.DefaultOutOfRange, path, "the default at "+path+" is outside its own node"))
+	}
 	if len(out) > 0 {
 		return out
 	}
@@ -239,7 +241,7 @@ func defaultsCheck(ctx context.Context, _ *Kernel, b Block) []refusal.Refusal {
 		}
 	}
 	for _, r := range Check(ctx, Input{Block: b, Values: snippet}) {
-		if !slices.Contains([]refusal.Code{refusal.ParameterRequired, refusal.OfferingSchemaOpen, refusal.ParameterSensitive}, r.Code) {
+		if !slices.Contains([]refusal.Code{refusal.ParameterRequired, refusal.OfferingSchemaOpen, refusal.SchemaTooLarge, refusal.ParameterSensitive}, r.Code) {
 			out = append(out, r)
 		}
 	}

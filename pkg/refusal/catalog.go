@@ -106,6 +106,10 @@ const (
 	IssuerNotAllowed           Code = "IssuerNotAllowed"
 	IdentityProviderNotAllowed Code = "IdentityProviderNotAllowed"
 	PublicRouteWithoutTLS      Code = "PublicRouteWithoutTLS"
+	// An offering parameter schema with a default outside its own node, or
+	// past the size bounds (schemax.CheckBounds).
+	DefaultOutOfRange Code = "DefaultOutOfRange"
+	SchemaTooLarge    Code = "SchemaTooLarge"
 
 	// Delivery family: operations, decisions, principals and the dashboard's
 	// delivery API.
@@ -337,6 +341,8 @@ var catalog = []Entry{
 	{Code: IssuerNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the certificate issuer against the installation's allowed issuers and it is not among them", Next: "use one of the installation's allowed issuers, or ask the platform team to add it to idp.allowed.issuers", MCP: "pacto_check"},
 	{Code: IdentityProviderNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the identity provider against the installation's allowed identity providers and it is not among them", Next: "use one of the installation's allowed identity providers, or ask the platform team to add it to idp.allowed.identityProviders", MCP: "pacto_check"},
 	{Code: PublicRouteWithoutTLS, Family: FamilyParameters, Meaning: "Pacto checked the route against the offering's rule for public routes and it is public without TLS", Next: "name a certificate configuration in tls.certificate, or make the route internal", MCP: "pacto_check"},
+	{Code: DefaultOutOfRange, Family: FamilyParameters, Meaning: "Pacto checked each default of the offering's parameter schema against its own field and one is outside its enum, bounds, type or pattern", Next: "set the default inside the field's own range, or remove it", MCP: "pacto_check"},
+	{Code: SchemaTooLarge, Family: FamilyParameters, Meaning: "Pacto checked the size of the offering's parameter schema before compiling it and it nests deeper than 32 schemas or declares more than 256 properties", Next: "split the offering, or flatten its parameter schema within the bounds", MCP: "pacto_check"},
 
 	// delivery
 	{Code: NoPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked that an agent names the person it acts for and it names none", Next: "propose again with --on-behalf-of <person>", MCP: readOnly, Person: true},

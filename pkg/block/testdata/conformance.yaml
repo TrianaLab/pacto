@@ -1,6 +1,7 @@
 # The cross-layer conformance table: one row per mistake, the fixture that
 # makes it (a folder under conformance/, consuming the offering in
-# conformance/pg), the invalid input and the code each layer answers.
+# conformance/pg, or an offering itself when the mistake is in its own
+# parameter schema), the invalid input and the code each layer answers.
 # n/a marks a layer that cannot see the mistake. Drivers: check
 # (TestConformanceCheck), plan (TestConformancePlan), admission
 # (TestConformanceAdmission, integrations/kubernetes/internal/admission) and
@@ -111,6 +112,36 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: PublicRouteWithoutTLS
+  - name: offering schema open
+    fixture: open-offering
+    input: "an offering whose parameter schema leaves additionalProperties unset at its root"
+    form: n/a
+    mcp: OfferingSchemaOpen
+    check: OfferingSchemaOpen
+    plan: OfferingSchemaOpen
+    admission: n/a
+    after_apply: n/a
+    kind: OfferingSchemaOpen
+  - name: default out of range
+    fixture: default-out-of-range
+    input: "an offering whose sizeGi default is 900 against a maximum of 64"
+    form: n/a
+    mcp: DefaultOutOfRange
+    check: DefaultOutOfRange
+    plan: DefaultOutOfRange
+    admission: n/a
+    after_apply: n/a
+    kind: DefaultOutOfRange
+  - name: schema too large
+    fixture: schema-too-large
+    input: "an offering whose parameter schema nests 34 schemas deep, past the bound of 32"
+    form: n/a
+    mcp: SchemaTooLarge
+    check: SchemaTooLarge
+    plan: SchemaTooLarge
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: offering not accepted
     fixture: ""
     input: "an offering the caller may not consume, inferred, hidden or absent"
