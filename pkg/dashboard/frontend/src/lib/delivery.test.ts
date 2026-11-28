@@ -6,7 +6,7 @@ import {
   versionLabel, shortDigests, digestParts, sentence, timeLabel,
   verdictBadge, isBreaking, andList, reasonWords, verificationLabel, outcomeTone, reasonAfter, actorBadge, autonomyOf, unknownHelp, undoCause, UNKNOWN_DOCS,
   exceptParam, exceptList, offerLabel, checkText, watchText, progressStamp, isCommand, offerRequest, lifecycleWords,
-  causeText, historyWindow, windowSince, samePerson, classSourceLabel, accessSourceLabel, gateLabel, applierLine, serverNow,
+  causeText, historyRange, rangeBounds, samePerson, classSourceLabel, accessSourceLabel, gateLabel, applierLine, serverNow,
   placementTip, ladderCommand, memberStateLabel, placementSourceLabel, memberRefusalLine,
 } from './delivery.ts';
 import { changeSummary } from './changeFigure.ts';
@@ -406,17 +406,19 @@ describe('history filters (B3)', () => {
     expect(causeText({ operation: 'u1' })).toBe('operation u1');
     expect(causeText(undefined)).toBe('');
   });
-  it('names the window a URL holds, and custom for a timeline slice', () => {
+  it('reads the window a URL holds as the shared time range, custom for a timeline slice', () => {
     const now = Date.parse('2026-11-11T12:00:00Z');
-    expect(historyWindow('', '', '', now)).toBe('all');
-    expect(historyWindow('2026-11-04T12:00:00Z', '', '', now)).toBe('7d');
-    expect(historyWindow('2026-11-10T12:00:00Z', '', '', now)).toBe('24h');
-    expect(historyWindow('2026-10-12T12:00:00Z', '', '', now)).toBe('30d');
-    expect(historyWindow('2026-11-11T08:00:00Z', '', '', now)).toBe('custom');
-    expect(historyWindow('2026-11-10T12:00:00Z', '2026-11-11T00:00:00Z', '', now)).toBe('custom');
-    expect(historyWindow('2026-11-10T12:00:00Z', '', '1', now)).toBe('custom');
-    expect(windowSince('7d', now)).toBe('2026-11-04T12:00:00Z');
-    expect(windowSince('all', now)).toBeUndefined();
+    expect(historyRange('', '', '', now)).toBe('all');
+    expect(historyRange('2026-11-04T12:00:00Z', '', '', now)).toBe('7d');
+    expect(historyRange('2026-11-10T12:00:00Z', '', '', now)).toBe('24h');
+    expect(historyRange('2026-10-12T12:00:00Z', '', '', now)).toBe('30d');
+    expect(historyRange('2026-11-11T08:00:00Z', '', '', now)).toBe('2026-11-11T08:00Z..');
+    expect(historyRange('2026-11-10T12:00:00Z', '2026-11-11T00:00:00Z', '', now)).toBe('2026-11-10T12:00Z..2026-11-11T00:00Z');
+    expect(historyRange('2026-11-10T12:00:00Z', '', '1', now)).toBe('2026-11-10T12:00Z..');
+    expect(historyRange('', '2026-11-11T00:00:00Z', '', now)).toBe('..2026-11-11T00:00Z');
+    expect(rangeBounds('7d', now)).toEqual({ since: '2026-11-04T12:00:00Z', until: undefined });
+    expect(rangeBounds('2026-11-10T12:00Z..2026-11-11T00:00Z', now)).toEqual({ since: '2026-11-10T12:00:00Z', until: '2026-11-11T00:00:00Z' });
+    expect(rangeBounds('all', now)).toEqual({ since: undefined, until: undefined });
   });
 });
 

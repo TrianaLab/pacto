@@ -18,10 +18,16 @@
   /** @type {{ service: string, graph: NonNullable<import('../../lib/api.ts').DeliveryEnvironments['promotion']>, rows: import('../../lib/api.ts').DeliveryEnvironments['environments'], moreHref?: (except: string[]) => string, id?: string }} */
   let { service, graph, rows, moreHref, id = 'promo' } = $props();
   const m = $derived(promotionModel(service, graph, rows));
+  const KEY = [
+    { label: 'Station: one Stage of the service, in the order its Stages declare' },
+    { label: 'Line: the Stage is fed by the one before', line: 'obs' },
+    { label: 'Hatched marker: a source Pacto cannot follow', tone: 'neutral', glyph: '?' },
+    { label: 'Accent: the last promotion that concluded', tone: 'accent' },
+  ];
 </script>
 
 <Figure {id} testid="promotion-figure" question={`Where is ${service} on its way to production?`}
-  alt={m.alt} wires={m.wires} steps={m.steps} autoKey={m.key} rowMin={m.cols * 170}>
+  alt={m.alt} wires={m.wires} steps={m.steps} autoKey={m.key} rowMin={m.cols * 170} key={KEY}>
   {#snippet stage()}
     <div class="pgraph" style:--cols={m.cols} style:--rows={m.rows}>
       {#each m.stations as s, i (s.key)}

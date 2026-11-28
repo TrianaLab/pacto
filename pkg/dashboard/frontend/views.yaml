@@ -43,9 +43,9 @@ numbers:
       colors: { unique: 27, tokens: 82, offenders: 25 }
       fontFamilies: { unique: 10, tokens: 8, offenders: 0 }
       fontSizes: { unique: 34, tokens: 16, offenders: 13 }
-      fontWeights: { unique: 15, tokens: 13, offenders: 4 }
+      fontWeights: { unique: 17, tokens: 13, offenders: 4 }
       radii: { unique: 18, tokens: 6, offenders: 8 }
-      shadows: { unique: 19, tokens: 2, offenders: 16 }
+      shadows: { unique: 18, tokens: 2, offenders: 15 }
       zIndexes: { unique: 16, tokens: 5, offenders: 14 }
   before:
     measured: '2026-11-25'
@@ -392,7 +392,7 @@ entries:
     question: Which version runs in each Stage of each service, and what can move?
     users: [approver, service-owner]
     decision: keep
-    destination: Delivery, Stages tab (P30); the route stays
+    destination: Delivery, opened from the map of Now (amendment 2026-11-25d); each service along its own path as cards (P30); the route stays
     cli: delivery environments
     mcp: pacto_delivery_environments
     withPortal: keep
@@ -406,7 +406,7 @@ entries:
     question: How far can each Stage promote on its own, and what stands in the way?
     users: [platform-engineer, approver]
     decision: keep
-    destination: Delivery, Autonomy tab (P30)
+    destination: Delivery, opened from the map of Now (amendment 2026-11-25d); autonomy levels with drills and Stages as cards (P30)
     cli: delivery autonomy
     mcp: pacto_delivery_autonomy
     withPortal: keep
@@ -433,7 +433,7 @@ entries:
     question: What was promoted, approved or undone, when and by whom?
     users: [approver, service-owner]
     decision: keep
-    destination: Delivery, History tab as a timeline (P30)
+    destination: Delivery, History tab; every Stage as cards, one Stage as a dated timeline with its table behind the toggle (P30)
     cli: delivery history
     mcp: pacto_delivery_history
     withPortal: keep
@@ -446,7 +446,7 @@ entries:
     question: Which versions are published, by whom and which publishes were refused?
     users: [service-owner, platform-engineer]
     decision: keep
-    destination: Delivery, Published tab (P30)
+    destination: Delivery, Published tab; provenance figure, refusals with code and next command, whole digests (P30)
     cli: delivery published
     mcp: pacto_delivery_published
     withPortal: keep
@@ -1844,7 +1844,7 @@ entries:
     question: Which version runs in each Stage, with which values file and badges?
     users: [service-owner, approver]
     decision: collapse
-    destination: rung chips with the Applier values line (511-S6); the rows into the table toggle (P30)
+    destination: one card per service along its own path, with the Applier values line (511-S6, P30)
     cli: delivery environments
     mcp: pacto_delivery_environments
     withPortal: keep
@@ -1924,7 +1924,7 @@ entries:
     question: Where is each Stage on its ladder?
     users: [platform-engineer]
     decision: collapse
-    destination: table toggle under the rungs (P30)
+    destination: one card per Stage under the levels (P30)
     cli: delivery autonomy
     mcp: pacto_delivery_autonomy
     withPortal: keep
@@ -2017,7 +2017,7 @@ entries:
     question: Which versions of each service are published?
     users: [service-owner]
     decision: collapse
-    destination: table toggle under the figure (P30)
+    destination: version cards under the figure (P30)
     cli: delivery published
     mcp: pacto_delivery_published
     withPortal: keep

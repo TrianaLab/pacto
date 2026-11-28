@@ -2,7 +2,7 @@
   import { onDestroy, tick } from 'svelte';
   import { api } from '../lib/api.ts';
   import { createProductLoader } from '../lib/productLoader.svelte.ts';
-  import { deliveryChangeUrl, deliveryHistoryUrl, deliveryInboxUrl, deliveryEnvironmentsUrl } from '../lib/router.ts';
+  import { deliveryChangeUrl, deliveryHistoryUrl, deliveryInboxUrl, deliveryEnvironmentsUrl, deliveryAutonomyUrl } from '../lib/router.ts';
   import { deliveryServiceUrl } from '../lib/deliveryLinks.svelte.ts';
   import { session, me, teamGroups } from '../lib/session.svelte.ts';
   import { typeLabel, TRUST_TYPE, shortDigest, shortDigests, andList, exceptList, offerRequest, ladderCommand } from '../lib/delivery.ts';
@@ -323,7 +323,7 @@
                 </li>
               {/each}
             </ul>
-            {#if zoomTotal > zoomRows.length}<p class="t-body-2"><a href={deliveryEnvironmentsUrl({ environment: focusEnv, ...keep })}>All {formatCount(zoomTotal)} Stages in <bdi>{focusEnv}</bdi></a></p>{/if}
+            <p class="t-body-2"><a href={deliveryEnvironmentsUrl({ environment: focusEnv, ...keep })} data-testid="zoom-all-stages">{zoomTotal > zoomRows.length ? `All ${formatCount(zoomTotal)} Stages in` : 'Each service along its path in'} <bdi>{focusEnv}</bdi></a></p>
           {:else}
             <p class="t-body-2">No Stage you can read delivers to <bdi>{focusEnv}</bdi>.</p>
           {/if}
@@ -332,6 +332,8 @@
         <h2 id="dl-map-h" class="t-section-title">Environments in promotion order</h2>
         <p class="lm-key t-meta" aria-label="Key"><span><span class="g g-wait" aria-hidden="true">⧗</span> waits for a person</span><span><span class="g g-warn" aria-hidden="true">▲</span> frozen</span><span><span class="g g-err" aria-hidden="true">✕</span> failed</span><span><span class="g g-unknown" aria-hidden="true">?</span> unverified</span><span>dashed: proposed by Pacto</span></p>
         <MetroMap stations={map.stations} lines={map.lines} {markers} label="Environments in promotion order" station={stationBox} />
+        <!-- Stages and autonomy live on this map (amendment 2026-11-25d): their pages open from here. -->
+        <p class="t-body-2 dl-links" data-testid="delivery-map-links"><a href={deliveryEnvironmentsUrl(keep)}>Each service along its path</a><a href={deliveryAutonomyUrl(keep)}>How much runs on its own</a></p>
         {#if envLoader.data?.completeness === 'partial' || inbox.completeness === 'partial'}<p class="t-meta">Some Stages could not be read, so an environment may be missing; a missing one is unknown.</p>{/if}
       {:else}
         <h2 id="dl-map-h" class="visually-hidden">Environments</h2>
@@ -473,6 +475,7 @@
   .dl-bar { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
   .dl-live { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-md); background: var(--c-surface); min-inline-size: 0; }
   .dl-live h2 { margin: 0; }
+  .dl-links { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); margin: 0; }
   .lm-key { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); margin: 0; }
   .dl-st { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface-raised); min-inline-size: 0; overflow-wrap: anywhere; }
   .dl-st.dl-inf { border-style: dashed; color: var(--c-text-3); }

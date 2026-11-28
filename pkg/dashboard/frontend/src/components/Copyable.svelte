@@ -2,18 +2,15 @@
   // Copyable (#600 P11): a full value as secondary, copyable metadata: monospace text
   // plus a copy button named "Copy <value>" (with what it is when a label says so:
   // "Copy command: pacto ..."). Human labels are primary elsewhere; the raw key lives
-  // here, whole (a digest is never cut, audit N5). display is the one legacy exception,
-  // kept until the Delivery published page is redrawn (P30); the button and the hover
-  // still carry the whole value. iconOnly: only the button shows, for a value a reader
-  // needs to copy but not to read.
-  let { value = '', label = '', display = '', iconOnly = false } = $props();
+  // here, whole (a digest is never cut, audit N5). iconOnly: only the button shows, for a
+  // value a reader needs to copy but not to read.
+  let { value = '', label = '', iconOnly = false } = $props();
   const name = $derived(label ? `Copy ${label}: ${value}` : `Copy ${value}`);
 
   // The value wraps rather than truncating: a raw key is copied, compared and pasted,
   // so every character stays on screen, ends included. One run of text, so selecting
   // it copies the whole value, as does the button. (The old CSS head/tail split left a
   // variable blank after its ellipsis and cut the tail mid-word: SPEC C6.)
-  const shown = $derived(display || value);
 
   let copied = $state(false);
   let timer = null;
@@ -34,7 +31,7 @@
 
 {#if value}
   <span class="copyable" title={value}>
-    {#if !iconOnly}<code class="copyable-value"><bdi data-format={display && display !== value ? "short" : undefined}>{shown}</bdi></code>{/if}
+    {#if !iconOnly}<code class="copyable-value"><bdi>{value}</bdi></code>{/if}
     <button
       type="button"
       class="copyable-btn"

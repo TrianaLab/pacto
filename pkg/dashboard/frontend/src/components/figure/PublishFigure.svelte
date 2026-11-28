@@ -24,14 +24,19 @@
     ...(counts.unsigned ? [{ id: 'wby', from: 'pb', fs: 'b', to: 'pr', ts: 'b', style: 'proj', tone: 'warn', head: true, when: ['wide', 'mid'] }] : []),
   ]);
   const chips = $derived((counts.firstUnsigned ?? []).map((name) => ({ key: name, label: name, href: serviceHref(name), ring: false })));
+  const KEY = [
+    { label: 'Solid path through the seal: signed by who built it', line: 'obs', tone: 'ok' },
+    { label: 'Dashed path under the seal: not signed', line: 'proj', tone: 'warn' },
+    { label: 'Signature not known here: unknown, never drawn as unsigned', tone: 'neutral', glyph: '?' },
+  ];
   const alt = $derived(`${counts.services} services with a known version: ${counts.unsignedServices} with an unsigned version, ${unknownSvcs} with a signature not known here, ${signedSvcs} with every version signed.`);
 </script>
 
-<Figure id="signed" testid="publish-figure" question="Can every published version be traced to who built it?" alt={alt} {wires} rowMin={0} compact={true}>
+<Figure id="signed" testid="publish-figure" question="Can every published version be traced to who built it?" alt={alt} {wires} rowMin={0} compact={true} key={KEY}>
   {#snippet stage()}
     <div class="pub">
       <div class="pnode"><b>Build</b><span class="t-meta">CI builds the bundle</span><span class="pslot"><Node tone="neutral" big a="pb" m="pb" /></span></div>
-      <div class="pnode seal"><b>Signature</b><span class="t-meta">the builder signs it</span><span class="pslot"><Node tone="accent" glyph="ok" big a="ps" m="ps" /></span></div>
+      <div class="pnode seal"><b>Signature</b><span class="t-meta">the builder signs it</span><span class="pslot"><Node tone="accent" glyph="ok" big a="ps" m="ps" /><span class="visually-hidden">Signed</span></span></div>
       <div class="pnode"><b>Registry</b><span class="t-meta">{countOf(counts.versions, 'version')}</span><span class="pslot"><Node tone="neutral" shape="square" big a="pr" m="pr" /></span></div>
       <div class="lanes pub-lanes">
         <Lane k="sig" tone="ok" glyph="ok" label="Every version signed" n={signedSvcs} total={counts.services} href={href('yes')} />

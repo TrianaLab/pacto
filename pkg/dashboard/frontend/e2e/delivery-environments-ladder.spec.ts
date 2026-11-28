@@ -45,6 +45,16 @@ test('the map draws the installation ladder with its sources, and asks a person 
   await audit(page, 'inbox, installation ladder');
 });
 
+test('a zoomed station opens its Stages, each service along its own path as a card', async ({ page }) => {
+  await inbox(page);
+  await page.getByRole('link', { name: 'prod: zoom in' }).click();
+  await page.getByTestId('zoom-all-stages').click({ timeout: T });
+  await expect(page).toHaveURL(/#\/delivery\/environments\?environment=prod/);
+  await expect(page.getByTestId('env-row-payments')).toBeVisible({ timeout: T });
+  await expect(page.locator('main table')).toHaveCount(0);
+  await audit(page, 'environments of prod, opened from the map');
+});
+
 test('an environment row says where it runs and who confirmed it in its tooltip', async ({ page }) => {
   await page.goto('/#/delivery/environments');
   const prod = page.locator('[data-testid="env-cell"][data-stage="prod/payments"]');

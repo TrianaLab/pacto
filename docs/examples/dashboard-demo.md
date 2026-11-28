@@ -54,7 +54,7 @@ phone, **Menu** in the top bar opens the same list.
   `pacto init` gives a plain service a contract. Then a safe change ships on
   its own, a bad release is rolled back, a breaking change asks only the
   teams it would break, and every step reads back as a signed record. Last,
-  the tour opens the **Autonomy** tab and an eval check signed by the runner
+  the tour opens the **Path to autonomy** page and an eval check signed by the runner
   that ran it (see below). **Switch person** lets you act as an AI agent
   (`pay-agent`), Alice or Carol, to see who may decide what.
 
@@ -82,8 +82,8 @@ explains how to record your own.
 
 The delivery screens play the payments story, the scenario every demo shares.
 
-![The Stages tab: a figure of where the services stand in test, prod, prod-eu and prod-us, and below it each service with its running version, autonomy level, a discreet mark for where it runs and check result per environment, why a Stage cannot promote with its fix and the actions you may take](../assets/screenshots/dashboard-delivery-stages-light.png#only-light)
-![The Stages tab: a figure of where the services stand in test, prod, prod-eu and prod-us, and below it each service with its running version, autonomy level, a discreet mark for where it runs and check result per environment, why a Stage cannot promote with its fix and the actions you may take](../assets/screenshots/dashboard-delivery-stages-dark.png#only-dark)
+![The Stages page: a figure of where the services stand in test, prod, prod-eu and prod-us, and below it each service with its running version, autonomy level, a discreet mark for where it runs and check result per environment, why a Stage cannot promote with its fix and the actions you may take](../assets/screenshots/dashboard-delivery-stages-light.png#only-light)
+![The Stages page: a figure of where the services stand in test, prod, prod-eu and prod-us, and below it each service with its running version, autonomy level, a discreet mark for where it runs and check result per environment, why a Stage cannot promote with its fix and the actions you may take](../assets/screenshots/dashboard-delivery-stages-dark.png#only-dark)
 
 Before the tour starts, the tab has already played its first steps, so the
 screens show:

@@ -213,7 +213,7 @@ describe('HistoryFigure', () => {
     expect([...target.querySelectorAll('a.tl-n')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['3', href(buckets[3].start, buckets[3].end)], ['3', href(buckets[5].start, buckets[5].end)]]);
     expect(target.querySelectorAll('.tl-n[data-nofilter]')).toHaveLength(10);
     expect(target.querySelectorAll('.tl-c.gap .tl-x')).toHaveLength(1);
-    expect(target.querySelector('.tl-gaps')?.textContent).toBe('Missing: one record between 06:00 and 07:59.');
+    expect(target.querySelector('.tl-gaps')?.textContent).toBe('Missing: one record between Nov 8 06:00 and Nov 8 07:59.');
     expect(target.querySelector('figure svg text')).toBeNull();
     unmount(c);
     const cl = render(HistoryFigure, { timeline, href, source: 'cluster', live: true }, false);

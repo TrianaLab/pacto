@@ -382,20 +382,6 @@
   "src/views/ClusterView.svelte": {
     "scale-unlimited/declaration-strict-value": 1
   },
-  "src/views/DeliveryAutonomyView.svelte": {
-    "scale-unlimited/declaration-strict-value": 5,
-    "declaration-no-important": 1
-  },
-  "src/views/DeliveryEnvironmentsView.svelte": {
-    "scale-unlimited/declaration-strict-value": 10,
-    "declaration-no-important": 1
-  },
-  "src/views/DeliveryHistoryView.svelte": {
-    "scale-unlimited/declaration-strict-value": 5
-  },
-  "src/views/DeliveryPublishView.svelte": {
-    "scale-unlimited/declaration-strict-value": 3
-  },
   "src/views/DiffView.svelte": {
     "scale-unlimited/declaration-strict-value": 2
   },

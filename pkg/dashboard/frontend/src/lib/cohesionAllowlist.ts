@@ -43,10 +43,6 @@ export const COHESION_ALLOWLIST: Record<string, Record<string, number>> = {
     'components/history/HistoryStrip.svelte': 1,
     'components/history/JumpTo.svelte': 1,
     'sections/ConfigSection.svelte': 1,
-    'views/DeliveryAutonomyView.svelte': 2,
-    'views/DeliveryEnvironmentsView.svelte': 2,
-    'views/DeliveryHistoryView.svelte': 6,
-    'views/DeliveryPublishView.svelte': 4,
     'views/DiffView.svelte': 1,
     'views/FeedView.svelte': 1,
     'views/FleetEntityListView.svelte': 1,
@@ -81,7 +77,6 @@ export const COHESION_ALLOWLIST: Record<string, Record<string, number>> = {
     'views/ServiceListView.svelte': 2,
   },
   rawFormatter: {
-    'components/figure/AutonomyFigure.svelte': 1,
     'components/figure/Lane.svelte': 1,
     'components/figure/StackRows.svelte': 1,
     'views/GraphPageView.svelte': 1,
@@ -119,7 +114,7 @@ export const CSS_BUDGET_OVER: Record<string, number> = {
   fontSizes: 13,
   fontWeights: 4,
   radii: 8,
-  shadows: 16,
+  shadows: 15,
   zIndexes: 14,
 };
 

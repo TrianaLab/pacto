@@ -9,6 +9,14 @@ import { settle } from './ready';
 // Delivery history names revisions, recorded impact and what each Stage ran at a time.
 
 const T = 30_000;
+
+// openTable opens one Stage's Search / table view: every column of its changes sits
+// behind it (#600 D1), the timeline leads.
+async function openTable(page: Page) {
+  const b = page.getByRole('button', { name: /Search \/ table view/ }).first();
+  await expect(b).toBeVisible({ timeout: T });
+  if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click();
+}
 const WIDE_FONT = '*{font-family: Verdana, "DejaVu Sans", sans-serif !important}';
 const STORY = '#/fleet/services/registry.example%252Fstory%2Fpayments';
 const noSideScroll = (page: Page) => page.evaluate(() => [document.documentElement, document.body].every((e) => e.scrollWidth <= e.clientWidth + 1));
@@ -83,6 +91,7 @@ test.describe('WASM demo — what changed in a service', () => {
 
   test('Delivery history names the revision and the recorded impact of a promotion', async ({ page }) => {
     await open(page, '#/delivery/history?namespace=test&stage=payments');
+    await openTable(page);
     const impact = page.getByTestId('history-impact').first();
     await expect(impact).toContainText('Impact recorded', { timeout: T });
     await expect(page.locator('a[href*="#/fleet/revisions/"]').first()).toBeVisible();

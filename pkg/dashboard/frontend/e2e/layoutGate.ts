@@ -2969,6 +2969,14 @@ const AUTONOMY_LOADED = '[data-testid="autonomy-contracted"]';
  * (pay-agent, an agent), with the Stage rows' names at their longest, and waits for
  * the plan and the on-behalf-of field an agent is asked for.
  */
+/** Opens one Stage's Search / table view, where its changes keep every column (#600 P30). */
+const openStageTable = async (page: Page) => {
+  const toggle = page.getByTestId('stage-table-toggle');
+  await toggle.getByRole('button').click({ timeout: 30_000 });
+  await expect(toggle.locator('tbody tr').first()).toBeVisible({ timeout: 30_000 });
+  await page.evaluate(() => window.scrollTo(0, 0)); // the click scrolled the table into view; the gate reads from the top
+};
+
 const openPropose = async (page: Page, stale = false) => {
   await page.evaluate((s) => {
     const w = window as unknown as { __pactoLongPropose?: boolean; __pactoStalePropose?: boolean };
@@ -3832,6 +3840,15 @@ export const ROUTES: Route[] = [
   },
   { name: 'delivery history', list: true, hash: '#/delivery/history' },
   { name: 'delivery stage history', hash: '#/delivery/history?namespace=prod&stage=payments' },
+  // #600 P30: one Stage's every column, behind Search / table view under its timeline.
+  {
+    name: 'delivery stage history, table view open',
+    open: async (page) => {
+      await page.goto('/#/delivery/history?namespace=prod&stage=payments');
+      await openStageTable(page);
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
   // The Stage page (#600 P22): what flows in and out, its headline and its changes.
   { name: 'stage page', hash: '#/delivery/stages/prod/payments' },
   {
@@ -3848,7 +3865,7 @@ export const ROUTES: Route[] = [
     name: 'history, one Stage, with the new columns and filters',
     open: async (page) => {
       await page.goto('/#/delivery/history?namespace=prod&stage=payments');
-      await expect(page.locator('section.hv-stage tbody tr').first()).toBeVisible({ timeout: 30_000 });
+      await openStageTable(page);
       const [cause, corr] = await page.locator('[data-testid="history-filters"] input').all();
       await cause.fill('reconciliation-settlement-ledger-export-worker-eu-west-partner-feed-compliance-archive');
       await corr.fill('incident-2026-11-08-payments-prod-error-budget-burn-settlement-reconciliation-ledger-export');
@@ -3858,6 +3875,7 @@ export const ROUTES: Route[] = [
     name: 'delivery history with impact',
     open: async (page) => {
       await page.goto('/#/delivery/history?namespace=prod&stage=payments');
+      await openStageTable(page);
       await expect(page.locator('[data-testid="history-impact"]').first()).toBeVisible({ timeout: 30_000 });
     },
   },
@@ -3890,6 +3908,7 @@ export const ROUTES: Route[] = [
     name: 'history, record panel open',
     open: async (page) => {
       await page.goto('/#/delivery/history?namespace=prod&stage=payments');
+      await openStageTable(page);
       await page.locator('button[aria-label^="Read record"]').first().click();
       await expect(page.locator('[data-testid="record-verdicts"]')).toBeVisible({ timeout: 30_000 });
       await page.evaluate(() => window.scrollTo(0, 0)); // the click scrolled the panel into view; the gate reads from the top

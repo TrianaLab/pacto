@@ -11,6 +11,14 @@ import { touchProblems } from './layoutGate';
 // refusals. Every test opens its own page, so the file passes alone in any shard.
 
 const T = 30_000;
+
+// openTable opens one Stage's Search / table view: every column of its changes sits
+// behind it (#600 D1), the timeline leads.
+async function openTable(page: Page) {
+  const b = page.getByRole('button', { name: /Search \/ table view/ }).first();
+  await expect(b).toBeVisible({ timeout: T });
+  if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click();
+}
 const PAYMENTS = '#/fleet/services/registry.example%252Fstory%2Fpayments';
 // payments 2.3.0, the version prod runs: a revision both payments Stages reached.
 const PAYMENTS_230 = '#/fleet/revisions/registry.example%252Fstory%2Fpayments@sha256:8c4f595146e5154efc1fe8d58960e0632e2d3668eb390fa75da0db6390a6494a';
@@ -159,24 +167,29 @@ test.describe('delivery lifecycle in the demo', () => {
 
     // One Stage, by correlation id: the promote, its rollback and its step-down.
     await page.goto('/#/delivery/history?namespace=prod&stage=payments&correlationID=CHG-2041');
+    await openTable(page);
     const rows = page.locator('section.hv-stage tbody tr');
     await expect(rows).toHaveCount(3, { timeout: T });
     await expect(rows.locator('a[href*="payments-rollback-3"]')).toBeVisible();
 
     // One Stage, by cause: the failed health check's rollback and step-down.
     await page.goto('/#/delivery/history?namespace=prod&stage=payments');
+    await openTable(page);
     await expect(rows.first()).toBeVisible({ timeout: T });
     await filters.getByLabel('Cause').fill('error ratio');
     await filters.getByRole('button', { name: 'Filter' }).click();
     await expect(page).toHaveURL(/cause=error/);
+    await openTable(page);
     await expect(rows).toHaveCount(2, { timeout: T });
 
     // An undo the caller may not take says why, in the row.
     await page.goto('/#/delivery/history?namespace=prod&stage=payments');
+    await openTable(page);
     await expect(page.getByTestId('history-undo-reason').first()).toHaveText(/^No undo: /, { timeout: T });
 
     // One Stage: a record id opens the record panel with its verdicts.
     await page.goto('/#/delivery/history?namespace=prod&stage=payments');
+    await openTable(page);
     await page.locator('button[aria-label^="Read record"]').first().click();
     const panel = page.getByTestId('record-panel');
     await expect(panel).toBeVisible({ timeout: T });
@@ -193,6 +206,7 @@ test.describe('delivery lifecycle in the demo', () => {
 
     // On Test, alice's acceptance was made in the cluster: the recorder signed it for her.
     await page.goto('/#/delivery/history?namespace=test&stage=payments');
+    await openTable(page);
     await signedBy(page.locator('section.hv-stage tbody tr')).first().locator('button[aria-label^="Read record"]').click();
     const onBehalf = page.getByTestId('record-panel').getByRole('button', { name: 'How this approval was signed' });
     await expect(onBehalf).toHaveCount(1, { timeout: T });

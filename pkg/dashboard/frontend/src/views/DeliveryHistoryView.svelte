@@ -1,6 +1,8 @@
 <script>
   import Person from '../components/Person.svelte';
-  import Listbox from '../lib/primitives/Listbox.svelte';
+  import TimeRange from '../lib/primitives/TimeRange.svelte';
+  import Button from '../lib/primitives/Button.svelte';
+  import TableToggle from '../components/TableToggle.svelte';
   import SearchField from '../lib/primitives/SearchField.svelte';
   import { onDestroy, untrack } from 'svelte';
   import { api } from '../lib/api.ts';
@@ -8,7 +10,8 @@
   import { deliveryChangeUrl, deliveryHistoryUrl, fleetEntityUrl, fleetChangesUrl } from '../lib/router.ts';
   import { typeLabel, shortDigest, versionLabel, timeLabel, decisionLabel, actorBadge, autonomyOf, sentence,
     verificationLabel, outcomeTone, reasonAfter, andList, levelLabel, AUTONOMY_TYPE, UNKNOWN_DOCS,
-    causeText, HISTORY_WINDOWS, historyWindow, windowSince, impactText, classSourceLabel } from '../lib/delivery.ts';
+    causeText, historyRange, rangeBounds, impactText, classSourceLabel } from '../lib/delivery.ts';
+  import { formatDate } from '../lib/dateFormat.ts';
   import { urlInt, limitParam } from '../lib/paging.ts';
   import { formatCount, countOf } from '../lib/format.ts';
   import BlamePanel from '../components/BlamePanel.svelte';
@@ -80,13 +83,15 @@
   let causeDraft = $state(untrack(() => cause));
   let corrDraft = $state(untrack(() => correlationID));
   $effect(() => { causeDraft = cause; corrDraft = correlationID; });
-  const win = $derived(historyWindow(since, until, timed));
+  // The window is the shared TimeRange (#600 P22b): its value is read from since and until.
+  const win = $derived(historyRange(since, until, timed));
   function filterBy(e) {
     e.preventDefault();
     location.hash = deliveryHistoryUrl({ namespace, stage, q, service: svc, domain: dom, since, until, timed: tm, cause: causeDraft.trim(), correlationID: corrDraft.trim() });
   }
   function pickWindow(w) {
-    location.hash = deliveryHistoryUrl({ namespace, stage, q, service: svc, domain: dom, since: windowSince(w), ...by });
+    const b = rangeBounds(w);
+    location.hash = deliveryHistoryUrl({ namespace, stage, q, service: svc, domain: dom, since: b.since, until: b.until, ...by });
   }
   // As of: the time asked, shown and picked in UTC (the server's answer names it
   // when at was a duration). The field is a draft the reader commits with Ask, as
@@ -259,6 +264,20 @@
   }
   let unfolded = $state({});
   const runKey = (h, i) => `${h.namespace}/${h.stage.name}@@${question}#${i}`;
+
+  // One Stage's timeline (#600 P30, task 6): its changes newest first, grouped by the
+  // day they ended (or started waiting), each day with its full date. The server sends
+  // them newest first, so a day is a run of neighbours.
+  const whenOf = (en) => en.finished || en.since || '';
+  function byDay(entries) {
+    const days = [];
+    for (const en of entries ?? []) {
+      const day = whenOf(en).slice(0, 10);
+      if (days.at(-1)?.day !== day) days.push({ day, label: day ? formatDate(day) : 'With no time recorded', entries: [] });
+      days.at(-1).entries.push(en);
+    }
+    return days;
+  }
 </script>
 
 <!-- A line read from an Operation's status has no record: its applied time, cause and correlation are not signed. -->
@@ -269,7 +288,7 @@
 
 {#snippet undoCell(h, en)}
   {@const uo = undoOf(h, en)}
-  {#if uo?.available}<button type="button" class="btn btn-sm" aria-label={`Undo ${en.operation}`} aria-expanded={isOpen('undo', h.namespace, en.operation)} onclick={(e) => show(e, { kind: 'undo', ns: h.namespace, key: en.operation })}>Undo</button>
+  {#if uo?.available}<Button size="sm" aria-label={`Undo ${en.operation}`} aria-expanded={isOpen('undo', h.namespace, en.operation)} onclick={(e) => show(e, { kind: 'undo', ns: h.namespace, key: en.operation })}>Undo</Button>
   {:else if uo}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (focus only unclamps the reason for a keyboard reader; it is whole in the DOM for a screen reader) -->
     <span class="hv-reason" tabindex="0" title={uo.reason} data-testid="history-undo-reason">No undo: {uo.reason}</span>
@@ -299,13 +318,9 @@
   <form class="hv-filters" role="search" aria-label="Filter changes by cause, correlation id and window" onsubmit={filterBy} data-testid="history-filters">
     <label class="hv-field"><span class="t-meta">Cause</span><SearchField bind:value={causeDraft} placeholder="Reason, operation or check" /></label>
     <label class="hv-field"><span class="t-meta">Correlation id</span><SearchField bind:value={corrDraft} placeholder="The exact id" /></label>
-    <button type="submit" class="btn">Filter</button>
+    <Button type="submit">Filter</Button>
     <span class="hv-field hv-window"><span class="t-meta" aria-hidden="true">Window</span>
-      <Listbox label="Window" value={win} onchange={pickWindow} testid="history-window-select" options={[
-        ...HISTORY_WINDOWS.map((w) => ({ value: w.key, label: w.label })),
-        { value: 'all', label: 'All changes' },
-        ...(win === 'custom' ? [{ value: 'custom', label: 'Custom', disabled: true }] : []),
-      ]} />
+      <TimeRange label="Window" value={win} fallback="all" onchange={pickWindow} testid="history-window-select" />
     </span>
     {#if cause || correlationID}<a class="hv-link t-body-2" href={deliveryHistoryUrl({ namespace, stage, q, service: svc, domain: dom, since, until, timed: tm })}>Clear cause and correlation</a>{/if}
   </form>
@@ -313,7 +328,7 @@
     <label class="hv-field"><span class="t-meta">As of (UTC)</span>
       <input class="input" type="datetime-local" bind:value={atDraft} max={atMax} data-testid="history-at-input" />
     </label>
-    <button type="submit" class="btn" data-testid="history-at-ask">Ask</button>
+    <Button type="submit" data-testid="history-at-ask">Ask</Button>
     {#if at}<a class="hv-link t-body-2" href={deliveryHistoryUrl({ namespace, stage, q, service: svc, domain: dom })}>Show now</a>{/if}
   </form>
 
@@ -333,58 +348,44 @@
     {#if histories.length === 0}
       <div class="state-box"><h2>{q || svc ? 'Nothing matches the filter' : 'No history yet'}</h2><p>{q ? `No ${one ? 'change' : 'Stage'} you can see matches “${q}”.` : svc ? `No Stage you can see belongs to ${svc}.` : 'No Stage you can see has a change on record.'}</p></div>
     {:else if !one}
-      <div class="data-scroll cq-cards">
-        <table class="data-table hv-table" data-testid="history-summary">
-          <caption class="visually-hidden">Every Stage's newest change, by namespace and Stage name</caption>
-          <colgroup><col style="width: 24%" /><col style="width: 12%" /><col style="width: 22%" /><col style="width: 13%" /><col style="width: 13%" /><col style="width: 16%" /></colgroup>
-          <thead><tr><th scope="col">Stage</th><th scope="col">Runs</th><th scope="col">Newest change</th><th scope="col">How it ended</th><th scope="col">When</th><th scope="col">Changes</th></tr></thead>
-          <tbody>
-            {#each histories as h, hi (h.namespace + '/' + h.stage.name)}
-              {@const en = h.entries?.[0]}
-              {#if grouped(h.namespace) && histories[hi - 1]?.namespace !== h.namespace}
-                <tr class="hv-group" data-testid="history-group"><th colspan="6" scope="colgroup">
-                  <span class="hv-group-name">{h.namespace}</span>{#if groupSource[h.namespace]}<span class="t-meta hv-group-source">{groupSource[h.namespace]}</span>{/if}
-                </th></tr>
-              {/if}
-              {@const url = deliveryHistoryUrl({ namespace: h.namespace, stage: h.stage.name, since, until, timed: tm, ...by, at })}
-              {@const issues = (h.problemCount ?? 0) + (h.unreadableCount ?? 0)}
-              {@const total = h.entriesPage?.total ?? h.entries?.length ?? 0}
-              <tr data-testid="history-stage-row" data-stage={`${h.namespace}/${h.stage.name}`}>
-                <th scope="row">
-                  <div class="cell-stack">
-                    <a class="cell-clip" href={url} title={`${h.namespace}/${h.stage.name}`}>{h.stage.name}</a>
-                    <span class="t-meta cell-clip" class:visually-hidden={grouped(h.namespace)} title={h.namespace}>in {h.namespace}</span>
-                    <span class="t-meta hv-source" class:visually-hidden={grouped(h.namespace) && groupSource[h.namespace] === sourceShort(h)} class:hv-partial={h.completeness !== 'complete'} data-testid="history-source" title={sourceLabel(h)}>{sourceShort(h)}</span>
-                  </div>
-                </th>
-                <td data-label="Runs"><span class="cell-clip" title={h.stage.pointer || 'nothing yet'}>{h.stage.pointer ? version(h.stage.pointer) : 'Nothing yet'}</span>{#if h.stage.frozen}<span class="badge badge-warn">Frozen</span>{/if}</td>
-                <td data-label="Newest change">
-                  {#if en}
-                    <div class="cell-stack">
-                      <span>{#if en.operation}<a href={deliveryChangeUrl(h.namespace, en.operation)}>{changeLabel(en)}</a>{:else}{changeLabel(en)}{/if}</span>
-                      {#if en.from || en.to}<span class="t-meta cell-clip" title={moveTitle(en)}>{move(en)}</span>{/if}
-                      {@render undoCell(h, en)}
-                    </div>
-                  {:else}<span class="hv-none">{cause || correlationID ? 'None matches the filter' : windowText ? 'None in this window' : 'None kept'}</span>{/if}
-                </td>
-                <td data-label="How it ended">{#if en}<span class="badge status-badge {outcomeTone(en.outcome)}">{en.outcome || en.phase || 'Not known'}</span>{/if}</td>
-                <td data-label="When">{@render when(en)}</td>
-                <td data-label="Changes">
-                  <div class="cell-stack">
-                    <a href={url} data-testid="history-all-changes" aria-label={`${formatCount(total)} change${total === 1 ? '' : 's'} on ${h.namespace}/${h.stage.name}`}>{formatCount(total)} change{total === 1 ? '' : 's'}</a>
-                    {#if issues}<a class="badge badge-warn" href={url} data-testid="history-issues">{formatCount(issues)} problem{issues === 1 ? '' : 's'}</a>{/if}
-                  </div>
-                </td>
-              </tr>
-              {#if undoOf(h, en)?.available && isOpen('undo', h.namespace, en.operation)}
-                <tr class="hv-undo-row"><td colspan="6">
-                  <UndoPanel namespace={h.namespace} stage={h.stage.name} name={en.operation} {miraURL} onClose={close} />
-                </td></tr>
-              {/if}
-            {/each}
-          </tbody>
-        </table>
-      </div>
+      <!-- Every Stage's newest change, one card each by namespace and Stage name (#600 D1, no table). -->
+      <ol class="hv-cards" data-testid="history-summary" aria-label="Every Stage's newest change, by namespace and Stage name">
+        {#each histories as h, hi (h.namespace + '/' + h.stage.name)}
+          {@const en = h.entries?.[0]}
+          {@const url = deliveryHistoryUrl({ namespace: h.namespace, stage: h.stage.name, since, until, timed: tm, ...by, at })}
+          {@const issues = (h.problemCount ?? 0) + (h.unreadableCount ?? 0)}
+          {@const total = h.entriesPage?.total ?? h.entries?.length ?? 0}
+          {#if grouped(h.namespace) && histories[hi - 1]?.namespace !== h.namespace}
+            <li class="hv-group" data-testid="history-group">
+              <span class="hv-group-name">{h.namespace}</span>{#if groupSource[h.namespace]}<span class="t-meta hv-group-source">{groupSource[h.namespace]}</span>{/if}
+            </li>
+          {/if}
+          <li class="hv-card" data-testid="history-stage-row" data-stage={`${h.namespace}/${h.stage.name}`}>
+            <span class="hv-card-head">
+              <a class="hv-card-name" href={url} title={`${h.namespace}/${h.stage.name}`}>{h.stage.name}</a>
+              <span class="t-meta" class:visually-hidden={grouped(h.namespace)} title={h.namespace}>in {h.namespace}</span>
+              <span class="t-meta hv-source" class:visually-hidden={grouped(h.namespace) && groupSource[h.namespace] === sourceShort(h)} class:hv-partial={h.completeness !== 'complete'} data-testid="history-source" title={sourceLabel(h)}>{sourceShort(h)}</span>
+            </span>
+            <span class="t-body-2" data-label="Runs">Runs <span title={h.stage.pointer || 'nothing yet'}>{h.stage.pointer ? version(h.stage.pointer) : 'nothing yet'}</span>{#if h.stage.frozen}{' '}<span class="badge badge-warn">Frozen</span>{/if}</span>
+            <span class="hv-card-line" data-label="Newest change">
+              {#if en}
+                <span>{#if en.operation}<a href={deliveryChangeUrl(h.namespace, en.operation)}>{changeLabel(en)}</a>{:else}{changeLabel(en)}{/if}</span>
+                {#if en.from || en.to}<span class="t-meta" title={moveTitle(en)}>{move(en)}</span>{/if}
+                <span class="badge status-badge {outcomeTone(en.outcome)}">{en.outcome || en.phase || 'Not known'}</span>
+                <span class="t-meta">{@render when(en)}</span>
+                {@render undoCell(h, en)}
+              {:else}<span class="hv-none">{cause || correlationID ? 'None matches the filter' : windowText ? 'None in this window' : 'None kept'}</span>{/if}
+            </span>
+            <span class="hv-card-line" data-label="Changes">
+              <a href={url} data-testid="history-all-changes" aria-label={`${formatCount(total)} change${total === 1 ? '' : 's'} on ${h.namespace}/${h.stage.name}`}>{formatCount(total)} change{total === 1 ? '' : 's'}</a>
+              {#if issues}<a class="badge badge-warn" href={url} data-testid="history-issues">{formatCount(issues)} problem{issues === 1 ? '' : 's'}</a>{/if}
+            </span>
+            {#if undoOf(h, en)?.available && isOpen('undo', h.namespace, en.operation)}
+              <UndoPanel namespace={h.namespace} stage={h.stage.name} name={en.operation} {miraURL} onClose={close} />
+            {/if}
+          </li>
+        {/each}
+      </ol>
     {:else}
       {#each histories as h (h.namespace + '/' + h.stage.name)}
         {@const known = knownIds(h)}
@@ -396,7 +397,7 @@
             {#if h.stage.frozen}<span class="badge badge-warn">Frozen</span>{/if}
             <span class="hv-source-line"><span class="hv-source" class:hv-partial={h.completeness !== 'complete'} data-testid="history-source">{sourceLabel(h)}.</span>{#if h.note}<HelpTip label="this history's source" text={sentence(h.note)} />{/if}</span>
             {#if h.stage.pointer}
-              <button type="button" class="btn btn-sm" onclick={(e) => show(e, { kind: 'blame', ns: h.namespace, key: h.stage.name })}>Who put {version(h.stage.pointer)} here?</button>
+              <Button size="sm" onclick={(e) => show(e, { kind: 'blame', ns: h.namespace, key: h.stage.name })}>Who put {version(h.stage.pointer)} here?</Button>
             {/if}
             {#if (h.problems ?? []).length}
               <details class="disclosure hv-chip hv-chip-warn" data-testid="history-problems">
@@ -417,6 +418,22 @@
           {#if (h.entries ?? []).length === 0}
             <p class="t-body-2 hv-none">{filtered ? 'No change matches the filter.' : windowText ? 'No change in this window.' : 'No change kept for this Stage.'}</p>
           {:else}
+            <!-- What happened most recently: a calm timeline, newest first, one day per heading. -->
+            <div class="hv-days" data-testid="stage-timeline">
+              {#each byDay(h.entries) as d (d.day)}
+                <h3 class="hv-day t-subsection-title">{#if d.day}<time datetime={d.day}>{d.label}</time>{:else}{d.label}{/if}</h3>
+                <ol class="hv-tl">
+                  {#each d.entries as en, i (`${en.seq ?? ''}/${en.record ?? ''}/${en.operation}/${i}`)}
+                    <li class="hv-tl-i" data-testid="stage-entry">
+                      <span class="hv-tl-t">{#if en.seq}<span class="hv-seq">#{en.seq}</span>{' '}{/if}{#if en.operation}<a href={deliveryChangeUrl(h.namespace, en.operation)}>{changeLabel(en)}</a>{:else}{changeLabel(en)}{/if}{#if en.from || en.to}{' '}<span class="hv-move" title={moveTitle(en)}>{#if en.type === AUTONOMY_TYPE}{move(en)}{:else}{@render side2(en.from)} → {@render side2(en.to)}{/if}</span>{/if}</span>
+                      <span class="t-meta hv-tl-s"><span class="badge status-badge {outcomeTone(en.outcome)}">{en.outcome || en.phase || 'Not known'}</span>{' '}{@render when(en)}{#if en.actor}{' · '}<Person user={en.actor} people={data.people} />{/if}</span>
+                    </li>
+                  {/each}
+                </ol>
+              {/each}
+            </div>
+            <!-- Every column of every change, for fine search (#600 D1): asked and decided by, applied, cause, correlation, record and Undo. -->
+            <TableToggle count={h.entries.length} testid="stage-table-toggle">
             <div class="data-scroll cq-cards cq-cards-xl">
               <table class="data-table hv-table">
                 <caption class="visually-hidden">Changes on {h.namespace}/{h.stage.name}, newest first</caption>
@@ -434,9 +451,9 @@
                         <div class="cell-stack">
                           <span>{#if en.seq}<span class="hv-seq">#{en.seq}</span>{' '}{/if}{#if en.operation}<a href={deliveryChangeUrl(h.namespace, en.operation)}>{changeLabel(en)}</a>{:else}{changeLabel(en)}{/if}</span>
                           {@render undoCell(h, en)}
-                          {#if run && runs.start[i] === i}<button type="button" class="btn btn-sm hv-fold" data-testid="history-run" aria-expanded={runOpen}
+                          {#if run && runs.start[i] === i}<Button size="sm" class="hv-fold" data-testid="history-run" aria-expanded={runOpen}
                             aria-label={runOpen ? 'Fold the changes like this one' : `Show ${formatCount(run - 1)} more changes like this one`}
-                            onclick={() => { unfolded[runKey(h, i)] = !runOpen; }}>{runOpen ? 'Fold' : `${formatCount(run - 1)} more`}</button>{/if}
+                            onclick={() => { unfolded[runKey(h, i)] = !runOpen; }}>{runOpen ? 'Fold' : `${formatCount(run - 1)} more`}</Button>{/if}
                         </div>
                       </td>
                       <td data-label="Version"><span class="cell-clip" title={moveTitle(en)}>{#if en.type === AUTONOMY_TYPE}{move(en)}{:else}{@render side2(en.from)} → {@render side2(en.to)}{/if}</span></td>
@@ -463,7 +480,7 @@
                         {:else}–{/if}
                       </td>
                       <td data-label="Correlation">{#if en.correlationID}<div class="cell-stack"><bdi class="cell-clip hv-mono" title={en.correlationID}>{en.correlationID}</bdi>{@render unsigned(en)}</div>{:else}–{/if}</td>
-                      <td data-label="Record">{#if en.record}<div class="cell-stack"><span class="cell-clip" title={en.record}><DigestText text={en.record} known={[en.record]} /></span><button type="button" class="btn btn-sm" aria-label={`Read record ${en.record}`} aria-expanded={isOpen('record', h.namespace, en.record)} onclick={(e) => show(e, { kind: 'record', ns: h.namespace, key: en.record })}>Read</button></div>{:else if en.unverifiedRecord}<span title={en.unverifiedRecord}>Recorded, not verified</span>{:else if h.source === 'records'}<span class="hv-nowrap">Not recorded yet</span>{:else}–{/if}</td>
+                      <td data-label="Record">{#if en.record}<div class="cell-stack"><span class="cell-clip" title={en.record}><DigestText text={en.record} known={[en.record]} /></span><Button size="sm" aria-label={`Read record ${en.record}`} aria-expanded={isOpen('record', h.namespace, en.record)} onclick={(e) => show(e, { kind: 'record', ns: h.namespace, key: en.record })}>Read</Button></div>{:else if en.unverifiedRecord}<span title={en.unverifiedRecord}>Recorded, not verified</span>{:else if h.source === 'records'}<span class="hv-nowrap">Not recorded yet</span>{:else}–{/if}</td>
                     </tr>
                     {#if undoOf(h, en)?.available && isOpen('undo', h.namespace, en.operation)}
                       <tr class="hv-undo-row"><td colspan="10">
@@ -480,6 +497,7 @@
                 </tbody>
               </table>
             </div>
+            </TableToggle>
           {/if}
         </section>
       {/each}
@@ -492,7 +510,7 @@
   .hv-link { color: var(--c-accent); text-decoration: underline; }
   .hv-stage { display: flex; flex-direction: column; gap: var(--sp-2); }
   .hv-stage p { margin: 0; }
-  .hv-source { font-weight: 600; color: var(--c-text-2); margin-right: var(--sp-2); }
+  .hv-source { font-weight: var(--weight-semibold); color: var(--c-text-2); margin-right: var(--sp-2); }
   .hv-source.hv-partial { color: var(--c-text-3); }
   .hv-notes { overflow-wrap: break-word; }
   /* A Stage's facts on one wrapping line: what runs, where the history comes from, and the lists behind a count. */
@@ -500,15 +518,29 @@
   .hv-source-line { display: inline-flex; align-items: center; gap: var(--sp-1); }
   .hv-facts .hv-source { margin: 0; }
   /* A count that opens its list: a chip while closed, the whole row's width once open. */
-  .hv-chip > summary { display: inline-flex; align-items: center; min-height: 2rem; gap: var(--sp-1); padding: 2px var(--sp-2); border: 1px solid var(--c-border); border-radius: var(--radius-pill); font-size: var(--text-sm); }
+  .hv-chip > summary { display: inline-flex; align-items: center; min-height: 2rem; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2); border: 1px solid var(--c-border); border-radius: var(--radius-pill); font-size: var(--text-sm); }
   /* The tint sits on the plain surface: on a raised row amber text falls under 4.5:1. */
   .hv-chip-warn > summary { color: var(--c-warn); border-color: var(--c-warn-border); background: linear-gradient(var(--c-warn-bg), var(--c-warn-bg)), var(--c-surface); }
   .hv-chip[open] { flex-basis: 100%; }
   .hv-chip[open] > .hv-notes { margin-top: var(--sp-2); }
   .hv-table a { color: var(--c-accent); }
-  .hv-table a.badge-warn { color: var(--c-warn); text-decoration: none; }
-  /* The summary is a page of twenty-five short rows: the page scrolls, not a box. */
-  .hv-table tbody th .hv-source { margin: 0; font-weight: 400; }
+  /* Every Stage: one card each, wrapping into columns on a wide page. */
+  .hv-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: var(--sp-2); }
+  .hv-card { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); min-inline-size: 0; overflow-wrap: anywhere; font-size: var(--text-sm); }
+  .hv-card a { color: var(--c-accent); }
+  .hv-card a.badge-warn { color: var(--c-warn); text-decoration: none; }
+  .hv-card-head, .hv-card-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); }
+  .hv-card-name { font-weight: var(--weight-semibold); }
+  .hv-card .hv-source { margin: 0; font-weight: var(--weight-regular); }
+  /* One Stage: the newest changes as a timeline, one heading per day. */
+  .hv-days { display: flex; flex-direction: column; gap: var(--sp-1); }
+  .hv-day { margin: var(--sp-2) 0 0; }
+  .hv-tl { list-style: none; margin: 0; padding: 0 0 0 var(--sp-3); border-inline-start: 2px solid var(--c-border); display: flex; flex-direction: column; gap: var(--sp-2); }
+  .hv-tl-i { display: flex; flex-direction: column; gap: var(--sp-1); min-inline-size: 0; overflow-wrap: anywhere; }
+  /* A link inside a line of words is underlined (axe link-in-text-block). */
+  .hv-tl-i a, .hv-card-line a:not(.badge) { color: var(--c-accent); text-decoration: underline; }
+  /* One run of words (badge, time, who), so it wraps like a sentence. */
+  .hv-tl-s { display: block; }
   .hv-none { color: var(--c-text-3); }
   .hv-seq, .hv-class, .hv-digest { color: var(--c-text-2); }
   .hv-reason { max-width: 100%; overflow-wrap: anywhere; color: var(--c-text-2); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -528,9 +560,9 @@
   .hv-field { display: flex; flex-direction: column; gap: var(--sp-1); flex: 1 1 14rem; min-width: 0; max-width: 24rem; }
   .hv-field.hv-window { flex: 0 1 12rem; }
   .hv-deciders { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
-  .hv-group th { padding-top: var(--sp-3); font-weight: 600; background: var(--c-surface-inset); overflow-wrap: anywhere; }
-  .hv-group-source { margin-left: var(--sp-3); font-weight: 400; }
-  .hv-fold { align-self: flex-start; white-space: nowrap; }
+  .hv-group { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-3); padding-block-start: var(--sp-2); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+  .hv-group-source { font-weight: var(--weight-regular); }
+  .hv-table :global(.hv-fold) { align-self: flex-start; white-space: nowrap; }
   .hv-run-more { background: var(--c-surface-inset); }
   .hv-undo-row td { background: var(--c-surface-inset); }
   .hv-undo-row:hover { background: none; }

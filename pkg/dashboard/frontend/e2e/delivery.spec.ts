@@ -343,7 +343,9 @@ test.describe('Delivery views', () => {
     // Every environment is one line: its newest change, how many and its problems, linked to the rest.
     await page.goto('/#/delivery/history');
     const summary = page.getByTestId('history-summary');
-    await expect(summary.getByRole('row', { name: /^payments-prod in prod/ })).toContainText('2 problems', { timeout: T });
+    // One card per Stage (#600 P30): no table by default.
+    await expect(summary.locator('[data-stage="prod/payments-prod"]')).toContainText('2 problems', { timeout: T });
+    await expect(page.locator('main table')).toHaveCount(0);
     await expect(summary.getByRole('link', { name: '4 changes on prod/payments-prod' })).toHaveAttribute('href', '#/delivery/history?namespace=prod&stage=payments-prod');
     await audit(page, 'history summary');
     await page.goto('/#/delivery/history?namespace=prod&stage=payments-prod');
@@ -353,6 +355,9 @@ test.describe('Delivery views', () => {
     await expect(test_.getByTestId('history-source')).toHaveText('From status, partial.');
     await expect(prod.getByTestId('history-problems')).toContainText('something moved it with no record');
     await expect(prod.getByTestId('history-unreadable')).toContainText('not trusted here');
+    // The newest changes lead as a dated timeline; every column waits behind Search / table view.
+    await expect(prod.getByTestId('stage-entry').first()).toBeVisible();
+    await prod.getByRole('button', { name: /Search \/ table view/ }).click();
     // Unanchored: beside the sidebar the table folds to cards and each row name leads with its cell label.
     await expect(prod.getByRole('row', { name: /#2 Gap/ })).toBeVisible();
     await expect(prod.getByRole('row', { name: /op2|Verifying/ }).first()).toContainText('Not recorded yet');
@@ -371,6 +376,7 @@ test.describe('Delivery views', () => {
     await as(page, 'carol');
     await page.goto('/#/delivery/history?namespace=prod&stage=payments-prod');
     const prod = page.getByRole('region', { name: 'History of prod/payments-prod' });
+    await prod.getByRole('button', { name: /Search \/ table view/ }).click({ timeout: T });
     await expect(prod.getByRole('row', { name: /#3 Promote/ })).toContainText('1.4.0 → 2.0.0', { timeout: T });
     await expect(prod.getByRole('row', { name: /#1 Promote/ })).toContainText('pacto-delivery/pacto-operator-delivery Controller');
     await prod.getByRole('button', { name: 'Who put 2.0.0 here?' }).click();
@@ -389,7 +395,8 @@ test.describe('Delivery views', () => {
     await expect(undo.getByTestId('propose-panel')).toContainText('Promote prod/payments-prod: 1.4.0', { timeout: T });
     // The command carries full digests: on a phone it wraps instead of scrolling the page sideways.
     await page.setViewportSize({ width: 320, height: 800 });
-    expect(await page.evaluate(() => [document.documentElement, document.body].every((e) => e.scrollWidth <= e.clientWidth + 1))).toBe(true);
+    // Polled: the open table and panel re-lay out after the resize before the page settles.
+    await expect.poll(() => page.evaluate(() => [document.documentElement, document.body].every((e) => e.scrollWidth <= e.clientWidth + 1)), { timeout: T }).toBe(true);
   });
 
   test('the published view lists recently refused publishes with the bump they need', async ({ page }) => {
@@ -458,9 +465,10 @@ test.describe('Delivery views', () => {
 test.describe('The path to autonomy', () => {
   test('shows the levels, proposes the next one through a plan and offers fixes to copy', async ({ page }) => {
     await as(page, 'carol');
-    await page.goto('/#/delivery/environments');
-    await page.getByRole('navigation', { name: 'Delivery' }).getByRole('link', { name: 'Autonomy' }).click();
+    // Autonomy opens from the map of Now (amendment 2026-11-25d); its trail leads back to Delivery.
+    await page.goto('/#/delivery/autonomy');
     await expect(page.getByRole('heading', { level: 1, name: 'Path to autonomy' })).toBeVisible({ timeout: T });
+    await expect(page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Delivery' })).toHaveAttribute('href', '#/delivery/inbox');
     await expect(page.getByTestId('autonomy-contracted')).toContainText('80%');
     await expect(page.getByTestId('autonomy-contracted')).toContainText('of the 5 services Pacto has seen');
     // This answer reports no level, so no figure draws and the metric carries the count.

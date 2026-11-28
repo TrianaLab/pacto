@@ -104,10 +104,10 @@ describe('path to autonomy', () => {
     expect(text(target.querySelector('[data-testid="autonomy-promotions"]')!)).toContain('last 20 operations per environment');
     // The page answers first: what stands in the way and what can move up now.
     expect(text(target.querySelector('[data-testid="page-answer"]')!)).toContain('3 blockers stand in the way. 1 Stage can move up now.');
-    const rows = [...target.querySelectorAll('[data-testid="autonomy-stages"] tbody tr')];
+    const rows = [...target.querySelectorAll('[data-testid="autonomy-stages"] li.au-stage')];
     expect(text(rows[0])).toContain('Advise');
     expect(text(rows[0])).toContain('Pacto proposes Auto non-breaking: 10 verified promotions, no incident.');
-    expect(text(rows[1])).toContain('1 blocker below.');
+    expect(text(rows[1])).toContain('1 blocker above.');
     expect(text(rows[1])).not.toContain('Nothing to propose yet');
     expect(text(rows[1].querySelector('[data-testid="would-have"]')!)).toBe('Pacto would have chosen to hold for team-checkout.');
     // A level says what it means behind its (?), not under every row.
@@ -182,7 +182,7 @@ describe('path to autonomy', () => {
     // Propose opens its plan in a row under the Stage it is for.
     (target.querySelector('button[aria-label^="Propose"]') as HTMLButtonElement).click();
     await settle();
-    expect(target.querySelector('[data-testid="propose-panel"]')?.closest('tr.au-plan-row')).not.toBeNull();
+    expect(target.querySelector('[data-testid="propose-panel"]')?.closest('li.au-stage .au-plan')).not.toBeNull();
     destroy();
   });
 

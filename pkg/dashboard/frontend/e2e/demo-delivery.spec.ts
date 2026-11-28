@@ -237,14 +237,15 @@ test.describe('Browser demo: the delivery story', () => {
     const prod = page.getByRole('region', { name: 'History of prod/payments' });
     await expect(prod).toContainText('Runs 3.0.0', { timeout: T });
     await expect(prod.getByTestId('history-source')).toHaveText('From signed records, every signature verified, complete.');
-    // Her decision says how she was classified and what let her decide.
+    // Her decision says how she was classified and what let her decide, in the table view.
+    await prod.getByRole('button', { name: /Search \/ table view/ }).click();
     const access = prod.getByTestId('approval-access').filter({ hasText: 'signed-in user' }).first();
     await expect(access).toContainText(/signed-in user; may update \S+ in prod, checked with the caller's own credentials at /);
   });
 
   test('history shows the deliberate gap, the untrusted record and a status-only Stage', async ({ page }) => {
     await ready(page, '#/delivery/history');
-    await expect(page.getByTestId('history-summary').getByRole('row', { name: /^payments in test/ })).toContainText('problem', { timeout: T });
+    await expect(page.getByTestId('history-summary').locator('[data-stage="test/payments"]')).toContainText('problem', { timeout: T });
     await ready(page, '#/delivery/history?namespace=test&stage=payments');
     const test_ = page.getByRole('region', { name: 'History of test/payments' });
     await expect(test_.getByTestId('history-source')).toHaveText('From signed records, partial.', { timeout: T });
@@ -271,6 +272,49 @@ test.describe('Browser demo: the delivery story', () => {
     await page.goto('/#/delivery/changes/test/pay-agent-promote-17');
     await expect(page.getByTestId('verdict-runner')).toContainText('Run and signed by story-evals', { timeout: T });
     await expect(page.getByTestId('actual-verdicts')).toContainText('1 of 2 cases passed');
+  });
+
+  // #600 P30: every delivery tab is a figure and cards, never a table by default, and its
+  // primary links navigate: Now's map opens Stages and Autonomy, a card opens its page.
+  test('the delivery tabs show no table by default and their primary links change the route', async ({ page }) => {
+    await ready(page, '#/delivery/inbox');
+    await expect(page.getByTestId('metro-map')).toBeVisible({ timeout: T });
+    await expect(page.getByRole('navigation', { name: 'Delivery' }).getByRole('link')).toHaveText(['Now', 'History', 'Published']);
+    const links = page.getByTestId('delivery-map-links');
+    await links.getByRole('link', { name: 'Each service along its path' }).click();
+    await expect(page).toHaveURL(/#\/delivery\/environments$/);
+    await expect(page.getByTestId('environments-board')).toBeVisible({ timeout: T });
+    await expect(page.locator('main table')).toHaveCount(0);
+    await page.getByTestId('env-row-payments').locator('a.ev-svc-name').click();
+    await expect(page).not.toHaveURL(/#\/delivery\/environments/);
+
+    await ready(page, '#/delivery/inbox');
+    await page.getByTestId('delivery-map-links').getByRole('link', { name: 'How much runs on its own' }).click();
+    await expect(page).toHaveURL(/#\/delivery\/autonomy$/);
+    await expect(page.getByTestId('autonomy-stages')).toBeVisible({ timeout: T });
+    await expect(page.locator('main table')).toHaveCount(0);
+    await page.getByTestId('autonomy-stages').locator('[data-stage="test/fraud"] a').first().click();
+    await expect(page).toHaveURL(/#\/delivery\/history\?namespace=test&stage=fraud/);
+
+    await ready(page, '#/delivery/history');
+    await expect(page.getByTestId('history-summary')).toBeVisible({ timeout: T });
+    await expect(page.locator('main table')).toHaveCount(0);
+    await page.getByTestId('history-summary').locator('[data-stage="prod/payments"] a.hv-card-name').click();
+    await expect(page).toHaveURL(/#\/delivery\/history\?namespace=prod&stage=payments/);
+    // One Stage: a dated timeline first, every time with its date; the table waits behind its toggle.
+    const entry = page.getByTestId('stage-entry').first();
+    await expect(entry).toBeVisible({ timeout: T });
+    await expect(page.locator('main table')).toHaveCount(0);
+    await expect(page.getByTestId('stage-timeline').locator('h3 time').first()).toHaveText(/^[A-Z][a-z]{2} \d{1,2}, \d{4}$/);
+    for (const t of await page.getByTestId('stage-timeline').locator('li time').allTextContents()) expect(t).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d UTC$/);
+    await entry.locator('a[href^="#/delivery/changes/"]').first().click();
+    await expect(page).toHaveURL(/#\/delivery\/changes\/prod\//);
+
+    await ready(page, '#/delivery/publish');
+    await expect(page.getByTestId('publish-figure')).toBeVisible({ timeout: T });
+    await expect(page.locator('main table')).toHaveCount(0);
+    await page.locator('.pv-ver a').first().click();
+    await expect(page).toHaveURL(/#\/fleet\/revisions\//);
   });
 
   test('the published view lists the refused 2.4.3 with the bump it needs, said to be unchecked', async ({ page }) => {

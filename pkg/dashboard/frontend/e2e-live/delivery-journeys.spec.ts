@@ -17,6 +17,14 @@ const DEMO = !!process.env.PW_DELIVERY_DEMO;
 const OP = process.env.PW_CHANGE ?? 'payments-3-0-0';
 const CHANGE = `/#/delivery/changes/prod/${OP}`;
 const T = 30_000;
+
+// openTable opens one Stage's Search / table view: every column of its changes sits
+// behind it (#600 D1), the timeline leads.
+async function openTable(page: Page) {
+  const b = page.getByRole('button', { name: /Search \/ table view/ }).first();
+  await expect(b).toBeVisible({ timeout: T });
+  if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click();
+}
 // The team examples/story says is asked about payments 3.0.0 after B6.
 const ASKED = process.env.PW_ASKED ?? 'orders';
 
@@ -141,6 +149,7 @@ test('History: the payments prod steps read back from signed records that verify
   await signIn(page, 'carol', '/#/delivery/history?namespace=prod&stage=payments');
   const prod = page.getByRole('region', { name: 'History of prod/payments' });
   await expect(prod.getByTestId('history-source')).toContainText('From signed records', { timeout: T });
+  await openTable(page);
   await expect(prod.getByRole('row').filter({ has: page.locator('td[data-label="Record"] button') }).first()).toBeVisible();
   await axe(page, 'history');
 });
@@ -153,6 +162,7 @@ let carolChanges = 0;
 test('History: carol reads the impact verdict prod/payments recorded and the revision of each version', async ({ page }) => {
   await signIn(page, 'carol', '/#/delivery/history?namespace=prod&stage=payments');
   const prod = page.getByRole('region', { name: 'History of prod/payments' });
+  await openTable(page);
   await expect(prod.getByTestId('history-impact').first()).toContainText('Impact recorded', { timeout: T });
   const rev = prod.locator('td[data-label="Version"] a[href^="#/fleet/revisions/"]').first();
   await expect(rev).toBeVisible();

@@ -19,10 +19,17 @@
   let { byEnvironment, href, partial = false, asOf = '' } = $props();
   const m = $derived(fleetEnvModel(byEnvironment));
   const w = $derived(m.stations.length > 4 ? 80 : 96);
+  const KEY = [
+    { label: 'Station: one environment, in promotion order' },
+    { label: 'Failed', tone: 'err', glyph: '✕' },
+    { label: 'Waiting for a person or on auto-hold', tone: 'warn' },
+    { label: 'Not verified: unknown, never counted as verified', tone: 'neutral', glyph: '?' },
+    { label: 'Verified', tone: 'ok', glyph: '✓' },
+  ];
 </script>
 
 <Figure id="envs" testid="env-fleet-figure" question="Where do the services stand on their way to production?"
-  alt={m.alt} wires={m.wires} rowMin={m.stations.length * 150} compact={true}>
+  alt={m.alt} wires={m.wires} rowMin={m.stations.length * 150} compact={true} key={KEY}>
   {#snippet stage()}
     <ol class="pipe" style:--n={m.stations.length}>
       {#each m.stations as s, i (s.key)}

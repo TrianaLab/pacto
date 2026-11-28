@@ -855,10 +855,6 @@ describe('responsive by construction', () => {
     'styles/components.css: grid-template-columns: minmax(0, 1fr) auto',
     'components/viz/HorizontalBars.svelte: grid-template-columns: minmax(6ch, 20ch) 1fr auto',
     'components/viz/HorizontalBars.svelte: grid-template-columns: 1fr auto',
-    'views/DeliveryPublishView.svelte: grid-template-columns: minmax(0, 13rem) minmax(calc(12ch + 3rem), auto) minmax(calc(12ch + 8rem), 1fr) auto',
-    'views/DeliveryPublishView.svelte: grid-template-columns: minmax(0, 13rem) 12rem minmax(calc(12ch + 3rem), auto) minmax(calc(12ch + 8rem), 1fr) auto',
-    'views/DeliveryAutonomyView.svelte: grid-template-columns: auto minmax(0, 16rem) 6rem minmax(0, 1fr) auto',
-    'views/DeliveryAutonomyView.svelte: grid-template-columns: auto minmax(0, 1fr) auto',
   ];
 
   it('scans the style rules', () => {

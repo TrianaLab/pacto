@@ -2,7 +2,7 @@
   import { onDestroy } from 'svelte';
   import { api } from '../lib/api.ts';
   import { createProductLoader } from '../lib/productLoader.svelte.ts';
-  import { deliveryHistoryUrl, deliveryAutonomyUrl } from '../lib/router.ts';
+  import { deliveryHistoryUrl, deliveryAutonomyUrl, deliveryInboxUrl } from '../lib/router.ts';
   import { deliveryServiceUrl } from '../lib/deliveryLinks.svelte.ts';
   import { urlInt, limitParam } from '../lib/paging.ts';
   import { formatCount, countOf } from '../lib/format.ts';
@@ -20,6 +20,8 @@
   import HelpTip from '../components/HelpTip.svelte';
   import AutonomyFigure from '../components/figure/AutonomyFigure.svelte';
   import DeliveryServiceFilter from '../components/DeliveryServiceFilter.svelte';
+  import Breadcrumbs from '../components/Breadcrumbs.svelte';
+  import Button from '../lib/primitives/Button.svelte';
 
   // How far each Stage runs on its own, what Pacto proposes next and what
   // stands in the way. The page only reads: a level moves through a proposed
@@ -103,6 +105,7 @@
 </script>
 
 <div class="product-page">
+  <Breadcrumbs trail={[{ label: 'Delivery', href: deliveryInboxUrl() }, { label: 'Path to autonomy' }]} />
   <PageHeader
     title="Path to autonomy"
     asOf={data?.asOf}
@@ -112,7 +115,7 @@
     {#if lead}<DeliveryLead head={lead.head} rest={lead.rest} tipLabel="the path to autonomy"
       tip="How far each Stage runs on its own, what Pacto proposes next and what stands in the way. A person confirms every step up; this page only reads." />{/if}
   </PageHeader>
-  <DeliveryNav current="delivery-autonomy" />
+  <DeliveryNav />
   <DeliveryServiceFilter {service} {domain} clear={deliveryAutonomyUrl({ q, level })} />
   <ListFilter value={q} href={(v) => deliveryAutonomyUrl({ q: v, ...keep })} label="Filter Stages and blockers by service, environment or kind"
     placeholder="Service, environment or blocker" testid="autonomy-filter" />
@@ -195,7 +198,7 @@
                         {#if b.message}<p class="t-body-2">{sentence(b.message)}</p>{/if}
                         {#if fix}
                           <pre class="au-fix"><code>{fix}</code></pre>
-                          <button type="button" class="btn btn-sm" onclick={() => copy(key, fix)} aria-label={`Copy fix for ${b.subject}`}>Copy fix</button>
+                          <Button size="sm" onclick={() => copy(key, fix)} aria-label={`Copy fix for ${b.subject}`}>Copy fix</Button>
                           <span class="t-meta" role="status">{copied === key ? 'Copied.' : ''}</span>
                         {/if}
                       </div>
@@ -210,47 +213,45 @@
       {/if}
     </section>
     <section aria-labelledby="au-stages">
-      <h2 id="au-stages" class="t-section-title">Each Stage</h2>
+      <div class="au-head">
+        <h2 id="au-stages" class="t-section-title">Each Stage</h2>
+        <HelpTip label="the levels" text="Observe: Pacto plans and moves nothing. Advise: a person proposes or approves every promote. Auto non-breaking: Pacto ships non-breaking changes on its own. Autonomous: Pacto ships any change the contract graph clears; Unknown still waits for a person." />
+        {#if stages.some((s) => s.lastShadow)}<HelpTip label="would-have lines" text="On an observing Stage, what Pacto would have done with the newest candidate on Autonomous. Advisory and unsigned." />{/if}
+      </div>
       {#if level}<p class="t-meta" data-testid="autonomy-level">Only the Stages {level === 'none' ? 'that report no level' : `on ${levelLabel(level)}`}. <a href={deliveryAutonomyUrl({ q, ...keep })}>Show every Stage</a></p>{/if}
       {#if stages.length === 0}
         <p class="t-body-2" data-testid="autonomy-empty">{q ? `No Stage you can see matches “${q}”${level ? ' on this level' : ''}.` : level ? 'No Stage you can see is on this level.' : `No Stage exists ${data.completeness === 'partial' ? 'that you can see' : 'in this cluster'}.`}</p>
       {:else}
-        <div class="data-scroll">
-          <table class="data-table au-table" data-testid="autonomy-stages">
-            <caption class="visually-hidden">The level of each Stage and what Pacto proposes next</caption>
-            <colgroup><col style="width: 28%" /><col style="width: 30%" /><col style="width: 42%" /></colgroup>
-            <thead><tr><th scope="col">Stage</th><th scope="col">Level <HelpTip label="the levels" text="Observe: Pacto plans and moves nothing. Advise: a person proposes or approves every promote. Auto non-breaking: Pacto ships non-breaking changes on its own. Autonomous: Pacto ships any change the contract graph clears; Unknown still waits for a person." /></th><th scope="col">Next step <HelpTip label="would-have lines" text="On an observing Stage, what Pacto would have done with the newest candidate on Autonomous. Advisory and unsigned." /></th></tr></thead>
-            <tbody>
-              {#each stages as s (s.namespace + '/' + s.stage)}
-                <tr data-stage={`${s.namespace}/${s.stage}`}>
-                  <th scope="row"><a href={deliveryHistoryUrl({ namespace: s.namespace, stage: s.stage })}>{s.service}</a> <span class="t-meta">in {s.environment}</span></th>
-                  <td data-label="Level"><span class="au-level"><span class="badge badge-neutral" data-testid="level" title={levelHelp(s.level)}>{levelLabel(s.level)}</span></span></td>
-                  <td data-label="Next step">
-                    {#if s.proposal?.level}<span>{proposalText(s.level, s.proposal)}</span>{:else if !s.proposal?.blockers?.length && !s.lastShadow}<span class="au-none" aria-label="Nothing to propose yet">—</span>{/if}
-                    {#if s.proposal?.level}
-                      <button type="button" class="btn btn-sm" onclick={(e) => propose(s, e)} aria-label={`Propose ${levelLabel(s.proposal.level)} for ${s.service} in ${s.environment}`}>Propose</button>
-                    {:else if s.proposal?.blockers?.length}
-                      {#if allBlockersHere}
-                        <span class="t-meta">{countOf(s.proposal.blockers.length, 'blocker')} below.</span>
-                      {:else}
-                        <!-- The blockers are paged: the link narrows the page to this service. -->
-                        <a class="t-meta" href={deliveryAutonomyUrl({ q: s.service, ...keep })} data-testid="stage-blockers">{countOf(s.proposal.blockers.length, 'blocker')}</a>
-                      {/if}
-                    {/if}
-                    {#if s.lastShadow}<span class="t-meta au-help" data-testid="would-have">Pacto would have chosen to {shadowLabel(s.lastShadow)}.</span>{/if}
-                  </td>
-                </tr>
-                {#if proposing && proposing.namespace === s.namespace && proposing.stage === s.stage}
-                  <tr class="au-plan-row"><td colspan="3">
-                    {#key proposing}
-                      <ProposePanel request={proposing} toVersion={proposingLabel} {miraURL} onClose={closePlan} />
-                    {/key}
-                  </td></tr>
+        <!-- One card per Stage (#600 D1, no table): its service, its level, then what comes next. -->
+        <ul class="au-stages" data-testid="autonomy-stages" aria-label="The level of each Stage and what Pacto proposes next">
+          {#each stages as s (s.namespace + '/' + s.stage)}
+            <li class="au-stage" data-stage={`${s.namespace}/${s.stage}`}>
+              <span class="au-stage-name"><a href={deliveryHistoryUrl({ namespace: s.namespace, stage: s.stage })}>{s.service}</a> <span class="t-meta">in {s.environment}</span></span>
+              <span class="badge badge-neutral" data-testid="level" title={levelHelp(s.level)}>{levelLabel(s.level)}</span>
+              <span class="au-next">
+                {#if s.proposal?.level}<span>{proposalText(s.level, s.proposal)}</span>{:else if !s.proposal?.blockers?.length && !s.lastShadow}<span class="au-none">Nothing to propose yet</span>{/if}
+                {#if s.proposal?.level}
+                  <Button size="sm" onclick={(e) => propose(s, e)} aria-label={`Propose ${levelLabel(s.proposal.level)} for ${s.service} in ${s.environment}`}>Propose</Button>
+                {:else if s.proposal?.blockers?.length}
+                  {#if allBlockersHere}
+                    <span class="t-meta">{countOf(s.proposal.blockers.length, 'blocker')} above.</span>
+                  {:else}
+                    <!-- The blockers are paged: the link narrows the page to this service. -->
+                    <a class="t-meta" href={deliveryAutonomyUrl({ q: s.service, ...keep })} data-testid="stage-blockers">{countOf(s.proposal.blockers.length, 'blocker')}</a>
+                  {/if}
                 {/if}
-              {/each}
-            </tbody>
-          </table>
-        </div>
+                {#if s.lastShadow}<span class="t-meta au-help" data-testid="would-have">Pacto would have chosen to {shadowLabel(s.lastShadow)}.</span>{/if}
+              </span>
+              {#if proposing && proposing.namespace === s.namespace && proposing.stage === s.stage}
+                <div class="au-plan">
+                  {#key proposing}
+                    <ProposePanel request={proposing} toVersion={proposingLabel} {miraURL} onClose={closePlan} />
+                  {/key}
+                </div>
+              {/if}
+            </li>
+          {/each}
+        </ul>
         <Pager page={data.page} href={hrefFor('offset', 'page')} label="Pages of Stages" noun="Stages" testid="autonomy-pager" />
       {/if}
     </section>
@@ -259,46 +260,45 @@
 </div>
 
 <style>
-  /* The service link sits in words ("checkout in prod"), so it is underlined (axe link-in-text-block). */
-  .au-table tbody th a { text-decoration: underline; }
   .au-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--sp-3); margin: 0; }
   .au-metric { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); padding: var(--sp-3) var(--sp-4); }
-  .au-metric dt { color: var(--c-text-3); font-size: var(--text-sm); font-weight: 600; }
+  .au-metric dt { color: var(--c-text-3); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   .au-metric dd { margin: var(--sp-1) 0 0; }
-  .au-value { font-size: var(--text-2xl, 1.75rem); font-weight: 700; color: var(--c-text); }
-  .au-table { background: var(--c-surface); border-collapse: collapse; width: 100%; font-size: var(--text-sm); }
-  .au-table th, .au-table td { border-bottom: 1px solid var(--c-border); padding: var(--sp-2) var(--sp-3); text-align: left; vertical-align: top; }
-  .au-table thead th { color: var(--c-text-3); font-weight: 600; }
-  .au-table th a { color: var(--c-accent); }
-  .au-table td a.t-meta { text-decoration: underline; }
-  .au-table td > * + * { margin-left: var(--sp-2); }
+  .au-value { font-size: var(--text-2xl, 1.75rem); font-weight: var(--weight-bold); color: var(--c-text); }
+  /* One card per Stage, wrapping on a narrow page: name, level, then the next step. */
+  .au-stages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: var(--sp-2); }
+  .au-stage { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); min-inline-size: 0; overflow-wrap: anywhere; font-size: var(--text-sm); }
+  /* The service link sits in words ("checkout in prod"), so it is underlined (axe link-in-text-block). */
+  .au-stage-name a { color: var(--c-accent); text-decoration: underline; font-weight: var(--weight-semibold); }
+  .au-next { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
+  .au-next a.t-meta { text-decoration: underline; }
+  .au-plan { align-self: stretch; padding: var(--sp-2); background: var(--c-surface-inset); border-radius: var(--radius-xs); }
   .au-head { display: flex; align-items: center; gap: var(--sp-2); }
   .au-head h2 { margin: 0; }
-  .au-level { display: inline-flex; align-items: center; gap: var(--sp-2); }
   .au-callers { display: flex; align-items: center; gap: var(--sp-1); }
   .au-none { color: var(--c-text-3); }
-  .au-help { display: block; margin: var(--sp-1) 0 0 !important; }
+  .au-help { flex-basis: 100%; }
   .au-kinds { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); list-style: none; margin: var(--sp-1) 0 var(--sp-2); padding: 0; font-size: var(--text-sm); color: var(--c-text-2); }
-  .au-kind-n { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--c-text); }
+  .au-kind-n { font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; color: var(--c-text); }
   .au-groups { display: flex; flex-direction: column; gap: var(--sp-3); }
-  .au-group-title { margin: var(--sp-2) 0 var(--sp-1); font: 600 var(--text-sm) / 1.4 var(--font-sans, inherit); font-style: normal; color: var(--c-text); }
+  .au-group-title { margin: var(--sp-2) 0 var(--sp-1); font-size: var(--text-sm); font-weight: var(--weight-semibold); font-style: normal; color: var(--c-text); }
   /* One line per blocker; the detail opens under it. */
   .au-blockers { list-style: none; margin: 0; padding: 0; background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); }
   .au-blocker + .au-blocker { border-top: 1px solid var(--c-border-subtle, var(--c-border)); }
-  .au-row { display: grid; grid-template-columns: auto minmax(0, 16rem) 6rem minmax(0, 1fr) auto; align-items: baseline; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); cursor: pointer; list-style: none; }
+  .au-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); padding: var(--sp-2) var(--sp-3); cursor: pointer; list-style: none; }
   .au-row::-webkit-details-marker { display: none; }
   .au-row:hover { background: var(--c-surface-hover); }
+  .au-subject { flex: 0 1 16rem; min-inline-size: 0; }
+  .au-msg { flex: 1 1 12rem; min-inline-size: 0; }
   .au-count { white-space: nowrap; }
   /* The clipped name opens up whole on hover and whenever the row or its link has
      keyboard focus, where a title tooltip never shows. */
   .au-row:hover .au-subject, .au-row:focus-visible .au-subject { white-space: normal; overflow-wrap: anywhere; }
-  .au-detail { padding: 0 var(--sp-3) var(--sp-3) calc(var(--sp-3) * 2 + 0.75rem); }
+  .au-detail { padding: 0 var(--sp-3) var(--sp-3) var(--sp-8); }
   .au-detail p { margin: 0 0 var(--sp-1); }
   @media (max-width: 40rem) {
-    .au-row { grid-template-columns: auto minmax(0, 1fr) auto; }
     .au-msg, .au-hasfix { display: none; }
   }
   .au-fix { background: var(--c-surface-inset); padding: var(--sp-2); border-radius: var(--radius-xs); overflow: auto; max-height: 16rem; font-size: var(--text-xs); margin: var(--sp-1) 0; }
   .au-blocker { overflow-wrap: break-word; }
-  .au-plan-row td { background: var(--c-surface-inset); }
 </style>

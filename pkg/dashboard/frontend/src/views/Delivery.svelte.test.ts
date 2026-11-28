@@ -63,6 +63,12 @@ async function settle() {
   flushSync();
 }
 
+/** openTables opens every "Search / table view" on the page: a table sits only behind its toggle (#600 D1). */
+async function openTables(target: HTMLElement) {
+  for (const b of target.querySelectorAll<HTMLButtonElement>('[data-table-toggle] > button[aria-expanded="false"]')) b.click();
+  await settle();
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- component handle
 function render(C: any, props: Record<string, unknown> = {}) {
   // The app reads the session once at start; a view on its own reads it here.
@@ -383,11 +389,12 @@ describe('environments', () => {
     expect(text(board as HTMLElement)).not.toMatch(/pause|kept by a person/i);
     // The count names services and environments, never one as the other.
     expect(text(target)).toContain('1 service, 2 environments');
-    // The page and its tab name the rows Stages, as the glossary does; the URL keeps its old name.
+    // The page names the rows Stages, as the glossary does; it opens from the map of Now
+    // (amendment 2026-11-25d), so no tab is current and the trail leads back to Delivery.
     expect(text(target.querySelector('h1') as HTMLElement)).toBe('Stages');
-    const tab = target.querySelector('nav[aria-label="Delivery"] [aria-current="page"]')!;
-    expect(tab.textContent).toBe('Stages');
-    expect(tab.getAttribute('href')).toBe('#/delivery/environments');
+    expect(target.querySelector('nav[aria-label="Delivery"] [aria-current="page"]')).toBeNull();
+    expect([...target.querySelectorAll('nav[aria-label="Delivery"] a')].map((a) => a.textContent)).toEqual(['Now', 'History', 'Published']);
+    expect(target.querySelector('nav.crumbs a, [aria-label="Breadcrumb"] a')?.getAttribute('href')).toBe('#/delivery/inbox');
     // The page answers its question first: what failed or froze, and what waits.
     expect(text(target.querySelector('[data-testid="page-answer"]') as HTMLElement)).toContain('1 frozen. 1 Stage waits for a person.');
     expect(text(board as HTMLElement)).toContain('1 waiting');
@@ -402,8 +409,8 @@ describe('environments', () => {
     await settle();
     expect(fns.plan).toHaveBeenCalledWith({ namespace: 'prod', stage: 'pay', type: 'delivery.pacto.trianalab.io/promote', to: D2, from: D1 });
     const panel = target.querySelector('[data-testid="propose-panel"]')!;
-    // The plan opens in a row under its service, not above the board.
-    expect(panel.closest('tr.ev-plan-row')).not.toBeNull();
+    // The plan opens inside its service's card, not above the board.
+    expect(panel.closest('[data-testid="env-row-payments"] .ev-plan')).not.toBeNull();
     expect(text(panel as HTMLElement)).toContain('It would wait for a person to decide.');
     expect(text(panel as HTMLElement)).toContain('Only team-checkout may answer it.');
     // Every propose flow shows what happens next, the board's included.
@@ -475,8 +482,8 @@ describe('environments', () => {
       environments: [row('payments', 'prod', 'pay-a'), row('payments', 'prod', 'pay-b')] });
     const { target, destroy } = render(DeliveryEnvironmentsView, { offset: '25', q: 'pay' });
     await settle();
-    // No shared columns (SPEC 21 r3): the header names no order, and the row holds only its own environments.
-    expect([...target.querySelectorAll('[data-testid="environments-board"] thead th')].map((t) => t.textContent)).toEqual(['Service', "Path as each service's Stages declare it"]);
+    // No shared columns (SPEC 21 r3) and no table: one card per service, holding only its own environments.
+    expect(target.querySelector('[data-testid="environments-board"] table, [data-testid="environments-board"] thead')).toBeNull();
     expect([...target.querySelectorAll('[data-testid="env-step"]')].map((e) => (e as HTMLElement).dataset.env)).toEqual(['prod']);
     expect(text(target)).toContain('400 services, 4 environments');
     // The answer counts every page, not the two rows shown.
@@ -579,9 +586,8 @@ describe('environments', () => {
     r = render(DeliveryEnvironmentsView);
     await settle();
     expect(text(r.target.querySelector('[data-testid="env-no-source"]') as HTMLElement)).toBe('Missing upstream: the Stage staging-us/s does not exist');
-    // SPEC 24.2: the board scrolls sideways, so it is a named region a keyboard can focus.
-    const region = r.target.querySelector('[data-testid="environments-board"]')!.parentElement!;
-    expect([region.getAttribute('role'), region.getAttribute('aria-label'), region.tabIndex]).toEqual(['region', 'Services by environment, each along its own promotion path', 0]);
+    // The cards wrap, so nothing scrolls sideways; the list is named for a screen reader.
+    expect(r.target.querySelector('[data-testid="environments-board"]')!.getAttribute('aria-label')).toBe('Services by environment, each along its own promotion path');
     r.destroy();
   });
 
@@ -601,17 +607,16 @@ describe('environments', () => {
     const { target, destroy } = render(DeliveryEnvironmentsView);
     await settle();
     const board = target.querySelector('[data-testid="environments-board"]') as HTMLElement;
-    expect(board.classList.contains('ev-strip')).toBe(true);
-    expect(board.style.minWidth).toBe('');
-    // No shared columns: the header names no order, and each row is its service's own path.
+    expect(board.querySelector('[role="toolbar"]')).not.toBeNull();
+    // No shared columns: each card is its service's own path.
     expect(board.querySelectorAll('[data-testid="env-column"]').length).toBe(0);
-    expect([...board.querySelectorAll('thead th')].map((t) => t.textContent)).toEqual(['Service', "Path as each service's Stages declare it", 'State in 8 environments']);
+    expect(board.querySelector('table')).toBeNull();
     // How to read the strip is one (?) away, not a sentence on the page.
     const legend = target.querySelector('[data-testid="environments-legend"]') as HTMLElement;
     expect(text(legend)).not.toContain('own path');
     (legend.querySelector('button[aria-label="About the paths"]') as HTMLButtonElement).click();
     flushSync();
-    expect(text(legend)).toContain("Each row is its service's own path, in the order its Stages declare their upstreams.");
+    expect(text(legend)).toContain("Each card is its service's own path, in the order its Stages declare their upstreams.");
     const pay = target.querySelector('[data-testid="env-row-payments"]') as HTMLElement;
     const dots = [...pay.querySelectorAll('button[data-testid="env-dot"]')] as HTMLButtonElement[];
     // dev feeds test and test feeds prod-eu, declared; the rest follow by name, unlinked.
@@ -1015,7 +1020,7 @@ describe('board offers and links (B2)', () => {
     const pay = target.querySelector('[data-testid="env-row-payments"]') as HTMLElement;
     expect(pay.querySelector('a.ev-version')?.getAttribute('href')).toBe('#/fleet/revisions/payments%40sha256%3Ac');
     expect(linkTo(pay, '#/delivery/history?namespace=prod&stage=pay')).toBeDefined();
-    expect(pay.querySelector('th a')?.getAttribute('href')).toBe('#/services/payments');
+    expect(pay.querySelector('a.ev-svc-name')?.getAttribute('href')).toBe('#/services/payments');
     expect(text(pay.querySelector('[data-testid="env-check"]') as HTMLElement)).toBe('Re-checked 2026-11-04 09:58 UTC, Unknown, stale: about an earlier version');
     destroy();
   });
@@ -1872,6 +1877,7 @@ describe('history and published', () => {
     ] });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     expect(fns.history).toHaveBeenCalledWith('prod', 'pay', { offset: undefined, limit: undefined, q: undefined });
     expect(text(target)).toContain('History of prod/pay');
     // The source's note is one (?) away; the source itself stays on the page.
@@ -1902,6 +1908,7 @@ describe('history and published', () => {
     ] });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     const sources = [...target.querySelectorAll('[data-testid="history-source"]')].map((e) => e.textContent);
     // Two records could not be read or verified, so the line never says every signature verified.
     expect(sources).toEqual(['From signed records, partial.', 'From signed records, every signature verified, complete.',
@@ -1949,6 +1956,7 @@ describe('history and published', () => {
     ] });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     expect([...target.querySelectorAll('th')].map((t) => t.textContent)).toContain('Decided by');
     const decided = [...target.querySelectorAll('[data-testid="history-decided"]')].map((e) => text(e as HTMLElement));
     expect(decided).toEqual(['No person', 'Carol ⧉ Approve', '–', 'Waiting for a person', 'dave Reject']);
@@ -1968,6 +1976,7 @@ describe('history and published', () => {
     ] });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     const cells = [...target.querySelectorAll('tbody td')];
     const when = cells.find((c) => c.getAttribute('data-label') === 'When') as HTMLElement;
     expect(text(when).trim()).toBe('Waiting since 2026-10-21 09:00 UTC');
@@ -1994,6 +2003,7 @@ describe('history and published', () => {
     fns.undo.mockReturnValue(new Promise(() => {}));
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay', offset: '50', q: 'carol' });
     await settle();
+    await openTables(target);
     expect(fns.history).toHaveBeenCalledWith('prod', 'pay', { offset: 50, limit: undefined, q: 'carol' });
     const end = text(target.querySelector('[data-testid="history-end"]') as HTMLElement).trim();
     expect(end).toBe('Succeeded A person accepted the unknown carol accepted it');
@@ -2027,10 +2037,12 @@ describe('history and published', () => {
     ] });
     const { target, destroy } = render(DeliveryHistoryView, {});
     await settle();
-    const rows = [...target.querySelectorAll('[data-testid="history-stage-row"]')].map((r) => [...r.querySelectorAll('th, td')].map((c) => text(c as HTMLElement).trim()));
+    // One card per Stage (#600 P30): no table by default.
+    expect(target.querySelector('table')).toBeNull();
+    const rows = [...target.querySelectorAll('[data-testid="history-stage-row"]')].map((r) => [...r.children].map((c) => text(c as HTMLElement).replace(/\s+/g, ' ').trim()));
     expect(rows).toEqual([
-      ['pay in prod Signed records', '2.0.0Frozen', 'Promote 1.0.0 → 2.0.0', 'Succeeded', '2026-10-21 11:00 UTC', '40 changes 2 problems'],
-      ['pay in test Status, partial', 'Nothing yet', 'None kept', '', '', '0 changes'],
+      ['pay in prod Signed records', 'Runs 2.0.0 Frozen', 'Promote 1.0.0 → 2.0.0 Succeeded 2026-10-21 11:00 UTC', '40 changes 2 problems'],
+      ['pay in test Status, partial', 'Runs nothing yet', 'None kept', '0 changes'],
     ]);
     // No per-change table, no problem list and no Who put button: those live on the Stage's own history.
     expect(target.querySelector('[data-testid="history-problems"]')).toBeNull();
@@ -2067,7 +2079,7 @@ describe('history and published', () => {
     const groups = [...target.querySelectorAll('[data-testid="history-group"]')].map((g) => text(g as HTMLElement).replace(/\s+/g, ' ').trim());
     expect(groups).toEqual([`${ns}Signed records`]);
     const row = target.querySelector('[data-stage="' + ns + '/a"]') as HTMLElement;
-    expect(row.querySelector('.cell-clip.visually-hidden')?.textContent).toBe(`in ${ns}`);
+    expect(row.querySelector('.hv-card-head .visually-hidden')?.textContent).toBe(`in ${ns}`);
     expect(row.querySelector('[data-testid="history-source"]')?.classList.contains('visually-hidden')).toBe(true);
     const partial = target.querySelector('[data-stage="' + ns + '/c"] [data-testid="history-source"]') as HTMLElement;
     expect(partial.classList.contains('visually-hidden')).toBe(false);
@@ -2086,6 +2098,7 @@ describe('history and published', () => {
     ] });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'test', stage: 'pay' });
     await settle();
+    await openTables(target);
     // Where the Stage stands, not a claim that every signature verified next to a count of the ones that were not.
     expect(text(target.querySelector('[data-testid="page-answer"]') as HTMLElement)).toContain('At least 4 changes held, waiting for a person. The Stage is frozen.');
     expect(text(target.querySelector('[data-testid="history-source"]') as HTMLElement)).toBe('From signed records, partial.');
@@ -2125,6 +2138,7 @@ describe('history and published', () => {
     fns.history.mockResolvedValue({ ...listing, histories: [] });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay', since: '2026-11-02T00:00:00Z', until: '2026-11-03T00:00:00Z' });
     await settle();
+    await openTables(target);
     expect(fns.history).toHaveBeenCalledWith('prod', 'pay', expect.objectContaining({ since: '2026-11-02T00:00:00Z', until: '2026-11-03T00:00:00Z' }));
     const note = target.querySelector('[data-testid="history-window"]') as HTMLElement;
     expect(text(note)).toContain('Changes between 2026-11-02 00:00 UTC and 2026-11-03 00:00 UTC.');
@@ -2142,6 +2156,7 @@ describe('history and published', () => {
     r.destroy();
     r = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay', since: '2026-11-02T00:00:00Z' });
     await settle();
+    await openTables(r.target);
     expect(text(r.target)).toContain('No change in this window.');
     r.destroy();
   });
@@ -2155,6 +2170,7 @@ describe('history and published', () => {
     fns.history.mockResolvedValue({ ...listing, histories: [h] });
     let r = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(r.target);
     const cols = [...r.target.querySelectorAll('a.tl-n')].map((a) => a.getAttribute('href'));
     expect(cols[0]).toBe('#/delivery/history?namespace=prod&stage=pay&since=2026-11-08T00%3A00%3A00Z&until=2026-11-08T02%3A00%3A00Z&timed=1');
     // The window ends now, so its last column stays open at the end.
@@ -2164,11 +2180,13 @@ describe('history and published', () => {
     fns.history.mockResolvedValue({ ...listing, histories: [{ ...h, problems: ['seq 41 concluded with no record'], unreadable: ['sha256:bad: not trusted here'] }] });
     r = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(r.target);
     expect(text(r.target.querySelector('[data-testid="history-figure"] figcaption') as HTMLElement)).toContain('2 record problems are listed below and drawn in no column');
     r.destroy();
     fns.history.mockResolvedValue({ ...listing, histories: [h] });
     r = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay', since: at(2), until: at(4), timed: '1' });
     await settle();
+    await openTables(r.target);
     expect(fns.history).toHaveBeenLastCalledWith('prod', 'pay', expect.objectContaining({ since: at(2), until: at(4), timed: true }));
     expect(text(r.target.querySelector('[data-testid="history-window"]') as HTMLElement)).toContain('Changes with a time at or after 2026-11-08 02:00 UTC and before 2026-11-08 04:00 UTC.');
     r.destroy();
@@ -2194,6 +2212,7 @@ describe('history and published', () => {
     fns.history.mockResolvedValue({ ...listing, histories: [] });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay', service: 'pay' });
     await settle();
+    await openTables(target);
     expect(fns.history).toHaveBeenLastCalledWith('prod', 'pay', expect.not.objectContaining({ service: expect.anything() }));
     expect(target.querySelector('[data-testid="delivery-service-filter"]')).toBeNull();
     destroy();
@@ -2216,11 +2235,11 @@ describe('history and published', () => {
     ] }] });
     let r = render(DeliveryPublishView);
     await settle();
-    // One line per version: short digests with a copy button, and environments as a count.
-    const rows = [...r.target.querySelectorAll('li.pv-row')].map((li) => text(li as HTMLElement).trim());
+    // One card per version: environments as a count, then the whole digest and contract, copyable (audit N5).
+    const rows = [...r.target.querySelectorAll('li.pv-row')].map((li) => text(li as HTMLElement).replace(/\s+/g, ' ').trim());
     expect(rows).toEqual([
-      '2.0.0 222222222222 ⧉ Contract cccccccccccc ⧉ 2 environments, 1 running Lifecycle',
-      'Signature not known here 111111111111 ⧉ Contract oci://r/p:1.0 ⧉ 1 environment, 1 failed Lifecycle',
+      `2.0.0 2 environments, 1 running Lifecycle ${D2} ⧉ Contract oci://r/p@sha256:${'c'.repeat(64)} ⧉`,
+      `Signature not known here 1 environment, 1 failed Lifecycle ${D1} ⧉ Contract oci://r/p:1.0 ⧉`,
     ]);
     // The signature state is said once; only the version that differs carries a badge.
     expect(text(r.target.querySelector('[data-testid="published-signatures"]') as HTMLElement)).toBe('Signature checked on every version shown, except where marked.');
@@ -2243,7 +2262,7 @@ describe('history and published', () => {
     r = render(DeliveryPublishView);
     await settle();
     expect(text(r.target.querySelector('[data-testid="published-signatures"]') as HTMLElement)).toBe('Signature not known here for the versions shown, except where marked.');
-    expect([...r.target.querySelectorAll('.pv-sig .badge')].map((b) => [b.textContent, b.classList.contains('badge-warn')])).toEqual([['Not signed', true]]);
+    expect([...r.target.querySelectorAll('.pv-head .badge')].map((b) => [b.textContent, b.classList.contains('badge-warn')])).toEqual([['Not signed', true]]);
     r.destroy();
     fns.published.mockResolvedValue({ ...listing, services: [] });
     r = render(DeliveryPublishView);
@@ -2410,6 +2429,7 @@ describe('history blame and undo', () => {
       verdicts: [{ gate: 'pacto.diff', phase: 'pre', result: 'Pass' }], versions: { [D1]: '2.4.0', [D2]: '3.0.0' }, people: { 'https://idp#carol': 'Carol Diaz' } });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     const prod = target.querySelector('section[aria-label="History of prod/pay"]') as HTMLElement;
     const rows = [...prod.querySelectorAll('tbody tr')].map((r) => [...r.querySelectorAll('td')].map((td) => text(td as HTMLElement).trim()));
     expect(rows[0].slice(1, 6)).toEqual(['2.4.0 → 3.0.0', 'Carol Diaz ⧉ Person', 'The person who asked', 'Succeeded', '2026-10-21 11:00 UTC']);
@@ -2449,6 +2469,7 @@ describe('history blame and undo', () => {
       approvals: [{ by: 'erin', decision: 'approve', operation: 'u' }] });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     const open = async () => {
       const sec = target.querySelector('section[aria-label="History of prod/pay"]') as HTMLElement;
       ([...sec.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Who put')) as HTMLButtonElement).click();
@@ -2471,6 +2492,7 @@ describe('history blame and undo', () => {
     fns.history.mockResolvedValue(history());
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     const open = async (ns: string) => {
       const sec = target.querySelector(`section[aria-label="History of ${ns}/pay"]`) as HTMLElement;
       ([...sec.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Who put')) as HTMLButtonElement).click();
@@ -2506,6 +2528,7 @@ describe('history blame and undo', () => {
     fns.plan.mockResolvedValue({ intentDigest: 'sha256:i', type: 'delivery.pacto.trianalab.io/rollback', predicted: 'Proceeds' });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     const undoBtn = target.querySelector('button[aria-label="Undo op1"]') as HTMLButtonElement;
     undoBtn.click();
     await settle();
@@ -2610,7 +2633,11 @@ describe('refused publishes', () => {
     expect(head.querySelector('.copyable')).toBeTruthy();
     // The record is a discreet mark: its id in the tooltip, copyable, never a line of its own.
     expect(row.querySelector('.copyable')?.getAttribute('title')).toBe('sha256:rec');
-    expect(row.querySelector('.copyable-value')).toBeNull();
+    expect(head.querySelector('.copyable-value')).toBeNull();
+    // Its code and the next command, to read the signed record (#600 P30).
+    const code = row.querySelector('[data-testid="refused-code"]') as HTMLElement;
+    expect(text(code)).toContain('Code RawInfraInArtifact');
+    expect(code.querySelector('.copyable-value')?.textContent).toBe(`pacto delivery record get sha256:rec --namespace prod --stage ${stage}`);
     destroy();
   });
 
@@ -2787,6 +2814,7 @@ describe('Unknown, proof, undo and autonomy', () => {
     ] });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     expect(text(target.querySelector('[data-testid="history-decided"]') as HTMLElement)).toBe('Not recorded');
     expect(text(target)).not.toContain('No person');
     expect(target.querySelector('[data-testid="history-autonomy"]')).toBeNull();
@@ -2802,6 +2830,7 @@ describe('Unknown, proof, undo and autonomy', () => {
     ] });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     const line = target.querySelector('[data-testid="history-autonomy"]') as HTMLElement;
     expect(text(line)).toContain('2 of 4 promotions needed no person; 1 waited only on an Unknown check');
     expect(text(line)).toContain('Counted from the changes shown here, and some histories are partial.');
@@ -2827,6 +2856,7 @@ describe('history filters, columns, gated undo and records (B3)', () => {
     fns.history.mockResolvedValue({ ...listing, histories: [stageHistory()] });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     const head = [...target.querySelectorAll('section.hv-stage thead th')].map((th) => th.textContent?.trim());
     expect(head).toEqual(['Change', 'Version', 'Asked by', 'Decided by', 'How it ended', 'When', 'Applied', 'Cause', 'Correlation', 'Record']);
     const cell = (row: number, label: string) => target.querySelectorAll('section.hv-stage tbody tr')[row].querySelector(`td[data-label="${label}"]`) as HTMLElement;
@@ -2873,9 +2903,10 @@ describe('history filters, columns, gated undo and records (B3)', () => {
     fns.history.mockResolvedValue({ ...listing, histories: [stageHistory()] });
     let r = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay', cause: 'x' });
     await settle();
+    await openTables(r.target);
     let sel = asSelect(r.target.querySelector('[data-testid="history-window-select"]'));
     expect(sel.value).toBe('all');
-    expect([...sel.options].map((o) => o.value)).toEqual(['24h', '7d', '30d', 'all']);
+    expect([...sel.options].map((o) => o.value)).toEqual(['1h', '24h', '7d', '30d', '90d', 'all', 'custom']);
     sel.value = '7d';
     const since = new URLSearchParams(location.hash.split('?')[1]).get('since') ?? '';
     expect(Math.abs(Date.now() - 7 * 864e5 - Date.parse(since))).toBeLessThan(5000);
@@ -2884,6 +2915,7 @@ describe('history filters, columns, gated undo and records (B3)', () => {
     // A timeline slice is a custom window; choosing a window clears its until and timed.
     r = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay', since: '2026-11-08T02:00:00Z', until: '2026-11-08T04:00:00Z', timed: '1' });
     await settle();
+    await openTables(r.target);
     sel = asSelect(r.target.querySelector('[data-testid="history-window-select"]'));
     expect(sel.value).toBe('custom');
     sel.value = 'all';
@@ -2897,6 +2929,7 @@ describe('history filters, columns, gated undo and records (B3)', () => {
     fns.undo.mockResolvedValue({ operation: 'prod/op2', kind: 'none', note: 'nothing to undo' });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     expect([...target.querySelectorAll('button[aria-label^="Undo"]')].map((b) => b.getAttribute('aria-label'))).toEqual(['Undo op2']);
     const reasons = [...target.querySelectorAll('[data-testid="history-undo-reason"]')];
     expect(reasons.map((x) => text(x as HTMLElement).trim())).toEqual(['No undo: your Kubernetes RBAC does not let you create Operations in prod']);
@@ -2933,6 +2966,7 @@ describe('history filters, columns, gated undo and records (B3)', () => {
       versions: { [D1]: '1.0.0', [D2]: '2.0.0' } });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     const btn = target.querySelector(`button[aria-label="Read record ${REC}"]`) as HTMLButtonElement;
     btn.click();
     await settle();

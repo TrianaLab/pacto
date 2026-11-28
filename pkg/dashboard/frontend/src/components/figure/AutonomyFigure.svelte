@@ -11,6 +11,13 @@
   /** @type {{ byLevel: NonNullable<import('../../lib/api.ts').DeliveryAutonomy['byLevel']>, promotions: { count: number, of: number, untyped: number }, href?: (level: string) => string }} */
   let { byLevel, promotions, href } = $props();
   const m = $derived(autonomyModel(byLevel, promotions));
+  const KEY = [
+    { label: 'Accent line: the change moves on without a person', line: 'obs', tone: 'accent' },
+    { label: 'Person on the line: a person approves the change', tone: 'neutral' },
+    { label: 'Bar: Stages at that level, on one shared scale', tone: 'neutral' },
+  ];
+  // ponytail: one decimal of a percentage is all a bar width needs.
+  const pct = (n) => Math.round((n / m.max) * 1000) / 10;
 </script>
 
 {#snippet person(/** @type {number} */ x, /** @type {number} */ y)}
@@ -20,7 +27,7 @@
 {#snippet change(/** @type {number} */ x, /** @type {number} */ y)}<circle class="af-n af-acc" cx={x} cy={y} r="7" />{/snippet}
 {#snippet env(/** @type {number} */ x, /** @type {number} */ y)}<rect class="af-n" x={x - 8} y={y - 8} width="16" height="16" rx="3" />{/snippet}
 
-<Figure id="ladder" testid="autonomy-figure" question="How much does delivery run on its own?" alt={m.alt} compact={true}>
+<Figure id="ladder" testid="autonomy-figure" question="How much does delivery run on its own?" alt={m.alt} compact={true} key={KEY}>
   {#snippet stage()}
     <ol class="lad" style:--n={m.cards.length}>
       {#each m.cards as c (c.level)}
@@ -43,7 +50,7 @@
           <b class="lv-t">{c.label}</b>
           <span class="t-meta">{c.says}{#if c.def}{' '}<span class="lv-def-l">Every Stage starts here unless it sets a start level.</span>{/if}</span>
           <span>{#if href}<a href={href(c.level)}><b>{formatCount(c.n)}</b></a>{:else}<b data-nofilter>{formatCount(c.n)}</b>{/if} {c.n === 1 ? 'Stage' : 'Stages'}</span>
-          <span class="cbar" aria-hidden="true"><i style:width="max(6px, {((c.n / m.max) * 100).toFixed(1)}%)" class:zero={!c.n}></i></span>
+          <span class="cbar" aria-hidden="true"><i style:width="max(6px, {pct(c.n)}%)" class:zero={!c.n}></i></span>
         </li>
       {/each}
     </ol>
