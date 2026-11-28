@@ -173,7 +173,7 @@ with one of the four
 
 Under `profile: idp` with Flux, the promoter also creates the pointers, the
 deployer account and the namespaces a service needs. See
-[Delivery reference: platform mode](delivery-idp.md).
+[Delivery reference: platform mode](delivery-platform.md).
 
 ## Retirement and events
 

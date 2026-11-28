@@ -90,7 +90,7 @@
 - path: README.md
   type: record
   audience: all
-  job: 'The repository front page: the lead sentence, the three pillars and the paths into the docs.'
+  job: 'The repository front page: the lead sentence, the three rungs and the paths into the docs.'
   duplicates:
   - docs/index.md
   - docs/why-pacto.md
@@ -128,7 +128,7 @@
 - path: docs/index.md
   type: start
   audience: newcomer
-  job: 'The landing page: the lead sentence, the live demo as the one hero action and three pillar cards.'
+  job: 'The landing page: the lead sentence, the live demo as the one hero action and three rung cards.'
   duplicates:
   - README.md
   - docs/why-pacto.md
@@ -143,14 +143,14 @@
   - 'pkg/fleet/providers_offer_test.go -> '
   - tests/architecture/collector_docs_test.go:73
   claims_moved_to:
-  - 'What is Pacto: the lead sentence, the differentiators and the pillars are in overrides/home.html and README.md; delivery,
+  - 'What is Pacto: the lead sentence, the operational context and the rungs are in overrides/home.html and README.md; delivery,
     OCIOps and the ladder in integrations/kubernetes/docs/delivery.md, MANIFEST.md and docs/autonomy.md'
   - 'What each command answers: docs/developers.md#what-each-command-answers'
   - 'Check what is actually running: docs/runtime-conformance.md (the three findings, pacto run, pacto agent and the eBPF scope)'
   - 'What delivery needs: integrations/kubernetes/docs/delivery.md#what-delivery-needs (inbound links from glossary.md, pactify.md
     and delivery.md moved with it)'
   - 'Agents take the same path: MANIFEST.md#agents-take-the-same-path and integrations/kubernetes/docs/delivery-security.md'
-  - 'Where to start: the Get started tab and the three pillar cards; README.md lists the same three journeys'
+  - 'Where to start: the Get started tab and the three rung cards; README.md lists the same three journeys'
   - 'Credits: MANIFEST.md#credits'
   anatomy: landing
   max_words: 600
@@ -296,7 +296,7 @@
 - path: docs/ask-your-organization.md
   type: guide
   audience: all
-  job: Ask questions that span the organization and read the answer with its asOf and completeness (context pillar).
+  job: Ask questions that span the organization and read the answer with its asOf and completeness (See rung).
   duplicates:
   - docs/fleet-tools.md
   - docs/investigate-a-problem.md
@@ -431,7 +431,7 @@
 - path: docs/investigate-a-problem.md
   type: guide
   audience: all
-  job: Investigate a misbehaving service from the service outward, as an engineer or an agent (context pillar).
+  job: Investigate a misbehaving service from the service outward, as an engineer or an agent (See rung).
   duplicates:
   - docs/ask-your-organization.md
   decision: rewrite
@@ -1049,7 +1049,7 @@
   phase: P10
   done: false
   pending: null
-- path: integrations/kubernetes/docs/delivery-idp.md
+- path: integrations/kubernetes/docs/delivery-platform.md
   type: reference
   audience: platform
   job: What the promoter creates under profile idp.
@@ -1185,13 +1185,13 @@
   duplicates:
   - integrations/kubernetes/docs/delivery-reach.md
   - integrations/kubernetes/docs/delivery-health.md
-  - integrations/kubernetes/docs/delivery-idp.md
+  - integrations/kubernetes/docs/delivery-platform.md
   decision: rewrite
   to: null
   canonical_for: []
   pinned_by:
-  - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> integrations/kubernetes/delivery-setup/#idp-mode
-  - integrations/kubernetes/charts/pacto-operator/values.yaml -> integrations/kubernetes/delivery-setup/#idp-mode
+  - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> integrations/kubernetes/delivery-setup/#platform-mode
+  - integrations/kubernetes/charts/pacto-operator/values.yaml -> integrations/kubernetes/delivery-setup/#platform-mode
   - release/scripts/docs_check.py:567
   - tests/architecture/flux_hint_docs_test.go:19,48
   claims_moved_to: null
@@ -1475,7 +1475,7 @@
   job: 'The chart value profile: default, hardened and idp, and what each turns on.'
   duplicates:
   - integrations/kubernetes/docs/installation.md
-  - integrations/kubernetes/docs/delivery-idp.md
+  - integrations/kubernetes/docs/delivery-platform.md
   decision: merge
   to: integrations/kubernetes/docs/installation.md
   canonical_for: []
@@ -1731,7 +1731,7 @@
 - path: docs/fleet-map.md
   type: guide
   audience: all
-  job: 'Read the fleet map: zoom, group, focus and follow the attention list (context pillar).'
+  job: 'Read the fleet map: zoom, group, focus and follow the attention list (See rung).'
   duplicates:
   - docs/operational-graph.md
   - docs/fleet-tools.md

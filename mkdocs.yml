@@ -3,7 +3,7 @@ site_name: Pacto
 # shared-link preview. It is the lead sentence: tests/architecture/positioning_test.go
 # holds README.md, the hero, `pacto --help`, the MCP instructions and the
 # operator Chart.yaml to it. Change it in all six at once.
-site_description: Pacto is a contractual layer for agents over your platform, or your platform if you do not have one.
+site_description: "Pacto is the control plane for what agents and people change in your platform: every change goes through a contract and is planned and checked against who it affects before it applies."
 site_url: https://pacto.run/
 repo_url: https://github.com/TrianaLab/pacto
 repo_name: TrianaLab/pacto
@@ -184,13 +184,12 @@ nav:
   # Six tabs at most, so the header fits at 1280px, and at most six entries per
   # tab (docs_lint.py --stats prints both). The order follows the reader
   # journeys of #494:
-  # - Home offers the live demo and three pillar paths: context leads to the
-  #   agent journey, breaking-change impact to the quickstart (the developer
-  #   journey) and delivery and the platform side to "Adopt Pacto in minutes" (the
-  #   platform-engineer journey).
+  # - Home offers the live demo and three rung paths: See leads to the agent
+  #   journey, Gate to the quickstart (the developer journey) and Deliver to
+  #   "Adopt Pacto in minutes" (the platform-engineer journey).
   # - Get started holds the newcomer path and the three journey entries only.
-  # - Guides are grouped by pillar, in the order a reader meets them, with
-  #   Extend last.
+  # - Guides are grouped by rung (See, Gate, Deliver), in the order a reader
+  #   meets them, with Extend last.
   # - Concepts explain each idea once; other pages link to them.
   # - Reference is complete and never required reading.
   # A page that a later phase merges keeps its own entry next to the page it
@@ -206,18 +205,18 @@ nav:
           - Quickstart profile: integrations/kubernetes/quickstart.md
       - Pacto for agents: mcp-integration.md
   - Guides:
-      - Context:
+      - See:
           - Ask questions about your organization: ask-your-organization.md
           - Investigate a problem with Mira: investigate-a-problem.md
           - The fleet map: fleet-map.md
           - Measure what Pacto does: measure-what-pacto-does.md
           - Run the demo with Docker Compose: examples/compose-demo.md
-      - Impact:
+      - Gate:
           - Write a contract and check a change: developers.md
           - Put it in your repository: ci.md
           - Move an existing pipeline: ci-from-pipeline.md
           - CI with GitHub Actions: github-actions.md
-      - Delivery and platform:
+      - Deliver:
           - GitOps promotion gates: integrations/kubernetes/gitops.md
           - Kargo promotion gate: integrations/kubernetes/gitops-kargo.md
           - Create a service from a golden path: golden-paths.md
@@ -317,7 +316,7 @@ nav:
           - Ladder reference: autonomy-reference.md
           - Setup and gates: integrations/kubernetes/delivery-setup.md
           - Environments and the installation ladder: integrations/kubernetes/delivery-environments.md
-          - Platform mode: integrations/kubernetes/delivery-idp.md
+          - Platform mode: integrations/kubernetes/delivery-platform.md
           - Approvals: integrations/kubernetes/delivery-identity.md
           - Agents: integrations/kubernetes/delivery-agents.md
           - Signed records and history: integrations/kubernetes/delivery-records.md

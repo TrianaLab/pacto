@@ -49,7 +49,7 @@ namespace. A value you set to `off` stays `off`. Pacto delivery turns on, with
 the [manifest inspector](delivery-setup.md#how-a-change-moves)
 (`delivery.manifestInspector`, on wherever delivery is enabled). Dashboard
 sign-in keeps its OIDC settings. No profile installs Flux until you set
-`idp.flux.install=true` ([platform mode](delivery-setup.md#idp-mode)).
+`idp.flux.install=true` ([platform mode](delivery-setup.md#platform-mode)).
 
 Under idp an explicit `auto` also reads `on`, so a namespace label no longer
 selects which namespaces Pacto observes. To observe only labelled namespaces,

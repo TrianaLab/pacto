@@ -125,7 +125,10 @@ It emits `EnvironmentCreated` and `EnvironmentDeleted` on a Stage
 - The delivery API (`delivery.pacto.trianalab.io/v1` and the `pkg/delivery`
   types it embeds) and the signed record format follow semantic versioning.
 
-## Platform mode { #idp-mode }
+<!-- Charts released before the platform wording link #idp-mode: keep this anchor. -->
+<a id="idp-mode"></a>
+
+## Platform mode { #platform-mode }
 
 <!-- TODO(494-rebase): 511-S9 renames profile idp to platform; write profile: platform (and its values) here once it lands. -->
 
@@ -289,7 +292,7 @@ the label, the `OCIRepository`'s `spec.url`, `spec.layerSelector`,
 those objects must leave these fields alone or run as break-glass.
 A `spec.verify` change kept in Git now needs break-glass too; the promoter
 only sets or clears `trustedRootSecretRef` on pointers it created
-([trusted root](delivery-idp.md#trusted-root-on-created-pointers)).
+([trusted root](delivery-platform.md#trusted-root-on-created-pointers)).
 Deleting a labelled object, or creating one with the label, is an edit too:
 only break-glass, `system:masters`, the namespace controller, the garbage
 collector and the users in `delivery.admissionPolicies.gitopsUsers` (Flux's

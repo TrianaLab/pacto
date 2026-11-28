@@ -219,7 +219,7 @@ Set idp.flux.install=true on this Pacto release, at the chart version it runs: h
 
 Every reader shows this text from Pacto itself, whatever the detected row
 holds. Pacto installs nothing: you set the value on your release
-([platform mode](integrations/kubernetes/delivery-setup.md#idp-mode)).
+([platform mode](integrations/kubernetes/delivery-setup.md#platform-mode)).
 
 The three egress readers are cluster-wide and read calls leaving the cluster
 ([Calls that leave the cluster](operational-graph-egress.md)):

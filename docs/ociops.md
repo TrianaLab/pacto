@@ -34,7 +34,7 @@ Teams that keep their manifests in Git still can. The
 [GitOps promotion gates](integrations/kubernetes/gitops.md) stop a breaking
 change in Flux or Argo CD while Git stays their source. In platform mode
 Pacto creates each service's `OCIRepository` and Flux objects from its bundle
-([platform mode](integrations/kubernetes/delivery-idp.md)), so no repository
+([platform mode](integrations/kubernetes/delivery-platform.md)), so no repository
 holds the version that runs.
 
 ## Change the platform the way you change a service
