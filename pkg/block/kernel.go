@@ -193,7 +193,9 @@ type Options struct {
 	Uses     func(ctx context.Context, kind Kind, r Ref) ([]Use, error)
 	Renderer Renderer
 	Applier  Applier
-	Sandbox  Sandbox
+	// Sandbox is filled by 515-S5b, which proposes the instance through
+	// the provisioning seam; until then no sandbox starts.
+	Sandbox Sandbox
 }
 
 // ListQuery asks for one page of a registry's blocks of Kind (every kind
