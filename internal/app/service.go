@@ -34,6 +34,9 @@ type Service struct {
 	// Version is the running CLI version, recorded into pacto.lock provenance.
 	// Empty reads as "dev".
 	Version string
+	// GitCommit is the commit the running CLI was built from; empty when
+	// the build did not record one.
+	GitCommit string
 	// ExternalCatalogRef is the organization external catalog every local
 	// completion merges over the default, as oci://REPOSITORY@sha256:DIGEST
 	// (pacto init --external-catalog, PACTO_EXTERNAL_CATALOG). Empty is the

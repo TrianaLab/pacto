@@ -82,7 +82,7 @@ func (s *Service) CIPlan(ctx context.Context, opts CIOptions) (*ci.Plan, map[str
 		return nil, nil, err
 	}
 	cctx := ci.Detect(opts.Getenv)
-	p := &ci.Plan{Platform: cctx.Platform, Base: cctx.Base, OIDC: cctx.OIDC}
+	p := &ci.Plan{Platform: cctx.Platform, Base: cctx.Base, OIDC: cctx.OIDC, Pacto: ci.PactoBuild{Version: s.buildVersion(), Commit: s.GitCommit}}
 	walk, err := discover.Walk(ctx, opts.Root, func(dir string, err error) error {
 		if dir == opts.Root {
 			return err
@@ -993,6 +993,7 @@ func (s *Service) ciImpacts(ctx context.Context, p *ci.Plan, folders []*ciFolder
 		f.row.Impact = rowImpact(res, f.b, evidence)
 		f.row.Advisories = res.Advisories
 		f.row.Impact.Sources = answered
+		rowDetail(&f.row, res, f.base, f.b, snap, s.env().now())
 	}
 	return results, snap, nil
 }

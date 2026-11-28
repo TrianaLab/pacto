@@ -1,8 +1,11 @@
 package ci
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 func TestPlanSettleUnreadableFolder(t *testing.T) {
@@ -56,6 +59,41 @@ func TestPlanSettle(t *testing.T) {
 			if r.Impact.Sources == nil {
 				t.Errorf("%s: a row's sources are null, want []", tc.name)
 			}
+		}
+	}
+}
+
+func TestPlanRedactsNewFields(t *testing.T) {
+	const secret = "https://u:tok@h.example/x?token=s"
+	p := &Plan{Rows: []Row{{
+		Impact:      Impact{Gate: "clear"},
+		Consumers:   []Consumer{{Service: secret, Owner: secret, OwnerKey: secret, Environments: []string{secret}}},
+		Changes:     &Changes{Breaking: []Change{{Path: secret, Reason: secret}}, Compatible: []Change{{Reason: secret}}, Unknown: []Change{{Reason: secret}}},
+		Readiness:   &ReadinessDelta{Checks: []ReadinessCheck{{Name: secret}}},
+		Refusals:    []refusal.Refusal{{Subject: secret, Path: secret, Message: secret, Closest: secret, CLI: secret, MCP: secret}},
+		Suggestions: []Suggestion{{File: secret, Message: secret, Replace: secret}},
+	}}}
+	p.Settle("repo")
+	out, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), "tok") {
+		t.Fatalf("not redacted: %s", out)
+	}
+	if n := strings.Count(string(out), "https://h.example/x (redacted)"); n != 18 {
+		t.Fatalf("redacted %d strings, want 18: %s", n, out)
+	}
+}
+
+func TestPlanDetailOmittedWhenEmpty(t *testing.T) {
+	out, err := json.Marshal(Row{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"consumers", "changes", "readiness", "compliance", "refusals", "suggestions"} {
+		if strings.Contains(string(out), `"`+k) {
+			t.Errorf("empty row carries %s: %s", k, out)
 		}
 	}
 }

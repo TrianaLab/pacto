@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // Plan is one pacto ci run: every detected value with its source, one row
@@ -37,6 +38,14 @@ type Plan struct {
 	Reason string `json:"reason"`
 	// Refused is why a publish run as a whole was refused, "" when it ran.
 	Refused string `json:"refused,omitempty"`
+	// Pacto is the build of the CLI that made the plan.
+	Pacto PactoBuild `json:"pacto"`
+}
+
+// PactoBuild is the version and commit of the CLI that made a plan.
+type PactoBuild struct {
+	Version string `json:"version"`
+	Commit  string `json:"commit,omitempty"`
 }
 
 // SnapshotInfo is the fleet snapshot impact ran over: when, how complete
@@ -98,6 +107,109 @@ type Row struct {
 	// Advisories are the possible breaks on inferred interfaces the row's
 	// impact answer found; they never change its gate or exit code.
 	Advisories []impact.InferredAdvisory `json:"advisories,omitempty"`
+	// Consumers are who the row's change affects, breaking ones first, at
+	// most MaxConsumers; ConsumersTotal counts them all.
+	Consumers      []Consumer `json:"consumers,omitempty"`
+	ConsumersTotal int        `json:"consumersTotal,omitempty"`
+	// Changes is the row's semantic diff, grouped; nil when it has none.
+	Changes *Changes `json:"changes,omitempty"`
+	// Readiness is the readiness score before and after; nil when neither
+	// revision declares readiness.
+	Readiness *ReadinessDelta `json:"readiness,omitempty"`
+	// Compliance is the changed service's compliance as the snapshot read it
+	// (a Compliance constant), "" when no snapshot was read.
+	Compliance string `json:"compliance,omitempty"`
+	// Refusals are the catalog refusals behind a blocked row and Suggestions
+	// the fixes Pacto knows for its pacto.yaml, each at most MaxRefusals and
+	// MaxSuggestions.
+	Refusals         []refusal.Refusal `json:"refusals,omitempty"`
+	RefusalsTotal    int               `json:"refusalsTotal,omitempty"`
+	Suggestions      []Suggestion      `json:"suggestions,omitempty"`
+	SuggestionsTotal int               `json:"suggestionsTotal,omitempty"`
+}
+
+// The bounds on a row's detail: a longer list keeps its first entries and
+// its …Total field counts them all.
+const (
+	MaxConsumers   = 50
+	MaxChanges     = 50 // per group
+	MaxRefusals    = 50
+	MaxSuggestions = 50
+)
+
+// Consumer is one service a row's change affects: its owner, the
+// environments its targets run in, the impact confidence, the verdict
+// (a Verdict constant) and whether it requires the changed service.
+type Consumer struct {
+	Service      string   `json:"service"`
+	Owner        string   `json:"owner,omitempty"`
+	OwnerKey     string   `json:"ownerKey,omitempty"`
+	Environments []string `json:"environments,omitempty"`
+	Confidence   string   `json:"confidence"`
+	Verdict      string   `json:"verdict"`
+	Required     bool     `json:"required"`
+}
+
+// The verdicts of a Consumer.
+const (
+	VerdictBreaks     = "breaks"
+	VerdictCompatible = "compatible"
+	VerdictUnknown    = "unknown"
+)
+
+// The compliance values of a Row.
+const (
+	ComplianceCompliant    = "compliant"
+	ComplianceNonCompliant = "noncompliant"
+	ComplianceInvalid      = "invalid"
+	ComplianceUnknown      = "unknown"
+)
+
+// Changes is a row's semantic diff: breaking, compatible and potentially
+// breaking (unknown) changes, each at most MaxChanges with its total.
+type Changes struct {
+	Breaking        []Change `json:"breaking,omitempty"`
+	BreakingTotal   int      `json:"breakingTotal,omitempty"`
+	Compatible      []Change `json:"compatible,omitempty"`
+	CompatibleTotal int      `json:"compatibleTotal,omitempty"`
+	Unknown         []Change `json:"unknown,omitempty"`
+	UnknownTotal    int      `json:"unknownTotal,omitempty"`
+}
+
+// Change is one field-level change of a contract.
+type Change struct {
+	Path   string `json:"path"`
+	Type   string `json:"type"`
+	Reason string `json:"reason"`
+}
+
+// ReadinessDelta is the readiness score before and after the change, the
+// minimum score the new revision asks for (nil when a side declares none)
+// and the checks whose status changed.
+type ReadinessDelta struct {
+	Before *int             `json:"before,omitempty"`
+	After  *int             `json:"after,omitempty"`
+	Min    *int             `json:"min,omitempty"`
+	Checks []ReadinessCheck `json:"checks,omitempty"`
+}
+
+// ReadinessCheck is one readiness check whose status changed; "" is a side
+// that does not declare it.
+type ReadinessCheck struct {
+	Name   string `json:"name"`
+	Before string `json:"before"`
+	After  string `json:"after"`
+}
+
+// Suggestion is a fix for lines Line to EndLine of File in the pull
+// request: Replace is the new text, Code the catalog code and Message why.
+type Suggestion struct {
+	File    string `json:"file"`
+	Line    int    `json:"line"`
+	EndLine int    `json:"endLine"`
+	Code    string `json:"code,omitempty"`
+	Message string `json:"message"`
+	Replace string `json:"replace"`
 }
 
 // Carried is one field a registry decision names for a row: the record key
@@ -222,6 +334,37 @@ func (p *Plan) redact() {
 			c := &r.Carried[j]
 			c.Value, c.Reason, c.Signer, c.Record = Redact(c.Value), Redact(c.Reason), Redact(c.Signer), Redact(c.Record)
 		}
+		r.redactDetail()
+	}
+}
+
+// redactDetail redacts every text of a row's detail.
+func (r *Row) redactDetail() {
+	for i := range r.Consumers {
+		c := &r.Consumers[i]
+		c.Service, c.Owner, c.OwnerKey = Redact(c.Service), Redact(c.Owner), Redact(c.OwnerKey)
+		redactAll(c.Environments)
+	}
+	if r.Changes != nil {
+		for _, g := range [][]Change{r.Changes.Breaking, r.Changes.Compatible, r.Changes.Unknown} {
+			for i := range g {
+				g[i].Path, g[i].Reason = Redact(g[i].Path), Redact(g[i].Reason)
+			}
+		}
+	}
+	if r.Readiness != nil {
+		for i := range r.Readiness.Checks {
+			r.Readiness.Checks[i].Name = Redact(r.Readiness.Checks[i].Name)
+		}
+	}
+	for i := range r.Refusals {
+		f := &r.Refusals[i]
+		f.Subject, f.Path, f.Message, f.Closest = Redact(f.Subject), Redact(f.Path), Redact(f.Message), Redact(f.Closest)
+		f.CLI, f.MCP = Redact(f.CLI), Redact(f.MCP)
+	}
+	for i := range r.Suggestions {
+		s := &r.Suggestions[i]
+		s.File, s.Message, s.Replace = Redact(s.File), Redact(s.Message), Redact(s.Replace)
 	}
 }
 
