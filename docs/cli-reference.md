@@ -3178,6 +3178,30 @@ pacto run --contract <dir|oci ref> [flags] -- command [args...]
 
 ---
 
+## `pacto skills`
+
+Prints the agent context: the model, the rules every answer follows, the MCP tools, prompts and resources, small answers, the write pattern and the refusal codes. The docs site hosts the same text as llms.txt, and an MCP server serves it for its own tools as the resource pacto://agent-context.
+
+```
+pacto skills [flags]
+```
+
+**Examples:**
+
+```
+  pacto skills
+  pacto skills --for http > AGENTS.md
+```
+
+**Flags:**
+
+```
+      --for string          the server the context describes: stdio (every tool) or http (the tools a server over HTTP serves) (default "stdio")
+  -h, --help[=true|false]   help for skills
+```
+
+---
+
 ## `pacto stats`
 
 Pacto can record what it catches as unsigned statistics in a registry you name; pacto stats and the dashboard Metrics page total them, and nothing leaves your registry. Total the run records in a stats repository for a time window, as text or JSON. Run records are unsigned statistics about Pacto runs: nothing that decides ever reads them, and this command only reads. Every answer says how many records were read, how many could not be read and which bound cut the read; a rate with nothing to take it over is marked unknown. With --by owner or --by domain, owner and domain are inferred from the fleet snapshot the fleet source flags build. See https://pacto.run/latest/measure-what-pacto-does/.

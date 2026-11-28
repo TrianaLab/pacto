@@ -1,0 +1,242 @@
+package mcp
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// agentContextURI serves the agent context of the server that reads it.
+const agentContextURI = "pacto://agent-context"
+
+// served reports whether a server registers a tool, a prompt or a resource
+// (by URI or URI template).
+type served func(name string) bool
+
+// toolFamily is one family of tools the agent context names.
+type toolFamily struct {
+	name, about string
+	tools       []string
+}
+
+// toolFamilies are every Pacto tool any server registers, by family; the
+// agent context names those its server serves. A tool missing here fails
+// TestAgentContextNamesEveryRegisteredTool.
+var toolFamilies = []toolFamily{
+	{"Contract files", "write, change and check one pacto.yaml beside the agent; over HTTP only pacto_schema is served, the rest run from pacto mcp --transport stdio",
+		[]string{"pacto_create", "pacto_edit", "pacto_check", "pacto_schema"}},
+	{"Registry writes", "plan first, then write with the plan's intent digest; a person signs what an agent drafts",
+		[]string{"pacto_declare", "pacto_accept", "pacto_create_service", "pacto_publish_plan", "pacto_publish"}},
+	{"Fleet reads", "read the operational graph and change nothing",
+		[]string{"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_explain", "pacto_fleet_attention", "pacto_fleet_search", "pacto_fleet_get",
+			"pacto_fleet_status", "pacto_fleet_overview", "pacto_fleet_map", "pacto_fleet_neighborhood", "pacto_fleet_graph", "pacto_fleet_versions",
+			"pacto_fleet_revision_document", "pacto_fleet_clusters", "pacto_impact", "pacto_stats"}},
+	{"Delivery", "read where each Stage stands, plan an operation and propose it; you never approve",
+		[]string{"pacto_delivery_status", "pacto_delivery_environments", "pacto_delivery_candidates", "pacto_delivery_operation_types",
+			"pacto_delivery_operation_plan", "pacto_delivery_operation_propose", "pacto_delivery_get", "pacto_delivery_explain", "pacto_delivery_cancel",
+			"pacto_delivery_undo_plan", "pacto_delivery_history", "pacto_delivery_blame", "pacto_delivery_lifecycle", "pacto_delivery_record_get",
+			"pacto_delivery_record_verify", "pacto_delivery_caller", "pacto_delivery_inbox", "pacto_delivery_autonomy", "pacto_delivery_published",
+			"pacto_delivery_refusals", "pacto_delivery_trust"}},
+	{"Catalog", "read one revision of a discovered catalog by its full identity", []string{"pacto_catalog_revision"}},
+	{"This server", "what this server serves to you; on a bundle server, that bundle's own domain skills",
+		[]string{"pacto_capabilities", "pacto_skill"}},
+}
+
+// remoteOnlyAbsent are the tools a server over HTTP never registers: they
+// read and write this machine's folders or push with its credentials.
+var remoteOnlyAbsent = []string{"pacto_create", "pacto_edit", "pacto_check", "pacto_accept", "pacto_publish_plan", "pacto_publish"}
+
+// ServedOver is what a server over transport (stdio or http) may serve, for
+// pacto skills: stdio is the widest server.
+func ServedOver(transport string) (func(string) bool, error) {
+	switch transport {
+	case "stdio":
+		return func(string) bool { return true }, nil
+	case "http":
+		return func(name string) bool { return !slices.Contains(remoteOnlyAbsent, name) }, nil
+	}
+	return nil, fmt.Errorf("--for is stdio or http, not %q", transport)
+}
+
+// AgentContext is the one text that tells an agent how to work with Pacto:
+// the model, the rules every answer follows, the tools, prompts and
+// resources s serves, small answers, the write pattern and the refusal
+// codes. pacto skills prints it, docs/llms.txt is its committed output and
+// pacto://agent-context serves it for the server's own tools.
+func AgentContext(s func(string) bool) string {
+	var b strings.Builder
+	b.WriteString(agentContextIntro)
+	writeToolFamilies(&b, s)
+	writePrompts(&b, s)
+	writeResources(&b, s)
+	writeBudgets(&b)
+	b.WriteString(agentContextWrites)
+	writeRefusals(&b)
+	return b.String()
+}
+
+const agentContextIntro = `# Pacto for agents
+
+Pacto gives agents the organizational context of a platform: who owns each
+service, what it offers, what it depends on and where it runs. It is a
+contractual layer over the tools a platform already runs, with three equal
+pillars:
+
+- Context: owners, domains, consumers, dependencies, offerings and
+  environments, read from contracts, registries, clusters and evidence.
+- Breaking-change impact: which consumers a change affects before it ships.
+- Delivery and infrastructure: promotions and infrastructure only through
+  offerings; every change planned and checked before it applies.
+
+## The model
+
+- A contract (pacto.yaml) describes one service: its owner, what it offers,
+  which services it calls and which of their versions it accepts, its
+  configuration, workload and state.
+- The fleet is the operational graph Pacto builds from contracts and what it
+  observes running.
+- Delivery decides which version each environment (a Stage) runs; an
+  operation changes a Stage.
+- An offering is what a platform team provides to other teams; a service
+  asks for infrastructure by using an offering.
+
+## Rules for every answer
+
+- Say which kind each fact is: declared in a contract, observed at runtime or
+  inferred. Inferred facts never clear a gate.
+- Unknown is never positive. When an answer's completeness is partial, a
+  missing result is unknown, never absent.
+- Cite asOf, snapshotId and completeness when you answer.
+- Operate through Pacto; use the cluster directly only for break-glass.
+`
+
+func writeToolFamilies(b *strings.Builder, s func(string) bool) {
+	b.WriteString("\n## Tools\n\n")
+	for _, f := range toolFamilies {
+		var names []string
+		for _, t := range f.tools {
+			if s(t) {
+				names = append(names, t)
+			}
+		}
+		if len(names) > 0 {
+			fmt.Fprintf(b, "- %s (%s): %s.\n", f.name, f.about, strings.Join(names, ", "))
+		}
+	}
+}
+
+func writePrompts(b *strings.Builder, s func(string) bool) {
+	b.WriteString("\n## Prompts\n\nEach prompt leads you through one flow over the tools this server serves; a step it cannot serve says where it runs.\n\n")
+	for _, p := range flowPrompts {
+		if s(p.prompt.Name) {
+			fmt.Fprintf(b, "- %s: %s\n", p.prompt.Name, p.prompt.Description)
+		}
+	}
+}
+
+func writeResources(b *strings.Builder, s func(string) bool) {
+	b.WriteString("\n## Resources\n\n")
+	b.WriteString("- " + agentContextURI + ": this text, for the tools of the server you read it from.\n")
+	for _, f := range flowResourceDocs {
+		if s(f.uri) {
+			fmt.Fprintf(b, "- %s: %s\n", f.uri, f.about)
+		}
+	}
+	if s(changesURI + fleet.TopicFleet) {
+		b.WriteString("- " + strings.Join(topicURIs(), ", ") + ": the change topics of a server with a live source. Subscribe to be notified " +
+			"(identities and asOf, never the whole entity, only what you may read); after a reconnect read " + changesURI +
+			"{topic}?since=<asOf>. complete false means the log no longer reaches since: read the entities again.\n")
+	}
+}
+
+func writeBudgets(b *strings.Builder) {
+	d := fleet.Budgets().Defaults
+	fmt.Fprintf(b, "\n## Small answers\n\n"+
+		"- Every read answers summary first within %d bytes (%s); detail full raises the cap to %d bytes and still pages.\n"+
+		"- An answer that hits its cap carries capped, whose rest names the call that returns the rest.\n"+
+		"- Every list pages with cursor and page_size (default %d, at most %d) in a stable order; pass nextCursor with the same arguments. "+
+		"A cursor whose snapshot is gone is refused with %s: start again without it.\n",
+		d.AnswerBytes, d.AnswerBytesMeasures, d.FullAnswerBytes, d.PageSize, d.MaxPageSize, refusal.CursorExpired)
+}
+
+const agentContextWrites = `
+## Writes
+
+Every write follows one pattern: plan, impact, confirm or sign, result and
+the outcome by subscription with the correlation id.
+
+1. Plan: the plan says what happens, which gates pass and whether a person
+   decides. Proceed only on a plan whose verdicts pass.
+2. Impact: name the consumers the change affects.
+3. Confirm or sign: show the person the plan. A person approves production
+   and destructive provisioning and every approval; you never approve.
+4. Result: write or propose with the plan's intent digest and a
+   correlation_id you keep.
+5. Outcome: on a server with a live source, subscribe to the delivery change
+   topic; the notice that the operation concluded carries your
+   correlation_id.
+`
+
+func writeRefusals(b *strings.Builder) {
+	b.WriteString("\n## Refusals\n\nA refusal carries its code, the input it is about (path), what happened, the closest valid value when you may see one, " +
+		"the next step and the MCP tool to call. Act on next; never retry the same call unchanged. The codes, by family:\n\n")
+	byFamily := map[refusal.Family][]string{}
+	for _, e := range refusal.Catalog() {
+		byFamily[e.Family] = append(byFamily[e.Family], string(e.Code))
+	}
+	for _, f := range refusal.Families {
+		if codes := byFamily[f]; len(codes) > 0 {
+			fmt.Fprintf(b, "- %s: %s.\n", f, strings.Join(codes, ", "))
+		}
+	}
+}
+
+// servedNames lists what server registers, through one in-memory session:
+// what it lists is what it serves, so the text built from it names no tool
+// it lacks. A list it cannot read counts as not served.
+func servedNames(ctx context.Context, server *mcpsdk.Server) served {
+	names := map[string]bool{}
+	st, ct := mcpsdk.NewInMemoryTransports()
+	if ss, err := server.Connect(ctx, st, nil); err == nil {
+		defer ss.Close() //nolint:errcheck // an in-memory session
+		if cs, err := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "pacto-served", Version: "1"}, nil).Connect(ctx, ct, nil); err == nil {
+			defer cs.Close() //nolint:errcheck // an in-memory session
+			for t, err := range cs.Tools(ctx, nil) {
+				if err == nil {
+					names[t.Name] = true
+				}
+			}
+			for p, err := range cs.Prompts(ctx, nil) {
+				if err == nil {
+					names[p.Name] = true
+				}
+			}
+			for r, err := range cs.Resources(ctx, nil) {
+				if err == nil {
+					names[r.URI] = true
+				}
+			}
+		}
+	}
+	return func(name string) bool { return names[name] }
+}
+
+// registerAgentContext adds pacto://agent-context, the agent context for
+// the tools server serves.
+func registerAgentContext(server *mcpsdk.Server) {
+	server.AddResource(&mcpsdk.Resource{
+		URI: agentContextURI, Name: "pacto_agent_context", MIMEType: "text/markdown",
+		Description: "Read-only. How to work with Pacto: the model, the rules every answer follows, the tools, prompts and resources this server serves, " +
+			"small answers, the write pattern and the refusal codes. The same text as pacto skills.",
+	}, func(ctx context.Context, req *mcpsdk.ReadResourceRequest) (*mcpsdk.ReadResourceResult, error) {
+		return &mcpsdk.ReadResourceResult{Contents: []*mcpsdk.ResourceContents{
+			{URI: agentContextURI, MIMEType: "text/markdown", Text: AgentContext(servedNames(ctx, server))},
+		}}, nil
+	})
+}

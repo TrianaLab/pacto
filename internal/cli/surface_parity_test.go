@@ -194,6 +194,7 @@ func fleetDetailRows() []surfaceRow {
 		// The dashboard view each matches is the linked selection of #600's context bar.
 		alike("fleet explain", "pacto_fleet_explain", "GET /api/fleet/related", "", "kind", "list", "detail", "cursor", "page-size"),
 		changeTopicRows(),
+		agentFlowRows(),
 		alike("fleet graph", "pacto_fleet_graph", "GET /api/fleet/services/{name}/graph", "", "direction", "revision", "target", "transitive"),
 	)
 }
@@ -208,6 +209,20 @@ func changeTopicRows() []surfaceRow {
 		out = append(out, surfaceRow{"", "resource " + uri, "", why})
 	}
 	return out
+}
+
+// agentFlowRows are the prompts, flow resources and agent context every
+// server serves: a person follows the same flow on the dashboard view named.
+func agentFlowRows() []surfaceRow {
+	return []surfaceRow{
+		{"", "prompt pacto_create_infrastructure", "", "a person follows the same flow on the offerings view and the declare panel"},
+		{"", "prompt pacto_promote", "", "a person follows the same flow on the delivery environments board"},
+		{"", "prompt pacto_investigate", "", "a person follows the same flow from the attention list to the service page"},
+		{"fleet attention", "resource pacto://flows/attention", "GET /api/fleet/attention", "the first page of the attention list, where pacto_investigate starts"},
+		{"delivery environments", "resource pacto://flows/stages", "GET /api/delivery/environments", "the first page of the Stages, where pacto_promote starts"},
+		{"fleet entities", "resource pacto://flows/offerings", "GET /api/fleet/entities", "the first page of the consumable offerings, where pacto_create_infrastructure starts"},
+		{"skills --for", "resource pacto://agent-context", "", "the docs site hosts the same text as llms.txt; the resource serves the variant for its own server"},
+	}
 }
 
 func impactRows() []surfaceRow {
@@ -807,7 +822,7 @@ func mcpNames(t *testing.T) map[string]bool {
 	resources, err := sessionOn(t, server).ListResources(context.Background(), nil)
 	expect(t, err == nil, "resources: %v", err)
 	for _, r := range resources.Resources {
-		if strings.HasPrefix(r.URI, "pacto://changes/") {
+		if strings.HasPrefix(r.URI, "pacto://changes/") || strings.HasPrefix(r.URI, "pacto://flows/") || r.URI == "pacto://agent-context" {
 			out["resource "+r.URI] = true
 		}
 	}
@@ -815,6 +830,11 @@ func mcpNames(t *testing.T) map[string]bool {
 	expect(t, err == nil, "templates: %v", err)
 	for _, r := range templates.ResourceTemplates {
 		out["resource "+r.URITemplate] = true
+	}
+	prompts, err := sessionOn(t, server).ListPrompts(context.Background(), nil)
+	expect(t, err == nil, "prompts: %v", err)
+	for _, p := range prompts.Prompts {
+		out["prompt "+p.Name] = true
 	}
 	for _, tool := range slices.Concat(res.Tools, more.Tools) {
 		if strings.HasPrefix(tool.Description, "Deprecated alias of ") {
@@ -1176,7 +1196,7 @@ func TestFleetToolsDocListsSurfaceRows(t *testing.T) {
 	expect(t, ok, "docs/fleet-tools.md has no One question, three surfaces section")
 	table, _, _ = strings.Cut(table, "\n## ")
 	for _, r := range surfaceRows {
-		tool, _, _ := strings.Cut(strings.TrimPrefix(r.MCP, "resource "), ".")
+		tool, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(r.MCP, "resource "), "prompt "), ".")
 		route, _, _ := strings.Cut(r.HTTP, "?")
 		route, _, _ = strings.Cut(route, " body.")
 		for _, name := range []string{tool, route} {
@@ -1277,6 +1297,7 @@ var jsonRuns = map[string][]string{
 	"init":                    {"--plan", "."},
 	"migrate":                 {"--dry-run", "does-not-exist"},
 	"publish":                 {"does-not-exist"},
+	"skills":                  {},
 	"stats":                   {"--registry", "127.0.0.1:1/acme/pacto-stats"},
 	"validate":                {"does-not-exist"},
 }

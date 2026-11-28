@@ -137,6 +137,7 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 	if live {
 		topicResources(server, state.hub, src, m.Fleet.Opts.View, dw)
 	}
+	registerAgentFlows(server, src, m)
 	if m.Delivery != nil {
 		registerDelivery(server, m.Delivery.API, m.Delivery.Writes, m.Delivery.Refs, m.Delivery.Reads, dw)
 		if m.Delivery.Reads != nil {
@@ -150,6 +151,29 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 	}
 	registerCapabilitiesTool(server, a, m)
 	return server, nil
+}
+
+// agentContextSentence points every server's agent at its agent context and
+// the flow prompts.
+const agentContextSentence = "Read " + agentContextURI + " for the model, the tools, the refusal codes and the safe flows. " +
+	"The prompts pacto_create_infrastructure, pacto_promote and pacto_investigate lead you through creating infrastructure from an offering, " +
+	"promoting through a Stage and investigating a problem."
+
+// registerAgentFlows adds what leads an agent through the common flows: the
+// flow resources over src and m's delivery reads, the prompts and the agent
+// context.
+func registerAgentFlows(server *mcpsdk.Server, src FleetQuerySource, m Modes) {
+	var view FleetView
+	if m.Fleet != nil {
+		view = m.Fleet.Opts.View
+	}
+	var reads DeliveryReads
+	if m.Delivery != nil {
+		reads = m.Delivery.Reads
+	}
+	registerFlows(server, src, view, reads)
+	registerPrompts(server)
+	registerAgentContext(server)
 }
 
 // instructionsFor joins the texts of the contract tools and of every active
@@ -173,6 +197,10 @@ func instructionsFor(a Authoring, m Modes) string {
 	}
 	if m.Bundle != nil {
 		parts = append(parts, capabilityInstructions(m.Bundle.Bundle, m.Bundle.Opts))
+	}
+	parts = append(parts, agentContextSentence)
+	if m.Fleet != nil && m.Fleet.Live {
+		parts = append(parts, "Subscribe to "+strings.Join(topicURIs(), ", ")+" to be notified of what changes.")
 	}
 	return strings.Join(append(parts, capabilitiesInstructions), "\n\n")
 }

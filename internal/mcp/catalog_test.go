@@ -357,8 +357,9 @@ func TestAuthoringAndFleetServersExposeNoCatalogSurface(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			s := catalogSession(t, server)
-			if uris := resourceURIs(t, s); !slices.Equal(uris, []string{refusalsURI}) {
-				t.Errorf("%s server exposes resources %v, want only %s", name, uris, refusalsURI)
+			uris := resourceURIs(t, s)
+			if !slices.Contains(uris, refusalsURI) || slices.ContainsFunc(uris, func(u string) bool { return strings.HasPrefix(u, catalogURI) }) {
+				t.Errorf("%s server exposes resources %v, want %s and no catalog resource", name, uris, refusalsURI)
 			}
 			if toolNames(t, s)["pacto_catalog_revision"] {
 				t.Errorf("%s server registered pacto_catalog_revision", name)

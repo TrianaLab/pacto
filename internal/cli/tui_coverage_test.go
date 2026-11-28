@@ -77,6 +77,7 @@ var excludedFromTUI = map[string]string{
 	"login":                "reads a secret from the terminal it does not own under an alt screen",
 	"logout":               "trivial, and pairs with login",
 	"mcp":                  "speaks a protocol on stdio",
+	"skills":               "prints the agent context; there is no fleet entity a row could name",
 	"update":               "replaces the running binary, which is the TUI",
 	"version":              "reports the running binary's own version; there is no fleet entity a row could name",
 	// Delivery changes what runs. The TUI is a read-only screen over the fleet, and a keystroke that

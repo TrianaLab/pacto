@@ -409,7 +409,7 @@ gen-demo-transcripts:
 # then the demo transcripts, then every discovered integration's own generator
 # (via its integration.yaml documentation.generateCommand) so a future
 # integration is picked up with no change here.
-docs-generate: gen-cli-docs gen-demo-transcripts
+docs-generate: gen-cli-docs gen-agent-context gen-demo-transcripts
 	@for m in integrations/*/integration.yaml; do \
 		[ -f "$$m" ] || continue; \
 		cmd=$$(python3 -c "import yaml,sys; d=yaml.safe_load(open('$$m')) or {}; print((d.get('documentation') or {}).get('generateCommand',''))"); \
@@ -613,6 +613,8 @@ ci-docs:
 	@echo "==> Checking CLI docs are up to date..."
 	@$(MAKE) gen-cli-docs
 	@git diff --exit-code docs/cli-reference.md docs/refusal-reference.md integrations/kubernetes/charts/pacto-operator/templates/delivery/_refusal-messages.tpl || (echo "CLI docs are out of date. Run 'make gen-cli-docs' and commit." && exit 1)
+	@$(MAKE) gen-agent-context
+	@git diff --exit-code docs/llms.txt || (echo "docs/llms.txt is out of date. Run 'make gen-agent-context' and commit." && exit 1)
 
 # Rebuild the committed dashboard UI from frontend source. Single source of truth
 # for the build incantation — reused by ci-ui-drift and the ui-rebuild workflow.

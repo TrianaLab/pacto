@@ -21,7 +21,7 @@
 #   1c. the NOTES MCP snippet and token reach /mcp on the same port: fleet
 #      reads, no delivery tool, no approve tool, fleet-only capabilities.
 #   1e. with the same token an agent opens an MCP session, lists the change
-#      topics, subscribes to the fleet topic and is notified when a Pacto for
+#      topics and the flow prompts, subscribes to the fleet topic and is notified when a Pacto for
 #      a service new to the fleet is applied; another token cannot continue
 #      the session.
 #   1d. dashboard.backstage.url pointed at a stub catalog -> the dashboard shows
@@ -205,6 +205,9 @@ mcp_rpc_session "$MCP" "$PACTO_TOKEN" "$sid" notifications/initialized '{}' >/de
 topics="$(mcp_rpc_session "$MCP" "$PACTO_TOKEN" "$sid" resources/list '{}')"
 jq -e '[.result.resources[].uri] as $u | ["fleet","attention","delivery","clusters"] | all("pacto://changes/\(.)" as $t | $u | index($t) != null)' \
   <<<"$topics" >/dev/null || fail "the session lists no change topics: $topics"
+prompts="$(mcp_rpc_session "$MCP" "$PACTO_TOKEN" "$sid" prompts/list '{}')"
+jq -e '[.result.prompts[].name] as $p | ["pacto_create_infrastructure","pacto_promote","pacto_investigate"] | all(. as $n | $p | index($n) != null)' \
+  <<<"$prompts" >/dev/null || fail "the session lists no flow prompts: $prompts"
 sub="$(mcp_rpc_session "$MCP" "$PACTO_TOKEN" "$sid" resources/subscribe '{"uri":"pacto://changes/fleet"}')"
 jq -e '.result and (.error | not)' <<<"$sub" >/dev/null || fail "the session could not subscribe to pacto://changes/fleet: $sub"
 events="$(mktemp)"
@@ -222,7 +225,7 @@ code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer
 kill "$LISTEN_PID" "$DASH_PF" 2>/dev/null || true
 kubectl -n "$NS" delete pacto modes-ledger --wait=false >/dev/null
 rm -f "$events"
-pass "the NOTES token opens an MCP session, lists the change topics, subscribes to the fleet and is notified of a new service; another token cannot continue it"
+pass "the NOTES token opens an MCP session, lists the change topics and the flow prompts, subscribes to the fleet and is notified of a new service; another token cannot continue it"
 echo "== SCENARIO 1d: the dashboard reads a Backstage catalog as an advisory source =="
 # A stub catalog: python's http.server serves one canned by-query page (it
 # ignores the query string). It is no Backstage image, so detection never
