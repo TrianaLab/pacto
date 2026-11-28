@@ -216,6 +216,8 @@ func TestRequiredContextsCanAlwaysReport(t *testing.T) {
 	}
 }
 
+const ociindexBudgetsIf = "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'"
+
 // TestFullLayoutMatrixGatesTheRelease: the full SPEC 23 layout matrix is too
 // slow for every pull request, so it runs nightly and as a pre-release gate.
 // The gate is ci.yml's call on the changesets Version PR, aggregated by
@@ -254,6 +256,12 @@ func TestFullLayoutMatrixGatesTheRelease(t *testing.T) {
 	}
 	if !strings.Contains(recipe, "e2e/fleet-map-scale.spec.ts") {
 		t.Error("make test-browser-layout-full does not run e2e/fleet-map-scale.spec.ts, so the fleet map at 10000 services is proved nowhere")
+	}
+
+	// The 1M-referrer index budgets take up to 30 minutes: nightly and on
+	// dispatch only, never on the Version PR path that ci.yml calls.
+	if got := workflowJobs(t, repoRoot(t), "layout-full.yml")["ociindex-budgets"].If; got != ociindexBudgetsIf {
+		t.Errorf("layout-full.yml job ociindex-budgets must have if: %s, got %q", ociindexBudgetsIf, got)
 	}
 
 	jobs := workflowJobs(t, repoRoot(t), "ci.yml")
