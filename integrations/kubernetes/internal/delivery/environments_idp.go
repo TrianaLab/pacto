@@ -148,6 +148,9 @@ func (r *EnvironmentReconciler) ensureDeployer(ctx context.Context, s *managedSt
 // (every pointer in ns shares it), patched back when one Pacto created
 // drifted (a rotated root, or a tampered one), and never touched when one
 // Pacto did not create exists: then it says why, and no pointer is created.
+// Only a namespace the chart grants the promoter a Role in
+// (delivery.publishers.trustedRootNamespaces) holds one: no ClusterRole
+// names Secrets.
 func (r *EnvironmentReconciler) ensureTrustedRoot(ctx context.Context, s *managedState, ns string) string {
 	what := kindSecret + " " + delivery.TrustedRootSecretName + " in " + ns
 	cur := &corev1.Secret{}
@@ -156,6 +159,8 @@ func (r *EnvironmentReconciler) ensureTrustedRoot(ctx context.Context, s *manage
 	case apierrors.IsNotFound(err):
 		return r.createOwned(ctx, s, &unstructured.Unstructured{Object: delivery.TrustedRootObject(ns, r.TrustedRoot)},
 			kindSecret, delivery.ServiceRef{}, "")
+	case apierrors.IsForbidden(err):
+		return "the promoter may not read the " + what + ": add " + ns + " to delivery.publishers.trustedRootNamespaces"
 	case err != nil:
 		return "the " + what + " could not be read: " + err.Error()
 	case !s.owns(cur.UID):

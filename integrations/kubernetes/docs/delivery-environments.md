@@ -159,7 +159,11 @@ With `delivery.publishers.trustedRoot` set, every `OCIRepository` Pacto
 creates verifies signatures against it through
 `spec.verify.trustedRootSecretRef`. The promoter copies the root into a Secret
 `pacto-trusted-root` (key `trusted_root.json`) in each namespace it creates a
-pointer in. Only the promoter or break-glass writes that Secret. On every pass
+pointer in. No ClusterRole names Secrets, so list those namespaces in
+`delivery.publishers.trustedRootNamespaces`: each gets a Role and RoleBinding
+for that one Secret. In a namespace not listed, the promoter creates no
+pointer and its reason names the namespace to add. Only the promoter or
+break-glass writes that Secret. On every pass
 the promoter puts back a root that differs from the configured one, and a
 `pacto-trusted-root` it did not create stops it from creating a pointer in
 that namespace. The Secret stays until the last pointer Pacto created in the
@@ -171,7 +175,9 @@ promoter updates `pacto-trusted-root` in each namespace, and Flux verifies the
 next version against the new root. Check it with
 `kubectl get secret pacto-trusted-root -n <namespace>`. Setting the root on an
 existing install adds `trustedRootSecretRef` to the pointers Pacto created,
-and removing it clears the reference.
+and removing it clears the reference. Keep a namespace in
+`trustedRootNamespaces` until its last pointer is retired, so the promoter can
+delete the copy.
 
 The `verify.secretRef` Secret of a pointer you label yourself stays the
 namespace's responsibility. Rotate a public key in place in that Secret: a

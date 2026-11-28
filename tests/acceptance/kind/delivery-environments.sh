@@ -256,6 +256,7 @@ helm install pacto "$PACTO_CHART" -n "$NS" --set profile=idp --set idp.flux.inst
   --set "delivery.insecureRegistries[0]=$REG_HOST" --set delivery.promoter.poll=2s --set delivery.promoter.resync=15s \
   --set delivery.environments.enabled=false --set delivery.environments.retireAfter=1m \
   --set delivery.publishers.registry=ghcr.io/acme --set-file delivery.publishers.trustedRoot="$KEYDIR/trusted_root.json" \
+  --set "delivery.publishers.trustedRootNamespaces={staging,production,preview,pr-412}" \
   --set delivery.recorder.enabled=true --set delivery.recorder.streamsRepository="$REG_HOST/pacto-delivery-streams" --set delivery.recorder.poll=5s \
   --set delivery.recorder.signing.ed25519.secretName=recorder-key --set delivery.recorder.signing.allowOperatorReadableKey=true \
   --wait --timeout 300s >/dev/null || fail "helm install pacto with profile idp did not roll out"

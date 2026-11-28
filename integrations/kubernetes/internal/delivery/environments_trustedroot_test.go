@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
@@ -174,6 +175,18 @@ func TestTrustedRootWriteFailures(t *testing.T) {
 		t.Fatalf("staging %+v", r)
 	}
 	fail["get/"+delivery.TrustedRootSecretName] = false
+	pe.r.APIReader = interceptor.NewClient(pe.c, interceptor.Funcs{
+		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, o client.Object, opts ...client.GetOption) error {
+			if key.Name == delivery.TrustedRootSecretName {
+				return apierrors.NewForbidden(corev1.Resource("secrets"), key.Name, boom)
+			}
+			return c.Get(ctx, key, o, opts...)
+		}})
+	pe.pass(t)
+	if r := rowOf(t, pe.rows(t), "payments", "staging"); r.Reason != "the promoter may not read the Secret pacto-trusted-root in staging: add staging to delivery.publishers.trustedRootNamespaces" {
+		t.Fatalf("staging %+v", r)
+	}
+	pe.r.APIReader = pe.c
 	pe.pass(t)
 	pe.r.TrustedRoot = []byte(`{"root":2}`)
 	pe.r.Client = failPatchOf(pe.c, delivery.TrustedRootSecretName, boom)

@@ -5329,10 +5329,6 @@ tests:
           resourceNames: [pacto-operator-delivery-deployer]
           resources: [clusterroles]
           verbs: [bind]
-        - apiGroups: ['']
-          resourceNames: [pacto-trusted-root]
-          resources: [secrets]
-          verbs: [get, delete]
       documentIndex: 1
     - equal: {path: kind, value: ClusterRoleBinding}
       documentIndex: 2
@@ -6986,10 +6982,6 @@ tests:
           resourceNames: [pacto-operator-delivery-deployer]
           resources: [clusterroles]
           verbs: [bind]
-        - apiGroups: ['']
-          resourceNames: [pacto-trusted-root]
-          resources: [secrets]
-          verbs: [get, delete]
       documentIndex: 1
     - equal: {path: kind, value: ClusterRoleBinding}
       documentIndex: 2
