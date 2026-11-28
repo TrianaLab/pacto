@@ -634,6 +634,27 @@ patch, not how each object is stored: on a control plane with several
 apiservers, wait until every apiserver serves the upgraded CRDs (a minute is
 usually enough) before you run the script.
 
+### Gate providers at in-cluster addresses
+
+From chart 7 the promoter refuses a gate provider whose address, after name
+resolution, is loopback, private, shared (`100.64.0.0/10`) or link-local,
+including cloud metadata endpoints. It also refuses a provider that
+`HTTPS_PROXY` would carry, since the proxy picks the address. A refused
+provider's checks are Unknown, so a Stage that needs them holds.
+
+A provider inside the cluster sets `allowPrivate: true` in
+`delivery.gates.providers` before the upgrade:
+
+```yaml
+delivery:
+  gates:
+    providers:
+      - {name: mira, type: mira, url: "https://mira.observability:4318", allowPrivate: true}
+```
+
+A public provider behind a proxy goes in `NO_PROXY`, so the promoter dials it
+directly and checks its address.
+
 ## Raising pactoVersion with pacto migrate
 
 Within 2.x, `pacto migrate` raises every `pacto.yaml` in a repository to the
