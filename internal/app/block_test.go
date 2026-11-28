@@ -103,27 +103,31 @@ func TestBlockStartParity(t *testing.T) {
 		}
 		wantParity(t, e.svc, legacy, p)
 	})
-	t.Run("inferred offering", func(t *testing.T) {
-		w := newOfferingWorld(t)
-		w.withOwnerPolicy(t)
-		from, _ := w.xbucket(t, 2)
-		base := claimBase(w.declareEnv)
-		base.Detected = w.detected
-		c := block.Change{Kind: block.KindOffering, Name: "xbucket", Registry: w.host + "/acme/offerings", Version: "1.0.0", Owner: "team-storage", Start: &block.Start{Inferred: ptr(block.ParseRef(from))}}
-		p, err := w.svc.BlockKernel().PlanChange(kernelCtx(t.Context(), base), c)
-		if err != nil {
-			t.Fatal(err)
-		}
-		wantParity(t, w.svc, w.offerReq(from), p)
-		if got := string(p.Files[block.ProducersFile]); !strings.Contains(got, `name: "xbucket"`) || !strings.Contains(got, "observed: ") {
-			t.Fatalf("producers: %q", got)
-		}
-		w.login(personToken("admin@acme.com"))
-		r, err := w.svc.BlockKernel().Publish(kernelCtx(t.Context(), base), p, block.Approval{})
-		if err != nil || r.Repo != w.host+"/acme/offerings/xbucket" || r.Version != "1.0.0" || r.Digest == "" {
-			t.Fatalf("%+v %v", r, err)
-		}
-	})
+}
+
+// TestInferredOfferingHasObservedProducer: an offering started from what
+// the cluster runs names its producer as observed, plans as the legacy
+// offer does and publishes.
+func TestInferredOfferingHasObservedProducer(t *testing.T) {
+	w := newOfferingWorld(t)
+	w.withOwnerPolicy(t)
+	from, _ := w.xbucket(t, 2)
+	base := claimBase(w.declareEnv)
+	base.Detected = w.detected
+	c := block.Change{Kind: block.KindOffering, Name: "xbucket", Registry: w.host + "/acme/offerings", Version: "1.0.0", Owner: "team-storage", Start: &block.Start{Inferred: ptr(block.ParseRef(from))}}
+	p, err := w.svc.BlockKernel().PlanChange(kernelCtx(t.Context(), base), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantParity(t, w.svc, w.offerReq(from), p)
+	if got := string(p.Files[block.ProducersFile]); !strings.Contains(got, `name: "xbucket"`) || !strings.Contains(got, "observed: ") {
+		t.Fatalf("producers: %q", got)
+	}
+	w.login(personToken("admin@acme.com"))
+	r, err := w.svc.BlockKernel().Publish(kernelCtx(t.Context(), base), p, block.Approval{})
+	if err != nil || r.Repo != w.host+"/acme/offerings/xbucket" || r.Version != "1.0.0" || r.Digest == "" {
+		t.Fatalf("%+v %v", r, err)
+	}
 }
 
 func ptr[T any](v T) *T { return &v }

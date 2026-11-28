@@ -160,12 +160,12 @@ func TestNameTakenByAnotherBlock(t *testing.T) {
 	}
 }
 
-// TestNameInvalidReplacesTemplateName: a block name no contract carries is
-// NameInvalid before the planner runs.
+// TestNameInvalidReplacesTemplateName: a new block named what no contract
+// carries is NameInvalid before the planner runs.
 func TestNameInvalidReplacesTemplateName(t *testing.T) {
 	pl := &fakePlanner{}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: pl}})
-	_, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "Payments_API"})
+	_, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "Payments_API", Start: &Start{}})
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.NameInvalid || len(pl.changes) != 0 {
 		t.Fatal(err)
 	}
