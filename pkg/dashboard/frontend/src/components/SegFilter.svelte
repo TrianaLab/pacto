@@ -31,8 +31,11 @@
 </div>
 
 <style>
-  .seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface-inset); max-width: 100%; }
+  /* The box hugs its segments: a flex or grid parent never stretches it, and a row too
+     wide for the column scrolls sideways rather than wrapping under a full-width box. */
+  .seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface-inset); inline-size: fit-content; max-inline-size: 100%; overflow-x: auto; scrollbar-width: thin; }
   .seg-o {
+    flex: none; white-space: nowrap;
     display: inline-flex; align-items: center; gap: var(--sp-2); min-block-size: 2rem; padding: 0 var(--sp-3);
     border: 0; border-radius: var(--radius-xs); background: none; color: var(--c-text-2); font: inherit; font-size: var(--text-sm);
     text-decoration: none; cursor: pointer;

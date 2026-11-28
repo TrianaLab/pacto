@@ -854,7 +854,9 @@
 <style>
   .fmw { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
   .fm-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
-  .fm-seg { display: inline-flex; flex-wrap: wrap; max-inline-size: 100%; align-items: center; border: 1px solid var(--c-border); border-radius: var(--radius-sm); overflow: hidden; background: var(--c-surface); }
+  /* Hugs its buttons; too wide for the row, it scrolls sideways instead of wrapping under a full-width box. */
+  .fm-seg { display: inline-flex; inline-size: fit-content; max-inline-size: 100%; align-items: center; border: 1px solid var(--c-border); border-radius: var(--radius-sm); overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; background: var(--c-surface); }
+  .fm-seg > * { flex: none; white-space: nowrap; }
   .fm-seg-label { padding: 0 var(--sp-2); }
   .fm-seg button, .fm-toggle, .fm-chip, .fm-clear { border: 0; background: none; color: var(--c-text-2); cursor: pointer; padding: 4px 10px; min-block-size: 32px; font-size: var(--text-sm); }
   .fm-seg button + button { border-inline-start: 1px solid var(--c-border); }
@@ -917,7 +919,7 @@
   /* On a phone the closed rail's button takes the top right, so the HUD starts under it. */
   @media (max-width: 40rem) { .fm:not(.fm-railed) .fm-hud { inset-block-start: calc(var(--sp-3) + 44px + var(--sp-2)); max-inline-size: calc(100% - 2 * var(--sp-3)); } }
   /* A phone with touch-sized steps cannot fit the four-step pill on one line. */
-  @media (max-width: 40rem) { .fm-ladder { flex-wrap: wrap; max-inline-size: 100%; border-radius: var(--radius-sm); } }
+  @media (max-width: 40rem) { .fm-ladder { max-inline-size: 100%; overflow-x: auto; scrollbar-width: thin; border-radius: var(--radius-sm); } .fm-ladder button { flex: none; white-space: nowrap; } }
   .fm-mini { position: absolute; inset-block-end: var(--sp-3); inset-inline-start: var(--sp-3); inline-size: 10.5rem; block-size: 7.5rem; border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface); cursor: pointer; }
   .fm-mini[hidden] { display: none; }
   /* Its top sits under the measured HUD (style:top), so it never covers the crumbs or the ladder. */

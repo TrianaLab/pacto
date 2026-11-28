@@ -261,7 +261,7 @@ describe('GraphView — product Operational Graph', () => {
     const { target, component } = mountView({ kind: 'owner', sel: 'domain-a/web' });
     await vi.waitFor(() => expect(q(target, '[data-testid="graph-edges"]')).toBeTruthy());
     const legend = qa(target, '[data-testid="graph-legend-toggle"]').map((b) => b.textContent || '');
-    expect(legend.some((t) => /Inferred: one end has no contract, or read from configuration/.test(t))).toBe(true);
+    expect(legend.some((t) => /Inferred, not declared/.test(t))).toBe(true);
     expect(legend.some((t) => /Expected, not observed/.test(t))).toBe(true);
     const diffs = qa(target, '[data-testid="edge-difference"]').map((b) => b.textContent || '');
     expect(diffs.some((t) => /Inferred from configuration/.test(t))).toBe(true);

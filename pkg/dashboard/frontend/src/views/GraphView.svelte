@@ -246,7 +246,7 @@
       { key: 'state:expected-not-observed', label: 'Expected, not observed', cls: 'lg-edge lg-eno' },
       { key: 'state:drift', label: 'Observed, not expected', cls: 'lg-edge lg-drift' },
       { key: 'state:insufficient', label: 'Insufficient evidence', cls: 'lg-edge lg-insufficient' },
-      { key: 'state:inferred', label: 'Inferred: one end has no contract, or read from configuration', cls: 'lg-edge lg-inferred' },
+      { key: 'state:inferred', label: 'Inferred, not declared', hint: 'One end has no contract, or the link was read from configuration', cls: 'lg-edge lg-inferred' },
     ] },
     { title: 'Behavior', items: [
       { key: 'behavior:refused', label: 'Refuses a required guarantee', cls: 'lg-edge lg-refused' },
@@ -596,6 +596,7 @@
                     onclick={() => toggleLegend(it.key)}
                     data-testid="graph-legend-toggle"
                     data-legend-key={it.key}
+                    title={it.hint}
                   ><span class={it.cls} aria-hidden="true"></span> {it.label}</button>
                 {/each}
               {/each}

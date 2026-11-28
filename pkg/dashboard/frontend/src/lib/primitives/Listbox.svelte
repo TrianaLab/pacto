@@ -177,7 +177,7 @@
   {#if multiple && picked.length}
     <span class="lb-chips">
       {#each picked.slice(0, CHIPS) as o (o.value)}
-        <span class="lb-chip" data-chip={o.value}><bdi>{o.label}</bdi><button type="button" class="lb-chip-x" aria-label={`Remove ${o.label}`} title={`Remove ${o.label}`}
+        <span class="lb-chip" data-chip={o.value} title={o.label}><bdi>{o.label}</bdi><button type="button" class="lb-chip-x" aria-label={`Remove ${o.label}`} title={`Remove ${o.label}`}
           onclick={() => set(values.filter((v) => v !== o.value))} {disabled}>×</button></span>
       {/each}
       {#if picked.length > CHIPS}<span class="lb-chip-more">+{picked.length - CHIPS}</span>{/if}

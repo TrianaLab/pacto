@@ -111,8 +111,6 @@ export const CSS_BUDGET_OVER: Record<string, number> = {
 };
 
 export const LAYOUT_COHESION_PENDING: Record<'stretchedGroup' | 'unthemedField', string[]> = {
-  // A wrapped segmented row (SegFilter, the map's Group by) keeps its box at the full
-  // width with the last row short: the page phase that redraws it fixes the control.
-  stretchedGroup: ['fleet', 'fleet-entity:revision', 'fleet-feed', 'fleet-overview'],
+  stretchedGroup: [],
   unthemedField: [],
 };
