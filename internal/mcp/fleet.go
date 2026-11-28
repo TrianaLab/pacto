@@ -165,10 +165,12 @@ func viewQuery(ctx context.Context, req *mcpsdk.CallToolRequest, src FleetQueryS
 }
 
 // addFleetTool registers one fleet tool: answered from the current (viewed)
-// query and, with a dashboard URL, linked to the dashboard.
-func addFleetTool[A any](server *mcpsdk.Server, tool *mcpsdk.Tool, src FleetQuerySource, opts FleetOptions, h func(*fleet.Query) mcpsdk.ToolHandlerFor[A, any]) {
+// query, with a dashboard URL linked to the dashboard, and within the
+// budget table's cap (budgeted), shrunk as spec says when one is passed.
+func addFleetTool[A any](server *mcpsdk.Server, tool *mcpsdk.Tool, src FleetQuerySource, opts FleetOptions, h func(*fleet.Query) mcpsdk.ToolHandlerFor[A, any], spec ...budgetSpec[A]) {
 	tool.Annotations = readOnly(true)
-	addTool(server, tool, linkHrefs(tool.Name, hrefPrefix(opts), viewed(src, opts.View, h)))
+	withDetail(tool)
+	addTool(server, tool, budgeted(tool.Name, linkHrefs(tool.Name, hrefPrefix(opts), viewed(src, opts.View, h)), append(spec, budgetSpec[A]{})[0]))
 }
 
 // hrefPrefix is the dashboard base every href is prefixed with, empty without
@@ -186,26 +188,26 @@ func hrefPrefix(opts FleetOptions) string {
 // only a tool it does.
 func registerFleetTools(server *mcpsdk.Server, src FleetQuerySource, opts FleetOptions, served func(string) bool) {
 	link := opts.DashboardURL != ""
-	addFleetTool(server, fleetSearchTool(), src, opts, fleetSearchHandler)
+	addFleetTool(server, fleetSearchTool(), src, opts, fleetSearchHandler, pagedSpec[fleetSearchArgs]())
 	addFleetTool(server, fleetGetTool(), src, opts, fleetGetHandler)
 	addFleetTool(server, fleetGraphTool(), src, opts, fleetGraphHandler)
-	addFleetTool(server, fleetStatusTool(), src, opts, fleetStatusHandler)
+	addFleetTool(server, fleetStatusTool(), src, opts, fleetStatusHandler, pagedSpec[fleetStatusArgs]())
 	addFleetTool(server, fleetExplainTool(), src, opts, fleetExplainHandler)
 	addFleetTool(server, fleetEntitiesTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetEntitiesArgs, any] {
 		return fleetEntitiesHandler(q, link)
-	})
+	}, pagedSpec[fleetEntitiesArgs]())
 	addFleetTool(server, fleetEntityTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetEntityArgs, any] {
 		return fleetEntityHandler(q, link, opts.Reached, served)
 	})
 	addFleetTool(server, fleetAttentionTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetAttentionArgs, any] {
 		return fleetAttentionHandler(q, link, served)
-	})
+	}, pagedSpec[fleetAttentionArgs]())
 	addFleetTool(server, fleetNeighborhoodTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetNeighborhoodArgs, any] {
 		return fleetNeighborhoodHandler(q, link)
 	})
 	addFleetTool(server, fleetMapTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetMapArgs, any] {
 		return fleetMapHandler(q, link)
-	})
+	}, pagedSpec[fleetMapArgs]())
 	addFleetTool(server, fleetVersionsTool(), src, opts, fleetVersionsHandler)
 	addFleetTool(server, fleetOverviewTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[struct{}, any] {
 		return fleetOverviewHandler(q, link, served)

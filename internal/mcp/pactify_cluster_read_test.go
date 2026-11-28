@@ -37,7 +37,7 @@ func TestPactifyClusterBoundWindowContinue(t *testing.T) {
 	got, _ := stubPactifyCluster(t)
 	res := callTool(t, "pacto_create", map[string]any{"name": "d", "path": "drafts", "pactify": true, "cluster": true,
 		"max_items": 7, "call_window": "2h", "continue": "tok"})
-	if res.IsError || !strings.Contains(resultText(t, res), `"continue": "next"`) {
+	if res.IsError || !strings.Contains(resultText(t, res), `"continue":"next"`) {
 		t.Fatalf("%s", resultText(t, res))
 	}
 	if got.MaxItems != 7 || got.CallWindow != 2*time.Hour || got.Continue != "tok" || got.Out != "drafts" {

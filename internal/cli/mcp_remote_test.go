@@ -436,12 +436,12 @@ func TestRemoteDeliveryPassesAssertedOnBehalfOf(t *testing.T) {
 	}
 	// The actor is the reviewed agent; on_behalf_of is the argument, as asserted.
 	body := propose(`"namespace":"prod","stage":"payments-prod","to":"` + cliB + `","on_behalf_of":"erin"`)
-	expect(t, strings.Contains(body, `\"onBehalfOf\": {\n        \"user\": \"erin\"`) &&
-		strings.Contains(body, `\"user\": \"system:serviceaccount:agents:bot\"`), "asserted on_behalf_of: %s", body)
+	expect(t, strings.Contains(body, `\"onBehalfOf\":{\"user\":\"erin\"`) &&
+		strings.Contains(body, `\"user\":\"system:serviceaccount:agents:bot\"`), "asserted on_behalf_of: %s", body)
 	// Without the argument nothing fills it in: not the token, not the review,
 	// so the agent's propose is refused for naming nobody.
 	body = propose(`"namespace":"prod","stage":"payments-prod","to":"` + cliB + `"`)
-	expect(t, strings.Contains(body, "an agent must name the person it acts for") && !strings.Contains(body, `\"onBehalfOf\": {`) &&
+	expect(t, strings.Contains(body, "an agent must name the person it acts for") && !strings.Contains(body, `\"onBehalfOf\":{`) &&
 		!strings.Contains(body, "agent@example.com"), "no derived on_behalf_of: %s", body)
 }
 
@@ -531,8 +531,8 @@ func TestRemoteComposedPerCaller(t *testing.T) {
 		strings.Contains(tools, "pacto_capabilities"), "the agent's composed tools: %s", tools)
 	expect(t, strings.Contains(entities, "orders") && slices.Contains(asked, user), "the agent reads the fleet as itself: %s %v", entities, asked)
 	caps := post(t, h, "good", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pacto_capabilities","arguments":{}}}`).Body.String()
-	expect(t, strings.Contains(caps, `\"callerSource\": \"reviewed\"`) && strings.Contains(caps, `\"user\": \"`+user+`\"`) &&
-		strings.Contains(caps, `\"class\": \"agent\"`) && strings.Contains(caps, `\"transport\": \"http\"`), "capabilities: %s", caps)
+	expect(t, strings.Contains(caps, `\"callerSource\":\"reviewed\"`) && strings.Contains(caps, `\"user\":\"`+user+`\"`) &&
+		strings.Contains(caps, `\"class\":\"agent\"`) && strings.Contains(caps, `\"transport\":\"http\"`), "capabilities: %s", caps)
 
 	// A person on the next request: read-only delivery and their own view.
 	user = "https://idp#carol"

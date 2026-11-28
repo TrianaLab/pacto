@@ -24,6 +24,10 @@ func (p pageArgs) cursorPin() (string, error) {
 	return fleet.CursorSnapshot(p.Cursor)
 }
 
+// paging is p, so budgeted can read and set the page size of any arguments
+// that embed pageArgs (pagedSpec).
+func (p *pageArgs) paging() *pageArgs { return p }
+
 // pageProps are the schema properties of pageArgs.
 func pageProps() map[string]property {
 	d := fleet.Budgets().Defaults

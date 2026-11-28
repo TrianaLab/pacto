@@ -90,6 +90,7 @@ const (
 	whyStatsRecords = "the records behind one number of the Metrics page; pacto stats and pacto_stats answer totals"
 	whyMapPage      = "the dashboard asks a group's page on its own route; the CLI and MCP take the same --group-by with --group"
 	whyCursorPage   = "the dashboard pages by offset inside one loaded snapshot"
+	whyDetail       = "an agent's answer has a byte cap that detail full raises; the CLI prints and the dashboard reads the whole answer"
 	whyLiveCursor   = "the dashboard pages a delivery view by offset; delivery reads Stages live, so the CLI and MCP cursor pins nothing"
 	whyMigrateLocal = "a repository-wide rewrite of pacto.yaml files is a local CLI step; pacto_edit raises the version of the contract it edits and the dashboard writes no contract files"
 )
@@ -97,7 +98,20 @@ const (
 // surfaceRows maps every CLI flag, MCP argument and dashboard parameter of
 // the fleet, delivery, impact and contract surfaces to its concept. A story
 // that adds one adds its row here in the same commit.
-var surfaceRows = slices.Concat(fleetRows(), fleetDetailRows(), impactRows(), deliveryRows(), deliveryWriteRows(), deliveryViewRows(), authoringRows(), statsRows(), publishRows(), evidenceRows(), ciRows(), declareRows(), claimRows(), offeringRows(), acceptRows(), clusterRows(), createServiceRows(), blockRows())
+var surfaceRows = slices.Concat(fleetRows(), fleetDetailRows(), impactRows(), deliveryRows(), deliveryWriteRows(), deliveryViewRows(), authoringRows(), statsRows(), publishRows(), evidenceRows(), ciRows(), declareRows(), claimRows(), offeringRows(), acceptRows(), clusterRows(), createServiceRows(), blockRows(), detailRows())
+
+// detailRows map the detail argument of every MCP read budgeted answers:
+// it raises the agent's answer cap, which the other surfaces do not have.
+func detailRows() []surfaceRow {
+	var out []surfaceRow
+	for _, tool := range []string{"pacto_fleet_search", "pacto_fleet_get", "pacto_fleet_graph", "pacto_fleet_status", "pacto_fleet_explain",
+		"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_attention", "pacto_fleet_neighborhood", "pacto_fleet_map", "pacto_fleet_versions",
+		"pacto_fleet_overview", "pacto_fleet_revision_document", "pacto_delivery_caller", "pacto_delivery_inbox", "pacto_delivery_environments",
+		"pacto_delivery_autonomy", "pacto_delivery_published", "pacto_delivery_refusals", "pacto_delivery_trust"} {
+		out = append(out, surfaceRow{MCP: tool + ".detail", Reason: whyDetail})
+	}
+	return out
+}
 
 func fleetRows() []surfaceRow {
 	return slices.Concat(

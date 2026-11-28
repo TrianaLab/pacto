@@ -244,7 +244,7 @@ func TestDashboardMCPProposeUsesCallerToken(t *testing.T) {
 	w, h := newDashMCP(t)
 	body := post(t, h, "agent", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pacto_delivery_operation_propose","arguments":{`+
 		`"namespace":"prod","stage":"payments-prod","to":"`+cliB+`","on_behalf_of":"erin"}}}`).Body.String()
-	expect(t, strings.Contains(body, `\"user\": \"`+agentSA+`\"`), "propose: %s", body)
+	expect(t, strings.Contains(body, `\"user\":\"`+agentSA+`\"`), "propose: %s", body)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	expect(t, len(w.created) > 0 && !slices.ContainsFunc(w.created, func(tok string) bool { return tok != "agent" }), "creators: %v", w.created)
@@ -273,9 +273,9 @@ func TestDashboardMCPInferredRowsKeepProvenance(t *testing.T) {
 	w.readers["alice"] = false
 	h := w.mcp(t)
 	text, isErr := remoteCall(t, h, "viewer", "pacto_fleet_entities", `{"declaration":"inferred"}`)
-	expect(t, !isErr && strings.Contains(text, billingName) && strings.Contains(text, `"declaration": "inferred"`), "viewer reads the inferred row: %s", text)
+	expect(t, !isErr && strings.Contains(text, billingName) && strings.Contains(text, `"declaration":"inferred"`), "viewer reads the inferred row: %s", text)
 	text, _ = remoteCall(t, h, "viewer", "pacto_fleet_graph", `{"service":"`+billingName+`"}`)
-	expect(t, strings.Contains(text, `"completeness": "partial"`) && strings.Contains(text, string(fleet.LimitationServiceInferred)), "an inferred graph is partial: %s", text)
+	expect(t, strings.Contains(text, `"completeness":"partial"`) && strings.Contains(text, string(fleet.LimitationServiceInferred)), "an inferred graph is partial: %s", text)
 	text, _ = remoteCall(t, h, "person", "pacto_fleet_entities", `{"declaration":"inferred"}`)
 	expect(t, !strings.Contains(text, "billing"), "the view hides it from alice: %s", text)
 }
@@ -516,7 +516,7 @@ func TestDashboardMCPInstallationCapability(t *testing.T) {
 	m := installationMCP(t, dashboard.Options{MCPServed: true, MCPSource: dashboardMCPSource})
 	expect(t, m.Served && m.Source == "this dashboard, at /mcp", "installation.mcp %+v", m)
 	text, _ := remoteCall(t, h, "person", "pacto_capabilities", "{}")
-	expect(t, strings.Contains(text, `"served": true`) && strings.Contains(text, "this MCP server, over http"), "pacto_capabilities: %s", text)
+	expect(t, strings.Contains(text, `"served":true`) && strings.Contains(text, "this MCP server, over http"), "pacto_capabilities: %s", text)
 }
 
 // TestBothHTTPServersRegisterSameTools: pacto mcp -t http --fleet --delivery

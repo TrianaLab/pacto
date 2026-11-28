@@ -308,19 +308,21 @@ func TestDeliveryReadToolsMirrorRouteParams(t *testing.T) {
 		tool := tools["pacto_delivery_"+route]
 		expect(t, tool != nil && strings.Contains(tool.Description, op.Description), "%s: description %q lacks %q", route, tool.Description, op.Description)
 		props, _ := tool.InputSchema.(map[string]any)["properties"].(map[string]any)
-		// The wrapper's own paging arguments never reach the route: a paged
-		// route's tool takes cursor and page_size beside the route's, and
-		// describes offset and limit as deprecated.
-		wrapper := 0
+		// The wrapper's own arguments never reach the route: every tool takes
+		// detail (its answer cap), a paged route's tool also cursor and
+		// page_size beside the route's, and describes offset and limit as
+		// deprecated.
+		wrapper := 1
+		expect(t, props["detail"] != nil, "%s: no detail", route)
 		if pactomcp.DeliveryReadPaged(route) {
-			wrapper = 2
+			wrapper = 3
 			expect(t, props["cursor"] != nil && props["page_size"] != nil, "%s: no cursor and page_size", route)
 		}
 		expect(t, len(props) == len(op.Parameters)+wrapper, "%s: %d arguments, the route takes %d", route, len(props), len(op.Parameters))
 		for _, p := range op.Parameters {
 			got, _ := props[p.Name].(map[string]any)
 			desc, _ := got["description"].(string)
-			if wrapper > 0 && (p.Name == "offset" || p.Name == "limit") {
+			if wrapper > 1 && (p.Name == "offset" || p.Name == "limit") {
 				desc = strings.TrimPrefix(desc, "Deprecated: use cursor and page_size; removed in the next minor release. ")
 			}
 			expect(t, p.In == "query" && got != nil && desc == p.Description, "%s %s: %v, want %q", route, p.Name, got, p.Description)

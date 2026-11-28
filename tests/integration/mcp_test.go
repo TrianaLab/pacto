@@ -115,7 +115,7 @@ func TestMCPCheck(t *testing.T) {
 
 	result := mcpCallTool(t, svc, "pacto_check", map[string]any{"path": postgresPath})
 	text := mcpResultText(t, result)
-	assertContains(t, text, `"valid": true`)
+	assertContains(t, text, `"valid":true`)
 	assertContains(t, text, "postgres-pacto")
 }
 
@@ -200,9 +200,9 @@ func TestMCPCreateFromGoldenPath(t *testing.T) {
 	if res.IsError {
 		t.Fatalf("pacto_create from: %s", text)
 	}
-	assertContains(t, text, `"mode": "template"`)
+	assertContains(t, text, `"mode":"template"`)
 	assertContains(t, text, "a directory carries no signature")
-	assertContains(t, text, `"name": "dockerfile"`)
+	assertContains(t, text, `"name":"dockerfile"`)
 	data, err := os.ReadFile(filepath.Join(out, "pacto.yaml"))
 	if err != nil {
 		t.Fatal(err)

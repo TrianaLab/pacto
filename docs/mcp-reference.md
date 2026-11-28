@@ -69,6 +69,50 @@ With `--dashboard-url <url>`, each entity in a `pacto_fleet_*` answer except
 `pacto_fleet_get` and `pacto_fleet_explain` carries an `href` to its page on
 that dashboard, as does each contracted `pacto_impact` consumer.
 
+### Answer size and paging
+
+- A fleet or delivery read answers within 8192 bytes of the encoded result
+  (text plus structured content), or 65536 with `detail: full`.
+- An answer over its cap says so in `capped`: `omitted` counts the items or
+  keys of each part it left out and `rest` is the call that returns more, the
+  next page by `cursor` or `detail: full`.
+- `meta` keeps `asOf`, `completeness` and every limitation, and `pacto_impact`
+  is never shortened.
+- Every list takes `cursor` and `page_size` (50 by default, at most 500).
+
+The committed budget per read, which `make test-fleet-budgets` checks:
+
+<!-- budgets:start -->
+| Surface | Read | Bytes | ms at 3000 | ms at 10000 | Note |
+|---|---|---|---|---|---|
+| mcp | `pacto_fleet_search` | 8192 | 100 | 100 |  |
+| mcp | `pacto_fleet_get` | 8192 | 100 | 100 |  |
+| mcp | `pacto_fleet_graph` | 8192 | 100 | 100 |  |
+| mcp | `pacto_fleet_status` | 8192 | 150 | 250 |  |
+| mcp | `pacto_fleet_explain` | 8192 | 100 | 100 |  |
+| mcp | `pacto_fleet_entities` | 8192 | 200 | 500 |  |
+| mcp | `pacto_fleet_entity` | 8192 | 200 | 450 |  |
+| mcp | `pacto_fleet_attention` | 8192 | 100 | 150 |  |
+| mcp | `pacto_fleet_neighborhood` | 8192 | 100 | 100 |  |
+| mcp | `pacto_fleet_map` | 8192 | 150 | 350 |  |
+| mcp | `pacto_fleet_versions` | 8192 | 100 | 100 | the generated fleet declares no offering: one offering's versions, bounded per provider |
+| mcp | `pacto_fleet_overview` | 8192 | 300 | 500 |  |
+| mcp | `pacto_fleet_revision_document` | 8192 | 100 | 100 | the generated fleet publishes no document: one document a revision lists, as published |
+| cli | `fleet search` | 53248 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
+| cli | `fleet get` | 20480 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
+| cli | `fleet graph` | 16384 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
+| cli | `fleet status` | 69632 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
+| cli | `fleet explain` | 4096 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
+| cli | `fleet entities` | 204800 | 150 | 550 | --output-format json prints the whole answer; --page-size pages a list |
+| cli | `fleet entity` | 376832 | 200 | 750 | --output-format json prints the whole answer; --page-size pages a list |
+| cli | `fleet attention` | 221184 | 100 | 150 | --output-format json prints the whole answer; --page-size pages a list |
+| cli | `fleet neighborhood` | 28672 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
+| cli | `fleet map` | 409600 | 100 | 600 | --output-format json prints the whole answer; --page-size pages a list |
+| cli | `fleet overview` | 32768 | 200 | 600 | --output-format json prints the whole answer; --page-size pages a list |
+| cli | `fleet offerings` | 4096 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
+| cli | `fleet providers` | 4096 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
+<!-- budgets:end -->
+
 ## Combine modes
 
 A bundle reference, `--fleet` and `--delivery` combine in one server:

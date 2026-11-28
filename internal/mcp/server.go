@@ -203,9 +203,10 @@ func jsonResult(v any) (*mcpsdk.CallToolResult, error) {
 	return r, nil
 }
 
-// jsonText is v as indented JSON text content and nothing else.
+// jsonText is v as compact JSON text content and nothing else: compact JSON
+// costs an agent about a quarter fewer tokens than indented JSON.
 func jsonText(v any) (*mcpsdk.CallToolResult, error) {
-	data, err := json.MarshalIndent(v, "", "  ")
+	data, err := json.Marshal(v)
 	if err != nil {
 		return nil, fmt.Errorf("marshaling result: %w", err)
 	}

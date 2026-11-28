@@ -230,7 +230,7 @@ func TestFleetMapSameAnswerEverywhere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, res := callTool(t, server, "pacto_fleet_map", map[string]any{"group_by": "environment"})
+	_, res := callTool(t, server, "pacto_fleet_map", map[string]any{"group_by": "environment", "detail": "full"})
 	var mcpAns fleet.FleetMap
 	if err := json.Unmarshal([]byte(res.Content[0].(*mcpsdk.TextContent).Text), &mcpAns); err != nil {
 		t.Fatal(err)

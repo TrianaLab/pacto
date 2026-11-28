@@ -159,22 +159,36 @@ func (r deliveryRead) tool() *mcpsdk.Tool {
 	return t
 }
 
-// registerDeliveryReads adds one read-only tool per delivery read route.
+// registerDeliveryReads adds one read-only tool per delivery read route,
+// each within the budget table's cap (budgeted): a paged route is read again
+// at a smaller page_size, which becomes the route's limit.
 func registerDeliveryReads(server *mcpsdk.Server, reads DeliveryReads) {
 	for _, r := range deliveryReadTools {
-		addTool(server, r.tool(), func(ctx context.Context, _ *mcpsdk.CallToolRequest, a map[string]any) (*mcpsdk.CallToolResult, any, error) {
+		var spec budgetSpec[map[string]any]
+		if r.paged() {
+			spec.page = func(a map[string]any, n int) map[string]any {
+				c := maps.Clone(a)
+				c["page_size"] = float64(n)
+				return c
+			}
+		}
+		t := r.tool()
+		withDetail(t)
+		addTool(server, t, budgeted(t.Name, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a map[string]any) (*mcpsdk.CallToolResult, any, error) {
 			read := reads
 			if r.paged() {
 				read = func(ctx context.Context, route string, q url.Values) (json.RawMessage, error) {
 					return ReadDeliveryPage(ctx, reads, route, q)
 				}
 			}
-			body, err := read(ctx, r.route, queryOf(a))
+			q := queryOf(a)
+			q.Del("detail") // the wrapper's, never the route's
+			body, err := read(ctx, r.route, q)
 			if err != nil {
 				return nil, nil, err
 			}
 			return textResult(string(body)), nil, nil
-		})
+		}, spec))
 	}
 }
 

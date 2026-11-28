@@ -1406,8 +1406,20 @@ func (q *Query) Attention(f AttentionFilter) (*AttentionList, error) {
 // attentionList filters, sorts and pages already collected attention items.
 func (q *Query) attentionList(items []AttentionItem, f AttentionFilter) *AttentionList {
 	filtered := items[:0:0]
+	// The owner question walks a service's revisions, so it is asked once per
+	// service, never once per item: an owner page at 3000 services answered in
+	// 700 ms before.
+	byService := map[string]bool{}
 	for _, it := range items {
-		if q.attentionMatches(it, f) {
+		if !q.attentionMatches(it, f) {
+			continue
+		}
+		ok, seen := byService[it.Service]
+		if !seen {
+			ok = q.attentionServiceMatches(it.Service, f)
+			byService[it.Service] = ok
+		}
+		if ok {
 			filtered = append(filtered, it)
 		}
 	}
@@ -1660,8 +1672,10 @@ func (q *Query) unresolvedAttention() []AttentionItem {
 	return out
 }
 
-// attentionMatches applies the filter's guards to one item. An empty filter field
-// matches anything (via optEq), so only set fields constrain the result.
+// attentionMatches applies the filter's guards on one item's own fields. An
+// empty filter field matches anything (via optEq), so only set fields
+// constrain the result; attentionServiceMatches asks the rest of the item's
+// service.
 func (q *Query) attentionMatches(it AttentionItem, f AttentionFilter) bool {
 	fields := [][2]string{
 		{f.Category, it.Category},
@@ -1677,12 +1691,15 @@ func (q *Query) attentionMatches(it AttentionItem, f AttentionFilter) bool {
 			return false
 		}
 	}
-	if f.StaleOnly && it.Code != "STALE_EVIDENCE" {
-		return false
-	}
-	return (f.Owner == "" || q.serviceOwnedBy(it.Service, f.Owner)) &&
-		(f.OwnerKey == "" || q.serviceOwnedByKey(it.Service, f.OwnerKey)) &&
-		(f.BusinessDomain == "" || q.serviceInBusinessDomain(it.Service, f.BusinessDomain))
+	return !f.StaleOnly || it.Code == "STALE_EVIDENCE"
+}
+
+// attentionServiceMatches applies the filter's owner and business domain
+// guards to the service an item is about.
+func (q *Query) attentionServiceMatches(svc string, f AttentionFilter) bool {
+	return (f.Owner == "" || q.serviceOwnedBy(svc, f.Owner)) &&
+		(f.OwnerKey == "" || q.serviceOwnedByKey(svc, f.OwnerKey)) &&
+		(f.BusinessDomain == "" || q.serviceInBusinessDomain(svc, f.BusinessDomain))
 }
 
 // serviceInBusinessDomain reports whether the service is in the business domain,

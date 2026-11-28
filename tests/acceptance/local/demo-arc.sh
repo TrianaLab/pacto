@@ -186,7 +186,7 @@ MCP_OUT="$({ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","param
              sleep 2; } | "$BIN" mcp "$DB" --base-url "http://127.0.0.1:$PORT" 2>/dev/null || true)"
 # Single-quoted: the tool result is JSON inside JSON, so the bytes on the wire
 # carry the escaping. The Date header and the version string are not assertable.
-assert_contains "$MCP_OUT" '\"StatusCode\": 200'         "the agent's tool call reaches the same live server"
+assert_contains "$MCP_OUT" '\"StatusCode\":200'         "the agent's tool call reaches the same live server"
 assert_contains "$MCP_OUT" '\\\"status\\\":\\\"ok\\\"'   "and gets that server's real health body back"
 
 # A Backstage catalog location reads the same fleet as YAML. The first snapshot

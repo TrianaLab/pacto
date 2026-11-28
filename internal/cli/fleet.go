@@ -346,8 +346,10 @@ func deliveryNarrowing(list []string) string {
 	return ""
 }
 
-// buildQuery assembles the snapshot and returns a pure query over it.
-func buildQuery(cmd *cobra.Command, svc *app.Service) (*fleet.Query, error) {
+// buildQuery assembles the snapshot and returns a pure query over it. A var
+// so the budget test (TestAgentBudgetCLI) times each command over one
+// generated snapshot, its build excluded.
+var buildQuery = func(cmd *cobra.Command, svc *app.Service) (*fleet.Query, error) {
 	snap, err := svc.Fleet(cmd.Context(), fleetOptions(cmd))
 	if err != nil {
 		return nil, err

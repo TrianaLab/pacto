@@ -63,7 +63,7 @@ type entitiesPage struct {
 
 func callEntities(t *testing.T, server *mcpsdk.Server, args map[string]any) (entitiesPage, *mcpsdk.CallToolResult) {
 	t.Helper()
-	res := callToolOn(t, server, "pacto_fleet_entities", args)
+	res := callFull(t, server, "pacto_fleet_entities", args)
 	var p entitiesPage
 	if !res.IsError {
 		decode(t, res, &p)
@@ -161,7 +161,7 @@ func TestCursorInvalidRefusals(t *testing.T) {
 	wantRefusal(t, res, refusal.CursorInvalid)
 	_, res = callEntities(t, server, map[string]any{"page_size": 501})
 	wantRefusal(t, res, refusal.ArgumentInvalid)
-	res = callToolOn(t, server, "pacto_fleet_search", map[string]any{"page_size": -1})
+	res = callFull(t, server, "pacto_fleet_search", map[string]any{"page_size": -1})
 	wantRefusal(t, res, refusal.ArgumentInvalid)
 }
 
@@ -170,7 +170,7 @@ func TestCursorWithOffsetRefused(t *testing.T) {
 	p1, _ := callEntities(t, server, map[string]any{"kind": "service", "page_size": 50})
 	_, res := callEntities(t, server, map[string]any{"kind": "service", "cursor": p1.NextCursor, "offset": 10})
 	wantRefusal(t, res, refusal.ArgumentInvalid)
-	res = callToolOn(t, server, "pacto_fleet_search", map[string]any{"cursor": p1.NextCursor, "offset": 10})
+	res = callFull(t, server, "pacto_fleet_search", map[string]any{"cursor": p1.NextCursor, "offset": 10})
 	wantRefusal(t, res, refusal.ArgumentInvalid)
 }
 
@@ -265,10 +265,10 @@ func TestSearchNextCursorWalksAll(t *testing.T) {
 	var page struct {
 		NextCursor string `json:"nextCursor"`
 	}
-	r := callToolOn(t, server, "pacto_fleet_search", map[string]any{"page_size": 100})
+	r := callFull(t, server, "pacto_fleet_search", map[string]any{"page_size": 100})
 	decode(t, r, &res)
 	decode(t, r, &page)
-	r = callToolOn(t, server, "pacto_fleet_search", map[string]any{"cursor": page.NextCursor})
+	r = callFull(t, server, "pacto_fleet_search", map[string]any{"cursor": page.NextCursor})
 	var rest fleet.SearchResult
 	decode(t, r, &rest)
 	if res.Count != 100 || page.NextCursor == "" || rest.Count != res.Total-100 || rest.Services[0].Key == res.Services[0].Key {

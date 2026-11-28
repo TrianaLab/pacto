@@ -17,6 +17,8 @@ var updateGoldens = flag.Bool("update", false, "rewrite the tool text goldens")
 // TestToolTextContentUnchanged: the text content of five representative
 // tools' success answers stays byte for byte what it was before structured
 // refusals, so no released client sees a change in what it already reads.
+// Answers are compact JSON since the budget table (whitespace only:
+// TestCompactJSONSameValue).
 func TestToolTextContentUnchanged(t *testing.T) {
 	dir := testutil.WriteTestBundle(t)
 	fleetServer := mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(buildFleetQuery(t)), Opts: FleetOptions{}}})

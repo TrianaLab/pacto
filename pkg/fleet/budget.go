@@ -23,13 +23,15 @@ type BudgetDefaults struct {
 }
 
 // Budget is one read's budget on one surface (mcp, cli or http): the answer
-// bytes and the time at 3000 and at 10000 services.
+// bytes and the time at 3000 and at 10000 services, and why the row reads as
+// it does when it departs from the defaults.
 type Budget struct {
 	Surface string `json:"surface"`
 	Read    string `json:"read"`
 	Bytes   int    `json:"bytes"`
 	MS3000  int    `json:"ms3000"`
 	MS10000 int    `json:"ms10000"`
+	Note    string `json:"note,omitempty"`
 }
 
 // BudgetTable is the parsed budgets.json.

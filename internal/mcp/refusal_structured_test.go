@@ -492,9 +492,7 @@ func TestTextSuccessHasStructuredContent(t *testing.T) {
 // under result.
 func TestJSONResultWrapsNonObjects(t *testing.T) {
 	r, _ := jsonResult([]string{"a"})
-	if m, ok := r.StructuredContent.(map[string]any); !ok || string(m["result"].(json.RawMessage)) != `[
-  "a"
-]` {
+	if m, ok := r.StructuredContent.(map[string]any); !ok || string(m["result"].(json.RawMessage)) != `["a"]` {
 		t.Fatalf("%#v", r.StructuredContent)
 	}
 }

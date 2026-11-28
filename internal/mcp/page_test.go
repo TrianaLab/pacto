@@ -89,7 +89,7 @@ func (c listCall) with(more map[string]any) map[string]any {
 func firstMapGroup(t *testing.T, server *mcpsdk.Server) string {
 	t.Helper()
 	var m fleet.FleetMap
-	decode(t, callToolOn(t, server, "pacto_fleet_map", nil), &m)
+	decode(t, callFull(t, server, "pacto_fleet_map", nil), &m)
 	for _, g := range m.Groups {
 		if g.Services >= 8 {
 			return g.Key
@@ -124,11 +124,11 @@ func TestOffsetLimitStillWork(t *testing.T) {
 		{"pacto_fleet_map", map[string]any{"group": firstMapGroup(t, server)}, "nodes"},
 	}
 	for _, c := range calls {
-		old := answerOf(t, callToolOn(t, server, c.tool, c.with(map[string]any{"offset": 3, "limit": 3})))
-		p1 := answerOf(t, callToolOn(t, server, c.tool, c.with(map[string]any{"page_size": 3})))
+		old := answerOf(t, callFull(t, server, c.tool, c.with(map[string]any{"offset": 3, "limit": 3})))
+		p1 := answerOf(t, callFull(t, server, c.tool, c.with(map[string]any{"page_size": 3})))
 		var next string
 		_ = json.Unmarshal(p1["nextCursor"], &next)
-		p2 := answerOf(t, callToolOn(t, server, c.tool, c.with(map[string]any{"cursor": next, "page_size": 3})))
+		p2 := answerOf(t, callFull(t, server, c.tool, c.with(map[string]any{"cursor": next, "page_size": 3})))
 		if next == "" || string(old[c.items]) != string(p2[c.items]) {
 			t.Errorf("%s: offset 3 limit 3 = %s, the cursor's page 2 = %s", c.tool, old[c.items], p2[c.items])
 		}
@@ -140,12 +140,12 @@ func TestOffsetLimitStillWork(t *testing.T) {
 	var old, p2 struct {
 		Items []fleet.StatusItem `json:"items"`
 	}
-	decode(t, callToolOn(t, server, "pacto_fleet_status", map[string]any{"limit": 6}), &old)
+	decode(t, callFull(t, server, "pacto_fleet_status", map[string]any{"limit": 6}), &old)
 	var p1 struct {
 		NextCursor string `json:"nextCursor"`
 	}
-	decode(t, callToolOn(t, server, "pacto_fleet_status", map[string]any{"page_size": 3}), &p1)
-	decode(t, callToolOn(t, server, "pacto_fleet_status", map[string]any{"cursor": p1.NextCursor, "page_size": 3}), &p2)
+	decode(t, callFull(t, server, "pacto_fleet_status", map[string]any{"page_size": 3}), &p1)
+	decode(t, callFull(t, server, "pacto_fleet_status", map[string]any{"cursor": p1.NextCursor, "page_size": 3}), &p2)
 	if len(old.Items) != 6 || len(p2.Items) != 3 || old.Items[3] != p2.Items[0] || old.Items[5] != p2.Items[2] {
 		t.Errorf("status: limit 6 = %v, page 2 = %v", old.Items, p2.Items)
 	}
@@ -164,7 +164,7 @@ func TestAttentionCursorKeepsSeverityOrder(t *testing.T) {
 			Total      int                   `json:"total"`
 			NextCursor string                `json:"nextCursor"`
 		}
-		decode(t, callToolOn(t, server, "pacto_fleet_attention", args), &p)
+		decode(t, callFull(t, server, "pacto_fleet_attention", args), &p)
 		walked = append(walked, p.Items...)
 		if p.NextCursor == "" {
 			break
@@ -193,25 +193,25 @@ func TestAttentionCursorKeepsSeverityOrder(t *testing.T) {
 func TestMapCursorNeedsGroup(t *testing.T) {
 	server := mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(genQuery(t, 400))}})
 	for _, args := range []map[string]any{{"page_size": 5}, {"cursor": "x"}} {
-		if res := callToolOn(t, server, "pacto_fleet_map", args); !res.IsError {
+		if res := callFull(t, server, "pacto_fleet_map", args); !res.IsError {
 			t.Errorf("%v without group must be refused", args)
 		}
 	}
 	var page fleet.MapNodes
-	decode(t, callToolOn(t, server, "pacto_fleet_map", map[string]any{"group": firstMapGroup(t, server)}), &page)
+	decode(t, callFull(t, server, "pacto_fleet_map", map[string]any{"group": firstMapGroup(t, server)}), &page)
 	if page.Limit != 50 {
 		t.Errorf("a group page holds %d by default, want 50", page.Limit)
 	}
-	wantRefusal(t, callToolOn(t, server, "pacto_fleet_map", map[string]any{"group": page.Group, "page_size": 999}), refusal.ArgumentInvalid)
-	if res := callToolOn(t, server, "pacto_fleet_map", map[string]any{"group": "no-such-group", "page_size": 5}); !res.IsError {
+	wantRefusal(t, callFull(t, server, "pacto_fleet_map", map[string]any{"group": page.Group, "page_size": 999}), refusal.ArgumentInvalid)
+	if res := callFull(t, server, "pacto_fleet_map", map[string]any{"group": "no-such-group", "page_size": 5}); !res.IsError {
 		t.Error("an unknown group is refused")
 	}
-	if res := callToolOn(t, server, "pacto_fleet_status", map[string]any{"page_size": 999}); !res.IsError {
+	if res := callFull(t, server, "pacto_fleet_status", map[string]any{"page_size": 999}); !res.IsError {
 		t.Error("a page size past the maximum is refused")
 	}
-	res := callToolOn(t, server, "pacto_fleet_attention", map[string]any{"page_size": 999})
+	res := callFull(t, server, "pacto_fleet_attention", map[string]any{"page_size": 999})
 	wantRefusal(t, res, refusal.ArgumentInvalid)
-	if res := callToolOn(t, server, "pacto_fleet_attention", map[string]any{"kind": "nonsense"}); !res.IsError {
+	if res := callFull(t, server, "pacto_fleet_attention", map[string]any{"kind": "nonsense"}); !res.IsError {
 		t.Error("a malformed attention filter is refused")
 	}
 }
@@ -233,26 +233,26 @@ func jsonInt(n int) string { b, _ := json.Marshal(n); return string(b) }
 func TestDeliveryReadCursorNotPinned(t *testing.T) {
 	r := &stubReads{bodies: map[string]string{"environments": pagedBody(50)}}
 	server := mustNew("test", Authoring{}, Modes{Delivery: &DeliveryMode{API: &stubDelivery{}, Reads: r.reads}})
-	p1 := answerOf(t, callToolOn(t, server, "pacto_delivery_environments", map[string]any{"tier": "prod", "page_size": 50}))
+	p1 := answerOf(t, callFull(t, server, "pacto_delivery_environments", map[string]any{"tier": "prod", "page_size": 50}))
 	var next string
 	_ = json.Unmarshal(p1["nextCursor"], &next)
 	if string(p1["pinned"]) != "false" || next == "" || r.q.Get("limit") != "50" {
 		t.Fatalf("page 1: %v, query %v", p1, r.q)
 	}
 	r.bodies["environments"] = pagedBody(-1)
-	p2 := answerOf(t, callToolOn(t, server, "pacto_delivery_environments", map[string]any{"tier": "prod", "cursor": next}))
+	p2 := answerOf(t, callFull(t, server, "pacto_delivery_environments", map[string]any{"tier": "prod", "cursor": next}))
 	if _, more := p2["nextCursor"]; more || string(p2["pinned"]) != "false" || r.q.Get("offset") != "50" || r.q.Get("limit") != "50" {
 		t.Errorf("page 2: %v, query %v", p2, r.q)
 	}
-	wantRefusal(t, callToolOn(t, server, "pacto_delivery_environments", map[string]any{"tier": "dev", "cursor": next}), refusal.CursorInvalid)
-	wantRefusal(t, callToolOn(t, server, "pacto_delivery_environments", map[string]any{"tier": "prod", "cursor": next, "offset": 5}), refusal.ArgumentInvalid)
-	wantRefusal(t, callToolOn(t, server, "pacto_delivery_published", map[string]any{"page_size": 501}), refusal.ArgumentInvalid)
+	wantRefusal(t, callFull(t, server, "pacto_delivery_environments", map[string]any{"tier": "dev", "cursor": next}), refusal.CursorInvalid)
+	wantRefusal(t, callFull(t, server, "pacto_delivery_environments", map[string]any{"tier": "prod", "cursor": next, "offset": 5}), refusal.ArgumentInvalid)
+	wantRefusal(t, callFull(t, server, "pacto_delivery_published", map[string]any{"page_size": 501}), refusal.ArgumentInvalid)
 	r.bodies["trust"] = `[]`
-	if got := resultText(t, callToolOn(t, server, "pacto_delivery_trust", map[string]any{"page_size": 5})); got != `[]` {
+	if got := resultText(t, callFull(t, server, "pacto_delivery_trust", map[string]any{"page_size": 5})); got != `[]` {
 		t.Errorf("a body that is no object stays as it is: %s", got)
 	}
 	r.err = errors.New("forbidden")
-	if res := callToolOn(t, server, "pacto_delivery_autonomy", map[string]any{"page_size": 5}); !res.IsError {
+	if res := callFull(t, server, "pacto_delivery_autonomy", map[string]any{"page_size": 5}); !res.IsError {
 		t.Error("the route's refusal is the answer")
 	}
 }
@@ -262,20 +262,31 @@ func TestDeliveryReadCursorNotPinned(t *testing.T) {
 func TestDeliveryReadWrapperArgsNotForwarded(t *testing.T) {
 	r := &stubReads{bodies: map[string]string{"published": pagedBody(50)}}
 	server := mustNew("test", Authoring{}, Modes{Delivery: &DeliveryMode{API: &stubDelivery{}, Reads: r.reads}})
-	p1 := answerOf(t, callToolOn(t, server, "pacto_delivery_published", map[string]any{"page_size": 7}))
+	p1 := answerOf(t, callFull(t, server, "pacto_delivery_published", map[string]any{"page_size": 7}))
 	var next string
 	_ = json.Unmarshal(p1["nextCursor"], &next)
-	callToolOn(t, server, "pacto_delivery_published", map[string]any{"cursor": next})
+	callFull(t, server, "pacto_delivery_published", map[string]any{"cursor": next})
 	for _, k := range []string{"cursor", "page_size", "detail"} {
 		if r.q.Has(k) {
 			t.Errorf("%s reached the route: %v", k, r.q)
 		}
 	}
-	callToolOn(t, server, "pacto_delivery_published", map[string]any{"offset": 4, "limit": 2})
+	callFull(t, server, "pacto_delivery_published", map[string]any{"offset": 4, "limit": 2})
 	if want := (url.Values{"offset": {"4"}, "limit": {"2"}}); r.q.Encode() != want.Encode() {
 		t.Errorf("legacy paging reaches the route unchanged: %v", r.q)
 	}
 	if !DeliveryReadPaged("published") || DeliveryReadPaged("inbox") || DeliveryReadPaged("refusals") || DeliveryReadPaged("nope") {
 		t.Error("published pages one list; the inbox, refusals and unknown routes do not")
 	}
+}
+
+// callFull calls tool with detail full: these tests read paging, past an
+// agent's summary cap (budget_test.go reads the cap).
+func callFull(t *testing.T, server *mcpsdk.Server, tool string, args map[string]any) *mcpsdk.CallToolResult {
+	t.Helper()
+	full := map[string]any{"detail": detailFull}
+	for k, v := range args {
+		full[k] = v
+	}
+	return callToolOn(t, server, tool, full)
 }
