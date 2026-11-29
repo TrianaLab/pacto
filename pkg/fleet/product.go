@@ -1271,7 +1271,7 @@ func declareAction(name, namespace string) *NextAction {
 	if len(name) > 253 || !k8sObjectName.MatchString(name) || len(namespace) > 63 || namespace != "" && !k8sNamespace.MatchString(namespace) {
 		return nil
 	}
-	cli := "pacto declare " + name
+	cli := "pacto block plan service --start workload:" + name
 	if namespace != "" {
 		cli += " --namespace " + namespace
 	}

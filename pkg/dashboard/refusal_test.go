@@ -82,7 +82,7 @@ func jsonKeys(v any) map[string]any {
 // TestDashboardRefusalKeepsCommandAndDetail: every dashboard refusal keeps
 // its released key beside the catalog field it repeats.
 func TestDashboardRefusalKeepsCommandAndDetail(t *testing.T) {
-	d := jsonKeys(Refused(refusal.New(refusal.NotAllowed, RequestPath, "no").WithCLI("pacto declare cart")))
+	d := jsonKeys(Refused(refusal.New(refusal.NotAllowed, RequestPath, "no").WithCLI("pacto block plan service --start workload:cart")))
 	a := jsonKeys(AcceptRefused(refusal.New(refusal.AcceptNothingProposed, "service", "nothing")))
 	c := jsonKeys(CreateRefused(refusal.New(refusal.ParameterOutOfRange, "configurations[db].values.storageGi", "too big").WithClosest("1000")))
 	e := jsonKeys(RefuseAt(http.StatusConflict, refusal.PlanStale, "intentDigest", "moved"))
@@ -90,7 +90,7 @@ func TestDashboardRefusalKeepsCommandAndDetail(t *testing.T) {
 		name      string
 		got, want any
 	}{
-		{"declare cli", d["cli"], "pacto declare cart"}, {"declare command", d["command"], "pacto declare cart"}, {"declare path", d["path"], RequestPath},
+		{"declare cli", d["cli"], "pacto block plan service --start workload:cart"}, {"declare command", d["command"], "pacto block plan service --start workload:cart"}, {"declare path", d["path"], RequestPath},
 		{"accept command", a["command"], a["cli"]}, {"create path", c["path"], "configurations[db].values.storageGi"},
 		{"create field", c["field"], c["path"]}, {"create closest", c["closest"], "1000"},
 		{"delivery detail", e["detail"], "moved"}, {"delivery message", e["message"], "moved"},

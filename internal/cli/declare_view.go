@@ -118,5 +118,5 @@ func hiddenRefusal(service string, err error) error {
 	if !baselineRefusal(err) || !errors.As(err, &de) {
 		return err
 	}
-	return refusal.New(de.Code, "service", "the published baseline of "+service+" is hidden: you may not read it in the fleet; run pacto declare on your machine").WithCLI(de.CLI)
+	return refusal.New(de.Code, "service", "the published baseline of "+service+" is hidden: you may not read it in the fleet; run pacto block plan on your machine").WithCLI(de.CLI)
 }

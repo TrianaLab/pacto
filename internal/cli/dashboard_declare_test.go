@@ -164,7 +164,7 @@ func TestDashboardDeclarePlanShowsFilesAndDrafts(t *testing.T) {
 	expect(t, strings.Contains(p.Contract.Text, "name: invoices") && strings.Contains(p.Record.Text, "declaration"), "files %+v %+v", p.Contract, p.Record)
 	expect(t, ans.Signing.Mode == "none" && ans.Signing.Reason == "run the command in your terminal to sign", "signing %+v", ans.Signing)
 	expect(t, ans.Write.Available && ans.SignTicket == "", "write %+v ticket %q", ans.Write, ans.SignTicket)
-	expect(t, ans.Command == "pacto declare invoices --namespace billing --registry "+h.w.host+"/acme --accept ledger --intent "+p.IntentDigest, "command %q", ans.Command)
+	expect(t, ans.Command == "pacto block publish service --start workload:invoices --namespace billing --registry "+h.w.host+"/acme --accept ledger --intent "+p.IntentDigest, "command %q", ans.Command)
 	expect(t, slices.ContainsFunc(p.Ranges, func(r dashboard.DeclareRange) bool { return r.Dependency == "ledger" && r.Accepted }), "ranges %+v", p.Ranges)
 }
 
@@ -174,7 +174,7 @@ func TestDashboardDeclarePlanShowsFilesAndDrafts(t *testing.T) {
 func TestDashboardPlanPRCLI(t *testing.T) {
 	h := newDeclareHost(t, true, true)
 	ans := h.plan(t, dashboard.DeclareInput{Accept: []string{"ledger"}})
-	expect(t, ans.PRCLI == "pacto declare invoices --namespace billing --registry "+h.w.host+"/acme --accept ledger --pr", "prCli %q", ans.PRCLI)
+	expect(t, ans.PRCLI == "pacto block plan service --start workload:invoices --namespace billing --registry "+h.w.host+"/acme --accept ledger --pr", "prCli %q", ans.PRCLI)
 	expect(t, !strings.Contains(ans.PRCLI, "--intent") && !strings.Contains(ans.PRCLI, "--yes"), "prCli %q", ans.PRCLI)
 }
 
@@ -182,7 +182,7 @@ func TestDashboardDeclarePlanRefusal(t *testing.T) {
 	h := newDeclareHost(t, true, true)
 	ans, err := h.d.Plan(h.req(), wl, dashboard.DeclareInput{Accept: []string{"nope"}})
 	expect(t, err == nil && ans.Refusal != nil && ans.Refusal.Code == "RangeNotProposed" && ans.Plan == nil, "%v %+v", err, ans)
-	expect(t, ans.Command == "pacto declare invoices --namespace billing --registry "+h.w.host+"/acme --accept nope", "command %q", ans.Command)
+	expect(t, ans.Command == "pacto block plan service --start workload:invoices --namespace billing --registry "+h.w.host+"/acme --accept nope", "command %q", ans.Command)
 	other := wl
 	other.Cluster = "uid-elsewhere"
 	if _, err := h.d.Plan(h.req(), other, dashboard.DeclareInput{}); err == nil {
@@ -438,7 +438,7 @@ func TestDashboardDeclareDraftThenAcceptEndToEnd(t *testing.T) {
 	out := h.accept(t, wl, dashboard.DeclareAcceptInput{Accept: []string{"ledger"}, IntentDigest: "x", Mode: "draft", FromDraft: ref})
 	expect(t, out.Refusal != nil && out.Refusal.Code == "NotAllowed", "draft of a draft %+v", out)
 	fromDraft := h.plan(t, dashboard.DeclareInput{Accept: []string{"ledger"}, FromDraft: ref})
-	expect(t, strings.HasSuffix(fromDraft.Command, "--from-draft draft-1 --accept ledger") && fromDraft.Plan.IntentDigest != saved.Plan.IntentDigest, "from draft %+v", fromDraft)
+	expect(t, strings.HasSuffix(fromDraft.Command, "--accept ledger --from-draft draft-1") && fromDraft.Plan.IntentDigest != saved.Plan.IntentDigest, "from draft %+v", fromDraft)
 	signed := h.accept(t, wl, dashboard.DeclareAcceptInput{Accept: []string{"ledger"}, IntentDigest: fromDraft.Plan.IntentDigest, Mode: "sign", FromDraft: ref})
 	expect(t, signed.Refusal == nil && signed.Tag == "0.1.0" && signed.Signed, "accepted %+v", signed)
 	expect(t, slices.Equal(slices.Sorted(slices.Values(h.tags(t))), []string{"0.1.0", "draft-1"}), "tags %v", h.tags(t))
@@ -789,7 +789,7 @@ func TestDeclarePlanFromDraftWhereNobodySigns(t *testing.T) {
 	h.accept(t, wl, dashboard.DeclareAcceptInput{Accept: []string{"ledger"}, IntentDigest: p.Plan.IntentDigest, Mode: "draft"})
 	listed := h.plan(t, dashboard.DeclareInput{})
 	fd := h.plan(t, dashboard.DeclareInput{Accept: []string{"ledger"}, FromDraft: &dashboard.DraftRef{Tag: "draft-1", Digest: listed.Drafts[0].Digest}})
-	expect(t, fd.Signing.Mode == "none" && fd.Plan != nil && strings.HasSuffix(fd.Command, "--from-draft draft-1 --accept ledger") &&
+	expect(t, fd.Signing.Mode == "none" && fd.Plan != nil && strings.HasSuffix(fd.Command, "--accept ledger --from-draft draft-1") &&
 		!strings.Contains(fd.Command, "--intent"), "%+v", fd)
 }
 

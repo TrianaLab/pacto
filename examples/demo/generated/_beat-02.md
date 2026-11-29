@@ -47,4 +47,3 @@ pacto fleet search --local examples/demo/bundles --target-state examples/demo/fl
   support-assistant            NotEvaluated owner=support-team   domain=-            offering=-            revs=1 targets=0
   ticketing-service            NonCompliant owner=support-team   domain=-            offering=-            revs=3 targets=1
   warehouse-scanner            Invalid      owner=logistics-team domain=-            offering=-            revs=2 targets=0
-```

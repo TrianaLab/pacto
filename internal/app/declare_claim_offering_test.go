@@ -89,7 +89,7 @@ func TestClaimOfferingOtherOwnerIsDraft(t *testing.T) {
 	req.Offering, req.Fleet = "postgresql", offeringFleet(t, "team-data")
 	res := e.declare(t, req)
 	if !res.Draft || res.Tag != "draft-1" ||
-		!hasNote(res.Plan.Notes, "intends offering postgresql (1 provider, owner team-data): the claim is written as a draft, and a person among team-data members accepts it with pacto claim stripe --registry "+e.host+"/acme --from-draft <tag>") {
+		!hasNote(res.Plan.Notes, "intends offering postgresql (1 provider, owner team-data): the claim is written as a draft, and a person among team-data members accepts it with pacto block plan service --start external:stripe --registry "+e.host+"/acme --from-draft <tag>") {
 		t.Fatalf("%+v", res.Plan)
 	}
 	// The claimer, a default approver but no team-data member, may not
@@ -137,7 +137,7 @@ func TestClaimOfferingProposesNew(t *testing.T) {
 	// providers are unknown, never none, and the claim is a draft.
 	req.Fleet = nil
 	if p, _ := e.plan(t, req); p.State != contract.DeclarationDraft || !hasNote(p.Notes, "intends offering postgresql-legacy (its providers are unknown: the offerings under "+e.host+"/acme were not all read)"+
-		": the claim is written as a draft, and a person among the offering's owners (once they are read) accepts it with pacto claim stripe --registry "+e.host+"/acme --from-draft <tag>") {
+		": the claim is written as a draft, and a person among the offering's owners (once they are read) accepts it with pacto block plan service --start external:stripe --registry "+e.host+"/acme --from-draft <tag>") {
 		t.Fatalf("%+v", p)
 	}
 }

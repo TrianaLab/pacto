@@ -1290,7 +1290,7 @@ recent=$(stats_cli --since 15m --kind publish | jq -r '.runs') || fail "pacto st
 [ "$recent" -ge 1 ] || fail "no run record in the last 15 minutes: the seed did not shift the records to seed time"
 pass "the Metrics page reads $STATS_READ CI run records the seed shifted to seed time, and no operation record"
 
-# pacto declare writes a draft into the demo's own registry and pacto pull checks
+# pacto block publish with a workload start writes a draft into the demo's own registry and pacto pull checks
 # its signature, all inside the dashboard container. A key names no person, so
 # the run writes draft-1, never a version. The stack has no Kubernetes API, so the
 # folder's cluster facts cannot be read again: they are dropped and the plan says
@@ -1309,36 +1309,37 @@ declare_out=$(docker compose -p "$PROJ1" exec -T -e PACTO_INSECURE_REGISTRIES=re
 		"    object: demo/Deployment/invoices" "    callWindow: 24h" "    maxItems: 10000" "fields:" "  - field: service.owner" \
 		"    value: billing" "    source: cluster:label demo/Deployment/invoices app.kubernetes.io/team" "    confidence: likely" \
 		"    asOf: \"2026-11-14T10:02:00Z\"" >pacto.inferred.yaml
-	pacto declare invoices --dir /tmp/declare-invoices --registry registry:5000/demo --sign-key /tmp/declare.key --yes --output-format json' 2>&1) ||
-	fail "pacto declare --sign-key failed in the demo: $declare_out"
-jq -e '.tag == "draft-1" and .draft and (.plan.notes | any(test("cluster")))' <<<"$declare_out" >/dev/null ||
-	fail "pacto declare did not write draft-1 with a note about the dropped cluster facts: $declare_out"
+	pacto block publish service --start workload:invoices --dir /tmp/declare-invoices --registry registry:5000/demo --sign-key /tmp/declare.key --output-format json' 2>&1) ||
+	fail "pacto block publish --sign-key failed in the demo: $declare_out"
+jq -e '.result.tag == "draft-1" and .result.draft and (.result.plan.notes | any(test("cluster")))' <<<"$declare_out" >/dev/null ||
+	fail "pacto block publish did not write draft-1 with a note about the dropped cluster facts: $declare_out"
 pull_out=$(docker compose -p "$PROJ1" exec -T -e PACTO_INSECURE_REGISTRIES=registry:5000 dashboard \
 	pacto pull oci://registry:5000/demo/invoices:draft-1 --verify-key /tmp/declare.pub --output /tmp/declare-pulled 2>&1) ||
-	fail "pacto pull --verify-key refused the draft pacto declare signed: $pull_out"
-pass "pacto declare wrote a key-signed draft-1 with its cluster facts dropped, and pacto pull verified its signature"
+	fail "pacto pull --verify-key refused the draft pacto block publish signed: $pull_out"
+pass "pacto block publish wrote a key-signed draft-1 with its cluster facts dropped, and pacto pull verified its signature"
 
-# pacto claim names stripe's owner through the same declaration. A key names
+# pacto block publish with an external start names stripe's owner through the
+# same declaration. A key names
 # no person, so the claim is draft-1 in registry:5000/demo/stripe and claims
 # nothing: the fleet, reading that repository too, still raises one
 # UNOWNED_EXTERNAL for stripe with the claim action, routed to the default
 # approvers for routing only.
 claim_out=$(docker compose -p "$PROJ1" exec -T -e PACTO_INSECURE_REGISTRIES=registry:5000 dashboard \
-	pacto claim stripe --owner team-platform --registry registry:5000/demo --sign-key /tmp/declare.key --yes --output-format json 2>&1) ||
-	fail "pacto claim --sign-key failed in the demo: $claim_out"
-jq -e '.tag == "draft-1" and .plan.inferredFrom == "external:stripe"' <<<"$claim_out" >/dev/null ||
-	fail "pacto claim did not write draft-1 naming inferredFrom external:stripe: $claim_out"
+	pacto block publish service --start external:stripe --owner team-platform --registry registry:5000/demo --sign-key /tmp/declare.key --output-format json 2>&1) ||
+	fail "the claim with --sign-key failed in the demo: $claim_out"
+jq -e '.result.tag == "draft-1" and .result.plan.inferredFrom == "external:stripe"' <<<"$claim_out" >/dev/null ||
+	fail "the claim did not write draft-1 naming inferredFrom external:stripe: $claim_out"
 claim_pull=$(docker compose -p "$PROJ1" exec -T -e PACTO_INSECURE_REGISTRIES=registry:5000 dashboard \
 	pacto pull oci://registry:5000/demo/stripe:draft-1 --verify-key /tmp/declare.pub --output /tmp/claim-pulled 2>&1) ||
-	fail "pacto pull --verify-key refused the claim draft pacto claim signed: $claim_pull"
-claim_fleet() { # ARGS...: inferred_fleet's fleet, plus the repository pacto claim wrote
+	fail "pacto pull --verify-key refused the claim draft the external start signed: $claim_pull"
+claim_fleet() { # ARGS...: inferred_fleet's fleet, plus the repository the claim wrote
 	docker compose -p "$PROJ1" exec -T inferred pacto fleet "$@" --local /demo/inferred/card-payments \
 		--oci oci://registry:5000/demo/pacto-inferred/stripe --oci oci://registry:5000/demo/stripe --output-format json
 }
 claim_att=$(claim_fleet attention) || fail "pacto fleet attention over the claim draft failed: $claim_att"
 jq -e '[.items[] | select(.code == "UNOWNED_EXTERNAL" and .entity.key == "stripe")] | length == 1 and .[0].nextAction.verb == "claim" and (.[0].nextStep | contains("default approvers (routing only; it grants no right)"))' <<<"$claim_att" >/dev/null ||
 	fail "a claim draft claimed stripe, or its UNOWNED_EXTERNAL item names no claim action and routing: $claim_att"
-pass "pacto claim wrote a key-signed draft-1 for stripe, and the draft claims nothing: stripe stays routed to the default approvers"
+pass "the external start wrote a key-signed draft-1 for stripe, and the draft claims nothing: stripe stays routed to the default approvers"
 
 # The same live journeys the Kind vertical runs, against the published demo
 # instead of a cluster. The suite reads the fixture the gate just discovered, so it

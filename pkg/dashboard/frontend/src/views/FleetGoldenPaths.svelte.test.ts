@@ -203,7 +203,7 @@ describe('FleetGoldenPathsView inferred golden paths', () => {
     // Capabilities still unknown: no reason and no button.
     expect(await reasons({ declares: null })).toEqual(['', false]);
     // A host that declares nothing for this caller: the CLI line, never the RBAC right.
-    expect(await reasons({ declares: false })).toEqual(['Accept it from a terminal: pacto declare template:default/c', false]);
+    expect(await reasons({ declares: false })).toEqual(['Accept it from a terminal: pacto block plan golden-path/<name> --start inferred:default/c', false]);
     expect(await reasons({ declares: true })).toEqual(['Accepting needs update pactos in the installation namespace', false]);
   });
 
@@ -250,7 +250,7 @@ describe('FleetGoldenPathsView inferred golden paths', () => {
     declareFn.mockResolvedValue({
       plan: { service: 'springboot-service', version: '0.1.0', bundleRepo: 'ghcr.io/acme/springboot-service', state: 'declared', deploy: 'none', ranges: [],
         signer: { class: 'person', source: 'login' }, intentDigest: 'sha256:abc', contract: { text: 'x' }, record: { text: 'y' } },
-      signing: { mode: 'fresh-login', identity: 'ana@acme.com' }, signedIn: true, write: { available: true }, command: 'pacto declare template:default/springboot-service',
+      signing: { mode: 'fresh-login', identity: 'ana@acme.com' }, signedIn: true, write: { available: true }, command: 'pacto block plan golden-path/springboot-service --start inferred:default/springboot-service',
     });
     entitiesFn.mockResolvedValue(withInferred([], [tpl('springboot-service')]));
     const props = $state({ refreshTick: 0, text: '', declare: 'template:default/springboot-service', signed: 'sha256:abc', canAccept: true });

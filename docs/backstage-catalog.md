@@ -160,7 +160,7 @@ a URL is set, since the source's own row then speaks for it.
 ## Accept a template as a golden path
 
 Accepting a software template turns it into a declared golden path, through
-the same flow as [`pacto declare`](publishing.md#declare-a-running-service):
+the same flow as [`pacto block publish service --start workload:<name>`](publishing.md#declare-a-running-service):
 
 ```bash
 export PACTO_BACKSTAGE_TOKEN=...

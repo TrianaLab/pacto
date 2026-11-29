@@ -154,7 +154,7 @@ func TestAcceptExecuteDraftWhenNoSigner(t *testing.T) {
 	out := h.execute(t, dashboard.AcceptExecuteInput{IntentDigest: p.Plan.IntentDigest, Mode: "sign"})
 	expect(t, out.Refusal != nil && out.Refusal.Code == "NotAllowed" && strings.Contains(out.Refusal.Command, "--intent "+p.Plan.IntentDigest), "answer %+v", out)
 	out = h.execute(t, dashboard.AcceptExecuteInput{IntentDigest: p.Plan.IntentDigest, Mode: "draft"})
-	expect(t, out.Refusal == nil && out.Draft == h.repo+":pacto-accept-draft-1" && strings.Contains(out.Command, "--draft "+out.Draft), "answer %+v", out)
+	expect(t, out.Refusal == nil && out.Draft == h.repo+":pacto-accept-draft-1" && strings.Contains(out.Command, "--from-draft "+out.Draft), "answer %+v", out)
 	// The next plan lists the draft, unsigned and on ana's behalf.
 	ds := h.plan(t, "").Plan.Drafts
 	expect(t, len(ds) == 1 && ds[0].Tag == "pacto-accept-draft-1" && ds[0].OnBehalfOf == "ana@acme.com" && !ds[0].Signed && ds[0].State == "draft", "drafts %+v", ds)
@@ -180,7 +180,7 @@ func TestAcceptExecuteFromDraft(t *testing.T) {
 	h.freshLogin(t, personToken())
 	dp := h.plan(t, "pacto-accept-draft-1")
 	expect(t, dp.Plan.Draft == "pacto-accept-draft-1" && dp.Plan.OnBehalfOf == "ana@acme.com" && dp.Plan.Drafts == nil &&
-		strings.Contains(dp.Command, "--draft "+h.repo+":pacto-accept-draft-1"), "draft plan %+v %s", dp.Plan, dp.Command)
+		strings.Contains(dp.Command, "--from-draft "+h.repo+":pacto-accept-draft-1"), "draft plan %+v %s", dp.Plan, dp.Command)
 	out = h.execute(t, dashboard.AcceptExecuteInput{IntentDigest: dp.Plan.IntentDigest, Mode: "sign", FromDraft: "pacto-accept-draft-1"})
 	expect(t, out.Refusal == nil && strings.HasPrefix(out.Record, h.repo+"@sha256:"), "answer %+v", out)
 	// A draft that is not there is refused, in the plan and on execution.

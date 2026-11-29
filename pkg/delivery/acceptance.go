@@ -111,7 +111,7 @@ func AcceptanceTag(subject, manifest digest.Digest) string {
 // record it would sign, the subject, who it is on behalf of and who asked (the signer of
 // the draft, empty when it is unsigned). The intent digest binds the record
 // to Subject, so the person accepting it signs exactly this. A person accepts it with
-// pacto accept --draft.
+// pacto block publish --from-draft.
 type AcceptanceDraft struct {
 	Record AcceptanceRecord `json:"record"`
 	// Subject is the bundle the record accepts for (<repository>@sha256:<hex>).

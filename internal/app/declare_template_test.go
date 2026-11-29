@@ -367,7 +367,7 @@ func TestDeclareTemplateCommandsKeepSubject(t *testing.T) {
 		t.Fatalf("%s %v", p.AcceptCLI, p.Notes)
 	}
 	for _, s := range append(p.Notes, p.AcceptCLI) {
-		if strings.Contains(s, "pacto declare springboot-service") {
+		if strings.Contains(s, "workload:springboot-service") {
 			t.Fatal(s)
 		}
 	}

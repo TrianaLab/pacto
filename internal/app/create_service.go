@@ -142,7 +142,7 @@ const (
 	createdDraftCLI    = "%s:%s is a created-service draft: review and sign it in the dashboard's Create service, or create the service yourself with pacto init --from"
 	createdDraftExtra  = "%s:%s holds content its golden path and values do not produce: create the service again"
 	partialNote        = "the offerings list is partial: an offering not listed may exist"
-	serviceExistsText  = "%s is already taken in this registry: pick another name, or adopt your own service with pacto declare"
+	serviceExistsText  = "%s is already taken in this registry: pick another name, or adopt your own service with pacto block plan service --start workload:<name>"
 	noWorkloadYet      = "a created service has no workload yet"
 	unverifiedPathNote = "the golden path's signature is not verified (" + string(refusal.BlockSignatureUnverified) + "): it is held for a person, who reviews and signs what it creates; an agent's create stays a draft"
 	envValuesNote      = "pacto init sets no per-environment value: the environment files this plan publishes hold them, and the published files (the zip or pacto pull) carry them"

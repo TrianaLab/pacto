@@ -49,8 +49,8 @@ func adoptionRows() []actionRow {
 	return []actionRow{
 		// An uncontracted caller whose workload Pacto sees, one it does not,
 		// one matching two services and one that names no workload.
-		{golden, "UNCONTRACTED_CALLER", cartName + " calls orders", declare("pacto declare cart --namespace shop")},
-		{undeclaredFleet, "UNCONTRACTED_CALLER", "k8s:secret/Deployment/x calls b", declare("pacto declare x --namespace secret")},
+		{golden, "UNCONTRACTED_CALLER", cartName + " calls orders", declare("pacto block plan service --start workload:cart --namespace shop")},
+		{undeclaredFleet, "UNCONTRACTED_CALLER", "k8s:secret/Deployment/x calls b", declare("pacto block plan service --start workload:x --namespace secret")},
 		{undeclaredFleet, "UNCONTRACTED_CALLER", "pay calls b", editContract()},
 		{func(t *testing.T) *Query { return observedFleet(t) }, "UNCONTRACTED_CALLER", "cron-x calls pg", editContract()},
 		// A replaced inferred service: check the contract describes it.
@@ -65,7 +65,7 @@ func adoptionRows() []actionRow {
 			RangeReasonInferredProvider, "1 service checks a range against stripe's inferred contract", editContract()},
 		// An external system with consumers and no owner: claim it.
 		{func(t *testing.T) *Query { return claimFleet(t, nil, checkoutStripe()) }, "UNOWNED_EXTERNAL", "Stripe: 1 service uses it", claimAction("stripe")},
-		{ledger, RangeReasonInferredProvider, "1 service checks a range against ledger's inferred contract", declare("pacto declare ledger")},
+		{ledger, RangeReasonInferredProvider, "1 service checks a range against ledger's inferred contract", declare("pacto block plan service --start workload:ledger")},
 	}
 }
 
@@ -357,7 +357,7 @@ func TestDeclareActionRefusesUnsafeNames(t *testing.T) {
 			t.Errorf("%q: action %+v", caller, a)
 		}
 	}
-	if a := declareAction("a.b-c", long[:63]); a == nil || a.CLI != "pacto declare a.b-c --namespace "+long[:63] {
+	if a := declareAction("a.b-c", long[:63]); a == nil || a.CLI != "pacto block plan service --start workload:a.b-c --namespace "+long[:63] {
 		t.Errorf("valid names refused: %+v", a)
 	}
 }
@@ -373,8 +373,8 @@ func TestNextActionJSONKeepsVerbAndTool(t *testing.T) {
 	if string(b) != `{"verb":"edit-contract","tool":"pacto_edit","cli":"pacto ci"}` {
 		t.Errorf("editContract = %s", b)
 	}
-	b, _ = json.Marshal(NextAction{Verb: "declare", CLI: "pacto declare x"})
-	if string(b) != `{"verb":"declare","cli":"pacto declare x"}` {
+	b, _ = json.Marshal(NextAction{Verb: "declare", CLI: "pacto block plan service --start workload:x"})
+	if string(b) != `{"verb":"declare","cli":"pacto block plan service --start workload:x"}` {
 		t.Errorf("a served-nowhere tool is omitted: %s", b)
 	}
 }
@@ -384,7 +384,7 @@ func TestInferredServiceDetailDeclares(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (NextAction{Verb: "declare", Tool: "pacto_block_plan", CLI: "pacto declare cart --namespace shop"}); d.Service.NextAction == nil || *d.Service.NextAction != want {
+	if want := (NextAction{Verb: "declare", Tool: "pacto_block_plan", CLI: "pacto block plan service --start workload:cart --namespace shop"}); d.Service.NextAction == nil || *d.Service.NextAction != want {
 		t.Errorf("nextAction = %+v", d.Service.NextAction)
 	}
 }
@@ -403,7 +403,7 @@ func TestReplacedInferredServiceHasNoDeclare(t *testing.T) {
 
 func TestObservedUncontractedRowDeclares(t *testing.T) {
 	want := map[string]*NextAction{
-		"k8s:shop/Deployment/legacy": {Verb: "declare", Tool: "pacto_block_plan", CLI: "pacto declare legacy --namespace shop"},
+		"k8s:shop/Deployment/legacy": {Verb: "declare", Tool: "pacto_block_plan", CLI: "pacto block plan service --start workload:legacy --namespace shop"},
 		"cron-x":                     editContract(),
 	}
 	for _, c := range observedOf(t, observedFleet(t)).ObservedConsumers.Items {
@@ -587,7 +587,7 @@ func TestInferredLinesNameDeclare(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := d.Service.InferredLines(d.Meta.AsOf)
-	if got := lines[len(lines)-1]; got != "Next: pacto declare cart --namespace shop" {
+	if got := lines[len(lines)-1]; got != "Next: pacto block plan service --start workload:cart --namespace shop" {
 		t.Errorf("last line = %q", got)
 	}
 }

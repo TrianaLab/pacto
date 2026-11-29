@@ -38,7 +38,7 @@ func (pl goldenPathPlanner) Publish(ctx context.Context, p block.Plan, a block.A
 // the values c's edit sets per offering (values: offering -> values;
 // environments: environment -> offering -> values).
 func goldenPathRequest(ctx context.Context, c block.Change) (DeclareRequest, error) {
-	req := blockCaller(ctx).Declare
+	req := BlockCallerOf(ctx).Declare
 	req.Registry, req.OnBehalfOf = cmp.Or(c.Registry, req.Registry), cmp.Or(c.OnBehalfOf, req.OnBehalfOf)
 	switch c.Start.Name() {
 	case "inferred":

@@ -81,7 +81,7 @@ func TestDetailRendersInferredWorkload(t *testing.T) {
 			t.Errorf("%s detail:\n%s", name, out)
 		}
 		// The same line the CLI prints (fleet.TestInferredLinesNameDeclare).
-		if !strings.Contains(out, "Next: pacto declare "+name+" --namespace shop\n") {
+		if !strings.Contains(out, "Next: pacto block plan service --start workload:"+name+" --namespace shop\n") {
 			t.Errorf("%s lacks the declare command:\n%s", name, out)
 		}
 		if name == "billing" && !strings.Contains(out, "image registry.example/billing:1.4.2 (from k8s-workloads: Deployment spec.template.spec.containers[name=billing].image)") {

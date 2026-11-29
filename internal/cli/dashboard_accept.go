@@ -23,12 +23,12 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
-// acceptPlanRefusals are the pacto accept refusals the plan answers as
+// acceptPlanRefusals are the accept edit's refusals the plan answers as
 // "nothing to accept" rather than as an error.
 var acceptPlanRefusals = []refusal.Code{refusal.AcceptNothingProposed, refusal.NotPublished, refusal.DraftNotFound, refusal.PlanStale, refusal.SignerUnverified}
 
 // dashboardAcceptPlan plans "Accept all proposed ranges" for the dashboard:
-// pacto accept --proposed --dry-run over the revision's bundle repository
+// pacto block plan service/<repo> --proposed over the revision's bundle repository
 // (or --draft for an acceptance draft), read with the dashboard's own
 // registry credentials. It returns the plan and the command a person runs to
 // sign it; it never signs and never writes. Signing goes through the
@@ -56,13 +56,13 @@ func dashboardAcceptPlan(svc *app.Service, trust func(context.Context) (app.Inst
 	}
 }
 
-// acceptCommandOf is the pacto accept a person runs to sign the plan of repo
-// (of its acceptance draft fromDraft) with intent.
+// acceptCommandOf is the pacto block publish a person runs to sign the
+// plan of repo (of its acceptance draft fromDraft) with intent.
 func acceptCommandOf(repo, fromDraft, intent string) string {
 	if fromDraft != "" {
-		return "pacto accept " + contract.OCIScheme + repo + " --draft " + repo + ":" + fromDraft + " --intent " + intent
+		return "pacto block publish service/" + contract.OCIScheme + repo + " --from-draft " + repo + ":" + fromDraft + " --intent " + intent
 	}
-	return "pacto accept " + contract.OCIScheme + repo + " --proposed --intent " + intent
+	return "pacto block publish service/" + contract.OCIScheme + repo + " --proposed --intent " + intent
 }
 
 // acceptPlanView is p as the dashboard answers it, with its drafts.

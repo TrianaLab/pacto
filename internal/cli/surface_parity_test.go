@@ -479,64 +479,44 @@ func ciRows() []surfaceRow {
 	)
 }
 
-// declareRows map pacto declare and pacto_block_plan, the agent write
-// contract's first tool: the agent's dry_run and intent_digest are the
-// person's --yes and --intent.
+// declareRows map the dashboard Declare routes and the workload start of
+// pacto block plan and publish: pacto_block_plan with start workload, the
+// person's --intent and the agent's intent_digest naming the same plan.
 func declareRows() []surfaceRow {
 	const why = "covered by pacto_block_plan: the dashboard Declare panel names the inferred service by its fleet key and reads its workload from the snapshot; " +
-		"a golden path a catalog holds is named template:<namespace>/<name> on every surface"
-	const whyLocal = "a person's local signing: MCP callers are agents and never sign a declared record"
+		"the CLI and MCP name it in the workload start"
 	const plan, accept = "POST /api/fleet/declare", "POST /api/fleet/declare/accept"
 	const prWhy = "D7: --pr runs only where your Git token is"
+	const whyWorkload = "the dashboard reads the workload from the snapshot and the cluster as the person; MCP reads it with the server's own limits"
+	const whyAccept = "covered by pacto_block_plan: with a workload start the CLI names the dependencies whose proposed range is accepted"
+	pr := []string{"pr", "repository", "folder", "repo-map", "git-host"}
 	return slices.Concat(
 		[]surfaceRow{
-			{"declare <service>", "", plan + " body.serviceKey", why},
+			{"", "", plan + " body.serviceKey", why},
 			{"", "", accept + " body.serviceKey", why},
-			{"declare --accept", "", plan + " body.accept", "covered by pacto_block_plan: the same plan over MCP"},
-			{"", "", accept + " body.accept", "covered by pacto_block_plan: the accept route carries out the plan with the ranges it accepted"},
-			{"declare --intent", "", accept + " body.intentDigest", "covered by pacto_block_plan: the same plan over MCP"},
+			{"block plan --accept", "", plan + " body.accept", whyAccept},
+			{"block publish --accept", "", accept + " body.accept", whyAccept},
+			{"", "", accept + " body.intentDigest", "covered by pacto_block_publish: the accept route carries out the plan it showed"},
 			{"", "", plan + " body.intentDigest", "browser only: back from the dashboard's signing login, the plan the login was started for"},
-			{"declare --from-draft", "", plan + " body.fromDraft", "person only: MCP callers are agents and never accept a draft; the dashboard names the draft by tag and the digest it showed"},
+			{"", "", plan + " body.fromDraft", "person only: MCP callers are agents and never accept a draft; the dashboard names the draft by tag and the digest it showed"},
 			{"", "", accept + " body.fromDraft", "person only: MCP callers are agents and never accept a draft"},
-			{"declare --yes", "", accept + " body.mode", "covered by pacto_block_plan: dry_run false writes a draft, --yes publishes after a person's login; the dashboard signs (mode sign) or saves a draft (mode draft)"},
-			{"declare --dir", "", "", "the dashboard declares a workload the fleet sees, never a folder; over MCP dir is stdio only"},
-			{"declare --delivery-trust", "", "", "stdio pacto_block_plan and the dashboard read the server's own --delivery-trust"},
-			{"declare --draft", "", "", "the dashboard Declare panel writes drafts through POST /api/fleet/declare/accept mode draft; over HTTP MCP every write is a draft, written only when the server has --registry"},
+			{"", "", accept + " body.mode", "covered by pacto_block_publish: an MCP caller writes a draft, the CLI publishes after a person's login unless --draft; the dashboard signs (mode sign) or saves a draft (mode draft)"},
 		},
-		alike("declare", "", "", "the dashboard reads the workload's namespace from the snapshot, declares into its own --registry and reads the cluster as the person",
-			"namespace", "registry", "max-items", "call-window"),
-		[]surfaceRow{
-			{"declare --pr", "", "", prWhy},
-			{"declare --repository", "", "", prWhy},
-			{"declare --folder", "", "", prWhy},
-			{"declare --repo-map", "", "", prWhy + "; over MCP repo_map is stdio only"},
-			{"declare --git-host", "", "", prWhy + "; a stdio agent gets GitHostUnknown with the CLI line"},
-		},
-		alike("declare", "", "", whyLocal, "sign-key", "oidc-issuer-url", "oidc-client-id", "device", "fulcio-url", "timestamp-url",
-			"rekor-url", "trusted-root"),
+		alike("block plan", "", "", whyWorkload, "max-items", "call-window"),
+		alike("block publish", "", "", whyWorkload, "max-items", "call-window"),
+		alike("block plan", "", "", prWhy, pr...),
+		alike("block publish", "", "", prWhy, pr...),
 	)
 }
 
-// claimRows map pacto claim, pacto declare for an external system. MCP
-// pacto_block_plan and the dashboard Declare routes claim through the same
-// subject, external:<identity>.
+// claimRows map the dashboard Declare routes' claim of an external system,
+// the external start of pacto block plan and pacto_block_plan.
 func claimRows() []surfaceRow {
-	const why = "pacto_block_plan and the dashboard Declare routes claim with service external:<identity> (pacto_block_plan.start, body.serviceKey)"
-	const whyLocal = "a person's local signing: MCP callers are agents and never sign a declared record"
+	const why = "covered by pacto_block_plan: the same plan over MCP, with start external"
 	const plan, accept = "POST /api/fleet/declare", "POST /api/fleet/declare/accept"
 	return slices.Concat(
-		[]surfaceRow{
-			{"claim <identity>", "", "", why},
-			{"claim --owner", "", plan + " body.owner", "covered by pacto_block_plan: the same plan over MCP"},
-			{"", "", accept + " body.owner", "covered by pacto_block_plan: the accept route carries out the plan with the owner it named"},
-			{"claim --name", "", plan + " body.name", "covered by pacto_block_plan: the same plan over MCP"},
-			{"claim --offering", "", plan + " body.offering", "covered by pacto_block_plan: the same plan over MCP"},
-			{"", "", accept + " body.offering", "covered by pacto_block_plan: the accept route carries out the plan with the offering it named"},
-			{"", "", accept + " body.name", "covered by pacto_block_plan: the accept route carries out the plan with the name it named"},
-		},
-		alike("claim", "", "", why, "registry", "yes", "intent", "draft", "from-draft", "delivery-trust"),
-		alike("claim", "", "", whyLocal, "sign-key", "oidc-issuer-url", "oidc-client-id", "device", "fulcio-url", "timestamp-url",
-			"rekor-url", "trusted-root"),
+		body("", "", plan, why, "owner", "name", "offering"),
+		body("", "", accept, "covered by pacto_block_plan: the accept route carries out the plan with the inputs it named", "owner", "name", "offering"),
 	)
 }
 
@@ -609,7 +589,9 @@ func blockRows() []surfaceRow {
 		body("", "pacto_block_plan", plan, why, "action", "start", "block", "accept", "overlay"),
 		alike("", "pacto_block_plan", "", "an MCP caller is an agent and names the person it acts for; the dashboard runs as that person", "on-behalf-of"),
 		body("", "", pub, whyPub, "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "overlay"),
-		alike("block plan", "", "", why, "output", "namespace", "dir", "offering", "from-draft"),
+		alike("block plan", "", "", why, "output", "namespace", "dir", "offering", "from-draft", "delivery-trust"),
+		alike("block plan", "", "", whyLocal, "sign-key", "oidc-issuer-url", "oidc-client-id", "device", "fulcio-url", "timestamp-url",
+			"rekor-url", "trusted-root"),
 		alike("block publish", "", "", why, "start", "values", "values-json", "environment-values", "output", "registry", "namespace", "dir", "version",
 			"owner", "offering", "detected", "contribution-trust", "backstage-url", "from-draft", "plan", "draft", "delivery-trust"),
 		alike("block publish", "", "", whyLocal, "sign-key", "oidc-issuer-url", "oidc-client-id", "device", "fulcio-url", "timestamp-url",
@@ -617,29 +599,24 @@ func blockRows() []surfaceRow {
 	)
 }
 
-// acceptRows map pacto accept and pacto_block_plan, the agent write contract's
-// second tool: the agent's dry_run and intent_digest are the person's
-// --dry-run and --intent, and an agent's write is a draft a person accepts
-// with --draft.
+// acceptRows map the dashboard accept routes and the accept edit of pacto
+// block plan and publish (no start): pacto_block_plan.accept, an empty
+// field accepting every proposed range.
 func acceptRows() []surfaceRow {
-	const why = "the dashboard accepts only all proposed ranges, by the service's fleet key: POST /api/fleet/accept plans and POST /api/fleet/accept/execute signs or saves a draft"
-	const whyLocal = "a person's local signing: MCP callers are agents and never sign an acceptance"
+	const why = "covered by pacto_block_plan: the dashboard accepts only all proposed ranges, by the service's fleet key: POST /api/fleet/accept plans and POST /api/fleet/accept/execute signs or saves a draft"
 	const plan, exec = "POST /api/fleet/accept", "POST /api/fleet/accept/execute"
-	const svcWhy = "covered by pacto_block_plan: the dashboard names the service by its fleet key and reads its bundle repository from the revision; over MCP a folder is stdio only"
+	const svcWhy = "covered by pacto_block_plan: the name is the service; the dashboard names the service by its fleet key and reads its bundle repository from the revision; over MCP a folder is stdio only"
 	return slices.Concat(
 		[]surfaceRow{
-			{"accept <service-ref-or-dir>", "", plan + " body.serviceKey", svcWhy},
+			{"", "", plan + " body.serviceKey", svcWhy},
 			{"", "", exec + " body.serviceKey", svcWhy},
-			{"accept [field", "", "", "the positional fields are --field without the flag"},
-			{"accept --field", "", "", why},
-			{"accept --intent", "", exec + " body.intentDigest", "covered by pacto_block_plan: the plan's answer carries the intent digest in the command"},
-			{"accept --dry-run", "", exec + " body.mode", "covered by pacto_block_plan: dry_run defaults to true and false writes a draft, the CLI signs unless --dry-run; the dashboard signs (mode sign) or saves a draft (mode draft)"},
-			{"accept --draft", "", plan + " body.fromDraft", "person only: MCP callers are agents and never accept a draft; the dashboard names the draft by tag and plans it before it is signed"},
+			{"", "", exec + " body.intentDigest", "covered by pacto_block_publish: the plan's answer carries the intent digest in the command"},
+			{"", "", exec + " body.mode", "covered by pacto_block_publish: an MCP caller writes a draft; the dashboard signs (mode sign) or saves a draft (mode draft)"},
+			{"", "", plan + " body.fromDraft", "person only: MCP callers are agents and never accept a draft; the dashboard names the draft by tag and plans it before it is signed"},
 			{"", "", exec + " body.fromDraft", "person only: MCP callers are agents and never accept a draft"},
 		},
-		alike("accept", "", "", why, "proposed", "break", "from"),
-		alike("accept", "", "", whyLocal, "sign-key", "oidc-issuer-url", "oidc-client-id", "device", "fulcio-url", "timestamp-url",
-			"rekor-url", "trusted-root"),
+		alike("block plan", "", "", why, "proposed", "break", "from"),
+		alike("block publish", "", "", why, "proposed", "break", "from"),
 	)
 }
 

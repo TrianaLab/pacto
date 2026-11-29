@@ -280,9 +280,9 @@ hidden: {services: 1, callers: 2}
 
 ### Declaration
 
-[`pacto declare`](../publishing.md#declare-a-running-service) adds a
+[`pacto block publish service --start workload:<name>`](../publishing.md#declare-a-running-service) adds a
 `declaration` block after `fields`, and so does
-[`pacto claim`](../inferred-contracts.md#claim-an-external-system). It says who
+[`pacto block publish service --start external:<identity>`](../inferred-contracts.md#claim-an-external-system). It says who
 declared the service, which workload or external system it came from and which
 proposed ranges the signer accepted.
 

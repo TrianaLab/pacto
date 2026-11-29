@@ -71,7 +71,7 @@ func beyondSurface(r refusal.Refusal) refusal.Refusal {
 
 func parityPlanStale(t *testing.T) {
 	e := newDeclareE2E(t)
-	out, err := e.run(t, "declare", "invoices", "--registry", e.host+"/acme", "--accept", "ledger", "--intent", "sha256:stale", "--yes",
+	out, err := e.run(t, "block", "publish", "service", "--start", "workload:invoices", "--registry", e.host+"/acme", "--accept", "ledger", "--intent", "sha256:stale",
 		"--output-format", "json", "--fulcio-url", e.ss.Fulcio, "--timestamp-url", e.ss.TSA, "--rekor-url", "", "--trusted-root", e.root)
 	if err == nil {
 		t.Fatalf("a stale intent was accepted:\n%s", out)

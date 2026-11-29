@@ -87,7 +87,7 @@ func claimCandidate(snap *FleetSnapshot, s *ServiceRecord) (claimer, bool) {
 	case !claims:
 		if names {
 			snap.Limitations = append(snap.Limitations, Limitation{Code: LimitationInferredLinkIgnored, Source: newest.Source,
-				Message: string(s.Key) + " declares external " + string(key) + " without a claim: run pacto claim " + string(key) + " --owner <team>"})
+				Message: string(s.Key) + " declares external " + string(key) + " without a claim: run " + claimCommand(string(key), "")})
 		}
 		return claimer{}, false
 	case unreadable != nil && LessRevisionChrono(decl, unreadable):
@@ -208,14 +208,14 @@ func claimActionNamed(id, name string) *NextAction {
 	return &NextAction{Verb: "claim", Tool: "pacto_block_plan", CLI: claimCommand(id, name)}
 }
 
-// claimCommand is the pacto claim of external id under service name (none:
-// the default).
+// claimCommand is the pacto block plan that claims external id under
+// service name (none: the default).
 func claimCommand(id, name string) string {
-	cli := "pacto claim " + id + " --owner <team>"
+	subject := "service"
 	if name != "" {
-		cli += " --name " + name
+		subject += "/" + name
 	}
-	return cli
+	return "pacto block plan " + subject + " --start external:" + id + " --owner <team>"
 }
 
 // claimantsStep is the next step of an external system more than one

@@ -354,7 +354,7 @@ func printExternalResources(w io.Writer, rec fleet.ExternalRecord) {
 		_, _ = fmt.Fprintf(w, "  %-9s  %d hidden\n", label, rec.HiddenResources)
 	}
 	if outside && rec.Claim == nil && rec.Claimants == 0 && rec.Key != fleet.OtherEgress {
-		_, _ = fmt.Fprintf(w, "  into a contract: pacto claim %s --owner <team> --offering <offering>\n", rec.Key)
+		_, _ = fmt.Fprintf(w, "  into a contract: pacto block plan service --start external:%s --owner <team> --offering <offering>\n", rec.Key)
 	}
 }
 

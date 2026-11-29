@@ -380,7 +380,7 @@ describe('offering page', () => {
   it('links only an uncontracted row with an inferred service to its Declare panel', async () => {
     const pa = provider('postgresql').service;
     const ghost = ref('service', 'default/k8s:shop/Deployment/legacy-billing', 'legacy-billing', { declaration: 'inferred' });
-    const declare = { verb: 'declare', cli: 'pacto declare legacy-billing --namespace shop' };
+    const declare = { verb: 'declare', cli: 'pacto block plan service --start workload:legacy-billing --namespace shop' };
     const { target, done } = await render(detail({
       observedConsumers: preview([
         { caller: 'k8s:shop/Deployment/legacy-billing', consumer: ghost, provider: pa, provenance: 'observed', uncontracted: true, nextAction: declare },

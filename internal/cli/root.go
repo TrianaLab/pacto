@@ -78,19 +78,12 @@ type deps struct {
 	publish func(svc *app.Service, ctx context.Context, opts app.PublishOptions) (*publish.Result, error)
 	// ciPublish runs `pacto ci --publish`: it publishes every changed service of a repository.
 	ciPublish func(svc *app.Service, ctx context.Context, opts app.CIPublishOptions) (*ci.Plan, error)
-	// planDeclare plans `pacto declare`; declare carries it out: it logs the person in, signs and writes to a registry.
-	planDeclare func(svc *app.Service, ctx context.Context, req app.DeclareRequest) (*app.DeclarePlan, error)
-	declare     func(svc *app.Service, ctx context.Context, req app.DeclareRequest) (*app.DeclareResult, error)
-	// gitTransport carries `pacto declare --pr`'s requests to the Git host (nil is http.DefaultTransport);
+	// gitTransport carries `pacto block publish --pr`'s requests to the Git host (nil is http.DefaultTransport);
 	// gitCredentialFill asks git's credential helper for the person's token (nil runs git credential fill).
 	gitTransport      http.RoundTripper
 	gitCredentialFill func(ctx context.Context, stdin string) (string, error)
 	// blockKernel is the kernel `pacto block` calls: the service's planners and registry.
 	blockKernel func(svc *app.Service) *block.Kernel
-	// planAccept plans `pacto accept`: it reads the registry and writes nothing.
-	planAccept func(svc *app.Service, ctx context.Context, opts app.AcceptOptions) (*app.AcceptPlan, error)
-	// accept carries out `pacto accept`: it signs as the person, or drafts, and writes to the service's bundle repository.
-	accept func(svc *app.Service, ctx context.Context, opts app.AcceptOptions) (*app.AcceptResult, error)
 	// publishRunRecord writes one unsigned run record to a stats repository and returns "<repo>@<digest>".
 	publishRunRecord func(ctx context.Context, repo string, r runrecord.Record) (string, error)
 	// selfProc is this process's own /proc, read for its network namespace.
@@ -133,11 +126,7 @@ func defaultDeps() deps {
 		resolveBundle:       (*app.Service).ResolveBundle,
 		publish:             (*app.Service).Publish,
 		ciPublish:           (*app.Service).CIPublish,
-		planDeclare:         (*app.Service).KernelPlanDeclare,
-		declare:             (*app.Service).KernelDeclare,
 		blockKernel:         (*app.Service).BlockKernel,
-		planAccept:          (*app.Service).KernelPlanAccept,
-		accept:              (*app.Service).KernelAccept,
 		publishRunRecord:    defaultPublishRunRecord,
 		selfProc:            runtimewatch.OSProcFS{Root: "/proc"},
 		attachTimeout:       10 * time.Second,
@@ -288,9 +277,6 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 	root.AddCommand(newPushCommand(svc, v))
 	root.AddCommand(newPublishCommand(svc, v, d, rec))
 	root.AddCommand(newBlockCommand(svc, v, d))
-	root.AddCommand(newDeclareCommand(svc, v, d))
-	root.AddCommand(newClaimCommand(svc, v, d))
-	root.AddCommand(newAcceptCommand(svc, v, d))
 	root.AddCommand(newPullCommand(svc, v))
 	root.AddCommand(newGraphCommand(svc, v))
 	root.AddCommand(newExportCommand(svc))

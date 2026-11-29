@@ -91,7 +91,7 @@ type Options struct {
 	// nil, the endpoint is not registered.
 	Impact func(ctx context.Context, snap *fleet.FleetSnapshot, old, new string, includeObserved bool) (*impact.Result, error)
 	// AcceptPlan plans accepting every range the current revision rev of
-	// service svc proposes, as pacto accept would, or accepting the
+	// service svc proposes, as an accept edit would, or accepting the
 	// acceptance draft fromDraft (a pacto-accept-draft-<n> tag) when it is
 	// set, and returns the plan and the command; it never signs and never
 	// writes. The route resolves svc in the viewer's snapshot first. Nil does

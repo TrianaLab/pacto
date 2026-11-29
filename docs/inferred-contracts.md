@@ -157,17 +157,17 @@ routed to the installation's default approvers for routing only. Both name
 the fix:
 
 ```text
-$ pacto claim stripe --owner team-platform --registry ghcr.io/acme --yes
+$ pacto block publish service --start external:stripe --owner team-platform --registry ghcr.io/acme
 claimed external:stripe -> oci://ghcr.io/acme/stripe:0.1.0
   signed by alice@acme.com (person), inferredFrom: stripe, no Git write
 ```
 
-`pacto claim` is [`pacto declare`](publishing.md#declare-a-running-service)
-for a system with no workload; without `--yes` it prints the plan. It
+`pacto block publish service --start external:<identity>` is [`pacto block publish service --start workload:<name>`](publishing.md#declare-a-running-service)
+for a system with no workload; `pacto block plan` with the same arguments prints the plan. It
 publishes `service.external` and `service.owner.team`, signed by your Sigstore
 login, with a [record](contract-reference/inferred-record.md#declaration) that
-names `inferredFrom: external:stripe`, to `<registry>/<name>` (`--name` or the
-identity's last segment), never under `pacto-inferred`. Naming the first
+names `inferredFrom: external:stripe`, to `<registry>/<name>` (the name in
+`service/<name>` or the identity's last segment), never under `pacto-inferred`. Naming the first
 owner takes a default approver of the [owner policy](owner-setting.md). An
 agent's `pacto_block_plan` with start `external: {identity: stripe}`, then
 `pacto_block_publish`, writes a `draft-<n>` a person accepts with

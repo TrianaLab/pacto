@@ -269,8 +269,8 @@ path or any other kind the installation registers.
 - `pacto_block_publish` writes the plan the agent reviewed, by its
   `intent_digest`. Every MCP caller is an agent, so it writes a write-once
   draft that names the person in `on_behalf_of` (asserted, never verified);
-  that person signs it with `pacto declare --from-draft` or `pacto accept
-  --draft`. A plan that holds codes that need a person writes nothing and
+  that person signs it with `pacto block publish service --start workload:<workload> --from-draft` or `pacto block publish service/<ref>
+  --from-draft`. A plan that holds codes that need a person writes nothing and
   answers the decision to prepare for them.
 - Over stdio every start plans and `pacto_block_publish` writes. Over HTTP
   `pacto_block_plan` plans only a new contract (kind `service`, start
@@ -328,7 +328,7 @@ catalog's:
 | Code | Meaning |
 |---|---|
 | `AcceptNothingProposed` | The newest published version proposes nothing to accept |
-| `FieldNotAcceptable` | The field is no proposed dependency `ref` or `compatibility`: declare it with `pacto declare` |
+| `FieldNotAcceptable` | The field is no proposed dependency `ref` or `compatibility`: declare it with `pacto block publish service --start workload:<name>` |
 | `BreakNotAnnounced` | The provider version announces no break for this service, published or in `from` |
 | `NotPublished` | The service has no published version to attach the acceptance to |
 | `PersonSigningUnavailable` | Accepting a draft needs a person's interactive Sigstore login |

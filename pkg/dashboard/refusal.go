@@ -11,7 +11,7 @@ import (
 )
 
 // pullRequestCodes are the refusals of opening a repository pull request
-// (pacto declare --pr), which only the CLI does: the dashboard never opens
+// (pacto block publish --pr), which only the CLI does: the dashboard never opens
 // one (513 D7), so DeclareRefusal never carries them.
 var pullRequestCodes = []refusal.Code{refusal.RepositoryUnknown, refusal.RepositoryUnconfirmed, refusal.GitHostUnknown,
 	refusal.GitTokenMissing, refusal.PullRequestFailed, refusal.PullRequestNeedsLocalToken}

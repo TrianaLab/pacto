@@ -68,7 +68,7 @@ func accepts(c block.Change) bool { return c.Edit != nil && c.Edit.Accept != nil
 // (dependency or dependency=range), an empty field accepting every
 // proposed range.
 func acceptOptions(ctx context.Context, c block.Change) AcceptOptions {
-	opts := blockCaller(ctx).Accept
+	opts := BlockCallerOf(ctx).Accept
 	opts.Ref, opts.OnBehalfOf = c.Name, cmp.Or(c.OnBehalfOf, opts.OnBehalfOf)
 	for _, r := range c.Edit.Accept {
 		switch {
@@ -86,7 +86,7 @@ func acceptOptions(ctx context.Context, c block.Change) AcceptOptions {
 // serviceRequest is the caller's declare request for c: the workload it
 // names, or the external system it claims under c's name and owner.
 func serviceRequest(ctx context.Context, c block.Change) (DeclareRequest, error) {
-	req := blockCaller(ctx).Declare
+	req := BlockCallerOf(ctx).Declare
 	req.Registry, req.OnBehalfOf = cmp.Or(c.Registry, req.Registry), cmp.Or(c.OnBehalfOf, req.OnBehalfOf)
 	switch c.Start.Name() {
 	case "workload":

@@ -234,7 +234,7 @@ Each draft also holds a `pacto.inferred.yaml`, completed by the engine
   from the folder, so the cluster facts stay in the draft. A published bundle
   whose record carries cluster facts fails validation with
   `INFERRED_RECORD_INVALID`, unless the record holds a declaration.
-- `pacto declare <workload> --registry <registry>` publishes the draft as a
+- `pacto block publish service --start workload:<workload> --registry <registry>` publishes the draft as a
   contract-only version you sign, with its cluster facts; a key or an ambient
   token writes a `draft-<n>` tag a person accepts
   ([Declare a running service](publishing.md#declare-a-running-service)).
@@ -262,16 +262,16 @@ drafted with `pacto init` on the command line.
 - `pacto_block_plan` with start `workload` plans a declaration of a running
   workload, and `pacto_block_publish` writes it as a `draft-<n>` tag the
   person it acts for accepts with
-  `pacto declare <workload> --from-draft draft-<n>`
+  `pacto block publish service --start workload:<workload> --from-draft draft-<n>`
   ([plan and publish a block](mcp-reference.md#plan-and-publish-a-block)).
 
 ## Declare a running workload
 
-`pacto declare <workload>` publishes a contract-only version of a running
+`pacto block publish service --start workload:<workload>` publishes a contract-only version of a running
 workload without a repository, signed by you
 ([declare a running service](publishing.md#declare-a-running-service)).
 
-- `pacto declare <workload> --draft` writes an unsigned `draft-<n>` tag with
+- `pacto block publish service --start workload:<workload> --draft` writes an unsigned `draft-<n>` tag with
   no login, for someone to accept later with `--from-draft draft-<n>`. Every
   plan lists the drafts waiting.
 - The dashboard does the same from an inferred service's page:
@@ -279,7 +279,7 @@ workload without a repository, signed by you
   signs with a fresh login of yours or saves a draft, and accepts the drafts
   that `--draft`, an agent or the panel wrote.
 - An external system has no workload: name its owner with
-  [`pacto claim <identity> --owner <team>`](inferred-contracts.md#claim-an-external-system),
+  [`pacto block plan service --start external:<identity> --owner <team>`](inferred-contracts.md#claim-an-external-system),
   which publishes through the same declaration.
 
 ## What's next

@@ -176,7 +176,7 @@ func offeringNotes(in PlanInput, r validation.ResolvedConfigRef) []note {
 }
 
 // inferredBundle reports whether fsys holds an inferred record, or one Pacto
-// cannot read: an accepted offering ships none (pacto declare drops it).
+// cannot read: an accepted offering ships none (the declare engine drops it).
 func inferredBundle(fsys fs.FS) bool {
 	rec, err := contract.ReadInferredRecord(fsys)
 	return rec != nil || err != nil

@@ -94,7 +94,7 @@ identities the fleet holds. With no observation source the answer raises
 `EXTERNAL_EGRESS_UNREAD`: undeclared callers are not listed. A `changed` event asked of a service or an offering
 raises `EVENT_NEEDS_EXTERNAL`. A note names the contract that
 [claims the system](inferred-contracts.md#claim-an-external-system), or
-`pacto claim`. MCP takes `external` in place of `service`, and
+`pacto block publish service --start external:<identity>`. MCP takes `external` in place of `service`, and
 the External page links here with **What if it changes?**.
 
 ## The event gate

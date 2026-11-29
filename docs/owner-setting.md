@@ -8,10 +8,10 @@ owner or is a default approver. Anyone else is refused before anything is
 pushed:
 
 ```text
-$ pacto declare invoices --registry ghcr.io/acme --yes
+$ pacto block publish service --start workload:invoices --registry ghcr.io/acme
 refused: OWNER_SIGNER_NOT_ALLOWED
   --owner: service.owner is attested as team payments (CODEOWNERS:7 at a1b2c3, signed by github.com/acme/invoices/.github/workflows/ci.yml); only payments members or default approvers (platform-admins) may set it
-  Next: pacto declare invoices --registry ghcr.io/acme --intent <digest>
+  Next: pacto block publish service --start workload:invoices --registry ghcr.io/acme --intent <digest>
 ```
 
 ## The rule
@@ -49,7 +49,7 @@ that is only declared via a target or inferred makes nobody a member.
 An agent never sets an owner. [`pacto_block_publish`](mcp-reference.md#plan-and-publish-a-block)
 writes a draft carrying `on_behalf_of`, and the plan behind it names who may
 accept the owner change. `on_behalf_of` is recorded and grants nothing:
-the person it names signs with `pacto declare --from-draft` and is checked
+the person it names signs with `pacto block publish service --start workload:<workload> --from-draft` and is checked
 like anyone else.
 
 ## The current owner
@@ -108,7 +108,7 @@ for these pushes.
 The owner policy is the operator chart's `declare` block; see
 [Owner policy](integrations/kubernetes/owner-policy.md). The operator, the
 dashboard and `pacto mcp --owner-policy` over HTTP read it from its
-ConfigMap. `pacto declare` and `pacto mcp` over stdio read it from the signed
+ConfigMap. `pacto block publish service --start workload:<name>` and `pacto mcp` over stdio read it from the signed
 target snapshots beside the registry, verified with the trust config in
 `--delivery-trust` (default `$PACTO_DELIVERY_TRUST`). They use it only when every cluster's snapshot is
 complete, fresh, signed by a key scoped to that cluster and carries the same

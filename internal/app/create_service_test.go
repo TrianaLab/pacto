@@ -327,7 +327,7 @@ func TestCreateServiceExistsHiddenRevealsNoDetail(t *testing.T) {
 	e := newCreateEnv(t, nil)
 	e.publishBundle(t, e.host+"/acme/invoices", "1.0.0", e.invoicesBaseline("1.0.0", ""), nil)
 	p, de := e.planRefused(t, e.createReq(t))
-	want := "invoices is already taken in this registry: pick another name, or adopt your own service with pacto declare"
+	want := "invoices is already taken in this registry: pick another name, or adopt your own service with pacto block plan service --start workload:<name>"
 	if de.Code != refusal.ServiceExists || de.Message != want || strings.Contains(de.CLI, "invoices") || len(p.Drafts) != 0 || p.DraftsTotal != 0 || p.IntentDigest != "" {
 		t.Fatalf("%+v %+v", de, p)
 	}

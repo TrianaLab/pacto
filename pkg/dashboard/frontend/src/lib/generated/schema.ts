@@ -519,7 +519,7 @@ export interface paths {
         put?: never;
         /**
          * Plan accepting every proposed range of a service
-         * @description Plans the acceptance record pacto accept would sign for every dependency range the service's newest published version proposes, and returns the exact pacto accept command with its intent digest. It never signs and never writes: a person runs the command. Signed-in and local viewers only.
+         * @description Plans the acceptance record pacto block publish would sign for every dependency range the service's newest published version proposes, and returns the exact pacto block publish command with its intent digest. It never signs and never writes: a person runs the command. Signed-in and local viewers only.
          */
         post: operations["fleet-accept"];
         delete?: never;
@@ -619,7 +619,7 @@ export interface paths {
         put?: never;
         /**
          * Plan declaring an inferred service
-         * @description Plans what pacto declare would publish for an inferred service, read with the person's own cluster credentials: pacto.yaml, pacto.inferred.yaml, the version, the proposed ranges, the drafts waiting and whether the person can sign here. It writes nothing. Signed-in and local viewers only.
+         * @description Plans what pacto block publish would publish for an inferred service, read with the person's own cluster credentials: pacto.yaml, pacto.inferred.yaml, the version, the proposed ranges, the drafts waiting and whether the person can sign here. It writes nothing. Signed-in and local viewers only.
          */
         post: operations["fleet-declare"];
         delete?: never;
@@ -1391,11 +1391,11 @@ export interface components {
             write: components["schemas"]["DeclareWrite"];
         };
         AcceptPlanAnswer: {
-            /** @description The exact pacto accept command, with the plan's intent digest, a person runs to sign the plan */
+            /** @description The exact pacto block publish command, with the plan's intent digest, a person runs to sign the plan */
             command?: string;
             /** @description What the person can do with the plan here; absent on a dashboard that only plans */
             execute?: components["schemas"]["AcceptExecuteOffer"];
-            /** @description What pacto accept would sign; absent with a refusal */
+            /** @description What the accept edit would sign; absent with a refusal */
             plan?: components["schemas"]["AcceptPlanView"];
             /** @description Why there is nothing to accept, and the command a person runs about it */
             refusal?: components["schemas"]["AcceptRefusal"];
@@ -1409,7 +1409,7 @@ export interface components {
             draftsTotal?: number;
             /** @description The acceptances already attached to the version, each with its state; only counted accepts */
             existing?: components["schemas"]["Impact.Acceptance"][] | null;
-            /** @description The digest that names exactly this plan: pacto accept refuses a plan that moved since */
+            /** @description The digest that names exactly this plan: pacto block publish refuses a plan that moved since */
             intentDigest: string;
             /** @description What the plan could not read or how records were verified */
             notes?: string[] | null;
@@ -2430,7 +2430,7 @@ export interface components {
             serviceKey: string;
         };
         DeclareAnswer: {
-            /** @description The exact pacto declare (pacto claim) command a person runs in a terminal */
+            /** @description The exact pacto block command a person runs in a terminal */
             command?: string;
             /** @description The service's drafts, newest first, at most 20 */
             drafts?: components["schemas"]["DeclareDraft"][] | null;
@@ -2440,7 +2440,7 @@ export interface components {
             noDraft?: string;
             /** @description Absent when the plan was refused before it was built */
             plan?: components["schemas"]["DeclarePlan"];
-            /** @description The pacto declare command that opens the repository pull request with the person's own Git token; the dashboard never opens it */
+            /** @description The pacto block command that opens the repository pull request with the person's own Git token; the dashboard never opens it */
             prCli?: string;
             refusal?: components["schemas"]["DeclareRefusal"];
             /** @description Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present only with signing mode fresh-login */

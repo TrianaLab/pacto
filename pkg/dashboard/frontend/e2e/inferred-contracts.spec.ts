@@ -25,8 +25,8 @@ function inferredAttention() {
       label: "1 service checks a range against stripe's inferred contract", severity: 'info', code: 'INFERRED_PROVIDER', category: 'knowledge',
       summary: 'Range checked against an inferred contract',
       reason: "card-payments pins a compatibility range on stripe's inferred contract, which lives under pacto-inferred; Pacto never checks a range against it",
-      nextStep: 'Claim stripe with pacto claim stripe --owner <team>, then point the ranges at the claimed contract',
-      nextAction: { verb: 'claim', tool: 'pacto_block_plan', cli: 'pacto claim stripe --owner <team>' },
+      nextStep: 'Claim stripe with pacto block plan service --start external:stripe --owner <team>, then point the ranges at the claimed contract',
+      nextAction: { verb: 'claim', tool: 'pacto_block_plan', cli: 'pacto block plan service --start external:stripe --owner <team>' },
     }, ...(doc.items ?? [])];
     doc.total = (doc.total ?? 0) + 1;
     doc.count = (doc.count ?? 0) + 1;
@@ -64,6 +64,6 @@ test.describe('WASM demo — inferred external contracts', () => {
     // The list beside the Overview's map, opened and filtered by the attention link.
     const item = page.getByTestId('fleet-map-rail-item').filter({ hasText: 'Range checked against an inferred contract' });
     await expect(item).toHaveCount(1, { timeout: T });
-    await expect(item).toContainText('Fix: claim this external system with pacto claim stripe --owner <team>');
+    await expect(item).toContainText('Fix: claim this external system with pacto block plan service --start external:stripe --owner <team>');
   });
 });

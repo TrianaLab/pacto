@@ -52,7 +52,7 @@ func TestDeclarePlanPrintsRepositoryLine(t *testing.T) {
 	p := declarePlanFixture()
 	p.Repository = &contract.InferredSourceRepository{URL: "https://github.com/acme/invoices", Rung: contract.RepositoryRungSigned,
 		Signer: "https://github.com/acme/invoices/.github/workflows/ci.yml@refs/heads/main", Folder: "deploy", FolderRung: contract.RepositoryRungGitOps}
-	out, _, err := runRoot(t, declareDeps(t, &got, p, nil, nil), nil, "declare", "invoices")
+	out, _, err := runRoot(t, declareDeps(t, &got, p, nil, nil), nil, "block", "plan", "service", "--start", "workload:invoices")
 	want := "inferredFrom k8s:billing/Deployment/invoices (cluster 3f1c)\n" +
 		"repository: github.com/acme/invoices (signed provenance, workflow ci.yml@refs/heads/main), folder: deploy/ (GitOps source)\n"
 	if err != nil || !strings.Contains(out, want) || strings.Contains(out, "tried") {
@@ -65,14 +65,14 @@ func TestDeclarePlanPrintsTriedRungs(t *testing.T) {
 	var got app.DeclareRequest
 	p := declarePlanFixture()
 	p.RepositoryTried = []app.RungNote{{Rung: "signed-provenance", Reason: "2 signed repositories"}, {Rung: "gitops", Reason: "no GitOps source lists this workload"}}
-	out, _, err := runRoot(t, declareDeps(t, &got, p, nil, nil), nil, "declare", "invoices")
+	out, _, err := runRoot(t, declareDeps(t, &got, p, nil, nil), nil, "block", "plan", "service", "--start", "workload:invoices")
 	want := "repository: unknown\n  tried signed-provenance: 2 signed repositories\n  tried gitops: no GitOps source lists this workload\n"
 	if err != nil || !strings.Contains(out, want) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	// A plan that tried nothing (an accepted draft's) prints no repository line.
 	p.RepositoryTried = nil
-	if out, _, _ = runRoot(t, declareDeps(t, &got, p, nil, nil), nil, "declare", "invoices"); strings.Contains(out, "repository:") {
+	if out, _, _ = runRoot(t, declareDeps(t, &got, p, nil, nil), nil, "block", "plan", "service", "--start", "workload:invoices"); strings.Contains(out, "repository:") {
 		t.Fatalf("%s", out)
 	}
 }
@@ -81,12 +81,12 @@ func TestDeclareFlagsPR(t *testing.T) {
 	noKube(t)
 	var got app.DeclareRequest
 	prEnv(t, "tok")
-	_, _, err := runRoot(t, declareDeps(t, &got, prPlanFixture(), nil, nil), nil, "declare", "invoices",
+	_, _, err := runRoot(t, declareDeps(t, &got, prPlanFixture(), nil, nil), nil, "block", "plan", "service", "--start", "workload:invoices",
 		"--pr", "--repository", "https://github.com/acme/invoices", "--folder", "deploy", "--repo-map", "repos.yaml")
 	if err != nil || !got.PR || got.Repository != "https://github.com/acme/invoices" || got.Folder != "deploy" || got.RepoMap != "repos.yaml" {
 		t.Fatalf("%v %+v", err, got)
 	}
-	cmd := newDeclareCommand(app.NewService(nil, nil), nil, defaultDeps())
+	cmd := newBlockPlanCommand(app.NewService(nil, nil), nil, defaultDeps())
 	for _, f := range []string{"pr", "repository", "folder", "repo-map"} {
 		if !strings.Contains(cmd.Flags().FlagUsages(), "--"+f) {
 			t.Errorf("--help lists no --%s", f)

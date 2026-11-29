@@ -545,7 +545,7 @@ export function installScaleFixture(): void {
       // The dashboard serves no MCP tool, so its nextAction carries no tool.
       for (const it of (doc.items as Record<string, unknown>[] | undefined) ?? []) {
         it.nextAction = it.code === 'UNCONTRACTED_CALLER'
-          ? { verb: 'declare', cli: `pacto declare ${longName('legacy-billing')} --namespace ${longName('payments')}` }
+          ? { verb: 'declare', cli: `pacto block plan service --start workload:${longName('legacy-billing')} --namespace ${longName('payments')}` }
           : { verb: 'edit-contract', cli: 'pacto ci' };
         it.code = `${String(it.code || 'UNKNOWN')}_${'OBSERVATION_UNSUPPORTED_'.repeat(3)}CAUSE`;
         it.reason = longName(String(it.reason || 'reason'));
@@ -705,7 +705,7 @@ export function installScaleFixture(): void {
             ? { caller: longName(`uncontracted-caller-${o}`), provider: pv, provenance: 'observed', uncontracted: true,
               consumer: { kind: 'service', key: `default/k8s:${longName('shop')}/Deployment/${longName(`uncontracted-caller-${o}`)}`, label: longName(`uncontracted-caller-${o}`), declaration: 'inferred',
                 href: `/fleet/services/${encodeURIComponent(`default/k8s:shop/Deployment/uncontracted-caller-${o}`)}` },
-              nextAction: { verb: 'declare', cli: `pacto declare ${longName(`uncontracted-caller-${o}`)} --namespace ${longName('shop')}` } }
+              nextAction: { verb: 'declare', cli: `pacto block plan service --start workload:${longName(`uncontracted-caller-${o}`)} --namespace ${longName('shop')}` } }
             : { consumer: { kind: 'service', key: `domain-load/observed-${o}`, label: longName(`observed-caller-${o}`), href: `/fleet/services/${encodeURIComponent(`domain-load/observed-${o}`)}` },
               provider: pv, provenance: 'observed', lastSeen: '2026-11-08T08:00:00Z', stale: o % 2 === 0, sources: [longName('mira-observation-source')] }),
           total: 412, count: 30, truncated: true,
@@ -1957,7 +1957,7 @@ export function installScaleFixture(): void {
       const tname = b.serviceKey.split('/').pop() ?? '';
       const tsummary = `Scaffold a service ${longName('template-summary')}`.padEnd(200, 's').slice(0, 200);
       const trepo = `ghcr.io/${longName('acme')}/${tname}`;
-      const tcommand = `pacto declare ${b.serviceKey} --backstage-url https://${longName('catalog')}.example.com --registry ghcr.io/${longName('acme')}`;
+      const tcommand = `pacto block plan golden-path/<name> --start inferred:${b.serviceKey} --backstage-url https://${longName('catalog')}.example.com --registry ghcr.io/${longName('acme')}`;
       return { plan: { service: tname, version: '0.1.0', bundleRepo: trepo, state: 'draft', ranges: [], intentDigest: DECLARE_INTENT,
         signer: { subject: `${longName('ana')}@acme.example`, class: 'human', source: 'login' },
         notes: [`drafted from ${b.serviceKey} in Backstage (${longName('catalog')}.example.com), read 2026-11-23T09:00:00Z`,
@@ -1971,7 +1971,7 @@ export function installScaleFixture(): void {
     const name = longName('legacy-billing');
     const repo = `ghcr.io/${longName('acme')}/${name}`;
     const who = `${longName('ana')}@acme.example`;
-    const command = `pacto declare ${name} --namespace ${longName('shop')} --registry ghcr.io/${longName('acme')}`;
+    const command = `pacto block plan service --start workload:${name} --namespace ${longName('shop')} --registry ghcr.io/${longName('acme')}`;
     if (mode === 'refused' || mode === 'longnext') {
       // longnext (512-S7): the catalog shape at its longest, a 200-character next command,
       // path, closest value and MCP tool.
@@ -2024,7 +2024,7 @@ export function installScaleFixture(): void {
     const signing = { mode: 'fresh-login', identity: 'alice@acme.io' };
     const base = { offerings: CREATE_OFFERINGS, signing, write: { available: true } };
     if (mode === 'refused') {
-      return { status: 200, body: { ...base, refusal: { code: 'ServiceExists', message: `${name} is already taken in this registry: pick another name, or adopt your own service with pacto declare`, command: init } } };
+      return { status: 200, body: { ...base, refusal: { code: 'ServiceExists', message: `${name} is already taken in this registry: pick another name, or adopt your own service with pacto block plan service --start workload:<name>`, command: init } } };
     }
     // The values as dotted paths, the way the offering's fields name them.
     const flat = (o: Record<string, unknown>, at = ''): [string, unknown][] => Object.entries(o).flatMap(([k, v]) => v && typeof v === 'object' ? flat(v as Record<string, unknown>, `${at}${k}.`) : [[`${at}${k}`, v] as [string, unknown]]);
@@ -2076,7 +2076,7 @@ export function installScaleFixture(): void {
       return { refusal: { code: 'PlanStale', message: 'the plan changed' }, plan: fresh };
     }
     return b.mode === 'sign' ? { published: `${repo}@sha256:${'e5'.repeat(32)}`, tag: '0.1.0', signed: true }
-      : { published: `${repo}@sha256:${'e6'.repeat(32)}`, tag: 'draft-28', draft: true, command: `pacto declare ${name} --registry ghcr.io/${longName('acme')} --from-draft draft-28` };
+      : { published: `${repo}@sha256:${'e6'.repeat(32)}`, tag: 'draft-28', draft: true, command: `pacto block plan service --start workload:${name} --registry ghcr.io/${longName('acme')} --from-draft draft-28` };
   };
   // Range proposals, the accept plan and announced breaks (508-S7): the published demo
   // bundles propose nothing and stay immutable, so the fixture puts them on the page.
@@ -2096,7 +2096,7 @@ export function installScaleFixture(): void {
     const repo = `ghcr.io/trianalab/${longName('payments-service')}`;
     const intent = `sha256:${'a7'.repeat(32)}`;
     return {
-      command: `pacto accept oci://${repo} --proposed --intent ${intent}`,
+      command: `pacto block publish service/oci://${repo} --proposed --intent ${intent}`,
       plan: { service: `trianalab/${longName('payments-service')}`, version: '2.0.1', subject: `${repo}@sha256:${'c0'.repeat(32)}`, intentDigest: intent,
         ranges: Array.from({ length: 3 }, (_, i) => ({ field: `dependencies[${longName(`provider-${i}`)}].compatibility`, value: `^${i + 2}.${i}.0`, proposed: `^${i + 2}.${i}.0`, source: SNAPSHOT_SRC })),
         whoMayAccept: `${longName('ana')}@acme.example (the DRI of ${longName('payments-service')})`,
@@ -2126,10 +2126,10 @@ export function installScaleFixture(): void {
     const b = JSON.parse(body || '{}') as { mode?: string; fromDraft?: string };
     if (b.fromDraft) {
       return { refusal: { code: 'NotAllowed', message: `accepting ranges for ${longName('payments-service')} needs update on Deployment ${longName('payments')}/${longName('payments-api')}`,
-        command: `pacto accept oci://${repo} --draft ${repo}:${b.fromDraft} --intent sha256:${'a7'.repeat(32)}` } };
+        command: `pacto block publish service/oci://${repo} --from-draft ${repo}:${b.fromDraft} --intent sha256:${'a7'.repeat(32)}` } };
     }
     return b.mode === 'sign' ? { record: `${repo}@sha256:${'e2'.repeat(32)}`, state: 'counted' }
-      : { draft: `${repo}:pacto-accept-draft-28`, command: `pacto accept ${repo} --draft ${repo}:pacto-accept-draft-28` };
+      : { draft: `${repo}:pacto-accept-draft-28`, command: `pacto block publish service/${repo} --from-draft ${repo}:pacto-accept-draft-28` };
   };
   const breakStates = (method: string, route: string, doc: Record<string, unknown>) => {
     const consumers = doc.consumers as { items?: Record<string, unknown>[] } | undefined;
@@ -2281,7 +2281,7 @@ export function installScaleFixture(): void {
       const paths = Array.from({ length: 8 }, (_, i) => `provisioning: schema.properties.${longName(`parameters-${i}`).replace(/[^a-z0-9-]/g, '')}`);
       return { status: 200, contentType: 'application/json', body: JSON.stringify({ signing: { mode: 'none', reason: 'the demo has no sign-in' }, write: { available: true },
         refusal: { code: 'OfferingSchemaOpen', message: `the offering's parameters are not a closed space, open at ${paths.join(', ')}: close each path in a folder (additionalProperties: false, a type, a class enum) and accept it with --dir`,
-          command: `pacto declare offering:xbucket --from oci://ghcr.io/acme/pacto-inferred/crossplane-5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/services@sha256:${'4c'.repeat(32)} --registry demo.pacto.local --version 1.0.0` } }) };
+          command: `pacto block plan offering/xbucket --start inferred:<ref> --from oci://ghcr.io/acme/pacto-inferred/crossplane-5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/services@sha256:${'4c'.repeat(32)} --registry demo.pacto.local --version 1.0.0` } }) };
     }
     if (flags.__pactoCreateService && flags.__pactoCreateService !== 'off' && method === 'POST' && route === '/api/fleet/services') {
       const a = createServiceAnswer(body);
@@ -2873,7 +2873,7 @@ const firstLink = (list: string, href: string) => async (page: Page) => {
  *  'forbidden' is a viewer who is not signed in, offered only the CLI dry run. The page
  *  reloads so the session is read with the flag set. */
 /** Opens legacy-billing's page on a host that plans no declaration: the inferred page
- *  says the long pacto declare command instead of the panel (513-S6). */
+ *  says the long pacto block plan command instead of the panel (513-S6). */
 const openInferredNoDeclare = async (page: Page) => {
   await page.addInitScript(() => { (window as unknown as { __pactoNoDeclare?: boolean }).__pactoNoDeclare = true; });
   await page.goto('/#/fleet/services?declaration=inferred');
@@ -4319,7 +4319,7 @@ export const ROUTES: Route[] = [
   { name: 'golden paths, back from a signing login', open: async (page) => { await page.addInitScript(() => { (window as unknown as { __pactoDeclare?: string }).__pactoDeclare = 'signed'; }); await page.goto(`/#/fleet/golden-paths?declare=${encodeURIComponent(`template:default/${'springboot-service-'.repeat(4).slice(0, 63).replace(/-+$/, '')}`)}&signed=${encodeURIComponent(DECLARE_INTENT)}`); await page.reload(); await expect(page.getByTestId('golden-path-accept').getByTestId('declare-signed-return')).toBeVisible({ timeout: 30_000 }); await page.mouse.move(0, 0); await page.evaluate(() => window.scrollTo(0, 0)); } },
   // Every inferred row expanded on a host that declares nothing for this caller: the
   // longest no-accept line (the CLI command with a long subject) and Show fewer.
-  { name: 'golden paths, inferred expanded, no declare', list: true, open: async (page) => { await page.addInitScript(() => { (window as unknown as { __pactoNoDeclare?: boolean }).__pactoNoDeclare = true; }); await page.goto('/#/fleet/golden-paths?declaration=inferred'); await page.reload(); await page.getByTestId('inferred-more').click(); await expect(page.getByTestId('inferred-more')).toHaveText('Show fewer inferred', { timeout: 30_000 }); await expect(page.getByText('Accept it from a terminal: pacto declare').first()).toBeVisible({ timeout: 30_000 }); await page.mouse.move(0, 0); await page.evaluate(() => window.scrollTo(0, 0)); } },
+  { name: 'golden paths, inferred expanded, no declare', list: true, open: async (page) => { await page.addInitScript(() => { (window as unknown as { __pactoNoDeclare?: boolean }).__pactoNoDeclare = true; }); await page.goto('/#/fleet/golden-paths?declaration=inferred'); await page.reload(); await page.getByTestId('inferred-more').click(); await expect(page.getByTestId('inferred-more')).toHaveText('Show fewer inferred', { timeout: 30_000 }); await expect(page.getByText('Accept it from a terminal: pacto block plan golden-path').first()).toBeVisible({ timeout: 30_000 }); await page.mouse.move(0, 0); await page.evaluate(() => window.scrollTo(0, 0)); } },
   // 514-S7: answers read from several clusters (the three-cluster fixture above): cluster
   // prefixes on consumer targets and delivery rows, and the per-cluster partial line.
   {

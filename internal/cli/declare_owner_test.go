@@ -20,20 +20,20 @@ func TestDeclareRefusedPrintsSentence(t *testing.T) {
 	var got app.DeclareRequest
 	msg := "service.owner is attested as team payments (CODEOWNERS:7 at a1b2c3, signed by github.com/acme/invoices/.github/workflows/ci.yml); " +
 		"only payments members or default approvers (platform-admins) may set it"
-	refused := &app.DeclareError{Code: delivery.OwnerSignerNotAllowed, Message: msg, CLI: "pacto declare invoices --registry r"}
+	refused := &app.DeclareError{Code: delivery.OwnerSignerNotAllowed, Message: msg, CLI: "pacto block plan service --start workload:invoices --registry r"}
 	fail := func(app.DeclareRequest) (*app.DeclareResult, error) { return &app.DeclareResult{}, refused }
-	_, _, err := runRoot(t, declareDeps(t, &got, nil, refused, fail), nil, "declare", "invoices", "--yes")
-	if r, ok := refusal.As(err); !ok || r.Text() != "refused: OWNER_SIGNER_NOT_ALLOWED\n  "+msg+"\n  Next: pacto declare invoices --registry r" || jsonExitOf(err).Code != 1 {
+	_, _, err := runRoot(t, declareDeps(t, &got, nil, refused, fail), nil, "block", "publish", "service", "--start", "workload:invoices")
+	if r, ok := refusal.As(err); !ok || r.Text() != "refused: OWNER_SIGNER_NOT_ALLOWED\n  "+msg+"\n  Next: pacto block plan service --start workload:invoices --registry r" || jsonExitOf(err).Code != 1 {
 		t.Fatalf("%v", err)
 	}
 }
 
-// TestDeclareRefusesLocalOwnerPolicy: pacto declare takes no owner policy
+// TestDeclareRefusesLocalOwnerPolicy: pacto block plan takes no owner policy
 // file; its owner policy comes only from the signed target snapshots.
 func TestDeclareRefusesLocalOwnerPolicy(t *testing.T) {
 	noKube(t)
 	var got app.DeclareRequest
-	if _, _, err := runRoot(t, declareDeps(t, &got, nil, nil, nil), nil, "declare", "invoices", "--owner-policy", "p.json"); err == nil ||
+	if _, _, err := runRoot(t, declareDeps(t, &got, nil, nil, nil), nil, "block", "plan", "service", "--start", "workload:invoices", "--owner-policy", "p.json"); err == nil ||
 		!strings.Contains(err.Error(), "unknown flag: --owner-policy") {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestDeclareRefusesLocalOwnerPolicy(t *testing.T) {
 func TestDeclareDeliveryTrustReachesThePolicy(t *testing.T) {
 	noKube(t)
 	var got app.DeclareRequest
-	if _, _, err := runRoot(t, declareDeps(t, &got, &app.DeclarePlan{}, nil, nil), nil, "declare", "invoices", "--delivery-trust", "trust.yaml"); err != nil ||
+	if _, _, err := runRoot(t, declareDeps(t, &got, &app.DeclarePlan{}, nil, nil), nil, "block", "plan", "service", "--start", "workload:invoices", "--delivery-trust", "trust.yaml"); err != nil ||
 		got.DeliveryTrust != "trust.yaml" {
 		t.Fatalf("%v %q", err, got.DeliveryTrust)
 	}

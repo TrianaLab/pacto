@@ -132,7 +132,7 @@ names each schema that changed.
 An agent's `pacto_block_plan` with kind `offering`, `name`, start `inferred`
 (the `inferredOffering.ref` of the inferred row), `version` and `owner`, then
 `pacto_block_publish`, writes a `draft-<n>` over stdio. A person accepts it
-with `pacto declare` and `--from-draft`. On the dashboard, the page of an inferred offering offers
+with `pacto block publish service --start workload:<name>` and `--from-draft`. On the dashboard, the page of an inferred offering offers
 **Accept this offering**, which plans and publishes the same way; on a shared
 dashboard it needs `update` on the source object in its cluster.
 

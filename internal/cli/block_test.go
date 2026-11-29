@@ -222,14 +222,14 @@ func TestBlockPlanPrintsWrapFilesAndPerson(t *testing.T) {
 	cmd.SetOut(&buf)
 	p := block.Plan{Kind: block.KindOffering, Name: "redis", Declarations: []byte("x\n"), Files: map[string][]byte{"a.json": []byte("{}")},
 		NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson}}
-	if err := printBlockPlan(cmd, viper.New(), "text", p, nil); err != nil || !strings.Contains(buf.String(), "needs a person: DestructiveNeedsPerson\n") {
+	if err := printBlockPlan(cmd, viper.New(), "text", p, &app.BlockSeen{}, nil); err != nil || !strings.Contains(buf.String(), "needs a person: DestructiveNeedsPerson\n") {
 		t.Fatal(err, buf.String())
 	}
-	if v := viewOfPlan(p); v.Files["a.json"] != "{}" {
+	if v := viewOfPlan(p, &app.BlockSeen{}); v.Files["a.json"] != "{}" {
 		t.Fatal(v)
 	}
 	buf.Reset()
-	if err := printBlockPlan(cmd, viper.New(), "yaml", block.Plan{}, nil); err != nil || buf.String() != "" {
+	if err := printBlockPlan(cmd, viper.New(), "yaml", block.Plan{}, &app.BlockSeen{}, nil); err != nil || buf.String() != "" {
 		t.Fatal(err, buf.String())
 	}
 }
@@ -241,8 +241,17 @@ func TestBlockPublish(t *testing.T) {
 	if err != nil || out != "published oci://r/acme/pg:1.0.0@sha256:d\n" || w.published.Name != "pg" || !w.approval.Agent || w.approval.OnBehalfOf != "ana" {
 		t.Fatalf("%v %q %+v", err, out, w.approval)
 	}
-	// Without an intent nothing is published: a person reviews the plan first.
-	if _, _, err := w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1"); !isCode(err, refusal.IntentRequired) {
+	// Without an intent it plans, prints the plan, then publishes it.
+	if out, _, err := w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1"); err != nil ||
+		out != "plan: offering pg\nservice:\n  name: pg\nintent: sha256:i\npublished oci://r/acme/pg:1.0.0@sha256:d\n" {
+		t.Fatalf("%v %q", err, out)
+	}
+	w.refuse = refusal.New(refusal.NoRegistry, "registry", "no registry")
+	if _, _, err := w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1"); !isCode(err, refusal.NoRegistry) {
+		t.Fatal(err)
+	}
+	w.refuse = nil
+	if _, _, err := w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1", "--draft", "--from-draft", "draft-1"); err != errDraftAndFromDraft {
 		t.Fatal(err)
 	}
 	if _, _, err := w.run(t, "publish"); !isCode(err, refusal.ArgumentInvalid) {
@@ -279,10 +288,10 @@ func TestBlockPublishPrintsTheEngineResult(t *testing.T) {
 	var buf strings.Builder
 	cmd := &cobra.Command{}
 	cmd.SetOut(&buf)
-	res := &app.DeclareResult{Plan: app.DeclarePlan{Service: "invoices", AcceptCLI: "pacto declare invoices --from-draft draft-1"}, Executed: true, Draft: true,
+	res := &app.DeclareResult{Plan: app.DeclarePlan{Service: "invoices", AcceptCLI: "pacto block plan service --start workload:invoices --from-draft draft-1"}, Executed: true, Draft: true,
 		Tag: "draft-1", Published: "r/invoices@sha256:d"}
 	if err := printBlockPublished(cmd, viper.New(), "text", block.Ref{}, &app.BlockSeen{Declared: res}, nil); err != nil ||
-		buf.String() != "wrote draft-1 (r/invoices@sha256:d): a person accepts it with pacto declare invoices --from-draft draft-1\n" {
+		buf.String() != "wrote draft-1 (r/invoices@sha256:d): a person accepts it with pacto block plan service --start workload:invoices --from-draft draft-1\n" {
 		t.Fatal(err, buf.String())
 	}
 	buf.Reset()
@@ -393,64 +402,6 @@ func TestBlockCheckMatchesPactoCheck(t *testing.T) {
 	got, err := runLocal(t, "block", "check", dir)
 	if got != want || (err == nil) != (wantErr == nil) || !strings.Contains(got, "TierNotTunable") {
 		t.Fatalf("%v %v\n%s\n---\n%s", err, wantErr, got, want)
-	}
-}
-
-// TestDeclareSubjectsRemoved: pacto declare reads a workload; the removed
-// subjects name the pacto block plan start that plans them.
-func TestDeclareSubjectsRemoved(t *testing.T) {
-	noKube(t)
-	var got app.DeclareRequest
-	d := declareDeps(t, &got, declarePlanFixture(), nil, nil)
-	for arg, next := range map[string]string{
-		"offering:xbucket":                    "pacto block plan offering/xbucket --start inferred:<ref>",
-		"template:default/springboot-service": "pacto block plan golden-path/<name> --start inferred:default/springboot-service",
-		"external:stripe":                     "pacto block plan service/<name> --start external:stripe",
-		"service:x":                           "pacto block plan --help",
-	} {
-		_, _, err := runRoot(t, d, nil, "declare", arg)
-		r, ok := refusal.As(err)
-		if !ok || r.Code != refusal.ArgumentInvalid || r.CLI != next {
-			t.Errorf("%s: %+v", arg, r)
-		}
-	}
-	if _, _, err := runRoot(t, d, nil, "declare", "k8s:billing/Deployment/invoices"); err != nil || got.Service != "billing/Deployment/invoices" {
-		t.Fatalf("%v %+v", err, got)
-	}
-	help, _, _ := runRoot(t, d, nil, "declare", "--help")
-	for _, gone := range []string{"offering:", "template:", "external:", "--backstage-url", "--contribution-trust"} {
-		if strings.Contains(help, gone) {
-			t.Errorf("help names %s", gone)
-		}
-	}
-}
-
-// TestBlockStartParity (CLI half): pacto declare <workload> and pacto block
-// plan service --start workload:<name> plan through the same kernel and
-// print the same intent digest; so do pacto claim and the external start.
-func TestBlockStartParity(t *testing.T) {
-	e := newDeclareE2E(t)
-	reg := e.host + "/acme"
-	digest := func(args ...string) string {
-		t.Helper()
-		out, err := e.run(t, args...)
-		var doc struct {
-			IntentDigest string `json:"intentDigest"`
-		}
-		if err != nil || json.Unmarshal([]byte(out), &doc) != nil || doc.IntentDigest == "" {
-			t.Fatalf("%v %v\n%s", args, err, out)
-		}
-		return doc.IntentDigest
-	}
-	declared := digest("declare", "invoices", "--namespace", "billing", "--registry", reg, "--output-format", "json")
-	planned := digest("block", "plan", "service", "--start", "workload:invoices", "--namespace", "billing", "--registry", reg, "-o", "json")
-	if declared != planned {
-		t.Fatalf("declare %s, block plan %s", declared, planned)
-	}
-	claimed := digest("claim", "stripe", "--owner", "team-platform", "--registry", reg, "--output-format", "json")
-	external := digest("block", "plan", "service", "--start", "external:stripe", "--owner", "team-platform", "--registry", reg, "-o", "json")
-	if claimed != external {
-		t.Fatalf("claim %s, block plan %s", claimed, external)
 	}
 }
 

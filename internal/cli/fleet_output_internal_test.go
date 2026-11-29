@@ -969,7 +969,7 @@ func TestPrintExternalResources(t *testing.T) {
 		"  resources  prod crossplane rds.aws.upbound.io/Instance orders-db  claim PostgreSQLInstance shop/orders-db  postgres 16  through offering postgresql\n",
 		"             uid-1 terraform s3://acme-tf/prod.tfstate aws_db_instance aws_db_instance.orders  outside contract  missing account\n",
 		"             local ack rds.services.k8s.aws/DBInstance shop/orders  requested postgres 16  through an offering\n",
-		"  into a contract: pacto claim aws/rds/123456789012/eu-west-1/orders-db --owner <team> --offering <offering>\n",
+		"  into a contract: pacto block plan service --start external:aws/rds/123456789012/eu-west-1/orders-db --owner <team> --offering <offering>\n",
 	} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("lacks %q:\n%s", want, b.String())
@@ -1029,7 +1029,7 @@ func TestPrintExternalIntoContractHint(t *testing.T) {
 		tc.edit(&rec)
 		var b strings.Builder
 		printExternal(&b, rec, "", fleet.ExternalEvidence{})
-		if got := strings.Contains(b.String(), "into a contract: pacto claim"); got != tc.want {
+		if got := strings.Contains(b.String(), "into a contract: pacto block plan"); got != tc.want {
 			t.Errorf("%s: hint %v:\n%s", tc.name, got, b.String())
 		}
 	}
