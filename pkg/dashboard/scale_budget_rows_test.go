@@ -34,9 +34,13 @@ var httpBudgets = []httpBudget{
 	{"fleet-overview", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/overview" }},
 	{"fleet-status", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/status" }},
 	{"fleet-entities", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/entities?kinds=service&limit=50" }},
+	// The name lookup (lib/entityResolve.ts NAME_LOOKUP_LIMIT) the delivery pages send.
+	{"fleet-entities", 1_000_000, 300, 900, func(scaleKeys) string { return "/api/fleet/entities?kinds=service&limit=500" }},
 	{"fleet-search", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/services?limit=50" }},
 	{"fleet-attention", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/attention?limit=50" }},
 	{"fleet-map", 250_000, 1000, 1000, func(scaleKeys) string { return "/api/fleet/map" }},
+	// My work's map: the fleet map scoped to the person looking.
+	{"fleet-map", 250_000, 1000, 1000, func(scaleKeys) string { return "/api/fleet/map?scope=me" }},
 	{"fleet-map-nodes", 300_000, 200, 200, func(k scaleKeys) string { return "/api/fleet/map/nodes?group=" + url.QueryEscape(k.group) }},
 	{"fleet-map-focus", 60_000, 100, 100, func(k scaleKeys) string { return "/api/fleet/map/focus?hops=2&service=" + url.QueryEscape(k.service) }},
 	{"fleet-entity-detail", 250_000, 300, 900, func(k scaleKeys) string { return "/api/fleet/entities/service?key=" + url.QueryEscape(k.service) }},
@@ -62,6 +66,8 @@ var httpBudgets = []httpBudget{
 	{"fleet-person", 250_000, 300, 900, func(k scaleKeys) string { return "/api/fleet/people/" + url.PathEscape(k.dri) }},
 	{"get-sources", 250_000, 300, 900, func(scaleKeys) string { return "/api/sources" }},
 	{"get-stats", 250_000, 300, 900, func(scaleKeys) string { return "/api/stats" }},
+	// The Overview's read.
+	{"get-stats", 250_000, 300, 900, func(scaleKeys) string { return "/api/stats?window=90d" }},
 	{"get-stats-records", 250_000, 300, 900, func(scaleKeys) string { return "/api/stats/records?metric=clear" }},
 	// Delivery reads, behind the large fake world of scale_test.go.
 	{"delivery-caller", 20_000, 50, 50, func(scaleKeys) string { return "/api/delivery/caller" }},

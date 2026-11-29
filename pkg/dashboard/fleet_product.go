@@ -425,7 +425,9 @@ func (s *Server) fleetImpactPost(ctx context.Context, in *fleetImpactPostInput) 
 	if err != nil {
 		return nil, err
 	}
-	snap := q.Snapshot()
+	// Read only, as in fleetImpactEvent: Snapshot() would clone the whole
+	// fleet per request (1.6 s at 3000 services in the demo's wasm engine).
+	snap := q.SnapshotForSerialization()
 	b := in.Body
 	if b.Limit < 0 || b.Offset < 0 {
 		return nil, huma.Error422UnprocessableEntity("paging", errors.New("limit and offset must be >= 0"))

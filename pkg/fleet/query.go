@@ -55,6 +55,9 @@ type Query struct {
 	maps *sync.Map
 	// overview memoizes buildOverview.
 	overview func() *Overview
+	// claimsBySvc memoizes serviceOwnerClaims per service: every list,
+	// aggregate and owner answer walks it for each service.
+	claimsBySvc func() map[ServiceKey]ownerClaimSet
 }
 
 // NewQuery wraps a snapshot in a query view. It projects the external
@@ -67,6 +70,7 @@ func NewQuery(s *FleetSnapshot) *Query {
 	q.contracts = sync.OnceValue(q.resourceContracts)
 	q.declaredDeps = sync.OnceValue(q.buildDeclaredDeps)
 	q.overview = sync.OnceValue(q.buildOverview)
+	q.claimsBySvc = sync.OnceValue(q.buildOwnerClaims)
 	return q
 }
 

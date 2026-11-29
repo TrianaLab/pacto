@@ -3,14 +3,18 @@
 package dashboard
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 )
@@ -92,4 +96,43 @@ func scaleRecords(q *fleet.Query) stats.RecordSet {
 		i++
 	}
 	return recordSet(recs...)
+}
+
+// TestImpactPostWithinBudget: the Change analysis read (POST
+// /api/fleet/impact) costs the handler no more than a page read over 3000
+// generated services and, with PACTO_SCALE_FULL=1, 10000, so its route fits
+// the browser budget. The provider answers at once: the analysis itself is
+// budgeted by the pacto_impact row.
+func TestImpactPostWithinBudget(t *testing.T) {
+	sizes := map[int]time.Duration{3000: 100 * time.Millisecond}
+	if os.Getenv("PACTO_SCALE_FULL") == "1" {
+		sizes[10000] = 300 * time.Millisecond
+	}
+	for n, budget := range sizes {
+		q := genQuery(t, n)
+		id := q.SnapshotID()
+		base := mapServer(t, Options{Fleet: fleetOf(q),
+			Impact: func(context.Context, *fleet.FleetSnapshot, string, string, bool) (*impact.Result, error) {
+				return &impact.Result{SnapshotID: id}, nil
+			}})
+		svc := q.SnapshotForSerialization().Services[fleet.ServiceKey(deepService(q))]
+		body := fmt.Sprintf(`{"fromRevisionKey":%q,"toRevisionKey":%q}`, svc.Revisions[0], svc.Revisions[len(svc.Revisions)-1])
+		took, _ := median(func() (time.Duration, int) {
+			start := time.Now()
+			resp, err := http.Post(base+"/api/fleet/impact", "application/json", strings.NewReader(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("POST /api/fleet/impact: %d %s", resp.StatusCode, b)
+			}
+			return time.Since(start), len(b)
+		})
+		t.Logf("%d services: %v", n, took.Round(time.Millisecond))
+		if took > budget {
+			t.Errorf("%d services: %v, budget %v", n, took, budget)
+		}
+	}
 }

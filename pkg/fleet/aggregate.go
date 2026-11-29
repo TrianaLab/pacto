@@ -556,7 +556,20 @@ func typeFacet(counts map[string]int) ([]TypeCount, int) {
 // questions that must never disagree: how the service is partitioned, which owner
 // it ranks under, and which owners are present at all.
 func (q *Query) ownerClaimsOf(s *ServiceRecord) ownerClaimSet {
-	return serviceOwnerClaims(q.snap, s)
+	if q.claimsBySvc == nil { // a build-time query (linkExternalClaims) walks a snapshot still changing
+		return serviceOwnerClaims(q.snap, s)
+	}
+	return q.claimsBySvc()[s.Key]
+}
+
+// buildOwnerClaims is every service's owner claims, read only once built:
+// a caller that needs a set of its own merges into a fresh one.
+func (q *Query) buildOwnerClaims() map[ServiceKey]ownerClaimSet {
+	out := make(map[ServiceKey]ownerClaimSet, len(q.snap.Services))
+	for k, s := range q.snap.Services {
+		out[k] = serviceOwnerClaims(q.snap, s)
+	}
+	return out
 }
 
 // ownershipState classifies a service's declared ownership: how many DISTINCT
