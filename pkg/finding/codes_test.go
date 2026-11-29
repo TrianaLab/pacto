@@ -44,6 +44,7 @@ func TestCategoryOf(t *testing.T) {
 		CodePublicRouteWithoutTLS:        CategoryConfigurationViolation,
 		CodeAllowedListUnchecked:         CategoryInconclusive,
 		CodeDependencyOfferingUnchecked:  CategoryInconclusive,
+		CodeSecretValueUnchecked:         CategoryInconclusive,
 		CodeTagNotDigest:                 CategoryInvalidReference,
 		CodeEmptyCompatibility:           CategoryInvalidDependency,
 		CodeDependencyNameRequired:       CategoryInvalidDependency,
@@ -108,6 +109,7 @@ func expectedSeverities() map[Code]Severity {
 		CodeContractBehind:              SeverityInfo,
 		CodeAllowedListUnchecked:        SeverityInfo,
 		CodeDependencyOfferingUnchecked: SeverityInfo,
+		CodeSecretValueUnchecked:        SeverityInfo,
 		// Family 2 — uncertainty -> Unknown.
 		CodeEvidenceMissing:        SeverityUnknown,
 		CodeObservationUnsupported: SeverityUnknown,

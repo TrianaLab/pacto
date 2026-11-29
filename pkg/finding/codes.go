@@ -95,6 +95,7 @@ const (
 	CodePublicRouteWithoutTLS       Code = Code(refusal.PublicRouteWithoutTLS)       // a public route with no TLS
 	CodeAllowedListUnchecked        Code = Code(refusal.AllowedListUnchecked)        // no installation list was read for the field
 	CodeDependencyOfferingUnchecked Code = Code(refusal.DependencyOfferingUnchecked) // the configuration a field names did not resolve
+	CodeSecretValueUnchecked        Code = Code(refusal.SecretValueUnchecked)        // a field set from a Secret whose value is never checked
 	// A wrapped workload whose render differs from what runs: managing it
 	// would change the running workload, so it stays observe-only.
 	CodeWrapWouldChangeWorkload Code = Code(refusal.WrapWouldChangeWorkload)
@@ -220,6 +221,7 @@ var registry = map[Code]codeMeta{
 	CodePublicRouteWithoutTLS:          {CategoryConfigurationViolation, SeverityError},
 	CodeAllowedListUnchecked:           {CategoryInconclusive, SeverityInfo},
 	CodeDependencyOfferingUnchecked:    {CategoryInconclusive, SeverityInfo},
+	CodeSecretValueUnchecked:           {CategoryInconclusive, SeverityInfo},
 	CodeWrapWouldChangeWorkload:        {CategoryConfigurationViolation, SeverityError},
 	CodeInferredRecordInvalid:          {CategoryInvalidFile, SeverityError},
 	CodeDeclarationRangeNotAccepted:    {CategoryInvalidFile, SeverityError},

@@ -178,6 +178,28 @@ func TestCheckOfferingValuesAcceptsSecretReference(t *testing.T) {
 	}
 }
 
+// TestSecretReferenceHidesConstraint: a Secret reference on a field whose
+// schema constrains its value (an enum, a list) is noted, never a pass:
+// the value behind the Secret is not read, so it is not checked.
+func TestSecretReferenceHidesConstraint(t *testing.T) {
+	schema := decodeSchema(t, `{"type":"object","additionalProperties":false,"properties":{
+	  "keyAlgorithm":{"type":"string","enum":["RSA","ECDSA"]},
+	  "host":{"type":"string","writeOnly":true,"x-pacto-allowed":"domains"},
+	  "token":{"type":"string"}}}`)
+	ref := map[string]any{"secretKeyRef": map[string]any{"name": "s", "key": "k"}}
+	got := BlockFindings(schema, map[string]any{"keyAlgorithm": ref, "host": ref, "token": ref}, nil, nil, &AllowedLists{Domains: []string{"apps.acme.io"}})
+	var fields []string
+	for _, f := range got {
+		if f.Code != finding.CodeSecretValueUnchecked || !strings.Contains(f.Message, "Secret s, whose value Pacto never reads") {
+			t.Fatalf("got %+v", got)
+		}
+		fields = append(fields, f.Field)
+	}
+	if !reflect.DeepEqual(fields, []string{"values.host", "values.keyAlgorithm"}) {
+		t.Fatalf("fields = %v", fields)
+	}
+}
+
 func TestCheckOfferingValuesNested(t *testing.T) {
 	schema := decodeSchema(t, offeringValuesSchema)
 	got := short(BlockFindings(schema, map[string]any{"tls": map[string]any{"mode": "strict", "mdoe": "x"}}, nil, nil, nil))

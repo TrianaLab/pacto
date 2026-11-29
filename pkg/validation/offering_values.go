@@ -162,6 +162,29 @@ func (c *valueCheck) check(prefix string, set map[string]any, perEnv bool) {
 	}
 }
 
+// hiddenKeywords are the constraints a field set from a Secret reference
+// hides: Pacto never reads the value behind it.
+var hiddenKeywords = []string{"enum", "const", "pattern", "format", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
+	"minLength", "maxLength", "multipleOf", schemax.AllowedKeyword, schemax.DependencyKeyword}
+
+// hiddenConstraint notes the field at, set from a Secret reference, when
+// its schema node constrains its value: the value behind the reference is
+// never checked, so a person decides, never a pass.
+// ponytail: the field's own keywords; a coded rule on a parent that tests
+// this field is not looked for.
+func (c *valueCheck) hiddenConstraint(prefix string, at []string, set map[string]any) {
+	node := schemaNode(c.doc, at)
+	for _, kw := range hiddenKeywords {
+		if _, ok := node[kw]; ok {
+			ref, _ := valueAt(set, at).(map[string]any)["secretKeyRef"].(map[string]any)
+			name, _ := ref["name"].(string) // a Secret reference names one (isSecretRef)
+			c.out = append(c.out, OfferingValueRefusal{Code: finding.CodeSecretValueUnchecked, Field: fieldAt(prefix, at),
+				Message: fieldAt(prefix, at) + " is set from Secret " + name + ", whose value Pacto never reads: it is not checked against the field's " + kw})
+			return
+		}
+	}
+}
+
 // sensitive refuses every sensitive literal leaf of set and returns the
 // paths it refused, keyed by paramKey.
 func (c *valueCheck) sensitive(prefix string, set map[string]any) map[string]bool {
@@ -169,6 +192,7 @@ func (c *valueCheck) sensitive(prefix string, set map[string]any) map[string]boo
 	var walk func(at []string, v any)
 	walk = func(at []string, v any) {
 		if len(at) > 0 && secretRefAt(c.doc, set, at) {
+			c.hiddenConstraint(prefix, at, set)
 			return // set the way a sensitive field is set
 		}
 		if m, isMap := v.(map[string]any); isMap {

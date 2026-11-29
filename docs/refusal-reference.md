@@ -244,3 +244,4 @@ These codes say Pacto could not finish a call; a call that fails may or may not 
 |---|---|---|---|
 | `ALLOWED_LIST_UNCHECKED` | Pacto checked for the installation list a field names and read none: the plan checks the value against the list of the installation its environment targets | plan the change against its environment: the gate reads that installation's list | `pacto_check` |
 | `DEPENDENCY_OFFERING_UNCHECKED` | Pacto checked the configuration a field names and could not resolve it, so whether it provides the offering the field asks for is unknown | resolve the configuration's ref, then pacto validate --closure | `pacto_check` |
+| `SECRET_VALUE_UNCHECKED` | Pacto checked a field set from a Secret reference: it never reads the value behind it, so the field's constraints were not checked against that value | a person checks the Secret's value against the field's constraints | `pacto_check` |

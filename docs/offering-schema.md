@@ -26,7 +26,10 @@ A consumer sets a sensitive field to a Secret reference,
 `{secretKeyRef: {name: <secret>, key: <key>}}`, with a Secret name and key
 Kubernetes accepts. The [consume snippet](platform-offerings.md#consume-snippet)
 writes one with the placeholder `<secret>`, which `pacto validate` refuses
-until you name the Secret that holds the value.
+until you name the Secret that holds the value. Pacto never reads the value
+behind the reference: when the field has an enum, bounds, a pattern or an
+installation list, the plan notes `SECRET_VALUE_UNCHECKED` and a person
+decides.
 
 ## Keywords
 
