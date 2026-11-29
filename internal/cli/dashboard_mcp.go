@@ -119,6 +119,7 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 	// signed-in agent a write, so /mcp feedback lands in the audit log only.
 	rm.modes = pactomcp.Modes{Transport: "http", Fleet: &pactomcp.FleetMode{Src: src, Live: true, Refresh: fleetRefreshInterval, Opts: pactomcp.FleetOptions{
 		View: viewerFleetView(id.viewer), Impact: dashboardMCPImpact(svc, prov), DashboardURL: strings.TrimSuffix(resource, "/mcp")}}}
+	rm.modes.Blocks = pactomcp.ViewedBlocks(d.blockKernel(svc), rm.modes.Fleet)
 	rm.authoring = dashboardAuthoring(v, svc, repos, rm.modes.Fleet, id.policyNS)
 	if rm.authoring.CreateService, err = dashboardMCPCreator(v, svc, rm.modes.Fleet, id.trust); err != nil {
 		return nil, err

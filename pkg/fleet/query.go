@@ -155,6 +155,22 @@ func (q *Query) Snapshot() *FleetSnapshot { return jsonClone(q.base) }
 // mutate the result must use Snapshot() instead.
 func (q *Query) SnapshotForSerialization() *FleetSnapshot { return q.base }
 
+// BundleRepos is the bundle repositories q holds a revision of, by the
+// revision's resolved or requested reference: the building blocks a caller
+// whose view is q may see. A block no revision comes from is hidden, since
+// unknown is never visible.
+func (q *Query) BundleRepos() map[string]bool {
+	repos := map[string]bool{}
+	for _, r := range q.base.Revisions {
+		for _, ref := range []string{r.ResolvedRef, r.RequestedRef} {
+			if repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref)); repo != "" {
+				repos[repo] = true
+			}
+		}
+	}
+	return repos
+}
+
 // SnapshotID returns the snapshot's content identity without copying.
 func (q *Query) SnapshotID() string { return q.snap.SnapshotID }
 

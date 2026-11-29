@@ -504,7 +504,18 @@ func (s *Server) stubProvidersForSchemaExport() {
 	s.opts.ClusterInstall = func(context.Context, string) ([]byte, error) { return nil, errors.New("schema export only") }
 	s.opts.Declare = schemaDeclarer{}
 	s.opts.CreateService = schemaCreator{}
-	s.opts.Blocks = block.NewKernel(block.Options{})
+	s.opts.Blocks, s.opts.BlockWrites = block.NewKernel(block.Options{}), schemaBlocks{}
+}
+
+// schemaBlocks registers both block write routes for the schema export.
+type schemaBlocks struct{}
+
+func (schemaBlocks) Plan(*http.Request, block.Change) (block.Plan, error) {
+	return block.Plan{}, errors.New("schema export only")
+}
+
+func (schemaBlocks) Publish(*http.Request, block.Plan) (block.Ref, error) {
+	return block.Ref{}, errors.New("schema export only")
 }
 
 // schemaCreator registers both create-service routes for the schema export.

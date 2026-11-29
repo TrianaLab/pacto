@@ -64,6 +64,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/block/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Plan a block change
+         * @description Plans one change of a building block and writes nothing: the exact declarations it would publish, the codes that need a person and the intent digest publish takes. A wrong value answers its parameter code at its field.
+         */
+        post: operations["block-plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/block/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish a reviewed block change as a draft
+         * @description Publishes the change a person planned and reviewed, bound to its intent digest, as a draft on their behalf that a person accepts with their own signature.
+         */
+        post: operations["block-publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/block/test": {
         parameters: {
             query?: never;
@@ -1493,6 +1533,51 @@ export interface components {
                 [key: string]: string;
             };
         };
+        BlockAccept: {
+            /** @description The dependency; empty accepts every proposed range */
+            field?: string;
+            /** @description The range accepted; the proposed one when empty */
+            range?: string;
+        };
+        BlockChangeInput: {
+            /** @description The dependency ranges accepted */
+            accept?: components["schemas"]["BlockAccept"][] | null;
+            /**
+             * @description What the change does to the block; edit when empty
+             * @enum {string}
+             */
+            action?: "edit" | "delete" | "retire";
+            /** @description The reference of the block the values fill, oci://repo:version@digest */
+            block?: string;
+            /** @description Per environment, the values set there */
+            environments?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /** @description The block's kind, such as service, offering or golden-path */
+            kind: string;
+            /** @description The block's name */
+            name?: string;
+            /** @description An overlay on the block's document */
+            overlay?: {
+                [key: string]: unknown;
+            };
+            /** @description The team that owns the block */
+            owner?: string;
+            /** @description The registry the block is published under: the dashboard's (the default) or a path below it */
+            registry?: string;
+            /** @description Where a new draft starts, exactly one of scratch, workload, inferred, wrap, golden_path, catalog, import, external, upgrade_origin or revision */
+            start?: {
+                [key: string]: unknown;
+            };
+            /** @description The values set once */
+            values?: {
+                [key: string]: unknown;
+            };
+            /** @description The version published, MAJOR.MINOR.PATCH above the newest */
+            version?: string;
+        };
         BlockCheck: {
             ref: string;
             /** @description One per mistake, each with its catalog code, its field and the closest value the block accepts; empty when the values fit */
@@ -1574,6 +1659,68 @@ export interface components {
             /** @description interface, capability or connection key */
             kind: string;
             name: string;
+        };
+        BlockPlan: {
+            /** @description The exact declarations the change would publish */
+            declarations?: string;
+            /** @description The draft's other files, by path */
+            files?: {
+                [key: string]: string;
+            };
+            /** @description What POST /api/block/publish takes, with the same change */
+            intentDigest?: string;
+            kind: string;
+            name?: string;
+            /** @description The codes only a person clears */
+            needsPerson?: string[] | null;
+            refusals?: components["schemas"]["Refusal.Refusal"][] | null;
+        };
+        BlockPublishInput: {
+            /** @description The dependency ranges accepted */
+            accept?: components["schemas"]["BlockAccept"][] | null;
+            /**
+             * @description What the change does to the block; edit when empty
+             * @enum {string}
+             */
+            action?: "edit" | "delete" | "retire";
+            /** @description The reference of the block the values fill, oci://repo:version@digest */
+            block?: string;
+            /** @description Per environment, the values set there */
+            environments?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /** @description The intentDigest of the plan you reviewed: a plan that moved since is refused with PlanStale */
+            intentDigest: string;
+            /** @description The block's kind, such as service, offering or golden-path */
+            kind: string;
+            /** @description The block's name */
+            name?: string;
+            /** @description An overlay on the block's document */
+            overlay?: {
+                [key: string]: unknown;
+            };
+            /** @description The team that owns the block */
+            owner?: string;
+            /** @description The registry the block is published under: the dashboard's (the default) or a path below it */
+            registry?: string;
+            /** @description Where a new draft starts, exactly one of scratch, workload, inferred, wrap, golden_path, catalog, import, external, upgrade_origin or revision */
+            start?: {
+                [key: string]: unknown;
+            };
+            /** @description The values set once */
+            values?: {
+                [key: string]: unknown;
+            };
+            /** @description The version published, MAJOR.MINOR.PATCH above the newest */
+            version?: string;
+        };
+        BlockPublished: {
+            /** @description Always true: a person accepts the draft with their own signature */
+            draft: boolean;
+            /** @description The draft written, oci://repo:tag */
+            ref: string;
         };
         BlockReport: {
             checks: components["schemas"]["BlockReportCheck"][] | null;
@@ -11081,6 +11228,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BlockList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "block-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockChangeInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockPlan"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "block-publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockPublishInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockPublished"];
                 };
             };
             /** @description Error */

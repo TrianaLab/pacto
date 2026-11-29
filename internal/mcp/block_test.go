@@ -8,10 +8,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
@@ -374,5 +376,55 @@ func TestBlockPlansAreBounded(t *testing.T) {
 	}
 	if _, ok := s.get("a", "64"); !ok {
 		t.Fatal("the newest plan is gone")
+	}
+}
+
+// TestViewedBlocksHideOutsideTheView: over HTTP the block reads answer only
+// the blocks a revision in the caller's view comes from; the rest are
+// counted on a list page and read as missing, and a view that cannot be
+// read fails the call.
+func TestViewedBlocksHideOutsideTheView(t *testing.T) {
+	seen := pgBlock(t)
+	hidden := pgBlock(t)
+	hidden.Ref.Repo = "reg.io/acme/hidden"
+	k := block.NewKernel(block.Options{Registry: &fakeBlocks{blocks: []block.Block{seen, hidden}}})
+	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{
+		"postgresql@x": {ResolvedRef: "oci://reg.io/acme/postgresql@sha256:pg"}}})
+	var viewErr error
+	f := &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: FleetOptions{
+		View: func(_ context.Context, _ *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error) { return q, viewErr }}}
+	b := ViewedBlocks(k, f)
+	if b.Writes || b.Caller != nil {
+		t.Fatal("ViewedBlocks plans and publishes nothing")
+	}
+	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: b}))
+	page := blockAnswer(t, blockCall(t, s, "pacto_block_list", map[string]any{}))
+	if blocks := page["blocks"].([]any); len(blocks) != 1 || page["hidden"] != float64(1) {
+		t.Fatalf("list: %v", page)
+	}
+	hiddenRef := "oci://reg.io/acme/hidden:1.0.0@sha256:pg"
+	for _, tool := range []string{"pacto_block_get", "pacto_block_check", "pacto_block_test"} {
+		if res := blockCall(t, s, tool, map[string]any{"ref": hiddenRef}); !res.IsError || !strings.Contains(contentText(res), "your view") {
+			t.Errorf("%s hidden: %s", tool, contentText(res))
+		}
+		args := map[string]any{"ref": pgRef}
+		if tool == "pacto_block_check" {
+			args["values"] = map[string]any{"region": "eu"}
+		}
+		if res := blockCall(t, s, tool, args); res.IsError {
+			t.Errorf("%s seen: %s", tool, contentText(res))
+		}
+	}
+	viewErr = errors.New("review failed")
+	if res := blockCall(t, s, "pacto_block_list", map[string]any{}); !res.IsError || !strings.Contains(contentText(res), "review failed") {
+		t.Errorf("list with an unreadable view: %s", contentText(res))
+	}
+	if res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": pgRef}); !res.IsError {
+		t.Errorf("get with an unreadable view: %s", contentText(res))
+	}
+	viewErr = nil
+	f.Src = func(context.Context) (*fleet.Query, error) { return nil, errors.New("no fleet") }
+	if res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": pgRef}); !res.IsError {
+		t.Errorf("get with no fleet: %s", contentText(res))
 	}
 }

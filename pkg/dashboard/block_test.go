@@ -200,3 +200,57 @@ func TestBlockErrorStatus(t *testing.T) {
 		}
 	}
 }
+
+// fakeBlockWriter plans with the change's start name and publishes the
+// plan it was handed; err fails both.
+type fakeBlockWriter struct {
+	got []block.Plan
+	err error
+}
+
+func (f *fakeBlockWriter) Plan(_ *http.Request, c block.Change) (block.Plan, error) {
+	return block.Plan{Kind: c.Kind, Name: c.Name, Declarations: []byte("start: " + c.Start.Name() + "\n"), Files: map[string][]byte{"a.json": []byte("{}")},
+		NeedsPerson: []refusal.Code{refusal.NotAllowed}, IntentDigest: "sha256:i"}, f.err
+}
+
+func (f *fakeBlockWriter) Publish(_ *http.Request, p block.Plan) (block.Ref, error) {
+	f.got = append(f.got, p)
+	return block.Ref{Repo: "reg.io/acme/" + p.Change.Name, Version: "draft-1"}, f.err
+}
+
+// TestBlockWriteRoutes: plan and publish register only with a writer,
+// answer an identified caller only, decode the change as pacto_block_plan
+// does (a bad start is ArgumentInvalid at start) and publish the reviewed
+// intent as a draft.
+func TestBlockWriteRoutes(t *testing.T) {
+	expectStatus(t, mapServer(t, Options{Blocks: block.NewKernel(block.Options{})})+"/api/block/plan", http.StatusNotFound)
+	w := &fakeBlockWriter{}
+	k := block.NewKernel(block.Options{})
+	base := serveOptions(t, Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(true, AuthState{}), Blocks: k, BlockWrites: w})
+	in := BlockChangeInput{Kind: "service", Name: "pay", Start: map[string]any{"workload": "pay"}, Block: "oci://r/pg:1@sha256:d",
+		Values: map[string]any{"a": 1}, Accept: []BlockAccept{{Field: "f"}}}
+	var p BlockPlan
+	postJSON(t, base+"/api/block/plan", in, http.StatusOK, &p)
+	if p.Declarations != "start: workload\n" || p.IntentDigest != "sha256:i" || p.Files["a.json"] != "{}" || p.NeedsPerson[0] != string(refusal.NotAllowed) {
+		t.Fatalf("plan = %+v", p)
+	}
+	var pub BlockPublished
+	postJSON(t, base+"/api/block/publish", BlockPublishInput{BlockChangeInput: in, IntentDigest: "sha256:i"}, http.StatusOK, &pub)
+	if pub.Ref != "oci://reg.io/acme/pay:draft-1" || !pub.Draft || w.got[0].IntentDigest != "sha256:i" || w.got[0].Change.Edit.Accept[0].Field != "f" {
+		t.Fatalf("published = %+v, %+v", pub, w.got)
+	}
+	postJSON(t, base+"/api/block/plan", BlockChangeInput{Kind: "service", Start: map[string]any{"nope": 1}}, http.StatusUnprocessableEntity, nil)
+	postJSON(t, base+"/api/block/publish", BlockPublishInput{BlockChangeInput: BlockChangeInput{Kind: "service", Start: map[string]any{"nope": 1}}, IntentDigest: "x"}, http.StatusUnprocessableEntity, nil)
+	w.err = refusal.StalePlan("intentDigest", "sha256:i", "sha256:j")
+	postJSON(t, base+"/api/block/plan", in, http.StatusUnprocessableEntity, nil)
+	postJSON(t, base+"/api/block/publish", BlockPublishInput{BlockChangeInput: in, IntentDigest: "sha256:i"}, http.StatusUnprocessableEntity, nil)
+	anon := serveOptions(t, Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(false, AuthState{}), Blocks: k, BlockWrites: w})
+	postJSON(t, anon+"/api/block/plan", in, http.StatusForbidden, nil)
+	var s schemaBlocks
+	if _, err := s.Plan(nil, block.Change{}); err == nil {
+		t.Error("the schema writer plans nothing")
+	}
+	if _, err := s.Publish(nil, block.Plan{}); err == nil {
+		t.Error("the schema writer publishes nothing")
+	}
+}

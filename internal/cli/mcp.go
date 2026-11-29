@@ -236,8 +236,11 @@ func mcpModes(cmd *cobra.Command, svc *app.Service, version string, args []strin
 		m.Bundle, err = buildBundleMode(cmd, svc, version, args[0])
 	}
 	m.Feedback = mcpFeedbackSink(cmd, d)
-	if transport == "stdio" {
+	switch {
+	case transport == "stdio":
 		m.Blocks = mcpBlocks(cmd, svc, d)
+	case m.Fleet != nil && m.Fleet.Opts.View != nil:
+		m.Blocks = pactomcp.ViewedBlocks(d.blockKernel(svc), m.Fleet)
 	}
 	return m, err
 }
@@ -245,8 +248,8 @@ func mcpModes(cmd *cobra.Command, svc *app.Service, version string, args []strin
 // mcpBlocks serves the block tools over the kernel on a stdio server: the
 // planners read this machine's cluster and folders, and every write is an
 // agent's draft signed only by an ambient OIDC token, as pacto block
-// publish --draft writes it. Over HTTP a caller would borrow those, so the
-// block tools stay off there.
+// publish --draft writes it. Over HTTP a caller would borrow those, so
+// there only the reads serve, narrowed by each caller's fleet view.
 func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode {
 	trust, _ := cmd.Flags().GetString("delivery-trust")
 	detected, _ := cmd.Flags().GetString("detected")

@@ -105,6 +105,9 @@ type Options struct {
 	// Blocks is the kernel the block routes (/api/block/*) call; nil
 	// registers none.
 	Blocks *block.Kernel
+	// BlockWrites registers POST /api/block/plan and /api/block/publish
+	// beside the reads; nil registers neither.
+	BlockWrites BlockWriter
 	// CreateService plans and carries out creating a service from a declared
 	// golden path for the person behind a request. Nil registers neither
 	// POST /api/fleet/services nor /api/fleet/services/accept; a creator that

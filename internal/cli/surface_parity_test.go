@@ -570,7 +570,9 @@ func offeringRows() []surfaceRow {
 // blockRows map the pacto block family, the pacto_block_* tools and the
 // /api/block routes: one kernel call each.
 func blockRows() []surfaceRow {
-	const why = "covered by 510-S10 P13b: pacto_block_plan and pacto_block_publish over an authenticated /mcp and POST /api/block/plan and /api/block/publish land there"
+	const why = "MCP plans and publishes over stdio and the dashboard on a local one; over an authenticated /mcp and a shared dashboard they land with 510-S10 P13b"
+	const whyPub = "covered by pacto_block_publish: publish takes the change it planned again with the reviewed intent; MCP keeps its plans by intent digest, the CLI reads them from --plan"
+	const plan, pub = "POST /api/block/plan", "POST /api/block/publish"
 	const whyLocal = "a person's local signing: MCP callers are agents and never sign a published block"
 	const whyCLIPage = "the CLI pages with the index's own position; MCP and the dashboard carry it in an opaque cursor"
 	const whyOutput = "the CLI prints text or JSON; MCP and the dashboard answer JSON"
@@ -582,9 +584,9 @@ func blockRows() []surfaceRow {
 			{"block list", "pacto_block_list", list, ""},
 			{"block get <oci://repo:version@digest>", "pacto_block_get.ref", get + "?ref", ""},
 			{"block check [dir", "pacto_block_check.ref", "POST /api/block/check body.ref", whyCheckDoc},
-			{"block plan <kind>[/<name>]", "pacto_block_plan.kind", "", why},
-			{"", "pacto_block_plan.name", "", why},
-			{"block publish [<kind>[/<name>]]", "", "", why},
+			{"block plan <kind>[/<name>]", "pacto_block_plan.kind", plan + " body.kind", why},
+			{"", "pacto_block_plan.name", plan + " body.name", why},
+			{"block publish [<kind>[/<name>]]", "", pub + " body.kind", whyPub},
 			{"block test <oci://repo:version@digest>", "pacto_block_test.ref", "POST /api/block/test body.ref", ""},
 			{"block list --cursor", "pacto_block_list.cursor", list + "?cursor", whyCLIPage},
 			{"block list --limit", "pacto_block_list.page_size", list + "?pageSize", "the CLI spells the page size --limit"},
@@ -592,11 +594,11 @@ func blockRows() []surfaceRow {
 			{"", "pacto_block_get.provider", get + "?provider", whyDetail},
 			{"block check --values", "pacto_block_check.values", "POST /api/block/check body.values", whyCheckDoc},
 			{"", "pacto_block_check.environments", "POST /api/block/check body.environments", whyCheckDoc},
-			{"block plan --values", "pacto_block_plan.values", "", why},
+			{"block plan --values", "pacto_block_plan.values", plan + " body.values", why},
 			{"block plan --values-json", "", "", "the values as one JSON object on the command line: MCP takes values as a typed object"},
-			{"block plan --environment-values", "pacto_block_plan.environments", "", why},
-			{"block plan --registry", "pacto_block_plan.registry", "", why},
-			{"block publish --intent", "pacto_block_publish.intent_digest", "", why},
+			{"block plan --environment-values", "pacto_block_plan.environments", plan + " body.environments", why},
+			{"block plan --registry", "pacto_block_plan.registry", plan + " body.registry", why},
+			{"block publish --intent", "pacto_block_publish.intent_digest", pub + " body.intentDigest", why},
 			{"block publish --on-behalf-of", "pacto_block_publish.on_behalf_of", "", why},
 		},
 		alike("block list", "pacto_block_list", list, "", "registry", "kind"),
@@ -604,8 +606,10 @@ func blockRows() []surfaceRow {
 		alike("block get", "", "", whyOutput, "output"),
 		alike("block test", "", "", whyOutput, "output"),
 		alike("block check", "", "", whyCheckDoc, "readiness", "closure", "set"),
-		alike("", "pacto_block_plan", "", why+"; the CLI --version and --owner rows sit with the offering acceptance", "version", "owner"),
-		alike("", "pacto_block_plan", "", why, "action", "start", "block", "accept", "overlay", "on-behalf-of"),
+		body("", "pacto_block_plan", plan, why+"; the CLI --version and --owner rows sit with the offering acceptance", "version", "owner"),
+		body("", "pacto_block_plan", plan, why, "action", "start", "block", "accept", "overlay"),
+		alike("", "pacto_block_plan", "", "an MCP caller is an agent and names the person it acts for; the dashboard runs as that person", "on-behalf-of"),
+		body("", "", pub, whyPub, "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "overlay"),
 		alike("block plan", "", "", why, "output", "namespace", "dir", "offering", "from-draft"),
 		alike("block publish", "", "", why, "start", "values", "values-json", "environment-values", "output", "registry", "namespace", "dir", "version",
 			"owner", "offering", "detected", "contribution-trust", "backstage-url", "from-draft", "plan", "draft", "delivery-trust"),

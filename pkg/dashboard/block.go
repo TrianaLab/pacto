@@ -132,6 +132,86 @@ type blockTestInput struct{ Body BlockTestInput }
 
 type blockTestOutput struct{ Body BlockReport }
 
+// BlockWriter plans and publishes building-block changes for the person
+// behind a request, through the same kernel pacto block and the
+// pacto_block_* tools call. A host serves one only where the person's own
+// credentials do the reading and the writing.
+type BlockWriter interface {
+	// Plan is what change c would publish; it writes nothing.
+	Plan(r *http.Request, c block.Change) (block.Plan, error)
+	// Publish writes plan p, bound to the intent digest the person
+	// reviewed, as a draft on their behalf.
+	Publish(r *http.Request, p block.Plan) (block.Ref, error)
+}
+
+// BlockAccept is one dependency range a change accepts.
+type BlockAccept struct {
+	Field string `json:"field,omitempty" maxLength:"253" doc:"The dependency; empty accepts every proposed range"`
+	Range string `json:"range,omitempty" maxLength:"128" doc:"The range accepted; the proposed one when empty"`
+}
+
+// BlockChangeInput is one change of a building block, as pacto block plan
+// and pacto_block_plan take it.
+type BlockChangeInput struct {
+	Kind         string                    `json:"kind" minLength:"1" maxLength:"64" doc:"The block's kind, such as service, offering or golden-path"`
+	Name         string                    `json:"name,omitempty" maxLength:"253" doc:"The block's name"`
+	Action       string                    `json:"action,omitempty" enum:"edit,delete,retire" doc:"What the change does to the block; edit when empty"`
+	Registry     string                    `json:"registry,omitempty" maxLength:"512" doc:"The registry the block is published under: the dashboard's (the default) or a path below it"`
+	Version      string                    `json:"version,omitempty" maxLength:"64" doc:"The version published, MAJOR.MINOR.PATCH above the newest"`
+	Owner        string                    `json:"owner,omitempty" maxLength:"253" doc:"The team that owns the block"`
+	Start        map[string]any            `json:"start,omitempty" doc:"Where a new draft starts, exactly one of scratch, workload, inferred, wrap, golden_path, catalog, import, external, upgrade_origin or revision"`
+	Block        string                    `json:"block,omitempty" maxLength:"1024" doc:"The reference of the block the values fill, oci://repo:version@digest"`
+	Values       map[string]any            `json:"values,omitempty" doc:"The values set once"`
+	Environments map[string]map[string]any `json:"environments,omitempty" doc:"Per environment, the values set there"`
+	Accept       []BlockAccept             `json:"accept,omitempty" maxItems:"64" doc:"The dependency ranges accepted"`
+	Overlay      map[string]any            `json:"overlay,omitempty" doc:"An overlay on the block's document"`
+}
+
+// change is the kernel change in names, decoded as pacto_block_plan
+// decodes its arguments.
+func (in BlockChangeInput) change() (block.Change, error) {
+	a := block.ChangeArgs{Kind: in.Kind, Name: in.Name, Action: in.Action, Registry: in.Registry, Version: in.Version, Owner: in.Owner,
+		Block: in.Block, Values: in.Values, Environments: in.Environments, Overlay: in.Overlay}
+	if in.Start != nil {
+		a.Start, _ = json.Marshal(in.Start) // a decoded JSON object always marshals
+	}
+	for _, r := range in.Accept {
+		a.Accept = append(a.Accept, block.AcceptArg{Field: r.Field, Range: r.Range})
+	}
+	return a.Change()
+}
+
+// BlockPlan is what a change would publish, written nowhere.
+type BlockPlan struct {
+	Kind         string            `json:"kind"`
+	Name         string            `json:"name,omitempty"`
+	Declarations string            `json:"declarations,omitempty" doc:"The exact declarations the change would publish"`
+	Files        map[string]string `json:"files,omitempty" doc:"The draft's other files, by path"`
+	NeedsPerson  []string          `json:"needsPerson,omitempty" doc:"The codes only a person clears"`
+	IntentDigest string            `json:"intentDigest,omitempty" doc:"What POST /api/block/publish takes, with the same change"`
+	Refusals     []refusal.Refusal `json:"refusals,omitempty"`
+}
+
+type blockPlanInput struct{ Body BlockChangeInput }
+
+type blockPlanOutput struct{ Body BlockPlan }
+
+// BlockPublishInput is the change a person reviewed and its intent digest.
+type BlockPublishInput struct {
+	BlockChangeInput
+	IntentDigest string `json:"intentDigest" minLength:"1" maxLength:"128" doc:"The intentDigest of the plan you reviewed: a plan that moved since is refused with PlanStale"`
+}
+
+// BlockPublished is the draft a publish wrote.
+type BlockPublished struct {
+	Ref   string `json:"ref" doc:"The draft written, oci://repo:tag"`
+	Draft bool   `json:"draft" doc:"Always true: a person accepts the draft with their own signature"`
+}
+
+type blockPublishInput struct{ Body BlockPublishInput }
+
+type blockPublishOutput struct{ Body BlockPublished }
+
 // registerBlockOperations registers the block reads over the kernel: the
 // same calls pacto block and the pacto_block_* tools make, each block in
 // the viewer's view of the fleet.
@@ -178,12 +258,71 @@ func (s *Server) registerBlockOperations(api huma.API) {
 		}
 		return &blockTestOutput{Body: out}, nil
 	})
+	if s.opts.BlockWrites != nil {
+		s.registerBlockWrites(api, s.opts.BlockWrites)
+	}
+}
+
+// registerBlockWrites registers the block plan and publish routes: an
+// identified caller only, each a thin call to the host's writer.
+func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
+	huma.Register(api, huma.Operation{
+		OperationID: "block-plan", Method: http.MethodPost, Path: "/api/block/plan", Tags: []string{"Blocks"},
+		Summary:     "Plan a block change",
+		Description: "Plans one change of a building block and writes nothing: the exact declarations it would publish, the codes that need a person and the intent digest publish takes. A wrong value answers its parameter code at its field.",
+	}, func(ctx context.Context, in *blockPlanInput) (*blockPlanOutput, error) {
+		c, err := s.blockChange(ctx, in.Body)
+		if err != nil {
+			return nil, err
+		}
+		p, err := w.Plan(requestFrom(ctx), c)
+		if err != nil {
+			return nil, blockError(err)
+		}
+		out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), IntentDigest: p.IntentDigest, Refusals: p.Refusals}
+		for _, code := range p.NeedsPerson {
+			out.NeedsPerson = append(out.NeedsPerson, string(code))
+		}
+		for path, data := range p.Files {
+			if out.Files == nil {
+				out.Files = map[string]string{}
+			}
+			out.Files[path] = string(data)
+		}
+		return &blockPlanOutput{Body: out}, nil
+	})
+	huma.Register(api, huma.Operation{
+		OperationID: "block-publish", Method: http.MethodPost, Path: "/api/block/publish", Tags: []string{"Blocks"},
+		Summary:     "Publish a reviewed block change as a draft",
+		Description: "Publishes the change a person planned and reviewed, bound to its intent digest, as a draft on their behalf that a person accepts with their own signature.",
+	}, func(ctx context.Context, in *blockPublishInput) (*blockPublishOutput, error) {
+		c, err := s.blockChange(ctx, in.Body.BlockChangeInput)
+		if err != nil {
+			return nil, err
+		}
+		ref, err := w.Publish(requestFrom(ctx), block.Plan{Kind: c.Kind, Change: c, IntentDigest: in.Body.IntentDigest})
+		if err != nil {
+			return nil, blockError(err)
+		}
+		return &blockPublishOutput{Body: BlockPublished{Ref: contract.OCIScheme + ref.String(), Draft: true}}, nil
+	})
+}
+
+// blockChange is the change in names, for a caller the write can name.
+func (s *Server) blockChange(ctx context.Context, in BlockChangeInput) (block.Change, error) {
+	if err := s.declareIdentity(ctx); err != nil {
+		return block.Change{}, err
+	}
+	c, err := in.change()
+	if err != nil {
+		return c, blockError(err)
+	}
+	return c, nil
 }
 
 // blockScope is what the viewer may see of the blocks: nil sees every
 // block (a local dashboard), else the bundle repositories the viewer's
-// view of the fleet holds a revision of. A block no revision in the view
-// comes from is hidden: unknown is never visible.
+// view of the fleet holds a revision of (fleet.Query.BundleRepos).
 func (s *Server) blockScope(ctx context.Context) (map[string]bool, error) {
 	if s.opts.View == nil {
 		return nil, nil
@@ -192,15 +331,7 @@ func (s *Server) blockScope(ctx context.Context) (map[string]bool, error) {
 	if err != nil {
 		return nil, err
 	}
-	repos := map[string]bool{}
-	for _, r := range q.SnapshotForSerialization().Revisions {
-		for _, ref := range []string{r.ResolvedRef, r.RequestedRef} {
-			if repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref)); repo != "" {
-				repos[repo] = true
-			}
-		}
-	}
-	return repos, nil
+	return q.BundleRepos(), nil
 }
 
 // visibleBlock refuses a block the viewer's scope hides as a missing one.

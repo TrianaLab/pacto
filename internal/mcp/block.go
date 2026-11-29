@@ -1,7 +1,6 @@
 package mcp
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"slices"
@@ -25,6 +24,37 @@ type BlockMode struct {
 	// the caller for change c (its cluster client and signer); nil passes
 	// ctx as it is.
 	Caller func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error)
+	// scope, when set, is the bundle repositories the caller's view of the
+	// fleet holds a revision of: a block from any other is hidden.
+	scope func(ctx context.Context, req *mcpsdk.CallToolRequest) (map[string]bool, error)
+}
+
+// ViewedBlocks serves the block reads over HTTP, each block in the caller's
+// view of fleet f: a block no revision in that view comes from is hidden
+// (listed only as a count) and read as a missing one. It plans and
+// publishes nothing.
+func ViewedBlocks(k *block.Kernel, f *FleetMode) *BlockMode {
+	return &BlockMode{Kernel: k, scope: func(ctx context.Context, req *mcpsdk.CallToolRequest) (map[string]bool, error) {
+		q, err := viewQuery(ctx, req, f.Src, f.Opts.View)
+		if err != nil {
+			return nil, err
+		}
+		return q.BundleRepos(), nil
+	}}
+}
+
+// visible refuses the block ref pins when the caller's view hides it, as a
+// missing one.
+func (b *BlockMode) visible(ctx context.Context, req *mcpsdk.CallToolRequest, ref string) (block.Ref, error) {
+	r := block.ParseRef(ref)
+	if b.scope == nil {
+		return r, nil
+	}
+	scope, err := b.scope(ctx, req)
+	if err == nil && !scope[r.Repo] {
+		err = refusal.New(refusal.NotFound, "ref", "no block with this reference in your view of the fleet")
+	}
+	return r, err
 }
 
 // blockToolNames are the block tools a server with mode b registers.
@@ -82,124 +112,9 @@ type blockRefArgs struct {
 	Ref string `json:"ref"`
 }
 
-type blockAcceptArg struct {
-	Field string `json:"field"`
-	Range string `json:"range"`
-}
-
-type blockPlanArgs struct {
-	Kind         string                    `json:"kind"`
-	Name         string                    `json:"name"`
-	Action       string                    `json:"action"`
-	Registry     string                    `json:"registry"`
-	Version      string                    `json:"version"`
-	Owner        string                    `json:"owner"`
-	Start        json.RawMessage           `json:"start"`
-	Block        string                    `json:"block"`
-	Values       map[string]any            `json:"values"`
-	Environments map[string]map[string]any `json:"environments"`
-	Accept       []blockAcceptArg          `json:"accept"`
-	Overlay      map[string]any            `json:"overlay"`
-	OnBehalfOf   string                    `json:"on_behalf_of"`
-}
-
 type blockPublishArgs struct {
 	IntentDigest string `json:"intent_digest"`
 	OnBehalfOf   string `json:"on_behalf_of"`
-}
-
-// blockStartArgs is pacto_block_plan's start: exactly one key, each the
-// kernel's start of the same name.
-type blockStartArgs struct {
-	Scratch *struct {
-		Dir string `json:"dir"`
-	} `json:"scratch"`
-	Workload   *string           `json:"workload"`
-	Inferred   *string           `json:"inferred"`
-	Wrap       *block.WrapSource `json:"wrap"`
-	GoldenPath *string           `json:"golden_path"`
-	Catalog    *string           `json:"catalog"`
-	Import     *string           `json:"import"`
-	External   *struct {
-		Identity string `json:"identity"`
-		Offering string `json:"offering"`
-	} `json:"external"`
-	UpgradeOrigin *struct {
-		To string `json:"to"`
-	} `json:"upgrade_origin"`
-	Revision *struct {
-		Digest string `json:"digest"`
-	} `json:"revision"`
-}
-
-// blockStarts are the keys a start takes, as the tool documents them.
-const blockStarts = "scratch {dir}, workload, inferred, wrap, golden_path, catalog, import, external {identity, offering}, upgrade_origin {to} or revision {digest}"
-
-// startOf is the kernel start raw names: nil for none, a refusal for an
-// unknown key or more than one start.
-func startOf(raw json.RawMessage) (*block.Start, error) {
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil, nil
-	}
-	var a blockStartArgs
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&a); err != nil {
-		return nil, refusal.New(refusal.ArgumentInvalid, "start", "start takes one of "+blockStarts+": "+err.Error())
-	}
-	ref := func(s *string) *block.Ref {
-		if s == nil {
-			return nil
-		}
-		r := block.ParseRef(*s)
-		return &r
-	}
-	s := &block.Start{Workload: a.Workload, Wrap: a.Wrap, Inferred: ref(a.Inferred), GoldenPath: ref(a.GoldenPath), Catalog: ref(a.Catalog), Import: ref(a.Import)}
-	if a.Scratch != nil {
-		s.Scratch = &block.Scratch{Dir: a.Scratch.Dir}
-	}
-	if a.External != nil {
-		s.External = &block.ExternalRef{Identity: a.External.Identity, Offering: a.External.Offering}
-	}
-	if a.UpgradeOrigin != nil {
-		s.UpgradeOrigin = ref(&a.UpgradeOrigin.To)
-	}
-	if a.Revision != nil {
-		s.Revision = &block.Ref{Digest: a.Revision.Digest}
-	}
-	var keys map[string]json.RawMessage
-	_ = json.Unmarshal(raw, &keys) // it decoded above
-	if len(keys) != 1 {
-		return nil, refusal.New(refusal.ArgumentInvalid, "start", "start names exactly one of "+blockStarts)
-	}
-	return s, nil
-}
-
-// change is the kernel change a names.
-func (a blockPlanArgs) change() (block.Change, error) {
-	c := block.Change{Kind: block.Kind(a.Kind), Name: a.Name, Registry: a.Registry, Version: a.Version, Owner: a.Owner,
-		Action: block.Action(a.Action), OnBehalfOf: a.OnBehalfOf}
-	start, err := startOf(a.Start)
-	if err != nil {
-		return c, err
-	}
-	c.Start = start
-	if a.Values == nil && a.Environments == nil && a.Accept == nil && a.Overlay == nil && a.Block == "" {
-		return c, nil
-	}
-	e := &block.Edit{Values: a.Values, Environments: a.Environments}
-	for _, r := range a.Accept {
-		e.Accept = append(e.Accept, block.AcceptRange{Field: r.Field, Range: r.Range})
-	}
-	if a.Overlay != nil {
-		e.Overlay, _ = json.Marshal(a.Overlay) // a decoded JSON object always marshals
-	}
-	if a.Block != "" {
-		r := block.ParseRef(a.Block)
-		e.Block = &r
-	}
-	c.Edit = e
-	return c, nil
 }
 
 // blockPlanView is a plan as pacto_block_plan answers it, the shape pacto
@@ -273,8 +188,8 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 			"registry": {Type: "string", Description: "The registry whose organization index is listed, as host/path"},
 		}), nil),
 	}
-	addTool(server, listTool, budgeted(listTool.Name, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a blockListArgs) (*mcpsdk.CallToolResult, any, error) {
-		return blockList(ctx, k, a)
+	addTool(server, listTool, budgeted(listTool.Name, func(ctx context.Context, req *mcpsdk.CallToolRequest, a blockListArgs) (*mcpsdk.CallToolResult, any, error) {
+		return blockList(ctx, req, b, a)
 	}, pagedSpec[blockListArgs]()))
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_block_get",
@@ -288,8 +203,8 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 			"detail":   {Type: "string", Enum: blockGetDetails, Description: "The one view to answer; the summary when absent"},
 			"provider": {Type: "string", Description: "With detail setup: the provider whose setup steps to answer"},
 		}, []string{"ref"}),
-	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a blockGetArgs) (*mcpsdk.CallToolResult, any, error) {
-		return blockGet(ctx, k, a)
+	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a blockGetArgs) (*mcpsdk.CallToolResult, any, error) {
+		return blockGet(ctx, req, b, a)
 	})
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_block_check",
@@ -302,8 +217,8 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 			"values":       {Type: "object", Description: "The values set once, as one JSON object"},
 			"environments": {Type: "object", Description: "Per environment, the values set there: {<environment>: {<key>: <value>}}"},
 		}, []string{"ref"}),
-	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a blockCheckArgs) (*mcpsdk.CallToolResult, any, error) {
-		return blockCheck(ctx, k, a)
+	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a blockCheckArgs) (*mcpsdk.CallToolResult, any, error) {
+		return blockCheck(ctx, req, b, a)
 	})
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_block_test",
@@ -314,9 +229,12 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 		InputSchema: inputSchema(map[string]property{
 			"ref": {Type: "string", Description: "The block's reference, oci://repo:version@digest"},
 		}, []string{"ref"}),
-	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a blockRefArgs) (*mcpsdk.CallToolResult, any, error) {
-		rep := k.Test(ctx, block.ParseRef(a.Ref))
-		r, err := jsonResult(rep)
+	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a blockRefArgs) (*mcpsdk.CallToolResult, any, error) {
+		ref, err := b.visible(ctx, req, a.Ref)
+		if err != nil {
+			return nil, nil, err
+		}
+		r, err := jsonResult(k.Test(ctx, ref))
 		return r, nil, err
 	})
 	if b.Writes {
@@ -330,7 +248,7 @@ func registerBlockWrites(server *mcpsdk.Server, b *BlockMode, plans *blockPlans)
 		Name:        "pacto_block_plan",
 		Annotations: readOnly(true),
 		Description: "Plan one change of a building block and write nothing: the exact declarations it would publish, the codes that need " +
-			"a person and the intent digest pacto_block_publish takes. start says where a new draft comes from (" + blockStarts + "); " +
+			"a person and the intent digest pacto_block_publish takes. start says where a new draft comes from (" + block.StartKeys + "); " +
 			"values, environments and accept edit a block, checked against the block they fill (block). action is edit (the default), " +
 			"delete or retire. Values are typed JSON, never key=value.",
 		InputSchema: inputSchema(map[string]property{
@@ -340,7 +258,7 @@ func registerBlockWrites(server *mcpsdk.Server, b *BlockMode, plans *blockPlans)
 			"registry":     {Type: "string", Description: "The registry the block is published to, as host/path"},
 			"version":      {Type: "string", Description: "The version a person publishes, MAJOR.MINOR.PATCH above the newest"},
 			"owner":        {Type: "string", Description: "The team that owns the block"},
-			"start":        {Type: "object", Description: "Where the draft starts, exactly one of " + blockStarts},
+			"start":        {Type: "object", Description: "Where the draft starts, exactly one of " + block.StartKeys},
 			"block":        {Type: "string", Description: "The reference of the block the values fill, oci://repo:version@digest"},
 			"values":       {Type: "object", Description: "The values set once, as one JSON object"},
 			"environments": {Type: "object", Description: "Per environment, the values set there: {<environment>: {<key>: <value>}}"},
@@ -348,7 +266,7 @@ func registerBlockWrites(server *mcpsdk.Server, b *BlockMode, plans *blockPlans)
 			"overlay":      {Type: "object", Description: "An overlay on the block's document"},
 			"on_behalf_of": {Type: "string", Description: "The person you act for (asserted, never verified)"},
 		}, []string{"kind"}),
-	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a blockPlanArgs) (*mcpsdk.CallToolResult, any, error) {
+	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a block.ChangeArgs) (*mcpsdk.CallToolResult, any, error) {
 		return blockPlan(ctx, req, b, plans, a)
 	})
 	addTool(server, &mcpsdk.Tool{
@@ -370,7 +288,14 @@ func registerBlockWrites(server *mcpsdk.Server, b *BlockMode, plans *blockPlans)
 // kernel's own position in the listing and the digest of the arguments.
 // ponytail: the position rides in the cursor's snapshot field, since a live
 // listing pins no snapshot.
-func blockList(ctx context.Context, k *block.Kernel, a blockListArgs) (*mcpsdk.CallToolResult, any, error) {
+func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, a blockListArgs) (*mcpsdk.CallToolResult, any, error) {
+	var scope map[string]bool
+	if bm.scope != nil {
+		var err error
+		if scope, err = bm.scope(ctx, req); err != nil {
+			return nil, nil, err
+		}
+	}
 	digest := fleet.QueryDigest(a)
 	q := block.ListQuery{Kind: block.Kind(a.Kind), Registry: a.Registry}
 	var err error
@@ -385,7 +310,7 @@ func blockList(ctx context.Context, k *block.Kernel, a blockListArgs) (*mcpsdk.C
 			return nil, nil, err
 		}
 	}
-	page, err := k.List(ctx, q)
+	page, err := bm.Kernel.List(ctx, q)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -394,11 +319,18 @@ func blockList(ctx context.Context, k *block.Kernel, a blockListArgs) (*mcpsdk.C
 		NextCursor string      `json:"nextCursor,omitempty"`
 		Partial    string      `json:"partial,omitempty"`
 		Pinned     bool        `json:"pinned"`
+		// Hidden counts the blocks of this page the caller's view hides,
+		// never naming them.
+		Hidden int `json:"hidden,omitempty"`
 		// Total is null: a live index says no total. Its presence makes the
 		// answer a list page budgeted can shrink.
 		Total *int `json:"total"`
 	}{Blocks: []blockView{}, Partial: page.Partial}
 	for _, b := range page.Blocks {
+		if scope != nil && !scope[b.Ref.Repo] {
+			out.Hidden++
+			continue
+		}
 		out.Blocks = append(out.Blocks, viewOfBlock(b))
 	}
 	if page.Next != "" {
@@ -410,8 +342,12 @@ func blockList(ctx context.Context, k *block.Kernel, a blockListArgs) (*mcpsdk.C
 
 // blockGet is the block a.ref pins, as its summary or the one view detail
 // names.
-func blockGet(ctx context.Context, k *block.Kernel, a blockGetArgs) (*mcpsdk.CallToolResult, any, error) {
-	b, idx, err := k.Get(ctx, block.ParseRef(a.Ref))
+func blockGet(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, a blockGetArgs) (*mcpsdk.CallToolResult, any, error) {
+	r, err := bm.visible(ctx, req, a.Ref)
+	if err != nil {
+		return nil, nil, err
+	}
+	b, idx, err := bm.Kernel.Get(ctx, r)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -438,8 +374,8 @@ func blockGet(ctx context.Context, k *block.Kernel, a blockGetArgs) (*mcpsdk.Cal
 	if err != nil {
 		return nil, nil, err
 	}
-	r, err := jsonResult(out)
-	return r, nil, err
+	res, err := jsonResult(out)
+	return res, nil, err
 }
 
 // blockSetup is a block's setup providers, or with provider that
@@ -455,8 +391,12 @@ func blockSetup(b block.Block, idx block.SetupIndex, provider string) (any, erro
 }
 
 // blockCheck is block.Check over the values a gives the block a.ref pins.
-func blockCheck(ctx context.Context, k *block.Kernel, a blockCheckArgs) (*mcpsdk.CallToolResult, any, error) {
-	refused := k.CheckValues(ctx, block.ParseRef(a.Ref), a.Values, a.Environments)
+func blockCheck(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, a blockCheckArgs) (*mcpsdk.CallToolResult, any, error) {
+	ref, err := bm.visible(ctx, req, a.Ref)
+	if err != nil {
+		return nil, nil, err
+	}
+	refused := bm.Kernel.CheckValues(ctx, ref, a.Values, a.Environments)
 	if len(refused) > 0 {
 		return refusalResult(&refused[0], map[string]any{"refusals": refused}), nil, nil
 	}
@@ -466,8 +406,8 @@ func blockCheck(ctx context.Context, k *block.Kernel, a blockCheckArgs) (*mcpsdk
 
 // blockPlan plans a's change through the kernel and keeps the plan for
 // pacto_block_publish.
-func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, plans *blockPlans, a blockPlanArgs) (*mcpsdk.CallToolResult, any, error) {
-	c, err := a.change()
+func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, plans *blockPlans, a block.ChangeArgs) (*mcpsdk.CallToolResult, any, error) {
+	c, err := a.Change()
 	if err != nil {
 		return nil, nil, err
 	}
