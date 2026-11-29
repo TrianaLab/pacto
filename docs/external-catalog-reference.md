@@ -210,7 +210,7 @@ already reads `ghcr.io`, so a private-registry or air-gapped installation never
 calls it. The check runs in the background and never delays a build: the first
 answer reports `signature: unknown` with a reason saying the check is running,
 and a later refresh reports the result. A one-shot command such as
-`pacto fleet` never starts the check; the dashboard, `pacto mcp` and the TUI
+`pacto fleet` never starts the check; the dashboard and `pacto mcp`
 report the result. When the signature verifies, `copy` reads `registry`: the
 embedded copy matches the signed artifact. Otherwise `copy` reads `embedded`: Pacto classifies with the copy
 compiled into the binary and `reason` says why the signature was not checked.

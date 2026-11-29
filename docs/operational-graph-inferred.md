@@ -292,8 +292,8 @@ reported it).
 - **Attention.** Each hand-over raises an `INFERRED_REPLACED` item in the
   `knowledge` category that asks you to confirm the workload is the service.
   It carries no time and stays while the declaration holds.
-- **Fields.** `pacto fleet get`, `pacto fleet explain`, their MCP tools, the
-  TUI and the dashboard read `fields` for a service whose current revision
+- **Fields.** `pacto fleet get`, `pacto fleet explain`, their MCP tools and the
+  dashboard read `fields` for a service whose current revision
   carries a declaration or that replaced an inferred service through one: each
   field of the current revision as
   `declared`, `accepted` (with `by`, who signed the accepted declaration),

@@ -10,7 +10,7 @@ tally counts only what your view sees.
 
 ## Entity list aggregate
 
-The dashboard's entity list and the TUI carry an aggregate over the complete
+The dashboard's entity list carries an aggregate over the complete
 matched population, computed before paging:
 
 | Tally | Partitions | Buckets |
