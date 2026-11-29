@@ -209,6 +209,10 @@ type Options struct {
 	// snapshot-backed inventory of 512-S7b P7 stopped at its Step 0 and its
 	// owner is assigned at the 512-S7b close (gaps file, P7).
 	Inventory Inventory
+	// ProducerSchema reads a producer's schema at the exact package its
+	// declaration pins, from the member t.Cluster names first; nil reads
+	// none, so a packaged producer's schema is unknown.
+	ProducerSchema func(ctx context.Context, d producer.Doc, t Target) (producer.Schema, error)
 }
 
 // ListQuery asks for one page of a registry's blocks of Kind (every kind
@@ -307,8 +311,11 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 		return planned, err
 	}
 	if !removes(c) {
-		if c.Kind == KindOffering {
+		switch c.Kind {
+		case KindOffering:
 			planned.Refusals = append(planned.Refusals, k.producersOf(ctx, &planned)...)
+		case KindProducer:
+			planned.Refusals = append(planned.Refusals, k.producerUpgrade(ctx, planned)...)
 		}
 		planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, &planned)...)
 		var refused []refusal.Refusal
@@ -485,12 +492,13 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 }
 
 // recheck refuses publishing p when the producers of an offering it drafts
-// no longer resolve, or when an object its draft renders lacks the block's
+// no longer resolve, when the producer version it moves to drops a field
+// an offering binds or strands a stored version, or when an object its draft renders lacks the block's
 // labels. The draft is planned again, never read from p, so a plan cannot
 // carry a producers file or a render of its own; with no renderer nothing
 // is rendered.
 func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan) error {
-	if k.o.Renderer == nil && p.Kind != KindOffering || removes(p.Change) {
+	if k.o.Renderer == nil && p.Kind != KindOffering && p.Kind != KindProducer || removes(p.Change) {
 		return nil
 	}
 	fresh, err := pl.Plan(ctx, p.Change)
@@ -499,8 +507,11 @@ func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan)
 	}
 	fresh.Change, fresh.Name = p.Change, cmp.Or(fresh.Name, p.Name)
 	var refused []refusal.Refusal
-	if p.Kind == KindOffering {
+	switch p.Kind {
+	case KindOffering:
 		refused = k.producersOf(ctx, &fresh)
+	case KindProducer:
+		refused = k.producerUpgrade(ctx, fresh)
 	}
 	if k.o.Renderer != nil {
 		draft := draftOf(fresh)

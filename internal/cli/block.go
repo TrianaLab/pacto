@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 
@@ -13,6 +14,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -305,6 +307,7 @@ func newBlockTestCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 	var a blockArgs
 	var planFile string
 	var opts block.TestOptions
+	var attached, cluster string
 	cmd := &cobra.Command{
 		Use:   "test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>",
 		Short: "Run a published block's conformance suite, or a reviewed plan's",
@@ -321,6 +324,12 @@ With --intent (or --plan) and the arguments of pacto block plan, it tests
 the draft that plan would publish, refused when the plan moved since you
 reviewed it. --sandbox also starts a test instance that expires on its own.
 
+With --attached-policy and --cluster, it checks a producer's cloud policy
+instead: the policy you exported, with your own cloud tools, from the identity
+the producer runs under on that member, against the least-privilege policy
+Pacto generates from the offerings that use it. An action beyond it fails the
+check; one it lacks is reported. Pacto never reads your cloud account.
+
 A check that does not run, or cannot be judged on what was read (a signature
 nobody verified), keeps the verdict incomplete, never passed. A failed check
 exits 1.`,
@@ -328,9 +337,15 @@ exits 1.`,
   pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:...
 
   # Test the plan you reviewed, and start a sandbox instance of it
-  pacto block test offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --intent sha256:... --sandbox`,
+  pacto block test offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --intent sha256:... --sandbox
+
+  # Check the policy attached to provider-aws's identity on eu-prod
+  pacto block test producer/provider-aws --registry ghcr.io/acme --cluster eu-prod --attached-policy attached.json`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if attached != "" {
+				return testAttachedPolicy(cmd, v, d.blockKernel(svc), a, args, cluster, attached)
+			}
 			var rep block.Report
 			if planFile == "" && a.req.IntentDigest == "" {
 				if len(args) == 0 {
@@ -357,7 +372,32 @@ exits 1.`,
 	f.StringVar(&planFile, "plan", "", "the plan pacto block plan -o json printed, to test its draft")
 	f.StringVar(&a.req.IntentDigest, "intent", "", "the intent digest of the plan you reviewed, to test its draft: a plan that moved is refused")
 	f.BoolVar(&opts.Sandbox, "sandbox", false, "also start a test instance of the block that expires on its own")
+	f.StringVar(&attached, "attached-policy", "", "a producer's cloud policy you exported from its identity, to check against the generated one")
+	f.StringVar(&cluster, "cluster", "", "with --attached-policy, the member whose identity the policy is attached to")
 	return cmd
+}
+
+// testAttachedPolicy checks the cloud policy in file, exported from the
+// identity the producer args names runs under on cluster, against the one
+// the kernel generates: the producer by its pinned reference, or as
+// producer/<name> under --registry, its newest version.
+func testAttachedPolicy(cmd *cobra.Command, v *viper.Viper, k *block.Kernel, a blockArgs, args []string, cluster, file string) error {
+	if len(args) == 0 || cluster == "" {
+		return refusal.New(refusal.ArgumentInvalid, "attached-policy", "name the producer (its pinned reference, or producer/<name> with --registry) and the member with --cluster")
+	}
+	ref := block.ParseRef(args[0])
+	if name, ok := strings.CutPrefix(args[0], string(block.KindProducer)+"/"); ok {
+		ref = block.Ref{Repo: producer.Repository(a.req.Registry, name)}
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return refusal.New(refusal.ArgumentInvalid, "attached-policy", err.Error())
+	}
+	rep, err := k.TestPolicy(cmd.Context(), ref, cluster, data)
+	if err != nil {
+		return err
+	}
+	return printBlockTest(cmd, v, a.output, rep)
 }
 
 // printBlockTest prints a test report: a failed check, or a refused

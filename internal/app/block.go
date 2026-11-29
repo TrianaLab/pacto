@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/internal/producerpkg"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -22,10 +23,12 @@ import (
 )
 
 // BlockKernel is the kernel every block goes through, with this service's
-// planners (service, offering, golden path), its registry and who uses a
-// block in the caller's fleet view.
+// planners (service, offering, golden path), its registry, who uses a
+// block in the caller's fleet view and the reader of producer schemas.
 func (s *Service) BlockKernel() *block.Kernel {
-	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses})
+	schemas := &producerpkg.Reader{Config: s.env().contextConfig, Keychain: oci.NewKeychain(oci.EnvCredentialOptions()),
+		Insecure: oci.EnvInsecureRegistries(), CacheDir: producerpkg.CacheDir()}
+	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses, ProducerSchema: schemas.Schema})
 }
 
 // blockPlanners are the planners of the kinds this service plans, each a

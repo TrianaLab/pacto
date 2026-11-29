@@ -65,9 +65,10 @@ func (k *Kernel) schemaOf(ctx context.Context, spec KindSpec, t Target) ([]byte,
 // an edit pins, else the change's repository and version: a schema that
 // cannot be read refuses the change, as nothing it sets could be judged
 // (27i). A schema the cluster serves is ClusterUnreachable, any other
-// RegistryUnreadable.
+// RegistryUnreadable. A producer fills no block: the schemas of the
+// packages it moves between are read by producerUpgrade.
 func (k *Kernel) schemaRead(ctx context.Context, spec KindSpec, c Change) []refusal.Refusal {
-	if spec.Schema == nil {
+	if spec.Schema == nil || c.Kind == KindProducer {
 		return nil
 	}
 	t := Target{Ref: Ref{Repo: repoOf(c.Kind, c.Registry, c.Name), Version: c.Version}}

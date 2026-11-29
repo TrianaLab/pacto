@@ -484,6 +484,12 @@ With --intent (or --plan) and the arguments of pacto block plan, it tests
 the draft that plan would publish, refused when the plan moved since you
 reviewed it. --sandbox also starts a test instance that expires on its own.
 
+With --attached-policy and --cluster, it checks a producer's cloud policy
+instead: the policy you exported, with your own cloud tools, from the identity
+the producer runs under on that member, against the least-privilege policy
+Pacto generates from the offerings that use it. An action beyond it fails the
+check; one it lacks is reported. Pacto never reads your cloud account.
+
 A check that does not run, or cannot be judged on what was read (a signature
 nobody verified), keeps the verdict incomplete, never passed. A failed check
 exits 1.
@@ -500,12 +506,17 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
 
   # Test the plan you reviewed, and start a sandbox instance of it
   pacto block test offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --intent sha256:... --sandbox
+
+  # Check the policy attached to provider-aws's identity on eu-prod
+  pacto block test producer/provider-aws --registry ghcr.io/acme --cluster eu-prod --attached-policy attached.json
 ```
 
 **Flags:**
 
 ```
+      --attached-policy string           a producer's cloud policy you exported from its identity, to check against the generated one
       --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
+      --cluster string                   with --attached-policy, the member whose identity the policy is attached to
       --contribution-trust string        with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
       --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref: k8s:<namespace>/<name> or a file
       --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft
