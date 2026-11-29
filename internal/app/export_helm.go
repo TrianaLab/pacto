@@ -140,7 +140,7 @@ func (s *Service) readOwnedCluster(ctx context.Context, e K8sEntry, res *ExportH
 	case e.Config == nil:
 		return ownedRead{}, fmt.Errorf("context %s has no config", e.label())
 	}
-	dyn, disc, err := s.env().exportClients(e.Config)
+	dyn, disc, err := s.exportClientsFn()(e.Config)
 	if err != nil {
 		return ownedRead{}, err
 	}
@@ -222,6 +222,15 @@ func listOwned(ctx context.Context, ri dynamic.NamespaceableResourceInterface) (
 // prefers (a discovery client).
 type preferredResources interface {
 	ServerPreferredResources() ([]*metav1.APIResourceList, error)
+}
+
+// exportClientsFn is sys.exportClients, or exportClients when unset. It
+// lives outside env to keep env under the cyclomatic budget.
+func (s *Service) exportClientsFn() func(*rest.Config) (dynamic.Interface, preferredResources, error) {
+	if s.sys.exportClients != nil {
+		return s.sys.exportClients
+	}
+	return exportClients
 }
 
 // exportClients are the clients one export read uses: a copy of cfg with

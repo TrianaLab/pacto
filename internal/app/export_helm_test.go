@@ -257,7 +257,7 @@ func TestExportHelmReadsEveryPage(t *testing.T) {
 
 func TestExportClientsFromConfig(t *testing.T) {
 	t.Parallel()
-	if _, _, err := exportClients(&rest.Config{Host: "https://127.0.0.1:1"}); err != nil {
+	if _, _, err := (&Service{}).exportClientsFn()(&rest.Config{Host: "https://127.0.0.1:1"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := exportClients(&rest.Config{Host: "https://127.0.0.1:1", ExecProvider: &clientcmdapi.ExecConfig{}, AuthProvider: &clientcmdapi.AuthProviderConfig{}}); err == nil {

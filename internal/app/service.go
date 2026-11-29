@@ -153,9 +153,6 @@ func (s *Service) env() sysDeps {
 	if d.newDynamic == nil {
 		d.newDynamic = k8sclient.NewDynamic
 	}
-	if d.exportClients == nil {
-		d.exportClients = exportClients
-	}
 	if d.kubeContext == nil {
 		d.kubeContext = k8sclient.CurrentKubeContext
 	}
