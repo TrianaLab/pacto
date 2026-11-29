@@ -43,6 +43,21 @@ test.describe('offering publisher mark', () => {
     expect(await noSideScroll(page)).toBe(true);
   });
 
+  test('a provider whose signature was not read is never named a signer, nor said checked', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/#/fleet/offerings');
+    const list = page.getByTestId('offering-list');
+    await expect(list).toBeVisible({ timeout: T });
+    const line = list.getByTestId('offering-publisher').filter({ has: page.getByRole('button', { name: 'Publisher: not checked', exact: true }) }).first();
+    await expect(line).toBeVisible({ timeout: T });
+    await settle(page);
+    await line.getByRole('button', { name: 'Publisher: not checked', exact: true }).focus();
+    const tip = line.locator('.prov-tip');
+    await expect(tip).toContainText('Providers not checked. Signature unknown: no source checked these signatures.');
+    await expect(tip).not.toContainText('Signed by');
+    await expect(tip).not.toContainText('checked against');
+  });
+
   test('a golden path with no readiness checks says so, and the tip opens by focus', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto('/#/fleet/golden-paths');
