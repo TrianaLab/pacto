@@ -125,10 +125,6 @@ version runs where, and Git is optional. Read
 [how delivery works](https://pacto.run/latest/integrations/kubernetes/delivery/)
 and [what OCIOps means](https://pacto.run/latest/ociops/).
 
-Pacto delivery builds on Flux's Gitless GitOps, ConfigHub's configuration as
-data and Anthropic's Scion; [the manifesto](MANIFEST.md#credits) says what it
-takes from each.
-
 ## Known limitations
 
 - A default Helm install probes health and observes metrics only in
