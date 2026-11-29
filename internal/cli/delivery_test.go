@@ -78,6 +78,7 @@ func deliveryDeps(user string, dynErr error) deps {
 			{Group: "delivery.pacto.trianalab.io", Version: "v1", Resource: "stages"}:         "StageList",
 			{Group: "pacto.trianalab.io", Version: "v1", Resource: "pactos"}:                  "PactoList",
 			{Group: "kustomize.toolkit.fluxcd.io", Version: "v1", Resource: "kustomizations"}: "KustomizationList",
+			{Version: "v1", Resource: "configmaps"}:                                           "ConfigMapList",
 		}
 		c := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), lists,
 			u("delivery.pacto.trianalab.io/v1", "Stage", "payments-prod", map[string]any{

@@ -14,14 +14,20 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/registry"
 	"github.com/sigstore/sigstore-go/pkg/root"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
+	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
@@ -106,8 +112,8 @@ func TestPrintExportHelmNamesValuesAndMissing(t *testing.T) {
 func TestMCPExportReadsOverStdioOnly(t *testing.T) {
 	statsOff(t)
 	fakeKubeAPI(t, exportPacto, nil)
-	expect(t, mcpExport(nil, "http", nil) == nil, "an HTTP server exports as its own user")
-	p := mcpExport(app.NewService(nil, nil), "stdio", nil)
+	expect(t, mcpExport(nil, defaultDeps(), "http", nil) == nil, "an HTTP server exports as its own user")
+	p := mcpExport(app.NewService(nil, nil), defaultDeps(), "stdio", nil)
 	v, err := p(context.Background(), pactomcp.ExportArgs{Format: "helm", Version: "1.0.0"})
 	b, _ := json.Marshal(v)
 	expect(t, err == nil && strings.Contains(string(b), `"format":"helm"`) && strings.Contains(string(b), `"Chart.yaml":"`), "answer %s: %v", b, err)
@@ -176,7 +182,7 @@ func TestExportHelmMembersAndSignersUnread(t *testing.T) {
 	statsOff(t)
 	fakeKubeAPI(t, exportPacto, nil)
 	t.Chdir(t.TempDir())
-	p := mcpExport(app.NewService(nil, nil), "stdio", &app.JoinOptions{Resolve: func(context.Context) (app.JoinOptions, error) {
+	p := mcpExport(app.NewService(nil, nil), defaultDeps(), "stdio", &app.JoinOptions{Resolve: func(context.Context) (app.JoinOptions, error) {
 		return app.JoinOptions{}, errors.New("no hub")
 	}})
 	_, err := p(context.Background(), pactomcp.ExportArgs{Format: "helm"})
@@ -188,4 +194,55 @@ func TestExportHelmMembersAndSignersUnread(t *testing.T) {
 	_, _, err = runRoot(t, d, nil, "export", "helm", "--push", "oci://x/y")
 	r, ok = refusal.As(err)
 	expect(t, ok && r.Path == "--sign-key" && strings.Contains(r.Message, "no cluster"), "err = %v", err)
+}
+
+// TestExportHelmFindsTheHubsMembers: with no --registry or --detected the
+// export reads the members of the hub through the one operator detection the
+// current context holds; an approved member no context reaches is
+// unreachable, and two detections ask for --detected.
+func TestExportHelmFindsTheHubsMembers(t *testing.T) {
+	statsOff(t)
+	e := newClusterEnv(t, capabilities.ReferrersNative)
+	m := newJoinMember(euProd, "eu-prod")
+	e.publish(t, m, m.key)
+	_, _, err := e.approve(t, m)
+	expect(t, err == nil, "approve: %v", err)
+	fakeKubeAPI(t, exportPacto, nil)
+	t.Chdir(t.TempDir())
+	b, _ := json.Marshal(detect.Result{SchemaVersion: detect.SchemaVersion, AsOf: time.Now(), Cluster: clusterHubUID, Installation: &detect.Installation{Registry: "r", Targets: e.repo}})
+	detection := func(ns string) *unstructured.Unstructured {
+		cm := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "ConfigMap",
+			"metadata": map[string]any{"name": "pacto-operator-detected", "namespace": ns,
+				"labels": map[string]any{"app.kubernetes.io/part-of": "pacto", "app.kubernetes.io/component": "detection", detect.ManagedByLabel: detect.ManagedBy}},
+			"data": map[string]any{detect.ConfigMapKey: string(b)}}}
+		cm.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: detect.FieldManager, FieldsV1: metav1.NewFieldsV1(`{"f:data":{"f:` + detect.ConfigMapKey + `":{}}}`)}})
+		return cm
+	}
+	hubWith := func(namespaces ...string) deps {
+		d := e.d
+		d.newDynamic = func() (dynamic.Interface, error) {
+			c := e.hub()
+			for _, ns := range namespaces {
+				if _, err := c.Resource(schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}).Namespace(ns).Create(context.Background(), detection(ns), metav1.CreateOptions{}); err != nil {
+					return nil, err
+				}
+			}
+			return c, nil
+		}
+		return d
+	}
+	_, _, err = runRoot(t, hubWith("pacto"), nil, "export", "helm")
+	r, ok := refusal.As(err)
+	expect(t, ok && r.Code == refusal.ExportClusterUnreachable && strings.Contains(r.Message, "no kubeconfig context reaches approved member "+euProd), "err = %v", err)
+	_, err = mcpExport(app.NewService(nil, nil), hubWith("pacto"), "stdio", nil)(context.Background(), pactomcp.ExportArgs{Format: "helm"})
+	r, ok = refusal.As(err)
+	expect(t, ok && r.Code == refusal.ExportClusterUnreachable && strings.Contains(r.Message, euProd), "mcp: %v", err)
+	_, _, err = runRoot(t, hubWith("pacto", "pacto-b"), nil, "export", "helm")
+	r, ok = refusal.As(err)
+	expect(t, ok && r.Code == refusal.ExportClusterUnreachable && strings.Contains(r.Message, "name one with --detected"), "two detections: %v", err)
+	// No hub reachable through the members' client: the hub's own read says so.
+	d := e.d
+	d.newDynamic = func() (dynamic.Interface, error) { return nil, errors.New("no cluster") }
+	_, _, err = runRoot(t, d, nil, "export", "helm", "-o", "chart")
+	expect(t, err == nil, "no members client: %v", err)
 }

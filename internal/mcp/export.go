@@ -41,8 +41,9 @@ func exportTool() *mcpsdk.Tool {
 			"as one umbrella Helm chart with one subchart per cluster, and return its files. Pacto lists objects only through its ownership labels " +
 			"and strips what the cluster assigned; Secret values are never exported: each key becomes a required value the installer supplies " +
 			"(secretValues). Read-only: it writes no file and pushes nothing; a person pushes and signs the chart with `pacto export helm --push`. " +
-			"A cluster these credentials may not read in full refuses with ExportNeedsPerson; one that cannot be read refuses with " +
-			"ExportClusterUnreachable unless allow_partial, which lists it in missing and in NOTES.txt. The answer carries asOf, completeness and " +
+			"A namespace of Pacto's these credentials may not read refuses with ExportNeedsPerson; a cluster-scoped kind of Pacto's they may not list " +
+			"refuses with ExportNeedsPerson and a cluster that cannot be read with ExportClusterUnreachable, each unless allow_partial, which lists " +
+			"it in missing and in NOTES.txt. Members are the hub's approved clusters its operator's detection names, read automatically. The answer carries asOf, completeness and " +
 			"the actor the hub says read it. A chart over 256 KiB answers with its file list (fileList, truncated) and the pacto export helm command " +
 			"that writes the files.",
 		Annotations: readOnly(true),
@@ -50,7 +51,7 @@ func exportTool() *mcpsdk.Tool {
 			"format":        {Type: "string", Description: "The export format: helm, the only one; any other refuses with ArgumentInvalid"},
 			"context":       {Type: "array", Items: "string", Description: "Kubeconfig contexts of member clusters to export beside the hub"},
 			"cluster":       {Type: "string", Description: "Export only the cluster of this name or context"},
-			"allow_partial": {Type: "boolean", Description: "Render without the clusters that could not be read, listed in missing and NOTES.txt"},
+			"allow_partial": {Type: "boolean", Description: "Render without the clusters that could not be read and the cluster-scoped kinds these credentials may not list, listed in missing and NOTES.txt"},
 			"name":          {Type: "string", Description: "The umbrella chart's name (default pacto-installation)"},
 			"version":       {Type: "string", Description: "The chart's version (default: the installation revision)"},
 			"pacto_namespace": {Type: "array", Items: "string", Description: "Namespaces where Pacto's objects live, read one by one when these credentials " +

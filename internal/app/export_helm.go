@@ -102,9 +102,10 @@ type ExportHelmResult struct {
 
 // ExportHelm reads what Pacto owns on the hub (the current context) and on
 // each member context through OwnershipSelectors and renders it as one
-// umbrella chart. A cluster the caller may not read in full refuses with
-// ExportNeedsPerson; one that cannot be read refuses with
-// ExportClusterUnreachable unless AllowPartial.
+// umbrella chart. A namespace of Pacto's the caller may not read refuses with
+// ExportNeedsPerson; a cluster-scoped kind of Pacto's it may not list refuses
+// with ExportNeedsPerson and a cluster that cannot be read with
+// ExportClusterUnreachable, each unless AllowPartial.
 func (s *Service) ExportHelm(ctx context.Context, opts ExportHelmOptions) (*ExportHelmResult, error) {
 	res := &ExportHelmResult{Actor: "unknown", AsOf: s.env().now().UTC(), Completeness: fleet.CompletenessComplete}
 	entries, missing := s.withMembers(ctx, s.ResolveK8sContexts(ctx, true, opts.Contexts), opts)
@@ -118,6 +119,11 @@ func (s *Service) ExportHelm(ctx context.Context, opts ExportHelmOptions) (*Expo
 	case len(r.denied) > 0:
 		return nil, refusal.New(refusal.ExportNeedsPerson, "--context",
 			"your credentials may not list "+strings.Join(r.denied, ", ")+", so the chart would leave out what Pacto owns there")
+	case len(r.leftOut) > 0 && !opts.AllowPartial:
+		// A chart without the CRDs or cluster roles cannot reinstall Pacto:
+		// it is never produced unless asked for.
+		return nil, refusal.New(refusal.ExportNeedsPerson, "--allow-partial", "your credentials may not list "+strings.Join(r.leftOut, ", ")+
+			", cluster-scoped kinds Pacto writes, so the chart could not reinstall them: export as a person who may, or pass --allow-partial to list them in NOTES.txt")
 	case len(r.missing) > 0 && !opts.AllowPartial:
 		var why []string
 		for _, m := range r.missing {
@@ -479,11 +485,13 @@ type ExportPushOptions struct {
 	Verify publish.BundleVerifier
 }
 
-// ExportPushResult is where the chart went and its audit record.
+// ExportPushResult is where the chart went, its audit record and everyone
+// who exported it.
 type ExportPushResult struct {
-	Ref    string `json:"ref"`
-	Digest string `json:"digest"`
-	Record string `json:"record"`
+	Ref    string   `json:"ref"`
+	Digest string   `json:"digest"`
+	Record string   `json:"record"`
+	Actors []string `json:"actors"`
 }
 
 // exportRecord is the body of the export's audit record.
@@ -524,20 +532,96 @@ func (s *Service) PushExport(ctx context.Context, res *ExportHelmResult, opts Ex
 			return nil, fmt.Errorf("pushed %s@%s, but signing it failed: %w; run the export again to sign it", repo, digest, err)
 		}
 	}
-	// One record per chart digest: pushing the same chart again records nothing.
+	// One record per chart digest: pushing the same chart again adds the
+	// exporter to that record's actors (a referrer of the record naming them)
+	// when they are not there yet.
 	recs, err := reg.Referrers(ctx, repo, digest, ExportRecordType)
 	if err != nil {
 		return nil, fmt.Errorf("pushed and signed %s@%s, but reading its export records failed: %w", repo, digest, err)
 	}
+	out := &ExportPushResult{Ref: repo + ":" + res.Version, Digest: digest}
+	subject := digest
 	if len(recs) > 0 {
-		return &ExportPushResult{Ref: repo + ":" + res.Version, Digest: digest, Record: recs[0]}, nil
+		out.Record, subject = recs[0], recs[0]
+		if out.Actors, err = exportActors(ctx, reg, repo, recs[0]); err != nil {
+			return nil, fmt.Errorf("pushed and signed %s@%s, but reading who exported it failed: %w", repo, digest, err)
+		}
+		if slices.Contains(out.Actors, res.Actor) {
+			return out, nil
+		}
 	}
 	body, _ := json.Marshal(exportRecord{Action: "exported", Actor: res.Actor, Object: exportedObject, Version: res.Version,
 		Clusters: res.Clusters, Missing: res.Missing, AsOf: res.AsOf, Completeness: res.Completeness})
-	record, err := publish.AttachRecord(ctx, reg, repo, digest, ExportRecordType, body,
+	record, err := publish.AttachRecord(ctx, reg, repo, subject, ExportRecordType, body,
 		map[string]string{AnnAction: "exported", AnnActor: res.Actor, AnnObject: exportedObject})
 	if err != nil {
 		return nil, fmt.Errorf("pushed and signed %s@%s, but recording the export failed: %w", repo, digest, err)
 	}
-	return &ExportPushResult{Ref: repo + ":" + res.Version, Digest: digest, Record: record}, nil
+	out.Record = cmp.Or(out.Record, record)
+	out.Actors = append(out.Actors, res.Actor)
+	return out, nil
+}
+
+// exportActors are who exported the chart whose export record is rec: the
+// record's actor, then the actor of each referrer of the record that added
+// a later exporter.
+func exportActors(ctx context.Context, reg publish.Registry, repo, rec string) ([]string, error) {
+	added, err := reg.Referrers(ctx, repo, rec, ExportRecordType)
+	if err != nil {
+		return nil, err
+	}
+	var actors []string
+	for _, r := range append([]string{rec}, added...) {
+		_, ann, err := reg.Layer(ctx, repo, r)
+		if err != nil {
+			return nil, err
+		}
+		if a := ann[AnnActor]; !slices.Contains(actors, a) {
+			actors = append(actors, a)
+		}
+	}
+	return actors, nil
+}
+
+// detectionSelector selects the operator's <release>-detected ConfigMap.
+const detectionSelector = "app.kubernetes.io/part-of=pacto,app.kubernetes.io/component=detection"
+
+// FindDetection is the k8s:<namespace>/<name> reference of the one operator
+// detection dyn's cluster holds, read cluster-wide or, when the caller may
+// not, in each of namespaces; "" when it holds none the caller may read.
+// Several installations refuse: the caller names one with --detected.
+func FindDetection(ctx context.Context, dyn dynamic.Interface, namespaces []string) (string, error) {
+	cm := dyn.Resource(schema.GroupVersionResource{Version: "v1", Resource: "configmaps"})
+	opts := metav1.ListOptions{LabelSelector: detectionSelector}
+	var found []string
+	add := func(l *unstructured.UnstructuredList) {
+		for _, it := range l.Items {
+			found = append(found, "k8s:"+it.GetNamespace()+"/"+it.GetName())
+		}
+	}
+	l, err := cm.List(ctx, opts)
+	switch {
+	case err == nil:
+		add(l)
+	case !apierrors.IsForbidden(err):
+		return "", fmt.Errorf("listing the operator's detections: %w", err)
+	default:
+		for _, ns := range namespaces {
+			l, err := cm.Namespace(ns).List(ctx, opts)
+			switch {
+			case err == nil:
+				add(l)
+			case !apierrors.IsForbidden(err):
+				return "", fmt.Errorf("listing the operator's detections in %s: %w", ns, err)
+			}
+		}
+	}
+	switch len(found) {
+	case 0:
+		return "", nil
+	case 1:
+		return found[0], nil
+	}
+	slices.Sort(found)
+	return "", fmt.Errorf("the hub holds %d operator detections (%s): name one with --detected", len(found), strings.Join(found, ", "))
 }

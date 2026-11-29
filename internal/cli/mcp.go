@@ -269,7 +269,7 @@ func buildFleetMode(cmd *cobra.Command, svc *app.Service, d deps) (*pactomcp.Fle
 		Stats:              mcpStatsProvider(cmd, svc, transport == "stdio", home),
 		InstallationConfig: svc.InstallationConfig(fopts.Detected),
 		Clusters:           mcpClusters(svc, d, fopts.ClusterJoins, view != nil),
-		Export:             mcpExport(svc, transport, fopts.ClusterJoins),
+		Export:             mcpExport(svc, d, transport, fopts.ClusterJoins),
 	}}, nil
 }
 

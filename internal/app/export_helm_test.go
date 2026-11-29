@@ -84,10 +84,11 @@ func exportObj(apiVersion, kind, ns, name string, labels map[string]any, extra m
 
 var (
 	byOperator = map[string]any{"app.kubernetes.io/managed-by": "pacto-operator"}
-	byPacto    = map[string]any{"app.kubernetes.io/managed-by": "pacto"}
-	byChart    = map[string]any{"app.kubernetes.io/managed-by": "Helm", "app.kubernetes.io/name": "pacto-operator"}
-	partOf     = map[string]any{"app.kubernetes.io/part-of": "pacto"}
-	managed    = map[string]any{"delivery.pacto.trianalab.io/managed-by": "pacto"}
+	// byPactoPartOf matches two selectors.
+	byPactoPartOf = map[string]any{"app.kubernetes.io/managed-by": "pacto", "app.kubernetes.io/part-of": "pacto"}
+	byChart       = map[string]any{"app.kubernetes.io/managed-by": "Helm", "app.kubernetes.io/name": "pacto-operator"}
+	partOf        = map[string]any{"app.kubernetes.io/part-of": "pacto"}
+	managed       = map[string]any{"delivery.pacto.trianalab.io/managed-by": "pacto"}
 )
 
 // hubObjects is a starter hub: the chart's Deployment, the operator's key
@@ -99,7 +100,8 @@ func hubObjects() []runtime.Object {
 		exportObj("apps/v1", "Deployment", "pacto", "pacto-operator", byChart, map[string]any{"spec": map[string]any{"replicas": int64(1)}, "status": map[string]any{"ready": int64(1)}}),
 		exportObj("v1", "Secret", "pacto", "pacto-installkey", byOperator, map[string]any{"data": map[string]any{"key": "c2VjcmV0LWtleQ=="}}),
 		exportObj("v1", "ConfigMap", "payments", "stage-state", managed, nil),
-		exportObj("v1", "ConfigMap", "pacto", "renamed-config", byPacto, nil),
+		// Matched by two selectors, exported once.
+		exportObj("v1", "ConfigMap", "pacto", "renamed-config", byPactoPartOf, nil),
 		exportObj("v1", "ConfigMap", "pacto", "unlabelled", nil, nil),
 		exportObj("v1", "Pod", "pacto", "pacto-operator-abc", byOperator, nil),
 		exportObj("v1", "Secret", "pacto", "sa-token", byOperator, map[string]any{"type": "kubernetes.io/service-account-token"}),
@@ -217,13 +219,19 @@ func forbidClusterWide(c *dynamicfake.FakeDynamicClient, allowed string) {
 
 // TestExportHelmNamespaceScopedPersonIsNotRefused: a person whose Roles
 // cover the namespace Pacto lives in exports what Pacto owns there; the
-// cluster-scoped kinds of Pacto's they may not list are left out and named,
+// cluster-scoped kinds of Pacto's they may not list refuse the export (the
+// chart could not reinstall them) unless --allow-partial, which names them,
 // and a kind Pacto never writes is no gap.
 func TestExportHelmNamespaceScopedPersonIsNotRefused(t *testing.T) {
 	t.Parallel()
 	hub := fakeCluster("dev@acme.io", hubObjects()...)
 	forbidClusterWide(hub, "pacto")
-	res, err := exportService(map[string]dynamic.Interface{"hub": hub}, nil).ExportHelm(context.Background(), ExportHelmOptions{Namespaces: []string{"pacto"}})
+	_, err := exportService(map[string]dynamic.Interface{"hub": hub}, nil).ExportHelm(context.Background(), ExportHelmOptions{Namespaces: []string{"pacto"}})
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ExportNeedsPerson || r.Path != "--allow-partial" ||
+		!strings.Contains(r.Message, "hub: customresourcedefinitions.apiextensions.k8s.io") || strings.Contains(r.Message, "widgets") {
+		t.Fatalf("err = %v", err)
+	}
+	res, err := exportService(map[string]dynamic.Interface{"hub": hub}, nil).ExportHelm(context.Background(), ExportHelmOptions{Namespaces: []string{"pacto"}, AllowPartial: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,8 +242,15 @@ func TestExportHelmNamespaceScopedPersonIsNotRefused(t *testing.T) {
 	if !strings.Contains(notes, "hub: customresourcedefinitions.apiextensions.k8s.io") || strings.Contains(notes, "widgets") {
 		t.Errorf("notes:\n%s", notes)
 	}
-	// The same person exporting a namespace their Roles do not cover.
-	_, err = exportService(map[string]dynamic.Interface{"hub": hub}, nil).ExportHelm(context.Background(), ExportHelmOptions{Namespaces: []string{"pacto", "payments"}})
+}
+
+// TestExportHelmNamespaceScopedPersonOutsideTheirRoles: the same person
+// exporting a namespace their Roles do not cover, or naming none, is refused.
+func TestExportHelmNamespaceScopedPersonOutsideTheirRoles(t *testing.T) {
+	t.Parallel()
+	hub := fakeCluster("dev@acme.io", hubObjects()...)
+	forbidClusterWide(hub, "pacto")
+	_, err := exportService(map[string]dynamic.Interface{"hub": hub}, nil).ExportHelm(context.Background(), ExportHelmOptions{Namespaces: []string{"pacto", "payments"}})
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.ExportNeedsPerson || !strings.Contains(r.Message, "configmaps in payments") || strings.Contains(r.Message, "in pacto") {
 		t.Fatalf("err = %v", err)
 	}
@@ -435,14 +450,72 @@ func TestPushExportSignsAndRecords(t *testing.T) {
 		t.Fatalf("record %s %v: %v", body, ann, err)
 	}
 	again, err := e.svc.PushExport(ctx, res, opts)
-	if err != nil || again.Record != out.Record {
+	if err != nil || again.Record != out.Record || strings.Join(again.Actors, ",") != "alice" {
 		t.Fatalf("%+v: %v", again, err)
 	}
-	sigs, _ := e.reg.Referrers(ctx, e.host+"/acme/charts/pacto-installation", out.Digest, delivery.BundleMediaType)
-	recs, _ := e.reg.Referrers(ctx, e.host+"/acme/charts/pacto-installation", out.Digest, ExportRecordType)
-	if len(sigs) != 1 || len(recs) != 1 {
-		t.Errorf("%d signatures and %d records, want 1 each", len(sigs), len(recs))
+}
+
+// TestPushExportNamesEveryExporter: another person pushing the same chart
+// is added to its one record's actors, once; who exported it unread is never
+// recorded as a first export.
+func TestPushExportNamesEveryExporter(t *testing.T) {
+	t.Parallel()
+	e := newPushEnv(t, plainRegistry())
+	ctx := context.Background()
+	res := exportedChart(t)
+	opts := ExportPushOptions{Ref: "oci://" + e.host + "/acme/charts", Signer: edSigner(e.priv), Verify: keyPolicy(e.pub)}
+	out, err := e.svc.PushExport(ctx, res, opts)
+	if err != nil {
+		t.Fatal(err)
 	}
+	// Another person pushing the same chart is added to the record's actors,
+	// once; the chart still has one record.
+	bob := *res
+	bob.Actor = "bob"
+	for range 2 {
+		b, err := e.svc.PushExport(ctx, &bob, opts)
+		if err != nil || b.Record != out.Record || strings.Join(b.Actors, ",") != "alice,bob" {
+			t.Fatalf("bob: %+v: %v", b, err)
+		}
+	}
+	repo := e.host + "/acme/charts/pacto-installation"
+	sigs, _ := e.reg.Referrers(ctx, repo, out.Digest, delivery.BundleMediaType)
+	recs, _ := e.reg.Referrers(ctx, repo, out.Digest, ExportRecordType)
+	added, _ := e.reg.Referrers(ctx, repo, out.Record, ExportRecordType)
+	if len(sigs) != 1 || len(recs) != 1 || len(added) != 1 {
+		t.Errorf("%d signatures, %d records and %d added exporters, want 1 each", len(sigs), len(recs), len(added))
+	}
+	e.svc.sys.publishRegistry = func() publish.Registry { return failingReads{Registry: e.reg, referrers: out.Digest} }
+	if _, err := e.svc.PushExport(ctx, &bob, opts); err == nil || !strings.Contains(err.Error(), "reading its export records failed") {
+		t.Errorf("chart referrers: %v", err)
+	}
+	for name, reg := range map[string]publish.Registry{"referrers": failingReads{Registry: e.reg, referrers: out.Record}, "layer": failingReads{Registry: e.reg, layer: out.Record}} {
+		e.svc.sys.publishRegistry = func() publish.Registry { return reg }
+		if _, err := e.svc.PushExport(ctx, &bob, opts); err == nil || !strings.Contains(err.Error(), "reading who exported it failed") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// failingReads fails the export record Referrers of the referrers subject
+// and the Layer of the layer manifest.
+type failingReads struct {
+	publish.Registry
+	referrers, layer string
+}
+
+func (r failingReads) Referrers(ctx context.Context, repo, digest, artifactType string) ([]string, error) {
+	if digest == r.referrers && artifactType == ExportRecordType {
+		return nil, errors.New("registry down")
+	}
+	return r.Registry.Referrers(ctx, repo, digest, artifactType)
+}
+
+func (r failingReads) Layer(ctx context.Context, repo, digest string) ([]byte, map[string]string, error) {
+	if digest == r.layer {
+		return nil, nil, errors.New("registry down")
+	}
+	return r.Registry.Layer(ctx, repo, digest)
 }
 
 // nthWriteFails fails the n-th write.
@@ -479,6 +552,72 @@ func TestPushExportFailures(t *testing.T) {
 		o.Ref = "oci://" + e.host + "/fail" + string(rune('0'+n))
 		if _, err := e.svc.PushExport(ctx, res, o); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("write %d: %v, want %q", n, err, want)
+		}
+	}
+}
+
+// TestFindDetection: the one operator detection a hub holds is found
+// cluster-wide or, for a caller who may not list it there, in the
+// namespaces named; none is no hub; several, or a failed read, refuse.
+func TestFindDetection(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	detection := map[string]any{"app.kubernetes.io/part-of": "pacto", "app.kubernetes.io/component": "detection"}
+	one := exportObj("v1", "ConfigMap", "pacto", "pacto-operator-detected", detection, nil)
+	if ref, err := FindDetection(ctx, fakeCluster("a", exportObj("v1", "ConfigMap", "pacto", "other", partOf, nil)), nil); err != nil || ref != "" {
+		t.Fatalf("none: %q %v", ref, err)
+	}
+	if ref, err := FindDetection(ctx, fakeCluster("a", one), nil); err != nil || ref != "k8s:pacto/pacto-operator-detected" {
+		t.Fatalf("one: %q %v", ref, err)
+	}
+	two := fakeCluster("a", one, exportObj("v1", "ConfigMap", "pacto-b", "b-detected", detection, nil))
+	if _, err := FindDetection(ctx, two, nil); err == nil || !strings.Contains(err.Error(), "holds 2 operator detections (k8s:pacto-b/b-detected, k8s:pacto/pacto-operator-detected): name one with --detected") {
+		t.Fatalf("two: %v", err)
+	}
+	scoped := fakeCluster("a", one)
+	forbidClusterWide(scoped, "")
+	scoped.PrependReactor("list", "configmaps", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		if a.GetNamespace() == "locked" {
+			return true, nil, apierrors.NewForbidden(schema.GroupResource{Resource: "configmaps"}, "", errors.New("no"))
+		}
+		if a.GetNamespace() == "broken" {
+			return true, nil, errors.New("etcd down")
+		}
+		return false, nil, nil
+	})
+	if ref, err := FindDetection(ctx, scoped, []string{"locked", "pacto"}); err != nil || ref != "k8s:pacto/pacto-operator-detected" {
+		t.Fatalf("namespaced: %q %v", ref, err)
+	}
+	if _, err := FindDetection(ctx, scoped, []string{"broken"}); err == nil || !strings.Contains(err.Error(), "in broken: etcd down") {
+		t.Fatalf("namespaced failure: %v", err)
+	}
+	down := fakeCluster("a")
+	down.PrependReactor("list", "configmaps", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("etcd down") })
+	if _, err := FindDetection(ctx, down, nil); err == nil || !strings.Contains(err.Error(), "listing the operator's detections: etcd down") {
+		t.Fatalf("failure: %v", err)
+	}
+}
+
+// TestExportHelmNamespacedReadFailures: a namespace read that fails, or an
+// ExternalSecret it cannot read, leaves the cluster out, never empty.
+func TestExportHelmNamespacedReadFailures(t *testing.T) {
+	t.Parallel()
+	failing := fakeCluster("dev")
+	forbidClusterWide(failing, "pacto")
+	failing.PrependReactor("list", "configmaps", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		if a.GetNamespace() == "pacto" {
+			return true, nil, errors.New("etcd down")
+		}
+		return false, nil, nil
+	})
+	lost := exportObj("v1", "Secret", "pacto", "lost", byOperator, nil)
+	lost.SetOwnerReferences([]metav1.OwnerReference{{APIVersion: "external-secrets.io/v1", Kind: "ExternalSecret", Name: "lost", UID: "u", Controller: new(true)}})
+	unreadable := fakeCluster("dev", lost)
+	forbidClusterWide(unreadable, "pacto")
+	for want, hub := range map[string]*dynamicfake.FakeDynamicClient{"listing configmaps in pacto: etcd down": failing, "reading ExternalSecret pacto/lost": unreadable} {
+		res, err := exportService(map[string]dynamic.Interface{"hub": hub}, nil).ExportHelm(context.Background(), ExportHelmOptions{Namespaces: []string{"pacto"}, AllowPartial: true})
+		if err != nil || len(res.Missing) == 0 || !strings.Contains(res.Missing[0].Reason, want) {
+			t.Errorf("%s: %+v: %v", want, res, err)
 		}
 	}
 }
