@@ -22,6 +22,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -30,22 +31,34 @@ import (
 // a subresource, a kind with no list verb and a kind it skips.
 var exportKinds = []*metav1.APIResourceList{
 	{GroupVersion: "v1", APIResources: []metav1.APIResource{
-		{Name: "secrets", Kind: "Secret", Verbs: []string{"list"}},
-		{Name: "configmaps", Kind: "ConfigMap", Verbs: []string{"list"}},
-		{Name: "pods", Kind: "Pod", Verbs: []string{"list"}},
-		{Name: "bindings", Kind: "Binding", Verbs: []string{"create"}},
+		{Name: "secrets", Kind: "Secret", Namespaced: true, Verbs: []string{"list"}},
+		{Name: "configmaps", Kind: "ConfigMap", Namespaced: true, Verbs: []string{"list"}},
+		{Name: "pods", Kind: "Pod", Namespaced: true, Verbs: []string{"list"}},
+		{Name: "bindings", Kind: "Binding", Namespaced: true, Verbs: []string{"create"}},
 	}},
 	{GroupVersion: "apps/v1", APIResources: []metav1.APIResource{
-		{Name: "deployments", Kind: "Deployment", Verbs: []string{"list"}},
-		{Name: "deployments/status", Kind: "Deployment", Verbs: []string{"get"}},
+		{Name: "deployments", Kind: "Deployment", Namespaced: true, Verbs: []string{"list"}},
+		{Name: "deployments/status", Kind: "Deployment", Namespaced: true, Verbs: []string{"get"}},
+	}},
+	{GroupVersion: "apiextensions.k8s.io/v1", APIResources: []metav1.APIResource{
+		{Name: "customresourcedefinitions", Kind: "CustomResourceDefinition", Verbs: []string{"list"}},
+	}},
+	{GroupVersion: "acme.io/v1", APIResources: []metav1.APIResource{
+		{Name: "widgets", Kind: "Widget", Namespaced: true, Verbs: []string{"list"}},
+	}},
+	{GroupVersion: "external-secrets.io/v1", APIResources: []metav1.APIResource{
+		{Name: "externalsecrets", Kind: "ExternalSecret", Namespaced: true, Verbs: []string{"list", "get"}},
 	}},
 }
 
 var exportListKinds = map[schema.GroupVersionResource]string{
-	{Version: "v1", Resource: "secrets"}:                    "SecretList",
-	{Version: "v1", Resource: "configmaps"}:                 "ConfigMapList",
-	{Version: "v1", Resource: "pods"}:                       "PodList",
-	{Group: "apps", Version: "v1", Resource: "deployments"}: "DeploymentList",
+	{Version: "v1", Resource: "secrets"}:                                                  "SecretList",
+	{Version: "v1", Resource: "configmaps"}:                                               "ConfigMapList",
+	{Version: "v1", Resource: "pods"}:                                                     "PodList",
+	{Group: "apps", Version: "v1", Resource: "deployments"}:                               "DeploymentList",
+	{Group: "apiextensions.k8s.io", Version: "v1", Resource: "customresourcedefinitions"}: "CustomResourceDefinitionList",
+	{Group: "acme.io", Version: "v1", Resource: "widgets"}:                                "WidgetList",
+	{Group: "external-secrets.io", Version: "v1", Resource: "externalsecrets"}:            "ExternalSecretList",
 }
 
 type stubDiscovery struct {
@@ -71,6 +84,7 @@ func exportObj(apiVersion, kind, ns, name string, labels map[string]any, extra m
 
 var (
 	byOperator = map[string]any{"app.kubernetes.io/managed-by": "pacto-operator"}
+	byPacto    = map[string]any{"app.kubernetes.io/managed-by": "pacto"}
 	byChart    = map[string]any{"app.kubernetes.io/managed-by": "Helm", "app.kubernetes.io/name": "pacto-operator"}
 	partOf     = map[string]any{"app.kubernetes.io/part-of": "pacto"}
 	managed    = map[string]any{"delivery.pacto.trianalab.io/managed-by": "pacto"}
@@ -85,6 +99,7 @@ func hubObjects() []runtime.Object {
 		exportObj("apps/v1", "Deployment", "pacto", "pacto-operator", byChart, map[string]any{"spec": map[string]any{"replicas": int64(1)}, "status": map[string]any{"ready": int64(1)}}),
 		exportObj("v1", "Secret", "pacto", "pacto-installkey", byOperator, map[string]any{"data": map[string]any{"key": "c2VjcmV0LWtleQ=="}}),
 		exportObj("v1", "ConfigMap", "payments", "stage-state", managed, nil),
+		exportObj("v1", "ConfigMap", "pacto", "renamed-config", byPacto, nil),
 		exportObj("v1", "ConfigMap", "pacto", "unlabelled", nil, nil),
 		exportObj("v1", "Pod", "pacto", "pacto-operator-abc", byOperator, nil),
 		exportObj("v1", "Secret", "pacto", "sa-token", byOperator, map[string]any{"type": "kubernetes.io/service-account-token"}),
@@ -140,13 +155,14 @@ func TestExportHelmReadsWhatPactoOwns(t *testing.T) {
 		t.Fatalf("result %+v", res)
 	}
 	want := []string{"charts/hub/templates/deployment-apps-pacto-pacto-operator.yaml", "charts/hub/templates/secret-pacto-pacto-installkey.yaml",
-		"charts/hub/templates/configmap-payments-stage-state.yaml", "charts/edge/templates/configmap-pacto-edge-config.yaml"}
+		"charts/hub/templates/configmap-payments-stage-state.yaml", "charts/edge/templates/configmap-pacto-edge-config.yaml",
+		"charts/hub/templates/configmap-pacto-renamed-config.yaml"}
 	for _, p := range want {
 		if _, ok := res.Files[p]; !ok {
 			t.Errorf("no %s in %v", p, slices.Sorted(maps.Keys(res.Files)))
 		}
 	}
-	if res.Objects != 4 || res.Secrets != 1 {
+	if res.Objects != 5 || res.Secrets != 1 {
 		t.Errorf("objects %d secrets %d: %v", res.Objects, res.Secrets, slices.Sorted(maps.Keys(res.Files)))
 	}
 	for p, b := range res.Files {
@@ -180,6 +196,126 @@ func TestExportHelmNeedsAPersonWhoMayReadEverything(t *testing.T) {
 	r, ok := refusal.As(err)
 	if !ok || r.Code != refusal.ExportNeedsPerson || !strings.Contains(r.Message, "hub: secrets") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// forbidClusterWide makes c refuse every list that is not in a namespace,
+// as for a person bound to namespaced Roles, and answer its
+// SelfSubjectAccessReviews yes in allowed alone.
+func forbidClusterWide(c *dynamicfake.FakeDynamicClient, allowed string) {
+	c.PrependReactor("list", "*", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		if a.GetNamespace() != "" {
+			return false, nil, nil
+		}
+		return true, nil, apierrors.NewForbidden(a.GetResource().GroupResource(), "", errors.New("namespaced Roles only"))
+	})
+	c.PrependReactor("create", "selfsubjectaccessreviews", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		ns, _, _ := unstructured.NestedString(a.(k8stesting.CreateAction).GetObject().(*unstructured.Unstructured).Object, "spec", "resourceAttributes", "namespace")
+		return true, &unstructured.Unstructured{Object: map[string]any{"status": map[string]any{"allowed": ns == allowed}}}, nil
+	})
+}
+
+// TestExportHelmNamespaceScopedPersonIsNotRefused: a person whose Roles
+// cover the namespace Pacto lives in exports what Pacto owns there; the
+// cluster-scoped kinds of Pacto's they may not list are left out and named,
+// and a kind Pacto never writes is no gap.
+func TestExportHelmNamespaceScopedPersonIsNotRefused(t *testing.T) {
+	t.Parallel()
+	hub := fakeCluster("dev@acme.io", hubObjects()...)
+	forbidClusterWide(hub, "pacto")
+	res, err := exportService(map[string]dynamic.Interface{"hub": hub}, nil).ExportHelm(context.Background(), ExportHelmOptions{Namespaces: []string{"pacto"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := res.Files["charts/hub/templates/secret-pacto-pacto-installkey.yaml"]; !ok || res.Completeness != "partial" {
+		t.Fatalf("completeness %s files %v", res.Completeness, slices.Sorted(maps.Keys(res.Files)))
+	}
+	notes := string(res.Files["templates/NOTES.txt"])
+	if !strings.Contains(notes, "hub: customresourcedefinitions.apiextensions.k8s.io") || strings.Contains(notes, "widgets") {
+		t.Errorf("notes:\n%s", notes)
+	}
+	// The same person exporting a namespace their Roles do not cover.
+	_, err = exportService(map[string]dynamic.Interface{"hub": hub}, nil).ExportHelm(context.Background(), ExportHelmOptions{Namespaces: []string{"pacto", "payments"}})
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ExportNeedsPerson || !strings.Contains(r.Message, "configmaps in payments") || strings.Contains(r.Message, "in pacto") {
+		t.Fatalf("err = %v", err)
+	}
+	// No namespace known: never read as nothing there.
+	_, err = exportService(map[string]dynamic.Interface{"hub": hub}, nil).ExportHelm(context.Background(), ExportHelmOptions{})
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ExportNeedsPerson || !strings.Contains(r.Message, "--namespace") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// TestExportHelmReadsTheExternalSecretOwningASecret: a Secret of Pacto's an
+// ExternalSecret owns is exported as that ExternalSecret, once.
+func TestExportHelmReadsTheExternalSecretOwningASecret(t *testing.T) {
+	t.Parallel()
+	es := exportObj("external-secrets.io/v1", "ExternalSecret", "pacto", "db", nil, map[string]any{"spec": map[string]any{"secretStoreRef": map[string]any{"name": "openbao"}}})
+	owner := []metav1.OwnerReference{{APIVersion: "external-secrets.io/v1", Kind: "ExternalSecret", Name: "db", UID: "u", Controller: new(true)}}
+	secret := func(name string) *unstructured.Unstructured {
+		s := exportObj("v1", "Secret", "pacto", name, byOperator, map[string]any{"data": map[string]any{"password": "c2VjcmV0LWtleQ=="}})
+		s.SetOwnerReferences(owner)
+		return s
+	}
+	other := exportObj("v1", "Secret", "pacto", "foreign", byOperator, nil)
+	other.SetOwnerReferences([]metav1.OwnerReference{{APIVersion: "acme.io/v1", Kind: "ExternalSecret", Name: "p", UID: "u", Controller: new(true)}})
+	res, err := exportService(map[string]dynamic.Interface{"hub": fakeCluster("a", es, secret("db"), secret("db-copy"), other)}, nil).ExportHelm(context.Background(), ExportHelmOptions{})
+	if err != nil || res.Objects != 1 || res.Secrets != 0 {
+		t.Fatalf("%v: %+v %v", err, res, slices.Sorted(maps.Keys(res.Files)))
+	}
+	b := string(res.Files["charts/hub/templates/externalsecret-external-secrets-io-pacto-db.yaml"])
+	if !strings.Contains(b, "openbao") || strings.Contains(b, "c2VjcmV0") {
+		t.Fatalf("the ExternalSecret:\n%s", b)
+	}
+	gone := secret("lost")
+	gone.SetOwnerReferences([]metav1.OwnerReference{{APIVersion: "external-secrets.io/v1", Kind: "ExternalSecret", Name: "lost", UID: "u", Controller: new(true)}})
+	res, err = exportService(map[string]dynamic.Interface{"hub": fakeCluster("a", gone)}, nil).ExportHelm(context.Background(), ExportHelmOptions{AllowPartial: true})
+	if err != nil || len(res.Missing) != 1 || !strings.Contains(res.Missing[0].Reason, "reading ExternalSecret pacto/lost") {
+		t.Fatalf("%+v: %v", res, err)
+	}
+}
+
+// TestExportHelmReadsApprovedMembers: an approved member is read through the
+// kubeconfig context that reaches it; one no context reaches, and a member
+// list read partly, are unreachable.
+func TestExportHelmReadsApprovedMembers(t *testing.T) {
+	t.Parallel()
+	svc := exportService(map[string]dynamic.Interface{"hub": fakeCluster("a", hubObjects()...),
+		"eu": fakeCluster("a", exportObj("v1", "ConfigMap", "pacto", "eu-config", partOf, nil))}, nil)
+	svc.sys.kubeContexts = func() []string { return []string{"eu", "hub", "stale"} }
+	list := delivery.ClusterJoinList{Completeness: fleet.CompletenessComplete, Clusters: []delivery.ClusterJoinState{
+		{UID: "eu", Name: "eu", State: delivery.JoinApproved}, {UID: "pending", State: delivery.JoinPending}, {UID: "hub", State: delivery.JoinApproved}}}
+	members := func(context.Context) delivery.ClusterJoinList { return list }
+	res, err := svc.ExportHelm(context.Background(), ExportHelmOptions{Members: members})
+	if err != nil || strings.Join(res.Clusters, ",") != "hub,eu" {
+		t.Fatalf("%+v: %v", res, err)
+	}
+	if _, ok := res.Files["charts/eu/templates/configmap-pacto-eu-config.yaml"]; !ok {
+		t.Errorf("no member object in %v", slices.Sorted(maps.Keys(res.Files)))
+	}
+	if res, err := svc.ExportHelm(context.Background(), ExportHelmOptions{Members: members, Cluster: "eu"}); err != nil || strings.Join(res.Clusters, ",") != "eu" {
+		t.Fatalf("--cluster eu: %+v: %v", res, err)
+	}
+	list.Clusters = append(list.Clusters, delivery.ClusterJoinState{UID: "us-uid", Name: "us", State: delivery.JoinApproved})
+	_, err = svc.ExportHelm(context.Background(), ExportHelmOptions{Members: members})
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ExportClusterUnreachable || !strings.Contains(r.Message, "us: no kubeconfig context reaches approved member us-uid") {
+		t.Fatalf("err = %v", err)
+	}
+	_, err = svc.ExportHelm(context.Background(), ExportHelmOptions{Members: members, Cluster: "us"})
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ExportClusterUnreachable {
+		t.Fatalf("--cluster us: %v", err)
+	}
+	list = delivery.ClusterJoinList{Completeness: fleet.CompletenessPartial, Limitations: []fleet.Limitation{{Message: "registry down"}}}
+	res, err = svc.ExportHelm(context.Background(), ExportHelmOptions{Members: members, AllowPartial: true})
+	if err != nil || res.Completeness != "partial" || res.Actor != "a" || !strings.Contains(string(res.Files["templates/NOTES.txt"]), "registry down") {
+		t.Fatalf("%+v: %v", res, err)
+	}
+}
+
+func TestKubeContextsDefault(t *testing.T) {
+	t.Parallel()
+	if (&Service{}).kubeContextsFn() == nil {
+		t.Fatal("no default")
 	}
 }
 
@@ -298,12 +434,14 @@ func TestPushExportSignsAndRecords(t *testing.T) {
 		rec.Actor != "alice" || rec.Version != res.Version {
 		t.Fatalf("record %s %v: %v", body, ann, err)
 	}
-	if _, err := e.svc.PushExport(ctx, res, opts); err != nil {
-		t.Fatal(err)
+	again, err := e.svc.PushExport(ctx, res, opts)
+	if err != nil || again.Record != out.Record {
+		t.Fatalf("%+v: %v", again, err)
 	}
 	sigs, _ := e.reg.Referrers(ctx, e.host+"/acme/charts/pacto-installation", out.Digest, delivery.BundleMediaType)
-	if len(sigs) != 1 {
-		t.Errorf("%d signatures, want 1", len(sigs))
+	recs, _ := e.reg.Referrers(ctx, e.host+"/acme/charts/pacto-installation", out.Digest, ExportRecordType)
+	if len(sigs) != 1 || len(recs) != 1 {
+		t.Errorf("%d signatures and %d records, want 1 each", len(sigs), len(recs))
 	}
 }
 

@@ -57,7 +57,11 @@ func starter() []Cluster {
 		{Name: "", Objects: []map[string]any{
 			{"apiVersion": "v1", "kind": "Secret", "metadata": meta("pacto", "empty")},
 		}},
-		{Name: "hub-cluster"},
+		{Name: "hub-cluster", Objects: []map[string]any{
+			{"apiVersion": "external-secrets.io/v1", "kind": "SecretStore", "metadata": meta("apps", "openbao"), "spec": map[string]any{"provider": map[string]any{}}},
+			{"apiVersion": "v1", "kind": "Secret", "metadata": meta("apps", "db"), "type": "kubernetes.io/basic-auth",
+				"data": map[string]any{"password": base64Secret}},
+		}},
 	}
 }
 
@@ -92,8 +96,24 @@ func TestRenderGolden(t *testing.T) {
 	if c.Name != DefaultName || !strings.HasPrefix(c.Version, "1.0.0-r") || !slices.Equal(c.Clusters, []string{"hub-cluster", "cluster", "hub-cluster-2"}) {
 		t.Errorf("chart %s %s clusters %v", c.Name, c.Version, c.Clusters)
 	}
-	if c.Objects != 8 || c.Secrets != 2 || len(c.SecretValues) != 2 {
-		t.Errorf("objects %d secrets %d values %v", c.Objects, c.Secrets, c.SecretValues)
+	if c.Objects != 10 || c.Secrets != 3 || len(c.SecretValues) != 2 || !slices.Equal(c.StorePaths, []string{"hub-cluster-2.secrets.apps/db.path"}) {
+		t.Errorf("objects %d secrets %d values %v store paths %v", c.Objects, c.Secrets, c.SecretValues, c.StorePaths)
+	}
+}
+
+// TestSecretsReadFromAStore: a Secret beside a store of Pacto's becomes an
+// ExternalSecret reading its store path; one with no keys keeps data {}.
+func TestSecretsReadFromAStore(t *testing.T) {
+	c := Render("", "", starter(), nil)
+	if !strings.Contains(string(c.Files["charts/cluster/templates/secret-pacto-empty.yaml"]), "data: {}") {
+		t.Errorf("a Secret with no keys:\n%s", c.Files["charts/cluster/templates/secret-pacto-empty.yaml"])
+	}
+	es := string(c.Files["charts/hub-cluster-2/templates/externalsecret-external-secrets-io-apps-db.yaml"])
+	for _, want := range []string{"kind: ExternalSecret", `key: {{ index .Values "secrets" "apps/db" "path" | quote }}`, "property: password",
+		"name: openbao", "type: kubernetes.io/basic-auth"} {
+		if !strings.Contains(es, want) {
+			t.Errorf("the ExternalSecret lacks %q:\n%s", want, es)
+		}
 	}
 }
 

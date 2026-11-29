@@ -1923,9 +1923,9 @@ pacto export backstage [flags]
 
 ### `pacto export helm`
 
-Read what Pacto installed and governs on the hub (the current kubeconfig context) and on each member named with --context, and write it as one umbrella Helm chart with one subchart per cluster. Pacto lists objects only through its ownership labels: app.kubernetes.io/managed-by pacto-operator or pacto-delivery-recorder, the pacto-operator chart's own labels, app.kubernetes.io/part-of pacto and delivery.pacto.trianalab.io/managed-by pacto. It leaves out runtime state its controllers write again and objects a controller owns, and strips status, uid, resourceVersion, managedFields, generation, creationTimestamp, generateName and owner references. Secret values are never exported: each key becomes a required value the installer supplies. The objects keep their ownership labels, so a Pacto that comes up against a cluster installed from the chart adopts them.
+Read what Pacto installed and governs on the hub (the current kubeconfig context) and on each member named with --context, and write it as one umbrella Helm chart with one subchart per cluster. Pacto lists objects only through its ownership labels: app.kubernetes.io/managed-by pacto, pacto-operator or pacto-delivery-recorder, the pacto-operator chart's own labels, app.kubernetes.io/part-of pacto and delivery.pacto.trianalab.io/managed-by pacto. It leaves out runtime state its controllers write again and objects a controller owns, and strips status, uid, resourceVersion, managedFields, generation, creationTimestamp, generateName and owner references. Secret values are never exported: where the cluster holds an External Secrets store of Pacto's, a Secret becomes an ExternalSecret reading a store path; otherwise each key becomes a required value the installer supplies. The objects keep their ownership labels, so a Pacto that comes up against a cluster installed from the chart adopts them.
 
-The chart is versioned by the installation revision, a digest of what it holds, unless --version names one. Without --push it writes a folder; --push pushes it as an OCI Helm chart, signs it with --sign-key and attaches an audit record naming who exported it. A cluster your credentials may not read in full refuses with ExportNeedsPerson; one that cannot be read refuses with ExportClusterUnreachable unless --allow-partial, which lists it in the chart's NOTES.txt.
+The chart is versioned by the installation revision, a digest of what it holds, unless --version names one. With --registry or --detected it also reads the hub's approved members and reaches each through the kubeconfig context that reaches it. Without --push it writes a folder; --push pushes it as an OCI Helm chart, signs it with --sign-key, or keyless with a fresh login in your browser under the hub's approver signer when no key is named, and attaches one audit record per chart digest naming who exported it. A kind Pacto writes that you may not list and get in a namespace where Pacto's objects live refuses with ExportNeedsPerson; a person whose namespaced Roles cover those namespaces is not refused, and the cluster-scoped kinds they may not list are left out and named in NOTES.txt. A cluster that cannot be read, or an approved member no context reaches, refuses with ExportClusterUnreachable unless --allow-partial, which lists it in the chart's NOTES.txt.
 
 ```
 pacto export helm [flags]
@@ -1937,6 +1937,7 @@ pacto export helm [flags]
   pacto export helm -o pacto-installation
   pacto export helm --context member-eu --context member-us --push oci://ghcr.io/acme/charts --sign-key ~/.pacto/keys/export.key
   pacto export helm --context member-eu --cluster member-eu --allow-partial
+  pacto export helm --registry ghcr.io/acme --namespace pacto --push oci://ghcr.io/acme/charts
 ```
 
 **Flags:**
@@ -1945,11 +1946,16 @@ pacto export helm [flags]
       --allow-partial[=true|false]   write the chart without the clusters that could not be read, listed in its NOTES.txt
       --cluster string               export only the cluster of this name or context
       --context stringArray          kubeconfig context of a member cluster to export beside the hub, the current context (repeatable)
+      --delivery-namespace string    namespace of the hub's delivery identities ConfigMap, which lists the approver signers (default "pacto-delivery")
+      --detected string              what the hub's operator detected, k8s:<namespace>/<name> of its <release>-detected ConfigMap: read for the registry it advertises
   -h, --help[=true|false]            help for helm
+      --issuer string                the approver signer's OIDC issuer a keyless signature uses, when the hub lists several
       --name string                  the umbrella chart's name (default pacto-installation)
+      --namespace stringArray        a namespace where Pacto's objects live, read one by one when you may not list a kind cluster-wide (repeatable; the namespaces of the objects found are added)
   -o, --output string                the folder to write the chart to (default ./<name>, unless --push)
       --push string                  push the chart as an OCI Helm chart to oci://<registry>/<path>, as <path>/<name>:<version>
-      --sign-key file                sign the pushed chart with the file key: a PEM private key or a seed pacto evidence keygen wrote (required with --push)
+      --registry string              the registry the members publish to, or its pacto-targets repository: read for the hub's approved members
+      --sign-key file                sign the pushed chart with the file key: a PEM private key or a seed pacto evidence keygen wrote (default: keyless with your login)
       --version string               the chart's version (default: the installation revision, 1.0.0-r<12 hex of its content>)
 ```
 

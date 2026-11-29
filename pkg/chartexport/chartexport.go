@@ -2,13 +2,15 @@
 // clusters as one umbrella Helm chart with one subchart per cluster, so the
 // installed state is downloadable and reinstallable. It takes objects already
 // read (the caller lists them through Pacto's ownership labels) and never
-// talks to a cluster. Secret values never reach the chart: each becomes a
-// required value the installer supplies.
+// talks to a cluster. Secret values never reach the chart: each becomes an
+// ExternalSecret reading a store path when the cluster holds a secret store
+// of Pacto's, else a required value the installer supplies.
 package chartexport
 
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
@@ -54,6 +56,10 @@ type Chart struct {
 	// SecretValues are the values the installer supplies, as the helm --set
 	// paths <cluster>.secrets.<namespace>/<name>.<key>.
 	SecretValues []string `json:"secretValues,omitempty"`
+	// StorePaths are the Secrets read from a secret store instead, as the
+	// helm --set paths <cluster>.secrets.<namespace>/<name>.path of their
+	// store path, which defaults to <namespace>/<name>.
+	StorePaths []string `json:"storePaths,omitempty"`
 }
 
 // strippedMetadata are the metadata fields the API server assigns: a
@@ -129,9 +135,10 @@ const valuesHeader = "# Every value here is a reference: Secret values are never
 func (c *Chart) renderCluster(sub string, objs []map[string]any) map[string]any {
 	secrets := map[string]any{}
 	names := map[string]bool{}
+	stores := secretStores(objs)
 	for _, o := range objs {
 		Strip(o)
-		file, body := c.renderObject(sub, o, secrets)
+		file, body := c.renderObject(sub, o, secrets, stores)
 		for base, n := file, 2; names[file]; n++ {
 			file = strings.TrimSuffix(base, ".yaml") + "-" + strconv.Itoa(n) + ".yaml"
 		}
@@ -146,9 +153,9 @@ func (c *Chart) renderCluster(sub string, objs []map[string]any) map[string]any 
 
 // renderObject is the file o is written to and its body. A CRD goes to
 // crds/, which Helm installs first and never templates; every other object
-// is a template with its braces escaped, and a Secret's values become
-// required values recorded in secrets.
-func (c *Chart) renderObject(sub string, o map[string]any, secrets map[string]any) (string, []byte) {
+// is a template with its braces escaped, and a Secret becomes an
+// ExternalSecret of a store in stores or required values, recorded in secrets.
+func (c *Chart) renderObject(sub string, o map[string]any, secrets map[string]any, stores map[string]secretStore) (string, []byte) {
 	kind, _ := o["kind"].(string)
 	av, _ := o["apiVersion"].(string)
 	group, _, grouped := strings.Cut(av, "/")
@@ -164,6 +171,10 @@ func (c *Chart) renderObject(sub string, o map[string]any, secrets map[string]an
 	}
 	var data []string
 	if kind == "Secret" && group == "" {
+		if st := cmp.Or(stores[ns], stores[""]); st.name != "" {
+			c.Secrets++
+			return "templates/" + fileName("ExternalSecret", "external-secrets.io", ns, name), c.externalSecret(sub, o, st, secrets)
+		}
 		data = secretKeys(o)
 		delete(o, "data")
 		delete(o, "stringData")
@@ -173,7 +184,11 @@ func (c *Chart) renderObject(sub string, o map[string]any, secrets map[string]an
 	if data != nil {
 		ref := ns + "/" + name
 		keys := map[string]any{}
-		body += "data:\n"
+		if len(data) == 0 {
+			body += "data: {}\n"
+		} else {
+			body += "data:\n"
+		}
 		for _, k := range data {
 			path := sub + ".secrets." + setPath(ref) + "." + setPath(k)
 			keys[k] = ""
@@ -184,6 +199,70 @@ func (c *Chart) renderObject(sub string, o map[string]any, secrets map[string]an
 		secrets[ref] = keys
 	}
 	return "templates/" + file, []byte(body)
+}
+
+// secretStore is an External Secrets store: its kind, name and apiVersion.
+type secretStore struct{ apiVersion, kind, name string }
+
+// secretStores are the External Secrets stores among objs: each
+// SecretStore under its namespace, the first ClusterSecretStore under "".
+func secretStores(objs []map[string]any) map[string]secretStore {
+	out := map[string]secretStore{}
+	for _, o := range objs {
+		av, _ := o["apiVersion"].(string)
+		kind, _ := o["kind"].(string)
+		md, _ := o["metadata"].(map[string]any)
+		ns, _ := md["namespace"].(string)
+		name, _ := md["name"].(string)
+		if !strings.HasPrefix(av, "external-secrets.io/") || (kind != "SecretStore" && kind != "ClusterSecretStore") {
+			continue
+		}
+		if kind == "ClusterSecretStore" {
+			ns = ""
+		}
+		if _, ok := out[ns]; !ok {
+			out[ns] = secretStore{apiVersion: av, kind: kind, name: name}
+		}
+	}
+	return out
+}
+
+// storePath stands in the ExternalSecret for its store path template.
+const storePath = "PACTO_STORE_PATH"
+
+// externalSecret is Secret o as an ExternalSecret reading every key from
+// store st at the path values name, with o's labels on both objects so a
+// Pacto that comes up against them adopts them.
+func (c *Chart) externalSecret(sub string, o map[string]any, st secretStore, secrets map[string]any) []byte {
+	md, _ := o["metadata"].(map[string]any)
+	ns, _ := md["namespace"].(string)
+	name, _ := md["name"].(string)
+	ref := ns + "/" + name
+	tmpl := map[string]any{}
+	if labels, ok := md["labels"].(map[string]any); ok {
+		tmpl["metadata"] = map[string]any{"labels": labels}
+	}
+	if t, _ := o["type"].(string); t != "" && t != "Opaque" {
+		tmpl["type"] = t
+	}
+	target := map[string]any{"name": name, "creationPolicy": "Owner"}
+	if len(tmpl) > 0 {
+		target["template"] = tmpl
+	}
+	data := []any{}
+	for _, k := range secretKeys(o) {
+		data = append(data, map[string]any{"secretKey": k, "remoteRef": map[string]any{"key": storePath, "property": k}})
+	}
+	es := map[string]any{"apiVersion": st.apiVersion, "kind": "ExternalSecret",
+		"metadata": map[string]any{"name": name, "namespace": ns, "labels": md["labels"]},
+		"spec":     map[string]any{"secretStoreRef": map[string]any{"kind": st.kind, "name": st.name}, "target": target, "data": data}}
+	if md["labels"] == nil {
+		delete(es["metadata"].(map[string]any), "labels")
+	}
+	secrets[ref] = map[string]any{"path": ref}
+	c.StorePaths = append(c.StorePaths, sub+".secrets."+setPath(ref)+".path")
+	return []byte(strings.ReplaceAll(escape(string(marshal(es))), storePath,
+		fmt.Sprintf("{{ index .Values \"secrets\" %s \"path\" | quote }}", strconv.Quote(ref))))
 }
 
 // marshal is v as YAML. ponytail: what JSON decoded (maps, slices, strings,
@@ -250,7 +329,7 @@ func subchartName(name string, taken map[string]bool) string {
 func (c *Chart) notes() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s holds what Pacto installed and governs on %d cluster(s): %s.\n", c.Name, len(c.Clusters), strings.Join(c.Clusters, ", "))
-	fmt.Fprintf(&b, "Objects: %d, of which %d Secret(s) whose values you supply.\n", c.Objects, c.Secrets)
+	fmt.Fprintf(&b, "Objects: %d, of which %d Secret(s): %d read from a secret store, the others' values you supply.\n", c.Objects, c.Secrets, len(c.StorePaths))
 	if len(c.Missing) > 0 {
 		b.WriteString("\nThis export is partial. Clusters left out:\n")
 		for _, m := range c.Missing {

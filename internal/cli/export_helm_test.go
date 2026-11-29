@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net/http/httptest"
@@ -16,6 +17,8 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/registry"
+	"github.com/sigstore/sigstore-go/pkg/root"
+	"k8s.io/client-go/dynamic"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
@@ -103,12 +106,76 @@ func TestPrintExportHelmNamesValuesAndMissing(t *testing.T) {
 func TestMCPExportReadsOverStdioOnly(t *testing.T) {
 	statsOff(t)
 	fakeKubeAPI(t, exportPacto, nil)
-	expect(t, mcpExport(nil, "http") == nil, "an HTTP server exports as its own user")
-	p := mcpExport(app.NewService(nil, nil), "stdio")
+	expect(t, mcpExport(nil, "http", nil) == nil, "an HTTP server exports as its own user")
+	p := mcpExport(app.NewService(nil, nil), "stdio", nil)
 	v, err := p(context.Background(), pactomcp.ExportArgs{Format: "helm", Version: "1.0.0"})
 	b, _ := json.Marshal(v)
 	expect(t, err == nil && strings.Contains(string(b), `"format":"helm"`) && strings.Contains(string(b), `"Chart.yaml":"`), "answer %s: %v", b, err)
 	_, err = p(context.Background(), pactomcp.ExportArgs{Format: "helm", Context: []string{"gone"}})
 	r, ok := refusal.As(err)
 	expect(t, ok && r.Code == refusal.ExportClusterUnreachable, "err = %v", err)
+}
+
+// TestExportHelmPushKeyless: with no --sign-key the chart is signed keyless
+// with the person's fresh login under the hub's approver signer, and
+// verifies as them; two signers and no --issuer refuse before any read.
+func TestExportHelmPushKeyless(t *testing.T) {
+	statsOff(t)
+	for _, env := range ambientTokens {
+		t.Setenv(env, "")
+	}
+	fakeKubeAPI(t, exportPacto, nil)
+	t.Chdir(t.TempDir())
+	e := newKeylessEnv(t, "", "alice@acme.example")
+	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
+	t.Cleanup(srv.Close)
+	host := strings.TrimPrefix(srv.URL, "http://")
+	out, stderr, err := runRoot(t, e.d, nil, "export", "helm", "--version", "1.2.3", "--push", "oci://"+host+"/acme/charts")
+	expect(t, err == nil && e.logins == 1 && strings.Contains(stderr, "To sign an export on the installation chart"), "push: %v\n%s", err, stderr)
+	expect(t, strings.Contains(out, "pushed "+host+"/acme/charts/pacto-installation:1.2.3@sha256:"), "out = %q", out)
+	tr, err := root.NewTrustedRootFromJSON([]byte(e.policy.Signers[0].TrustedRoot))
+	expect(t, err == nil, "root: %v", err)
+	reg := publish.NewClient(authn.NewMultiKeychain(), host)
+	h, _ := reg.Head(context.Background(), host+"/acme/charts/pacto-installation:1.2.3")
+	verify := publish.PolicyVerifier(signing.Policy{Identity: "alice@acme.example", Issuer: keylessIssuer, Root: tr})
+	expect(t, h != nil && publish.VerifyDigest(context.Background(), reg, verify, host+"/acme/charts/pacto-installation", h.Digest) == nil,
+		"the keyless chart does not verify as alice")
+
+	e.policy.Signers = append(e.policy.Signers, e.policy.Signers[0])
+	e.policy.Signers[1].Issuer = "https://other.example"
+	_, _, err = runRoot(t, e.d, nil, "export", "helm", "--push", "oci://"+host+"/acme/charts")
+	r, ok := refusal.As(err)
+	expect(t, ok && r.Path == "--issuer" && e.logins == 1, "two signers: %v", err)
+}
+
+// TestExportHelmReadsMembersFromTheHub: --registry reads the hub's members;
+// a member list that cannot be read is unreachable, never empty.
+func TestExportHelmReadsMembersFromTheHub(t *testing.T) {
+	statsOff(t)
+	fakeKubeAPI(t, exportPacto, nil)
+	t.Chdir(t.TempDir())
+	_, _, err := runRoot(t, defaultDeps(), nil, "export", "helm", "--registry", "127.0.0.1:1", "--namespace", "pacto")
+	r, ok := refusal.As(err)
+	expect(t, ok && r.Code == refusal.ExportClusterUnreachable && strings.Contains(r.Message, "members"), "err = %v", err)
+}
+
+// TestExportHelmMembersAndSignersUnread: an MCP export over a hub whose
+// member list cannot be read is unreachable; a push whose hub signers cannot
+// be read names --sign-key.
+func TestExportHelmMembersAndSignersUnread(t *testing.T) {
+	statsOff(t)
+	fakeKubeAPI(t, exportPacto, nil)
+	t.Chdir(t.TempDir())
+	p := mcpExport(app.NewService(nil, nil), "stdio", &app.JoinOptions{Resolve: func(context.Context) (app.JoinOptions, error) {
+		return app.JoinOptions{}, errors.New("no hub")
+	}})
+	_, err := p(context.Background(), pactomcp.ExportArgs{Format: "helm"})
+	r, ok := refusal.As(err)
+	expect(t, ok && r.Code == refusal.ExportClusterUnreachable && strings.Contains(r.Message, "no hub"), "err = %v", err)
+
+	d := defaultDeps()
+	d.newDynamic = func() (dynamic.Interface, error) { return nil, errors.New("no cluster") }
+	_, _, err = runRoot(t, d, nil, "export", "helm", "--push", "oci://x/y")
+	r, ok = refusal.As(err)
+	expect(t, ok && r.Path == "--sign-key" && strings.Contains(r.Message, "no cluster"), "err = %v", err)
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -18,22 +19,37 @@ import (
 	"k8s.io/client-go/rest"
 
 	"github.com/trianalab/pacto/v4/internal/authn"
+	"github.com/trianalab/pacto/v4/internal/k8sclient"
 	"github.com/trianalab/pacto/v4/pkg/chartexport"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // OwnershipSelectors are the label selectors that name what Pacto installed
-// and governs: what the operator and the recorder apply, what the chart
+// and governs: what Pacto, the operator and the recorder apply (managed-by
+// pacto also covers a chart installed with nameOverride), what the chart
 // installs, what carries part-of pacto and the Stages Pacto manages. The
 // export lists each kind once per selector; it never reads a kind whole.
 var OwnershipSelectors = []string{
-	"app.kubernetes.io/managed-by in (pacto-operator,pacto-delivery-recorder)",
+	"app.kubernetes.io/managed-by in (pacto,pacto-operator,pacto-delivery-recorder)",
 	"app.kubernetes.io/managed-by=Helm,app.kubernetes.io/name in (pacto-operator,pacto-operator-delivery)",
 	"app.kubernetes.io/part-of=pacto",
 	"delivery.pacto.trianalab.io/managed-by=pacto",
 }
+
+// pactoKinds are the kinds Pacto writes, by group/resource: the pacto-operator
+// chart's, the operator's and the delivery recorder's. A caller who may not
+// list one of them where Pacto's objects live is refused; a kind Pacto never
+// writes that the caller may not list is no gap in the chart.
+var pactoKinds = map[string]bool{"configmaps": true, "secrets": true, "services": true, "serviceaccounts": true, "namespaces": true,
+	"deployments.apps": true, "daemonsets.apps": true, "jobs.batch": true, "roles.rbac.authorization.k8s.io": true,
+	"rolebindings.rbac.authorization.k8s.io": true, "clusterroles.rbac.authorization.k8s.io": true, "clusterrolebindings.rbac.authorization.k8s.io": true,
+	"customresourcedefinitions.apiextensions.k8s.io": true, "validatingadmissionpolicies.admissionregistration.k8s.io": true,
+	"validatingadmissionpolicybindings.admissionregistration.k8s.io": true, "networkpolicies.networking.k8s.io": true,
+	"ingresses.networking.k8s.io": true, "httproutes.gateway.networking.k8s.io": true, "servicemonitors.monitoring.coreos.com": true,
+	"prometheusrules.monitoring.coreos.com": true, "pactos.pacto.trianalab.io": true, "pactorevisions.pacto.trianalab.io": true}
 
 // exportSkippedKinds are runtime state a reinstall recreates: Pacto's
 // controllers write them again, so the chart never carries them.
@@ -63,6 +79,14 @@ type ExportHelmOptions struct {
 	// Name and Version name the umbrella chart; empty is the default name
 	// and the installation revision.
 	Name, Version string
+	// Namespaces are where Pacto's objects live, read one by one when the
+	// caller may not list a kind cluster-wide; the namespaces of the objects
+	// found are added.
+	Namespaces []string
+	// Members, when set, lists the hub's member clusters (its ClusterJoin
+	// records): each approved member no context in Contexts reaches is read
+	// through the kubeconfig context that reaches it.
+	Members func(context.Context) delivery.ClusterJoinList
 }
 
 // ExportHelmResult is the rendered chart and who read it, when and how
@@ -83,55 +107,133 @@ type ExportHelmResult struct {
 // ExportClusterUnreachable unless AllowPartial.
 func (s *Service) ExportHelm(ctx context.Context, opts ExportHelmOptions) (*ExportHelmResult, error) {
 	res := &ExportHelmResult{Actor: "unknown", AsOf: s.env().now().UTC(), Completeness: fleet.CompletenessComplete}
-	var clusters []chartexport.Cluster
-	var missing []chartexport.Missing
-	var denied []string
-	matched := false
-	for _, e := range s.ResolveK8sContexts(ctx, true, opts.Contexts) {
-		name := cmp.Or(e.ClusterName(), "hub")
-		if e.Alias != "" || (opts.Cluster != "" && opts.Cluster != name && opts.Cluster != e.Name) {
-			continue
-		}
-		matched = true
-		read, err := s.readOwnedCluster(ctx, e, res, len(clusters) == 0 && len(missing) == 0)
-		if err != nil {
-			missing = append(missing, chartexport.Missing{Name: name, Reason: err.Error()})
-			continue
-		}
-		for _, d := range read.denied {
-			denied = append(denied, name+": "+d)
-		}
-		clusters = append(clusters, chartexport.Cluster{Name: name, Objects: read.objects})
+	entries, missing := s.withMembers(ctx, s.ResolveK8sContexts(ctx, true, opts.Contexts), opts)
+	r := exportRead{missing: missing, matched: len(missing) > 0 && opts.Cluster != ""}
+	for _, e := range entries {
+		s.readExportEntry(ctx, e, opts, res, &r)
 	}
 	switch {
-	case !matched:
+	case !r.matched:
 		return nil, refusal.New(refusal.ArgumentInvalid, "--cluster", "no context reaches cluster "+opts.Cluster+": name it with --context")
-	case len(denied) > 0:
+	case len(r.denied) > 0:
 		return nil, refusal.New(refusal.ExportNeedsPerson, "--context",
-			"your credentials may not list "+strings.Join(denied, ", ")+", so the chart would leave out what Pacto owns there")
-	case len(missing) > 0 && !opts.AllowPartial:
+			"your credentials may not list "+strings.Join(r.denied, ", ")+", so the chart would leave out what Pacto owns there")
+	case len(r.missing) > 0 && !opts.AllowPartial:
 		var why []string
-		for _, m := range missing {
+		for _, m := range r.missing {
 			why = append(why, m.Name+": "+m.Reason)
 		}
 		return nil, refusal.New(refusal.ExportClusterUnreachable, "--context", "could not read "+strings.Join(why, "; "))
-	case len(missing) > 0:
+	case len(r.missing) > 0 || len(r.leftOut) > 0:
 		res.Completeness = fleet.CompletenessPartial
 	}
-	res.Chart = chartexport.Render(opts.Name, opts.Version, clusters, missing)
+	for _, k := range r.leftOut {
+		r.missing = append(r.missing, chartexport.Missing{Name: k, Reason: "a cluster-scoped kind your credentials may not list, left out"})
+	}
+	res.Chart = chartexport.Render(opts.Name, opts.Version, r.clusters, r.missing)
 	return res, nil
 }
 
-// ownedRead is what one cluster holds of Pacto's and the kinds the caller
-// may not list.
+// exportRead is what an export read of every cluster gathered.
+type exportRead struct {
+	clusters        []chartexport.Cluster
+	missing         []chartexport.Missing
+	denied, leftOut []string
+	// matched says a cluster --cluster names was found; askedWho that the
+	// caller's identity was asked.
+	matched, askedWho bool
+}
+
+// readExportEntry reads entry e into r unless it aliases another or --cluster
+// names another cluster.
+func (s *Service) readExportEntry(ctx context.Context, e K8sEntry, opts ExportHelmOptions, res *ExportHelmResult, r *exportRead) {
+	name := cmp.Or(e.ClusterName(), "hub")
+	if e.Alias != "" || (opts.Cluster != "" && opts.Cluster != name && opts.Cluster != e.Name) {
+		return
+	}
+	r.matched = true
+	read, err := s.readOwnedCluster(ctx, e, res, !r.askedWho, opts.Namespaces)
+	if err != nil {
+		r.missing = append(r.missing, chartexport.Missing{Name: name, Reason: err.Error()})
+		return
+	}
+	r.askedWho = true
+	for _, d := range read.denied {
+		r.denied = append(r.denied, name+": "+d)
+	}
+	for _, k := range read.leftOut {
+		r.leftOut = append(r.leftOut, name+": "+k)
+	}
+	r.clusters = append(r.clusters, chartexport.Cluster{Name: name, Objects: read.objects})
+}
+
+// withMembers is entries plus the hub's approved members opts.Members lists
+// that no entry reaches, each through the kubeconfig context that reaches
+// it, and the members it could not reach: one no context reaches, and the
+// list itself when it was read partly (an unread member is unknown, never
+// absent). --cluster keeps only the member it names.
+func (s *Service) withMembers(ctx context.Context, entries []K8sEntry, opts ExportHelmOptions) ([]K8sEntry, []chartexport.Missing) {
+	if opts.Members == nil {
+		return entries, nil
+	}
+	list := opts.Members(ctx)
+	var missing []chartexport.Missing
+	if list.Completeness != fleet.CompletenessComplete && opts.Cluster == "" {
+		why := []string{"the hub's member list was read partly"}
+		for _, l := range list.Limitations {
+			why = append(why, l.Message)
+		}
+		missing = append(missing, chartexport.Missing{Name: "members", Reason: strings.Join(why, ": ")})
+	}
+	want, named := unreachedMembers(list, entries, opts.Cluster)
+	if len(want) == 0 {
+		return entries, missing
+	}
+	// ponytail: reads the identity of every other kubeconfig context once per
+	// export; a context-to-UID cache if kubeconfigs grow to hundreds.
+	others := slices.DeleteFunc(s.kubeContextsFn()(), func(c string) bool { return named[c] })
+	candidates := s.ResolveK8sContexts(ctx, false, others)
+	for _, m := range want {
+		i := slices.IndexFunc(candidates, func(e K8sEntry) bool { return e.UID == m.UID && e.Err == nil && e.Conflict == "" })
+		if i < 0 {
+			missing = append(missing, chartexport.Missing{Name: cmp.Or(m.Name, m.UID),
+				Reason: "no kubeconfig context reaches approved member " + m.UID + ": add one, or name it with --context"})
+			continue
+		}
+		e := candidates[i]
+		e.Alias = ""
+		entries = append(entries, e)
+	}
+	return entries, missing
+}
+
+// unreachedMembers are the approved members of list no entry reaches (only
+// the one cluster names, when set), and the contexts entries name.
+func unreachedMembers(list delivery.ClusterJoinList, entries []K8sEntry, cluster string) ([]delivery.ClusterJoinState, map[string]bool) {
+	reached, named := map[string]bool{}, map[string]bool{}
+	for _, e := range entries {
+		reached[e.UID], named[e.Name] = e.UID != "", true
+	}
+	var want []delivery.ClusterJoinState
+	for _, m := range list.Clusters {
+		if m.State == delivery.JoinApproved && !reached[m.UID] && (cluster == "" || cluster == m.Name || cluster == m.UID) {
+			want = append(want, m)
+		}
+	}
+	return want, named
+}
+
+// ownedRead is what one cluster holds of Pacto's, the namespaced kinds of
+// Pacto's the caller may not list where Pacto's objects live (denied) and
+// the cluster-scoped ones it may not list (leftOut).
 type ownedRead struct {
-	objects []map[string]any
-	denied  []string
+	objects         []map[string]any
+	denied, leftOut []string
 }
 
 // readOwnedCluster reads entry e; the first cluster read (the hub unless
 // --cluster names another) also says who the caller is, for the audit record.
-func (s *Service) readOwnedCluster(ctx context.Context, e K8sEntry, res *ExportHelmResult, first bool) (ownedRead, error) {
+func (s *Service) readOwnedCluster(ctx context.Context, e K8sEntry, res *ExportHelmResult, first bool, namespaces []string) (ownedRead, error) {
 	switch {
 	case e.Err != nil:
 		return ownedRead{}, e.Err
@@ -149,44 +251,157 @@ func (s *Service) readOwnedCluster(ctx context.Context, e K8sEntry, res *ExportH
 			res.Actor = who.User
 		}
 	}
-	return readOwned(ctx, dyn, disc)
+	return readOwned(ctx, dyn, disc, namespaces)
 }
 
 // readOwned lists every listable kind the cluster serves through each
 // ownership selector, once per object, leaving out runtime state and what a
-// controller owns (its owner recreates it).
-func readOwned(ctx context.Context, dyn dynamic.Interface, disc preferredResources) (ownedRead, error) {
+// controller owns (its owner recreates it). A kind the caller may not list
+// cluster-wide is read in each namespace where Pacto's objects live
+// (namespaces plus those of the objects found) when a
+// SelfSubjectAccessReview says the caller may list and get it there; only
+// a kind Pacto writes counts as a gap.
+func readOwned(ctx context.Context, dyn dynamic.Interface, disc preferredResources, namespaces []string) (ownedRead, error) {
 	lists, err := disc.ServerPreferredResources()
 	if err != nil {
 		return ownedRead{}, fmt.Errorf("discovering the kinds it serves: %w", err)
 	}
-	var out ownedRead
-	seen := map[string]bool{}
+	o := &owned{dyn: dyn, seen: map[string]bool{}, kinds: maps.Clone(pactoKinds), namespaces: map[string]bool{}}
+	for _, ns := range namespaces {
+		o.namespaces[ns] = true
+	}
+	var forbidden []metav1.APIResource
 	for _, l := range lists {
 		gv, _ := schema.ParseGroupVersion(l.GroupVersion) // discovery names valid group versions
 		for _, r := range l.APIResources {
 			if strings.Contains(r.Name, "/") || !slices.Contains(r.Verbs, "list") || exportSkippedKinds[r.Kind] {
 				continue
 			}
-			gvr := gv.WithResource(r.Name)
-			items, err := listOwned(ctx, dyn.Resource(gvr))
+			r.Group, r.Version = gv.Group, gv.Version
+			items, err := listOwned(ctx, dyn.Resource(gv.WithResource(r.Name)))
 			switch {
 			case apierrors.IsForbidden(err):
-				out.denied = append(out.denied, strings.TrimSuffix(r.Name+"."+gv.Group, "."))
+				forbidden = append(forbidden, r)
 				continue
 			case err != nil:
 				return ownedRead{}, fmt.Errorf("listing %s: %w", r.Name, err)
 			}
-			for _, it := range items {
-				key := gvr.GroupResource().String() + "/" + it.GetNamespace() + "/" + it.GetName()
-				if !seen[key] && exported(it) {
-					seen[key] = true
-					out.objects = append(out.objects, it.Object)
-				}
+			if err := o.add(ctx, r, items); err != nil {
+				return ownedRead{}, err
 			}
 		}
 	}
-	return out, nil
+	for _, r := range forbidden {
+		if err := o.perNamespace(ctx, r); err != nil {
+			return ownedRead{}, err
+		}
+	}
+	return o.ownedRead, nil
+}
+
+// owned gathers one cluster's read: the objects seen, the kinds Pacto
+// writes or was found with and the namespaces its objects live in.
+type owned struct {
+	ownedRead
+	dyn        dynamic.Interface
+	seen       map[string]bool
+	kinds      map[string]bool
+	namespaces map[string]bool
+}
+
+// add keeps the items of r that belong in the chart, and the ExternalSecret
+// that owns a Secret among them, so the chart reads it from its store.
+func (o *owned) add(ctx context.Context, r metav1.APIResource, items []unstructured.Unstructured) error {
+	gr := schema.GroupResource{Group: r.Group, Resource: r.Name}.String()
+	for _, it := range items {
+		key := gr + "/" + it.GetNamespace() + "/" + it.GetName()
+		if o.seen[key] {
+			continue
+		}
+		o.seen[key] = true
+		o.kinds[gr] = true
+		if ns := it.GetNamespace(); ns != "" {
+			o.namespaces[ns] = true
+		}
+		if ref := metav1.GetControllerOf(&it); it.GetKind() == "Secret" && ref != nil && ref.Kind == "ExternalSecret" {
+			if err := o.addExternalSecret(ctx, it.GetNamespace(), ref); err != nil {
+				return err
+			}
+		}
+		if exported(it) {
+			o.objects = append(o.objects, it.Object)
+		}
+	}
+	return nil
+}
+
+// addExternalSecret adds the ExternalSecret ref names in ns, once.
+func (o *owned) addExternalSecret(ctx context.Context, ns string, ref *metav1.OwnerReference) error {
+	gv, err := schema.ParseGroupVersion(ref.APIVersion)
+	if err != nil || gv.Group != "external-secrets.io" {
+		return nil // ponytail: not External Secrets' kind, so the Secret's owner recreates it
+	}
+	key := "externalsecrets." + gv.Group + "/" + ns + "/" + ref.Name
+	if o.seen[key] {
+		return nil
+	}
+	o.seen[key] = true
+	es, err := o.dyn.Resource(gv.WithResource("externalsecrets")).Namespace(ns).Get(ctx, ref.Name, metav1.GetOptions{})
+	if err != nil {
+		return fmt.Errorf("reading ExternalSecret %s/%s, which owns a Secret of Pacto's: %w", ns, ref.Name, err)
+	}
+	if metav1.GetControllerOf(es) == nil {
+		o.objects = append(o.objects, es.Object)
+	}
+	return nil
+}
+
+// perNamespace reads r, which the caller may not list cluster-wide, in each
+// namespace where Pacto's objects live. A kind Pacto never writes is skipped;
+// a cluster-scoped one Pacto writes is left out; a namespace where the caller
+// may not list and get it, or none known, is denied.
+func (o *owned) perNamespace(ctx context.Context, r metav1.APIResource) error {
+	gr := schema.GroupResource{Group: r.Group, Resource: r.Name}.String()
+	switch {
+	case !o.kinds[gr]:
+		return nil
+	case !r.Namespaced:
+		o.leftOut = append(o.leftOut, gr)
+		return nil
+	case len(o.namespaces) == 0:
+		o.denied = append(o.denied, gr+" (no namespace of Pacto's is known: name them with --namespace)")
+		return nil
+	}
+	ri := o.dyn.Resource(schema.GroupVersionResource{Group: r.Group, Version: r.Version, Resource: r.Name})
+	for _, ns := range slices.Sorted(maps.Keys(o.namespaces)) {
+		if !selfCan(ctx, o.dyn, "list", r.Group, r.Name, ns) || !selfCan(ctx, o.dyn, "get", r.Group, r.Name, ns) {
+			o.denied = append(o.denied, gr+" in "+ns)
+			continue
+		}
+		items, err := listOwned(ctx, ri.Namespace(ns))
+		if err != nil {
+			return fmt.Errorf("listing %s in %s: %w", gr, ns, err)
+		}
+		if err := o.add(ctx, r, items); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var gvrSelfAccessReview = schema.GroupVersionResource{Group: "authorization.k8s.io", Version: "v1", Resource: "selfsubjectaccessreviews"}
+
+// selfCan asks, with a SelfSubjectAccessReview, whether the caller may verb
+// resource of group in ns. A review that fails is no.
+func selfCan(ctx context.Context, dyn dynamic.Interface, verb, group, resource, ns string) bool {
+	review := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "authorization.k8s.io/v1", "kind": "SelfSubjectAccessReview",
+		"spec": map[string]any{"resourceAttributes": map[string]any{"namespace": ns, "verb": verb, "group": group, "resource": resource}}}}
+	out, err := dyn.Resource(gvrSelfAccessReview).Create(ctx, review, metav1.CreateOptions{})
+	if err != nil {
+		return false
+	}
+	ok, _, _ := unstructured.NestedBool(out.Object, "status", "allowed")
+	return ok
 }
 
 // exported reports whether it belongs in the chart: not a controller's
@@ -200,7 +415,7 @@ func exported(it unstructured.Unstructured) bool {
 }
 
 // listOwned lists ri through every ownership selector, page by page.
-func listOwned(ctx context.Context, ri dynamic.NamespaceableResourceInterface) ([]unstructured.Unstructured, error) {
+func listOwned(ctx context.Context, ri dynamic.ResourceInterface) ([]unstructured.Unstructured, error) {
 	var out []unstructured.Unstructured
 	for _, sel := range OwnershipSelectors {
 		opts := metav1.ListOptions{LabelSelector: sel, Limit: 500}
@@ -231,6 +446,14 @@ func (s *Service) exportClientsFn() func(*rest.Config) (dynamic.Interface, prefe
 		return s.sys.exportClients
 	}
 	return exportClients
+}
+
+// kubeContextsFn is sys.kubeContexts, or k8sclient.KubeContexts when unset.
+func (s *Service) kubeContextsFn() func() []string {
+	if s.sys.kubeContexts != nil {
+		return s.sys.kubeContexts
+	}
+	return k8sclient.KubeContexts
 }
 
 // exportClients are the clients one export read uses: a copy of cfg with
@@ -300,6 +523,14 @@ func (s *Service) PushExport(ctx context.Context, res *ExportHelmResult, opts Ex
 		if err != nil {
 			return nil, fmt.Errorf("pushed %s@%s, but signing it failed: %w; run the export again to sign it", repo, digest, err)
 		}
+	}
+	// One record per chart digest: pushing the same chart again records nothing.
+	recs, err := reg.Referrers(ctx, repo, digest, ExportRecordType)
+	if err != nil {
+		return nil, fmt.Errorf("pushed and signed %s@%s, but reading its export records failed: %w", repo, digest, err)
+	}
+	if len(recs) > 0 {
+		return &ExportPushResult{Ref: repo + ":" + res.Version, Digest: digest, Record: recs[0]}, nil
 	}
 	body, _ := json.Marshal(exportRecord{Action: "exported", Actor: res.Actor, Object: exportedObject, Version: res.Version,
 		Clusters: res.Clusters, Missing: res.Missing, AsOf: res.AsOf, Completeness: res.Completeness})

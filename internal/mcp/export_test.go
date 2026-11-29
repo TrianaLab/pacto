@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -34,7 +36,28 @@ func TestExportToolAnswersAndRefuses(t *testing.T) {
 	if r.Code != refusal.ExportNeedsPerson {
 		t.Fatalf("refusal = %+v", r)
 	}
+	r = structuredRefusal(t, callToolOn(t, server, "pacto_export", map[string]any{"format": "kustomize"}))
+	if r.Code != refusal.ArgumentInvalid || r.Path != "format" {
+		t.Fatalf("an unknown format: %+v", r)
+	}
 	if listTools(t, mustNew("test", Authoring{}, exportModes(t, nil)))["pacto_export"] != nil {
 		t.Error("pacto_export registered without a provider")
+	}
+}
+
+// TestExportToolBoundsItsAnswer: a chart over the cap answers with its file
+// list and the command that writes it.
+func TestExportToolBoundsItsAnswer(t *testing.T) {
+	big := strings.Repeat("x", maxExportAnswer)
+	server := mustNew("test", Authoring{}, exportModes(t, func(context.Context, ExportArgs) (any, error) {
+		return map[string]any{"version": "1.0.0", "files": map[string]string{"Chart.yaml": "name: x", "values.yaml": big}}, nil
+	}))
+	var answer map[string]any
+	decode(t, callToolOn(t, server, "pacto_export", map[string]any{"format": "helm", "context": []string{"eu"}, "namespace": []string{"pacto"},
+		"cluster": "eu", "name": "mine", "version": "1.0.0", "allow_partial": true}), &answer)
+	if answer["files"] != nil || answer["truncated"] != true || answer["version"] != "1.0.0" || !strings.Contains(answer["note"].(string), "over the") ||
+		answer["command"] != "pacto export helm -o mine --context eu --namespace pacto --cluster eu --name mine --version 1.0.0 --allow-partial" ||
+		fmt.Sprint(answer["fileList"]) != "[Chart.yaml values.yaml]" {
+		t.Fatalf("answer %v", answer)
 	}
 }

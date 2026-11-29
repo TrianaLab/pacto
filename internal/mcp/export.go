@@ -1,9 +1,17 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // ExportProvider renders what Pacto installed and governs in the format a
@@ -18,7 +26,13 @@ type ExportArgs struct {
 	AllowPartial bool     `json:"allow_partial,omitempty"`
 	Name         string   `json:"name,omitempty"`
 	Version      string   `json:"version,omitempty"`
+	Namespace    []string `json:"namespace,omitempty"`
 }
+
+// maxExportAnswer caps the bytes of pacto_export's inline answer; a larger
+// chart answers with its file list and the command that writes the files.
+// ponytail: one cap for every client; a client-sized budget if one asks.
+const maxExportAnswer = 256 << 10
 
 func exportTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
@@ -29,27 +43,68 @@ func exportTool() *mcpsdk.Tool {
 			"(secretValues). Read-only: it writes no file and pushes nothing; a person pushes and signs the chart with `pacto export helm --push`. " +
 			"A cluster these credentials may not read in full refuses with ExportNeedsPerson; one that cannot be read refuses with " +
 			"ExportClusterUnreachable unless allow_partial, which lists it in missing and in NOTES.txt. The answer carries asOf, completeness and " +
-			"the actor the hub says read it.",
+			"the actor the hub says read it. A chart over 256 KiB answers with its file list (fileList, truncated) and the pacto export helm command " +
+			"that writes the files.",
 		Annotations: readOnly(true),
 		InputSchema: inputSchema(map[string]property{
-			"format":        {Type: "string", Description: "The export format", Enum: []string{"helm"}},
+			"format":        {Type: "string", Description: "The export format: helm, the only one; any other refuses with ArgumentInvalid"},
 			"context":       {Type: "array", Items: "string", Description: "Kubeconfig contexts of member clusters to export beside the hub"},
 			"cluster":       {Type: "string", Description: "Export only the cluster of this name or context"},
 			"allow_partial": {Type: "boolean", Description: "Render without the clusters that could not be read, listed in missing and NOTES.txt"},
 			"name":          {Type: "string", Description: "The umbrella chart's name (default pacto-installation)"},
 			"version":       {Type: "string", Description: "The chart's version (default: the installation revision)"},
+			"namespace": {Type: "array", Items: "string", Description: "Namespaces where Pacto's objects live, read one by one when these credentials " +
+				"may not list a kind cluster-wide (the namespaces of the objects found are added)"},
 		}, []string{"format"}),
 	}
 }
 
-// exportHandler answers pacto_export from p.
+// exportHandler answers pacto_export from p, within maxExportAnswer.
 func exportHandler(p ExportProvider) mcpsdk.ToolHandlerFor[ExportArgs, any] {
 	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a ExportArgs) (*mcpsdk.CallToolResult, any, error) {
+		if a.Format != "helm" {
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, "format", fmt.Sprintf("unknown export format %q: pacto_export writes helm", a.Format))
+		}
 		v, err := p(ctx, a)
 		if err != nil {
 			return nil, nil, err
 		}
-		r, err := jsonResult(v)
+		b, err := json.Marshal(v)
+		if err != nil || len(b) <= maxExportAnswer {
+			r, err := jsonResult(v)
+			return r, nil, err
+		}
+		var answer map[string]any
+		if err := json.Unmarshal(b, &answer); err != nil {
+			return nil, nil, err
+		}
+		files, _ := answer["files"].(map[string]any)
+		delete(answer, "files")
+		answer["fileList"] = slices.Sorted(maps.Keys(files))
+		answer["truncated"] = true
+		answer["command"] = exportCommand(a)
+		answer["note"] = fmt.Sprintf("the chart is %d bytes, over the %d this answer holds: run command to write its files", len(b), maxExportAnswer)
+		r, err := jsonResult(answer)
 		return r, nil, err
 	}
+}
+
+// exportCommand is the pacto export helm command that writes what a asks for.
+func exportCommand(a ExportArgs) string {
+	cmd := []string{"pacto", "export", "helm", "-o", cmp.Or(a.Name, "pacto-installation")}
+	for _, c := range a.Context {
+		cmd = append(cmd, "--context", c)
+	}
+	for _, n := range a.Namespace {
+		cmd = append(cmd, "--namespace", n)
+	}
+	for _, f := range [][2]string{{"--cluster", a.Cluster}, {"--name", a.Name}, {"--version", a.Version}} {
+		if f[1] != "" {
+			cmd = append(cmd, f[0], f[1])
+		}
+	}
+	if a.AllowPartial {
+		cmd = append(cmd, "--allow-partial")
+	}
+	return strings.Join(cmd, " ")
 }

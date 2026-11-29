@@ -93,7 +93,10 @@ type sysDeps struct {
 	newDynamic func() (dynamic.Interface, error)
 	// exportClients builds the clients pacto export helm reads a cluster with.
 	exportClients func(*rest.Config) (dynamic.Interface, preferredResources, error)
-	kubeContext   func() string
+	// kubeContexts lists the kubeconfig's context names, for the export to
+	// find the one that reaches a member.
+	kubeContexts func() []string
+	kubeContext  func() string
 	// snapshotTimeout bounds one target snapshot resolution; zero is
 	// delivery.TargetSnapshotReadTimeout.
 	snapshotTimeout time.Duration

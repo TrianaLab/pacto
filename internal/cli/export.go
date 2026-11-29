@@ -8,13 +8,17 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/backstage"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
@@ -22,13 +26,13 @@ import (
 
 // newExportCommand builds `pacto export`, the parent of one subcommand per
 // format another tool reads.
-func newExportCommand(svc *app.Service) *cobra.Command {
+func newExportCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "export",
 		Short: "Write what Pacto knows in another tool's format",
 		Args:  cobra.NoArgs,
 	}
-	cmd.AddCommand(newExportBackstageCommand(svc), newExportHelmCommand(svc))
+	cmd.AddCommand(newExportBackstageCommand(svc), newExportHelmCommand(svc, v, d))
 	return cmd
 }
 
@@ -129,26 +133,32 @@ func noteK8sScope(cmd *cobra.Command) {
 
 // newExportHelmCommand builds `pacto export helm`: what Pacto installed and
 // governs on the hub and its members, as one umbrella chart.
-func newExportHelmCommand(svc *app.Service) *cobra.Command {
+func newExportHelmCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "helm",
 		Short: "Write what Pacto installed and governs as one Helm chart",
 		Long: "Read what Pacto installed and governs on the hub (the current kubeconfig context) and on each member named with --context, " +
 			"and write it as one umbrella Helm chart with one subchart per cluster. Pacto lists objects only through its ownership labels: " +
-			"app.kubernetes.io/managed-by pacto-operator or pacto-delivery-recorder, the pacto-operator chart's own labels, " +
+			"app.kubernetes.io/managed-by pacto, pacto-operator or pacto-delivery-recorder, the pacto-operator chart's own labels, " +
 			"app.kubernetes.io/part-of pacto and delivery.pacto.trianalab.io/managed-by pacto. It leaves out runtime state its controllers write again " +
 			"and objects a controller owns, and strips status, uid, resourceVersion, managedFields, generation, creationTimestamp, " +
-			"generateName and owner references. Secret values are never exported: each key becomes a required value the installer supplies. " +
+			"generateName and owner references. Secret values are never exported: where the cluster holds an External Secrets store of Pacto's, " +
+			"a Secret becomes an ExternalSecret reading a store path; otherwise each key becomes a required value the installer supplies. " +
 			"The objects keep their ownership labels, so a Pacto that comes up against a cluster installed from the chart adopts them.\n\n" +
 			"The chart is versioned by the installation revision, a digest of what it holds, unless --version names one. " +
-			"Without --push it writes a folder; --push pushes it as an OCI Helm chart, signs it with --sign-key and attaches an audit record " +
-			"naming who exported it. A cluster your credentials may not read in full refuses with ExportNeedsPerson; " +
-			"one that cannot be read refuses with ExportClusterUnreachable unless --allow-partial, which lists it in the chart's NOTES.txt.",
+			"With --registry or --detected it also reads the hub's approved members and reaches each through the kubeconfig context that reaches it. " +
+			"Without --push it writes a folder; --push pushes it as an OCI Helm chart, signs it with --sign-key, or keyless with a fresh login in your " +
+			"browser under the hub's approver signer when no key is named, and attaches one audit record per chart digest naming who exported it. " +
+			"A kind Pacto writes that you may not list and get in a namespace where Pacto's objects live refuses with ExportNeedsPerson; " +
+			"a person whose namespaced Roles cover those namespaces is not refused, and the cluster-scoped kinds they may not list are left out " +
+			"and named in NOTES.txt. A cluster that cannot be read, or an approved member no context reaches, refuses with ExportClusterUnreachable " +
+			"unless --allow-partial, which lists it in the chart's NOTES.txt.",
 		Example: "  pacto export helm -o pacto-installation\n" +
 			"  pacto export helm --context member-eu --context member-us --push oci://ghcr.io/acme/charts --sign-key ~/.pacto/keys/export.key\n" +
-			"  pacto export helm --context member-eu --cluster member-eu --allow-partial",
+			"  pacto export helm --context member-eu --cluster member-eu --allow-partial\n" +
+			"  pacto export helm --registry ghcr.io/acme --namespace pacto --push oci://ghcr.io/acme/charts",
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error { return runExportHelm(cmd, svc) },
+		RunE: func(cmd *cobra.Command, _ []string) error { return runExportHelm(cmd, svc, v, d) },
 	}
 	f := cmd.Flags()
 	f.StringArray("context", nil, "kubeconfig context of a member cluster to export beside the hub, the current context (repeatable)")
@@ -158,7 +168,12 @@ func newExportHelmCommand(svc *app.Service) *cobra.Command {
 	f.String("version", "", "the chart's version (default: the installation revision, 1.0.0-r<12 hex of its content>)")
 	f.StringP("output", "o", "", "the folder to write the chart to (default ./<name>, unless --push)")
 	f.String("push", "", "push the chart as an OCI Helm chart to oci://<registry>/<path>, as <path>/<name>:<version>")
-	f.String("sign-key", "", "sign the pushed chart with the `file` key: a PEM private key or a seed pacto evidence keygen wrote (required with --push)")
+	f.String("sign-key", "", "sign the pushed chart with the `file` key: a PEM private key or a seed pacto evidence keygen wrote (default: keyless with your login)")
+	f.String("issuer", "", "the approver signer's OIDC issuer a keyless signature uses, when the hub lists several")
+	f.StringArray("namespace", nil, "a namespace where Pacto's objects live, read one by one when you may not list a kind cluster-wide (repeatable; the namespaces of the objects found are added)")
+	f.String("registry", "", "the registry the members publish to, or its pacto-targets repository: read for the hub's approved members")
+	f.String("detected", "", "what the hub's operator detected, k8s:<namespace>/<name> of its <release>-detected ConfigMap: read for the registry it advertises")
+	f.String("delivery-namespace", delivery.PolicyNamespace, "namespace of the hub's delivery identities ConfigMap, which lists the approver signers")
 	return cmd
 }
 
@@ -171,28 +186,24 @@ type exportHelmOutput struct {
 
 // runExportHelm checks the push flags before reading any cluster, renders
 // the chart, then writes and pushes it.
-func runExportHelm(cmd *cobra.Command, svc *app.Service) error {
+func runExportHelm(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d deps) error {
 	f := cmd.Flags()
 	push, _ := f.GetString("push")
-	key, _ := f.GetString("sign-key")
 	out, _ := f.GetString("output")
-	var popts app.ExportPushOptions
+	var sign func() (publish.Signer, publish.BundleVerifier, error)
 	if push != "" {
-		if key == "" {
-			return refusal.New(refusal.ArgumentInvalid, "--sign-key", "--push needs --sign-key: every chart Pacto pushes is signed")
+		var err error
+		if sign, err = exportSigning(cmd, v, d); err != nil {
+			return err
 		}
-		kp, err := loadTargetsKey(key)
-		if err != nil {
-			return refusal.New(refusal.ArgumentInvalid, "--sign-key", err.Error())
-		}
-		popts = app.ExportPushOptions{Ref: push, Signer: signing.Keyed(kp, ""), Verify: publish.PolicyVerifier(signing.Policy{Key: kp.GetPublicKey()})}
 	}
-	opts := app.ExportHelmOptions{}
+	opts := app.ExportHelmOptions{Members: exportMembers(cmd, svc, d)}
 	opts.Contexts, _ = f.GetStringArray("context")
 	opts.Cluster, _ = f.GetString("cluster")
 	opts.AllowPartial, _ = f.GetBool("allow-partial")
 	opts.Name, _ = f.GetString("name")
 	opts.Version, _ = f.GetString("version")
+	opts.Namespaces, _ = f.GetStringArray("namespace")
 	res, err := svc.ExportHelm(cmd.Context(), opts)
 	if err != nil {
 		return err
@@ -205,7 +216,11 @@ func runExportHelm(cmd *cobra.Command, svc *app.Service) error {
 		}
 	}
 	if push != "" {
-		if o.Push, err = svc.PushExport(cmd.Context(), res, popts); err != nil {
+		signer, verify, err := sign()
+		if err != nil {
+			return err
+		}
+		if o.Push, err = svc.PushExport(cmd.Context(), res, app.ExportPushOptions{Ref: push, Signer: signer, Verify: verify}); err != nil {
 			return err
 		}
 	}
@@ -214,6 +229,65 @@ func runExportHelm(cmd *cobra.Command, svc *app.Service) error {
 	}
 	printExportHelm(cmd, o)
 	return nil
+}
+
+// exportSigning is how a pushed chart is signed: with --sign-key, else
+// keyless with the person's fresh login under the hub's approver signer
+// (--issuer picks one). What it can check is checked before any cluster is
+// read; the returned func logs in.
+func exportSigning(cmd *cobra.Command, v *viper.Viper, d deps) (func() (publish.Signer, publish.BundleVerifier, error), error) {
+	f := cmd.Flags()
+	if key, _ := f.GetString("sign-key"); key != "" {
+		kp, err := loadTargetsKey(key)
+		if err != nil {
+			return nil, refusal.New(refusal.ArgumentInvalid, "--sign-key", err.Error())
+		}
+		return func() (publish.Signer, publish.BundleVerifier, error) {
+			return signing.Keyed(kp, ""), publish.PolicyVerifier(signing.Policy{Key: kp.GetPublicKey()}), nil
+		}, nil
+	}
+	ns, _ := f.GetString("delivery-namespace")
+	issuer, _ := f.GetString("issuer")
+	var p delivery.ClassPolicy
+	dyn, err := d.newDynamic()
+	if err == nil {
+		p, err = (&app.Delivery{Dynamic: dyn, PolicyNamespace: ns, Now: time.Now}).ClassPolicy(cmd.Context())
+	}
+	signer, ok := pickSigner(p, issuer)
+	switch {
+	case err != nil:
+		return nil, refusal.New(refusal.ArgumentInvalid, "--sign-key", "the hub's approver signers could not be read for a keyless signature ("+err.Error()+"): name --sign-key")
+	case !ok && len(p.Signers) > 1:
+		return nil, refusal.New(refusal.ArgumentInvalid, "--issuer", "pick the approver signer a keyless signature uses with --issuer, or name --sign-key")
+	case !ok:
+		return nil, refusal.New(refusal.ArgumentInvalid, "--sign-key", "every chart Pacto pushes is signed, and the hub lists no approver signer for a keyless signature "+
+			"(delivery.identities.signers): name --sign-key")
+	}
+	return func() (publish.Signer, publish.BundleVerifier, error) {
+		s, email, err := keylessLogin(cmd, v, d, signer, "an export", "the installation chart")
+		if err != nil {
+			return nil, nil, err
+		}
+		tr, _ := root.NewTrustedRootFromJSON([]byte(signer.TrustedRoot)) // keylessLogin parsed it
+		return s, publish.PolicyVerifier(signing.Policy{Identity: email, Issuer: signer.Issuer, Root: tr}), nil
+	}, nil
+}
+
+// exportMembers lists the hub's member clusters when --registry or
+// --detected says where they publish; nil otherwise.
+func exportMembers(cmd *cobra.Command, svc *app.Service, d deps) func(context.Context) delivery.ClusterJoinList {
+	registry, _ := cmd.Flags().GetString("registry")
+	detected, _ := cmd.Flags().GetString("detected")
+	ns, _ := cmd.Flags().GetString("delivery-namespace")
+	if registry == "" && detected == "" {
+		return nil
+	}
+	return func(ctx context.Context) delivery.ClusterJoinList {
+		return svc.ClusterJoins(ctx, app.JoinOptions{Resolve: func(ctx context.Context) (app.JoinOptions, error) {
+			_, opts, err := hubJoins(ctx, d, "", registry, detected, ns)
+			return opts, err
+		}})
+	}
 }
 
 // writeChartDir writes files under dir, which must be absent or empty: an
@@ -256,12 +330,18 @@ func printExportHelm(cmd *cobra.Command, o exportHelmOutput) {
 
 // mcpExport answers pacto_export over stdio, read as this process's user;
 // an HTTP server's callers are not that user, so it serves none.
-func mcpExport(svc *app.Service, transport string) pactomcp.ExportProvider {
+// joins, when set, lists the hub's members.
+func mcpExport(svc *app.Service, transport string, joins *app.JoinOptions) pactomcp.ExportProvider {
 	if transport != "stdio" {
 		return nil
 	}
+	var members func(context.Context) delivery.ClusterJoinList
+	if joins != nil {
+		members = func(ctx context.Context) delivery.ClusterJoinList { return svc.ClusterJoins(ctx, *joins) }
+	}
 	return func(ctx context.Context, a pactomcp.ExportArgs) (any, error) {
-		res, err := svc.ExportHelm(ctx, app.ExportHelmOptions{Contexts: a.Context, Cluster: a.Cluster, AllowPartial: a.AllowPartial, Name: a.Name, Version: a.Version})
+		res, err := svc.ExportHelm(ctx, app.ExportHelmOptions{Contexts: a.Context, Cluster: a.Cluster, AllowPartial: a.AllowPartial, Name: a.Name,
+			Version: a.Version, Namespaces: a.Namespace, Members: members})
 		if err != nil {
 			return nil, err
 		}

@@ -9,4 +9,6 @@ hub-cluster:
             private.pem: ""
             token: ""
 hub-cluster-2:
-    secrets: {}
+    secrets:
+        apps/db:
+            path: apps/db

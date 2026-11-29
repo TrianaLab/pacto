@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"slices"
@@ -105,6 +106,16 @@ func (b builders) currentContext() string {
 		return ""
 	}
 	return config.CurrentContext
+}
+
+// KubeContexts lists the kubeconfig's context names, sorted; none when it
+// cannot be read.
+func KubeContexts() []string {
+	config, err := clientcmd.NewDefaultClientConfigLoadingRules().Load()
+	if err != nil {
+		return nil
+	}
+	return slices.Sorted(maps.Keys(config.Contexts))
 }
 
 // k8sGoClient implements K8sClient using k8s.io/client-go.
