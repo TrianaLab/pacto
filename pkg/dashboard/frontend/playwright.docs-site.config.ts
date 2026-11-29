@@ -11,7 +11,8 @@ import { defineConfig, devices } from '@playwright/test';
 // navigation is gated on sitemap.xml, which is written from site_url, so the
 // served origin and the configured one must match or instant navigation is
 // inert. See mkdocs.test.yml.
-const PORT = 4322;
+// DOCS_SITE_PORT moves it for a second checkout running at the same time.
+const PORT = Number(process.env.DOCS_SITE_PORT ?? 4322);
 
 // mkdocs must run from the repository root: pymdownx.snippets resolves
 // `base_path: .` against the CWD, so building from anywhere else silently drops
@@ -38,7 +39,7 @@ export default defineConfig({
     // The gate owns the build, so `npx playwright test -c playwright.docs-site.config.ts`
     // is self-sufficient and can never run against a stale site. --strict is the
     // production gate; mkdocs.test.yml INHERITs everything else from mkdocs.yml.
-    command: `mkdocs build --strict --config-file mkdocs.test.yml && python3 pkg/dashboard/frontend/e2e/serve.py ${PORT} site-test`,
+    command: `DOCS_SITE_URL=http://127.0.0.1:${PORT}/ mkdocs build --strict --config-file mkdocs.test.yml && python3 pkg/dashboard/frontend/e2e/serve.py ${PORT} site-test`,
     cwd: REPO_ROOT,
     url: `http://127.0.0.1:${PORT}/index.html`,
     reuseExistingServer: !process.env.CI,
