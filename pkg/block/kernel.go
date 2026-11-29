@@ -197,7 +197,10 @@ type Options struct {
 	// the provisioning seam; until then no sandbox starts.
 	Sandbox Sandbox
 	// Inventory lists the objects Pacto touches; nil answers a partial
-	// empty page (unknown, never "touches nothing").
+	// empty page (unknown, never "touches nothing"). No story fills it yet:
+	// the fleet snapshot keeps no per-object labels or annotations, so the
+	// snapshot-backed inventory of 512-S7b P7 stopped at its Step 0 and its
+	// owner is assigned at the 512-S7b close (gaps file, P7).
 	Inventory Inventory
 }
 
