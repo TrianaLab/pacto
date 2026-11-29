@@ -337,7 +337,7 @@ func badges(v string, shown []Row) string {
 	out := []string{badge("impact", impactValue[0], impactValue[1])}
 	if len(shown) > 0 {
 		c := worstCompliance(shown)
-		out = append(out, badge("compliance", c, complianceColour[c]))
+		out = append(out, badge("compliance", cmp.Or(complianceLabel[c], c), complianceColour[c]))
 	}
 	if len(shown) == 1 {
 		if d := shown[0].Readiness; d != nil && d.After != nil {
@@ -352,6 +352,10 @@ var complianceColour = map[string]string{
 	ComplianceCompliant: colourGreen, ComplianceNonCompliant: colourRed, ComplianceInvalid: colourRed, ComplianceWarning: colourAmber,
 	ComplianceUnknown: colourGrey, ComplianceNotRunning: colourGrey,
 }
+
+// complianceLabel is the badge text of a compliance value that is no
+// plain word.
+var complianceLabel = map[string]string{ComplianceNotRunning: "not running"}
 
 // worstCompliance is the worst compliance over rows: invalid, noncompliant,
 // warning, unknown (also for a row whose snapshot was not read), not
@@ -423,13 +427,24 @@ func consumersTable(r Row, level string) string {
 		for i, e := range c.Environments {
 			envs[i] = cellCode(e)
 		}
-		b.WriteString("| " + cellCode(c.Service) + " | " + cellCode(cmp.Or(c.Owner, c.OwnerKey)) + " | " + cmp.Or(strings.Join(envs, ", "), "—") +
+		b.WriteString("| " + cellCode(consumerName(r, c)) + " | " + cellCode(cmp.Or(c.Owner, c.OwnerKey)) + " | " + cmp.Or(strings.Join(envs, ", "), "—") +
 			" | " + confidence(c.Confidence) + " |\n")
 	}
 	if more := r.ConsumersTotal - len(r.Consumers); more > 0 {
 		b.WriteString("| and " + strconv.Itoa(more) + " more in the plan artifact | | | |\n")
 	}
 	return b.String()
+}
+
+// consumerName is c's service name, qualified by its domain when another
+// consumer of r shares the name.
+func consumerName(r Row, c Consumer) string {
+	for _, o := range r.Consumers {
+		if o.Service == c.Service && o.Domain != c.Domain && c.Domain != "" {
+			return c.Domain + "/" + c.Service
+		}
+	}
+	return c.Service
 }
 
 // confidence is the Confidence cell, keeping declared, observed and
@@ -461,7 +476,7 @@ func mermaid(r Row) string {
 	shown := r.Consumers[:min(len(r.Consumers), maxMermaidConsumers)]
 	for i, c := range shown {
 		class, mark := edge(c)
-		fmt.Fprintf(&b, "  C%d[\"%s\"]:::%s\n  C%d -- \"%s\" --> P\n", i, mermaidLabel(c.Service), class, i, mark)
+		fmt.Fprintf(&b, "  C%d[\"%s\"]:::%s\n  C%d -- \"%s\" --> P\n", i, mermaidLabel(consumerName(r, c)), class, i, mark)
 	}
 	if more := r.ConsumersTotal - len(shown); more > 0 {
 		fmt.Fprintf(&b, "  M[\"and %d more\"]:::unknown\n  M -.-> P\n", more)

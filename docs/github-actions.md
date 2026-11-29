@@ -83,7 +83,7 @@ It leads with the verdict, then who the change affects, an impact diagram,
 what changed in each contract, readiness and compliance, refusals with their
 code and next step, and a prompt to fix it with an agent. Compliance reads
 `compliant`, `warning`, `noncompliant`, `invalid` or `unknown`, and
-`not running` when the fleet runs the changed service nowhere; a consumer Pacto cannot
+`not running` when the fleet knows the changed service and runs it nowhere; a consumer Pacto cannot
 verify is marked `?` in the table and the diagram. The links line adds the
 dashboard's Audit log once the dashboard serves one. When a fix is
 known, an inline suggestion lands on the `pacto.yaml` line. A check run named

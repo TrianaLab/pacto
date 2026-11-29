@@ -165,9 +165,9 @@ const (
 	ComplianceInvalid      = "invalid"
 	ComplianceWarning      = "warning"
 	ComplianceUnknown      = "unknown"
-	// ComplianceNotRunning: the snapshot was read and lists no target for
-	// the changed service.
-	ComplianceNotRunning = "not running"
+	// ComplianceNotRunning: the snapshot holds a record of the changed
+	// service that lists no target. Its badge reads "not running".
+	ComplianceNotRunning = "notRunning"
 )
 
 // Changes is a row's semantic diff: breaking, compatible and potentially

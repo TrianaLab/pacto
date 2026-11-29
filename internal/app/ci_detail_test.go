@@ -167,12 +167,13 @@ func TestPlanJSONBounded(t *testing.T) {
 func TestDuplicateConsumersMerge(t *testing.T) {
 	t.Parallel()
 	snap := &fleet.FleetSnapshot{Targets: map[fleet.TargetKey]*fleet.TargetRecord{"a": {Environment: "prod"}, "b": {Environment: "dev"}}}
+	// web in the default domain (placeholder) and under acme is one service.
 	cs := []impact.AffectedConsumer{
 		{Service: "web", Confidence: impact.ConfidenceDeclared, CompatibilityVerdict: impact.CompatibilityCompatible, Targets: []string{"a"}},
 		{Service: "api", Confidence: impact.ConfidenceContractual, CompatibilityVerdict: impact.CompatibilityCompatible},
 		{Service: "web", Domain: "acme", Owner: "Web", OwnerKey: "team:web", Required: true, Confidence: impact.ConfidenceCorroborated,
 			CompatibilityVerdict: impact.CompatibilityIncompatible, Targets: []string{"b", "a"}},
-		{Service: "web", Domain: "other", Owner: "Other", Confidence: impact.ConfidenceUnknown, CompatibilityVerdict: impact.CompatibilityCompatible},
+		{Service: "web", Domain: "acme", Confidence: impact.ConfidenceUnknown, CompatibilityVerdict: impact.CompatibilityCompatible},
 	}
 	got, total := rowConsumers(cs, snap)
 	want := fmt.Sprint([]ci.Consumer{
@@ -180,6 +181,27 @@ func TestDuplicateConsumersMerge(t *testing.T) {
 		{Service: "api", Confidence: "contractual", Verdict: ci.VerdictCompatible},
 	})
 	if total != 2 || fmt.Sprint(got) != want {
+		t.Fatalf("got %v (total %d), want %v", got, total, want)
+	}
+}
+
+func TestSameNameInTwoDomainsStaysTwoConsumers(t *testing.T) {
+	t.Parallel()
+	// web under acme and under other are two services; a default-domain web
+	// could be either, so it stays its own row, and a second one joins it.
+	cs := []impact.AffectedConsumer{
+		{Service: "web", Confidence: impact.ConfidenceInferred, CompatibilityVerdict: impact.CompatibilityUnknown},
+		{Service: "web", Domain: "acme", Owner: "Web", Confidence: impact.ConfidenceObserved, CompatibilityVerdict: impact.CompatibilityIncompatible},
+		{Service: "web", Domain: "other", Owner: "Other", Confidence: impact.ConfidenceDeclared, CompatibilityVerdict: impact.CompatibilityCompatible},
+		{Service: "web", Owner: "Guess", Confidence: impact.ConfidenceDeclared, CompatibilityVerdict: impact.CompatibilityIncompatible},
+	}
+	got, total := rowConsumers(cs, nil)
+	want := fmt.Sprint([]ci.Consumer{
+		{Service: "web", Domain: "acme", Owner: "Web", Confidence: "observed", Verdict: ci.VerdictBreaks},
+		{Service: "web", Owner: "Guess", Confidence: "declared", Verdict: ci.VerdictBreaks},
+		{Service: "web", Domain: "other", Owner: "Other", Confidence: "declared", Verdict: ci.VerdictCompatible},
+	})
+	if total != 3 || fmt.Sprint(got) != want {
 		t.Fatalf("got %v (total %d), want %v", got, total, want)
 	}
 }
@@ -229,7 +251,7 @@ func TestUnreadComplianceIsEmpty(t *testing.T) {
 		"none": {Targets: runs}, "idle": {Status: fleet.StatusCompliant},
 	}}
 	for key, want := range map[fleet.ServiceKey]string{"ok": "compliant", "bad": "noncompliant", "inv": "invalid", "warn": "warning",
-		"ne": "unknown", "ref": "unknown", "none": "unknown", "idle": "not running", "missing": "not running"} {
+		"ne": "unknown", "ref": "unknown", "none": "unknown", "idle": "notRunning", "missing": "unknown"} {
 		if got := rowCompliance(snap, key); got != want {
 			t.Errorf("%s: %q, want %q", key, got, want)
 		}

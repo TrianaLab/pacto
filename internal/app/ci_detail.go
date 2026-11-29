@@ -24,27 +24,57 @@ func rowDetail(r *ci.Row, res *impact.Result, oldB, newB *contract.Bundle, snap 
 	r.Compliance = rowCompliance(snap, fleet.NewServiceKeyDomain(contract.OCIDomain(r.Repository), res.Service))
 }
 
-// rowConsumers maps the affected consumers, one per name (the strongest
+// rowConsumers maps the affected consumers, one per service (the strongest
 // confidence, the worst verdict and every environment of its rows: impact
-// names a consumer once per domain it sees it under), breaking first then unknown then compatible (stable within each),
-// bounded to ci.MaxConsumers, and their total.
+// names a consumer once per domain it sees it under), breaking first then
+// unknown then compatible (stable within each), bounded to ci.MaxConsumers,
+// and their total. Two rows are one service when they share name and
+// domain, or when one sits in the default domain (a placeholder an inferred
+// or observed-only row carries) and exactly one other names a real domain;
+// one name under two real domains is two services.
 func rowConsumers(cs []impact.AffectedConsumer, snap *fleet.FleetSnapshot) ([]ci.Consumer, int) {
 	if len(cs) == 0 {
 		return nil, 0
 	}
 	var out []ci.Consumer
-	for _, c := range cs {
-		next := ci.Consumer{Service: c.Service, Domain: c.Domain, Owner: c.Owner, OwnerKey: c.OwnerKey, Environments: environments(c.Targets, snap),
-			Confidence: string(c.Confidence), Verdict: consumerVerdict(c), Required: c.Required}
-		i := slices.IndexFunc(out, func(o ci.Consumer) bool { return o.Service == c.Service })
-		if i < 0 {
-			out = append(out, next)
-			continue
+	// Real domains first, so a default-domain row meets every real row of its name.
+	for _, placeholder := range []bool{false, true} {
+		for _, c := range cs {
+			if (c.Domain == "") != placeholder {
+				continue
+			}
+			next := ci.Consumer{Service: c.Service, Domain: c.Domain, Owner: c.Owner, OwnerKey: c.OwnerKey, Environments: environments(c.Targets, snap),
+				Confidence: string(c.Confidence), Verdict: consumerVerdict(c), Required: c.Required}
+			if i := sameConsumer(out, next); i >= 0 {
+				out[i] = mergeConsumer(out[i], next)
+			} else {
+				out = append(out, next)
+			}
 		}
-		out[i] = mergeConsumer(out[i], next)
 	}
 	slices.SortStableFunc(out, func(a, b ci.Consumer) int { return verdictRank[a.Verdict] - verdictRank[b.Verdict] })
 	return out[:min(len(out), ci.MaxConsumers)], len(out)
+}
+
+// sameConsumer is the index in out of the row c is the same service as:
+// the row with its name and domain or, for c in the default domain, the one
+// row of its name under a real domain; -1 when none matches or the default
+// domain could be either of two real ones.
+func sameConsumer(out []ci.Consumer, c ci.Consumer) int {
+	match, n := -1, 0
+	for i, o := range out {
+		switch {
+		case o.Service != c.Service:
+		case o.Domain == c.Domain:
+			return i
+		case c.Domain == "":
+			match, n = i, n+1
+		}
+	}
+	if n == 1 {
+		return match
+	}
+	return -1
 }
 
 // verdictRank orders the verdicts worst first.
@@ -208,16 +238,19 @@ func claimIDs(rs ...*contract.Readiness) []string {
 }
 
 // rowCompliance is the compliance snap reads for the service key: "" when
-// no snapshot was read, not running when it lists no target for the
-// service, compliant, noncompliant, invalid or warning when the snapshot
-// says so, and unknown otherwise (not evaluated, a reference or no
-// status): unknown is never read as compliant.
+// no snapshot was read, unknown when it holds no record of the service,
+// notRunning when its record lists no target, compliant, noncompliant,
+// invalid or warning when the snapshot says so, and unknown otherwise (not
+// evaluated, a reference or no status): unknown is never read as compliant.
 func rowCompliance(snap *fleet.FleetSnapshot, key fleet.ServiceKey) string {
 	if snap == nil {
 		return ""
 	}
 	s := snap.Services[key]
-	if s == nil || len(s.Targets) == 0 {
+	switch {
+	case s == nil:
+		return ci.ComplianceUnknown
+	case len(s.Targets) == 0:
 		return ci.ComplianceNotRunning
 	}
 	switch s.Status {

@@ -442,3 +442,18 @@ func TestCommentNamesWhatTheBoundsLeftOut(t *testing.T) {
 		t.Error("truncate cut a string that fits")
 	}
 }
+
+// TestSameNameConsumersNameTheirDomain: two services sharing a name under
+// two domains read as two distinct consumers in the table and the diagram.
+func TestSameNameConsumersNameTheirDomain(t *testing.T) {
+	r := Row{Service: "pay", Consumers: []Consumer{{Service: "web", Domain: "acme"}, {Service: "web", Domain: "other"}, {Service: "api", Domain: "acme"}}, ConsumersTotal: 3}
+	table, diagram := consumersTable(r, "###"), mermaid(r)
+	for _, want := range []string{"`acme/web`", "`other/web`", "| `api` |"} {
+		if !strings.Contains(table, want) {
+			t.Errorf("table misses %q:\n%s", want, table)
+		}
+	}
+	if !strings.Contains(diagram, `"acme/web"`) || !strings.Contains(diagram, `"other/web"`) {
+		t.Errorf("diagram:\n%s", diagram)
+	}
+}
