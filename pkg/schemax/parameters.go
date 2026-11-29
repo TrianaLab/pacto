@@ -106,7 +106,8 @@ func parameter(root, node map[string]any, path []string, required, sensitive boo
 // following properties from the root ("" is the root), that compose their
 // schema with allOf, anyOf or oneOf in a way [Parameters] cannot enumerate. A
 // node whose oneOf or anyOf members each hold a const or an enum is not one:
-// Parameters reads it as an enum.
+// Parameters reads it as an enum. Nor is an allOf of if/then rules only,
+// the form a node carries more than one coded rule in.
 // ponytail: an allOf is never merged; merge its members' properties when a consume schema needs it.
 func Composed(doc any) []string {
 	if d, ok := doc.(Doc); ok {
@@ -122,7 +123,8 @@ func composedWalk(node map[string]any, path []string, out *[]string) {
 	if node == nil {
 		return
 	}
-	_, all := node["allOf"]
+	allOf, all := node["allOf"]
+	all = all && !onlyRules(allOf) // if/then rules constrain values, never which fields exist
 	_, anyOf := node["anyOf"]
 	_, one := node["oneOf"]
 	if all || ((anyOf || one) && choices(node) == nil) {

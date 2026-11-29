@@ -127,6 +127,11 @@ func TestComposedSchemas(t *testing.T) {
 	if got := Composed(map[string]any{"type": "object", "properties": map[string]any{"a": map[string]any{"type": "string"}}}); got != nil {
 		t.Errorf("plain = %q", got)
 	}
+	rules := map[string]any{"type": "object", "allOf": []any{map[string]any{"if": map[string]any{}, "then": map[string]any{"x-pacto-refusal": "A"}},
+		map[string]any{"if": map[string]any{}, "then": map[string]any{"x-pacto-refusal": "B"}}}}
+	if got := Composed(rules); got != nil {
+		t.Errorf("allOf of rules = %q", got)
+	}
 	if got := Composed(Doc(root)); !slices.Equal(got, []string{""}) {
 		t.Errorf("Doc allOf = %q", got)
 	}
