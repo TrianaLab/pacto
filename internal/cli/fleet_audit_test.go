@@ -40,8 +40,11 @@ func (f auditFake) Manifest(_ context.Context, path, ref string) (ociindex.Descr
 	if f.down[path] {
 		return ociindex.Descriptor{}, errors.New("unreachable")
 	}
-	for t, d := range f.tags[path] {
-		if t == ref || d.Digest == ref {
+	if d, ok := f.tags[path][ref]; ok { // by tag without a scan: the export-cap test holds 100,001 tags
+		return d, nil
+	}
+	for _, d := range f.tags[path] {
+		if d.Digest == ref {
 			return d, nil
 		}
 	}
