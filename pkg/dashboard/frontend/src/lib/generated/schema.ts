@@ -3923,6 +3923,7 @@ export interface components {
             requestedRef?: string;
             resolvedRef?: string;
             sbom?: components["schemas"]["Fleet.SBOMSummary"];
+            security?: components["schemas"]["Vuln.Summary"];
             service: string;
             serviceKey: string;
             skills?: string[] | null;
@@ -6515,6 +6516,10 @@ export interface components {
             source?: string;
             sources: components["schemas"]["Fleet.StringsPreview"];
         };
+        "Fleet.RevisionSecurity": {
+            revision: components["schemas"]["Fleet.EntityRef"];
+            security: components["schemas"]["Vuln.Summary"];
+        };
         "Fleet.RuntimeFact": {
             key: string;
             value: string;
@@ -6695,6 +6700,12 @@ export interface components {
             targets?: string[] | null;
             template?: boolean;
             workload?: components["schemas"]["Fleet.InferredWorkload"];
+        };
+        "Fleet.ServiceSecurity": {
+            newest?: components["schemas"]["Fleet.RevisionSecurity"];
+            running: components["schemas"]["Fleet.RevisionSecurity"][] | null;
+            /** Format: int64 */
+            runningTotal: number;
         };
         "Fleet.ServiceSummary": {
             compliance: components["schemas"]["Fleet.ComplianceTally"];
@@ -9134,6 +9145,8 @@ export interface components {
              */
             replacesTotal?: number;
             revisions: components["schemas"]["ProductRefPreview"];
+            /** @description Each running revision's vulnerability state, the worst first, and the newest revision's. Absent when no source read vulnerability evidence for the service */
+            security?: components["schemas"]["Fleet.ServiceSecurity"];
             signatures: components["schemas"]["ProductRevisionSignaturesPreview"];
             sources: components["schemas"]["ProductRefPreview"];
             summary: components["schemas"]["Fleet.ServiceSummary"];
@@ -10552,6 +10565,53 @@ export interface components {
             ref?: string;
             source?: string;
             version: string;
+        };
+        "Vuln.Counts": {
+            /** Format: int64 */
+            critical: number;
+            /** Format: int64 */
+            high: number;
+            /** Format: int64 */
+            low: number;
+            /** Format: int64 */
+            medium: number;
+            /** Format: int64 */
+            unknown: number;
+        };
+        "Vuln.Summary": {
+            /** Format: int64 */
+            exceptions: number;
+            /** Format: date-time */
+            lastScan?: string;
+            open: components["schemas"]["Vuln.Counts"];
+            /** Format: int64 */
+            packages: number;
+            /**
+             * @description Why the status is unknown
+             * @enum {string}
+             */
+            reason?: "noSbom" | "notScanned" | "scanTooOld" | "evidenceUnsigned" | "evidenceUnreadable" | "sbomTooLarge";
+            /** @enum {string} */
+            sbomFormat?: "spdx" | "cyclonedx";
+            scanner?: string;
+            /** @enum {string} */
+            status: "scanned" | "unknown";
+            /**
+             * Format: int64
+             * @description Evidence documents attached and not verified: listed, never used
+             */
+            untrusted: number;
+            vex: components["schemas"]["Vuln.VEXCounts"];
+        };
+        "Vuln.VEXCounts": {
+            /** Format: int64 */
+            affected: number;
+            /** Format: int64 */
+            fixed: number;
+            /** Format: int64 */
+            notAffected: number;
+            /** Format: int64 */
+            underInvestigation: number;
         };
     };
     responses: never;
