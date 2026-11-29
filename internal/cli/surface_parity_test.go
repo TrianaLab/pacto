@@ -567,27 +567,48 @@ func offeringRows() []surfaceRow {
 	}
 }
 
-// blockRows map the pacto block family. The pacto_block_* tools and the
-// /api/block routes land with 510-S10; until then each row says so.
+// blockRows map the pacto block family, the pacto_block_* tools and the
+// /api/block routes: one kernel call each.
 func blockRows() []surfaceRow {
-	const why = "covered by 510-S10: pacto_block_* and /api/block/* land there"
+	const why = "covered by 510-S10 P13b: pacto_block_plan and pacto_block_publish over an authenticated /mcp and POST /api/block/plan and /api/block/publish land there"
 	const whyLocal = "a person's local signing: MCP callers are agents and never sign a published block"
+	const whyCLIPage = "the CLI pages with the index's own position; MCP and the dashboard carry it in an opaque cursor"
+	const whyOutput = "the CLI prints text or JSON; MCP and the dashboard answer JSON"
+	const whyDetail = "the CLI prints the summary and the input schema together; MCP and the dashboard answer one view per call"
+	const whyCheckDoc = "pacto block check checks a block's document as pacto validate does; pacto_block_check and POST /api/block/check check a consumer's values against a published block"
+	const list, get = "GET /api/block/list", "GET /api/block/get"
 	return slices.Concat(
 		[]surfaceRow{
-			{"block list", "", "", why},
-			{"block get <oci://repo:version@digest>", "", "", why},
-			{"block check [dir", "", "", why + "; pacto_check checks the same document"},
-			{"block plan <kind>[/<name>]", "", "", why},
+			{"block list", "pacto_block_list", list, ""},
+			{"block get <oci://repo:version@digest>", "pacto_block_get.ref", get + "?ref", ""},
+			{"block check [dir", "pacto_block_check.ref", "POST /api/block/check body.ref", whyCheckDoc},
+			{"block plan <kind>[/<name>]", "pacto_block_plan.kind", "", why},
+			{"", "pacto_block_plan.name", "", why},
 			{"block publish [<kind>[/<name>]]", "", "", why},
-			{"block test <oci://repo:version@digest>", "", "", why},
+			{"block test <oci://repo:version@digest>", "pacto_block_test.ref", "POST /api/block/test body.ref", ""},
+			{"block list --cursor", "pacto_block_list.cursor", list + "?cursor", whyCLIPage},
+			{"block list --limit", "pacto_block_list.page_size", list + "?pageSize", "the CLI spells the page size --limit"},
+			{"", "pacto_block_get.detail", get + "?detail", whyDetail},
+			{"", "pacto_block_get.provider", get + "?provider", whyDetail},
+			{"block check --values", "pacto_block_check.values", "POST /api/block/check body.values", whyCheckDoc},
+			{"", "pacto_block_check.environments", "POST /api/block/check body.environments", whyCheckDoc},
+			{"block plan --values", "pacto_block_plan.values", "", why},
+			{"block plan --values-json", "", "", "the values as one JSON object on the command line: MCP takes values as a typed object"},
+			{"block plan --environment-values", "pacto_block_plan.environments", "", why},
+			{"block plan --registry", "pacto_block_plan.registry", "", why},
+			{"block publish --intent", "pacto_block_publish.intent_digest", "", why},
+			{"block publish --on-behalf-of", "pacto_block_publish.on_behalf_of", "", why},
 		},
-		alike("block list", "", "", why, "registry", "kind", "cursor", "limit", "output"),
-		alike("block get", "", "", why, "output"),
-		alike("block test", "", "", why, "output"),
-		alike("block check", "", "", why, "readiness", "closure", "set", "values"),
-		alike("block plan", "", "", why, "values", "values-json", "environment-values", "output", "registry", "namespace", "dir", "offering", "from-draft"),
+		alike("block list", "pacto_block_list", list, "", "registry", "kind"),
+		alike("block list", "", "", whyOutput, "output"),
+		alike("block get", "", "", whyOutput, "output"),
+		alike("block test", "", "", whyOutput, "output"),
+		alike("block check", "", "", whyCheckDoc, "readiness", "closure", "set"),
+		alike("", "pacto_block_plan", "", why+"; the CLI --version and --owner rows sit with the offering acceptance", "version", "owner"),
+		alike("", "pacto_block_plan", "", why, "action", "start", "block", "accept", "overlay", "on-behalf-of"),
+		alike("block plan", "", "", why, "output", "namespace", "dir", "offering", "from-draft"),
 		alike("block publish", "", "", why, "start", "values", "values-json", "environment-values", "output", "registry", "namespace", "dir", "version",
-			"owner", "offering", "detected", "contribution-trust", "backstage-url", "from-draft", "plan", "intent", "draft", "on-behalf-of", "delivery-trust"),
+			"owner", "offering", "detected", "contribution-trust", "backstage-url", "from-draft", "plan", "draft", "delivery-trust"),
 		alike("block publish", "", "", whyLocal, "sign-key", "oidc-issuer-url", "oidc-client-id", "device", "fulcio-url", "timestamp-url",
 			"rekor-url", "trusted-root"),
 	)
@@ -816,6 +837,7 @@ func mcpNames(t *testing.T) map[string]bool {
 			Stats:    mcpStatsProvider(newMCPCommand(svc, "v", defaultDeps()), svc, true, nil),
 			Clusters: func(context.Context) (delivery.ClusterJoinList, error) { return delivery.ClusterJoinList{}, nil }}},
 		Delivery: &pactomcp.DeliveryMode{Writes: true, Reads: func(context.Context, string, url.Values) (json.RawMessage, error) { return nil, nil }, Refs: &app.Delivery{}},
+		Blocks:   mcpBlocks(newMCPCommand(svc, "v", defaultDeps()), svc, defaultDeps()),
 	})
 	expect(t, err == nil, "server: %v", err)
 	res, err := sessionOn(t, server).ListTools(context.Background(), nil)

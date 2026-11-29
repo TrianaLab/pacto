@@ -4,6 +4,86 @@
  */
 
 export interface paths {
+    "/api/block/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a block's values
+         * @description Checks the values a consumer gives a pinned block, once and per environment, against its closed parameters: one refusal per mistake, with its code, field and closest accepted value. Writes nothing.
+         */
+        post: operations["block-check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/block/get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one building block
+         * @description Reads one pinned block: its kind, outputs, requirements and setup providers, or with detail one view (schema, input_schema, setup, code, graph or suite).
+         */
+        get: operations["block-get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/block/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List building blocks
+         * @description Lists the building blocks a registry's organization index holds, one page at a time, in the index's order. A shared dashboard lists only the blocks your view of the fleet holds and counts the rest as hidden.
+         */
+        get: operations["block-list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/block/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a block's conformance suite
+         * @description Runs the conformance suite on a pinned block. A check that does not run keeps the verdict incomplete, never passed.
+         */
+        post: operations["block-test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/capabilities": {
         parameters: {
             query?: never;
@@ -1412,6 +1492,127 @@ export interface components {
             versions?: {
                 [key: string]: string;
             };
+        };
+        BlockCheck: {
+            ref: string;
+            /** @description One per mistake, each with its catalog code, its field and the closest value the block accepts; empty when the values fit */
+            refusals: components["schemas"]["Refusal.Refusal"][] | null;
+        };
+        BlockCheckInput: {
+            /** @description Per environment, the values set there */
+            environments?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /** @description The block's reference, oci://repo:version@digest */
+            ref: string;
+            /** @description The values set once */
+            values?: {
+                [key: string]: unknown;
+            };
+        };
+        BlockDetail: {
+            /** @description With detail code: the block's declarations as published */
+            declarations?: string;
+            /** @description With detail input_schema: the JSON Schema of the values a consumer sends, every sensitive value a Secret reference */
+            inputSchema?: {
+                [key: string]: unknown;
+            };
+            /** @description The block's kind, such as service, offering or golden-path */
+            kind: string;
+            /** @description The name consumers know the block by */
+            name: string;
+            /** @description Where the block's draft came from: authored, inferred, wrapped, catalog or imported */
+            origin?: string;
+            /** @description What the block produces */
+            produces?: components["schemas"]["BlockOutput"][] | null;
+            /** @description With detail setup and a provider: the provider */
+            provider?: string;
+            /** @description The block's reference, repo:version@digest */
+            ref: string;
+            /** @description What the block needs from elsewhere */
+            requires?: components["schemas"]["BlockNeed"][] | null;
+            /** @description With detail schema: the block's closed parameters, tiers included */
+            schema?: {
+                [key: string]: unknown;
+            };
+            /** @description The providers the block has setup steps for */
+            setup?: string[] | null;
+            /** @description Who signed the block, set only when its signature verified */
+            signer?: string;
+            /** @description With detail setup and a provider: its setup steps, as Markdown */
+            steps?: string;
+            /** @description With detail suite: the block's own checks */
+            suite?: components["schemas"]["Contract.Check"][] | null;
+        };
+        BlockList: {
+            /** @description The blocks of this page you may see */
+            blocks: components["schemas"]["BlockView"][] | null;
+            /**
+             * Format: int64
+             * @description Blocks of this page your view of the fleet hides: counted, never named
+             */
+            hidden: number;
+            /** @description The cursor of the next page; absent on the last */
+            nextCursor?: string;
+            /** @description Why the page may miss blocks; absent when the index was read whole */
+            partial?: string;
+            /** @description Always false: the index is read live, so a page can shift when it changes */
+            pinned: boolean;
+        };
+        BlockNeed: {
+            /** @description dependency, external or configuration */
+            kind: string;
+            name: string;
+            /** @description The claim that checks an external requirement once it is set up */
+            readiness?: string;
+            /** @description The OCI reference of a required block */
+            ref?: string;
+        };
+        BlockOutput: {
+            /** @description interface, capability or connection key */
+            kind: string;
+            name: string;
+        };
+        BlockReport: {
+            checks: components["schemas"]["BlockReportCheck"][] | null;
+            ref: string;
+            /**
+             * @description failed when a check failed, incomplete when one did not run, passed only when every check ran and passed
+             * @enum {string}
+             */
+            verdict: "passed" | "failed" | "incomplete";
+        };
+        BlockReportCheck: {
+            /** Format: int64 */
+            check: number;
+            name: string;
+            refusals?: components["schemas"]["Refusal.Refusal"][] | null;
+            /** @enum {string} */
+            verdict: "passed" | "failed" | "not run";
+        };
+        BlockTestInput: {
+            /** @description The block's reference, oci://repo:version@digest */
+            ref: string;
+        };
+        BlockView: {
+            /** @description The block's kind, such as service, offering or golden-path */
+            kind: string;
+            /** @description The name consumers know the block by */
+            name: string;
+            /** @description Where the block's draft came from: authored, inferred, wrapped, catalog or imported */
+            origin?: string;
+            /** @description What the block produces */
+            produces?: components["schemas"]["BlockOutput"][] | null;
+            /** @description The block's reference, repo:version@digest */
+            ref: string;
+            /** @description What the block needs from elsewhere */
+            requires?: components["schemas"]["BlockNeed"][] | null;
+            /** @description The providers the block has setup steps for */
+            setup?: string[] | null;
+            /** @description Who signed the block, set only when its signature verified */
+            signer?: string;
         };
         BlockerFix: {
             /** @description A shell command to run */
@@ -9737,6 +9938,15 @@ export interface components {
              */
             status: string;
         };
+        "Refusal.Refusal": {
+            cli: string;
+            closest?: string;
+            code: string;
+            mcp?: string;
+            message: string;
+            path: string;
+            subject?: string;
+        };
         RefusalsOutputBody: {
             asOf: string;
             /** @enum {string} */
@@ -10777,6 +10987,146 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "block-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockCheckInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockCheck"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "block-get": {
+        parameters: {
+            query: {
+                /** @description The block's reference, oci://repo:version@digest */
+                ref: string;
+                /** @description The one view to answer; the summary when absent */
+                detail?: "schema" | "input_schema" | "setup" | "code" | "graph" | "suite";
+                /** @description With detail setup: the provider whose setup steps to answer */
+                provider?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "block-list": {
+        parameters: {
+            query?: {
+                /** @description List only blocks of this kind */
+                kind?: string;
+                /** @description The registry whose organization index is listed, as host/path; the dashboard's when empty */
+                registry?: string;
+                /** @description nextCursor of the previous page, with the same kind and registry */
+                cursor?: string;
+                /** @description Blocks per page (0 = 50; one page holds at most 50) */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "block-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockTestInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockReport"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
     capabilities: {
         parameters: {
             query?: never;

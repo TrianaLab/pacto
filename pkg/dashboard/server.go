@@ -25,6 +25,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
@@ -101,6 +102,9 @@ type Options struct {
 	// /api/fleet/declare/accept; a declarer that cannot write registers only
 	// the plan.
 	Declare Declarer
+	// Blocks is the kernel the block routes (/api/block/*) call; nil
+	// registers none.
+	Blocks *block.Kernel
 	// CreateService plans and carries out creating a service from a declared
 	// golden path for the person behind a request. Nil registers neither
 	// POST /api/fleet/services nor /api/fleet/services/accept; a creator that
@@ -404,6 +408,7 @@ func (s *Server) RegisterOperations(api huma.API) {
 	s.registerDeliveryOperations(api)
 	s.registerStatsOperations(api)
 	s.registerClusterOperations(api)
+	s.registerBlockOperations(api)
 	// A live host registers only the refusal components of what it serves;
 	// TestOpenAPIRefusalEnumIsCatalog holds the full export to all of them.
 	_ = publishRefusalCatalog(api)

@@ -1,0 +1,294 @@
+package dashboard
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// BlockView is one building block as the block routes answer it.
+type BlockView struct {
+	Kind     string        `json:"kind" doc:"The block's kind, such as service, offering or golden-path"`
+	Name     string        `json:"name" doc:"The name consumers know the block by"`
+	Ref      string        `json:"ref" doc:"The block's reference, repo:version@digest"`
+	Origin   string        `json:"origin,omitempty" doc:"Where the block's draft came from: authored, inferred, wrapped, catalog or imported"`
+	Signer   string        `json:"signer,omitempty" doc:"Who signed the block, set only when its signature verified"`
+	Produces []BlockOutput `json:"produces,omitempty" doc:"What the block produces"`
+	Requires []BlockNeed   `json:"requires,omitempty" doc:"What the block needs from elsewhere"`
+	Setup    []string      `json:"setup,omitempty" doc:"The providers the block has setup steps for"`
+}
+
+// BlockOutput is one thing a block produces.
+type BlockOutput struct {
+	Kind string `json:"kind" doc:"interface, capability or connection key"`
+	Name string `json:"name"`
+}
+
+// BlockNeed is one thing a block needs from elsewhere.
+type BlockNeed struct {
+	Kind      string `json:"kind" doc:"dependency, external or configuration"`
+	Name      string `json:"name"`
+	Ref       string `json:"ref,omitempty" doc:"The OCI reference of a required block"`
+	Readiness string `json:"readiness,omitempty" doc:"The claim that checks an external requirement once it is set up"`
+}
+
+func blockViewOf(b block.Block) BlockView {
+	v := BlockView{Kind: string(b.Kind), Name: b.Name, Ref: b.Ref.String(), Origin: string(b.Provenance.Origin), Signer: b.Provenance.Signer}
+	for _, o := range b.Produces {
+		v.Produces = append(v.Produces, BlockOutput{Kind: o.Kind, Name: o.Name})
+	}
+	for _, r := range b.Requires {
+		v.Requires = append(v.Requires, BlockNeed{Kind: r.Kind, Name: r.Name, Ref: r.Ref, Readiness: r.Readiness})
+	}
+	return v
+}
+
+type blockListInput struct {
+	Kind     string `query:"kind" maxLength:"64" doc:"List only blocks of this kind"`
+	Registry string `query:"registry" maxLength:"512" doc:"The registry whose organization index is listed, as host/path; the dashboard's when empty"`
+	Cursor   string `query:"cursor" maxLength:"4096" doc:"nextCursor of the previous page, with the same kind and registry"`
+	PageSize int    `query:"pageSize" minimum:"0" maximum:"500" doc:"Blocks per page (0 = 50; one page holds at most 50)"`
+}
+
+// BlockList is one page of the blocks a registry's organization index
+// holds.
+type BlockList struct {
+	Blocks     []BlockView `json:"blocks" doc:"The blocks of this page you may see"`
+	NextCursor string      `json:"nextCursor,omitempty" doc:"The cursor of the next page; absent on the last"`
+	Partial    string      `json:"partial,omitempty" doc:"Why the page may miss blocks; absent when the index was read whole"`
+	Hidden     int         `json:"hidden" doc:"Blocks of this page your view of the fleet hides: counted, never named"`
+	Pinned     bool        `json:"pinned" doc:"Always false: the index is read live, so a page can shift when it changes"`
+}
+
+type blockListOutput struct{ Body BlockList }
+
+type blockGetInput struct {
+	Ref      string `query:"ref" required:"true" maxLength:"1024" doc:"The block's reference, oci://repo:version@digest"`
+	Detail   string `query:"detail" enum:"schema,input_schema,setup,code,graph,suite" doc:"The one view to answer; the summary when absent"`
+	Provider string `query:"provider" maxLength:"64" doc:"With detail setup: the provider whose setup steps to answer"`
+}
+
+// BlockDetail is one block: its summary, or the one view detail names.
+type BlockDetail struct {
+	BlockView
+	Schema       map[string]any   `json:"schema,omitempty" doc:"With detail schema: the block's closed parameters, tiers included"`
+	InputSchema  map[string]any   `json:"inputSchema,omitempty" doc:"With detail input_schema: the JSON Schema of the values a consumer sends, every sensitive value a Secret reference"`
+	Provider     string           `json:"provider,omitempty" doc:"With detail setup and a provider: the provider"`
+	Steps        string           `json:"steps,omitempty" doc:"With detail setup and a provider: its setup steps, as Markdown"`
+	Declarations string           `json:"declarations,omitempty" doc:"With detail code: the block's declarations as published"`
+	Suite        []contract.Check `json:"suite,omitempty" doc:"With detail suite: the block's own checks"`
+}
+
+type blockGetOutput struct{ Body BlockDetail }
+
+// BlockCheckInput is the values a consumer gives one block.
+type BlockCheckInput struct {
+	Ref          string                    `json:"ref" minLength:"1" maxLength:"1024" doc:"The block's reference, oci://repo:version@digest"`
+	Values       map[string]any            `json:"values,omitempty" doc:"The values set once"`
+	Environments map[string]map[string]any `json:"environments,omitempty" doc:"Per environment, the values set there"`
+}
+
+// BlockCheck is the verdict on a consumer's values: one refusal per
+// mistake, each with its code and field.
+type BlockCheck struct {
+	Ref      string            `json:"ref"`
+	Refusals []refusal.Refusal `json:"refusals" doc:"One per mistake, each with its catalog code, its field and the closest value the block accepts; empty when the values fit"`
+}
+
+type blockCheckInput struct{ Body BlockCheckInput }
+
+type blockCheckOutput struct{ Body BlockCheck }
+
+// BlockTestInput names the block whose conformance suite runs.
+type BlockTestInput struct {
+	Ref string `json:"ref" minLength:"1" maxLength:"1024" doc:"The block's reference, oci://repo:version@digest"`
+}
+
+// BlockReport is the conformance suite's verdict on one block.
+type BlockReport struct {
+	Ref     string             `json:"ref"`
+	Verdict string             `json:"verdict" enum:"passed,failed,incomplete" doc:"failed when a check failed, incomplete when one did not run, passed only when every check ran and passed"`
+	Checks  []BlockReportCheck `json:"checks"`
+}
+
+// BlockReportCheck is one suite check's verdict.
+type BlockReportCheck struct {
+	Check    int               `json:"check"`
+	Name     string            `json:"name"`
+	Verdict  string            `json:"verdict" enum:"passed,failed,not run"`
+	Refusals []refusal.Refusal `json:"refusals,omitempty"`
+}
+
+type blockTestInput struct{ Body BlockTestInput }
+
+type blockTestOutput struct{ Body BlockReport }
+
+// registerBlockOperations registers the block reads over the kernel: the
+// same calls pacto block and the pacto_block_* tools make, each block in
+// the viewer's view of the fleet.
+func (s *Server) registerBlockOperations(api huma.API) {
+	k := s.opts.Blocks
+	if k == nil {
+		return
+	}
+	huma.Register(api, huma.Operation{
+		OperationID: "block-list", Method: http.MethodGet, Path: "/api/block/list", Tags: []string{"Blocks"},
+		Summary:     "List building blocks",
+		Description: "Lists the building blocks a registry's organization index holds, one page at a time, in the index's order. A shared dashboard lists only the blocks your view of the fleet holds and counts the rest as hidden.",
+	}, func(ctx context.Context, in *blockListInput) (*blockListOutput, error) {
+		return s.blockList(ctx, k, in)
+	})
+	huma.Register(api, huma.Operation{
+		OperationID: "block-get", Method: http.MethodGet, Path: "/api/block/get", Tags: []string{"Blocks"},
+		Summary:     "Read one building block",
+		Description: "Reads one pinned block: its kind, outputs, requirements and setup providers, or with detail one view (schema, input_schema, setup, code, graph or suite).",
+	}, func(ctx context.Context, in *blockGetInput) (*blockGetOutput, error) { return s.blockGet(ctx, k, in) })
+	huma.Register(api, huma.Operation{
+		OperationID: "block-check", Method: http.MethodPost, Path: "/api/block/check", Tags: []string{"Blocks"},
+		Summary:     "Check a block's values",
+		Description: "Checks the values a consumer gives a pinned block, once and per environment, against its closed parameters: one refusal per mistake, with its code, field and closest accepted value. Writes nothing.",
+	}, func(ctx context.Context, in *blockCheckInput) (*blockCheckOutput, error) {
+		if _, err := s.visibleBlock(ctx, in.Body.Ref); err != nil {
+			return nil, err
+		}
+		refused := k.CheckValues(ctx, block.ParseRef(in.Body.Ref), in.Body.Values, in.Body.Environments)
+		return &blockCheckOutput{Body: BlockCheck{Ref: in.Body.Ref, Refusals: append([]refusal.Refusal{}, refused...)}}, nil
+	})
+	huma.Register(api, huma.Operation{
+		OperationID: "block-test", Method: http.MethodPost, Path: "/api/block/test", Tags: []string{"Blocks"},
+		Summary:     "Run a block's conformance suite",
+		Description: "Runs the conformance suite on a pinned block. A check that does not run keeps the verdict incomplete, never passed.",
+	}, func(ctx context.Context, in *blockTestInput) (*blockTestOutput, error) {
+		if _, err := s.visibleBlock(ctx, in.Body.Ref); err != nil {
+			return nil, err
+		}
+		rep := k.Test(ctx, block.ParseRef(in.Body.Ref))
+		out := BlockReport{Ref: rep.Ref.String(), Verdict: rep.Verdict, Checks: []BlockReportCheck{}}
+		for _, c := range rep.Checks {
+			out.Checks = append(out.Checks, BlockReportCheck{Check: c.Check, Name: c.Name, Verdict: c.Verdict, Refusals: c.Refusals})
+		}
+		return &blockTestOutput{Body: out}, nil
+	})
+}
+
+// blockScope is what the viewer may see of the blocks: nil sees every
+// block (a local dashboard), else the bundle repositories the viewer's
+// view of the fleet holds a revision of. A block no revision in the view
+// comes from is hidden: unknown is never visible.
+func (s *Server) blockScope(ctx context.Context) (map[string]bool, error) {
+	if s.opts.View == nil {
+		return nil, nil
+	}
+	q, err := s.fleetQuery(ctx)
+	if err != nil {
+		return nil, err
+	}
+	repos := map[string]bool{}
+	for _, r := range q.SnapshotForSerialization().Revisions {
+		for _, ref := range []string{r.ResolvedRef, r.RequestedRef} {
+			if repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref)); repo != "" {
+				repos[repo] = true
+			}
+		}
+	}
+	return repos, nil
+}
+
+// visibleBlock refuses a block the viewer's scope hides as a missing one.
+func (s *Server) visibleBlock(ctx context.Context, ref string) (block.Ref, error) {
+	scope, err := s.blockScope(ctx)
+	r := block.ParseRef(ref)
+	switch {
+	case err != nil:
+		return r, err
+	case scope != nil && !scope[r.Repo]:
+		return r, huma.Error404NotFound("no block with this reference in your view")
+	}
+	return r, nil
+}
+
+func (s *Server) blockList(ctx context.Context, k *block.Kernel, in *blockListInput) (*blockListOutput, error) {
+	scope, err := s.blockScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	digest := fleet.QueryDigest(map[string]string{"kind": in.Kind, "registry": in.Registry})
+	q := block.ListQuery{Kind: block.Kind(in.Kind), Registry: in.Registry}
+	if q.Limit, err = fleet.PageSize(in.PageSize); err == nil && in.Cursor != "" {
+		if q.Cursor, err = fleet.CursorSnapshot(in.Cursor); err == nil {
+			_, err = fleet.DecodeCursor(in.Cursor, q.Cursor, digest)
+		}
+	}
+	if err != nil {
+		return nil, huma.Error422UnprocessableEntity(err.Error(), err)
+	}
+	page, err := k.List(ctx, q)
+	if err != nil {
+		return nil, blockError(err)
+	}
+	out := BlockList{Blocks: []BlockView{}, Partial: page.Partial}
+	for _, b := range page.Blocks {
+		if scope != nil && !scope[b.Ref.Repo] {
+			out.Hidden++
+			continue
+		}
+		out.Blocks = append(out.Blocks, blockViewOf(b))
+	}
+	if page.Next != "" {
+		out.NextCursor = fleet.EncodeCursor(page.Next, 0, digest)
+	}
+	return &blockListOutput{Body: out}, nil
+}
+
+func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInput) (*blockGetOutput, error) {
+	r, err := s.visibleBlock(ctx, in.Ref)
+	if err != nil {
+		return nil, err
+	}
+	b, idx, err := k.Get(ctx, r)
+	if err != nil {
+		return nil, blockError(err)
+	}
+	out := BlockDetail{BlockView: blockViewOf(b)}
+	switch in.Detail {
+	case "schema":
+		out.Schema = b.Params
+	case "input_schema":
+		_ = json.Unmarshal(block.InputSchema(b), &out.InputSchema) // InputSchema is a JSON object
+	case "setup":
+		out.Setup = idx.Providers
+		if in.Provider != "" && !slices.Contains(idx.Providers, in.Provider) {
+			return nil, Refuse(http.StatusUnprocessableEntity, refusal.ArgumentInvalid, "the block has no setup steps for "+in.Provider+"; it has them for: "+strings.Join(idx.Providers, ", "))
+		}
+		out.Provider, out.Steps = in.Provider, string(b.Files["docs/setup/"+in.Provider+".md"])
+	case "code":
+		out.Declarations = string(b.Files["pacto.yaml"])
+	case "suite":
+		out.Suite = b.Suite
+	case "":
+		out.Setup = idx.Providers
+	}
+	return &blockGetOutput{Body: out}, nil
+}
+
+// blockError is a kernel refusal as the API's refusal, any other error a
+// 503: the registry could not be read.
+func blockError(err error) error {
+	if r, ok := refusal.As(err); ok {
+		status := map[refusal.Code]int{refusal.RegistryUnreadable: http.StatusServiceUnavailable, refusal.NotFound: http.StatusNotFound}[r.Code]
+		if status == 0 {
+			status = http.StatusUnprocessableEntity
+		}
+		return Refuse(status, r.Code, r.Error())
+	}
+	return huma.Error503ServiceUnavailable("the registry could not be read", err)
+}
