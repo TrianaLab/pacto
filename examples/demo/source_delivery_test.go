@@ -1124,3 +1124,39 @@ func TestDemoRefusalsCarryNext(t *testing.T) {
 		}
 	}
 }
+
+// TestDemoFourLadders: the metro map's demo draws four ladders (#600 P37d):
+// the installation ladder test then prod, notification-worker's, which starts
+// at the edge cluster's staging Stage it reads records from, and checkout's
+// two region forks, each step with its gates; the
+// checkout 1.9.0 waits for a person at the gate into prod-us.
+func TestDemoFourLadders(t *testing.T) {
+	_, h := demoServer(t)
+	var out struct {
+		Ladders []dashboard.DeliveryLadder `json:"ladders"`
+		Moving  []dashboard.MovingChange   `json:"moving"`
+	}
+	if code := call(t, h, "GET", "/api/delivery/environments?limit=1", "", &out); code != 200 {
+		t.Fatalf("environments: %d", code)
+	}
+	var ids []string
+	for _, l := range out.Ladders {
+		ids = append(ids, l.ID)
+	}
+	if !slices.Equal(ids, []string{"test>prod", "edge-cluster/staging>prod", "test>prod-eu", "test>prod-us"}) || out.Ladders[0].Provenance != "declared" {
+		t.Fatalf("ladders %v", ids)
+	}
+	edge := out.Ladders[1].Segments[0]
+	var types []string
+	for _, g := range edge.Gates {
+		types = append(types, g.Type)
+	}
+	if !slices.Equal(types, []string{"check", "impact", "readiness"}) {
+		t.Fatalf("edge gates %+v", edge.Gates)
+	}
+	if !slices.ContainsFunc(out.Moving, func(m dashboard.MovingChange) bool {
+		return m.State == "waiting" && m.Ladder == "test>prod-us" && m.Version == "1.9.0"
+	}) {
+		t.Fatalf("moving %+v", out.Moving)
+	}
+}

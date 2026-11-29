@@ -8,13 +8,15 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
 // Delivery's live metro map (#600 P37d): the ladders the services follow,
 // the gates on each step of a ladder and the changes moving through it. A
 // ladder is a chain of environments, root to leaf, that at least one
-// service's Stages declare through their upstream links, or that the
-// installation ladder declares; the gates of a step are the ones the Stages
+// service's Stages declare through their upstream links (a Stage that reads
+// another cluster's records starts its chain at that cluster's Stage), or
+// that the installation ladder declares; the gates of a step are the ones the Stages
 // into its environment run, one per type; a moving change is an operation
 // that has not concluded. All of it is read from the Stages and operations
 // the caller may list, over every page.
@@ -132,9 +134,12 @@ func stageChains(stages []delivery.StageObject) []ladderChain {
 	var roots []*delivery.StageObject
 	for i := range stages {
 		st := &stages[i]
-		if up := upstreamStageOf(st, byKey); up != nil {
+		switch up, remote := upstreamStageOf(st, byKey), remoteStation(st); {
+		case up != nil:
 			down[up] = append(down[up], st)
-		} else {
+		case remote != nil:
+			down[remote], roots = []*delivery.StageObject{st}, append(roots, remote)
+		default:
 			roots = append(roots, st)
 		}
 	}
@@ -158,6 +163,22 @@ func stageChains(stages []delivery.StageObject) []ladderChain {
 		walk([]*delivery.StageObject{r})
 	}
 	return out
+}
+
+// remoteStation stands for the Stage in another cluster st takes versions
+// from through its signed records: a station named <cluster>/<namespace>
+// after the stream it reads, with no Stage of its own here (no name). nil
+// when st reads no other cluster's records.
+func remoteStation(st *delivery.StageObject) *delivery.StageObject {
+	r := st.Spec.Candidates.UpstreamRecords
+	if r == nil || r.Stream == "" {
+		return nil
+	}
+	name := r.Stream
+	if parts := strings.SplitN(r.Stream, "/", 3); len(parts) == 3 {
+		name = parts[0] + "/" + parts[1]
+	}
+	return &delivery.StageObject{Spec: delivery.StageSpec{Environment: name, Service: st.Spec.Service}}
 }
 
 func chainOf(path []*delivery.StageObject) ladderChain {
@@ -241,6 +262,9 @@ func deliveryLadders(stages []delivery.StageObject, ops []delivery.OperationObje
 		a := get(c.envs)
 		for i, st := range c.stages {
 			a.services[st.Spec.Service.Name] = true
+			if st.Metadata.Name == "" { // another cluster's Stage: nothing of it is read here
+				continue
+			}
 			k := delivery.StageKey(st.Metadata, st.Metadata.Name)
 			if _, seen := onLadder[k]; !seen {
 				onLadder[k] = a.ladder.ID
@@ -400,7 +424,7 @@ func stageGates(st *delivery.StageObject, production []string) []SegmentGate {
 	return g
 }
 
-// movingChanges are the pointer changes of ops that have not concluded on
+// movingChanges are the version changes (the pointer facet) of ops that have not concluded on
 // a Stage of byKey, held ones first, then by environment and service, at
 // most maxMoving, and how many there are. read names the versions.
 func movingChanges(ops []delivery.OperationObject, byKey map[string]*delivery.StageObject, onLadder map[string]string, read map[string]delivery.Described) ([]MovingChange, int) {
@@ -408,7 +432,7 @@ func movingChanges(ops []delivery.OperationObject, byKey map[string]*delivery.St
 	for _, o := range ops {
 		k := delivery.StageKey(o.Metadata, o.Spec.Stage)
 		st := byKey[k]
-		if st == nil || o.Status.Phase == delivery.PhaseConcluded || !strings.Contains(o.Spec.Params.To, ":") {
+		if t, _ := delivery.TypeByID(o.Spec.Type); st == nil || o.Status.Phase == delivery.PhaseConcluded || t.Facet != delivery.FacetPointer {
 			continue
 		}
 		m := MovingChange{Cluster: o.Metadata.Cluster, Namespace: o.Metadata.Namespace, Name: o.Metadata.Name, Stage: o.Spec.Stage,
@@ -471,4 +495,22 @@ func liveMap(ctx context.Context, api DeliveryAPI, stages []delivery.StageObject
 	}
 	moving, total := movingChanges(ops, byKey, onLadder, describedAll(ctx, api, nil, on...))
 	return ladders, moving, total
+}
+
+// temporaryEnvironments are the temporary environments of the fleet as the
+// caller sees it, of the services that match q and service; none on a host
+// with no fleet, and a fleet that cannot be read marks l partial and names
+// none.
+func (s *Server) temporaryEnvironments(ctx context.Context, in *environmentsInput, l *Listing) []fleet.TemporaryEnvironment {
+	if s.opts.Fleet == nil {
+		return []fleet.TemporaryEnvironment{}
+	}
+	q, err := s.fleetQuery(ctx)
+	if err != nil {
+		l.Completeness, l.Unreadable = "partial", append(l.Unreadable, "the temporary environments: the fleet snapshot is unavailable")
+		return []fleet.TemporaryEnvironment{}
+	}
+	return filter(q.TemporaryEnvironments(s.now()), func(e fleet.TemporaryEnvironment) bool {
+		return matches(in.Q, e.Service) && (in.Service == "" || e.Service == in.Service)
+	})
 }

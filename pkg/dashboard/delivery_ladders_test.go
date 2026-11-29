@@ -1,11 +1,17 @@
 package dashboard
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"testing"
+	"testing/fstest"
 
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
 // ladderStage is service's Stage in env, fed from its Stage in up ("" for none).
@@ -25,12 +31,18 @@ func TestStageChainsForkCycleAndDepth(t *testing.T) {
 	// a and b feed each other: no root, so no chain; c names itself.
 	a, b := ladderStage("loop", "a", "b"), ladderStage("loop", "b", "a")
 	self := ladderStage("self", "c", "c")
-	stages = append(stages, a, b, self)
+	// notify reads another cluster's records: its chain starts at that cluster's Stage.
+	notify, odd := ladderStage("notify", "prod", ""), ladderStage("odd", "prod", "")
+	notify.Spec.Candidates.UpstreamRecords = &delivery.RemoteStage{Stream: "edge/staging/notify"}
+	odd.Spec.Candidates.UpstreamRecords = &delivery.RemoteStage{Stream: "elsewhere"}
+	stages = append(stages, a, b, self, notify, odd)
 	got := map[string]bool{}
 	for _, c := range stageChains(stages) {
 		got[fmt.Sprint(c.envs)] = true
 	}
-	expect(t, len(got) == 2 && got["[test prod-eu]"] && got["[test prod-us]"], "chains: %v", got)
+	expect(t, len(got) == 4 && got["[test prod-eu]"] && got["[test prod-us]"] && got["[edge/staging prod]"] && got["[elsewhere prod]"], "chains: %v", got)
+	ls, on := deliveryLadders([]delivery.StageObject{notify}, nil, nil)
+	expect(t, len(ls) == 1 && ls[0].Services == 1 && ls[0].Segments[0].Stages == 1 && len(on) == 1, "remote ladder: %+v %v", ls, on)
 
 	var deep []delivery.StageObject
 	for i := range maxLadderDepth + 3 {
@@ -167,7 +179,10 @@ func TestMovingChanges(t *testing.T) {
 			delivery.Verdict{Gate: "latency", Phase: "verify", Result: delivery.Unknown}, delivery.Verdict{Gate: delivery.GateImpact, Phase: "pre", Result: delivery.Pass}),
 		waiting,
 		op("prod", "done", delivery.PhaseConcluded, "sha256:a"),
-		op("prod", "level", delivery.PhaseRunning, "advise"),
+		{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "level"}, Spec: delivery.OperationSpec{Type: delivery.TypeAutonomy, Stage: "payments", Params: delivery.Params{To: "advise"}},
+			Status: delivery.OperationStatus{Phase: delivery.PhaseRunning}},
+		{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "trust"}, Spec: delivery.OperationSpec{Type: delivery.TypeTrust, Stage: "payments", Params: delivery.Params{To: "sha256:c"}},
+			Status: delivery.OperationStatus{Phase: delivery.PhaseHeld}},
 		op("elsewhere", "gone", delivery.PhaseRunning, "sha256:a"),
 	}
 	got, total := movingChanges(ops, byKey, map[string]string{delivery.StageKey(prod.Metadata, "payments"): "test>prod"}, map[string]delivery.Described{"sha256:a": {Version: "2.0.0"}})
@@ -194,4 +209,33 @@ func TestEnvironmentsServeLaddersAndMoving(t *testing.T) {
 	expect(t, len(mv) == 1 && body["movingTotal"] == float64(1), "moving: %v", body["moving"])
 	m := mv[0].(map[string]any)
 	expect(t, m["state"] == "waiting" && m["environment"] == "production" && m["from"] == "staging" && m["ladder"] == "staging>production", "moving change: %v", m)
+}
+
+func TestEnvironmentsServeTemporary(t *testing.T) {
+	b := func(name string, envs ...contract.Environment) fleet.RawRevision {
+		return fleet.RawRevision{Digest: "sha256:" + name, Bundle: &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.4",
+			Service: contract.Service{Name: name, Version: "1.0.0"}, Environments: envs}, FS: fstest.MapFS{"v.yaml": {Data: []byte("a: 1\n")}}}}
+	}
+	tmp := contract.Environment{Name: "pr-7", File: "v.yaml", Lifetime: contract.EnvironmentTemporary, Expires: "2020-01-01T00:00:00Z"}
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{}, fleet.NewMemorySource("local", "local", &fleet.Collection{
+		Revisions: []fleet.RawRevision{b("payments", tmp), b("ledger", tmp)},
+		Targets: []fleet.RawTarget{{Scope: "prod", Kind: "kubernetes-workload", Name: "payments", Service: "payments", Digest: "sha256:payments"},
+			{Scope: "books", Kind: "kubernetes-workload", Name: "ledger", Service: "ledger", Digest: "sha256:ledger"}},
+	}))
+	expect(t, err == nil, "build: %v", err)
+	auth := (&authed{state: AuthState{SignedIn: true}}).auth(false, true)
+	base := startDeliveryWith(t, ladderCluster(), Options{Fleet: fleetOf(fleet.NewQuery(snap)), Auth: auth}, true, nil)
+	_, body := call(t, http.MethodGet, base+"/api/delivery/environments?service=payments", nil)
+	tm, _ := body["temporary"].([]any)
+	expect(t, len(tm) == 1 && tm[0].(map[string]any)["service"] == "payments" && tm[0].(map[string]any)["expired"] == true, "temporary: %v", body["temporary"])
+
+	down := startDeliveryWith(t, ladderCluster(), Options{Fleet: func(context.Context) (*fleet.Query, error) { return nil, errors.New("down") }, Auth: auth}, true, nil)
+	_, body = call(t, http.MethodGet, down+"/api/delivery/environments", nil)
+	tm, _ = body["temporary"].([]any)
+	expect(t, len(tm) == 0 && body["completeness"] == "partial" && fmt.Sprint(body["unreadable"]) != "", "fleet down: %v", body)
+
+	none := startDeliveryWith(t, ladderCluster(), Options{Auth: auth}, true, nil)
+	_, body = call(t, http.MethodGet, none+"/api/delivery/environments", nil)
+	tm, _ = body["temporary"].([]any)
+	expect(t, body["temporary"] != nil && len(tm) == 0 && body["completeness"] != "partial", "no fleet: %v", body)
 }

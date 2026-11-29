@@ -3896,6 +3896,8 @@ export interface components {
             promotion?: components["schemas"]["PromotionGraph"];
             /** @description The products whose promoter Pacto found in the cluster (unknown when it could not check); Pacto then only gates and creates no Stage. Absent when none or the promoter publishes no installation ladder */
             promotionOwnedBy?: string[] | null;
+            /** @description The environments the running revisions of the services that match q and service declare temporary (pactoVersion 2.4), soonest to expire first; they sit beside the ladders */
+            temporary: components["schemas"]["Fleet.TemporaryEnvironment"][] | null;
             /** @description The environments of services Pacto delivers that have no Stage, over every page, after q, service, domain, environment, except and tier (state keeps none); absent when there is none or the promoter publishes no installation ladder */
             unplaced?: components["schemas"]["UnplacedRow"][] | null;
             /**
@@ -7625,6 +7627,14 @@ export interface components {
             cli: string;
             mcp: string;
             ref: string;
+        };
+        "Fleet.TemporaryEnvironment": {
+            /** @description Inferred: expires is at or before the answer's asOf. Nothing is deleted */
+            expired?: boolean;
+            /** @description Declared RFC 3339 time it is meant to end */
+            expires?: string;
+            name: string;
+            service: string;
         };
         "Fleet.ToolSummary": {
             interface?: string;
