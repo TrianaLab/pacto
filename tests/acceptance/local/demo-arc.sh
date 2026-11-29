@@ -225,7 +225,7 @@ if grep -Fq "ENVIRONMENT_VALUES_UNVERIFIED" <<<"$OUT"; then
 else
   pass "preview's values for the ref configuration are checked against the provider schema"
 fi
-assert_contains "$OUT" "Next: fix environments[1].file at examples/demo/bundles/storefront-web/v1.2.1/environments/production.yaml:5:3 [ENVIRONMENT_VALUES_INVALID]" "Next names what to fix first"
+assert_contains "$OUT" "Next: fix configurations[platform].values at examples/demo/bundles/storefront-web/v1.2.1/pacto.yaml:25:3 [OfferingSchemaOpen]" "Next names what to fix first"
 
 echo "== beat 14: an enum value behind a \$ref, and a raised compatibility epoch =="
 rc=0; OUT="$("$BIN" $(beat_args 14) 2>&1)" || rc=$?
