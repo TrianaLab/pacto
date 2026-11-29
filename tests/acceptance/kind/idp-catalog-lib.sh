@@ -403,6 +403,7 @@ idp_starter_platform() {
   wait_ready pacto-evidence 180s >/dev/null || fail "pacto-evidence is not Ready"
   eventually 220 deploy_exists "$ADAPTER" || fail "the operator never ran $ADAPTER under profile idp with Crossplane served"
   wait_ready "$ADAPTER" 180s >/dev/null || fail "$ADAPTER is not Ready"
+  wait_evidence_trusts_adapter
   wait_ready pacto-dex 180s >/dev/null || fail "Dex is not Ready"
   # Envoy Gateway reads the identity provider's discovery document: it trusts
   # the run's certificate authority, as a platform team adds its own.

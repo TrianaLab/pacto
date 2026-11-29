@@ -318,6 +318,7 @@ eventually 220 deploy_exists pacto-evidence || fail "the operator never ran pact
 wait_ready pacto-evidence 180s >/dev/null || fail "pacto-evidence is not Ready"
 eventually 220 deploy_exists "$ADAPTER" || fail "the operator never ran $ADAPTER under profile idp with Crossplane served"
 wait_ready "$ADAPTER" 180s >/dev/null || fail "$ADAPTER is not Ready"
+wait_evidence_trusts_adapter
 pass "Crossplane serves $XR with the Compositions small and large; pacto-evidence and $ADAPTER run"
 
 section "people: alice and carol of team-billing"
