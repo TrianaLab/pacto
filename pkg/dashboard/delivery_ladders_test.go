@@ -1,0 +1,197 @@
+package dashboard
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+)
+
+// ladderStage is service's Stage in env, fed from its Stage in up ("" for none).
+func ladderStage(service, env, up string) delivery.StageObject {
+	st := stage(env, service, service, delivery.StageStatus{Level: delivery.LevelAutonomous})
+	if up != "" {
+		st.Spec.Candidates.UpstreamStage = &delivery.StageRef{Namespace: up, Name: service}
+	}
+	return st
+}
+
+func TestStageChainsForkCycleAndDepth(t *testing.T) {
+	stages := []delivery.StageObject{
+		ladderStage("checkout", "test", ""), ladderStage("checkout", "prod-eu", "test"), ladderStage("checkout", "prod-us", "test"),
+		ladderStage("solo", "prod", ""), // one station: no chain
+	}
+	// a and b feed each other: no root, so no chain; c names itself.
+	a, b := ladderStage("loop", "a", "b"), ladderStage("loop", "b", "a")
+	self := ladderStage("self", "c", "c")
+	stages = append(stages, a, b, self)
+	got := map[string]bool{}
+	for _, c := range stageChains(stages) {
+		got[fmt.Sprint(c.envs)] = true
+	}
+	expect(t, len(got) == 2 && got["[test prod-eu]"] && got["[test prod-us]"], "chains: %v", got)
+
+	var deep []delivery.StageObject
+	for i := range maxLadderDepth + 3 {
+		up := ""
+		if i > 0 {
+			up = fmt.Sprintf("e%d", i-1)
+		}
+		deep = append(deep, ladderStage("deep", fmt.Sprintf("e%d", i), up))
+	}
+	cs := stageChains(deep)
+	expect(t, len(cs) == 1 && len(cs[0].envs) == maxLadderDepth, "deep chain is cut: %v", cs)
+}
+
+func TestInstallationChains(t *testing.T) {
+	expect(t, installationChains(nil) == nil, "no view, no chain")
+	v := &delivery.EnvironmentsView{Declared: []delivery.LadderRung{{Name: "test", Source: "chart"}, {Name: "prod", Upstream: "test", Source: "chart"},
+		{Name: "loner", Source: "chart"}, {Name: "x", Upstream: "y"}, {Name: "y", Upstream: "x"}},
+		Confirmed: []delivery.LadderRung{{Name: "preview", Upstream: "test", Provenance: delivery.RungConfirmed}}}
+	var got []string
+	for _, c := range installationChains(v) {
+		var names []string
+		for _, r := range c {
+			names = append(names, r.Name)
+		}
+		got = append(got, fmt.Sprint(names))
+	}
+	expect(t, slices.Equal(got, []string{"[test prod]", "[test preview]"}), "installation chains: %v", got)
+}
+
+func TestDeliveryLaddersProvenanceOrderAndColour(t *testing.T) {
+	stages := []delivery.StageObject{
+		ladderStage("payments", "test", ""), ladderStage("payments", "prod", "test"),
+		ladderStage("orders", "test", ""), ladderStage("orders", "prod", "test"),
+		ladderStage("checkout", "test", ""), ladderStage("checkout", "prod-eu", "test"),
+		ladderStage("receipts", "dev", ""), ladderStage("receipts", "audit", "dev"), ladderStage("receipts", "prod", "audit"),
+		ladderStage("tickets", "dev", ""), ladderStage("tickets", "audit", "dev"), ladderStage("tickets", "prod", "audit"),
+	}
+	v := &delivery.EnvironmentsView{Declared: []delivery.LadderRung{{Name: "test", Source: "the chart value"}, {Name: "prod", Upstream: "test", Source: "the chart value"},
+		{Name: "edge", Upstream: "prod"}},
+		Confirmed: []delivery.LadderRung{{Name: "preview", Upstream: "test", Source: "namespaces *-preview", Provenance: delivery.RungConfirmed}}}
+	ls, on := deliveryLadders(stages, nil, v)
+	var ids []string
+	for i, l := range ls {
+		ids = append(ids, l.ID)
+		expect(t, l.Colour == i%6, "colour of %s: %d", l.ID, l.Colour)
+	}
+	// The installation chains first (by name), then the Stage chains most services follow, then by name.
+	expect(t, slices.Equal(ids, []string{"test>preview", "test>prod>edge", "dev>audit>prod", "test>prod", "test>prod-eu"}), "order: %v", ids)
+	byID := map[string]DeliveryLadder{}
+	for _, l := range ls {
+		byID[l.ID] = l
+	}
+	edge, preview, audit := byID["test>prod>edge"], byID["test>preview"], byID["dev>audit>prod"]
+	expect(t, edge.Provenance == "declared" && edge.Source == "the chart value" && edge.Services == 0 && edge.Name == "test → prod → edge", "edge: %+v", edge)
+	expect(t, preview.Provenance == "confirmed" && preview.Services == 0 && preview.Segments[0].Stages == 0 && len(preview.Segments[0].Gates) == 0, "preview: %+v", preview)
+	expect(t, audit.Provenance == "declared" && audit.Source == "the upstream links the Stages declare" && audit.Services == 2 && len(audit.Segments) == 2, "audit: %+v", audit)
+	// test>prod is a prefix of the installation chain test>prod>edge, not one of its own: payments' Stages are on a chain of two.
+	expect(t, on[delivery.StageKey(stages[1].Metadata, "payments")] == "test>prod" && on[delivery.StageKey(stages[0].Metadata, "payments")] == "test>prod", "on ladder: %v", on)
+	// prod is the end of the installation ladder: the readiness gate guards the step into it.
+	gates := audit.Segments[1].Gates
+	expect(t, len(gates) == 3 && gates[2].Type == GateTypeReadiness && gates[2].Stages == 2, "audit>prod gates: %+v", gates)
+}
+
+func TestDeliveryLaddersCapped(t *testing.T) {
+	var many []delivery.StageObject
+	for i := range maxLadders + 2 {
+		many = append(many, ladderStage("s", fmt.Sprintf("a%d", i), ""), ladderStage("s", fmt.Sprintf("b%d", i), fmt.Sprintf("a%d", i)))
+	}
+	ls, _ := deliveryLadders(many, nil, nil)
+	expect(t, len(ls) == maxLadders, "capped: %d", len(ls))
+}
+
+func TestSegmentGatesOnePerTypeWithState(t *testing.T) {
+	strict := ladderStage("payments", "prod", "test")
+	strict.Spec.Approval.Always = true
+	strict.Spec.Gates.Impact.DeclaredConsumersOnly = true
+	strict.Spec.Gates.Verify = delivery.VerifyGates{Window: "2h", Checks: []delivery.GateCheck{{Name: "errors", Provider: "mira"}, {Name: "runtime", Provider: delivery.GateRuntime}}}
+	loose := ladderStage("orders", "prod", "test")
+	loose.Status.Level = delivery.LevelAdvise
+	newer := ladderStage("fraud", "prod", "test")
+	newer.Status.Level = ""
+	ops := []delivery.OperationObject{
+		{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "p1"}, Spec: delivery.OperationSpec{Stage: "payments"},
+			Status: delivery.OperationStatus{Phase: delivery.PhaseHeld, Verdicts: []delivery.Verdict{{Gate: delivery.GateImpact, Result: delivery.Fail},
+				{Gate: delivery.GateContract, Result: delivery.Pass}, {Gate: delivery.GatePublished, Result: delivery.Fail}}}},
+		{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "p2"}, Spec: delivery.OperationSpec{Stage: "payments"},
+			Status: delivery.OperationStatus{Phase: delivery.PhaseVerifying, Verdicts: []delivery.Verdict{{Gate: "errors", Result: delivery.Unknown},
+				{Gate: delivery.GateImpact, Result: delivery.Unknown}}}},
+		{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "o1"}, Spec: delivery.OperationSpec{Stage: "orders"}, Status: delivery.OperationStatus{Phase: delivery.PhaseHeld}},
+		{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "old"}, Spec: delivery.OperationSpec{Stage: "orders"},
+			Status: delivery.OperationStatus{Phase: delivery.PhaseConcluded, Verdicts: []delivery.Verdict{{Gate: delivery.GateContract, Result: delivery.Fail}}}},
+	}
+	seg := segmentOf("test", "prod", []*delivery.StageObject{&strict, &loose, &newer}, []string{"prod"}, operationsByStage(ops))
+	var types []string
+	got := map[string]SegmentGate{}
+	for _, g := range seg.Gates {
+		types, got[g.Type] = append(types, g.Type), g
+	}
+	expect(t, slices.Equal(types, gateTypeOrder), "one gate per type, in order: %v", types)
+	expect(t, got[GateTypeImpact].State == GateHolding && got[GateTypeImpact].Rule == "No declared consumer breaks (other Stages differ)", "impact: %+v", got[GateTypeImpact])
+	expect(t, got[GateTypeCheck].State == GateClear && got[GateTypeCheck].Stages == 3, "check: %+v", got[GateTypeCheck])
+	expect(t, got[GateTypeVerify].State == GateUnknown && got[GateTypeVerify].Rule == "Verified after release by errors, runtime (on 1 of 3 Stages)", "verify: %+v", got[GateTypeVerify])
+	expect(t, got[GateTypePerson].State == GateHolding && got[GateTypePerson].Stages == 3 && got[GateTypePerson].Rule == "A person approves every promotion (other Stages differ)", "person: %+v", got[GateTypePerson])
+	expect(t, got[GateTypeSoak].Rule == "Judged over 2h after release (on 1 of 3 Stages)" && got[GateTypeReadiness].Stages == 3, "soak and readiness: %+v", got)
+
+	expect(t, stageGates(&loose, nil)[3].Rule == "A person approves: the Stage is at level advise", "advise: %+v", stageGates(&loose, nil))
+	expect(t, stageGates(&newer, nil)[3].Rule == "A person approves: the Stage is at level observe", "no level yet: %+v", stageGates(&newer, nil))
+	auto := ladderStage("x", "test", "")
+	expect(t, len(stageGates(&auto, nil)) == 2 && stageGates(&auto, nil)[1].Rule == "No consumer breaks; a break with no consumer in sight waits for a person", "autonomous: %+v", stageGates(&auto, nil))
+}
+
+func TestGateTypeOfVerdict(t *testing.T) {
+	for gate, want := range map[string]string{delivery.GateContract: GateTypeCheck, delivery.GateImpact: GateTypeImpact, delivery.GateDiff: GateTypeImpact,
+		delivery.GateReadiness: GateTypeReadiness, delivery.GateAutonomy: GateTypePerson, delivery.GateRuntime: GateTypeVerify,
+		delivery.GateSuites: GateTypeVerify, delivery.GateEnvironment: "", "http-errors": GateTypeVerify} {
+		expect(t, gateTypeOfVerdict(gate) == want, "%s: %q", gate, gateTypeOfVerdict(gate))
+	}
+}
+
+func TestMovingChanges(t *testing.T) {
+	test, prod := ladderStage("payments", "test", ""), ladderStage("payments", "prod", "test")
+	prod.Spec.Gates.Verify.Checks = []delivery.GateCheck{{Name: "errors"}, {Name: "latency"}}
+	byKey := map[string]*delivery.StageObject{delivery.StageKey(test.Metadata, "payments"): &test, delivery.StageKey(prod.Metadata, "payments"): &prod}
+	op := func(ns, name string, ph delivery.Phase, to string, vs ...delivery.Verdict) delivery.OperationObject {
+		return delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: ns, Name: name},
+			Spec:   delivery.OperationSpec{Type: delivery.TypePromote, Stage: "payments", Params: delivery.Params{To: to}},
+			Status: delivery.OperationStatus{Phase: ph, Verdicts: vs, Message: "applying"}}
+	}
+	waiting := op("prod", "w", delivery.PhaseHeld, "sha256:b")
+	waiting.Status.Question, waiting.Status.Plan = "Approve?", &delivery.Plan{Floor: delivery.Floor{Decision: delivery.Approve}}
+	ops := []delivery.OperationObject{
+		op("test", "m", delivery.PhaseRunning, "sha256:a"),
+		op("prod", "v", delivery.PhaseVerifying, "sha256:a", delivery.Verdict{Gate: "errors", Phase: "verify", Result: delivery.Pass},
+			delivery.Verdict{Gate: "latency", Phase: "verify", Result: delivery.Unknown}, delivery.Verdict{Gate: delivery.GateImpact, Phase: "pre", Result: delivery.Pass}),
+		waiting,
+		op("prod", "done", delivery.PhaseConcluded, "sha256:a"),
+		op("prod", "level", delivery.PhaseRunning, "advise"),
+		op("elsewhere", "gone", delivery.PhaseRunning, "sha256:a"),
+	}
+	got, total := movingChanges(ops, byKey, map[string]string{delivery.StageKey(prod.Metadata, "payments"): "test>prod"}, map[string]delivery.Described{"sha256:a": {Version: "2.0.0"}})
+	expect(t, total == 3 && len(got) == 3, "three open changes: %+v", got)
+	w, v, m := got[0], got[1], got[2]
+	expect(t, w.Name == "w" && w.State == "waiting" && w.Reason == "Approve?" && w.Decision == delivery.Approve && w.From == "test" && w.Ladder == "test>prod" && w.Progress == nil, "waiting: %+v", w)
+	expect(t, v.State == "verifying" && v.Version == "2.0.0" && v.Progress.Done == 1 && v.Progress.Total == 3, "verifying: %+v", v.Progress)
+	expect(t, m.State == "moving" && m.Environment == "test" && m.From == "" && m.Reason == "applying" && m.Ladder == "", "moving: %+v", m)
+}
+
+func TestEnvironmentsServeLaddersAndMoving(t *testing.T) {
+	f := ladderCluster()
+	prod := stage("production", "payments", "payments", delivery.StageStatus{Level: delivery.LevelAutonomous})
+	prod.Spec.Environment = "production"
+	prod.Spec.Candidates.UpstreamStage = &delivery.StageRef{Namespace: "payments-staging", Name: "payments-staging"}
+	f.stages = append(f.stages, prod)
+	f.ops = []delivery.OperationObject{operation("production", "p-1", "payments", held())}
+	body := environmentsOf(t, f, "")
+	ls, _ := body["ladders"].([]any)
+	expect(t, len(ls) == 1, "one ladder: %v", body["ladders"])
+	l := ls[0].(map[string]any)
+	expect(t, l["id"] == "staging>production" && l["provenance"] == "declared" && l["source"] == "chart" && l["services"] == float64(1), "ladder: %v", l)
+	mv, _ := body["moving"].([]any)
+	expect(t, len(mv) == 1 && body["movingTotal"] == float64(1), "moving: %v", body["moving"])
+	m := mv[0].(map[string]any)
+	expect(t, m["state"] == "waiting" && m["environment"] == "production" && m["from"] == "staging" && m["ladder"] == "staging>production", "moving change: %v", m)
+}

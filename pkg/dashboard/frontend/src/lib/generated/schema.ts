@@ -3635,6 +3635,33 @@ export interface components {
             kind: string;
             name: string;
         };
+        DeliveryLadder: {
+            /**
+             * Format: int64
+             * @description The line style key, 0 to 5, in the order the ladders are listed: the map draws each with its own colour and dash
+             */
+            colour: number;
+            /** @description Stable id: the stations joined by > */
+            id: string;
+            /** @description The ladder's name: its stations in promotion order */
+            name: string;
+            /**
+             * @description declared: the installation ladder the chart declares or the upstream links the Stages declare; confirmed: the installation ladder includes a rung a person confirmed; inferred: Pacto inferred it and nobody confirmed it
+             * @enum {string}
+             */
+            provenance: "declared" | "confirmed" | "inferred";
+            /** @description One per step, from each station to the next */
+            segments: components["schemas"]["LadderSegment"][] | null;
+            /**
+             * Format: int64
+             * @description How many services the caller can see follow it; 0 for an installation ladder no Stage follows yet
+             */
+            services: number;
+            /** @description Where the ladder was read from, in words */
+            source: string;
+            /** @description The environments in promotion order */
+            stations: string[] | null;
+        };
         DependencyInfo: {
             compatibility?: string;
             compatibilityUnknown?: boolean;
@@ -3852,8 +3879,17 @@ export interface components {
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
             hiddenClusters?: number;
+            /** @description The ladders the services that match q, service and domain follow, over every page: the installation ladder first, then the chains their Stages' upstream links declare, most services first; each step with its gates */
+            ladders: components["schemas"]["DeliveryLadder"][] | null;
             /** @description With service, on a hub with approved members: per environment of the service (its Stages' in promotion order, then those a member takes requests for), the members a promote there is placed on, where that placement came from and the newest request a person signed for each member with what the member answered; only environments placed on a member. Absent on a hub with no members */
             members?: components["schemas"]["Delivery.MemberPlan"][] | null;
+            /** @description The version changes that have not concluded on those services' Stages, over every page: held ones first, then by environment and service, at most 200 */
+            moving: components["schemas"]["MovingChange"][] | null;
+            /**
+             * Format: int64
+             * @description How many changes have not concluded, of which moving lists at most 200
+             */
+            movingTotal: number;
             /** @description Which services this page holds; offset and limit count services */
             page: components["schemas"]["Page"];
             /** @description With service: that service's promotion graph, from its Stages' declared upstreams */
@@ -8487,6 +8523,17 @@ export interface components {
             type: string;
             visibility?: string;
         };
+        LadderSegment: {
+            from: string;
+            /** @description At most one gate per type, in the order check, impact, readiness, person, verify, soak */
+            gates: components["schemas"]["SegmentGate"][] | null;
+            /**
+             * Format: int64
+             * @description How many Stages promote along this step; 0 means its gates are unknown
+             */
+            stages: number;
+            to: string;
+        };
         LastPromotion: {
             /** @description The digest it promoted */
             digest: string;
@@ -8656,6 +8703,40 @@ export interface components {
              * @description Number of active data sources
              */
             sourceCount: number;
+        };
+        MovingChange: {
+            cluster?: string;
+            decision?: string;
+            /** @description The environment it moves into */
+            environment: string;
+            /** @description The environment it comes from, when its Stage takes versions from an upstream Stage */
+            from?: string;
+            /** @description The id of the ladder its Stage is on */
+            ladder?: string;
+            /** @description The operation */
+            name: string;
+            namespace: string;
+            phase: string;
+            /** @description While verifying: the verify gates that passed of those the Stage runs */
+            progress?: components["schemas"]["MovingProgress"];
+            /** @description Why it waits, or what it is doing, in words */
+            reason?: string;
+            service: string;
+            stage: string;
+            /**
+             * @description moving: planned or applying; verifying: applied, its verify gates running; waiting: held for a person at the gate into the environment
+             * @enum {string}
+             */
+            state: "moving" | "verifying" | "waiting";
+            type: string;
+            /** @description The version it moves to, when its artifact could be read */
+            version?: string;
+        };
+        MovingProgress: {
+            /** Format: int64 */
+            done: number;
+            /** Format: int64 */
+            total: number;
         };
         ObservedRuntime: {
             containerImages?: string[] | null;
@@ -10674,6 +10755,25 @@ export interface components {
             required?: boolean;
             type: string;
             value: string;
+        };
+        SegmentGate: {
+            /** @description The rule, in words */
+            rule: string;
+            /**
+             * Format: int64
+             * @description How many of the step's Stages run this gate
+             */
+            stages: number;
+            /**
+             * @description holding: a change on this step is held by this gate now; unknown: a change's verdict on it is Unknown, never counted as passed; clear: nothing on this step waits on it
+             * @enum {string}
+             */
+            state: "clear" | "holding" | "unknown";
+            /**
+             * @description check: the contract check; impact: no consumer breaks; readiness: the declared readiness meets its minimum (production); person: a person approves; verify: the Stage's own verify gates; soak: the window the verify gates judge
+             * @enum {string}
+             */
+            type: "check" | "impact" | "readiness" | "person" | "verify" | "soak";
         };
         ServiceDetails: {
             breaks?: components["schemas"]["BreakInfo"][] | null;
