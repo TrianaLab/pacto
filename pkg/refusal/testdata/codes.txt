@@ -95,6 +95,7 @@ TierNotTunable
 OfferingAcceptanceUnknown
 ParameterRequired
 BlockSignatureUnverified
+BlockPublisherNotTrusted
 OfferingWithoutProducer
 ProducerNotFound
 ProducerVersionMissing

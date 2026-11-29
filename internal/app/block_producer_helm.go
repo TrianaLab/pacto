@@ -149,12 +149,13 @@ func (pl producerPlanner) helmEntry(ctx context.Context, index, chart, version s
 // helmProvenance is the provenance gate of tgz, read from chartURL.prov:
 // verified when its clearsigned files entry is tgz's sha256 and its signer
 // is a publisher trusted for producer; held for a person when the chart
-// ships no .prov, the trusted publishers were not read or the signer is
-// none of them. A .prov that is malformed, covers another file or whose
-// signature does not verify is refused.
+// ships no .prov (BlockSignatureUnverified) or when the trusted publishers
+// were not read or the signer is none of them (BlockPublisherNotTrusted).
+// A .prov that is malformed, covers another file or whose signature does
+// not verify is refused.
 func (pl producerPlanner) helmProvenance(ctx context.Context, chartURL string, tgz []byte) (block.GateResult, error) {
-	held := func(why string) (block.GateResult, error) {
-		return block.GateResult{Gate: "provenance", Verdict: "held for a person: " + why, Code: refusal.BlockSignatureUnverified}, nil
+	held := func(code refusal.Code, why string) (block.GateResult, error) {
+		return block.GateResult{Gate: "provenance", Verdict: "held for a person: " + why, Code: code}, nil
 	}
 	refused := func(why string) (block.GateResult, error) {
 		return block.GateResult{}, refusal.New(refusal.BlockSignatureUnverified, "start", chartURL+".prov "+why)
@@ -162,7 +163,7 @@ func (pl producerPlanner) helmProvenance(ctx context.Context, chartURL string, t
 	prov, err := pl.fetch(ctx, chartURL+".prov", helmProvLimit)
 	switch {
 	case errors.Is(err, errHelmNotFound):
-		return held(chartURL + " ships no .prov, so no publisher signed it")
+		return held(refusal.BlockSignatureUnverified, chartURL+" ships no .prov, so no publisher signed it")
 	case err != nil:
 		return block.GateResult{}, refusal.New(refusal.RegistryUnreadable, "start", "reading "+chartURL+".prov: "+err.Error())
 	}
@@ -175,12 +176,12 @@ func (pl producerPlanner) helmProvenance(ctx context.Context, chartURL string, t
 	}
 	keys, read := pl.publisherKeys(ctx)
 	if !read {
-		return held("the publishers trusted for producer were not read")
+		return held(refusal.BlockPublisherNotTrusted, "the publishers trusted for producer were not read")
 	}
 	signer, err := b.VerifySignature(keys, nil)
 	switch {
 	case errors.Is(err, pgperrors.ErrUnknownIssuer):
-		return held("its signer is no publisher trusted for producer")
+		return held(refusal.BlockPublisherNotTrusted, "its signer is no publisher trusted for producer")
 	case err != nil:
 		return refused("does not verify: " + err.Error())
 	}

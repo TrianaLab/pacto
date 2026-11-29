@@ -403,3 +403,13 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: "pending: 515-S5b P11"
+  - name: producer publisher not trusted
+    fixture: ""
+    input: "a Helm https import (--start import:https://<repo>/<chart>@<version>) whose .prov verifies the chart but is signed by a key no blocks.publishers entry listing producer holds, or the trusted publishers could not be read (BlockPublisherNotTrusted in the plan's needsPerson)"
+    form: "pending: #600"
+    mcp: "pending: 510-S10"
+    check: n/a
+    plan: BlockPublisherNotTrusted
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 515-S5b P11"

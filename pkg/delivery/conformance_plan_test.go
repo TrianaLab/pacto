@@ -47,6 +47,8 @@ var planElsewhere = map[string]string{
 	"privileged field exposed":                     "pkg/block TestPrivilegedEnumNeedsPerson",
 	"producer resource not allowed":                "pkg/block TestOfferingInventoryAtPlanAndPublish",
 	"offering without producer for an environment": "pkg/block TestOfferingProducersFallbackWithoutAvailability",
+	"producer change on a production member":       "internal/app TestProducerPlanProductionNeedsPerson",
+	"producer publisher not trusted":               "internal/app TestProducerUntrustedPublisherHeld",
 }
 
 // conformancePlanner is a planner that plans nothing: the rows are judged

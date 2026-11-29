@@ -124,10 +124,11 @@ func provenanceGate(p block.Plan) block.GateResult {
 	return block.GateResult{}
 }
 
-func held(p block.Plan) bool {
+// held is whether p's provenance gate holds it for a person with code.
+func held(p block.Plan, code refusal.Code) bool {
 	g := provenanceGate(p)
-	return g.Code == refusal.BlockSignatureUnverified && strings.HasPrefix(g.Verdict, "held for a person") &&
-		len(p.NeedsPerson) == 1 && p.NeedsPerson[0] == refusal.BlockSignatureUnverified
+	return g.Code == code && strings.HasPrefix(g.Verdict, "held for a person") &&
+		len(p.NeedsPerson) == 1 && p.NeedsPerson[0] == code
 }
 
 func TestHelmHTTPSIsImportedByDigest(t *testing.T) {
@@ -226,13 +227,13 @@ func TestHelmUnsignedHeld(t *testing.T) {
 	repo, _ := signedRepo(t, key)
 	delete(repo, helmChartURL+".prov")
 	p, err := helmKernel(repo, openpgp.EntityList{key}, true).PlanChange(t.Context(), importNginx("reg.io/acme", helmRepoURL+"/nginx@1.2.3"))
-	if err != nil || !held(p) || !strings.Contains(provenanceGate(p).Verdict, "ships no .prov") {
+	if err != nil || !held(p, refusal.BlockSignatureUnverified) || !strings.Contains(provenanceGate(p).Verdict, "ships no .prov") {
 		t.Fatal(err, p.Gates, p.NeedsPerson)
 	}
 	// Signed, but the trusted publishers were not read: held, never verified.
 	repo, _ = signedRepo(t, key)
 	p, err = helmKernel(repo, nil, false).PlanChange(t.Context(), importNginx("reg.io/acme", helmRepoURL+"/nginx@1.2.3"))
-	if err != nil || !held(p) || !strings.Contains(provenanceGate(p).Verdict, "were not read") {
+	if err != nil || !held(p, refusal.BlockPublisherNotTrusted) || !strings.Contains(provenanceGate(p).Verdict, "were not read") {
 		t.Fatal(err, p.Gates)
 	}
 	// The planner Pacto wires reads none yet.
@@ -263,11 +264,11 @@ func TestProducerUntrustedPublisherHeld(t *testing.T) {
 	t.Parallel()
 	repo, _ := signedRepo(t, pgpKey(t, "stranger"))
 	p, err := helmKernel(repo, openpgp.EntityList{pgpKey(t, "bitnami")}, true).PlanChange(t.Context(), importNginx("reg.io/acme", helmRepoURL+"/nginx@1.2.3"))
-	if err != nil || !held(p) || !strings.Contains(provenanceGate(p).Verdict, "no publisher trusted for producer") {
+	if err != nil || !held(p, refusal.BlockPublisherNotTrusted) || !strings.Contains(provenanceGate(p).Verdict, "no publisher trusted for producer") {
 		t.Fatal(err, p.Gates)
 	}
 	// No publisher trusted at all holds it the same way.
-	if p, err = helmKernel(repo, nil, true).PlanChange(t.Context(), importNginx("reg.io/acme", helmRepoURL+"/nginx@1.2.3")); err != nil || !held(p) {
+	if p, err = helmKernel(repo, nil, true).PlanChange(t.Context(), importNginx("reg.io/acme", helmRepoURL+"/nginx@1.2.3")); err != nil || !held(p, refusal.BlockPublisherNotTrusted) {
 		t.Fatal(err, p.Gates)
 	}
 }
