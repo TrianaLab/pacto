@@ -131,3 +131,20 @@ func TestGoldenPathEdges(t *testing.T) {
 		t.Errorf("dashboard parts without a dashboard or two markers:\n%s", body)
 	}
 }
+
+// TestGoldenPathUncheckedIsUnknown: a part the plan could not check reads
+// unknown, never clean, and no upgrade command is offered without a planner.
+func TestGoldenPathUncheckedIsUnknown(t *testing.T) {
+	p := &Plan{GoldenPaths: []GoldenPathChange{{Name: "go-http", From: "1.0.0", To: "1.1.0",
+		Unchecked: []string{UncheckedUsage, UncheckedUpgrade, UncheckedVariables, UncheckedTemplateFiles}}}}
+	body := RenderComment(p, commentOpts).Body
+	for _, want := range []string{"services created from it unknown", "variables-unknown-" + colourGrey,
+		"template%20files-unknown-" + colourGrey, "- ? Sensitive template files were not checked"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(body, "✓") || strings.Contains(body, "--upgrade-origin") || strings.Contains(body, "0 services") {
+		t.Errorf("unknown read as clean:\n%s", body)
+	}
+}

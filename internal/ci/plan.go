@@ -2,6 +2,7 @@ package ci
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/impact"
@@ -193,7 +194,21 @@ type GoldenPathChange struct {
 	OfferingsAdded   []string          `json:"offeringsAdded,omitempty"`
 	OfferingsRemoved []string          `json:"offeringsRemoved,omitempty"`
 	NewServiceFiles  []FileNote        `json:"newServiceFiles,omitempty"`
+	// Unchecked names the parts the plan could not check (Unchecked…
+	// constants): the comment reads each as unknown, never as clean.
+	Unchecked []string `json:"unchecked,omitempty"`
 }
+
+// The parts of a golden-path change a plan may leave unchecked.
+const (
+	UncheckedUsage         = "usage"
+	UncheckedUpgrade       = "upgrade"
+	UncheckedVariables     = "variables"
+	UncheckedTemplateFiles = "templateFiles"
+)
+
+// unchecked reports whether the plan left part of g unchecked.
+func (g GoldenPathChange) unchecked(part string) bool { return slices.Contains(g.Unchecked, part) }
 
 // Usage is how many services a golden path revision created, and the first
 // of their names.

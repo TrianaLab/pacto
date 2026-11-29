@@ -40,7 +40,11 @@ func goldenHeading(g GoldenPathChange) string {
 	for _, u := range g.Usage {
 		n += u.Services
 	}
-	return "⚠ Golden path " + mdCode(g.Name) + " " + ver(g.From) + " → " + ver(g.To) + " · " + count(n, "service") + " created from it"
+	created := count(n, "service") + " created from it"
+	if g.unchecked(UncheckedUsage) {
+		created = "services created from it unknown"
+	}
+	return "⚠ Golden path " + mdCode(g.Name) + " " + ver(g.From) + " → " + ver(g.To) + " · " + created
 }
 
 // goldenBadges are the variables, upgrade and template files badges.
@@ -56,6 +60,9 @@ func goldenBadges(g GoldenPathChange) string {
 			vars = badge("variables", strconv.Itoa(total(c.CompatibleTotal, c.Compatible))+" compatible", colourGreen)
 		}
 	}
+	if g.unchecked(UncheckedVariables) {
+		vars = badge("variables", "unknown", colourGrey)
+	}
 	upgrade := badge("upgrade", "not sampled", colourGrey)
 	if g.Sampled > 0 {
 		colour := colourGreen
@@ -65,8 +72,11 @@ func goldenBadges(g GoldenPathChange) string {
 		upgrade = badge("upgrade", strconv.Itoa(g.Sampled-g.Conflicted)+" clean · "+count(g.Conflicted, "conflict"), colour)
 	}
 	files := badge("template files", "none sensitive", colourGreen)
-	if len(g.Sensitive) > 0 {
+	switch {
+	case len(g.Sensitive) > 0:
 		files = badge("template files", strconv.Itoa(len(g.Sensitive))+" sensitive", colourApproval)
+	case g.unchecked(UncheckedTemplateFiles):
+		files = badge("template files", "unknown", colourGrey)
 	}
 	return vars + " " + upgrade + " " + files
 }
@@ -111,6 +121,9 @@ func goldenBlocks(o CommentOptions, g GoldenPathChange) []block {
 	bs = append(bs, block{text: safetySection(g), drop: dropRefusals})
 	if len(g.NewServiceFiles) > 0 {
 		bs = append(bs, block{text: newFilesDetails(g), drop: dropReadiness})
+	}
+	if g.unchecked(UncheckedUpgrade) {
+		return bs // no upgrade planner: no command to plan one with
 	}
 	return append(bs, block{text: upgradeDetails(o, g), drop: dropAgent})
 }
@@ -184,7 +197,11 @@ func upgradeSection(g GoldenPathChange) string {
 func safetySection(g GoldenPathChange) string {
 	var b strings.Builder
 	b.WriteString("\n### Template file safety\n\n")
-	if len(g.Sensitive) == 0 {
+	switch {
+	case len(g.Sensitive) > 0:
+	case g.unchecked(UncheckedTemplateFiles):
+		b.WriteString("- ? Sensitive template files were not checked: review `.github/workflows/`, CI config, `CODEOWNERS` and `Dockerfile` changes by hand.\n")
+	default:
 		b.WriteString("- ✓ No sensitive template file changes.\n")
 	}
 	for _, f := range g.Sensitive {
