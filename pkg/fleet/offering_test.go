@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -352,13 +353,29 @@ func snippetFor(t *testing.T, raw RawRevision) *ConsumeSnippet {
 	return o.Providers.Items[0].Consume
 }
 
-func TestConsumeSnippet_DependencyRange(t *testing.T) {
+// TestSnippetPinsDigest: a revision read from the repository consumers
+// reference is pinned to its version and digest, the range kept in
+// compatibility; one read elsewhere (a local directory) has no digest that
+// repository serves, so its reference stays unpinned and asks for pacto
+// lock.
+func TestSnippetPinsDigest(t *testing.T) {
 	c := svc24("postgresql", "16.0.1", "postgresql")
 	c.Workload = contract.WorkloadService
-	sn := snippetFor(t, ociRev("ghcr.io/trianalab/pacto", c, nil))
-	want := "dependencies:\n  - name: postgresql\n    ref: oci://ghcr.io/trianalab/pacto/postgresql\n    required: true\n    compatibility: \"^16.0.0\"\n"
-	if sn == nil || sn.YAML != want || sn.Compatibility != "^16.0.0" {
+	c.Configurations = []contract.Configuration{{Name: "provisioning", Schema: "s.json", Required: true}}
+	raw := ociRev("ghcr.io/trianalab/pacto", c, nil)
+	sn := snippetFor(t, raw)
+	pinned := "oci://ghcr.io/trianalab/pacto/postgresql:16.0.1@" + testDigest("ghcr.io/trianalab/pacto", "postgresql", "16.0.1")
+	want := "dependencies:\n  - name: postgresql\n    ref: " + pinned + "\n    required: true\n    compatibility: \"^16.0.0\"\n" +
+		"# values and configuration need pactoVersion \"2.4\"\nconfigurations:\n  - name: postgresql\n    ref: " + pinned + "\n    required: true\n"
+	if sn == nil || sn.YAML != want || sn.Compatibility != "^16.0.0" || sn.Ref != "oci://ghcr.io/trianalab/pacto/postgresql" ||
+		sn.Entries.Dependency.Ref != pinned || sn.Entries.Configurations[0].Ref != pinned {
 		t.Errorf("snippet = %+v, want %q", sn, want)
+	}
+	raw.RequestedRef = "file:///src/postgresql"
+	c.Publish = &contract.Publish{Bundle: "oci://ghcr.io/trianalab/pacto/postgresql"}
+	if sn := snippetFor(t, raw); sn == nil || sn.Entries.Dependency.Ref != "oci://ghcr.io/trianalab/pacto/postgresql" ||
+		sn.Entries.Configurations[0].Ref != "oci://ghcr.io/trianalab/pacto/postgresql:16.0.1" || !strings.Contains(sn.YAML, "run pacto lock to pin the reference") {
+		t.Errorf("local: snippet = %+v", sn)
 	}
 }
 
@@ -397,8 +414,8 @@ func TestConsumeSnippet_ConfigurationNamedAfterProvider(t *testing.T) {
 	c := svc24("platform-app-config", "1.0.0", "shared-config")
 	c.Configurations = []contract.Configuration{{Name: "app", Schema: "s.json", Required: true}}
 	sn := snippetFor(t, ociRev("ghcr.io/acme", c, nil))
-	want := "# values and configuration need pactoVersion \"2.4\"; run pacto lock to pin the reference\n" +
-		"configurations:\n  - name: platform-app-config\n    ref: oci://ghcr.io/acme/platform-app-config:1.0.0\n    required: true\n"
+	want := "# values and configuration need pactoVersion \"2.4\"\n" +
+		"configurations:\n  - name: platform-app-config\n    ref: oci://ghcr.io/acme/platform-app-config:1.0.0@" + testDigest("ghcr.io/acme", "platform-app-config", "1.0.0") + "\n    required: true\n"
 	if sn == nil || sn.YAML != want {
 		t.Errorf("snippet = %+v, want %q", sn, want)
 	}
@@ -741,15 +758,16 @@ func pgOffering() *contract.Contract {
 func TestConsumeSnippet_BothFormsWithValues(t *testing.T) {
 	files := fstest.MapFS{"configuration/schema.json": {Data: []byte(pgSchema)}}
 	sn := snippetFor(t, ociRev("ghcr.io/trianalab/pacto", pgOffering(), files))
+	pinned := "oci://ghcr.io/trianalab/pacto/postgresql:16.1.0@" + testDigest("ghcr.io/trianalab/pacto", "postgresql", "16.1.0")
 	want := `dependencies:
   - name: postgresql
-    ref: oci://ghcr.io/trianalab/pacto/postgresql
+    ref: ` + pinned + `
     required: true
     compatibility: "^16.0.0"
-# values and configuration need pactoVersion "2.4"; run pacto lock to pin the reference
+# values and configuration need pactoVersion "2.4"
 configurations:
   - name: postgresql
-    ref: oci://ghcr.io/trianalab/pacto/postgresql:16.1.0
+    ref: ` + pinned + `
     required: true
     values:
       size: "medium" # required string, one of small|medium|large, default medium
@@ -777,12 +795,13 @@ func TestConsumeSnippet_SelectorOnlyForSeveralConfigurations(t *testing.T) {
 	c := svc24("platform-app-config", "1.0.0", "shared-config")
 	c.Configurations = []contract.Configuration{{Name: "app", Schema: "a.json", Required: true}, {Name: "extra", Schema: "a.json"}}
 	sn := snippetFor(t, ociRev("ghcr.io/acme", c, nil))
-	if sn == nil || !strings.Contains(sn.YAML, "  - name: platform-app-config\n    ref: oci://ghcr.io/acme/platform-app-config:1.0.0\n    configuration: app\n    required: true\n") || strings.Contains(sn.YAML, "extra") {
+	pinned := "oci://ghcr.io/acme/platform-app-config:1.0.0@" + testDigest("ghcr.io/acme", "platform-app-config", "1.0.0")
+	if sn == nil || !strings.Contains(sn.YAML, "  - name: platform-app-config\n    ref: "+pinned+"\n    configuration: app\n    required: true\n") || strings.Contains(sn.YAML, "extra") {
 		t.Errorf("one required of two: %+v", sn)
 	}
 	c.Configurations[1].Required = true
 	sn = snippetFor(t, ociRev("ghcr.io/acme", c, nil))
-	if sn == nil || !strings.Contains(sn.YAML, "  - name: platform-app-config-app\n") || !strings.Contains(sn.YAML, "  - name: platform-app-config-extra\n    ref: oci://ghcr.io/acme/platform-app-config:1.0.0\n    configuration: extra\n") {
+	if sn == nil || !strings.Contains(sn.YAML, "  - name: platform-app-config-app\n") || !strings.Contains(sn.YAML, "  - name: platform-app-config-extra\n    ref: "+pinned+"\n    configuration: extra\n") {
 		t.Errorf("two required: %+v", sn)
 	}
 }
@@ -994,19 +1013,19 @@ func TestServiceDetailCurrentRevisionUnchanged(t *testing.T) {
 	}
 }
 
-// The consume snippet never copies a writeOnly property's default, in the
-// values or in the comment.
-func TestConsumeSnippetOmitsWriteOnlyDefault(t *testing.T) {
+// TestSnippetNeverInlinesSensitive: the consume snippet sets a writeOnly
+// property from a Secret reference placeholder, never a literal (its
+// default, an enum value or an empty value), and lists it as missing.
+func TestSnippetNeverInlinesSensitive(t *testing.T) {
+	want := "    values:\n      DB_PASSWORD: {secretKeyRef: {name: <secret>, key: DB_PASSWORD}} # required string, sensitive: name the Secret that holds it\n"
+	ref := map[string]any{"secretKeyRef": map[string]any{"name": "<secret>", "key": "DB_PASSWORD"}}
 	schema := `{"required":["DB_PASSWORD"],"properties":{"DB_PASSWORD":{"type":"string","writeOnly":true,"default":"hunter2"}}}`
-	values, missing, block := valuesSkeleton([]byte(schema), "s.json")
-	if values["DB_PASSWORD"] != "" || len(missing) != 0 || block != "    values:\n      DB_PASSWORD: \"\" # required string, sensitive\n" {
-		t.Errorf("values %v, missing %v, block %q", values, missing, block)
-	}
-	// An enum is no candidate either: nothing fits, so the consumer sets it.
 	enum := `{"required":["DB_PASSWORD"],"properties":{"DB_PASSWORD":{"type":"string","writeOnly":true,"enum":["hunter2"]}}}`
-	if _, missing, block := valuesSkeleton([]byte(enum), "s.json"); len(missing) != 1 || strings.Contains(block, "hunter2") ||
-		!strings.Contains(block, "# DB_PASSWORD: required string, sensitive, set a value") {
-		t.Errorf("enum: missing %v, block %q", missing, block)
+	for _, s := range []string{schema, enum} {
+		values, missing, block := valuesSkeleton([]byte(s), "s.json")
+		if !reflect.DeepEqual(values["DB_PASSWORD"], ref) || !slices.Equal(missing, []string{"DB_PASSWORD"}) || block != want {
+			t.Errorf("values %v, missing %v, block %q", values, missing, block)
+		}
 	}
 	files := fstest.MapFS{"configuration/schema.json": {Data: []byte(schema)}}
 	q := buildDomainSnap(t, "oci", &Collection{Revisions: []RawRevision{ociRev("ghcr.io/trianalab/pacto", pgOffering(), files)}})
@@ -1033,5 +1052,11 @@ func TestConsumeSnippetOmitsDefaultHoldingWriteOnly(t *testing.T) {
 		if strings.Contains(fmt.Sprint(values), "hunter2") || strings.Contains(block, "hunter2") || !strings.Contains(block, "sensitive") {
 			t.Errorf("values %v, block %q", values, block)
 		}
+	}
+}
+
+func TestVersionedRefWithoutVersion(t *testing.T) {
+	if got := versionedRef("oci://r/pg", ""); got != "oci://r/pg" {
+		t.Errorf("got %q", got)
 	}
 }

@@ -146,6 +146,19 @@ describe('ServiceEntity: a golden path', () => {
     done();
   });
 
+  it('says the golden path declares no readiness checks only when it declares none', async () => {
+    let { target, done } = await render(detail(PATH, 'http-service', { template: template({ noReadiness: true }) }, { template: true }));
+    const line = target.querySelector('[data-testid="golden-path-no-readiness"]') as HTMLElement;
+    expect(line.textContent).toContain('No readiness checks');
+    const btn = line.querySelector('.help-btn') as HTMLButtonElement;
+    btn.focus(); flushSync();
+    expect((line.querySelector('.prov-tip') as HTMLElement).textContent).toContain('Services created from it start without readiness checks.');
+    done();
+    ({ target, done } = await render(detail(PATH, 'http-service', { template: template() }, { template: true })));
+    expect(target.querySelector('[data-testid="golden-path-no-readiness"]')).toBeNull();
+    done();
+  });
+
   it('says Not checked, with no signer note, when no source checks signatures', async () => {
     const { target, done } = await render(detail(PATH, 'http-service', { template: template({ signature: undefined }) }, { template: true }));
     const sig = target.querySelector('[data-testid="golden-path-signature"]')!;

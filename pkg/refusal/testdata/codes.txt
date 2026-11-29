@@ -100,6 +100,12 @@ SlotRequired
 SlotTypeMismatch
 DefaultOutOfRange
 ParameterPrivileged
+HostNotAllowed
+IssuerNotAllowed
+IdentityProviderNotAllowed
+PublicRouteWithoutTLS
+SchemaTooLarge
+OfferingRefNotPinned
 NoPrincipal
 SelfPrincipal
 NotAPerson
@@ -194,3 +200,6 @@ IdentityRequired
 ArgumentInvalid
 InterfaceUnavailable
 CallFailed
+ALLOWED_LIST_UNCHECKED
+DEPENDENCY_OFFERING_UNCHECKED
+SECRET_VALUE_UNCHECKED

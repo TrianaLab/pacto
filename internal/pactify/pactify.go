@@ -22,6 +22,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/trianalab/pacto/v4/internal/discover"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -116,6 +117,9 @@ type Template struct {
 	// Find resolves a plugin name to the binary Run executes. Nil is
 	// plugin.Find.
 	Find func(name string) (string, error)
+	// Now dates the readiness the created service starts with. Zero is the
+	// time of the run.
+	Now time.Time
 }
 
 // Inferred is a service this one was seen calling at runtime.

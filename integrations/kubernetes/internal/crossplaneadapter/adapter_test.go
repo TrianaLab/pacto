@@ -22,6 +22,7 @@ import (
 	k8svalidation "k8s.io/apimachinery/pkg/util/validation"
 	sigsyaml "sigs.k8s.io/yaml"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/xrdoffering"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 )
@@ -410,5 +411,38 @@ func TestAdapterWritesBlockLabels(t *testing.T) {
 	}
 	if why := labelBlock(render(t, c, "staging", 1), c, svc, "staging", ""); !strings.Contains(why, "ObjectNotLabeled") && !strings.Contains(why, "block-version") {
 		t.Errorf("why = %q", why)
+	}
+}
+
+// TestRenderResolvesAnnotatedOffering pins that the adapter and the mapper
+// resolve an offering slug with one rule: the annotation names http-route and
+// oidc-auth, and postgresql keeps its kind.
+func TestRenderResolvesAnnotatedOffering(t *testing.T) {
+	named := func(kind, plural, annotation string) unstructured.Unstructured {
+		x := xrd(t, "xrd-v2.yaml")
+		x.SetName(plural + ".catalog.pacto.trianalab.io")
+		_ = unstructured.SetNestedField(x.Object, kind, "spec", "names", "kind")
+		_ = unstructured.SetNestedField(x.Object, plural, "spec", "names", "plural")
+		if annotation != "" {
+			x.SetAnnotations(map[string]string{xrdoffering.SlugAnnotation: annotation})
+		}
+		return x
+	}
+	all := []unstructured.Unstructured{named("Route", "routes", "http-route"),
+		named("OIDCAuth", "oidcauths", "oidc-auth"), named("PostgreSQL", "postgresqls", "")}
+	for i, offering := range []string{"http-route", "oidc-auth", "postgresql"} {
+		o, err := xrdoffering.Map(&all[i], nil, "6.5.0")
+		if err != nil || o.Slug != offering {
+			t.Fatalf("mapper slug %q, err %v, want %q", o.Slug, err, offering)
+		}
+		c := change(delivery.ProvisionCreate)
+		c.Offering = offering
+		obj, err := Render(c, nil, classes, svc, "staging", 1, "r", all)
+		if err != nil {
+			t.Fatalf("%s: %v", offering, err)
+		}
+		if obj.GetKind() != all[i].Object["spec"].(map[string]any)["names"].(map[string]any)["kind"] {
+			t.Errorf("%s rendered kind %s", offering, obj.GetKind())
+		}
 	}
 }

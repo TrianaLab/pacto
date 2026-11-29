@@ -1,0 +1,3 @@
+version: v1.10.0
+chart: oci://docker.io/envoyproxy/gateway-helm
+digest: sha256:dcb82a14c04b426615a71d97222c7edf9f5ff58b800d241e71ac5784ae6dc7b7

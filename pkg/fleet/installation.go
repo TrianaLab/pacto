@@ -1,10 +1,13 @@
 package fleet
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // Provenance and completeness of an installation part. host is a fact the
@@ -63,6 +66,9 @@ type InstallationDeclared struct {
 	ClusterID string
 	AsOf      time.Time
 	Source    string
+	// Allowed is the installation's allowed lists; nil when the operator
+	// does not advertise them, which leaves every list unread.
+	Allowed *validation.AllowedLists
 }
 
 // InstallationInput is what a host knows when it answers: the declared block
@@ -95,6 +101,18 @@ type InstallationInput struct {
 	JoinSource  string
 	JoinAsOf    *time.Time
 	Now         time.Time
+}
+
+// DeclaredInstallations is the one installation cfg reads (see
+// [InstallationInput.Declared]), as the input an allowed-values read takes
+// (see [EntityFilter.Installations] and [Query.EnvironmentAllowed]); nil
+// when cfg is nil.
+func DeclaredInstallations(ctx context.Context, cfg func(context.Context) (*InstallationDeclared, SourceState)) []InstallationInput {
+	if cfg == nil {
+		return nil
+	}
+	d, st := cfg(ctx)
+	return []InstallationInput{{Declared: d, DeclaredState: &st}}
 }
 
 // Installation is how this installation runs, each part with where Pacto

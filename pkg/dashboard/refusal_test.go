@@ -53,7 +53,9 @@ func publishedEnum(t *testing.T, component string) []string {
 func TestOpenAPIRefusalEnumIsCatalog(t *testing.T) {
 	var all []string
 	for _, e := range refusal.Catalog() {
-		all = append(all, string(e.Code))
+		if e.Family != refusal.FamilyInfo { // a note is never a refusal
+			all = append(all, string(e.Code))
+		}
 	}
 	for _, c := range []string{"AcceptRefusal", "CreateServiceRefusal", "PublishRefusal"} {
 		if got := publishedEnum(t, c); !slices.Equal(got, all) {

@@ -130,6 +130,12 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `SlotTypeMismatch` | Pacto checked the block that fills a slot and it is of another kind than the slot names | fill the slot with a block of the kind it names | `pacto_block_get` |
 | `DefaultOutOfRange` | Pacto checked each default of the block's parameters against its own node and one is outside it | set the default inside the bounds, enum, type or pattern of its node | `pacto_block_get` |
 | `ParameterPrivileged` | Pacto checked the offering's parameters and one exposes a field that grants access, so a person approves its values | a person publishes: pacto block publish &lt;kind&gt;/&lt;name&gt; | `pacto_block_get` |
+| `HostNotAllowed` | Pacto checked the host against the installation's allowed domains, or the hosts other services hold, and it is outside them or held | use a host under the installation's allowed domains, or ask the platform team to add the domain to idp.allowed.domains | `pacto_check` |
+| `IssuerNotAllowed` | Pacto checked the certificate issuer against the installation's allowed issuers and it is not among them | use one of the installation's allowed issuers, or ask the platform team to add it to idp.allowed.issuers | `pacto_check` |
+| `IdentityProviderNotAllowed` | Pacto checked the identity provider against the installation's allowed identity providers and it is not among them | use one of the installation's allowed identity providers, or ask the platform team to add it to idp.allowed.identityProviders | `pacto_check` |
+| `PublicRouteWithoutTLS` | Pacto checked the route against the offering's rule for public routes and it is public without TLS | name a certificate configuration in tls.certificate, or make the route internal | `pacto_check` |
+| `SchemaTooLarge` | Pacto checked the size of the offering's parameter schema before compiling it and it nests deeper than 32 schemas or declares more than 256 properties | split the offering, or flatten its parameter schema within the bounds | `pacto_check` |
+| `OfferingRefNotPinned` | Pacto checked the reference to the offering and it names no digest, so what it resolves to may change: an error under the platform profile, a warning elsewhere | `pacto lock` | `pacto_check` |
 
 ## Delivery
 
@@ -246,3 +252,11 @@ These codes say Pacto could not finish a call; a call that fails may or may not 
 | `ArgumentInvalid` | An argument of the call is missing or not valid | fix the argument the path names and call again | the same tool with a valid argument |
 | `InterfaceUnavailable` | The interface the tool calls is not available from this server | `pacto fleet get <service>` | `pacto_fleet_get` |
 | `CallFailed` | Pacto could not finish the call; whether it wrote anything is unknown | read back before you retry: pacto declare &lt;service&gt; --registry &lt;registry&gt; or pacto delivery get &lt;operation&gt; | `pacto_delivery_get, pacto_fleet_get or pacto_declare {"dry_run":true}` |
+
+## Notes Pacto reports
+
+| Code | What Pacto checked | Next | MCP |
+|---|---|---|---|
+| `ALLOWED_LIST_UNCHECKED` | Pacto checked for the installation list a field names and read none: the plan checks the value against the list of the installation its environment targets | plan the change against its environment: the gate reads that installation's list | `pacto_check` |
+| `DEPENDENCY_OFFERING_UNCHECKED` | Pacto checked the configuration a field names and could not resolve it, so whether it provides the offering the field asks for is unknown | resolve the configuration's ref, then pacto validate --closure | `pacto_check` |
+| `SECRET_VALUE_UNCHECKED` | Pacto checked a field set from a Secret reference: it never reads the value behind it, so the field's constraints were not checked against that value | a person checks the Secret's value against the field's constraints | `pacto_check` |

@@ -182,6 +182,8 @@ export function installScaleFixture(): void {
         r.lifecycle = ['deprecated', 'sunset', 'supported', 'unknown'][i % 4];
         r.consumers = 1200 + i; r.failedRequests = i % 2 ? 0 : 340 + i;
         if (i % 2) { r.hiddenConsumers = 1234; r.hiddenProviders = 12; r.targetsUnknown = true; r.targets = 0; }
+        // 515-S8: three long publishers and more than the row lists.
+        r.publishers = [longName('publisher-a'), longName('publisher-b'), longName('publisher-c')]; r.publishersMore = 7;
       });
       const ag = doc.aggregate as Record<string, unknown> | undefined;
       // Only the bare failed list is the figure's: a failed list narrowed further keeps the engine's answer.
@@ -307,6 +309,11 @@ export function installScaleFixture(): void {
         r.group = { ...g, label: `Argo CD Application ${longName(`group-${String(r.key)}`)}`.padEnd(200, 'x').slice(0, 200) };
         r.repository = `https://github.com/${longName(`repository-${String(r.key)}`)}`.padEnd(300, 'y').slice(0, 300);
       }
+    }
+    // 515-S8: one golden path whose services start without readiness checks.
+    if (route === '/api/fleet/entities' && q.get('template') === 'only') {
+      const first = (doc.entities as Record<string, unknown>[] | undefined)?.[0];
+      if (first) first.noReadiness = true;
     }
     // Inferred golden paths a catalog holds (515-S7): 30 rows with names near 63
     // characters, long titles, 200-character summaries and long hosts, half with a link,

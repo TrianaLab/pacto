@@ -18,6 +18,7 @@ import (
 	"io"
 	"net/http"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -119,6 +120,10 @@ type outcome struct {
 	mismatches []string
 	wrap       string
 	why        string
+	// expiresAt and reason are what the object's status says: when it stops
+	// being usable unless renewed, and why it is not Ready.
+	expiresAt *time.Time
+	reason    string
 }
 
 // Start ticks every Interval until ctx ends. A failed tick is logged and
@@ -249,6 +254,9 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	if why != "" || err != nil {
 		return outcome{why: why}, err
 	}
+	if c.Values, err = resolveDependencyRefs(c.Values, sch.doc, p.Environment, renderedBy(p)); err != nil {
+		return outcome{why: err.Error()}, nil
+	}
 	if existing == nil || !appliedBy(existing, p, c) {
 		if why, err := r.write(ctx, ri, existing, p, c, sch, xrds, kind); why != "" || err != nil {
 			return outcome{why: why}, err
@@ -258,11 +266,25 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	if err != nil {
 		return outcome{}, err
 	}
-	o := outcome{phase: Phase(obj), ref: ref}
+	expires, unreadExpiry := statusExpiry(obj)
+	o := outcome{phase: Phase(obj), ref: ref, expiresAt: expires, reason: reportReason(obj, unreadExpiry)}
 	if o.phase == evidence.PhaseReady {
 		o.mismatches = Mismatches(c.Values, obj, sch.sensitive)
 	}
 	return o, nil
+}
+
+// renderedBy names the object each configuration of p's consumer renders
+// in p's environment (delivery.ResourceName), none for one p deletes.
+func renderedBy(p delivery.ProvisionIntent) func(string) (string, bool) {
+	return func(configuration string) (string, bool) {
+		if slices.ContainsFunc(p.Changes, func(c delivery.ProvisionIntentChange) bool {
+			return c.Configuration == configuration && c.Action == delivery.ProvisionDelete
+		}) {
+			return "", false
+		}
+		return delivery.ResourceName(p.Service.Domain, p.Service.Name, configuration, p.Environment), true
+	}
 }
 
 // write creates or server-side applies the object c asks for, when Writable
@@ -423,7 +445,8 @@ func (r *Runner) envelope(p delivery.ProvisionIntent, c delivery.ProvisionIntent
 	var obs evidence.Observation
 	if o.why == "" {
 		obs = evidence.NewResourceProvisioned(use, evidence.ProvisionedObservation{Provider: provider(c), ExternalRef: o.ref,
-			Phase: o.phase, Environment: p.Environment, UsageNotReported: true, Mismatches: o.mismatches, Wrap: o.wrap}, prov)
+			Phase: o.phase, Environment: p.Environment, UsageNotReported: true, Mismatches: o.mismatches, Wrap: o.wrap,
+			ExpiresAt: o.expiresAt, Reason: o.reason}, prov)
 	} else {
 		use.Environment = p.Environment
 		obs, _ = evidence.NewUnobserved(evidence.ResourceProvisioned, use, evidence.Insufficient, prov) // never Observed: no error

@@ -2058,6 +2058,10 @@ type ProvisioningRecord struct {
 	// Wrap is the report's wrap state for a wrapped workload adopted
 	// read-only (evidence.WrapObserve or WrapReadyToManage).
 	Wrap string `json:"wrap,omitempty"`
+	// ExpiresAt and Reason are the report's own statements: when the resource
+	// stops being usable unless renewed, and why it is not Ready.
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	Reason    string     `json:"reason,omitempty"`
 	// cluster is, in a restricted snapshot, the cluster Restrict attributed
 	// the report to from the unrestricted snapshot (see reportCluster).
 	cluster string

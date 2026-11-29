@@ -140,7 +140,10 @@ test.describe('WASM demo — golden paths', () => {
     await expect(row).toHaveCount(1, { timeout: T });
     await expect(row).not.toHaveClass(/gp-inferred/);
     await expect(row.getByTestId('path-open-catalog')).toHaveAttribute('href', `${CATALOG}http-service`);
-    await row.getByRole('button', { name: 'Inferred link' }).click();
-    await expect(row.locator('.help-body')).toContainText('Linked to template:default/http-service in Backstage (backstage.acme.example) by name');
+    const link = row.getByRole('button', { name: 'Inferred link' });
+    await link.click();
+    // The row can carry other marks (a path without readiness has its own); read the tip this button describes.
+    const tip = await link.getAttribute('aria-describedby');
+    await expect(page.locator(`[id="${tip}"]`)).toContainText('Linked to template:default/http-service in Backstage (backstage.acme.example) by name');
   });
 });

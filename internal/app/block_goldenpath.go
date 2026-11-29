@@ -18,13 +18,20 @@ import (
 // <namespace>/<name>, read by the caller), both through the declare engine.
 type goldenPathPlanner struct{ s *Service }
 
-// Plan plans the created service c names.
+// Plan plans the created service c names. A golden path whose signature
+// no template key verified is held: the plan needs a person
+// (BlockSignatureUnverified), says who signs and has no intent digest.
 func (pl goldenPathPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	req, err := goldenPathRequest(ctx, c)
 	if err != nil {
 		return block.Plan{}, err
 	}
-	return planDeclared(ctx, pl.s, req)
+	p, err := planDeclared(ctx, pl.s, req)
+	if r, ok := refusal.As(err); ok && r.Code == refusal.BlockSignatureUnverified {
+		r.Message += "; " + whoSigns
+		p.NeedsPerson, p.Refusals = []refusal.Code{r.Code}, []refusal.Refusal{*r}
+	}
+	return p, err
 }
 
 // Publish writes the created service as the declare engine does.
@@ -57,7 +64,7 @@ func goldenPathRequest(ctx context.Context, c block.Change) (DeclareRequest, err
 	if err != nil {
 		return DeclareRequest{}, err
 	}
-	from.Path, from.Owner, from.Offerings = contract.OCIScheme+c.Start.GoldenPath.String(), cmp.Or(c.Owner, from.Owner), picks
+	from.Path, from.Owner, from.Offerings, from.SignedOnly = contract.OCIScheme+c.Start.GoldenPath.String(), cmp.Or(c.Owner, from.Owner), picks, true
 	req.Service, req.Create = c.Name, &from
 	return req, nil
 }

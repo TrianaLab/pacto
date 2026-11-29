@@ -105,6 +105,10 @@ type PlanInput struct {
 	To        Revision
 	// Snapshot is the operational graph the impact pre-gate projects onto.
 	Snapshot *fleet.FleetSnapshot
+	// StatusValues are the configuration values the listed Pactos' status
+	// records, by revision digest and configuration name (see
+	// [StatusValues]): another service's revision in Snapshot carries none.
+	StatusValues map[string]map[string]map[string]any
 	// Class is the actor class of whoever raises the operation.
 	Class ActorClass
 	// RequireOwnerTeam is the promoter's ClassPolicy.RequireOwnerTeam: the
@@ -181,6 +185,11 @@ type PlanInput struct {
 	// ProvisionedWhy says why the provisioning reports folded into Snapshot
 	// are not complete; "" when every report source was read.
 	ProvisionedWhy string
+	// Allowed are the lists of the installation the Stage runs in (the
+	// promoter's --allowed-* flags) that a provision's values are judged
+	// against; nil when none was read, which leaves every field closed
+	// against one unchecked (a person decides).
+	Allowed *validation.AllowedLists
 	// Production are the rungs that end the installation ladder
 	// (EnvironmentsView.Production), each one production; nil when the
 	// ladder is unknown, and then a provision outside development, staging

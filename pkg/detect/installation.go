@@ -12,6 +12,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // MaxPushes caps the push prefixes an installation advertises.
@@ -23,6 +24,22 @@ const MaxProfiles = 3
 // MaxObservedOfferings caps the offering slugs an installation advertises:
 // the operator maps at most this many source objects per run.
 const MaxObservedOfferings = 200
+
+// MaxAllowed caps the values of each allowed list an installation advertises.
+const MaxAllowed = 50
+
+// AllowedAd is the installation's allowed lists, by name: the values an
+// offering field closed with x-pacto-allowed may take there. They come from
+// the chart values idp.allowed.domains, idp.allowed.issuers and the names of
+// idp.allowed.identityProviders; issuer URLs, client IDs and secret
+// references stay in the ConfigMap the compositions read. Each list is
+// sorted and holds at most MaxAllowed values on read; an empty list allows
+// nothing.
+type AllowedAd struct {
+	Domains           []string `json:"domains,omitempty"`
+	Issuers           []string `json:"issuers,omitempty"`
+	IdentityProviders []string `json:"identityProviders,omitempty"`
+}
 
 // OfferingsAd is what an installation's inferred-offering producer
 // advertises: its producer id, the one repository it pushes offerings to
@@ -99,6 +116,9 @@ type Installation struct {
 	// promoter asks a person for any change that is not plainly
 	// non-breaking, since consumers in other clusters are read on the hub.
 	Member bool `json:"member,omitempty"`
+	// Allowed is the installation's allowed lists; nil from an operator
+	// that does not advertise them, which leaves every list unread.
+	Allowed *AllowedAd `json:"allowed,omitempty"`
 }
 
 // Declared is the Installation block as the capability answer reads it, with
@@ -108,8 +128,12 @@ func (r Result) Declared(source string) *fleet.InstallationDeclared {
 	if inst == nil {
 		return nil
 	}
-	return &fleet.InstallationDeclared{Profile: slices.Clone(inst.Profile), Registry: inst.Registry, ClusterID: r.Cluster, AsOf: r.AsOf,
+	d := &fleet.InstallationDeclared{Profile: slices.Clone(inst.Profile), Registry: inst.Registry, ClusterID: r.Cluster, AsOf: r.AsOf,
 		Source: "the operator's installation block in " + source}
+	if a := inst.Allowed; a != nil {
+		d.Allowed = &validation.AllowedLists{Domains: slices.Clone(a.Domains), Issuers: slices.Clone(a.Issuers), IdentityProviders: slices.Clone(a.IdentityProviders)}
+	}
+	return d
 }
 
 // errSnapshotKey refuses an advertised key that is not base64.
@@ -153,6 +177,11 @@ func sanitizeInstallation(inst *Installation) {
 	if o := inst.Offerings; o != nil {
 		o.Producer, o.Repository, o.Partial = clean(o.Producer), clean(o.Repository), clean(o.Partial)
 		o.Observed = cleanAll(o.Observed, MaxObservedOfferings)
+	}
+	if a := inst.Allowed; a != nil {
+		for _, l := range []*[]string{&a.Domains, &a.Issuers, &a.IdentityProviders} {
+			*l = cleanAll(slices.Sorted(slices.Values(*l)), MaxAllowed)
+		}
 	}
 }
 

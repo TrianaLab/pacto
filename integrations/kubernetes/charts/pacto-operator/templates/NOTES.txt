@@ -230,6 +230,7 @@ Recorder: {{ if eq $recorderState "on" }}on{{ else }}off: {{ get $recorderWhy $r
 Upgrade CLIs and promoters before the recorder signs records; set
 delivery.recorder.enabled=false to keep it off.
 {{- end }}
+Copy an offering catalog: pacto block plan offering --start catalog:<pack> --registry <registry>
 {{- end }}
 {{- /* What the operator detected, read back on upgrade only. NOTES is the one
 template that looks the ConfigMap up, so detection changes no manifest. The

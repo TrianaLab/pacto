@@ -44,6 +44,8 @@ var (
 	// runRecordReachers may reach either package transitively.
 	runRecordReachers = []string{runRecordPkg, runRecordRegistry, modRoot + "pkg/runrecord/stats", modRoot + "internal/cli", modRoot + "internal/app", modRoot + "internal/mcp", modRoot + "internal/tui", modRoot + "cmd/pacto", modRoot + "cmd/gendocs",
 		modRoot + "pkg/dashboard", modRoot + "cmd/genbundle", modRoot + "pkg/doc",
+		// The catalog builder checks bundles through internal/app, as pacto check does.
+		modRoot + "cmd/gencatalogpack", modRoot + "cmd/gencatalogpack/catalogsrc",
 		modRoot + "examples/story", modRoot + "examples/demo", modRoot + "tests/acceptance/kind/storybeats",
 		modRoot + "tests/acceptance/scenario", modRoot + "tests/acceptance/scenario/project", modRoot + "tests/acceptance/kind/productready", modRoot + "tests/acceptance/kind/storystats",
 		modRoot + "tests/acceptance/kind/joinsign", modRoot + "tests/acceptance/kind/laddersign",

@@ -50,9 +50,10 @@ var fakeOffering = block.Block{Ref: block.Ref{Repo: "r/acme/offerings/pg", Versi
 	Params: map[string]any{"type": "object", "additionalProperties": false, "required": []any{"storageGi"}, "properties": map[string]any{
 		"storageGi": map[string]any{"type": "integer", "minimum": 10.0, "maximum": 100.0, "default": 20.0, "deprecated": true, "description": "Disk in GiB."},
 		"tier":      map[string]any{"type": "string", "enum": []any{"gold"}}}},
-	Produces: []block.Output{{Kind: "interface", Name: "sql"}}, Requires: []block.Requirement{{Kind: "external", Name: "dns", Readiness: "dns-ready"}},
+	Produces: []block.Output{{Kind: "interface", Name: "sql"}}, Requires: []block.Requirement{{Kind: "external", Name: "dns", Readiness: "dns-ready", Provider: "aws"}},
 	Provenance: block.Provenance{Signer: "ana@acme.com"},
-	Files:      map[string][]byte{"docs/setup/aws.md": nil, block.ProducersFile: []byte("producers:\n  - {name: pg, ref: \"reg.io/producers/pg:1.0.0@sha256:a\"}\n")}}
+	Files: map[string][]byte{"docs/setup/aws.md": []byte("# Set up DNS on AWS\n"), "docs/setup/agent-prompt.md": []byte("Set up DNS.\n"),
+		block.ProducersFile: []byte("producers:\n  - {name: pg, ref: \"reg.io/producers/pg:1.0.0@sha256:a\"}\n")}}
 
 func (fakeRegistry) Resolve(_ context.Context, r block.Ref) (block.Block, error) {
 	if r.Repo != fakeOffering.Ref.Repo {
@@ -62,6 +63,12 @@ func (fakeRegistry) Resolve(_ context.Context, r block.Ref) (block.Block, error)
 }
 
 func (fakeRegistry) List(_ context.Context, q block.ListQuery) (block.ListPage, error) {
+	if q.Cursor != "" && q.Registry == "" {
+		return block.ListPage{}, nil
+	}
+	if q.Cursor != "" { // the last page, read in part
+		return block.ListPage{Partial: "the index was partial"}, nil
+	}
 	return block.ListPage{Blocks: []block.Block{fakeOffering}, Next: "1", Partial: "the index was partial: " + q.Registry}, nil
 }
 
@@ -238,11 +245,11 @@ func TestBlockPlanPrintsWrapFilesAndPerson(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.SetOut(&buf)
 	p := block.Plan{Kind: block.KindOffering, Name: "redis", Declarations: []byte("x\n"), Files: map[string][]byte{"a.json": []byte("{}")},
-		NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson}}
-	if err := printBlockPlan(cmd, viper.New(), "text", p, nil); err != nil || !strings.Contains(buf.String(), "needs a person: DestructiveNeedsPerson\n") {
+		NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson}, Notes: []block.Note{{Code: refusal.AllowedListUnchecked, Path: "host", Message: "allowed list not read"}}}
+	if err := printBlockPlan(cmd, viper.New(), "text", p, nil); err != nil || !strings.Contains(buf.String(), "needs a person: DestructiveNeedsPerson\n  host: allowed list not read\n") {
 		t.Fatal(err, buf.String())
 	}
-	if v := viewOfPlan(p); v.Files["a.json"] != "{}" {
+	if v := viewOfPlan(p); v.Files["a.json"] != "{}" || len(v.Notes) != 1 {
 		t.Fatal(v)
 	}
 	buf.Reset()
@@ -304,6 +311,15 @@ func TestBlockPublishPrintsTheEngineResult(t *testing.T) {
 	}
 	buf.Reset()
 	if err := printBlockPublished(cmd, viper.New(), "text", block.Ref{}, &app.BlockSeen{}, nil); err != nil || buf.String() != "published \n" {
+		t.Fatal(err, buf.String())
+	}
+	buf.Reset()
+	cat := &app.BlockSeen{Catalog: []app.CatalogPublished{{Name: "pg", Action: "copy", Target: "r/pg:1.0.0@sha256:a", Index: "not indexed in r/pacto-index: denied"}}}
+	if err := printBlockPublished(cmd, viper.New(), "text", block.Ref{}, cat, nil); err != nil || buf.String() != "copy pg: r/pg:1.0.0@sha256:a\n  not indexed in r/pacto-index: denied\n" {
+		t.Fatal(err, buf.String())
+	}
+	buf.Reset()
+	if err := printBlockPublished(cmd, viper.New(), "json", block.Ref{}, cat, nil); err != nil || strings.Contains(buf.String(), `"ref"`) || !strings.Contains(buf.String(), `"target": "r/pg:1.0.0@sha256:a"`) {
 		t.Fatal(err, buf.String())
 	}
 	want := errors.New("refused")
@@ -525,6 +541,31 @@ func TestBlockPlanExplainCLI(t *testing.T) {
 	}
 }
 
+// TestSetupSameTextEverySurface: pacto block get --setup prints the text
+// the kernel's one loader reads from the bundle, by reference or by
+// kind/name, as text and as JSON.
+func TestSetupSameTextEverySurface(t *testing.T) {
+	w := &blockWorld{}
+	want, err := block.Setup(fakeOffering, "aws")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, arg := range []string{fakeRef, "offering/pg"} {
+		out, _, err := w.run(t, "get", arg, "--registry", "r/acme", "--setup", "aws")
+		if err != nil || out != want.Steps+"\nAgent prompt:\n"+want.AgentPrompt+"\nPost-setup check: readiness dns-ready\n" {
+			t.Fatalf("%s: %v %q", arg, err, out)
+		}
+	}
+	out, _, err := w.run(t, "get", fakeRef, "--setup", "aws", "-o", "json")
+	var got block.SetupDoc
+	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.Steps != want.Steps || got.AgentPrompt != want.AgentPrompt || got.Provider != "aws" {
+		t.Fatalf("%v %s", err, out)
+	}
+	if _, _, err := w.run(t, "get", fakeRef, "--setup", "gcp"); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+}
+
 // TestBlockPlanExplainNextPage: plan has no --cursor, so a page with more
 // fields names the pacto block get command that reads the next.
 func TestBlockPlanExplainNextPage(t *testing.T) {
@@ -540,6 +581,28 @@ func TestBlockPlanExplainNextPage(t *testing.T) {
 	c := block.Change{Start: &block.Start{Catalog: &block.Ref{}}}
 	if err := explainBlock(cmd, nil, viper.New(), d, a, c, "service"); err != nil || out.String() != "next page: pacto block get "+fakeRef+" --detail schema --path service --cursor 50\n" {
 		t.Fatalf("%v %q", err, out.String())
+	}
+}
+
+// TestBlockGetByName: kind/name is looked up in the organization index;
+// a name it does not list is NotFound, saying the index was read in part.
+func TestBlockGetByName(t *testing.T) {
+	w := &blockWorld{}
+	if out, _, err := w.run(t, "get", "offering/pg", "--registry", "r/acme"); err != nil || !strings.HasPrefix(out, "offering pg\n") {
+		t.Fatalf("%v %q", err, out)
+	}
+	_, _, err := w.run(t, "get", "offering/nope", "--registry", "r/acme")
+	if !isCode(err, refusal.NotFound) || !strings.Contains(err.Error(), "read in part") {
+		t.Fatal(err)
+	}
+	_, _, err = w.run(t, "get", "offering/nope")
+	if !isCode(err, refusal.NotFound) || strings.Contains(err.Error(), "read in part") || !strings.Contains(err.Error(), "the configured registry") {
+		t.Fatal(err)
+	}
+	d := defaultDeps()
+	d.blockKernel = func(*app.Service) *block.Kernel { return block.NewKernel(block.Options{}) }
+	if _, _, err := runRoot(t, d, nil, "block", "get", "offering/pg"); !isCode(err, refusal.RegistryUnreadable) {
+		t.Fatal(err)
 	}
 }
 

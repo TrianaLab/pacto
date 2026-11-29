@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ledger database",
+  "description": "The parameters of a ledger database for one service.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["class"],
+  "properties": {
+    "class": {
+      "type": "string",
+      "description": "The named size.",
+      "enum": ["small", "large"],
+      "x-pacto-tier": "contract"
+    },
+    "retentionDays": {
+      "type": "integer",
+      "description": "How many days of entries are kept online.",
+      "minimum": 30,
+      "maximum": 3650,
+      "default": 365,
+      "x-pacto-tier": "tunable"
+    }
+  }
+}

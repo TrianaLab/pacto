@@ -66,6 +66,9 @@ jobs:
             kubernetes:
               - 'integrations/kubernetes/**'
               - 'go.work'
+              # The starter catalog, which xrdoffering's starter test maps
+              # with the operator's XRD mapper.
+              - 'catalog/**'
               # The core packages the operator module compiles in, as in the e2e
               # filter: a change there alone must still run the operator's unit
               # tests, coverage gate, chart checks and envtest.
@@ -129,6 +132,11 @@ jobs:
               # The demo-ref gate (tests/release) guards the demo bundles, so run the
               # artifact-drift leg when they change too.
               - 'examples/demo/**'
+              # The starter catalog is a release unit whose published entries are
+              # immutable: demo-bundle-immutability checks them with
+              # gencatalogpack check, and the dry run publishes the pack.
+              - 'catalog/**'
+              - 'cmd/gencatalogpack/**'
             # The heavy release-formal-verification legs (kind e2e + real release
             # dry-run) run for anything that can affect release execution or the
             # operator, and are skipped only for truly unrelated changes (docs-only).
@@ -146,6 +154,14 @@ jobs:
               # projects — the kind fixture AND the distributed Compose artifact —
               # plus the shared harness. A change there changes what they prove.
               - 'tests/acceptance/**'
+              # The starter catalog: idp-starter-vcluster applies its vcluster
+              # package to a real cluster, and the idp-starter scenarios copy the
+              # pack the builder packs into a registry as a catalog start.
+              - 'catalog/**'
+              - 'cmd/gencatalogpack/**'
+              - 'pkg/catalogpack/**'
+              - 'internal/app/block_catalog.go'
+              - 'internal/cli/block*.go'
               # Every kind step runs through these wrappers (exit handling,
               # failure classification, diagnostics).
               - 'scripts/ci/**'
@@ -540,7 +556,7 @@ jobs:
       fail-fast: false
       matrix:
         # delivery runs in its own sharded job below (ci-e2e-kind-delivery).
-        scenario: [delivery-environments, crossplane-provisioning, day-one, idp, delivery-lifecycle, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join, gitops-argocd-sync, evidence]
+        scenario: [delivery-environments, crossplane-provisioning, idp-starter, idp-starter-extend, idp-starter-vcluster, day-one, idp, delivery-lifecycle, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join, gitops-argocd-sync, evidence]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -563,9 +579,15 @@ jobs:
       # delivery-environments resolves what pacto ci --publish pushed and pushes a crafted bundle.
       # linked-workloads publishes the Argo CD source and reads the target snapshot.
       # day-one resolves what pacto ci --publish pushed; crossplane-provisioning publishes
-      # and tags the deploy artifacts it ships.
-      - if: contains(matrix.scenario, 'evidence') || contains(matrix.scenario, 'gitops-') || contains(matrix.scenario, 'delivery-') || contains(matrix.scenario, 'linked-workloads') || startsWith(matrix.scenario, 'day-one') || contains(matrix.scenario, 'crossplane-provisioning')
+      # and tags the deploy artifacts it ships; idp-starter tags the catalog pack and
+      # publishes the deploy artifacts it ships.
+      - if: contains(matrix.scenario, 'evidence') || contains(matrix.scenario, 'gitops-') || contains(matrix.scenario, 'delivery-') || contains(matrix.scenario, 'linked-workloads') || startsWith(matrix.scenario, 'day-one') || contains(matrix.scenario, 'crossplane-provisioning') || contains(matrix.scenario, 'idp-starter')
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
+      # The idp-starter scenarios build the starter catalog's packages with the
+      # crossplane CLI (gencatalogpack push).
+      - if: contains(matrix.scenario, 'idp-starter')
+        name: Install the crossplane CLI
+        uses: ./.github/actions/setup-crossplane
       - name: Install kind (checksum-verified via GOSUMDB)
         timeout-minutes: 5
         run: make kind-install
@@ -813,6 +835,9 @@ jobs:
           version: v5.5.0
       - name: Install Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
+      # The dry run builds and publishes the starter catalog pack.
+      - name: Install the crossplane CLI
+        uses: ./.github/actions/setup-crossplane
       - name: Install syft
         # build-cli.sh SKIPS the SBOM when syft is absent, so without this the
         # dry run rehearses a release the real one does not perform.
@@ -866,8 +891,25 @@ jobs:
             75) echo "::warning::the demo-bundle immutability check could not read the registry — it compared nothing this run, which is not evidence that there is no conflict" ;;
             *) exit "$rc" ;;
           esac
+      # The starter catalog's packages are built with the crossplane CLI.
+      - name: Install the crossplane CLI
+        uses: ./.github/actions/setup-crossplane
+      # A published starter-catalog entry version never changes: check runs the
+      # block conformance suite on every entry (a failed check exits 1), then
+      # compares every entry with what is published at its version (a changed
+      # entry exits 1). 75 is the registry left unread, as above.
+      - name: Check the starter catalog against its published entries
+        run: |
+          rc=0
+          go run ./cmd/gencatalogpack check || rc=$?
+          case "$rc" in
+            0) ;;
+            75) echo "::warning::the starter-catalog immutability check could not read the registry — it compared nothing this run, which is not evidence that there is no conflict" ;;
+            *) exit "$rc" ;;
+          esac
 
-  # Cross-cutting architecture + release gates (tests/architecture + tests/release).
+  # Cross-cutting architecture, catalog and release gates (tests/architecture,
+  # tests/catalog and tests/release).
   # These live under /tests/ which the ci-engine coverage run EXCLUDES, so without
   # this leg the import-boundary, one-publisher and demo-ref gates never run in CI.
   # No path filter: it ALWAYS runs so a gate can never be silently skipped-green.
@@ -880,6 +922,11 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
+      # tests/catalog renders the starter catalog's Compositions with the
+      # crossplane CLI (pinned and checksum-checked); the renders run the
+      # composition functions in Docker. Under CI a missing CLI fails them.
+      - name: Install the crossplane CLI
+        uses: ./.github/actions/setup-crossplane
       - run: make ci-gates
 
   artifact-drift:

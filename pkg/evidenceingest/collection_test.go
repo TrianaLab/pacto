@@ -27,7 +27,8 @@ const everyRecordBody = `{"schemaVersion":"pacto.dev/evidence-source/v5","genera
 	  {"subject":"pay-n","service":"pay","producer":"ci","compliance":"Compliant","coverage":{"evaluated":0,"required":0},
 	   "evidenceAt":"2026-11-19T09:00:00Z","acceptedAt":"2026-11-19T09:01:00Z"}],
 	 "provisioning":[{"subject":"s","service":"pay","contractRef":"oci://r/pay@sha256:cc","producer":"p","kind":"db","name":"main","outcome":"ok",
-	   "evidenceAt":"2026-11-19T09:00:00Z","acceptedAt":"2026-11-19T09:01:00Z","usageNotReported":true,"mismatches":["spec.size"]}],
+	   "evidenceAt":"2026-11-19T09:00:00Z","acceptedAt":"2026-11-19T09:01:00Z","usageNotReported":true,"mismatches":["spec.size"],
+	   "expiresAt":"2026-12-01T00:00:00Z","reason":"renewal pending"}],
 	 "usage":[{"subject":"s","service":"pay","contractRef":"oci://r/pay@sha256:dd","producer":"p","kind":"db","name":"main","outcome":"ok",
 	   "metrics":[{"name":"m","value":1}],"evidenceAt":"2026-11-19T09:00:00Z","acceptedAt":"2026-11-19T09:01:00Z"},
 	  {"subject":"s","service":"pay","contractRef":"oci://r/pay","producer":"p","kind":"db","name":"main","outcome":"ok",
@@ -61,7 +62,8 @@ func TestTargetsCollectionMapsTargets(t *testing.T) {
 func TestTargetsCollectionMapsRecords(t *testing.T) {
 	col := everyRecord(t)
 	if len(col.Provisioning) != 1 || col.Provisioning[0].Digest != "sha256:cc" || !col.Provisioning[0].UsageNotReported ||
-		!slices.Equal(col.Provisioning[0].Mismatches, []string{"spec.size"}) {
+		!slices.Equal(col.Provisioning[0].Mismatches, []string{"spec.size"}) || col.Provisioning[0].ExpiresAt == nil ||
+		!col.Provisioning[0].ExpiresAt.Equal(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)) || col.Provisioning[0].Reason != "renewal pending" {
 		t.Errorf("provisioning = %+v", col.Provisioning)
 	}
 	if len(col.Usage) != 1 || col.Usage[0].Digest != "sha256:dd" {

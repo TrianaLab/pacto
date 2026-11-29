@@ -30,6 +30,11 @@ are recorded in
     make it public, then re-run the failed job. `PACTO_VERIFY_PUBLIC_LIST_ONLY=1` prints the
     repositories it would query without touching the network, and
     `tests/release/verify_public_test.go` asserts that list on every PR.
+    Before the first release with the `starter-catalog` unit, make
+    `ghcr.io/trianalab/pacto/starter-catalog` and every entry package under
+    `ghcr.io/trianalab/pacto/catalog/` public the same way (the entries are listed
+    in `catalog/starter/catalog.yaml`; `verify-public.sh` checks each one), and do
+    it again for an entry the catalog adds later.
   - `dry-run.sh` — `make release-dry-run`: the whole transaction against a disposable
     local registry, only coordinates/credentials differ from production.
 
@@ -54,7 +59,7 @@ groups (a group releases together or not at all):
 
 | Group | Units | Coordinate kind |
 |-------|-------|-----------------|
-| **`core`** | `core`, `cli`, `dashboard-image`, `dashboard-contract-bundle`, `demo-bundles`, `demo-compose`, `external-catalog` | Go module tag, GitHub Release binaries, OCI image, OCI contract bundle, OCI bundles, OCI demo artifact, signed OCI external catalog |
+| **`core`** | `core`, `cli`, `dashboard-image`, `dashboard-contract-bundle`, `demo-bundles`, `demo-compose`, `external-catalog`, `starter-catalog` | Go module tag, GitHub Release binaries, OCI image, OCI contract bundle, OCI bundles, OCI demo artifact, signed OCI external catalog, signed OCI starter catalog pack and entries |
 | **`kubernetes`** | `k8s-module`, `operator-image`, `operator-chart`, `delivery-image`, `k8s-docs` | Go module tag, OCI images, Helm/OCI chart, versioned docs |
 
 ## The release transaction and source-SHA binding

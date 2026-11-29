@@ -76,6 +76,7 @@ func TestBlockStartParity(t *testing.T) {
 		e.at()
 		legacy := e.createReq(t, OfferingPick{Offering: "postgresql", Values: map[string]any{"storageGi": 40}, Environments: map[string]map[string]any{"prod": {"storageGi": 60}}},
 			OfferingPick{Offering: "redis", Values: map[string]any{"memoryMi": 128}})
+		legacy.Create.Trust = e.signPath(t)
 		base := claimBase(e.declareEnv)
 		from := *legacy.Create
 		from.Path, from.Owner, from.Offerings = "", "", nil
@@ -598,5 +599,44 @@ func TestKernelAcceptEntryPoints(t *testing.T) {
 	opts.Intent, opts.Ref = "", e.host+"/acme/none"
 	if res, err := e.svc.KernelAccept(t.Context(), opts); err == nil || res == nil {
 		t.Fatalf("%+v %v", res, err)
+	}
+}
+
+// TestBlockRegistryResolveExternalSetup: an external dependency with no
+// contract reads as an external requirement, with the setup provider its
+// identity names and the setup-<name> readiness claim that checks it; one
+// with no such claim reads with none, which check 6 refuses.
+func TestBlockRegistryResolveExternalSetup(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	k := e.svc.BlockKernel()
+	d := e.publishBundle(t, e.host+"/acme/dns", "1.0.0", map[string]string{
+		"pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: dns, version: 1.0.0}\ndependencies:\n" +
+			"  - {name: zone, external: true, required: true, version: any, identity: aws/route53/zone}\n" +
+			"  - {name: stripe, external: true, required: false, version: \"2025-01\"}\n" +
+			"readiness:\n  expires: \"2027-01-01\"\n  claims:\n  - {id: setup-zone, type: document, status: not-done, evidence: docs/setup/aws.md, weight: 10}\n",
+		"docs/setup/aws.md":          "aws steps\n",
+		"docs/setup/agent-prompt.md": "prompt\n"}, nil)
+	b, idx, err := k.Get(t.Context(), block.Ref{Repo: e.host + "/acme/dns", Version: "1.0.0", Digest: d})
+	if err != nil || len(b.Requires) != 2 || len(idx.Providers) != 1 || idx.Providers[0] != "aws" {
+		t.Fatalf("%+v %+v %v", b.Requires, idx, err)
+	}
+	if got := b.Requires[0]; got != (block.Requirement{Kind: block.RequirementExternal, Name: "zone", Readiness: "setup-zone", Provider: "aws"}) {
+		t.Fatalf("%+v", got)
+	}
+	if got := b.Requires[1]; got.Readiness != "" || got.Provider != block.SetupGeneric {
+		t.Fatalf("%+v", got)
+	}
+	if doc, err := block.Setup(b, "aws"); err != nil || doc.Steps != "aws steps\n" || len(doc.Readiness) != 1 || doc.Readiness[0] != "setup-zone" {
+		t.Fatalf("%+v %v", doc, err)
+	}
+}
+
+// TestRequiresOfExternalWithoutReadiness: an external dependency of a
+// contract with no readiness section reads with no setup claim.
+func TestRequiresOfExternalWithoutReadiness(t *testing.T) {
+	c := &contract.Contract{Dependencies: []contract.Dependency{{Name: "stripe", External: true}}}
+	got := requiresOf(c)
+	if len(got) != 1 || got[0].Readiness != "" || got[0].Provider != block.SetupGeneric {
+		t.Fatalf("%+v", got)
 	}
 }

@@ -1,0 +1,26 @@
+name: Setup crossplane
+description: Put the pinned crossplane CLI release binary on PATH, checksum-checked
+
+# The starter catalog's packages are built (crossplane xpkg build, through
+# cmd/gencatalogpack) and its Compositions rendered (tests/catalog) with this
+# CLI. One installer keeps the PR gate, the release dry run and the release
+# job building the same bytes.
+
+runs:
+  using: composite
+  steps:
+    - name: Install the crossplane CLI
+      shell: bash
+      env:
+        # Bump these two together; the digest is the upstream binary's own.
+        CROSSPLANE_VERSION: v2.4.1
+        CROSSPLANE_SHA256_AMD64: ac0509ada3740f713563ebcf7d4fd6dd9874eab493d9572c19ca34b23d3ac98c
+      run: |
+        set -euo pipefail
+        [ "$(uname -m)" = x86_64 ] || { echo "::error::no pinned crossplane build for runner arch $(uname -m)"; exit 1; }
+        bin="$RUNNER_TEMP/crossplane"
+        curl -sSfL --retry 4 --retry-all-errors --connect-timeout 15 --max-time 180 -o "$bin" \
+          "https://releases.crossplane.io/stable/${CROSSPLANE_VERSION}/bin/linux_amd64/crossplane"
+        echo "$CROSSPLANE_SHA256_AMD64  $bin" | sha256sum -c -
+        sudo install -m 0755 "$bin" /usr/local/bin/crossplane
+        crossplane version --client

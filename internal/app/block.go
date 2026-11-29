@@ -41,6 +41,8 @@ func (s *Service) blockPlanners() map[block.Kind]block.Planner {
 type BlockCaller struct {
 	Declare DeclareRequest
 	Accept  AcceptOptions
+	// Catalog is whose signature a catalog start's pack must carry.
+	Catalog CatalogSource
 	// Seen, when set, receives the engine's own plan and result, for a
 	// surface that prints them whole.
 	Seen *BlockSeen
@@ -53,6 +55,8 @@ type BlockSeen struct {
 	Declared    *DeclareResult
 	AcceptPlan  *AcceptPlan
 	Accepted    *AcceptResult
+	// Catalog is what a catalog publish did with each entry.
+	Catalog []CatalogPublished
 }
 
 // seen is the caller's BlockSeen, a throwaway one when it set none.
@@ -205,7 +209,7 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 }
 
 // blockOf is the bundle b as the kernel reads it (block.FromBundle), with
-// every file it holds.
+// every file it holds and the external systems requiresOf names.
 func blockOf(r block.Ref, b *contract.Bundle) block.Block {
 	files := map[string][]byte{}
 	_ = fs.WalkDir(b.FS, ".", func(path string, d fs.DirEntry, err error) error {
@@ -214,7 +218,46 @@ func blockOf(r block.Ref, b *contract.Bundle) block.Block {
 		}
 		return nil
 	})
-	return block.FromBundle(r, b.Contract, files)
+	out := block.FromBundle(r, b.Contract, files)
+	for _, q := range requiresOf(b.Contract) {
+		if q.Kind == block.RequirementExternal { // FromBundle reads the configuration refs
+			out.Requires = append(out.Requires, q)
+		}
+	}
+	return out
+}
+
+// requiresOf is what c requires: its configuration refs and the external
+// systems with no contract it depends on, each with its setup provider and
+// the readiness claim that checks its setup.
+func requiresOf(c *contract.Contract) []block.Requirement {
+	var out []block.Requirement
+	for _, cfg := range c.Configurations {
+		if cfg.Ref != "" {
+			out = append(out, block.Requirement{Kind: "configuration", Name: cfg.Name, Ref: cfg.Ref})
+		}
+	}
+	for _, d := range c.Dependencies {
+		if d.External && d.Ref == "" {
+			out = append(out, block.Requirement{Kind: block.RequirementExternal, Name: d.Name,
+				Readiness: setupClaim(c, d.Name), Provider: block.SetupProvider(cmp.Or(d.Identity, d.Name))})
+		}
+	}
+	return out
+}
+
+// setupClaim is the readiness claim that checks the external system name
+// once set up (id setup-<name>), "" when c declares none.
+func setupClaim(c *contract.Contract, name string) string {
+	if c.Readiness == nil {
+		return ""
+	}
+	for _, cl := range c.Readiness.Claims {
+		if cl.ID == "setup-"+name {
+			return cl.ID
+		}
+	}
+	return ""
 }
 
 // schemaDoc is raw as a parameter schema, nil when it is no JSON object.

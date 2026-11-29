@@ -1,0 +1,90 @@
+# A route that exposes one service at a host under the installation's
+# allowed domains. visibility picks the GatewayClass: public is pacto,
+# internal is pacto-internal. A public route needs tls.certificate, the
+# name of the service's certificate resource; auth.policy names its
+# oidc-auth resource. Status names the URL the route serves.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: routes.catalog.pacto.trianalab.io
+  annotations:
+    pacto.trianalab.io/offering: http-route
+spec:
+  group: catalog.pacto.trianalab.io
+  names: {kind: Route, plural: routes}
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: An HTTP route to one service at a host under the installation's allowed domains.
+          properties:
+            spec:
+              type: object
+              required: [host, visibility]
+              x-kubernetes-validations:
+                - {rule: "self.visibility != 'public' || has(self.tls)", message: a public route needs tls.certificate}
+              properties:
+                host:
+                  type: string
+                  description: The host the route serves, set once.
+                  pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$"
+                  maxLength: 253
+                  x-kubernetes-validations:
+                    - {rule: self == oldSelf, message: host is set once}
+                visibility:
+                  type: string
+                  description: public serves the route outside the cluster, internal inside it only.
+                  enum: [internal, public]
+                tls:
+                  type: object
+                  description: The certificate the route serves.
+                  required: [certificate]
+                  properties:
+                    certificate:
+                      type: string
+                      description: The certificate resource whose Secret holds the route's certificate.
+                      pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+                      maxLength: 63
+                auth:
+                  type: object
+                  description: The login in front of the route.
+                  required: [policy]
+                  properties:
+                    policy:
+                      type: string
+                      description: The oidc-auth resource that targets this route; the route is served only once it exists.
+                      pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+                      maxLength: 63
+                path:
+                  type: string
+                  description: The path prefix the route matches.
+                  pattern: "^/[-a-zA-Z0-9._~/]*$"
+                  maxLength: 256
+                  default: /
+                rewrite:
+                  type: string
+                  description: The prefix the matched path prefix is replaced with before the request reaches the service.
+                  pattern: "^/[-a-zA-Z0-9._~/]*$"
+                  maxLength: 256
+                timeoutSeconds:
+                  type: integer
+                  description: How long a request may take, in seconds.
+                  minimum: 1
+                  maximum: 300
+                  default: 30
+                port:
+                  type: integer
+                  description: The port of the service's Kubernetes Service the route sends requests to.
+                  minimum: 1
+                  maximum: 65535
+                  default: 8080
+            status:
+              type: object
+              properties:
+                url:
+                  type: string
+                  description: The URL the route serves.

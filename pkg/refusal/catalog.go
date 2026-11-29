@@ -115,6 +115,18 @@ const (
 	SlotTypeMismatch          Code = "SlotTypeMismatch"
 	DefaultOutOfRange         Code = "DefaultOutOfRange"
 	ParameterPrivileged       Code = "ParameterPrivileged"
+	// A value outside the installation list its field names
+	// (x-pacto-allowed), or one an offering's coded rule refuses
+	// (x-pacto-refusal).
+	HostNotAllowed             Code = "HostNotAllowed"
+	IssuerNotAllowed           Code = "IssuerNotAllowed"
+	IdentityProviderNotAllowed Code = "IdentityProviderNotAllowed"
+	PublicRouteWithoutTLS      Code = "PublicRouteWithoutTLS"
+	// An offering parameter schema past the size bounds
+	// (schemax.CheckBounds).
+	SchemaTooLarge Code = "SchemaTooLarge"
+	// A consumer's reference to an offering that names no digest.
+	OfferingRefNotPinned Code = "OfferingRefNotPinned"
 
 	// Delivery family: operations, decisions, principals and the dashboard's
 	// delivery API.
@@ -220,6 +232,11 @@ const (
 	ArgumentInvalid      Code = "ArgumentInvalid"
 	InterfaceUnavailable Code = "InterfaceUnavailable"
 	CallFailed           Code = "CallFailed"
+
+	// Info family: notes a value check reports beside its refusals.
+	AllowedListUnchecked        Code = "ALLOWED_LIST_UNCHECKED"
+	DependencyOfferingUnchecked Code = "DEPENDENCY_OFFERING_UNCHECKED"
+	SecretValueUnchecked        Code = "SECRET_VALUE_UNCHECKED"
 )
 
 // Shared next steps and MCP tools.
@@ -355,6 +372,12 @@ var catalog = []Entry{
 	{Code: SlotTypeMismatch, Family: FamilyParameters, Meaning: "Pacto checked the block that fills a slot and it is of another kind than the slot names", Next: "fill the slot with a block of the kind it names", MCP: "pacto_block_get"},
 	{Code: DefaultOutOfRange, Family: FamilyParameters, Meaning: "Pacto checked each default of the block's parameters against its own node and one is outside it", Next: "set the default inside the bounds, enum, type or pattern of its node", MCP: "pacto_block_get"},
 	{Code: ParameterPrivileged, Family: FamilyParameters, Meaning: "Pacto checked the offering's parameters and one exposes a field that grants access, so a person approves its values", Next: "a person publishes: pacto block publish <kind>/<name>", MCP: "pacto_block_get", Person: true},
+	{Code: HostNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the host against the installation's allowed domains, or the hosts other services hold, and it is outside them or held", Next: "use a host under the installation's allowed domains, or ask the platform team to add the domain to idp.allowed.domains", MCP: "pacto_check"},
+	{Code: IssuerNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the certificate issuer against the installation's allowed issuers and it is not among them", Next: "use one of the installation's allowed issuers, or ask the platform team to add it to idp.allowed.issuers", MCP: "pacto_check"},
+	{Code: IdentityProviderNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the identity provider against the installation's allowed identity providers and it is not among them", Next: "use one of the installation's allowed identity providers, or ask the platform team to add it to idp.allowed.identityProviders", MCP: "pacto_check"},
+	{Code: PublicRouteWithoutTLS, Family: FamilyParameters, Meaning: "Pacto checked the route against the offering's rule for public routes and it is public without TLS", Next: "name a certificate configuration in tls.certificate, or make the route internal", MCP: "pacto_check"},
+	{Code: SchemaTooLarge, Family: FamilyParameters, Meaning: "Pacto checked the size of the offering's parameter schema before compiling it and it nests deeper than 32 schemas or declares more than 256 properties", Next: "split the offering, or flatten its parameter schema within the bounds", MCP: "pacto_check"},
+	{Code: OfferingRefNotPinned, Family: FamilyParameters, Meaning: "Pacto checked the reference to the offering and it names no digest, so what it resolves to may change: an error under the platform profile, a warning elsewhere", Next: "pacto lock", MCP: "pacto_check"},
 
 	// delivery
 	{Code: NoPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked that an agent names the person it acts for and it names none", Next: "propose again with --on-behalf-of <person>", MCP: readOnly, Person: true},
@@ -457,4 +480,8 @@ var catalog = []Entry{
 	{Code: ArgumentInvalid, Family: FamilyCall, Meaning: "An argument of the call is missing or not valid", Next: "fix the argument the path names and call again", MCP: "the same tool with a valid argument"},
 	{Code: InterfaceUnavailable, Family: FamilyCall, Meaning: "The interface the tool calls is not available from this server", Next: "pacto fleet get <service>", MCP: "pacto_fleet_get"},
 	{Code: CallFailed, Family: FamilyCall, Meaning: "Pacto could not finish the call; whether it wrote anything is unknown", Next: "read back before you retry: " + nextDeclare + " or pacto delivery get <operation>", MCP: "pacto_delivery_get, pacto_fleet_get or " + declareDryRun},
+	// info
+	{Code: AllowedListUnchecked, Family: FamilyInfo, Meaning: "Pacto checked for the installation list a field names and read none: the plan checks the value against the list of the installation its environment targets", Next: "plan the change against its environment: the gate reads that installation's list", MCP: "pacto_check"},
+	{Code: DependencyOfferingUnchecked, Family: FamilyInfo, Meaning: "Pacto checked the configuration a field names and could not resolve it, so whether it provides the offering the field asks for is unknown", Next: "resolve the configuration's ref, then pacto validate --closure", MCP: "pacto_check"},
+	{Code: SecretValueUnchecked, Family: FamilyInfo, Meaning: "Pacto checked a field set from a Secret reference: it never reads the value behind it, so the field's constraints were not checked against that value", Next: "a person checks the Secret's value against the field's constraints", MCP: "pacto_check"},
 }

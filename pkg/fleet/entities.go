@@ -140,6 +140,11 @@ type EntityFilter struct {
 	// offering, is published and is not past sunset, judged at its newest
 	// revision. It needs exactly kind offering.
 	Consumable bool
+	// Installations are the installations a consumable list reads allowed
+	// values from (see [OfferingParameter.Allowed]), through the caller's
+	// view as the installation answer reads them; none leaves every list
+	// unknown.
+	Installations []InstallationInput
 	// Class keeps the EXTERNAL systems of this class (see [ExternalClasses]).
 	Class string
 	// OutsideContract keeps the EXTERNAL systems with at least one managed
@@ -302,7 +307,7 @@ func (q *Query) Entities(f EntityFilter) (*EntityList, error) {
 	filtered := q.filterEntities(refs, f, x, consumers)
 	if f.Consumable {
 		var lims []Limitation
-		filtered, lims = q.consumableRows(filtered, offerings)
+		filtered, lims = q.consumableRows(filtered, offerings, q.installationLists(f.Installations))
 		derived = append(derived, lims...)
 	}
 	sortEntityRefs(filtered)
@@ -918,6 +923,8 @@ func (q *Query) serviceListRef(s *ServiceRecord, created OriginCount) EntityRef 
 	}
 	if s.Template {
 		ref.Created, ref.NonCompliant, ref.Signature = created.Services, created.NonCompliant, q.pathSignature(s)
+		rev := newestReadable(serviceRevisions(q.snap, s))
+		ref.NoReadiness = rev != nil && rev.Contract.Readiness == nil
 	}
 	ref.Owner = ownerLabel(q.ownershipState(s))
 	return ref

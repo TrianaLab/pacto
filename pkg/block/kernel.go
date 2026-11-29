@@ -137,12 +137,15 @@ type Plan struct {
 	// Files are the draft's other files, by path, when it writes more than
 	// its declarations (a wrapped workload's schema and composition), and
 	// Params the parameter schema it drafts, nil when it drafts none.
-	Files        map[string][]byte
-	Params       schemax.Doc
-	Diff         diff.Result
-	Impact       []Affected
-	Gates        []GateResult
-	NeedsPerson  []refusal.Code
+	Files       map[string][]byte
+	Params      schemax.Doc
+	Diff        diff.Result
+	Impact      []Affected
+	Gates       []GateResult
+	NeedsPerson []refusal.Code
+	// Notes are the rules the check could not judge, by field: why each
+	// NeedsPerson code from the check is there.
+	Notes        []Note
 	IntentDigest string
 	// BaseDigest is the head digest of the block's repository at plan time
 	// ("" for a new block); IntentDigest binds it, and publish compares it.
@@ -294,14 +297,23 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	case c.Start != nil && c.Name != "" && !contract.ValidSlug(c.Name):
 		p.Refusals = []refusal.Refusal{*refusal.New(refusal.NameInvalid, "name", fmt.Sprintf("%q is no name a contract can carry: a block is named in lower-case letters, digits and dashes, at most 63 characters", c.Name))}
 	default:
-		p.Refusals = slices.Concat(k.schemaRead(ctx, spec, c), k.checkEdit(ctx, c), k.nameTaken(ctx, c))
+		edit, notes := k.checkEdit(ctx, c)
+		// A rule the check could not judge is unknown, never a pass: a
+		// person decides it.
+		p.Notes = notes
+		for _, n := range notes {
+			p.NeedsPerson = append(p.NeedsPerson, n.Code)
+		}
+		p.Refusals = slices.Concat(k.schemaRead(ctx, spec, c), edit, k.nameTaken(ctx, c))
 	}
 	if len(p.Refusals) > 0 {
+		p.NeedsPerson = uniqueCodes(p.NeedsPerson)
 		return p, &p.Refusals[0]
 	}
 	planned, err := pl.Plan(ctx, c)
 	planned.Kind, planned.Change, planned.Name = c.Kind, c, cmp.Or(planned.Name, c.Name)
-	planned.NeedsPerson = p.NeedsPerson
+	planned.NeedsPerson = uniqueCodes(append(p.NeedsPerson, planned.NeedsPerson...))
+	planned.Notes = append(p.Notes, planned.Notes...)
 	if err != nil {
 		return planned, err
 	}
@@ -380,17 +392,21 @@ func (k *Kernel) checkDraft(ctx context.Context, spec KindSpec, p *Plan) []refus
 	return CheckParams(ctx, k, draft)
 }
 
-// checkEdit is block.Check over the values c's edit gives the block they
-// fill, nil when the edit fills none.
-func (k *Kernel) checkEdit(ctx context.Context, c Change) []refusal.Refusal {
+// checkEdit is [Checked] over the values c's edit gives the block they
+// fill, nil when the edit fills none. A block named by no digest is
+// OfferingRefNotPinned: the values would fill whatever it resolves to next.
+func (k *Kernel) checkEdit(ctx context.Context, c Change) ([]refusal.Refusal, []Note) {
 	if c.Edit == nil || c.Edit.Block == nil {
-		return nil
+		return nil, nil
+	}
+	if r := *c.Edit.Block; r.Digest == "" {
+		return []refusal.Refusal{*refusal.New(refusal.OfferingRefNotPinned, r.String(), r.String()+" names no digest, so what it resolves to may change")}, nil
 	}
 	b, err := k.resolve(ctx, *c.Edit.Block)
 	if err != nil {
-		return []refusal.Refusal{*err}
+		return []refusal.Refusal{*err}, nil
 	}
-	return Check(ctx, Input{Block: b, Values: c.Edit.Values, Environments: c.Edit.Environments, Facts: k.facts(ctx)})
+	return Checked(ctx, Input{Block: b, Values: c.Edit.Values, Environments: c.Edit.Environments, Facts: k.facts(ctx)})
 }
 
 // facts are the installation facts, none when the kernel reads none.
@@ -538,4 +554,15 @@ func NoStart(c Change) error {
 		return refusal.New(refusal.ArgumentInvalid, "start", "no "+name+" start is registered for kind "+string(c.Kind))
 	}
 	return refusal.New(refusal.ArgumentInvalid, "start", "a change of kind "+string(c.Kind)+" names where its draft starts")
+}
+
+// uniqueCodes is codes with each code once, in first-seen order.
+func uniqueCodes(codes []refusal.Code) []refusal.Code {
+	var out []refusal.Code
+	for _, c := range codes {
+		if !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	return out
 }

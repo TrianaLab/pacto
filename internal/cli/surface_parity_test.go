@@ -354,6 +354,7 @@ func authoringRows() []surfaceRow {
 		alike("", "pacto_create", "", whyNoCreateFlag, "config-properties", "data-loss-impact", "data-shared-across-instances", "data-survives-restart",
 			"dependencies", "description", "interfaces", "metadata", "stores-data", "version", "workload"),
 		alike("validate", "", "", "checks of pacto validate that pacto_check runs through its suggestions; the dashboard validates nothing", "closure", "readiness", "set", "values"),
+		alike("validate", "", "", whyProfile, "profile"),
 		alike("explain", "", "", "overrides the CLI applies to a local contract before explaining it; pacto_check reads the contract as it is", "set", "values"),
 		alike("", "pacto_edit", "", whyNoEdit, "add-config-properties", "add-configuration-refs", "add-dependencies", "add-environments", "add-interfaces",
 			"add-policy-refs", "data-loss-impact", "data-shared-across-instances", "data-survives-restart", "domain", "dry-run", "lifecycle", "name",
@@ -496,6 +497,9 @@ func offeringRows() []surfaceRow {
 	}
 }
 
+// whyProfile is why --profile has no MCP or HTTP twin.
+const whyProfile = "pacto_check reports an unpinned offering reference as OfferingRefNotPinned, a warning that says the profile was not read; the provision gate holds it under every profile"
+
 // blockRows map the pacto block family. The pacto_block_* tools and the
 // /api/block routes land with 510-S10; until then each row says so.
 func blockRows() []surfaceRow {
@@ -504,7 +508,7 @@ func blockRows() []surfaceRow {
 	return slices.Concat(
 		[]surfaceRow{
 			{"block list", "", "", why},
-			{"block get <oci://repo:version@digest>", "", "", why},
+			{"block get <oci://repo:version@digest | kind/name>", "", "", why},
 			{"block check [dir", "", "", why + "; pacto_check checks the same document"},
 			{"block plan <kind>[/<name>]", "", "", why},
 			{"block publish [<kind>[/<name>]]", "", "", why},
@@ -512,7 +516,7 @@ func blockRows() []surfaceRow {
 		},
 		alike("block list", "", "", why, "registry", "kind", "cursor", "limit", "output"),
 		alike("block list", "", "", why+"; pacto_block_list.touched and relation list Kernel.Touched", "touched", "relation"),
-		alike("block get", "", "", why, "output"),
+		alike("block get", "", "", why, "output", "setup", "registry"),
 		[]surfaceRow{
 			{"block get --detail", "", "", why + "; pacto_block_get.detail (schema)"},
 			{"block get --path", "", "", why + "; pacto_block_get.path with detail schema"},
@@ -525,11 +529,14 @@ func blockRows() []surfaceRow {
 			"values-json", "environment-values", "registry", "namespace", "dir", "version", "owner", "offering", "detected", "contribution-trust",
 			"backstage-url", "from-draft", "plan", "intent", "sandbox"),
 		alike("block check", "", "", why, "readiness", "closure", "set", "values"),
+		alike("block check", "", "", whyProfile, "profile"),
 		alike("block plan", "", "", why, "values", "values-json", "environment-values", "output", "registry", "namespace", "dir", "offering", "from-draft"),
 		alike("block publish", "", "", why, "start", "values", "values-json", "environment-values", "output", "registry", "namespace", "dir", "version",
 			"owner", "offering", "detected", "contribution-trust", "backstage-url", "from-draft", "plan", "intent", "draft", "on-behalf-of", "delivery-trust"),
 		alike("block publish", "", "", whyLocal, "sign-key", "oidc-issuer-url", "oidc-client-id", "device", "fulcio-url", "timestamp-url",
 			"rekor-url", "trusted-root"),
+		alike("block plan", "", "", why, "signer", "issuer", "trust", "trusted-root"),
+		alike("block publish", "", "", why, "signer", "issuer", "trust"),
 	)
 }
 
@@ -1013,9 +1020,10 @@ var filterSurfaces = []struct {
 // unexposedFields are the filter fields no surface takes as a parameter,
 // each with why.
 var unexposedFields = map[string]string{
-	"MapQuery.EnvironmentOrder": "the dashboard orders environments by the Stages the signed-in person may read; the CLI and MCP list them by name and say so",
-	"MapQuery.OrderWhy":         "why the environments read by name, which the dashboard reads from the Stages and the CLI and MCP leave to the default",
-	"MapFocusQuery.PerColumn":   "a focus column shows 9 services at most on every surface (decision D6); only the Go API asks fewer",
+	"MapQuery.EnvironmentOrder":  "the dashboard orders environments by the Stages the signed-in person may read; the CLI and MCP list them by name and say so",
+	"MapQuery.OrderWhy":          "why the environments read by name, which the dashboard reads from the Stages and the CLI and MCP leave to the default",
+	"MapFocusQuery.PerColumn":    "a focus column shows 9 services at most on every surface (decision D6); only the Go API asks fewer",
+	"EntityFilter.Installations": "each host reads its own installation (--detected on the CLI, the detection the dashboard and MCP server were started with); no caller names one",
 }
 
 // unreachableFields lists every filter field no row of its surfaces names.

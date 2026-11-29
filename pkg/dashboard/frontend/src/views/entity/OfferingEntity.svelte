@@ -7,10 +7,12 @@
   import { acceptsLabel } from '../../lib/entityLabels.ts';
   import { inService } from '../../lib/identityContext.ts';
   import { declareTarget } from '../../lib/declare.ts';
+  import { publisherTip } from '../../lib/publisher.ts';
   import EntityLink from '../../components/EntityLink.svelte';
   import NextActionLink from '../../components/NextActionLink.svelte';
   import IdentityBadge from '../../components/IdentityBadge.svelte';
   import OwnershipFact from '../../components/OwnershipFact.svelte';
+  import ProvenanceMark from '../../components/ProvenanceMark.svelte';
   import PreviewSection from '../../components/PreviewSection.svelte';
   import CopyableIdentifier from '../../components/CopyableIdentifier.svelte';
   import LifecycleBadge from '../../components/LifecycleBadge.svelte';
@@ -72,6 +74,7 @@
             <LifecycleBadge lifecycle={p.lifecycle} detail={false} />
           </div>
           {#if p.summary}<p class="oe-summary t-body-2">{p.summary}</p>{/if}
+          {#if p.publisher}<p class="oe-note oe-pub" class:oe-pub-verified={p.signature?.status === 'verified'} data-testid="provider-publisher"><span class="cell-clip" title={p.publisher}>Publisher <bdi>{p.publisher}</bdi></span><ProvenanceMark label={`Publisher: ${p.publisher}`} text={publisherTip(p.signature)} /></p>{/if}
           <OfferingAvailability availability={p.availability} compact />
           <!-- A provider accepted from an inferred offering: one line on whether its source object changed since. -->
           <!-- A confirmed drift is a warning; an unknown one keeps the neutral hatch of unknown. -->
@@ -242,6 +245,9 @@
   .oe-k { color: var(--c-text-3); font: var(--role-label-font); font-variant-caps: var(--role-label-caps); letter-spacing: var(--role-label-tracking); }
   .oe-note, .oe-caption { color: var(--c-text-3); font-size: var(--text-sm); overflow-wrap: anywhere; }
   .oe-note { margin: 0; }
+  .oe-pub { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
+  .oe-pub-verified { color: var(--c-text-2); }
+  .oe-pub .cell-clip { min-width: 0; }
   .oe-hatch { display: inline-block; inline-size: 0.75em; block-size: 0.75em; margin-inline-end: var(--sp-1); border-radius: 2px; vertical-align: middle; box-shadow: inset 0 0 0 1px var(--c-neutral); }
   .oe-arrow { color: var(--c-text-3); }
   /* The snippet scrolls by itself and never widens the page. */

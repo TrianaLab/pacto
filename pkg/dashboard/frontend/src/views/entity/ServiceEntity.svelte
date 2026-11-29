@@ -5,6 +5,7 @@
   import EntityLink from '../../components/EntityLink.svelte';
   import IdentityBadge from '../../components/IdentityBadge.svelte';
   import HelpTip from '../../components/HelpTip.svelte';
+  import ProvenanceMark from '../../components/ProvenanceMark.svelte';
   import { acceptsLabel, businessDomainLabel, replacesTip, serviceKeyName, UNKNOWN_DOMAIN } from '../../lib/entityLabels.ts';
   import OwnershipFact from '../../components/OwnershipFact.svelte';
   import InferredFact from '../../components/InferredFact.svelte';
@@ -363,6 +364,7 @@
         {#if gpSig.value === 'verified' && gp.signature?.signer}<span class="se-sig-signer">Signer {gp.signature.signer}</span>{/if}
         {#if gp.signature && gp.signatureNote}<span class="se-note">{gp.signatureNote}</span>{/if}
       </div>
+      {#if gp.noReadiness}<p class="t-meta se-noready" data-testid="golden-path-no-readiness">No readiness checks<ProvenanceMark label="No readiness checks" text="Services created from it start without readiness checks." /></p>{/if}
 
       <h3 class="t-subsection-title">Plugins</h3>
       {#if (gp.plugins ?? []).length}
@@ -742,6 +744,7 @@
   .tone-warn { --tone-c: var(--c-warn); }
   .se-gp { border: 1px solid var(--c-border); border-radius: var(--radius-md); padding: var(--sp-4); background: var(--c-surface); display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
   .se-gp h2, .se-gp h3 { margin: 0; }
+  .se-noready { display: flex; align-items: center; gap: var(--sp-1); margin: 0; }
   .se-gp-head { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
   .se-create { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
   .se-cmd { display: flex; align-items: center; gap: var(--sp-2); }

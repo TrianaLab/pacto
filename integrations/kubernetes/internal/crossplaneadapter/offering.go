@@ -12,9 +12,14 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"slices"
+	"strings"
+
+	"k8s.io/apimachinery/pkg/runtime"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
@@ -26,6 +31,9 @@ type offeringSchema struct {
 	classes   []string
 	sensitive map[string]bool
 	version   string
+	// doc is the schema, read for the fields that name another of the
+	// consumer's configurations (x-pacto-dependency).
+	doc map[string]any
 }
 
 // readOffering reads the configuration schemas the offering bundle b
@@ -47,6 +55,7 @@ func readOffering(b *contract.Bundle) (offeringSchema, error) {
 			return offeringSchema{}, fmt.Errorf("the offering schema %s: %w", c.Schema, err)
 		}
 		read++
+		out.doc = doc
 		for _, p := range schemax.Parameters(doc) {
 			if p.Path != classKey {
 				continue
@@ -81,4 +90,41 @@ func sensitivePaths(node map[string]any, prefix string, out map[string]bool) {
 		}
 		sensitivePaths(sub, path, out)
 	}
+}
+
+// resolveDependencyRefs is values with each value of a field doc closes
+// with x-pacto-dependency, a configuration of the same consumer, replaced by
+// the object rendered names for it in the same environment. A configuration
+// rendered names none of is a ParameterOutOfRange refusal: the plan said it
+// exists, so it is not provisioned there.
+func resolveDependencyRefs(values map[string]any, doc map[string]any, env string,
+	rendered func(configuration string) (string, bool)) (map[string]any, error) {
+	out, _ := runtime.DeepCopyJSONValue(values).(map[string]any) // values are JSON-decoded from the intent
+	return out, substitute(doc, out, nil, env, rendered)
+}
+
+// substitute replaces, in set, each value of a property of node closed
+// with x-pacto-dependency (at path at below the root).
+func substitute(node, set map[string]any, at []string, env string, rendered func(string) (string, bool)) error {
+	props, _ := node["properties"].(map[string]any)
+	for _, k := range slices.Sorted(maps.Keys(props)) {
+		sub, _ := props[k].(map[string]any)
+		p := append(slices.Clone(at), k)
+		if child, ok := set[k].(map[string]any); ok {
+			if err := substitute(sub, child, p, env, rendered); err != nil {
+				return err
+			}
+			continue
+		}
+		name, isString := set[k].(string)
+		if _, dep := schemax.Dependency(sub); !dep || !isString {
+			continue
+		}
+		object, ok := rendered(name)
+		if !ok {
+			return fmt.Errorf("%s: %s names %s, which is not provisioned in %s", refusal.ParameterOutOfRange, strings.Join(p, "."), name, env)
+		}
+		set[k] = object
+	}
+	return nil
 }

@@ -54,6 +54,12 @@ func controllerArgs(t *testing.T) string {
 		t.Fatal(`_helpers.tpl has no define "pacto-operator.controllerArgs"`)
 	}
 	body, _, _ = strings.Cut(body, "{{- define ")
+	// A flag group controllerArgs includes (one level) counts as its own lines.
+	for _, m := range regexp.MustCompile(`include "(pacto-operator\.[A-Za-z]+Args)"`).FindAllStringSubmatch(body, -1) {
+		_, inc, _ := strings.Cut(string(raw), `{{- define "`+m[1]+`" -}}`)
+		inc, _, _ = strings.Cut(inc, "{{- define ")
+		body += inc
+	}
 	return body
 }
 
@@ -254,5 +260,25 @@ func TestDashboardRepositoriesDeprecationNamesDiscoveryFlag(t *testing.T) {
 func TestSchemeKnowsOperation(t *testing.T) {
 	if _, _, err := scheme.ObjectKinds(&dv1.Operation{}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestDetectorAdvertisesAllowed: the --allowed-* flags reach the installation
+// block the detector advertises, names only; without them nothing is advertised.
+func TestDetectorAdvertisesAllowed(t *testing.T) {
+	fs := flag.NewFlagSet("t", flag.ContinueOnError)
+	o := &options{}
+	bindFlags(fs, o)
+	if allowedAd(o.allowed) != nil {
+		t.Fatal("advertised lists no flag set")
+	}
+	args := []string{"--allowed-domains=apps.acme.io", "--allowed-issuers=letsencrypt", "--allowed-identity-providers="}
+	if err := fs.Parse(args); err != nil {
+		t.Fatal(err)
+	}
+	a := allowedAd(o.allowed)
+	if a == nil || len(a.Domains) != 1 || a.Domains[0] != "apps.acme.io" || a.Issuers[0] != "letsencrypt" ||
+		len(a.IdentityProviders) != 0 {
+		t.Fatalf("advertised %+v", a)
 	}
 }

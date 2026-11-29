@@ -188,7 +188,7 @@ func TestKernelPlanChecksTheEditFirst(t *testing.T) {
 		reg  Resolver
 		code refusal.Code
 	}{
-		{Ref{Repo: "reg.io/acme/postgresql", Version: "1.0.0"}, reg, refusal.BlockRefNotPinned},
+		{Ref{Repo: "reg.io/acme/postgresql", Version: "1.0.0"}, reg, refusal.OfferingRefNotPinned},
 		{pinned("reg.io/acme/gone"), reg, refusal.NotFound},
 		{ref, &fakeRegistry{err: errors.New("registry down")}, refusal.RegistryUnreadable},
 		{ref, nil, refusal.RegistryUnreadable},
@@ -279,5 +279,31 @@ func TestNoStart(t *testing.T) {
 		if r, ok := refusal.As(NoStart(*c)); !ok || r.Code != refusal.ArgumentInvalid || r.Path != "start" || r.Message != want {
 			t.Errorf("%+v", r)
 		}
+	}
+}
+
+// TestKernelPlanCarriesUncheckedRules: a rule the edit's check could not
+// judge (no installation list read) plans, with its code among the codes
+// a person decides: an unchecked rule never reads as a pass.
+func TestKernelPlanCarriesUncheckedRules(t *testing.T) {
+	b := Block{Kind: KindOffering, Name: "http-route", Ref: pinned("reg.io/acme/http-route"), Params: schemax.Doc{"type": "object", "additionalProperties": false,
+		"properties": map[string]any{"host": map[string]any{"type": "string", "x-pacto-allowed": "domains"}}}}
+	pl := &fakePlanner{}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: pl}, Registry: (&fakeRegistry{}).add(b)})
+	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "orders", Edit: &Edit{Block: &b.Ref, Values: map[string]any{"host": "x.example.com"}}})
+	if err != nil || !slices.Contains(p.NeedsPerson, refusal.AllowedListUnchecked) || len(pl.changes) != 1 {
+		t.Fatalf("%+v %v", p, err)
+	}
+}
+
+// TestKernelPlanNamesEachUncheckedField: two fields closed against lists
+// the kernel did not read need a person once, and the plan names both.
+func TestKernelPlanNamesEachUncheckedField(t *testing.T) {
+	b := Block{Kind: KindOffering, Name: "certificate", Ref: pinned("reg.io/acme/certificate"), Params: schemax.Doc{"type": "object", "additionalProperties": false,
+		"properties": map[string]any{"host": map[string]any{"type": "string", "x-pacto-allowed": "domains"}, "issuer": map[string]any{"type": "string", "x-pacto-allowed": "issuers"}}}}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: &fakePlanner{}}, Registry: (&fakeRegistry{}).add(b)})
+	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "orders", Edit: &Edit{Block: &b.Ref, Values: map[string]any{"host": "x.example.com", "issuer": "le"}}})
+	if err != nil || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.AllowedListUnchecked}) || len(p.Notes) != 2 || p.Notes[0].Path == p.Notes[1].Path {
+		t.Fatalf("%+v %v", p, err)
 	}
 }
