@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { settle } from './ready';
 
 // Who signed each offering: one muted line under the offering's name on the list and on
@@ -62,21 +62,64 @@ test.describe('offering publisher mark', () => {
     expect(await noSideScroll(page)).toBe(true);
   });
 
+  test('postgresql names both signers, and a golden path with readiness checks says nothing', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const line = await pgPublisher(page);
+    await expect(line).toContainText('trianalab');
+    await expect(line).toContainText(/key:[0-9a-f]{12}/);
+    await page.goto('/#/fleet/golden-paths');
+    const list = page.getByTestId('golden-path-list');
+    const worker = list.locator('tbody tr').filter({ has: page.locator('a.entity-link[href*="queue-worker"]') });
+    await expect(worker).toHaveCount(1, { timeout: T });
+    await expect(worker.getByTestId('path-no-readiness')).toHaveCount(0);
+  });
+
+  test('an expiring resource raises attention and its Resources row says when', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/#/fleet/attention?category=provisioning');
+    const item = page.getByTestId('fleet-map-rail-item').filter({ hasText: 'Resource expires soon' });
+    await expect(item).toHaveCount(1, { timeout: T });
+    await expect(item).toContainText('gift-cards');
+    await expect(item).toContainText('expires');
+
+    await page.goto('/#/fleet/services/gift-cards');
+    const list = page.getByTestId('service-resources');
+    await expect(list).toBeVisible({ timeout: T });
+    await expect(list.getByTestId('resource-status').filter({ hasText: 'production' }).first()).toContainText('expires');
+    expect(await noSideScroll(page)).toBe(true);
+  });
+
   test.describe('phone, touch', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-    test('a tap opens the tip, which stays on screen', async ({ page }) => {
-      const line = await pgPublisher(page);
-      const btn = line.getByRole('button', { name: /^Publisher: / });
+    // A tap opens mark's tip, a 44px target whose body stays on screen.
+    async function tapOpens(page: Page, mark: Locator, name: string | RegExp) {
+      const btn = mark.getByRole('button', { name });
+      await btn.scrollIntoViewIfNeeded();
       const hit = (await btn.boundingBox())!;
       expect(hit.width).toBeGreaterThanOrEqual(44);
       await btn.tap();
-      const body = line.locator('.help-body');
+      const body = mark.locator('.help-body');
       await expect(body).toBeVisible();
       const box = (await body.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(390 + 1);
       expect(await noSideScroll(page)).toBe(true);
+    }
+
+    test('a tap opens each mark\'s tip, which stays on screen', async ({ page }) => {
+      await tapOpens(page, await pgPublisher(page), /^Publisher: /);
+
+      await page.locator(PG_ROW).click();
+      const own = page.getByTestId('offering-provider').first().getByTestId('provider-publisher');
+      await expect(own).toContainText('Publisher', { timeout: T });
+      await tapOpens(page, own, /^Publisher: /);
+
+      await page.goto('/#/fleet/golden-paths');
+      const line = page.getByTestId('golden-path-list').locator('tbody tr').filter({ has: page.locator('a.entity-link[href*="http-service"]') }).getByTestId('path-no-readiness');
+      await expect(line).toBeVisible({ timeout: T });
+      await settle(page);
+      await tapOpens(page, line, 'No readiness checks');
     });
   });
 });
