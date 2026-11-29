@@ -13,7 +13,7 @@ import (
 // package that call the owner rule: one rule for every surface, never a
 // re-implemented membership check. A story that adds a caller adds its row.
 var ownerRightCallers = map[string][]string{
-	// The declare-time check (pacto declare, pacto_block_plan, the dashboard),
+	// The declare-time check (pacto block plan, pacto_block_plan, the dashboard),
 	// and who may accept a claim draft joining another team's offering: a
 	// member of that team under the same rule (517-S7).
 	"delivery.DecideOwnerRight(": {"internal/app/declare.go", "internal/app/declare_claim_offering.go"},

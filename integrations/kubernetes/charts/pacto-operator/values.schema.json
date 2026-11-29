@@ -1816,7 +1816,7 @@
     "declare": {
       "type": ["object", "null"],
       "additionalProperties": false,
-      "description": "Who may set a service owner with pacto declare, beside the owner's members.",
+      "description": "Who may set a service owner with pacto block publish, beside the owner's members.",
       "properties": {
         "defaultApprovers": {
           "type": ["object", "null"],

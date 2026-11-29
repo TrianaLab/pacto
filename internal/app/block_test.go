@@ -164,7 +164,7 @@ func TestKernelPublishSignsOrDrafts(t *testing.T) {
 }
 
 // TestKernelAcceptEdit: an accept edit plans the acceptance record through
-// pacto accept's engine and publishes it bound to the intent: an agent's
+// the accept engine and publishes it bound to the intent: an agent's
 // approval writes an acceptance draft.
 func TestKernelAcceptEdit(t *testing.T) {
 	e := newAcceptEnv(t, false)
@@ -376,7 +376,7 @@ func testBlockRegistryListFailures(t *testing.T, e *idxEnv, k *block.Kernel) {
 	}
 }
 
-// TestKernelDeclareEntryPoints: pacto declare's and pacto claim's plan and
+// TestKernelDeclareEntryPoints: the workload and external starts' plan and
 // run go through the kernel: the declare plan comes back whole, an agent's
 // run writes a draft, a reviewed intent that moved is refused, and a plan
 // with nothing new writes nothing.
@@ -428,7 +428,7 @@ func testKernelDeclareRuns(t *testing.T, e *declareEnv, req, moved DeclareReques
 	}
 }
 
-// TestKernelAcceptEntryPoints: pacto accept's plan and run go through the
+// TestKernelAcceptEntryPoints: the accept plan and run go through the
 // kernel's accept edit, fields and an intent the caller reviewed included.
 func TestKernelAcceptEntryPoints(t *testing.T) {
 	e := newAcceptEnv(t, false)

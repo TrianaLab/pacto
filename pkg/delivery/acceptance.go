@@ -302,7 +302,7 @@ func OwnerRoute(service string, owner contract.Owner) (route string, declared bo
 		}
 	}
 	if len(who) == 0 {
-		return service + " declares no owner: declare service.owner with pacto declare, or ask a default approver (whoever may update its workload)", false
+		return service + " declares no owner: declare service.owner with pacto block plan service/" + service + " --owner <team>, then pacto block publish, or ask a default approver (whoever may update its workload)", false
 	}
 	return "the owner of " + service + ": " + strings.Join(who, ", "), true
 }

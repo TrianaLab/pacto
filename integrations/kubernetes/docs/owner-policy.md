@@ -63,7 +63,8 @@ name changes nothing: `helm upgrade` either fails or writes the policy over it.
 
 With `registry` set, delivery on or off, the operator publishes the policy as
 the `ownerPolicy` section of the cluster's signed target snapshot in
-`<registry>/pacto-targets`. `pacto declare` and `pacto mcp` over stdio verify
+`<registry>/pacto-targets`. `pacto block plan`, `pacto block publish` and
+`pacto mcp` over stdio verify
 those snapshots with the trust config in `--delivery-trust` (default
 `$PACTO_DELIVERY_TRUST`). They use the policy only when every cluster's snapshot is complete, fresh, signed by a key
 scoped to that cluster and carries the same policy. A development cluster's

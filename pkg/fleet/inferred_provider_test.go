@@ -427,7 +427,7 @@ func TestInferredProviderAttentionOnePerProvider(t *testing.T) {
 
 func TestInferredProviderAttentionNextActionDeclare(t *testing.T) {
 	items := inferredItems(t, infFleet(t, []RawRevision{stripeProvider()}, svc("checkout", "shop", pinStripe("^2023.10"))))
-	// An unclaimed external system is claimed with pacto claim.
+	// An unclaimed external system is claimed with pacto block plan service --start external:<identity>.
 	if len(items) != 1 || !reflect.DeepEqual(items[0].NextAction, claimAction("stripe")) ||
 		items[0].NextStep != "Claim stripe with pacto block plan service --start external:stripe --owner <team>, then point the ranges at the claimed contract" ||
 		strings.Contains(items[0].Reason, "published") {

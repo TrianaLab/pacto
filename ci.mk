@@ -88,7 +88,7 @@ test-acceptance-local-runtime-docker:
 test-acceptance-local-runtime-run:
 	bash tests/acceptance/local/runtime-run.sh
 
-# pacto declare --pr against a throwaway Gitea and registry on ephemeral
+# pacto block publish --pr against a throwaway Gitea and registry on ephemeral
 # loopback ports: one real pull request holding both files (see the script's
 # header). A step of the ci-e2e-compose job, which has the Docker daemon.
 test-acceptance-declare-pr:

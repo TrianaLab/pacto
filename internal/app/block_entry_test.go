@@ -8,7 +8,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
-// The entry points the removed pacto declare, pacto claim and pacto accept
+// The entry points the removed declare, claim and accept
 // commands called, kept as test helpers: they drive the service planner
 // through the kernel exactly as pacto block plan and publish do.
 
@@ -25,7 +25,7 @@ func serviceChange(req DeclareRequest) block.Change {
 	return c
 }
 
-// KernelPlanDeclare is pacto declare's and pacto claim's plan, drafted
+// KernelPlanDeclare is the workload and external starts' plan, drafted
 // through the kernel's service planner: the declare plan it printed before.
 func (s *Service) KernelPlanDeclare(ctx context.Context, req DeclareRequest) (*DeclarePlan, error) {
 	got := &BlockSeen{}
@@ -77,7 +77,7 @@ func acceptChange(opts AcceptOptions) (block.Change, AcceptOptions) {
 	return c, opts
 }
 
-// KernelPlanAccept is pacto accept's plan, drafted through the kernel's
+// KernelPlanAccept is the accept plan, drafted through the kernel's
 // service planner.
 func (s *Service) KernelPlanAccept(ctx context.Context, opts AcceptOptions) (*AcceptPlan, error) {
 	got := &BlockSeen{}

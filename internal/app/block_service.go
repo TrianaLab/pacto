@@ -16,7 +16,7 @@ import (
 // init drafts it (start scratch), a workload declared from the cluster
 // (start workload), an external system claimed (start external), both
 // through the declare engine, and the ranges a service accepts (edit
-// accept) through pacto accept's engine.
+// accept) through the accept engine.
 type servicePlanner struct{ s *Service }
 
 // Plan plans c through the engine its start or edit names.
