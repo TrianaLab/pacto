@@ -277,7 +277,7 @@ helm install pacto "$PACTO_CHART" -n "$NS" --set profile=idp --set idp.flux.inst
   --set delivery.environments.enabled=false --set delivery.environments.retireAfter=1m --set delivery.environments.createNamespaces=true \
   --set delivery.uninstall.wait=30s \
   --set delivery.publishers.registry=ghcr.io/acme --set-file delivery.publishers.trustedRoot="$KEYDIR/trusted_root.json" \
-  --set "delivery.publishers.trustedRootNamespaces={staging,production,preview,pr-412}" \
+  --set "delivery.publishers.trustedRootNamespaces={staging,production,pr-412}" \
   --set delivery.recorder.enabled=true --set delivery.recorder.streamsRepository="$REG_HOST/pacto-delivery-streams" --set delivery.recorder.poll=5s \
   --set delivery.recorder.signing.ed25519.secretName=recorder-key --set delivery.recorder.signing.allowOperatorReadableKey=true \
   --wait --timeout 300s >/dev/null || fail "helm install pacto with profile idp did not roll out"
@@ -525,6 +525,12 @@ PREVIEW_UID="$(kubectl get namespace preview -o jsonpath='{.metadata.uid}')"
 private_state() { kubectl -n "$DNS" get configmap pacto-delivery-placements -o jsonpath='{.data.stages\.json}' 2>/dev/null; }
 recorded_preview() { private_state | jq -e --arg u "$PREVIEW_UID" 'any(.objects[]; .kind == "Namespace" and .name == "preview" and .uid == $u)' >/dev/null 2>&1; }
 eventually 20 recorded_preview || fail "the private state does not record namespace preview as $PREVIEW_UID: $(private_state | jq -c '[.objects[] | select(.kind == "Namespace")]')"
+# The chart's Role per trusted-root namespace needs the namespace to exist,
+# so preview is listed only once Pacto created it; until then the promoter
+# creates no pointer there and says which namespace to add.
+helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values \
+  --set "delivery.publishers.trustedRootNamespaces={staging,production,preview,pr-412}" --wait --timeout 300s >/dev/null \
+  || fail "helm upgrade pacto listing preview among the trusted-root namespaces did not roll out"
 eventually 60 has_stage preview payments-preview || fail "no Stage preview/payments-preview appeared: $(row payments preview)"
 stage_json preview payments-preview | jq -e '.spec.candidates.registry != null and .spec.candidates.upstreamStage == null' >/dev/null \
   || fail "payments-preview does not take its versions from the registry: $(stage_json preview payments-preview | jq -c .spec.candidates)"
