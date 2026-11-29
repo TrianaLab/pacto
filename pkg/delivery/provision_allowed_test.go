@@ -123,6 +123,13 @@ func TestGateRefusesHostHeldByAnotherService(t *testing.T) {
 	if v := parametersOf(t, in); v.Result != Pass {
 		t.Fatalf("free host: %+v", v)
 	}
+}
+
+// TestGateHeldHostNeverNamesAHiddenHolder: a holder outside the caller's
+// view or the Stage's namespace refuses unnamed, one whose values cannot be
+// read or whose report is stale is Unknown, and unread evidence is Unknown.
+func TestGateHeldHostNeverNamesAHiddenHolder(t *testing.T) {
+	var in PlanInput
 	// A holder outside the caller's view, or in another namespace of a
 	// snapshot holding every Pacto, refuses without its name: neither the
 	// verdict nor the provision-refusal record names it.

@@ -321,13 +321,9 @@ func heldNotes(in PlanInput, r validation.ResolvedConfigRef, values any) []note 
 		return []note{{result: Unknown, next: "read the provisioning reports again once their source answers",
 			msg: subject + ": Pacto cannot tell whether another service holds its host in " + env + ": " + cmp.Or(in.ProvisionedWhy, "no operational graph was read")}}
 	}
-	repo, _, _ := contract.SplitOCIRef(r.Ref)
 	var out []note
 	unread := map[fleet.ServiceKey]bool{}
-	for _, rep := range observedReports(in.Snapshot, "") {
-		if rep.Environment != env || rep.Kind != "configuration" || ownReport(in, rep) || rep.Provider != path.Base(repo) && rep.Provider != r.Offering.Service.Offering {
-			continue
-		}
+	for _, rep := range holderReports(in, r) {
 		held, ok := holderValues(in, rep)
 		if !ok {
 			unread[rep.ServiceKey] = true
@@ -338,10 +334,7 @@ func heldNotes(in PlanInput, r validation.ResolvedConfigRef, values any) []note 
 			unread[rep.ServiceKey] = true // it held the host when it last reported
 			continue
 		}
-		name := "another service"
-		if ns, _, _ := strings.Cut(objectOf(rep.ExternalRef), "/"); ns == in.Namespace && in.Snapshot.Services[rep.ServiceKey] != nil {
-			name = rep.Service
-		}
+		name := holderName(in, rep)
 		for _, h := range taken {
 			out = append(out, note{Fail, refusal.HostNotAllowed, "use another host, or ask the team of " + name + " to release it",
 				subject + ": " + strings.Join(h.Path, ".") + ": host " + h.Value + " is held by " + name + " in " + env})
@@ -356,6 +349,26 @@ func heldNotes(in PlanInput, r validation.ResolvedConfigRef, values any) []note 
 			msg: subject + ": Pacto cannot read which host " + who + " in " + env + ", or its last report of it is stale"})
 	}
 	return out
+}
+
+// holderReports are the verified reports, stale ones included, of another
+// service's configuration of r's offering in the Stage's environment.
+func holderReports(in PlanInput, r validation.ResolvedConfigRef) []fleet.ProvisioningRecord {
+	repo, _, _ := contract.SplitOCIRef(r.Ref)
+	return slices.DeleteFunc(observedReports(in.Snapshot, ""), func(rep fleet.ProvisioningRecord) bool {
+		return rep.Environment != in.Stage.Environment || rep.Kind != "configuration" || ownReport(in, rep) ||
+			rep.Provider != path.Base(repo) && rep.Provider != r.Offering.Service.Offering
+	})
+}
+
+// holderName is who holds rep's resource as a verdict names it: its
+// service in the Stage's own namespace, else "another service", since the
+// requester may not see services elsewhere.
+func holderName(in PlanInput, rep fleet.ProvisioningRecord) string {
+	if ns, _, _ := strings.Cut(objectOf(rep.ExternalRef), "/"); ns == in.Namespace && in.Snapshot.Services[rep.ServiceKey] != nil {
+		return rep.Service
+	}
+	return "another service"
 }
 
 // heldOf is each of hosts that held sets at the same field.
