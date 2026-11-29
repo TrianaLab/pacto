@@ -306,10 +306,11 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	}
 	planned, err := pl.Plan(ctx, c)
 	planned.Kind, planned.Change, planned.Name = c.Kind, c, cmp.Or(planned.Name, c.Name)
-	planned.NeedsPerson = p.NeedsPerson
+	planned.NeedsPerson = append(slices.Clone(p.NeedsPerson), planned.NeedsPerson...) // the planner adds, never drops
 	if err != nil {
 		return planned, err
 	}
+	k.producerImpact(ctx, &planned)
 	if !removes(c) {
 		switch c.Kind {
 		case KindOffering:

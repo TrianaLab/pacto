@@ -23,7 +23,7 @@ import (
 )
 
 // BlockKernel is the kernel every block goes through, with this service's
-// planners (service, offering, golden path), its registry, who uses a
+// planners (service, offering, golden path, producer), its registry, who uses a
 // block in the caller's fleet view and the reader of producer schemas.
 func (s *Service) BlockKernel() *block.Kernel {
 	schemas := &producerpkg.Reader{Config: s.env().contextConfig, Keychain: oci.NewKeychain(oci.EnvCredentialOptions()),
@@ -34,7 +34,8 @@ func (s *Service) BlockKernel() *block.Kernel {
 // blockPlanners are the planners of the kinds this service plans, each a
 // thin caller of the engine that planned the kind before the kernel.
 func (s *Service) blockPlanners() map[block.Kind]block.Planner {
-	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s}}
+	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s},
+		block.KindProducer: producerPlanner{blockRegistry{s}, s.producerMembers}}
 }
 
 // BlockCaller is what a surface knows of its caller and the kernel's change
@@ -47,6 +48,9 @@ type BlockCaller struct {
 	// Seen, when set, receives the engine's own plan and result, for a
 	// surface that prints them whole.
 	Seen *BlockSeen
+	// Joins, when set, is how the hub's members are read, which a producer
+	// change resolves its install members against; nil reads none.
+	Joins *JoinOptions
 }
 
 // BlockSeen is what the engines behind a kernel call planned and did, as

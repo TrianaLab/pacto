@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -107,8 +109,8 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 	}
 	c.Start = start
 	edit, err := a.edit()
-	if edit != nil && start.Name() != "golden-path" {
-		return c, refusal.New(refusal.ArgumentInvalid, "--values", "only a golden-path start sets values here: the other starts read theirs from the cluster or the ref")
+	if edit != nil && start.Name() != "golden-path" && c.Kind != block.KindProducer {
+		return c, refusal.New(refusal.ArgumentInvalid, "--values", "only a golden-path start or a producer sets values here: the other starts read theirs from the cluster or the ref")
 	}
 	c.Edit = edit
 	return c, err
@@ -162,19 +164,27 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 		need = "planning a workload"
 	case c.Start.Name() == "inferred" && strings.HasPrefix(req.Detected, "k8s:"):
 		need = "reading the detection " + req.Detected
+	case c.Kind == block.KindProducer:
+		need = "resolving the producer's members"
 	}
 	dyn, err := clusterDynamic(req.Registry, need)
 	if err != nil {
 		return app.BlockCaller{}, err
 	}
 	req.Dynamic = dyn
+	var joins *app.JoinOptions
+	if c.Kind == block.KindProducer && dyn != nil {
+		joins = &app.JoinOptions{Resolve: func(ctx context.Context) (app.JoinOptions, error) {
+			return joinsOn(ctx, dyn, req.Registry, "", delivery.PolicyNamespace)
+		}}
+	}
 	if c.Kind == block.KindGoldenPath && c.Start.Name() == "inferred" && req.Registry != "" {
 		subject := "template:" + c.Start.Inferred.Repo
 		if req.Template, err = svc.InferredTemplate(cmd.Context(), req.BackstageURL, os.Getenv(backstageTokenEnv), subject); err != nil {
 			return app.BlockCaller{}, err
 		}
 	}
-	return app.BlockCaller{Declare: req, Seen: &app.BlockSeen{}}, nil
+	return app.BlockCaller{Declare: req, Seen: &app.BlockSeen{}, Joins: joins}, nil
 }
 
 // blockPlanView is a plan as pacto block plan prints it under -o json; the
@@ -211,8 +221,12 @@ func newBlockPlanCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 		Short: "Plan a change to a block: the exact declarations it would publish, writing nothing",
 		Long: `Plans one change of a block through the kernel and writes nothing: the
 declarations it would publish, the codes that need a person and the intent
-digest pacto block publish binds to. The kind is service, offering or
-golden-path; the name is the block's.
+digest pacto block publish binds to. The kind is service, offering,
+golden-path or producer; the name is the block's.
+
+A producer takes its spec fields as values (type, package pinned by digest,
+dependencies, install, identity, hosted) and resolves each member it installs
+on to that member's installation key on the hub the current context reaches.
 
 Starts: workload:<name> declares a workload the cluster runs (as pacto
 declare does), external:<identity> claims an external system, inferred:<ref>
@@ -232,6 +246,9 @@ block get --detail schema --path does.`,
 
   # The declarations alone
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
+
+  # Plan installing provider-aws on the member eu-prod
+  pacto block plan producer/provider-aws --registry ghcr.io/acme --values-json '{"package":"xpkg.upbound.io/upbound/provider-aws:v1.14.0@sha256:...","install":[{"member":"eu-prod"}]}'
 
   # Explain the storageGi parameter of the offering a catalog start pins, planning nothing
   pacto block plan offering/postgresql --start catalog:ghcr.io/acme/catalog/postgresql:1.0.0@sha256:... --explain storageGi`,

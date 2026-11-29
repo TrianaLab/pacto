@@ -357,8 +357,12 @@ pacto block list [flags]
 
 Plans one change of a block through the kernel and writes nothing: the
 declarations it would publish, the codes that need a person and the intent
-digest pacto block publish binds to. The kind is service, offering or
-golden-path; the name is the block's.
+digest pacto block publish binds to. The kind is service, offering,
+golden-path or producer; the name is the block's.
+
+A producer takes its spec fields as values (type, package pinned by digest,
+dependencies, install, identity, hosted) and resolves each member it installs
+on to that member's installation key on the hub the current context reaches.
 
 Starts: workload:&lt;name&gt; declares a workload the cluster runs (as pacto
 declare does), external:&lt;identity&gt; claims an external system, inferred:&lt;ref&gt;
@@ -386,6 +390,9 @@ pacto block plan <kind>[/<name>] [flags]
 
   # The declarations alone
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
+
+  # Plan installing provider-aws on the member eu-prod
+  pacto block plan producer/provider-aws --registry ghcr.io/acme --values-json '{"package":"xpkg.upbound.io/upbound/provider-aws:v1.14.0@sha256:...","install":[{"member":"eu-prod"}]}'
 
   # Explain the storageGi parameter of the offering a catalog start pins, planning nothing
   pacto block plan offering/postgresql --start catalog:ghcr.io/acme/catalog/postgresql:1.0.0@sha256:... --explain storageGi

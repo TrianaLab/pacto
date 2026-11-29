@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path"
+	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -86,4 +87,31 @@ func namesRepo(b Block, repo string) bool {
 		}
 	}
 	return false
+}
+
+// producerImpact names in p the offerings that render through the producer
+// p plans and the members its draft installs on; a plan of another kind is
+// left as it is. Offerings that could not be read whole leave the impact
+// gate unread, never "reaches nothing".
+func (k *Kernel) producerImpact(ctx context.Context, p *Plan) {
+	if p.Kind != KindProducer {
+		return
+	}
+	offerings, err := offeringsNaming(ctx, k, repoOf(KindProducer, p.Change.Registry, p.Name))
+	if err != nil {
+		p.Gates = append(p.Gates, GateResult{Gate: "impact", Verdict: "offerings unread: " + err.Error()})
+	}
+	var members []string
+	if d, perr := producer.Parse(draftOf(*p).Files[producer.File]); perr == nil {
+		for _, m := range d.Spec.Install {
+			members = append(members, m.Member)
+		}
+	}
+	on := ""
+	if len(members) > 0 {
+		on = " on " + strings.Join(members, ", ")
+	}
+	for _, b := range offerings {
+		p.Impact = append(p.Impact, Affected{Service: b.Name, Why: "offering " + b.Name + " renders through producer " + p.Name + on})
+	}
 }

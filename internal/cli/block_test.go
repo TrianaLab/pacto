@@ -334,6 +334,18 @@ func TestBlockCaller(t *testing.T) {
 	if bc, err = a.caller(cmd, svc, defaultDeps(), inferred); err != nil || bc.Declare.Dynamic != dyn {
 		t.Fatal(err)
 	}
+	// A producer resolves its members on the hub the cluster client reaches.
+	prod := block.Change{Kind: block.KindProducer, Name: "provider-aws"}
+	if bc, err = a.caller(cmd, svc, defaultDeps(), prod); err != nil || bc.Joins == nil || bc.Joins.Resolve == nil {
+		t.Fatal(err, bc.Joins)
+	}
+	if _, err = bc.Joins.Resolve(t.Context()); err == nil {
+		t.Fatal("a fake cluster names no hub id")
+	}
+	pa := &blockArgs{valuesJSON: `{"package":"p"}`}
+	if c, err := pa.change("producer/provider-aws"); err != nil || c.Edit == nil || c.Edit.Values["package"] != "p" {
+		t.Fatal(err, c)
+	}
 	// A template accepted as a golden path is read from its catalog first.
 	url := templateCatalog(t)
 	a.req.BackstageURL = url
