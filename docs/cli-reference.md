@@ -293,7 +293,14 @@ pacto block check [dir | oci://ref] [flags]
 Read one published block: its kind, parameters, outputs, requirements and setup steps
 
 ```
-pacto block get <oci://repo:version@digest> [flags]
+pacto block get <oci://repo:version@digest | kind/name> [flags]
+```
+
+**Examples:**
+
+```
+  # The setup steps of the dns-record offering on AWS
+  pacto block get offering/dns-record --registry ghcr.io/acme --setup aws
 ```
 
 **Flags:**
@@ -301,6 +308,8 @@ pacto block get <oci://repo:version@digest> [flags]
 ```
   -h, --help[=true|false]   help for get
   -o, --output string       output: text or json (default "text")
+      --registry string     the registry whose organization index a kind/name is looked up in, as host/path
+      --setup string        print the block's setup steps for this provider (aws, azure, gcp, generic)
 ```
 
 ### `pacto block list`

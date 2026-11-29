@@ -451,3 +451,32 @@ func TestKernelAcceptEntryPoints(t *testing.T) {
 		t.Fatalf("%+v %v", res, err)
 	}
 }
+
+// TestBlockRegistryResolveExternalSetup: an external dependency with no
+// contract reads as an external requirement, with the setup provider its
+// identity names and the setup-<name> readiness claim that checks it; one
+// with no such claim reads with none, which check 6 refuses.
+func TestBlockRegistryResolveExternalSetup(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	k := e.svc.BlockKernel()
+	d := e.publishBundle(t, e.host+"/acme/dns", "1.0.0", map[string]string{
+		"pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: dns, version: 1.0.0}\ndependencies:\n" +
+			"  - {name: zone, external: true, required: true, version: any, identity: aws/route53/zone}\n" +
+			"  - {name: stripe, external: true, required: false, version: \"2025-01\"}\n" +
+			"readiness:\n  expires: \"2027-01-01\"\n  claims:\n  - {id: setup-zone, type: document, status: not-done, evidence: docs/setup/aws.md, weight: 10}\n",
+		"docs/setup/aws.md":          "aws steps\n",
+		"docs/setup/agent-prompt.md": "prompt\n"}, nil)
+	b, idx, err := k.Get(t.Context(), block.Ref{Repo: e.host + "/acme/dns", Version: "1.0.0", Digest: d})
+	if err != nil || len(b.Requires) != 2 || len(idx.Providers) != 1 || idx.Providers[0] != "aws" {
+		t.Fatalf("%+v %+v %v", b.Requires, idx, err)
+	}
+	if got := b.Requires[0]; got != (block.Requirement{Kind: block.RequirementExternal, Name: "zone", Readiness: "setup-zone", Provider: "aws"}) {
+		t.Fatalf("%+v", got)
+	}
+	if got := b.Requires[1]; got.Readiness != "" || got.Provider != block.SetupGeneric {
+		t.Fatalf("%+v", got)
+	}
+	if doc, err := block.Setup(b, "aws"); err != nil || doc.Steps != "aws steps\n" || len(doc.Readiness) != 1 || doc.Readiness[0] != "setup-zone" {
+		t.Fatalf("%+v %v", doc, err)
+	}
+}

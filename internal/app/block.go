@@ -157,7 +157,7 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 // declares service.offering (its parameters are its one configuration's
 // inline schema; a ref or more than one configuration leaves them unread),
 // a golden path when it declares service.template, else a service; what it
-// requires is its configuration refs. Its signer is left unknown: nothing
+// requires is requiresOf. Its signer is left unknown: nothing
 // here verified a signature.
 func blockOf(r block.Ref, b *contract.Bundle) block.Block {
 	c := b.Contract
@@ -183,11 +183,7 @@ func blockOf(r block.Ref, b *contract.Bundle) block.Block {
 	for _, i := range c.Interfaces {
 		out.Produces = append(out.Produces, block.Output{Kind: "interface", Name: i.Name})
 	}
-	for _, cfg := range c.Configurations {
-		if cfg.Ref != "" {
-			out.Requires = append(out.Requires, block.Requirement{Kind: "configuration", Name: cfg.Name, Ref: cfg.Ref})
-		}
-	}
+	out.Requires = requiresOf(c)
 	_ = fs.WalkDir(b.FS, ".", func(path string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
 			out.Files[path], _ = fs.ReadFile(b.FS, path)
@@ -195,6 +191,39 @@ func blockOf(r block.Ref, b *contract.Bundle) block.Block {
 		return nil
 	})
 	return out
+}
+
+// requiresOf is what c requires: its configuration refs and the external
+// systems with no contract it depends on, each with its setup provider and
+// the readiness claim that checks its setup.
+func requiresOf(c *contract.Contract) []block.Requirement {
+	var out []block.Requirement
+	for _, cfg := range c.Configurations {
+		if cfg.Ref != "" {
+			out = append(out, block.Requirement{Kind: "configuration", Name: cfg.Name, Ref: cfg.Ref})
+		}
+	}
+	for _, d := range c.Dependencies {
+		if d.External && d.Ref == "" {
+			out = append(out, block.Requirement{Kind: block.RequirementExternal, Name: d.Name,
+				Readiness: setupClaim(c, d.Name), Provider: block.SetupProvider(cmp.Or(d.Identity, d.Name))})
+		}
+	}
+	return out
+}
+
+// setupClaim is the readiness claim that checks the external system name
+// once set up (id setup-<name>), "" when c declares none.
+func setupClaim(c *contract.Contract, name string) string {
+	if c.Readiness == nil {
+		return ""
+	}
+	for _, cl := range c.Readiness.Claims {
+		if cl.ID == "setup-"+name {
+			return cl.ID
+		}
+	}
+	return ""
 }
 
 // schemaDoc is raw as a parameter schema, nil when it is no JSON object.

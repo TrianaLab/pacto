@@ -54,9 +54,10 @@ func suiteBlock(t *testing.T) Block {
 		t.Fatal(err)
 	}
 	return Block{Ref: pinned("reg.io/acme/postgresql"), Kind: KindOffering, Name: "postgresql", Version: "1.0.0", Params: doc,
-		Produces: []Output{{Kind: "connection", Name: "host"}}, Requires: []Requirement{{Kind: RequirementExternal, Name: "aws", Readiness: "readiness/aws"}},
+		Produces: []Output{{Kind: "connection", Name: "host"}}, Requires: []Requirement{{Kind: RequirementExternal, Name: "aws", Readiness: "readiness/aws", Provider: "aws"}},
 		Suite: []contract.Check{{Name: "smoke", File: "checks/smoke.yaml"}}, Provenance: Provenance{Signer: "ci@acme"},
-		Files: map[string][]byte{"pacto.yaml": []byte("service:\n  name: postgresql\n  url: https://docs.acme.io\n"), "checks/smoke.yaml": []byte("steps: []\n")}}
+		Files: map[string][]byte{"pacto.yaml": []byte("service:\n  name: postgresql\n  url: https://docs.acme.io\n"), "checks/smoke.yaml": []byte("steps: []\n"),
+			"docs/setup/aws.md": []byte("aws steps\n"), "docs/setup/agent-prompt.md": []byte("set it up\n")}}
 }
 
 // verdicts is a report's verdict per check, in order.
@@ -104,6 +105,8 @@ func TestKernelTestChecks(t *testing.T) {
 		{5, refusal.ParameterSensitive, func(b *Block) { b.Files["pacto.yaml"] = []byte("url: 'postgres://app:hunter2@db:5432/app'\n") }, trusted},
 		{6, refusal.ContractInvalid, func(b *Block) { b.Produces[0].Name = "host=db" }, trusted},
 		{6, refusal.ContractInvalid, func(b *Block) { b.Requires[0].Readiness = "" }, trusted},
+		{6, refusal.ContractInvalid, func(b *Block) { b.Requires[0].Provider = "" }, trusted},
+		{6, refusal.ContractInvalid, func(b *Block) { delete(b.Files, "docs/setup/agent-prompt.md") }, trusted},
 		{8, refusal.BlockRefNotPinned, func(b *Block) { b.Requires = append(b.Requires, Requirement{Name: "x", Ref: "reg.io/x:1.0.0"}) }, trusted},
 		{10, refusal.ContractInvalid, func(b *Block) { delete(b.Files, "checks/smoke.yaml") }, trusted},
 	} {

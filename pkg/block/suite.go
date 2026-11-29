@@ -279,7 +279,8 @@ func sortedFiles(files map[string][]byte) []string {
 }
 
 // outputsCheck: outputs name keys only, never a value, and every external
-// requirement has a readiness claim that checks it once set up.
+// requirement has setup steps for its provider, an agent prompt and a
+// readiness claim that checks it once set up.
 func outputsCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
 	var out []refusal.Refusal
 	for _, o := range b.Produces {
@@ -292,7 +293,7 @@ func outputsCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
 			out = append(out, *refusal.New(refusal.ContractInvalid, "requires["+q.Name+"]", "external requirement "+q.Name+" declares no readiness claim that checks it once set up"))
 		}
 	}
-	return out
+	return append(out, setupRefusals(b)...)
 }
 
 // compositionCheck: everything the block requires resolves by digest, with

@@ -508,14 +508,14 @@ func blockRows() []surfaceRow {
 	return slices.Concat(
 		[]surfaceRow{
 			{"block list", "", "", why},
-			{"block get <oci://repo:version@digest>", "", "", why},
+			{"block get <oci://repo:version@digest | kind/name>", "", "", why},
 			{"block check [dir", "", "", why + "; pacto_check checks the same document"},
 			{"block plan <kind>[/<name>]", "", "", why},
 			{"block publish [<kind>[/<name>]]", "", "", why},
 			{"block test <oci://repo:version@digest>", "", "", why},
 		},
 		alike("block list", "", "", why, "registry", "kind", "cursor", "limit", "output"),
-		alike("block get", "", "", why, "output"),
+		alike("block get", "", "", why, "output", "setup", "registry"),
 		alike("block test", "", "", why, "output"),
 		alike("block check", "", "", why, "readiness", "closure", "set", "values"),
 		alike("block check", "", "", whyProfile, "profile"),

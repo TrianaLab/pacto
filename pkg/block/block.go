@@ -73,8 +73,9 @@ type Output struct{ Kind, Name string }
 // Requirement is one thing a block needs from elsewhere: a dependency, an
 // external system or a provider configuration. Ref is the OCI reference of
 // a required block; Readiness is the claim that checks an external
-// requirement once it is set up.
-type Requirement struct{ Kind, Name, Ref, Readiness string }
+// requirement once it is set up, and Provider the SetupProviders entry its
+// setup steps are for (generic when empty).
+type Requirement struct{ Kind, Name, Ref, Readiness, Provider string }
 
 // RequirementExternal is the kind of a requirement on an external system.
 const RequirementExternal = "external"

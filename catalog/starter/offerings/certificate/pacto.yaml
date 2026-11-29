@@ -22,6 +22,13 @@ configurations:
   - name: provisioning
     schema: configuration/provisioning.schema.json
     required: true
+dependencies:
+  # Set up once per installation: docs/setup/<provider>.md, then the
+  # setup-acme-issuer readiness claim checks it.
+  - name: acme-issuer
+    external: true
+    required: true
+    version: any
 readiness:
   minScore: 80
   expires: "2027-12-01"
@@ -33,3 +40,10 @@ readiness:
       evidence: docs/overview.md
       weight: 100
       description: What a consumer gets, the Secret it reads the key pair from and how expiry is reported
+    - id: setup-acme-issuer
+      type: document
+      category: infrastructure
+      status: not-done
+      evidence: docs/setup/generic.md
+      weight: 10
+      description: The allowed ClusterIssuers reach their ACME certificate authority and the check at the end of the setup steps passes

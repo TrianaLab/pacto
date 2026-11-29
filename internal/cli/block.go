@@ -1,9 +1,12 @@
 package cli
 
 import (
+	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -11,6 +14,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // newBlockCommand is pacto block: the one CLI path to every building block,
@@ -106,15 +110,25 @@ func newBlockListCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 }
 
 func newBlockGetCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
-	var output string
+	var output, provider, registry string
 	cmd := &cobra.Command{
-		Use:   "get <oci://repo:version@digest>",
+		Use:   "get <oci://repo:version@digest | kind/name>",
 		Short: "Read one published block: its kind, parameters, outputs, requirements and setup steps",
-		Args:  cobra.ExactArgs(1),
+		Example: `  # The setup steps of the dns-record offering on AWS
+  pacto block get offering/dns-record --registry ghcr.io/acme --setup aws`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			b, idx, err := d.blockKernel(svc).Get(cmd.Context(), block.ParseRef(args[0]))
+			k := d.blockKernel(svc)
+			r, err := blockRefArg(cmd.Context(), k, registry, args[0])
 			if err != nil {
 				return err
+			}
+			b, idx, err := k.Get(cmd.Context(), r)
+			if err != nil {
+				return err
+			}
+			if provider != "" {
+				return printSetup(cmd, v, output, b, provider)
 			}
 			view := viewOf(b)
 			view.Setup = idx.Providers
@@ -128,8 +142,62 @@ func newBlockGetCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command
 			return nil
 		},
 	}
-	cmd.Flags().StringVarP(&output, "output", "o", "text", "output: text or json")
+	f := cmd.Flags()
+	f.StringVarP(&output, "output", "o", "text", "output: text or json")
+	f.StringVar(&provider, "setup", "", "print the block's setup steps for this provider ("+strings.Join(block.SetupProviders, ", ")+")")
+	f.StringVar(&registry, "registry", "", "the registry whose organization index a kind/name is looked up in, as host/path")
 	return cmd
+}
+
+// blockRefArg is the block arg names: a pinned reference as given, or
+// kind/name looked up page by page in the registry's organization index.
+func blockRefArg(ctx context.Context, k *block.Kernel, registry, arg string) (block.Ref, error) {
+	kind, name, ok := strings.Cut(arg, "/")
+	if !ok || !slices.ContainsFunc(block.Kinds(), func(s block.KindSpec) bool { return string(s.Kind) == kind }) {
+		return block.ParseRef(arg), nil
+	}
+	q := block.ListQuery{Kind: block.Kind(kind), Registry: registry}
+	for {
+		page, err := k.List(ctx, q)
+		if err != nil {
+			return block.Ref{}, err
+		}
+		for _, b := range page.Blocks {
+			if b.Name == name {
+				return b.Ref, nil
+			}
+		}
+		if page.Next == "" {
+			msg := "no " + kind + " named " + name + " is in the organization index of " + cmp.Or(registry, "the configured registry")
+			if page.Partial != "" {
+				msg += " (read in part: " + page.Partial + ")"
+			}
+			return block.Ref{}, refusal.New(refusal.NotFound, arg, msg)
+		}
+		q.Cursor = page.Next
+	}
+}
+
+// printSetup prints b's setup steps for provider: the steps as the bundle
+// holds them, then the agent prompt and the readiness claims that check
+// the setup.
+func printSetup(cmd *cobra.Command, v *viper.Viper, output string, b block.Block, provider string) error {
+	doc, err := block.Setup(b, provider)
+	if err != nil {
+		return err
+	}
+	if blockJSON(v, output) {
+		return printJSON(cmd, doc)
+	}
+	w := cmd.OutOrStdout()
+	_, _ = io.WriteString(w, doc.Steps)
+	if doc.AgentPrompt != "" {
+		_, _ = fmt.Fprintf(w, "\nAgent prompt:\n%s", doc.AgentPrompt)
+	}
+	if len(doc.Readiness) > 0 {
+		_, _ = fmt.Fprintf(w, "\nPost-setup check: readiness %s\n", strings.Join(doc.Readiness, ", "))
+	}
+	return nil
 }
 
 // printBlock prints one block's view as text.
