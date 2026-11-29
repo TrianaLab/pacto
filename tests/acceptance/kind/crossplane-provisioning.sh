@@ -387,11 +387,11 @@ wait_prov() { # STAGE CONTRACT_REF — prints the one provision operation that a
 }
 plan_of() { kubectl -n "$APP_NS" get operation "$1" -o json | jq -c '.status.plan | {provision, verdicts, floor, question}'; }
 # conclude_auto OP — OP concludes with no person: never Held, Succeeded with
-# verification Unknown (handed to the adapter).
+# verification Unverified (handed to the adapter).
 conclude_auto() {
   eventually 80 concluded "$APP_NS" "$1" || fail "$1 never concluded: $(field "$APP_NS" "$1" phase) $(plan_of "$1")"
   [ "$(field "$APP_NS" "$1" plan.floor.human)" != true ] || fail "$1 asked a person: $(plan_of "$1")"
-  [ "$(outcome "$APP_NS" "$1")" = Succeeded/Unknown ] || fail "$1 concluded $(outcome "$APP_NS" "$1"), want Succeeded/Unknown: $(field "$APP_NS" "$1" reason)"
+  [ "$(outcome "$APP_NS" "$1")" = Succeeded/Unverified ] || fail "$1 concluded $(outcome "$APP_NS" "$1"), want Succeeded/Unverified: $(field "$APP_NS" "$1" reason)"
 }
 # settle OP — wait for OP to conclude, carol approving it once when it is
 # held: the step it belongs to proves something else.
@@ -407,8 +407,8 @@ settle() {
   done
   return 1
 }
-# conclude_any OP — OP concludes Succeeded/Unknown, approved by carol if held.
-conclude_any() { settle "$1" || true; wait_concluded "$APP_NS" "$1" Succeeded/Unknown; }
+# conclude_any OP — OP concludes Succeeded/Unverified, approved by carol if held.
+conclude_any() { settle "$1" || true; wait_concluded "$APP_NS" "$1" Succeeded/Unverified; }
 # deliver VERSION — invoices VERSION runs in staging: the promote the promoter
 # raises concludes Succeeded, carol approving it when the plan asks a person.
 deliver() {
@@ -508,7 +508,7 @@ composed() { kubectl -n "$APP_NS" get configmap -l crossplane.io/composite=invoi
 CM="$(composed)"
 [ -n "$CM" ] || fail "the XR composed no ConfigMap in $APP_NS"
 approve "$P3"
-wait_concluded "$APP_NS" "$P3" Succeeded/Unknown
+wait_concluded "$APP_NS" "$P3" Succeeded/Unverified
 xr_gone() { ! kubectl -n "$APP_NS" get "$XR" invoices-database-staging >/dev/null 2>&1; }
 eventually 120 xr_gone || fail "the XR invoices-database-staging was not deleted after carol approved $P3: $(xr invoices-database-staging | jq -c .metadata)"
 cm_stays() { kubectl -n "$APP_NS" get "$CM" >/dev/null 2>&1; }
