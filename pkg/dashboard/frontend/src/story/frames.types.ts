@@ -12,9 +12,18 @@ export interface Frame {
   route(world: number): string;
   narration: string;
   action: string;
+  // What the coach line confirms once done() holds: "Detected: <detected> ✓".
+  detected: string;
   target(): Element | null;
   done(): boolean;
   pace: Pace;
   result(): Element | null;
   skip(): Promise<void>;
+}
+
+// What the ending card reads: the Audit log since the story started and the overview.
+export interface StoryChanges {
+  changed: { action: string; what: string }[];
+  services: number;
+  domains: number;
 }
