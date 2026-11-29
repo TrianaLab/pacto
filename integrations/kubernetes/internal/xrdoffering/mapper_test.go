@@ -123,21 +123,24 @@ func TestSlugAnnotationWins(t *testing.T) {
 }
 
 func TestSlugAnnotationInvalidFallsBack(t *testing.T) {
-	x := object(t, "xrd-v2.yaml")
-	x.SetAnnotations(map[string]string{SlugAnnotation: "Http_Route"})
-	o, err := Map(x, compositions(t), "6.5.0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if o.Slug != "xqueue" {
-		t.Fatalf("slug %q", o.Slug)
-	}
-	rec, err := contract.ParseInferredRecord(o.Files[contract.InferredRecordFile])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.ContainsFunc(rec.Findings, func(f contract.InferredFinding) bool { return f.Code == CodeSlugAnnotationInvalid }) {
-		t.Fatalf("findings = %+v", rec.Findings)
+	// An empty annotation is no DNS label either: it falls back the same way.
+	for _, annotation := range []string{"Http_Route", ""} {
+		x := object(t, "xrd-v2.yaml")
+		x.SetAnnotations(map[string]string{SlugAnnotation: annotation})
+		o, err := Map(x, compositions(t), "6.5.0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if o.Slug != "xqueue" {
+			t.Fatalf("annotation %q: slug %q", annotation, o.Slug)
+		}
+		rec, err := contract.ParseInferredRecord(o.Files[contract.InferredRecordFile])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(rec.Findings, func(f contract.InferredFinding) bool { return f.Code == CodeSlugAnnotationInvalid }) {
+			t.Fatalf("annotation %q: findings = %+v", annotation, rec.Findings)
+		}
 	}
 }
 
