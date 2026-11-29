@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -512,6 +513,41 @@ func TestKernelDeclareEntryPoints(t *testing.T) {
 	moved := req
 	moved.IntentDigest = "sha256:00"
 	testKernelDeclareRuns(t, e, req, moved)
+}
+
+// TestDeclareDigestIsOneAcrossSurfaces: a claim naming a repository that
+// already holds a version plans one intent digest whether pacto claim
+// (KernelPlanDeclare) or pacto_declare and the dashboard (PlanDeclare)
+// planned it, and the command either hands out runs without PlanStale.
+func TestDeclareDigestIsOneAcrossSurfaces(t *testing.T) {
+	e := newDeclareEnv(t)
+	e.withOwnerPolicy(t)
+	e.claimed(t)
+	e.svc.BundleStore = oci.NewClient(anonymous, oci.WithInsecureRegistries(e.host))
+	req := e.claimReq("billing")
+	req.Name = "stripe"
+	raw, _, err := e.svc.PlanDeclare(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kp, err := e.svc.KernelPlanDeclare(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kp.IntentDigest != raw.IntentDigest || raw.IntentDigest == "" {
+		t.Fatalf("kernel %q, legacy %q: %v", kp.IntentDigest, raw.IntentDigest, err)
+	}
+	req.IntentDigest = raw.IntentDigest
+	// The engine's own failure at the write stands.
+	reg := e.svc.sys.publishRegistry
+	e.svc.sys.publishRegistry = func() publish.Registry { return writeFails{e.reg} }
+	if _, err := e.svc.KernelDeclare(t.Context(), req); err == nil {
+		t.Fatal("a refused write published")
+	}
+	e.svc.sys.publishRegistry = reg
+	if _, err := e.svc.KernelDeclare(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // testKernelDeclareRuns: a moved intent is refused, a person's login

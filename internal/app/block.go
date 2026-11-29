@@ -239,35 +239,35 @@ func serviceChange(req DeclareRequest) block.Change {
 
 // KernelPlanDeclare is pacto declare's and pacto claim's plan, drafted
 // through the kernel's service planner: the declare plan it printed before,
-// bound to the kernel's intent digest (which folds in the head of a claimed
-// block's repository) so KernelDeclare takes it back.
+// with the declare engine's own intent digest, which binds the baseline
+// version, so the plan pacto declare, pacto_declare and the dashboard hand
+// out carries one digest whichever surface planned it.
 func (s *Service) KernelPlanDeclare(ctx context.Context, req DeclareRequest) (*DeclarePlan, error) {
 	got := &BlockSeen{}
-	p, err := s.BlockKernel().PlanChange(WithBlockCaller(ctx, BlockCaller{Declare: req, Seen: got}), serviceChange(req))
-	if got.DeclarePlan != nil && p.IntentDigest != "" {
-		got.DeclarePlan.IntentDigest = p.IntentDigest
-	}
+	_, err := s.BlockKernel().PlanChange(WithBlockCaller(ctx, BlockCaller{Declare: req, Seen: got}), serviceChange(req))
 	return got.DeclarePlan, err
 }
 
-// KernelDeclare plans req through the kernel and publishes it: bound to
-// the intent digest the caller reviewed (--intent), else to the plan just
-// drafted, which the engine plans again before anything is written.
+// KernelDeclare plans req through the kernel and publishes that plan: the
+// declare engine's intent digest must still be the one the caller reviewed
+// (--intent, from any surface), else PlanStale, and the kernel's compare
+// and swap guards the head from this plan to the write.
 func (s *Service) KernelDeclare(ctx context.Context, req DeclareRequest) (*DeclareResult, error) {
 	got := &BlockSeen{}
 	ctx = WithBlockCaller(ctx, BlockCaller{Declare: req, Seen: got})
-	k, c := s.BlockKernel(), serviceChange(req)
-	p := block.Plan{Kind: c.Kind, Change: c, IntentDigest: req.IntentDigest}
-	if p.IntentDigest == "" {
-		var err error
-		if p, err = k.PlanChange(ctx, c); err != nil {
-			return &DeclareResult{Plan: derefPlan(got.DeclarePlan)}, err
-		}
-		if got.DeclarePlan.Unchanged != "" { // nothing to publish: the baseline stands
-			return &DeclareResult{Plan: *got.DeclarePlan, Files: got.DeclarePlan.unchangedFiles}, nil
-		}
+	k := s.BlockKernel()
+	p, err := k.PlanChange(ctx, serviceChange(req))
+	if err != nil {
+		return &DeclareResult{Plan: derefPlan(got.DeclarePlan)}, err
 	}
-	_, err := k.Publish(ctx, p, block.Approval{})
+	dp := got.DeclarePlan
+	if req.IntentDigest != "" && req.IntentDigest != dp.IntentDigest {
+		return &DeclareResult{Plan: *dp}, refusal.StalePlan("--intent", req.IntentDigest, dp.IntentDigest).WithCLI(req.command(dp.IntentDigest))
+	}
+	if dp.Unchanged != "" { // nothing to publish: the baseline stands
+		return &DeclareResult{Plan: *dp, Files: dp.unchangedFiles}, nil
+	}
+	_, err = k.Publish(ctx, p, block.Approval{})
 	return got.Declared, err
 }
 
