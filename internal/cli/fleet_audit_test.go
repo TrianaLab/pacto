@@ -191,6 +191,9 @@ func TestFleetAuditExportAndVerify(t *testing.T) {
 	if err == nil || !strings.Contains(res, "no longer in ghcr.io/acme/payments") || !strings.Contains(res, "unsigned now") || !strings.Contains(res, "unknown: the registry could not answer") {
 		t.Fatalf("verify bad = %v\n%s", err, res)
 	}
+	if res, err := runAudit(t, "text", "verify", bad); err == nil || !strings.Contains(res, "unsigned now") || !strings.Contains(res, "rows hold") {
+		t.Fatalf("verify bad text = %v\n%s", err, res)
+	}
 	for _, args := range [][]string{{"verify", filepath.Join(dir, "missing")}, {"verify", auditFile(t, dir, "empty", "")}} {
 		if _, err := runAudit(t, "text", args...); err == nil {
 			t.Fatalf("%v: want an error", args)

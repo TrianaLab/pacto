@@ -108,6 +108,19 @@ func TestFleetMapGroupText(t *testing.T) {
 	}
 }
 
+// TestPrintMapNodesMarksNotHere: outside the environment grouping, a node
+// that does not run in the asked environment says so beside its name.
+func TestPrintMapNodesMarksNotHere(t *testing.T) {
+	var out strings.Builder
+	cmd := &cobra.Command{}
+	cmd.SetOut(&out)
+	no := false
+	printMapNodes(cmd, &fleet.MapNodes{Group: "g", GroupBy: fleet.MapGroupByDomain, Total: 1, Nodes: []fleet.MapNode{{Name: "a", InEnvironment: &no}}})
+	if !strings.Contains(out.String(), "a (not here)") {
+		t.Errorf("text:\n%s", out.String())
+	}
+}
+
 func TestFleetMapFocusText(t *testing.T) {
 	q := mapFleet(t, 40)
 	out, _, err := runMap(t, q, mapRequest{focus: "platform-00001"}, "text")
