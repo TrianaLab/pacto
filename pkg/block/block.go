@@ -47,7 +47,6 @@ const (
 	SchemaToolList       SchemaSource = "tool-list"
 	SchemaSettings       SchemaSource = "settings"
 	SchemaConnector      SchemaSource = "connector"
-	SchemaOperationType  SchemaSource = "operation-type"
 )
 
 // GVK names a Kubernetes object kind without importing Kubernetes: an

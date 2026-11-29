@@ -216,6 +216,7 @@ nav:
       - Provision infrastructure through contracts: provision-infrastructure.md
       - Provision with the first-party adapter: first-party-adapter.md
       - Create a service from a golden path: golden-paths.md
+      - Building blocks: building-blocks.md
       - Export services to Backstage: backstage.md
       - Sit on top of any IDP: any-idp.md
       - Export from the registry offline: backstage-registry.md
