@@ -137,11 +137,12 @@ newest readable revision:
 - a `policies` entry named after the provider when the provider declares a
   policy or ships `policy/schema.json`, and neither entry above applies.
 
-The snippet carries the entries as YAML in `yaml` and as structured entries
-in `entries` (`dependency`, `configurations` and `policy`), so an agent need
-not parse YAML. The dependency `ref` is the provider's registry repository
-without a tag or digest. A deprecated current revision adds a comment saying
-so. An unpublished provider has no snippet.
+The snippet carries the same entries twice: as YAML in `yaml` and as
+structured contract entries in `entries` (`dependency`, `configurations` and
+`policy`), so an agent can add them without parsing YAML. The dependency `ref`
+is the provider's registry repository without a tag or
+digest. A deprecated current revision adds a comment saying so. A provider
+no registry publishes has no snippet.
 
 ## Offerings you may consume
 
@@ -170,7 +171,7 @@ A provider is left out, first reason wins, when it is `observed-only`,
 `acceptance-unknown`, `schema-unreadable`, `schema-open` or
 `schema-composed` (`allOf`, or non-const `oneOf` choices).
 An invalid newest revision reads `acceptance-unknown`. Inferred and contributed offerings never appear.
-`OfferingNotAccepted` counts the known exclusions per reason.
+`OFFERING_NOT_CONSUMABLE` counts the known exclusions per reason.
 `OFFERING_ACCEPTANCE_UNKNOWN` counts the providers Pacto could not check and
 makes the answer `partial`, so a missing offering means unknown. Discovered,
 user-authored and starter offerings follow the same rule. A person
@@ -249,7 +250,7 @@ here and in the offerings you may consume, and never names them; see
 
 ## Environment values
 
-A consumer's environment files change only `tunable` fields of an
-offering schema (`x-pacto-tier`; a field with no tier is `contract`);
+A consumer's environment files change only `tunable` fields of a tiered
+offering schema (`x-pacto-tier`);
 [Offering parameters](contract-reference/environments.md#offering-parameters)
 lists the refusal codes.
