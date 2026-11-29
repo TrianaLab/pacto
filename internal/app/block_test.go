@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -123,6 +125,11 @@ func TestInferredOfferingHasObservedProducer(t *testing.T) {
 	if got := string(p.Files[block.ProducersFile]); !strings.Contains(got, `name: "xbucket"`) || !strings.Contains(got, "observed: ") {
 		t.Fatalf("producers: %q", got)
 	}
+	// The draft carries the files the accept publishes, so the kernel judges
+	// the parameter space its configuration schema declares, never nothing.
+	if len(p.Files[DefaultContractPath]) == 0 || len(p.Files["configuration/provisioning.schema.json"]) == 0 {
+		t.Fatalf("draft files: %v", slices.Collect(maps.Keys(p.Files)))
+	}
 	w.login(personToken("admin@acme.com"))
 	r, err := w.svc.BlockKernel().Publish(kernelCtx(t.Context(), base), p, block.Approval{})
 	if err != nil || r.Repo != w.host+"/acme/offerings/xbucket" || r.Version != "1.0.0" || r.Digest == "" {
@@ -216,7 +223,11 @@ func TestKernelRefusesUnregisteredStarts(t *testing.T) {
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.NoRegistry {
 		t.Fatal(err)
 	}
-	_, err = k.Publish(t.Context(), block.Plan{Kind: block.KindOffering, IntentDigest: "sha256:a", Change: block.Change{Start: &block.Start{Wrap: &block.WrapSource{}}}}, block.Approval{})
+	wrapped, err := k.PlanChange(t.Context(), wrapChange(3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = k.Publish(t.Context(), wrapped, block.Approval{})
 	if r, ok := refusal.As(err); !ok || !strings.Contains(r.Message, "pacto publish") {
 		t.Fatal(err)
 	}
@@ -380,6 +391,9 @@ func TestBlockRegistryHead(t *testing.T) {
 	}
 	if _, err := g.Head(with(&faultyRegistry{Registry: real, tags: errors.New("timeout")}), e.host+"/acme/web"); err == nil {
 		t.Fatal("a failed listing read as no repository")
+	}
+	if _, err := g.Head(with(&faultyRegistry{Registry: real, head: errors.New("timeout")}), e.host+"/acme/web"); err == nil {
+		t.Fatal("a failed head read as no version")
 	}
 	// A digest the registry answers missing wraps block.ErrNotFound, so a
 	// producer there is missing, never unreadable.

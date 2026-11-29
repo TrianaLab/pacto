@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -242,15 +241,6 @@ func written(spec KindSpec, objs []Object) []Object {
 // applies.
 func blockLabels(b Block) map[string]string {
 	return map[string]string{LabelManagedBy: ManagedBy, LabelBlock: b.Name, LabelBlockVersion: b.Version}
-}
-
-// draftOf is the block plan p would publish, as the suite and the
-// parameter checks read it.
-func draftOf(p Plan) Block {
-	c := p.Change
-	reqs, _ := ReadProducers(p.Files[ProducersFile]) // an unreadable file refused the plan
-	return Block{Ref: Ref{Repo: path.Join(c.Registry, p.Name), Version: c.Version}, Kind: c.Kind, Name: p.Name, Version: c.Version,
-		Params: p.Params, Files: p.Files, Requires: reqs}
 }
 
 // render is the scrubbed render of draft at its defaults, nil with no

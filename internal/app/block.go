@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"strconv"
 	"strings"
 
@@ -81,11 +82,11 @@ func planDeclared(ctx context.Context, s *Service, req DeclareRequest) (block.Pl
 	if err != nil {
 		return block.Plan{}, err
 	}
-	decl := p.unchangedFiles[DefaultContractPath]
+	files := maps.Clone(p.unchangedFiles)
 	if d != nil {
-		decl = d.Contract()
+		files = d.Files()
 	}
-	return block.Plan{Name: p.Service, Declarations: decl, IntentDigest: p.IntentDigest}, nil
+	return block.Plan{Name: p.Service, Declarations: files[DefaultContractPath], Files: files, IntentDigest: p.IntentDigest}, nil
 }
 
 // declareBlock publishes the plan p reviewed through the declare engine,
@@ -203,52 +204,17 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 	return page, nil
 }
 
-// blockOf is the bundle b as the kernel reads it: an offering when it
-// declares service.offering (its parameters are its one configuration's
-// inline schema; a ref or more than one configuration leaves them unread),
-// a golden path when it declares service.template, else a service; what it
-// requires is its configuration refs and the producers its producers file
-// names (one that does not read fails suite check 6). Its signer is left
-// unknown: nothing here verified a signature.
+// blockOf is the bundle b as the kernel reads it (block.FromBundle), with
+// every file it holds.
 func blockOf(r block.Ref, b *contract.Bundle) block.Block {
-	c := b.Contract
-	out := block.Block{Ref: r, Kind: block.KindService, Name: c.Service.Name, Version: c.Service.Version, Contract: c.PactoVersion,
-		Suite: c.Checks, Files: map[string][]byte{}}
-	switch {
-	case c.Service.Offering != "":
-		out.Kind, out.Name = block.KindOffering, c.Service.Offering
-		switch {
-		case len(c.Configurations) > 1:
-			out.ParamsUnread = fmt.Sprintf("the offering declares %d configurations and only one is read", len(c.Configurations))
-		case len(c.Configurations) == 1 && c.Configurations[0].Schema == "":
-			out.ParamsUnread = "configuration " + c.Configurations[0].Name + " takes its schema from " + c.Configurations[0].Ref + ", which is not read here"
-		case len(c.Configurations) == 1:
-			// An unreadable schema reads as an empty one: open, never closed.
-			data, _ := fs.ReadFile(b.FS, c.Configurations[0].Schema)
-			if out.Params = schemaDoc(data); out.Params == nil {
-				out.Params = schemax.Doc{}
-			}
-		}
-	case c.Service.Template != nil:
-		out.Kind = block.KindGoldenPath
-	}
-	for _, i := range c.Interfaces {
-		out.Produces = append(out.Produces, block.Output{Kind: "interface", Name: i.Name})
-	}
-	for _, cfg := range c.Configurations {
-		if cfg.Ref != "" {
-			out.Requires = append(out.Requires, block.Requirement{Kind: "configuration", Name: cfg.Name, Ref: cfg.Ref})
-		}
-	}
+	files := map[string][]byte{}
 	_ = fs.WalkDir(b.FS, ".", func(path string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
-			out.Files[path], _ = fs.ReadFile(b.FS, path)
+			files[path], _ = fs.ReadFile(b.FS, path)
 		}
 		return nil
 	})
-	producers, _ := block.ReadProducers(out.Files[block.ProducersFile])
-	out.Requires = append(out.Requires, producers...)
-	return out
+	return block.FromBundle(r, b.Contract, files)
 }
 
 // schemaDoc is raw as a parameter schema, nil when it is no JSON object.

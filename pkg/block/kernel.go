@@ -374,10 +374,10 @@ func (k *Kernel) producersOf(ctx context.Context, p Plan) []refusal.Refusal {
 // checks, bindings included, and adds ParameterPrivileged to the codes that
 // need a person when one exposes a field that grants access.
 func (k *Kernel) checkDraft(ctx context.Context, spec KindSpec, p *Plan) []refusal.Refusal {
-	if p.Params == nil {
+	draft := draftOf(*p)
+	if draft.Params == nil {
 		return nil
 	}
-	draft := draftOf(*p)
 	_, person := checkBindings(ctx, k, spec, draft)
 	p.NeedsPerson = append(p.NeedsPerson, person...)
 	return CheckParams(ctx, k, draft)
