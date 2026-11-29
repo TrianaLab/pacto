@@ -1,7 +1,9 @@
 package block
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -107,10 +109,17 @@ func pending(kind Kind, src SchemaSource, inUse refusal.Code, story string) Kind
 	return s
 }
 
-// contractSchema is the newest contract schema and its version, the schema
-// of truth of the kinds a contract describes.
-func contractSchema(context.Context, *Kernel, Target) ([]byte, string, error) {
-	return validation.SchemaBytes(), contract.Current(), nil
+// contractSchema is the contract schema at the pactoVersion t names (the
+// newest for a block not written yet) and that version, the schema of
+// truth of the kinds a contract describes. A version this Pacto holds no
+// schema for is unreadable, never answered from another version.
+func contractSchema(_ context.Context, _ *Kernel, t Target) ([]byte, string, error) {
+	v := cmp.Or(t.Contract, contract.Current())
+	doc := validation.SchemaBytesOf(v)
+	if doc == nil {
+		return nil, "", fmt.Errorf("pactoVersion %s has no schema in this Pacto: upgrade Pacto to read it", v)
+	}
+	return doc, v, nil
 }
 
 // destructive is the person rule every kind shares: deleting or retiring a

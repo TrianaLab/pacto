@@ -31,7 +31,7 @@ func checkBindings(ctx context.Context, k *Kernel, spec KindSpec, b Block) (refu
 	}
 	var doc map[string]any
 	if spec.Schema != nil {
-		raw, _, err := k.schemaOf(ctx, spec, Target{Ref: b.Ref})
+		raw, _, err := k.schemaOf(ctx, spec, schemaTarget(b))
 		if err != nil {
 			return []refusal.Refusal{unreadableSchema(spec, b.Kind, err)}, nil
 		}

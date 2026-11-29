@@ -109,12 +109,14 @@ type Page struct {
 }
 
 // SchemaPage is one page of a block's fields, the cursor of the next (""
-// at the end) and why the page may miss fields ("" when the block's
-// parameters were read whole).
+// at the end), why the page may miss fields ("" when the block's
+// parameters and its kind's schema were read whole) and the version of the
+// kind's schema it was read from.
 type SchemaPage struct {
 	Fields  []FieldDetail `json:"fields"`
 	Next    string        `json:"next,omitempty"`
 	Partial string        `json:"partial,omitempty"`
+	Version string        `json:"schemaVersion,omitempty"`
 }
 
 // references are the reference pages the schema sources Pacto owns
@@ -123,11 +125,13 @@ var references = map[SchemaSource]string{SchemaContract: "https://pacto.run/late
 
 // Schema is the fields of the block r pins, read from its kind's schema at
 // the block's exact version (KB-S7-5): its parameters with the field each
-// binds to, or the fields of the kind's schema when the block declares no
-// parameters. A field path narrows the page to that field and the fields
-// under it; a path that names none is ParameterNotDeclared with the
-// closest path. A schema that cannot be read is refused, never answered
-// from what was not read.
+// binds to, or, for a kind whose schema is the contract, the contract's
+// fields when the block declares no parameters. A field path narrows the
+// page to that field and the fields under it (an array's items read as
+// name[].field, and name.field names them too); a path that names none is
+// ParameterNotDeclared with the closest path, only when every field was
+// read. A schema that cannot be read is refused, never answered from what
+// was not read.
 func (k *Kernel) Schema(ctx context.Context, r Ref, field string, page Page) (SchemaPage, error) {
 	b, err := k.resolve(ctx, r)
 	if err != nil {
@@ -136,22 +140,37 @@ func (k *Kernel) Schema(ctx context.Context, r Ref, field string, page Page) (Sc
 	return k.schemaPage(ctx, specOf(b.Kind), b, field, page)
 }
 
+// schemaTarget is where the schema of b's kind is read: b's exact ref at
+// the pactoVersion it declares.
+func schemaTarget(b Block) Target { return Target{Ref: b.Ref, Contract: b.Contract} }
+
 // schemaPage is Schema over the block b of the kind spec.
 func (k *Kernel) schemaPage(ctx context.Context, spec KindSpec, b Block, field string, page Page) (SchemaPage, error) {
 	var doc map[string]any
+	var version string
 	if spec.Schema != nil {
-		raw, _, err := k.schemaOf(ctx, spec, Target{Ref: b.Ref})
+		raw, v, err := k.schemaOf(ctx, spec, schemaTarget(b))
 		if err != nil {
 			r := unreadableSchema(spec, b.Kind, err)
 			return SchemaPage{}, &r
 		}
+		version = v
 		_ = json.Unmarshal(raw, &doc) // a schema that is no JSON object explains no field
 	}
-	all := fieldsOf(b, spec, doc)
+	all, skipped := fieldsOf(b, spec, doc)
 	fields := all
+	want := strings.ReplaceAll(field, "[]", "")
+	skipped = slices.DeleteFunc(skipped, func(s string) bool { return !overlaps(s, want) })
+	partial := b.ParamsUnread
+	if len(skipped) > 0 {
+		for i := range skipped {
+			skipped[i] = cmp.Or(skipped[i], "the root")
+		}
+		partial = cmp.Or(partial, "the oneOf, anyOf or allOf branches at "+strings.Join(skipped, ", ")+" were not read")
+	}
 	if field != "" {
-		fields = slices.DeleteFunc(slices.Clone(all), func(f FieldDetail) bool { return f.Path != field && !strings.HasPrefix(f.Path, field+".") })
-		if len(fields) == 0 {
+		fields = slices.DeleteFunc(slices.Clone(all), func(f FieldDetail) bool { return !under(strings.ReplaceAll(f.Path, "[]", ""), want) })
+		if len(fields) == 0 && partial == "" {
 			paths := make([]string, len(all))
 			for i, f := range all {
 				paths[i] = f.Path
@@ -168,22 +187,37 @@ func (k *Kernel) schemaPage(ctx context.Context, spec KindSpec, b Block, field s
 	if page.Limit <= 0 || page.Limit > MaxListPage {
 		page.Limit = MaxListPage
 	}
-	out := SchemaPage{Fields: fields[start:min(start+page.Limit, len(fields))], Partial: b.ParamsUnread}
+	out := SchemaPage{Fields: fields[start:min(start+page.Limit, len(fields))], Partial: partial, Version: version}
 	if end := start + page.Limit; end < len(fields) {
 		out.Next = strconv.Itoa(end)
 	}
 	return out, nil
 }
 
-// fieldsOf is every field of b: its parameters, each with the field of doc
-// it binds to (whose description and deprecation it inherits when it
-// states none), or the fields of doc when b declares no parameters.
-func fieldsOf(b Block, spec KindSpec, doc map[string]any) []FieldDetail {
+// under is whether the field at path p is want or under it.
+func under(p, want string) bool { return p == want || strings.HasPrefix(p, want+".") }
+
+// overlaps is whether the node at s, not walked, may hold fields at or
+// under want: s is the root, want is empty, or either is under the other.
+func overlaps(s, want string) bool {
+	s = strings.ReplaceAll(s, "[]", "")
+	return s == "" || want == "" || under(s, want) || under(want, s)
+}
+
+// fieldsOf is every field of b and the nodes not walked ("" for the root):
+// its parameters, each with the field of doc it binds to (whose
+// description and deprecation it inherits when it states none), or the
+// fields of doc when b declares no parameters and its kind's schema is the
+// contract. Any other kind with no parameters holds no field.
+func fieldsOf(b Block, spec KindSpec, doc map[string]any) ([]FieldDetail, []string) {
 	ref := cmp.Or(references[spec.SchemaSource], "none")
 	if len(b.Params) == 0 {
+		if spec.SchemaSource != SchemaContract || b.ParamsUnread != "" {
+			return nil, nil
+		}
 		return walkFields(doc, ref)
 	}
-	fields := walkFields(b.Params, ref)
+	fields, skipped := walkFields(b.Params, ref)
 	for i, f := range fields {
 		bound, ok := "", false
 		if spec.Bindings != nil {
@@ -197,16 +231,28 @@ func fieldsOf(b Block, spec KindSpec, doc map[string]any) []FieldDetail {
 		fields[i].Description = cmp.Or(f.Description, at.Description)
 		fields[i].Deprecated = f.Deprecated || at.Deprecated
 	}
-	return fields
+	return fields, skipped
 }
 
+// branching are the schema keywords whose branches walkFields does not
+// walk.
+var branching = []string{"oneOf", "anyOf", "allOf"}
+
 // walkFields is the leaf fields of the schema node doc, by dotted path in
-// key order: a node with properties holds fields, any other is one.
-// ponytail: an array is one field; its items are not walked.
-func walkFields(doc map[string]any, ref string) []FieldDetail {
+// key order, and the nodes whose branches it did not walk ("" for the
+// root): a node with properties holds fields, an array whose items are a
+// schema is one field and its items' fields (name[].field), any other node
+// is one field.
+// ponytail: oneOf, anyOf and allOf branches are not walked; the answer says
+// where, so a field under one reads unknown, never absent.
+func walkFields(doc map[string]any, ref string) ([]FieldDetail, []string) {
 	var out []FieldDetail
+	var skipped []string
 	var walk func(prefix string, node map[string]any)
 	walk = func(prefix string, node map[string]any) {
+		if slices.ContainsFunc(branching, func(k string) bool { return node[k] != nil }) {
+			skipped = append(skipped, strings.TrimSuffix(prefix, "."))
+		}
 		props, _ := node["properties"].(map[string]any)
 		required, _ := node["required"].([]any)
 		for _, name := range sortedKeys(props) {
@@ -219,10 +265,15 @@ func walkFields(doc map[string]any, ref string) []FieldDetail {
 				continue
 			}
 			out = append(out, detailOf(prefix+name, child, slices.Contains(required, any(name)), ref))
+			if items, _ := child["items"].(map[string]any); items != nil {
+				walk(prefix+name+"[].", items)
+			} else if slices.ContainsFunc(branching, func(k string) bool { return child[k] != nil }) {
+				skipped = append(skipped, prefix+name)
+			}
 		}
 	}
 	walk("", doc)
-	return out
+	return out, skipped
 }
 
 // detailOf is the field at path whose schema node is node; a nil node

@@ -204,7 +204,8 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 // unknown: nothing here verified a signature.
 func blockOf(r block.Ref, b *contract.Bundle) block.Block {
 	c := b.Contract
-	out := block.Block{Ref: r, Kind: block.KindService, Name: c.Service.Name, Version: c.Service.Version, Suite: c.Checks, Files: map[string][]byte{}}
+	out := block.Block{Ref: r, Kind: block.KindService, Name: c.Service.Name, Version: c.Service.Version, Contract: c.PactoVersion,
+		Suite: c.Checks, Files: map[string][]byte{}}
 	switch {
 	case c.Service.Offering != "":
 		out.Kind, out.Name = block.KindOffering, c.Service.Offering

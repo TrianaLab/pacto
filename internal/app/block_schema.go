@@ -10,14 +10,15 @@ import (
 
 // BlockSchemaPage is one page of a block's field details as pacto block
 // get --detail schema and pacto_block_get {detail: schema} answer it: when
-// it was read, whether the block's parameters were read whole and the
-// cursor of the next page.
+// it was read, whether the block's parameters and its kind's schema were
+// read whole, the version of that schema and the cursor of the next page.
 type BlockSchemaPage struct {
-	Fields       []block.FieldDetail `json:"fields"`
-	Next         string              `json:"next,omitempty"`
-	AsOf         string              `json:"asOf"`
-	Completeness fleet.Completeness  `json:"completeness"`
-	Partial      string              `json:"partial,omitempty"`
+	Fields        []block.FieldDetail `json:"fields"`
+	Next          string              `json:"next,omitempty"`
+	AsOf          string              `json:"asOf"`
+	Completeness  fleet.Completeness  `json:"completeness"`
+	Partial       string              `json:"partial,omitempty"`
+	SchemaVersion string              `json:"schemaVersion,omitempty"`
 }
 
 // BlockSchema explains the fields of the block ref pins (path narrows it
@@ -28,7 +29,8 @@ func (s *Service) BlockSchema(ctx context.Context, ref, path, cursor string, lim
 	if err != nil {
 		return BlockSchemaPage{}, err
 	}
-	out := BlockSchemaPage{Fields: page.Fields, Next: page.Next, AsOf: time.Now().UTC().Format(time.RFC3339), Completeness: fleet.CompletenessComplete, Partial: page.Partial}
+	out := BlockSchemaPage{Fields: page.Fields, Next: page.Next, AsOf: time.Now().UTC().Format(time.RFC3339), Completeness: fleet.CompletenessComplete, Partial: page.Partial,
+		SchemaVersion: page.Version}
 	if page.Partial != "" {
 		out.Completeness = fleet.CompletenessPartial
 	}

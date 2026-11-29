@@ -59,10 +59,13 @@ type GVK struct{ Group, Version, Kind string }
 type PolicyRule struct{ APIGroups, Resources, Verbs, ResourceNames []string }
 
 // Target is where a kind's schema is read: the block at its exact version
-// and, for a schema the cluster serves, the cluster and namespace.
+// and, for a schema the cluster serves, the cluster and namespace. Contract
+// is the pactoVersion the block declares, which a contract-sourced schema
+// is read at; empty for a block not written yet, read at the newest.
 type Target struct {
 	Ref                Ref
 	Cluster, Namespace string
+	Contract           string
 }
 
 // Use is one place that uses a block: a service in an environment, or a
@@ -102,6 +105,9 @@ type Block struct {
 	// Version is the version the bundle declares (service.version), which
 	// the reference's tag need not spell.
 	Version string
+	// Contract is the pactoVersion the bundle declares, the version its
+	// kind's contract schema is read at.
+	Contract string
 	// Params is the block's closed parameter schema, tiers included.
 	Params schemax.Doc
 	// ParamsUnread, when set, is why the parameter space was not read in

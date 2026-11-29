@@ -81,6 +81,83 @@ func TestContractSchemaIsTheNewest(t *testing.T) {
 	}
 }
 
+// TestContractSchemaAtTheBlockVersion: a block declaring an older
+// pactoVersion is explained from that version's schema, which names its
+// version; a version this Pacto holds no schema for is unreadable.
+func TestContractSchemaAtTheBlockVersion(t *testing.T) {
+	svc := Block{Ref: pinned("reg.io/acme/api"), Kind: KindService, Name: "api", Contract: "2.2"}
+	k := NewKernel(Options{Registry: (&fakeRegistry{}).add(svc)})
+	page, err := k.Schema(t.Context(), svc.Ref, "", Page{Limit: MaxListPage})
+	if err != nil || page.Version != "2.2" {
+		t.Fatalf("%+v %v", page, err)
+	}
+	if _, err := k.Schema(t.Context(), svc.Ref, "breaks", Page{}); !isCode(err, refusal.ParameterNotDeclared) {
+		t.Fatalf("a field only a newer schema holds is no field of a 2.2 block: %v", err)
+	}
+	if _, _, err := contractSchema(context.Background(), nil, Target{Contract: "9.9"}); err == nil {
+		t.Fatal("a version with no schema is unreadable")
+	}
+}
+
+// TestSchemaWalksArrayItems: an array's item fields read as name[].field
+// and a path without the brackets names them too.
+func TestSchemaWalksArrayItems(t *testing.T) {
+	svc := Block{Ref: pinned("reg.io/acme/api"), Kind: KindService, Name: "api"}
+	k := NewKernel(Options{Registry: (&fakeRegistry{}).add(svc)})
+	for _, path := range []string{"interfaces.port", "interfaces[].port"} {
+		page, err := k.Schema(t.Context(), svc.Ref, path, Page{})
+		if err != nil || len(page.Fields) != 1 || page.Fields[0].Path != "interfaces[].port" {
+			t.Fatalf("%s: %+v %v", path, page, err)
+		}
+	}
+}
+
+// TestSchemaBranchesLeaveThePagePartial: a oneOf, anyOf or allOf that was
+// not walked leaves the page partial, and a path under it answers an empty
+// partial page, never ParameterNotDeclared.
+func TestSchemaBranchesLeaveThePagePartial(t *testing.T) {
+	b := detailBlock(t)
+	props := b.Params["properties"].(map[string]any)
+	props["auth"] = map[string]any{"oneOf": []any{map[string]any{"properties": map[string]any{"token": map[string]any{"type": "string"}}}}}
+	props["net"].(map[string]any)["anyOf"] = []any{}
+	k, spec := NewKernel(Options{}), detailSpec(detailSchema, nil)
+	page, err := k.schemaPage(t.Context(), spec, b, "auth.token", Page{})
+	if err != nil || len(page.Fields) != 0 || page.Partial != "the oneOf, anyOf or allOf branches at auth were not read" {
+		t.Fatalf("%+v %v", page, err)
+	}
+	if page, _ := k.schemaPage(t.Context(), spec, b, "", Page{}); page.Partial != "the oneOf, anyOf or allOf branches at auth, net were not read" {
+		t.Fatalf("%+v", page)
+	}
+	// A path no skipped node can hold is still a definite answer.
+	if _, err := k.schemaPage(t.Context(), spec, b, "storageG", Page{}); !isCode(err, refusal.ParameterNotDeclared) {
+		t.Fatal(err)
+	}
+	b.Params["allOf"] = []any{}
+	if page, _ := k.schemaPage(t.Context(), spec, b, "storageG", Page{}); page.Partial != "the oneOf, anyOf or allOf branches at the root were not read" {
+		t.Fatalf("%+v", page)
+	}
+}
+
+// TestOfferingWithoutReadParamsIsUnknown: an offering whose parameters
+// were not read is never explained by the contract schema and a path is
+// unknown, never ParameterNotDeclared; one with no parameters holds no
+// field.
+func TestOfferingWithoutReadParamsIsUnknown(t *testing.T) {
+	k := NewKernel(Options{})
+	b := Block{Ref: pinned("reg.io/acme/pg"), Kind: KindOffering, Name: "pg", ParamsUnread: "a ref"}
+	page, err := k.schemaPage(t.Context(), specOf(KindOffering), b, "storageGi", Page{})
+	if err != nil || len(page.Fields) != 0 || page.Partial != "a ref" {
+		t.Fatalf("%+v %v", page, err)
+	}
+	b.ParamsUnread = ""
+	if page, err := k.schemaPage(t.Context(), specOf(KindOffering), b, "", Page{}); err != nil || len(page.Fields) != 0 || page.Partial != "" {
+		t.Fatalf("an offering with no parameters holds no field: %+v %v", page, err)
+	}
+	if _, err := k.schemaPage(t.Context(), specOf(KindOffering), b, "storageGi", Page{}); !isCode(err, refusal.ParameterNotDeclared) {
+		t.Fatalf("a read parameter space that names no such field: %v", err)
+	}
+}
+
 // detailSchema is a producer schema whose bound field carries the
 // description and deprecation a parameter that states none inherits.
 const detailSchema = `{"properties":{"spec":{"properties":{"size":{"type":"integer","description":"Disk in GiB.","deprecated":true}}}}}`
