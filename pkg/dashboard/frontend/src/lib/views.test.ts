@@ -67,7 +67,7 @@ describe('views.yaml', () => {
   });
 
   it('everyNavItemHasAnEntry', () => {
-    const keys = navGroups({ fleet: true, delivery: true, settings: true }).flatMap((g) => g.items.map((i) => i.key));
+    const keys = navGroups({ fleet: true, delivery: true, settings: true, auditLog: true }).flatMap((g) => g.items.map((i) => i.key));
     expect(keys.length).toBe(doc.numbers.after.navItems);
     const listed = new Set(of('nav').map((e) => e.nav));
     expect(keys.filter((k) => !listed.has(k)), 'sidebar items with no entry').toEqual([]);
@@ -88,7 +88,7 @@ describe('views.yaml', () => {
       expect([r.mockup, r.cli, r.mcp], `${v} against views.yaml ${e.id}`).toEqual([e.mockup, e.cli, e.mcp]);
     }
     // The sidebar lights the item the registry names, and only that one.
-    const items = [...navGroups({ fleet: true, delivery: true, settings: true }).flatMap((g) => g.items), ...legacyNav()];
+    const items = [...navGroups({ fleet: true, delivery: true, settings: true, auditLog: true }).flatMap((g) => g.items), ...legacyNav()];
     for (const v of views) {
       const lit = items.filter((i) => i.views.includes(v)).map((i) => i.key);
       expect(lit, `${v} lights`).toEqual(ROUTE_REGISTRY[v as keyof typeof ROUTE_REGISTRY].nav ? [ROUTE_REGISTRY[v as keyof typeof ROUTE_REGISTRY].nav] : []);

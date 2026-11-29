@@ -97,6 +97,9 @@ type CreateServiceAcceptBody = operations['fleet-create-service-accept']['reques
 export type ProductRevisionDocument = JSON200<'fleet-revision-document'>;
 export type ProductOfferingVersions = JSON200<'fleet-versions'>;
 export type ProductStats = JSON200<'get-stats'>;
+export type AuditPage = JSON200<'get-audit'>;
+export type AuditQuery = NonNullable<operations['get-audit']['parameters']['query']>;
+export type AuditVerifyAnswer = JSON200<'verify-audit-event'>;
 export type ProductStatsRecords = JSON200<'get-stats-records'>;
 export type ProvidersResult = JSON200<'fleet-providers'>;
 export type ProductMeta = ProductOverview['meta'];
@@ -627,6 +630,19 @@ export const api = {
     unwrap(client.GET('/api/stats', { params: { query } })),
   statsRecords: (query: operations['get-stats-records']['parameters']['query']): Promise<ProductStatsRecords> =>
     unwrap(client.GET('/api/stats/records', { params: { query } })),
+
+  // ── Audit log: every artifact and referrer Pacto stored in the registries. ──
+  audit: (query: AuditQuery = {}): Promise<AuditPage> =>
+    unwrap(client.GET('/api/audit', { params: { query } })),
+  /** Exactly the filters as NDJSON or CSV, every page, and its row count. */
+  auditExport: async (query: AuditQuery, format: 'ndjson' | 'csv'): Promise<{ text: string; rows: number }> => {
+    const { data, response } = await client.GET('/api/audit/export', { params: { query: { ...query, limit: undefined, cursor: undefined, format } as never }, parseAs: 'text' });
+    if (!response.ok || typeof data !== 'string') throw new Error(`Exporting the Audit log failed (${response.status}).`);
+    return { text: data, rows: Number(response.headers.get('X-Pacto-Rows') ?? 0) };
+  },
+  /** Re-reads one event from its registry: still there, and its verdict now. */
+  auditVerify: (body: { registry: string; repository: string; digest: string; verdict: string }): Promise<AuditVerifyAnswer> =>
+    unwrap(client.POST('/api/audit/verify', { body })),
 
   // ── Session: who the dashboard acts as and how people sign in. ──
   /** The identity mode and the signed-in person, as the API server names them. */

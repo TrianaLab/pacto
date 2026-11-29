@@ -11445,7 +11445,7 @@ export interface operations {
                 /** @description RFC 3339 time, exclusive */
                 until?: string;
                 /** @description A digest, or name@version, the events contain */
-                q?: string;
+                match?: string;
                 /** @description Events per page */
                 limit?: number;
                 /** @description The next cursor of the previous page */
@@ -11508,7 +11508,7 @@ export interface operations {
                 /** @description RFC 3339 time, exclusive */
                 until?: string;
                 /** @description A digest, or name@version, the events contain */
-                q?: string;
+                match?: string;
                 /** @description Export format */
                 format?: "ndjson" | "csv";
             };

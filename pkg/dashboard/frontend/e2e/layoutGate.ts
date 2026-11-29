@@ -4627,6 +4627,19 @@ export const ROUTES: Route[] = [
   { name: 'metrics tables', open: metricsTables },
   { name: 'metrics (demo records)', open: demoMetrics('#/metrics') },
   { name: 'metrics (demo records, 90 days)', open: demoMetrics('#/metrics?window=90d') },
+  { name: 'audit log', hash: '#/audit?range=all' },
+  { name: 'audit log chain', hash: '#/audit?show=chain&range=all' },
+  { name: 'audit log chain, only problems', hash: '#/audit?show=chain&range=all&problems=1' },
+  { name: 'audit log unknown registry', hash: '#/audit?registry=harbor.labs.acme.io' },
+  {
+    name: 'audit log zoom',
+    open: async (page) => {
+      await page.goto('/#/audit?range=all');
+      await page.getByTestId('audit-event').first().getByRole('link', { name: /^Details/ }).click();
+      await expect(page.getByTestId('audit-zoom')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
+    },
+  },
   { name: 'services inferred filter', hash: '#/fleet/services?declaration=inferred' },
   {
     name: 'inferred entity legacy-billing',

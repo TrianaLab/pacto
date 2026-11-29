@@ -42,6 +42,8 @@ export const NAV_GLYPH: Record<string, string> = {
   environment: 'M3 21 H21 V4 H17 V9 H12 V14 H7 V18 H3 Z',
   metrics: 'M4 20 H20 M6 20 V15 M10 20 V11 M14 20 V13 M18 20 V6 M5 12 L10 7 L14 9 L19 4',
   source: 'M4 5 A8 3 0 1 0 20 5 A8 3 0 1 0 4 5 Z M4 5 V19 A8 3 0 0 0 20 19 V5 M4 12 A8 3 0 0 0 20 12',
+  // a list with a check: a record of what happened
+  audit: 'M9 6 H20 M9 12 H20 M9 18 H20 M3 6 L4.5 7.5 L7 5 M3 12 H6 M3 18 H6',
   settings: 'M12 15 A3 3 0 1 0 12 9 A3 3 0 1 0 12 15 Z M12 2 V5 M12 19 V22 M2 12 H5 M19 12 H22 M4.9 4.9 L7 7 M17 17 L19.1 19.1 M4.9 19.1 L7 17 M17 7 L19.1 4.9',
 };
 
@@ -53,6 +55,7 @@ const VIEWS: Record<string, string[]> = {
   delivery: ['delivery-inbox', 'delivery-environments', 'delivery-autonomy', 'delivery-change', 'delivery-history', 'delivery-publish', 'delivery-stage'],
   metrics: ['metrics', 'metrics-runs'],
   sources: ['fleet-sources', 'fleet-cluster'],
+  audit: ['audit'],
   services: ['list', 'detail'],
   compare: ['diff'],
   owners: ['owners', 'owner-detail'],
@@ -70,7 +73,7 @@ export function metricsNavItem(): NavItem {
 /**
  * navGroups is the sidebar of a Fleet host, or of a host whose capabilities are not known
  * yet (the common case, so it never flashes the legacy bar first): the daily pages at the
- * top and Data sources and Settings pinned at the bottom, with no section labels
+ * top and Data sources, the Audit log and Settings pinned at the bottom, with no section labels
  * (amendments 2026-11-25l and m). Home merges My work and the Overview and hosts the
  * service, owner and domain pages. Delivery and Settings show only once the host CONFIRMS
  * them, so a cluster without them never flashes a dead item.
@@ -94,6 +97,8 @@ export function navGroups(capabilities: any): NavGroup[] {
       bottom: true,
       items: [
         item('sources', 'Data sources', fleetSourcesUrl(), 'source', ['source']),
+        // Amendment 26i: pinned beside Data sources once the host serves it.
+        ...(capabilities?.auditLog === true ? [item('audit', 'Audit log', '#/audit', 'audit')] : []),
         // ponytail: 511-S9 P15 builds #/settings and sets capabilities.settings.
         ...(capabilities?.settings === true ? [item('settings', 'Settings', '#/settings', 'settings')] : []),
       ],

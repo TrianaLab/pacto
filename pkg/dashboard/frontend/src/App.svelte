@@ -46,6 +46,7 @@
   const loadFleetGoldenPathsView = once(() => import('./views/FleetGoldenPathsView.svelte'));
   const loadFleetOfferingsView = once(() => import('./views/FleetOfferingsView.svelte'));
   const loadFleetMetricsView = once(() => import('./views/FleetMetricsView.svelte'));
+  const loadAuditView = once(() => import('./views/AuditView.svelte'));
   const loadRunsView = once(() => import('./views/RunsView.svelte'));
   const loadGlossaryView = once(() => import('./views/GlossaryView.svelte'));
   const loadBuildView = once(() => import('./views/BuildView.svelte'));
@@ -536,6 +537,8 @@
     <LazyView load={loadFleetMetricsView} {capabilities}
       servicesOffset={route.params.servicesOffset || ''} servicesLimit={route.params.servicesLimit || ''} depth={route.params.depth || ''}
       lens={route.params.lens || ''} showing={route.params.showing} since={route.params.since || ''} until={route.params.until || ''} {refreshTick} />
+  {:else if route.view === 'audit'}
+    <LazyView load={loadAuditView} {capabilities} params={route.params} {refreshTick} />
   {:else if route.view === 'metrics-runs'}
     <LazyView load={loadRunsView} {capabilities} params={route.params} {refreshTick} />
   {:else if route.view === 'fleet-sources'}

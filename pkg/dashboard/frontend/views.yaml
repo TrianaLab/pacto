@@ -34,8 +34,8 @@
 numbers:
   # What the frame holds now; P37 records the full after numbers.
   after:
-    navItems: 7
-    views: 31
+    navItems: 8
+    views: 32
     # The CSS budget over the built bundle (src/lib/cssBudget.test.ts, #600 P22b): unique
     # values per metric, what tokens.css defines and the values outside the tokens still
     # tolerated (CSS_BUDGET_OVER, which only shrinks). Print them with CSS_BUDGET_PRINT=1.
@@ -465,6 +465,21 @@ entries:
     withPortal: keep
     mockup: '#/metrics'
     aka: [metrics page]
+  - id: route.audit
+    kind: route
+    view: audit
+    url: '#/audit'
+    added: amendment 26i
+    page: Audit log
+    question: What did Pacto store in the registries, who did it, and does its signature hold?
+    users: [platform-engineer]
+    decision: keep
+    destination: '#/audit, pinned beside Data sources (P31b): volume strip, filters, Stream and Chain, export'
+    cli: fleet audit
+    mcp: pacto_fleet_audit
+    withPortal: keep
+    mockup: '#/audit'
+    aka: [audit log page]
   # The legacy views have one host, the offline export (Out of scope, open question Q3).
   - id: route.list
     kind: route
@@ -850,6 +865,19 @@ entries:
     mcp: pacto_fleet_status
     withPortal: keep
     mockup: '#/sources'
+  - id: nav.audit
+    kind: nav
+    nav: audit
+    added: amendment 26i
+    page: Audit log
+    question: What did Pacto store in the registries, and who did it?
+    users: [platform-engineer]
+    decision: keep
+    destination: sidebar, pinned beside Data sources once capabilities.auditLog is true (P31b)
+    cli: fleet audit
+    mcp: pacto_fleet_audit
+    withPortal: keep
+    mockup: '#/audit'
   - id: nav.my-work
     kind: nav
     nav: my-work

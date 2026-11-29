@@ -35,7 +35,8 @@ export interface Route {
     | 'delivery-stage'        // /delivery/stages/:namespace/:name
     | 'metrics-runs'          // /metrics/runs[?window=&metric=&environment=&since=&until=&offset=&limit=&showing=]
     | 'repository'            // /repositories/:host/:path
-    | 'build';                // /build
+    | 'build'                 // /build
+    | 'audit';                // /audit[?registry=&kind=&action=&actor=&object=&verdict=&range=&match=&show=&focus=&cursor=]
   params: Record<string, string>;
 }
 
@@ -112,6 +113,9 @@ export function parseHash(hash: string | null | undefined): Route {
   if (path === 'me') return { view: 'me', params: {} };
   if (path === 'glossary') return { view: 'glossary', params: pick(query, ['term']) };
   if (path === 'build') return { view: 'build', params: {} };
+  // #/audit: the Audit log; every filter, the time range, Stream or Chain and the zoomed
+  // digest live in the URL.
+  if (path === 'audit') return { view: 'audit', params: pick(query, AUDIT_QUERY) };
   // #/repositories/<host>/<path>: the host is one segment, the path the rest.
   const repo = path.match(/^repositories\/([^/]+)\/(.+)$/);
   if (repo) return { view: 'repository', params: { host: decodeURIComponent(repo[1]), path: decodeURIComponent(repo[2]) } };
@@ -362,6 +366,7 @@ function parseFleet(path: string, query: string): Route {
 }
 
 const METRICS_QUERY = ['window', 'since', 'until', 'servicesOffset', 'servicesLimit', 'depth', 'lens', 'showing'] as const;
+export const AUDIT_QUERY = ['registry', 'kind', 'action', 'actor', 'object', 'verdict', 'range', 'match', 'show', 'focus', 'cursor', 'problems'] as const;
 const RUNS_QUERY = ['window', 'metric', 'environment', 'since', 'until', 'offset', 'limit', 'showing'] as const;
 
 function pick(query: string, keys: readonly string[]): Record<string, string> {
@@ -372,6 +377,14 @@ function pick(query: string, keys: readonly string[]): Record<string, string> {
     if (v) params[k] = v;
   }
   return params;
+}
+
+// auditUrl builds the Audit log route; every key is optional and empty ones are dropped.
+export function auditUrl(q: Partial<Record<(typeof AUDIT_QUERY)[number], string>> = {}): string {
+  const p = new URLSearchParams();
+  for (const k of AUDIT_QUERY) if (q[k]) p.set(k, q[k] as string);
+  const str = p.toString();
+  return str ? `#/audit?${str}` : '#/audit';
 }
 
 // metricsUrl builds the Metrics route; every key is optional and empty ones are dropped.
