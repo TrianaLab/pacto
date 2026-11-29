@@ -2607,7 +2607,7 @@ pacto logout <registry> [flags]
 
 Starts a Model Context Protocol (MCP) server exposing Pacto tools for AI agents. Supports stdio (default) and HTTP transports.
 
-When a bundle reference (local directory or oci:// ref) is given, the server also exposes one executable tool per OpenAPI operation in the bundle's openapi interfaces, plus a pacto_skill tool for any skills/*.md domain knowledge. Read-only (GET/HEAD) operations are exposed by default; pass --allow-writes to expose mutating operations.
+When a bundle reference (local directory or oci:// ref) is given, the server also exposes one executable tool per OpenAPI operation in the bundle's openapi interfaces, plus a pacto_skill tool for any skills/*.md domain knowledge. Read-only (GET/HEAD) operations are exposed by default; pass --allow-writes to expose mutating operations. A generated write calls the service with this server's credential (--auth), never the caller's identity, and is refused beyond loopback. Pacto's own bundle is refused: its API is served as curated tools (--fleet, --delivery), unless --allow-self-api.
 
 With --root, the server exposes a read-only contract catalog: the given roots plus their dependency closure, resolved once at startup and then frozen, so the session keeps its startup view even when a registry tag moves. Roots that fail to resolve stay visible as partial knowledge. The catalog grants no authorization and executes nothing.
 
@@ -2652,6 +2652,7 @@ pacto mcp [bundle-ref] [flags]
 **Flags:**
 
 ```
+      --allow-self-api[=true|false]          generate tools from Pacto's own bundle (pacto-dashboard), which pacto mcp refuses by default: its API is served as curated tools, and a generated write acts with this server's credential, never the caller's
       --allow-writes[=true|false]            expose mutating operations (POST/PUT/PATCH/DELETE) as tools
       --audience string                      with --auth-issuer: the audience incoming tokens must carry (default --resource)
       --auth stringArray                     credential for a security scheme as name=value (repeatable)

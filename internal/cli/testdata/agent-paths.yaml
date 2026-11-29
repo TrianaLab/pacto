@@ -1,0 +1,78 @@
+# The agent path of every operation the dashboard API serves
+# (pkg/dashboard/frontend/src/lib/generated/openapi.json), one entry per
+# operationId, each exactly one of:
+#   tool: the curated MCP tool an agent calls for the same answer or write;
+#   person-only: the catalog code that keeps an agent out (Person: true);
+#   not-a-capability: why it is no capability (health, metrics, refresh,
+#     fleet-snapshot and session only).
+# TestEveryUIOperationHasAnAgentPath (internal/cli) and the frontend's
+# uiCallsOnlyMappedOperations read it.
+block-check: {tool: pacto_block_check}
+block-get: {tool: pacto_block_get}
+block-list: {tool: pacto_block_list}
+block-plan: {tool: pacto_block_plan}
+block-publish: {tool: pacto_block_publish}
+block-test: {tool: pacto_block_test}
+capabilities: {tool: pacto_capabilities}
+delivery-autonomy: {tool: pacto_delivery_autonomy}
+delivery-blame: {tool: pacto_delivery_blame}
+delivery-caller: {tool: pacto_delivery_caller}
+delivery-cancel: {tool: pacto_delivery_cancel}
+delivery-decide: {person-only: AgentsMayNotApprove}
+delivery-environments: {tool: pacto_delivery_environments}
+delivery-history: {tool: pacto_delivery_history}
+delivery-inbox: {tool: pacto_delivery_inbox}
+delivery-lifecycle: {tool: pacto_delivery_lifecycle}
+delivery-operation: {tool: pacto_delivery_get}
+delivery-plan: {tool: pacto_delivery_operation_plan}
+delivery-progress: {tool: pacto_delivery_status}
+delivery-propose: {tool: pacto_delivery_operation_propose}
+delivery-published: {tool: pacto_delivery_published}
+delivery-record: {tool: pacto_delivery_record_get}
+delivery-refusals: {tool: pacto_delivery_refusals}
+delivery-trust: {tool: pacto_delivery_trust}
+delivery-undo: {tool: pacto_delivery_undo_plan}
+fleet-accept: {tool: pacto_block_plan}
+fleet-accept-execute: {tool: pacto_block_publish}
+fleet-attention: {tool: pacto_fleet_attention}
+fleet-create-service: {tool: pacto_block_plan}
+fleet-create-service-accept: {tool: pacto_block_publish}
+fleet-declare: {tool: pacto_block_plan}
+fleet-declare-accept: {tool: pacto_block_publish}
+fleet-entities: {tool: pacto_fleet_entities}
+fleet-entity-detail: {tool: pacto_fleet_entity}
+fleet-graph: {tool: pacto_fleet_graph}
+fleet-impact: {tool: pacto_impact}
+fleet-impact-post: {tool: pacto_impact}
+fleet-map: {tool: pacto_fleet_map}
+fleet-map-focus: {tool: pacto_fleet_map}
+fleet-map-nodes: {tool: pacto_fleet_map}
+fleet-neighborhood: {tool: pacto_fleet_neighborhood}
+fleet-overview: {tool: pacto_fleet_overview}
+fleet-providers: {tool: pacto_fleet_status}
+fleet-related: {tool: pacto_fleet_explain}
+fleet-revision-document: {tool: pacto_fleet_revision_document}
+fleet-search: {tool: pacto_fleet_search}
+fleet-service-detail: {tool: pacto_fleet_get}
+fleet-snapshot: {not-a-capability: "the whole snapshot, uncapped: agents page it through pacto_fleet_search and pacto_fleet_get"}
+fleet-status: {tool: pacto_fleet_status}
+fleet-target-detail: {tool: pacto_fleet_get}
+fleet-versions: {tool: pacto_fleet_versions}
+get-diff: {tool: pacto_impact}
+get-fleet-clusters: {tool: pacto_fleet_clusters}
+get-fleet-clusters-install: {person-only: MemberRequestNeedsPerson}
+get-global-graph: {tool: pacto_fleet_graph}
+get-service: {tool: pacto_fleet_get}
+get-service-dependents: {tool: pacto_fleet_graph}
+get-service-refs: {tool: pacto_fleet_get}
+get-service-sources: {tool: pacto_fleet_status}
+get-service-version: {tool: pacto_fleet_revision_document}
+get-service-versions: {tool: pacto_fleet_versions}
+get-sources: {tool: pacto_fleet_status}
+get-stats: {tool: pacto_stats}
+get-stats-records: {tool: pacto_stats} # totals only: the curated twin listing the records behind a number (cursor, budget row) is pending, Amendment A11
+health: {not-a-capability: "a liveness probe"}
+list-services: {tool: pacto_fleet_search}
+metrics: {not-a-capability: "the server's Prometheus metrics"}
+refresh: {not-a-capability: "rebuilds the server's snapshot: a fleet answer always carries its asOf"}
+session: {not-a-capability: "the browser's own sign-in session"}

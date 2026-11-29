@@ -44,7 +44,9 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 			"When a bundle reference (local directory or oci:// ref) is given, the server also " +
 			"exposes one executable tool per OpenAPI operation in the bundle's openapi interfaces, " +
 			"plus a pacto_skill tool for any skills/*.md domain knowledge. Read-only (GET/HEAD) " +
-			"operations are exposed by default; pass --allow-writes to expose mutating operations.\n\n" +
+			"operations are exposed by default; pass --allow-writes to expose mutating operations. A generated write calls the service with this " +
+			"server's credential (--auth), never the caller's identity, and is refused beyond loopback. Pacto's own bundle is refused: its API " +
+			"is served as curated tools (--fleet, --delivery), unless --allow-self-api.\n\n" +
 			"With --root, the server exposes a read-only contract catalog: the given roots " +
 			"plus their dependency closure, resolved once at startup and then frozen, so the session keeps " +
 			"its startup view even when a registry tag moves. Roots that fail to resolve stay visible " +
@@ -154,6 +156,7 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 	cmd.Flags().String("base-url", "", "base URL for live invocation (overrides the OpenAPI servers[] URL)")
 	cmd.Flags().StringArray("auth", nil, "credential for a security scheme as name=value (repeatable)")
 	cmd.Flags().Bool("allow-writes", false, "expose mutating operations (POST/PUT/PATCH/DELETE) as tools")
+	cmd.Flags().Bool("allow-self-api", false, "generate tools from Pacto's own bundle (pacto-dashboard), which pacto mcp refuses by default: its API is served as curated tools, and a generated write acts with this server's credential, never the caller's")
 	cmd.Flags().Bool("fleet", false, "expose read-only operational-graph (fleet) query tools")
 	cmd.Flags().String("dashboard-url", "", "with --fleet: base URL of a Pacto dashboard; fleet answers then carry an href to each entity's page there")
 	cmd.Flags().String("stats-read-registry", "", "with --fleet: the stats repository pacto_stats reads; it reads and never records, and pacto_feedback records only with --feedback-registry. "+
@@ -583,10 +586,18 @@ func buildCatalog(cmd *cobra.Command, svc *app.Service, roots []string) (*catalo
 }
 
 // buildBundleMode serves one bundle's OpenAPI operations and skills.
+// selfComponents are the services of Pacto's own contracts (pactos/): their
+// APIs reach agents as curated tools, never generated ones.
+var selfComponents = []string{"pacto-dashboard"}
+
 func buildBundleMode(cmd *cobra.Command, svc *app.Service, version, ref string) (*pactomcp.BundleMode, error) {
 	bundle, err := svc.ResolveBundle(cmd.Context(), ref)
 	if err != nil {
 		return nil, err
+	}
+	if self, _ := cmd.Flags().GetBool("allow-self-api"); !self && slices.Contains(selfComponents, bundle.Contract.Service.Name) {
+		return nil, refusal.New(refusal.ArgumentInvalid, "bundle-ref", "Pacto's own API is served as curated tools; use pacto mcp --fleet --delivery "+
+			"(--allow-self-api generates tools from "+bundle.Contract.Service.Name+"'s OpenAPI anyway, acting with this server's credential)")
 	}
 	authPairs, _ := cmd.Flags().GetStringArray("auth")
 	creds, err := parseAuthFlags(authPairs)
