@@ -22,6 +22,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/catalogpack"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/oci"
@@ -323,4 +324,69 @@ func withFile(src fs.FS, name string, data []byte) (fstest.MapFS, error) {
 // PackRef is where the pack built for base is published.
 func PackRef(base string, p catalogpack.Pack) string {
 	return base + "/" + p.Name + ":" + p.Version
+}
+
+// Test runs the block conformance suite (pacto block test) on every bundle
+// entry of the pack, each read from the pack at its digest, and fails on
+// any failed check. A check that does not run (no signature is verified at
+// build time) keeps a report incomplete, never failed.
+func (b *Built) Test(ctx context.Context) ([]block.Report, error) {
+	k := app.NewService(builtStore{b}, nil).BlockKernel()
+	var reports []block.Report
+	var errs []error
+	for _, e := range b.Pack.Entries {
+		if e.Kind == catalogpack.KindPackage {
+			continue
+		}
+		rep := k.Test(ctx, block.Ref{Repo: e.Repo(), Version: e.Version, Digest: e.Digest()})
+		reports = append(reports, rep)
+		for _, c := range rep.Checks {
+			for _, r := range c.Refusals {
+				if c.Verdict == block.VerdictFailed {
+					errs = append(errs, fmt.Errorf("%s: check %d (%s) [%s] %s", e.Name, c.Check, c.Name, r.Code, r.Message))
+				}
+			}
+		}
+	}
+	return reports, errors.Join(errs...)
+}
+
+// builtStore is an oci.BundleStore over a built pack: it answers each
+// bundle entry's repository at its version or digest with the bundle as
+// it is pushed, and nothing else.
+type builtStore struct{ b *Built }
+
+func (st builtStore) entry(ref string) (catalogpack.Entry, bool) {
+	repo, tag, digest := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
+	for _, e := range st.b.Pack.Entries {
+		if e.Kind != catalogpack.KindPackage && e.Repo() == repo && (tag == "" || tag == e.Version) && (digest == "" || digest == e.Digest()) {
+			return e, true
+		}
+	}
+	return catalogpack.Entry{}, false
+}
+
+func (st builtStore) Pull(_ context.Context, ref string) (*contract.Bundle, error) {
+	if e, ok := st.entry(ref); ok {
+		return st.b.Bundles[e.Path()], nil
+	}
+	return nil, &oci.ArtifactNotFoundError{Ref: ref}
+}
+
+func (st builtStore) Resolve(_ context.Context, ref string) (string, error) {
+	if e, ok := st.entry(ref); ok {
+		return e.Digest(), nil
+	}
+	return "", &oci.ArtifactNotFoundError{Ref: ref}
+}
+
+func (st builtStore) ListTags(_ context.Context, repo string) ([]string, error) {
+	if e, ok := st.entry(repo); ok {
+		return []string{e.Version}, nil
+	}
+	return nil, &oci.ArtifactNotFoundError{Ref: repo}
+}
+
+func (builtStore) Push(context.Context, string, *contract.Bundle) (string, error) {
+	return "", errors.New("a built pack is read only")
 }

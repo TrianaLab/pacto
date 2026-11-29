@@ -9,9 +9,10 @@
 // validate runs pacto check on every bundle with a resolver over the tree.
 // build validates, pins each golden path's references to the digests of the
 // entries it builds, builds each package with the crossplane CLI and writes
-// pack.json and the xpkg files to --out. check compares every entry with
-// what is published at its version: absent and identical pass, a conflict
-// fails (exit 1) and an unreadable registry exits 75. push builds and
+// pack.json and the xpkg files to --out. check runs the block conformance
+// suite on every bundle entry (a failed check exits 1), then compares every
+// entry with what is published at its version: absent and identical pass,
+// a conflict fails (exit 1) and an unreadable registry exits 75. push builds and
 // pushes every entry, then the pack (refused under ghcr.io/trianalab unless
 // PACTO_ALLOW_PROD=1; the release job signs keyless). The logic lives in
 // catalogsrc; this file only wires flags.
@@ -139,7 +140,8 @@ func build(ctx context.Context, src *catalogsrc.Source, o opts) error {
 	return nil
 }
 
-// check compares every entry with what is published at its version.
+// check runs the conformance suite on every bundle entry, then compares
+// every entry with what is published at its version.
 func check(ctx context.Context, src *catalogsrc.Source, o opts) error {
 	b, raw, err := built(ctx, src, o)
 	if err != nil {
@@ -148,6 +150,13 @@ func check(ctx context.Context, src *catalogsrc.Source, o opts) error {
 	if o.digestOnly {
 		fmt.Println(packArtifact(raw).ManifestDesc.Digest)
 		return nil
+	}
+	reports, err := b.Test(ctx)
+	for _, r := range reports {
+		fmt.Printf("suite %-10s %s\n", r.Verdict, r.Ref)
+	}
+	if err != nil {
+		return fmt.Errorf("the conformance suite failed:\n%w", err)
 	}
 	reg := publish.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), oci.EnvInsecureRegistries()...)
 	var conflicts []string

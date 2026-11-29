@@ -132,6 +132,11 @@ jobs:
               # The demo-ref gate (tests/release) guards the demo bundles, so run the
               # artifact-drift leg when they change too.
               - 'examples/demo/**'
+              # The starter catalog is a release unit whose published entries are
+              # immutable: demo-bundle-immutability checks them with
+              # gencatalogpack check, and the dry run publishes the pack.
+              - 'catalog/**'
+              - 'cmd/gencatalogpack/**'
             # The heavy release-formal-verification legs (kind e2e + real release
             # dry-run) run for anything that can affect release execution or the
             # operator, and are skipped only for truly unrelated changes (docs-only).
@@ -150,8 +155,13 @@ jobs:
               # plus the shared harness. A change there changes what they prove.
               - 'tests/acceptance/**'
               # The starter catalog: idp-starter-vcluster applies its vcluster
-              # package to a real cluster.
+              # package to a real cluster, and the idp-starter scenarios copy the
+              # pack the builder packs into a registry as a catalog start.
               - 'catalog/**'
+              - 'cmd/gencatalogpack/**'
+              - 'pkg/catalogpack/**'
+              - 'internal/app/block_catalog.go'
+              - 'internal/cli/block*.go'
               # Every kind step runs through these wrappers (exit handling,
               # failure classification, diagnostics).
               - 'scripts/ci/**'
@@ -818,6 +828,9 @@ jobs:
           version: v5.5.0
       - name: Install Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
+      # The dry run builds and publishes the starter catalog pack.
+      - name: Install the crossplane CLI
+        uses: ./.github/actions/setup-crossplane
       - name: Install syft
         # build-cli.sh SKIPS the SBOM when syft is absent, so without this the
         # dry run rehearses a release the real one does not perform.
@@ -871,6 +884,22 @@ jobs:
             75) echo "::warning::the demo-bundle immutability check could not read the registry — it compared nothing this run, which is not evidence that there is no conflict" ;;
             *) exit "$rc" ;;
           esac
+      # The starter catalog's packages are built with the crossplane CLI.
+      - name: Install the crossplane CLI
+        uses: ./.github/actions/setup-crossplane
+      # A published starter-catalog entry version never changes: check runs the
+      # block conformance suite on every entry (a failed check exits 1), then
+      # compares every entry with what is published at its version (a changed
+      # entry exits 1). 75 is the registry left unread, as above.
+      - name: Check the starter catalog against its published entries
+        run: |
+          rc=0
+          go run ./cmd/gencatalogpack check || rc=$?
+          case "$rc" in
+            0) ;;
+            75) echo "::warning::the starter-catalog immutability check could not read the registry — it compared nothing this run, which is not evidence that there is no conflict" ;;
+            *) exit "$rc" ;;
+          esac
 
   # Cross-cutting architecture, catalog and release gates (tests/architecture,
   # tests/catalog and tests/release).
@@ -890,10 +919,7 @@ jobs:
       # crossplane CLI (pinned and checksum-checked); the renders run the
       # composition functions in Docker. Under CI a missing CLI fails them.
       - name: Install the crossplane CLI
-        run: |
-          curl -sSfL -o "$RUNNER_TEMP/crossplane" https://releases.crossplane.io/stable/v2.4.1/bin/linux_amd64/crossplane
-          echo "ac0509ada3740f713563ebcf7d4fd6dd9874eab493d9572c19ca34b23d3ac98c  $RUNNER_TEMP/crossplane" | sha256sum -c -
-          sudo install -m 0755 "$RUNNER_TEMP/crossplane" /usr/local/bin/crossplane
+        uses: ./.github/actions/setup-crossplane
       - run: make ci-gates
 
   artifact-drift:

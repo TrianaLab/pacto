@@ -560,6 +560,76 @@ jobs:
           fi
           cosign sign --yes "${REF}@${EXPECTED}"
 
+  # pacto-publishes: starter-catalog
+  # The starter catalog pack (catalog/starter): the pack at the core version and
+  # each entry at its own version, signed keyless. Its needs hold no kubernetes
+  # publisher, so a core-only release publishes it too. A published entry
+  # version never changes: check runs the block conformance suite and refuses an
+  # entry whose bytes differ from what is published at its version (or a
+  # registry it cannot read) before anything is pushed. The pack carries no
+  # provenance annotations, so its digest computed at the source SHA is its
+  # identity: the adapter decides resume by it, and cosign signs exactly it.
+  starter-catalog:
+    needs: [detect, ledger-init]
+    if: needs.detect.outputs.release == 'true' && contains(fromJSON(needs.detect.outputs.units_json), 'starter-catalog')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      # id-token signs the pack and every entry keyless.
+      id-token: write
+    env:
+      PACTO_LEDGER_REPO: ghcr.io/trianalab/pacto-release-ledger
+      PACTO_RELEASE_TXN: ${{ needs.detect.outputs.transaction_id }}
+      PACTO_ALLOW_PROD: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.detect.outputs.source_sha }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - name: Warm the module cache (retried)
+        run: bash release/scripts/retry.sh go mod download
+      - name: Install the crossplane CLI
+        uses: ./.github/actions/setup-crossplane
+      - name: Install crane
+        uses: ./.github/actions/setup-crane
+      - name: Install ORAS
+        uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish (shared adapter) and sign the expected digests
+        env:
+          REF: ghcr.io/trianalab/pacto/starter-catalog:${{ needs.detect.outputs.core_version }}
+          VER: ${{ needs.detect.outputs.core_version }}
+          PACTO_REGISTRY_USERNAME: ${{ github.actor }}
+          PACTO_REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          go run ./cmd/gencatalogpack check --version "$VER"
+          go run ./cmd/gencatalogpack build --out "$RUNNER_TEMP/pack" --version "$VER"
+          EXPECTED="$(go run ./cmd/gencatalogpack check --digest-only --version "$VER")"
+          case "$EXPECTED" in sha256:????????????????????????????????????????????????????????????????) ;;
+            *) echo "::error::gencatalogpack printed no digest: $EXPECTED"; exit 1 ;; esac
+          PACTO_EXPECT_DIGEST="$EXPECTED" bash release/orchestrator/publish-oci-unit.sh starter-catalog "$REF" "$VER" -- \
+            go run ./cmd/gencatalogpack push --version "$VER"
+          remote="$(bash release/orchestrator/verify-oci.sh --digest "$REF")"
+          if [ "$remote" != "$EXPECTED" ]; then
+            echo "::error::$REF is $remote, the pack built at the source SHA is $EXPECTED; refusing to sign"; exit 1
+          fi
+          # ponytail: an entry unchanged since an earlier release is signed again; skip
+          # entries that already carry a release signature if the referrers grow too many.
+          jq -r '.entries[].ref' "$RUNNER_TEMP/pack/pack.json" | while read -r entry; do
+            cosign sign --yes "$entry"
+          done
+          cosign sign --yes "${REF}@${EXPECTED}"
+
   # pacto-publishes: demo-bundles
   # demo-bundles is a MULTI-artifact unit (one immutable tag per demo service),
   # so the per-bundle absent/identical/conflict immutability check lives inside
@@ -1188,7 +1258,7 @@ jobs:
   # also attests SLSA build provenance for every binary and checksums.txt before it
   # creates the Release.
   release:
-    needs: [detect, core-tag, core-ready, ledger-init, dashboard-image-build, dashboard-image, dashboard-contract-bundle, external-catalog, demo-bundles, demo-compose, k8s-module, operator-image-build, operator-image, operator-chart, delivery-image-build, delivery-image, docs]
+    needs: [detect, core-tag, core-ready, ledger-init, dashboard-image-build, dashboard-image, dashboard-contract-bundle, external-catalog, starter-catalog, demo-bundles, demo-compose, k8s-module, operator-image-build, operator-image, operator-chart, delivery-image-build, delivery-image, docs]
     if: >-
       always() && needs.detect.outputs.release == 'true' &&
       contains(fromJSON(needs.detect.outputs.units_json), 'cli') &&
@@ -1293,6 +1363,7 @@ jobs:
       - dashboard-image
       - dashboard-contract-bundle
       - external-catalog
+      - starter-catalog
       - demo-bundles
       - demo-compose
       - k8s-module

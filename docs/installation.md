@@ -145,11 +145,12 @@ Check what ships with each release artifact before you rely on a signature:
 | `ghcr.io/trianalab/pacto/delivery` | Cosign signature (keyless) and SLSA build provenance |
 | `ghcr.io/trianalab/pacto/dashboard` | Cosign signature (keyless) and SLSA build provenance |
 | `ghcr.io/trianalab/pacto/external-catalog` | Cosign signature (keyless) |
+| `ghcr.io/trianalab/pacto/starter-catalog` | Cosign signature (keyless), and one on each entry under `ghcr.io/trianalab/pacto/catalog/` |
 | CLI binaries on the GitHub release | `checksums.txt` (SHA-256), an SPDX SBOM and SLSA build provenance. **No Cosign signature.** |
 | `ghcr.io/trianalab/pacto/dashboard-contract` | Nothing. **Unsigned.** |
 | The demo contract bundles (`ghcr.io/trianalab/pacto/<service>`) | Nothing. **Unsigned.** |
 
-The release workflow signs the three images, the chart and the default external catalog with [Cosign](https://docs.sigstore.dev/cosign/) "keyless" signing: the signature is tied to the GitHub workflow that built the image, so you store no key. Verifying it proves *who built it*:
+The release workflow signs the three images, the chart, the default external catalog and the starter catalog with its entries with [Cosign](https://docs.sigstore.dev/cosign/) "keyless" signing: the signature is tied to the GitHub workflow that built the image, so you store no key. Verifying it proves *who built it*:
 
 ```bash
 cosign verify \
