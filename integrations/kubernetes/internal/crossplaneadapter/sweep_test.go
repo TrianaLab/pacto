@@ -30,7 +30,15 @@ func sandbox(t *testing.T, name, expires string) *unstructured.Unstructured {
 	l := obj.GetLabels()
 	l[LabelExpires] = expires
 	obj.SetLabels(l)
+	obj.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: FieldManager, FieldsV1: fieldsOwning(LabelExpires, AnnotationDeletionPolicy)}})
 	return obj
+}
+
+// fieldsOwning is the fieldsV1 of a manager owning the label and the
+// annotation named.
+func fieldsOwning(label, annotation string) *metav1.FieldsV1 {
+	raw := `{"f:metadata":{"f:labels":{"f:` + label + `":{}},"f:annotations":{"f:` + annotation + `":{}}}}`
+	return &metav1.FieldsV1{Raw: []byte(raw)}
 }
 
 func (e *adapterEnv) sweepAt(now time.Time) {
@@ -82,14 +90,26 @@ func TestAdapterDeletesExpiredSandbox(t *testing.T) {
 func TestAdapterKeepsUnexpiredSandbox(t *testing.T) {
 	foreign := sandbox(t, "foreign", "20200101T000000Z")
 	foreign.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: "kubectl"}})
+	// The adapter wrote the object but another manager wrote its expires
+	// label (kubectl label on a production XR): never swept.
+	forged := sandbox(t, "forged", "20200101T000000Z")
+	forged.SetManagedFields([]metav1.ManagedFieldsEntry{
+		{Manager: FieldManager, FieldsV1: fieldsOwning("app.kubernetes.io/managed-by", AnnotationDeletionPolicy)},
+		{Manager: "kubectl-label", FieldsV1: fieldsOwning(LabelExpires, "x")}})
+	// The adapter owns the label but another manager changed the deletion
+	// policy: the policy is not the adapter's, so it is never swept.
+	policy := sandbox(t, "policy", "20200101T000000Z")
+	policy.SetManagedFields([]metav1.ManagedFieldsEntry{
+		{Manager: FieldManager},
+		{Manager: FieldManager, FieldsV1: fieldsOwning(LabelExpires, "x")}})
 	unreadable := sandbox(t, "unreadable", "soon")
 	claimLike := sandbox(t, "no-orphan", "20200101T000000Z")
 	unstructured.RemoveNestedField(claimLike.Object, "spec", "crossplane") // a kind that cannot orphan its resources
 	plain := own(t, 1)
 	plain.SetName("plain")
-	e := newAdapterEnv(t, sandbox(t, "later", "20261129T120001Z"), foreign, unreadable, claimLike, plain)
+	e := newAdapterEnv(t, sandbox(t, "later", "20261129T120001Z"), foreign, forged, policy, unreadable, claimLike, plain)
 	e.sweepAt(sweepNow)
-	for _, name := range []string{"later", "foreign", "unreadable", "no-orphan", "plain"} {
+	for _, name := range []string{"later", "foreign", "forged", "policy", "unreadable", "no-orphan", "plain"} {
 		if !e.exists(name) {
 			t.Errorf("%s must be kept", name)
 		}
@@ -127,5 +147,36 @@ func TestAdapterSweepFailuresAreLogged(t *testing.T) {
 	e.sweepAt(sweepNow)
 	if !e.logged("expired sandbox instances not deleted") {
 		t.Error("a failed XRD list is logged")
+	}
+}
+
+// A wrapped workload ran before Pacto and outlives it: an expired XR that
+// composes one is never swept, nor one whose composed resources are
+// unreadable.
+func TestAdapterSweepKeepsWrappedWorkload(t *testing.T) {
+	for name, broken := range map[string]bool{"wrapped": false, "unreadable": true} {
+		t.Run(name, func(t *testing.T) {
+			obj := composedObject(WrapManaged, deployment(3, "web:1"), deployment(3, "web:1"))
+			xr := sandbox(t, "wrapped", "20200101T000000Z")
+			_ = unstructured.SetNestedSlice(xr.Object, []any{map[string]any{"apiVersion": obj.GetAPIVersion(), "kind": obj.GetKind(), "name": obj.GetName()}},
+				"spec", "crossplane", "resourceRefs")
+			e := newAdapterEnv(t, xr)
+			must(t, e.dyn.Tracker().Add(obj))
+			if broken {
+				e.dyn.PrependReactor("get", "objects", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("boom") })
+			}
+			e.sweepAt(sweepNow)
+			if !e.exists("wrapped") || !e.logged("composes a wrapped workload") {
+				t.Fatalf("a wrapped XR must be kept, logs = %v", e.logs)
+			}
+		})
+	}
+}
+
+func TestOwnsFieldSkipsUnreadableFields(t *testing.T) {
+	u := &unstructured.Unstructured{Object: map[string]any{}}
+	u.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: FieldManager, FieldsV1: &metav1.FieldsV1{Raw: []byte("[]")}}})
+	if ownsField(u, "f:labels", "f:"+LabelExpires) {
+		t.Fatal("unreadable fieldsV1 owns nothing")
 	}
 }

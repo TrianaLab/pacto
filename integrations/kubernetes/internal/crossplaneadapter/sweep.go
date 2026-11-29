@@ -9,6 +9,7 @@ package crossplaneadapter
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -48,12 +49,14 @@ func (r *Runner) sweepExpired(ctx context.Context) {
 	}
 }
 
-// sweep deletes u when the adapter wrote it and its LabelExpires is not after
-// now.
+// sweep deletes u when the adapter itself wrote its LabelExpires and its
+// deletion policy, the label is not after now and u composes no wrapped
+// workload. Anyone with patch on u can add or change a label; the field
+// manager that owns it is what says the adapter marked u a sandbox.
 func (r *Runner) sweep(ctx context.Context, ri dynamic.NamespaceableResourceInterface, u *unstructured.Unstructured, now time.Time) {
 	log := r.Log.WithValues("resource", u.GetNamespace()+"/"+u.GetName())
-	if !ownManager(u) {
-		return // another writer's label: never ours to delete
+	if !ownsField(u, "f:labels", "f:"+LabelExpires) || !ownsField(u, "f:annotations", "f:"+AnnotationDeletionPolicy) {
+		return // another writer's label or policy: never ours to delete
 	}
 	at, err := time.Parse(expiresLayout, u.GetLabels()[LabelExpires])
 	if err != nil {
@@ -68,9 +71,33 @@ func (r *Runner) sweep(ctx context.Context, ri dynamic.NamespaceableResourceInte
 		log.Info("expired sandbox instance not deleted", "why", refuse)
 		return
 	}
+	// A sandbox is never a wrap: a wrapped workload ran before Pacto and
+	// outlives it, so the sweep leaves it alone.
+	if wrapped, err := r.wrapped(ctx, u); err != nil || wrapped {
+		log.Info("expired instance not deleted: it composes a wrapped workload or its composed resources are unreadable", "error", err)
+		return
+	}
 	if err := ri.Namespace(u.GetNamespace()).Delete(ctx, u.GetName(), opts); err != nil && !apierrors.IsNotFound(err) {
 		log.Error(err, "expired sandbox instance not deleted; retrying on the next tick")
 		return
 	}
 	log.Info("deleted an expired sandbox instance", "expired", at)
+}
+
+// ownsField reports whether the adapter's own managedFields entry owns the
+// metadata field at path (fieldsV1 keys under f:metadata).
+func ownsField(u *unstructured.Unstructured, path ...string) bool {
+	for _, f := range u.GetManagedFields() {
+		if f.Manager != FieldManager || f.FieldsV1 == nil {
+			continue
+		}
+		var node map[string]any
+		if json.Unmarshal(f.FieldsV1.Raw, &node) != nil {
+			continue
+		}
+		if _, ok, _ := unstructured.NestedFieldNoCopy(node, append([]string{"f:metadata"}, path...)...); ok {
+			return true
+		}
+	}
+	return false
 }
