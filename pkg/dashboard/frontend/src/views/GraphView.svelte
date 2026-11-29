@@ -156,7 +156,8 @@
   // Escape and the Close button close it and return focus to the control that opened it
   // (a Relationships-list button in the keyboard path), and opening it moves focus into
   // the drawer so a screen reader announces it.
-  const selected = $state({ kind: '', node: null, edge: null });
+  // Raw: the selected node is the answer's own object, compared by identity below.
+  let selected = $state.raw({ kind: '', node: null, edge: null });
   let drawerEl = $state(null);
   // A relationship declared by a hundred revisions shows its first five claims.
   let claimsShown = $state(5);
@@ -175,12 +176,12 @@
   function selectNode(node, { pin = true } = {}) {
     if (!node) return;
     rememberOpener();
-    selected.kind = 'node'; selected.node = node; selected.edge = null;
+    selected = { kind: 'node', node, edge: null };
     if (pin) controls?.focusNode(graphNodeId(node.ref));
   }
-  function selectEdge(edge) { if (edge) { rememberOpener(); selected.kind = 'edge'; selected.edge = edge; selected.node = null; } }
+  function selectEdge(edge) { if (edge) { rememberOpener(); selected = { kind: 'edge', node: null, edge }; } }
   function closeDrawer() {
-    selected.kind = ''; selected.node = null; selected.edge = null;
+    selected = { kind: '', node: null, edge: null };
     const o = drawerOpener; drawerOpener = null;
     if (o) queueMicrotask(() => o.focus?.());
   }
