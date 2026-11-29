@@ -1,0 +1,12 @@
+apiVersion: v2
+dependencies:
+    - name: hub-cluster
+      version: 1.0.0-rec6c573b32cf
+    - name: cluster
+      version: 1.0.0-rec6c573b32cf
+    - name: hub-cluster-2
+      version: 1.0.0-rec6c573b32cf
+description: Everything Pacto installed and governs, one subchart per cluster
+name: pacto-installation
+type: application
+version: 1.0.0-rec6c573b32cf

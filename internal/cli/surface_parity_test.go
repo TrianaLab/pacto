@@ -95,7 +95,7 @@ const (
 // surfaceRows maps every CLI flag, MCP argument and dashboard parameter of
 // the fleet, delivery, impact and contract surfaces to its concept. A story
 // that adds one adds its row here in the same commit.
-var surfaceRows = slices.Concat(fleetRows(), fleetDetailRows(), impactRows(), deliveryRows(), deliveryWriteRows(), deliveryViewRows(), authoringRows(), statsRows(), publishRows(), evidenceRows(), ciRows(), declareRows(), claimRows(), offeringRows(), acceptRows(), clusterRows(), createServiceRows(), blockRows())
+var surfaceRows = slices.Concat(fleetRows(), fleetDetailRows(), impactRows(), deliveryRows(), deliveryWriteRows(), deliveryViewRows(), authoringRows(), statsRows(), publishRows(), evidenceRows(), ciRows(), declareRows(), claimRows(), offeringRows(), acceptRows(), clusterRows(), createServiceRows(), blockRows(), exportRows())
 
 func fleetRows() []surfaceRow {
 	return slices.Concat(
@@ -590,6 +590,17 @@ func clusterRows() []surfaceRow {
 	)
 }
 
+// exportRows map pacto export helm.
+func exportRows() []surfaceRow {
+	const why = "the dashboard has no export route; it hands off the command"
+	return slices.Concat(
+		[]surfaceRow{{CLI: "export helm", MCP: "pacto_export", Reason: why}},
+		alike("export helm", "pacto_export", "", why, "context", "cluster", "allow-partial", "name", "version"),
+		[]surfaceRow{{MCP: "pacto_export.format", Reason: "the CLI names the format with its subcommand"}},
+		alike("export helm", "", "", "pacto_export writes no file and pushes nothing: a person writes, pushes and signs the chart", "output", "push", "sign-key"),
+	)
+}
+
 // whyInstall is why pacto cluster install has no MCP tool.
 const whyInstall = "a person installs members; an agent reads candidates with pacto_cluster_list"
 
@@ -743,7 +754,8 @@ func mcpNames(t *testing.T) map[string]bool {
 	server, err := pactomcp.New("v", mcpAuthoring(newMCPCommand(svc, "v", defaultDeps()), svc), pactomcp.Modes{
 		Fleet: &pactomcp.FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: pactomcp.FleetOptions{Impact: signedInImpact(t, defaultDeps()),
 			Stats:    mcpStatsProvider(newMCPCommand(svc, "v", defaultDeps()), svc, true, nil),
-			Clusters: func(context.Context) (delivery.ClusterJoinList, error) { return delivery.ClusterJoinList{}, nil }}},
+			Clusters: func(context.Context) (delivery.ClusterJoinList, error) { return delivery.ClusterJoinList{}, nil },
+			Export:   mcpExport(svc, "stdio")}},
 		Delivery: &pactomcp.DeliveryMode{Writes: true, Reads: func(context.Context, string, url.Values) (json.RawMessage, error) { return nil, nil }, Refs: &app.Delivery{}},
 	})
 	expect(t, err == nil, "server: %v", err)
@@ -1120,6 +1132,7 @@ var jsonRuns = map[string][]string{
 	"block test":              {"oci://127.0.0.1:1/acme/x:1.0.0"},
 	"ci":                      {"."},
 	"cluster list":            {"--registry", "127.0.0.1:1/acme/pacto-targets"},
+	"export helm":             {"--push", "oci://127.0.0.1:1/acme/charts"},
 	"cluster install":         {"--from", "argocd", "--registry", "127.0.0.1:1/acme/pacto-targets"},
 	"claim":                   {"stripe", "--owner", "team-platform"},
 	"declare":                 {"invoices", "--dir", "/nonexistent"},

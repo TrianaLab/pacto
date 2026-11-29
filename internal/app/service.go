@@ -90,8 +90,10 @@ type sysDeps struct {
 	// one; its server and CA tell two clusters with one id apart.
 	contextConfig func(context string) (*rest.Config, error)
 	// newDynamic builds the client a k8s: detection ref is read with.
-	newDynamic  func() (dynamic.Interface, error)
-	kubeContext func() string
+	newDynamic func() (dynamic.Interface, error)
+	// exportClients builds the clients pacto export helm reads a cluster with.
+	exportClients func(*rest.Config) (dynamic.Interface, preferredResources, error)
+	kubeContext   func() string
 	// snapshotTimeout bounds one target snapshot resolution; zero is
 	// delivery.TargetSnapshotReadTimeout.
 	snapshotTimeout time.Duration
@@ -150,6 +152,9 @@ func (s *Service) env() sysDeps {
 	}
 	if d.newDynamic == nil {
 		d.newDynamic = k8sclient.NewDynamic
+	}
+	if d.exportClients == nil {
+		d.exportClients = exportClients
 	}
 	if d.kubeContext == nil {
 		d.kubeContext = k8sclient.CurrentKubeContext

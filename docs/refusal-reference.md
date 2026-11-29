@@ -63,6 +63,8 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `OWNER_SIGNER_UNVERIFIED` | Pacto checked the signer of the bundle or of the owner before it and could not verify it | `pacto declare <service> --registry <registry> --verbose` | `pacto_declare {"dry_run":true}` |
 | `BlockRefNotPinned` | Pacto checked that every block a block requires is pinned to a digest and one names only a tag or a range | pin the reference to its digest with pacto lock | `pacto_block_get` |
 | `BlockCycle` | Pacto checked what the blocks require of each other and a block requires itself through the others | remove one requirement of the cycle the path names | `pacto_block_get` |
+| `ExportNeedsPerson` | Pacto checked that the caller may read every object Pacto owns on each cluster it exports and some it may not read, so the chart would leave them out | a person who may read them exports: pacto export helm --context &lt;context&gt; | `pacto_export` |
+| `ExportClusterUnreachable` | Pacto checked that it could read every cluster it exports and could not read one, so the chart would be partial | fix the context the path names, or pass --allow-partial to list the cluster in the chart's NOTES.txt | `pacto_export {"allow_partial":true}` |
 
 ## Publish
 

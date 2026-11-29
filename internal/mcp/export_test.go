@@ -1,0 +1,40 @@
+package mcp
+
+import (
+	"context"
+	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+func exportModes(t *testing.T, p ExportProvider) Modes {
+	t.Helper()
+	return Modes{Fleet: &FleetMode{Src: staticFleet(buildFleetQuery(t)), Opts: FleetOptions{Export: p}}}
+}
+
+func TestExportToolAnswersAndRefuses(t *testing.T) {
+	var got ExportArgs
+	server := mustNew("test", Authoring{}, exportModes(t, func(_ context.Context, a ExportArgs) (any, error) {
+		got = a
+		if a.Cluster == "denied" {
+			return nil, refusal.New(refusal.ExportNeedsPerson, "context", "your credentials may not list secrets")
+		}
+		return map[string]any{"version": "1.0.0-rabc", "files": map[string]string{"Chart.yaml": "name: x"}}, nil
+	}))
+	tool := listTools(t, server)["pacto_export"]
+	if tool == nil || !tool.Annotations.ReadOnlyHint {
+		t.Fatalf("pacto_export = %+v", tool)
+	}
+	var answer map[string]any
+	decode(t, callToolOn(t, server, "pacto_export", map[string]any{"format": "helm", "context": []string{"edge"}, "allow_partial": true}), &answer)
+	if answer["version"] != "1.0.0-rabc" || got.Format != "helm" || len(got.Context) != 1 || !got.AllowPartial {
+		t.Fatalf("answer %v args %+v", answer, got)
+	}
+	r := structuredRefusal(t, callToolOn(t, server, "pacto_export", map[string]any{"format": "helm", "cluster": "denied"}))
+	if r.Code != refusal.ExportNeedsPerson {
+		t.Fatalf("refusal = %+v", r)
+	}
+	if listTools(t, mustNew("test", Authoring{}, exportModes(t, nil)))["pacto_export"] != nil {
+		t.Error("pacto_export registered without a provider")
+	}
+}

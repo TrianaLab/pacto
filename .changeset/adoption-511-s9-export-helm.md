@@ -1,0 +1,5 @@
+---
+"@pacto/core": minor
+---
+
+`pacto export helm` writes what Pacto installed and governs on the hub and on each member context as one umbrella Helm chart with one subchart per cluster, and `pacto_export` with `format: helm` returns the same chart's files to an agent over stdio. Objects are listed only through Pacto's ownership labels; status, uid, resourceVersion, managedFields, generation, creationTimestamp, generateName and owner references are stripped, and every Secret key becomes a required value the installer supplies, so no Secret value reaches the chart. The chart is versioned by the installation revision, a digest of what it holds. `--push oci://<registry>/<path>` pushes it as an OCI Helm chart, signs it with `--sign-key` and attaches an audit record (`io.pacto.action=exported`, `io.pacto.actor`, `io.pacto.object=installation chart`). Two refusal codes join the catalog: `ExportNeedsPerson` when the caller may not read every object Pacto owns on a cluster, and `ExportClusterUnreachable` for a cluster it cannot read, unless `--allow-partial` lists it in the chart's NOTES.txt. No Helm value, RBAC rule, CRD or contract field changes.

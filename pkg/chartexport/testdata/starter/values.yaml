@@ -1,0 +1,12 @@
+# Every value here is a reference: Secret values are never exported.
+# Supply each one at install time, for example with --set-file or a values file kept in your secret store.
+cluster:
+    secrets:
+        pacto/empty: {}
+hub-cluster:
+    secrets:
+        pacto/pacto-installkey:
+            private.pem: ""
+            token: ""
+hub-cluster-2:
+    secrets: {}

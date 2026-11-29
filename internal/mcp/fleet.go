@@ -112,6 +112,8 @@ type FleetOptions struct {
 	// Clusters registers pacto_cluster_list and counts the pending member
 	// clusters in pacto_capabilities; nil omits both.
 	Clusters ClustersProvider
+	// Export registers pacto_export; nil omits it.
+	Export ExportProvider
 	// InstallationConfig reads what the operator was configured with, for
 	// pacto_capabilities' installation; nil reads none.
 	InstallationConfig func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState)
@@ -217,6 +219,9 @@ func registerFleetTools(server *mcpsdk.Server, src FleetQuerySource, opts FleetO
 	}
 	if opts.Clusters != nil {
 		addTool(server, clusterListTool(), clusterListHandler(opts.Clusters))
+	}
+	if opts.Export != nil {
+		addTool(server, exportTool(), exportHandler(opts.Export))
 	}
 }
 

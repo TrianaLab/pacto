@@ -65,6 +65,7 @@ var excludedFromTUI = map[string]string{
 	"init":                 "scaffolds a new bundle; there is no fleet entity to select yet",
 	"migrate":              "rewrites pacto.yaml files in a working tree; there is no fleet entity to select and the TUI never acts",
 	"export backstage":     "writes a catalog file, which belongs in a repository, not on a screen",
+	"export helm":          "writes or pushes a chart of the installation; the TUI never acts",
 	"pack":                 "a build step for pipelines, with no reading to do afterwards",
 	"publish":              "builds, signs and writes to a registry; a pipeline step, and the TUI never acts",
 	"otel observe":         "a long-running collector",

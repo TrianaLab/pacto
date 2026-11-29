@@ -182,6 +182,11 @@ jobs:
               - 'internal/fleetsrc/**'
               - 'internal/k8sclient/**'
               - 'cmd/pacto/**'
+              # pacto export helm and its renderer: the export-helm kind shard
+              # round-trips them.
+              - 'internal/cli/export*.go'
+              - 'internal/app/export*.go'
+              - 'pkg/chartexport/**'
               # Every core package the operator and pacto-delivery images compile
               # in (the transitive import closure of integrations/kubernetes).
               # TestPathFiltersCoverTheOperatorImports derives this list from the
@@ -540,7 +545,7 @@ jobs:
       fail-fast: false
       matrix:
         # delivery runs in its own sharded job below (ci-e2e-kind-delivery).
-        scenario: [delivery-environments, crossplane-provisioning, day-one, idp, delivery-lifecycle, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join, gitops-argocd-sync, evidence]
+        scenario: [delivery-environments, crossplane-provisioning, day-one, idp, delivery-lifecycle, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join, gitops-argocd-sync, evidence export-helm]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7

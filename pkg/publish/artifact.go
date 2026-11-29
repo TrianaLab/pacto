@@ -233,9 +233,19 @@ func loadChart(dir string, annotations map[string]string) (Artifact, error) {
 	if err != nil {
 		return nil, err
 	}
-	meta, err := chartMetadata(tgz)
+	art, err := ChartArtifact(tgz, annotations)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", filepath.Base(tgzs[0]), err)
+	}
+	return art, nil
+}
+
+// ChartArtifact is tgz, a packaged Helm chart, as the OCI artifact Helm
+// pulls, with annotations on its manifest.
+func ChartArtifact(tgz []byte, annotations map[string]string) (Artifact, error) {
+	meta, err := chartMetadata(tgz)
+	if err != nil {
+		return nil, err
 	}
 	return newArtifact("", HelmConfigType, meta, HelmLayerType, tgz, annotations, nil), nil
 }

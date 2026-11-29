@@ -60,6 +60,8 @@ const (
 	OwnerSignerUnverified      Code = "OWNER_SIGNER_UNVERIFIED"
 	BlockRefNotPinned          Code = "BlockRefNotPinned"
 	BlockCycle                 Code = "BlockCycle"
+	ExportNeedsPerson          Code = "ExportNeedsPerson"
+	ExportClusterUnreachable   Code = "ExportClusterUnreachable"
 
 	// Publish family: the checks pacto publish runs before it writes.
 	VersionBumpRequired         Code = "VersionBumpRequired"
@@ -284,6 +286,8 @@ var catalog = []Entry{
 	{Code: OwnerSignerUnverified, Family: FamilyWrite, Meaning: "Pacto checked the signer of the bundle or of the owner before it and could not verify it", Next: nextDeclare + " --verbose", MCP: declareDryRun},
 	{Code: BlockRefNotPinned, Family: FamilyWrite, Meaning: "Pacto checked that every block a block requires is pinned to a digest and one names only a tag or a range", Next: "pin the reference to its digest with pacto lock", MCP: "pacto_block_get"},
 	{Code: BlockCycle, Family: FamilyWrite, Meaning: "Pacto checked what the blocks require of each other and a block requires itself through the others", Next: "remove one requirement of the cycle the path names", MCP: "pacto_block_get"},
+	{Code: ExportNeedsPerson, Family: FamilyWrite, Meaning: "Pacto checked that the caller may read every object Pacto owns on each cluster it exports and some it may not read, so the chart would leave them out", Next: "a person who may read them exports: pacto export helm --context <context>", MCP: "pacto_export", Person: true},
+	{Code: ExportClusterUnreachable, Family: FamilyWrite, Meaning: "Pacto checked that it could read every cluster it exports and could not read one, so the chart would be partial", Next: "fix the context the path names, or pass --allow-partial to list the cluster in the chart's NOTES.txt", MCP: `pacto_export {"allow_partial":true}`},
 
 	// publish
 	{Code: VersionBumpRequired, Family: FamilyPublish, Meaning: "Pacto checked that the version is newer than every published one and it is not", Next: "set service.version to a newer version and publish again", MCP: "pacto_publish_plan"},

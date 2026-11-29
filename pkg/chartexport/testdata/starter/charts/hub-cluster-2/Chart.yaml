@@ -1,0 +1,5 @@
+apiVersion: v2
+description: What Pacto installed and governs on cluster hub-cluster-2
+name: hub-cluster-2
+type: application
+version: 1.0.0-rec6c573b32cf
