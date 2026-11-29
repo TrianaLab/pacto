@@ -104,6 +104,8 @@ type sysDeps struct {
 	run runner
 	// lookPath finds the program a publish build runs.
 	lookPath func(file string) (string, error)
+	// scanPath finds the SBOM generators and scanners publish runs.
+	scanPath func(file string) (string, error)
 	// publishRegistry is the registry publish reads and writes.
 	publishRegistry func() publish.Registry
 	// refusalRepo opens a contract registry repository with the CLI's
@@ -172,6 +174,9 @@ func publishDefaults(d *sysDeps) {
 	}
 	if d.lookPath == nil {
 		d.lookPath = exec.LookPath
+	}
+	if d.scanPath == nil {
+		d.scanPath = defaultScanPath
 	}
 	if d.publishRegistry == nil {
 		d.publishRegistry = defaultPublishRegistry

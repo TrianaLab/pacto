@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -34,10 +35,31 @@ type Tools interface {
 	// Sign signs ref (repo@digest) unless Verify passes; signed says whether
 	// it wrote one.
 	Sign(ctx context.Context, sign contract.PublishSign, ref string) (signed bool, err error)
-	// SBOM reads the SBOM file the build wrote, at path relative to the
-	// contract directory. Pacto attaches and signs it; it never makes one.
+	// SBOM reads a file the build wrote, its SBOM or its scan result, at
+	// path relative to the contract directory. A file written before the
+	// build started is ErrWrittenBeforeBuild.
 	SBOM(path string) ([]byte, error)
+	// Scan runs the SBOM generator and scanner binaries on PATH for the image
+	// ref (repo@digest): it makes an SBOM unless sbom is set, then scans the
+	// SBOM. Pacto never scans itself. A missing or failing tool is a note, and
+	// the output it could not make is left empty.
+	Scan(ctx context.Context, ref string, sbom []byte) (ScanOutput, error)
 }
+
+// ScanOutput is what Tools.Scan made: an SBOM of SBOMType when it was asked
+// for one, the scanner's raw output, the tools that ran (name and version)
+// and what it could not do.
+type ScanOutput struct {
+	SBOM     []byte
+	SBOMType string
+	Scan     []byte
+	Tool     string
+	Notes    []string
+}
+
+// ErrWrittenBeforeBuild is a file the build declares it writes that is older
+// than the build: it is not this build's output and is never attached.
+var ErrWrittenBeforeBuild = errors.New("written before the build started")
 
 // ErrNotReady is a publish refused by its plan: a failed check, a conflict or
 // an unreadable registry. Nothing was written.
@@ -71,6 +93,10 @@ type Result struct {
 	Digests map[string]string `json:"digests"`
 	// SBOMs maps an image artifact's name to its SBOM referrer's digest.
 	SBOMs map[string]string `json:"sboms,omitempty"`
+	// Scans maps an image artifact's name to its scan referrer's digest, and
+	// VEX to the digests of the VEX referrers attached to it.
+	Scans map[string]string   `json:"scans,omitempty"`
+	VEX   map[string][]string `json:"vex,omitempty"`
 	// Deploy is the deploy artifact as repo@digest, when there is one.
 	Deploy string `json:"deploy,omitempty"`
 	// Refusal says where a version-rule refusal was kept, signed, or why it
@@ -101,7 +127,7 @@ func Apply(ctx context.Context, reg Registry, tools Tools, in Input) (*Result, e
 	if p.Ready {
 		adoptOnlySigned(ctx, tools, p.pub, &p)
 	}
-	res := &Result{Plan: p, Actions: []string{}, Digests: map[string]string{}, SBOMs: map[string]string{}}
+	res := &Result{Plan: p, Actions: []string{}, Digests: map[string]string{}, SBOMs: map[string]string{}, Scans: map[string]string{}, VEX: map[string][]string{}}
 	if !p.Ready {
 		return res, &refusedError{why: Refusal(p), first: p.Refusals()[0]}
 	}
@@ -272,7 +298,8 @@ type applier struct {
 }
 
 // artifacts builds and pushes every absent artifact in declaration order,
-// reusing what is already there, and attaches the SBOMs.
+// reusing what is already there, and attaches the SBOMs, scans and VEX of
+// the images it builds.
 func (r *applier) artifacts() error {
 	p, version := r.res.Plan, r.res.Plan.Version
 	bundleRepo, bundleDigest := Repo(r.pub.Bundle), p.Items[len(p.Items)-1].Digest
@@ -302,14 +329,18 @@ func (r *applier) artifacts() error {
 			r.res.Deploy = repo + "@" + digest
 		}
 		env = append(env, "PACTO_DIGEST_"+envName(a.Name)+"="+digest, "PACTO_REF_"+envName(a.Name)+"="+repo)
-		if a.SBOM == "" {
-			continue
+		if a.SBOM != "" {
+			sbom, err := attachSBOM(r.ctx, r.reg, r.tools, SignOf(r.pub), a.SBOM, repo, digest, version, r.in.Revision, r.res, r.evidenceAnn(ActionSBOMAttached, ""))
+			if err != nil {
+				return fmt.Errorf("SBOM of %s: %w", a.Name, err)
+			}
+			r.res.SBOMs[a.Name] = sbom
 		}
-		sbom, err := attachSBOM(r.ctx, r.reg, r.tools, SignOf(r.pub), a.SBOM, repo, digest, version, r.in.Revision, r.res)
-		if err != nil {
-			return fmt.Errorf("SBOM of %s: %w", a.Name, err)
+		if p.Items[i].State == Absent && a.Type == contract.ArtifactImage {
+			if err := r.evidence(a, repo, digest); err != nil {
+				return fmt.Errorf("evidence of %s: %w", a.Name, err)
+			}
 		}
-		r.res.SBOMs[a.Name] = sbom
 	}
 	return nil
 }
@@ -429,7 +460,7 @@ func buildAndPush(ctx context.Context, reg Registry, tools Tools, a contract.Pub
 // its format signed by the configured identity is there already, and returns
 // the SBOM's digest. An SBOM anyone else attached is left alone and never
 // signed.
-func attachSBOM(ctx context.Context, reg Registry, tools Tools, sign contract.PublishSign, path, repo, digest, version, revision string, res *Result) (string, error) {
+func attachSBOM(ctx context.Context, reg Registry, tools Tools, sign contract.PublishSign, path, repo, digest, version, revision string, res *Result, ann map[string]string) (string, error) {
 	mt := sbomType(path)
 	body := func() ([]byte, error) {
 		sbom, err := tools.SBOM(path)
@@ -438,14 +469,18 @@ func attachSBOM(ctx context.Context, reg Registry, tools Tools, sign contract.Pu
 		}
 		return sbom, checkSBOM(path, mt, sbom)
 	}
-	return attachReferrer(ctx, reg, tools, sign, referrer{mt, "the SBOM", body}, repo, digest, version, revision, res)
+	return attachReferrer(ctx, reg, tools, sign, referrer{artifactType: mt, what: "the SBOM", body: body, ann: ann}, repo, digest, version, revision, res)
 }
 
 // referrer is what attachReferrer attaches: its artifact type, what it is
-// called in the actions, and its body, read only when it is written.
+// called in the actions, its body, read only when it is written, and the
+// annotations it carries beside the version and revision. keep says whether
+// a signed referrer of its type already there serves; nil is any.
 type referrer struct {
 	artifactType, what string
 	body               func() ([]byte, error)
+	ann                map[string]string
+	keep               func(digest string) bool
 }
 
 // attachReferrer attaches ref to repo@digest unless a referrer of its type
@@ -458,7 +493,7 @@ func attachReferrer(ctx context.Context, reg Registry, tools Tools, sign contrac
 		return "", err
 	}
 	for _, h := range have {
-		if tools.Verify(ctx, sign, repo+"@"+h) == nil {
+		if (ref.keep == nil || ref.keep(h)) && tools.Verify(ctx, sign, repo+"@"+h) == nil {
 			return h, nil
 		}
 	}
@@ -477,6 +512,7 @@ func attachReferrer(ctx context.Context, reg Registry, tools Tools, sign contrac
 	h, _ := v1.NewHash(digest)
 	subject := v1.Descriptor{MediaType: types.MediaType(head.MediaType), Size: head.Size, Digest: h}
 	ann := map[string]string{AnnotationVersion: version, AnnotationRevision: revision}
+	maps.Copy(ann, ref.ann)
 	img, art := referrerArtifact(ref.artifactType, body, subject, ann)
 	if err := writeReferrer(ctx, reg, mode, repo, digest, img, art); err != nil {
 		return "", err
@@ -506,7 +542,7 @@ func (r *applier) images() error {
 	})
 	body, _ := json.Marshal(imagesRecord{imgs})
 	read := func() ([]byte, error) { return body, nil }
-	d, err := attachReferrer(r.ctx, r.reg, r.tools, SignOf(r.pub), referrer{ImagesType, "the images record", read},
+	d, err := attachReferrer(r.ctx, r.reg, r.tools, SignOf(r.pub), referrer{artifactType: ImagesType, what: "the images record", body: read},
 		Repo(r.pub.Bundle), r.res.Digests[BundleItem], r.res.Plan.Version, r.in.Revision, r.res)
 	if err != nil {
 		return fmt.Errorf("the images record: %w", err)
@@ -515,17 +551,19 @@ func (r *applier) images() error {
 	return nil
 }
 
-// signAll signs every published digest: artifacts, SBOMs, the bundle and
-// its images record.
+// signAll signs every published digest: artifacts, their SBOMs, scans and
+// VEX, the bundle and its images record.
 func signAll(ctx context.Context, tools Tools, sign contract.PublishSign, pub *contract.Publish, bundleRepo string, res *Result) error {
-	var refs []string // each artifact, its SBOM if any, then the bundle
+	var refs []string // each artifact, its evidence if any, then the bundle
 	for _, a := range pub.Artifacts {
 		if res.Plan.ContractOnly {
 			break // nothing but the bundle was written
 		}
 		refs = append(refs, Repo(a.Ref)+"@"+res.Digests[a.Name])
-		if sbom := res.SBOMs[a.Name]; sbom != "" {
-			refs = append(refs, Repo(a.Ref)+"@"+sbom)
+		for _, d := range append([]string{res.SBOMs[a.Name], res.Scans[a.Name]}, res.VEX[a.Name]...) {
+			if d != "" {
+				refs = append(refs, Repo(a.Ref)+"@"+d)
+			}
 		}
 	}
 	refs = append(refs, bundleRepo+"@"+res.Digests[BundleItem])

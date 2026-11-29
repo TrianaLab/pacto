@@ -1177,7 +1177,12 @@
               "sbom": {
                 "type": "string",
                 "pattern": "\\.(spdx|cdx)\\.json$",
-                "description": "The SBOM file the build writes, relative to the contract directory: SPDX JSON (.spdx.json) or CycloneDX JSON (.cdx.json). Pacto attaches it to the image as an OCI referrer and signs it; the build must write it. Images only."
+                "description": "The SBOM file the build writes, relative to the contract directory: SPDX JSON (.spdx.json) or CycloneDX JSON (.cdx.json). Pacto attaches it to the image as an OCI referrer and signs it; the build must write it. Absent, publish makes one with a generator on PATH (syft, else trivy) unless scan is none. Images only."
+              },
+              "scan": {
+                "type": "string",
+                "pattern": "^(none|.+\\.(json|sarif))$",
+                "description": "The scan result the build writes, relative to the contract directory (.json or .sarif), attached to the image and signed like sbom, or none, which turns off SBOM generation and scanning for this artifact (a declared sbom is still attached). Absent, publish scans the SBOM with a scanner on PATH (grype, else trivy, else osv-scanner); with none on PATH it attaches nothing and the image reads Unknown. Pacto never scans itself; it applies to images."
               }
             }
           }

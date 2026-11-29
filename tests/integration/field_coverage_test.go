@@ -92,12 +92,12 @@ const (
 var fieldCoverageCases = []fcCase{
 	valid("pactoVersion/valid"),
 	invalid("pactoVersion/invalid", parseError, set("pactoVersion", "1.0"), del("service.template"), del("service.origin")),
-	valid("pactoVersion=2.5", set("pactoVersion", "2.5")),
-	valid("pactoVersion=2.4", set("pactoVersion", "2.4"), del("interfaces.0.port"), del("breaks")),
+	valid("pactoVersion=2.5", set("pactoVersion", "2.5"), del("publish.artifacts.3.scan")),
+	valid("pactoVersion=2.4", set("pactoVersion", "2.4"), del("interfaces.0.port"), del("breaks"), del("publish.artifacts.3.scan")),
 	valid("pactoVersion/absent-is-current", del("pactoVersion")),
-	valid("pactoVersion=2.3", set("pactoVersion", "2.3"), del("interfaces.0.port"), del("breaks"), del("environments.0.lifetime"), del("environments.0.expires"), del("environments.0.owner"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary")),
-	valid("pactoVersion=2.2", set("pactoVersion", "2.2"), del("interfaces.0.port"), del("breaks"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary"), del("environments")),
-	valid("pactoVersion=2.1", set("pactoVersion", "2.1"), del("interfaces.0.port"), del("breaks"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary"), del("environments"), del("environments"), del("interfaces.0.lifecycle"), del("interfaces.0.guarantees"), del("interfaces.0.compatibilityEpoch"), del("dependencies.1.requires")),
+	valid("pactoVersion=2.3", set("pactoVersion", "2.3"), del("interfaces.0.port"), del("breaks"), del("environments.0.lifetime"), del("environments.0.expires"), del("environments.0.owner"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary"), del("publish.artifacts.3.scan")),
+	valid("pactoVersion=2.2", set("pactoVersion", "2.2"), del("interfaces.0.port"), del("breaks"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary"), del("environments"), del("publish.artifacts.3.scan")),
+	valid("pactoVersion=2.1", set("pactoVersion", "2.1"), del("interfaces.0.port"), del("breaks"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary"), del("environments"), del("environments"), del("interfaces.0.lifecycle"), del("interfaces.0.guarantees"), del("interfaces.0.compatibilityEpoch"), del("dependencies.1.requires"), del("publish.artifacts.3.scan")),
 	valid("pactoVersion=2.0", set("pactoVersion", "2.0"), del("interfaces.0.port"), del("breaks"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary"), del("environments"), del("publish"), del("checks"), del("interfaces.0.lifecycle"), del("interfaces.0.guarantees"), del("interfaces.0.compatibilityEpoch"), del("dependencies.1.requires")),
 
 	valid("service/valid"),
@@ -247,7 +247,7 @@ var fieldCoverageCases = []fcCase{
 	valid("configurations[].schema/valid", del("configurations.0.values")),
 	invalid("configurations[].schema/invalid", "FILE_NOT_FOUND", set("configurations.0.schema", "configuration/missing.json")),
 	// Before 2.4 a ref nothing depends on stays valid when it cannot be resolved; from 2.4 it fails closed.
-	warns("configurations[].ref/valid", "CONFIG_REF_UNVERIFIED", set("pactoVersion", "2.3"), del("interfaces.0.port"), del("breaks"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary"), del("environments"), del("configurations.0.schema"), del("configurations.0.values"), set("configurations.0.ref", "oci://ghcr.io/acme/shared-config-pacto:1.0.0")),
+	warns("configurations[].ref/valid", "CONFIG_REF_UNVERIFIED", set("pactoVersion", "2.3"), del("interfaces.0.port"), del("breaks"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary"), del("environments"), del("configurations.0.schema"), del("configurations.0.values"), set("configurations.0.ref", "oci://ghcr.io/acme/shared-config-pacto:1.0.0"), del("publish.artifacts.3.scan")),
 	invalid("configurations[].ref/unresolved", "CONFIG_REF_UNRESOLVED", del("configurations.0.schema"), del("configurations.0.values"), set("configurations.0.ref", "oci://ghcr.io/acme/shared-config-pacto:1.0.0")),
 	invalid("configurations[].ref/invalid", "INVALID_CONFIG_REF", del("configurations.0.schema"), del("configurations.0.values"), set("configurations.0.ref", "oci://")),
 	invalid("configurations[].configuration/invalid", schemaViolation, set("configurations.0.configuration", "provisioning")),
@@ -336,7 +336,7 @@ var fieldCoverageCases = []fcCase{
 	invalid("dependencies[].ref/invalid", "INVALID_OCI_REF", set("dependencies.0.ref", "oci://")),
 	valid("dependencies[].ref/by-name", del("dependencies.0.ref")), // 2.5: resolved by name in the consumer's domain
 	invalid("dependencies[].ref/by-name-with-version", "VERSION_WITHOUT_REF", del("dependencies.0.ref"), set("dependencies.0.version", "1")),
-	invalid("dependencies[].ref/by-name-needs-2.5", needs25, set("pactoVersion", "2.4"), del("interfaces.0.port"), del("breaks"), del("dependencies.0.ref")),
+	invalid("dependencies[].ref/by-name-needs-2.5", needs25, set("pactoVersion", "2.4"), del("interfaces.0.port"), del("breaks"), del("dependencies.0.ref"), del("publish.artifacts.3.scan")),
 	valid("dependencies[].required/valid", set("dependencies.0.required", false)),
 	valid("dependencies[].required/absent-is-true", del("dependencies.0.required")),
 	invalid("dependencies[].required/invalid", parseError, set("dependencies.0.required", "maybe")),
@@ -347,7 +347,7 @@ var fieldCoverageCases = []fcCase{
 	valid("dependencies[].compatibility/by-name", del("dependencies.0.ref"), del("dependencies.0.compatibility")), // reads unknown
 	invalid("dependencies[].compatibility/needs-2.5", needs25, set("pactoVersion", "2.4"), del("interfaces.0.port"), del("breaks"), set("dependencies.0.compatibility", "unknown")),
 	valid("dependencies[].external/valid", set("dependencies.0.external", true)),
-	invalid("dependencies[].external/invalid", "DEPENDENCY_REF_REQUIRED", set("pactoVersion", "2.4"), del("interfaces.0.port"), del("breaks"), del("dependencies.0.ref"), set("dependencies.0.version", "1")),
+	invalid("dependencies[].external/invalid", "DEPENDENCY_REF_REQUIRED", set("pactoVersion", "2.4"), del("interfaces.0.port"), del("breaks"), del("dependencies.0.ref"), set("dependencies.0.version", "1"), del("publish.artifacts.3.scan")),
 	invalid("dependencies[].external/invalid-2.0", needs21, set("pactoVersion", "2.0"), del("interfaces.0.port"), del("breaks"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary"), del("publish"), del("checks"), set("dependencies.0.external", true)),
 	valid("dependencies[].requires/valid", del("dependencies.1.requires")),
 	invalid("dependencies[].requires/invalid", unmet, set("dependencies.1.requires.0.dedupeWindow", "1h")),
@@ -555,6 +555,9 @@ var fieldCoverageCases = []fcCase{
 	valid("publish.artifacts[].sbom/valid", del("publish.artifacts.3.sbom")),
 	invalid("publish.artifacts[].sbom/invalid", "PUBLISH_SBOM_NOT_IMAGE", set("publish.artifacts.1.sbom", "sbom/chart.spdx.json")),
 	invalid("publish.artifacts[].sbom/dockerfile", "PUBLISH_SBOM_DOCKERFILE", set("publish.artifacts.0.sbom", "sbom/api.spdx.json")),
+	valid("publish.artifacts[].scan/valid", set("publish.artifacts.0.scan", "none")),
+	invalid("publish.artifacts[].scan/invalid", schemaViolation, set("publish.artifacts.3.scan", "scan/worker.txt")),
+	invalid("publish.artifacts[].scan/before-2.6", schemaViolation, set("pactoVersion", "2.5")),
 	valid("publish.sign/valid", del("publish.sign")),
 	invalid("publish.sign/invalid", schemaViolation, set("publish.sign", map[string]any{})),
 	valid("publish.sign.keyless/valid", set("publish.sign", map[string]any{"keyless": true, "identity": "ci@acme.com", "issuer": "https://accounts.google.com"})),
@@ -763,6 +766,7 @@ publish:
       build:
         command: [./build-worker.sh]
       sbom: sbom/worker.spdx.json
+      scan: scan/worker.sarif
   sign:
     key: cosign.key
     transparencyLog: false

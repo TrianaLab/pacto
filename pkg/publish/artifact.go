@@ -27,6 +27,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/strictjson"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 // Media types of the artifacts Pacto packages itself.
@@ -43,6 +44,30 @@ const (
 	// ImagesType is the artifactType of the images record: the images a
 	// published bundle deploys, as a signed referrer of the bundle.
 	ImagesType = "application/vnd.pacto.images.v1+json"
+	// ScanType is the artifactType of a scan result: the scanner's raw
+	// output as the one layer, its format detected when read.
+	ScanType = "application/vnd.pacto.scan.v1+json"
+	// OpenVEXType is the artifactType of an OpenVEX document; a CycloneDX
+	// VEX document is CycloneDXType.
+	OpenVEXType = "application/vnd.openvex+json"
+)
+
+// Annotations on every SBOM, scan and VEX referrer Pacto attaches: what it
+// did, who signed it, the service it speaks for and the tool that made it.
+// AnnotationAction is the key the registry index reads an entry's action
+// from.
+const (
+	AnnotationAction = "io.pacto.action"
+	AnnotationActor  = "io.pacto.actor"
+	AnnotationObject = "io.pacto.object"
+	AnnotationTool   = "io.pacto.tool"
+)
+
+// The io.pacto.action values of the evidence referrers.
+const (
+	ActionSBOMAttached = "sbomAttached"
+	ActionScanAttached = "scanAttached"
+	ActionVEXAttached  = "vexAttached"
 )
 
 // SourceBuilt is the source of an image this publish built.
@@ -118,6 +143,31 @@ func checkSBOM(path, mt string, b []byte) error {
 		return fmt.Errorf("%s is not an SBOM of type %s", path, mt)
 	}
 	return nil
+}
+
+// checkScan refuses a file that is not a scan result Pacto reads (OSV,
+// osv-scanner, Trivy, Grype or SARIF), so nothing else is attached and
+// signed as one.
+func checkScan(what string, b []byte) error {
+	v, _, err := vuln.Parse(b)
+	if _, ok := v.(*vuln.Report); !ok {
+		return errors.Join(fmt.Errorf("%s is not a scan result Pacto reads (OSV, Trivy, Grype or SARIF JSON)", what), err)
+	}
+	return nil
+}
+
+// CheckVEX is the referrer type of the VEX document b, named what:
+// OpenVEXType or CycloneDXType. Anything that is not an OpenVEX or
+// CycloneDX VEX document is refused.
+func CheckVEX(what string, b []byte) (string, error) {
+	v, format, err := vuln.Parse(b)
+	if _, ok := v.(*vuln.VEX); !ok {
+		return "", errors.Join(fmt.Errorf("%s is not an OpenVEX or CycloneDX VEX document", what), err)
+	}
+	if format == vuln.FormatOpenVEX {
+		return OpenVEXType, nil
+	}
+	return CycloneDXType, nil
 }
 
 // rawImage is an OCI image manifest Pacto writes byte by byte: one config, one

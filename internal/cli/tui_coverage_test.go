@@ -51,6 +51,7 @@ var excludedFromTUI = map[string]string{
 	"cluster install":      "writes the generated install to stdout or pushes it to a registry; the TUI never acts",
 	"claim":                "pacto declare for an external system: logs a person in to Sigstore, signs and writes to a registry; the TUI never acts",
 	"ci init":              "writes a CI file into the local repository, a step a person reviews and commits; the TUI never writes",
+	"ci scan":              "runs scanners and signs and attaches their results to a registry, a scheduled pipeline step; the TUI never writes",
 	"run":                  "wraps a process and lives as long as it does",
 	"fleet reconcile":      "requires a --traces file, which no selection can supply",
 	"dashboard":            "a long-running server; the TUI is the terminal equivalent of it",

@@ -632,6 +632,36 @@ pacto ci init [dir] [flags]
       --platform string        the CI platform to write the caller for, github or gitlab; default from the .github folder or .gitlab-ci.yml
 ```
 
+### `pacto ci scan`
+
+Walks root (default .) for pacto.yaml and, for every contract with a publish section, reads its newest published version and, with --running-from, the versions a Pacto dashboard's fleet snapshot shows running anywhere. For each image those versions deploy it reads the newest SBOM signed by the configured identity and, when the newest signed scan is older than --max-scan-age, runs a scanner on PATH against the SBOM (grype, else trivy, else osv-scanner; no image is pulled) and attaches and signs the result. It also attaches the VEX documents of the checkout's vex/ folder an image lacks, so a statement written after a release covers what runs.
+
+Pacto never scans itself. An image with no signed SBOM, or no scanner on PATH, is a note: it reads Unknown. Run it on a daily schedule, so new vulnerabilities in what runs show up. --output-format json lists every action and note.
+
+To plan a folder named scan, run pacto ci ./scan.
+
+```
+pacto ci scan [root] [flags]
+```
+
+**Examples:**
+
+```
+  # Rescan the newest version of every service
+  pacto ci scan
+
+  # Also rescan the versions running anywhere, keeping scans younger than 12 hours
+  pacto ci scan --running-from https://pacto.acme.internal --max-scan-age 12h
+```
+
+**Flags:**
+
+```
+  -h, --help[=true|false]       help for scan
+      --max-scan-age duration   rescan an image whose newest signed scan is older than this (default 24h0m0s)
+      --running-from string     base URL of a Pacto dashboard whose fleet snapshot names the versions running anywhere; default rescans the newest version only
+```
+
 ---
 
 ## `pacto claim`
