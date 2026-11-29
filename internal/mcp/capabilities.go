@@ -118,10 +118,16 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 		out.Modes = append(out.Modes, "publish")
 		out.Writes = true // pacto_publish pushes to the registry
 	}
-	// pacto_declare and pacto_accept write drafts over stdio only.
-	out.Writes = out.Writes || out.Caller.Writes || ((a.Declare != nil || a.Accept != nil) && !a.Remote) || (m.Blocks != nil && m.Blocks.Writes)
+	out.Writes = out.Writes || out.Caller.Writes || localWrites(a, m)
 	out.Installation = q.Installation(in)
 	return out, nil
+}
+
+// localWrites reports the writes that need no fleet or delivery: pacto_declare
+// and pacto_accept write drafts over stdio only, and the block tools write
+// when allowed.
+func localWrites(a Authoring, m Modes) bool {
+	return ((a.Declare != nil || a.Accept != nil) && !a.Remote) || (m.Blocks != nil && m.Blocks.Writes)
 }
 
 // fleetInstallation is what a fleet server adds to in: what the operator
