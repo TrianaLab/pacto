@@ -211,3 +211,19 @@ func isCode(err error, code refusal.Code) bool {
 	r, ok := refusal.As(err)
 	return ok && r.Code == code
 }
+
+// TestSchemaReadTargetsTheEditedBlock: an edit reads the kind's schema at
+// the exact ref it pins; any other change at its repository and version.
+func TestSchemaReadTargetsTheEditedBlock(t *testing.T) {
+	var got []Target
+	spec := KindSpec{Kind: "fixture", Schema: func(_ context.Context, _ *Kernel, tg Target) ([]byte, string, error) {
+		got = append(got, tg)
+		return []byte("{}"), "1", nil
+	}}
+	k, edited := NewKernel(Options{}), pinned("reg.io/acme/pg")
+	k.schemaRead(context.Background(), spec, Change{Name: "pg", Registry: "reg.io/acme", Version: "2.0.0"})
+	k.schemaRead(context.Background(), spec, Change{Name: "reg.io/acme/pg:1.0.0", Edit: &Edit{Block: &edited}})
+	if len(got) != 2 || got[0].Ref != (Ref{Repo: "reg.io/acme/pg", Version: "2.0.0"}) || got[1].Ref != edited {
+		t.Fatalf("%+v", got)
+	}
+}

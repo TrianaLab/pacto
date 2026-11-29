@@ -62,7 +62,8 @@ func (k *Kernel) schemaOf(ctx context.Context, spec KindSpec, t Target) ([]byte,
 	return doc, version, nil
 }
 
-// schemaRead reads spec's schema for the block c names: a schema that
+// schemaRead reads spec's schema for the block c names, at the exact ref
+// an edit pins, else the change's repository and version: a schema that
 // cannot be read refuses the change, as nothing it sets could be judged
 // (27i). A schema the cluster serves is ClusterUnreachable, any other
 // RegistryUnreadable.
@@ -70,7 +71,11 @@ func (k *Kernel) schemaRead(ctx context.Context, spec KindSpec, c Change) []refu
 	if spec.Schema == nil {
 		return nil
 	}
-	_, _, err := k.schemaOf(ctx, spec, Target{Ref: Ref{Repo: path.Join(c.Registry, c.Name), Version: c.Version}})
+	t := Target{Ref: Ref{Repo: path.Join(c.Registry, c.Name), Version: c.Version}}
+	if c.Edit != nil && c.Edit.Block != nil {
+		t.Ref = *c.Edit.Block
+	}
+	_, _, err := k.schemaOf(ctx, spec, t)
 	if err == nil {
 		return nil
 	}

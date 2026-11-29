@@ -400,8 +400,9 @@ func (k *Kernel) facts(ctx context.Context) Facts {
 // Publish writes p through its kind's planner: a person's approval signs,
 // an agent's writes a draft. A plan with refusals, or with no intent
 // digest, writes nothing; an object its render writes without the block's
-// labels is ObjectNotLabeled; a delete or retire is checked for uses again,
-// and a plan whose block head or facts moved since it was planned is
+// labels is ObjectNotLabeled; an offering's producers are checked again, a
+// delete or retire is checked for uses again, and a plan whose block head
+// or facts moved since it was planned is
 // PlanStale, so two plans from the same head cannot both publish.
 func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if len(p.Refusals) > 0 {
@@ -414,7 +415,7 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if err != nil {
 		return Ref{}, err
 	}
-	if err := k.labelled(ctx, pl, spec, p); err != nil {
+	if err := k.recheck(ctx, pl, spec, p); err != nil {
 		return Ref{}, err
 	}
 	var uses []Use
@@ -430,12 +431,13 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	return pl.Publish(ctx, p, a)
 }
 
-// labelled refuses publishing p when an object its draft renders lacks the
-// block's labels. The draft is planned and rendered again, never read from
-// p, so a plan cannot carry a render of its own; with no renderer nothing
+// recheck refuses publishing p when the producers of an offering it drafts
+// no longer resolve, or when an object its draft renders lacks the block's
+// labels. The draft is planned again, never read from p, so a plan cannot
+// carry a producers file or a render of its own; with no renderer nothing
 // is rendered.
-func (k *Kernel) labelled(ctx context.Context, pl Planner, spec KindSpec, p Plan) error {
-	if k.o.Renderer == nil || removes(p.Change) {
+func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan) error {
+	if k.o.Renderer == nil && p.Kind != KindOffering || removes(p.Change) {
 		return nil
 	}
 	fresh, err := pl.Plan(ctx, p.Change)
@@ -443,9 +445,15 @@ func (k *Kernel) labelled(ctx context.Context, pl Planner, spec KindSpec, p Plan
 		return err
 	}
 	fresh.Change, fresh.Name = p.Change, cmp.Or(fresh.Name, p.Name)
-	draft := draftOf(fresh)
-	objs, refused := k.render(ctx, draft)
-	refused = append(refused, CheckLabels(written(spec, objs), blockLabels(draft))...)
+	var refused []refusal.Refusal
+	if p.Kind == KindOffering {
+		refused = k.producersOf(ctx, fresh)
+	}
+	if k.o.Renderer != nil {
+		draft := draftOf(fresh)
+		objs, r := k.render(ctx, draft)
+		refused = append(append(refused, r...), CheckLabels(written(spec, objs), blockLabels(draft))...)
+	}
 	if len(refused) > 0 {
 		return &refused[0]
 	}

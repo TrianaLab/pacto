@@ -104,6 +104,22 @@ func TestProducerVersionMissing(t *testing.T) {
 	}
 }
 
+// TestPublishRechecksProducers: a producer the registry held at plan time
+// and no longer holds at publish is ProducerNotFound, and nothing is
+// written.
+func TestPublishRechecksProducers(t *testing.T) {
+	reg, pl := (&fakeRegistry{}).add(Block{Ref: pinned("reg.io/acme/aws")}), &fakePlanner{files: producers(pinned("reg.io/acme/aws").String())}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: pl}, Registry: reg})
+	p, err := k.PlanChange(t.Context(), Change{Kind: KindOffering, Name: "pg"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg.blocks, reg.order = nil, nil
+	if _, err := k.Publish(t.Context(), p, Approval{}); codeOf(err) != refusal.ProducerNotFound || len(pl.approvals) != 0 {
+		t.Fatalf("%v %d", err, len(pl.approvals))
+	}
+}
+
 // codeOf is err's refusal code, "" when it is none.
 func codeOf(err error) refusal.Code {
 	if r, ok := refusal.As(err); ok {
