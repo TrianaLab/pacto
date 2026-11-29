@@ -315,7 +315,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.engine == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Above the slowest package's 40-minute -race timeout (ci.mk) plus setup.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
