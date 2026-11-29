@@ -3,6 +3,7 @@ package dashboard
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -134,14 +135,18 @@ type blockTestOutput struct{ Body BlockReport }
 
 // BlockWriter plans and publishes building-block changes for the person
 // behind a request, through the same kernel pacto block and the
-// pacto_block_* tools call. A host serves one only where the person's own
-// credentials do the reading and the writing.
+// pacto_block_* tools call. w is the subject in the viewer's view the
+// change starts from (BlockChangeInput.ServiceKey), nil when the request
+// names none.
 type BlockWriter interface {
-	// Plan is what change c would publish; it writes nothing.
-	Plan(r *http.Request, c block.Change) (block.Plan, error)
+	// Plan is what change c would publish and the ticket that starts the
+	// person's signing login for it ("" when the publish signs nothing);
+	// it writes nothing.
+	Plan(r *http.Request, w *DeclareWorkload, c block.Change) (block.Plan, string, error)
 	// Publish writes plan p, bound to the intent digest the person
-	// reviewed, as a draft on their behalf.
-	Publish(r *http.Request, p block.Plan) (block.Ref, error)
+	// reviewed: a draft on their behalf (draft true) or signed by their
+	// fresh login.
+	Publish(r *http.Request, w *DeclareWorkload, p block.Plan) (ref block.Ref, draft bool, err error)
 }
 
 // BlockAccept is one dependency range a change accepts.
@@ -165,6 +170,7 @@ type BlockChangeInput struct {
 	Environments map[string]map[string]any `json:"environments,omitempty" doc:"Per environment, the values set there"`
 	Accept       []BlockAccept             `json:"accept,omitempty" maxItems:"64" doc:"The dependency ranges accepted"`
 	Overlay      map[string]any            `json:"overlay,omitempty" doc:"An overlay on the block's document"`
+	ServiceKey   string                    `json:"serviceKey,omitempty" maxLength:"1024" doc:"The subject in your view the change starts from, as POST /api/fleet/declare takes it: an inferred service, external:<identity>, an inferred offering's service or template:<namespace>/<name>. A shared dashboard plans and publishes only from one"`
 }
 
 // change is the kernel change in names, decoded as pacto_block_plan
@@ -189,6 +195,7 @@ type BlockPlan struct {
 	Files        map[string]string `json:"files,omitempty" doc:"The draft's other files, by path"`
 	NeedsPerson  []string          `json:"needsPerson,omitempty" doc:"The codes only a person clears"`
 	IntentDigest string            `json:"intentDigest,omitempty" doc:"What POST /api/block/publish takes, with the same change"`
+	SignTicket   string            `json:"signTicket,omitempty" doc:"Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login"`
 	Refusals     []refusal.Refusal `json:"refusals,omitempty"`
 }
 
@@ -202,10 +209,10 @@ type BlockPublishInput struct {
 	IntentDigest string `json:"intentDigest" minLength:"1" maxLength:"128" doc:"The intentDigest of the plan you reviewed: a plan that moved since is refused with PlanStale"`
 }
 
-// BlockPublished is the draft a publish wrote.
+// BlockPublished is what a publish wrote.
 type BlockPublished struct {
-	Ref   string `json:"ref" doc:"The draft written, oci://repo:tag"`
-	Draft bool   `json:"draft" doc:"Always true: a person accepts the draft with their own signature"`
+	Ref   string `json:"ref" doc:"What was written, oci://repo:tag"`
+	Draft bool   `json:"draft" doc:"True for a draft a person accepts with their own signature; false for a version your fresh login signed"`
 }
 
 type blockPublishInput struct{ Body BlockPublishInput }
@@ -271,15 +278,15 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		Summary:     "Plan a block change",
 		Description: "Plans one change of a building block and writes nothing: the exact declarations it would publish, the codes that need a person and the intent digest publish takes. A wrong value answers its parameter code at its field.",
 	}, func(ctx context.Context, in *blockPlanInput) (*blockPlanOutput, error) {
-		c, err := s.blockChange(ctx, in.Body)
+		subject, c, err := s.blockChange(ctx, in.Body)
 		if err != nil {
 			return nil, err
 		}
-		p, err := w.Plan(requestFrom(ctx), c)
+		p, ticket, err := w.Plan(requestFrom(ctx), subject, c)
 		if err != nil {
 			return nil, blockError(err)
 		}
-		out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), IntentDigest: p.IntentDigest, Refusals: p.Refusals}
+		out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), IntentDigest: p.IntentDigest, SignTicket: ticket, Refusals: p.Refusals}
 		for _, code := range p.NeedsPerson {
 			out.NeedsPerson = append(out.NeedsPerson, string(code))
 		}
@@ -293,31 +300,36 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 	})
 	huma.Register(api, huma.Operation{
 		OperationID: "block-publish", Method: http.MethodPost, Path: "/api/block/publish", Tags: []string{"Blocks"},
-		Summary:     "Publish a reviewed block change as a draft",
-		Description: "Publishes the change a person planned and reviewed, bound to its intent digest, as a draft on their behalf that a person accepts with their own signature.",
+		Summary:     "Publish a reviewed block change",
+		Description: "Publishes the change a person planned and reviewed, bound to its intent digest: on a local dashboard as a draft on their behalf that a person accepts with their own signature, on a shared one signed by their fresh login after the same checks POST /api/fleet/declare/accept runs.",
 	}, func(ctx context.Context, in *blockPublishInput) (*blockPublishOutput, error) {
-		c, err := s.blockChange(ctx, in.Body.BlockChangeInput)
+		subject, c, err := s.blockChange(ctx, in.Body.BlockChangeInput)
 		if err != nil {
 			return nil, err
 		}
-		ref, err := w.Publish(requestFrom(ctx), block.Plan{Kind: c.Kind, Change: c, IntentDigest: in.Body.IntentDigest})
+		ref, draft, err := w.Publish(requestFrom(ctx), subject, block.Plan{Kind: c.Kind, Change: c, IntentDigest: in.Body.IntentDigest})
 		if err != nil {
 			return nil, blockError(err)
 		}
-		return &blockPublishOutput{Body: BlockPublished{Ref: contract.OCIScheme + ref.String(), Draft: true}}, nil
+		return &blockPublishOutput{Body: BlockPublished{Ref: contract.OCIScheme + ref.String(), Draft: draft}}, nil
 	})
 }
 
-// blockChange is the change in names, for a caller the write can name.
-func (s *Server) blockChange(ctx context.Context, in BlockChangeInput) (block.Change, error) {
+// blockChange is the subject in names in the viewer's view (nil when it
+// names none) and the change, for a caller the write can name.
+func (s *Server) blockChange(ctx context.Context, in BlockChangeInput) (*DeclareWorkload, block.Change, error) {
 	if err := s.declareIdentity(ctx); err != nil {
-		return block.Change{}, err
+		return nil, block.Change{}, err
 	}
 	c, err := in.change()
 	if err != nil {
-		return c, blockError(err)
+		return nil, c, blockError(err)
 	}
-	return c, nil
+	if in.ServiceKey == "" {
+		return nil, c, nil
+	}
+	w, err := s.declareWorkload(ctx, in.ServiceKey)
+	return &w, c, err
 }
 
 // blockScope is what the viewer may see of the blocks: nil sees every
@@ -414,8 +426,13 @@ func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInpu
 // blockError is a kernel refusal as the API's refusal, any other error a
 // 503: the registry could not be read.
 func blockError(err error) error {
+	var se huma.StatusError
+	if errors.As(err, &se) {
+		return err
+	}
 	if r, ok := refusal.As(err); ok {
-		status := map[refusal.Code]int{refusal.RegistryUnreadable: http.StatusServiceUnavailable, refusal.NotFound: http.StatusNotFound}[r.Code]
+		status := map[refusal.Code]int{refusal.RegistryUnreadable: http.StatusServiceUnavailable, refusal.NotFound: http.StatusNotFound,
+			refusal.NotAllowed: http.StatusForbidden}[r.Code]
 		if status == 0 {
 			status = http.StatusUnprocessableEntity
 		}

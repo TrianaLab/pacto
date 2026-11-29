@@ -570,7 +570,8 @@ func offeringRows() []surfaceRow {
 // blockRows map the pacto block family, the pacto_block_* tools and the
 // /api/block routes: one kernel call each.
 func blockRows() []surfaceRow {
-	const why = "MCP plans and publishes over stdio and the dashboard on a local one; over an authenticated /mcp and a shared dashboard they land with 510-S10 P13b"
+	const why = "MCP plans and publishes over stdio and over an authenticated /mcp with 510-S10 P13b; the dashboard plans and publishes as the person, a shared one only from a subject in their view"
+	const whyKey = "covered by pacto_block_plan: a shared dashboard plans and publishes only from a subject the viewer's view shows, named as POST /api/fleet/declare names it; the CLI and MCP name the subject in the start"
 	const whyPub = "covered by pacto_block_publish: publish takes the change it planned again with the reviewed intent; MCP keeps its plans by intent digest, the CLI reads them from --plan"
 	const plan, pub = "POST /api/block/plan", "POST /api/block/publish"
 	const whyLocal = "a person's local signing: MCP callers are agents and never sign a published block"
@@ -600,6 +601,8 @@ func blockRows() []surfaceRow {
 			{"block plan --registry", "pacto_block_plan.registry", plan + " body.registry", why},
 			{"block publish --intent", "pacto_block_publish.intent_digest", pub + " body.intentDigest", why},
 			{"block publish --on-behalf-of", "pacto_block_publish.on_behalf_of", "", why},
+			{"", "", plan + " body.serviceKey", whyKey},
+			{"", "", pub + " body.serviceKey", whyKey},
 		},
 		alike("block list", "pacto_block_list", list, "", "registry", "kind"),
 		alike("block list", "", "", whyOutput, "output"),

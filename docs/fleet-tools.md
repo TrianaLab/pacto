@@ -227,8 +227,8 @@ the note says where that answer lives instead.
 | Which building blocks does a registry offer? | `pacto block list` | `pacto_block_list` | `GET /api/block/list` | A shared dashboard lists the blocks your view of the fleet holds |
 | What does this block take and produce? | `pacto block get` | `pacto_block_get` | `GET /api/block/get` | One view per call on MCP and the dashboard: `schema`, `input_schema`, `setup`, `code`, `graph` or `suite`; over HTTP only the blocks your view of the fleet holds |
 | Do these values fit the block? | `pacto block check` | `pacto_block_check` | `POST /api/block/check` | One code per mistake at its field |
-| What would this block change publish? | `pacto block plan` | `pacto_block_plan` | `POST /api/block/plan` | Writes nothing; MCP plans over stdio and the dashboard on a local one |
-| Publish the plan a person reviewed | `pacto block publish` | `pacto_block_publish` | `POST /api/block/publish` | Writes a draft a person accepts; MCP publishes over stdio and the dashboard on a local one |
+| What would this block change publish? | `pacto block plan` | `pacto_block_plan` | `POST /api/block/plan` | Writes nothing; MCP plans over stdio; a shared dashboard plans only from a `serviceKey` in your view |
+| Publish the plan a person reviewed | `pacto block publish` | `pacto_block_publish` | `POST /api/block/publish` | A local dashboard and MCP over stdio write a draft a person accepts; a shared dashboard signs with your fresh login |
 | Does this block pass its conformance suite? | `pacto block test` | `pacto_block_test` | `POST /api/block/test` | A check that does not run keeps the verdict incomplete |
 | A tool or prompt failed or confused me: how do I say so? | - | `pacto_feedback` | - | Agents only: a person reports through the issue tracker; the Metrics page counts agent reports |
 | Which run records are behind this number? | - | - | `GET /api/stats/records` | The Metrics page lists them; the CLI and MCP answer totals |

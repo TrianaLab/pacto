@@ -204,18 +204,20 @@ func TestBlockErrorStatus(t *testing.T) {
 // fakeBlockWriter plans with the change's start name and publishes the
 // plan it was handed; err fails both.
 type fakeBlockWriter struct {
-	got []block.Plan
-	err error
+	got      []block.Plan
+	subjects []*DeclareWorkload
+	err      error
 }
 
-func (f *fakeBlockWriter) Plan(_ *http.Request, c block.Change) (block.Plan, error) {
+func (f *fakeBlockWriter) Plan(_ *http.Request, w *DeclareWorkload, c block.Change) (block.Plan, string, error) {
+	f.subjects = append(f.subjects, w)
 	return block.Plan{Kind: c.Kind, Name: c.Name, Declarations: []byte("start: " + c.Start.Name() + "\n"), Files: map[string][]byte{"a.json": []byte("{}")},
-		NeedsPerson: []refusal.Code{refusal.NotAllowed}, IntentDigest: "sha256:i"}, f.err
+		NeedsPerson: []refusal.Code{refusal.NotAllowed}, IntentDigest: "sha256:i"}, "ticket", f.err
 }
 
-func (f *fakeBlockWriter) Publish(_ *http.Request, p block.Plan) (block.Ref, error) {
-	f.got = append(f.got, p)
-	return block.Ref{Repo: "reg.io/acme/" + p.Change.Name, Version: "draft-1"}, f.err
+func (f *fakeBlockWriter) Publish(_ *http.Request, w *DeclareWorkload, p block.Plan) (block.Ref, bool, error) {
+	f.got, f.subjects = append(f.got, p), append(f.subjects, w)
+	return block.Ref{Repo: "reg.io/acme/" + p.Change.Name, Version: "draft-1"}, w == nil, f.err
 }
 
 // TestBlockWriteRoutes: plan and publish register only with a writer,
@@ -231,7 +233,7 @@ func TestBlockWriteRoutes(t *testing.T) {
 		Values: map[string]any{"a": 1}, Accept: []BlockAccept{{Field: "f"}}}
 	var p BlockPlan
 	postJSON(t, base+"/api/block/plan", in, http.StatusOK, &p)
-	if p.Declarations != "start: workload\n" || p.IntentDigest != "sha256:i" || p.Files["a.json"] != "{}" || p.NeedsPerson[0] != string(refusal.NotAllowed) {
+	if p.Declarations != "start: workload\n" || p.IntentDigest != "sha256:i" || p.SignTicket != "ticket" || p.Files["a.json"] != "{}" || p.NeedsPerson[0] != string(refusal.NotAllowed) {
 		t.Fatalf("plan = %+v", p)
 	}
 	var pub BlockPublished
@@ -247,10 +249,41 @@ func TestBlockWriteRoutes(t *testing.T) {
 	anon := serveOptions(t, Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(false, AuthState{}), Blocks: k, BlockWrites: w})
 	postJSON(t, anon+"/api/block/plan", in, http.StatusForbidden, nil)
 	var s schemaBlocks
-	if _, err := s.Plan(nil, block.Change{}); err == nil {
+	if _, _, err := s.Plan(nil, nil, block.Change{}); err == nil {
 		t.Error("the schema writer plans nothing")
 	}
-	if _, err := s.Publish(nil, block.Plan{}); err == nil {
+	if _, _, err := s.Publish(nil, nil, block.Plan{}); err == nil {
 		t.Error("the schema writer publishes nothing")
 	}
+}
+
+// TestBlockWriteSubject: a serviceKey reaches the writer as the subject
+// the viewer's view shows; a hidden or missing one answers 404 and plans
+// nothing; a writer's own HTTP refusal keeps its status, and NotAllowed
+// answers 403.
+func TestBlockWriteSubject(t *testing.T) {
+	w := &fakeBlockWriter{}
+	q := fleet.NewQuery(inferredSnap(t))
+	hideAll := func(_ context.Context, q *fleet.Query) (*fleet.Query, error) {
+		return q.Restrict(func(_, _ string) bool { return false }, nil), nil
+	}
+	opts := Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }, Auth: viewerAuth(true, AuthState{}), Blocks: block.NewKernel(block.Options{}), BlockWrites: w}
+	base := serveOptions(t, opts)
+	in := BlockChangeInput{Kind: "service", Start: map[string]any{"workload": "cart"}, ServiceKey: cartKey}
+	postJSON(t, base+"/api/block/plan", in, http.StatusOK, nil)
+	var pub BlockPublished
+	postJSON(t, base+"/api/block/publish", BlockPublishInput{BlockChangeInput: in, IntentDigest: "sha256:i"}, http.StatusOK, &pub)
+	if len(w.subjects) != 2 || w.subjects[0] == nil || w.subjects[0].Name != "cart" || w.subjects[0].Namespace != "shop" || pub.Draft {
+		t.Fatalf("subjects %+v, published %+v", w.subjects, pub)
+	}
+	opts.View = hideAll
+	hidden := serveOptions(t, opts)
+	postJSON(t, hidden+"/api/block/plan", in, http.StatusNotFound, nil)
+	if len(w.subjects) != 2 {
+		t.Errorf("a hidden subject was planned: %+v", w.subjects)
+	}
+	w.err = Refuse(http.StatusForbidden, refusal.ReviewFailed, "no")
+	postJSON(t, base+"/api/block/plan", in, http.StatusForbidden, nil)
+	w.err = refusal.New(refusal.NotAllowed, "registry", "no")
+	postJSON(t, base+"/api/block/publish", BlockPublishInput{BlockChangeInput: in, IntentDigest: "sha256:i"}, http.StatusForbidden, nil)
 }

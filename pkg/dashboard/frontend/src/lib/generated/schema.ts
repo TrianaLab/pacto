@@ -94,8 +94,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Publish a reviewed block change as a draft
-         * @description Publishes the change a person planned and reviewed, bound to its intent digest, as a draft on their behalf that a person accepts with their own signature.
+         * Publish a reviewed block change
+         * @description Publishes the change a person planned and reviewed, bound to its intent digest: on a local dashboard as a draft on their behalf that a person accepts with their own signature, on a shared one signed by their fresh login after the same checks POST /api/fleet/declare/accept runs.
          */
         post: operations["block-publish"];
         delete?: never;
@@ -1567,6 +1567,8 @@ export interface components {
             owner?: string;
             /** @description The registry the block is published under: the dashboard's (the default) or a path below it */
             registry?: string;
+            /** @description The subject in your view the change starts from, as POST /api/fleet/declare takes it: an inferred service, external:<identity>, an inferred offering's service or template:<namespace>/<name>. A shared dashboard plans and publishes only from one */
+            serviceKey?: string;
             /** @description Where a new draft starts, exactly one of scratch, workload, inferred, wrap, golden_path, catalog, import, external, upgrade_origin or revision */
             start?: {
                 [key: string]: unknown;
@@ -1674,6 +1676,8 @@ export interface components {
             /** @description The codes only a person clears */
             needsPerson?: string[] | null;
             refusals?: components["schemas"]["Refusal.Refusal"][] | null;
+            /** @description Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login */
+            signTicket?: string;
         };
         BlockPublishInput: {
             /** @description The dependency ranges accepted */
@@ -1705,6 +1709,8 @@ export interface components {
             owner?: string;
             /** @description The registry the block is published under: the dashboard's (the default) or a path below it */
             registry?: string;
+            /** @description The subject in your view the change starts from, as POST /api/fleet/declare takes it: an inferred service, external:<identity>, an inferred offering's service or template:<namespace>/<name>. A shared dashboard plans and publishes only from one */
+            serviceKey?: string;
             /** @description Where a new draft starts, exactly one of scratch, workload, inferred, wrap, golden_path, catalog, import, external, upgrade_origin or revision */
             start?: {
                 [key: string]: unknown;
@@ -1717,9 +1723,9 @@ export interface components {
             version?: string;
         };
         BlockPublished: {
-            /** @description Always true: a person accepts the draft with their own signature */
+            /** @description True for a draft a person accepts with their own signature; false for a version your fresh login signed */
             draft: boolean;
-            /** @description The draft written, oci://repo:tag */
+            /** @description What was written, oci://repo:tag */
             ref: string;
         };
         BlockReport: {

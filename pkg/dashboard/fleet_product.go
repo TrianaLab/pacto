@@ -510,12 +510,12 @@ func (s *Server) stubProvidersForSchemaExport() {
 // schemaBlocks registers both block write routes for the schema export.
 type schemaBlocks struct{}
 
-func (schemaBlocks) Plan(*http.Request, block.Change) (block.Plan, error) {
-	return block.Plan{}, errors.New("schema export only")
+func (schemaBlocks) Plan(*http.Request, *DeclareWorkload, block.Change) (block.Plan, string, error) {
+	return block.Plan{}, "", errors.New("schema export only")
 }
 
-func (schemaBlocks) Publish(*http.Request, block.Plan) (block.Ref, error) {
-	return block.Ref{}, errors.New("schema export only")
+func (schemaBlocks) Publish(*http.Request, *DeclareWorkload, block.Plan) (block.Ref, bool, error) {
+	return block.Ref{}, false, errors.New("schema export only")
 }
 
 // schemaCreator registers both create-service routes for the schema export.
