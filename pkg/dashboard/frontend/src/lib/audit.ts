@@ -152,12 +152,80 @@ export function auditCommand(params: Record<string, string>): string {
   return ['pacto fleet audit', ...flags, '--format ndjson'].join(' ');
 }
 
-/** The day buckets of the volume strip, oldest first, with a zero for a day without events. */
-export function stripDays(buckets: AuditPage['buckets'] | null | undefined, days = 30, now: number = Date.now()): { day: number; count: number }[] {
+/**
+ * The action groups the volume strip stacks, in drawing order (bottom first). An
+ * action Pacto does not name here, or none, counts as the last group.
+ */
+export const ACTION_GROUPS = [
+  { key: 'pub', label: 'published, signed, imported or evidence', tone: 'info', actions: ['published', 'signed', 'imported', 'evidence recorded', 'exported', 'proposed'] },
+  { key: 'ok', label: 'approved, promoted or provisioned', tone: 'ok', actions: ['approved', 'promoted', 'provisioned', 'operated', 'gate verdict'] },
+  { key: 'warn', label: 'held', tone: 'warn', actions: ['held', 'changed without a plan'] },
+  { key: 'err', label: 'refused', tone: 'err', actions: ['refused'] },
+  { key: 'neutral', label: 'retired, deleted or anything else', tone: 'neutral', actions: [] as string[] },
+] as const;
+
+/** The index in ACTION_GROUPS of an action. */
+export function groupOf(action: string | undefined): number {
+  const i = ACTION_GROUPS.findIndex((g) => (g.actions as readonly string[]).includes(action ?? ''));
+  return i < 0 ? ACTION_GROUPS.length - 1 : i;
+}
+
+export interface StripDay { day: number; count: number; groups: number[] }
+
+/** The day buckets of the volume strip, oldest first, each split by action group, with a zero for a day without events. */
+export function stripDays(buckets: AuditPage['buckets'] | null | undefined, days = 30, now: number = Date.now()): StripDay[] {
   const end = Math.floor(now / 86_400_000);
-  const by = new Map((buckets ?? []).map((b) => [Math.floor(Date.parse(b.day) / 86_400_000), b.count]));
+  const by = new Map((buckets ?? []).map((b) => [Math.floor(Date.parse(b.day) / 86_400_000), b]));
   return Array.from({ length: days }, (_, i) => {
     const d = end - days + 1 + i;
-    return { day: d * 86_400_000, count: by.get(d) ?? 0 };
+    const b = by.get(d);
+    const groups = ACTION_GROUPS.map(() => 0);
+    let split = 0;
+    for (const a of b?.actions ?? []) { groups[groupOf(a.value)] += a.count; split += a.count; }
+    groups[groups.length - 1] += Math.max(0, (b?.count ?? 0) - split); // the actions past the facet cap
+    return { day: d * 86_400_000, count: b?.count ?? 0, groups };
   });
+}
+
+/**
+ * The revisions next to an event inside its chain on this page: the artifact before
+ * and after it, and for a referrer the artifact it refers to. A Chain zoom steps
+ * through them without going back to the chain.
+ */
+export function neighbours(events: AuditEvent[], e: AuditEvent): { prev?: AuditEvent; next?: AuditEvent; up?: AuditEvent } {
+  const c = chains(events).find((x) => x.blocks.some((b) => b.event.digest === (e.subject || e.digest)) || x.loose.some((r) => r.digest === e.digest));
+  if (!c) return {};
+  const i = c.blocks.findIndex((b) => b.event.digest === (e.subject || e.digest));
+  if (i < 0) return {};
+  return { prev: c.blocks[i - 1]?.event, next: c.blocks[i + 1]?.event, up: e.subject ? c.blocks[i].event : undefined };
+}
+
+export interface SavedView { name: string; hash: string }
+const SAVED_KEY = 'pacto-audit-views';
+const MAX_SAVED = 6;
+
+/** A saved view's name: its filters and range in words, or Everything. */
+export function viewName(params: Record<string, string>): string {
+  const parts = AUDIT_FILTERS.flatMap((f) => listOf(params[f.key]).map((v) => (f.key === 'verdict' ? VERDICT_OPTION[v] ?? v : f.key === 'kind' ? kindLabel(v) : v)));
+  if (params.match) parts.push(params.match);
+  const b = timeBounds(params.range, Date.now(), '30d');
+  parts.push(b.custom ? `${new Date(b.from ?? 0).toISOString().slice(0, 10)} to ${b.to === undefined ? 'now' : new Date(b.to).toISOString().slice(0, 10)}` : b.preset === 'all' ? 'all time' : `last ${b.preset ?? '30d'}`);
+  return parts.join(' · ');
+}
+
+/** The saved views of this browser, newest first; a store that cannot be read is none. */
+export function readSavedViews(store: Pick<Storage, 'getItem'> | null = globalThis.localStorage ?? null): SavedView[] {
+  try {
+    const v: unknown = JSON.parse(store?.getItem(SAVED_KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter((x): x is SavedView => typeof x?.name === 'string' && typeof x?.hash === 'string' && x.hash.startsWith('#/audit')).slice(0, MAX_SAVED) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Saves a view first, replacing one of the same name; returns the list it kept. */
+export function saveView(view: SavedView, store: Pick<Storage, 'getItem' | 'setItem'> | null = globalThis.localStorage ?? null): SavedView[] {
+  const out = [view, ...readSavedViews(store).filter((v) => v.name !== view.name)].slice(0, MAX_SAVED);
+  try { store?.setItem(SAVED_KEY, JSON.stringify(out)); } catch { /* a private window: the view lasts this page only */ }
+  return out;
 }

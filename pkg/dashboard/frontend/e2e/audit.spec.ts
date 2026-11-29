@@ -67,3 +67,44 @@ test('a zoomed event keeps its place and verifies again', async ({ page }) => {
   await zoom.getByTestId('audit-verify').click();
   await expect(zoom.getByTestId('audit-verified')).toContainText(/Still holds|Does not hold/);
 });
+
+test('j and k step between the problems of the Chain', async ({ page }) => {
+  await openAudit(page, 'show=chain&range=all');
+  await expect(page.getByTestId('audit-chain')).toContainText('missing subject', { timeout: 30_000 });
+  await page.keyboard.press('j');
+  const first = await page.evaluate(() => document.activeElement?.textContent);
+  await expect(page.locator('[data-audit-problem]:focus')).toHaveCount(1);
+  await page.keyboard.press('j');
+  await page.keyboard.press('k');
+  expect(await page.evaluate(() => document.activeElement?.textContent)).toBe(first);
+});
+
+test('a Chain zoom steps to the neighbouring revisions', async ({ page }) => {
+  await openAudit(page, 'show=chain&range=all');
+  const chain = page.getByTestId('audit-chain');
+  await chain.getByTestId('audit-chain-object').first().locator('.ch-blk').nth(1).click();
+  const nb = page.getByTestId('audit-neighbours');
+  await expect(nb).toBeVisible({ timeout: 30_000 });
+  const before = q(page).get('focus');
+  await nb.getByRole('link', { name: /^Earlier revision/ }).click();
+  await expect.poll(() => q(page).get('focus')).not.toBe(before);
+  await expect(page.getByTestId('audit-zoom')).toBeInViewport();
+});
+
+test('Save this view keeps the filters under a name', async ({ page }) => {
+  await openAudit(page, 'action=approved&range=all');
+  await page.getByTestId('audit-save').click();
+  const saved = page.getByTestId('audit-saved');
+  await expect(saved.getByRole('link', { name: 'approved · all time' })).toBeVisible();
+  await openAudit(page);
+  await saved.getByRole('link', { name: 'approved · all time' }).click();
+  await expect.poll(() => q(page).get('action')).toBe('approved');
+});
+
+test('the volume strip stacks by action group and keys each in words', async ({ page }) => {
+  await openAudit(page, 'range=all');
+  const strip = page.getByTestId('audit-strip');
+  await expect(strip.locator('rect.t-info').first()).toBeAttached();
+  await strip.getByText('How to read this').click();
+  await expect(strip.getByTestId('how-to-read')).toContainText('approved, promoted or provisioned');
+});

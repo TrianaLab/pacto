@@ -14,7 +14,7 @@
   import { saveFile } from '../lib/saveFile.ts';
   import {
     AUDIT_FILTERS, FACET_OF, VERDICT, VERDICT_OPTION, listOf, auditQuery, kindLabel, versionOf, actorParts, isProblem,
-    chains, exportName, auditCommand, stripDays, shortDigest,
+    chains, exportName, auditCommand, stripDays, shortDigest, ACTION_GROUPS, neighbours, viewName, readSavedViews, saveView,
   } from '../lib/audit.ts';
   import PageHeader from '../components/PageHeader.svelte';
   import HowToRead from '../components/HowToRead.svelte';
@@ -67,9 +67,19 @@
   const href = (e) => (e.object ? `#/fleet/services/${encodeURIComponent(e.object)}` : fleetSourcesUrl());
   const verdictOf = (e) => (e.dangling ? VERDICT.dangling : VERDICT[e.verdict] ?? VERDICT.unknown);
   const KEY = [
-    { label: 'Events per day inside the range', tone: 'accent' },
-    { label: 'Days outside the range, dimmed', tone: 'neutral' },
+    ...ACTION_GROUPS.map((g) => ({ label: g.label, tone: g.tone })),
+    { label: 'Days outside the range are dimmed', glyph: '░' },
   ];
+
+  // Save this view: the applied filters under a name, in this browser only.
+  let saved = $state(readSavedViews());
+  let savedNote = $state('');
+  function saveThis() {
+    const name = viewName(params);
+    saved = saveView({ name, hash: auditUrl({ ...params, cursor: '', focus: '' }) });
+    savedNote = `Saved the view "${name}".`;
+  }
+  const near = $derived(focused && chainView && page ? neighbours(page.events, focused) : {});
 
   let exporting = $state('');
   let exportError = $state('');
@@ -96,6 +106,15 @@
     verified = null;
     requestAnimationFrame(() => { node.scrollIntoView?.({ block: 'nearest' }); node.focus({ preventScroll: true }); });
   }
+  // j and k step between the problems of the Chain view, like the buttons.
+  function onKey(e) {
+    if (!chainView || (e.key !== 'j' && e.key !== 'k')) return;
+    const t = e.target;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || document.querySelector('dialog[open]')
+      || (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) return;
+    e.preventDefault();
+    stepProblem(e.key === 'j' ? 1 : -1);
+  }
   function stepProblem(dir) {
     const all = [...document.querySelectorAll('[data-audit-problem]')];
     if (!all.length) return;
@@ -105,9 +124,23 @@
   }
 </script>
 
+<svelte:window onkeydown={onKey} />
+
 <div class="page audit" data-testid="audit-page">
   <PageHeader glyph="audit" title="Audit log" subtitle="Every artifact and referrer Pacto stored, with who did it and its signature."
-    count={page ? countOf(page.total, 'event') : ''} asOf={page?.asOf} />
+    count={page ? countOf(page.total, 'event') : ''} asOf={page?.asOf}>
+    {#if enabled}
+      <div class="aud-save">
+        <Button size="sm" onclick={saveThis} data-testid="audit-save">Save this view</Button>
+        <span class="more" role="status">{savedNote}</span>
+      </div>
+      {#if saved.length}
+        <nav class="aud-saved" aria-label="Saved views" data-testid="audit-saved">
+          {#each saved as v (v.name)}<a class="chip" href={v.hash}><bdi>{v.name}</bdi></a>{/each}
+        </nav>
+      {/if}
+    {/if}
+  </PageHeader>
 
   {#if !enabled}
     <EmptyState title="This dashboard serves no Audit log" message="Start pacto dashboard with the repositories to read (oci:// sources); the Audit log indexes them. From a terminal, run pacto fleet audit --oci oci://<registry>/<repository>." />
@@ -168,6 +201,13 @@
       {#key focused.digest}
       <section class="aud-card" use:reveal tabindex="-1" aria-labelledby="aud-card-h" data-testid="audit-zoom">
         <Button size="sm" href={auditUrl({ ...params, focus: '' })}>← {chainView ? 'Chain' : 'Log'}</Button>
+        {#if near.prev || near.up || near.next}
+          <nav class="aud-nb" aria-label="Neighbouring revisions" data-testid="audit-neighbours">
+            {#if near.prev}<Button size="sm" href={auditUrl({ ...params, focus: near.prev.digest })} aria-label="Earlier revision {near.prev.object || near.prev.repository}@{versionOf(near.prev)}">← {versionOf(near.prev)}</Button>{/if}
+            {#if near.up}<Button size="sm" href={auditUrl({ ...params, focus: near.up.digest })} aria-label="The revision it refers to, {near.up.object || near.up.repository}@{versionOf(near.up)}">↑ {versionOf(near.up)}</Button>{/if}
+            {#if near.next}<Button size="sm" href={auditUrl({ ...params, focus: near.next.digest })} aria-label="Later revision {near.next.object || near.next.repository}@{versionOf(near.next)}">{versionOf(near.next)} →</Button>{/if}
+          </nav>
+        {/if}
         <h2 id="aud-card-h" class="t-subsection-title"><bdi>{focused.object || focused.repository}@{versionOf(focused)}</bdi> <span class="more">{focused.action || kindLabel(focused.kind)} · {formatDateTime(focused.time)}</span></h2>
         <p class="t-{verdictOf(focused).tone}" role="status"><span aria-hidden="true">{verdictOf(focused).glyph}</span> {verdictOf(focused).label}</p>
         <dl class="kv">
@@ -205,8 +245,8 @@
         <p class="more">Each block is addressed by its digest; referrers hang below the digest they refer to, and a break says why.</p>
         <p class="ch-keys">
           <Button size="sm" role="button" aria-pressed={params.problems === '1'} href={auditUrl({ ...params, problems: params.problems === '1' ? '' : '1' })}>Only problems</Button>
-          <Button size="sm" onclick={() => stepProblem(1)}>Next problem</Button>
-          <Button size="sm" onclick={() => stepProblem(-1)}>Previous problem</Button>
+          <Button size="sm" onclick={() => stepProblem(1)} aria-keyshortcuts="j">Next problem (j)</Button>
+          <Button size="sm" onclick={() => stepProblem(-1)} aria-keyshortcuts="k">Previous problem (k)</Button>
           <span class="more">{countOf(problems, 'problem')}: dangling referrers, invalid or untrusted signatures, unsigned artifacts</span>
         </p>
         {#each lists as c (c.key)}
@@ -290,15 +330,16 @@
   .aud-f { display: flex; flex-wrap: wrap; gap: var(--sp-2, 8px); align-items: end; margin-block: var(--sp-3, 12px); }
   .aud-x { display: flex; flex-wrap: wrap; gap: var(--sp-2, 8px); align-items: center; margin-block: var(--sp-3, 12px); }
   .aud-list, .aud-refs, .ch-refs, .ch-dangling { list-style: none; padding: 0; }
-  .aud-e { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); padding-block: var(--sp-2, 8px); border-bottom: 1px solid var(--c-border, #ddd); }
+  .aud-e { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); padding-block: var(--sp-2, 8px); border-bottom: 1px solid var(--c-border); }
   .aud-e > :nth-child(n + 3) { grid-column: 2; }
   .aud-dig { overflow-wrap: anywhere; min-width: 0; }
-  .aud-e > *, .aud-e bdi, .aud-e b, .aud-comp li > *, .ch-refs li, .ch-dangling li, .ch-blk > * { overflow-wrap: anywhere; min-width: 0; }
-  .aud-card { border: 1px solid var(--c-border, #ddd); border-radius: var(--radius, 6px); padding: var(--sp-3, 12px); margin-block: var(--sp-3, 12px); }
+  .aud-e > *, .aud-e bdi, .aud-e b, .aud-comp li > *, .ch-refs li, .ch-dangling li, .ch-blk > *, .aud-card dd, .aud-card dd bdi, .aud-refs li, .aud-refs li > * { overflow-wrap: anywhere; min-width: 0; }
+  .aud-card { border: 1px solid var(--c-border); border-radius: var(--radius); padding: var(--sp-3, 12px); margin-block: var(--sp-3, 12px); }
   .ch-row { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2, 8px); }
   .ch-b { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; max-width: 100%; }
-  .ch-blk { display: flex; flex-direction: column; border: 1px solid var(--c-border, #ddd); border-radius: var(--radius, 6px); padding: var(--sp-2, 8px); min-height: 44px; }
+  .ch-blk { display: flex; flex-direction: column; border: 1px solid var(--c-border); border-radius: var(--radius); padding: var(--sp-2, 8px); min-height: 44px; }
   .aud-v { display: flex; gap: var(--sp-3); }
   .ch-refs a, .aud-refs a, .ch-dangling a { text-decoration: underline; }
-  .aud-pages { display: flex; gap: var(--sp-2, 8px); }
+  .aud-pages, .aud-nb, .aud-save, .aud-saved { display: flex; flex-wrap: wrap; gap: var(--sp-2, 8px); align-items: center; }
+  .aud-saved a { overflow-wrap: anywhere; min-width: 0; }
 </style>

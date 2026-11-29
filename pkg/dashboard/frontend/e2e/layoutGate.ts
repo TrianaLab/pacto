@@ -1267,6 +1267,27 @@ export function installScaleFixture(): void {
         at.unreadable = [longName('staging-eu-west-partner-feed'), longName('compliance-archive')];
       }
     }
+    // The Audit log at installation scale: a million events, actors and objects 60 to 200
+    // characters long (an agent on behalf of a person among them), and every facet in the
+    // thousands. Facet values are lengthened like the events, so a chosen value still
+    // filters; registries keep their names, so the routes' registry filters still land.
+    if (route === '/api/audit') {
+      const long = (v: unknown) => (typeof v === 'string' && v ? longName(v) : v);
+      for (const e of (doc.events as Record<string, unknown>[] | null) ?? []) {
+        e.object = long(e.object);
+        e.actor = typeof e.actor === 'string' && e.actor.includes(' on behalf of ')
+          ? e.actor.split(' on behalf of ').map((x) => longName(x)).join(' on behalf of ') : long(e.actor);
+      }
+      const f = doc.facets as Record<string, { value: string; count: number }[] | null> | undefined;
+      for (const k of ['actors', 'objects']) for (const c of f?.[k] ?? []) c.value = longName(c.value);
+      for (const k of Object.keys(f ?? {})) for (const c of f?.[k] ?? []) c.count *= 1000;
+      for (const b of (doc.buckets as { count: number; actions?: { count: number }[] }[] | null) ?? []) {
+        b.count *= 1000;
+        for (const a of b.actions ?? []) a.count *= 1000;
+      }
+      if (typeof doc.total === 'number') doc.total = doc.total * 1000 + 337;
+      for (const r of (doc.registries as { events: number }[] | null) ?? []) r.events *= 1000;
+    }
     // One record at its longest: many verdicts with long messages and citations.
     if (route === '/api/delivery/record') {
       const base = ((doc.verdicts as Record<string, unknown>[] | null) ?? [])[0] ?? { gate: 'pacto.diff', phase: 'pre', result: 'Pass' };
@@ -4638,6 +4659,17 @@ export const ROUTES: Route[] = [
       await page.getByTestId('audit-event').first().getByRole('link', { name: /^Details/ }).click();
       await expect(page.getByTestId('audit-zoom')).toBeFocused({ timeout: 30_000 }); // the zoom has moved into view
       await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
+    },
+  },
+  {
+    // A Chain zoom with its neighbouring revisions, and a saved view in the header.
+    name: 'audit log chain zoom',
+    open: async (page) => {
+      await page.goto('/#/audit?show=chain&range=all');
+      await page.getByTestId('audit-save').click();
+      await page.getByTestId('audit-chain-object').first().locator('.ch-blk').nth(1).click();
+      await expect(page.getByTestId('audit-neighbours')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
     },
   },
   { name: 'services inferred filter', hash: '#/fleet/services?declaration=inferred' },

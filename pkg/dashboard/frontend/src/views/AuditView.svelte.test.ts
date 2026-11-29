@@ -105,6 +105,67 @@ describe('AuditView', () => {
     done();
   });
 
+  it('steps between the revisions of a chain inside the zoom', async () => {
+    const { target, done } = render({ show: 'chain', focus: d('3') });
+    await vi.waitFor(() => expect(q(target, 'audit-neighbours')).not.toBeNull());
+    const links = [...q(target, 'audit-neighbours')!.querySelectorAll('a')].map((a) => a.textContent!.trim());
+    expect(links).toEqual(['↑ 1.0.0', '1.1.0 →']);
+    done();
+  });
+
+  it('j and k step between the problems of the chain, never while typing', async () => {
+    const { target, done } = render({ show: 'chain' });
+    await vi.waitFor(() => expect(q(target, 'audit-chain')).not.toBeNull());
+    const probs = [...target.querySelectorAll('[data-audit-problem]')];
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j' }));
+    expect(document.activeElement).toBe(probs[0]);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j' }));
+    expect(document.activeElement).toBe(probs[1]);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k' }));
+    expect(document.activeElement).toBe(probs[0]);
+    const input = document.createElement('input');
+    target.appendChild(input);
+    input.focus();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+    expect(document.activeElement).toBe(input);
+    done();
+  });
+
+  it('j does nothing in the stream', async () => {
+    const { target, done } = render({});
+    await vi.waitFor(() => expect(q(target, 'audit-stream')).not.toBeNull());
+    const ev = new KeyboardEvent('keydown', { key: 'j', cancelable: true });
+    window.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+    done();
+  });
+
+  it('saves the applied filters as a named view', async () => {
+    localStorage.removeItem('pacto-audit-views');
+    const { target, done } = render({ action: 'published', range: 'all' });
+    await vi.waitFor(() => expect(q(target, 'audit-save')).not.toBeNull());
+    expect(q(target, 'audit-saved')).toBeNull();
+    (q(target, 'audit-save') as HTMLButtonElement).click();
+    flushSync();
+    const chip = q(target, 'audit-saved')!.querySelector('a')!;
+    expect(chip.textContent).toBe('published · all time');
+    expect(chip.getAttribute('href')).toContain('#/audit');
+    expect(target.textContent).toContain('Saved the view "published · all time".');
+    done();
+  });
+
+  it('stacks the strip by action group and keys each group in words', async () => {
+    auditFn.mockResolvedValue({ ...page, buckets: [{ day: new Date().toISOString().slice(0, 10) + 'T00:00:00Z', count: 3, actions: [{ value: 'published', count: 2 }, { value: 'refused', count: 1 }] }] });
+    const { target, done } = render({});
+    await vi.waitFor(() => expect(q(target, 'audit-strip')).not.toBeNull());
+    const strip = q(target, 'audit-strip')!;
+    expect(strip.querySelectorAll('rect.t-info').length).toBe(1);
+    expect(strip.querySelectorAll('rect.t-err').length).toBe(1);
+    expect(strip.textContent).toContain('1 refused');
+    expect(strip.textContent).toContain('approved, promoted or provisioned');
+    done();
+  });
+
   it('shows a failed read as an error', async () => {
     auditFn.mockRejectedValue(new Error('boom'));
     const { target, done } = render({});
