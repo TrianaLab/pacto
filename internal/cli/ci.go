@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -16,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/ci"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 )
@@ -155,7 +158,30 @@ func runCI(cmd *cobra.Command, svc *app.Service, d deps, rec *runRecorder, opts 
 	}
 	ciStatsNote(cmd)
 	opts.OnResolved = ciHook(cmd, rec, revs)
+	opts.Ladder = ciLadder(d)
 	return svc.CIPlan(cmd.Context(), opts)
+}
+
+// ladderTimeout bounds the installation ladder read, so a cluster that does
+// not answer never stalls a pull request plan.
+const ladderTimeout = 10 * time.Second
+
+// ciLadder reads the installation ladder from the ambient cluster with the
+// caller's own credentials; nil when there is no cluster config, the usual
+// case on a CI runner.
+func ciLadder(d deps) func(context.Context) (delivery.EnvironmentsView, error) {
+	if !hasClusterConfig(d) {
+		return nil
+	}
+	return func(ctx context.Context) (delivery.EnvironmentsView, error) {
+		dyn, err := d.newDynamic()
+		if err != nil {
+			return delivery.EnvironmentsView{}, err
+		}
+		ctx, cancel := context.WithTimeout(ctx, ladderTimeout)
+		defer cancel()
+		return (&app.Delivery{Dynamic: dyn}).LadderView(ctx)
+	}
 }
 
 // ciPublishOptions reads the --publish flags: --image as service=ref, or a

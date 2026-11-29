@@ -40,32 +40,39 @@ func loadPlan(t *testing.T, name string) *Plan {
 
 func TestCommentGolden(t *testing.T) {
 	for _, name := range []string{"breaking", "safe", "unknown", "refusal", "quiet", "green", "multi", "hostile"} {
-		t.Run(name, func(t *testing.T) {
-			got := RenderComment(loadPlan(t, name), commentOpts).Body
-			file := filepath.Join("testdata", "comment", name+".md")
-			if *updateComment {
-				if err := os.WriteFile(file, []byte(got), 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
-			want, err := os.ReadFile(file)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got != string(want) {
-				t.Errorf("body differs from %s:\n%s", file, got)
-			}
-			assertDetailsBalanced(t, got)
-			for i, l := range strings.Split(got, "\n") {
-				if strings.TrimRight(l, " \t") != l {
-					t.Errorf("line %d ends in whitespace: %q", i+1, l)
-				}
-			}
-			if !strings.HasPrefix(got, CommentMarker+"\n") || len(got) > MaxCommentBody {
-				t.Errorf("no marker or too long (%d)", len(got))
-			}
-		})
+		t.Run(name, func(t *testing.T) { checkGolden(t, name) })
 	}
+}
+
+// checkGolden renders testdata/comment/<name>.json and compares the body
+// with <name>.md (rewritten with -update): balanced details, no trailing
+// whitespace, the marker first and within the size bound.
+func checkGolden(t *testing.T, name string) string {
+	t.Helper()
+	got := RenderComment(loadPlan(t, name), commentOpts).Body
+	file := filepath.Join("testdata", "comment", name+".md")
+	if *updateComment {
+		if err := os.WriteFile(file, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Errorf("body differs from %s:\n%s", file, got)
+	}
+	assertDetailsBalanced(t, got)
+	for i, l := range strings.Split(got, "\n") {
+		if strings.TrimRight(l, " \t") != l {
+			t.Errorf("line %d ends in whitespace: %q", i+1, l)
+		}
+	}
+	if !strings.HasPrefix(got, CommentMarker+"\n") || len(got) > MaxCommentBody {
+		t.Errorf("no marker or too long (%d)", len(got))
+	}
+	return got
 }
 
 // assertDetailsBalanced fails when a <details> block is left open or closed
@@ -275,8 +282,8 @@ func TestMermaidUnknownNeverPositive(t *testing.T) {
 // TestComplianceWarningIsAmber: a warning is its own amber badge and ranks
 // worse than unknown; not running is grey and ranks above compliant only.
 func TestComplianceWarningIsAmber(t *testing.T) {
-	if !strings.Contains(badges(verdictSafe, []Row{{Compliance: ComplianceWarning}}), "compliance-warning-"+colourAmber) ||
-		!strings.Contains(badges(verdictSafe, []Row{{Compliance: ComplianceNotRunning}}), "compliance-not%20running-"+colourGrey) {
+	if !strings.Contains(badges(&Plan{}, verdictSafe, []Row{{Compliance: ComplianceWarning}}), "compliance-warning-"+colourAmber) ||
+		!strings.Contains(badges(&Plan{}, verdictSafe, []Row{{Compliance: ComplianceNotRunning}}), "compliance-not%20running-"+colourGrey) {
 		t.Fatal("badge colours")
 	}
 	if worstCompliance([]Row{{Compliance: ComplianceUnknown}, {Compliance: ComplianceWarning}}) != ComplianceWarning ||

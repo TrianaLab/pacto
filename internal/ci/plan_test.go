@@ -97,3 +97,30 @@ func TestPlanDetailOmittedWhenEmpty(t *testing.T) {
 		}
 	}
 }
+
+// TestPlanRedactsP6Fields: promotions, the behind line, the unread ladder
+// reason and every text of a golden path change are redacted.
+func TestPlanRedactsP6Fields(t *testing.T) {
+	const secret = "https://u:tok@h.example/x?token=s"
+	p := &Plan{PromotionsUnknown: secret,
+		Rows: []Row{{
+			Impact:     Impact{Gate: "clear"},
+			Promotions: []Promotion{{Environment: secret, Gates: []Gate{{Name: GateReadiness, Detail: secret}}}},
+			Behind:     &Behind{Path: secret, Command: secret, URL: secret},
+		}},
+		GoldenPaths: []GoldenPathChange{{Name: secret, Usage: []Usage{{Names: []string{secret}}}, Files: []UpgradeFile{{Path: secret, ConflictNames: []string{secret}}},
+			Variables: &Changes{Breaking: []Change{{Path: secret}}}, Sensitive: []refusal.Refusal{{Message: secret}},
+			OfferingsAdded: []string{secret}, OfferingsRemoved: []string{secret}, NewServiceFiles: []FileNote{{Path: secret, Note: secret}}}},
+	}
+	p.Settle("repo")
+	out, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), "tok") {
+		t.Fatalf("not redacted: %s", out)
+	}
+	if n := strings.Count(string(out), "https://h.example/x (redacted)"); n != 16 {
+		t.Fatalf("redacted %d strings, want 16: %s", n, out)
+	}
+}

@@ -190,11 +190,11 @@ func countRows(p *Plan, f func(Row) bool) int {
 func changedRow(r Row) bool { return r.Changed == "yes" }
 
 // shownRows are the rows with something to say: changed, refused, failed,
-// not clear or carrying refusals.
+// not clear, carrying refusals or behind their golden path.
 func shownRows(p *Plan) []Row {
 	var out []Row
 	for _, r := range p.Rows {
-		if changedRow(r) || r.Impact.Gate != impact.GateClear || len(r.Refusals) > 0 || (r.State != "" && r.State != StatePublished && r.State != StateUnchanged) {
+		if changedRow(r) || r.Impact.Gate != impact.GateClear || len(r.Refusals) > 0 || r.Behind != nil || (r.State != "" && r.State != StatePublished && r.State != StateUnchanged) {
 			out = append(out, r)
 		}
 	}
@@ -204,8 +204,11 @@ func shownRows(p *Plan) []Row {
 // oneLine is the one line auto mode posts when there is little to say:
 // nothing changed (quiet, posted only to shrink an earlier comment) or all
 // clear with no consumer affected. ok is false when the full comment is
-// needed.
+// needed: always for a golden path change or a service behind its path.
 func oneLine(p *Plan, o CommentOptions, v string, shown []Row) (line string, quiet, ok bool) {
+	if len(p.GoldenPaths) > 0 || slices.ContainsFunc(shown, func(r Row) bool { return r.Behind != nil }) {
+		return "", false, false
+	}
 	tail := ""
 	if c := shortSHA(o.Commit); c != "" {
 		tail = " · " + c
@@ -230,6 +233,7 @@ type block struct {
 // The drop order of the detail sections.
 const (
 	dropAgent = iota + 1
+	dropPromotions
 	dropReadiness
 	dropRefusals
 	dropMermaid
@@ -241,7 +245,10 @@ const (
 // renderFull is the full comment: marker, verdict, badges, sentence, one
 // section group per shown row, then the links line.
 func renderFull(p *Plan, o CommentOptions, v string, n int, shown []Row) string {
-	bs := []block{{text: CommentMarker + "\n## " + heading(p, v, n) + "\n\n" + badges(v, shown) + "\n\n" + sentence(p, v, n) + "\n"}}
+	if len(p.GoldenPaths) > 0 {
+		return renderGoldenPaths(p, o)
+	}
+	bs := []block{{text: CommentMarker + "\n## " + heading(p, v, n) + "\n\n" + badges(p, v, shown) + "\n\n" + sentence(p, v, n) + "\n"}}
 	level := "###"
 	if len(shown) > 1 {
 		level = "####"
@@ -250,7 +257,7 @@ func renderFull(p *Plan, o CommentOptions, v string, n int, shown []Row) string 
 		if len(shown) > 1 {
 			bs = append(bs, block{text: "\n### " + mdCode(r.Service) + " " + ver(r.Baseline) + " → " + ver(rowTo(r)) + "\n"})
 		}
-		bs = append(bs, rowBlocks(o, r, level)...)
+		bs = append(bs, rowBlocks(p, o, r, level)...)
 	}
 	return assemble(bs, "\n"+links(p, o, shown)+"\n")
 }
@@ -328,8 +335,8 @@ func sentence(p *Plan, v string, n int) string {
 	return count(len(p.Rows), "service") + " checked. No contract changed."
 }
 
-// badges are the impact, compliance and readiness badges.
-func badges(v string, shown []Row) string {
+// badges are the impact, compliance, readiness and production badges.
+func badges(p *Plan, v string, shown []Row) string {
 	impactValue := map[string][2]string{
 		verdictRefused: {"refused", colourRed}, verdictBreaks: {"breaking", colourRed}, verdictUnknown: {"unknown", colourGrey},
 		verdictSafe: {"safe", colourGreen}, verdictUnchanged: {"unchanged", colourGrey},
@@ -344,7 +351,47 @@ func badges(v string, shown []Row) string {
 			out = append(out, badge("readiness", strconv.Itoa(*d.After), readinessColour(d)))
 		}
 	}
+	if value, colour := productionBadge(p, shown); value != "" {
+		out = append(out, badge("production", value, colour))
+	}
 	return strings.Join(out, " ")
+}
+
+// colourApproval is the badge colour of a promotion that waits for a person.
+const colourApproval = "6a5acd"
+
+// productionBadge is the production badge over the changed rows: unknown
+// when the ladder was not read, blocked when a production gate fails, needs
+// approval when the plan cannot judge one, gates pass when every one is
+// met; "" when no changed row reaches production.
+func productionBadge(p *Plan, shown []Row) (string, string) {
+	if !slices.ContainsFunc(shown, changedRow) {
+		return "", ""
+	}
+	if p.PromotionsUnknown != "" {
+		return "unknown", colourGrey
+	}
+	value, colour, rank := "", "", 0
+	for _, r := range shown {
+		for _, pr := range r.Promotions {
+			if !pr.Production {
+				continue
+			}
+			v, c, k := "gates pass", colourGreen, 1
+			for _, g := range pr.Gates {
+				switch {
+				case g.Met == nil && k < 2:
+					v, c, k = "needs approval", colourApproval, 2
+				case g.Met != nil && !*g.Met:
+					v, c, k = "blocked", colourRed, 3
+				}
+			}
+			if k > rank {
+				value, colour, rank = v, c, k
+			}
+		}
+	}
+	return value, colour
 }
 
 // complianceColour is each compliance value's badge colour.
@@ -385,10 +432,14 @@ func readinessColour(d *ReadinessDelta) string {
 	return colourGreen
 }
 
-// rowBlocks are a row's sections: who it affects, the impact diagram, what
-// changed, readiness and compliance, refusals and the agent prompt.
-func rowBlocks(o CommentOptions, r Row, level string) []block {
+// rowBlocks are a row's sections: the behind line, who it affects, the
+// impact diagram, what changed, what merging triggers, readiness and
+// compliance, refusals and the agent prompt.
+func rowBlocks(p *Plan, o CommentOptions, r Row, level string) []block {
 	var bs []block
+	if r.Behind != nil {
+		bs = append(bs, block{text: "\n" + behindLine(*r.Behind) + "\n"})
+	}
 	if r.Impact.Gate != impact.GateClear && r.Impact.Text != "" {
 		bs = append(bs, block{text: "\n" + gateMark(r) + " " + mdCode(r.Impact.Text) + "\n"})
 	}
@@ -397,6 +448,9 @@ func rowBlocks(o CommentOptions, r Row, level string) []block {
 	}
 	if r.Changes != nil {
 		bs = append(bs, block{text: changesList(r.Changes, level), drop: dropChanges})
+	}
+	if t := promotionsLine(p, r); t != "" {
+		bs = append(bs, block{text: "\n" + level + " What merging triggers\n\n" + t + "\n", drop: dropPromotions})
 	}
 	if r.Readiness != nil || r.Compliance != "" {
 		bs = append(bs, block{text: readinessDetails(r), drop: dropReadiness})
@@ -503,8 +557,13 @@ func edge(c Consumer) (string, string) {
 // changesList is "What changed in the contract": breaking, compatible and
 // unknown changes in turn.
 func changesList(c *Changes, level string) string {
+	return "\n" + level + " What changed in the contract\n\n" + changeBullets(c)
+}
+
+// changeBullets are c's breaking, compatible and unknown changes, one bullet
+// each.
+func changeBullets(c *Changes) string {
 	var b strings.Builder
-	b.WriteString("\n" + level + " What changed in the contract\n\n")
 	for _, g := range []struct {
 		label string
 		cs    []Change
@@ -546,6 +605,58 @@ func readinessDetails(r Row) string {
 	}
 	b.WriteString("\n</details>\n")
 	return b.String()
+}
+
+// promotionsLine is the "What merging triggers" line of a changed row: its
+// rungs in ladder order with their gates, or why the ladder was not read;
+// "" for an unchanged row or one merging promotes nowhere.
+func promotionsLine(p *Plan, r Row) string {
+	if !changedRow(r) {
+		return ""
+	}
+	if p.PromotionsUnknown != "" {
+		return "? Pacto could not read the installation ladder: " + mdCode(p.PromotionsUnknown)
+	}
+	rungs := make([]string, len(r.Promotions))
+	for i, pr := range r.Promotions {
+		rung := mdCode(pr.Environment)
+		if pr.Production && slices.ContainsFunc(pr.Gates, func(g Gate) bool { return g.Met == nil }) {
+			rung += " ⏸ **needs approval**"
+		}
+		for j, g := range pr.Gates {
+			sep := " · "
+			if j == 0 {
+				sep = " "
+			}
+			rung += sep + gateMarkOf(g.Met) + " " + gateName(g.Name)
+			if g.Detail != "" {
+				rung += " " + mdCode(g.Detail)
+			}
+		}
+		rungs[i] = rung
+	}
+	return strings.Join(rungs, " → ")
+}
+
+// gateMarkOf is ✓ for a met gate, ✕ for a failed one and ? for one only the
+// promoter can judge.
+func gateMarkOf(met *bool) string {
+	switch {
+	case met == nil:
+		return "?"
+	case *met:
+		return "✓"
+	}
+	return "✕"
+}
+
+// gateName is a gate name as plain text when it is one Pacto writes,
+// else a code span.
+func gateName(name string) string {
+	if name == GateImpact || name == GateReadiness {
+		return name
+	}
+	return mdCode(name)
 }
 
 // score is a readiness score, "—" for a side that declares none.
@@ -614,11 +725,16 @@ func links(p *Plan, o CommentOptions, shown []Row) string {
 	if u := linkURL(o.RunURL); u != "" {
 		out = append(out, "[Machine-readable result]("+u+")")
 	}
+	return strings.Join(append(out, subLine(p, o)), " · ")
+}
+
+// subLine is the Pacto build, the commit checked and the update note.
+func subLine(p *Plan, o CommentOptions) string {
 	sub := "Pacto " + ver(p.Pacto.Version)
 	if c := shortSHA(o.Commit); c != "" {
 		sub += " · checked " + c
 	}
-	return strings.Join(append(out, "<sub>"+sub+" · updated on every push</sub>"), " · ")
+	return "<sub>" + sub + " · updated on every push</sub>"
 }
 
 // hexSHA matches a commit id.

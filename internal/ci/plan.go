@@ -40,6 +40,12 @@ type Plan struct {
 	Refused string `json:"refused,omitempty"`
 	// Pacto is the build of the CLI that made the plan.
 	Pacto PactoBuild `json:"pacto"`
+	// PromotionsUnknown is why the plan could not read the installation
+	// ladder, so no row says what merging triggers; "" when it read it.
+	PromotionsUnknown string `json:"promotionsUnknown,omitempty"`
+	// GoldenPaths are the golden paths the change revises, each with the
+	// services created from it and what the revision would do for them.
+	GoldenPaths []GoldenPathChange `json:"goldenPaths,omitempty"`
 }
 
 // PactoBuild is the version and commit of the CLI that made a plan.
@@ -126,6 +132,90 @@ type Row struct {
 	RefusalsTotal    int               `json:"refusalsTotal,omitempty"`
 	Suggestions      []Suggestion      `json:"suggestions,omitempty"`
 	SuggestionsTotal int               `json:"suggestionsTotal,omitempty"`
+	// Promotions are the environments merging promotes the row into, in
+	// ladder order, each with the gates the promoter runs there.
+	Promotions []Promotion `json:"promotions,omitempty"`
+	// Behind is the golden path the row's service was created from, when a
+	// newer revision of it is published; nil otherwise.
+	Behind *Behind `json:"behind,omitempty"`
+}
+
+// Promotion is one environment merging promotes a row into and the gates
+// the promoter runs there.
+type Promotion struct {
+	Environment string `json:"environment"`
+	Production  bool   `json:"production,omitempty"`
+	Gates       []Gate `json:"gates,omitempty"`
+}
+
+// Gate is one promotion gate: Met is true or false when the plan can judge
+// it, nil when only the promoter can.
+type Gate struct {
+	Name   string `json:"name"`
+	Detail string `json:"detail,omitempty"`
+	Met    *bool  `json:"met,omitempty"`
+}
+
+// The gate names of a Promotion.
+const (
+	GateImpact    = "impact gate"
+	GateReadiness = "readiness"
+)
+
+// Behind is a service whose golden path Path has a newer revision To than
+// the revision From it was created from, the command that plans the upgrade
+// and the page that shows it.
+type Behind struct {
+	Path    string `json:"path"`
+	From    string `json:"from"`
+	To      string `json:"to"`
+	Command string `json:"command"`
+	URL     string `json:"url,omitempty"`
+}
+
+// GoldenPathChange is one golden path the change revises from From to To:
+// the services created from each revision, the upgrade sampled over
+// Sampled of Total of them (Conflicted of the sampled conflict in at least
+// one file), per file, the template variable changes, the
+// sensitive template files, the offerings added and removed and the files a
+// new service gets.
+type GoldenPathChange struct {
+	Name             string            `json:"name"`
+	From             string            `json:"from,omitempty"`
+	To               string            `json:"to"`
+	Usage            []Usage           `json:"usage,omitempty"`
+	Sampled          int               `json:"sampled,omitempty"`
+	Total            int               `json:"total,omitempty"`
+	Conflicted       int               `json:"conflicted,omitempty"`
+	Files            []UpgradeFile     `json:"files,omitempty"`
+	Variables        *Changes          `json:"variables,omitempty"`
+	Sensitive        []refusal.Refusal `json:"sensitive,omitempty"`
+	OfferingsAdded   []string          `json:"offeringsAdded,omitempty"`
+	OfferingsRemoved []string          `json:"offeringsRemoved,omitempty"`
+	NewServiceFiles  []FileNote        `json:"newServiceFiles,omitempty"`
+}
+
+// Usage is how many services a golden path revision created, and the first
+// of their names.
+type Usage struct {
+	Revision string   `json:"revision"`
+	Services int      `json:"services"`
+	Names    []string `json:"names,omitempty"`
+}
+
+// UpgradeFile is one template file of an upgrade: how many sampled
+// services merge it cleanly, how many conflict and the first of those.
+type UpgradeFile struct {
+	Path          string   `json:"path"`
+	Clean         int      `json:"clean"`
+	Conflict      int      `json:"conflict"`
+	ConflictNames []string `json:"conflictNames,omitempty"`
+}
+
+// FileNote is one file a new service gets and what it holds.
+type FileNote struct {
+	Path string `json:"path"`
+	Note string `json:"note,omitempty"`
 }
 
 // The bounds on a row's detail: a longer list keeps its first entries and
@@ -341,6 +431,49 @@ func (p *Plan) redact() {
 		}
 		r.redactDetail()
 	}
+	p.PromotionsUnknown = Redact(p.PromotionsUnknown)
+	for i := range p.GoldenPaths {
+		p.GoldenPaths[i].redact()
+	}
+}
+
+// redact redacts every text of a golden path change.
+func (g *GoldenPathChange) redact() {
+	g.Name = Redact(g.Name)
+	for i := range g.Usage {
+		redactAll(g.Usage[i].Names)
+	}
+	for i := range g.Files {
+		g.Files[i].Path = Redact(g.Files[i].Path)
+		redactAll(g.Files[i].ConflictNames)
+	}
+	if g.Variables != nil {
+		g.Variables.redact()
+	}
+	redactRefusals(g.Sensitive)
+	redactAll(g.OfferingsAdded)
+	redactAll(g.OfferingsRemoved)
+	for i := range g.NewServiceFiles {
+		g.NewServiceFiles[i].Path, g.NewServiceFiles[i].Note = Redact(g.NewServiceFiles[i].Path), Redact(g.NewServiceFiles[i].Note)
+	}
+}
+
+// redact redacts every path and reason of c.
+func (c *Changes) redact() {
+	for _, g := range [][]Change{c.Breaking, c.Compatible, c.Unknown} {
+		for i := range g {
+			g[i].Path, g[i].Reason = Redact(g[i].Path), Redact(g[i].Reason)
+		}
+	}
+}
+
+// redactRefusals redacts every text of fs in place.
+func redactRefusals(fs []refusal.Refusal) {
+	for i := range fs {
+		f := &fs[i]
+		f.Subject, f.Path, f.Message, f.Closest = Redact(f.Subject), Redact(f.Path), Redact(f.Message), Redact(f.Closest)
+		f.CLI, f.MCP = Redact(f.CLI), Redact(f.MCP)
+	}
 }
 
 // redactDetail redacts every text of a row's detail.
@@ -351,25 +484,27 @@ func (r *Row) redactDetail() {
 		redactAll(c.Environments)
 	}
 	if r.Changes != nil {
-		for _, g := range [][]Change{r.Changes.Breaking, r.Changes.Compatible, r.Changes.Unknown} {
-			for i := range g {
-				g[i].Path, g[i].Reason = Redact(g[i].Path), Redact(g[i].Reason)
-			}
-		}
+		r.Changes.redact()
 	}
 	if r.Readiness != nil {
 		for i := range r.Readiness.Checks {
 			r.Readiness.Checks[i].Name = Redact(r.Readiness.Checks[i].Name)
 		}
 	}
-	for i := range r.Refusals {
-		f := &r.Refusals[i]
-		f.Subject, f.Path, f.Message, f.Closest = Redact(f.Subject), Redact(f.Path), Redact(f.Message), Redact(f.Closest)
-		f.CLI, f.MCP = Redact(f.CLI), Redact(f.MCP)
-	}
+	redactRefusals(r.Refusals)
 	for i := range r.Suggestions {
 		s := &r.Suggestions[i]
 		s.File, s.Message, s.Replace = Redact(s.File), Redact(s.Message), Redact(s.Replace)
+	}
+	for i := range r.Promotions {
+		pr := &r.Promotions[i]
+		pr.Environment = Redact(pr.Environment)
+		for j := range pr.Gates {
+			pr.Gates[j].Detail = Redact(pr.Gates[j].Detail)
+		}
+	}
+	if b := r.Behind; b != nil {
+		b.Path, b.Command, b.URL = Redact(b.Path), Redact(b.Command), Redact(b.URL)
 	}
 }
 

@@ -78,8 +78,8 @@ const (
 // badge is a shields.io badge image. Callers pass a value from a fixed set
 // or a number, never text a pull request shaped.
 func badge(kind, value, colour string) string {
-	v := url.PathEscape(strings.ReplaceAll(value, "-", "--"))
-	return "![" + kind + "](https://img.shields.io/badge/" + kind + "-" + v + "-" + colour + ")"
+	esc := func(s string) string { return url.PathEscape(strings.ReplaceAll(s, "-", "--")) }
+	return "![" + kind + "](https://img.shields.io/badge/" + esc(kind) + "-" + esc(value) + "-" + colour + ")"
 }
 
 // truncate is s cut at the last line break at or before n bytes, so a cut

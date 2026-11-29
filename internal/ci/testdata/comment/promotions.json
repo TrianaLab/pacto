@@ -1,0 +1,133 @@
+{
+  "platform": "github",
+  "registry": {
+    "value": "ghcr.io/acme",
+    "source": "GITHUB_REPOSITORY_OWNER"
+  },
+  "base": {
+    "value": "origin/main",
+    "source": "GITHUB_BASE_REF"
+  },
+  "oidc": false,
+  "snapshot": {
+    "asOf": "2026-11-28T10:00:00Z",
+    "completeness": "complete",
+    "sources": [
+      {
+        "name": "target-state",
+        "status": "ok"
+      }
+    ]
+  },
+  "rows": [
+    {
+      "service": "payments",
+      "dir": "services/payments",
+      "repository": "ghcr.io/acme/payments",
+      "changed": "yes",
+      "baseline": "3.4.1",
+      "baselineDigest": "sha256:abababababababababababababababababababababababababababababababab",
+      "next": "3.5.0",
+      "classification": "NON_BREAKING",
+      "impact": {
+        "gate": "clear",
+        "text": "clear",
+        "sources": [
+          "target-state"
+        ],
+        "digest": ""
+      },
+      "inferred": 0,
+      "consumers": [
+        {
+          "service": "checkout",
+          "owner": "team-checkout",
+          "environments": [
+            "production"
+          ],
+          "confidence": "contractual",
+          "verdict": "compatible",
+          "required": true
+        }
+      ],
+      "consumersTotal": 1,
+      "changes": {
+        "compatible": [
+          {
+            "path": "interfaces[api].operations[GET /v1/refunds/{id}]",
+            "type": "added",
+            "reason": "operation added"
+          }
+        ],
+        "compatibleTotal": 1
+      },
+      "readiness": {
+        "before": 84,
+        "after": 86,
+        "min": 70
+      },
+      "compliance": "compliant",
+      "promotions": [
+        {
+          "environment": "dev",
+          "gates": [
+            {
+              "name": "impact gate",
+              "met": true
+            }
+          ]
+        },
+        {
+          "environment": "staging",
+          "gates": [
+            {
+              "name": "impact gate",
+              "met": true
+            }
+          ]
+        },
+        {
+          "environment": "production",
+          "production": true,
+          "gates": [
+            {
+              "name": "impact gate",
+              "met": true
+            },
+            {
+              "name": "readiness",
+              "detail": "86 ≥ 70",
+              "met": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "service": "ledger",
+      "dir": "services/ledger",
+      "repository": "ghcr.io/acme/ledger",
+      "changed": "no",
+      "baseline": "1.2.0",
+      "baselineDigest": "sha256:abababababababababababababababababababababababababababababababab",
+      "next": "",
+      "classification": "",
+      "impact": {
+        "gate": "clear",
+        "text": "clear",
+        "sources": [
+          "target-state"
+        ],
+        "digest": ""
+      },
+      "inferred": 0
+    }
+  ],
+  "gate": "clear",
+  "exit": 0,
+  "reason": "",
+  "pacto": {
+    "version": "5.0.0",
+    "commit": "0123456789abcdef0123456789abcdef01234567"
+  }
+}

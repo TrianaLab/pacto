@@ -66,6 +66,9 @@ type CIOptions struct {
 	Signers *delivery.ClassPolicy
 	// Policy is the range policy each row's BREAKING answer is held to.
 	Policy impact.Policy
+	// Ladder reads the installation ladder, so each changed row says what
+	// merging triggers; nil marks every promotion unknown.
+	Ladder func(context.Context) (delivery.EnvironmentsView, error)
 }
 
 // firstVersion is the version an undeclared service.version starts at.
@@ -120,12 +123,15 @@ func (s *Service) CIPlan(ctx context.Context, opts CIOptions) (*ci.Plan, map[str
 	if err != nil {
 		return nil, nil, err
 	}
+	contracts := make([]*contract.Contract, 0, len(folders))
 	for _, f := range folders {
 		pl.propose(ctx, f, snap, opts)
 		f.row.Notes = append(f.row.Notes, breakNotes(f.judged, results[f.row.Service])...)
 		f.rowFixes(results[f.row.Service])
 		p.Rows = append(p.Rows, f.row)
+		contracts = append(contracts, folderContract(f))
 	}
+	ciPromotions(ctx, p, contracts, opts.Ladder, s.env().now())
 	p.Ranges = ciRanges(folders, opts.Root)
 	p.Settle(opts.Root)
 	return p, results, nil
