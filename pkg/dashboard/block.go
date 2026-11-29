@@ -284,7 +284,7 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		}
 		p, ticket, err := w.Plan(requestFrom(ctx), subject, c)
 		if err != nil {
-			return nil, blockError(err)
+			return nil, planError(err, p.Refusals)
 		}
 		out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), IntentDigest: p.IntentDigest, SignTicket: ticket, Refusals: p.Refusals}
 		for _, code := range p.NeedsPerson {
@@ -423,8 +423,19 @@ func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInpu
 	return &blockGetOutput{Body: out}, nil
 }
 
-// blockError is a kernel refusal as the API's refusal, any other error a
-// 503: the registry could not be read.
+// planError is a refused plan's error carrying every refusal the plan
+// holds, as the CLI and MCP answer them.
+func planError(err error, refused []refusal.Refusal) error {
+	err = blockError(err)
+	var de *DeliveryError
+	if errors.As(err, &de) && len(refused) > 0 {
+		de.Refusals = refused
+	}
+	return err
+}
+
+// blockError is a kernel refusal as the API's refusal at its field, any
+// other error a 503: the registry could not be read.
 func blockError(err error) error {
 	var se huma.StatusError
 	if errors.As(err, &se) {
@@ -436,7 +447,7 @@ func blockError(err error) error {
 		if status == 0 {
 			status = http.StatusUnprocessableEntity
 		}
-		return Refuse(status, r.Code, r.Error())
+		return FromRefusal(status, r)
 	}
 	return huma.Error503ServiceUnavailable("the registry could not be read", err)
 }

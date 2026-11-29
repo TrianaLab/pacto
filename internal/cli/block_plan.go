@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -22,7 +23,10 @@ import (
 // the change (start, values) and the caller (registry, cluster, signer).
 type blockArgs struct {
 	start, values, valuesJSON, output string
-	envValues                         []string
+	// block is the reference of the block an edit's values fill, action
+	// what the change does to the block.
+	block, action string
+	envValues     []string
 	// accept names, with a workload start, the dependencies whose proposed
 	// range is accepted, else the proposed fields an accept edit accepts.
 	accept   []string
@@ -33,7 +37,9 @@ type blockArgs struct {
 
 // register adds the shared flags to f.
 func (a *blockArgs) register(f *pflag.FlagSet) {
-	f.StringVar(&a.start, "start", "", "where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref> or import:<ref>")
+	f.StringVar(&a.start, "start", "", "where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>")
+	f.StringVar(&a.block, "block", "", "the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters")
+	f.StringVar(&a.action, "action", "", "what the change does to the block: edit (the default), delete or retire")
 	f.StringVar(&a.values, "values", "", "a YAML or JSON file of the values the change sets (with golden-path: offering -> values)")
 	f.StringVar(&a.valuesJSON, "values-json", "", "the values the change sets, as one JSON object")
 	f.StringArrayVar(&a.envValues, "environment-values", nil, "an environment's values as <environment>=<file>; repeat it for more")
@@ -83,6 +89,10 @@ func parseBlockStart(s, offering string) (*block.Start, error) {
 		return &block.Start{Import: &r}, nil
 	case "external":
 		return &block.Start{External: &block.ExternalRef{Identity: ref, Offering: offering}}, nil
+	case "upgrade-origin":
+		return &block.Start{UpgradeOrigin: &r}, nil
+	case "revision":
+		return &block.Start{Revision: &block.Ref{Digest: ref}}, nil
 	case "wrap":
 		var w block.WrapSource
 		if err := readValues(ref, &w); err != nil {
@@ -92,7 +102,7 @@ func parseBlockStart(s, offering string) (*block.Start, error) {
 	case "":
 		return nil, nil
 	}
-	return nil, refusal.New(refusal.ArgumentInvalid, "--start", "no start "+name+": use scratch, workload:, inferred:, wrap:, golden-path:, external:, catalog: or import:")
+	return nil, refusal.New(refusal.ArgumentInvalid, "--start", "no start "+name+": use scratch, workload:, inferred:, wrap:, golden-path:, external:, catalog:, import:, upgrade-origin: or revision:")
 }
 
 // readValues decodes a YAML or JSON file into out, through JSON so numbers
@@ -114,28 +124,33 @@ func readValues(path string, out any) error {
 // name.
 func (a *blockArgs) change(subject string) (block.Change, error) {
 	kind, name, _ := strings.Cut(subject, "/")
-	c := block.Change{Kind: block.Kind(kind), Name: name, Registry: a.req.Registry, Version: a.req.Version, Owner: a.req.Owner}
+	c := block.Change{Kind: block.Kind(kind), Name: name, Registry: a.req.Registry, Version: a.req.Version, Owner: a.req.Owner, Action: block.Action(a.action)}
+	if !slices.Contains([]block.Action{"", block.ActionEdit, block.ActionDelete, block.ActionRetire}, c.Action) {
+		return c, refusal.New(refusal.ArgumentInvalid, "--action", "no action "+a.action+": use edit, delete or retire")
+	}
 	start, err := parseBlockStart(a.start, a.req.Offering)
 	if err != nil {
 		return c, err
 	}
 	c.Start = start
 	edit, err := a.edit()
-	if edit != nil && start.Name() != "golden-path" {
-		return c, refusal.New(refusal.ArgumentInvalid, "--values", "only a golden-path start sets values here: the other starts read theirs from the cluster or the ref")
+	if edit != nil && edit.Block == nil && start.Name() != "golden-path" {
+		return c, refusal.New(refusal.ArgumentInvalid, "--values", "values fill a block: name it with --block, or start from a golden path; the other starts read theirs from the cluster or the ref")
 	}
 	c.Edit = edit
 	if start == nil && (a.proposed || len(a.accept) > 0 || a.acc.Break != "" || a.req.FromDraft != "") {
 		// No start: the change accepts on the service the name names.
-		ranges := []block.AcceptRange{}
+		if c.Edit == nil {
+			c.Edit = &block.Edit{}
+		}
+		c.Edit.Accept = []block.AcceptRange{}
 		if a.proposed {
-			ranges = append(ranges, block.AcceptRange{})
+			c.Edit.Accept = append(c.Edit.Accept, block.AcceptRange{})
 		}
 		for _, f := range a.accept {
 			field, rng, _ := strings.Cut(f, "=")
-			ranges = append(ranges, block.AcceptRange{Field: field, Range: rng})
+			c.Edit.Accept = append(c.Edit.Accept, block.AcceptRange{Field: field, Range: rng})
 		}
-		c.Edit = &block.Edit{Accept: ranges}
 	}
 	return c, err
 }
@@ -172,10 +187,19 @@ func (a *blockArgs) edit() (*block.Edit, error) {
 		}
 		e.Environments[env] = vals
 	}
-	if e.Values == nil && e.Environments == nil {
-		return nil, nil
+	return a.filling(e), nil
+}
+
+// filling is e filling the block --block names, nil when e sets nothing.
+func (a *blockArgs) filling(e block.Edit) *block.Edit {
+	if a.block != "" {
+		r := block.ParseRef(a.block)
+		e.Block = &r
 	}
-	return &e, nil
+	if e.Values == nil && e.Environments == nil && e.Block == nil {
+		return nil
+	}
+	return &e
 }
 
 // caller is the BlockCaller the change runs with: the flags' declare

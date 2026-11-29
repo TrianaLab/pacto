@@ -33,15 +33,25 @@ func blockFile(rel string) bool {
 	return strings.HasPrefix(rel, "pkg/block/") || strings.HasPrefix(rel, "internal/app/block")
 }
 
+// signerFree are the surfaces that hand every block write to the kernel
+// and so sign nothing themselves: the MCP tools and the dashboard routes.
+var signerFree = []string{"internal/mcp/", "pkg/dashboard/"}
+
 // TestEveryWritePathGoesThroughBlock: no block write leaves Pacto but
 // through the kernel. The write calls live only in pkg/block and the
-// planners (internal/app/block*.go), and outside internal/app only the
-// listed surfaces still call the engine entry points the planners wrap;
-// an entry that no longer applies fails too.
+// planners (internal/app/block*.go), the MCP tools and the dashboard
+// routes import no signer, and outside internal/app only the listed
+// surfaces still call the engine entry points the planners wrap; an entry
+// that no longer applies fails too.
 func TestEveryWritePathGoesThroughBlock(t *testing.T) {
 	fset, files := refusalFiles(t)
 	seen := map[string]bool{}
 	for _, f := range files {
+		for _, imp := range f.file.Imports {
+			if strings.HasSuffix(strings.Trim(imp.Path.Value, `"`), "/pkg/signing") && slices.ContainsFunc(signerFree, func(p string) bool { return strings.HasPrefix(f.rel, p) }) {
+				t.Errorf("%s: imports pkg/signing: a block tool or route signs nothing itself, the kernel's planners do", fset.Position(imp.Pos()))
+			}
+		}
 		ast.Inspect(f.file, func(n ast.Node) bool {
 			sel, ok := n.(*ast.SelectorExpr)
 			if !ok {

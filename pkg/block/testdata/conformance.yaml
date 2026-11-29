@@ -1,14 +1,18 @@
 # The cross-layer conformance table: one row per mistake, the fixture that
 # makes it (a folder under conformance/, consuming the offering in
-# conformance/pg), the invalid input and the code each layer answers.
+# conformance/pg), the block kinds the mistake is about, the invalid input
+# and the code each layer answers.
 # n/a marks a layer that cannot see the mistake. Drivers: check
 # (TestConformanceCheck), plan (TestConformancePlan), admission
-# (TestConformanceAdmission, integrations/kubernetes/internal/admission) and
+# (TestConformanceAdmission, integrations/kubernetes/internal/admission),
 # after_apply (TestConformanceAfterApply,
-# integrations/kubernetes/internal/observer); mcp, form and kind land with
-# the stories that own them; a story that adds a code appends its row.
+# integrations/kubernetes/internal/observer) and mcp (TestConformanceMCP,
+# internal/mcp); form and kind land with the stories that own them. A story
+# that adds a code appends its row, and one that adds a kind names it in a
+# row's kinds (internal/cli TestBlockToolsCoverEveryKind).
 rows:
   - name: out of range
+    kinds: [service, offering]
     fixture: out-of-range
     input: "storageGi: 900 against a maximum of 500, inline and in environments/production.yaml"
     form: ParameterOutOfRange
@@ -19,6 +23,7 @@ rows:
     after_apply: ParameterOutOfRange
     kind: ParameterOutOfRange
   - name: unknown key
+    kinds: [service, offering]
     fixture: unknown-key
     input: "storegeGi: 20, a key the offering does not declare"
     form: ParameterNotDeclared
@@ -29,6 +34,7 @@ rows:
     after_apply: n/a
     kind: ParameterNotDeclared
   - name: class not offered
+    kinds: [service, offering]
     fixture: class
     input: "class: xl, not in the offering's classes"
     form: ClassNotOffered
@@ -39,6 +45,7 @@ rows:
     after_apply: n/a
     kind: ClassNotOffered
   - name: contract field per environment
+    kinds: [service, offering]
     fixture: tier
     input: "engine set in environments/production.yaml; the offering does not mark it tunable"
     form: n/a
@@ -49,6 +56,7 @@ rows:
     after_apply: n/a
     kind: TierNotTunable
   - name: sensitive value inline
+    kinds: [service, offering]
     fixture: sensitive
     input: "password: <literal>, a writeOnly parameter"
     form: ParameterSensitive
@@ -59,6 +67,7 @@ rows:
     after_apply: n/a
     kind: ParameterSensitive
   - name: required parameter missing
+    kinds: [service, offering]
     fixture: required
     input: "no region, a parameter the offering requires"
     form: ParameterRequired
@@ -69,6 +78,7 @@ rows:
     after_apply: n/a
     kind: ParameterRequired
   - name: offering not accepted
+    kinds: [service, offering]
     fixture: ""
     input: "an offering the caller may not consume, inferred, hidden or absent"
     form: OfferingNotAccepted
@@ -79,6 +89,7 @@ rows:
     after_apply: n/a
     kind: OfferingNotAccepted
   - name: offering acceptance unknown
+    kinds: [service, offering]
     fixture: ""
     input: "the offerings list was read partially and does not name the offering"
     form: OfferingAcceptanceUnknown
@@ -89,6 +100,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: unknown environment
+    kinds: [service, golden-path]
     fixture: ""
     input: "values for an environment the contract does not declare"
     form: EnvironmentNotDeclared
@@ -99,6 +111,7 @@ rows:
     after_apply: n/a
     kind: EnvironmentNotDeclared
   - name: raw claim in the deploy artifact
+    kinds: [service, offering]
     fixture: ""
     input: "a Crossplane claim written into the manifests the applier applies"
     form: n/a
@@ -109,6 +122,7 @@ rows:
     after_apply: n/a
     kind: RawInfraInArtifact
   - name: golden path signature unverified
+    kinds: [golden-path]
     fixture: ""
     input: "a create from a golden path no template key of the trust config verifies"
     form: n/a
@@ -119,6 +133,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: pointer source changed by hand
+    kinds: [service]
     fixture: ""
     input: "spec.url of a labelled delivery pointer patched by a namespace editor"
     form: n/a
