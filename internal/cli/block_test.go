@@ -33,7 +33,7 @@ func (f fakePlanner) Plan(_ context.Context, c block.Change) (block.Plan, error)
 	*f.planned = c
 	var files map[string][]byte
 	if c.Kind == block.KindOffering { // an inferred offering names the producer its detection observed
-		files = map[string][]byte{block.ProducersFile: []byte("producers:\n  - {name: " + c.Name + ", observed: k8s:db/" + c.Name + "}\n")}
+		files = map[string][]byte{block.ProducersFile: []byte("observed: {name: " + c.Name + ", detection: k8s:db/" + c.Name + "}\n")}
 	}
 	return block.Plan{Name: c.Name, Declarations: []byte("service:\n  name: " + c.Name + "\n"), Files: files, IntentDigest: "sha256:i"}, f.refuse
 }
@@ -52,7 +52,7 @@ var fakeOffering = block.Block{Ref: block.Ref{Repo: "r/acme/offerings/pg", Versi
 		"tier":      map[string]any{"type": "string", "enum": []any{"gold"}}}},
 	Produces: []block.Output{{Kind: "interface", Name: "sql"}}, Requires: []block.Requirement{{Kind: "external", Name: "dns", Readiness: "dns-ready"}},
 	Provenance: block.Provenance{Signer: "ana@acme.com"},
-	Files:      map[string][]byte{"docs/setup/aws.md": nil, block.ProducersFile: []byte("producers:\n  - {name: pg, ref: \"reg.io/producers/pg:1.0.0@sha256:a\"}\n")}}
+	Files:      map[string][]byte{"docs/setup/aws.md": nil, block.ProducersFile: []byte("producers: {staging: \"reg.io/producers/pg:1.0.0@sha256:a\"}\n")}}
 
 func (fakeRegistry) Resolve(_ context.Context, r block.Ref) (block.Block, error) {
 	if r.Repo != fakeOffering.Ref.Repo {

@@ -12,6 +12,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -56,7 +57,7 @@ func checkBindings(ctx context.Context, k *Kernel, spec KindSpec, b Block) (refu
 		if why, closest := wider(p.node, nodeAt(doc, bound)); why != "" {
 			refusals = append(refusals, *refusal.New(refusal.ParameterOutOfRange, at, "parameter "+p.path+" is wider than the field "+bound+" it sets: "+why).WithClosest(closest))
 		}
-		if !schemax.Privileged(bound, nil) {
+		if !schemax.Privileged(bound, producer.Privileged()) {
 			continue
 		}
 		person = []refusal.Code{refusal.ParameterPrivileged}

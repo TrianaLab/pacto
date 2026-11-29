@@ -252,23 +252,22 @@ func provisionRequests(rev Revision, env string) (map[string]*request, []string)
 	if rev.Bundle == nil || rev.Bundle.Contract == nil {
 		return nil, []string{"the revision " + short(cmp.Or(rev.Digest, rev.ContractRef)) + " could not be read: " + cmp.Or(rev.Err, "no contract")}
 	}
-	c := rev.Bundle.Contract
-	envValues, err := environmentValues(rev, env)
+	claims, err := contract.ClaimsOf(rev.Bundle.Contract, rev.Bundle.FS)
 	if err != nil {
-		return nil, []string{"cannot read the values of environment " + env + " of " + short(rev.Digest) + ": " + err.Error()}
+		return nil, []string{err.Error() + " (" + short(rev.Digest) + ")"}
 	}
 	out, unknown := map[string]*request{}, []string(nil)
-	for _, cfg := range c.Configurations {
-		r, ok := rev.ConfigRefs[cfg.Name]
-		if cfg.Ref == "" || !ok {
+	for _, claim := range claims {
+		r, ok := rev.ConfigRefs[claim.Configuration]
+		if !ok {
 			continue
 		}
-		req, why := renderRequest(cfg, r, envValues[cfg.Name], env)
+		req, why := renderRequest(claim, r, env)
 		if why != "" {
 			unknown = append(unknown, why)
 		}
 		if req != nil || why != "" {
-			out[cfg.Name] = req // nil when unknown: left out on both sides
+			out[claim.Configuration] = req // nil when unknown: left out on both sides
 		}
 	}
 	return out, unknown
@@ -284,29 +283,23 @@ func environment(rev Revision, env string) contract.Environment {
 	return contract.Environment{Name: env}
 }
 
-// environmentValues is the values rev's environment env gives each
-// configuration, by name.
-func environmentValues(rev Revision, env string) (map[string]any, error) {
-	_, values, err := contract.ReadEnvironmentValues(rev.Bundle.FS, environment(rev, env))
-	return values, err
-}
-
-// renderRequest is what cfg asks of the offering r resolved to in env given
-// the environment's values for it: nil for a ref that names no offering, and
-// why when the request cannot be told.
-func renderRequest(cfg contract.Configuration, r validation.ResolvedConfigRef, given any, env string) (*request, string) {
+// renderRequest is what claim asks of the offering r resolved to in env:
+// nil for a ref that names no offering, and why when the request cannot be
+// told.
+func renderRequest(claim contract.Claim, r validation.ResolvedConfigRef, env string) (*request, string) {
 	switch {
 	case r.Err != nil:
 		return nil, r.Err.Error()
 	case r.Offering == nil:
 		return nil, ""
 	}
-	values, ok := validation.EffectiveValues(cfg.Values, given).(map[string]any)
-	if !ok {
-		return nil, "the values of configuration " + cfg.Name + " in " + env + " are not an object"
+	var given any
+	if v, ok := claim.Environments[env]; ok {
+		given = v
 	}
+	values, _ := validation.EffectiveValues(claim.Values, given).(map[string]any) // both sides are objects or unset
 	repo, _, digest := contract.SplitOCIRef(r.Ref)
-	req := &request{config: cfg.Name, offering: r.Offering.Service.Offering, provider: r.Offering.Service.Name,
+	req := &request{config: claim.Configuration, offering: r.Offering.Service.Offering, provider: r.Offering.Service.Name,
 		repo: repo, digest: digest, values: values, stateful: r.Offering.State != nil && r.Offering.State.Type == contract.StateStateful}
 	req.class, _ = values[schemax.ClassProperty].(string)
 	data, err := fs.ReadFile(r.ProviderFS, r.SchemaPath)

@@ -176,6 +176,10 @@ type Facts struct {
 	// Producers is the packages installed on each member, by member name;
 	// nil when unread, which leaves whether a producer is installed unknown.
 	Producers map[string][]InstalledProducer
+	// Availability is the environments each offering is available in, by
+	// offering name; nil when unread (the platform map, 511-S9), which
+	// leaves an environment without a producer unknown.
+	Availability map[string][]string
 }
 
 // InstalledProducer is one package a member's inventory reports installed,

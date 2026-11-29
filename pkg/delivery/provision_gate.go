@@ -253,10 +253,14 @@ func parametersGate(in PlanInput, plan ProvisionPlan) Verdict {
 	refs := planned(in, plan)
 	var notes []note
 	if len(refs) > 0 {
-		given, _ := environmentValues(in.To, in.Stage.Environment) // read by PlanProvision already: an error left it no change
+		claims, _ := contract.ClaimsOf(in.To.Bundle.Contract, in.To.Bundle.FS) // read by PlanProvision already: an error left it no change
 		for _, r := range refs {
-			i := slices.IndexFunc(in.To.Bundle.Contract.Configurations, func(c contract.Configuration) bool { return c.Name == r.Name })
-			notes = append(notes, parameterNotes(r, in.To.Bundle.Contract.Configurations[i].Values, given[r.Name], in.Stage.Environment)...)
+			c := claims[slices.IndexFunc(claims, func(c contract.Claim) bool { return c.Configuration == r.Name })]
+			var given any
+			if v, ok := c.Environments[in.Stage.Environment]; ok {
+				given = v
+			}
+			notes = append(notes, parameterNotes(r, c.Values, given, in.Stage.Environment)...)
 		}
 	}
 	return gateVerdict(GateParameters, "every value is inside its offering's parameters", notes)

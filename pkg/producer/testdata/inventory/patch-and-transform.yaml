@@ -1,0 +1,21 @@
+# A Composition whose patch-and-transform step composes an RDS instance and
+# a ConfigMap, and whose auto-ready step composes nothing.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata: {name: small}
+spec:
+  mode: Pipeline
+  pipeline:
+  - step: compose
+    functionRef: {name: function-patch-and-transform}
+    input:
+      apiVersion: pt.fn.crossplane.io/v1beta1
+      kind: Resources
+      resources:
+      - name: db
+        base: {apiVersion: rds.aws.upbound.io/v1beta1, kind: Instance}
+      - name: settings
+        base: {apiVersion: v1, kind: ConfigMap}
+      - name: unset
+  - step: ready
+    functionRef: {name: function-auto-ready}

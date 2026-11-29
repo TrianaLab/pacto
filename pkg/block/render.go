@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
@@ -306,7 +307,7 @@ const CostNone = "none"
 // privileged.
 func privilegedOutside(p param, bound string, got any) *refusal.Refusal {
 	values := fixed(p.node)
-	if got == nil || !schemax.Privileged(bound, nil) || values == nil || slices.ContainsFunc(values, func(v any) bool { return same(v, got) }) {
+	if got == nil || !schemax.Privileged(bound, producer.Privileged()) || values == nil || slices.ContainsFunc(values, func(v any) bool { return same(v, got) }) {
 		return nil
 	}
 	return refusal.New(refusal.TierNotTunable, "parameters."+p.path, fmt.Sprintf("the render sets %s, a field that grants access, to %v, outside the values parameter %s approves", bound, got, p.path))

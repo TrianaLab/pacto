@@ -5,12 +5,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/diff"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
@@ -306,7 +308,7 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	}
 	if !removes(c) {
 		if c.Kind == KindOffering {
-			planned.Refusals = append(planned.Refusals, k.producersOf(ctx, planned)...)
+			planned.Refusals = append(planned.Refusals, k.producersOf(ctx, &planned)...)
 		}
 		planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, &planned)...)
 		var refused []refusal.Refusal
@@ -345,25 +347,69 @@ func (k *Kernel) nameTaken(ctx context.Context, c Change) []refusal.Refusal {
 	return nil
 }
 
-// producersOf checks what produces the offering plan p drafts: the
-// producers its producers file names, each pinned and held by the
-// registry, or a producer the draft hosts itself (a file of patches that
-// set the composed objects from the offering's parameters). An offering
-// with neither is OfferingWithoutProducer.
-func (k *Kernel) producersOf(ctx context.Context, p Plan) []refusal.Refusal {
-	reqs, err := ReadProducers(p.Files[ProducersFile])
+// producersOf checks what produces the offering plan p drafts, through
+// its producers file: a producer per environment the offering is available
+// in (with the availability unread, at least one producer by ref or one
+// the draft hosts, and the plan says availability unread), each pinned and
+// held by the registry; nothing that grants access in creates; and every
+// object kind the draft's hosted files and the named producers' files can
+// create, at any depth, inside creates. An offering naming no producer and
+// hosting none is OfferingWithoutProducer.
+func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
+	b, err := producer.ParseBinding(p.Files[ProducersFile])
 	if err != nil {
 		return []refusal.Refusal{*refusal.New(refusal.ContractInvalid, ProducersFile, err.Error())}
 	}
-	if len(reqs) == 0 && !hostsProducer(p.Files) {
-		return []refusal.Refusal{*refusal.New(refusal.OfferingWithoutProducer, ProducersFile, "the "+p.Name+" offering names no producer in "+ProducersFile+
-			" and hosts none, so nothing would make what a consumer asks for")}
+	available, read := k.availability(ctx, p.Name)
+	if !read {
+		p.Gates = append(p.Gates, GateResult{Gate: "producers", Verdict: availabilityUnread})
 	}
-	var out []refusal.Refusal
+	reqs := requirements(b)
+	out := producer.CheckBinding(b, available)
+	if len(reqs) == 0 && !hostsProducer(p.Files) && len(out) == 0 {
+		out = append(out, *refusal.New(refusal.OfferingWithoutProducer, ProducersFile, "the "+p.Name+" offering names no producer in "+ProducersFile+
+			" and hosts none, so nothing would make what a consumer asks for"))
+	}
+	files := maps.Clone(p.Files)
 	for _, q := range reqs {
-		out = append(out, k.producerRule(ctx, q)...)
+		got, refused := k.producerRule(ctx, q)
+		out = append(out, refused...)
+		for name, data := range got.Files {
+			files["producers/"+q.Name+"/"+name] = data
+		}
 	}
-	return out
+	inv, refused := producer.Inventory(files, k.chartFiles(ctx))
+	return slices.Concat(out, refused, producer.Allowed(inv, b))
+}
+
+// availabilityUnread is the producers gate's verdict when the environments
+// an offering is available in were not read: Unknown, never a pass.
+const availabilityUnread = "availability unread"
+
+// availability is the environments the offering named name is available
+// in, and false when the installation facts hold no availability.
+func (k *Kernel) availability(ctx context.Context, name string) ([]string, bool) {
+	a := k.facts(ctx).Availability
+	if a == nil {
+		return nil, false
+	}
+	return append([]string{}, a[name]...), true
+}
+
+// chartFiles reads the files of the chart a ref pins by digest, through
+// the registry.
+func (k *Kernel) chartFiles(ctx context.Context) producer.ChartReader {
+	return func(ref string) (map[string][]byte, error) {
+		r := ParseRef(strings.TrimPrefix(ref, "oci://"))
+		switch {
+		case r.Digest == "":
+			return nil, errors.New("the chart ref names no digest")
+		case k.o.Registry == nil:
+			return nil, noRegistry()
+		}
+		b, err := k.o.Registry.Resolve(ctx, r)
+		return b.Files, err
+	}
 }
 
 // checkDraft holds the draft plan p would publish to its kind's own suite
@@ -454,7 +500,7 @@ func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan)
 	fresh.Change, fresh.Name = p.Change, cmp.Or(fresh.Name, p.Name)
 	var refused []refusal.Refusal
 	if p.Kind == KindOffering {
-		refused = k.producersOf(ctx, fresh)
+		refused = k.producersOf(ctx, &fresh)
 	}
 	if k.o.Renderer != nil {
 		draft := draftOf(fresh)

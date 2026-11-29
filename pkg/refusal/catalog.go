@@ -90,14 +90,15 @@ const (
 	ObjectNotLabeled       Code = "ObjectNotLabeled"
 
 	// Provision family: the provision gate.
-	OfferingNotAccepted     Code = "OfferingNotAccepted"
-	DestructiveNeedsPerson  Code = "DestructiveNeedsPerson"
-	ProviderCannotSatisfy   Code = "ProviderCannotSatisfy"
-	ProvisionTooLarge       Code = "ProvisionTooLarge"
-	ProvisionNotRunning     Code = "ProvisionNotRunning"
-	EnvironmentNotDeclared  Code = "EnvironmentNotDeclared"
-	WrapWouldChangeWorkload Code = "WrapWouldChangeWorkload"
-	NamespaceNotOwned       Code = "NamespaceNotOwned"
+	OfferingNotAccepted        Code = "OfferingNotAccepted"
+	DestructiveNeedsPerson     Code = "DestructiveNeedsPerson"
+	ProviderCannotSatisfy      Code = "ProviderCannotSatisfy"
+	ProvisionTooLarge          Code = "ProvisionTooLarge"
+	ProvisionNotRunning        Code = "ProvisionNotRunning"
+	EnvironmentNotDeclared     Code = "EnvironmentNotDeclared"
+	WrapWouldChangeWorkload    Code = "WrapWouldChangeWorkload"
+	NamespaceNotOwned          Code = "NamespaceNotOwned"
+	ProducerResourceNotAllowed Code = "ProducerResourceNotAllowed"
 
 	// Parameters family: values outside an offering's parameter space.
 	ParameterNotDeclared      Code = "ParameterNotDeclared"
@@ -338,6 +339,7 @@ var catalog = []Entry{
 	{Code: EnvironmentNotDeclared, Family: FamilyProvision, Meaning: "Pacto checked the environments the contract declares and the one named is not among them", Next: "declare the environment in the contract", MCP: "pacto_edit"},
 	{Code: WrapWouldChangeWorkload, Family: FamilyProvision, Meaning: "Pacto checked the wrapped workload's render against what runs and managing it would change the workload", Next: "align the wrap's values with what runs; the workload stays observe-only until then", MCP: explain},
 	{Code: NamespaceNotOwned, Family: FamilyProvision, Meaning: "Pacto checked who writes a kind the Crossplane adapter may create (a claim or namespaced XR) in a namespace Pacto manages, and it is neither the Crossplane adapter, Crossplane nor break-glass, or Pacto could not tell whether the kind is one; the cluster returns this on kubectl apply", Next: "list the offerings you may consume with pacto fleet offerings --consumable, add one as a dependency of the service contract and run pacto block plan service/<name>", MCP: "pacto_fleet_entities"},
+	{Code: ProducerResourceNotAllowed, Family: FamilyProvision, Meaning: "Pacto checked every object kind the offering's producer can create, at any depth, against the offering's creates list, and one is outside it, grants access or cannot be inventoried", Next: "add the kind to the offering's creates list, or remove it from the producer", MCP: "pacto_block_get"},
 
 	// parameters
 	{Code: ParameterNotDeclared, Family: FamilyParameters, Meaning: "Pacto checked the value against the offering's parameter schema and the field is not declared", Next: "remove the field or pick one the offering declares", MCP: "pacto_check"},
@@ -348,7 +350,7 @@ var catalog = []Entry{
 	{Code: OfferingAcceptanceUnknown, Family: FamilyParameters, Meaning: "Pacto checked the offerings you may consume and the list it read was partial: the offering may exist", Next: "pacto fleet offerings", MCP: "pacto_fleet_search"},
 	{Code: ParameterRequired, Family: FamilyParameters, Meaning: "Pacto checked the values against the offering's parameter schema and a required parameter is missing", Next: "set the parameter the path names", MCP: "pacto_check"},
 	{Code: BlockSignatureUnverified, Family: FamilyParameters, Meaning: "Pacto checked the block's signature and could not verify it, so a person decides whether to use it", Next: "add a template key that signs the block to the trust config (pacto init --from <ref> --trust <file>)", MCP: "pacto_block_get", Person: true},
-	{Code: OfferingWithoutProducer, Family: FamilyParameters, Meaning: "Pacto checked what produces the offering and its bundle neither names a producer in producers.yaml nor hosts one", Next: "name the producer in producers.yaml as {name, ref} pinned to a digest, then plan again", MCP: "pacto_block_get"},
+	{Code: OfferingWithoutProducer, Family: FamilyParameters, Meaning: "Pacto checked what produces the offering and its bundle neither names a producer in producers.yaml nor hosts one", Next: "name a producer per environment in producers.yaml, each ref pinned to a digest, then plan again", MCP: "pacto_block_get"},
 	{Code: ProducerNotFound, Family: FamilyParameters, Meaning: "Pacto checked the registry for the producer the block names and it holds no such repository", Next: "point the producer ref at a published producer, pinned to its digest", MCP: "pacto_block_get"},
 	{Code: ProducerVersionMissing, Family: FamilyParameters, Meaning: "Pacto checked the producer the block names and its repository holds no such version", Next: "pin the producer ref to a version its repository holds", MCP: "pacto_block_get"},
 	{Code: SlotRequired, Family: FamilyParameters, Meaning: "Pacto checked the slots the block declares and a required one is empty", Next: "fill the slot with a block of the kind it names, pinned to its digest", MCP: "pacto_block_get"},

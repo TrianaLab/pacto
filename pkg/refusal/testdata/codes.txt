@@ -85,6 +85,7 @@ ProvisionNotRunning
 EnvironmentNotDeclared
 WrapWouldChangeWorkload
 NamespaceNotOwned
+ProducerResourceNotAllowed
 ParameterNotDeclared
 ParameterOutOfRange
 ParameterSensitive
