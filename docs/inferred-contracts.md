@@ -162,24 +162,23 @@ claimed external:stripe -> oci://ghcr.io/acme/stripe:0.1.0
   signed by alice@acme.com (person), inferredFrom: stripe, no Git write
 ```
 
-`pacto block publish service --start external:<identity>` is [`pacto block publish service --start workload:<name>`](publishing.md#declare-a-running-service)
-for a system with no workload; `pacto block plan` with the same arguments prints the plan. It
+The `external:` start is the [`workload:` start](publishing.md#declare-a-running-service)
+for a system with no workload; `pacto block plan` prints the plan. It
 publishes `service.external` and `service.owner.team`, signed by your Sigstore
 login, with a [record](contract-reference/inferred-record.md#declaration) that
-names `inferredFrom: external:stripe`, to `<registry>/<name>` (the name in
-`service/<name>` or the identity's last segment), never under `pacto-inferred`. Naming the first
+names `inferredFrom: external:stripe`, to `<registry>/<name>` (the
+`service/<name>` name, else the identity's last segment), never under `pacto-inferred`. Naming the first
 owner takes a default approver of the [owner policy](owner-setting.md). An
-agent's `pacto_block_plan` with start `external: {identity: stripe}`, then
-`pacto_block_publish`, writes a `draft-<n>` a person accepts with
-`--from-draft`, over stdio. The External
+agent's `pacto_block_publish` with start `external: {identity: stripe}`
+writes a `draft-<n>` a person accepts with `--from-draft`. The External
 page offers **Claim** in its Owner line.
 
 ## After a claim
 
 The claimed contract wins: the fleet and impact name its owner and explain
 says `EXTERNAL_CLAIMED`. The operator keeps publishing under
-`pacto-inferred/stripe`. A range there stays `unknown` until you point it at
-the claimed repository, as `INFERRED_PROVIDER` then says. A ref-less
+`pacto-inferred/stripe`. A range there stays `unknown` until it points at
+the claimed repository. A ref-less
 `external: true` dependency never resolves to the claimed contract, whose
 versions say nothing about the vendor's API.
 
