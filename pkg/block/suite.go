@@ -71,7 +71,7 @@ type SuiteCheck struct {
 // kernel's ports, not run without them.
 var suite = []SuiteCheck{
 	{n: 1, name: "identity and signature", run: identityCheck, unknown: signerUnknown},
-	{n: 2, name: "closed and bounded", run: closedCheck, unknown: paramsUnread(true)},
+	{n: 2, name: "closed and bounded", run: closedCheck, unknown: closedUnknown},
 	{n: 3, name: "tiers", run: tiersCheck, unknown: paramsUnread(false)},
 	{n: 4, name: "defaults", run: defaultsCheck, unknown: paramsUnread(false)},
 	{n: 5, name: "sensitive", run: sensitiveCheck, unknown: paramsUnread(false)},
@@ -228,6 +228,18 @@ func paramsUnread(say bool) func(context.Context, *Kernel, Block) ([]refusal.Ref
 		}
 		return []refusal.Refusal{*refusal.New(refusal.OfferingSchemaOpen, "configurations", "the parameters were not judged: "+b.ParamsUnread)}, true
 	}
+}
+
+// closedUnknown: check 2 is not run when the parameters were not read, or
+// when what they set is unknown (unknownBindings).
+func closedUnknown(ctx context.Context, k *Kernel, b Block) ([]refusal.Refusal, bool) {
+	if why, unknown := paramsUnread(true)(ctx, k, b); unknown {
+		return why, true
+	}
+	if r := unknownBindings(b); r != nil && len(leafParams(b.Params)) > 0 {
+		return []refusal.Refusal{*r}, true
+	}
+	return nil, false
 }
 
 // closedCheck: the parameters are a closed space (schemax.OpenPaths) and

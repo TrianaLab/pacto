@@ -29,6 +29,11 @@ func checkBindings(ctx context.Context, k *Kernel, spec KindSpec, b Block) (refu
 	if len(params) == 0 {
 		return nil, nil
 	}
+	if unknownBindings(b) != nil {
+		// What each parameter sets is unknown, so whether one grants access
+		// is too: a person decides, and nothing is refused on a guess.
+		return nil, []refusal.Code{refusal.ParameterPrivileged}
+	}
 	var doc map[string]any
 	if spec.Schema != nil {
 		raw, _, err := k.schemaOf(ctx, spec, schemaTarget(b))
@@ -298,8 +303,7 @@ func offeringBindings(b Block, p string) (string, bool) {
 	from := compositeField(p)
 	patches := patchesOf(b.Files)
 	if len(patches) == 0 {
-		reqs, _ := ReadProducers(b.Files[ProducersFile])
-		return from, len(reqs) > 0
+		return from, namesProducerRef(b)
 	}
 	for _, pt := range patches {
 		if pt.from == from {
@@ -310,6 +314,28 @@ func offeringBindings(b Block, p string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// namesProducerRef is whether b's producers file names a producer by ref,
+// one Pacto can resolve; a producer a detection observed is never read.
+func namesProducerRef(b Block) bool {
+	reqs, _ := ReadProducers(b.Files[ProducersFile])
+	return slices.ContainsFunc(reqs, func(q Requirement) bool { return q.Ref != "" })
+}
+
+// unknownBindings is why what an offering's parameters set cannot be read,
+// nil when it can: one that hosts no Composition patches binds through the
+// producer its producers file names by ref, so one naming no producer
+// (OfferingWithoutProducer) or only one a detection observed binds to
+// nothing Pacto reads. Neither is a parameter that sets nothing.
+func unknownBindings(b Block) *refusal.Refusal {
+	if b.Kind != KindOffering || len(patchesOf(b.Files)) > 0 || namesProducerRef(b) {
+		return nil
+	}
+	if reqs, _ := ReadProducers(b.Files[ProducersFile]); len(reqs) > 0 {
+		return refusal.New(refusal.OfferingSchemaOpen, ProducersFile, "the parameter bindings were not judged: the offering names only producers a detection observed, whose schema Pacto never reads")
+	}
+	return refusal.New(refusal.OfferingWithoutProducer, ProducersFile, "the offering neither names a producer nor hosts a Composition, so what each parameter sets is unknown: name its producer in "+ProducersFile)
 }
 
 // unbound is the bindings of a kind whose blocks declare no parameters: a

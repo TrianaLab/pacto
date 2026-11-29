@@ -223,3 +223,31 @@ func TestCompositionPatchBindings(t *testing.T) {
 		t.Fatal("an unknown kind has bindings")
 	}
 }
+
+// TestUnknownBindingsAreNotRun: an offering that hosts no Composition and
+// names no producer by ref (none at all, or only one a detection observed)
+// binds to nothing Pacto reads. Check 2 is not run with that reason, never
+// passed on a guessed binding nor failed with one ParameterNotDeclared per
+// parameter, and every parameter may grant access, so a person decides.
+func TestUnknownBindingsAreNotRun(t *testing.T) {
+	params := schemax.Doc{"type": "object", "additionalProperties": false, "properties": map[string]any{"account": map[string]any{"type": "string"}}}
+	for files, want := range map[string]refusal.Code{
+		"producers:\n  - {name: pg, observed: k8s:db/pg}\n": refusal.OfferingSchemaOpen,
+		"": refusal.OfferingWithoutProducer,
+	} {
+		b := Block{Ref: pinned("reg.io/acme/pg"), Kind: KindOffering, Params: params, Files: map[string][]byte{ProducersFile: []byte(files)}}
+		if refused, person := judge(t, b); len(refused) != 0 || !slices.Equal(person, []refusal.Code{refusal.ParameterPrivileged}) {
+			t.Fatalf("%q: %+v %v", files, refused, person)
+		}
+		res := NewKernel(Options{}).runCheck(t.Context(), suite[1], b, nil)
+		if res.Verdict != VerdictNotRun || len(res.Refusals) != 1 || res.Refusals[0].Code != want {
+			t.Fatalf("%q: %+v", files, res)
+		}
+	}
+	// A producer named by ref defines the composite: the parameter binds to
+	// its composite field.
+	b := Block{Kind: KindOffering, Files: map[string][]byte{ProducersFile: []byte("producers:\n  - {name: pg, ref: " + pinned("reg.io/p/pg").String() + "}\n")}}
+	if at, ok := offeringBindings(b, "account"); !ok || at != "spec.account" || unknownBindings(b) != nil {
+		t.Fatalf("%q %v", at, ok)
+	}
+}

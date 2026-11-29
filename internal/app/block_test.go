@@ -297,14 +297,15 @@ func TestBlockRegistryResolve(t *testing.T) {
 // TestBlockTestThroughTheRealRegistry: pacto block test on the real
 // kernel, which verifies no signature yet, keeps check 1 not run and the
 // report incomplete, never failed; a block pinned by digest alone is judged
-// by the version it declares; an offering that names no producer binds its
-// parameters to nothing, which fails check 2; an offering whose schema is a
-// ref leaves the parameter checks not run.
+// by the version it declares; an offering that names no producer, or only
+// an observed one, leaves what its parameters set unknown, so check 2 is not
+// run with that reason; an offering whose schema is a ref leaves the
+// parameter checks not run.
 func TestBlockTestThroughTheRealRegistry(t *testing.T) {
 	e := newCreateEnv(t, nil)
 	k := e.svc.BlockKernel()
 	rep := k.Test(t.Context(), block.Ref{Repo: e.host + "/acme/postgresql", Digest: e.pg}, block.TestOptions{})
-	if rep.Verdict != block.VerdictFailed || rep.Checks[1].Refusals[0].Code != refusal.ParameterNotDeclared {
+	if rep.Verdict != block.VerdictIncomplete || rep.Checks[1].Verdict != block.VerdictNotRun || rep.Checks[1].Refusals[0].Code != refusal.OfferingWithoutProducer {
 		t.Fatalf("no producer: %+v", rep)
 	}
 	pg := e.publishBundle(t, e.host+"/acme/pg-observed", "17.0.0", map[string]string{
@@ -314,7 +315,8 @@ func TestBlockTestThroughTheRealRegistry(t *testing.T) {
 		block.ProducersFile:                      "producers:\n  - {name: postgresql, observed: \"k8s:db/postgresql\"}\n",
 	}, nil)
 	rep = k.Test(t.Context(), block.Ref{Repo: e.host + "/acme/pg-observed", Digest: pg}, block.TestOptions{})
-	if rep.Verdict != block.VerdictIncomplete || rep.Checks[0].Verdict != block.VerdictNotRun || rep.Checks[0].Refusals[0].Code != refusal.BlockSignatureUnverified {
+	if rep.Verdict != block.VerdictIncomplete || rep.Checks[0].Verdict != block.VerdictNotRun || rep.Checks[0].Refusals[0].Code != refusal.BlockSignatureUnverified ||
+		rep.Checks[1].Verdict != block.VerdictNotRun || rep.Checks[1].Refusals[0].Code != refusal.OfferingSchemaOpen {
 		t.Fatalf("%+v", rep)
 	}
 	d := e.publishBundle(t, e.host+"/acme/refd", "1.0.0", map[string]string{
