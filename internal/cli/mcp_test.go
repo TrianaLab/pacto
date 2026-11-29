@@ -703,7 +703,7 @@ func TestMCPImpactStdioReadsDelivery(t *testing.T) {
 	}
 }
 
-var fileTools = []string{"pacto_create", "pacto_edit", "pacto_check"}
+var fileTools = []string{"pacto_edit", "pacto_check"}
 
 // builtTools builds the server the flags select and lists its tool names.
 func builtTools(t *testing.T, args []string, flags map[string]string) map[string]bool {

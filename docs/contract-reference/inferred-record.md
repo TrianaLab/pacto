@@ -365,7 +365,7 @@ example.
 
 ## When Pacto writes it
 
-- `pacto init` and the MCP tool `pacto_create` (with `pactify: true`) on a
+- `pacto init` and the MCP tool `pacto_block_plan` (start `scratch` with a `dir`) on a
   folder that holds a `pactoVersion: "2.5"` `pacto.yaml` say how many values
   it declares and how many Pacto completed. They write no file: the record is
   generated, so a committed copy would go stale on the next commit.

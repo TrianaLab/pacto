@@ -8,59 +8,59 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 
 | Code | What Pacto checked | Next | MCP |
 |---|---|---|---|
-| `PlanStale` | Pacto checked that the intent digest passed is the one of the plan as it stands now, and the plan had changed | plan again, review the fresh plan and pass its intent digest | `pacto_declare {"dry_run":true} or pacto_delivery_operation_plan` |
-| `IntentRequired` | Pacto checked that a write carries the intent digest of a reviewed plan, and none was passed | plan with --dry-run, review the plan, then write with its intent digest | `pacto_declare {"dry_run":true}` |
+| `PlanStale` | Pacto checked that the intent digest passed is the one of the plan as it stands now, and the plan had changed | plan again, review the fresh plan and pass its intent digest | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}} or pacto_delivery_operation_plan` |
+| `IntentRequired` | Pacto checked that a write carries the intent digest of a reviewed plan, and none was passed | plan with --dry-run, review the plan, then write with its intent digest | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
 | `WorkloadNotFound` | Pacto checked the clusters it reads for the workload the declaration names and found none | `pacto fleet search <service>` | `pacto_fleet_search` |
 | `WorkloadAmbiguous` | Pacto checked the clusters it reads for the workload the declaration names and found more than one | `pacto declare <service> --namespace <namespace>` | `pacto_fleet_search` |
-| `AlreadyDeclared` | Pacto checked the registry for a declared version of the service and found one | `pacto accept <service>` | `pacto_accept {"dry_run":true}` |
-| `RangeNotProposed` | Pacto checked what the clusters it reads propose for the accepted range and found no proposal | `pacto declare <service> --registry <registry>` | `pacto_declare {"dry_run":true}` |
-| `NoRegistry` | Pacto checked for a registry to write to and none was given or configured | pass --registry &lt;oci repository&gt; | `pacto_declare {"dry_run":true}` |
-| `RegistryUnreadable` | Pacto checked the registry before writing and could not read it | check the registry address and your credentials, then plan again | `pacto_declare {"dry_run":true}` |
-| `VersionConflict` | Pacto checked that the version it writes is still free and another write took it first | plan again on the version the registry now holds | `pacto_declare {"dry_run":true}` |
-| `SignerNotAllowed` | Pacto checked that the signer may write this version and it may not | sign as a publisher the installation allows, or ask its owner to allow the signer | `pacto_declare {"dry_run":true}` |
-| `SignerUnverified` | Pacto checked the signature of the version it starts from and could not verify it | `pacto declare <service> --registry <registry> --verbose` | `pacto_declare {"dry_run":true}` |
-| `DraftNotFound` | Pacto checked the registry for the draft named and found none | `pacto accept <service> --dry-run` | `pacto_accept {"dry_run":true}` |
-| `ExecuteNeedsStdio` | Pacto checked where the write runs: writing with this key runs only over stdio on your machine | run the write from the CLI or a stdio MCP server | `pacto_declare {"dry_run":true}` |
-| `BaselineNeedsMigration` | Pacto checked the version a declaration starts from and it needs a migration first | `pacto migrate` | `pacto_declare {"dry_run":true}` |
-| `BundleRepoMismatch` | Pacto checked that the bundle belongs to the repository it writes to and it does not | pass the --registry the service publishes to | `pacto_declare {"dry_run":true}` |
-| `RepositoryUnknown` | Pacto checked for the Git repository of the service and found none | pass --repository &lt;url&gt; | `pacto_declare {"dry_run":true}` |
-| `RepositoryUnconfirmed` | Pacto checked that the Git repository of the service is confirmed and it is only inferred | pass --repository &lt;url&gt; to confirm it | `pacto_declare {"dry_run":true}` |
-| `GitHostUnknown` | Pacto checked the Git host of the repository and it knows no pull request API for it | open the pull request by hand from the written draft | `pacto_declare {"dry_run":true}` |
-| `GitTokenMissing` | Pacto checked for a Git token to open the pull request with and found none | set GITHUB_TOKEN or GITLAB_TOKEN and run the declaration again | `pacto_declare {"dry_run":true}` |
-| `PullRequestFailed` | Pacto checked the pull request it opened and the Git host refused it | open the pull request by hand from the written draft | `pacto_declare {"dry_run":true}` |
-| `PullRequestNeedsLocalToken` | Pacto checked where the pull request runs: it runs only where your Git token is | `pacto declare <service> --pr` | `pacto_declare {"dry_run":true}` |
-| `NotAllowed` | Pacto checked that the caller may make this change and the cluster says they may not | ask a person who may update the workload to run the command | `pacto_declare {"dry_run":true}` |
-| `ReviewFailed` | Pacto checked who the caller is with the cluster and the review failed | sign in again, then retry | `pacto_declare {"dry_run":true}` |
-| `AcceptNothingProposed` | Pacto checked the draft for proposed changes and found none to accept | `pacto declare <service> --registry <registry>` | `pacto_declare {"dry_run":true}` |
-| `FieldNotAcceptable` | Pacto checked the fields of the request and one is not accepted for this subject | drop the field and plan again | `pacto_declare {"dry_run":true}` |
-| `BreakNotAnnounced` | Pacto checked whether the accepted change breaks consumers and the break is not announced | `pacto accept <service> --break <provider>@<version> --from <provider checkout>` | `pacto_accept {"dry_run":true}` |
+| `AlreadyDeclared` | Pacto checked the registry for a declared version of the service and found one | `pacto accept <service>` | `pacto_block_plan {"kind":"service","name":"<service>","accept":[]}` |
+| `RangeNotProposed` | Pacto checked what the clusters it reads propose for the accepted range and found no proposal | `pacto declare <service> --registry <registry>` | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `NoRegistry` | Pacto checked for a registry to write to and none was given or configured | pass --registry &lt;oci repository&gt; | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `RegistryUnreadable` | Pacto checked the registry before writing and could not read it | check the registry address and your credentials, then plan again | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `VersionConflict` | Pacto checked that the version it writes is still free and another write took it first | plan again on the version the registry now holds | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `SignerNotAllowed` | Pacto checked that the signer may write this version and it may not | sign as a publisher the installation allows, or ask its owner to allow the signer | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `SignerUnverified` | Pacto checked the signature of the version it starts from and could not verify it | `pacto declare <service> --registry <registry> --verbose` | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `DraftNotFound` | Pacto checked the registry for the draft named and found none | `pacto accept <service> --dry-run` | `pacto_block_plan {"kind":"service","name":"<service>","accept":[]}` |
+| `ExecuteNeedsStdio` | Pacto checked where the write runs: writing with this key runs only over stdio on your machine | run the write from the CLI or a stdio MCP server | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `BaselineNeedsMigration` | Pacto checked the version a declaration starts from and it needs a migration first | `pacto migrate` | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `BundleRepoMismatch` | Pacto checked that the bundle belongs to the repository it writes to and it does not | pass the --registry the service publishes to | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `RepositoryUnknown` | Pacto checked for the Git repository of the service and found none | pass --repository &lt;url&gt; | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `RepositoryUnconfirmed` | Pacto checked that the Git repository of the service is confirmed and it is only inferred | pass --repository &lt;url&gt; to confirm it | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `GitHostUnknown` | Pacto checked the Git host of the repository and it knows no pull request API for it | open the pull request by hand from the written draft | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `GitTokenMissing` | Pacto checked for a Git token to open the pull request with and found none | set GITHUB_TOKEN or GITLAB_TOKEN and run the declaration again | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `PullRequestFailed` | Pacto checked the pull request it opened and the Git host refused it | open the pull request by hand from the written draft | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `PullRequestNeedsLocalToken` | Pacto checked where the pull request runs: it runs only where your Git token is | `pacto declare <service> --pr` | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `NotAllowed` | Pacto checked that the caller may make this change and the cluster says they may not | ask a person who may update the workload to run the command | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `ReviewFailed` | Pacto checked who the caller is with the cluster and the review failed | sign in again, then retry | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `AcceptNothingProposed` | Pacto checked the draft for proposed changes and found none to accept | `pacto declare <service> --registry <registry>` | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `FieldNotAcceptable` | Pacto checked the fields of the request and one is not accepted for this subject | drop the field and plan again | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `BreakNotAnnounced` | Pacto checked whether the accepted change breaks consumers and the break is not announced | `pacto accept <service> --break <provider>@<version> --from <provider checkout>` | `pacto_block_plan {"kind":"service","name":"<service>","accept":[]}` |
 | `NotPublished` | Pacto checked the registry for the published version and found none | `pacto publish` | `pacto_publish_plan` |
-| `PersonSigningUnavailable` | Pacto checked for a person's signing login and this host offers none | run pacto accept &lt;service&gt; on your own machine | `pacto_accept {"dry_run":true}` |
-| `OwnerRequired` | Pacto checked that the claim names its owning team and it names none | `pacto claim <identity> --owner <team>` | `pacto_declare {"dry_run":true}` |
-| `ExternalMismatch` | Pacto checked the repository of the claim and it holds another external system | `pacto claim <identity> --name <another service>` | `pacto_declare {"dry_run":true}` |
+| `PersonSigningUnavailable` | Pacto checked for a person's signing login and this host offers none | run pacto accept &lt;service&gt; on your own machine | `pacto_block_plan {"kind":"service","name":"<service>","accept":[]}` |
+| `OwnerRequired` | Pacto checked that the claim names its owning team and it names none | `pacto claim <identity> --owner <team>` | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `ExternalMismatch` | Pacto checked the repository of the claim and it holds another external system | `pacto claim <identity> --name <another service>` | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
 | `ExternalUnknown` | Pacto checked the external identity the claim names and found none | `pacto fleet search <identity>` | `pacto_fleet_search` |
-| `ClaimRepositoryInferred` | Pacto checked where the claim publishes and it would publish under the inferred namespace | pass --registry &lt;oci repository&gt; outside pacto-inferred | `pacto_declare {"dry_run":true}` |
+| `ClaimRepositoryInferred` | Pacto checked where the claim publishes and it would publish under the inferred namespace | pass --registry &lt;oci repository&gt; outside pacto-inferred | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
 | `OfferingInvalid` | Pacto checked the offering contract and it does not validate | `pacto validate <offering>` | `pacto_check` |
 | `OfferingSchemaOpen` | Pacto checked that the offering's parameters are a closed space and they are open | close the offering's parameter schema (additionalProperties: false) and publish it again | `pacto_check` |
-| `OfferingSourceInvalid` | Pacto checked the source of the offering and it is no contribution | pass --from &lt;contribution ref&gt; | `pacto_declare {"dry_run":true}` |
-| `OfferingSourceUnverified` | Pacto checked the producer signature of the offering and no producer key verified it | ask the producer to sign the offering with a key the installation trusts | `pacto_declare {"dry_run":true}` |
-| `OfferingMismatch` | Pacto checked the name the bundle offers and it is another offering | accept the offering the bundle names | `pacto_declare {"dry_run":true}` |
-| `VersionRequired` | Pacto checked that the acceptance names a version and it names none | pass --version &lt;semver&gt; | `pacto_declare {"dry_run":true}` |
+| `OfferingSourceInvalid` | Pacto checked the source of the offering and it is no contribution | pass --from &lt;contribution ref&gt; | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `OfferingSourceUnverified` | Pacto checked the producer signature of the offering and no producer key verified it | ask the producer to sign the offering with a key the installation trusts | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `OfferingMismatch` | Pacto checked the name the bundle offers and it is another offering | accept the offering the bundle names | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `VersionRequired` | Pacto checked that the acceptance names a version and it names none | pass --version &lt;semver&gt; | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
 | `TemplateNotFound` | Pacto checked the template catalog for the template named and found none | `pacto fleet search <template>` | `pacto_fleet_search` |
 | `TemplateCatalogUnset` | Pacto checked for a template catalog to read and none is configured | configure the installation's template catalog | `pacto_fleet_search` |
 | `TemplateCatalogUnavailable` | Pacto checked the template catalog and could not read it | retry once the template catalog is reachable | `pacto_fleet_search` |
-| `TemplateNameInvalid` | Pacto checked the template name and no contract carries it | pick a lower-case name of at most 63 characters | `pacto_declare {"dry_run":true}` |
-| `TemplateNameTaken` | Pacto checked the template name and a service already holds it | pick another name | `pacto_declare {"dry_run":true}` |
-| `TemplateSourceUnverified` | Pacto checked where the golden path comes from and it is outside the catalog the installation configured | accept the golden path from the configured catalog | `pacto_declare {"dry_run":true}` |
-| `ServiceExists` | Pacto checked the registry for the service name and a service already holds it | pick another service name | `pacto_create_service {"dry_run":true}` |
+| `TemplateNameInvalid` | Pacto checked the template name and no contract carries it | pick a lower-case name of at most 63 characters | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `TemplateNameTaken` | Pacto checked the template name and a service already holds it | pick another name | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `TemplateSourceUnverified` | Pacto checked where the golden path comes from and it is outside the catalog the installation configured | accept the golden path from the configured catalog | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `ServiceExists` | Pacto checked the registry for the service name and a service already holds it | pick another service name | `pacto_block_plan {"kind":"golden-path","name":"<service>","start":{"golden_path":"<ref>"}}` |
 | `GoldenPathNotDeclared` | Pacto checked the golden paths your view declares and the one named is not among them | `pacto fleet search --template` | `pacto_fleet_search` |
 | `GoldenPathUnknown` | Pacto checked the golden path named and could not resolve it | `pacto fleet search --template` | `pacto_fleet_search` |
-| `RepositoryOutsideRegistry` | Pacto checked the repository of the created service and it is outside the installation registry | `pacto init --from <golden path>` | `pacto_create_service {"dry_run":true}` |
-| `DraftNotOffered` | Pacto checked how a shared dashboard claims: it claims only with the person's own signature, so it offers no draft | `pacto claim <identity> --owner <team> --draft` | `pacto_declare {"dry_run":true}` |
+| `RepositoryOutsideRegistry` | Pacto checked the repository of the created service and it is outside the installation registry | `pacto init --from <golden path>` | `pacto_block_plan {"kind":"golden-path","name":"<service>","start":{"golden_path":"<ref>"}}` |
+| `DraftNotOffered` | Pacto checked how a shared dashboard claims: it claims only with the person's own signature, so it offers no draft | `pacto claim <identity> --owner <team> --draft` | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
 | `OWNER_SIGNER_NOT_PERSON` | Pacto checked who sets the owner: an agent, CI or workload identity never sets one, whoever it acts for | a person of the owning team runs pacto accept &lt;service&gt; | `pacto_delivery_get` |
-| `OWNER_SIGNER_NOT_ALLOWED` | Pacto checked the owner policy and the signer is no member of the current owner and no default approver | a member of the current owning team runs pacto accept &lt;service&gt; | `pacto_declare {"dry_run":true}` |
-| `OWNER_POLICY_UNVERIFIED` | Pacto checked for a verified owner policy and read none, so who may set the owner is unknown | publish a signed owner policy, then plan again | `pacto_declare {"dry_run":true}` |
-| `OWNER_SIGNER_UNVERIFIED` | Pacto checked the signer of the bundle or of the owner before it and could not verify it | `pacto declare <service> --registry <registry> --verbose` | `pacto_declare {"dry_run":true}` |
+| `OWNER_SIGNER_NOT_ALLOWED` | Pacto checked the owner policy and the signer is no member of the current owner and no default approver | a member of the current owning team runs pacto accept &lt;service&gt; | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `OWNER_POLICY_UNVERIFIED` | Pacto checked for a verified owner policy and read none, so who may set the owner is unknown | publish a signed owner policy, then plan again | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `OWNER_SIGNER_UNVERIFIED` | Pacto checked the signer of the bundle or of the owner before it and could not verify it | `pacto declare <service> --registry <registry> --verbose` | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
 | `BlockRefNotPinned` | Pacto checked that every block a block requires is pinned to a digest and one names only a tag or a range | pin the reference to its digest with pacto lock | `pacto_block_get` |
 | `BlockCycle` | Pacto checked what the blocks require of each other and a block requires itself through the others | remove one requirement of the cycle the path names | `pacto_block_get` |
 
@@ -229,7 +229,7 @@ These codes say Pacto could not finish a call; a call that fails may or may not 
 |---|---|---|---|
 | `ArgumentInvalid` | An argument of the call is missing or not valid | fix the argument the path names and call again | the same tool with a valid argument |
 | `InterfaceUnavailable` | The interface the tool calls is not available from this server | `pacto fleet get <service>` | `pacto_fleet_get` |
-| `CallFailed` | Pacto could not finish the call; whether it wrote anything is unknown | read back before you retry: pacto declare &lt;service&gt; --registry &lt;registry&gt; or pacto delivery get &lt;operation&gt; | `pacto_delivery_get, pacto_fleet_get or pacto_declare {"dry_run":true}` |
+| `CallFailed` | Pacto could not finish the call; whether it wrote anything is unknown | read back before you retry: pacto declare &lt;service&gt; --registry &lt;registry&gt; or pacto delivery get &lt;operation&gt; | `pacto_delivery_get, pacto_fleet_get or pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
 | `CursorExpired` | The snapshot the cursor was issued against is gone, so its next page cannot be read | run the command again without --cursor | the same tool without cursor |
 | `CursorInvalid` | The cursor does not decode or was issued for other arguments | pass the nextCursor value unchanged with the same filters | the same tool with the nextCursor value and the same arguments |
 | `FeedbackRateLimited` | Pacto counted this caller's feedback reports in the last hour and the limit is reached | report again after the time the message names | `pacto_feedback after the time the message names` |

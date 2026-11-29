@@ -837,21 +837,6 @@ func TestRemoteMCPFleetOnlyCaller(t *testing.T) {
 	})
 }
 
-// TestRemoteMCPFleetOnlyCallerCannotDeclare: pacto_declare and pacto_accept
-// read the caller's own client, so the fleet-only server registers neither;
-// a caller with a credential still lists pacto_declare.
-func TestRemoteMCPFleetOnlyCallerCannotDeclare(t *testing.T) {
-	w := newRemoteFleet(t, newCredentiallessAuth())
-	names := remoteToolNames(t, w.h, "viewer")
-	expect(t, !slices.Contains(names, "pacto_declare") && !slices.Contains(names, "pacto_accept"), "fleet-only tools: %v", names)
-	for _, tool := range []string{"pacto_declare", "pacto_accept"} {
-		rec := post(t, w.h, "viewer", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"`+tool+`","arguments":{}}}`)
-		text := rec.Body.String()
-		expect(t, rec.Code == http.StatusOK && strings.Contains(text, "unknown tool"), "%s for a fleet-only caller: %d %s", tool, rec.Code, text)
-	}
-	expect(t, slices.Contains(remoteToolNames(t, w.h, "good"), "pacto_declare"), "a credentialed caller lists pacto_declare")
-}
-
 // tokenPathServe is the dashboard's token path: no issuer, no fixed resource.
 func tokenPathServe(t *testing.T) http.Handler {
 	t.Helper()
@@ -893,21 +878,4 @@ func TestFleetOnlyModesHint(t *testing.T) {
 	expect(t, m.Delivery == nil && m.Bundle == nil && m.DeliveryHidden, "fleet-only modes serve delivery: %+v", m)
 	expect(t, !fleetOnlyModes(pactomcp.Modes{}, "").DeliveryHidden, "a host with no delivery hides none")
 	expect(t, strings.HasSuffix(m.FleetOnlyHint, "--audience pacto-dashboard --audience https://kubernetes.default.svc"), "hint: %s", m.FleetOnlyHint)
-}
-
-// TestRemoteCreatorRefusesABadTrustConfig: with a registry and the fleet
-// view, pacto_create_service reads the trust file at start, and an
-// unreadable one fails it.
-func TestRemoteCreatorRefusesABadTrustConfig(t *testing.T) {
-	d := deliveryDeps("system:serviceaccount:agents:bot", nil)
-	d.clusterConfig = func() (*rest.Config, error) { return &rest.Config{Host: "https://k"}, nil }
-	cmd := newMCPCommand(app.NewService(nil, nil), "v", d)
-	cmd.SetContext(t.Context())
-	for k, v := range map[string]string{"delivery-trust": filepath.Join(t.TempDir(), "absent"), "fleet": "true", "registry": "ghcr.io/acme",
-		"declare-registry-config": emptyDockerConfig(t)} {
-		expect(t, cmd.Flags().Set(k, v) == nil, "flag %s", k)
-	}
-	s := mcpServe{auth: &fakeMCPAuth{exchange: true}}
-	err := remoteCallerFor(cmd, app.NewService(nil, nil), "v", nil, d, &s)
-	expect(t, err != nil && strings.Contains(err.Error(), "absent"), "an unreadable trust file was accepted: %v", err)
 }

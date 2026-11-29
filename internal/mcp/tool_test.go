@@ -116,14 +116,11 @@ func ptr[T any](v T) *T { return &v }
 
 func TestAuthoringToolHints(t *testing.T) {
 	tools := listTools(t, mustNew("test", Authoring{}, Modes{}))
-	edit, create := tools["pacto_edit"].Annotations, tools["pacto_create"].Annotations
+	edit := tools["pacto_edit"].Annotations
 	if edit.DestructiveHint == nil || !*edit.DestructiveHint {
 		t.Errorf("pacto_edit removes entries in place: destructiveHint must be true, got %v", edit.DestructiveHint)
 	}
-	if create.DestructiveHint == nil || *create.DestructiveHint {
-		t.Errorf("pacto_create only adds files: destructiveHint must be false, got %v", create.DestructiveHint)
-	}
-	for name, a := range map[string]*mcpsdk.ToolAnnotations{"pacto_edit": edit, "pacto_create": create, "pacto_check": tools["pacto_check"].Annotations} {
+	for name, a := range map[string]*mcpsdk.ToolAnnotations{"pacto_edit": edit, "pacto_check": tools["pacto_check"].Annotations} {
 		if a.OpenWorldHint == nil || !*a.OpenWorldHint {
 			t.Errorf("%s follows references: openWorldHint must be true", name)
 		}

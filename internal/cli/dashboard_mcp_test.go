@@ -205,7 +205,7 @@ func newDashMCP(t *testing.T) (*dashMCPWorld, http.Handler) {
 func TestDashboardMCPViewerTokenIsFleetOnly(t *testing.T) {
 	w, h := newDashMCP(t)
 	names := remoteToolNames(t, h, "viewer")
-	expect(t, slices.Contains(names, "pacto_fleet_status") && !hasPrefixed(names, "pacto_delivery_") && !slices.Contains(names, "pacto_declare"),
+	expect(t, slices.Contains(names, "pacto_fleet_status") && !hasPrefixed(names, "pacto_delivery_") && !slices.Contains(names, "pacto_block_publish"),
 		"viewer tools: %v", names)
 	caller := remoteCapabilitiesCaller(t, h, "viewer")
 	expect(t, caller["fleetOnly"] == true && caller["writes"] == false && caller["user"] == viewerSA, "viewer caller: %v", caller)

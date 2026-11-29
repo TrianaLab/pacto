@@ -254,18 +254,16 @@ one.
 
 ## From an agent
 
-The MCP tool `pacto_create` with `pactify: true` and `paths` plans the same
-contracts for an agent. It plans only, unless the agent sets `dry_run` to
-false ([AI assistants](mcp-integration.md)).
+The MCP tool `pacto_block_plan` with kind `service` and start `scratch` and a
+`dir` plans the contract of one folder for an agent and writes nothing
+([AI assistants](mcp-integration.md)). Several folders or a whole cluster are
+drafted with `pacto init` on the command line.
 
-- With `cluster`, it takes `max_items`, `call_window` and `continue`, the
-  `--max-items`, `--call-window` and `--continue` flags. A read stopped by
-  `max_items` returns `continue`, and the next call passes it back to resume
-  the read.
-- `pacto_declare` plans a declaration of a running workload. An agent's write
-  is a `draft-<n>` tag, and the person it acts for accepts it with
+- `pacto_block_plan` with start `workload` plans a declaration of a running
+  workload, and `pacto_block_publish` writes it as a `draft-<n>` tag the
+  person it acts for accepts with
   `pacto declare <workload> --from-draft draft-<n>`
-  ([the agent write contract](mcp-reference.md#declare-a-running-service)).
+  ([plan and publish a block](mcp-reference.md#plan-and-publish-a-block)).
 
 ## Declare a running workload
 

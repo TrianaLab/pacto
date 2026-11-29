@@ -212,7 +212,7 @@ func TestFleetAttentionUnownedExternalRow(t *testing.T) {
 	res := &fleet.AttentionList{Count: 1, Total: 1, Items: []fleet.AttentionItem{{
 		Entity: fleet.EntityRef{Kind: fleet.KindExternal, Key: "twilio"}, Severity: "info", Code: "UNOWNED_EXTERNAL", Category: "unowned",
 		Label: "twilio: 4 services use it", Summary: "Twilio has no owner", NextStep: "Claim twilio for a team",
-		NextAction: &fleet.NextAction{Verb: "claim", Tool: "pacto_declare", CLI: "pacto claim twilio --owner <team>"},
+		NextAction: &fleet.NextAction{Verb: "claim", Tool: "pacto_block_plan", CLI: "pacto claim twilio --owner <team>"},
 	}}}
 	if err := printFleetAttention(cmd, res, "text"); err != nil {
 		t.Fatal(err)

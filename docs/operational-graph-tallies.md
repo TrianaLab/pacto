@@ -223,11 +223,11 @@ named only when the answering server registers it.
   `MISSING_READINESS`, `DEPENDENCY_RANGE_UNSATISFIED`, `GOLDEN_PATH_DEPLOYED`,
   `INFERRED_REPLACED`, an `UNCONTRACTED_CALLER` with no workload Pacto can
   name and a range that excludes a provider's successor.
-- `declare` (`pacto_declare`, `pacto declare <workload> --namespace <ns>`) on
+- `declare` (`pacto_block_plan`, `pacto declare <workload> --namespace <ns>`) on
   an inferred service's `INFERRED_PROVIDER` and an `UNCONTRACTED_CALLER` whose
   workload Pacto can name. The dashboard links it to the inferred service's
   [Declare panel](dashboard-service-page.md#declare-an-inferred-service).
-- `claim` (`pacto_declare`, `pacto claim <identity> --owner <team>`) on
+- `claim` (`pacto_block_plan`, `pacto claim <identity> --owner <team>`) on
   `UNOWNED_EXTERNAL` and an unclaimed external system's `INFERRED_PROVIDER`
   ([claim an external system](inferred-contracts.md#claim-an-external-system)).
   A claimed one's `INFERRED_PROVIDER` carries `edit-contract`, to point the

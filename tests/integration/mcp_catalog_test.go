@@ -254,7 +254,7 @@ func TestMCPCatalogDiscoveryOverStdio(t *testing.T) {
 		t.Fatalf("ListTools: %v", err)
 	}
 	// The complete list, not the catalog family of it. The shipped binary must
-	// not reach pacto_create or pacto_edit here: both write contract files, and
+	// not reach pacto_edit here: it writes contract files, and
 	// this server was asked for read-only discovery.
 	var toolNames []string
 	for _, tool := range tools.Tools {

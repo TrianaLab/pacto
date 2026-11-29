@@ -118,16 +118,15 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 		out.Modes = append(out.Modes, "publish")
 		out.Writes = true // pacto_publish pushes to the registry
 	}
-	out.Writes = out.Writes || out.Caller.Writes || localWrites(a, m)
+	out.Writes = out.Writes || out.Caller.Writes || localWrites(m)
 	out.Installation = q.Installation(in)
 	return out, nil
 }
 
-// localWrites reports the writes that need no fleet or delivery: pacto_declare
-// and pacto_accept write drafts over stdio only, and the block tools write
-// when allowed.
-func localWrites(a Authoring, m Modes) bool {
-	return ((a.Declare != nil || a.Accept != nil) && !a.Remote) || (m.Blocks != nil && m.Blocks.Writes)
+// localWrites reports the writes that need no fleet or delivery: the block
+// tools write when allowed.
+func localWrites(m Modes) bool {
+	return m.Blocks != nil && m.Blocks.Writes
 }
 
 // fleetInstallation is what a fleet server adds to in: what the operator
@@ -145,18 +144,8 @@ func fleetInstallation(ctx context.Context, opts FleetOptions, in *fleet.Install
 
 // authoringNames are the contract tools registerTools adds for a.
 func authoringNames(a Authoring) []string {
-	names := []string{"pacto_create", "pacto_edit", "pacto_check", "pacto_schema"}
 	if a.Remote {
-		names = names[3:]
+		return []string{"pacto_schema"}
 	}
-	if a.Declare != nil {
-		names = append(names, "pacto_declare")
-	}
-	if a.Accept != nil && !a.Remote {
-		names = append(names, "pacto_accept")
-	}
-	if a.CreateService != nil && a.Remote {
-		names = append(names, "pacto_create_service")
-	}
-	return names
+	return []string{"pacto_edit", "pacto_check", "pacto_schema"}
 }

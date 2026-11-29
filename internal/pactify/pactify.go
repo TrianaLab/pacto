@@ -1,4 +1,4 @@
-// Package pactify is what `pacto init` and the pacto_create MCP tool do to a
+// Package pactify is what `pacto init` and the pacto_block_plan scratch start do to a
 // folder. An empty folder gets a blank contract with the owner, domain and
 // registry the caller gave. A folder that already
 // holds a service gets a contract read from its Dockerfile and Kubernetes

@@ -436,7 +436,7 @@ func TestInferredProviderAttentionNextActionDeclare(t *testing.T) {
 	// A service under the signer rule is declared with pacto declare.
 	items = inferredItems(t, ledgerFleet(t, "^9.0.0", []string{"9.0.0"}, map[string]bool{"9.0.0": true}))
 	if len(items) != 1 || items[0].NextStep != "Declare a contract for ledger with pacto declare, then point the ranges at it" ||
-		items[0].NextAction == nil || *items[0].NextAction != (NextAction{Verb: "declare", Tool: "pacto_declare", CLI: "pacto declare ledger"}) {
+		items[0].NextAction == nil || *items[0].NextAction != (NextAction{Verb: "declare", Tool: "pacto_block_plan", CLI: "pacto declare ledger"}) {
 		t.Errorf("service items = %+v", items)
 	}
 }
@@ -469,7 +469,7 @@ func TestNextActionEnums(t *testing.T) {
 	f, _ := reflect.TypeFor[NextAction]().FieldByName("Verb")
 	g, _ := reflect.TypeFor[NextAction]().FieldByName("Tool")
 	verbs, tools := strings.Split(f.Tag.Get("enum"), ","), strings.Split(g.Tag.Get("enum"), ",")
-	if !slices.Equal(verbs, []string{"edit-contract", "declare", "accept", "claim", "approve-cluster"}) || !slices.Equal(tools, []string{"pacto_edit", "pacto_declare", "pacto_accept"}) {
+	if !slices.Equal(verbs, []string{"edit-contract", "declare", "accept", "claim", "approve-cluster"}) || !slices.Equal(tools, []string{"pacto_edit", "pacto_block_plan"}) {
 		t.Errorf("enums %v %v", verbs, tools)
 	}
 	for _, a := range []*NextAction{editContract(), declareAction("x", "")} {

@@ -1976,7 +1976,7 @@ export function installScaleFixture(): void {
       // longnext (512-S7): the catalog shape at its longest, a 200-character next command,
       // path, closest value and MCP tool.
       const long = mode === 'longnext' ? { cli: `${command} --accept ${'payments-service-'.repeat(12)}`.slice(0, 200), path: `owner.team/${'settlement-reconciliation-'.repeat(8)}`.slice(0, 200),
-        closest: `team-${'billing-ledger-'.repeat(14)}`.slice(0, 200), mcp: `pacto_declare ${'{"dry_run":true}'.repeat(12)}`.slice(0, 200) } : {};
+        closest: `team-${'billing-ledger-'.repeat(14)}`.slice(0, 200), mcp: `pacto_block_plan ${'{"kind":"service"}'.repeat(12)}`.slice(0, 200) } : {};
       return { signing: { mode: 'none', reason: longName('a token sign-in signs nothing') }, write: { available: false, reason: longName('the installation gave the dashboard no push credential: run the command') }, command,
         refusal: { code: 'OWNER_SIGNER_NOT_ALLOWED', message: `${who} may not set the owner of ${name}: ${longName('the owner policy names who may')}`, command: `${command} --accept ${longName('payments-service')}`, path: 'owner.team', ...long } };
     }
@@ -2032,7 +2032,7 @@ export function installScaleFixture(): void {
       const p = CREATE_OFFERINGS.find((x) => x.offering === o.offering)?.parameters.find((x) => x.path === k);
       if (!p || typeof v !== 'number' || p.maximum === undefined || v <= p.maximum) return [];
       return [{ code: 'ParameterOutOfRange', field: `configurations[database].values.${k}`, message: `${k} is ${v}, above the maximum ${p.maximum} the offering allows`, closest: p.maximum,
-        cli: `${init} --set 'configurations[0].values.${k}=${p.maximum}'`, mcp: JSON.stringify({ offerings: [{ offering: o.offering, values: k.split('.').reduceRight<unknown>((v, part) => ({ [part]: v }), p.maximum) }] }) }];
+        cli: `${init} --set 'configurations[0].values.${k}=${p.maximum}'`, mcp: JSON.stringify({ values: { [o.offering]: k.split('.').reduceRight<unknown>((v, part) => ({ [part]: v }), p.maximum) } }) }];
     }));
     if (refusals.length) return { status: 200, body: { ...base, refusals } };
     const repo = `ghcr.io/${longName('acme')}/${name}`;

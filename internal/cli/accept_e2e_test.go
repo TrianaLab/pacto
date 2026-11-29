@@ -102,34 +102,32 @@ func (e *acceptE2E) accept(t *testing.T, args ...string) (app.AcceptResult, *app
 	return got.AcceptResult, got.Refusal, err
 }
 
-// agentDraft plans and drafts every proposed range through pacto_accept
-// over stdio and returns the plan's answer and the run's.
-func (e *acceptE2E) agentDraft(t *testing.T) (pactomcp.WriteResult, pactomcp.WriteResult) {
+// agentDraft plans accepting every proposed range through pacto_block_plan
+// over stdio, publishes its draft through pacto_block_publish and returns
+// the plan's intent digest.
+func (e *acceptE2E) agentDraft(t *testing.T) string {
 	t.Helper()
-	args := map[string]any{"service": "oci://" + e.repo, "proposed": true}
-	plan, res := callTool(t, stdioDeclareServer(t), "pacto_accept", args)
-	if res.IsError || plan.IntentDigest == "" || plan.Executed {
-		t.Fatalf("%+v %s", plan, res.Content[0].(*mcpsdk.TextContent).Text)
+	server := stdioBlockServer(t)
+	plan, res := callTool(t, server, "pacto_block_plan", map[string]any{"kind": "service", "name": "oci://" + e.repo,
+		"accept": []any{map[string]any{"field": ""}}})
+	digest, _ := plan["intentDigest"].(string)
+	if res.IsError || digest == "" {
+		t.Fatalf("%v %s", plan, res.Content[0].(*mcpsdk.TextContent).Text)
 	}
-	args["dry_run"], args["intent_digest"], args["on_behalf_of"] = false, plan.IntentDigest, "ana"
-	run, res := callTool(t, stdioDeclareServer(t), "pacto_accept", args)
-	if res.IsError || !run.Executed || run.Draft == nil || run.Draft.Tag != "pacto-accept-draft-1" || run.Draft.Signed {
-		t.Fatalf("%+v %s", run, res.Content[0].(*mcpsdk.TextContent).Text)
+	run, res := callTool(t, server, "pacto_block_publish", map[string]any{"intent_digest": digest, "on_behalf_of": "ana"})
+	if ref, _ := run["ref"].(string); res.IsError || run["written"] != true || !strings.Contains(ref, "pacto-accept-draft-1") {
+		t.Fatalf("%v %s", run, res.Content[0].(*mcpsdk.TextContent).Text)
 	}
-	return plan, run
+	return digest
 }
 
-// The same plan drafts through pacto_accept and signs through pacto accept
-// --draft, with the same intent digest.
+// The same plan drafts through pacto_block_publish and signs through pacto
+// accept --draft, with the same intent digest.
 func TestAcceptAsAgentAndAsPerson(t *testing.T) {
 	e := newAcceptE2E(t)
-	plan, run := e.agentDraft(t)
-	draft := e.repo + ":pacto-accept-draft-1"
-	if run.AcceptCLI != "pacto accept oci://"+e.repo+" --draft "+draft {
-		t.Fatal(run.AcceptCLI)
-	}
-	res, refusal, err := e.accept(t, "--draft", draft)
-	if err != nil || refusal != nil || !res.Executed || res.Plan.IntentDigest != plan.IntentDigest || res.Signer.Subject != "ana@acme.com" ||
+	digest := e.agentDraft(t)
+	res, refusal, err := e.accept(t, "--draft", e.repo+":pacto-accept-draft-1")
+	if err != nil || refusal != nil || !res.Executed || res.Plan.IntentDigest != digest || res.Signer.Subject != "ana@acme.com" ||
 		res.State != impact.AcceptCounted || res.Draft != "" || res.Plan.OnBehalfOf != "ana" || e.logins != 1 {
 		t.Fatalf("%v %+v %+v", err, refusal, res)
 	}

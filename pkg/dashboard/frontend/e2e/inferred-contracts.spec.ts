@@ -26,7 +26,7 @@ function inferredAttention() {
       summary: 'Range checked against an inferred contract',
       reason: "card-payments pins a compatibility range on stripe's inferred contract, which lives under pacto-inferred; Pacto never checks a range against it",
       nextStep: 'Claim stripe with pacto claim stripe --owner <team>, then point the ranges at the claimed contract',
-      nextAction: { verb: 'claim', tool: 'pacto_declare', cli: 'pacto claim stripe --owner <team>' },
+      nextAction: { verb: 'claim', tool: 'pacto_block_plan', cli: 'pacto claim stripe --owner <team>' },
     }, ...(doc.items ?? [])];
     doc.total = (doc.total ?? 0) + 1;
     doc.count = (doc.count ?? 0) + 1;

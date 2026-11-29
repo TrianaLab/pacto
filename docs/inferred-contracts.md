@@ -169,8 +169,9 @@ login, with a [record](contract-reference/inferred-record.md#declaration) that
 names `inferredFrom: external:stripe`, to `<registry>/<name>` (`--name` or the
 identity's last segment), never under `pacto-inferred`. Naming the first
 owner takes a default approver of the [owner policy](owner-setting.md). An
-agent's `pacto_declare` with `service: external:stripe` writes a `draft-<n>` a
-person accepts with `--from-draft`; over HTTP it only plans. The External
+agent's `pacto_block_plan` with start `external: {identity: stripe}`, then
+`pacto_block_publish`, writes a `draft-<n>` a person accepts with
+`--from-draft`, over stdio. The External
 page offers **Claim** in its Owner line.
 
 ## After a claim

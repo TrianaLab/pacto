@@ -135,7 +135,7 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 		opts.SubscribeHandler, opts.UnsubscribeHandler = state.hub.subscribeHandlers(&server, m.Fleet.Opts.View, dw)
 	}
 	server = newBareServer(version, opts)
-	registerTools(server, version, a, editOptions(a, m))
+	registerTools(server, a, editOptions(a, m))
 	if m.Fleet != nil {
 		registerFleetTools(server, src, m.Fleet.Opts, servedBy(a, m))
 	}
@@ -189,6 +189,9 @@ func registerAgentFlows(server *mcpsdk.Server, src FleetQuerySource, m Modes) {
 // mode, in registration order.
 func instructionsFor(a Authoring, m Modes) string {
 	parts := []string{baseFor(a)}
+	if m.Blocks != nil {
+		parts = append(parts, blockSentence(m.Blocks))
+	}
 	if m.Fleet != nil {
 		parts = append(parts, fleetInstructions)
 		if m.Fleet.Opts.Stats != nil {
@@ -214,7 +217,7 @@ func instructionsFor(a Authoring, m Modes) string {
 	return strings.Join(append(parts, capabilitiesInstructions), "\n\n")
 }
 
-// editOptions is what pacto_edit and pacto_create add on a server with modes
+// editOptions is what pacto_edit adds on a server with modes
 // m: the edit's impact over the fleet snapshot (narrowed to the caller's view,
 // as pacto_impact is) when m serves pacto_impact, and the tools a and m
 // register. pacto_edit registers only over stdio, so the view has no token to
@@ -256,11 +259,16 @@ func heldVersion(view *fleet.ServiceView, version string) bool {
 }
 
 // servedBy reports whether a server with contract tools a and modes m
-// registers one of the tools an edit's chain or a next action names.
+// registers one of the tools an edit's chain or a next action names. A
+// next action's pacto_block_plan declares, claims or accepts, which a
+// server that plans only new contracts (Plans without Writes) refuses, so
+// only a block server that writes counts for it.
 func servedBy(a Authoring, m Modes) func(string) bool {
 	authoring := authoringNames(a)
 	return func(tool string) bool {
 		switch tool {
+		case "pacto_block_plan":
+			return m.Blocks != nil && m.Blocks.Writes
 		case "pacto_publish_plan", "pacto_publish":
 			return m.publish
 		case "pacto_delivery_operation_plan":

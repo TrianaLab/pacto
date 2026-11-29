@@ -1199,7 +1199,7 @@ type AttentionItem struct {
 // own permissions still decide whether the operation happens.
 type NextAction struct {
 	Verb string `json:"verb" enum:"edit-contract,declare,accept,claim,approve-cluster" doc:"The operation. edit-contract changes the contract of the item's service. declare writes a declared contract for a workload only an inferred one describes. accept accepts the proposed ranges of a service. claim declares a contract for an external system. approve-cluster approves a pending cluster"`
-	Tool string `json:"tool,omitempty" enum:"pacto_edit,pacto_declare,pacto_accept" doc:"The MCP tool that performs the operation, set only when the server answering registers it"`
+	Tool string `json:"tool,omitempty" enum:"pacto_edit,pacto_block_plan" doc:"The MCP tool that performs the operation, set only when the server answering registers it"`
 	CLI  string `json:"cli" doc:"The CLI command a person runs for this step"`
 }
 
@@ -1275,7 +1275,7 @@ func declareAction(name, namespace string) *NextAction {
 	if namespace != "" {
 		cli += " --namespace " + namespace
 	}
-	return &NextAction{Verb: "declare", Tool: "pacto_declare", CLI: cli}
+	return &NextAction{Verb: "declare", Tool: "pacto_block_plan", CLI: cli}
 }
 
 // uncontractedAction is the action of an uncontracted caller: declare the

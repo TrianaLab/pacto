@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -448,5 +449,58 @@ func TestKernelAcceptEntryPoints(t *testing.T) {
 	opts.Intent, opts.Ref = "", e.host+"/acme/none"
 	if res, err := e.svc.KernelAccept(t.Context(), opts); err == nil || res == nil {
 		t.Fatalf("%+v %v", res, err)
+	}
+}
+
+// TestServiceScratchStart: a scratch start with only a name and an owner
+// drafts the two-line contract that names them, reading no folder, and a
+// name or owner outside the pattern is refused.
+func TestServiceScratchStart(t *testing.T) {
+	k := NewService(nil, nil).BlockKernel()
+	plan := func(name, owner string) (block.Plan, error) {
+		return k.PlanChange(t.Context(), block.Change{Kind: block.KindService, Name: name, Owner: owner, Start: &block.Start{Scratch: &block.Scratch{}}})
+	}
+	p, err := plan("payments", "team-payments")
+	if err != nil || p.Name != "payments" || !strings.HasPrefix(p.IntentDigest, "sha256:") ||
+		string(p.Declarations) != "service:\n  {name: payments, owner: {team: team-payments}}\n" {
+		t.Fatalf("%s %s %v", p.Declarations, p.IntentDigest, err)
+	}
+	if _, err := contract.Parse(strings.NewReader(string(p.Declarations))); err != nil {
+		t.Fatalf("the blank draft does not parse: %v", err)
+	}
+	if p, err := plan("payments", ""); err != nil || string(p.Declarations) != "service:\n  {name: payments}\n" {
+		t.Fatalf("%s %v", p.Declarations, err)
+	}
+	for _, c := range [][2]string{{"", "team-payments"}, {"payments", "Team Payments"}} {
+		if _, err := plan(c[0], c[1]); err == nil {
+			t.Errorf("%v planned", c)
+		}
+	}
+}
+
+// TestServiceScratchStartFromFolder: a scratch start with a folder plans it
+// as pacto init does and writes nothing; a file is refused, and no scratch
+// draft publishes: the person writes the files and runs pacto publish.
+func TestServiceScratchStartFromFolder(t *testing.T) {
+	k := NewService(nil, nil).BlockKernel()
+	dir := t.TempDir()
+	if err := os.WriteFile(dir+"/Dockerfile", []byte("FROM scratch\nEXPOSE 8080\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := block.Change{Kind: block.KindService, Name: "payments", Owner: "team-payments", Start: &block.Start{Scratch: &block.Scratch{Dir: dir}}}
+	p, err := k.PlanChange(t.Context(), c)
+	if err != nil || !strings.Contains(string(p.Declarations), "name: payments") || p.Files["pacto.yaml"] == nil {
+		t.Fatalf("%v %v", p.Files, err)
+	}
+	if _, err := os.Stat(dir + "/pacto.yaml"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("planning a folder wrote its pacto.yaml")
+	}
+	c.Start.Scratch.Dir = dir + "/Dockerfile"
+	if _, err := k.PlanChange(t.Context(), c); err == nil {
+		t.Fatal("a file planned as a folder")
+	}
+	_, err = k.Publish(t.Context(), block.Plan{Kind: block.KindService, IntentDigest: "sha256:a", Change: c}, block.Approval{})
+	if r, ok := refusal.As(err); !ok || !strings.Contains(r.Message, "pacto publish") {
+		t.Fatal(err)
 	}
 }

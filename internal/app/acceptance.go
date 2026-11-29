@@ -435,7 +435,7 @@ type AcceptOptions struct {
 	// writes a draft on behalf of OnBehalfOf.
 	Signing    declareSigning
 	OnBehalfOf string
-	// Agent is a run on an agent's behalf (pacto_accept): it writes a
+	// Agent is a run on an agent's behalf (pacto_block_publish): it writes a
 	// draft and never logs a person in.
 	Agent bool
 	// Draft is an acceptance draft (<repo>:pacto-accept-draft-<n>) a

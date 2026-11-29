@@ -198,7 +198,7 @@ pacto accept oci://ghcr.io/acme/reports --proposed --intent sha256:...
 - Only a record signed by the service's declared owner (its DRI or an email
   contact) counts. One by anybody else reads `waiting for the owner of
   reports` with who may accept. A key, an ambient OIDC token in CI or an
-  agent through `pacto_accept` writes a `pacto-accept-draft-<n>` that a
+  agent through `pacto_block_publish` writes a `pacto-accept-draft-<n>` that a
   person accepts with `--draft`.
 - A counted range reads `accepted` in the `Ranges:` line. The next
   `pacto ci --publish` pins it into the published `pacto.yaml`, where it reads

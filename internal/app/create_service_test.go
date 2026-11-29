@@ -446,7 +446,7 @@ func TestCreateCollectsEveryRefusal(t *testing.T) {
 			t.Errorf("closest %v", r.Closest)
 		}
 		if !strings.HasSuffix(r.CLI, " --set 'configurations[0].values.storageGi=500'") || !strings.HasPrefix(r.CLI, "pacto init invoices --from ") ||
-			r.MCP != `{"offerings":[{"offering":"postgresql","values":{"storageGi":500}}]}` {
+			r.MCP != `{"values":{"postgresql":{"storageGi":500}}}` {
 			t.Errorf("%+v", r)
 		}
 	}
@@ -1045,10 +1045,10 @@ func TestCreateHelpers(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	if r := createRefusal(validationRefusal("environments[prod].values.size", "5"), 0, "db", "pg", "x"); r.Path != "environments[prod].db.size" ||
-		r.MCP != `{"offerings":[{"offering":"pg","environments":{"prod":{"size":5}}}]}` {
+		r.MCP != `{"environments":{"prod":{"pg":{"size":5}}}}` {
 		t.Fatalf("%+v", r)
 	}
-	if r := createRefusal(validationRefusal("values.size", "small"), 0, "db", "pg", "x"); r.MCP != `{"offerings":[{"offering":"pg","values":{"size":"small"}}]}` {
+	if r := createRefusal(validationRefusal("values.size", "small"), 0, "db", "pg", "x"); r.MCP != `{"values":{"pg":{"size":"small"}}}` {
 		t.Fatalf("%+v", r)
 	}
 	// A value with no closest keeps no fix: never the catalog's pacto_check

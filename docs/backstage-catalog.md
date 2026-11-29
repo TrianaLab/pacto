@@ -176,8 +176,9 @@ Backstage" stays the way to scaffold code from it. The owner Backstage names
 is a plan note: declare `service.owner` in a later version. `pacto block publish` with the same
 arguments and `--intent <digest>` signs the bundle at `<registry>/<name>`.
 
-An agent calls `pacto_declare` with `service: template:<namespace>/<name>` and
-writes a draft a person accepts with `--from-draft`. The dashboard's **Accept
+An agent calls `pacto_block_plan` with kind `golden-path` and start
+`inferred: <namespace>/<name>`, then `pacto_block_publish`, and writes a draft
+a person accepts with `--from-draft`. The dashboard's **Accept
 as golden path** button opens the same plan.
 
 Pacto accepts a template only when:

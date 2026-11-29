@@ -18,8 +18,9 @@ import (
 // data the kernel reads, so no tool here knows one kind from another.
 type BlockMode struct {
 	Kernel *block.Kernel
-	// Writes registers pacto_block_plan and pacto_block_publish.
-	Writes bool
+	// Writes registers pacto_block_plan and pacto_block_publish; Plans
+	// registers pacto_block_plan alone, for a server that writes nothing.
+	Writes, Plans bool
 	// Caller, when set, is ctx carrying what the kernel's planners read of
 	// the caller for change c (its cluster client and signer); nil passes
 	// ctx as it is.
@@ -63,8 +64,11 @@ func blockToolNames(b *BlockMode) []string {
 		return nil
 	}
 	names := []string{"pacto_block_list", "pacto_block_get", "pacto_block_check", "pacto_block_test"}
+	if b.Writes || b.Plans {
+		names = append(names, "pacto_block_plan")
+	}
 	if b.Writes {
-		names = append(names, "pacto_block_plan", "pacto_block_publish")
+		names = append(names, "pacto_block_publish")
 	}
 	return names
 }
@@ -237,13 +241,16 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 		r, err := jsonResult(k.Test(ctx, ref))
 		return r, nil, err
 	})
+	if b.Writes || b.Plans {
+		registerBlockPlan(server, b, plans)
+	}
 	if b.Writes {
-		registerBlockWrites(server, b, plans)
+		registerBlockPublish(server, b, plans)
 	}
 }
 
-// registerBlockWrites adds pacto_block_plan and pacto_block_publish.
-func registerBlockWrites(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
+// registerBlockPlan adds pacto_block_plan.
+func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_block_plan",
 		Annotations: readOnly(true),
@@ -269,6 +276,10 @@ func registerBlockWrites(server *mcpsdk.Server, b *BlockMode, plans *blockPlans)
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a block.ChangeArgs) (*mcpsdk.CallToolResult, any, error) {
 		return blockPlan(ctx, req, b, plans, a)
 	})
+}
+
+// registerBlockPublish adds pacto_block_publish.
+func registerBlockPublish(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_block_publish",
 		Annotations: writes(false, false, true),
@@ -481,4 +492,10 @@ func (b *BlockMode) withCaller(ctx context.Context, c block.Change, a block.Appr
 		return ctx, nil
 	}
 	return b.Caller(ctx, c, a)
+}
+
+// onBehalfOfRequired refuses a draft that names nobody it is written for.
+func onBehalfOfRequired() *refusal.Refusal {
+	return refusal.New(refusal.ArgumentInvalid, "on_behalf_of", "on_behalf_of is required to write a draft: name the person you act for "+
+		"(asserted, never verified, and never a service account)")
 }

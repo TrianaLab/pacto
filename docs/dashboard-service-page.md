@@ -256,7 +256,7 @@ service**, a fold closed by default.
   your behalf. A shared dashboard saves drafts only with its own push
   credential; without one the panel shows the reason and the command.
 - **Accept a draft.** **Accept** on a draft written by `pacto declare --draft`,
-  an agent through `pacto_declare` or this panel first shows that draft's own
+  an agent through `pacto_block_publish` or this panel first shows that draft's own
   plan, with every change nothing backs, and then signs it. A draft that
   changed since you read it is refused as stale. Drafts never become versions.
 - **The command.** The panel always shows the CLI command that does the same

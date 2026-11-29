@@ -94,7 +94,7 @@ func (o CreateOffering) provides(repo string) bool {
 // the path it is at (configurations[<name>].values.<key> or
 // environments[<env>].<configuration>.<key>), the closest valid value (or
 // the values an enum or class allows) and the pacto init and
-// pacto_create_service fixes.
+// pacto_block_plan fixes.
 type CreateRefusal = refusal.Refusal
 
 // CreatePlan is what a create adds to a plan: the golden path and its
@@ -668,9 +668,18 @@ func nested(dotted string, v any) map[string]any {
 	return out
 }
 
-// mcpPick is the pacto_create_service argument fragment that sets p.
+// mcpPick is the pacto_block_plan argument fragment that sets p: its
+// values under the offering, once or per environment, as the golden-path
+// start reads them.
 func mcpPick(p OfferingPick) string {
-	data, _ := json.Marshal(map[string]any{"offerings": []OfferingPick{p}}) // ponytail: decoded values always marshal
+	args := map[string]any{}
+	if p.Values != nil {
+		args["values"] = map[string]any{p.Offering: p.Values}
+	}
+	for env, v := range p.Environments {
+		args["environments"] = map[string]any{env: map[string]any{p.Offering: v}}
+	}
+	data, _ := json.Marshal(args) // ponytail: decoded values always marshal
 	return string(data)
 }
 

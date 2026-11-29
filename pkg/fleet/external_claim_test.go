@@ -244,7 +244,7 @@ func TestUnownedExternalItem(t *testing.T) {
 		Summary:    "External system has no owner",
 		Reason:     "checkout uses Stripe, and no declared contract claims it",
 		NextStep:   "Claim stripe for a team with pacto claim stripe --owner <team>; until then it is routed to the installation's default approvers (routing only; it grants no right)",
-		NextAction: &NextAction{Verb: "claim", Tool: "pacto_declare", CLI: "pacto claim stripe --owner <team>"},
+		NextAction: &NextAction{Verb: "claim", Tool: "pacto_block_plan", CLI: "pacto claim stripe --owner <team>"},
 		rank:       1,
 	}
 	if len(items) != 1 || !reflect.DeepEqual(items[0], want) {

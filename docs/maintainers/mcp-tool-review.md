@@ -12,15 +12,14 @@ keep, merge or rename, with the reason. The tests in
 registers and this page does not list fails `TestToolReviewListsEveryTool`.
 
 The count comes from `tools/list` over the widest composition: a stdio
-server with the fleet, delivery, declare, accept, stats and cluster modes, a
-server over HTTP with service creation, the publish server and the catalog
-server. Tools a bundle's interfaces generate are the service's own and are
+server with the fleet, delivery, building-block, stats and cluster modes, a
+server over HTTP, the publish server and the catalog server. Tools a bundle's interfaces generate are the service's own and are
 not counted.
 
 | Count | Tools | Aliases |
 |---|---|---|
 | Before the review | 49 | 0 |
-| After the review | 56 | 1 |
+| After the review | 52 | 1 |
 
 ## Naming pattern
 
@@ -39,14 +38,6 @@ under naming exceptions. `TestToolNamesFollowPattern` checks it.
 - `pacto_capabilities`: it spans every area; it says what this server serves.
 - `pacto_skill`: bundle servers only; it serves one bundle's domain skills.
   Pacto's own agent context is a separate resource.
-- `pacto_create`: replaced by the building-block tools before this release
-  ships.
-- `pacto_create_service`: replaced by the building-block tools before this
-  release ships.
-- `pacto_declare`: replaced by the building-block tools before this release
-  ships.
-- `pacto_accept`: replaced by the building-block tools before this release
-  ships.
 
 ## Descriptions
 
@@ -87,15 +78,11 @@ with the same handler and annotations, and its description reads
 | `pacto_block_plan` | keep | Plans any block change through the kernel and writes nothing. |
 | `pacto_block_publish` | keep | Writes the draft of the plan a person reviewed, by its intent digest. |
 | `pacto_block_test` | keep | Runs a block's conformance suite. |
-| `pacto_accept` | keep | Accepts proposed ranges or an announced break for the newest version. |
 | `pacto_capabilities` | keep | Says what this server serves; an agent reads it before it plans. |
 | `pacto_catalog_revision` | keep | Reads one revision by its full identity on the catalog server. |
 | `pacto_check` | keep | Validates a contract file as CI does. |
 | `pacto_cluster_list` | rename to `pacto_fleet_clusters` | It lists fleet clusters: the fleet area plus a plural object, as `pacto_fleet_entities` reads. |
 | `pacto_fleet_clusters` | keep | The new name of `pacto_cluster_list`. |
-| `pacto_create` | keep | Writes a new contract file; replaced by the building-block tools before this release ships. |
-| `pacto_create_service` | keep | Plans a service from a golden path over HTTP; replaced by the building-block tools before this release ships. |
-| `pacto_declare` | keep | Declares a running workload; replaced by the building-block tools before this release ships. |
 | `pacto_delivery_autonomy` | keep | Reports how much delivery runs without a person. |
 | `pacto_delivery_blame` | keep | Says who put a version in place on a Stage. |
 | `pacto_delivery_caller` | keep | Says who the API server says the caller is. |
@@ -138,3 +125,24 @@ with the same handler and annotations, and its description reads
 | `pacto_schema` | keep | Serves the contract format. |
 | `pacto_skill` | keep | One bundle's domain skills. |
 | `pacto_stats` | keep | Totals over run records. |
+
+## Removed in 5.0.0
+
+The building-block tools replaced every per-kind write tool in the core
+major. None keeps an alias.
+
+| Tool | Decision | Replaced by |
+|---|---|---|
+| `pacto_create` | removed | `pacto_block_plan` with kind `service` and start `scratch` (with `dir`, a folder read as `pacto init` reads it) |
+| `pacto_declare` | removed | `pacto_block_plan` with start `workload`, `external` or `inferred`, then `pacto_block_publish` |
+| `pacto_accept` | removed | `pacto_block_plan` with `accept`, then `pacto_block_publish` |
+| `pacto_create_service` | removed | `pacto_block_plan` with kind `golden-path` and start `golden_path`, then `pacto_block_publish` |
+
+`pacto_platform_blocks`, `pacto_settings_plan`, `pacto_settings_apply` and
+`pacto_adopt_plan` were folded into the building-block tools before any
+release and never shipped.
+
+| Count | Tools |
+|---|---|
+| Before the removal | 56 |
+| After the removal | 52 |

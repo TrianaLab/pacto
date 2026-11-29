@@ -17,16 +17,16 @@ import (
 const toolReviewPath = "../../docs/maintainers/mcp-tool-review.md"
 
 // widestTools are the Pacto tools of every server mode: a stdio server with
-// fleet, delivery, declare, accept, stats and clusters, a server over HTTP
-// with service creation, the publish server and the catalog server. A
-// bundle's generated tools are the service's own and are left out.
+// fleet, delivery, blocks, stats and clusters, a server over HTTP, the
+// publish server and the catalog server. A bundle's generated tools are
+// the service's own and are left out.
 func widestTools(t *testing.T) map[string]*mcpsdk.Tool {
 	t.Helper()
 	cat, _ := platformCatalog(t)
 	out := map[string]*mcpsdk.Tool{}
 	for _, s := range []*mcpsdk.Server{
-		mustNew("test", Authoring{Declare: stubDeclarer{}, Accept: stubAcceptor{}}, composedModes(t, true)),
-		mustNew("test", Authoring{Remote: true, CreateService: stubCreator{}}, Modes{}),
+		mustNew("test", Authoring{}, composedModes(t, true)),
+		mustNew("test", Authoring{Remote: true}, Modes{}),
 		NewPublishServer("test", func(context.Context, PublishArgs, bool) (*publish.Result, error) { return nil, nil }, Authoring{}),
 		NewCatalogServer("test", cat),
 	} {
@@ -193,6 +193,26 @@ func TestDeprecatedAliasesAnswer(t *testing.T) {
 		got, want := callToolOn(t, server, alias, map[string]any{}), callToolOn(t, server, target, map[string]any{})
 		if got.IsError || !reflect.DeepEqual(got.StructuredContent, want.StructuredContent) {
 			t.Errorf("%s answers %s, %s answers %s", alias, resultText(t, got), target, resultText(t, want))
+		}
+	}
+}
+
+// removedTools are the per-kind write tools the block family replaced in
+// the core major, with no alias.
+var removedTools = []string{"pacto_declare", "pacto_accept", "pacto_create", "pacto_create_service"}
+
+// TestRemovedToolsAreGone: no server lists a removed tool, and calling one
+// answers the SDK's unknown-tool error.
+func TestRemovedToolsAreGone(t *testing.T) {
+	tools := widestTools(t)
+	server := mustNew("test", Authoring{}, composedModes(t, true))
+	for _, name := range removedTools {
+		if tools[name] != nil {
+			t.Errorf("%s is still registered", name)
+		}
+		_, err := catalogSession(t, server).CallTool(t.Context(), &mcpsdk.CallToolParams{Name: name, Arguments: map[string]any{}})
+		if err == nil || !strings.Contains(err.Error(), "unknown tool") {
+			t.Errorf("calling %s: %v", name, err)
 		}
 	}
 }

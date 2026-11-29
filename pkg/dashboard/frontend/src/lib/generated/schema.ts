@@ -2310,7 +2310,7 @@ export interface components {
             parameters: components["schemas"]["Fleet.OfferingParameter"][] | null;
             /** Format: int64 */
             parametersTotal: number;
-            /** @description More fields than are listed: set the rest with pacto init --values or pacto_create_service */
+            /** @description More fields than are listed: set the rest with pacto init --values or pacto_block_plan */
             parametersTruncated?: boolean;
             /** @description The golden path requests it; any other is added when a value is set on it */
             requested: boolean;
@@ -5325,7 +5325,7 @@ export interface components {
             offering: string;
             /** @description The producer that contributed the inferred offering */
             producer: string;
-            /** @description The oci:// ref of the newest record: the start an acceptance takes (pacto block plan offering/<name> --start inferred:<ref>, pacto_declare from) */
+            /** @description The oci:// ref of the newest record: the start an acceptance takes (pacto block plan offering/<name> --start inferred:<ref>, pacto_block_plan start inferred) */
             ref?: string;
         };
         "Fleet.InferredPort": {
@@ -6110,7 +6110,7 @@ export interface components {
              * @description The MCP tool that performs the operation, set only when the server answering registers it
              * @enum {string}
              */
-            tool?: "pacto_edit" | "pacto_declare" | "pacto_accept";
+            tool?: "pacto_edit" | "pacto_block_plan";
             /**
              * @description The operation. edit-contract changes the contract of the item's service. declare writes a declared contract for a workload only an inferred one describes. accept accepts the proposed ranges of a service. claim declares a contract for an external system. approve-cluster approves a pending cluster
              * @enum {string}

@@ -19,7 +19,8 @@ import (
 func mcpCallTool(t *testing.T, svc *app.Service, toolName string, args map[string]any) *mcpsdk.CallToolResult {
 	t.Helper()
 	ctx := context.Background()
-	server, _ := pactomcp.New("test-e2e", pactomcp.Authoring{Validate: svc.ValidationReport}, pactomcp.Modes{})
+	server, _ := pactomcp.New("test-e2e", pactomcp.Authoring{Validate: svc.ValidationReport},
+		pactomcp.Modes{Blocks: &pactomcp.BlockMode{Kernel: svc.BlockKernel(), Writes: true}})
 	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "e2e-client", Version: "1.0"}, nil)
 
 	t1, t2 := mcpsdk.NewInMemoryTransports()
@@ -55,54 +56,30 @@ func mcpResultText(t *testing.T, result *mcpsdk.CallToolResult) string {
 	return tc.Text
 }
 
+// TestMCPCreate: pacto_block_plan with kind service and start scratch
+// drafts a new contract from a name and an owner, and writes nothing.
 func TestMCPCreate(t *testing.T) {
 	t.Parallel()
 	svc := app.NewService(nil, nil)
-
 	dir := t.TempDir()
-	outPath := filepath.Join(dir, "payments")
-
-	result := mcpCallTool(t, svc, "pacto_create", map[string]any{
-		"name":        "payments",
-		"path":        outPath,
-		"description": "REST API backed by postgres",
+	result := mcpCallTool(t, svc, "pacto_block_plan", map[string]any{
+		"kind": "service", "name": "payments", "owner": "team-payments", "start": map[string]any{"scratch": map[string]any{}},
 	})
 	text := mcpResultText(t, result)
-	assertContains(t, text, "payments")
-	assertContains(t, text, "pacto.yaml")
-
-	// Verify files were created
-	if _, err := os.Stat(filepath.Join(outPath, "pacto.yaml")); err != nil {
-		t.Errorf("expected pacto.yaml to exist: %v", err)
+	if result.IsError {
+		t.Fatalf("pacto_block_plan scratch: %s", text)
 	}
-}
-
-func TestMCPCreateDryRun(t *testing.T) {
-	t.Parallel()
-	svc := app.NewService(nil, nil)
-
-	result := mcpCallTool(t, svc, "pacto_create", map[string]any{
-		"name":    "dry-run-svc",
-		"dry_run": true,
-	})
-	text := mcpResultText(t, result)
-	assertContains(t, text, "dry-run-svc")
-
-	var parsed struct {
-		FileCount int `json:"fileCount"`
-	}
-	if err := json.Unmarshal([]byte(text), &parsed); err != nil {
-		t.Fatalf("expected valid JSON: %v", err)
-	}
-	if parsed.FileCount != 0 {
-		t.Errorf("expected fileCount=0 for dry run, got %d", parsed.FileCount)
+	assertContains(t, text, "name: payments")
+	assertContains(t, text, "team: team-payments")
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Errorf("a plan wrote files: %v", entries)
 	}
 }
 
 func TestMCPCreateMissingName(t *testing.T) {
 	t.Parallel()
 	svc := app.NewService(nil, nil)
-	result := mcpCallTool(t, svc, "pacto_create", map[string]any{})
+	result := mcpCallTool(t, svc, "pacto_block_plan", map[string]any{"kind": "service", "start": map[string]any{"scratch": map[string]any{}}})
 	if !result.IsError {
 		t.Error("expected IsError for missing name")
 	}
@@ -168,53 +145,6 @@ func TestMCPCommandExtraArgs(t *testing.T) {
 	_, err := runCommand(t, nil, "mcp", "extra-arg")
 	if err == nil {
 		t.Error("expected error for extra args")
-	}
-}
-
-// TestMCPCreateFromGoldenPath: the shipped `pacto mcp` over stdio creates a
-// service from a golden path directory, records its origin and reports steps.
-func TestMCPCreateFromGoldenPath(t *testing.T) {
-	t.Setenv("PACTO_DELIVERY_TRUST", "")
-	bin := buildPactoBinary(t)
-	root := t.TempDir()
-	path := filepath.Join(root, "paths", "http-service")
-	if err := os.MkdirAll(filepath.Join(path, "interfaces"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	writeFile(t, filepath.Join(path, "pacto.yaml"), "pactoVersion: \"2.4\"\nservice:\n  name: http-service\n  version: 1.0.0\n"+
-		"  owner: {team: platform}\n  summary: An HTTP API\n  template:\n    plugins:\n      - {name: dockerfile, description: A Dockerfile}\n"+
-		"interfaces:\n  - {name: api, type: openapi, ref: interfaces/openapi.yaml}\n")
-	writeFile(t, filepath.Join(path, "interfaces", "openapi.yaml"), "openapi: 3.0.0\ninfo: {title: api, version: 1.0.0}\npaths: {}\n")
-	session, _, stderr := catalogStdioSession(t, bin, t.TempDir())
-	defer session.Close()
-
-	out := filepath.Join(root, "gift-cards")
-	res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_create", Arguments: map[string]any{
-		"from": path, "name": "gift-cards", "owner": "checkout", "domain": "commerce", "path": out,
-		"set": `["service.summary=Gift card balances"]`,
-	}})
-	if err != nil {
-		t.Fatalf("CallTool: %v\nstderr:\n%s", err, stderr)
-	}
-	text := mcpResultText(t, res)
-	if res.IsError {
-		t.Fatalf("pacto_create from: %s", text)
-	}
-	assertContains(t, text, `"mode":"template"`)
-	assertContains(t, text, "a directory carries no signature")
-	assertContains(t, text, `"name":"dockerfile"`)
-	data, err := os.ReadFile(filepath.Join(out, "pacto.yaml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"name: gift-cards", "team: checkout", "domain: commerce", "summary: Gift card balances", "origin:", "ref: ../paths/http-service", "digest: sha256:"} {
-		assertContains(t, string(data), want)
-	}
-	if strings.Contains(string(data), "template:") {
-		t.Errorf("the created contract keeps the template marker:\n%s", data)
-	}
-	if _, err := os.Stat(filepath.Join(out, "interfaces", "openapi.yaml")); err != nil {
-		t.Errorf("the path's files were not copied: %v", err)
 	}
 }
 

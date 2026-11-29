@@ -37,7 +37,7 @@ type actionRow struct {
 // adoptionRows pins the action of every adoption attention code, one row per
 // branch. A row's want always has a cli.
 func adoptionRows() []actionRow {
-	declare := func(cli string) *NextAction { return &NextAction{Verb: "declare", Tool: "pacto_declare", CLI: cli} }
+	declare := func(cli string) *NextAction { return &NextAction{Verb: "declare", Tool: "pacto_block_plan", CLI: cli} }
 	golden := func(t *testing.T) *Query { return goldenWith(t, true, kernel(call(cartName, "orders"))) }
 	handed := func(t *testing.T) *Query { return NewQuery(handSnap(t, []RawRevision{anaDecl(t)}, nil, true)) }
 	stripe := func(t *testing.T) *Query {
@@ -384,7 +384,7 @@ func TestInferredServiceDetailDeclares(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (NextAction{Verb: "declare", Tool: "pacto_declare", CLI: "pacto declare cart --namespace shop"}); d.Service.NextAction == nil || *d.Service.NextAction != want {
+	if want := (NextAction{Verb: "declare", Tool: "pacto_block_plan", CLI: "pacto declare cart --namespace shop"}); d.Service.NextAction == nil || *d.Service.NextAction != want {
 		t.Errorf("nextAction = %+v", d.Service.NextAction)
 	}
 }
@@ -403,7 +403,7 @@ func TestReplacedInferredServiceHasNoDeclare(t *testing.T) {
 
 func TestObservedUncontractedRowDeclares(t *testing.T) {
 	want := map[string]*NextAction{
-		"k8s:shop/Deployment/legacy": {Verb: "declare", Tool: "pacto_declare", CLI: "pacto declare legacy --namespace shop"},
+		"k8s:shop/Deployment/legacy": {Verb: "declare", Tool: "pacto_block_plan", CLI: "pacto declare legacy --namespace shop"},
 		"cron-x":                     editContract(),
 	}
 	for _, c := range observedOf(t, observedFleet(t)).ObservedConsumers.Items {
@@ -595,14 +595,14 @@ func TestInferredLinesNameDeclare(t *testing.T) {
 func TestKeepServedToolsClearsUnserved(t *testing.T) {
 	edit := editContract()
 	items := []AttentionItem{{NextAction: edit}, {NextAction: declareAction("cart", "shop")}, {}, {NextAction: &NextAction{Verb: "approve-cluster", CLI: "x"}}}
-	KeepServedTools(items, func(tool string) bool { return tool == "pacto_declare" })
+	KeepServedTools(items, func(tool string) bool { return tool == "pacto_block_plan" })
 	if items[0].NextAction.Tool != "" || items[0].NextAction.CLI != "pacto ci" || items[0].NextAction.Verb != "edit-contract" {
 		t.Errorf("unserved: %+v", items[0].NextAction)
 	}
 	if edit.Tool != "pacto_edit" {
 		t.Error("KeepServedTools wrote through to the caller's action")
 	}
-	if items[1].NextAction.Tool != "pacto_declare" || items[2].NextAction != nil || items[3].NextAction.CLI != "x" {
+	if items[1].NextAction.Tool != "pacto_block_plan" || items[2].NextAction != nil || items[3].NextAction.CLI != "x" {
 		t.Errorf("served or empty changed: %+v", items)
 	}
 

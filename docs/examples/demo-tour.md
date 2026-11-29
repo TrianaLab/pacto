@@ -225,7 +225,7 @@ Then open <http://127.0.0.1:8899/#/fleet>, and connect your MCP client to the
 second command. The dashboard is itself a Pacto bundle with a real OpenAPI
 contract, so the agent's tools come from the contract of the server the
 human sees. The server also registers Pacto's own authoring
-tools: `pacto_create` and `pacto_edit` write contract files to disk.
+tools: `pacto_edit` writes contract files to disk.
 
 Serve the demo's payments service, and Pacto drops its five mutating
 operations, every `POST`, `PUT`, `PATCH` and `DELETE`, with a warning on stderr:

@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v4/internal/app"
-	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -200,20 +199,5 @@ func TestAcceptExpiredPrintsNotCounted(t *testing.T) {
 	}
 	if got.Getenv == nil {
 		t.Fatal("pacto accept reads SOURCE_DATE_EPOCH")
-	}
-}
-
-// TestMCPAcceptJudgesWithInstallationTrust: pacto_accept plans and drafts
-// with the installation signer policy pacto accept and pacto_impact read.
-func TestMCPAcceptJudgesWithInstallationTrust(t *testing.T) {
-	called := false
-	m := mcpAcceptor{trust: func(context.Context) (app.Installation, error) { called = true; return app.Installation{}, nil }}
-	opts := m.options(pactomcp.AcceptArgs{Service: "oci://ghcr.io/acme/reports", Proposed: true})
-	if opts.Trust == nil || opts.Getenv == nil || !opts.Agent {
-		t.Fatalf("options = %+v", opts)
-	}
-	_, _ = opts.Trust(t.Context())
-	if !called {
-		t.Fatal("pacto_accept does not read the installation policy")
 	}
 }

@@ -16,9 +16,7 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 
 	"github.com/trianalab/pacto/v4/internal/app"
-	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
@@ -266,25 +264,6 @@ func templateCatalog(t *testing.T) string {
 	}))
 	t.Cleanup(srv.Close)
 	return srv.URL
-}
-
-// TestDeclareTemplateSubjectSameOnEverySurface: pacto_declare.service and
-// the dashboard's body.serviceKey reach
-// DeclareRequest.TemplateSubject as typed, with the template's name as
-// Service.
-func TestDeclareTemplateSubjectSameOnEverySurface(t *testing.T) {
-	const subject = "template:default/springboot-service"
-	mcp, mcpErr := mcpDeclarer{}.request(pactomcp.DeclareArgs{Service: subject})
-	h := newDeclareHost(t, true, false)
-	dash, dashErr := h.d.request(h.req(), springTemplate(true), nil, nil, dashboard.ClaimInput{}, nil)
-	for name, req := range map[string]app.DeclareRequest{"mcp": mcp, "dashboard": dash} {
-		if req.TemplateSubject != subject || req.Service != "springboot-service" {
-			t.Errorf("%s: %+v", name, req)
-		}
-	}
-	if mcpErr != nil || dashErr != nil || dash.Template == nil {
-		t.Fatalf("%v %v", mcpErr, dashErr)
-	}
 }
 
 func TestDeclareCommandFromDraft(t *testing.T) {

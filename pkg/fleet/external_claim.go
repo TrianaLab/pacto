@@ -205,7 +205,7 @@ func claimActionNamed(id, name string) *NextAction {
 	if p, err := externalid.Parse(id); err != nil || string(p) != id || ExternalKey(p) == OtherEgress {
 		return nil
 	}
-	return &NextAction{Verb: "claim", Tool: "pacto_declare", CLI: claimCommand(id, name)}
+	return &NextAction{Verb: "claim", Tool: "pacto_block_plan", CLI: claimCommand(id, name)}
 }
 
 // claimCommand is the pacto claim of external id under service name (none:

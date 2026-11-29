@@ -323,7 +323,7 @@ func TestServedOver(t *testing.T) {
 		t.Errorf("stdio serves pacto_edit: %v", err)
 	}
 	http, err := ServedOver("http")
-	if err != nil || http("pacto_edit") || !http("pacto_schema") || !http("pacto_create_service") {
+	if err != nil || http("pacto_edit") || !http("pacto_schema") || !http("pacto_block_plan") || http("pacto_block_publish") {
 		t.Errorf("http: %v", err)
 	}
 	if _, err := ServedOver("ws"); err == nil || !strings.Contains(err.Error(), "stdio or http") {

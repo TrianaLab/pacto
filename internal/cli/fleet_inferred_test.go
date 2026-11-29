@@ -178,7 +178,7 @@ func TestInferredEnvNeverReachesCLIOrMCPOrTUI(t *testing.T) {
 // none.
 func TestPrintAttentionPrintsCLI(t *testing.T) {
 	res := &fleet.AttentionList{Count: 2, Total: 2, Items: []fleet.AttentionItem{
-		{Entity: fleet.EntityRef{Kind: fleet.KindService, Key: "ledger"}, Label: "ledger", NextAction: &fleet.NextAction{Verb: "declare", Tool: "pacto_declare", CLI: "pacto declare ledger --namespace shop"}},
+		{Entity: fleet.EntityRef{Kind: fleet.KindService, Key: "ledger"}, Label: "ledger", NextAction: &fleet.NextAction{Verb: "declare", Tool: "pacto_block_plan", CLI: "pacto declare ledger --namespace shop"}},
 		{Entity: fleet.EntityRef{Kind: fleet.KindExternal, Key: "stripe"}, Label: "stripe", NextAction: &fleet.NextAction{Verb: "edit-contract", Tool: "pacto_edit", CLI: "pacto ci"}},
 	}}
 	out := printed(t, func(c *cobra.Command) error { return printFleetAttention(c, res, "text") })

@@ -26,7 +26,7 @@ const fleetInstructions = "Pacto also exposes READ-ONLY fleet tools over the ope
 	"change really affects. It reports the semantic classification, breaking changes, affected " +
 	"consumers with confidence and compatibility, active targets and owners to review. " +
 	"Distinguish the three tool families: authoring tools " +
-	"(pacto_create/edit/check/schema; over HTTP only pacto_schema, the rest from pacto mcp --transport stdio) create and check contracts; generated service " +
+	"(the contract-file and building-block tools pacto_capabilities lists) create and check contracts; generated service " +
 	"tools (derived from a bundle's OpenAPI interfaces) invoke LIVE service operations; " +
 	"fleet tools read the operational system and its state. Fleet tools only " +
 	"OBSERVE: they never modify contracts, deploy, invoke services or grant " +
@@ -61,7 +61,7 @@ const fleetInstructions = "Pacto also exposes READ-ONLY fleet tools over the ope
 	"version match, an external use read from configuration or a revision's inferred record (relationship and external source provenance), " +
 	"a service dependency only a revision's inferred record names (a direct consumer in pacto_impact, compatibility unknown) " +
 	"and a detected provider row in pacto_fleet_status providers. pacto_fleet_entities " +
-	"with template=only lists golden paths, the starting points pacto_create takes as 'from' (over stdio, from pacto mcp --transport stdio); a " +
+	"with template=only lists golden paths, the starting points of a block plan with start golden_path (pacto_block_plan, from pacto mcp --transport stdio); a " +
 	"golden path is never a consumer, so it is absent from impact and offering consumers. " +
 	"A service marked declaration: inferred is a workload no contract Pacto read describes (with workload.declarationUnverified, a contract Pacto could not read may describe it): " +
 	"it never satisfies a dependency or clears a gate, and pacto_fleet_graph and pacto_impact answer about it partial with SERVICE_INFERRED; " +
@@ -721,7 +721,7 @@ func fleetEntitiesTool() *mcpsdk.Tool {
 			"exact owner keys (team:NAME, dri:NAME) that 'owner_key' takes, ownership=unowned for services with " +
 			"no declared owner (ownership=unknown: no contract Pacto could read, so it cannot tell), gap for services whose contracts " +
 			"leave something out (gap=unknown: Pacto cannot judge; aggregate.knowledge partitions the matched services) and sort=health for the least healthy first. template=only lists golden paths: " +
-			"starting points for pacto_create from; sort=created orders them by the services created from them. created_from lists the services created from one " +
+			"starting points pacto_block_plan takes as start golden_path; sort=created orders them by the services created from them. created_from lists the services created from one " +
 			"((none): no declared origin; (unresolved): an origin that resolves to no golden path), and over services aggregate.origins " +
 			"ranks golden paths by the services created from them and counts the rest, hidden services in a count of their own. Over services, the aggregate ranks owners " +
 			"and business domains by non-compliant services (nonCompliantByOwner, nonCompliantByDomain) and counts " +
@@ -751,7 +751,7 @@ func fleetEntitiesTool() *mcpsdk.Tool {
 			"ownership":         {Type: "string", Description: "How ownership is declared on a service; conflicting means owners disagree: targets run different owners, or one version declares two (an older version's owner is a handover, not a conflict); unknown is a service with no owner claim whose contract Pacto cannot read, unidentified every service with no single canonical owner", Enum: []string{fleet.OwnershipConsistent, fleet.OwnershipConflicting, fleet.OwnershipUnowned, fleet.OwnershipUnknown, fleet.OwnershipUnidentified}},
 			"gap":               {Type: "string", Description: "Services whose contracts leave this out (not-deployed: run nowhere while every source reporting targets is complete; unverified-capability: an extension capability no evaluator or trusted producer checks), or unknown for those whose knowledge Pacto cannot judge", Enum: fleet.GapFilterValues()},
 			"status":            {Type: "string", Description: "Canonical compliance status", Enum: fleet.CanonicalStatuses()},
-			"template":          {Type: "string", Description: "only: keep only golden paths and, with no kind, list services only; the answer's inferredTemplates lists golden paths a catalog holds, inferred, never offered for creation until a person accepts one (pacto_declare service template:<namespace>/<name>); exclude: leave golden paths and their revisions out", Enum: []string{fleet.TemplateOnly, fleet.TemplateExclude}},
+			"template":          {Type: "string", Description: "only: keep only golden paths and, with no kind, list services only; the answer's inferredTemplates lists golden paths a catalog holds, inferred, never offered for creation until a person accepts one (pacto_block_plan with kind golden-path and start inferred <namespace>/<name>); exclude: leave golden paths and their revisions out", Enum: []string{fleet.TemplateOnly, fleet.TemplateExclude}},
 			"declaration":       {Type: "string", Description: "inferred: keep only the services Pacto infers from workloads no contract describes and, with no kind, list services only; with kind offering, list only the inferred offerings producers contribute, as service rows with their producer, source object, classes and asOf, never consumable; declared: leave them out. Empty lists every service, inferred ones marked; with template only, inferred lists the golden paths a catalog holds (inferredTemplates) and declared leaves them out", Enum: []string{fleet.DeclarationDeclared, fleet.DeclarationInferred}},
 			"group":             {Type: "string", Description: "Keep the inferred services the cluster groups under this key (workload.group.key on an inferred service)"},
 			"created_from":      {Type: "string", Description: "Services created from this golden path, by service key; " + fleet.NoOrigin + " for no declared origin or " + fleet.UnresolvedOrigin + " for an origin that resolves to no golden path"},
@@ -869,7 +869,7 @@ func fleetEntityTool() *mcpsdk.Tool {
 			"'phaseConsumers.readyUnsigned' counts consumers whose every Ready status is unsigned; only a signed Ready is " +
 			"positive. A golden path's service answer carries 'template': the " +
 			"plugins its service.template names, its requirements, the services created from it and the " +
-			"pacto_create call. A service created from one carries 'origin', its service.origin as declared, " +
+			"pacto_block_plan call that creates a service from it. A service created from one carries 'origin', its service.origin as declared, " +
 			"and 'creation', a checklist derived from what sources show: each step is unknown until a source " +
 			"shows otherwise. Tallies cover every visible item, never the preview: an " +
 			"offering's consumers carry 'range', 'phases' (requests) and 'phaseConsumers' (distinct consumers, as the phase filter lists them) and name up to 3 'failed' consumers; a service carries " +

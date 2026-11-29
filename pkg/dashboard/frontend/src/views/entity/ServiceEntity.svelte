@@ -339,12 +339,14 @@
               </div>
               <!-- svelte-ignore a11y_no_noninteractive_tabindex (a long digest-pinned command scrolls sideways; focus lets a keyboard reader scroll it) -->
               <pre class="se-snippet" tabindex="0"><code>{gp.instantiate.cli}</code></pre>
-              <div class="se-cmd">
-                <span class="se-k">MCP</span>
-                <CopyableIdentifier value={gp.instantiate.mcp} label="MCP call" iconOnly />
-              </div>
-              <!-- svelte-ignore a11y_no_noninteractive_tabindex (a long digest-pinned command scrolls sideways; focus lets a keyboard reader scroll it) -->
-              <pre class="se-snippet" tabindex="0"><code>{gp.instantiate.mcp}</code></pre>
+              {#if gp.instantiate.mcp}
+                <div class="se-cmd">
+                  <span class="se-k">MCP</span>
+                  <CopyableIdentifier value={gp.instantiate.mcp} label="MCP call" iconOnly />
+                </div>
+                <!-- svelte-ignore a11y_no_noninteractive_tabindex (a long digest-pinned command scrolls sideways; focus lets a keyboard reader scroll it) -->
+                <pre class="se-snippet" tabindex="0"><code>{gp.instantiate.mcp}</code></pre>
+              {/if}
               {#if gp.instantiate.ref?.includes('@sha256:')}
                 <p class="se-note">The command names the exact bytes shown here by digest. Set a trust config with --trust or PACTO_DELIVERY_TRUST to check the signature at creation.</p>
               {:else}

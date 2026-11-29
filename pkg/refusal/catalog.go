@@ -211,9 +211,9 @@ const (
 
 // Shared next steps and MCP tools.
 const (
-	declareDryRun = `pacto_declare {"dry_run":true}`
-	acceptDryRun  = `pacto_accept {"dry_run":true}`
-	createDryRun  = `pacto_create_service {"dry_run":true}`
+	declareDryRun = `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}`
+	acceptDryRun  = `pacto_block_plan {"kind":"service","name":"<service>","accept":[]}`
+	createDryRun  = `pacto_block_plan {"kind":"golden-path","name":"<service>","start":{"golden_path":"<ref>"}}`
 	opPlan        = "pacto_delivery_operation_plan"
 	readOnly      = "pacto_delivery_get"
 	explain       = "pacto_delivery_explain"

@@ -10,7 +10,6 @@ import (
 	"os"
 	"time"
 
-	gcrauthn "github.com/google/go-containerregistry/pkg/authn"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
@@ -355,17 +354,7 @@ func remoteCallerFor(cmd *cobra.Command, svc *app.Service, version string, args 
 	}
 	// This path always answers over HTTP.
 	rm.modes.Transport = "http"
-	ociRefs, _ := cmd.Flags().GetStringArray("oci")
-	registry, push, err := declareWriter(cmd)
-	if err != nil {
-		return err
-	}
-	detected, _ := cmd.Flags().GetString("detected")
-	policyNS, _ := cmd.Flags().GetString("delivery-namespace")
-	rm.authoring = remoteAuthoring(svc, ociRefs, rm.modes.Fleet, registry, push, detected, policyNS)
-	if rm.authoring.CreateService, err = remoteCreatorFor(cmd, svc, rm.modes.Fleet, registry, push); err != nil {
-		return err
-	}
+	rm.authoring = remoteAuthoring(svc)
 	if rm.delivery != nil {
 		policy := rm.delivery(nil) // only its trust and policy namespace are read
 		id := remoteDeliveryIdentity(cmd, svc, d, cluster, policy)
@@ -383,23 +372,6 @@ func remoteCallerFor(cmd *cobra.Command, svc *app.Service, version string, args 
 	}
 	s.remoteAuthoring = true
 	return nil
-}
-
-// remoteCreatorFor is pacto_create_service for pacto mcp --transport http
-// with registry, checking golden paths against the --delivery-trust template
-// keys loaded once here (an unreadable trust file fails startup); nil
-// without a registry or without the fleet view it resolves golden paths in,
-// which never reads the trust file for it.
-func remoteCreatorFor(cmd *cobra.Command, svc *app.Service, fleet *pactomcp.FleetMode, registry string, push gcrauthn.Keychain) (pactomcp.CreateServicer, error) {
-	if registry == "" || fleet == nil {
-		return nil, nil
-	}
-	path, _ := cmd.Flags().GetString("delivery-trust")
-	trust, err := app.DeliveryTrust(path)
-	if err != nil {
-		return nil, err
-	}
-	return newRemoteCreator(svc, fleet, registry, push, trust), nil
 }
 
 // remoteDeliveryIdentity is the identity a remote MCP server's delivery
@@ -462,12 +434,12 @@ func (rm remoteMCP) serve(s *mcpServe) error {
 // caller whose token reads the fleet only.
 func (rm remoteMCP) sessionServer(fleetOnly pactomcp.Modes) func(context.Context, string) *mcpsdk.Server {
 	return func(ctx context.Context, id string) *mcpsdk.Server {
-		a, m := rm.authoring, rm.callerModes(ctx)
+		m := rm.callerModes(ctx)
 		if reviewedFrom(ctx).fleetOnly {
-			a, m = fleetOnlyAuthoring(a), fleetOnly
+			m = fleetOnly
 		}
 		m.SessionID = id
-		srv, _ := pactomcp.New(rm.version, a, m) // registered once at startup
+		srv, _ := pactomcp.New(rm.version, rm.authoring, m) // registered once at startup
 		return srv
 	}
 }
@@ -485,7 +457,7 @@ func (rm remoteMCP) middleware() (func(http.Handler) http.Handler, error) {
 		var err error
 		// Built first so that a fleet-only server that cannot register fails
 		// at startup too, never as a nil server on a request.
-		if fleetOnly, err = pactomcp.New(rm.version, fleetOnlyAuthoring(rm.authoring), fleetOnlyModes(rm.modes, authn.APIAudience(rm.cluster))); err != nil {
+		if fleetOnly, err = pactomcp.New(rm.version, rm.authoring, fleetOnlyModes(rm.modes, authn.APIAudience(rm.cluster))); err != nil {
 			return nil, err
 		}
 	}
@@ -522,13 +494,6 @@ func (rm remoteMCP) withAgentState() remoteMCP {
 		rm.modes.State = pactomcp.NewAgentState()
 	}
 	return rm
-}
-
-// fleetOnlyAuthoring is the authoring a for a caller with no client: pacto_declare,
-// pacto_accept and pacto_create_service read the caller's own client, so none is registered.
-func fleetOnlyAuthoring(a pactomcp.Authoring) pactomcp.Authoring {
-	a.Declare, a.Accept, a.CreateService = nil, nil, nil
-	return a
 }
 
 // fleetOnlyModes is m for a caller whose token reads the fleet only: no

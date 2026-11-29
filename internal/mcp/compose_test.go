@@ -98,10 +98,9 @@ func instructionCombos(t *testing.T) map[string]*mcpsdk.Server {
 		tr := map[bool]string{false: "stdio", true: "http"}[remote]
 		out["publish/"+tr] = NewPublishServer("test", nil, a)
 		// A fleet server whose stats provider is unset names no pacto_stats.
-		out[tr+"+declare"] = mustNew("test", Authoring{Remote: remote, Declare: stubDeclarer{}}, Modes{})
-		out[tr+"+accept"] = mustNew("test", Authoring{Remote: remote, Accept: stubAcceptor{}}, Modes{})
-		out[tr+"+declare+accept"] = mustNew("test", Authoring{Remote: remote, Declare: stubDeclarer{}, Accept: stubAcceptor{}}, Modes{})
-		out[tr+"+create-service"] = mustNew("test", Authoring{Remote: remote, Declare: stubDeclarer{}, CreateService: stubCreator{}}, Modes{})
+		k := block.NewKernel(block.Options{})
+		out[tr+"+blocks"] = mustNew("test", a, Modes{Blocks: &BlockMode{Kernel: k, Writes: !remote, Plans: remote}})
+		out[tr+"+block-reads"] = mustNew("test", a, Modes{Blocks: &BlockMode{Kernel: k}})
 		out[tr+"+fleet-without-stats"] = mustNew("test", a, Modes{Fleet: &FleetMode{Src: staticFleet(buildFleetQuery(t)), Opts: FleetOptions{Impact: stubImpact(nil, nil, nil)}}})
 		for mask := range 16 {
 			full := composedModes(t, mask&8 != 0)
@@ -188,7 +187,7 @@ func TestCapabilitiesReportsModes(t *testing.T) {
 		}
 	}
 	authoring, _ := json.Marshal(got["authoring"])
-	if string(authoring) != `["pacto_create","pacto_edit","pacto_check","pacto_schema",`+
+	if string(authoring) != `["pacto_edit","pacto_check","pacto_schema",`+
 		`"pacto_block_list","pacto_block_get","pacto_block_check","pacto_block_test","pacto_block_plan","pacto_block_publish"]` {
 		t.Errorf("stdio authoring = %s", authoring)
 	}
@@ -196,14 +195,10 @@ func TestCapabilitiesReportsModes(t *testing.T) {
 	if authoring, _ := json.Marshal(remote["authoring"]); string(authoring) != `["pacto_schema"]` {
 		t.Errorf("remote authoring = %s", authoring)
 	}
-	// pacto_declare writes drafts over stdio and only plans over HTTP.
-	declared := capabilitiesOf(t, Authoring{Declare: stubDeclarer{}}, Modes{Transport: "stdio"})
-	if authoring, _ := json.Marshal(declared["authoring"]); string(authoring) != `["pacto_create","pacto_edit","pacto_check","pacto_schema","pacto_declare"]` || declared["writes"] != true {
-		t.Errorf("stdio declare authoring = %s, writes %v", authoring, declared["writes"])
-	}
-	declared = capabilitiesOf(t, Authoring{Remote: true, Declare: stubDeclarer{}}, Modes{Transport: "http"})
-	if authoring, _ := json.Marshal(declared["authoring"]); string(authoring) != `["pacto_schema","pacto_declare"]` || declared["writes"] != false {
-		t.Errorf("http declare authoring = %s, writes %v", authoring, declared["writes"])
+	// Over HTTP the block tools only plan new contracts: the server writes nothing.
+	blocks := capabilitiesOf(t, Authoring{Remote: true}, Modes{Transport: "http", Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{}), Plans: true}})
+	if blocks["writes"] != false {
+		t.Errorf("http plan-only blocks write: %v", blocks["writes"])
 	}
 	t.Run("unreadable policy", capabilitiesUnreadablePolicy)
 	t.Run("remote callers", capabilitiesRemoteCallers)

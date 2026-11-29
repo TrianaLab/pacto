@@ -31,8 +31,6 @@ func TestToolTextContentUnchanged(t *testing.T) {
 		{"check", mustNew("test", Authoring{}, Modes{}), "pacto_check", map[string]any{"path": dir}},
 		{"schema", mustNew("test", Authoring{}, Modes{}), "pacto_schema", map[string]any{}},
 		{"fleet_search", fleetServer, "pacto_fleet_search", map[string]any{}},
-		{"declare_dry_run", mustNew("test", Authoring{Declare: stubDeclarer{}}, Modes{}), "pacto_declare",
-			map[string]any{"service": "invoices", "registry": "ghcr.io/acme"}},
 		{"delivery_get", mustNew("test", Authoring{}, Modes{Delivery: &DeliveryMode{API: &stubDelivery{}}}), "pacto_delivery_get",
 			map[string]any{"namespace": "prod", "name": "op-1"}},
 	}

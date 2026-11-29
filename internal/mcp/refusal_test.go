@@ -29,17 +29,8 @@ const nextPage = "<next page>"
 // internal/mcp, one call each.
 var refusalCases = []refusalCase{
 	{"full", "pacto_skill", map[string]any{"name": "missing.md"}, refusal.ArgumentInvalid, "name"},
+	{"full", "pacto_block_publish", map[string]any{"intent_digest": "sha256:none"}, refusal.IntentRequired, "intent_digest"},
 	{"catalog", "pacto_catalog_revision", map[string]any{"name": "x", "scheme": "oci", "digest": "latest"}, refusal.ArgumentInvalid, "digest"},
-	{"full", "pacto_declare", map[string]any{"service": "invoices", "dry_run": false}, refusal.ArgumentInvalid, "on_behalf_of"},
-	{"full", "pacto_declare", map[string]any{"service": "invoices", "dry_run": false, "on_behalf_of": "ana"}, refusal.IntentRequired, "intent_digest"},
-	{"full", "pacto_declare", map[string]any{"service": "invoices", "dry_run": false, "on_behalf_of": "ana", "intent_digest": "sha256:old"}, refusal.PlanStale, "intent_digest"},
-	{"full", "pacto_declare", map[string]any{"service": "invoices", "version": "1.0.0"}, refusal.FieldNotAcceptable, "version"},
-	{"full", "pacto_declare", map[string]any{"service": "external:postgres://db.example:5432/app", "namespace": "x"}, refusal.FieldNotAcceptable, "namespace"},
-	{"full", "pacto_declare", map[string]any{"service": "external:"}, refusal.ExternalUnknown, "service"},
-	{"full", "pacto_declare", map[string]any{"service": "template:platform/http", "namespace": "x"}, refusal.FieldNotAcceptable, "namespace"},
-	{"full", "pacto_declare", map[string]any{"service": "invoices", "owner": "payments"}, refusal.FieldNotAcceptable, "owner"},
-	{"full", "pacto_declare", map[string]any{"service": "offering:Not_A_Name"}, refusal.FieldNotAcceptable, "service"},
-	{"full", "pacto_declare", map[string]any{"service": "offering:postgres", "namespace": "x"}, refusal.FieldNotAcceptable, "namespace"},
 	{"full", "pacto_delivery_operation_types", map[string]any{"type": "nope"}, refusal.ArgumentInvalid, "type"},
 	{"full", "pacto_delivery_record_get", map[string]any{"namespace": "", "stage": "", "record": ""}, refusal.ArgumentInvalid, "ref"},
 	{"refs", "pacto_delivery_record_get", map[string]any{"ref": "oci://r/s@sha256:x", "namespace": "n", "stage": "s", "record": "1"}, refusal.ArgumentInvalid, "ref"},
@@ -57,28 +48,14 @@ var refusalCases = []refusalCase{
 	{"full", "pacto_fleet_entities", map[string]any{"phase": "ready"}, refusal.ArgumentInvalid, "phase"},
 	{"full", "pacto_fleet_entities", map[string]any{"page_size": "x"}, refusal.ArgumentInvalid, "pacto_fleet_entities"},
 	{"full", "pacto_edit", map[string]any{"add_interfaces": "not-json"}, refusal.ArgumentInvalid, "add_interfaces"},
-	{"full", "pacto_create", map[string]any{"name": "d", "values": "{}"}, refusal.ArgumentInvalid, "from"},
-	{"full", "pacto_create", map[string]any{"name": "d", "cluster": true}, refusal.ArgumentInvalid, "pactify"},
-	{"full", "pacto_create", map[string]any{"name": "d", "from": "oci://r/p:1.0.0"}, refusal.ExecuteNeedsStdio, "from"},
-	{"init", "pacto_create", map[string]any{"name": "d", "from": "oci://r/p:1.0.0", "version": "1.0.0"}, refusal.ArgumentInvalid, "from"},
+	{"full", "pacto_block_plan", map[string]any{"kind": "service", "start": map[string]any{"nope": true}}, refusal.ArgumentInvalid, "start"},
+	{"full", "pacto_block_plan", map[string]any{"kind": "service", "start": map[string]any{"scratch": map[string]any{}, "workload": "w"}}, refusal.ArgumentInvalid, "start"},
 	{"full", "pacto_fleet_search", map[string]any{"cursor": "garbage"}, refusal.CursorInvalid, "cursor"},
 	{"failing", "pacto_fleet_search", map[string]any{}, refusal.CallFailed, "pacto_fleet_search"},
 	{"unavailable", "broken", map[string]any{}, refusal.InterfaceUnavailable, "broken"},
 	{"full", "pacto_feedback", map[string]any{"tool": "pacto_nope", "outcome": "failed"}, refusal.ArgumentInvalid, "tool"},
 	{"full", "pacto_feedback", map[string]any{"tool": "pacto_schema", "outcome": "failed", "code": "Nope"}, refusal.ArgumentInvalid, "code"},
 	{"full", "pacto_feedback", map[string]any{"tool": "pacto_schema", "outcome": "failed", "message": strings.Repeat("x", 1025)}, refusal.ArgumentInvalid, "message"},
-}
-
-// pactifyCases are pacto_create's cluster argument checks, each over a
-// folder it may read.
-var pactifyCases = []struct {
-	args map[string]any
-	path string
-}{
-	{map[string]any{"namespaces": "a"}, "cluster"},
-	{map[string]any{"cluster": true, "max_items": -1}, "max_items"},
-	{map[string]any{"cluster": true, "call_window": "x"}, "call_window"},
-	{map[string]any{"cluster": true, "call_window": "30s"}, "call_window"},
 }
 
 // refusalServers are the servers the cases call.
@@ -91,9 +68,8 @@ func refusalServers(t *testing.T) map[string]*mcpsdk.Server {
 	refs.Delivery.Refs = &stubRefs{}
 	refs.Bundle = nil
 	return map[string]*mcpsdk.Server{
-		"full":        mustNew("test", Authoring{Declare: stubDeclarer{}, Accept: stubAcceptor{}}, composedModes(t, true)),
+		"full":        mustNew("test", Authoring{}, composedModes(t, true)),
 		"refs":        mustNew("test", Authoring{}, refs),
-		"init":        mustNew("test", Authoring{Init: (&fakeInit{}).init}, Modes{}),
 		"catalog":     NewCatalogServer("test", cat),
 		"failing":     failingWorld(t)["fleet"],
 		"unavailable": unavailable,
@@ -142,13 +118,7 @@ func TestEveryMCPRefusalHasCodeAndNext(t *testing.T) {
 			t.Errorf("%s %v: %s", c.tool, c.args, miss)
 		}
 	}
-	for _, c := range pactifyCases {
-		c.args["name"], c.args["pactify"], c.args["path"] = "d", true, t.TempDir()
-		r := structuredRefusal(t, callToolOn(t, servers["full"], "pacto_create", c.args))
-		if r == nil || r.Code != refusal.ArgumentInvalid || r.Path != c.path || checkNextSteps(r) != "" {
-			t.Errorf("pacto_create %v: %+v", c.args, r)
-		}
-	}
+
 }
 
 // TestAuditedRefusalPathsHaveNext: the refusals audited builds itself (a

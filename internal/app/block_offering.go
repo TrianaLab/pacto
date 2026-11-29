@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"maps"
 	"slices"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -75,21 +76,21 @@ func planWrap(ctx context.Context, c block.Change) (block.Plan, error) {
 	}
 	draft := block.Block{Kind: block.KindOffering, Name: p.Name, Params: schemaDoc(d.Files[wrapSchemaFile]), Files: d.Files}
 	p.Refusals = append(p.Refusals, block.CheckParams(ctx, draft)...)
-	p.Declarations, p.Files = d.Files[DefaultContractPath], d.Files
-	h := sha256.New()
-	names := make([]string, 0, len(d.Files))
-	for name := range d.Files {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	for _, name := range names {
-		h.Write([]byte(name + "\x00"))
-		h.Write(d.Files[name])
-		h.Write([]byte{0})
-	}
-	p.IntentDigest = "sha256:" + hex.EncodeToString(h.Sum(nil))
+	p.Declarations, p.Files, p.IntentDigest = d.Files[DefaultContractPath], d.Files, filesDigest(d.Files)
 	if len(p.Refusals) > 0 {
 		return p, &p.Refusals[0]
 	}
 	return p, nil
+}
+
+// filesDigest is the intent digest of a draft's files: every name and its
+// bytes, in name order.
+func filesDigest(files map[string][]byte) string {
+	h := sha256.New()
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		h.Write([]byte(name + "\x00"))
+		h.Write(files[name])
+		h.Write([]byte{0})
+	}
+	return "sha256:" + hex.EncodeToString(h.Sum(nil))
 }

@@ -348,7 +348,7 @@ func connectFleetServer(t *testing.T, q *fleet.Query, provideImpact impactProvid
 func TestNoFleetMode_OnlyAuthoringTools(t *testing.T) {
 	session := connectFleetServer(t, nil, nil)
 	names := toolNames(t, session)
-	if !names["pacto_create"] {
+	if !names["pacto_edit"] {
 		t.Error("expected authoring tools to be registered")
 	}
 	for _, ft := range fleetToolNames {
@@ -364,7 +364,7 @@ func TestNoFleetMode_OnlyAuthoringTools(t *testing.T) {
 func TestFleetMode_WithQuery_RegistersFleetTools(t *testing.T) {
 	session := connectFleetServer(t, buildFleetQuery(t), nil)
 	names := toolNames(t, session)
-	if !names["pacto_create"] {
+	if !names["pacto_edit"] {
 		t.Error("expected authoring tools alongside fleet tools")
 	}
 	for _, ft := range fleetToolNames {

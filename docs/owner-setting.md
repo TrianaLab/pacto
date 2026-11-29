@@ -46,9 +46,9 @@ that is only declared via a target or inferred makes nobody a member.
 
 ## Agents and CI
 
-An agent never sets an owner. [`pacto_declare`](mcp-reference.md#declare-a-running-service)
-writes a draft carrying `on_behalf_of`, and its plan lists who may accept the
-owner change in `mayAccept`. `on_behalf_of` is recorded and grants nothing:
+An agent never sets an owner. [`pacto_block_publish`](mcp-reference.md#plan-and-publish-a-block)
+writes a draft carrying `on_behalf_of`, and the plan behind it names who may
+accept the owner change. `on_behalf_of` is recorded and grants nothing:
 the person it names signs with `pacto declare --from-draft` and is checked
 like anyone else.
 

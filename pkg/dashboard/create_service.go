@@ -68,7 +68,7 @@ type CreateServiceAcceptInput struct {
 
 // CreateServiceRefusal is one refused input of a create: the catalog
 // refusal at its path, with the closest valid value and the pacto init and
-// pacto_create_service fixes, Field (the path under its released key) and
+// pacto_block_plan fixes, Field (the path under its released key) and
 // the values an enum or class allows.
 type CreateServiceRefusal struct {
 	refusal.Refusal
@@ -103,7 +103,7 @@ type CreateServiceOfferingView struct {
 	ClassesTotal        int  `json:"classesTotal"`
 	ClassesTruncated    bool `json:"classesTruncated,omitempty"`
 	ParametersTotal     int  `json:"parametersTotal"`
-	ParametersTruncated bool `json:"parametersTruncated,omitempty" doc:"More fields than are listed: set the rest with pacto init --values or pacto_create_service"`
+	ParametersTruncated bool `json:"parametersTruncated,omitempty" doc:"More fields than are listed: set the rest with pacto init --values or pacto_block_plan"`
 }
 
 // CreateServicePlan is what a create would publish, signed by whom.

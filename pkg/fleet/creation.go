@@ -1,7 +1,7 @@
 package fleet
 
 // CreationStep is one step of creating a service from a golden path: what
-// pacto init --from and pacto_create report when they create it, and what the
+// pacto init --from and pacto_block_plan report when they create it, and what the
 // fleet derives for a service that names its origin. It is derived each time
 // and never persisted. A step is done only on evidence; whatever Pacto cannot
 // observe is unknown with the reason in Detail.

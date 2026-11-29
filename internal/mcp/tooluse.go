@@ -5,7 +5,6 @@ package mcp
 // an agent reading tools/list picks between neighbouring tools without
 // calling both.
 var toolUse = map[string]string{
-	"pacto_accept": "Use it when pacto ci proposed ranges or a provider announced a break and the newest version should accept them. Use pacto_declare instead when the workload has no contract yet.",
 	"pacto_block_check": "Use it when an agent fills a block's values and must know each mistake before it plans. " +
 		"Use pacto_block_plan instead when the values check and you want the declarations they publish.",
 	"pacto_block_get": "Use it when you hold a block's pinned reference and need its parameters, input schema, setup steps or declarations. " +
@@ -25,10 +24,6 @@ var toolUse = map[string]string{
 		"Use pacto_publish_plan instead when the contract validates and you want what publishing it needs.",
 	"pacto_fleet_clusters": "Use it when you need the member clusters of this hub and why one is pending. " +
 		"Use pacto_fleet_entities instead when you need the services those clusters run.",
-	"pacto_create":         "Use it when a service has no pacto.yaml yet and you write one from its intent or its folder. Use pacto_edit instead when the contract exists.",
-	"pacto_create_service": "Use it when a new service starts from a golden path a platform team declared. Use pacto_create instead when you write a contract from a local folder.",
-	"pacto_declare": "Use it when a running workload has no contract and a person should accept one from what it shows. " +
-		"Use pacto_create instead when you write the contract in its repository yourself.",
 	"pacto_delivery_autonomy": "Use it when you report how much delivery runs without a person and what blocks the next level. " +
 		"Use pacto_delivery_environments instead when you need what each Stage runs now.",
 	"pacto_delivery_blame":      "Use it when you need who put a version in place on a Stage and why. Use pacto_delivery_history instead when you need everything that happened on the Stage.",
@@ -56,7 +51,7 @@ var toolUse = map[string]string{
 		"Use pacto_delivery_environments instead when you need only what runs where.",
 	"pacto_delivery_trust":     "Use it when you need who may publish a service and which signers wait for a person. Use pacto_delivery_published instead when you need which versions verified.",
 	"pacto_delivery_undo_plan": "Use it when an operation must be undone. Use pacto_delivery_cancel instead when the operation has not moved the pointer yet.",
-	"pacto_edit":               "Use it when a contract on disk exists and one of its sections must change. Use pacto_create instead when there is no contract yet.",
+	"pacto_edit":               "Use it when a contract on disk exists and one of its sections must change. Use pacto_block_plan instead when there is no contract yet.",
 	"pacto_feedback": "Use it when a tool or prompt of this server failed you, confused you or was slow and its maintainers should know. " +
 		"Use pacto_capabilities instead when you need what this server serves.",
 	"pacto_fleet_attention": "Use it when you triage what needs attention across the fleet, most severe first. Use pacto_fleet_explain instead when you need why one entity is in its state.",

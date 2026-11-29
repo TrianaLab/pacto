@@ -20,11 +20,6 @@ var legacyWrites = []string{"Declare", "PlanDeclare", "Accept", "AcceptPlan"}
 // legacyWriteCallers are the surfaces that still call those entry points
 // directly, each with why it may until the story named removes it.
 var legacyWriteCallers = map[string]string{
-	"internal/cli/mcp_declare.go":    "removed by 510-S10: pacto_declare, replaced by pacto_block_plan and pacto_block_publish",
-	"internal/cli/mcp_declare_pr.go": "removed by 510-S10: pacto_declare with a pull request",
-	"internal/cli/mcp_accept.go":     "removed by 510-S10: pacto_accept, replaced by pacto_block_publish",
-	"internal/cli/mcp_create_service.go": "removed by 510-S10: pacto_create_service, replaced by pacto_block_plan " +
-		"with a golden-path start",
 	"internal/cli/dashboard_declare.go": "removed by 510-S10 as a direct caller: the released declare routes " +
 		"stay and call the kernel",
 	"internal/cli/dashboard_accept.go": "removed by 510-S10 as a direct caller: the released accept routes " +
