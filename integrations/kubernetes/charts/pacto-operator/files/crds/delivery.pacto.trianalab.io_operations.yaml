@@ -915,6 +915,29 @@ spec:
                               after release judge the same length of time.
                             type: string
                         type: object
+                      vulnerabilities:
+                        description: |-
+                          Vulnerabilities opts the Stage into pacto.vulnerabilities. Absent, the
+                          gate is off.
+                        properties:
+                          maxScanAge:
+                            description: MaxScanAge is how old a scan may be, as a
+                              Go duration (default 168h).
+                            pattern: ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$
+                            type: string
+                          minSeverity:
+                            description: |-
+                              MinSeverity is the lowest severity that refuses a promote. A finding
+                              of unknown severity meets every threshold.
+                            enum:
+                            - critical
+                            - high
+                            - medium
+                            - low
+                            type: string
+                        required:
+                        - minSeverity
+                        type: object
                     type: object
                   records:
                     description: |-
@@ -2000,6 +2023,29 @@ spec:
                               operation is held for a human (a Go duration, default 5m). Re-checks
                               after release judge the same length of time.
                             type: string
+                        type: object
+                      vulnerabilities:
+                        description: |-
+                          Vulnerabilities opts the Stage into pacto.vulnerabilities. Absent, the
+                          gate is off.
+                        properties:
+                          maxScanAge:
+                            description: MaxScanAge is how old a scan may be, as a
+                              Go duration (default 168h).
+                            pattern: ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$
+                            type: string
+                          minSeverity:
+                            description: |-
+                              MinSeverity is the lowest severity that refuses a promote. A finding
+                              of unknown severity meets every threshold.
+                            enum:
+                            - critical
+                            - high
+                            - medium
+                            - low
+                            type: string
+                        required:
+                        - minSeverity
                         type: object
                     type: object
                   records:

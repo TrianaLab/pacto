@@ -169,6 +169,10 @@ OperationInvalid
 WrittenByPacto
 PointerGuarded
 ControllerOutOfBounds
+VulnerabilityBlocksPromotion
+VulnerabilityUnknown
+ScanTooOld
+EvidenceUnsigned
 NotForThisCluster
 RequestExpired
 AmbiguousStage

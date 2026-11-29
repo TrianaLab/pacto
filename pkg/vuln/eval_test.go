@@ -322,8 +322,14 @@ func gateImage(fs ...Finding) Image {
 
 func TestDecidePass(t *testing.T) {
 	d := Decide(one(gateImage(Finding{ID: "CVE-2026-0004", Severity: SeverityLow})), SeverityHigh, opts, nil)
-	if d.Result != ResultPass || d.Code != "" || !strings.Contains(d.Message, "high") {
+	if d.Result != ResultPass || d.Code != "" || !strings.Contains(d.Message, "high") || !d.ScannedAt.Equal(fresh()) {
 		t.Errorf("decision = %+v", d)
+	}
+	// A pass rests on its oldest scan.
+	older := gateImage()
+	older.Digest, older.Reports = digB, []Item[Report]{rep(fresh().Add(-time.Hour))}
+	if d := Decide(Evidence{Images: []Image{gateImage(), older, gateImage()}}, SeverityHigh, opts, nil); !d.ScannedAt.Equal(fresh().Add(-time.Hour)) {
+		t.Errorf("oldest scan = %+v", d)
 	}
 	if d := Decide(Evidence{NoImage: true}, SeverityLow, opts, nil); d.Result != ResultPass {
 		t.Errorf("no image = %+v", d)

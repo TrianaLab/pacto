@@ -255,6 +255,25 @@ type Gates struct {
 	Impact ImpactGate `json:"impact,omitzero"`
 	// +optional
 	Verify VerifyGates `json:"verify,omitzero"`
+	// Vulnerabilities opts the Stage into pacto.vulnerabilities. Absent, the
+	// gate is off.
+	// +optional
+	Vulnerabilities *VulnerabilityGate `json:"vulnerabilities,omitempty"`
+}
+
+// VulnerabilityGate tunes pacto.vulnerabilities: a promote carrying a
+// vulnerability at or above MinSeverity in the signed scans of its images is
+// refused unless a VEX statement or a person's exception covers it, and a
+// revision whose images have no signed SBOM or fresh scan waits for a person.
+type VulnerabilityGate struct {
+	// MinSeverity is the lowest severity that refuses a promote. A finding
+	// of unknown severity meets every threshold.
+	// +kubebuilder:validation:Enum=critical;high;medium;low
+	MinSeverity string `json:"minSeverity"`
+	// MaxScanAge is how old a scan may be, as a Go duration (default 168h).
+	// +optional
+	// +kubebuilder:validation:Pattern=`^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$`
+	MaxScanAge string `json:"maxScanAge,omitempty"`
 }
 
 // ImpactGate tunes pacto.impact.

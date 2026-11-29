@@ -75,6 +75,9 @@ const (
 	// GateDestructive asks a person for every delete, replace or shrink of a
 	// stateful offering; it never passes one.
 	GateDestructive = "pacto.destructive"
+	// GateVulnerabilities refuses or holds a promote by the vulnerabilities
+	// in the signed evidence attached to its images (Gates.Vulnerabilities).
+	GateVulnerabilities = "pacto.vulnerabilities"
 )
 
 // OperationType is a type descriptor: what an operation of this type changes,

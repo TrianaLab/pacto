@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 )
 
 // The results of a gate decision.
@@ -32,6 +33,8 @@ type GateDecision struct {
 	IDs     []string `json:"ids,omitempty"`
 	Reason  string   `json:"reason,omitempty"`
 	Message string   `json:"message"`
+	// ScannedAt is, on a pass, the time of the oldest scan the pass rests on.
+	ScannedAt time.Time `json:"scannedAt,omitzero"`
 }
 
 // AtLeast reports whether s meets threshold. An unknown severity
@@ -58,12 +61,16 @@ func Decide(e Evidence, threshold Severity, o Options, ex []Exception) GateDecis
 	if e.Err != "" {
 		return unknown(ReasonEvidenceUnreadable, "evidence could not be read: "+e.Err)
 	}
+	var oldest time.Time
 	for _, v := range vs {
 		if why := v.gateUnknown(o); why != "" {
 			return unknown(why, fmt.Sprintf("image %s: %s", orUnknown(v.digest), why))
 		}
+		if oldest.IsZero() || v.scanTime.Before(oldest) {
+			oldest = v.scanTime
+		}
 	}
-	return GateDecision{Result: ResultPass, Message: fmt.Sprintf("no vulnerability at or above %s in the scans of %d images", threshold, len(vs))}
+	return GateDecision{Result: ResultPass, ScannedAt: oldest, Message: fmt.Sprintf("no vulnerability at or above %s in the scans of %d images", threshold, len(vs))}
 }
 
 // blocking lists, sorted, the ids of uncovered findings at or above threshold.

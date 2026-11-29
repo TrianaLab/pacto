@@ -204,6 +204,10 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `WrittenByPacto` | Pacto checked an operation type, a name, a field or a status that only the Pacto delivery promoter or recorder writes, and the request writes it | leave it to Pacto and read it with pacto delivery get &lt;operation&gt; | `pacto_delivery_get` |
 | `PointerGuarded` | Pacto checked who changes a delivery pointer, what applies it or the trusted root it verifies against, and only break-glass, the GitOps controller or the promoter changes them | `pacto delivery propose --stage <stage> --to <digest>, or use break-glass` | `pacto_delivery_operation_plan` |
 | `ControllerOutOfBounds` | Pacto checked what its own controllers write and the promoter or the recorder reached outside the objects and fields it may change | `pacto delivery status, then read the logs of the promoter and the recorder` | `pacto_delivery_status` |
+| `VulnerabilityBlocksPromotion` | Pacto checked the signed scans of the images the version deploys and found a vulnerability at or above the Stage's minimum severity that no VEX statement or exception covers | publish a version with the fixed package or attach a VEX statement that covers it | `pacto_fleet_affected` |
+| `VulnerabilityUnknown` | Pacto checked the signed evidence attached to the images the version deploys and found no SBOM or fresh scan it could read | `pacto ci scan <bundle-ref>, or a person accepts the unknown` | `pacto_delivery_explain` |
+| `ScanTooOld` | Pacto checked the time of a scan and it is older than allowed: older than the Stage's maxScanAge or written before the build it describes | `pacto ci scan <bundle-ref>` | `pacto_delivery_explain` |
+| `EvidenceUnsigned` | Pacto checked the signatures of the evidence attached to the images the version deploys and none is signed by an identity the installation trusts | attach the evidence from the CI identity that publishes the service: pacto ci scan | `pacto_delivery_explain` |
 
 ## Member clusters
 
