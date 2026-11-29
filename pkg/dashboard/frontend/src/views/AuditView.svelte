@@ -19,7 +19,6 @@
   import PageHeader from '../components/PageHeader.svelte';
   import HowToRead from '../components/HowToRead.svelte';
   import Copyable from '../components/Copyable.svelte';
-  import DigestText from '../components/DigestText.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import Listbox from '../lib/primitives/Listbox.svelte';
   import TimeRange from '../lib/primitives/TimeRange.svelte';
@@ -27,6 +26,7 @@
   import SearchField from '../lib/primitives/SearchField.svelte';
   import Button from '../lib/primitives/Button.svelte';
   import AuditStrip from '../components/figure/AuditStrip.svelte';
+  import AuditRow from '../components/AuditRow.svelte';
 
   let { capabilities = null, params = {}, refreshTick = 0 } = $props();
 
@@ -328,18 +328,7 @@
         <h2 id="aud-h" class="t-subsection-title">{countOf(page.total, 'event')} <span class="more">newest first{unknownRegs.length ? ` · ${unknownRegs.map((r) => r.registry).join(', ')} Unknown` : ''}</span></h2>
         <ul class="aud-list">
           {#each page.events as e (e.digest)}
-            {@const a = actorParts(e.actor)}
-            {@const v = verdictOf(e)}
-            <li class="aud-e" data-testid="audit-event">
-              <span class="mono more">{formatDateTime(e.time)}</span>
-              <span><b>{a.who}</b>{#if a.onBehalfOf} <span class="more">on behalf of {a.onBehalfOf}</span>{/if}
-                <span class="tag">{e.action || kindLabel(e.kind)}</span>
-                <a href={href(e)}><bdi>{e.object || e.repository}@{versionOf(e)}</bdi></a>
-                <span class="more">{kindLabel(e.kind)} · <bdi>{e.registry}</bdi></span></span>
-              <span class="aud-dig"><DigestText text={e.digest} /></span>
-              <span class="t-{v.tone}"><span aria-hidden="true">{v.glyph}</span> {v.label}</span>
-              <Button size="sm" href={auditUrl({ ...params, focus: e.digest })} aria-label="Details and referrers of {e.object || e.repository}@{versionOf(e)}">Details</Button>
-            </li>
+            <AuditRow event={e} details={auditUrl({ ...params, focus: e.digest })} />
           {/each}
         </ul>
         {#if page.next || params.cursor}
@@ -367,10 +356,7 @@
   .aud-f { display: flex; flex-wrap: wrap; gap: var(--sp-2, 8px); align-items: end; margin-block: var(--sp-3, 12px); }
   .aud-x { display: flex; flex-wrap: wrap; gap: var(--sp-2, 8px); align-items: center; margin-block: var(--sp-3, 12px); }
   .aud-list, .aud-refs, .ch-refs, .ch-dangling { list-style: none; padding: 0; }
-  .aud-e { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); padding-block: var(--sp-2, 8px); border-bottom: 1px solid var(--c-border); }
-  .aud-e > :nth-child(n + 3) { grid-column: 2; }
-  .aud-dig { overflow-wrap: anywhere; min-width: 0; }
-  .aud-e > *, .aud-e bdi, .aud-e b, .aud-comp li > *, .ch-refs li, .ch-dangling li, .ch-blk > *, .aud-card dd, .aud-card dd bdi, .aud-refs li, .aud-refs li > * { overflow-wrap: anywhere; min-width: 0; }
+  .aud-comp li > *, .ch-refs li, .ch-dangling li, .ch-blk > *, .aud-card dd, .aud-card dd bdi, .aud-refs li, .aud-refs li > * { overflow-wrap: anywhere; min-width: 0; }
   .aud-card { border: 1px solid var(--c-border); border-radius: var(--radius); padding: var(--sp-3, 12px); margin-block: var(--sp-3, 12px); }
   .ch-row { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2, 8px); }
   .ch-b { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; max-width: 100%; }

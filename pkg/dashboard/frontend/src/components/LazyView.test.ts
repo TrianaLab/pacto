@@ -29,6 +29,16 @@ describe('LazyView', () => {
     unmount(c);
   });
 
+  it('holds the block size the view will take while it loads, and only then', async () => {
+    const c = mount(LazyView, { target, props: { load: () => new Promise(() => {}), reserve: '420px' } });
+    await vi.waitFor(() => expect((target.querySelector('[aria-busy="true"]') as HTMLElement | null)?.style.minBlockSize).toBe('420px'));
+    unmount(c);
+    const plain = mount(LazyView, { target, props: { load: () => new Promise(() => {}) } });
+    await vi.waitFor(() => expect(target.querySelector('[aria-busy="true"]')).toBeTruthy());
+    expect((target.querySelector('[aria-busy="true"]') as HTMLElement).style.minBlockSize).toBe('');
+    unmount(plain);
+  });
+
   it('says the view could not be loaded', async () => {
     const c = mount(LazyView, { target, props: { load: () => Promise.reject(new Error('chunk gone')) } });
     await vi.waitFor(() => expect(target.querySelector('[role="alert"]')?.textContent).toContain('chunk gone'));

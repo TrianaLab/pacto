@@ -30,6 +30,8 @@
   import OfferingEntity from './entity/OfferingEntity.svelte';
   import ExternalEntity from './entity/ExternalEntity.svelte';
   import InferredServiceEntity from './entity/InferredServiceEntity.svelte';
+  import AuditSection from '../components/AuditSection.svelte';
+  import { auditScope } from '../lib/audit.ts';
   import { portalHref } from '../lib/portal.ts';
 
   // The unified entity route for every kind. It resolves the
@@ -284,6 +286,8 @@
           <EmptyState error title={`Couldn’t show this ${kindLabel(kind).toLowerCase()}`} message="Part of its record could not be drawn. Refresh to try again." onRetry={reset} />
         {/snippet}
       </svelte:boundary>
+      <!-- Every entity view's Audit log section (#600 amendment 2026-11-29). -->
+      <AuditSection scope={auditScope(detail)} {refreshTick} />
       </div>
     </div>
   {/if}

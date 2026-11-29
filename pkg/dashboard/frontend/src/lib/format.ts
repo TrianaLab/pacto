@@ -516,3 +516,19 @@ export function formatCount(n: number): string {
 export function countOf(n: number, one: string, many: string = `${one}s`): string {
   return `${formatCount(n)} ${n === 1 ? one : many}`;
 }
+
+/**
+ * formatCost is a cost amount in the currency its source reported (an ISO 4217 code),
+ * written in the viewer's locale with the code, never a symbol Pacto picks (#600 amendment
+ * 2026-11-29, cost currency is configurable). Pacto never converts between currencies. An
+ * amount or code Intl cannot read is shown as reported.
+ */
+export function formatCost(amount: string, currency: string, locale?: string): string {
+  const n = Number(amount);
+  if (!amount || !Number.isFinite(n)) return `${amount} ${currency}`.trim();
+  try {
+    return new Intl.NumberFormat(locale, { style: 'currency', currency, currencyDisplay: 'code' }).format(n);
+  } catch {
+    return `${amount} ${currency}`.trim();
+  }
+}

@@ -158,6 +158,10 @@
   // the drawer so a screen reader announces it.
   // Raw: the selected node is the answer's own object, compared by identity below.
   let selected = $state.raw({ kind: '', node: null, edge: null });
+  // A live tick that changes a node or an edge brings a new object with the same identity:
+  // the list marks the selection by its key, never by object (#600 P36e).
+  const isSelectedNode = (n) => !!selected.node && graphNodeId(selected.node.ref) === graphNodeId(n.ref);
+  const isSelectedEdge = (e) => !!selected.edge && selected.edge.id === e.id;
   let drawerEl = $state(null);
   // A relationship declared by a hundred revisions shows its first five claims.
   let claimsShown = $state(5);
@@ -624,8 +628,8 @@
                   <li>
                     <button
                       type="button" class="gv-textbtn"
-                      class:is-focus={n.focus} class:is-selected={selected.node === n}
-                      aria-current={selected.node === n ? 'true' : undefined}
+                      class:is-focus={n.focus} class:is-selected={isSelectedNode(n)}
+                      aria-current={isSelectedNode(n) ? 'true' : undefined}
                       onclick={() => selectNode(n)} data-testid="graph-node-item"
                     >
                       <EntityIdentity ref={n.ref} />
@@ -637,8 +641,8 @@
                 {#each shown.edges as e (e.id)}
                   <li>
                     <button
-                      type="button" class="gv-edge" class:is-selected={selected.edge === e}
-                      aria-current={selected.edge === e ? 'true' : undefined}
+                      type="button" class="gv-edge" class:is-selected={isSelectedEdge(e)}
+                      aria-current={isSelectedEdge(e) ? 'true' : undefined}
                       onclick={() => selectEdge(e)} data-testid="graph-edge"
                     >
                       <span class="gv-endpoint">{e.from.label || e.from.key}</span>

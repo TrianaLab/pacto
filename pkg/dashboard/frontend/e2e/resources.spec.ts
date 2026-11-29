@@ -49,7 +49,7 @@ test.describe('WASM demo — resources a service consumes', () => {
     await expect(usage).toContainText('Reported (observed)');
     await expect(usage.locator('dt', { hasText: /^storage-used$/ })).toBeVisible();
     await expect(usage.locator('dd', { hasText: /^31 Gi$/ })).toBeVisible();
-    await expect(usage.locator('dd', { hasText: /^212\.40 USD per P30D$/ })).toBeVisible();
+    await expect(usage.locator('dd', { hasText: /^USD\s212\.40 per P30D$/ })).toBeVisible();
     await expect(usage).toContainText('reported by platform-adapter, signed');
 
     // The rail opens from the badge and closes again.
@@ -96,7 +96,7 @@ test.describe('WASM demo — resources a service consumes', () => {
     await expect(usage).toHaveAttribute('data-state', 'unknown');
     await expect(usage).toContainText('Unknown: the last usage report is older than the provisioning window');
     await expect(usage).toContainText('reported, not trusted');
-    await expect(usage.locator('.rl-figures.rl-untrusted dd', { hasText: /^48\.00 USD per P30D$/ })).toBeVisible();
+    await expect(usage.locator('.rl-figures.rl-untrusted dd', { hasText: /^USD\s48\.00 per P30D$/ })).toBeVisible();
     await expect(usage.locator('.rl-figures:not(.rl-untrusted)')).toHaveCount(0);
     await expect(usage.locator('.tone-ok')).toHaveCount(0);
     await expect(usage).toContainText('reported by mail-adapter, signed');

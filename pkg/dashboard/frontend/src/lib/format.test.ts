@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   breakableIdentifierHtml,
+  formatCost,
   statusClass,
   statusLabel,
   STATUS_FILTER_OPTIONS,
@@ -1294,5 +1295,27 @@ describe('plainIds (#600 Decision 5)', async () => {
     expect(plainIds('sha256:abababababab passed')).toBe('sha256:abababa passed');
     expect(plainIds('sha256:abcdef1 and 2.4.0')).toBe('sha256:abcdef1 and 2.4.0');
     expect(plainIds(undefined)).toBe('');
+  });
+});
+
+describe('formatCost (#600 amendment 2026-11-29: cost currency is configurable)', () => {
+  it('writes the amount in the code its source reported, in the viewer locale, never converted', () => {
+    expect(formatCost('212.40', 'USD', 'en-US').replace(/\s/g, ' ')).toBe('USD 212.40');
+    expect(formatCost('1234.5', 'EUR', 'de-DE').replace(/\s/g, ' ')).toBe('1.234,50 EUR');
+    expect(formatCost('48', 'JPY', 'en-US').replace(/\s/g, ' ')).toBe('JPY 48');
+  });
+  it('shows an amount or code Intl cannot read as reported', () => {
+    expect(formatCost('n/a', 'USD')).toBe('n/a USD');
+    expect(formatCost('12', 'usd!')).toBe('12 usd!');
+    expect(formatCost('', 'USD')).toBe('USD');
+  });
+  it('no source file hard-codes a currency symbol or code', async () => {
+    const { readFileSync, readdirSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? (e.name === 'generated' ? [] : walk(join(d, e.name))) : /\.(ts|svelte)$/.test(e.name) && !/\.test\.ts$/.test(e.name) ? [join(d, e.name)] : []);
+    const bad = walk(join(process.cwd(), 'src')).flatMap((f) => readFileSync(f, 'utf8').split('\n').flatMap((l, i) =>
+      /[€£¥₹]|['"`](EUR|USD|GBP|JPY)['"`]/.test(l) ? [`${f}:${i + 1}`] : []));
+    expect(bad).toEqual([]);
   });
 });

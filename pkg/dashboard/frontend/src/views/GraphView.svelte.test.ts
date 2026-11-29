@@ -605,6 +605,34 @@ describe('GraphView — product Operational Graph', () => {
     unmount(component); document.body.removeChild(target);
   });
 
+  it('keeps a selected node and edge selected when a live tick changes them (#600 P36e)', async () => {
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const props: any = reactiveProps({ params: { kind: 'owner', sel: 'domain-a/web' }, refreshTick: 0 });
+    const component = mount(GraphView, { target, props });
+    await vi.waitFor(() => expect(q(target, '[data-testid="graph-node-item"]')).toBeTruthy());
+    qa(target, '[data-testid="graph-node-item"]')[1].click();
+    flushSync();
+    expect(qa(target, '[data-testid="graph-node-item"]')[1].getAttribute('aria-current')).toBe('true');
+    // The same node and edges with new data: new objects, the same identities.
+    const next = neighborhood();
+    next.nodes[1] = { ...next.nodes[1], status: 'NonCompliant' };
+    neighborhoodFn.mockResolvedValue(next);
+    props.refreshTick = 1;
+    await vi.waitFor(() => expect(neighborhoodFn).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(qa(target, '[data-testid="graph-node-item"]')[1].getAttribute('aria-current')).toBe('true'));
+    qa(target, '[data-testid="graph-edge"]')[0].click();
+    flushSync();
+    const edges = neighborhood();
+    edges.edges[0] = { ...edges.edges[0], count: 9 };
+    neighborhoodFn.mockResolvedValue(edges);
+    props.refreshTick = 2;
+    await vi.waitFor(() => expect(neighborhoodFn).toHaveBeenCalledTimes(3));
+    await vi.waitFor(() => expect(qa(target, '[data-testid="graph-edge"]')[0].getAttribute('aria-current')).toBe('true'));
+    unmount(component); document.body.removeChild(target);
+  });
+
   it('closes the quick-inspect drawer on Escape and returns focus to the opener (Part 5, 8.3)', async () => {
     const { target, component } = mountView({ kind: 'owner', sel: 'domain-a/web' });
     await vi.waitFor(() => expect(q(target, '[data-testid="graph-node-item"]')).toBeTruthy());

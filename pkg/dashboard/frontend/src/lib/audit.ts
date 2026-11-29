@@ -229,3 +229,44 @@ export function saveView(view: SavedView, store: Pick<Storage, 'getItem' | 'setI
   try { store?.setItem(SAVED_KEY, JSON.stringify(out)); } catch { /* a private window: the view lasts this page only */ }
   return out;
 }
+
+/** The most objects an entity's Audit log section asks about: the object and its first children. */
+export const AUDIT_SECTION_OBJECTS = 20;
+
+/** What an entity's Audit log section reads: the objects (io.pacto.object) and, for a revision, its name@version. */
+export interface AuditScope { objects: string[]; total: number; match?: string; label: string }
+
+interface Ref { label?: string; key?: string; version?: string }
+interface Detail {
+  entity?: Ref & { kind?: string };
+  revision?: { service?: Ref } | null;
+  target?: { service?: Ref } | null;
+  owner?: { services?: { items?: Ref[] | null; total?: number } } | null;
+  domain?: { services?: { items?: Ref[] | null; total?: number } } | null;
+}
+
+/**
+ * auditScope is the Audit log section of an entity view (#600 amendment 2026-11-29): the
+ * events about the object and its children. A service, offering, external system or data
+ * source is its own object; a revision is its service at its version; a target is its
+ * service; an owner and a domain are their services, the first AUDIT_SECTION_OBJECTS of
+ * `total`. Null when the view names no object.
+ */
+export function auditScope(d: Detail): AuditScope | null {
+  const e = d.entity;
+  if (!e) return null;
+  const one = (name: string | undefined, label = name, match?: string): AuditScope | null =>
+    name ? { objects: [name], total: 1, label: label ?? name, ...(match ? { match } : {}) } : null;
+  const many = (p: { items?: Ref[] | null; total?: number } | undefined): AuditScope | null => {
+    const names = (p?.items ?? []).map((r) => r.label ?? '').filter(Boolean).slice(0, AUDIT_SECTION_OBJECTS);
+    return names.length ? { objects: names, total: Math.max(p?.total ?? 0, names.length), label: e.label ?? e.key ?? '' } : null;
+  };
+  if (d.revision) {
+    const svc = d.revision.service?.label;
+    return one(svc, e.label, svc && e.version ? `${svc}@${e.version}` : undefined);
+  }
+  if (d.target) return one(d.target.service?.label, e.label);
+  if (d.owner) return many(d.owner.services);
+  if (d.domain) return many(d.domain.services);
+  return one(e.kind === 'service' || e.kind === 'external' ? e.label : e.key, e.label);
+}

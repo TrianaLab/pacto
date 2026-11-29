@@ -1,6 +1,9 @@
 <script>
   import { keepEqual } from '../lib/keepEqual.ts';
   import { api } from '../lib/api.ts';
+  import { serviceKeyName } from '../lib/entityLabels.ts';
+  import { AUDIT_SECTION_OBJECTS } from '../lib/audit.ts';
+  import AuditSection from '../components/AuditSection.svelte';
   import { fleetSourcesUrl, fleetEntityListUrl, fleetEntityUrl } from '../lib/router.ts';
   import { formatCount, plainIds } from '../lib/format.ts';
   import { formatDate, formatDateTime } from '../lib/dateFormat.ts';
@@ -58,6 +61,10 @@
   const sources = $derived((snap?.meta?.sources ?? []).filter((s) => s.cluster?.id && s.cluster.id === uid));
   const list = $derived(targets?.entities ?? []);
   const total = $derived(targets?.total ?? list.length);
+  const auditOf = $derived.by(() => {
+    const names = [...new Set(list.map((t) => (t.parentService ? serviceKeyName(t.parentService) : '')).filter(Boolean))];
+    return names.length ? { objects: names.slice(0, AUDIT_SECTION_OBJECTS), total: names.length, label } : null;
+  });
   const rollup = $derived(namespaceRollup(list));
   const link = $derived(summary?.link ?? null);
   const issuers = $derived(link?.issuers ?? []);
@@ -177,6 +184,8 @@
         </Fold>
       {/if}
     {/if}
+    <!-- The cluster's Audit log section: the services of the targets it runs (#600 amendment 2026-11-29). -->
+    <AuditSection scope={auditOf} {refreshTick} />
   {/snippet}
 
   {#snippet table()}

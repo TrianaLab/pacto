@@ -135,7 +135,7 @@ describe('ResourceList', () => {
     expect(text(row)).toContain('production');
     expect(text(row)).toContain('Reported (observed)');
     expect(Array.from(row.querySelectorAll('dt')).map(text)).toEqual(['storage-used', 'cost']);
-    expect(Array.from(row.querySelectorAll('dd')).map(text)).toEqual(['31 Gi', '212.40 USD per P30D']);
+    expect(Array.from(row.querySelectorAll('dd')).map(text)).toEqual(['31 Gi', 'USD 212.40 per P30D']);
     expect(text(row)).toContain('reported by platform-db, signed, as of');
     expect(text(row)).not.toContain('not trusted');
     done();

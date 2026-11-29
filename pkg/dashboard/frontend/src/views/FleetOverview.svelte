@@ -331,7 +331,8 @@
         {/if}
       </div>
     </div>
-    <LazyView load={loadFleetMap} variant="embedded" {params} {delivery} />
+    <!-- The canvas's own block size (FleetMap .fm), held while the map loads. -->
+    <LazyView load={loadFleetMap} reserve="min(clamp(420px, calc(100dvh - 300px), 1100px), calc(100dvh - 4rem))" variant="embedded" {params} {delivery} />
     <!-- Grouped by team, every team is one search away (the Owners list, folded in, P23). -->
     {#if params.groupBy === 'team'}<TeamList {refreshTick} />{/if}
     <!-- Every service and every external system, collapsed for fine search (the Services

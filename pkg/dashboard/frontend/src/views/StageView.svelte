@@ -25,6 +25,7 @@
   import ProvenanceMark from '../components/ProvenanceMark.svelte';
   import Person from '../components/Person.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import AuditSection from '../components/AuditSection.svelte';
 
   // The Stage page (#600 P22): what flows into one environment of one service and where
   // it goes. The figure draws the Stages that feed it and the ones it feeds from the
@@ -247,6 +248,8 @@
         </Fold>
       {/if}
     {/if}
+    <!-- The Stage's Audit log section: its service's events (#600 amendment 2026-11-29). -->
+    <AuditSection scope={svc ? { objects: [svc], total: 1, label: svc } : null} {refreshTick} />
   {/snippet}
 
   {#snippet table()}
