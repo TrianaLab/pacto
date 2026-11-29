@@ -82,7 +82,9 @@ test('j and k step between the problems of the Chain', async ({ page }) => {
 test('a Chain zoom steps to the neighbouring revisions', async ({ page }) => {
   await openAudit(page, 'show=chain&range=all');
   const chain = page.getByTestId('audit-chain');
-  await chain.getByTestId('audit-chain-object').first().locator('.ch-blk').nth(1).click();
+  // The story's objects (payments-api, refunds-worker) are the newest and
+  // published one revision each in the tab, so step through a seeded one.
+  await chain.locator('[data-testid="audit-chain-object"]:not([aria-label^="payments-api,"]):not([aria-label^="refunds-worker,"])').first().locator('.ch-blk').nth(1).click();
   const nb = page.getByTestId('audit-neighbours');
   await expect(nb).toBeVisible({ timeout: 30_000 });
   const before = q(page).get('focus');
