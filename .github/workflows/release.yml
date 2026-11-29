@@ -390,15 +390,15 @@ jobs:
           # children and the adapter records the INDEX digest. index: annotations carry the
           # provenance verify-oci.sh adopt reads on a crash-window resume (children also carry
           # the same --label provenance). cosign signs only on publish/adopt.
-          refs=""
-          for d in /tmp/digests/*; do refs="$refs ghcr.io/trianalab/pacto/dashboard@sha256:$(basename "$d")"; done
+          refs=()
+          for d in /tmp/digests/*; do refs+=("ghcr.io/trianalab/pacto/dashboard@sha256:$(basename "$d")"); done
           out="$(bash release/orchestrator/publish-oci-unit.sh dashboard-image "$REF" "$VER" -- \
             docker buildx imagetools create \
               --annotation index:org.opencontainers.image.title=pacto-dashboard \
               --annotation "index:org.opencontainers.image.version=$VER" \
               --annotation "index:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
               --annotation "index:org.opencontainers.image.revision=$SRC" \
-              -t "$REF"$refs)"
+              -t "$REF" "${refs[@]}")"
           echo "$out"
           # Sign and attest the digest the adapter recorded, never a second read of the tag.
           digest="$(printf '%s\n' "$out" | sed -n 's/.*(\(sha256:[0-9a-f]\{64\}\)).*/\1/p' | tail -n1)"
@@ -974,15 +974,15 @@ jobs:
           # provenance verify-oci.sh adopt reads on a crash-window resume (each child also
           # carries the same --label provenance). Images + charts use cosign's legacy
           # bundle format (Artifact Hub indexes the .sig tag). Sign only on publish/adopt.
-          refs=""
-          for d in /tmp/digests/*; do refs="$refs $IMAGE_REPO@sha256:$(basename "$d")"; done
+          refs=()
+          for d in /tmp/digests/*; do refs+=("$IMAGE_REPO@sha256:$(basename "$d")"); done
           out="$(bash release/orchestrator/publish-oci-unit.sh "$UNIT" "$REF" "$VER" -- \
             docker buildx imagetools create \
               --annotation "index:org.opencontainers.image.title=$IMAGE_TITLE" \
               --annotation "index:org.opencontainers.image.version=$VER" \
               --annotation "index:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
               --annotation "index:org.opencontainers.image.revision=$SRC" \
-              -t "$REF"$refs)"
+              -t "$REF" "${refs[@]}")"
           echo "$out"
           # Sign and attest the digest the adapter recorded, never a second read of the tag.
           digest="$(printf '%s\n' "$out" | sed -n 's/.*(\(sha256:[0-9a-f]\{64\}\)).*/\1/p' | tail -n1)"
