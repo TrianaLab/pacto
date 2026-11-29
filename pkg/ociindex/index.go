@@ -537,6 +537,7 @@ func (w *walk) add(ctx context.Context, d Descriptor, subject string) error {
 		w.queue = append(w.queue, d.Digest)
 	}
 	if w.ix.opts.Verdict != nil {
+		d.Subject = e.Subject // a referrer listed under its subject's tag names it here
 		e.Verdict = w.ix.opts.Verdict(ctx, w.path, d)
 	}
 	w.found[d.Digest] = e

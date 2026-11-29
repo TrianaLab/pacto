@@ -16,7 +16,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/auditlog"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ociindex"
 	"github.com/trianalab/pacto/v4/pkg/ociindex/registry"
@@ -49,7 +49,7 @@ func newAuditSource(paths []string, verdict func(ctx context.Context, path, dige
 	paths = slices.Compact(paths)
 	reg := auditRegistry()
 	ix := ociindex.New(reg, ociindex.Options{Verdict: func(ctx context.Context, path string, d ociindex.Descriptor) string {
-		return verdict(ctx, path, d.Digest)
+		return verdict(ctx, path, judged(d.ArtifactType, d.Digest, d.Subject))
 	}})
 	return &auditSource{index: ix, reader: &auditlog.Reader{Index: ix, Paths: paths}, check: func(ctx context.Context, e auditlog.Event) (bool, string, error) {
 		path := e.Registry + "/" + e.Repository
@@ -58,8 +58,18 @@ func newAuditSource(paths []string, verdict func(ctx context.Context, path, dige
 		} else if err != nil {
 			return false, "", err
 		}
-		return true, verdict(ctx, path, e.Digest), nil
+		return true, verdict(ctx, path, judged(e.Kind, e.Digest, e.Subject)), nil
 	}}
+}
+
+// judged is the digest whose signatures an Audit log entry's verdict reads: a
+// signature bundle is the signature of its subject, so it reads its subject's
+// verdict and never its own (a bundle carries no signature of itself).
+func judged(kind, digest, subject string) string {
+	if kind == delivery.BundleMediaType && subject != "" {
+		return subject
+	}
+	return digest
 }
 
 // auditVerdict is the verdict pacto fleet audit judges with; tests swap it.
@@ -70,24 +80,7 @@ var auditVerdict = func() func(ctx context.Context, path, digest string) string 
 // provenanceVerdict is the Audit log verdict of path@digest from the
 // installation's trust verifier, the one fleet provenance judges with.
 func provenanceVerdict(p *app.ProvenanceChecker) func(ctx context.Context, path, digest string) string {
-	return func(ctx context.Context, path, digest string) string {
-		return verdictOf(p.Check(ctx, "audit", "oci://"+path+"@"+digest, nil).Signature.Status)
-	}
-}
-
-// verdictOf maps a fleet signature status to an Audit log verdict: signed by
-// a signer the installation does not trust reads untrusted, and anything the
-// verifier could not judge reads unknown, never verified.
-func verdictOf(status string) string {
-	switch status {
-	case fleet.SignatureVerified:
-		return auditlog.VerdictVerified
-	case fleet.SignatureUnsigned:
-		return auditlog.VerdictUnsigned
-	case fleet.SignatureUnverified:
-		return auditlog.VerdictUntrusted
-	}
-	return auditlog.VerdictUnknown
+	return p.AuditVerdict
 }
 
 // auditPaths are the repositories of oci:// references.

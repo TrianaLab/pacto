@@ -17,7 +17,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/auditlog"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/ociindex"
 	"github.com/trianalab/pacto/v4/pkg/ociindex/registry"
 )
@@ -114,6 +114,33 @@ func TestFleetAuditReadsAPage(t *testing.T) {
 	}
 }
 
+// TestFleetAuditSignatureReadsItsSubject: a signature bundle is the signature
+// of its subject, so it reads the subject's verdict, never unsigned for
+// carrying no signature of itself.
+func TestFleetAuditSignatureReadsItsSubject(t *testing.T) {
+	withAuditFake(t)
+	at := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
+	sig := ociindex.Descriptor{Digest: auditDigest("c"), ArtifactType: delivery.BundleMediaType, Subject: auditDigest("a"),
+		Annotations: map[string]string{ociindex.AnnAction: "signed", ociindex.AnnActor: "ci", ociindex.AnnObject: "payments", ociindex.AnnCreated: at}}
+	fake := auditFake{tags: map[string]map[string]ociindex.Descriptor{"ghcr.io/acme/payments": {"sig": sig}}}
+	auditRegistry = func() ociindex.Registry { return fake }
+	auditVerdict = func() func(context.Context, string, string) string {
+		return func(_ context.Context, _, digest string) string {
+			if digest == auditDigest("a") {
+				return auditlog.VerdictVerified
+			}
+			return auditlog.VerdictUnsigned
+		}
+	}
+	out, err := runAudit(t, "json", "--oci", "oci://ghcr.io/acme/payments")
+	if err != nil || !strings.Contains(out, `"verdict": "verified"`) || strings.Contains(out, `"verdict": "unsigned"`) {
+		t.Fatalf("json = %v\n%s", err, out)
+	}
+	if judged("contract", auditDigest("d"), auditDigest("a")) != auditDigest("d") || judged(delivery.BundleMediaType, auditDigest("d"), "") != auditDigest("d") {
+		t.Fatal("only a signature bundle with a subject reads its subject")
+	}
+}
+
 func TestFleetAuditTextNamesHiddenAndDangling(t *testing.T) {
 	var out strings.Builder
 	cmd := newFleetAuditCommand(viper.New())
@@ -196,14 +223,6 @@ func TestFleetAuditFormatErrorAfterCollect(t *testing.T) {
 }
 
 func TestVerdictOfNeverPromotesUnknown(t *testing.T) {
-	for status, want := range map[string]string{
-		fleet.SignatureVerified: auditlog.VerdictVerified, fleet.SignatureUnsigned: auditlog.VerdictUnsigned,
-		fleet.SignatureUnverified: auditlog.VerdictUntrusted, fleet.SignatureUnknown: auditlog.VerdictUnknown, "": auditlog.VerdictUnknown,
-	} {
-		if got := verdictOf(status); got != want {
-			t.Fatalf("verdictOf(%q) = %q, want %q", status, got, want)
-		}
-	}
 	// A digest the verifier cannot parse is judged without a registry call: unknown.
 	if got := provenanceVerdict(app.NewProvenanceChecker())(t.Context(), "r.io/x", "not-a-digest"); got != auditlog.VerdictUnknown {
 		t.Fatalf("verdict = %q", got)

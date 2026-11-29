@@ -50,6 +50,9 @@ type BundleSignature struct {
 	// Bundles is how many Sigstore bundle referrers are attached to the digest.
 	Bundles int    `json:"bundles"`
 	Reason  string `json:"reason,omitempty"`
+	// Invalid says a signature is attached and none verifies: the status reads
+	// unknown, and the Audit log tells it apart as invalid. Not served.
+	Invalid bool `json:"-"`
 }
 
 // OCIReferrer is one artifact the registry lists as a referrer of the digest.

@@ -20,8 +20,11 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/trianalab/pacto/v4/internal/testutil"
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/signing"
 	sigtest "github.com/trianalab/pacto/v4/pkg/signing/testutil"
 )
 
@@ -414,5 +417,39 @@ func TestProvenancePinSurvivesReusableWorkflowBump(t *testing.T) {
 	wantStatus(t, p, fleet.SignatureVerified, "an identity a person pinned for app in namespace prod")
 	if p.Signature.Source != delivery.PublisherSourcePin {
 		t.Fatalf("signature %+v", p.Signature)
+	}
+}
+
+// TestAuditVerdictFourVerdicts: against one seeded registry, a digest signed
+// by a signer the installation's rule covers reads verified, one with no
+// signature unsigned, one signed by a valid signer no rule covers untrusted,
+// and one whose signature fails verification invalid, never unknown.
+func TestAuditVerdictFourVerdicts(t *testing.T) {
+	_, s := ciSigstore(t)
+	reg := provenanceTestRegistry(t)
+	ciToken := sigtest.CIToken(provWorkflow, provIssuer, provRepo, "refs/heads/main")
+	verified := pushSigned(t, reg, s)
+	unsigned := contract.OCIScheme + pushImage(t, reg.client, reg.host+"/plain")
+	// The same certificate authority, a person's identity no rule covers.
+	t.Setenv("SIGSTORE_ID_TOKEN", sigtest.Token(provIdentity, provIssuer))
+	untrusted := pushSigned(t, reg, s)
+	// Another certificate authority: a signature is attached and none verifies.
+	other := sigtest.New(t)
+	t.Setenv("SIGSTORE_ID_TOKEN", ciToken)
+	forged, err := signing.Keyless(other.Fulcio, other.TSA, "", signing.IDToken(""), other.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	invalid := pushSigned(t, reg, forged)
+	for ref, want := range map[string]string{verified: auditlog.VerdictVerified, unsigned: auditlog.VerdictUnsigned, untrusted: auditlog.VerdictUntrusted, invalid: auditlog.VerdictInvalid} {
+		pc := checkerFor(reg)
+		trusting(pc, delivery.PublisherConfig{Registry: "ghcr.io/acme"}, nil, nil)
+		path, digest, _ := strings.Cut(contract.TrimOCIScheme(ref), "@")
+		if got := pc.AuditVerdict(t.Context(), path, digest); got != want {
+			t.Errorf("%s: verdict %q, want %q", ref, got, want)
+		}
+	}
+	if auditVerdictOf(fleet.BundleSignature{Status: fleet.SignatureUnknown}) != auditlog.VerdictUnknown {
+		t.Fatal("unknown is never promoted")
 	}
 }

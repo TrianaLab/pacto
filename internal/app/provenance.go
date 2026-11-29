@@ -14,6 +14,7 @@ import (
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/sigstore/sigstore-go/pkg/root"
 
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -135,6 +136,31 @@ func (p *ProvenanceChecker) check(ctx context.Context, source, ref string, judge
 	return cloneProvenance(res)
 }
 
+// AuditVerdict is the Audit log verdict of path@digest (a repository path,
+// no scheme), judged as Check judges a revision.
+func (p *ProvenanceChecker) AuditVerdict(ctx context.Context, path, digest string) string {
+	return auditVerdictOf(p.Check(ctx, "audit", contract.OCIScheme+path+"@"+digest, nil).Signature)
+}
+
+// auditVerdictOf maps a fleet signature to an Audit log verdict: a signature
+// that is attached and fails verification reads invalid, a valid one by a
+// signer the installation does not trust reads untrusted, and anything the
+// verifier could not judge reads unknown, never verified.
+func auditVerdictOf(sig fleet.BundleSignature) string {
+	if sig.Invalid {
+		return auditlog.VerdictInvalid
+	}
+	switch sig.Status {
+	case fleet.SignatureVerified:
+		return auditlog.VerdictVerified
+	case fleet.SignatureUnsigned:
+		return auditlog.VerdictUnsigned
+	case fleet.SignatureUnverified:
+		return auditlog.VerdictUntrusted
+	}
+	return auditlog.VerdictUnknown
+}
+
 // result is an unknown outcome checked now by source.
 func (p *ProvenanceChecker) result(source string) *fleet.BundleProvenance {
 	return &fleet.BundleProvenance{
@@ -243,14 +269,18 @@ func (p *ProvenanceChecker) judgeSignature(ctx context.Context, repo, digest str
 	}
 	service.Domain = contract.OCIDomain(repo)
 	pins, why, cut := t.pinsOf(ctx, service)
-	v, signers, commit := publish.CheckPublisher(ctx, p.reg, tm, rekorURL != "", repo, digest, service, "", t.rules, t.source, pins, t.operator)
+	v, signers, commit, err := publish.CheckPublisherRead(ctx, p.reg, tm, rekorURL != "", repo, digest, service, "", t.rules, t.source, pins, t.operator)
+	invalid := false
 	if len(signers) == 0 && v.Verdict == delivery.VerdictUnknown {
 		// No keyless signer verified: the operator's key may be the only one.
-		if id, ok := p.operatorKeySigned(ctx, t.operator, repo, digest); ok {
+		id, ok := p.operatorKeySigned(ctx, t.operator, repo, digest)
+		if ok {
 			v = delivery.OperatorRefusal(id)
 		}
+		invalid = !ok && errors.Is(err, publish.ErrSignatureInvalid)
 	}
 	sig = signatureOf(v, t.expect, commit, sig)
+	sig.Invalid = invalid
 	switch {
 	case v.Source == delivery.PublisherSourcePin:
 		sig.Reason = capReason(pinReason(v, service, pins, t.rules))

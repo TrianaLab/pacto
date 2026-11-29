@@ -109,6 +109,15 @@ func readSigners(ctx context.Context, reg Registry, root root.TrustedMaterial, t
 // inferred, the installation operator's signer (nil when none is known).
 func CheckPublisher(ctx context.Context, reg Registry, root root.TrustedMaterial, tlog bool, repo, digest string,
 	service delivery.ServiceRef, source string, rules []delivery.PublisherRule, ruleSource string, pins []delivery.IdentityPin, inferred *delivery.TrustedKey) (delivery.PublisherVerdict, []delivery.PublisherIdentity, string) {
+	v, signers, commit, _ := CheckPublisherRead(ctx, reg, root, tlog, repo, digest, service, source, rules, ruleSource, pins, inferred)
+	return v, signers, commit
+}
+
+// CheckPublisherRead is CheckPublisher with the signer read's own error
+// beside the verdict: ErrSignatureInvalid when signatures were read and none
+// verifies, which the verdict alone reads as unknown.
+func CheckPublisherRead(ctx context.Context, reg Registry, root root.TrustedMaterial, tlog bool, repo, digest string,
+	service delivery.ServiceRef, source string, rules []delivery.PublisherRule, ruleSource string, pins []delivery.IdentityPin, inferred *delivery.TrustedKey) (delivery.PublisherVerdict, []delivery.PublisherIdentity, string, error) {
 	signers, commits, err := signersOf(ctx, reg, root, tlog, repo, digest, isSignPredicate)
 	v := JudgeRead(digest, signers, err, service, source, rules, ruleSource, pins, inferred)
 	commit := ""
@@ -118,7 +127,7 @@ func CheckPublisher(ctx context.Context, reg Registry, root root.TrustedMaterial
 			commit = commits[i]
 		}
 	}
-	return v, signers, commit
+	return v, signers, commit, err
 }
 
 // JudgeRead judges what SignersOf read of digest: its signers through
