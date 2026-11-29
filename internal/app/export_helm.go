@@ -369,7 +369,7 @@ func (o *owned) perNamespace(ctx context.Context, r metav1.APIResource) error {
 		o.leftOut = append(o.leftOut, gr)
 		return nil
 	case len(o.namespaces) == 0:
-		o.denied = append(o.denied, gr+" (no namespace of Pacto's is known: name them with --namespace)")
+		o.denied = append(o.denied, gr+" (no namespace of Pacto's is known: name them with --pacto-namespace)")
 		return nil
 	}
 	ri := o.dyn.Resource(schema.GroupVersionResource{Group: r.Group, Version: r.Version, Resource: r.Name})

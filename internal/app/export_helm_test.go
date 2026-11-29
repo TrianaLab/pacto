@@ -241,7 +241,7 @@ func TestExportHelmNamespaceScopedPersonIsNotRefused(t *testing.T) {
 	}
 	// No namespace known: never read as nothing there.
 	_, err = exportService(map[string]dynamic.Interface{"hub": hub}, nil).ExportHelm(context.Background(), ExportHelmOptions{})
-	if r, ok := refusal.As(err); !ok || r.Code != refusal.ExportNeedsPerson || !strings.Contains(r.Message, "--namespace") {
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ExportNeedsPerson || !strings.Contains(r.Message, "--pacto-namespace") {
 		t.Fatalf("err = %v", err)
 	}
 }

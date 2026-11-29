@@ -156,7 +156,7 @@ func newExportHelmCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comma
 		Example: "  pacto export helm -o pacto-installation\n" +
 			"  pacto export helm --context member-eu --context member-us --push oci://ghcr.io/acme/charts --sign-key ~/.pacto/keys/export.key\n" +
 			"  pacto export helm --context member-eu --cluster member-eu --allow-partial\n" +
-			"  pacto export helm --registry ghcr.io/acme --namespace pacto --push oci://ghcr.io/acme/charts",
+			"  pacto export helm --registry ghcr.io/acme --pacto-namespace pacto --push oci://ghcr.io/acme/charts",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return runExportHelm(cmd, svc, v, d) },
 	}
@@ -170,7 +170,7 @@ func newExportHelmCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comma
 	f.String("push", "", "push the chart as an OCI Helm chart to oci://<registry>/<path>, as <path>/<name>:<version>")
 	f.String("sign-key", "", "sign the pushed chart with the `file` key: a PEM private key or a seed pacto evidence keygen wrote (default: keyless with your login)")
 	f.String("issuer", "", "the approver signer's OIDC issuer a keyless signature uses, when the hub lists several")
-	f.StringArray("namespace", nil, "a namespace where Pacto's objects live, read one by one when you may not list a kind cluster-wide (repeatable; the namespaces of the objects found are added)")
+	f.StringArray("pacto-namespace", nil, "a namespace where Pacto's objects live, read one by one when you may not list a kind cluster-wide (repeatable; the namespaces of the objects found are added)")
 	f.String("registry", "", "the registry the members publish to, or its pacto-targets repository: read for the hub's approved members")
 	f.String("detected", "", "what the hub's operator detected, k8s:<namespace>/<name> of its <release>-detected ConfigMap: read for the registry it advertises")
 	f.String("delivery-namespace", delivery.PolicyNamespace, "namespace of the hub's delivery identities ConfigMap, which lists the approver signers")
@@ -203,7 +203,7 @@ func runExportHelm(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d deps)
 	opts.AllowPartial, _ = f.GetBool("allow-partial")
 	opts.Name, _ = f.GetString("name")
 	opts.Version, _ = f.GetString("version")
-	opts.Namespaces, _ = f.GetStringArray("namespace")
+	opts.Namespaces, _ = f.GetStringArray("pacto-namespace")
 	res, err := svc.ExportHelm(cmd.Context(), opts)
 	if err != nil {
 		return err
@@ -341,7 +341,7 @@ func mcpExport(svc *app.Service, transport string, joins *app.JoinOptions) pacto
 	}
 	return func(ctx context.Context, a pactomcp.ExportArgs) (any, error) {
 		res, err := svc.ExportHelm(ctx, app.ExportHelmOptions{Contexts: a.Context, Cluster: a.Cluster, AllowPartial: a.AllowPartial, Name: a.Name,
-			Version: a.Version, Namespaces: a.Namespace, Members: members})
+			Version: a.Version, Namespaces: a.PactoNamespace, Members: members})
 		if err != nil {
 			return nil, err
 		}

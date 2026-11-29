@@ -154,7 +154,7 @@ func TestExportHelmReadsMembersFromTheHub(t *testing.T) {
 	statsOff(t)
 	fakeKubeAPI(t, exportPacto, nil)
 	t.Chdir(t.TempDir())
-	_, _, err := runRoot(t, defaultDeps(), nil, "export", "helm", "--registry", "127.0.0.1:1", "--namespace", "pacto")
+	_, _, err := runRoot(t, defaultDeps(), nil, "export", "helm", "--registry", "127.0.0.1:1", "--pacto-namespace", "pacto")
 	r, ok := refusal.As(err)
 	expect(t, ok && r.Code == refusal.ExportClusterUnreachable && strings.Contains(r.Message, "members"), "err = %v", err)
 }

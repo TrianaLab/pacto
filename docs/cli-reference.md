@@ -1937,26 +1937,26 @@ pacto export helm [flags]
   pacto export helm -o pacto-installation
   pacto export helm --context member-eu --context member-us --push oci://ghcr.io/acme/charts --sign-key ~/.pacto/keys/export.key
   pacto export helm --context member-eu --cluster member-eu --allow-partial
-  pacto export helm --registry ghcr.io/acme --namespace pacto --push oci://ghcr.io/acme/charts
+  pacto export helm --registry ghcr.io/acme --pacto-namespace pacto --push oci://ghcr.io/acme/charts
 ```
 
 **Flags:**
 
 ```
-      --allow-partial[=true|false]   write the chart without the clusters that could not be read, listed in its NOTES.txt
-      --cluster string               export only the cluster of this name or context
-      --context stringArray          kubeconfig context of a member cluster to export beside the hub, the current context (repeatable)
-      --delivery-namespace string    namespace of the hub's delivery identities ConfigMap, which lists the approver signers (default "pacto-delivery")
-      --detected string              what the hub's operator detected, k8s:<namespace>/<name> of its <release>-detected ConfigMap: read for the registry it advertises
-  -h, --help[=true|false]            help for helm
-      --issuer string                the approver signer's OIDC issuer a keyless signature uses, when the hub lists several
-      --name string                  the umbrella chart's name (default pacto-installation)
-      --namespace stringArray        a namespace where Pacto's objects live, read one by one when you may not list a kind cluster-wide (repeatable; the namespaces of the objects found are added)
-  -o, --output string                the folder to write the chart to (default ./<name>, unless --push)
-      --push string                  push the chart as an OCI Helm chart to oci://<registry>/<path>, as <path>/<name>:<version>
-      --registry string              the registry the members publish to, or its pacto-targets repository: read for the hub's approved members
-      --sign-key file                sign the pushed chart with the file key: a PEM private key or a seed pacto evidence keygen wrote (default: keyless with your login)
-      --version string               the chart's version (default: the installation revision, 1.0.0-r<12 hex of its content>)
+      --allow-partial[=true|false]    write the chart without the clusters that could not be read, listed in its NOTES.txt
+      --cluster string                export only the cluster of this name or context
+      --context stringArray           kubeconfig context of a member cluster to export beside the hub, the current context (repeatable)
+      --delivery-namespace string     namespace of the hub's delivery identities ConfigMap, which lists the approver signers (default "pacto-delivery")
+      --detected string               what the hub's operator detected, k8s:<namespace>/<name> of its <release>-detected ConfigMap: read for the registry it advertises
+  -h, --help[=true|false]             help for helm
+      --issuer string                 the approver signer's OIDC issuer a keyless signature uses, when the hub lists several
+      --name string                   the umbrella chart's name (default pacto-installation)
+  -o, --output string                 the folder to write the chart to (default ./<name>, unless --push)
+      --pacto-namespace stringArray   a namespace where Pacto's objects live, read one by one when you may not list a kind cluster-wide (repeatable; the namespaces of the objects found are added)
+      --push string                   push the chart as an OCI Helm chart to oci://<registry>/<path>, as <path>/<name>:<version>
+      --registry string               the registry the members publish to, or its pacto-targets repository: read for the hub's approved members
+      --sign-key file                 sign the pushed chart with the file key: a PEM private key or a seed pacto evidence keygen wrote (default: keyless with your login)
+      --version string                the chart's version (default: the installation revision, 1.0.0-r<12 hex of its content>)
 ```
 
 ---

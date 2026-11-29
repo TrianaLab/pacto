@@ -595,9 +595,11 @@ func exportRows() []surfaceRow {
 	const why = "the dashboard has no export route; it hands off the command"
 	return slices.Concat(
 		[]surfaceRow{{CLI: "export helm", MCP: "pacto_export", Reason: why}},
-		alike("export helm", "pacto_export", "", why, "context", "cluster", "allow-partial", "name", "version"),
+		alike("export helm", "pacto_export", "", why, "context", "cluster", "allow-partial", "name", "version", "pacto-namespace"),
+		alike("export helm", "", "", "pacto_export reads the members the server's own member list names (--fleet with a hub detection)",
+			"registry", "detected", "delivery-namespace"),
 		[]surfaceRow{{MCP: "pacto_export.format", Reason: "the CLI names the format with its subcommand"}},
-		alike("export helm", "", "", "pacto_export writes no file and pushes nothing: a person writes, pushes and signs the chart", "output", "push", "sign-key"),
+		alike("export helm", "", "", "pacto_export writes no file and pushes nothing: a person writes, pushes and signs the chart", "output", "push", "sign-key", "issuer"),
 	)
 }
 

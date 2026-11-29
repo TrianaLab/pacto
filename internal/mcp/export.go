@@ -20,13 +20,13 @@ type ExportProvider func(ctx context.Context, a ExportArgs) (any, error)
 
 // ExportArgs mirror pacto_export's declared schema.
 type ExportArgs struct {
-	Format       string   `json:"format"`
-	Context      []string `json:"context,omitempty"`
-	Cluster      string   `json:"cluster,omitempty"`
-	AllowPartial bool     `json:"allow_partial,omitempty"`
-	Name         string   `json:"name,omitempty"`
-	Version      string   `json:"version,omitempty"`
-	Namespace    []string `json:"namespace,omitempty"`
+	Format         string   `json:"format"`
+	Context        []string `json:"context,omitempty"`
+	Cluster        string   `json:"cluster,omitempty"`
+	AllowPartial   bool     `json:"allow_partial,omitempty"`
+	Name           string   `json:"name,omitempty"`
+	Version        string   `json:"version,omitempty"`
+	PactoNamespace []string `json:"pacto_namespace,omitempty"`
 }
 
 // maxExportAnswer caps the bytes of pacto_export's inline answer; a larger
@@ -53,7 +53,7 @@ func exportTool() *mcpsdk.Tool {
 			"allow_partial": {Type: "boolean", Description: "Render without the clusters that could not be read, listed in missing and NOTES.txt"},
 			"name":          {Type: "string", Description: "The umbrella chart's name (default pacto-installation)"},
 			"version":       {Type: "string", Description: "The chart's version (default: the installation revision)"},
-			"namespace": {Type: "array", Items: "string", Description: "Namespaces where Pacto's objects live, read one by one when these credentials " +
+			"pacto_namespace": {Type: "array", Items: "string", Description: "Namespaces where Pacto's objects live, read one by one when these credentials " +
 				"may not list a kind cluster-wide (the namespaces of the objects found are added)"},
 		}, []string{"format"}),
 	}
@@ -95,8 +95,8 @@ func exportCommand(a ExportArgs) string {
 	for _, c := range a.Context {
 		cmd = append(cmd, "--context", c)
 	}
-	for _, n := range a.Namespace {
-		cmd = append(cmd, "--namespace", n)
+	for _, n := range a.PactoNamespace {
+		cmd = append(cmd, "--pacto-namespace", n)
 	}
 	for _, f := range [][2]string{{"--cluster", a.Cluster}, {"--name", a.Name}, {"--version", a.Version}} {
 		if f[1] != "" {
