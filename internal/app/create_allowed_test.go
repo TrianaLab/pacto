@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -80,9 +81,22 @@ func TestCreateChecksTargetInstallationList(t *testing.T) {
 }
 
 // TestCreateWithoutListsIsInfoOnly: an environment whose installation list
-// is not read refuses nothing here; the gate checks it at plan.
+// is not read refuses nothing here; the plan notes the unchecked list (the
+// gate checks it at plan), and drops the note once every list was read.
 func TestCreateWithoutListsIsInfoOnly(t *testing.T) {
 	e := newRouteCreateEnv(t)
-	e.plan(t, e.routeReq(t, nil))
-	e.plan(t, e.routeReq(t, map[string]*validation.AllowedLists{"staging": {Domains: []string{"apps.acme.io"}}}))
+	unchecked := func(p *DeclarePlan) bool {
+		return slices.ContainsFunc(p.Notes, func(n string) bool {
+			return strings.HasPrefix(n, "configurations[route].values.host: ") && strings.Contains(n, string(refusal.AllowedListUnchecked))
+		})
+	}
+	a := &validation.AllowedLists{Domains: []string{"apps.acme.io"}}
+	for _, allowed := range []map[string]*validation.AllowedLists{nil, {"staging": a}} {
+		if p, _ := e.plan(t, e.routeReq(t, allowed)); !unchecked(p) {
+			t.Fatalf("%v: notes %q", allowed, p.Notes)
+		}
+	}
+	if p, _ := e.plan(t, e.routeReq(t, map[string]*validation.AllowedLists{"staging": a, "prod": a})); unchecked(p) {
+		t.Fatalf("notes %q", p.Notes)
+	}
 }

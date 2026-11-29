@@ -235,7 +235,13 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	case c.Edit != nil && len(c.Edit.Overlay) > 0:
 		p.Refusals = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "overlay", "an overlay is not accepted yet: narrow the values instead")}
 	default:
-		p.Refusals = k.checkEdit(ctx, c)
+		var notes []Note
+		p.Refusals, notes = k.checkEdit(ctx, c)
+		// A rule the check could not judge is unknown, never a pass: a
+		// person decides it.
+		for _, n := range notes {
+			p.NeedsPerson = append(p.NeedsPerson, n.Code)
+		}
 	}
 	if len(p.Refusals) > 0 {
 		return p, &p.Refusals[0]
@@ -246,21 +252,21 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	return planned, err
 }
 
-// checkEdit is block.Check over the values c's edit gives the block they
+// checkEdit is [Checked] over the values c's edit gives the block they
 // fill, nil when the edit fills none. A block named by no digest is
 // OfferingRefNotPinned: the values would fill whatever it resolves to next.
-func (k *Kernel) checkEdit(ctx context.Context, c Change) []refusal.Refusal {
+func (k *Kernel) checkEdit(ctx context.Context, c Change) ([]refusal.Refusal, []Note) {
 	if c.Edit == nil || c.Edit.Block == nil {
-		return nil
+		return nil, nil
 	}
 	if r := *c.Edit.Block; r.Digest == "" {
-		return []refusal.Refusal{*refusal.New(refusal.OfferingRefNotPinned, r.String(), r.String()+" names no digest, so what it resolves to may change")}
+		return []refusal.Refusal{*refusal.New(refusal.OfferingRefNotPinned, r.String(), r.String()+" names no digest, so what it resolves to may change")}, nil
 	}
 	b, err := k.resolve(ctx, *c.Edit.Block)
 	if err != nil {
-		return []refusal.Refusal{*err}
+		return []refusal.Refusal{*err}, nil
 	}
-	return Check(ctx, Input{Block: b, Values: c.Edit.Values, Environments: c.Edit.Environments, Facts: k.facts(ctx)})
+	return Checked(ctx, Input{Block: b, Values: c.Edit.Values, Environments: c.Edit.Environments, Facts: k.facts(ctx)})
 }
 
 // facts are the installation facts, none when the kernel reads none.

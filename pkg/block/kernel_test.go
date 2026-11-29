@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
 // fakeRegistry holds blocks by repo@digest and lists them in order.
@@ -240,5 +241,19 @@ func TestNoStart(t *testing.T) {
 		if r, ok := refusal.As(NoStart(*c)); !ok || r.Code != refusal.ArgumentInvalid || r.Path != "start" || r.Message != want {
 			t.Errorf("%+v", r)
 		}
+	}
+}
+
+// TestKernelPlanCarriesUncheckedRules: a rule the edit's check could not
+// judge (no installation list read) plans, with its code among the codes
+// a person decides: an unchecked rule never reads as a pass.
+func TestKernelPlanCarriesUncheckedRules(t *testing.T) {
+	b := Block{Kind: KindOffering, Name: "http-route", Ref: pinned("reg.io/acme/http-route"), Params: schemax.Doc{"type": "object", "additionalProperties": false,
+		"properties": map[string]any{"host": map[string]any{"type": "string", "x-pacto-allowed": "domains"}}}}
+	pl := &fakePlanner{}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: pl}, Registry: (&fakeRegistry{}).add(b)})
+	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "orders", Edit: &Edit{Block: &b.Ref, Values: map[string]any{"host": "x.example.com"}}})
+	if err != nil || !slices.Contains(p.NeedsPerson, refusal.AllowedListUnchecked) || len(pl.changes) != 1 {
+		t.Fatalf("%+v %v", p, err)
 	}
 }
