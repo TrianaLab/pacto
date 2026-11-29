@@ -141,6 +141,9 @@ var statusRank = map[string]int{
 	StatusNotFound:           4,
 }
 
+// StatusRank orders statuses worst first: affected is 0, notFound 4.
+func StatusRank(s string) int { return statusRank[s] }
+
 // worse folds one image's verdict into the revision's: the worst status
 // wins, and images sharing it pool their packages and severity.
 func worse(acc, v Verdict, first bool) Verdict {
@@ -178,6 +181,10 @@ var severityRank = map[Severity]int{
 	SeverityMedium:   2,
 	SeverityLow:      1,
 }
+
+// SeverityRank orders severities for display, highest first when sorted
+// descending: critical, then unknown, then high, medium and low; 0 for none.
+func SeverityRank(s Severity) int { return severityRank[s] }
 
 func maxSeverity(a, b Severity) Severity {
 	if severityRank[b] > severityRank[a] {

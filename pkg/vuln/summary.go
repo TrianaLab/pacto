@@ -60,15 +60,15 @@ func (c *VEXCounts) add(s VEXStatus) {
 // used.
 type Summary struct {
 	Packages   int       `json:"packages"`
-	SBOMFormat Format    `json:"sbomFormat,omitempty"`
+	SBOMFormat Format    `json:"sbomFormat,omitempty" enum:"spdx,cyclonedx"`
 	Open       Counts    `json:"open"`
 	VEX        VEXCounts `json:"vex"`
 	Exceptions int       `json:"exceptions"`
 	LastScan   time.Time `json:"lastScan,omitzero"`
 	Scanner    string    `json:"scanner,omitempty"`
-	Status     string    `json:"status"`
-	Reason     string    `json:"reason,omitempty"`
-	Untrusted  int       `json:"untrusted"`
+	Status     string    `json:"status" enum:"scanned,unknown"`
+	Reason     string    `json:"reason,omitempty" enum:"noSbom,notScanned,scanTooOld,evidenceUnsigned,evidenceUnreadable,sbomTooLarge" doc:"Why the status is unknown"`
+	Untrusted  int       `json:"untrusted" doc:"Evidence documents attached and not verified: listed, never used"`
 }
 
 // Summarize counts one revision's evidence. A vulnerability is counted once

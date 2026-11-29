@@ -45,6 +45,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/lock"
 	"github.com/trianalab/pacto/v4/pkg/readiness"
 	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 // ServiceKey is the stable identity of a logical service (its name).
@@ -1200,6 +1201,10 @@ type ContractRevision struct {
 	// Nil means no SBOM was read; a LimitationSBOMUnreadable distinguishes "the
 	// bundle has none" from "the bundle has one we could not parse".
 	SBOM *SBOMSummary `json:"sbom,omitempty"`
+	// Security is the revision's vulnerability state at GeneratedAt (see
+	// [SecuritySummary]). Nil when no source read evidence for it; the
+	// service's security then reads it as unknown, never as clean.
+	Security *SecuritySummary `json:"security,omitempty"`
 	// Sources lists every source that contributed this revision, sorted. Source is
 	// the first of them, so it is stable rather than a record of which source
 	// happened to finish first: a revision is immutable content keyed by its
@@ -1228,6 +1233,12 @@ type ContractRevision struct {
 	// that changes after Build. The authority is the per-document digest recorded
 	// in Docs, which every read verifies.
 	bundle *contract.Bundle
+	// evidence is the vulnerability evidence Affected judges: the source's,
+	// shared through FleetSnapshot.evidenceDocs, plus the bundle's own SBOM
+	// as the fallback inventory. Nil when there is neither. exceptions are
+	// the person-signed acceptances the source read.
+	evidence   *vuln.Evidence
+	exceptions []vuln.Exception
 	// contributor is RawRevision.Contributor once Build accepted the
 	// revision as a producer's contribution; nil otherwise.
 	contributor *Contributor
@@ -1947,6 +1958,10 @@ type FleetSnapshot struct {
 	// usageDropped counts, per consumer service, the usage reports dropped
 	// past MaxUsageRecords.
 	usageDropped map[ServiceKey]int
+	// evidenceDocs holds each vulnerability evidence document once, keyed
+	// by its digest, so two revisions that ship one image share its parsed
+	// SBOM and scan instead of each holding a copy.
+	evidenceDocs map[string]any
 
 	// targetsHidden holds, in a restricted snapshot, the visible services that
 	// lost a target to the view: those visible only because they declare a

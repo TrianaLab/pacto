@@ -1,6 +1,8 @@
 package vuln
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/Masterminds/semver/v3"
@@ -23,6 +25,37 @@ type Query struct {
 	PURL  string
 	Range *semver.Constraints
 	Exact string
+}
+
+// ParseQuery reads CVE-..., GHSA-... or any id holding no @ as a
+// vulnerability query, and name@range or pkg:<type>/<ns>/<name>@range as a
+// package query.
+func ParseQuery(s string) (Query, error) {
+	s = strings.TrimSpace(s)
+	at := strings.LastIndex(s, "@")
+	if at < 0 {
+		if s == "" {
+			return Query{}, errors.New("empty query: name a vulnerability id or package@range")
+		}
+		return Query{Kind: KindVulnerability, ID: s}, nil
+	}
+	name, rng := strings.TrimSpace(s[:at]), strings.TrimSpace(s[at+1:])
+	if name == "" || rng == "" {
+		return Query{}, fmt.Errorf("query %q: write package@range", s)
+	}
+	q := Query{Kind: KindPackage, Name: name}
+	if strings.HasPrefix(name, "pkg:") {
+		q.PURL, q.Name = purlBase(name), ""
+	}
+	if exact, ok := strings.CutPrefix(rng, "="); ok {
+		q.Exact = strings.TrimSpace(exact)
+	}
+	c, err := semver.NewConstraint(rng)
+	if err != nil && q.Exact == "" {
+		return Query{}, fmt.Errorf("query %q: invalid range: %w", s, err)
+	}
+	q.Range = c
+	return q, nil
 }
 
 // matchesPackage reports whether p is the queried package.

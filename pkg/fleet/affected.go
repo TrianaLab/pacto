@@ -1,0 +1,257 @@
+package fleet
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/vuln"
+)
+
+// affectedStatuses are the statuses an AffectedQuery filters on.
+var affectedStatuses = []string{vuln.StatusAffected, vuln.StatusUnderInvestigation, vuln.StatusUnknown, vuln.StatusNotAffected, vuln.StatusNotFound}
+
+// Bounds on one AffectedItem's lists.
+const (
+	MaxAffectedRunsIn    = 10
+	MaxAffectedConsumers = 10
+)
+
+// AffectedQuery asks which revisions a vulnerability or a package range
+// affects. Query is a vulnerability id (CVE-..., GHSA-...) or package@range
+// (a name or a pkg: purl, with a semver range or =<exact version>). Status
+// keeps only the items with one of these statuses; Running keeps only the
+// revisions a target runs. MaxScanAge is how old a scan may be before it
+// reads scanTooOld; zero is vuln.DefaultMaxScanAge.
+type AffectedQuery struct {
+	Query      string
+	Status     []string
+	Running    bool
+	MaxScanAge time.Duration
+}
+
+// AffectedAnswer answers an [AffectedQuery] over every revision the viewer
+// may see. Completeness is partial when the snapshot is: a revision Pacto
+// could not read may be affected. Unknown items are explicit rows, so
+// nothing reads clear while Summary.Unknown is above zero.
+type AffectedAnswer struct {
+	Query        string          `json:"query"`
+	Kind         string          `json:"kind" enum:"vulnerability,package"`
+	AsOf         time.Time       `json:"asOf"`
+	Completeness Completeness    `json:"completeness" enum:"complete,partial"`
+	Summary      AffectedSummary `json:"summary"`
+	Items        []AffectedItem  `json:"items"`
+}
+
+// AffectedSummary counts the revisions in scope by status (before the
+// status filter, so a filtered answer still says how many read unknown) and,
+// over the affected and under-investigation ones, the distinct services,
+// owners and consumers: the blast radius.
+type AffectedSummary struct {
+	Affected           int            `json:"affected"`
+	NotAffected        int            `json:"notAffected"`
+	UnderInvestigation int            `json:"underInvestigation"`
+	NotFound           int            `json:"notFound"`
+	Unknown            int            `json:"unknown"`
+	UnknownByReason    map[string]int `json:"unknownByReason,omitempty"`
+	Services           int            `json:"services"`
+	Owners             int            `json:"owners"`
+	Consumers          int            `json:"consumers"`
+}
+
+// AffectedItem is one revision's verdict, where it runs, its owner and the
+// services that depend on it.
+type AffectedItem struct {
+	Service     string            `json:"service"`
+	ServiceKey  ServiceKey        `json:"serviceKey"`
+	Revision    AffectedRevision  `json:"revision"`
+	Status      string            `json:"status" enum:"affected,underInvestigation,unknown,notAffected,notFound"`
+	Reason      string            `json:"reason,omitempty" enum:"noSbom,notScanned,scanTooOld,evidenceUnsigned,evidenceUnreadable,sbomTooLarge,versionUnreadable" doc:"Why the status is unknown"`
+	Packages    []vuln.Package    `json:"packages,omitempty" doc:"The matching packages, at most 10"`
+	Severity    vuln.Severity     `json:"severity,omitempty" enum:"critical,high,medium,low,unknown"`
+	FixedIn     string            `json:"fixedIn,omitempty"`
+	VEX         *AffectedVEX      `json:"vex,omitempty" doc:"The trusted VEX statement that speaks about the finding"`
+	CoveredBy   string            `json:"coveredBy,omitempty" enum:"vex,exception" doc:"vex when a trusted VEX statement takes the finding off (status notAffected); exception when a person accepted it (status stays affected)"`
+	RunsIn      []AffectedTarget  `json:"runsIn"`
+	RunsInTotal int               `json:"runsInTotal"`
+	Owner       string            `json:"owner,omitempty"`
+	Consumers   AffectedConsumers `json:"consumers"`
+	LastScan    time.Time         `json:"lastScan,omitzero"`
+	Scanner     string            `json:"scanner,omitempty"`
+
+	rev       *ContractRevision
+	consumers []ServiceKey
+}
+
+// AffectedRevision names the revision of an [AffectedItem].
+type AffectedRevision struct {
+	Key     RevisionKey `json:"key"`
+	Version string      `json:"version,omitempty"`
+	Digest  string      `json:"digest,omitempty"`
+}
+
+// AffectedVEX is the VEX statement of an [AffectedItem].
+type AffectedVEX struct {
+	Status        vuln.VEXStatus `json:"status" enum:"notAffected,affected,fixed,underInvestigation"`
+	Justification string         `json:"justification,omitempty"`
+}
+
+// AffectedTarget is one place an affected revision runs.
+type AffectedTarget struct {
+	Target      TargetKey `json:"target"`
+	Environment string    `json:"environment,omitempty"`
+	Cluster     string    `json:"cluster,omitempty"`
+}
+
+// AffectedConsumers are the services that declare a dependency on the
+// revision's service, at most MaxAffectedConsumers of Total.
+type AffectedConsumers struct {
+	Total int                `json:"total"`
+	Items []AffectedConsumer `json:"items"`
+}
+
+// AffectedConsumer is one consumer and its owner.
+type AffectedConsumer struct {
+	Service ServiceKey `json:"service"`
+	Owner   string     `json:"owner,omitempty"`
+}
+
+// Affected judges every revision the viewer may see against aq, sorted by
+// status (affected, underInvestigation, unknown, notAffected, notFound),
+// running first, then severity, service and newest revision. A malformed
+// query, status or scan age is an [InvalidQueryError].
+func (q *Query) Affected(aq AffectedQuery) (AffectedAnswer, error) {
+	vq, err := vuln.ParseQuery(aq.Query)
+	if err != nil {
+		return AffectedAnswer{}, &InvalidQueryError{Field: "query", Value: aq.Query, Reason: err.Error()}
+	}
+	if aq.MaxScanAge < 0 {
+		return AffectedAnswer{}, &InvalidQueryError{Field: "maxScanAge", Value: aq.MaxScanAge.String(), Reason: "must not be negative"}
+	}
+	for _, st := range aq.Status {
+		if !slices.Contains(affectedStatuses, st) {
+			return AffectedAnswer{}, &InvalidQueryError{Field: "status", Value: st, Reason: "want affected, underInvestigation, unknown, notAffected or notFound"}
+		}
+	}
+	o := vuln.Options{Now: q.snap.GeneratedAt, MaxScanAge: aq.MaxScanAge}
+	running := q.revisionTargets()
+	var items []AffectedItem
+	for _, rev := range q.snap.Revisions {
+		if ts := running[rev.Key]; !aq.Running || len(ts) > 0 {
+			items = append(items, q.affectedItem(rev, ts, vq, o))
+		}
+	}
+	slices.SortFunc(items, compareAffected)
+	out := AffectedAnswer{
+		Query: strings.TrimSpace(aq.Query), Kind: vq.Kind, AsOf: q.snap.GeneratedAt,
+		Completeness: CompletenessComplete, Summary: affectedSummary(items), Items: []AffectedItem{},
+	}
+	if q.snap.Completeness != CompletenessComplete {
+		out.Completeness = CompletenessPartial
+	}
+	for _, it := range items {
+		if len(aq.Status) == 0 || slices.Contains(aq.Status, it.Status) {
+			out.Items = append(out.Items, it)
+		}
+	}
+	return out, nil
+}
+
+// revisionTargets lists the targets linked to each revision, by key.
+func (q *Query) revisionTargets() map[RevisionKey][]*TargetRecord {
+	out := map[RevisionKey][]*TargetRecord{}
+	for _, t := range q.snap.Targets {
+		if t.ContractRevision != "" {
+			out[t.ContractRevision] = append(out[t.ContractRevision], t)
+		}
+	}
+	return out
+}
+
+func (q *Query) affectedItem(rev *ContractRevision, targets []*TargetRecord, vq vuln.Query, o vuln.Options) AffectedItem {
+	v := vuln.Evaluate(revisionEvidence(rev), vq, o, rev.exceptions)
+	it := AffectedItem{
+		Service: rev.Service, ServiceKey: rev.ServiceKey,
+		Revision: AffectedRevision{Key: rev.Key, Version: rev.Version, Digest: rev.Digest},
+		Status:   v.Status, Reason: v.Reason, Packages: v.Packages, Severity: v.Severity, FixedIn: v.FixedIn,
+		CoveredBy: v.CoveredBy, LastScan: v.LastScan, Scanner: v.Scanner,
+		Owner: q.serviceOwner(rev.ServiceKey), rev: rev, consumers: q.snap.reverseDeps[rev.ServiceKey],
+	}
+	if v.VEX != nil {
+		it.VEX = &AffectedVEX{Status: v.VEX.Status, Justification: v.VEX.Justification}
+	}
+	runs := make([]AffectedTarget, 0, len(targets))
+	for _, t := range targets {
+		runs = append(runs, AffectedTarget{Target: t.Key, Environment: t.Environment, Cluster: t.Cluster})
+	}
+	slices.SortFunc(runs, func(a, b AffectedTarget) int { return cmp.Compare(a.Target, b.Target) })
+	it.RunsIn, it.RunsInTotal, _ = boundSlice(runs, MaxAffectedRunsIn)
+	cons := make([]AffectedConsumer, 0, len(it.consumers))
+	for _, k := range it.consumers {
+		cons = append(cons, AffectedConsumer{Service: k, Owner: q.serviceOwner(k)})
+	}
+	it.Consumers.Items, it.Consumers.Total, _ = boundSlice(cons, MaxAffectedConsumers)
+	return it
+}
+
+func (q *Query) serviceOwner(k ServiceKey) string {
+	if s := q.snap.Services[k]; s != nil {
+		return s.Owner.KeyString()
+	}
+	return ""
+}
+
+func compareAffected(a, b AffectedItem) int {
+	return cmp.Or(
+		cmp.Compare(vuln.StatusRank(a.Status), vuln.StatusRank(b.Status)),
+		cmp.Compare(min(b.RunsInTotal, 1), min(a.RunsInTotal, 1)),
+		cmp.Compare(vuln.SeverityRank(b.Severity), vuln.SeverityRank(a.Severity)),
+		cmp.Compare(a.Service, b.Service),
+		cmp.Compare(a.ServiceKey, b.ServiceKey),
+		newerRevisionFirst(a.rev, b.rev),
+	)
+}
+
+// newerRevisionFirst orders two distinct revisions of one service newest first.
+func newerRevisionFirst(a, b *ContractRevision) int {
+	if LessRevisionChrono(b, a) {
+		return -1
+	}
+	return 1
+}
+
+func affectedSummary(items []AffectedItem) AffectedSummary {
+	var s AffectedSummary
+	services, owners, consumers := map[ServiceKey]bool{}, map[string]bool{}, map[ServiceKey]bool{}
+	for _, it := range items {
+		switch it.Status {
+		case vuln.StatusAffected:
+			s.Affected++
+		case vuln.StatusUnderInvestigation:
+			s.UnderInvestigation++
+		case vuln.StatusNotAffected:
+			s.NotAffected++
+			continue
+		case vuln.StatusNotFound:
+			s.NotFound++
+			continue
+		default:
+			s.Unknown++
+			if s.UnknownByReason == nil {
+				s.UnknownByReason = map[string]int{}
+			}
+			s.UnknownByReason[it.Reason]++
+			continue
+		}
+		services[it.ServiceKey] = true
+		if it.Owner != "" {
+			owners[it.Owner] = true
+		}
+		for _, c := range it.consumers {
+			consumers[c] = true
+		}
+	}
+	s.Services, s.Owners, s.Consumers = len(services), len(owners), len(consumers)
+	return s
+}
