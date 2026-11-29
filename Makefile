@@ -69,9 +69,13 @@ test-fleet-budgets:
 
 # The registry index's p95 budgets (pkg/ociindex/testdata/scale-budgets.json)
 # over 1,000,000 referrers of 10,000 objects in three fake registries: the
-# initial walk, a delta and a first page. Nightly, in layout-full.yml.
+# initial walk, a delta and a first page; then the Audit log's budgets
+# (pkg/auditlog/testdata/scale-budgets.json) over 1,010,000 events: its first
+# page, a filter change, a chain zoom and one full MCP page. Nightly, in
+# layout-full.yml.
 test-ociindex-budgets:
 	CGO_ENABLED=0 go test -tags ociindex_scale ./pkg/ociindex -run TestScaleBudgets -count=1 -v -timeout 30m
+	CGO_ENABLED=0 go test -tags auditlog_scale ./pkg/auditlog -run TestAuditScaleBudgets -count=1 -v -timeout 30m
 
 # Level 2 — integration. The CLI driven IN PROCESS against a real in-process OCI
 # registry and a real plugin binary on PATH: several real components wired
