@@ -746,6 +746,11 @@ def selftest_interactive() -> None:
     for want in ["details 'nope' names no box", "box 'st' has no details", "arrow 'g-to-ag' (MCP) has no details"]:
         assert any(want in g for g in got), f"interactive leg missed {want!r}: {got!r}"
     assert "no interactive diagram" in interactive_violations("p.md", "# T\n\ntext\n")[0]
+    rows = [{"path": "a.md", "type": "guide", "decision": "rewrite"},
+            {"path": "b.md", "type": "concept", "decision": "keep", "interactive": True},
+            {"path": "c.md", "type": "guide", "decision": "merge"},
+            {"path": "d.md", "type": "reference", "decision": "keep"}]
+    assert [v.split(":")[0] for v in missing_interactive(rows)] == ["a.md"], missing_interactive(rows)
     assert counted_words(good) == 1 + 7, "details tags are counted as prose words"
     assert counted_words("# H\n\nIn the CLI\n:   `pacto x`\n\n![a b c](i.png)\n\nword\n") == 1, \
         "a definition list or an image line is counted as prose"
@@ -755,16 +760,28 @@ def selftest_interactive() -> None:
     assert landing_violations("i.md", landing, hero) == [], "landing leg counts links inside drawers"
 
 
+# A narrative row that is merged, moved or deleted leaves the narrative, so its
+# target page carries the diagram; every other start, guide and concept row is
+# diagram-first.
+LEAVING = {"merge", "move-to-reference", "delete"}
+
+
+def missing_interactive(rows: list[dict]) -> list[str]:
+    return [f"{r['path']}: narrative row is not diagram-first (set interactive: true once it is)"
+            for r in rows if r.get("type") in NARRATIVE and r.get("decision") not in LEAVING
+            and r.get("interactive") is not True]
+
+
 def check_interactive(rows: list[dict]) -> None:
-    bad: list[str] = []
+    bad: list[str] = missing_interactive(rows)
     for r in rows:
         if r.get("interactive") is not True:
             continue
         raw = read_page(r["path"])
         if raw is not None:
             bad += interactive_violations(r["path"], raw)
-    pending = sum(1 for r in rows if r.get("type") in NARRATIVE and r.get("interactive") is not True)
-    report(f"(i) interactive diagrams ({pending} narrative rows not yet diagram-first)", bad)
+    done = sum(1 for r in rows if r.get("interactive") is True)
+    report(f"(i) interactive diagrams ({done} narrative rows diagram-first)", bad)
 
 
 # --- (j) no implementation details -------------------------------------------

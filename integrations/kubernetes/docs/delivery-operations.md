@@ -1,8 +1,31 @@
 # Delivery reference: plan, propose and approve
 
 How a change is planned, proposed and approved, for
-[Pacto delivery](delivery.md). Setting up a Stage is in
-[Delivery reference: setup and gates](delivery-setup.md). To see first where
+[Pacto delivery](delivery.md).
+
+```mermaid
+flowchart LR
+    %% caption: A change is planned, proposed and approved; a person can cancel or roll it back.
+    accTitle: Plan, propose and approve
+    accDescr: List candidates, plan a version, propose it with the plan's digest and approve it. A plan can name a consumer to ship first. Pacto raises its own operations for a new publisher or a provision. Roles decide who may do what, and a change can be cancelled or rolled back.
+    cand("candidates"):::service --> plan("plan"):::core
+    plan --> propose("propose"):::core
+    propose --> approve{{"approve"}}:::gate
+    plan -.-> first[["Ship a consumer first"]]:::stage
+    raised("Raised by Pacto"):::core --> approve
+    who(["Who may do what"]):::actor -.-> approve
+    approve --> cancel("Cancel or roll back"):::bad
+```
+
+Setting up a Stage is in
+[Delivery reference: setup and gates](delivery-setup.md).
+
+<div class="pd-details" markdown>
+<section data-for="cand" data-kicker="Step 1 of 4" markdown>
+
+## Candidates
+
+To see first where
 each Stage stands and why a version cannot move yet, run
 `pacto delivery status --service <service> --why`; see
 [status, progress and lifecycle](delivery-status.md).
@@ -18,14 +41,8 @@ pacto delivery approve -n prod <operation> --decision approve
 takes a version, a tag or a digest; a version or a tag must name exactly one
 candidate, or Pacto refuses it and says why. The operation records the digest.
 
-`approve` decides as your kubeconfig signs you in. Where the Stage asks for a
-recent sign-in, it makes you log in again in your browser through its own
-`pacto-approve` client instead, so it needs the issuer the cluster trusts
-(`--oidc-issuer-url` or `PACTO_DELIVERY_OIDC_ISSUER_URL`). Where the
-installation accepts signed approvals, it signs your decision keyless after a
-fresh login and pushes it to the registry, and `--intent <record reference>`
-approves with no kubeconfig. See
-[approve from the terminal](delivery-identity.md#approve-from-the-terminal).
+</section>
+<section data-for="plan" data-kicker="Step 2 of 4" markdown>
 
 ## What a plan says
 
@@ -41,55 +58,31 @@ unfreezes the Stage. `propose` with the plan's intent digest refuses with
 on-behalf-of person, so pass the same ones you planned with: when they explain
 the difference, `PlanStale` names them.
 
-## Confirm a new publisher
+</section>
+<section data-for="propose" data-kicker="Step 3 of 4" markdown>
 
-Only the promoter raises an Operation of type
-`delivery.pacto.trianalab.io/trust`, named `<stage>-trust-<10 hex>` after the
-signer, when a Stage that watches the registry finds a CI signer no rule, pin
-or policy covers. Its `spec.params.publisher` holds the signer's issuer, subject
-and repository, and its plan holds for a person. Approve it like any held
-operation. It changes no pointer: a confirmed signer becomes a pin, and its
-versions still pass every gate. See
-[confirm a new signer](delivery-security.md#confirm-a-new-signer).
+## Propose
 
-## Provision an offering
+`propose` with the plan's intent digest raises the operation. It refuses with
+`PlanStale` if anything moved since the plan; see
+[What a plan says](#what-a-plan-says).
 
-Under profile idp, the promoter raises an Operation of type
-`delivery.pacto.trianalab.io/provision`, named `<stage>-provision-<10 hex>`,
-when the revision running in the Stage's environment asks an accepted offering
-for a change. Its plan lists every create, update, replace and delete, and its
-`spec.params.planDigest` binds the approval to those changes. A destructive
-change or a production environment always waits for a person. It moves no
-pointer: `Succeeded` means the signed intent was handed to the provider's
-adapter, and Resources shows what the adapter reports. Plan one with
-`pacto delivery plan --type provision`. See
-[Provision with the first-party adapter](../../first-party-adapter.md).
+</section>
+<section data-for="approve" data-kicker="Step 4 of 4" markdown>
 
-## Cancel and roll back
+## Approve
 
-`cancel` works until the pointer moves; after that,
-propose `--type rollback --undoes <operation>`. A rollback
-runs no gates, so only a person or break-glass may roll back a rollback or an
-override: an agent proposes a promote of that version instead, which the gates
-judge. One check applies to a rollback a person or agent raises: when a
-consumer's range does not accept the version it returns to (checkout moved to
-`^3` and the rollback goes back to 2.x), that consumer's team approves it
-first. Nothing Pacto cannot see holds a rollback, and the promoter's own
-rollbacks never wait. An agent may
-cancel only an operation it proposed; a rollback or freeze the promoter raised,
-or anyone else's operation, is cancelled by a person or break-glass. Once an
-operation has moved the pointer nobody deletes it, not even break-glass:
-re-checks, rollbacks and history cite it. Only the promoter (after
-`delivery.recorder.operationTTL`, and never the one the Stage runs) and the
-namespace controller remove it. With the recorder off, history names any seq
-whose Operation is gone. Names ending in `-rollback`, `-freeze` or `-stepdown`,
-and `<stage>-auto-` or `<stage>-witnessed-` names, are the promoter's own:
-admission refuses them to everyone else, so nobody can take the name of a
-rollback before the promoter raises it.
+`approve` decides as your kubeconfig signs you in. Where the Stage asks for a
+recent sign-in, it makes you log in again in your browser through its own
+`pacto-approve` client instead, so it needs the issuer the cluster trusts
+(`--oidc-issuer-url` or `PACTO_DELIVERY_OIDC_ISSUER_URL`). Where the
+installation accepts signed approvals, it signs your decision keyless after a
+fresh login and pushes it to the registry, and `--intent <record reference>`
+approves with no kubeconfig. See
+[approve from the terminal](delivery-identity.md#approve-from-the-terminal).
 
-`pacto mcp --delivery` gives agents the tools
-[Which tools exist](../../mcp-integration.md#which-tools-exist) lists, with
-propose and cancel only when the apiserver says the caller is an agent.
+</section>
+<section data-for="first" data-kicker="Order" markdown>
 
 ## When another service must move first
 
@@ -106,6 +99,36 @@ Only consumers in the same environment count. A Pacto's
 where a Stage's Kustomization applies (`targetNamespace`), even if you deployed
 it there for another environment, so label it then. A Pacto that cannot be
 placed counts everywhere and, as a consumer, asks a person.
+
+</section>
+<section data-for="raised" data-kicker="Promoter" markdown>
+
+## Operations Pacto raises { #confirm-a-new-publisher }
+
+Only the promoter raises an Operation of type
+`delivery.pacto.trianalab.io/trust`, named `<stage>-trust-<10 hex>` after the
+signer, when a Stage that watches the registry finds a CI signer no rule, pin
+or policy covers. Its `spec.params.publisher` holds the signer's issuer, subject
+and repository, and its plan holds for a person. Approve it like any held
+operation. It changes no pointer: a confirmed signer becomes a pin, and its
+versions still pass every gate. See
+[confirm a new signer](delivery-security.md#confirm-a-new-signer).
+
+### Provision an offering
+
+Under profile idp, the promoter raises an Operation of type
+`delivery.pacto.trianalab.io/provision`, named `<stage>-provision-<10 hex>`,
+when the revision running in the Stage's environment asks an accepted offering
+for a change. Its plan lists every create, update, replace and delete, and its
+`spec.params.planDigest` binds the approval to those changes. A destructive
+change or a production environment always waits for a person. It moves no
+pointer: `Succeeded` means the signed intent was handed to the provider's
+adapter, and Resources shows what the adapter reports. Plan one with
+`pacto delivery plan --type provision`. See
+[Provision with the first-party adapter](../../first-party-adapter.md).
+
+</section>
+<section data-for="who" data-kicker="Roles" markdown>
 
 ## Who may do what
 
@@ -143,3 +166,35 @@ Approval counts only once its signed record exists and verifies. The recorder
 signs an Approval made in the cluster on behalf of its author; an approval a
 person signed keyless counts once the promoter verifies its record itself,
 dated by the signature's verified time.
+
+</section>
+<section data-for="cancel" data-kicker="Undo" markdown>
+
+## Cancel and roll back
+
+`cancel` works until the pointer moves; after that,
+propose `--type rollback --undoes <operation>`. A rollback
+runs no gates, so only a person or break-glass may roll back a rollback or an
+override: an agent proposes a promote of that version instead, which the gates
+judge. One check applies to a rollback a person or agent raises: when a
+consumer's range does not accept the version it returns to (checkout moved to
+`^3` and the rollback goes back to 2.x), that consumer's team approves it
+first. Nothing Pacto cannot see holds a rollback, and the promoter's own
+rollbacks never wait. An agent may
+cancel only an operation it proposed; a rollback or freeze the promoter raised,
+or anyone else's operation, is cancelled by a person or break-glass. Once an
+operation has moved the pointer nobody deletes it, not even break-glass:
+re-checks, rollbacks and history cite it. Only the promoter (after
+`delivery.recorder.operationTTL`, and never the one the Stage runs) and the
+namespace controller remove it. With the recorder off, history names any seq
+whose Operation is gone. Names ending in `-rollback`, `-freeze` or `-stepdown`,
+and `<stage>-auto-` or `<stage>-witnessed-` names, are the promoter's own:
+admission refuses them to everyone else, so nobody can take the name of a
+rollback before the promoter raises it.
+
+`pacto mcp --delivery` gives agents the tools
+[Which tools exist](../../mcp-integration.md#which-tools-exist) lists, with
+propose and cancel only when the apiserver says the caller is an agent.
+
+</section>
+</div>

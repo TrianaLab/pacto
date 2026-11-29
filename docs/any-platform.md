@@ -1,9 +1,28 @@
 # Sit on top of any platform
 
 Pacto sits on top of the internal developer platform your organization already
-runs, public such as Backstage or Port, or your own in-house portal. The platform
-keeps its catalog, its deploy engine and its credentials. Pacto adds what its
-relations lack, through three seams that need no Pacto code per platform.
+runs, public such as Backstage or Port, or your own in-house portal, and adds
+what its relations lack.
+
+```mermaid
+flowchart LR
+    %% caption: Three seams connect any platform to Pacto, and none needs Pacto code per platform.
+    accTitle: Pacto on top of any platform
+    accDescr: Your platform contributes services to the registry and sends signed evidence to the Evidence Server. Pacto reads both and serves every service back to the platform over one route. A private platform walkthrough and Port and Humanitec examples use the same seams.
+    platform("Your platform"):::external -- "contribution" --> reg[("Registry")]:::registry
+    platform -- "signed evidence" --> ev("Evidence Server"):::service
+    reg --> pacto("Pacto"):::core
+    ev --> pacto
+    pacto -- "served route" --> platform
+    walk("acme-portal"):::service -.-> platform
+    more("Port and Humanitec"):::external -.-> platform
+```
+
+The platform keeps its catalog, its deploy engine and its credentials. Every
+seam is optional.
+
+<div class="pd-details" markdown>
+<section data-for="platform" data-kicker="Your platform" markdown>
 
 ## What you add to the platform you run
 
@@ -19,7 +38,7 @@ On the services your platform already lists, Pacto adds:
 - **Deliver through Stages**: each service's runtime conformance and the
   provisioning reports your platform sends back, read next to the contract.
 
-## The three seams
+### The three seams
 
 | Seam | What it carries | Who signs it |
 |---|---|---|
@@ -29,6 +48,75 @@ On the services your platform already lists, Pacto adds:
 
 The platform uses each seam with `curl` and the `pacto` CLI. A seam a platform
 does not use costs nothing: every one of them is optional.
+
+</section>
+<section data-for="platform-to-reg" data-kicker="Seam" markdown>
+
+## Contribution formats
+
+The platform pushes the services and calls it knows as inferred records under
+`<registry>/pacto-inferred/<producer>`, signed with its evidence key
+(`pacto push --sign-key`). See [Write a source](write-a-source.md).
+
+</section>
+<section data-for="reg" data-kicker="Store" markdown>
+
+## Registry
+
+Contributed records stay `inferred`: their calls never satisfy a range and
+never clear a gate until a person declares the service.
+
+</section>
+<section data-for="platform-to-ev" data-kicker="Seam" markdown>
+
+## Signed evidence
+
+The platform reports running targets (`WorkloadObserved`),
+[provisioning reports](provider-reports.md) (`ResourceProvisioned`) and
+[extension capabilities](evidence.md#extension-capabilities), under a grant in
+the Evidence Server's trust config.
+
+</section>
+<section data-for="ev" data-kicker="Store" markdown>
+
+## Evidence Server
+
+The Evidence Server accepts a signed report only under a grant in its trust
+config, and your registry stores every accepted report. See [External evidence](evidence.md).
+
+</section>
+<section data-for="pacto" data-kicker="Pacto" markdown>
+
+## What Pacto does with it
+
+- The contributed `legacy-billing` reads `inferred` and `contributed-by:
+  acme-portal`. Its calls never satisfy a range and never clear a gate. A
+  person turns it into a contract with
+  [`pacto declare`](publishing.md#declare-a-running-service), under their own
+  identity.
+- `checkout`'s database reads `Ready`, checked against the signed report. A
+  consumer of the same offering that no producer reports on reads `Unknown`.
+  Silence never reads as ready or compliant.
+- The route answers over the reader's grants, so a hidden service or relation
+  is only counted, never named.
+- `acme-portal` shows as its own `producer/acme-portal` row in
+  [Detected providers](operational-graph-providers.md#producers), with its own
+  status and `asOf`.
+- Pacto stores no platform credential and writes nothing to the platform. The
+  platform holds only a reader token and its own signing key.
+
+</section>
+<section data-for="pacto-to-platform" data-kicker="Seam" markdown>
+
+## The served route
+
+`GET /api/backstage/entities` lists every service with its provenance, ranges,
+range status, conformance, offering and producer. Nobody signs it: the
+dashboard answers with what the reader's token may read. See
+[serve entities from the dashboard](backstage.md#serve-entities-from-the-dashboard).
+
+</section>
+<section data-for="walk" data-kicker="Walkthrough" markdown>
 
 ## Walk through a private platform
 
@@ -74,23 +162,8 @@ Give the reader a cluster-wide grant: a narrowed reader sees fewer services,
 and a platform that mirrors the route would drop the rest
 ([who reads the route](backstage.md#serve-entities-from-the-dashboard)).
 
-## What Pacto does with it
-
-- The contributed `legacy-billing` reads `inferred` and `contributed-by:
-  acme-portal`. Its calls never satisfy a range and never clear a gate. A
-  person turns it into a contract with
-  [`pacto declare`](publishing.md#declare-a-running-service), under their own
-  identity.
-- `checkout`'s database reads `Ready`, checked against the signed report. A
-  consumer of the same offering that no producer reports on reads `Unknown`.
-  Silence never reads as ready or compliant.
-- The route answers over the reader's grants, so a hidden service or relation
-  is only counted, never named.
-- `acme-portal` shows as its own `producer/acme-portal` row in
-  [Detected providers](operational-graph-providers.md#producers), with its own
-  status and `asOf`.
-- Pacto stores no platform credential and writes nothing to the platform. The
-  platform holds only a reader token and its own signing key.
+</section>
+<section data-for="more" data-kicker="Examples" markdown>
 
 ## Further worked examples
 
@@ -102,10 +175,5 @@ and a platform that mirrors the route would drop the rest
 
 Both use the same seams as `acme-portal` and nothing else.
 
-## Coming next
-
-- Provisioning on an external platform, where Pacto publishes a signed
-  provision intent and the platform reports back what it made, follows in a later release.
-- Offerings a platform contributes, inferred until a person accepts them, follow
-  in a later release. Today a service names the offering it provides with
-  `service.offering` in its contract ([platform offerings](platform-offerings.md)).
+</section>
+</div>

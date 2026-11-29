@@ -5,9 +5,22 @@ through a contract and is checked against who it affects before it applies.
 The checks work because Pacto knows who owns each service, what it calls,
 which versions it accepts and what actually runs.
 
-Code review tells you whether a change is correct. It rarely tells you who the
-change breaks, because that knowledge sits in other teams' code. This page
-follows one change through review twice, first without Pacto and then with it.
+```mermaid
+flowchart LR
+    %% caption: The same change reviewed twice: without Pacto it breaks billing, with Pacto billing's team knows first.
+    accTitle: One change, two ways
+    accDescr: orders 2.4.0 adds an enum value and moves a deprecation date. Without Pacto it breaks billing in production. With Pacto it is validated, diffed, its consumers are listed and billing's next build sees the change.
+    change("orders 2.4.0"):::service --> without("Without Pacto"):::bad
+    change --> validate("pacto validate"):::core
+    validate --> diff("pacto diff"):::core
+    diff --> consumers{{"Who breaks"}}:::gate
+    consumers --> build("billing's next build"):::service
+```
+
+This page follows one change through review twice, first without Pacto and then with it.
+
+<div class="pd-details" markdown>
+<section data-for="change" data-kicker="The change" markdown>
 
 ## One change, two ways
 
@@ -42,7 +55,13 @@ dependencies:
         ordering: per-key
 ```
 
-### Without Pacto
+</section>
+<section data-for="without" data-kicker="Without Pacto" markdown>
+
+## Without Pacto
+
+Code review tells you whether a change is correct. It rarely tells you who the
+change breaks, because that knowledge sits in other teams' code.
 
 The reviewer sees one added enum value in a components file, a date moved in
 a deprecation notice and a minor version bump. Adding a value looks additive,
@@ -54,7 +73,10 @@ rejects the response, and invoices for that order stop. On 2026-12-01 the
 `orders-v1` endpoint disappears, and `billing` learns about the new date from
 its error rate.
 
-### With Pacto: validate the new revision
+</section>
+<section data-for="validate" data-kicker="With Pacto" markdown>
+
+## With Pacto: validate the new revision
 
 `pacto validate` checks the contract in stages and names the next command to
 run:
@@ -75,7 +97,10 @@ SKIP closure            not requested (--closure)
 Next: pacto impact PUBLISHED_REF orders-2.4.0
 ```
 
-### With Pacto: diff the two revisions
+</section>
+<section data-for="diff" data-kicker="With Pacto" markdown>
+
+## With Pacto: diff the two revisions
 
 `pacto diff` compares 2.3.0 with 2.4.0. It resolves the `$ref` and judges the
 enum where the response uses it. A new value in a response is `BREAKING`,
@@ -97,7 +122,10 @@ version, so 2.4.0 claims less than the change does. The reason names the
 component, `#/components/schemas/OrderStatus`, so the reviewer knows which file
 to read.
 
-### With Pacto: list the consumers
+</section>
+<section data-for="consumers" data-kicker="With Pacto" markdown>
+
+## With Pacto: list the consumers
 
 `pacto impact` joins the diff with the contracts in the `fleet` folder and
 names the services that depend on `orders`:
@@ -126,7 +154,10 @@ folder knows no deployments, so the gate is `unverified`. With a source that
 knows where services run, such as `--target-state` or `--k8s`, the gate can
 tell deployed consumers apart. See [impact analysis](impact.md).
 
-### With Pacto: the consumer's next build
+</section>
+<section data-for="build" data-kicker="With Pacto" markdown>
+
+## With Pacto: the consumer's next build
 
 Once 2.4.0 is published, the `billing` pipeline checks the contracts it
 depends on. The new sunset reaches `finance` as a warning with the date and
@@ -158,6 +189,21 @@ Next: fix dependencies[0].requires at billing/pacto.yaml:16:5 [GUARANTEE_UNMET],
 validation failed with 1 error(s)
 ```
 
+</section>
+</div>
+
+```mermaid
+flowchart LR
+    %% caption: What each role gains, how to start small and where other tools fit.
+    accTitle: Adopting Pacto
+    accDescr: Each role gains something different, a pilot starts small, and the limits say where other tools fit.
+    roles(["Each role"]):::actor --> pilot[["Start with a pilot"]]:::stage
+    limits("Limits"):::unknown -.-> pilot
+```
+
+<div class="pd-details" markdown>
+<section data-for="roles" data-kicker="Roles" markdown>
+
 ## What changes for each role
 
 - **Provider team.** Run `pacto diff` before you tag a release. The
@@ -179,6 +225,9 @@ validation failed with 1 error(s)
 - **Agents.** The MCP tools `pacto_check` and `pacto_impact` return the same
   stages, `Next` line and consumer list a person sees. See
   [AI assistants (MCP)](mcp-integration.md).
+
+</section>
+<section data-for="pilot" data-kicker="Adopt" markdown>
 
 ## Start with a pilot
 
@@ -205,9 +254,15 @@ services that call the pilot services next, because each new consumer makes
 the impact answer more complete. The [tenets](manifesto.md#tenets) explain the
 design choices behind each check.
 
+</section>
+<section data-for="limits" data-kicker="Limits" markdown>
+
 ## Limits and other tools
 
 Pacto lists what it cannot do yet in the
 [known limitations](https://github.com/TrianaLab/pacto#known-limitations).
 [How Pacto relates to other tools](comparison.md) compares it with the tools
 you may already use.
+
+</section>
+</div>

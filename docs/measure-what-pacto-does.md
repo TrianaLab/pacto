@@ -2,9 +2,67 @@
 
 Pacto can record what it catches as unsigned statistics in a registry you name;
 `pacto stats` and the dashboard Metrics page total them, and nothing leaves your
-registry. This guide shows how to turn recording on, read the totals and keep
-the records small. The [run record reference](run-record-reference.md) lists
-every field a record holds.
+registry.
+
+```mermaid
+flowchart LR
+    %% caption: CI and delivery write run records to your registry; the CLI and the Metrics page total them.
+    accTitle: Measure what Pacto does
+    accDescr: CI runs and delivery operations write run records to your registry. pacto stats and the Metrics page total them, each reader sees only the records they may read, and the demos show it.
+    ci("CI runs"):::core --> records("Run records"):::service
+    deliv[["Delivery"]]:::stage --> records
+    records --> reg[("Your registry")]:::registry
+    reg --> stats("pacto stats"):::core
+    reg --> metrics("Metrics page"):::service
+    who{{"Who sees what"}}:::gate -.-> metrics
+    demo("Try it in the demos"):::service -.-> metrics
+```
+
+The [run record reference](run-record-reference.md) lists every field a record holds.
+
+<div class="pd-details" markdown>
+<section data-for="ci" data-kicker="Turn it on" markdown>
+
+## Turn it on in CI
+
+Set the repository on a job that can push to it:
+
+```yaml
+- run: pacto diff oci://ghcr.io/acme/payments:1.2.0 . --stats-context repository
+  env:
+    PACTO_STATS_REGISTRY: ghcr.io/acme/pacto-stats
+```
+
+A job without write access writes the record to a file with
+`--stats-file run-record.json` and uploads it as an artifact. A later job of
+the same trusted repository publishes it:
+
+```shell
+pacto stats publish --registry ghcr.io/acme/pacto-stats run-record.json
+```
+
+The [reference](run-record-reference.md#record-in-ci) has the complete two-job
+workflow. Never publish files written by untrusted (fork) jobs.
+
+</section>
+<section data-for="deliv" data-kicker="Turn it on" markdown>
+
+## Turn it on in delivery
+
+The promoter records every operation it concludes when the chart names a
+repository:
+
+```shell
+helm upgrade pacto-operator oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
+  --namespace pacto-operator-system --reset-then-reuse-values \
+  --set delivery.stats.repository=ghcr.io/acme/pacto-stats
+```
+
+[Delivery run records](integrations/kubernetes/delivery-run-records.md) covers
+the push credentials and why the repository must be private.
+
+</section>
+<section data-for="records" data-kicker="Records" markdown>
 
 ## What is recorded
 
@@ -20,6 +78,17 @@ A record holds no person's name, email address or token. The CI context fields
 (`repository`, `ciRunUrl` and `environment`) appear only when you list them in
 `--stats-context`, and an operation record holds the class of its actor, never
 a name.
+
+### Run records are unsigned statistics
+
+Run records are unsigned statistics. Anyone with push access to the repository
+can add or change them, so nothing in Pacto that decides reads them: validation,
+diff, impact, publish and delivery gates work the same with recording on or
+off. Read the numbers as a trend of what Pacto caught, and use signed delivery
+records and evidence for anything you have to prove.
+
+</section>
+<section data-for="reg" data-kicker="Storage" markdown>
 
 ## Where records go
 
@@ -45,40 +114,35 @@ Anyone with pull access to the repository can list every recorded service name
 with plain `oras discover`, so give it pull access that matches who may see the
 whole fleet.
 
-## Turn it on in CI
+### Registries without native Referrers
 
-Set the repository on a job that can push to it:
+GHCR and released versions of the CNCF `distribution` registry have no native
+Referrers API. On those, run records fall back to the OCI referrers tag, an
+index of the anchor's records. The fallback has two caveats: two records of one
+service published at the same moment can drop one of them, and the index grows
+with every record, so prune it.
 
-```yaml
-- run: pacto diff oci://ghcr.io/acme/payments:1.2.0 . --stats-context repository
-  env:
-    PACTO_STATS_REGISTRY: ghcr.io/acme/pacto-stats
-```
+### Prune records
 
-A job without write access writes the record to a file with
-`--stats-file run-record.json` and uploads it as an artifact. A later job of
-the same trusted repository publishes it:
-
-```shell
-pacto stats publish --registry ghcr.io/acme/pacto-stats run-record.json
-```
-
-The [reference](run-record-reference.md#record-in-ci) has the complete two-job
-workflow. Never publish files written by untrusted (fork) jobs.
-
-## Turn it on in delivery
-
-The promoter records every operation it concludes when the chart names a
-repository:
+Pacto never deletes records. List a service's records with `oras`, pick the old
+ones by their `dev.pacto.recorded-at` annotation and delete them. ORAS 1.2
+lists them under `manifests` and ORAS 1.3 under `referrers`, so the filter reads
+both:
 
 ```shell
-helm upgrade pacto-operator oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
-  --namespace pacto-operator-system --reset-then-reuse-values \
-  --set delivery.stats.repository=ghcr.io/acme/pacto-stats
+set -o pipefail
+repo=registry.example.com/acme/pacto-stats
+anchor=pacto-stats-$(printf payments | shasum -a 256 | cut -d' ' -f1)
+oras discover --format json "$repo:$anchor" |
+  jq -r '((.manifests // []) + (.referrers // []))[] | select(.annotations["dev.pacto.recorded-at"] < "2026-01-01") | .digest' |
+  while read -r digest; do oras manifest delete --force "$repo@$digest"; done
 ```
 
-[Delivery run records](integrations/kubernetes/delivery-run-records.md) covers
-the push credentials and why the repository must be private.
+GHCR refuses a manifest delete through the registry API; delete a record there
+as a package version.
+
+</section>
+<section data-for="stats" data-kicker="Read" markdown>
 
 ## Read the totals
 
@@ -110,6 +174,9 @@ HTTP only the flag turns `pacto_stats` on
 Every answer carries its `asOf`, its completeness and how many records it read
 and skipped.
 
+</section>
+<section data-for="metrics" data-kicker="Read" markdown>
+
 ## Read the Metrics page
 
 `pacto dashboard --stats-registry` draws the same answer on the Metrics page,
@@ -134,7 +201,7 @@ marks the whole answer partial, as `pacto stats --by owner` does.
 ![The dashboard Metrics page: headline tiles with sparklines, charts of what Pacto stopped and gate outcomes per week, delivery health and lead time per environment, labelled unsigned statistics](assets/screenshots/dashboard-metrics-light.png#only-light)
 ![The dashboard Metrics page: headline tiles with sparklines, charts of what Pacto stopped and gate outcomes per week, delivery health and lead time per environment, labelled unsigned statistics](assets/screenshots/dashboard-metrics-dark.png#only-dark)
 
-## Match and completeness trends
+### Match and completeness trends
 
 The Metrics page and the Overview also show the
 [declared ↔ observed match and contract completeness](operational-graph-tallies.md#declared-and-observed-match),
@@ -144,13 +211,8 @@ each with a 12-week trend. The trend comes from the
 setup. Coverage records count every service, so a reader who may see only
 part of the fleet gets today's figures and no trend.
 
-## Run records are unsigned statistics
-
-Run records are unsigned statistics. Anyone with push access to the repository
-can add or change them, so nothing in Pacto that decides reads them: validation,
-diff, impact, publish and delivery gates work the same with recording on or
-off. Read the numbers as a trend of what Pacto caught, and use signed delivery
-records and evidence for anything you have to prove.
+</section>
+<section data-for="who" data-kicker="Access" markdown>
 
 ## Who sees which records
 
@@ -166,32 +228,8 @@ restricted readers see no coverage history, only the current value computed
 from their view. [Dashboard access](integrations/kubernetes/dashboard-access.md#metrics)
 has the details.
 
-## Registries without native Referrers
-
-GHCR and released versions of the CNCF `distribution` registry have no native
-Referrers API. On those, run records fall back to the OCI referrers tag, an
-index of the anchor's records. The fallback has two caveats: two records of one
-service published at the same moment can drop one of them, and the index grows
-with every record, so prune it.
-
-## Prune records
-
-Pacto never deletes records. List a service's records with `oras`, pick the old
-ones by their `dev.pacto.recorded-at` annotation and delete them. ORAS 1.2
-lists them under `manifests` and ORAS 1.3 under `referrers`, so the filter reads
-both:
-
-```shell
-set -o pipefail
-repo=registry.example.com/acme/pacto-stats
-anchor=pacto-stats-$(printf payments | shasum -a 256 | cut -d' ' -f1)
-oras discover --format json "$repo:$anchor" |
-  jq -r '((.manifests // []) + (.referrers // []))[] | select(.annotations["dev.pacto.recorded-at"] < "2026-01-01") | .digest' |
-  while read -r digest; do oras manifest delete --force "$repo@$digest"; done
-```
-
-GHCR refuses a manifest delete through the registry API; delete a record there
-as a package version.
+</section>
+<section data-for="demo" data-kicker="Try" markdown>
 
 ## Try it in the demos
 
@@ -201,3 +239,6 @@ as a package version.
   registry.
 - The [Kubernetes demo](examples/kubernetes-demo.md) records its real publishes
   and promoter operations on top of a seeded history.
+
+</section>
+</div>

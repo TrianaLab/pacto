@@ -1,16 +1,34 @@
 # Create a service from a golden path
 
-A golden path is a contract your platform team publishes as a starting point
-for new services. It is an ordinary signed Pacto bundle whose contract declares
-`service.template`. A developer finds it, reads what it requires and creates a
-service from it with `pacto init --from`. The fleet then links the new service
-back to the path it came from.
+Start a new service from a contract your platform team publishes, and the
+fleet links the service back to the path it came from.
+
+```mermaid
+flowchart LR
+    %% caption: The platform team publishes a path; a developer, the dashboard or an agent creates a service from it.
+    accTitle: A service from a golden path
+    accDescr: The platform team publishes a golden path. A developer finds it and creates a service with pacto init --from, or the dashboard or an agent does. Trust and plugins apply on creation, delivery is planned, and the fleet follows the new service.
+    publish[("Publish a path")]:::registry --> find("Find one"):::service
+    find --> create("pacto init --from"):::core
+    ui(["Dashboard or agent"]):::agent --> create
+    trust{{"Trust"}}:::gate -.-> create
+    plugins("Plugins"):::external -.-> create
+    create --> deliv[["Plan its delivery"]]:::stage
+    create --> follow("Follow the creation"):::service
+```
 
 This guide follows the `http-service` path of the
 [demo](examples/dashboard-demo.md#start-a-service-from-a-golden-path) from
 both sides.
 
+<div class="pd-details" markdown>
+<section data-for="publish" data-kicker="Platform team" markdown>
+
 ## Publish a golden path
+
+A golden path is an ordinary signed Pacto bundle whose contract declares
+`service.template`. A developer finds it, reads what it requires and creates a
+service from it with `pacto init --from`.
 
 A golden path holds the contract and files every new service of its kind
 starts with:
@@ -66,6 +84,9 @@ configurations:
 Publish each version with `pacto publish`, signed with the key under
 `publish.sign`, so developers can check who signed it.
 
+</section>
+<section data-for="find" data-kicker="Developer" markdown>
+
 ## Find one
 
 A golden path runs nowhere, so no Pacto resource points at it. Each surface
@@ -116,6 +137,9 @@ adds its software templates as inferred golden paths:
   `pacto_create` or Create service until a person
   [accepts one](backstage-catalog.md#accept-a-template-as-a-golden-path).
 
+</section>
+<section data-for="create" data-kicker="Developer" markdown>
+
 ## Create a service
 
 ```bash
@@ -158,6 +182,9 @@ An agent creates a service the same way with `pacto_create` and `from`,
 `from` works only when `pacto mcp` runs over stdio, beside the agent and under
 its own credentials.
 
+</section>
+<section data-for="ui" data-kicker="Dashboard or agent" markdown>
+
 ## Create a service from the dashboard or an agent
 
 With a registry, the dashboard's golden path page carries **Create service**:
@@ -196,17 +223,8 @@ taken, even when hidden from you. The
 [reference](golden-paths-reference.md#create-service) lists the inputs and
 refusals.
 
-## Plan its delivery
-
-`--delivery` also plans the Pacto resource from the new contract, as
-[`pacto init --delivery`](pactify.md#flags-that-shape-the-contract)
-does, with `--registry-secret` and `--insecure-registry`. An agent
-passes `delivery` to `pacto_create`. It needs a path that publishes manifests
-under `publish.deploy`. Without it, the delivery step says `unknown` and names
-the missing field. The demo's `http-service` path publishes no manifests, so it
-plans none. Pacto creates each environment's Stage once delivery is on.
-Files already there are kept as they are, and the path's own `delivery/` files
-are left out.
+</section>
+<section data-for="trust" data-kicker="Check" markdown>
 
 ## Trust
 
@@ -236,6 +254,9 @@ A service created from the path keeps its signature step `unknown`, and a
 signer none of them covers (`unverified`) is no failed step. Only the creation step, checked against your template
 keys, can say `done`.
 
+</section>
+<section data-for="plugins" data-kicker="Optional" markdown>
+
 ## Plugins
 
 Each plugin the path names appears in the step list with the binary it
@@ -254,7 +275,28 @@ folder, and the files it returns are added like the path's own. A plugin is how
 a platform team adds a repository, a CI workflow or any other file it wants a
 new service to start with.
 
+</section>
+<section data-for="deliv" data-kicker="Delivery" markdown>
+
+## Plan its delivery
+
+`--delivery` also plans the Pacto resource from the new contract, as
+[`pacto init --delivery`](pactify.md#flags-that-shape-the-contract)
+does, with `--registry-secret` and `--insecure-registry`. An agent
+passes `delivery` to `pacto_create`. It needs a path that publishes manifests
+under `publish.deploy`. Without it, the delivery step says `unknown` and names
+the missing field. The demo's `http-service` path publishes no manifests, so it
+plans none. Pacto creates each environment's Stage once delivery is on.
+Files already there are kept as they are, and the path's own `delivery/` files
+are left out.
+
+</section>
+<section data-for="follow" data-kicker="Fleet" markdown>
+
 ## Follow the creation
 
 The [reference](golden-paths-reference.md#follow-the-creation) lists the
 steps and the fleet's checklist.
+
+</section>
+</div>

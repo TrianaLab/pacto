@@ -1,29 +1,25 @@
 # Pacto for platform engineers
 
-You run the platform other teams deploy to. [Write a contract and check a change](developers.md)
-connects one service to delivery. This page is for the rest of the job:
-reading any team's contract to see what its service needs to run, such as
-its kind of workload, whether it keeps data, its APIs, the services it calls
-and its settings.
-
-How a service is deployed stays in its own Kubernetes files. With delivery,
-`pacto publish` ships those files with each version and Flux applies them;
-the contract only points at them (`publish.deploy`). The contract says what
-the service is. Provisioning runs in your platform's tools; Pacto validates the
-request and shows the result.
-
----
-
-## Your workflow
+You run the platform other teams deploy to. Read any team's contract to see
+what its service needs to run: its kind of workload, whether it keeps data, its
+APIs, the services it calls and its settings.
 
 ```mermaid
 flowchart LR
     %% caption: Five commands from a pulled contract to generated output; the diff also gates CI.
+    accTitle: Your workflow
+    accDescr: pacto pull, explain, diff, graph and generate. The diff also gates CI.
     pull("1 pacto pull"):::core --> explain("2 explain"):::core --> diff("3 diff"):::core --> deps("4 graph"):::core --> generate("5 generate"):::core
     diff --> ci{{"CI gate"}}:::gate
 ```
 
-### 1. Pull a service contract
+[Write a contract and check a change](developers.md) connects one service to
+delivery. This page covers the rest of the job.
+
+<div class="pd-details" markdown>
+<section data-for="pull" data-kicker="Step 1 of 5" markdown>
+
+## 1. Pull a service contract
 
 ```bash
 pacto pull oci://ghcr.io/acme/contracts/payments-api:2.1.0
@@ -33,7 +29,10 @@ pacto pull oci://ghcr.io/acme/contracts/payments-api:2.1.0
 
 A private repository needs credentials first: `pacto login <registry>`, or an already-authenticated `gh` for GHCR. [Authentication](cli-reference.md#authentication) gives the full resolution order.
 
-### 2. Inspect it
+</section>
+<section data-for="explain" data-kicker="Step 2 of 5" markdown>
+
+## 2. Inspect it
 
 ```bash
 pacto explain oci://ghcr.io/acme/contracts/payments-api:2.1.0
@@ -41,7 +40,10 @@ pacto explain oci://ghcr.io/acme/contracts/payments-api:2.1.0
 
 See [`pacto explain`](cli-reference.md#pacto-explain) for the output format.
 
-### 3. Check for breaking changes
+</section>
+<section data-for="diff" data-kicker="Step 3 of 5" markdown>
+
+## 3. Check for breaking changes
 
 ```bash
 pacto diff oci://ghcr.io/acme/contracts/payments-api:2.0.0 \
@@ -50,7 +52,10 @@ pacto diff oci://ghcr.io/acme/contracts/payments-api:2.0.0 \
 
 It exits non-zero if breaking changes are detected. See [Diff and change classification](contract-reference/diff.md) for the full reference and worked examples.
 
-### 4. Resolve the dependency graph
+</section>
+<section data-for="deps" data-kicker="Step 4 of 5" markdown>
+
+## 4. Resolve the dependency graph
 
 ```bash
 $ pacto graph oci://ghcr.io/acme/contracts/payments-api:2.1.0
@@ -62,7 +67,10 @@ payments-api@2.1.0
 
 Pacto follows each dependency to its own contract in the registry, all the way down, and caches the results. Add `--with-references` to also show configuration and policy references, or `--only-references` to show only those.
 
-### 5. Generate deployment artifacts
+</section>
+<section data-for="generate" data-kicker="Step 5 of 5" markdown>
+
+## 5. Generate deployment artifacts
 
 If you would rather generate Kubernetes files from contracts than keep them
 by hand, `pacto generate <name>` runs a plugin program called
@@ -73,9 +81,37 @@ a `pacto.yaml` in the folder first. To generate deployment files, write your own
 contract as JSON and returns file contents. See
 [Plugin development](plugins.md).
 
----
+</section>
+<section data-for="ci" data-kicker="Gate" markdown>
+
+## CI gate { #your-workflow }
+
+`pacto diff` exits non-zero on a breaking change, so the same command fails a
+pipeline step. [Put it in your repository](ci.md) adds it to every pull request.
+
+</section>
+</div>
+
+```mermaid
+flowchart LR
+    %% caption: What a contract asks of your platform, and what you offer back.
+    accTitle: What you offer
+    accDescr: Map a contract to Kubernetes resources, publish offerings for infrastructure, add your own capability as an offering and publish golden paths that require offerings.
+    mapping("Contract to Kubernetes"):::cluster
+    offer("Offerings"):::service --> cap("Your own capability"):::core
+    gp[["Golden paths"]]:::stage -.-> offer
+```
+
+<div class="pd-details" markdown>
+<section data-for="mapping" data-kicker="Kubernetes" markdown>
 
 ## Mapping contracts to infrastructure
+
+How a service is deployed stays in its own Kubernetes files. With delivery,
+`pacto publish` ships those files with each version and Flux applies them;
+the contract only points at them (`publish.deploy`). The contract says what
+the service is. Provisioning runs in your platform's tools; Pacto validates the
+request and shows the result.
 
 ### Workload type
 
@@ -104,7 +140,8 @@ sensible way to map them on Kubernetes:
 The contract leaves out upgrade strategy, shutdown timing, replica counts
 and autoscaling on purpose. Those stay in your Kubernetes files.
 
----
+</section>
+<section data-for="offer" data-kicker="Infrastructure" markdown>
 
 ## Offerings and infrastructure
 
@@ -116,7 +153,8 @@ writing values your schema checks. Your adapter reads the published consumer
 contract, provisions the resource and reports its state as signed evidence.
 See [Provision infrastructure through contracts](provision-infrastructure.md).
 
----
+</section>
+<section data-for="cap" data-kicker="Extend" markdown>
 
 ## Add your own capability
 
@@ -177,7 +215,8 @@ verdict as provisioning or runtime evidence. Pacto skips a generated MCP tool
 of a provider bundle whose name starts with `pacto_`; see
 [Bundle capabilities](mcp-reference.md#bundle-capabilities).
 
----
+</section>
+<section data-for="gp" data-kicker="Templates" markdown>
 
 ## Golden paths
 
@@ -187,7 +226,8 @@ offers to run, signed with `pacto publish`. Developers create services from it
 with `pacto init --from`, and the fleet links each one back to its path. See
 [Create a service from a golden path](golden-paths.md).
 
----
+</section>
+</div>
 
 ## See also
 

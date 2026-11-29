@@ -17,9 +17,10 @@
 # not yet merged into this branch that the row's target content depends on);
 # reason (why a keep row stays as is); visual (set only on a narrative page
 # with no diagram, screenshot or short console output in its first screen, to
-# say why: the 2026-11-28 readability amendment); interactive (true once the
+# say why: the 2026-11-28 readability amendment); interactive (true when the
 # page is diagram-first: its diagrams' boxes and labelled arrows all open
-# details, the 2026-11-29 amendment, checked by docs_lint leg (i)).
+# details, the 2026-11-29 amendment; docs_lint leg (i) requires it on every
+# start, guide and concept row that is not merged, moved or deleted).
 #
 # Baseline: branch feat/494-docs-cut at d2499224b, cut early from
 # feat/452-adoption-w8 (waves 5-7 plus the closed wave-8 stories 512-S5,
@@ -187,6 +188,7 @@
   done: true
   pending: null
   reason: 'P4: kept as its own guide (Guides, Context): the Compose stack and the Kubernetes delivery demo run on different runtimes for different readers, so they share little prose; The other demos became one Next link.'
+  interactive: true
 - path: docs/examples/dashboard-demo.md
   type: start
   audience: newcomer
@@ -210,6 +212,7 @@
   phase: P4
   done: true
   pending: '#600'
+  interactive: true
 - path: docs/examples/demo-tour.md
   type: guide
   audience: newcomer
@@ -249,6 +252,7 @@
   done: true
   pending: null
   reason: 'P4: kept as its own guide (Guides, Delivery and platform) instead of merging into compose-demo.md: it is the delivery demo on kind, the merge would exceed the 1200-word budget and the two share little prose.'
+  interactive: true
 - path: docs/installation.md
   type: start
   audience: newcomer
@@ -273,6 +277,7 @@
   phase: P4
   done: true
   pending: 515-S12 P6a (TODO(494-rebase) marker for core 5.x, the /v5 go install line and the MIGRATION.md Core 5 link)
+  interactive: true
 - path: docs/quickstart.md
   type: start
   audience: newcomer
@@ -315,6 +320,7 @@
   phase: P5
   done: true
   pending: null
+  interactive: true
 - path: docs/bootstrap-contracts.md
   type: guide
   audience: developer
@@ -371,6 +377,7 @@
   phase: P5
   done: true
   pending: null
+  interactive: true
 - path: docs/impact-consumers.md
   type: reference
   audience: developer
@@ -548,6 +555,7 @@
   phase: P6
   done: false
   pending: 508-S9
+  interactive: true
 - path: docs/github-actions.md
   type: reference
   audience: developer
@@ -624,6 +632,7 @@
   phase: P7
   done: false
   pending: 511-S9, 510-S8
+  interactive: true
 - path: integrations/kubernetes/docs/detection.md
   type: reference
   audience: platform
@@ -814,6 +823,7 @@
   phase: P8
   done: false
   pending: null
+  interactive: true
 - path: docs/inferred-offerings.md
   type: reference
   audience: platform
@@ -914,6 +924,7 @@
   phase: P9
   done: false
   pending: 515-S11
+  interactive: true
 - path: docs/autonomy-reference.md
   type: reference
   audience: platform
@@ -1093,6 +1104,7 @@
   phase: P10
   done: false
   pending: null
+  interactive: true
 - path: integrations/kubernetes/docs/delivery-reach.md
   type: reference
   audience: platform
@@ -1341,6 +1353,7 @@
   phase: P11
   done: false
   pending: null
+  interactive: true
 - path: integrations/kubernetes/docs/dashboard-access.md
   type: reference
   audience: platform
@@ -1443,6 +1456,7 @@
   phase: P11
   done: false
   pending: 511-S9
+  interactive: true
 - path: integrations/kubernetes/docs/least-privilege.md
   type: reference
   audience: platform
@@ -1602,6 +1616,7 @@
   phase: P12
   done: false
   pending: '510-S10, #600'
+  interactive: true
 - path: docs/mcp-reference.md
   type: reference
   audience: agent
@@ -1641,6 +1656,7 @@
   phase: P13
   done: false
   pending: null
+  interactive: true
 - path: docs/backstage-catalog.md
   type: guide
   audience: platform
@@ -1696,6 +1712,7 @@
   phase: P13
   done: false
   pending: null
+  interactive: true
 - path: docs/comparison.md
   type: concept
   audience: platform
@@ -1716,6 +1733,7 @@
   phase: P13
   done: false
   pending: null
+  interactive: true
 - path: docs/evidence.md
   type: concept
   audience: platform
@@ -1736,6 +1754,7 @@
   phase: P13
   done: false
   pending: null
+  interactive: true
 - path: docs/fleet-map.md
   type: guide
   audience: all
@@ -1755,6 +1774,7 @@
   phase: P13
   done: false
   pending: '#600'
+  interactive: true
 - path: docs/manifesto.md
   type: record
   audience: all
@@ -1796,6 +1816,7 @@
   phase: P13
   done: false
   pending: null
+  interactive: true
 - path: docs/ociops.md
   type: concept
   audience: platform
@@ -2046,6 +2067,7 @@
   phase: P13
   done: false
   pending: null
+  interactive: true
 - path: docs/runtime-run.md
   type: guide
   audience: developer
@@ -2084,6 +2106,7 @@
   phase: P13
   done: false
   pending: null
+  interactive: true
 - path: docs/write-a-source.md
   type: guide
   audience: platform
@@ -2102,6 +2125,7 @@
   phase: P13
   done: false
   pending: null
+  interactive: true
 - path: integrations/kubernetes/docs/runtime-conformance.md
   type: reference
   audience: operator
@@ -2469,6 +2493,7 @@
   phase: P14
   done: false
   pending: null
+  interactive: true
 - path: docs/owner-setting.md
   type: reference
   audience: platform
@@ -2578,3 +2603,4 @@
   phase: P14
   done: false
   pending: null
+  interactive: true

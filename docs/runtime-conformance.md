@@ -1,12 +1,30 @@
 # Runtime conformance
 
-A contract says what a service does: which ports it serves, which services it
-calls. Runtime conformance checks that the running service really does it.
-Pacto watches the service's network activity on the machine it runs on and
-compares it with the contract. It runs anywhere Linux runs: a laptop, a CI job,
-a Docker host, a bare-metal server or a Kubernetes cluster.
+Runtime conformance checks that the running service really serves the ports
+and calls the services its contract says, anywhere Linux runs: a laptop, a CI
+job, a Docker host, a bare-metal server or a Kubernetes cluster.
+
+```mermaid
+flowchart LR
+    %% caption: The kernel watches the service's connections, and every check ends kept, broken or don't know.
+    accTitle: Runtime conformance
+    accDescr: Your service runs under pacto run, pacto agent or the Kubernetes node agent. The kernel watcher sees its listeners and connections, and Pacto answers kept, broken or don't know. Some fields stay unverified off Kubernetes.
+    svc("Your service"):::service --> watcher("Kernel watcher"):::core
+    run("pacto run"):::core --> watcher
+    ways("Three ways to run it"):::cluster -.-> run
+    req{{"Requirements"}}:::gate -.-> watcher
+    watcher --> verdict{{"Kept, broken, unknown"}}:::gate
+    offk8s("Off Kubernetes"):::unknown -.-> verdict
+```
+
+<div class="pd-details" markdown>
+<section data-for="svc" data-kicker="Why" markdown>
 
 ## Why it matters
+
+A contract says what a service does: which ports it serves, which services it
+calls. Pacto watches the service's network activity on the machine it runs on
+and compares it with the contract.
 
 The usual health signals miss the failures that hurt most:
 
@@ -18,6 +36,9 @@ The usual health signals miss the failures that hurt most:
 Pacto turns each of these into a named finding against the contract, such as
 `INTERFACE_ABSENT` or `DEPENDENCY_UNREACHABLE`, the same finding codes the
 operator and the dashboard report.
+
+</section>
+<section data-for="run" data-kicker="One minute" markdown>
 
 ## A one-minute example
 
@@ -38,44 +59,8 @@ session/pacto-run-4121  NonCompliant  1/1 evaluated  ./payments
 No code changes, no SDK, no sidecar. [Run a command under Pacto](runtime-run.md)
 has the full guide.
 
-## What Pacto watches
-
-Pacto answers three questions about each service:
-
-- **Who listens?** Which TCP ports the service has open for callers.
-- **Who connects?** Which addresses the service dials.
-- **Did it work?** Whether each of those connections succeeded or failed.
-
-The kernel watcher never reads message contents, request bodies, files,
-environment variables or secrets. The one exception is the DNS answers a
-service receives (UDP from port 53, at most 512 bytes), which name the hosts it
-dials. The optional probes call the health, metrics
-and interface ports and read only the response they need to decide. A listener
-is recorded as an address, a port and a process name; a connection as a peer
-address and port, with the host name its DNS answers gave, counts and
-timestamps.
-
-The watching is done with *eBPF*: a small program the Linux kernel runs safely
-each time a TCP connection changes state. It sees connections open, close and
-fail. It does not see the requests sent over them.
-
-## Kept, broken or don't know
-
-Every runtime check ends in one of three answers:
-
-| Answer | Contract status | Example |
-| --- | --- | --- |
-| **Kept** | `Compliant` | the declared port is open and the declared dependency answered |
-| **Broken** | `NonCompliant` | nothing listens on the declared port, or every recent connection to a dependency failed |
-| **Don't know** | `Unknown` | the observer stopped reporting, or could not see enough to decide |
-
-Silence is never a violation. If Pacto cannot see, it says "don't know" and
-names why (for example `EVIDENCE_STALE` or `COLLECTION_FAILED`). A declared
-health endpoint that answers with a 5xx (other than 501) reads `HEALTH_FAILING`:
-the service is failing its own check, which says nothing about the contract, so
-the status stays `Unknown`. A negative must
-also last for a *stabilization window* (two minutes by default) before it is
-reported, so a service has time to start before Pacto reports it broken.
+</section>
+<section data-for="ways" data-kicker="Choose" markdown>
 
 ## Three ways to run it
 
@@ -98,6 +83,9 @@ node agent when your services already run on Kubernetes with the Pacto
 operator. On Kubernetes the node agent is `pacto agent` too, which the
 operator can deploy on every node (opt-in: `nodeAgent.enabled`).
 
+</section>
+<section data-for="req" data-kicker="Linux" markdown>
+
 ## Requirements
 
 Full observation needs:
@@ -118,6 +106,54 @@ command's open sockets from `/proc` once a second. It sees every listener, so a
 missing one is still reported. It sees a connection only while it is open at a
 read, and a failed connection never, so a dependency is reported reachable or
 "don't know", never unreachable. `pacto agent` has no unprivileged mode.
+
+</section>
+<section data-for="watcher" data-kicker="eBPF" markdown>
+
+## What Pacto watches
+
+Pacto answers three questions about each service:
+
+- **Who listens?** Which TCP ports the service has open for callers.
+- **Who connects?** Which addresses the service dials.
+- **Did it work?** Whether each of those connections succeeded or failed.
+
+The kernel watcher never reads message contents, request bodies, files,
+environment variables or secrets. The one exception is the DNS answers a
+service receives (UDP from port 53, at most 512 bytes), which name the hosts it
+dials. The optional probes call the health, metrics
+and interface ports and read only the response they need to decide. A listener
+is recorded as an address, a port and a process name; a connection as a peer
+address and port, with the host name its DNS answers gave, counts and
+timestamps.
+
+The watching is done with *eBPF*: a small program the Linux kernel runs safely
+each time a TCP connection changes state. It sees connections open, close and
+fail. It does not see the requests sent over them.
+
+</section>
+<section data-for="verdict" data-kicker="Answer" markdown>
+
+## Kept, broken or don't know
+
+Every runtime check ends in one of three answers:
+
+| Answer | Contract status | Example |
+| --- | --- | --- |
+| **Kept** | `Compliant` | the declared port is open and the declared dependency answered |
+| **Broken** | `NonCompliant` | nothing listens on the declared port, or every recent connection to a dependency failed |
+| **Don't know** | `Unknown` | the observer stopped reporting, or could not see enough to decide |
+
+Silence is never a violation. If Pacto cannot see, it says "don't know" and
+names why (for example `EVIDENCE_STALE` or `COLLECTION_FAILED`). A declared
+health endpoint that answers with a 5xx (other than 501) reads `HEALTH_FAILING`:
+the service is failing its own check, which says nothing about the contract, so
+the status stays `Unknown`. A negative must
+also last for a *stabilization window* (two minutes by default) before it is
+reported, so a service has time to start before Pacto reports it broken.
+
+</section>
+<section data-for="offk8s" data-kicker="Unverified" markdown>
 
 ## What stays unverified off Kubernetes
 
@@ -141,6 +177,9 @@ active probing and metrics observation are off by default; see
 The [field coverage](integrations/kubernetes/field-coverage.md) reference says,
 for every contract field, what each of the three ways can verify, and names the
 tests that prove it.
+
+</section>
+</div>
 
 ## See also
 

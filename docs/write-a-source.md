@@ -1,45 +1,43 @@
 # Write a source
 
-This page shows how any tool, such as an internal developer platform, a
-service catalog or a deployment system, feeds Pacto the services, calls and
-running workloads it knows about. The tool needs no Pacto release and no Go
-code: it uses two signed formats Pacto already reads.
+Any tool, such as a platform, a service catalog or a deployment system, can
+feed Pacto the services, calls and running workloads it knows about, with no
+Pacto release and no Go code.
 
-- **Records** carry inferred services and their calls. The tool pushes one
-  bundle per service, holding a `pacto.yaml` with only the service name and
-  version and an [inferred record](contract-reference/inferred-record.md).
-- **Evidence** carries targets: a workload that runs a contract revision. The
-  tool signs an `EvidenceSet` and sends it to the
-  [Evidence Server](evidence.md), which serves it to the fleet as it serves
-  every other report.
-
-One key signs both. The tool is the *producer*, and its id names it in the
-fleet, such as `my-idp`.
-
-## Grant the producer
-
-The platform adds the producer's public key to the Evidence Server's
-[trust config](evidence.md#trust-store-and-trust-config). The
-`allowedContractRepos` entry under `pacto-inferred` grants it the right to
-contribute records; the other entries list the contract repositories it
-reports targets about.
-
-```yaml
-apiVersion: pacto.dev/evidence-trust/v1
-keys:
-  - keyId: my-idp-2026
-    producerId: my-idp
-    publicKeyFile: my-idp__my-idp-2026.pub
-    allowedContractRepos:
-      - ghcr.io/acme/ledger                  # targets it reports
-      - ghcr.io/acme/pacto-inferred/my-idp   # records it contributes
+```mermaid
+flowchart LR
+    %% caption: One key signs both formats; records go to the registry and evidence to the Evidence Server.
+    accTitle: Write a source
+    accDescr: Your tool, mapped from its own data, pushes inferred records to the registry and signed evidence to the Evidence Server, which accepts it under a grant. It can also contribute an offering. The fleet reads both.
+    map("Map your tool"):::external -.-> tool("Your tool"):::external
+    tool --> reg[("Records")]:::registry
+    tool --> ev("Evidence Server"):::service
+    grant{{"Grant the producer"}}:::gate -.-> ev
+    tool --> offering("An offering"):::service
+    reg --> fleet("Fleet"):::core
+    ev --> fleet
 ```
 
-The grant names the producer's own path only: loading refuses an entry under
-`pacto-inferred` that names another producer or a deeper path. A key with no
-`allowedContractRepos` contributes no records.
+It uses two signed formats Pacto already reads.
+
+<div class="pd-details" markdown>
+<section data-for="map" data-kicker="Start" markdown>
+
+## Map your tool
+
+Any tool maps to the same shape: a service dependencies export, a catalog's
+`dependsOn` relations or a platform webhook. Read your tool's export, write
+one `pacto.inferred.yaml` per service with a `dependencies[<name>]` field per
+call, push and sign it. For each workload your tool runs, send one
+`WorkloadObserved` about the contract revision it runs.
+
+</section>
+<section data-for="tool" data-kicker="Producer" markdown>
 
 ## The producer
+
+One key signs both formats. The tool is the *producer*, and its id names it in
+the fleet, such as `my-idp`.
 
 The script below is a whole producer. It reads `REGISTRY`, `EVIDENCE_URL` and
 `CONTRACT_REF` from the environment and runs as is with `bash -euo pipefail`.
@@ -104,6 +102,54 @@ The first run creates the key; hand `my-idp__my-idp-2026.pub` to the platform.
   file the list leaves out, or a listed digest differs, Pacto reads nothing
   of the record and the service shows with no calls.
 
+</section>
+<section data-for="reg" data-kicker="Records" markdown>
+
+## Records
+
+**Records** carry inferred services and their calls. The tool pushes one
+bundle per service, holding a `pacto.yaml` with only the service name and
+version and an [inferred record](contract-reference/inferred-record.md).
+
+</section>
+<section data-for="ev" data-kicker="Evidence" markdown>
+
+## Evidence
+
+**Evidence** carries targets: a workload that runs a contract revision. The
+tool signs an `EvidenceSet` and sends it to the
+[Evidence Server](evidence.md), which serves it to the fleet as it serves
+every other report.
+
+</section>
+<section data-for="grant" data-kicker="Trust" markdown>
+
+## Grant the producer
+
+The platform adds the producer's public key to the Evidence Server's
+[trust config](evidence.md#trust-store-and-trust-config). The
+`allowedContractRepos` entry under `pacto-inferred` grants it the right to
+contribute records; the other entries list the contract repositories it
+reports targets about.
+
+```yaml
+apiVersion: pacto.dev/evidence-trust/v1
+keys:
+  - keyId: my-idp-2026
+    producerId: my-idp
+    publicKeyFile: my-idp__my-idp-2026.pub
+    allowedContractRepos:
+      - ghcr.io/acme/ledger                  # targets it reports
+      - ghcr.io/acme/pacto-inferred/my-idp   # records it contributes
+```
+
+The grant names the producer's own path only: loading refuses an entry under
+`pacto-inferred` that names another producer or a deeper path. A key with no
+`allowedContractRepos` contributes no records.
+
+</section>
+<section data-for="offering" data-kicker="Offering" markdown>
+
 ## Contribute an offering
 
 A record may also carry an [inferred offering](inferred-offerings.md): a
@@ -145,13 +191,8 @@ pacto push "oci://$REGISTRY/pacto-inferred/my-idp/services" -p "$bundle" --sign-
 Push a new version, such as `0.0.0-inferred.2.0`, when the object changes:
 an offering accepted from the older one then shows drift.
 
-## Map your tool
-
-Any tool maps to the same shape: a service dependencies export, a catalog's
-`dependsOn` relations or a platform webhook. Read your tool's export, write
-one `pacto.inferred.yaml` per service with a `dependencies[<name>]` field per
-call, push and sign it. For each workload your tool runs, send one
-`WorkloadObserved` about the contract revision it runs.
+</section>
+<section data-for="fleet" data-kicker="Fleet" markdown>
 
 ## What Pacto does with it
 
@@ -181,3 +222,6 @@ verifies with a key the Evidence Server advertises for that producer.
 
 To read ranges and conformance back into your tool as well, see
 [Sit on top of any platform](any-platform.md).
+
+</section>
+</div>

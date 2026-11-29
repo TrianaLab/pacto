@@ -13,11 +13,93 @@ rolls back and a breaking change asks only the teams it breaks.
 ```mermaid
 flowchart LR
     %% caption: The breaking 3.0.0 asks only checkout and orders, the teams it breaks.
+    accTitle: The delivery story in five moments
+    accDescr: Pactify fraud, payments 2.4.0 ships on its own, a bad release rolls back, the breaking 3.0.0 asks only checkout and orders, and every step is a signed record.
     pactify(["Pactify fraud"]):::actor --> ships[["2.4.0 ships"]]:::stage
     ships --> rollback("2.4.0 rolls back"):::bad
     rollback --> asks{{"3.0.0 asks only<br/>checkout, orders"}}:::gate
     asks --> records[("Signed records")]:::registry
 ```
+
+<div class="pd-details" markdown>
+<section data-for="pactify" data-kicker="Moment 1 of 5" markdown>
+
+## Pactify a service { #what-you-see }
+
+The story starts with one service that has no contract yet.
+`pacto init --delivery` reads fraud's Dockerfile and
+manifests and writes its contract and its Pacto resource; fraud's Stages
+are hand-written. The contract
+has no publish section, so `pacto publish` derives one. It signs with the
+demo's throwaway key through `--sign-key`, and `--no-transparency-log` keeps
+that key out of the public
+[transparency log](../glossary.md#transparency-log). The demo points each
+Stage's `spec.verify` at that key's public half. Both of fraud's
+Stages start on observe: Flux applies the tag, running the image
+`pacto publish` built, pinned by digest, and Pacto only notes that it would
+have shipped 1.0.0 to test with nobody involved.
+
+</section>
+<section data-for="ships" data-kicker="Moment 2 of 5" markdown>
+
+## A safe change ships on its own
+
+payments 2.4.0 adds an endpoint and
+reaches prod with nobody involved, because checkout and orders accept any
+payments 2.x.
+
+</section>
+<section data-for="rollback" data-kicker="Moment 3 of 5" markdown>
+
+## A bad release is caught and rolled back
+
+The prod error ratio rises after
+2.4.0, so the health check fails, cites its query and payments rolls back.
+2.4.2 calls fraud, which its contract never names, so it fails in test and
+never reaches prod. Each failure of a version Pacto shipped on its own steps
+payments down one level on that Stage, to auto-nonbreaking.
+
+</section>
+<section data-for="asks" data-kicker="Moment 4 of 5" markdown>
+
+## A breaking change asks only the affected teams
+
+Publishing a removed
+field as 2.4.3 is refused: it needs a major version. payments' team ships
+3.0.0 in test, since that Stage now waits for a person on a breaking change.
+3.0.0 is held for prod, and only checkout and orders are asked. checkout 1.9
+can ship first. From 2.4.2, payments declares the values of each
+[environment](../contract-reference/environments.md#environments-and-stages)
+its Stages deliver it to, and each plan shows that they pass.
+
+</section>
+<section data-for="records" data-kicker="Moment 5 of 5" markdown>
+
+## Every step is a signed record
+
+History reads each step back from signed
+records, and `pacto delivery record verify` checks them.
+
+Each step is checked against `examples/story`, the scenario every demo shares,
+and the demo stops with an error if the cluster does something else.
+
+</section>
+</div>
+
+```mermaid
+flowchart LR
+    %% caption: Two make targets bring the cluster up and play the story; the rest is optional.
+    accTitle: Running the Kubernetes demo
+    accDescr: make e2e-delivery-demo-up starts the cluster. Then explore it in the browser, add a second cluster with Argo CD, and see what the demo makes up.
+    run("make up and story"):::core --> explore(["Sign in and explore"]):::actor
+    run --> reach("Second cluster, Argo CD"):::cluster
+    gen("What is made up"):::unknown -.-> run
+```
+
+<div class="pd-details" markdown>
+<section data-for="run" data-kicker="Start" markdown>
+
+## Run it
 
 The registry, Flux, [delivery](../glossary.md#delivery), the
 [recorder](../glossary.md#recorder), the health check, the node agent, sign-in
@@ -27,8 +109,6 @@ up (see [What is generated](#what-is-generated)). The
 payments on autonomous in test and prod, fraud on observe and the other
 services on autonomous in test and advise in prod. To see a Stage earn a proposal to move up a level, use the
 [browser demo](dashboard-demo.md).
-
-## Run it
 
 You need Docker with a builder that can export OCI images
 (`docker buildx create --use --driver docker-container`),
@@ -50,42 +130,8 @@ held for prod and prints what to do next. When you are done:
 make e2e-delivery-demo-down
 ```
 
-## What you see
-
-The story starts with one service that has no contract yet. The guided path is five moments,
-in the order the story plays them:
-
-- **Pactify a service.** `pacto init --delivery` reads fraud's Dockerfile and
-  manifests and writes its contract and its Pacto resource; fraud's Stages
-  are hand-written. The contract
-  has no publish section, so `pacto publish` derives one. It signs with the
-  demo's throwaway key through `--sign-key`, and `--no-transparency-log` keeps
-  that key out of the public
-  [transparency log](../glossary.md#transparency-log). The demo points each
-  Stage's `spec.verify` at that key's public half. Both of fraud's
-  Stages start on observe: Flux applies the tag, running the image
-  `pacto publish` built, pinned by digest, and Pacto only notes that it would
-  have shipped 1.0.0 to test with nobody involved.
-- **A safe change ships on its own.** payments 2.4.0 adds an endpoint and
-  reaches prod with nobody involved, because checkout and orders accept any
-  payments 2.x.
-- **A bad release is caught and rolled back.** The prod error ratio rises after
-  2.4.0, so the health check fails, cites its query and payments rolls back.
-  2.4.2 calls fraud, which its contract never names, so it fails in test and
-  never reaches prod. Each failure of a version Pacto shipped on its own steps
-  payments down one level on that Stage, to auto-nonbreaking.
-- **A breaking change asks only the affected teams.** Publishing a removed
-  field as 2.4.3 is refused: it needs a major version. payments' team ships
-  3.0.0 in test, since that Stage now waits for a person on a breaking change.
-  3.0.0 is held for prod, and only checkout and orders are asked. checkout 1.9
-  can ship first. From 2.4.2, payments declares the values of each
-  [environment](../contract-reference/environments.md#environments-and-stages)
-  its Stages deliver it to, and each plan shows that they pass.
-- **Every step is a signed record.** History reads each step back from signed
-  records, and `pacto delivery record verify` checks them.
-
-Each step is checked against `examples/story`, the scenario every demo shares,
-and the demo stops with an error if the cluster does something else.
+</section>
+<section data-for="explore" data-kicker="Browser" markdown>
 
 ## Explore more
 
@@ -131,6 +177,9 @@ you see, and no coverage history.
 [Measure what Pacto does](../measure-what-pacto-does.md) explains recording and
 the [run record reference](../run-record-reference.md) lists every field.
 
+</section>
+<section data-for="reach" data-kicker="Optional" markdown>
+
 ## Another cluster and Argo CD
 
 `make e2e-delivery-demo-reach` adds a second cluster, prod-us. Its payments
@@ -147,6 +196,9 @@ A Stage in prod-us that follows prod-eu's records never takes 2.3.0, and alice
 unfreezes prod-eu. See
 [Several clusters](../integrations/kubernetes/delivery-members.md).
 
+</section>
+<section data-for="gen" data-kicker="Stand-ins" markdown>
+
 ## What is generated
 
 The payments workload is a stand-in (podinfo). Its telemetry comes from a span
@@ -157,6 +209,9 @@ restored, alice and ops act through admin credentials that impersonate them,
 with a sign-in time the script makes up.
 
 To see the operational graph on its own, run `make e2e-operational-graph-up`.
+
+</section>
+</div>
 
 ## Next
 

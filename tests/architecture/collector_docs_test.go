@@ -26,33 +26,40 @@ func TestPublicCollectorInterfaceIsAbsentOrImplemented(t *testing.T) {
 
 // TestCollectorsDocIsCanonical: docs/model.md exists and carries the canonical
 // diagrams + the collector-vs-plugin distinction, so collectors are first-class in
-// the public docs.
+// the public docs. The engine's Go surface (Evaluate and the compiled custom
+// collector example) is contributor material and lives in ARCHITECTURE.md.
 func TestCollectorsDocIsCanonical(t *testing.T) {
 	root := repoRoot(t)
-	b, err := os.ReadFile(filepath.Join(root, "docs", "model.md"))
-	if err != nil {
-		t.Fatalf("docs/model.md missing: %v", err)
+	read := func(name string) string {
+		b, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			t.Fatalf("%s missing: %v", name, err)
+		}
+		return string(b)
 	}
-	doc := string(b)
+	doc := read(filepath.Join("docs", "model.md"))
 	mermaid := strings.Count(doc, "```mermaid")
 	if mermaid < 2 {
 		t.Errorf("docs/model.md must carry the canonical diagrams (declaration-vs-observation + collector-system); found %d mermaid blocks", mermaid)
 	}
-	if !strings.Contains(doc, "Evaluate") || !strings.Contains(doc, "EvidenceSet") {
-		t.Error("docs/model.md must center the Contract + Evidence -> Evaluate model")
+	if !strings.Contains(doc, "Contract") || !strings.Contains(doc, "EvidenceSet") {
+		t.Error("docs/model.md must center the Contract + Evidence model")
 	}
 	// collector != plugin must be explicit.
 	if !regexp.MustCompile(`(?i)collector.{0,40}plugin|plugin.{0,40}collector`).MatchString(doc) {
 		t.Error("docs/model.md must explicitly distinguish a collector from a plugin")
 	}
+	arch := read("ARCHITECTURE.md")
 	// The custom-collector Go example must be real (mirrors the compiled ExampleEvaluate
 	// in pkg/validation/collector_example_test.go), not ellipsis-based pseudocode.
-	if !strings.Contains(doc, "validation.Evaluate(c, ev)") || !strings.Contains(doc, "evidence.EvidenceSet{") {
-		t.Error("docs/model.md must show the real Evaluate call over an EvidenceSet (see ExampleEvaluate)")
+	if !strings.Contains(arch, "validation.Evaluate(c, ev)") || !strings.Contains(arch, "evidence.EvidenceSet{") {
+		t.Error("ARCHITECTURE.md must show the real Evaluate call over an EvidenceSet (see ExampleEvaluate)")
 	}
-	for _, pseudo := range []string{"customCollector.Observe", "loadContract(...)"} {
-		if strings.Contains(doc, pseudo) {
-			t.Errorf("docs/model.md presents pseudocode %q as Go — use the compilable example", pseudo)
+	for name, text := range map[string]string{"docs/model.md": doc, "ARCHITECTURE.md": arch} {
+		for _, pseudo := range []string{"customCollector.Observe", "loadContract(...)"} {
+			if strings.Contains(text, pseudo) {
+				t.Errorf("%s presents pseudocode %q as Go — use the compilable example", name, pseudo)
+			}
 		}
 	}
 }

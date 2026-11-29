@@ -1,9 +1,39 @@
 # Multi-cluster
 
-This page describes how one Pacto reads the Pacto resources of several
-clusters and how each signed-in person sees only what each cluster's own RBAC
-lets them read. Keys and cluster names are covered in
+One Pacto reads the Pacto resources of several clusters, and each signed-in
+person sees only what each cluster's own RBAC lets them read.
+
+```mermaid
+flowchart LR
+    %% caption: Many clusters, one view, and each person sees only what each cluster lets them read.
+    accTitle: Several clusters
+    accDescr: Pacto reads several clusters, named by context or joined through the registry. People sign in, see what each cluster's RBAC allows and never see hidden clusters. Status and a filter show each cluster. Consumers and delivery span clusters, with operation records.
+    join[("Join by registry")]:::registry --> read("Read clusters"):::core
+    signin(["Sign-in cluster"]):::actor --> sees(["What you see"]):::actor
+    read --> sees
+    sees -.-> hidden("Hidden clusters"):::unknown
+    read --> status{{"Status and filter"}}:::gate
+    read --> across("Across clusters"):::cluster
+    across --> records[("Operation records")]:::registry
+```
+
+Keys and cluster names are covered in
 [Clusters and target keys](operational-graph-clusters.md).
+
+<div class="pd-details" markdown>
+<section data-for="join" data-kicker="Registry" markdown>
+
+## Join a cluster through the registry
+
+A cluster can also join a hub as a [member](glossary.md#member) through the
+registry alone, with no kubeconfig of it, and link out to the hub so that
+each member reviews signed-in people with its own RBAC. See
+[Member clusters](member-clusters.md).
+[Install members](install-members.md) installs the chart on every cluster
+your Argo CD or Flux already knows.
+
+</section>
+<section data-for="read" data-kicker="Read" markdown>
 
 ## Read several clusters (ad hoc, read-only)
 
@@ -41,12 +71,18 @@ clusters are read beside it, with a `CLUSTER_UNKNOWN` limitation that names
 the context, so same-named targets of two clusters never merge. A single
 context keeps working without an identity.
 
+</section>
+<section data-for="signin" data-kicker="Sign-in" markdown>
+
 ## The sign-in cluster
 
 The dashboard signs people in against one cluster, the sign-in cluster: the
 in-cluster configuration when the dashboard runs in a pod, else the first
 `--context`, else the current context. The dashboard prints it at start-up as
 `Sign-in cluster:`.
+
+</section>
+<section data-for="sees" data-kicker="RBAC" markdown>
 
 ## What each person sees
 
@@ -74,6 +110,9 @@ the in-cluster configuration in a pod, since `--context` adds clusters there.
 `pacto mcp` prints it at start-up and warns when the fleet does not read it;
 add `--k8s` so that ServiceAccount callers see their own cluster.
 
+</section>
+<section data-for="hidden" data-kicker="Unknown" markdown>
+
 ## Hidden clusters
 
 A cluster a person sees nothing of is named, never silently left out. Each
@@ -90,6 +129,9 @@ A cluster that stops answering is never read as empty. The dashboard and an
 MCP server keep the last good read and show it as `stale`, with its targets.
 A one-shot command has no earlier read, so the cluster is `unreachable` and
 the answer partial.
+
+</section>
+<section data-for="status" data-kicker="Status" markdown>
 
 ## Cluster status and filter
 
@@ -114,14 +156,8 @@ lists show a Cluster filter with a line such as
 `Showing 1 of 2 clusters (us-prod: no access)`, and Data sources shows each
 cluster's status, both only when two or more clusters are known.
 
-## Join a cluster through the registry
-
-A cluster can also join a hub as a [member](glossary.md#member) through the
-registry alone, with no kubeconfig of it, and link out to the hub so that
-each member reviews signed-in people with its own RBAC. See
-[Member clusters](member-clusters.md).
-[Install members](install-members.md) installs the chart on every cluster
-your Argo CD or Flux already knows.
+</section>
+<section data-for="across" data-kicker="Consumers and delivery" markdown>
 
 ## Consumers and delivery across clusters
 
@@ -174,6 +210,9 @@ cluster you may not see is counted in `listing.hiddenClusters`, neither
 named. Rows from another cluster are read-only: acting on one is refused with
 `RemoteClusterReadOnly` and the command that acts in that cluster.
 
+</section>
+<section data-for="records" data-kicker="Records" markdown>
+
 ## Operation records
 
 Delivery runs in one cluster. The Metrics page leaves out the operation
@@ -182,3 +221,6 @@ counts them: `12 operation records from other clusters are not shown`. The
 statistics answer carries the count as `hidden.otherClusters`. When the
 dashboard cannot read the sign-in cluster's identity, every record that names
 a cluster is hidden, with a `HOME_CLUSTER_UNKNOWN` limitation that counts them.
+
+</section>
+</div>

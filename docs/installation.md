@@ -1,6 +1,21 @@
 # Installation
 
-One command installs the `pacto` CLI and its two plugins:
+Install the `pacto` CLI and its two plugins with one command, check what you
+installed and keep it up to date.
+
+```mermaid
+flowchart LR
+    %% caption: Three ways in, one check that you run the release you expect.
+    accTitle: Installing Pacto
+    accDescr: Install with the script, with go install or from source, verify with pacto version, then update or uninstall. Every release artifact ships with signatures, provenance or checksums.
+    script("Installer script"):::core --> verify{{"pacto version"}}:::gate
+    go("go install"):::external --> verify
+    src("From source"):::service --> verify
+    verify --> update("Update"):::core
+    verify --> uninstall("Uninstall"):::service
+    supply[("Signatures")]:::registry -.-> script
+    versions("Versions"):::service -.-> verify
+```
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/scripts/get-pacto.sh | bash
@@ -10,6 +25,9 @@ pacto version   # the first line names the release you installed
 <!-- TODO(494-rebase): say core 5.x and `go install github.com/trianalab/pacto/v5/cmd/pacto@latest` once the /v5 module path lands, and link MIGRATION.md "Core 5" for upgrades from 4.x. -->
 
 To run Pacto on Kubernetes, see [Install the operator](integrations/kubernetes/installation.md).
+
+<div class="pd-details" markdown>
+<section data-for="script" data-kicker="Recommended" markdown>
 
 ## Via installer script
 
@@ -34,6 +52,9 @@ curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/scripts/get-pa
 
 The directory must exist and be on your `PATH`.
 
+</section>
+<section data-for="go" data-kicker="Go toolchain" markdown>
+
 ## Via Go
 
 ```bash
@@ -41,6 +62,9 @@ go install github.com/trianalab/pacto/v4/cmd/pacto@latest
 ```
 
 This needs [Go 1.27.4](https://go.dev/dl/) or later and writes the binary to `$GOBIN` (typically `~/go/bin`). It installs no plugins, `pacto version` prints `Pacto: dev` and `pacto update` refuses to run.
+
+</section>
+<section data-for="src" data-kicker="Go toolchain" markdown>
 
 ## From source
 
@@ -54,27 +78,8 @@ make build
 
 `make build` installs into `$GOBIN` with the version, commit and build date. It installs no plugins.
 
-## Versions
-
-| Version | What it versions | Current major |
-|---|---|---|
-| `pactoVersion` | The contract format, set in each `pacto.yaml` | `"2.0"`, `"2.1"`, `"2.2"`, `"2.3"`, `"2.4"`, `"2.5"` and `"2.6"` |
-| Pacto core | The `pacto` CLI and the Go library `github.com/trianalab/pacto/v4` | 4.x |
-| Kubernetes integration | The operator, its Helm chart and delivery | 7.x |
-
-The version selector at the top of these docs follows Pacto core.
-
-A contract with `pactoVersion: "2.1"` needs Pacto core 4.1.0 or later and
-operator 6.1.0 or later. A contract with `pactoVersion: "2.2"` needs Pacto core
-4.3.0 or later and operator 6.3.0 or later. A contract with `pactoVersion: "2.3"`
-needs Pacto core 4.4.0 or later and operator 6.4.0 or later. A contract with
-`pactoVersion: "2.4"` needs Pacto core 4.5.0 or later and operator 6.5.0 or
-later. A contract with `pactoVersion: "2.5"` needs Pacto core 4.6.0 or later and
-operator 6.6.0 or later. A contract with `pactoVersion: "2.6"` needs Pacto core
-4.7.0 or later and operator 7.0.0 or later. Older releases reject it. The integration's
-[version compatibility table](integrations/kubernetes/upgrade.md#version-compatibility)
-lists the current releases, and the [support policy](support-policy.md) says how
-long each version is supported.
+</section>
+<section data-for="verify" data-kicker="Check" markdown>
 
 ## Verify the installation
 
@@ -84,6 +89,9 @@ pacto version
 
 The first line names the release you installed, or `dev` after `go install`. An older release means an earlier copy is ahead on your `PATH`; `which pacto` shows it.
 
+</section>
+<section data-for="update" data-kicker="Keep current" markdown>
+
 ## Update the CLI
 
 ```bash
@@ -92,6 +100,9 @@ pacto update v4.0.0       # a specific version
 ```
 
 `pacto update` checks the new binary's SHA-256 before it replaces the current one. After `go install`, run `go install` again instead.
+
+</section>
+<section data-for="uninstall" data-kicker="Remove" markdown>
 
 ## Uninstall
 
@@ -112,6 +123,9 @@ rm -rf ~/.cache/pacto
 ```
 
 The last two follow `XDG_CONFIG_HOME` and `XDG_CACHE_HOME`. To drop credentials one registry at a time, run [`pacto logout <registry>`](cli-reference.md#pacto-logout) instead.
+
+</section>
+<section data-for="supply" data-kicker="Supply chain" markdown>
 
 ## Supply chain: signatures, provenance and checksums { #supply-chain-what-is-signed-and-what-is-not }
 
@@ -163,6 +177,34 @@ shasum -a 256 -c checksums.txt --ignore-missing
 ```
 
 A checksum shows only that the download matches the release page. For a release without an attestation, build from source at the tag when who built it matters.
+
+</section>
+<section data-for="versions" data-kicker="Versions" markdown>
+
+## Versions
+
+| Version | What it versions | Current major |
+|---|---|---|
+| `pactoVersion` | The contract format, set in each `pacto.yaml` | `"2.0"`, `"2.1"`, `"2.2"`, `"2.3"`, `"2.4"`, `"2.5"` and `"2.6"` |
+| Pacto core | The `pacto` CLI and the Go library `github.com/trianalab/pacto/v4` | 4.x |
+| Kubernetes integration | The operator, its Helm chart and delivery | 7.x |
+
+The version selector at the top of these docs follows Pacto core.
+
+A contract with `pactoVersion: "2.1"` needs Pacto core 4.1.0 or later and
+operator 6.1.0 or later. A contract with `pactoVersion: "2.2"` needs Pacto core
+4.3.0 or later and operator 6.3.0 or later. A contract with `pactoVersion: "2.3"`
+needs Pacto core 4.4.0 or later and operator 6.4.0 or later. A contract with
+`pactoVersion: "2.4"` needs Pacto core 4.5.0 or later and operator 6.5.0 or
+later. A contract with `pactoVersion: "2.5"` needs Pacto core 4.6.0 or later and
+operator 6.6.0 or later. A contract with `pactoVersion: "2.6"` needs Pacto core
+4.7.0 or later and operator 7.0.0 or later. Older releases reject it. The integration's
+[version compatibility table](integrations/kubernetes/upgrade.md#version-compatibility)
+lists the current releases, and the [support policy](support-policy.md) says how
+long each version is supported.
+
+</section>
+</div>
 
 ## Next
 

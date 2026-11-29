@@ -5,11 +5,16 @@ Give each service you own a contract, and Pacto tells you before every merge whi
 ```mermaid
 flowchart LR
     %% caption: Six steps from a first contract to delivery through Stages.
+    accTitle: From a first contract to delivery
+    accDescr: pacto init, fill the gaps, pacto validate, pacto impact, pacto ci to publish, then ship through Stages.
     init("1 pacto init"):::core --> gaps(["2 fill the gaps"]):::actor --> validate("3 pacto validate"):::core
     validate --> impact("4 pacto impact"):::core --> ci{{"5 pacto ci"}}:::gate --> stages[["6 Stages"]]:::stage
 ```
 
 The [Quickstart](quickstart.md) runs steps 1 to 4 on a two-line contract first.
+
+<div class="pd-details" markdown>
+<section data-for="init" data-kicker="Step 1 of 6" markdown>
 
 ## Step 1 of 6: Write or generate the contract
 
@@ -29,6 +34,9 @@ You can start from somewhere else too:
 - **An agent.** The MCP tool `pacto_create` with `pactify: true` plans the same contracts and writes them only when the agent sets `dry_run` to false.
 
 <!-- TODO(494-rebase): name the pacto_block_* tool an agent uses here once the block kernel lands; pacto_create is folded into it. -->
+
+</section>
+<section data-for="gaps" data-kicker="Step 2 of 6" markdown>
 
 ## Step 2 of 6: Fill in what init could not tell
 
@@ -62,6 +70,9 @@ interfaces:
 
 Both plugins ship as separate binaries. The installer script fetches them; `go install` and `make build` build only `pacto` ([Official plugins](plugins.md#official-plugins)).
 
+</section>
+<section data-for="validate" data-kicker="Step 3 of 6" markdown>
+
 ## Step 3 of 6: Validate
 
 ```bash
@@ -71,6 +82,9 @@ pacto init --plan services/payments --fleet services
 
 `--fleet` reads the other contracts and lists the services that declare this one under `Used by`. [Validation layers](contract-reference/validation.md) lists every rule and error code, and [Contract sections](contract-reference/sections.md) every field.
 
+</section>
+<section data-for="impact" data-kicker="Step 4 of 6" markdown>
+
 ## Step 4 of 6: Check a change before it ships
 
 ```bash
@@ -79,6 +93,20 @@ pacto impact oci://ghcr.io/acme/payments:1.4.0 services/payments --local service
 ```
 
 `pacto diff` classifies the change as `NON_BREAKING`, `POTENTIAL_BREAKING` or `BREAKING`. `pacto impact` lists the services that depend on yours, whether each accepts the new version, where they run and who owns them, and ends with a release gate. [Check a change before it ships](impact.md#check-a-change-before-it-ships) explains the gate and its exit codes.
+
+### What each command answers
+
+| Command | Question it answers |
+| --- | --- |
+| `pacto validate` | Is this contract legal? |
+| `pacto diff` | Is my change breaking for anyone who uses it? |
+| `pacto impact` | Which consumers, and where do they run? |
+| The [operator](integrations/kubernetes/overview.md), a controller you install in the cluster | Does reality still match what was declared? |
+
+`validate` and `diff` pay off at one service; `impact` and the graph of who calls whom pay off at the second consumer.
+
+</section>
+<section data-for="ci" data-kicker="Step 5 of 6" markdown>
 
 ## Step 5 of 6: Publish a version
 
@@ -90,6 +118,9 @@ pacto ci --publish    # publish it
 ```
 
 `pacto ci --publish` builds the image, pushes it with your Kubernetes files and the contract and signs them, keyless as the CI identity unless you pass `--sign-key`. With no `service.version` declared, the first version is `1.0.0` and each later one raises the number the change needs. A declared version too small for the change is refused, and a published version is never overwritten ([Publish from CI](publish-from-ci.md)).
+
+</section>
+<section data-for="stages" data-kicker="Step 6 of 6" markdown>
 
 ## Step 6 of 6: Ship through Stages
 
@@ -109,16 +140,8 @@ pacto delivery approve -n prod <change> --decision approve
 
 In the dashboard, **Delivery** opens the **Inbox** of changes waiting for your decision. [Decide, unfreeze and roll back](pactify-decide.md) says why you were asked and what you need to be allowed to answer.
 
-## What each command answers
-
-| Command | Question it answers |
-| --- | --- |
-| `pacto validate` | Is this contract legal? |
-| `pacto diff` | Is my change breaking for anyone who uses it? |
-| `pacto impact` | Which consumers, and where do they run? |
-| The [operator](integrations/kubernetes/overview.md), a controller you install in the cluster | Does reality still match what was declared? |
-
-`validate` and `diff` pay off at one service; `impact` and the graph of who calls whom pay off at the second consumer.
+</section>
+</div>
 
 ## Verify
 

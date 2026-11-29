@@ -1,18 +1,31 @@
 # Put it in your repository
 
-Add Pacto to your build pipeline (CI) as one step. On every pull request it
-plans each service of the repository and fails the check when a change breaks
-a consumer it sees running. With the reusable workflow's and the GitLab
-component's defaults it cannot see where consumers run, so a breaking change
-with consumers reads `unverified` and passes with a warning; `fail-on:
-unverified` or the delivery trust config turns it red
-([Who breaks](#on-every-pull-request-who-breaks)). On every merge to the
-default branch it publishes each changed service. This page assumes you have
-a contract, `pacto.yaml`, from [the developer guide](developers.md). An empty
-contract plans, and it publishes once it declares `service.name`, which still
-fits in two lines.
+Add Pacto to your pipeline as one step: it names the consumers each pull
+request breaks and publishes each changed service on merge.
+
+```mermaid
+flowchart LR
+    %% caption: One CI step plans every pull request and publishes on merge.
+    accTitle: Pacto in your pipeline
+    accDescr: Commit the contract and declare your API, add the step with pacto ci init, plan every pull request, see who breaks, and publish on merge. A breaking change you need ships through a major version. Exit codes tell the pipeline what happened.
+    commit("What to commit"):::service --> pipeline("pacto ci init"):::core
+    api("Declare your API"):::service --> pipeline
+    pipeline -- "pull request" --> plan("Plan"):::core
+    plan --> who{{"Who breaks"}}:::gate
+    who --> publish[("Publish")]:::registry
+    who -.-> breaking("Ship a breaking change"):::bad
+    plan -.-> exit("Exit codes"):::service
+```
+
+This page assumes you have a contract, `pacto.yaml`, from [the developer guide](developers.md).
+
+<div class="pd-details" markdown>
+<section data-for="commit" data-kicker="Repository" markdown>
 
 ## What to commit
+
+An empty contract plans, and it publishes once it declares `service.name`,
+which still fits in two lines.
 
 Commit what `pacto init` wrote, any files the contract points to, such as an
 OpenAPI document, and the CI file `pacto ci init` writes. No signing key goes
@@ -23,6 +36,9 @@ If your contract lists dependencies, also run `pacto lock .` and commit the
 contract yours depends on, so every build checks against the same ones. It is
 optional: without it, Pacto looks dependencies up fresh each time. See
 [Lockfile](lockfile.md).
+
+</section>
+<section data-for="api" data-kicker="Repository" markdown>
 
 ## Declare your API first
 
@@ -39,6 +55,9 @@ interfaces:
 ```
 
 Other interface types and fields are in [Contract sections](contract-reference/sections.md#interfaces).
+
+</section>
+<section data-for="pipeline" data-kicker="One step" markdown>
 
 ## Add Pacto to your pipeline
 
@@ -91,6 +110,21 @@ Pacto installed ([installer script](installation.md#via-installer-script)):
 
 [From an imperative pipeline to one step](ci-from-pipeline.md) maps each step
 of an existing pipeline to `pacto ci`.
+
+</section>
+<section data-for="pipeline-to-plan" data-kicker="Arrow" markdown>
+
+## On every pull request
+
+On every pull request the step plans each service of the repository and fails
+the check when a change breaks a consumer it sees running. With the reusable
+workflow's and the GitLab component's defaults it cannot see where consumers
+run, so a breaking change with consumers reads `unverified` and passes with a
+warning; `fail-on: unverified` or the delivery trust config turns it red
+([Who breaks](#on-every-pull-request-who-breaks)).
+
+</section>
+<section data-for="plan" data-kicker="Pull request" markdown>
 
 ## What the plan shows
 
@@ -221,6 +255,9 @@ pacto accept oci://ghcr.io/acme/reports --proposed --intent sha256:...
   while a caller no contract describes was seen in the last 7 days
   (`POLICY_UNCONTRACTED`).
 
+</section>
+<section data-for="who" data-kicker="Pull request" markdown>
+
 ## Who breaks { #on-every-pull-request-who-breaks }
 
 `pacto ci` checks each changed service against its consumers and whether they
@@ -338,6 +375,9 @@ A consumer deployed nowhere is in no snapshot. The index finds it once it is
 published; name an unpublished one with `--root ./services/checkout`. A
 `BREAKING` change that reaches only these exits `2`.
 
+</section>
+<section data-for="publish" data-kicker="Merge" markdown>
+
 ## After a merge: publish
 
 On a push to the default branch the publish job runs `pacto ci --publish`. It
@@ -363,6 +403,9 @@ folder shows and signs it; see [Publish from CI](publish-from-ci.md).
   operator [links the running workload](integrations/kubernetes/linked-workloads.md)
   to its contract however you deploy it, and `pacto impact` counts that
   workload as a consumer.
+
+</section>
+<section data-for="breaking" data-kicker="Breaking" markdown>
 
 ## A breaking change you need to ship { #ship-a-breaking-change }
 
@@ -395,6 +438,9 @@ breaks:
 - Gate on `pacto ci` or `pacto impact`: `pacto diff` still fails on the
   change, because it is still breaking.
 
+</section>
+<section data-for="exit" data-kicker="Pipeline" markdown>
+
 ## Exit codes
 
 | Run | `0` | `1` | `2` |
@@ -407,3 +453,6 @@ plan job: `blocked` (the default) passes on `2` with a warning annotation for
 each unverified service; `unverified` fails on it. On GitLab, `pacto-plan`
 passes with a warning on `2` (`allow_failure: exit_codes: [2]`). An unverified
 plan never reads as a plain pass.
+
+</section>
+</div>

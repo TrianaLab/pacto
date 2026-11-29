@@ -140,6 +140,49 @@ own `EvidenceSet` (`internal/observer/kernel.go`) with the same
 new interface. `tests/architecture/collector_docs_test.go` fails if a `pkg/collector`
 package reappears without a real implementation behind it.
 
+## The evaluation engine
+
+[The model](docs/model.md) tells readers that Pacto compares a contract with
+evidence. In code that comparison is one pure function in `pkg/validation`:
+
+```text
+Evaluate(contract.Contract, evidence.EvidenceSet) -> ([]finding.Finding, Coverage)
+```
+
+It keeps no state. Each observation carries an `Outcome` the collector set
+(`Observed`, `Unsupported`, `Failed`, `Stale` or `Insufficient`), and `Evaluate`
+applies no timing, network or Kubernetes logic of its own. `Coverage` counts the
+required assertions it evaluated against those declared. Every collector path,
+the runtime watcher, the Kubernetes observer and a remote producer, ends in the
+same `Evaluate`.
+
+In-process, a custom Go collector builds an `EvidenceSet` (`pkg/evidence`) and
+calls `Evaluate` (`pkg/validation`) directly. This is the compiled, run
+`ExampleEvaluate` in `pkg/validation/collector_example_test.go`:
+
+```go
+// 1. The contract declares intent (loaded from a bundle in real use).
+c := contract.Contract{
+    Service:    contract.Service{Name: "orders", Version: "1.0.0"},
+    Interfaces: []contract.Interface{{Name: "public-api", Type: "openapi", Ref: "interfaces/openapi.yaml"}},
+}
+
+// 2. A collector observes the environment and produces an EvidenceSet.
+prov := evidence.Provenance{Collector: "example", DetectedAt: time.Unix(0, 0)}
+ev := evidence.EvidenceSet{
+    Subject:     evidence.SubjectRef{Kind: "service", Name: "orders"},
+    ContractRef: "oci://example/orders:1.0.0",
+    Source:      "example",
+    ObservedAt:  time.Unix(0, 0),
+    Observations: []evidence.Observation{
+        evidence.NewInterfaceObserved(evidence.SubjectRef{Kind: "interface", Name: "public-api"}, "openapi", true, prov),
+    },
+}
+
+// 3. The pure engine evaluates Contract x Evidence.
+findings, coverage := validation.Evaluate(c, ev)
+```
+
 ## The OCI bundle cache key
 
 `pkg/oci`'s `CachedStore` wraps any `BundleStore` with in-memory and disk

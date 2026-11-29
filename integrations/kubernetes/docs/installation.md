@@ -1,12 +1,26 @@
 # Install the Kubernetes operator
 
 Install the operator with one Helm command, then point it at a contract and it
-tells you whether the running service matches. This page takes you from an
-empty cluster to your first verdict.
+tells you whether the running service matches.
+
+```mermaid
+flowchart LR
+    %% caption: From an empty cluster to your first verdict in four steps.
+    accTitle: Install the Kubernetes operator
+    accDescr: Check the prerequisites, install the chart with Helm, verify the install and bind your first contract. Upgrade from 6.x and uninstall are separate paths.
+    pre("Prerequisites"):::service --> helm("helm install"):::core
+    helm --> verify{{"Verify"}}:::gate
+    verify --> bind("Bind a contract"):::core
+    upgrade[["Upgrade from 6.x"]]:::stage -.-> helm
+    uninstall("Uninstall"):::bad
+```
 
 The operator ships as a Helm chart and a controller image. Coordinates are on
 the [published artifacts](artifact-hub.md) page; every value is on the
 [Helm reference](helm-reference.md).
+
+<div class="pd-details" markdown>
+<section data-for="pre" data-kicker="Step 1 of 4" markdown>
 
 ## Prerequisites
 
@@ -29,6 +43,9 @@ the [published artifacts](artifact-hub.md) page; every value is on the
   private repository, put credentials in a Secret and name it in
   `spec.contractRef.pullSecretRef` on each `Pacto` resource; without one the
   operator pulls anonymously and a private contract reports `Unknown`.
+
+</section>
+<section data-for="helm" data-kicker="Step 2 of 4" markdown>
 
 ## Install with Helm
 
@@ -262,6 +279,9 @@ records. Anyone who can edit a ConfigMap there can change the identity policy
 and the upstream trust config. Grant write access in that namespace to cluster
 admins only, and give nobody else a binding there.
 
+</section>
+<section data-for="verify" data-kicker="Step 3 of 4" markdown>
+
 ## Verify the install
 
 ```bash
@@ -352,6 +372,9 @@ kubectl create clusterrolebinding pacto-metrics-reader \
 `metrics.secure=false` also works and is the wrong trade for a shared cluster:
 the gauges name every contract and namespace you have bound.
 
+</section>
+<section data-for="bind" data-kicker="Step 4 of 4" markdown>
+
 ## Bind your first contract
 
 A `Pacto` resource points at a contract and at the Service to observe. The
@@ -415,6 +438,9 @@ Two findings remain: the `metrics` capability needs
 [Contract bindings](contract-bindings.md) for both, and [Runtime
 observations](runtime-observations.md) for how a finding maps to a status.
 
+</section>
+<section data-for="upgrade" data-kicker="Upgrade" markdown>
+
 ## Upgrading from 6.x
 
 - **What changes.** Chart 7.0.0 stores all six Pacto CRDs as `v1`.
@@ -462,6 +488,9 @@ for crd in pactos.pacto.trianalab.io pactorevisions.pacto.trianalab.io noderunti
   kubectl get crd "$crd" -o jsonpath='{.status.storedVersions}'; echo
 done
 ```
+
+</section>
+<section data-for="uninstall" data-kicker="Remove" markdown>
 
 ## Uninstall
 
@@ -514,3 +543,6 @@ kubectl delete clusterrolebinding metrics-observation-rolebinding # if granted
 kubectl delete namespace pacto-operator-system   # takes the Lease and Secrets
 kubectl delete namespace pacto-delivery          # if delivery was on: takes its trust config and key
 ```
+
+</section>
+</div>

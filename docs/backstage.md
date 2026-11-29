@@ -1,13 +1,30 @@
 # Export services to Backstage
 
 `pacto export backstage` writes the services Pacto knows as one multi-document
-YAML file of Backstage catalog entities. You commit that one file and point
-Backstage at it, so no repository needs its own `catalog-info.yaml`. Every
-entity says how Pacto knows it, when and how completely. To read the owners
-Backstage already holds, see
-[Read owners from your Backstage catalog](backstage-catalog.md).
+YAML file of Backstage catalog entities.
+
+```mermaid
+flowchart LR
+    %% caption: One exported file, or the dashboard's route, gives Backstage every service Pacto knows.
+    accTitle: Pacto services in Backstage
+    accDescr: pacto export backstage writes one catalog file that Backstage reads. The dashboard can also serve the entities over a route, which agents read too.
+    export("pacto export"):::core --> file("Catalog file"):::service
+    file --> backstage("Backstage"):::external
+    route("Dashboard route"):::core --> backstage
+    route --> agents(["Agents"]):::agent
+```
+
+You commit that one file and point Backstage at it, so no repository needs its
+own `catalog-info.yaml`.
+
+<div class="pd-details" markdown>
+<section data-for="export" data-kicker="Export" markdown>
 
 ## Run the export
+
+Every entity says how Pacto knows it, when and how completely. To read the
+owners Backstage already holds, see
+[Read owners from your Backstage catalog](backstage-catalog.md).
 
 The command reads the same sources as `pacto fleet`: `--oci`, `--root`, `--k8s`,
 `--target-state` and the rest. It scans a local directory only when you pass
@@ -29,12 +46,18 @@ entity says `partial`, since services in other namespaces are unknown.
 To export every service your registry holds, see
 [Export from the registry offline](backstage-registry.md).
 
+</section>
+<section data-for="file" data-kicker="File" markdown>
+
 ## Who sees the file
 
 Everyone who reads the file sees what the exporter's credentials could read.
 Run the job with a reader-scoped kubeconfig or `--namespace`, and list the
 `--oci` sources explicitly. With `--k8s` the command prints to standard error
 which namespaces it read.
+
+</section>
+<section data-for="backstage" data-kicker="Backstage" markdown>
 
 ## Point Backstage at the file
 
@@ -50,6 +73,9 @@ catalog:
 
 A Backstage instance that runs next to a checkout can use `type: file` with
 the path instead.
+
+</section>
+<section data-for="route" data-kicker="Route" markdown>
 
 ## Serve entities from the dashboard
 
@@ -109,6 +135,35 @@ RoleBinding first when Backstage empties. The [browser demo](examples/dashboard-
 purpose: its `edge-cluster` source is down. On a laptop, a partial bundle cache
 or an unreachable cluster does the same; try `--no-cache` or another kubeconfig.
 
+</section>
+<section data-for="agents" data-kicker="Agents" markdown>
+
+## Agents read the same data
+
+Agents find the same services with `pacto_fleet_search` and read each one with
+`pacto_fleet_get`; the provenance names (declared, observed, declared+observed,
+inferred, and for owners declared-via-target and attested) are identical. Owner
+provenance is in `pacto_fleet_get`'s `ownerProvenance` and in
+`pacto_fleet_entity`'s `ownership.provenance`; search hits do not carry it.
+
+</section>
+</div>
+
+```mermaid
+flowchart LR
+    %% caption: What each exported entity carries, from its kind to its annotations.
+    accTitle: What an entity carries
+    accDescr: Each entity has a kind, a name and owner, a lifecycle, system and relations, says whether it is inferred or observed, and carries annotations, as the exported Component shows.
+    entity("Entity kinds"):::service --> names(["Names and owners"]):::actor
+    names --> rel("Relations"):::service
+    rel --> inferred("Inferred and observed"):::unknown
+    inferred --> ann("Annotations"):::core
+    ann --> example("A Component"):::service
+```
+
+<div class="pd-details" markdown>
+<section data-for="entity" data-kicker="Entity" markdown>
+
 ## What each entity is
 
 | Pacto | Backstage entity |
@@ -120,6 +175,9 @@ or an unreachable cluster does the same; try `--no-cache` or another kubeconfig.
 | An observed caller with no contract | stub `Component` tagged `pacto-observed` |
 
 Golden paths run nowhere and consume nothing, so they are left out.
+
+</section>
+<section data-for="names" data-kicker="Entity" markdown>
 
 ## Names and owners
 
@@ -139,6 +197,9 @@ also give `unknown`, with `pacto.trianalab.io/owner-conflict`. An inferred owner
 never fills `spec.owner`. An API copies its Component's owner and owner
 annotations.
 
+</section>
+<section data-for="rel" data-kicker="Entity" markdown>
+
 ## Lifecycle, system and relations
 
 `spec.lifecycle` is `deprecated` when the running revision deprecates the
@@ -156,6 +217,9 @@ only an older, unused revision declares is left out. Each ref's provenance is in
 when a trace last saw the call. An edge Pacto only inferred never enters `spec`;
 it is listed in `pacto.trianalab.io/inferred-depends-on`.
 
+</section>
+<section data-for="inferred" data-kicker="Entity" markdown>
+
 ## Inferred and observed entities
 
 Backstage's catalog table cannot filter on annotations, so entities Pacto did
@@ -164,6 +228,9 @@ entity, and `pacto-observed` on every stub and on a service Pacto only sees
 running, with no contract it could read. Filter them out of the catalog table
 with the tag picker. A stub whose name matched more than one contracted service
 adds `pacto.trianalab.io/caller-ambiguous: "true"` and is `partial`.
+
+</section>
+<section data-for="ann" data-kicker="Entity" markdown>
 
 ## Annotations
 
@@ -203,6 +270,9 @@ A Component is `partial` when the snapshot is partial, your view hides some of
 its relations, a declared dependency did not resolve or owners conflict. A
 hidden service or edge is only ever counted, never named.
 
+</section>
+<section data-for="example" data-kicker="Example" markdown>
+
 ## An exported Component
 
 This Component comes from the [demo](examples/dashboard-demo.md):
@@ -237,10 +307,5 @@ spec:
     - api:default/inventory-service-stock-events
 ```
 
-## Agents read the same data
-
-Agents find the same services with `pacto_fleet_search` and read each one with
-`pacto_fleet_get`; the provenance names (declared, observed, declared+observed,
-inferred, and for owners declared-via-target and attested) are identical. Owner
-provenance is in `pacto_fleet_get`'s `ownerProvenance` and in
-`pacto_fleet_entity`'s `ownership.provenance`; search hits do not carry it.
+</section>
+</div>

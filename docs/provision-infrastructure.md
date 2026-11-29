@@ -1,16 +1,32 @@
 # Provision infrastructure through contracts
 
-A platform team publishes a contract for each kind of infrastructure it offers,
-such as a PostgreSQL database. A developer who needs one references that
-contract from the service's own contract and writes the values the provider
-lets them control. The consumer contract is the request. Pacto validates it
-against the provider's published schema, and an adapter provisions the
-resource. Pacto then shows what the adapter reports back.
+Write the database your service needs into its contract: Pacto checks the
+request and shows what was provisioned.
 
-This guide follows the PostgreSQL offering of the [demo](examples/dashboard-demo.md)
-from both sides.
+```mermaid
+flowchart LR
+    %% caption: The consumer contract is the request; an adapter provisions and reports back.
+    accTitle: Provisioning through contracts
+    accDescr: The platform team publishes an offering. A service consumes it in its contract, which is the request. An adapter provisions the resource and reports its status. The service uses the resource, which can be updated or retired.
+    publish[("Publish an offering")]:::registry --> consume("Consume it"):::service
+    consume --> request{{"Request"}}:::gate
+    request --> adapter("Adapter"):::external
+    adapter --> status("Status"):::service
+    status --> resources("What a service uses"):::service
+    status --> use("Use the resource"):::service
+    use --> retire[["Update or retire"]]:::stage
+```
+
+This guide follows the [demo's](examples/dashboard-demo.md) PostgreSQL
+offering from both sides.
+
+<div class="pd-details" markdown>
+<section data-for="publish" data-kicker="Platform team" markdown>
 
 ## Publish an infrastructure contract
+
+A platform team publishes a contract for each infrastructure it offers,
+such as a PostgreSQL database.
 
 An infrastructure contract describes what consumers may ask for:
 
@@ -51,7 +67,13 @@ policies:
 Publish each version with `pacto push` or `pacto publish`; consumers pin each
 published version.
 
+</section>
+<section data-for="consume" data-kicker="Developer" markdown>
+
 ## Consume it
+
+A developer who needs one references that contract from the service's own
+contract and writes the values the provider lets them control.
 
 Developers find the offering on the Offerings page or with
 `pacto fleet versions postgresql --range '^16.0.0'` and `pacto_fleet_versions`.
@@ -100,7 +122,13 @@ reference cannot be fetched, validation fails with `CONFIG_REF_UNRESOLVED`, so
 values are never accepted unchecked. `pacto lock` pins the reference to a
 digest in `pacto.lock`, which the fleet needs to resolve the reference.
 
+</section>
+<section data-for="request" data-kicker="Check" markdown>
+
 ## Request provisioning
+
+The consumer contract is the request: Pacto validates it against the
+provider's published schema.
 
 Publish the consumer contract. That published revision is the request: it
 names the provider version, the selected configuration and the values for each
@@ -121,6 +149,9 @@ runs:
   `pacto publish --plan`, `pacto publish`, `pacto delivery plan`). A step this
   session does not serve leaves `tool` empty.
 - `executor`: who acts on the published revision, here the provider's adapter.
+
+</section>
+<section data-for="adapter" data-kicker="Provision" markdown>
 
 ## Write an adapter
 
@@ -202,6 +233,9 @@ In a namespace Pacto manages, Pacto refuses a claim written by hand with
 as a dependency instead
 ([Namespace guard](integrations/kubernetes/profiles.md#namespace-guard)).
 
+</section>
+<section data-for="status" data-kicker="Report" markdown>
+
 ## Follow provisioning status
 
 The dashboard's Offerings page, `pacto fleet entity offering postgresql` and
@@ -235,6 +269,9 @@ namespaces sees a provider with no Kubernetes target, its owner and versions,
 and none of its targets. Consumers the viewer may not read appear only as a
 count, with their provisioning status hidden, and a conflict reflects only the
 reports the viewer can see.
+
+</section>
+<section data-for="resources" data-kicker="View" markdown>
 
 ## Resources a service consumes
 
@@ -273,6 +310,9 @@ may provision in reads Unknown. A Failed or stale report about such a provider
 raises attention without naming the adapter or external reference; its usage
 and cost stay out.
 
+</section>
+<section data-for="use" data-kicker="Developer" markdown>
+
 ## Use the resource
 
 Each status also shows the provider's external reference for that environment,
@@ -292,6 +332,9 @@ spec:
 
 The operator then checks that the object exists. It never reads Secret values.
 See [Configuration and policy](contract-reference/configuration-and-policy.md#what-the-kubernetes-collector-validates).
+
+</section>
+<section data-for="retire" data-kicker="Lifecycle" markdown>
 
 ## Update or retire
 
@@ -313,3 +356,6 @@ reference. Impact checks a reference consumer's values against the new schema,
 also when it declares a dependency, so a breaking change never clears on its
 behalf and values the new schema rejects block it where the consumer runs. Pacto shows the declared
 lifecycle and the provider's latest report.
+
+</section>
+</div>

@@ -4,21 +4,32 @@
 search:
   boost: 3
 ---
-
 # Try the live demo
 
 See what Pacto tells you about a made-up fleet: who owns each service, what
 runs where and which consumers a breaking change reaches. You install nothing.
 
+```mermaid
+flowchart LR
+    %% caption: Three steps, all in your browser, then the same questions from a terminal.
+    accTitle: The live demo in three steps
+    accDescr: Read the fleet, play the delivery story, then ask the same questions from a terminal.
+    fleet("Read the fleet"):::core --> story[["Play the delivery story"]]:::stage
+    story --> term("Ask from a terminal"):::service
+```
+
 <a href="../../demo/#/fleet" class="md-button md-button--primary">Open the live dashboard demo →</a>
+
+<div class="pd-details" markdown>
+<section data-for="fleet" data-kicker="Step 1 of 3" markdown>
+
+## Step 1 of 3: Read the fleet
 
 The demo runs in your browser as WebAssembly, so its data stays in the tab. The
 first visit downloads about 4.7 MB.
 
 ![The demo's fleet overview: "Is anything wrong?" answered yes, the declared ↔ observed match and contract completeness tiles, then the fleet map with the attention list beside it](../assets/screenshots/dashboard-overview-light.png#only-light)
 ![The demo's fleet overview: "Is anything wrong?" answered yes, the declared ↔ observed match and contract completeness tiles, then the fleet map with the attention list beside it](../assets/screenshots/dashboard-overview-dark.png#only-dark)
-
-## Step 1 of 3: Read the fleet
 
 The overview answers **Is anything wrong?** first and names what Pacto could
 not see. The [fleet map](../fleet-map.md) and the attention list follow. Press
@@ -29,6 +40,9 @@ Then open `payments-service`. Its change analysis from `v1.2.1` to `v2.0.1`
 removes the `/charges` API and shows which
 [consumers](../glossary.md#consumer) the break reaches. `?fleet=3000` in the
 address opens a generated fleet of that size.
+
+</section>
+<section data-for="story" data-kicker="Step 2 of 3" markdown>
 
 ## Step 2 of 3: Play the delivery story
 
@@ -41,6 +55,9 @@ or as a person to see who may decide what.
 The delivery screens use recorded data and say "simulated". A reload starts
 over.
 
+</section>
+<section data-for="term" data-kicker="Step 3 of 3" markdown>
+
 ## Step 3 of 3: Ask the same questions from a terminal
 
 The same fleet is committed to the repository, so these commands run offline
@@ -50,7 +67,26 @@ with the [Pacto CLI](../installation.md) from a clone:
 git clone https://github.com/TrianaLab/pacto.git && cd pacto
 ```
 
-### List the fleet and its state
+</section>
+</div>
+
+```mermaid
+flowchart TB
+    %% caption: Each question the terminal step asks, with the command that answers it.
+    accTitle: Questions the terminal answers
+    accDescr: List the fleet, find the reason behind a verdict, check a change, compare declared and observed dependencies, check what a provider promises, start from a golden path and give an agent read-only tools.
+    list("List the fleet"):::service --> why("Reason for a verdict"):::gate
+    why --> change("Who a change affects"):::bad
+    change --> obs("Declared and observed"):::unknown
+    obs --> prov("Provider promises"):::service
+    prov --> gp("Golden path"):::core
+    gp --> mcp(["Read-only agent"]):::agent
+```
+
+<div class="pd-details" markdown>
+<section data-for="list" data-kicker="Terminal" markdown>
+
+## List the fleet and its state
 
 --8<-- "examples/demo/generated/_beat-01.md"
 
@@ -63,7 +99,10 @@ from `examples/demo/fleet-targets.yaml`:
 contradiction, `Unknown` is evidence that never arrived and `NotEvaluated`
 means nothing runs there.
 
-### Find the reason behind a verdict
+</section>
+<section data-for="why" data-kicker="Terminal" markdown>
+
+## Find the reason behind a verdict
 
 --8<-- "examples/demo/generated/_beat-03.md"
 
@@ -72,7 +111,10 @@ means nothing runs there.
 Missing evidence and an expired readiness assessment both count as Unknown.
 `Coverage: 5/5 evaluated` makes the second verdict a conclusion.
 
-### Check a change and who it affects
+</section>
+<section data-for="change" data-kicker="Terminal" markdown>
+
+## Check a change and who it affects
 
 --8<-- "examples/demo/generated/_beat-05.md"
 
@@ -93,11 +135,17 @@ Where the services run turns the gate from `unverified` to `blocked`:
 
 --8<-- "examples/demo/generated/_beat-09.md"
 
-### Compare declared and observed dependencies
+</section>
+<section data-for="obs" data-kicker="Terminal" markdown>
+
+## Compare declared and observed dependencies
 
 --8<-- "examples/demo/generated/_beat-10.md"
 
-### Check what a provider promises
+</section>
+<section data-for="prov" data-kicker="Terminal" markdown>
+
+## Check what a provider promises
 
 --8<-- "examples/demo/generated/_beat-13.md"
 
@@ -105,7 +153,10 @@ Where the services run turns the gate from `unverified` to `blocked`:
 
 --8<-- "examples/demo/generated/_beat-15.md"
 
-### Start a service from a golden path
+</section>
+<section data-for="gp" data-kicker="Terminal" markdown>
+
+## Start a service from a golden path
 
 --8<-- "examples/demo/generated/_beat-16.md"
 
@@ -113,7 +164,10 @@ Where the services run turns the gate from `unverified` to `blocked`:
 
 A golden path never counts as a running service or as a consumer.
 
-### Give an agent read-only tools
+</section>
+<section data-for="mcp" data-kicker="Terminal" markdown>
+
+## Give an agent read-only tools
 
 Point a person and an agent at one process:
 
@@ -131,6 +185,9 @@ pacto mcp examples/demo/bundles/payments-service/v2.1.0 --base-url http://127.0.
 
 [MCP integration](../mcp-integration.md) has the full wiring. To run the
 whole stack on your machine, use the [Docker Compose demo](compose-demo.md).
+
+</section>
+</div>
 
 ## Next
 

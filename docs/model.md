@@ -1,157 +1,108 @@
 # The Pacto model
 
-How Pacto decides whether a running service matches its contract. Three words
-carry the whole page:
+Pacto compares what a service's authors say it is with what a tool saw it do,
+and reports every confirmed contradiction as an error and every check it could
+not make as `Unknown`.
 
-- A **contract** is what the service's authors say it is (`pacto.yaml`).
-- **Evidence** is what a tool saw in the running system, such as "a pod listens
-  on port 8080".
-- A **collector** is the tool that gathers that evidence.
+```mermaid
+flowchart LR
+    %% caption: The contract and the evidence meet in one comparison, which returns findings and a compliance state.
+    accTitle: Declaration versus observation
+    accDescr: pacto.yaml becomes the contract. A collector watches the environment and produces evidence. Pacto compares the two and reports findings, which give the compliance state.
+    yaml("pacto.yaml"):::service --> contract("Contract"):::service
+    environment("Environment"):::cluster --> collector("Collector"):::core
+    collector --> evidence("Evidence"):::service
+    contract --> compare{{"Pacto compares"}}:::gate
+    evidence --> compare
+    compare --> findings("Findings"):::service
+    findings --> states("Compliance state"):::gate
+```
 
-The engine compares the two and reports **findings**: one line per problem, each
-with a code such as `INTERFACE_ABSENT`. One rule governs it: **a confirmed
-contradiction is an error, and a check Pacto could not make is `Unknown`**.
-Most of what follows keeps those two apart.
+<div class="pd-details" markdown>
+<section data-for="yaml" data-kicker="Declared" markdown>
+
+## pacto.yaml
+
+The file a service's authors write. Pacto reads it as the service's contract.
+
+- [Contract sections](contract-reference/sections.md)
+
+</section>
+<section data-for="contract" data-kicker="Declared" markdown>
 
 ## Declaration versus observation
 
-The contract records *intent*: what a service is, whatever platform runs it.
-What it looks like at runtime is an *observation*, and it lives outside the
-contract. A contract carries only intent. Ports, scaling, images and other
-runtime settings belong to delivery and the integrations own them. Runtime facts travel separately, as an `EvidenceSet` produced by
-a collector, and the engine reasons over the two together.
+A **contract** is what the service's authors say it is (`pacto.yaml`). It
+records *intent*: what a service is, whatever platform runs it. What it looks
+like at runtime is an *observation*, and it lives outside the contract. A
+contract carries only intent. Ports, scaling, images and other runtime settings
+belong to delivery and the integrations own them. Runtime facts travel
+separately, as evidence a collector produces, and Pacto reasons over the two
+together.
 
-```mermaid
-flowchart LR
-    %% caption: The contract and the evidence meet in one function, Evaluate, which returns findings.
-    yaml("pacto.yaml"):::service --> contract("Contract"):::service
-    environment("Environment"):::cluster --> collector("Collector"):::core
-    collector --> evidenceset("EvidenceSet"):::service
-    contract --> evaluate("Evaluate"):::core
-    evidenceset --> evaluate
-    evaluate --> findings("Findings"):::service
-```
+</section>
+<section data-for="environment" data-kicker="Observed" markdown>
 
-## The engine: `Evaluate(contract, evidence)` { #the-engine }
+## Environment
 
-The heart of the system is a pure function, `Evaluate`:
+The running system a collector watches: a Kubernetes cluster, a host or a
+remote site that reports on itself over the [evidence protocol](evidence.md).
 
-```text
-Evaluate(contract.Contract, evidence.EvidenceSet) -> ([]finding.Finding, Coverage)
-```
-
-It keeps no state. Each observation carries an `Outcome` the collector set
-(`Observed`, `Failed`, `Stale` and so on), and the engine applies no timing,
-network or Kubernetes logic of its own. An *assertion* is one thing the contract
-claims, such as "the interface `public-api` is served". For each required
-assertion (an interface's availability, a capability, a dependency, a
-configuration, the workload or persistence), the engine looks for a matching
-observation and produces exactly one of three results:
-
-| Result | When | Finding |
-|---|---|---|
-| **Confirmed violation** | A matching observation has `Outcome=Observed` and its payload contradicts the contract. | `error`, category `RuntimeDrift`, for example `CONFIGURATION_ABSENT`, `CONFIGURATION_MISMATCH`, `INTERFACE_ABSENT`, `DEPENDENCY_UNREACHABLE`. |
-| **Uncertainty** | No usable observation exists: missing, `Unsupported`, `Failed`, `Stale` or `Insufficient`. A health check that answered and reports it is not healthy also lands here, since a failing endpoint does not contradict the contract. | `unknown`, category `Inconclusive`, for example `EVIDENCE_MISSING`, `COLLECTION_FAILED`, `HEALTH_FAILING`. |
-| **Satisfied** | A matching `Observed` observation is consistent with the contract. | None. |
-
-A required assertion Pacto cannot observe never counts as a pass.
-`Coverage` is the count of what the engine could check: it reports how many required assertions were evaluated versus declared.
-`Coverage` leaves the aggregate compliance state unchanged, because a check
-Pacto could not make is uncertainty.
-
-## Compliance model { #compliance-model }
-
-The compliance model consumers derive from these findings has four substantive
-states, **Compliant**, **NonCompliant**, **Unknown** and **Invalid**, plus three
-informational ones:
-
-| State | Meaning |
-|---|---|
-| **Warning** | A non-blocking finding. |
-| **Reference** | The contract declares no workload, so there is nothing to run and nothing to observe. |
-| **NotEvaluated** | The contract declares a workload but was never runtime-evaluated *at all*. This is what an offline OCI, cache or local source looks like, and what `pacto doc`, `pacto fleet` and the dashboard report for a bundle read off disk or out of a registry. |
-
-A workload that *is* being evaluated but has no usable evidence yet resolves to
-`Unknown`. The two answer different questions: `Unknown` means "we looked and
-could not tell" and `NotEvaluated` means "nothing has looked". The Kubernetes
-operator reports only `Unknown`. `NotEvaluated` is in the CRD enum for parity with the engine (see [Kubernetes
-limitations](integrations/kubernetes/limitations.md#notevaluated-is-reserved)).
+</section>
+<section data-for="collector" data-kicker="Observed" markdown>
 
 ## Collectors and the evidence boundary
 
-A *collector* is any component that observes a real system and produces a valid
-`EvidenceSet`. That `EvidenceSet` is the stable extension boundary. A collector
-and a plugin extend Pacto in opposite directions: a plugin consumes a contract to
-generate an artifact, and a collector observes a system to produce evidence.
-You integrate a collector by producing an `EvidenceSet`.
-A collector is never installed as a plugin.
+A **collector** is the tool that gathers evidence: any component that observes
+a real system and produces a valid `EvidenceSet`. That `EvidenceSet` is the
+stable extension boundary. A collector and a plugin extend Pacto in opposite
+directions: a plugin consumes a contract to generate an artifact, and a
+collector observes a system to produce evidence. You integrate a collector by
+producing an `EvidenceSet`. A collector is never installed as a plugin.
 
-Pacto ships one general runtime collector and plugs it into each platform. The
-watcher observes TCP listeners and connection outcomes with eBPF and names the
-workload behind each socket: a pod, a container, a systemd unit, a `pacto run`
-session or a plain process. Its facts are platform neutral, and so are its
-health, metrics and protocol probes. It runs on Linux hosts that meet its
-[requirements](runtime-conformance.md#requirements). Three front ends put it to
-work (see [runtime conformance](runtime-conformance.md)):
+Across a trust boundary a remote environment reports a signed `EvidenceSet`
+over the [evidence protocol](evidence.md) instead.
 
-- `pacto run` wraps one command and evaluates it locally.
-- `pacto agent` watches a host, binds workloads to contracts from Docker labels
-  or a bindings file and evaluates them locally or sends signed evidence.
-- The Kubernetes operator (`integrations/kubernetes`) can deploy `pacto agent`
-  on every node (opt-in: `nodeAgent.enabled`) and merges what it publishes with
-  its own Kubernetes collector, which reads the API server, into one
-  `EvidenceSet`.
+- [The collectors Pacto ships](#runtime-watcher)
 
-Every path ends in the same `Evaluate`. The "custom collector" box below is a
-design extension point.
+</section>
+<section data-for="evidence" data-kicker="Observed" markdown>
 
-```mermaid
-flowchart LR
-    %% caption: Every collector fills the same EvidenceSet, so every path ends in the same Evaluate.
-    subgraph collectors["Collectors"]
-        watcher("Runtime watcher"):::core
-        k8s("Kubernetes<br/>collector"):::cluster
-        custom("Custom<br/>collector"):::external
-    end
-    watcher --> evidenceset("EvidenceSet"):::service
-    watcher -.-> k8s
-    k8s --> evidenceset
-    custom -.-> evidenceset
-    evidenceset --> evaluate("Evaluate"):::core
-    evaluate --> findings("Findings"):::service
-```
+## Evidence
 
-In-process, a custom Go collector builds an `EvidenceSet` (`pkg/evidence`) and
-calls `Evaluate` (`pkg/validation`) directly. This is the compiled, run
-`ExampleEvaluate` in `pkg/validation/collector_example_test.go`:
+**Evidence** is what a tool saw in the running system, such as "a pod listens
+on port 8080". Pacto carries it in an `EvidenceSet`: a list of observations
+about one service.
 
-```go
-// 1. The contract declares intent (loaded from a bundle in real use).
-c := contract.Contract{
-    Service:    contract.Service{Name: "orders", Version: "1.0.0"},
-    Interfaces: []contract.Interface{{Name: "public-api", Type: "openapi", Ref: "interfaces/openapi.yaml"}},
-}
+Pacto records each observation as observed, unsupported, failed, stale or
+insufficient. "We could not look" and "we looked and it was missing" are
+different records.
 
-// 2. A collector observes the environment and produces an EvidenceSet.
-prov := evidence.Provenance{Collector: "example", DetectedAt: time.Unix(0, 0)}
-ev := evidence.EvidenceSet{
-    Subject:     evidence.SubjectRef{Kind: "service", Name: "orders"},
-    ContractRef: "oci://example/orders:1.0.0",
-    Source:      "example",
-    ObservedAt:  time.Unix(0, 0),
-    Observations: []evidence.Observation{
-        evidence.NewInterfaceObserved(evidence.SubjectRef{Kind: "interface", Name: "public-api"}, "openapi", true, prov),
-    },
-}
+</section>
+<section data-for="compare" data-kicker="Pacto" markdown>
 
-// 3. The pure engine evaluates Contract x Evidence.
-findings, coverage := validation.Evaluate(c, ev)
-```
+## How Pacto compares { #the-engine }
 
-Across a trust boundary a remote environment reports a signed `EvidenceSet` over
-the [evidence protocol](evidence.md) instead.
+An *assertion* is one thing the contract claims, such as "the interface
+`public-api` is served". For each required assertion (an interface's
+availability, a capability, a dependency, a configuration, the workload or
+persistence), Pacto looks for a matching observation and produces exactly one
+of three results. It keeps no state, and it adds no timing, network or
+Kubernetes logic of its own: each observation's outcome is what the collector
+recorded.
 
-## Distinctions the model keeps
+| Result | When | Finding |
+|---|---|---|
+| **Confirmed violation** | A matching observation was observed and contradicts the contract. | `error`, category `RuntimeDrift`, for example `CONFIGURATION_ABSENT`, `CONFIGURATION_MISMATCH`, `INTERFACE_ABSENT`, `DEPENDENCY_UNREACHABLE`. |
+| **Uncertainty** | No usable observation exists: missing, unsupported, failed, stale or insufficient. A health check that answered and reports it is not healthy also lands here, since a failing endpoint does not contradict the contract. | `unknown`, category `Inconclusive`, for example `EVIDENCE_MISSING`, `COLLECTION_FAILED`, `HEALTH_FAILING`. |
+| **Satisfied** | A matching observation is consistent with the contract. | None. |
+
+A required assertion Pacto cannot observe never counts as a pass.
+**Coverage** reports how many required assertions were evaluated versus
+declared. Coverage leaves the compliance state unchanged, because a check
+Pacto could not make is uncertainty.
+
+### Distinctions the model keeps
 
 The model keeps each of these pairs apart. Merging a pair turns an uncertain
 answer into a wrong one.
@@ -172,11 +123,150 @@ answer into a wrong one.
 - **Readiness and compliance.** Readiness is a team's own scored
   self-assessment of a revision. Compliance comes from evidence. A revision that
   passes every readiness check can run on a target that is non-compliant.
-- **No evidence and evidence of absence.** Pacto records each observation as
-  observed, unsupported, failed, stale or insufficient. "We could not look"
-  and "we looked and it was missing" are different records.
+- **No evidence and evidence of absence.** See [Evidence](#evidence).
 
-## Scope
+</section>
+<section data-for="findings" data-kicker="Result" markdown>
+
+## Findings
+
+Pacto reports **findings**: one line per problem, each with a code such as
+`INTERFACE_ABSENT`. One rule governs them: **a confirmed contradiction is an
+error, and a check Pacto could not make is `Unknown`**.
+
+- [Validation layers](contract-reference/validation.md): whether a contract is
+  *valid*, a separate question from whether it *matches reality*
+
+</section>
+<section data-for="states" data-kicker="Result" markdown>
+
+## Compliance model { #compliance-model }
+
+The compliance model consumers derive from these findings has four substantive
+states, **Compliant**, **NonCompliant**, **Unknown** and **Invalid**, plus three
+informational ones:
+
+| State | Meaning |
+|---|---|
+| **Warning** | A non-blocking finding. |
+| **Reference** | The contract declares no workload, so there is nothing to run and nothing to observe. |
+| **NotEvaluated** | The contract declares a workload but was never runtime-evaluated *at all*. This is what an offline OCI, cache or local source looks like, and what `pacto doc`, `pacto fleet` and the dashboard report for a bundle read off disk or out of a registry. |
+
+A workload that *is* being evaluated but has no usable evidence yet resolves to
+`Unknown`. The two answer different questions: `Unknown` means "we looked and
+could not tell" and `NotEvaluated` means "nothing has looked". The Kubernetes
+operator reports only `Unknown`. `NotEvaluated` is in the CRD enum for parity
+(see [Kubernetes limitations](integrations/kubernetes/limitations.md#notevaluated-is-reserved)).
+
+- [The Pacto Operational Graph](operational-graph.md): the read model over many
+  such evaluations, and the vocabulary for how much of the world an answer saw
+- [Impact analysis](impact.md): the confidence model over a change
+
+</section>
+</div>
+
+```mermaid
+flowchart LR
+    %% caption: Every collector fills the same evidence, so every path ends in the same comparison.
+    accTitle: The collectors
+    accDescr: The runtime watcher, the Kubernetes collector and a custom collector all produce evidence, which Pacto compares with the contract.
+    subgraph collectors["Collectors"]
+        direction TB
+        watcher("Runtime watcher"):::core
+        k8s("Kubernetes<br/>collector"):::cluster
+        custom("Custom<br/>collector"):::external
+    end
+    watcher --> evidence
+    watcher -.-> k8s
+    k8s --> evidence
+    custom -.-> evidence
+    evidence --> compare
+```
+
+<div class="pd-details" markdown>
+<section data-for="watcher" data-kicker="Collector" markdown>
+
+## Runtime watcher
+
+Pacto ships one general runtime collector and plugs it into each platform. The
+watcher observes TCP listeners and connection outcomes with eBPF and names the
+workload behind each socket: a pod, a container, a systemd unit, a `pacto run`
+session or a plain process. Its facts are platform neutral, and so are its
+health, metrics and protocol probes. It runs on Linux hosts that meet its
+[requirements](runtime-conformance.md#requirements). Three front ends put it to
+work (see [runtime conformance](runtime-conformance.md)):
+
+- `pacto run` wraps one command and evaluates it locally.
+- `pacto agent` watches a host, binds workloads to contracts from Docker labels
+  or a bindings file and evaluates them locally or sends signed evidence.
+- The Kubernetes operator can deploy `pacto agent` on every node (opt-in:
+  `nodeAgent.enabled`).
+
+</section>
+<section data-for="k8s" data-kicker="Collector" markdown>
+
+## Kubernetes collector
+
+The Kubernetes operator reads the API server with its own collector and merges
+what the node agents publish into the same evidence for each target.
+
+- [Kubernetes operator](integrations/kubernetes/overview.md)
+
+</section>
+<section data-for="custom" data-kicker="Collector" markdown>
+
+## Custom collector
+
+Your own tool observes a system Pacto does not watch and produces an
+`EvidenceSet`. From another environment, it signs that evidence and sends it
+over the [evidence protocol](evidence.md). Contributors who embed Pacto read
+[ARCHITECTURE.md](https://github.com/TrianaLab/pacto/blob/main/ARCHITECTURE.md#the-evaluation-engine).
+
+</section>
+</div>
+
+```mermaid
+flowchart LR
+    %% caption: Pacto declares, reads, observes and evaluates; your own systems constrain and act.
+    accTitle: The operational control loop
+    accDescr: Declare a contract, read it, constrain what may happen with your own policies, act through your own tools, observe the running system and evaluate it against the contract.
+    declare("Declare"):::service --> read("Read"):::core
+    read --> constrain{{"Constrain"}}:::external
+    constrain --> act("Act"):::external
+    act --> observe("Observe"):::core
+    observe --> evaluate("Evaluate"):::core
+    evaluate -.-> declare
+```
+
+<div class="pd-details" markdown>
+<section data-for="declare" data-kicker="Step 1 of 6" markdown>
+
+## The operational control loop { #the-operational-control-loop }
+
+The roles above compose into a loop a platform or an agent can drive. Pacto
+does steps 1, 2, 5 and 6 with the CLI, the dashboard and its collectors. Steps
+3 and 4 belong to systems you already run.
+
+**Declare.** A contract states the service's identity, interfaces,
+capabilities, configuration, dependencies and policies.
+
+</section>
+<section data-for="read" data-kicker="Step 2 of 6" markdown>
+
+## Read
+
+A platform, a controller or an agent inspects the contract (`pacto explain`,
+the dashboard API or generated tools over MCP). Reading a contract grants no
+permission: finding and reading it changes nothing and performs no action.
+
+</section>
+<section data-for="constrain" data-kicker="Step 3 of 6, external" markdown>
+
+## Constrain
+
+Policies, permissions, admission and IAM decide which actions are allowed.
+
+### Scope
 
 Pacto records what a service revision guarantees, so that people and tools can
 compute against it. These limits hold for the contract engine and the operator.
@@ -195,29 +285,37 @@ of them, as noted.
   against policy schemas. OPA, Kyverno, admission and IAM decide whether an
   action is *permitted*. Delivery adds its own admission policies, which decide
   who may move or approve a change to a Stage.
-- **The engine reasons; collectors observe; actors act.** The engine reads only
-  `Contract` and `EvidenceSet`. Delivery is one such actor: it picks the version
-  a Stage runs, rolls back and freezes, and Flux or Argo CD applies it.
-- **Reading a contract grants no permission.** Finding and reading a contract
-  changes nothing and performs no action.
 
-## The operational control loop
+</section>
+<section data-for="act" data-kicker="Step 4 of 6, external" markdown>
 
-These roles compose into a loop a platform or an agent can drive. Steps 1, 2, 5
-and 6 are implemented here: the CLI, the dashboard, the collector and
-`Evaluate`. Steps 3 and 4 belong to systems you already run.
+## Act
 
-1. **Declare.** A contract states the service's identity, interfaces, capabilities, configuration, dependencies and policies.
-2. **Read.** A platform, a controller or an agent inspects the contract (`pacto explain`, the dashboard API or generated tools over MCP).
-3. **Constrain.** *(External.)* Policies, permissions, admission and IAM decide which actions are allowed.
-4. **Act.** *(External.)* Controllers, deploy systems, plugins or agents act through existing infrastructure.
-5. **Observe.** Collectors obtain runtime evidence from the real system and produce an `EvidenceSet`.
-6. **Evaluate.** `Evaluate(contract, evidence)` reports whether observed reality is consistent with the declared contract.
+Controllers, deploy systems, plugins or agents act through existing
+infrastructure. Pacto compares only the contract and the evidence; collectors
+observe and actors act. Delivery is one such actor: it picks the version a
+Stage runs, rolls back and freezes, and Flux or Argo CD applies it.
+
+</section>
+<section data-for="observe" data-kicker="Step 5 of 6" markdown>
+
+## Observe
+
+Collectors obtain runtime evidence from the real system and produce an
+`EvidenceSet`.
+
+</section>
+<section data-for="evaluate" data-kicker="Step 6 of 6" markdown>
+
+## Evaluate
+
+Pacto reports whether observed reality is consistent with the declared
+contract.
+
+</section>
+</div>
 
 ## What's next
 
-- [The Pacto Operational Graph](operational-graph.md): the read model over many
-  such evaluations, and the vocabulary for how much of the world an answer saw
-- [Validation layers](contract-reference/validation.md): whether a contract is *valid*, a separate question from whether it *matches reality*
-- [Evidence protocol](evidence.md): reporting a signed `EvidenceSet` across a trust boundary
-- [Impact analysis](impact.md): the confidence model over a change
+- [Evidence protocol](evidence.md): reporting a signed `EvidenceSet` across a
+  trust boundary

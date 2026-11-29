@@ -2,15 +2,23 @@
 
 Connect your AI agent, such as Claude, Cursor or Copilot, and it writes and
 checks contracts, answers who owns a service and what runs where and names
-the consumers a change breaks. Every tool and input is listed in the
-[MCP reference](mcp-reference.md).
+the consumers a change breaks.
 
 ```mermaid
 flowchart LR
   %% caption: Run Pacto next to your agent over stdio, or reach an installed Pacto over HTTP with a token.
+  accTitle: Connect an agent
+  accDescr: Your agent runs a local Pacto over stdio, or reaches an installed Pacto over HTTP with a token.
   agent(["Your agent"]):::agent -->|"stdio"| local("Local Pacto"):::core
   agent -->|"HTTP + token"| installed("Installed Pacto"):::cluster
 ```
+
+Every tool and input is listed in the [MCP reference](mcp-reference.md).
+
+<div class="pd-details" markdown>
+<section data-for="agent" data-kicker="Your agent" markdown>
+
+## Your agent
 
 <!-- TODO(494-rebase): 515-S12 P6a writes the MIGRATION.md "Core 5" section; check the #core-5 anchor once it lands. -->
 
@@ -21,6 +29,9 @@ Words in links are defined in the [glossary](glossary.md): [MCP](glossary.md#mcp
 [contract](glossary.md#contract), [bundle](glossary.md#bundle),
 [fleet](glossary.md#fleet), [delivery](glossary.md#delivery) and
 [change](glossary.md#change).
+
+</section>
+<section data-for="local" data-kicker="On your machine" markdown>
 
 ## Connect your agent
 
@@ -80,6 +91,9 @@ talks to it over its standard input and output. Pick yours:
 
 That starts the default server. To pick another, add its flag to `args`, for
 example `["mcp", "--delivery"]`.
+
+</section>
+<section data-for="installed" data-kicker="In the cluster" markdown>
 
 ## Connect to an installed Pacto
 
@@ -176,6 +190,41 @@ hardened` runs no managed dashboard, so it serves no `/mcp`. A dashboard you
 run yourself serves it with `pacto dashboard --mcp`. See
 [MCP at /mcp](integrations/kubernetes/dashboard-authentication.md#mcp-at-mcp).
 
+</section>
+<section data-for="agent-to-local" data-kicker="Arrow" markdown>
+
+## stdio
+
+The agent starts `pacto mcp` itself and talks to it over the command's
+standard input and output.
+
+</section>
+<section data-for="agent-to-installed" data-kicker="Arrow" markdown>
+
+## HTTP and a token
+
+The operator's managed dashboard serves MCP at `/mcp`. The agent sends a
+bearer token with every request, such as one for the read-only `pacto-viewer`
+ServiceAccount.
+
+</section>
+</div>
+
+```mermaid
+flowchart LR
+  %% caption: You choose what the agent may do; Pacto checks every call it makes.
+  accTitle: What the agent gets
+  accDescr: Pick what the agent may do and which tools it sees. Delivery decides who counts as an agent. Pacto keeps every call safe. Try it, and fix tools that do not show up.
+  pick{{"What it may do"}}:::gate --> tools("Which tools"):::core
+  deliv(["Who is an agent"]):::agent -.-> pick
+  safe{{"What keeps it safe"}}:::gate -.-> tools
+  tools --> try("Try it"):::service
+  trouble("Tools missing"):::bad -.-> try
+```
+
+<div class="pd-details" markdown>
+<section data-for="pick" data-kicker="Choose" markdown>
+
 ## Pick what the agent may do
 
 How you start the server decides what the agent can reach. A bundle,
@@ -216,6 +265,9 @@ Mira](investigate-a-problem.md) pairs it with Mira's traces during an incident.
 of `pacto login`. A bundle's API calls use `--auth name=value` for the
 service's own sign-in, as its OpenAPI document declares it.
 
+</section>
+<section data-for="deliv" data-kicker="Delivery" markdown>
+
 ## Delivery: who counts as an agent
 
 `--delivery` acts on the cluster your kubeconfig points at, as
@@ -229,6 +281,9 @@ your credentials is you to the cluster. Have the agent fill `on_behalf_of` on
 `pacto_delivery_operation_propose` with the person it works for: then that
 person cannot also approve the change, which keeps two people on every
 change.
+
+</section>
+<section data-for="safe" data-kicker="Checks" markdown>
 
 ## What keeps it safe
 
@@ -271,6 +326,9 @@ change.
   its kubeconfig and follow refs with its registry credentials, so they run
   beside the agent with `pacto mcp` over stdio.
 
+</section>
+<section data-for="tools" data-kicker="Tools" markdown>
+
 ## Which tools exist
 
 | Tools | Mode | Read or write |
@@ -294,6 +352,9 @@ file tools are left out, and the dashboard's `/mcp` serves no `pacto_stats`.
 No server has an approve tool. Pacto skips any API operation named `pacto_*`, so the prefix always means a
 Pacto tool. Inputs and outputs are in the [MCP reference](mcp-reference.md).
 
+</section>
+<section data-for="try" data-kicker="Try" markdown>
+
 ## Try it
 
 ```text
@@ -315,6 +376,9 @@ is a Pacto program on each Kubernetes node, separate from the AI agent that
 calls these tools. Add any other dependency yourself, as in the second
 prompt.
 
+</section>
+<section data-for="trouble" data-kicker="Fix" markdown>
+
 ## If the tools do not show up
 
 1. Run `pacto version` to check Pacto is installed and on your `PATH`.
@@ -322,3 +386,6 @@ prompt.
 3. Ask your agent to list its tools (in Claude Code, `/mcp`).
 4. Add `-v` to `args` to see what the server does while it starts, such as
    reading a bundle from a registry. It logs nothing per tool call.
+
+</section>
+</div>

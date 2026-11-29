@@ -86,11 +86,25 @@ func TestCIGuideImpactRecipeRefusesPartial(t *testing.T) {
 // it cannot check against a cluster, and that an empty contract publishes
 // only once it declares service.name.
 func TestCIGuidesStateDefaultGateAndPublishName(t *testing.T) {
+	// The page is diagram-first: these facts live in the details of the arrow
+	// "On every pull request" and of the box "What to commit".
 	ci := readRepoFile(t, "docs", "ci.md")
-	intro, _, _ := strings.Cut(ci, "## ")
-	for _, want := range []string{"passes with a warning", "fail-on:\nunverified", "declares `service.name`"} {
-		if !strings.Contains(intro, want) {
-			t.Errorf("the docs/ci.md intro does not say %q", want)
+	drawer := func(key string) string {
+		_, rest, ok := strings.Cut(ci, `<section data-for="`+key+`"`)
+		if !ok {
+			t.Fatalf("docs/ci.md has no details for %q", key)
+		}
+		body, _, _ := strings.Cut(rest, "</section>")
+		return strings.Join(strings.Fields(body), " ")
+	}
+	for key, wants := range map[string][]string{
+		"pipeline-to-plan": {"passes with a warning", "fail-on: unverified"},
+		"commit":           {"declares `service.name`"},
+	} {
+		for _, want := range wants {
+			if !strings.Contains(drawer(key), want) {
+				t.Errorf("the docs/ci.md details of %q do not say %q", key, want)
+			}
 		}
 	}
 	from := readRepoFile(t, "docs", "ci-from-pipeline.md")

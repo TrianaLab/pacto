@@ -1,15 +1,87 @@
 # How Pacto relates to other tools
 
-Pacto composes the interface tools it sits between, such as OpenAPI and config
-schemas, and complements the deploy tools, such as Helm and Terraform. Its
-core makes no deployment decisions. The opt-in delivery component decides
-which version runs where and leaves applying it to Flux or Argo CD. Pacto sits on top of the platform an
-organization runs, public such as Backstage or Port, or its own private
-portal, and adds ranges, impact and conformance to it.
+Pacto composes the interface tools it sits between, complements the deploy
+tools and sits on top of the platform you run.
+
+```mermaid
+flowchart LR
+    %% caption: Pacto sits between the tools that describe a service and the tools that run it.
+    accTitle: Where Pacto sits
+    accDescr: Interface tools such as OpenAPI feed Pacto. Pacto leaves deploying to tools such as Flux, Argo CD, Helm and Terraform, and sits on top of your platform.
+    iface("Interface tools"):::service --> pacto("Pacto"):::core
+    pacto --> deploy("Deploy tools"):::external
+    pacto --> platform("Your platform"):::external
+```
 
 This page grades Pacto and several nearby projects on the same criteria.
 Reviewed on 2026-11-16. Maintainers review this page at every minor release.
 These projects move fast, so check the source page before you rely on a cell.
+
+<div class="pd-details" markdown>
+<section data-for="iface" data-kicker="Composes" markdown>
+
+## Interface tools
+
+Pacto composes the interface tools it sits between, such as OpenAPI and config
+schemas.
+
+</section>
+<section data-for="pacto" data-kicker="Pacto" markdown>
+
+## Pacto's own row
+
+We graded our own row on the same criteria:
+
+- **Transitive policy** is ✅ and opt-in. Pacto follows policy references from
+  one policy contract to the next and fails closed when one cannot be resolved.
+  By default it checks the policies against the root contract only.
+  `pacto validate --closure` also checks every contract in the dependency
+  closure against them, and fails when a dependency cannot be resolved. The
+  flag is on `pacto validate` only. See
+  [Dependency closure](contract-reference/validation.md#dependency-closure).
+- **Semantic diff** classifies each change as non-breaking, potentially
+  breaking or breaking ([diff](contract-reference/diff.md)).
+- **Runtime verify** compares running workloads with the contract
+  ([runtime conformance](runtime-conformance.md)).
+- **Deploys?** Pacto's core deploys nothing. Opt-in delivery moves
+  the version digest on a Flux or Argo CD source, and Flux or Argo CD applies
+  it ([delivery](integrations/kubernetes/delivery.md)).
+
+Radius was in an earlier version of this table. Its row returns when a source
+page settles its cells.
+
+</section>
+<section data-for="deploy" data-kicker="Complements" markdown>
+
+## Deploy tools
+
+Pacto complements the deploy tools, such as Helm and Terraform. Its core makes
+no deployment decisions. The opt-in delivery component decides which version
+runs where and leaves applying it to Flux or Argo CD.
+
+</section>
+<section data-for="platform" data-kicker="On top" markdown>
+
+## Your platform
+
+Pacto sits on top of the platform an organization runs, public such as
+Backstage or Port, or its own private portal, and adds ranges, impact and
+conformance to it.
+
+</section>
+</div>
+
+```mermaid
+flowchart LR
+    %% caption: One set of criteria, one table, then where each tool is the better choice.
+    accTitle: How the comparison reads
+    accDescr: The criteria define each column, the table grades every tool, and a section says where each tool wins.
+    criteria{{"Criteria"}}:::gate --> table("The table"):::service
+    table --> wins("Where each wins"):::external
+```
+
+<div class="pd-details" markdown>
+<section data-for="criteria" data-kicker="Columns" markdown>
 
 ## Criteria
 
@@ -34,6 +106,9 @@ Each column asks one question:
 A cell holds ✅ for first-class, Partial for adjacent or limited and a dash (—)
 when the source page covers the area and describes no such feature. A cell holds
 "not verified" when the source page alone does not settle it.
+
+</section>
+<section data-for="table" data-kicker="Grades" markdown>
 
 ## The table
 
@@ -93,6 +168,9 @@ What each source page shows:
 - **buf**: `buf breaking` compares a Protobuf schema with a past version and
   flags source, JSON or wire-format incompatibilities. A `buf.yaml` declares the
   schema modules it depends on, and `buf.lock` pins them.
+
+</section>
+<section data-for="wins" data-kicker="Choose" markdown>
 
 ## Where each tool wins
 
@@ -173,24 +251,5 @@ named after it.
   configuration and dependencies, as breaking, potentially breaking or
   non-breaking ([diff](contract-reference/diff.md)).
 
-## Pacto's own row
-
-We graded our own row on the same criteria:
-
-- **Transitive policy** is ✅ and opt-in. Pacto follows policy references from
-  one policy contract to the next and fails closed when one cannot be resolved.
-  By default it checks the policies against the root contract only.
-  `pacto validate --closure` also checks every contract in the dependency
-  closure against them, and fails when a dependency cannot be resolved. The
-  flag is on `pacto validate` only. See
-  [Dependency closure](contract-reference/validation.md#dependency-closure).
-- **Semantic diff** classifies each change as non-breaking, potentially
-  breaking or breaking ([diff](contract-reference/diff.md)).
-- **Runtime verify** compares running workloads with the contract
-  ([runtime conformance](runtime-conformance.md)).
-- **Deploys?** Pacto's core deploys nothing. Opt-in delivery moves
-  the version digest on a Flux or Argo CD source, and Flux or Argo CD applies
-  it ([delivery](integrations/kubernetes/delivery.md)).
-
-Radius was in an earlier version of this table. Its row returns when a source
-page settles its cells.
+</section>
+</div>

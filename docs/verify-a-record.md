@@ -1,17 +1,30 @@
 # Verify a record
 
-This page is for an auditor or security reviewer who must check what Pacto
-did, using standard tools only. It shows how to read a
-record, check its signature, check the whole history and check that a
-released version was signed. Without access to the cluster you still take
-three things from the team that runs Pacto: the public key records are
-checked against, the address where a Stage's records hang and the id of its
-newest record (a hash of that record, explained in
-[Check the whole history](#check-the-whole-history)). Ask for all three in
-writing and keep them: a later mismatch is evidence. Two optional checks
-below need one more key each: the eval runner's for exams and the publisher's
-for released versions.
-The full detail is in [Signed records and history](integrations/kubernetes/delivery-records.md).
+Check what Pacto did with standard tools only: read a record, check its
+signature, check the whole history and check that a released version was
+signed.
+
+```mermaid
+flowchart LR
+    %% caption: Three things from the team that runs Pacto, then every check runs with standard tools.
+    accTitle: Verify a record
+    accDescr: Learn what a record says and where records live, get the public key, check one record, then the whole history, who ran an exam and who signed a version or a golden path. Known limits apply to the history.
+    says("What a record says"):::service -.-> one{{"Check one record"}}:::gate
+    where[("Where records live")]:::registry --> one
+    key("Public key"):::core --> one
+    one --> history{{"Whole history"}}:::gate
+    history --> exam("Who ran an exam"):::service
+    history --> signed("Who signed it"):::service
+    limits("Known limits"):::unknown -.-> history
+```
+
+This page is for an auditor or security reviewer. The full detail is in
+[Signed records and history](integrations/kubernetes/delivery-records.md).
+
+<div class="pd-details" markdown>
+<section data-for="says" data-kicker="Record" markdown>
+
+## What a record says
 
 Words in links are defined in the [glossary](glossary.md): a
 [record](glossary.md#record) is signed by the [recorder](glossary.md#recorder)
@@ -22,8 +35,6 @@ A Stage's records form its [stream](glossary.md#stream), numbered and hung on
 one fixed digest, its [anchor](glossary.md#anchor). A
 [follower](glossary.md#follower) is a Stage in another cluster that takes the
 versions this Stage verified by reading its stream.
-
-## What a record says
 
 A record answers: what was asked, by whom, for which Stage, what each check
 said and why, who approved and how it ended. Refusals are recorded too. It
@@ -48,6 +59,9 @@ Every field sits under `.predicate`:
 
 Records exist only when your platform team turns on the recorder.
 
+</section>
+<section data-for="where" data-kicker="Address" markdown>
+
 ## Where records live
 
 Each record is stored in your registry as a referrer, attached to the version
@@ -66,7 +80,18 @@ kubectl get stages.delivery.pacto.trianalab.io -n prod payments -o jsonpath='{.s
 If you have no cluster access, ask the platform team for this address. It
 never changes for a Stage.
 
+</section>
+<section data-for="key" data-kicker="Key" markdown>
+
 ## Get the public key
+
+Without access to the cluster you still take three things from the team that
+runs Pacto: the public key records are checked against, the address where a
+Stage's records hang and the id of its newest record (a hash of that record,
+explained in [Check the whole history](#check-the-whole-history)). Ask for all
+three in writing and keep them: a later mismatch is evidence. Two optional
+checks need one more key each: the eval runner's for exams and the
+publisher's for released versions.
 
 You check signatures against the recorder's public key, a file such as
 `recorder.pub`. Get it from the platform team, not from the registry, so a
@@ -82,6 +107,9 @@ If the recorder signs with no key file (keyless), ask instead for its
 certificate identity, issuer and trusted root; the
 [records reference](integrations/kubernetes/delivery-records.md#verify-records)
 shows the flags.
+
+</section>
+<section data-for="one" data-kicker="Check" markdown>
 
 ## Check one record without Pacto
 
@@ -121,6 +149,9 @@ STREAM=$(printf %s "<the Stage's .status.stream.id>" | sha256sum | cut -d' ' -f1
 oras repo tags "$REPO" | grep "^stream-$STREAM-"
 ```
 
+</section>
+<section data-for="history" data-kicker="Check" markdown>
+
 ## Check the whole history
 
 Each Stage's records are numbered 1, 2, 3 and so on (`.predicate.chain.seq`).
@@ -157,6 +188,9 @@ pacto delivery blame -n prod --stage payments --trust recorder.pub   # who asked
 When Pacto cannot read every record, its answer says `partial`. Then a
 missing change may still have happened: no answer means "unknown", never
 "nobody".
+
+</section>
+<section data-for="exam" data-kicker="Check" markdown>
 
 ## Check who ran an exam
 
@@ -203,7 +237,10 @@ earlier in the same operation, for the same version. Each answer carries the
 one-time value the promoter asked with, and only the promoter knows which one
 it used last.
 
-## Check a version was signed
+</section>
+<section data-for="signed" data-kicker="Check" markdown>
+
+## Who signed it { #check-a-version-was-signed }
 
 Every version Pacto promotes was published and signed with `pacto publish`.
 A break-glass override can skip this: look for `actor.class` `break-glass`
@@ -240,7 +277,7 @@ publishing team for that address, as for the anchor. Check it there with the
 from the registry. See
 [Publish a version](publishing.md#signing) for the signing settings.
 
-## Check who signed a golden path
+### Check who signed a golden path
 
 A golden path's signer has its own role in the trust config, `role: template`,
 so a recorder key never verifies a golden path and a template key never
@@ -261,6 +298,9 @@ keys:
 ```
 
 See [Trust](golden-paths.md#trust) for how `pacto init --from` uses it.
+
+</section>
+<section data-for="limits" data-kicker="Limits" markdown>
 
 ## Known limits
 
@@ -288,3 +328,6 @@ See [Trust](golden-paths.md#trust) for how `pacto init --from` uses it.
   can hide its errors or flood clean spans to force a Pass, or a Fail and
   with it a rollback. See
   [what a health verdict can prove](integrations/kubernetes/delivery-health.md#what-a-verdict-can-prove).
+
+</section>
+</div>
