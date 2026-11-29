@@ -555,7 +555,7 @@
   }, {
     title: "A breaking change asks first",
     text: "You are pay-agent, an AI agent that may propose changes but not decide them, so press Promote on payments 3.0.0 in prod, a breaking release.",
-    hash: "#/delivery/environments",
+    hash: "#/delivery/environments?environment=prod",
     target: '[aria-label="Promote payments in prod to 3.0.0"]',
     wait: "Waiting for the plan of payments 3.0.0 to open.",
     gate: function () { return planOpen("prod/payments"); },
@@ -586,7 +586,7 @@
   }, {
     title: "Update a caller first",
     text: "The plan suggested updating a caller first, so press Promote on checkout 1.9.0 in prod.",
-    hash: "#/delivery/environments",
+    hash: "#/delivery/environments?environment=prod",
     target: '[aria-label="Promote checkout in prod to 1.9.0"]',
     wait: "Waiting for the plan of checkout 1.9.0 to open.",
     gate: function () { return planOpen("prod/checkout"); },

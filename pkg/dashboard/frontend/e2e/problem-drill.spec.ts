@@ -33,7 +33,7 @@ async function openRail(page: Page, category: string) {
 // A held promotion: pay-agent proposes payments 3.0.0 to prod, which breaks orders, and
 // carol of team orders finds it in her inbox (the demo's own delivery, no mock).
 async function openInbox(page: Page) {
-  await appReady(page, '/#/delivery/environments');
+  await appReady(page, '/#/delivery/environments?environment=prod');
   await page.getByRole('button', { name: 'Promote payments in prod to 3.0.0' }).click({ timeout: T });
   const panel = page.getByTestId('propose-panel');
   await expect(panel.getByTestId('plan-prediction')).toBeVisible({ timeout: T });

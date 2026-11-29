@@ -34,7 +34,8 @@ async function confirmDecision(page: Page) {
 
 /** Propose a promote from the Stages board, as the current person. */
 async function promote(page: Page, service: string, version: string, onBehalfOf?: string) {
-  await page.goto('/#/delivery/environments');
+  // prod alone: with every environment the board is a strip of marks, past four.
+  await page.goto('/#/delivery/environments?environment=prod');
   await page.getByRole('button', { name: `Promote ${service} in prod to ${version}` }).click({ timeout: T });
   const panel = page.getByTestId('propose-panel');
   await expect(panel.getByTestId('plan-prediction')).toBeVisible({ timeout: T });
@@ -162,7 +163,7 @@ async function playTour(page: Page, reload: boolean) {
 
   // Where it ended: 3.0.0 rolled back by carol, automation on hold.
   await page.goto('/#/delivery/environments');
-  await expect(page.getByTestId('environments-board')).toContainText('Auto-hold', { timeout: T });
+  await expect(page.getByTestId('environments-board')).toContainText(/auto-hold/i, { timeout: T });
 }
 
 test.describe('Browser demo: the delivery story', () => {
@@ -183,7 +184,7 @@ test.describe('Browser demo: the delivery story', () => {
     test.setTimeout(120_000);
     await ready(page, '#/delivery/environments');
     await switchTo(page, 'alice');
-    await page.goto('/#/delivery/environments');
+    await page.goto('/#/delivery/environments?environment=prod');
     await page.getByRole('button', { name: 'Promote checkout in prod to 1.9.0' }).click({ timeout: T });
     const panel = page.getByTestId('propose-panel');
     await expect(panel.getByTestId('plan-prediction')).toBeVisible({ timeout: T });
@@ -382,7 +383,7 @@ test.describe('Browser demo: the delivery story', () => {
   });
 
   test('the propose panel lists what an inspected promote applies', async ({ page }) => {
-    await ready(page, '#/delivery/environments');
+    await ready(page, '#/delivery/environments?environment=prod');
     await page.getByRole('button', { name: 'Promote checkout in prod to 1.9.0' }).click({ timeout: T });
     const verdict = page.getByTestId('propose-panel').getByTestId('plan-verdicts').locator('li.vl-item').filter({ hasText: 'pacto.manifests' });
     await expect(verdict).toContainText('every one of the 2 objects stays in prod', { timeout: T });

@@ -396,9 +396,37 @@ func (d *demoDelivery) replay(start time.Time) error {
 	for _, s := range d.stages {
 		s.Status.Proposal = d.proposal(s)
 	}
+	d.storyStages()
 	d.watchRegistry()
 	d.raiseRamp()
 	return nil
+}
+
+// storyLadder is the refunds story's environments, in promotion order.
+var storyLadder = []string{"dev", "staging", "production"}
+
+// storyStages adds the refunds story's Stages beside the payments story's:
+// payments-api and refunds-worker each climb dev, staging and production.
+// Dev takes versions from the registry and each later Stage from the one
+// before. Dev and staging ship on their own after their checks; production
+// holds every promote for a person. Each Stage sits in the namespace named
+// after its environment, as every Stage here does. They run no version yet.
+func (d *demoDelivery) storyStages() {
+	for _, svc := range []string{"payments-api", "refunds-worker"} {
+		for i, env := range storyLadder {
+			s := newStage(svc, env)
+			s.Spec.Candidates = delivery.Candidates{Registry: &delivery.RegistryCandidates{}}
+			if i > 0 {
+				s.Spec.Candidates = delivery.Candidates{UpstreamStage: &delivery.StageRef{Name: svc, Namespace: storyLadder[i-1]}}
+			}
+			s.Spec.Approval.Always = env == "production"
+			s.Status.Stream = delivery.Stream{ID: clusterID + "/" + env + "/" + svc, Anchor: "registry.example/story/records@sha256:" + svc + env, RegistryMode: "native"}
+			s.Status.Conditions = []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}, ready}
+			s.Status.Applier = adoptedApplier(s, d.clock())
+			d.streams[stageKey(env, svc)] = &stream{}
+			d.stages = append(d.stages, s)
+		}
+	}
 }
 
 // rampService is the simulated service whose Stages Pacto created from the
