@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -82,11 +83,15 @@ func TestAuditNotServedWithoutAnIndex(t *testing.T) {
 }
 
 // TestAuditCapabilityAndRoute pins what a CI comment's Audit log link needs:
-// capabilities.auditLog and the #/audit route.
+// capabilities.auditLog and the #/audit route in the UI's view registry.
 func TestAuditCapabilityAndRoute(t *testing.T) {
 	code, raw := fetch(t, statsServer(t, Options{Audit: auditReader(t)}), "/api/capabilities")
-	if code != http.StatusOK || !strings.Contains(raw, `"auditLog":true`) || AuditLogRoute != "#/audit" {
-		t.Fatalf("capabilities = %d %s, route %s", code, raw, AuditLogRoute)
+	if code != http.StatusOK || !strings.Contains(raw, `"auditLog":true`) {
+		t.Fatalf("capabilities = %d %s", code, raw)
+	}
+	views, err := os.ReadFile("frontend/views.yaml")
+	if err != nil || !strings.Contains(string(views), "view: audit\n    url: '#/audit'") {
+		t.Fatalf("views.yaml routes the Audit log elsewhere (%v)", err)
 	}
 }
 

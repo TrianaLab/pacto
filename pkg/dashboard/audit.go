@@ -12,10 +12,6 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
-// AuditLogRoute is the dashboard route of the Audit log, the page a CI
-// comment links to when capabilities.auditLog is true.
-const AuditLogRoute = "#/audit"
-
 func (s *Server) registerAuditOperations(api huma.API) {
 	if s.opts.Audit == nil {
 		return
