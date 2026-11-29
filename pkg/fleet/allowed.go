@@ -18,7 +18,7 @@ type AllowedPerInstallation struct {
 // installationLists are the allowed lists of the installations a caller's
 // view reads: each read one, and unknown when some installation's lists
 // are not read (none was given, more than MaxAllowedInstallations were, or
-// one's row is missing or hidden or it advertises none).
+// one's row is missing, hidden, stale or partial, or it advertises none).
 type installationLists struct {
 	read    []*InstallationDeclared
 	unknown bool
@@ -30,8 +30,10 @@ func (q *Query) installationLists(ins []InstallationInput) installationLists {
 	shown, _, truncated := boundSlice(ins, MaxAllowedInstallations)
 	out := installationLists{unknown: len(ins) == 0 || truncated}
 	for _, in := range shown {
-		d, _, _ := q.declared(in)
-		if d == nil || d.Allowed == nil {
+		// A stale or partial detection's lists may have changed since:
+		// unread, never judged against.
+		d, _, completeness := q.declared(in)
+		if d == nil || d.Allowed == nil || completeness != InstallationComplete {
 			out.unknown = true
 			continue
 		}

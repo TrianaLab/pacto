@@ -123,3 +123,18 @@ func TestEnvironmentAllowed(t *testing.T) {
 		t.Errorf("an environment in two installations read %+v", got)
 	}
 }
+
+// TestStaleDetectionListsAreUnread: the lists of a detection that is stale
+// may have changed since it was read, so they are unknown, never judged
+// against, on the consumable answer and the create path alike.
+func TestStaleDetectionListsAreUnread(t *testing.T) {
+	q := alwFleet(t)
+	in := alwInput("uid-2", &validation.AllowedLists{Domains: []string{"apps.acme.io"}})
+	in.DeclaredState = &SourceState{Status: SourceStale}
+	if h := alwHost(t, q, in); h.Allowed != nil || !h.AllowedUnknown {
+		t.Errorf("host = %+v", h)
+	}
+	if got := q.EnvironmentAllowed("production", []InstallationInput{in}); got != nil {
+		t.Errorf("a stale list was read: %+v", got)
+	}
+}
