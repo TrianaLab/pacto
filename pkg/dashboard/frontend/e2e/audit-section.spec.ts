@@ -39,8 +39,11 @@ for (const [name, open] of ROUTES) {
     // Every row links to its object: none is outside the filter.
     const rows = await section.locator('[data-testid="audit-event"] a[href^="#/fleet/services/"]').evaluateAll((as) => as.map((a) => decodeURIComponent(a.getAttribute('href')!.slice('#/fleet/services/'.length))));
     for (const o of rows) expect(objects, `an event about ${o}`).toContain(o);
-    // The link opens the Audit log on the same filter.
+    // The link opens the Audit log on the same filter (its stream, or its empty answer when
+    // the demo's registries hold no event about the object).
     await section.getByTestId('audit-section-open').click();
-    await expect(page.getByTestId('audit-stream')).toBeVisible({ timeout: T });
+    await expect(page).toHaveURL(/#\/audit\?.*object=/, { timeout: T });
+    await expect(page.getByRole('heading', { level: 1, name: 'Audit log' })).toBeVisible({ timeout: T });
+    await expect(page.getByTestId('audit-stream').or(page.getByText('No event matches these filters.'))).toBeVisible({ timeout: T });
   });
 }
