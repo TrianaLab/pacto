@@ -23,36 +23,44 @@ import (
 // producerPlanner plans the producer kind from the values a person sets
 // (type, package, dependencies, install, identity, hosted) over the newest
 // declaration its repository holds, resolving each member it installs on
-// to the member's installation key. Deleting or retiring plans the newest
-// declaration as it stands; the kernel refuses it while an offering uses it.
+// to the member's installation key. A hosted producer's files come from a
+// scratch folder, a starter or the head, and are checked line by line.
+// Deleting or retiring plans the newest declaration as it stands; the
+// kernel refuses it while an offering uses it.
 type producerPlanner struct {
 	reg     block.Resolver
 	members func(context.Context) ([]delivery.ClusterJoinState, bool)
 	// publish writes the producer's files as one signed artifact.
 	publish func(ctx context.Context, repo, version string, files map[string][]byte, a block.Approval) (block.Ref, error)
+	// schema reads a producer package's schema, which a starter types its
+	// parameters from.
+	schema func(ctx context.Context, d producer.Doc, t block.Target) (producer.Schema, error)
 }
 
-// Plan drafts the producer declaration c names and the codes that need a
-// person for the members it reaches.
+// Plan drafts the producer declaration c names, its hosted files and the
+// codes that need a person for the members it reaches.
 func (pl producerPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
-	if c.Start != nil {
-		return block.Plan{}, block.NoStart(c) // ponytail: scratch and import starts land with the rest of 515-S5b P4
-	}
-	head, err := pl.head(ctx, c)
+	head, headFiles, err := pl.head(ctx, c)
 	if err != nil {
 		return block.Plan{}, err
 	}
-	d := head
+	d, files := head, map[string][]byte(nil)
 	removal := c.Action == block.ActionDelete || c.Action == block.ActionRetire
 	if !removal {
+		if c, files, err = pl.hosted(ctx, c, headFiles); err != nil {
+			return block.Plan{}, err
+		}
 		if d, err = producerDraft(c, head); err != nil {
 			return block.Plan{}, err
 		}
 	}
 	members, read := pl.members(ctx)
-	p := block.Plan{Name: c.Name}
+	p := block.Plan{Name: c.Name, Files: files}
 	if !removal {
 		p.Refusals = resolveInstall(&d, members, read)
+		if d.Spec.Hosted != nil {
+			p.Refusals = append(p.Refusals, producer.CheckHosted(d.Spec.Hosted.Base, files, pl.charts(ctx), hostedLabels(c.Name))...)
+		}
 	}
 	p.Declarations = producerYAML(d)
 	p.IntentDigest = filesDigest(producerFiles(p))
@@ -96,25 +104,26 @@ func producerFiles(p block.Plan) map[string][]byte {
 	return files
 }
 
-// head is the newest declaration of c's repository, zero when it holds none.
-func (pl producerPlanner) head(ctx context.Context, c block.Change) (producer.Doc, error) {
+// head is the newest declaration of c's repository and the files it was
+// published with, zero when it holds none.
+func (pl producerPlanner) head(ctx context.Context, c block.Change) (producer.Doc, map[string][]byte, error) {
 	repo := producer.Repository(c.Registry, c.Name)
 	digest, err := pl.reg.Head(ctx, repo)
 	if err != nil {
-		return producer.Doc{}, refusal.New(refusal.RegistryUnreadable, repo, "reading the head of "+repo+": "+err.Error())
+		return producer.Doc{}, nil, refusal.New(refusal.RegistryUnreadable, repo, "reading the head of "+repo+": "+err.Error())
 	}
 	if digest == "" {
-		return producer.Doc{}, nil
+		return producer.Doc{}, nil, nil
 	}
 	b, err := pl.reg.Resolve(ctx, block.Ref{Repo: repo, Digest: digest})
 	if err != nil {
-		return producer.Doc{}, refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+"@"+digest+": "+err.Error())
+		return producer.Doc{}, nil, refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+"@"+digest+": "+err.Error())
 	}
 	d, err := producer.Parse(b.Files[producer.File])
 	if err != nil {
-		return producer.Doc{}, refusal.New(refusal.ContractInvalid, producer.File, repo+"@"+digest+": "+err.Error())
+		return producer.Doc{}, nil, refusal.New(refusal.ContractInvalid, producer.File, repo+"@"+digest+": "+err.Error())
 	}
-	return d, nil
+	return d, b.Files, nil
 }
 
 // producerDraft is head (the type provider for a new producer) with each

@@ -19,10 +19,13 @@ const (
 	MaxInventoryBytes = 8 << 20
 )
 
-// Found is one object kind a producer can create, and where it was read.
+// Found is one object kind a producer can create, and where it was read:
+// Object is the object as written there, nil for a kind read from a
+// template or an extra-resource request.
 type Found struct {
 	GVK
 	File, Path string
+	Object     map[string]any
 }
 
 // ChartReader reads the files of the chart a ref pins, by path.
@@ -144,6 +147,7 @@ func (w *inventory) object(v any, at string) {
 	}
 	g := gvkOf(o)
 	w.add(g, at)
+	w.found[len(w.found)-1].Object = o
 	forProvider, _ := dig(o, "spec", "forProvider").(map[string]any)
 	switch {
 	case g.Kind == "Object" && strings.HasPrefix(g.Group, "kubernetes.") && strings.HasSuffix(g.Group, "crossplane.io"):
@@ -170,10 +174,29 @@ func (w *inventory) release(forProvider map[string]any, at string) {
 		return
 	}
 	for _, name := range slices.Sorted(maps.Keys(files)) {
-		if strings.Contains(name, "templates/") && (strings.HasSuffix(name, ".yaml") || strings.HasSuffix(name, ".yml")) {
+		if isTemplate(name) {
 			w.template(files[name], at+"["+name+"]")
 		}
 	}
+}
+
+// isTemplate is whether a chart file at name is a YAML template.
+func isTemplate(name string) bool {
+	return strings.Contains(name, "templates/") && (strings.HasSuffix(name, ".yaml") || strings.HasSuffix(name, ".yml"))
+}
+
+// ChartInventory is every object kind the templates among a chart's files
+// create, read statically as a Release's chart is (a templated kind is
+// ProducerResourceNotAllowed), each found at its template and document.
+func ChartInventory(files map[string][]byte) ([]Found, []refusal.Refusal) {
+	w := &inventory{}
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		if isTemplate(name) {
+			w.file = name
+			w.template(files[name], "")
+		}
+	}
+	return w.found, w.refused
 }
 
 // templateKey is a top-level apiVersion: or kind: line of a template.

@@ -181,7 +181,7 @@ func TestProducerPlanRefusals(t *testing.T) {
 	for name, c := range map[string]block.Change{
 		"no values":     {Kind: block.KindProducer, Name: "provider-aws", Registry: "reg.io/acme"},
 		"unknown field": {Kind: block.KindProducer, Name: "provider-aws", Registry: "reg.io/acme", Edit: &block.Edit{Values: map[string]any{"credentials": "x"}}},
-		"a start":       {Kind: block.KindProducer, Name: "provider-aws", Registry: "reg.io/acme", Start: &block.Start{Scratch: &block.Scratch{Dir: "."}}},
+		"a start":       {Kind: block.KindProducer, Name: "provider-aws", Registry: "reg.io/acme", Start: &block.Start{Import: &block.Ref{Repo: "x"}}},
 	} {
 		if _, err := k.PlanChange(t.Context(), c); !isCodeErr(err, refusal.ArgumentInvalid) {
 			t.Fatal(name, err)

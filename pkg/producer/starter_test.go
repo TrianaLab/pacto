@@ -1,0 +1,139 @@
+package producer
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+const instanceKind = "rds.aws.upbound.io/v1beta1/Instance"
+
+// rdsSchema reads two top-level forProvider fields of Instance, a nested
+// one and a field of another kind.
+func rdsSchema() Schema {
+	return Schema{Fields: []Field{
+		{Kind: instanceKind, Path: "spec.forProvider.region", Type: "string", Enum: []any{"eu-west-1", "us-east-1"}, Description: "Region"},
+		{Kind: instanceKind, Path: "spec.forProvider.allocatedStorage", Type: "number", Default: 20.0},
+		{Kind: instanceKind, Path: "spec.forProvider.engine"},
+		{Kind: instanceKind, Path: "spec.forProvider.tags.team", Type: "string"},
+		{Kind: "s3.aws.upbound.io/v1beta1/Bucket", Path: "spec.forProvider.region", Type: "string"},
+	}}
+}
+
+var starterLabels = map[string]string{"app.kubernetes.io/managed-by": "pacto", "pacto.trianalab.io/block": "rds"}
+
+func TestStarterComposition(t *testing.T) {
+	files, refused := Starter("rds-starter", BaseComposition, rdsSchema(), []string{instanceKind}, starterLabels)
+	if len(refused) > 0 || len(files) != 2 {
+		t.Fatal(refused, files)
+	}
+	// The definition is closed and typed from the schema; the schema reader reads it back.
+	s, err := FromPackage(files[StarterDefinition], "0.1.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantClosedDefinition(t, files[StarterDefinition])
+	if !slices.ContainsFunc(s.Fields, func(f Field) bool { return f.Path == "spec.parameters.instance.region" }) {
+		t.Fatal(s.Fields)
+	}
+	// Every base is labelled and inventoried; nothing is refused.
+	if r := CheckHosted(BaseComposition, files, nil, starterLabels); len(r) != 0 {
+		t.Fatal(r)
+	}
+	found, _ := Inventory(files, nil)
+	if len(found) != 1 || kindName(found[0].GVK) != "rds.aws.upbound.io/Instance" || !strings.Contains(string(files[StarterComposition]), "toFieldPath: spec.forProvider.region") {
+		t.Fatal(found, string(files[StarterComposition]))
+	}
+}
+
+// wantClosedDefinition fails t unless raw is a namespaced v2 XRD whose
+// parameters are closed and typed from rdsSchema.
+func wantClosedDefinition(t *testing.T, raw []byte) {
+	t.Helper()
+	var def map[string]any
+	_ = yaml.Unmarshal(raw, &def)
+	params := dig(def, "spec", "versions").([]any)[0].(map[string]any)
+	params = dig(params, "schema", "openAPIV3Schema", "properties", "spec", "properties", "parameters").(map[string]any)
+	instance := dig(params, "properties", "instance").(map[string]any)
+	region := dig(instance, "properties", "region").(map[string]any)
+	if params["additionalProperties"] != false || instance["additionalProperties"] != false || region["type"] != "string" || len(region["enum"].([]any)) != 2 {
+		t.Fatalf("%s", raw)
+	}
+	if fmt.Sprint(dig(instance, "properties", "allocatedStorage", "default")) != "20" || dig(instance, "properties", "engine", "type") != "string" ||
+		dig(instance, "properties", "tags") != nil {
+		t.Fatalf("%s", raw)
+	}
+	if dig(def, "spec", "scope") != "Namespaced" || dig(def, "apiVersion") != "apiextensions.crossplane.io/v2" || dig(def, "spec", "names", "kind") != "RdsStarter" {
+		t.Fatalf("%s", raw)
+	}
+}
+
+func TestStarterRefusals(t *testing.T) {
+	if _, r := Starter("rds", BaseComposition, rdsSchema(), nil, starterLabels); len(r) != 1 || r[0].Code != refusal.ArgumentInvalid || r[0].Path != "kinds" {
+		t.Fatal(r)
+	}
+	if _, r := Starter("rds", BaseComposition, rdsSchema(), []string{instanceKind, "Unknown"}, starterLabels); len(r) != 1 || r[0].Path != "kinds[1]" {
+		t.Fatal(r)
+	}
+}
+
+func TestStarterChart(t *testing.T) {
+	files, refused := Starter("rds", BaseChart, Schema{}, nil, starterLabels)
+	var schema map[string]any
+	if err := json.Unmarshal(files["values.schema.json"], &schema); err != nil || len(refused) > 0 || schema["additionalProperties"] != false {
+		t.Fatal(err, refused, string(files["values.schema.json"]))
+	}
+	if !strings.Contains(string(files["values.yaml"]), "pacto.trianalab.io/block: rds") || !strings.Contains(string(files["Chart.yaml"]), "name: rds") ||
+		!strings.Contains(string(files["templates/_helpers.tpl"]), "commonLabels") {
+		t.Fatal(files)
+	}
+	if r := CheckHosted(BaseChart, files, nil, starterLabels); len(r) != 0 {
+		t.Fatal(r)
+	}
+}
+
+func TestCheckHostedRefusesAccessAndMissingLabels(t *testing.T) {
+	own := []byte(`apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+spec:
+  pipeline:
+    - step: compose
+      functionRef: {name: function-patch-and-transform}
+      input:
+        apiVersion: pt.fn.crossplane.io/v1beta1
+        kind: Resources
+        resources:
+          - name: role
+            base:
+              apiVersion: kubernetes.crossplane.io/v1alpha2
+              kind: Object
+              metadata: {labels: {app.kubernetes.io/managed-by: pacto, pacto.trianalab.io/block: rds}}
+              spec: {forProvider: {manifest: {apiVersion: rbac.authorization.k8s.io/v1, kind: ClusterRole}}}
+          - name: bucket
+            base: {apiVersion: s3.aws.upbound.io/v1beta1, kind: Bucket}
+`)
+	r := CheckHosted(BaseOwn, map[string][]byte{"own.yaml": own}, nil, starterLabels)
+	var got []string
+	for _, x := range r {
+		got = append(got, string(x.Code)+"@"+x.Path)
+	}
+	want := []string{
+		"ProducerResourceNotAllowed@own.yaml:spec.pipeline[0].input.resources[0].base.spec.forProvider.manifest",
+		"ObjectNotLabeled@own.yaml:spec.pipeline[0].input.resources[1].base",
+		"ObjectNotLabeled@own.yaml:spec.pipeline[0].input.resources[1].base",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatal(got)
+	}
+	chart := map[string][]byte{"templates/role.yaml": []byte("apiVersion: rbac.authorization.k8s.io/v1\nkind: Role\n---\nkind: {{ .Values.kind }}\n"), "Chart.yaml": []byte("name: x\n")}
+	r = CheckHosted(BaseChart, chart, nil, starterLabels)
+	if len(r) != 2 || r[0].Path != "templates/role.yaml:[1]" || r[1].Path != "templates/role.yaml:[0]" || r[1].Code != refusal.ProducerResourceNotAllowed {
+		t.Fatal(r)
+	}
+}

@@ -29,14 +29,15 @@ import (
 func (s *Service) BlockKernel() *block.Kernel {
 	schemas := &producerpkg.Reader{Config: s.env().contextConfig, Keychain: oci.NewKeychain(oci.EnvCredentialOptions()),
 		Insecure: oci.EnvInsecureRegistries(), CacheDir: producerpkg.CacheDir()}
-	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses, ProducerSchema: schemas.Schema})
+	return block.NewKernel(block.Options{Planners: s.blockPlanners(schemas.Schema), Registry: blockRegistry{s}, Uses: s.blockUses, ProducerSchema: schemas.Schema})
 }
 
 // blockPlanners are the planners of the kinds this service plans, each a
-// thin caller of the engine that planned the kind before the kernel.
-func (s *Service) blockPlanners() map[block.Kind]block.Planner {
+// thin caller of the engine that planned the kind before the kernel; the
+// producer planner reads package schemas through schema.
+func (s *Service) blockPlanners(schema func(context.Context, producer.Doc, block.Target) (producer.Schema, error)) map[block.Kind]block.Planner {
 	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s},
-		block.KindProducer: producerPlanner{blockRegistry{s}, s.producerMembers, s.publishProducer}}
+		block.KindProducer: producerPlanner{reg: blockRegistry{s}, members: s.producerMembers, publish: s.publishProducer, schema: schema}}
 }
 
 // BlockCaller is what a surface knows of its caller and the kernel's change
