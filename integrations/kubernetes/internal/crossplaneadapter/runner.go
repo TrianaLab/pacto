@@ -364,9 +364,10 @@ func appliedBy(u *unstructured.Unstructured, p delivery.ProvisionIntent, c deliv
 
 // offering reads the offering c pins, once per digest: an unreadable bundle
 // is an error (the registry may answer next tick), a bundle with no schema
-// is why the adapter writes nothing.
+// is why the adapter writes nothing. The plan names the repository as
+// oci://host/path; the registry client parses a bare reference.
 func (r *Runner) offering(ctx context.Context, c delivery.ProvisionIntentChange) (offeringSchema, string, error) {
-	ref := c.OfferingRepository + "@" + c.OfferingDigest
+	ref := strings.TrimPrefix(c.OfferingRepository, "oci://") + "@" + c.OfferingDigest
 	if s, ok := r.offerings[ref]; ok {
 		return s, "", nil
 	}

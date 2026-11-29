@@ -969,3 +969,14 @@ func TestReportCarriesCompositionReason(t *testing.T) {
 		t.Fatalf("report %+v", p)
 	}
 }
+
+// TestOfferingReadsAnOCISchemeRepository pulls the bare reference when the plan
+// names the offering repository oci://host/path, as the delivery planner does.
+func TestOfferingReadsAnOCISchemeRepository(t *testing.T) {
+	e := newAdapterEnv(t)
+	c := intent(1, delivery.ProvisionCreate, nil).Changes[0]
+	c.OfferingRepository = "oci://" + offeringRepo
+	if _, why, err := e.newRunner().offering(context.Background(), c); err != nil || why != "" {
+		t.Fatalf("offering(%s) = why %q, err %v", c.OfferingRepository, why, err)
+	}
+}
