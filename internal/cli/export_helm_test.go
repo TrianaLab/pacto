@@ -146,6 +146,16 @@ func TestExportHelmPushKeyless(t *testing.T) {
 	_, _, err = runRoot(t, e.d, nil, "export", "helm", "--push", "oci://"+host+"/acme/charts")
 	r, ok := refusal.As(err)
 	expect(t, ok && r.Path == "--issuer" && e.logins == 1, "two signers: %v", err)
+
+	e.policy.Signers = e.policy.Signers[:1]
+	t.Setenv(ambientTokens[0], "ambient")
+	_, _, err = runRoot(t, e.d, nil, "export", "helm", "--push", "oci://"+host+"/acme/charts")
+	expect(t, err != nil && strings.Contains(err.Error(), "fresh login") && e.logins == 1, "ambient token: %v", err)
+
+	e.policy.Signers = nil
+	_, _, err = runRoot(t, e.d, nil, "export", "helm", "--push", "oci://"+host+"/acme/charts")
+	r, ok = refusal.As(err)
+	expect(t, ok && r.Path == "--sign-key" && strings.Contains(r.Message, "no approver signer"), "no signer: %v", err)
 }
 
 // TestExportHelmReadsMembersFromTheHub: --registry reads the hub's members;

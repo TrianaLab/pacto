@@ -115,6 +115,22 @@ func TestSecretsReadFromAStore(t *testing.T) {
 			t.Errorf("the ExternalSecret lacks %q:\n%s", want, es)
 		}
 	}
+
+	// A ClusterSecretStore serves every namespace; an unlabelled Secret's
+	// ExternalSecret carries no labels.
+	c = Render("", "", []Cluster{{Name: "edge", Objects: []map[string]any{
+		{"apiVersion": "external-secrets.io/v1", "kind": "ClusterSecretStore", "metadata": map[string]any{"name": "vault"}},
+		{"apiVersion": "v1", "kind": "Secret", "metadata": map[string]any{"namespace": "apps", "name": "api"}, "data": map[string]any{"token": base64Secret}},
+	}}}, nil)
+	es = string(c.Files["charts/edge/templates/externalsecret-external-secrets-io-apps-api.yaml"])
+	for _, want := range []string{"kind: ClusterSecretStore", "name: vault", "property: token"} {
+		if !strings.Contains(es, want) {
+			t.Errorf("the cluster-store ExternalSecret lacks %q:\n%s", want, es)
+		}
+	}
+	if strings.Contains(es, "labels") {
+		t.Errorf("an unlabelled Secret's ExternalSecret has labels:\n%s", es)
+	}
 }
 
 // TestSecretsNeverRendered asserts on every rendered file and the package.
