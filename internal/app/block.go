@@ -37,7 +37,8 @@ func (s *Service) BlockKernel() *block.Kernel {
 // producer planner reads package schemas through schema.
 func (s *Service) blockPlanners(schema func(context.Context, producer.Doc, block.Target) (producer.Schema, error)) map[block.Kind]block.Planner {
 	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s},
-		block.KindProducer: producerPlanner{reg: blockRegistry{s}, members: s.producerMembers, publish: s.publishProducer, schema: schema}}
+		block.KindProducer: producerPlanner{reg: blockRegistry{s}, members: s.producerMembers, publish: s.publishProducer, schema: schema,
+			fetch: helmFetch, publisherKeys: producerPublisherKeys, pushChart: s.pushProducerChart}}
 }
 
 // BlockCaller is what a surface knows of its caller and the kernel's change

@@ -53,6 +53,9 @@ func TestEveryStoredReferenceIsADigest(t *testing.T) {
 		if row.pins(tagged) {
 			t.Errorf("%s: a tag-only reference was kept", row.name)
 		}
+		if row.pins("https://charts.example.com/stable/nginx-1.2.3.tgz") {
+			t.Errorf("%s: an https chart URL was kept: a Helm https chart is imported by digest", row.name)
+		}
 		if !row.pins(pinned) {
 			t.Errorf("%s: a pinned reference was refused as unpinned", row.name)
 		}

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/Masterminds/semver/v3"
+	"github.com/ProtonMail/go-crypto/openpgp"
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -37,27 +38,44 @@ type producerPlanner struct {
 	// schema reads a producer package's schema, which a starter types its
 	// parameters from.
 	schema func(ctx context.Context, d producer.Doc, t block.Target) (producer.Schema, error)
+	// fetch reads a file of a Helm https repository, at most limit bytes;
+	// publisherKeys are the PGP keys of the publishers trusted for
+	// producer and whether they were read; pushChart writes an imported
+	// chart to the registry.
+	fetch         func(ctx context.Context, url string, limit int64) ([]byte, error)
+	publisherKeys func(context.Context) (openpgp.EntityList, bool)
+	pushChart     func(context.Context, helmChart) error
 }
 
 // Plan drafts the producer declaration c names, its hosted files and the
 // codes that need a person for the members it reaches.
 func (pl producerPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	p, _, err := pl.plan(ctx, c)
+	return p, err
+}
+
+// plan is Plan and the chart an import start read, which publish pushes.
+func (pl producerPlanner) plan(ctx context.Context, c block.Change) (block.Plan, *helmChart, error) {
 	head, headFiles, err := pl.head(ctx, c)
 	if err != nil {
-		return block.Plan{}, err
+		return block.Plan{}, nil, err
+	}
+	c, chart, provenance, err := pl.imported(ctx, c)
+	if err != nil {
+		return block.Plan{}, nil, err
 	}
 	d, files := head, map[string][]byte(nil)
 	removal := c.Action == block.ActionDelete || c.Action == block.ActionRetire
 	if removal {
 		if d, files, err = producerRemoval(c, head, headFiles); err != nil {
-			return block.Plan{}, err
+			return block.Plan{}, nil, err
 		}
 	} else {
 		if c, files, err = pl.hosted(ctx, c, headFiles); err != nil {
-			return block.Plan{}, err
+			return block.Plan{}, nil, err
 		}
 		if d, err = producerDraft(c, head); err != nil {
-			return block.Plan{}, err
+			return block.Plan{}, nil, err
 		}
 	}
 	members, read := pl.members(ctx)
@@ -73,10 +91,16 @@ func (pl producerPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 	if producerNeedsPerson(slices.Concat(head.Spec.Install, d.Spec.Install), members) {
 		p.NeedsPerson = []refusal.Code{refusal.ProducerNeedsPerson}
 	}
-	if len(p.Refusals) > 0 {
-		return p, &p.Refusals[0]
+	if provenance != nil {
+		p.Gates = append(p.Gates, *provenance)
+		if provenance.Code != "" {
+			p.NeedsPerson = append(p.NeedsPerson, provenance.Code)
+		}
 	}
-	return p, nil
+	if len(p.Refusals) > 0 {
+		return p, chart, &p.Refusals[0]
+	}
+	return p, chart, nil
 }
 
 // Publish writes the declaration and its hosted files as one artifact,
@@ -85,12 +109,17 @@ func (pl producerPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 // head's declaration and files at the next version with the RemovalFile
 // that names it.
 func (pl producerPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
-	fresh, err := pl.Plan(ctx, p.Change)
+	fresh, chart, err := pl.plan(ctx, p.Change)
 	if err != nil {
 		return block.Ref{}, err
 	}
 	if fresh.IntentDigest != p.IntentDigest {
 		return block.Ref{}, refusal.StalePlan("plan", p.IntentDigest, fresh.IntentDigest)
+	}
+	if chart != nil {
+		if err := pl.pushChart(ctx, *chart); err != nil {
+			return block.Ref{}, err
+		}
 	}
 	d, _ := producer.Parse(fresh.Declarations) // the kernel checked this draft
 	return pl.publish(ctx, producer.Repository(p.Change.Registry, fresh.Name), d.Version, producerFiles(fresh), a)
