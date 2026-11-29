@@ -297,6 +297,31 @@ describe('FleetMetricsView headline and weekly charts', () => {
     done();
   });
 
+  it('metrics shows agent feedback', async () => {
+    statsFn.mockResolvedValue(populated({ feedback: { reports: 1234, tools: [{ tool: 'pacto_impact', failed: 1234, confusing: 0, slow: 0, other: 0 }] } }));
+    const { target, done } = mountView();
+    await vi.waitFor(() => expect(tiles(target)).not.toBeNull());
+    // A second sub-line inside the gates tile: still no new block.
+    expect(tiles(target).querySelectorAll('.mx-tile')).toHaveLength(3);
+    const line = tiles(target).querySelectorAll('.mx-tile')[1].querySelector('[data-testid="metrics-feedback"]') as HTMLElement;
+    expect(line.tagName).toBe('SMALL');
+    expect(line.textContent).toBe('Agent feedback: 1.2K reports');
+    expect(line.querySelector('span[title="1,234"]')).not.toBeNull();
+    done();
+  });
+
+  it('says one report in the singular and draws no feedback line without reports', async () => {
+    statsFn.mockResolvedValue(populated({ feedback: { reports: 1, tools: [{ tool: 'pacto_impact', failed: 0, confusing: 1, slow: 0, other: 0 }] } }));
+    const one = mountView();
+    await vi.waitFor(() => expect(one.target.querySelector('[data-testid="metrics-feedback"]')?.textContent).toBe('Agent feedback: 1 report'));
+    one.done();
+    statsFn.mockResolvedValue(populated());
+    const none = mountView();
+    await vi.waitFor(() => expect(tiles(none.target)).not.toBeNull());
+    expect(none.target.querySelector('[data-testid="metrics-feedback"]')).toBeNull();
+    none.done();
+  });
+
   it('draws no person and agent line when the totals hold no split', async () => {
     statsFn.mockResolvedValue(populated());
     const { target, done } = mountView();

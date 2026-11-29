@@ -113,7 +113,10 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 	rm := remoteMCP{version: version, auth: a, cluster: id.cluster, newClient: d.dynamicFor,
 		claims: claimsFlags(func(name string) string { return v.GetString("dashboard." + name) })}
 	// The dashboard's fleet is always live: agents may subscribe to its
-	// change topics, read at the dashboard's own refresh interval.
+	// change topics, read at the dashboard's own refresh interval. Modes set
+	// no Feedback: the dashboard's stats repository is a read source, and
+	// pushing a report with the dashboard's credential would lend every
+	// signed-in agent a write, so /mcp feedback lands in the audit log only.
 	rm.modes = pactomcp.Modes{Transport: "http", Fleet: &pactomcp.FleetMode{Src: src, Live: true, Refresh: fleetRefreshInterval, Opts: pactomcp.FleetOptions{
 		View: viewerFleetView(id.viewer), Impact: dashboardMCPImpact(svc, prov), DashboardURL: strings.TrimSuffix(resource, "/mcp")}}}
 	rm.authoring = dashboardAuthoring(v, svc, repos, rm.modes.Fleet, id.policyNS)

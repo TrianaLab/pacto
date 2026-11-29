@@ -37,6 +37,7 @@ func printStats(cmd *cobra.Command, st *stats.Stats, format string) error {
 		if st.Coverage != nil {
 			_, _ = fmt.Fprintln(w, coverageText(st.Coverage))
 		}
+		printFeedback(w, st.Feedback)
 		warnPartial(cmd, fleet.Meta{AsOf: st.AsOf, Completeness: st.Completeness, Limitations: st.Limitations})
 		return nil
 	}, nil)
@@ -75,6 +76,18 @@ func printStatsGroups(w io.Writer, st *stats.Stats) {
 func printByActor(w io.Writer, b *stats.ByActor) {
 	if b != nil {
 		_, _ = fmt.Fprintf(w, "runs by actor: human %d, agent %d, controller %d, break-glass %d, unknown %d\n", b.Human, b.Agent, b.Controller, b.BreakGlass, b.Unknown)
+	}
+}
+
+// printFeedback prints the agents' pacto_feedback reports, apart from every
+// run, one line per tool or prompt.
+func printFeedback(w io.Writer, f *stats.Feedback) {
+	if f == nil {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "agent feedback: %d reports\n", f.Reports)
+	for _, t := range f.Tools {
+		_, _ = fmt.Fprintf(w, "  %s: failed %d, confusing %d, slow %d, other %d\n", t.Tool, t.Failed, t.Confusing, t.Slow, t.Other)
 	}
 }
 

@@ -102,6 +102,9 @@
   // apart, never folded into person. A sub-line of the gates tile, no block of its own.
   const ACTORS = [['human', 'person'], ['agent', 'agent'], ['controller', 'controller'], ['breakGlass', 'break-glass'], ['unknown', 'unknown']];
   const byActor = $derived(ACTORS.map(([key, word]) => ({ word, n: data?.totals?.byActor?.[key] ?? 0 })).filter((a) => a.n > 0));
+  // The reports agents sent with pacto_feedback: counted apart from every run, a second
+  // sub-line of the same tile. Absent when the window holds none.
+  const feedback = $derived(data?.feedback ?? null);
   const breaking = $derived(data ? series(data, 'breaking') : { values: [], caps: [] });
   const runs = $derived(data ? series(data, 'runs') : { values: [], caps: [] });
   const protectedS = $derived(data ? series(data, 'protected') : { values: [], caps: [] });
@@ -384,6 +387,9 @@
             {/if}
             {#if byActor.length}
               <small class="mx-tile-sub mx-actors" data-testid="metrics-by-actor">By person or agent: {#each byActor as a, i (a.word)}{i ? ' · ' : ''}<span title={formatCount(a.n)}>{a.word} {navCount(a.n)}</span>{/each}</small>
+            {/if}
+            {#if feedback}
+              <small class="mx-tile-sub mx-actors" data-testid="metrics-feedback">Agent feedback: <span title={formatCount(feedback.reports)}>{navCount(feedback.reports)} {feedback.reports === 1 ? 'report' : 'reports'}</span></small>
             {/if}
           </div>
           <div class="mx-tile">

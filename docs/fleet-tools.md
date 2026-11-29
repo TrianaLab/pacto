@@ -224,6 +224,7 @@ the note says where that answer lives instead.
 | Which services should Backstage show? | `pacto export backstage` | - | `GET /api/backstage/entities` | YAML for a Backstage catalog location, outside the OpenAPI document; agents read the same services through the fleet tools |
 | Which consumers does this change affect? | `pacto impact` | `pacto_impact` | `GET /api/fleet/impact`, `POST /api/fleet/impact` | Over HTTP and on a shared dashboard, only revisions in your view |
 | What did Pacto catch and deliver? | `pacto stats` | `pacto_stats` | `GET /api/stats` | Unsigned statistics; the dashboard reads the repository `pacto dashboard --stats-registry` names |
+| A tool or prompt failed or confused me: how do I say so? | - | `pacto_feedback` | - | Agents only: a person reports through the issue tracker; the Metrics page counts agent reports |
 | Which run records are behind this number? | - | - | `GET /api/stats/records` | The Metrics page lists them; the CLI and MCP answer totals |
 | Which member clusters joined this hub, and which wait for approval? | `pacto cluster list` | `pacto_fleet_clusters` | `GET /api/fleet/clusters` | Approved members always; pending and removed rows only for people who may approve `clusterjoins` |
 | How do I install Pacto on every cluster my GitOps engine reaches? | `pacto cluster install` | - | `GET /api/fleet/clusters/install` | A person installs members; agents read candidate clusters with `pacto_fleet_clusters`. The dashboard download never sets `hub.url` |

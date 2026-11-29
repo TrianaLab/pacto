@@ -2804,53 +2804,56 @@ pacto mcp [bundle-ref] [flags]
 **Flags:**
 
 ```
-      --allow-writes[=true|false]        expose mutating operations (POST/PUT/PATCH/DELETE) as tools
-      --audience string                  with --auth-issuer: the audience incoming tokens must carry (default --resource)
-      --auth stringArray                 credential for a security scheme as name=value (repeatable)
-      --auth-issuer string               OpenID issuer whose bearer tokens every HTTP request must carry
-      --backstage-url string             base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from PACTO_BACKSTAGE_TOKEN
-      --base-url string                  base URL for live invocation (overrides the OpenAPI servers[] URL)
-      --cache[=true|false]               include every bundle in the local OCI cache as an offline baseline revision
-      --context stringArray              kubeconfig context to read live Pacto CRs from, like --k8s for the current one; repeatable, each cluster read once
-      --dashboard-url string             with --fleet: base URL of a Pacto dashboard; fleet answers then carry an href to each entity's page there, and a pacto_create_service draft the page a person signs it at
-      --declare-registry-config string   with --registry: a Docker config.json with push access to it, the only credential pacto_declare writes drafts with over HTTP; without the two pacto_declare only plans there
-      --delivery[=true|false]            expose the Pacto delivery tools over the ambient cluster
-      --delivery-namespace string        in --delivery mode: namespace Pacto delivery runs in, whose published identity policy (agent, break-glass and human groups, team prefix) says who is an agent and who may answer (default "pacto-delivery")
-      --delivery-trust string            the trust config delivery records (in --delivery mode), the golden paths pacto_create creates from and the target snapshots (the owner policy pacto_declare reads included) pacto_impact and --target-snapshot read are verified with (a PEM public key or a YAML trust config: the recorder's key for records, the operator's advertised installation key for a target snapshot, which verifies only under a key scoped to its cluster: streams ["<uid>/*/*"]; default $PACTO_DELIVERY_TRUST)
-      --detected string                  add what the operator detected as inferred rows, and the workloads it linked to a published contract as targets: k8s:<namespace>/<name> of its <release>-detected ConfigMap, or a file holding the same JSON (linked.json beside it holds the linked workloads)
-      --discover stringArray             registry whose golden paths and offerings join the snapshot, as <registry>[/<path>] with no tag or digest: listed from <registry>/pacto-index, then _catalog (repeatable; pacto impact and pacto ci ignore it)
-      --evidence-url stringArray         base URL of an Evidence Server to consume its read-only operational-graph contribution over HTTP (repeatable)
-      --exchange-audience string         with --fleet or --delivery over HTTP with --auth-issuer: the audience to exchange for, one the apiserver accepts (default "pacto-cli")
-      --exchange-client-id string        with --fleet or --delivery over HTTP with --auth-issuer: the server's own OAuth client, which exchanges each caller's token for the cluster (RFC 8693); its secret comes from PACTO_MCP_EXCHANGE_CLIENT_SECRET
-      --external-catalog string          organization external catalog to merge over the default, as oci://REPOSITORY@sha256:DIGEST, else PACTO_EXTERNAL_CATALOG; a tag is refused
-      --fingerprints string              a file (YAML or JSON) of the workload managers and promoters this installation runs, as the chart's fingerprints value: each promoter found reads promotion owned by <product> in the detected providers
-      --fleet[=true|false]               expose read-only operational-graph (fleet) query tools
-      --freshness duration               mark target evidence older than this as stale (the dashboard's window; 0 skips the check and every answer says so) (default 24h0m0s)
-  -h, --help[=true|false]                help for mcp
-      --host string                      bind address for HTTP transport; beyond loopback it needs --auth-issuer, and on loopback without it every request carries the bearer printed at launch (default "127.0.0.1")
-      --index string                     organization index, as <registry>/pacto-index with no tag or digest: pacto impact and pacto ci read the consumers of a change from it (default <registry>/pacto-index from the provider reference; skipped when --root names the consumers) and pacto ci --publish writes its entries there; every other fleet command reads every service it lists as a published revision; none reads none
-      --k8s[=true|false]                 include live Pacto CRs, workloads and the calls a service mesh records from the current Kubernetes cluster
-      --local stringArray                local bundle root(s) to scan in --fleet mode (repeatable); over HTTP none unless set (default [.])
-      --mira-source stringArray          base URL of a Mira node whose service map supplies observed calls between services (repeatable)
-      --namespace string                 namespaces to read Pacto CRs from with --k8s, comma-separated (empty = all namespaces)
-      --oci stringArray                  registry reference to include as a published-baseline revision (repeatable)
-      --oidc-groups-claim string         ID token claim the API server takes the groups from; must match its claim mapping (default groups)
-      --oidc-groups-prefix string        prefix the API server puts before every group; must match its claim mapping
-      --oidc-username-claim string       ID token claim the API server takes the username from; must match its claim mapping (default sub)
-      --oidc-username-prefix string      prefix the API server puts before the username; must match its claim mapping (default the issuer URL and #, none for the email claim; - for none)
-      --owner-policy string              over HTTP: the mounted owner policy (the chart's declare block as policy.json) that names who may set a service owner in pacto_declare plans; refused over stdio, which reads it from the signed target snapshots
-      --port int                         port for HTTP transport (default 8585)
-      --publish[=true|false]             expose pacto_publish_plan and pacto_publish beside the authoring tools
-      --registry string                  with --fleet or --delivery over HTTP with --auth-issuer: the registry (<host>/<path>) pacto_declare writes a caller's draft to, with --declare-registry-config
-      --resource string                  with --auth-issuer: this endpoint's URL as clients reach it, served as protected-resource metadata (RFC 9728)
-      --review string                    with --fleet over HTTP with --auth-issuer: how people are reviewed: cluster asks once about every namespace and needs a ClusterRole; local asks in each --namespace only, which a namespaced Role grants, and then services without a namespace show to nobody (default "cluster")
-      --root stringArray                 contract root to discover a read-only catalog from: a local bundle path or an oci:// reference (repeatable)
-      --stats-read-registry string       with --fleet: the stats repository pacto_stats reads; it reads and never records. Over stdio the default is $PACTO_STATS_REGISTRY; over HTTP only this flag enables pacto_stats
-      --target-snapshot stringArray      signed target snapshot(s) to read targets from: an oci:// pacto-targets repository, or :cluster-<uid> tags or digests to pin the clusters CI expects (repeatable); pacto impact, pacto ci and pacto_impact on a stdio pacto mcp also take auto (the default: derived from the provider ref) and off
-      --target-state stringArray         offline target-state fixture file(s) supplying targets, for demos and tests; production targets arrive as signed EvidenceSets (repeatable)
-      --tf-state stringArray             a local Terraform or OpenTofu state file to read managed resources from (type, id and region only; repeatable)
-      --traces stringArray               OTLP/JSON trace file supplying runtime-observed dependency edges, folded into the snapshot as observed relationships (repeatable)
-  -t, --transport string                 transport type: stdio or http (default "stdio")
+      --allow-writes[=true|false]            expose mutating operations (POST/PUT/PATCH/DELETE) as tools
+      --audience string                      with --auth-issuer: the audience incoming tokens must carry (default --resource)
+      --auth stringArray                     credential for a security scheme as name=value (repeatable)
+      --auth-issuer string                   OpenID issuer whose bearer tokens every HTTP request must carry
+      --backstage-url string                 base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from PACTO_BACKSTAGE_TOKEN
+      --base-url string                      base URL for live invocation (overrides the OpenAPI servers[] URL)
+      --cache[=true|false]                   include every bundle in the local OCI cache as an offline baseline revision
+      --context stringArray                  kubeconfig context to read live Pacto CRs from, like --k8s for the current one; repeatable, each cluster read once
+      --dashboard-url string                 with --fleet: base URL of a Pacto dashboard; fleet answers then carry an href to each entity's page there, and a pacto_create_service draft the page a person signs it at
+      --declare-registry-config string       with --registry: a Docker config.json with push access to it, the only credential pacto_declare writes drafts with over HTTP; without the two pacto_declare only plans there
+      --delivery[=true|false]                expose the Pacto delivery tools over the ambient cluster
+      --delivery-namespace string            in --delivery mode: namespace Pacto delivery runs in, whose published identity policy (agent, break-glass and human groups, team prefix) says who is an agent and who may answer (default "pacto-delivery")
+      --delivery-trust string                the trust config delivery records (in --delivery mode), the golden paths pacto_create creates from and the target snapshots (the owner policy pacto_declare reads included) pacto_impact and --target-snapshot read are verified with (a PEM public key or a YAML trust config: the recorder's key for records, the operator's advertised installation key for a target snapshot, which verifies only under a key scoped to its cluster: streams ["<uid>/*/*"]; default $PACTO_DELIVERY_TRUST)
+      --detected string                      add what the operator detected as inferred rows, and the workloads it linked to a published contract as targets: k8s:<namespace>/<name> of its <release>-detected ConfigMap, or a file holding the same JSON (linked.json beside it holds the linked workloads)
+      --discover stringArray                 registry whose golden paths and offerings join the snapshot, as <registry>[/<path>] with no tag or digest: listed from <registry>/pacto-index, then _catalog (repeatable; pacto impact and pacto ci ignore it)
+      --evidence-url stringArray             base URL of an Evidence Server to consume its read-only operational-graph contribution over HTTP (repeatable)
+      --exchange-audience string             with --fleet or --delivery over HTTP with --auth-issuer: the audience to exchange for, one the apiserver accepts (default "pacto-cli")
+      --exchange-client-id string            with --fleet or --delivery over HTTP with --auth-issuer: the server's own OAuth client, which exchanges each caller's token for the cluster (RFC 8693); its secret comes from PACTO_MCP_EXCHANGE_CLIENT_SECRET
+      --external-catalog string              organization external catalog to merge over the default, as oci://REPOSITORY@sha256:DIGEST, else PACTO_EXTERNAL_CATALOG; a tag is refused
+      --feedback-file string                 write each pacto_feedback report as a run record to this file, for pacto stats publish, replacing the report it holds
+      --feedback-keep-message[=true|false]   with --feedback-file and no --feedback-registry: keep the report's message in the record, with secrets replaced by [redacted]; the message is untrusted input
+      --feedback-registry string             publish each pacto_feedback report as an unsigned run record to this stats repository, holding the message's length and a keyed digest, never the message; no environment variable sets it. Without it or --feedback-file a report lands in the server's audit log only
+      --fingerprints string                  a file (YAML or JSON) of the workload managers and promoters this installation runs, as the chart's fingerprints value: each promoter found reads promotion owned by <product> in the detected providers
+      --fleet[=true|false]                   expose read-only operational-graph (fleet) query tools
+      --freshness duration                   mark target evidence older than this as stale (the dashboard's window; 0 skips the check and every answer says so) (default 24h0m0s)
+  -h, --help[=true|false]                    help for mcp
+      --host string                          bind address for HTTP transport; beyond loopback it needs --auth-issuer, and on loopback without it every request carries the bearer printed at launch (default "127.0.0.1")
+      --index string                         organization index, as <registry>/pacto-index with no tag or digest: pacto impact and pacto ci read the consumers of a change from it (default <registry>/pacto-index from the provider reference; skipped when --root names the consumers) and pacto ci --publish writes its entries there; every other fleet command reads every service it lists as a published revision; none reads none
+      --k8s[=true|false]                     include live Pacto CRs, workloads and the calls a service mesh records from the current Kubernetes cluster
+      --local stringArray                    local bundle root(s) to scan in --fleet mode (repeatable); over HTTP none unless set (default [.])
+      --mira-source stringArray              base URL of a Mira node whose service map supplies observed calls between services (repeatable)
+      --namespace string                     namespaces to read Pacto CRs from with --k8s, comma-separated (empty = all namespaces)
+      --oci stringArray                      registry reference to include as a published-baseline revision (repeatable)
+      --oidc-groups-claim string             ID token claim the API server takes the groups from; must match its claim mapping (default groups)
+      --oidc-groups-prefix string            prefix the API server puts before every group; must match its claim mapping
+      --oidc-username-claim string           ID token claim the API server takes the username from; must match its claim mapping (default sub)
+      --oidc-username-prefix string          prefix the API server puts before the username; must match its claim mapping (default the issuer URL and #, none for the email claim; - for none)
+      --owner-policy string                  over HTTP: the mounted owner policy (the chart's declare block as policy.json) that names who may set a service owner in pacto_declare plans; refused over stdio, which reads it from the signed target snapshots
+      --port int                             port for HTTP transport (default 8585)
+      --publish[=true|false]                 expose pacto_publish_plan and pacto_publish beside the authoring tools
+      --registry string                      with --fleet or --delivery over HTTP with --auth-issuer: the registry (<host>/<path>) pacto_declare writes a caller's draft to, with --declare-registry-config
+      --resource string                      with --auth-issuer: this endpoint's URL as clients reach it, served as protected-resource metadata (RFC 9728)
+      --review string                        with --fleet over HTTP with --auth-issuer: how people are reviewed: cluster asks once about every namespace and needs a ClusterRole; local asks in each --namespace only, which a namespaced Role grants, and then services without a namespace show to nobody (default "cluster")
+      --root stringArray                     contract root to discover a read-only catalog from: a local bundle path or an oci:// reference (repeatable)
+      --stats-read-registry string           with --fleet: the stats repository pacto_stats reads; it reads and never records, and pacto_feedback records only with --feedback-registry. Over stdio the default is $PACTO_STATS_REGISTRY; over HTTP only this flag enables pacto_stats
+      --target-snapshot stringArray          signed target snapshot(s) to read targets from: an oci:// pacto-targets repository, or :cluster-<uid> tags or digests to pin the clusters CI expects (repeatable); pacto impact, pacto ci and pacto_impact on a stdio pacto mcp also take auto (the default: derived from the provider ref) and off
+      --target-state stringArray             offline target-state fixture file(s) supplying targets, for demos and tests; production targets arrive as signed EvidenceSets (repeatable)
+      --tf-state stringArray                 a local Terraform or OpenTofu state file to read managed resources from (type, id and region only; repeatable)
+      --traces stringArray                   OTLP/JSON trace file supplying runtime-observed dependency edges, folded into the snapshot as observed relationships (repeatable)
+  -t, --transport string                     transport type: stdio or http (default "stdio")
 ```
 
 The **default** server exposes the four authoring tools below and `pacto_capabilities`, which reports what the server serves. A bundle reference and four flags add tools or select a different server. See [Server modes](#server-modes) after this table:
@@ -3235,7 +3238,7 @@ pacto stats [flags]
   -h, --help[=true|false]             help for stats
       --index string                  organization index, as <registry>/pacto-index with no tag or digest: pacto impact and pacto ci read the consumers of a change from it (default <registry>/pacto-index from the provider reference; skipped when --root names the consumers) and pacto ci --publish writes its entries there; every other fleet command reads every service it lists as a published revision; none reads none
       --k8s[=true|false]              include live Pacto CRs, workloads and the calls a service mesh records from the current Kubernetes cluster
-      --kind stringArray              total only run records of this kind: diff, impact, publish, operation, coverage (repeatable)
+      --kind stringArray              total only run records of this kind: diff, impact, publish, operation, coverage, feedback (repeatable)
       --local stringArray             local bundle root(s) to scan (repeatable) (default [.])
       --mira-source stringArray       base URL of a Mira node whose service map supplies observed calls between services (repeatable)
       --namespace string              namespaces to read Pacto CRs from with --k8s, comma-separated (empty = all namespaces)

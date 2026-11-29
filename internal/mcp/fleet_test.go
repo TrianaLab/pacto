@@ -883,13 +883,14 @@ func TestFleetAttentionToolDescribesProvisioning(t *testing.T) {
 
 // TestFleetStatusToolNeverRecords pins that pacto_fleet_status has no
 // run-record path: only pacto fleet status, with its own flag, writes coverage.
+// pacto_stats reads records and pacto_feedback writes only feedback ones.
 func TestFleetStatusToolNeverRecords(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("glob: %v", err)
 	}
 	for _, f := range files {
-		if f == "stats.go" || strings.HasSuffix(f, "_test.go") {
+		if f == "stats.go" || f == "feedback.go" || strings.HasSuffix(f, "_test.go") {
 			continue
 		}
 		src, err := os.ReadFile(f)

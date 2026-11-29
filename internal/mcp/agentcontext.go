@@ -44,8 +44,8 @@ var toolFamilies = []toolFamily{
 			"pacto_delivery_record_verify", "pacto_delivery_caller", "pacto_delivery_inbox", "pacto_delivery_autonomy", "pacto_delivery_published",
 			"pacto_delivery_refusals", "pacto_delivery_trust"}},
 	{"Catalog", "read one revision of a discovered catalog by its full identity", []string{"pacto_catalog_revision"}},
-	{"This server", "what this server serves to you; on a bundle server, that bundle's own domain skills",
-		[]string{"pacto_capabilities", "pacto_skill"}},
+	{"This server", "what this server serves to you, a report on a tool or prompt that failed you and, on a bundle server, that bundle's own domain skills",
+		[]string{"pacto_capabilities", "pacto_feedback", "pacto_skill"}},
 }
 
 // remoteOnlyAbsent are the tools a server over HTTP never registers: they

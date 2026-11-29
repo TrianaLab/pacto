@@ -112,6 +112,9 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 			if err := checkFleetOnlyFlags(cmd, fleetMode); err != nil {
 				return err
 			}
+			if err := checkFeedbackFlags(cmd, publishMode || cmd.Flags().Changed("root")); err != nil {
+				return err
+			}
 			if err := checkTransportOnly(cmd, svc, s.transport, publishMode); err != nil {
 				return err
 			}
@@ -153,8 +156,12 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 	cmd.Flags().Bool("allow-writes", false, "expose mutating operations (POST/PUT/PATCH/DELETE) as tools")
 	cmd.Flags().Bool("fleet", false, "expose read-only operational-graph (fleet) query tools")
 	cmd.Flags().String("dashboard-url", "", "with --fleet: base URL of a Pacto dashboard; fleet answers then carry an href to each entity's page there, and a pacto_create_service draft the page a person signs it at")
-	cmd.Flags().String("stats-read-registry", "", "with --fleet: the stats repository pacto_stats reads; it reads and never records. "+
+	cmd.Flags().String("stats-read-registry", "", "with --fleet: the stats repository pacto_stats reads; it reads and never records, and pacto_feedback records only with --feedback-registry. "+
 		"Over stdio the default is $PACTO_STATS_REGISTRY; over HTTP only this flag enables pacto_stats")
+	cmd.Flags().String("feedback-registry", "", "publish each pacto_feedback report as an unsigned run record to this stats repository, holding the message's length and a keyed digest, never the message; "+
+		"no environment variable sets it. Without it or --feedback-file a report lands in the server's audit log only")
+	cmd.Flags().String("feedback-file", "", "write each pacto_feedback report as a run record to this file, for pacto stats publish, replacing the report it holds")
+	cmd.Flags().Bool("feedback-keep-message", false, "with --feedback-file and no --feedback-registry: keep the report's message in the record, with secrets replaced by [redacted]; the message is untrusted input")
 	cmd.Flags().Bool("delivery", false, "expose the Pacto delivery tools over the ambient cluster")
 	cmd.Flags().String("owner-policy", "", "over HTTP: the mounted owner policy (the chart's declare block as policy.json) that names who may set a service owner in pacto_declare plans; "+
 		"refused over stdio, which reads it from the signed target snapshots")
@@ -226,6 +233,7 @@ func mcpModes(cmd *cobra.Command, svc *app.Service, version string, args []strin
 	if len(args) > 0 {
 		m.Bundle, err = buildBundleMode(cmd, svc, version, args[0])
 	}
+	m.Feedback = mcpFeedbackSink(cmd, d)
 	return m, err
 }
 

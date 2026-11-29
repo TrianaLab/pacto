@@ -195,6 +195,7 @@ func fleetDetailRows() []surfaceRow {
 		alike("fleet explain", "pacto_fleet_explain", "GET /api/fleet/related", "", "kind", "list", "detail", "cursor", "page-size"),
 		changeTopicRows(),
 		agentFlowRows(),
+		feedbackRows(),
 		alike("fleet graph", "pacto_fleet_graph", "GET /api/fleet/services/{name}/graph", "", "direction", "revision", "target", "transitive"),
 	)
 }
@@ -223,6 +224,13 @@ func agentFlowRows() []surfaceRow {
 		{"fleet entities", "resource pacto://flows/offerings", "GET /api/fleet/entities", "the first page of the consumable offerings, where pacto_create_infrastructure starts"},
 		{"skills --for", "resource pacto://agent-context", "", "the docs site hosts the same text as llms.txt; the resource serves the variant for its own server"},
 	}
+}
+
+// feedbackRows are pacto_feedback's arguments: an agent's report on a tool
+// or prompt; a person has no twin.
+func feedbackRows() []surfaceRow {
+	return alike("", "pacto_feedback", "", "person only: a person reports through the issue tracker; the Metrics page counts agent reports",
+		"tool", "outcome", "code", "message", "correlation_id")
 }
 
 func impactRows() []surfaceRow {

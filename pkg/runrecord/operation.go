@@ -199,10 +199,16 @@ func validateNoCIFields(r Record) error {
 }
 
 func validateNoOperationFields(r Record) error {
-	return present([]field{
-		{"type", r.Type != ""}, {"verification", r.Verification != ""}, {"reason", r.Reason != ""},
+	return present(append(operationFields(r), field{"reason", r.Reason != ""}))
+}
+
+// operationFields are the fields only an operation record carries, but
+// reason, which a feedback record carries too.
+func operationFields(r Record) []field {
+	return []field{
+		{"type", r.Type != ""}, {"verification", r.Verification != ""},
 		{"delegated", r.Delegated}, {"heldFor", r.HeldFor != ""}, {"serviceDomain", r.ServiceDomain != ""},
 		{"stage", r.Stage != nil}, {"to", r.To != ""}, {"from", r.From != ""}, {"contract", r.Contract != ""},
 		{"gates", r.Gates != nil}, {"startedAt", r.StartedAt != ""}, {"finishedAt", r.FinishedAt != ""},
-	})
+	}
 }

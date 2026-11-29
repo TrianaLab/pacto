@@ -39,6 +39,9 @@ type Modes struct {
 	// State is what every server of this process shares (the snapshots
 	// cursors read); nil builds one for this server alone.
 	State *AgentState
+	// Feedback, when set, records each pacto_feedback report as a run
+	// record; nil keeps reports in the audit log only.
+	Feedback *FeedbackSink
 	// SessionID, when set, is the id of the one HTTP session this server
 	// answers: the session guard picks it before the session opens.
 	SessionID string
@@ -149,6 +152,7 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 			return nil, err
 		}
 	}
+	registerFeedback(server, version, state.feedback, m.Feedback)
 	registerCapabilitiesTool(server, a, m)
 	return server, nil
 }

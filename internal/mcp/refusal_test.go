@@ -64,6 +64,9 @@ var refusalCases = []refusalCase{
 	{"full", "pacto_fleet_search", map[string]any{"cursor": "garbage"}, refusal.CursorInvalid, "cursor"},
 	{"failing", "pacto_fleet_search", map[string]any{}, refusal.CallFailed, "pacto_fleet_search"},
 	{"unavailable", "broken", map[string]any{}, refusal.InterfaceUnavailable, "broken"},
+	{"full", "pacto_feedback", map[string]any{"tool": "pacto_nope", "outcome": "failed"}, refusal.ArgumentInvalid, "tool"},
+	{"full", "pacto_feedback", map[string]any{"tool": "pacto_schema", "outcome": "failed", "code": "Nope"}, refusal.ArgumentInvalid, "code"},
+	{"full", "pacto_feedback", map[string]any{"tool": "pacto_schema", "outcome": "failed", "message": strings.Repeat("x", 1025)}, refusal.ArgumentInvalid, "message"},
 }
 
 // pactifyCases are pacto_create's cluster argument checks, each over a

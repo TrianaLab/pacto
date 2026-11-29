@@ -180,3 +180,4 @@ InterfaceUnavailable
 CallFailed
 CursorExpired
 CursorInvalid
+FeedbackRateLimited

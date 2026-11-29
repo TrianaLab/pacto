@@ -2,10 +2,7 @@ package mcp
 
 import (
 	"context"
-	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -83,6 +80,9 @@ var writeTools = map[string]string{
 	"pacto_publish":                    "pacto_publish_plan",
 	"pacto_delivery_operation_propose": "pacto_delivery_get",
 	"pacto_delivery_cancel":            "pacto_delivery_get",
+	// A report changes no state to read back; pacto_stats counts the
+	// reports a registry destination holds.
+	"pacto_feedback": "pacto_stats",
 }
 
 // audited is logged, then codes what the handler answered: a refusal it
@@ -306,9 +306,7 @@ func argsDigest(req *mcpsdk.CallToolRequest) string {
 	if json.Unmarshal(raw, &v) == nil {
 		raw, _ = json.Marshal(v) // v came from JSON, so it encodes
 	}
-	m := hmac.New(sha256.New, auditKey)
-	m.Write(raw)
-	return "hmac-sha256:" + hex.EncodeToString(m.Sum(nil))
+	return keyedDigest(raw)
 }
 
 // readOnly annotates a tool that changes nothing. openWorld says it reads

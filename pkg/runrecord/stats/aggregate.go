@@ -3,6 +3,7 @@ package stats
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -165,6 +166,55 @@ type Stats struct {
 	Totals          *Metrics            `json:"totals,omitempty" doc:"Numbers over every record in the window; absent when there are none"`
 	Coverage        *runrecord.Coverage `json:"coverage,omitempty" doc:"The newest coverage record in the window; a level, never a sum. Absent when the window holds none"`
 	Groups          []Group             `json:"groups,omitempty" doc:"Numbers per group"`
+	Feedback        *Feedback           `json:"feedback,omitempty" doc:"The reports agents sent with pacto_feedback in the window, counted apart from every run; absent when there are none"`
+}
+
+// Feedback counts the reports agents sent with pacto_feedback. A report is
+// no run: it counts in no run number.
+type Feedback struct {
+	Reports int            `json:"reports" doc:"Reports in the window after retries of one report count once"`
+	Tools   []FeedbackTool `json:"tools" doc:"Reports per tool or prompt, alphabetical"`
+}
+
+// FeedbackTool counts one tool's or prompt's reports by outcome.
+type FeedbackTool struct {
+	Tool      string `json:"tool" doc:"The tool or prompt the reports are about"`
+	Failed    int    `json:"failed" doc:"Reports that say the call failed"`
+	Confusing int    `json:"confusing" doc:"Reports that say the answer confused the agent"`
+	Slow      int    `json:"slow" doc:"Reports that say the call was slow"`
+	Other     int    `json:"other" doc:"Reports of anything else"`
+}
+
+// feedbackOf counts the feedback entries by tool and outcome, nil for none.
+func feedbackOf(entries []Entry) *Feedback {
+	if len(entries) == 0 {
+		return nil
+	}
+	byTool := map[string]*FeedbackTool{}
+	for _, e := range entries {
+		r := e.Record
+		ft := byTool[r.Service]
+		if ft == nil {
+			ft = &FeedbackTool{Tool: r.Service}
+			byTool[r.Service] = ft
+		}
+		switch r.Outcome {
+		case "failed":
+			ft.Failed++
+		case "confusing":
+			ft.Confusing++
+		case "slow":
+			ft.Slow++
+		default:
+			ft.Other++
+		}
+	}
+	f := &Feedback{Reports: len(entries)}
+	for _, ft := range byTool {
+		f.Tools = append(f.Tools, *ft)
+	}
+	slices.SortFunc(f.Tools, func(a, b FeedbackTool) int { return strings.Compare(a.Tool, b.Tool) })
+	return f
 }
 
 // Aggregate totals set for q at now, as sc lets the caller see it. It does
@@ -177,8 +227,9 @@ func Aggregate(set RecordSet, q Query, sc Scope, now time.Time) *Stats {
 		st.Hidden.OtherClusters = sel.otherClusters
 	}
 	st.RecordsRead = len(sel.history)
-	entries, coverage := splitCoverage(sel.inWindow)
-	st.Runs, st.Coverage = len(entries), newestCoverage(coverage, q.Window.Until)
+	entries, coverage := splitKind(sel.inWindow, runrecord.KindCoverage)
+	entries, feedback := splitKind(entries, runrecord.KindFeedback)
+	st.Runs, st.Coverage, st.Feedback = len(entries), newestCoverage(coverage, q.Window.Until), feedbackOf(feedback)
 	if len(entries) > 0 {
 		m, changes := metricsOf(entries, sel.history)
 		m.ByActor = byActor(entries)
@@ -421,11 +472,14 @@ func limitations(st *Stats, set RecordSet, sc Scope, sel selection, truncatedBy 
 	if l := noRunsLimitation(st, set, c == fleet.CompletenessPartial); l != nil {
 		lims = append(lims, *l)
 	}
-	if st.Runs == 0 && st.Coverage == nil && c == fleet.CompletenessComplete {
+	if holdsNothing(st) && c == fleet.CompletenessComplete {
 		c = fleet.CompletenessEmpty
 	}
 	return lims, c
 }
+
+// holdsNothing reports an answer with no run, coverage or feedback record.
+func holdsNothing(st *Stats) bool { return st.Runs == 0 && st.Coverage == nil && st.Feedback == nil }
 
 // noRunsLimitation says why a window counts no run. When another limitation
 // already explains the zero (records skipped, cut off or outside the caller's

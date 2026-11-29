@@ -20,7 +20,7 @@ not counted.
 | Count | Tools | Aliases |
 |---|---|---|
 | Before the review | 49 | 0 |
-| After the review | 49 | 1 |
+| After the review | 50 | 1 |
 
 ## Naming pattern
 
@@ -110,6 +110,7 @@ with the same handler and annotations, and its description reads
 | `pacto_delivery_trust` | keep | Says who may publish a service. |
 | `pacto_delivery_undo_plan` | keep | Plans undoing an operation. |
 | `pacto_edit` | keep | Changes a contract file. |
+| `pacto_feedback` | keep | Added after the review: an agent reports a tool or prompt that failed or confused it; optional, rate limited and size bounded. |
 | `pacto_fleet_attention` | keep | Triage across the fleet, most severe first. |
 | `pacto_fleet_entities` | keep | Lists entities of every kind with filters and totals. |
 | `pacto_fleet_entity` | keep | One entity's full detail. |

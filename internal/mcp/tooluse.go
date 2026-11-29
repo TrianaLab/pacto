@@ -45,8 +45,10 @@ var toolUse = map[string]string{
 	"pacto_delivery_trust":     "Use it when you need who may publish a service and which signers wait for a person. Use pacto_delivery_published instead when you need which versions verified.",
 	"pacto_delivery_undo_plan": "Use it when an operation must be undone. Use pacto_delivery_cancel instead when the operation has not moved the pointer yet.",
 	"pacto_edit":               "Use it when a contract on disk exists and one of its sections must change. Use pacto_create instead when there is no contract yet.",
-	"pacto_fleet_attention":    "Use it when you triage what needs attention across the fleet, most severe first. Use pacto_fleet_explain instead when you need why one entity is in its state.",
-	"pacto_fleet_entities":     "Use it when you list services, owners, domains or offerings with filters and totals. Use pacto_fleet_search instead when you look services up by text.",
+	"pacto_feedback": "Use it when a tool or prompt of this server failed you, confused you or was slow and its maintainers should know. " +
+		"Use pacto_capabilities instead when you need what this server serves.",
+	"pacto_fleet_attention": "Use it when you triage what needs attention across the fleet, most severe first. Use pacto_fleet_explain instead when you need why one entity is in its state.",
+	"pacto_fleet_entities":  "Use it when you list services, owners, domains or offerings with filters and totals. Use pacto_fleet_search instead when you look services up by text.",
 	"pacto_fleet_entity": "Use it when you need one entity's full detail, provenance and placement. " +
 		"Use pacto_fleet_explain instead when you need everything related to it and the origin of each problem.",
 	"pacto_fleet_explain": "Use it when you need why an entity is in its state and everything related to it in one call. Use pacto_fleet_entity instead when you need its full detail.",
