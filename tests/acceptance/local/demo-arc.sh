@@ -214,7 +214,9 @@ if OUT="$(XDG_CACHE_HOME="$WORK/cache" HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY
 else
   pass "validate exits non-zero"
 fi
-assert_contains "$OUT" "PASS configuration-refs" "the configuration ref resolves and its stage passes"
+# The ref resolves to the offering, whose open parameter schema refuses the
+# values set on it (OfferingSchemaOpen), as the beat-13 transcript shows.
+assert_contains "$OUT" "ERROR [OfferingSchemaOpen] configurations[platform].values" "the configuration ref resolves and its open offering schema is refused"
 assert_contains "$OUT" "FAIL environments" "the environments stage fails on its own line"
 assert_contains "$OUT" "INFO  [CONTRACT_BEHIND]" "a behind contract says so even when it fails"
 assert_contains "$OUT" "storefront-web/v1.2.1/environments/production.yaml:5:3: ERROR [ENVIRONMENT_VALUES_INVALID]" "the error points at the line in the values file"
