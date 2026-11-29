@@ -467,7 +467,16 @@ func predict(in PlanInput, p *Plan) Prediction {
 	if frozen {
 		p.Conflicts = append(p.Conflicts, "StageFrozen: "+in.Status.FrozenReason)
 	}
+	// The promoter raises a provision only for a revision it can tell is
+	// running; one it cannot tell at admission (a Pacto re-evaluating, a
+	// pointer the Stage just moved) waits until it reads again.
+	unknownRunning := in.Spec.Type == TypeProvision && in.RunningWhy != ""
+	if unknownRunning {
+		p.Conflicts = append(p.Conflicts, "Pacto cannot tell the revision running in "+in.Stage.Environment+" yet: "+in.RunningWhy)
+	}
 	switch {
+	case unknownRunning:
+		return PredictWaits
 	case p.Floor.Human:
 		return PredictHeld
 	case frozen:
