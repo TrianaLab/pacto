@@ -299,3 +299,28 @@ func TestCheckRefusesInlineSensitive(t *testing.T) {
 		t.Fatalf("got %v", at)
 	}
 }
+
+// TestCheckAcceptsSecretReference: a sensitive parameter set to a Secret
+// reference, the shape the consume snippet writes, passes check inline and
+// per environment; a reference missing its key is still refused.
+func TestCheckAcceptsSecretReference(t *testing.T) {
+	ref := func(name string) string { return "{secretKeyRef: {name: " + name + ", key: password}}" }
+	tree := func(env string) map[string]string {
+		return map[string]string{
+			"pg/pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: postgresql, version: 16.1.0, offering: postgresql, owner: {team: t}}\nconfigurations:\n  - {name: default, schema: schema.json, required: false}\n",
+			"pg/schema.json": `{"type":"object","additionalProperties":false,"required":["password"],"properties":{"password":{"type":"string","writeOnly":true,"x-pacto-tier":"tunable"},` +
+				`"apiToken":{"type":"string","x-pacto-tier":"tunable"}}}`,
+			"orders/pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n  - {name: database, ref: ../pg, required: false, values: {password: " + ref("pg") + ", apiToken: " + ref("api") + "}}\n" +
+				"environments:\n  - {name: production, file: environments/production.yaml}\n",
+			"orders/environments/production.yaml": "database: {password: " + env + "}\n",
+		}
+	}
+	svc := NewService(&testutil.MockBundleStore{}, nil)
+	if res, err := svc.Validate(t.Context(), ValidateOptions{Path: writeTree(t, "orders", tree(ref("pg-prod")))}); err != nil || !res.Valid {
+		t.Fatalf("err=%v errors=%+v", err, res.Errors)
+	}
+	res, err := svc.Validate(t.Context(), ValidateOptions{Path: writeTree(t, "orders", tree("{secretKeyRef: {name: pg-prod}}"))})
+	if err != nil || res.Valid {
+		t.Fatalf("err=%v errors=%+v", err, res.Errors)
+	}
+}

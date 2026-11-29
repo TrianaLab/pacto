@@ -156,6 +156,28 @@ func TestCheckOfferingValuesRefusesSensitiveLiteral(t *testing.T) {
 	}
 }
 
+// TestCheckOfferingValuesAcceptsSecretReference: a sensitive field set to
+// a Secret reference is no literal and no violation, a writeOnly object
+// included; a per-environment reference still needs a tunable field, and
+// a malformed reference is still refused.
+func TestCheckOfferingValuesAcceptsSecretReference(t *testing.T) {
+	schema := decodeSchema(t, offeringValuesSchema)
+	ref := func(name string) map[string]any {
+		return map[string]any{"secretKeyRef": map[string]any{"name": name, "key": "k"}}
+	}
+	got := BlockFindings(schema, map[string]any{"password": ref("pg"), "admin": ref("admin"), "dbPassword": ref("db")},
+		map[string]map[string]any{"prod": {"password": ref("pg-prod")}}, nil, nil)
+	want := []wantRefusal{{finding.CodeTierNotTunable, "environments[prod].values.password", nil, nil}}
+	if !reflect.DeepEqual(short(got), want) {
+		t.Fatalf("got %#v\nwant %#v", short(got), want)
+	}
+	for _, bad := range []map[string]any{{"name": "pg"}, {"name": "<secret>", "key": "k"}, {"name": "pg", "key": "a/b"}} {
+		if got := BlockFindings(schema, map[string]any{"password": map[string]any{"secretKeyRef": bad}}, nil, nil, nil); len(got) == 0 {
+			t.Fatalf("%v passed", bad)
+		}
+	}
+}
+
 func TestCheckOfferingValuesNested(t *testing.T) {
 	schema := decodeSchema(t, offeringValuesSchema)
 	got := short(BlockFindings(schema, map[string]any{"tls": map[string]any{"mode": "strict", "mdoe": "x"}}, nil, nil, nil))

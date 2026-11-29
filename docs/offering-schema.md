@@ -22,8 +22,11 @@ acceptance, and its offering is never one you may consume.
 | Every `default` is inside its own field's type, enum, bounds and pattern | `DefaultOutOfRange` |
 | A consumer never writes a value inline for a `writeOnly` field or a field whose name holds `password`, `passwd`, `secret`, `token`, `key`, `credential`, `private` or `dsn`; the value is never echoed | `ParameterSensitive` |
 
-For a sensitive field, the [consume snippet](platform-offerings.md#consume-snippet)
-writes a `secretKeyRef` placeholder that names the Secret holding the value.
+A consumer sets a sensitive field to a Secret reference,
+`{secretKeyRef: {name: <secret>, key: <key>}}`, with a Secret name and key
+Kubernetes accepts. The [consume snippet](platform-offerings.md#consume-snippet)
+writes one with the placeholder `<secret>`, which `pacto validate` refuses
+until you name the Secret that holds the value.
 
 ## Keywords
 

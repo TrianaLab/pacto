@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -113,9 +114,14 @@ func (o offeringParams) violations(schema *jsonschema.Schema, values any, legacy
 // error kind of each violation of schema by values that parameterCode
 // covers, once per key for an undeclared field or a missing one; legacy
 // takes the others. A violation under a coded rule of doc (x-pacto-refusal,
-// see [refusalCode]) takes the rule's code, its kind a *ruleKind.
+// see [refusalCode]) takes the rule's code, its kind a *ruleKind. A
+// violation at or below a sensitive field set to a Secret reference is
+// none: the reference is how such a field is set (see [secretRefAt]).
 func eachParameter(doc any, schema *jsonschema.Schema, values any, legacy func(*jsonschema.ValidationError), fn func(code string, at []string, k jsonschema.ErrorKind)) {
 	for _, v := range schemaViolations(schema.Validate(values)) {
+		if secretRefAt(doc, values, v.InstanceLocation) {
+			continue
+		}
 		code, k := parameterCode(v), v.ErrorKind
 		if c, next, ok := refusalCode(doc, v.SchemaURL); ok {
 			code, k = string(c), &ruleKind{v.ErrorKind, next}
@@ -225,7 +231,8 @@ func untunablePaths(doc, given any, skip map[string]bool) [][]string {
 		if skip[paramKey(at)] {
 			return
 		}
-		if m, isMap := v.(map[string]any); isMap {
+		// A Secret reference sets its field whole, as one value.
+		if m, isMap := v.(map[string]any); isMap && (root || !secretRefAt(doc, given, at)) {
 			for _, k := range slices.Sorted(maps.Keys(m)) {
 				walk(append(slices.Clone(at), k), m[k], false)
 			}
@@ -299,7 +306,7 @@ func offeringFindings(o offeringParams, schema *jsonschema.Schema, defaults map[
 func (o offeringParams) sensitive(values any) []paramFinding {
 	var out []paramFinding
 	eachLeaf(values, func(at []string, v any) {
-		if v != nil && len(at) > 0 && writeOnlyAt(o.doc, at) {
+		if v != nil && len(at) > 0 && writeOnlyAt(o.doc, at) && !secretRefAt(o.doc, values, at) {
 			out = append(out, o.finding(string(finding.CodeParameterSensitive), at, "", nil))
 		}
 	})
@@ -435,6 +442,48 @@ func writeOnlyAt(doc any, path []string) bool {
 		}
 	}
 	return false
+}
+
+// secretRefAt reports whether path at lies at or below a sensitive node of
+// doc (writeOnly, or a key [schemax.SensitiveKey] names) that values sets
+// to a Secret reference (see isSecretRef): the shape block.InputSchema
+// gives a sensitive field and the consume snippet writes, never a literal.
+// ponytail: only check and the gates accept the reference; the adapter
+// passes values as they are, so a field whose XRD wants the literal fails
+// at apply. Resolve the reference there when an offering needs it.
+func secretRefAt(doc, values any, at []string) bool {
+	for i := 1; i <= len(at); i++ {
+		if (writeOnlyAt(doc, at[:i]) || schemax.SensitiveKey(at[i-1])) && isSecretRef(valueAt(values, at[:i])) {
+			return true
+		}
+	}
+	return false
+}
+
+// The names a Secret and its keys take in Kubernetes: a placeholder such
+// as the consume snippet's <secret> is neither.
+var (
+	secretName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$`)
+	secretKey  = regexp.MustCompile(`^[-._a-zA-Z0-9]{1,253}$`)
+)
+
+// isSecretRef reports whether v is {secretKeyRef: {name, key}} and nothing
+// else, with a Secret name and a key Kubernetes accepts.
+func isSecretRef(v any) bool {
+	m, _ := v.(map[string]any)
+	ref, _ := m["secretKeyRef"].(map[string]any)
+	name, _ := ref["name"].(string)
+	key, _ := ref["key"].(string)
+	return len(m) == 1 && len(ref) == 2 && secretName.MatchString(name) && secretKey.MatchString(key)
+}
+
+// valueAt is the value at path in v, nil when none.
+func valueAt(v any, path []string) any {
+	for _, k := range path {
+		m, _ := v.(map[string]any)
+		v = m[k]
+	}
+	return v
 }
 
 // joinValues is vals as "a, b".

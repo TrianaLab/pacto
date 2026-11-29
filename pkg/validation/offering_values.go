@@ -168,6 +168,9 @@ func (c *valueCheck) sensitive(prefix string, set map[string]any) map[string]boo
 	refused := map[string]bool{}
 	var walk func(at []string, v any)
 	walk = func(at []string, v any) {
+		if len(at) > 0 && secretRefAt(c.doc, set, at) {
+			return // set the way a sensitive field is set
+		}
 		if m, isMap := v.(map[string]any); isMap {
 			for _, k := range slices.Sorted(maps.Keys(m)) {
 				walk(append(slices.Clone(at), k), m[k])
