@@ -51,7 +51,7 @@ test.describe('WASM demo: provisioning', () => {
     await expect(row).toContainText('catalog-service');
     await expect(row).toContainText('Refused provision');
     await expect(row).toContainText('Signed record');
-    await expect(row).toContainText('ENVIRONMENT_VALUES_INVALID');
+    await expect(row).toContainText('ParameterOutOfRange');
     await expect(row.getByTestId('refused-next')).toContainText('change the values of configuration database in environment test');
     await expect(page.locator('#pv-refused')).toHaveText('Refused publishes, promotes and provisions');
     await axeClean(page, '[data-testid="refused-provision"]');
