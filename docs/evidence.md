@@ -9,10 +9,10 @@ flowchart LR
     %% caption: Traffic goes one way: the remote side signs and pushes, Pacto never connects out.
     accTitle: External evidence
     accDescr: A remote site signs an envelope and sends it to the Evidence Server, which accepts it under the trust config and stores it in your registry. Provider reports and extension capabilities arrive the same way. Pacto checks the evidence against the contract.
-    producer(["Remote site"]):::actor -- "signed envelope" --> server("Evidence Server"):::service
-    prov("Provider reports"):::external --> server
-    ext("Extension checks"):::unknown --> server
-    trust{{"Trust config"}}:::gate -.-> server
+    prov("Provider reports"):::external -.-> producer(["Remote site"]):::actor
+    ext("Extension checks"):::unknown -.-> producer
+    producer -- "signed envelope" --> server("Evidence Server"):::service
+    server -.-> trust{{"Trust config"}}:::gate
     server --> reg[("Registry")]:::registry
     reg --> pacto("Pacto checks it"):::core
 ```

@@ -11,8 +11,12 @@ flowchart LR
     pre("Prerequisites"):::service --> helm("helm install"):::core
     helm --> verify{{"Verify"}}:::gate
     verify --> bind("Bind a contract"):::core
-    upgrade[["Upgrade from 6.x"]]:::stage -.-> helm
-    uninstall("Uninstall"):::bad
+    subgraph other["Other paths"]
+        direction TB
+        upgrade[["Upgrade from 6.x"]]:::stage
+        uninstall("Uninstall"):::bad
+    end
+    upgrade -.-> helm
 ```
 
 The operator ships as a Helm chart and a controller image. Coordinates are on

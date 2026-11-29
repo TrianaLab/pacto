@@ -122,6 +122,8 @@ for (const width of [1440, 390]) {
 }
 
 test('the page stays accessible with a drawer open', async ({ page, request }) => {
+  // Every narrative page is diagram-first, so axe runs twice on each of them.
+  test.setTimeout(600_000);
   for (const path of await interactivePages(request)) {
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });

@@ -14,8 +14,8 @@ flowchart LR
     records --> reg[("Your registry")]:::registry
     reg --> stats("pacto stats"):::core
     reg --> metrics("Metrics page"):::service
-    who{{"Who sees what"}}:::gate -.-> metrics
-    demo("Try it in the demos"):::service -.-> metrics
+    metrics -.-> who{{"Who sees what"}}:::gate
+    metrics -.-> demo("Try it in the demos"):::service
 ```
 
 The [run record reference](run-record-reference.md) lists every field a record holds.

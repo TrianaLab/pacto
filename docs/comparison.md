@@ -112,7 +112,7 @@ when the source page covers the area and describes no such feature. A cell holds
 
 ## The table
 
-| | Versioned artifact | Semantic diff | Dependency graph | Transitive policy | Runtime verify | Deploys? | Source |
+| Tool | Versioned artifact | Semantic diff | Dependency graph | Transitive policy | Runtime verify | Deploys? | Source |
 |---|---|---|---|---|---|---|---|
 | **Score** | not verified | not verified | Partial | not verified | not verified | No | [Score specification](https://docs.score.dev/docs/score-specification/score-spec-reference/) |
 | **Crossplane Configuration** | ✅ | not verified | Partial | not verified | Partial | Yes | [Configurations](https://docs.crossplane.io/latest/packages/configurations/) |

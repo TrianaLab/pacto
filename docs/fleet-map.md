@@ -8,21 +8,13 @@ flowchart LR
     %% caption: One map for the whole fleet; zoom, group or focus, and the same answer from a terminal.
     accTitle: The fleet map
     accDescr: The fleet map zooms through levels, groups and filters what it shows, focuses on one service and lists what needs attention. It works by keyboard, stays fast on large fleets, and pacto fleet map gives the same answer.
-    map("Fleet map"):::core
-    subgraph views["On the map"]
-        direction TB
-        zoom("Zoom levels"):::service
-        group("Group by and show"):::service
-        focus("Focus on a service"):::service
-        attention{{"Attention list"}}:::gate
-    end
-    map --> zoom
-    map --> group
-    map --> focus
-    map --> attention
-    keys(["Keyboard"]):::actor -.-> map
+    keys(["Keyboard"]):::actor -.-> map("Fleet map"):::core
     large("Large fleets"):::cluster -.-> map
-    map --> term(["Terminal or agent"]):::agent
+    map --> zoom("Zoom levels"):::service
+    map --> group("Group by and show"):::service
+    zoom --> focus("Focus on a service"):::service
+    group --> attention{{"Attention list"}}:::gate
+    focus -.-> term(["Terminal or agent"]):::agent
 ```
 
 <div class="pd-details" markdown>

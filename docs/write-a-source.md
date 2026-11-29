@@ -13,7 +13,7 @@ flowchart LR
     tool --> reg[("Records")]:::registry
     tool --> ev("Evidence Server"):::service
     grant{{"Grant the producer"}}:::gate -.-> ev
-    tool --> offering("An offering"):::service
+    reg -.-> offering("An offering"):::service
     reg --> fleet("Fleet"):::core
     ev --> fleet
 ```

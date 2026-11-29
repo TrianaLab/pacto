@@ -9,12 +9,12 @@ flowchart LR
     accTitle: Plan, propose and approve
     accDescr: List candidates, plan a version, propose it with the plan's digest and approve it. A plan can name a consumer to ship first. Pacto raises its own operations for a new publisher or a provision. Roles decide who may do what, and a change can be cancelled or rolled back.
     cand("candidates"):::service --> plan("plan"):::core
+    raised("Raised by Pacto"):::core --> plan
     plan --> propose("propose"):::core
+    plan -.-> first[["Consumer first"]]:::stage
     propose --> approve{{"approve"}}:::gate
-    plan -.-> first[["Ship a consumer first"]]:::stage
-    raised("Raised by Pacto"):::core --> approve
-    who(["Who may do what"]):::actor -.-> approve
     approve --> cancel("Cancel or roll back"):::bad
+    approve -.-> who(["Who may do what"]):::actor
 ```
 
 Setting up a Stage is in

@@ -13,7 +13,7 @@ flowchart LR
         deps("Who calls whom"):::service
         health("What is wrong"):::bad
         impact{"What breaks"}:::gate
-        deliv[["Changes and delivery"]]:::stage
+        deliv[["Delivery"]]:::stage
     end
     own --> opgraph("Operational graph"):::core
     deps --> opgraph

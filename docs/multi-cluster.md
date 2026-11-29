@@ -12,9 +12,15 @@ flowchart LR
     signin(["Sign-in cluster"]):::actor --> sees(["What you see"]):::actor
     read --> sees
     sees -.-> hidden("Hidden clusters"):::unknown
-    read --> status{{"Status and filter"}}:::gate
-    read --> across("Across clusters"):::cluster
-    across --> records[("Operation records")]:::registry
+    subgraph per["Per cluster"]
+        direction TB
+        status{{"Status and filter"}}:::gate
+        across("Across clusters"):::cluster
+        records[("Operation records")]:::registry
+    end
+    read --> status
+    read --> across
+    across --> records
 ```
 
 Keys and cluster names are covered in

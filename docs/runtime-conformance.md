@@ -9,12 +9,12 @@ flowchart LR
     %% caption: The kernel watches the service's connections, and every check ends kept, broken or don't know.
     accTitle: Runtime conformance
     accDescr: Your service runs under pacto run, pacto agent or the Kubernetes node agent. The kernel watcher sees its listeners and connections, and Pacto answers kept, broken or don't know. Some fields stay unverified off Kubernetes.
-    svc("Your service"):::service --> watcher("Kernel watcher"):::core
-    run("pacto run"):::core --> watcher
-    ways("Three ways to run it"):::cluster -.-> run
-    req{{"Requirements"}}:::gate -.-> watcher
-    watcher --> verdict{{"Kept, broken, unknown"}}:::gate
-    offk8s("Off Kubernetes"):::unknown -.-> verdict
+    ways("Three ways"):::cluster -.-> run("pacto run"):::core
+    run --> watcher("Kernel watcher"):::core
+    svc("Your service"):::service --> watcher
+    watcher -.-> req{{"Requirements"}}:::gate
+    watcher --> verdict{{"Verdict"}}:::gate
+    verdict -.-> offk8s("Off Kubernetes"):::unknown
 ```
 
 <div class="pd-details" markdown>
@@ -67,7 +67,7 @@ has the full guide.
 All three run the same watcher and the same evaluation; they differ in what
 they watch and where the answer goes.
 
-| | `pacto run` | `pacto agent` | Kubernetes node agent |
+| Question | `pacto run` | `pacto agent` | Kubernetes node agent |
 | --- | --- | --- | --- |
 | What it watches | one command and its child processes | every workload on one host: containers, systemd units, processes | every pod on every node |
 | How you name the workload | `--bind` and `--dep` flags | Docker labels or a bindings file | the `Pacto` resource and its Service, or nothing: the running image digest or the `pacto.trianalab.io/contract` annotation [links a published contract](integrations/kubernetes/linked-workloads.md) |

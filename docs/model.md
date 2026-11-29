@@ -176,11 +176,11 @@ flowchart LR
         k8s("Kubernetes<br/>collector"):::cluster
         custom("Custom<br/>collector"):::external
     end
-    watcher --> evidence
+    watcher --> evidence("Evidence"):::service
     watcher -.-> k8s
     k8s --> evidence
     custom -.-> evidence
-    evidence --> compare
+    evidence --> compare{{"Pacto compares"}}:::gate
 ```
 
 <div class="pd-details" markdown>

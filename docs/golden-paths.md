@@ -9,12 +9,12 @@ flowchart LR
     accTitle: A service from a golden path
     accDescr: The platform team publishes a golden path. A developer finds it and creates a service with pacto init --from, or the dashboard or an agent does. Trust and plugins apply on creation, delivery is planned, and the fleet follows the new service.
     publish[("Publish a path")]:::registry --> find("Find one"):::service
-    find --> create("pacto init --from"):::core
+    find --> trust{{"Trust"}}:::gate
+    trust --> create("pacto init --from"):::core
     ui(["Dashboard or agent"]):::agent --> create
-    trust{{"Trust"}}:::gate -.-> create
-    plugins("Plugins"):::external -.-> create
     create --> deliv[["Plan its delivery"]]:::stage
-    create --> follow("Follow the creation"):::service
+    create --> plugins("Plugins"):::external
+    deliv --> follow("Follow the creation"):::service
 ```
 
 This guide follows the `http-service` path of the

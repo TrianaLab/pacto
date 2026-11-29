@@ -8,13 +8,26 @@ flowchart LR
     %% caption: Three ways in, one check that you run the release you expect.
     accTitle: Installing Pacto
     accDescr: Install with the script, with go install or from source, verify with pacto version, then update or uninstall. Every release artifact ships with signatures, provenance or checksums.
-    script("Installer script"):::core --> verify{{"pacto version"}}:::gate
-    go("go install"):::external --> verify
-    src("From source"):::service --> verify
-    verify --> update("Update"):::core
-    verify --> uninstall("Uninstall"):::service
-    supply[("Signatures")]:::registry -.-> script
-    versions("Versions"):::service -.-> verify
+    subgraph ways["Three ways in"]
+        direction TB
+        script("Installer script"):::core
+        go("go install"):::external
+        src("From source"):::service
+    end
+    script --> verify{{"pacto version"}}:::gate
+    go --> verify
+    src --> verify
+    subgraph after["Then"]
+        direction TB
+        update("Update"):::core
+        uninstall("Uninstall"):::service
+        versions("Versions"):::service
+        supply[("Signatures")]:::registry
+    end
+    verify --> update
+    verify --> uninstall
+    verify -.-> versions
+    verify -.-> supply
 ```
 
 ```bash

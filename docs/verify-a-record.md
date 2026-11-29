@@ -9,13 +9,24 @@ flowchart LR
     %% caption: Three things from the team that runs Pacto, then every check runs with standard tools.
     accTitle: Verify a record
     accDescr: Learn what a record says and where records live, get the public key, check one record, then the whole history, who ran an exam and who signed a version or a golden path. Known limits apply to the history.
-    says("What a record says"):::service -.-> one{{"Check one record"}}:::gate
-    where[("Where records live")]:::registry --> one
-    key("Public key"):::core --> one
+    subgraph need["What you need"]
+        direction TB
+        where[("Where they live")]:::registry
+        key("Public key"):::core
+    end
+    says("What it says"):::service -.-> one{{"Check one record"}}:::gate
+    where --> one
+    key --> one
     one --> history{{"Whole history"}}:::gate
-    history --> exam("Who ran an exam"):::service
-    history --> signed("Who signed it"):::service
-    limits("Known limits"):::unknown -.-> history
+    subgraph then["Then check"]
+        direction TB
+        exam("Who ran an exam"):::service
+        signed("Who signed it"):::service
+        limits("Known limits"):::unknown
+    end
+    history --> exam
+    history --> signed
+    history -.-> limits
 ```
 
 This page is for an auditor or security reviewer. The full detail is in
