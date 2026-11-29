@@ -59,9 +59,40 @@
   const bounds = $derived(timeBounds(params.range, Date.now(), '30d'));
   const inRange = $derived(days.filter((d) => (bounds.from === undefined || d.day + 86_400_000 > bounds.from) && (bounds.to === undefined || d.day < bounds.to)).reduce((n, d) => n + d.count, 0));
 
-  const lists = $derived(page ? chains(page.events, params.problems === '1') : []);
-  const problems = $derived((page?.events ?? []).filter(isProblem).length);
-  const focused = $derived(params.focus ? (page?.events ?? []).find((e) => e.digest === params.focus) ?? null : null);
+  // Chain pages older history on the reader's ask ("Load older", by cursor): the older
+  // pages stay below the first one, which live ticks refresh in place.
+  let older = $state.raw([]);
+  let olderNext = $state('');
+  let olderBusy = $state(false);
+  let olderError = $state('');
+  let olderFor = '';
+  $effect(() => { if (question !== olderFor) { olderFor = question; older = []; olderNext = ''; olderError = ''; } });
+  const events = $derived.by(() => {
+    if (!page) return [];
+    if (!older.length) return page.events;
+    const head = new Set(page.events.map((e) => e.digest));
+    return [...page.events, ...older.filter((e) => !head.has(e.digest))];
+  });
+  const nextOlder = $derived(older.length ? olderNext : page?.next ?? '');
+  async function loadOlder() {
+    const asked = question;
+    olderBusy = true;
+    olderError = '';
+    try {
+      const p = await api.audit({ ...query, limit: 500, cursor: nextOlder });
+      if (asked !== question) return;
+      older = [...older, ...p.events];
+      olderNext = p.next ?? '';
+    } catch (e) {
+      if (asked === question) olderError = e?.message || 'Reading older events failed.';
+    } finally {
+      olderBusy = false;
+    }
+  }
+
+  const lists = $derived(page ? chains(events, params.problems === '1') : []);
+  const problems = $derived(events.filter(isProblem).length);
+  const focused = $derived(params.focus ? events.find((e) => e.digest === params.focus) ?? null : null);
   const cmd = $derived(auditCommand(params));
 
   const href = (e) => (e.object ? `#/fleet/services/${encodeURIComponent(e.object)}` : fleetSourcesUrl());
@@ -79,7 +110,7 @@
     saved = saveView({ name, hash: auditUrl({ ...params, cursor: '', focus: '' }) });
     savedNote = `Saved the view "${name}".`;
   }
-  const near = $derived(focused && chainView && page ? neighbours(page.events, focused) : {});
+  const near = $derived(focused && chainView && page ? neighbours(events, focused) : {});
 
   let exporting = $state('');
   let exportError = $state('');
@@ -218,7 +249,7 @@
           <dt>repository</dt><dd><bdi>{focused.registry}/{focused.repository}</bdi></dd>
         </dl>
         {#if !focused.subject}
-          {@const refs = page.events.filter((x) => x.subject === focused.digest)}
+          {@const refs = events.filter((x) => x.subject === focused.digest)}
           {#if refs.length}
             <h3 class="t-label">Referrers on this page <span class="more">{refs.length}</span></h3>
             <ul class="aud-refs">{#each refs as r (r.digest)}<li><a href={auditUrl({ ...params, focus: r.digest })}>{r.action || kindLabel(r.kind)}</a> <span class="more">{actorParts(r.actor).who} · {shortDigest(r.digest)}</span></li>{/each}</ul>
@@ -241,7 +272,7 @@
       <p class="empty" data-testid="audit-empty">No event matches these filters.</p>
     {:else if chainView}
       <section class="ch" aria-labelledby="ch-h" data-testid="audit-chain">
-        <h2 id="ch-h" class="t-subsection-title">{countOf(lists.length, 'chain')} <span class="more">on this page</span></h2>
+        <h2 id="ch-h" class="t-subsection-title">{countOf(lists.length, 'chain')} <span class="more">{older.length ? 'loaded so far' : 'on this page'}</span></h2>
         <p class="more">Each block is addressed by its digest; referrers hang below the digest they refer to, and a break says why.</p>
         <p class="ch-keys">
           <Button size="sm" role="button" aria-pressed={params.problems === '1'} href={auditUrl({ ...params, problems: params.problems === '1' ? '' : '1' })}>Only problems</Button>
@@ -285,6 +316,12 @@
             {/if}
           </section>
         {/each}
+        {#if nextOlder}
+          <p class="aud-pages">
+            <Button size="sm" onclick={loadOlder} disabled={olderBusy} data-testid="audit-chain-older">{olderBusy ? 'Loading older…' : 'Load older'}</Button>
+            {#if olderError}<span class="more" role="alert">{olderError}</span>{/if}
+          </p>
+        {/if}
       </section>
     {:else}
       <section aria-labelledby="aud-h" data-testid="audit-stream">

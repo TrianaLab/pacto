@@ -73,6 +73,19 @@ describe('AuditView', () => {
     done();
   });
 
+  it('pages older history into the chain with Load older, by cursor', async () => {
+    auditFn.mockResolvedValueOnce({ ...page, next: 'c1' });
+    auditFn.mockResolvedValueOnce({ ...page, events: [ev({ digest: d('0'), action: 'published', tags: ['0.9.0'], time: '2026-11-10T10:00:00Z' })], next: '' });
+    const { target, done } = render({ show: 'chain' });
+    await vi.waitFor(() => expect(q(target, 'audit-chain-older')).not.toBeNull());
+    (q(target, 'audit-chain-older') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(q(target, 'audit-chain')!.textContent).toContain('0.9.0'));
+    expect(auditFn).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'c1', limit: 500 }));
+    expect(q(target, 'audit-chain-older')).toBeNull();
+    expect(q(target, 'audit-chain')!.textContent).toContain('loaded so far');
+    done();
+  });
+
   it('says Unknown for a registry it could not read, never an empty list', async () => {
     const { target, done } = render({ registry: 'harbor.labs.acme.io' });
     await vi.waitFor(() => expect(q(target, 'audit-unknown')).not.toBeNull());
