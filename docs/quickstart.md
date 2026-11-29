@@ -7,18 +7,23 @@ search:
 
 # Quickstart
 
-Catch a breaking change before it ships and see which consumer it breaks, in
-five short steps on your machine. You need no account, registry or cluster.
-
-You write a [contract](glossary.md#contract) for `orders`, give it two
-consumers, then break one of them and let Pacto name it:
+Catch a breaking change before it ships and see which consumer it breaks, in five short steps on your machine. You need no account, registry or cluster.
 
 ```mermaid
 flowchart LR
-    %% caption: One breaking release gets two verdicts, one per consumer and the range it accepts.
-    checkout("checkout<br/>accepts ^1.0.0"):::bad -->|"✕ incompatible"| orders("orders 2.0.0<br/>BREAKING"):::core
-    reporting("reporting<br/>accepts >=1.0.0"):::service -->|"✓ compatible"| orders
+    %% caption: Five steps from an empty folder to the consumer a change breaks.
+    accTitle: Quickstart in five steps
+    accDescr: Install Pacto, write a contract for orders, add two consumers, make a breaking change to orders and find which consumer it breaks.
+    install("Install Pacto"):::core --> write("Write a contract"):::service
+    write --> consumers("Add two consumers"):::service
+    consumers --> breakit("Break orders"):::bad
+    breakit --> impact{{"Who breaks"}}:::gate
 ```
+
+You write a [contract](glossary.md#contract) for `orders`, give it two consumers, then break one of them and let Pacto name it.
+
+<div class="pd-details" markdown>
+<section data-for="install" data-kicker="Step 1 of 5" markdown>
 
 ## Step 1 of 5: Install Pacto
 
@@ -30,6 +35,9 @@ curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/scripts/get-pa
 
 [Installation](installation.md) covers the other ways to install and how to
 verify the binary.
+
+</section>
+<section data-for="write" data-kicker="Step 2 of 5" markdown>
 
 ## Step 2 of 5: Write a contract
 
@@ -53,6 +61,9 @@ orders is valid (service.version not declared)
 other and your platform's policies. The
 [contract reference](contract-reference/validation.md#validation-layers) lists
 every rule.
+
+</section>
+<section data-for="consumers" data-kicker="Step 3 of 5" markdown>
 
 ## Step 3 of 5: Add a version, an API and two consumers
 
@@ -98,6 +109,9 @@ dependencies:
 `checkout` accepts any 1.x version. `reporting` accepts 1.0.0 and everything
 after it.
 
+</section>
+<section data-for="breakit" data-kicker="Step 4 of 5" markdown>
+
 ## Step 4 of 5: Make a breaking change
 
 Copy `orders` to `orders-v2`, set `version: 2.0.0` in `orders-v2/pacto.yaml`
@@ -116,6 +130,9 @@ breaking changes detected
 
 The command exits 1 on a breaking change, so a CI job that runs it fails and
 a branch protection rule blocks the merge.
+
+</section>
+<section data-for="impact" data-kicker="Step 5 of 5" markdown>
 
 ## Step 5 of 5: Find the affected consumers
 
@@ -151,6 +168,9 @@ about where the services run, so Pacto reports what it cannot see instead of
 calling the change safe.
 [Release gate and exit status](impact.md#release-gate-and-exit-status)
 explains the three outcomes.
+
+</section>
+</div>
 
 ## Next
 

@@ -38,10 +38,11 @@ IMAGE := ghcr.io/trianalab/pacto/dashboard
 # Local docs preview includes the in-browser WASM dashboard demo at /demo/.
 DOCS_DEMO := docs/demo
 
-# The docs site serves its own Mermaid rather than fetching one from a CDN, so
-# every mkdocs build needs the frontend's pinned copy staged into the site by
-# release/scripts/mkdocs_mermaid_hook.py. A real file target, not .PHONY: present
-# means installed, so this costs nothing once node_modules exists.
+# The docs site draws its diagrams at build time with the frontend's pinned
+# Mermaid and Playwright (release/scripts/mkdocs_mermaid_hook.py), so every mkdocs
+# build needs that package installed; the renderer installs its own Chromium.
+# A real file target, not .PHONY: present means installed, so this costs nothing
+# once node_modules exists.
 MERMAID_RUNTIME := pkg/dashboard/frontend/node_modules/mermaid/dist/mermaid.min.js
 $(MERMAID_RUNTIME): pkg/dashboard/frontend/package-lock.json
 	cd pkg/dashboard/frontend && npm ci --ignore-scripts --no-audit --no-fund

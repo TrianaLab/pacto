@@ -17,7 +17,9 @@
 # not yet merged into this branch that the row's target content depends on);
 # reason (why a keep row stays as is); visual (set only on a narrative page
 # with no diagram, screenshot or short console output in its first screen, to
-# say why: the 2026-11-28 readability amendment).
+# say why: the 2026-11-28 readability amendment); interactive (true once the
+# page is diagram-first: its diagrams' boxes and labelled arrows all open
+# details, the 2026-11-29 amendment, checked by docs_lint leg (i)).
 #
 # Baseline: branch feat/494-docs-cut at d2499224b, cut early from
 # feat/452-adoption-w8 (waves 5-7 plus the closed wave-8 stories 512-S5,
@@ -160,6 +162,7 @@
   pending: '#600'
   visual: 'the hero of overrides/home.html renders above the body: the impact graph as an SVG and the pacto impact terminal;
     the body''s first fenced block is the two-line contract.'
+  interactive: true
 - path: docs/examples/compose-demo.md
   type: guide
   audience: newcomer
@@ -293,6 +296,7 @@
   phase: P4
   done: true
   pending: 515-S12 P6a (TODO(494-rebase) marker for the core 5.x line)
+  interactive: true
 - path: docs/ask-your-organization.md
   type: guide
   audience: all
@@ -428,6 +432,7 @@
   phase: P5
   done: true
   pending: null
+  interactive: true
 - path: docs/investigate-a-problem.md
   type: guide
   audience: all
@@ -445,6 +450,7 @@
   phase: P5
   done: true
   pending: 510-S10
+  interactive: true
 - path: docs/pactify-decide.md
   type: guide
   audience: developer
@@ -750,6 +756,7 @@
   phase: P7
   done: false
   pending: null
+  interactive: true
 - path: integrations/kubernetes/docs/quickstart.md
   type: guide
   audience: platform
@@ -1258,6 +1265,7 @@
   phase: P10
   done: false
   pending: null
+  interactive: true
 - path: docs/dashboard-docker.md
   type: reference
   audience: platform
@@ -1810,6 +1818,7 @@
     markers
   reason: 'P5c wrote it from the 2026-11-28 OCIOps amendment; P7''s From GitOps to OCIOps (511-S9) links it for the model
     instead of being canonical for ociops.'
+  interactive: true
 - path: docs/operational-graph-clusters.md
   type: reference
   audience: all
@@ -1963,6 +1972,7 @@
   phase: P13
   done: false
   pending: null
+  interactive: true
 - path: docs/plugins.md
   type: reference
   audience: platform

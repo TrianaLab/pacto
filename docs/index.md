@@ -12,43 +12,38 @@ hide:
 
 ## See, gate, deliver { #see-gate-deliver }
 
-Every change an agent or a person makes goes through the same three rungs.
-Start on the first and climb when you are ready.
+Every change an agent or a person makes takes the same path: see what it touches, gate it against who it breaks, then deliver it.
 
 ```mermaid
 flowchart LR
   %% caption: Start with the first step and add the next when you are ready.
+  accTitle: See, gate, deliver
+  accDescr: An agent or a person asks Pacto what runs, the change is gated against its consumers, a cleared change is delivered through Stages and a change that breaks someone or cannot be judged goes to a person.
   ask(["Agent or person"]):::actor -- "asks" --> see("See what runs"):::core
   see -- "who it affects" --> gate{{"Gate the change"}}:::gate
   gate -- "cleared" --> deliver[["Deliver in Stages"]]:::stage
   gate -- "breaks or unknown" --> decide(["A person decides"]):::actor
 ```
 
-- **See what runs.** Pacto reads your contracts, registries and clusters and
-  answers who owns a service, what it calls and what runs where. Every answer
-  says what is declared, observed or inferred.
-- **Gate every change.** Each dependency records the versions it accepts, so a
-  change gets a verdict per consumer before it ships. What Pacto cannot
-  observe is Unknown, never counted as fine.
-- **Deliver through Stages.** When you opt in, Pacto promotes the versions the
-  contracts clear and holds the rest for a person to decide.
+<div class="pd-details" markdown>
+<section data-for="ask" data-kicker="Who changes" markdown>
 
-## Two ways to run it { #two-ways-to-run-it }
+## An agent or a person
 
-<!-- TODO(494-rebase): 511-S9 renames profile idp to platform; write profile: platform (and its values) here once it lands. -->
+Every change starts here: a person in the dashboard or the CLI, or an agent over MCP. Both take the same path and meet the same checks.
 
-Both ways are stable and get the same three rungs:
+For agents
+:   `pacto mcp --fleet`
 
-- **On top of your platform.** Pacto sits on the platform you already run,
-  public such as Port, Humanitec or Backstage or one your organization built
-  in house.
-- **Platform mode.** When you have no platform, platform mode (`profile: idp`)
-  provisions infrastructure through Crossplane and Flux applies every version.
+- [Connect an agent over MCP](mcp-integration.md)
+- [Try the live demo](examples/dashboard-demo.md)
 
-Either way your registry is the source of truth, a model called OCIOps: signed
-artifacts and evidence decide what runs where, and Git is optional.
+</section>
+<section data-for="see" data-kicker="Step one" markdown>
 
-## A contract { #a-contract }
+## See what runs
+
+Pacto reads your contracts, registries and clusters and answers who owns a service, what it calls and what runs where. Every answer says what is declared, observed or inferred.
 
 A contract is one YAML file per service. Two lines make a valid one:
 
@@ -57,7 +52,20 @@ pactoVersion: "2.6"
 service: {name: checkout}
 ```
 
-Each dependency records the versions of it this service accepts:
+In the CLI
+:   `pacto fleet search`
+
+For agents
+:   `pacto_fleet_search`
+
+- [The operational graph](operational-graph.md)
+
+</section>
+<section data-for="gate" data-kicker="Step two" markdown>
+
+## Who breaks when a dependency ships a new version
+
+Each dependency records the versions of it a service accepts, so a change gets a verdict per consumer before it ships:
 
 ```yaml title="pacto.yaml"
 pactoVersion: "2.6"
@@ -67,10 +75,7 @@ dependencies:
     compatibility: "^2.0.0"            # the auth versions checkout accepts
 ```
 
-## Who breaks when a dependency ships a new version
-
-When auth is about to ship 3.0, `pacto impact` reads each consumer's range and
-answers per consumer:
+When auth is about to ship 3.0, `pacto impact` reads each consumer's range and answers per consumer:
 
 ```console
 $ pacto impact ./auth-2.1.0 ./auth-3.0.0 --local .
@@ -91,6 +96,90 @@ Release gate: unverified
 unverified: the change is BREAKING and 2 consumers depend on auth, but none is shown to be both incompatible and running. Review each consumer, and add a source that knows where services run (for example --target-state) to tell deployed impact apart
 ```
 
-`direct` means each consumer declares auth itself and `contractual` means the
-verdict comes from the declared ranges alone. Nothing in the folder says where
-the consumers run, so the release gate is `unverified` and the command exits 2.
+`direct` means each consumer declares auth itself and `contractual` means the verdict comes from the declared ranges alone. Nothing in the folder says where the consumers run, so the release gate is `unverified` and the command exits 2. What Pacto cannot observe is Unknown, never counted as fine.
+
+In the CLI
+:   `pacto impact`
+
+For agents
+:   `pacto_impact`
+
+- [Impact analysis](impact.md)
+
+</section>
+<section data-for="deliver" data-kicker="Step three" markdown>
+
+## Two ways to run it
+
+When you opt in, Pacto promotes the versions the contracts clear through your Stages and holds the rest for a person to decide. Both ways to run it are stable and get the same three rungs:
+
+<!-- TODO(494-rebase): 511-S9 renames profile idp to platform; write profile: platform (and its values) here once it lands. -->
+
+- **On top of your platform.** Pacto sits on the platform you already run, public such as Port, Humanitec or Backstage or one your organization built in house.
+- **Platform mode.** When you have no platform, platform mode (`profile: idp`) provisions infrastructure through Crossplane and Flux applies every version.
+
+Either way your registry is the source of truth, a model called OCIOps: signed artifacts and evidence decide what runs where, and Git is optional.
+
+In the CLI
+:   `pacto delivery plan`
+
+For agents
+:   `pacto_delivery_operation_plan`
+
+- [Delivery](integrations/kubernetes/delivery.md)
+- [OCIOps](ociops.md)
+
+</section>
+<section data-for="decide" data-kicker="Held for a person" markdown>
+
+## A person decides
+
+A change that would break a consumer, or that a check could not judge, waits for the teams it affects. They approve, reject or accept the unknown. The person who asked cannot approve their own change.
+
+In the CLI
+:   `pacto delivery approve`
+
+For agents
+:   Agents read the answer with `pacto_delivery_record_get`. No tool approves.
+
+- [Why you were asked](pactify-decide.md#why-you-were-asked)
+
+</section>
+<section data-for="ask-to-see" data-kicker="Arrow" markdown>
+
+## Asks the graph
+
+Before anything moves, the change is read against the operational graph: the service, its consumers and the places each runs.
+
+For agents
+:   `pacto_fleet_neighborhood`
+
+</section>
+<section data-for="see-to-gate" data-kicker="Arrow" markdown>
+
+## Who it affects
+
+The graph hands the gate every consumer of the changed service, the range each accepts and whether it runs anywhere Pacto can see. A partial answer stays partial: a missing consumer means unknown.
+
+</section>
+<section data-for="gate-to-deliver" data-kicker="Arrow" data-tone="ok" markdown>
+
+## Cleared
+
+No consumer breaks and every check could judge the change. On an automatic level the Stage promotes it with no person asked.
+
+- [The autonomy ladder](autonomy.md)
+
+</section>
+<section data-for="gate-to-decide" data-kicker="Arrow" data-tone="bad" markdown>
+
+## Breaks or unknown
+
+A consumer that does not accept the new version, or a check that answered Unknown, sends the change to a person. Unknown is reported as unknown and is never counted as safe.
+
+- [What Unknown means](integrations/kubernetes/delivery.md#what-unknown-means)
+
+</section>
+</div>
+
+Pacto runs on top of the platform you already run, or in platform mode when you have none.

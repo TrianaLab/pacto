@@ -21,14 +21,17 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 const CORE = {
   path: '/operational-graph/',
   diagrams: [
-    ['Operational graph', 'Evidence Server', 'Live Kubernetes', 'Agents'],
-    ['EvidenceSet', 'Findings', 'Query answers'],
+    ['Operational graph', 'Evidence Server', 'Clusters', 'Agents'],
+    ['Overview', 'How much Pacto saw', 'Target health', 'Owners'],
   ],
 };
 
 const INSTANT_TARGET = {
   path: '/impact/',
-  diagrams: [['Semantic diff', 'Operational graph', 'Impact result', 'Consumers']],
+  diagrams: [
+    ['auth 3.0.0', 'checkout', 'reporting', 'Release gate'],
+    ['Semantic diff', 'Operational graph', 'Impact answer', 'Change analysis'],
+  ],
 };
 
 // Owned by integrations/kubernetes/docs/overview.md and assembled into the site
@@ -36,7 +39,7 @@ const INSTANT_TARGET = {
 // pages are the ones no other check looks at.
 const INTEGRATION = {
   path: '/integrations/kubernetes/overview/',
-  diagrams: [['Pacto CR', 'K8s API', 'CR status', 'Metrics']],
+  diagrams: [['Pacto resource', 'Operator', 'Status', 'Metrics']],
 };
 
 type Covered = typeof CORE;
@@ -88,7 +91,7 @@ function watchForErrors(page: Page) {
 async function declaredDiagrams(request: APIRequestContext, path: string) {
   const response = await request.get(path);
   expect(response.ok(), `${path} is served`).toBe(true);
-  return (await response.text()).match(/<pre class="pd-mermaid">/g)?.length ?? 0;
+  return (await response.text()).match(/<figure class="pd-card">/g)?.length ?? 0;
 }
 
 /** The label text of a rendered diagram, with the injected stylesheet removed. */
@@ -106,16 +109,14 @@ async function expectEveryDiagramRendered(page: Page, request: APIRequestContext
     `${covered.path} declares exactly the diagrams this gate covers`,
   ).toBe(covered.diagrams.length);
 
-  // The diagram component draws each <pre> source into a .pd-canvas beside it,
-  // so this count reaching the declared one is the transformation itself — and
-  // it retries, which is the readiness signal. No sleeps.
-  const svgs = page.locator('.pd-card .pd-canvas svg');
+  // Each diagram is drawn at build time; a left-to-right flow carries a second,
+  // top-to-bottom drawing for phones, and exactly one of the two shows.
+  const svgs = page.locator('.pd-card .pd-canvas svg.pd-svg:visible');
   await expect(svgs).toHaveCount(covered.diagrams.length);
 
-  // No source may still show, and nothing may have rendered into Mermaid's
+  // No Mermaid source reached the page, and nothing rendered into Mermaid's
   // error placeholder.
-  for (const source of await page.locator('pre.pd-mermaid').all()) await expect(source).toBeHidden();
-  await expect(page.locator('code.language-mermaid')).toHaveCount(0);
+  await expect(page.locator('pre.pd-mermaid, code.language-mermaid')).toHaveCount(0);
   await expect(page.locator('.pd-canvas .error-icon')).toHaveCount(0);
 
   for (const [index, labels] of covered.diagrams.entries()) {
@@ -145,7 +146,7 @@ test('a core page renders its diagrams from the site itself', async ({ page, req
 
   expect(
     offSite.filter(attempt => attempt.startsWith('script')),
-    'the diagram runtime is served by the site, not fetched from a third party',
+    'no script is fetched from a third party',
   ).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -287,7 +288,7 @@ function diagramDefects([minFontPx, semanticClasses]: [number, string[]]) {
 
   document.querySelectorAll('.pd-card').forEach((card, index) => {
     const host = card.querySelector('.pd-canvas');
-    const svg = host?.querySelector('svg');
+    const svg = [...(host?.querySelectorAll('svg.pd-svg') ?? [])].find(s => s.getClientRects().length > 0);
     const at = `diagram ${index}`;
     if (!host || !svg) {
       defects.push(`${at}: not rendered`);
@@ -425,7 +426,7 @@ for (const width of [1440, 390]) {
           'data-md-color-scheme',
           colorScheme === 'dark' ? 'slate' : 'default',
         );
-        await expect(page.locator('.pd-card .pd-canvas svg')).toHaveCount(await declaredDiagrams(request, path));
+        await expect(page.locator('.pd-card .pd-canvas svg.pd-svg:visible')).toHaveCount(await declaredDiagrams(request, path));
         await page.evaluate(() => document.fonts.ready);
         for (const defect of await page.evaluate(diagramDefects, [MIN_LABEL_PX, SEMANTIC_CLASSES] as [number, string[]])) {
           defects.push(`${path} ${defect}`);

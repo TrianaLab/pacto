@@ -418,7 +418,7 @@ docs-generate: gen-cli-docs gen-demo-transcripts
 
 # Preview the assembled site locally (the hook assembles integration docs at build time).
 # Every mkdocs/mike entry point in this repository carries $(MERMAID_RUNTIME): the
-# site serves its own diagram runtime and the hook fails closed without it, so a
+# site draws its diagrams at build time and the hook fails closed without it, so a
 # target that reaches mkdocs without the prerequisite is a clean-checkout failure.
 docs-serve: $(MERMAID_RUNTIME)
 	mkdocs serve

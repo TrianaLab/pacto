@@ -145,12 +145,16 @@ FRONT_MATTER = re.compile(r"\A---\n.*?\n---\n", re.S)
 FENCE = re.compile(r"^(?P<i>[ \t]*)(?P<f>`{3,}|~{3,})[^\n]*\n.*?^(?P=i)(?P=f)[ \t]*$\n?", re.M | re.S)
 HEADING = re.compile(r"^(#{1,6}) +(\S.*)$")
 LIST_ITEM = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]")
+DEF_ITEM = re.compile(r"^:[ \t]{3}")
+IMAGE_LINE = re.compile(r"^[ \t]*!\[[^\]]*\]\([^)]*\)[ \t]*$")
 
 
 def prose(text: str) -> str:
     """Drop front matter, HTML comments and fenced code: what is left is prose."""
     text = FRONT_MATTER.sub("", text)
     text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    # The details markup of an interactive diagram: its text counts, its tags do not.
+    text = re.sub(r"^[ \t]*</?(?:div|section)\b[^>]*>[ \t]*$", "", text, flags=re.M)
     prev = None
     while prev != text:
         prev, text = text, FENCE.sub("", text)
@@ -167,7 +171,13 @@ def sections(raw: str) -> list[tuple[str, int, int]]:
     out: list[tuple[str, int, int]] = []
     heading, depth, words = "(before the first heading)", 0, 0
     in_list = False
-    for line in prose(raw).split("\n"):
+    lines = prose(raw).split("\n")
+    # A definition list (a term line, then `:   definition`) is structure like a list.
+    terms = {i - 1 for i, ln in enumerate(lines) if DEF_ITEM.match(ln)}
+    for i, line in enumerate(lines):
+        # An image line is a visual, and visuals never count; its alt text is for screen readers.
+        if i in terms or IMAGE_LINE.match(line):
+            continue
         m = HEADING.match(line)
         if m:
             out.append((heading, depth, words))
@@ -176,7 +186,7 @@ def sections(raw: str) -> list[tuple[str, int, int]]:
         if not line.strip():  # a blank line ends the list block
             in_list = False
             continue
-        if LIST_ITEM.match(line):
+        if LIST_ITEM.match(line) or DEF_ITEM.match(line):
             in_list = True
         # Tables and lists are structure, not running text; an item's wrapped
         # continuation lines belong to the item, so they go with it.
@@ -288,6 +298,8 @@ def selftest() -> None:
     selftest_anatomy()
     selftest_visual()
     selftest_wording()
+    selftest_interactive()
+    selftest_internals()
 
 
 def selftest_visual() -> None:
@@ -517,8 +529,11 @@ LANDING_TARGETS = 4
 
 
 def landing_violations(rel: str, raw: str, hero: str) -> list[str]:
+    # Links inside box and arrow details open in a drawer: the reader's visible
+    # choices are the hero and the page text, so only those count.
+    visible = prose(DETAILS_BLOCK.sub("", raw))
     targets = {t.split("#")[0].removesuffix(".md").removesuffix("/")
-               for t in LINK.findall(prose(raw)) + HERO_LINK.findall(hero) if not t.startswith("#")}
+               for t in LINK.findall(visible) + HERO_LINK.findall(hero) if not t.startswith("#")}
     if len(targets) != LANDING_TARGETS:
         return [f"{rel}: the landing links {len(targets)} targets (want {LANDING_TARGETS}: "
                 f"the demo and three rung pages): {', '.join(sorted(targets))}"]
@@ -649,6 +664,144 @@ def check_wording(rows: list[dict]) -> None:
     report("(h) wording: platform, never IDP (narrative and reference pages, root records, hero, nav)", bad)
 
 
+# --- (i) interactive diagrams -----------------------------------------------
+
+# The 2026-11-29 diagram-first amendment: a narrative page leads with a diagram
+# whose boxes and arrows open their details (javascripts/pacto-diagram.js). Rows
+# with `interactive: true` have at least one diagram with details; every box and
+# every labelled arrow of their diagrams has a details section; every section
+# names a box (its Mermaid id) or an arrow (`from-to-to`) that exists.
+DETAILS_BLOCK = re.compile(r'^<div class="pd-details"[^>]*>.*?^</div>[ \t]*$', re.S | re.M)
+SECTION_KEY = re.compile(r'<section\b[^>]*\bdata-for="([^"]+)"')
+MERMAID_FENCE = re.compile(r"^```mermaid[^\n]*\n(.*?)^```", re.S | re.M)
+_OPEN, _CLOSE = r"\(\[|\[\[|\[\(|\(\(|\{\{|\(|\[|\{|>", r"\]\)|\]\]|\)\]|\)\)|\}\}|\)|\]|\}"
+SHAPE = re.compile(rf'\b([A-Za-z][A-Za-z0-9]*)(?:{_OPEN})\s*(?:"[^"]*"|[^"\]\)\}}]*)\s*(?:{_CLOSE})')
+EDGE = re.compile(
+    r'\b([A-Za-z][A-Za-z0-9]*)\s*'
+    r'(?:--\s*"([^"]*)"\s*-->|-\.\s*"([^"]*)"\s*\.->|==\s*"([^"]*)"\s*==>'
+    r'|(?:-->|-\.->|==>)\s*\|([^|]*)\||-->|-\.->|==>|---)\s*([A-Za-z][A-Za-z0-9]*)\b')
+SKIP_LINE = re.compile(r"^\s*(?:%%|accTitle|accDescr|subgraph\b|end\b|direction\b|classDef\b|class\b|style\b|linkStyle\b|flowchart\b|graph\b)")
+
+
+def diagram_graph(code: str) -> tuple[set[str], dict[str, str]]:
+    """(box ids, {"from-to-to": label}) of one Mermaid flowchart."""
+    nodes: set[str] = set()
+    edges: dict[str, str] = {}
+    for line in code.split("\n"):
+        if not line.strip() or SKIP_LINE.match(line):
+            continue
+        nodes.update(m.group(1) for m in SHAPE.finditer(line))
+        flat = re.sub(r":::[A-Za-z][\w-]*", "", SHAPE.sub(lambda m: m.group(1), line))
+        pos = 0
+        while (m := EDGE.search(flat, pos)):
+            a, b = m.group(1), m.group(6)
+            label = next((g for g in m.groups()[1:5] if g), "")
+            nodes.update((a, b))
+            edges[f"{a}-to-{b}"] = label.strip()
+            pos = m.start(6)
+    return nodes, edges
+
+
+def interactive_violations(rel: str, raw: str) -> list[str]:
+    out: list[str] = []
+    nodes: set[str] = set()
+    edges: dict[str, str] = {}
+    for code in MERMAID_FENCE.findall(raw):
+        n, e = diagram_graph(code)
+        nodes |= n
+        edges.update(e)
+    keys = SECTION_KEY.findall(raw)
+    if not nodes or not keys:
+        return [f"{rel}: no interactive diagram (a mermaid fence followed by a pd-details block)"]
+    for k in sorted(set(keys)):
+        if k not in nodes and k not in edges:
+            out.append(f"{rel}: details '{k}' names no box or arrow of the page's diagrams")
+    for n in sorted(nodes - set(keys)):
+        out.append(f"{rel}: box '{n}' has no details")
+    for k, label in sorted(edges.items()):
+        if label and k not in keys:
+            out.append(f"{rel}: arrow '{k}' ({label}) has no details")
+    dupes = sorted({k for k in keys if keys.count(k) > 1})
+    out += [f"{rel}: details '{k}' is written twice" for k in dupes]
+    return out
+
+
+def selftest_interactive() -> None:
+    """The diagram parser sees every shape and arrow form the site uses."""
+    code = (
+        'flowchart LR\n  %% caption: x\n  subgraph s["S"]\n    direction TB\n'
+        '    reg[("Registry")]:::registry\n  end\n'
+        '  reg -- "contracts" --> g("Graph<br><span class=\'sub\'>x</span>"):::core\n'
+        '  g -->|MCP| ag(["Agents"]):::agent --> ppl{{"Gate"}}:::gate\n  g --> st[["dev"]]:::stage\n'
+    )
+    nodes, edges = diagram_graph(code)
+    assert nodes == {"reg", "g", "ag", "ppl", "st"}, nodes
+    assert edges == {"reg-to-g": "contracts", "g-to-ag": "MCP", "ag-to-ppl": "", "g-to-st": ""}, edges
+    sec = lambda k: f'<section data-for="{k}" markdown>\n## T\n\nText.\n</section>\n'
+    good = ("# T\n\nValue.\n\n```mermaid\n" + code + "```\n\n<div class=\"pd-details\" markdown>\n"
+            + "".join(sec(k) for k in ["reg", "g", "ag", "ppl", "st", "reg-to-g", "g-to-ag"]) + "</div>\n")
+    assert interactive_violations("p.md", good) == [], interactive_violations("p.md", good)
+    bad = good.replace(sec("st"), sec("nope")).replace(sec("g-to-ag"), "")
+    got = interactive_violations("p.md", bad)
+    for want in ["details 'nope' names no box", "box 'st' has no details", "arrow 'g-to-ag' (MCP) has no details"]:
+        assert any(want in g for g in got), f"interactive leg missed {want!r}: {got!r}"
+    assert "no interactive diagram" in interactive_violations("p.md", "# T\n\ntext\n")[0]
+    assert counted_words(good) == 1 + 7, "details tags are counted as prose words"
+    assert counted_words("# H\n\nIn the CLI\n:   `pacto x`\n\n![a b c](i.png)\n\nword\n") == 1, \
+        "a definition list or an image line is counted as prose"
+    hero = '<a href="{{ \'demo/\' | url }}">'
+    landing = ("# T\n\n[a](a.md) [b](b.md) [c](c.md)\n\n<div class=\"pd-details\" markdown>\n"
+               '<section data-for="x" markdown>\n[d](d.md)\n</section>\n</div>\n')
+    assert landing_violations("i.md", landing, hero) == [], "landing leg counts links inside drawers"
+
+
+def check_interactive(rows: list[dict]) -> None:
+    bad: list[str] = []
+    for r in rows:
+        if r.get("interactive") is not True:
+            continue
+        raw = read_page(r["path"])
+        if raw is not None:
+            bad += interactive_violations(r["path"], raw)
+    pending = sum(1 for r in rows if r.get("type") in NARRATIVE and r.get("interactive") is not True)
+    report(f"(i) interactive diagrams ({pending} narrative rows not yet diagram-first)", bad)
+
+
+# --- (j) no implementation details -------------------------------------------
+
+# The 2026-11-29 amendment: narrative pages and their drawers say what a reader
+# can do and get, never how Pacto is built. Checked on diagram-first rows
+# (`interactive: true`), so it grows with the restructure. Prose and inline code
+# (fenced code is free): no `pkg/` or `internal/` source paths, no Go qualified
+# names such as `validation.Evaluate`, and no CamelCase or call-style name named
+# as a function, type, struct, method or interface. User-facing names that look
+# like code go in INTERNALS_ALLOW.
+INTERNALS = re.compile(
+    r"(?<![\w/.-])(?:pkg|internal)/[a-z]"
+    r"|\b(?:validation|evidence|contract|fleet|finding|impact)\.[A-Z]\w+"
+    r"|\b[A-Z][a-z0-9]+[A-Z]\w*(?:\([^)]*\))?`?\s+(?:function|type|struct|method|interface)\b"
+    r"|\b(?:function|method|struct)\s+`?[A-Z][A-Za-z0-9]+\(")
+INTERNALS_ALLOW: set[str] = set()
+
+
+def internals_violations(rel: str, raw: str) -> list[str]:
+    return [f"{rel}: '{m.group(0)}' is an implementation detail (say what the reader does and gets)"
+            for m in INTERNALS.finditer(prose(raw)) if m.group(0).split()[0].strip("`") not in INTERNALS_ALLOW]
+
+
+def selftest_internals() -> None:
+    assert internals_violations("p.md", "Run `pacto fleet search`; the `Compliant` state.\n```go\nvalidation.Evaluate(c)\n```\n") == []
+    for bad in ["It lives in `pkg/fleet`.", "The QueryResult type holds it.", "Call `validation.Evaluate`.",
+                "The pure function `Evaluate(contract, evidence)` decides."]:
+        assert internals_violations("p.md", bad + "\n"), f"internals leg missed: {bad}"
+
+
+def check_internals(rows: list[dict]) -> None:
+    bad = [v for r in rows if r.get("interactive") is True
+           for raw in [read_page(r["path"])] if raw is not None for v in internals_violations(r["path"], raw)]
+    report("(j) no implementation details on diagram-first pages", bad)
+
+
 # --- external linters -------------------------------------------------------
 
 def vale_cmd() -> list[str]:
@@ -772,6 +925,8 @@ def main() -> int:
     check_anatomy(rows)
     check_visuals(rows)
     check_wording(rows)
+    check_interactive(rows)
+    check_internals(rows)
 
     failed = [n for ok, n, _ in ledger if not ok]
     print("\n" + "=" * 60)

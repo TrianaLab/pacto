@@ -63,6 +63,7 @@ jobs:
               - 'release/scripts/gen_integration_docs.py'
               - 'release/scripts/mkdocs_integration_hook.py'
               - 'release/scripts/mkdocs_mermaid_hook.py'
+              - 'release/scripts/render_diagrams.mjs'
               - 'release/scripts/docs_check.py'
               - 'release/scripts/check_mermaid.py'
               - '.github/workflows/docs-check.yml'

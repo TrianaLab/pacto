@@ -155,8 +155,8 @@ plugins:
 # Manifest-driven discovery via integrations/*/integration.yaml; see the hook.
 hooks:
   - release/scripts/mkdocs_integration_hook.py
-  # Stage the pinned Mermaid runtime into the site, so no page fetches it from a
-  # CDN at read time. See the hook; a missing runtime fails the build.
+  # Draw every diagram at build time with the pinned Mermaid and ship it as inline
+  # SVG, so no page loads a diagram runtime. See the hook; a missing renderer fails the build.
   - release/scripts/mkdocs_mermaid_hook.py
   # `mkdocs serve` only: no live-reload inline script in a page with a CSP (the demo).
   - release/scripts/mkdocs_livereload_csp_hook.py
@@ -171,11 +171,9 @@ extra_javascript:
   - javascripts/skip-link.js
   - javascripts/aria-labels.js
   - javascripts/scrollable-focus.js
-  # Staged by release/scripts/mkdocs_mermaid_hook.py, then drawn by the site's own
-  # diagram component; Material's Mermaid integration never runs, so it never
-  # reaches for the unpinned unpkg fallback baked into the theme.
-  - path: javascripts/mermaid.min.js
-    defer: true
+  # Diagrams arrive as inline SVG drawn at build time by
+  # release/scripts/mkdocs_mermaid_hook.py; this only wires boxes, arrows and the
+  # details drawer. No page loads a diagram runtime.
   - path: javascripts/pacto-diagram.js
     defer: true
 

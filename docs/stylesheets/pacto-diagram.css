@@ -69,9 +69,6 @@
   box-shadow: var(--pd-shadow);
   text-align: center;
 }
-/* The source stays readable without JavaScript; the drawing replaces it otherwise. */
-html:not(.no-js) .md-typeset .pd-card .pd-mermaid { display: none; }
-.md-typeset .pd-card .pd-mermaid { text-align: left; }
 .md-typeset .pd-card figcaption {
   margin: .9rem auto 0;
   max-width: 34rem;
@@ -86,7 +83,34 @@ html:not(.no-js) .md-typeset .pd-card .pd-mermaid { display: none; }
   min-height: 6rem;
   padding: .25rem 0;
 }
-.pd-canvas svg { display: block; margin: 0 auto; max-width: none; height: auto; overflow: visible; }
+/* Drawn at build time: as wide as drawn, shrunk to the column down to the
+   min-width the drawing carries (70 percent), then scrolled. */
+.pd-canvas svg { display: block; margin: 0 auto; max-width: 100%; height: auto; overflow: visible; transition: transform .22s cubic-bezier(.2, .7, .2, 1); }
+/* A left-to-right flow has a top-to-bottom drawing for phones. */
+.pd-flip .pd-v-tall { display: none; }
+@media (max-width: 640px) {
+  .pd-flip .pd-v-wide { display: none; }
+  .pd-flip .pd-v-tall { display: block; }
+}
+
+/* ---- Details: text under the diagram without JavaScript, in print and for
+   search; a drawer otherwise ------------------------------------------------ */
+@media screen { html:not(.no-js) .md-typeset .pd-details { display: none; } }
+html.no-js .md-typeset .pd-hint { display: none; }
+.md-typeset .pd-details section { margin: 0 0 1.4rem; }
+.md-typeset .pd-details section[data-kicker]::before {
+  content: attr(data-kicker);
+  display: block;
+  font-family: var(--font-display);
+  font-variant: small-caps;
+  font-weight: 600;
+  font-size: .78rem;
+  color: var(--c-text-3);
+}
+@media print {
+  .pd-drawer, .md-typeset .pd-hint { display: none !important; }
+  .md-typeset .pd-details { display: block !important; }
+}
 
 .md-typeset .pd-hint {
   margin: .6rem 0 0;
@@ -117,6 +141,9 @@ html:not(.no-js) .md-typeset .pd-card .pd-mermaid { display: none; }
   stroke: var(--c-accent);
   stroke-width: 3px;
 }
+/* Every box and labelled arrow carries a dot; only those with details show it. */
+.pd-svg .pd-dot { display: none; }
+.pd-svg .pd-item .pd-dot, .pd-svg .pd-wired .pd-dot { display: inline; }
 .pd-svg .pd-dot {
   fill: var(--pd-k, var(--c-text-3));
   opacity: .55;
@@ -130,13 +157,14 @@ html:not(.no-js) .md-typeset .pd-card .pd-mermaid { display: none; }
   stroke: transparent;
   stroke-width: 18px;
   stroke-linecap: round;
-  pointer-events: stroke;
+  pointer-events: none;
 }
+.pd-svg .pd-hit.pd-item { pointer-events: stroke; }
 .pd-svg .pd-hit:focus-visible { stroke: color-mix(in srgb, var(--c-accent) 22%, transparent); }
 .pd-svg .flowchart-link { transition: stroke .15s, stroke-width .15s; }
 .pd-svg .flowchart-link.is-hot { stroke: var(--c-accent) !important; stroke-width: 2.25px !important; }
 
-.pd-svg .pd-edge-label { cursor: pointer; }
+.pd-svg .pd-edge-label.pd-wired { cursor: pointer; }
 
 /* ---- The drawer: a sheet laid over the page, never pushing it ------------ */
 .pd-drawer {
@@ -231,7 +259,7 @@ html:not(.no-js) .md-typeset .pd-card .pd-mermaid { display: none; }
 .md-typeset .pd-body code { font-size: .86em; word-break: break-word; }
 
 /* "In the CLI" and "For agents", side by side. */
-.md-typeset dl.pd-tools {
+.md-typeset .pd-body dl, .md-typeset .pd-details dl {
   display: grid;
   grid-auto-flow: column;
   grid-template-rows: auto auto;
@@ -243,7 +271,7 @@ html:not(.no-js) .md-typeset .pd-card .pd-mermaid { display: none; }
   border: 1px solid var(--c-border);
   border-radius: 10px;
 }
-.md-typeset dl.pd-tools dt {
+.md-typeset :is(.pd-body, .pd-details) dl dt {
   font-family: var(--font-display);
   font-variant: small-caps;
   letter-spacing: var(--role-label-tracking);
@@ -251,13 +279,14 @@ html:not(.no-js) .md-typeset .pd-card .pd-mermaid { display: none; }
   font-size: .78rem;
   color: var(--c-text-3);
 }
-.md-typeset dl.pd-tools dd { margin: 0; font-size: .78rem; color: var(--c-text-2); }
-.md-typeset dl.pd-tools dd code { background: var(--c-surface); border: 1px solid var(--c-border); }
+.md-typeset :is(.pd-body, .pd-details) dl dd { margin: 0; font-size: .78rem; color: var(--c-text-2); }
+.md-typeset :is(.pd-body, .pd-details) dl dd code { background: var(--c-surface); border: 1px solid var(--c-border); }
 
-.md-typeset .pd-next { margin: 1.4rem 0 0 !important; padding: 0; list-style: none; border-top: 1px solid var(--c-border); }
-.md-typeset .pd-next li { margin: 0; padding: .55rem 0; border-bottom: 1px solid var(--c-border); }
-.md-typeset .pd-next a { display: block; font-weight: 500; }
-.md-typeset .pd-next a::after { content: " \203A"; color: var(--c-text-3); }
+/* A drawer's last list is where to go next. */
+.md-typeset .pd-body > ul:last-child { margin: 1.4rem 0 0 !important; padding: 0; list-style: none; border-top: 1px solid var(--c-border); }
+.md-typeset .pd-body > ul:last-child li { margin: 0 !important; padding: .55rem 0; border-bottom: 1px solid var(--c-border); }
+.md-typeset .pd-body > ul:last-child a { display: block; font-weight: 500; }
+.md-typeset .pd-body > ul:last-child a::after { content: " \203A"; color: var(--c-text-3); }
 
 /* ---- Phone: the drawer becomes a bottom sheet --------------------------- */
 @media (max-width: 640px) {
@@ -287,10 +316,9 @@ html:not(.no-js) .md-typeset .pd-card .pd-mermaid { display: none; }
     background: var(--c-border);
   }
   .md-typeset .pd-card { padding: 1.4rem .6rem .9rem; margin-left: -.4rem; margin-right: -.4rem; }
-  .md-typeset dl.pd-tools { grid-auto-flow: row; grid-template-rows: none; }
+  .md-typeset :is(.pd-body, .pd-details) dl { grid-auto-flow: row; grid-template-rows: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .pd-drawer, .pd-drawer.is-open, .pd-svg * { transition: none !important; }
 }
-.md-typeset .pd-next li { margin-left: 0 !important; }

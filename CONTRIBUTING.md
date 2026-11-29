@@ -328,7 +328,30 @@ Docker-dependent legs — `ci-e2e-compose` and the `test-acceptance-kind-*` scen
     | `bad` | `("...")` | something broken or failed |
     | `unknown` | `("...")` | something Pacto cannot observe |
 
-    Write `flowchart LR` for a short flow: the component turns it top to bottom when it does not fit the column, and always on a phone. Keep labels to a few words and diagrams to about eight nodes; the detail goes in the prose. `make test-browser-docs-site` checks every diagram for fit, contrast, centering, a caption and a class on every node.
+    The build draws every diagram to inline SVG (`release/scripts/mkdocs_mermaid_hook.py` runs the pinned Mermaid in Playwright's Chromium and caches the drawing under `.cache/diagrams/`), so no reader downloads a diagram runtime. A `flowchart LR` also gets a top-to-bottom drawing for phones, and one wider than the desktop column ships top to bottom only. Keep labels to a few words and diagrams to about eight nodes.
+- Narrative pages are diagram-first: the value sentence, the diagram, at most a couple of short lines, and every other fact in the details of the box or arrow it explains. Write the details right after the fence, one section per box (keyed by its node id) and per labelled arrow (keyed `<from>-to-<to>`), in the order the diagram reads:
+
+    ```markdown
+    <div class="pd-details" markdown>
+    <section data-for="registry" data-kicker="Source" markdown>
+
+    ## Registry
+
+    What it is, what you do with it and what happens.
+
+    In the CLI
+    :   `pacto fleet search`
+
+    For agents
+    :   `pacto_fleet_search`
+
+    - [Where to go next](operational-graph.md)
+
+    </section>
+    </div>
+    ```
+
+    The heading is the drawer's title and keeps its anchor, so a link to it opens the drawer; `data-tone` (`bad`, `ok`, `gate`, `unknown`) colours an arrow. The definition list shows the command and the tool side by side, and the last list is where to go next. Without JavaScript, in print and in search the sections read as text under the diagram. Set `interactive: true` on the page's inventory row: `make docs-lint` then checks that every box and labelled arrow has details and that every section names one. `make test-browser-docs-site` checks every diagram for fit, contrast, centering, a caption and a class on every node, and every box and arrow for its drawer by pointer and keyboard.
 - Run `make docs-lint` before pushing. It is the gate CI runs over Markdown syntax, prose and page structure, and it is deterministic — no model judges your writing. Rules live in `.markdownlint-cli2.jsonc`, `.vale/styles/Pacto/` and `release/scripts/docs_lint.py`.
 
 ### Operator (Kubernetes integration)

@@ -4,22 +4,26 @@ Go from a misbehaving service to the changes made when it started, the services 
 
 ```mermaid
 flowchart LR
-    %% caption: Start from the service that misbehaves and end at the owners to call.
-    mira("Mira: when"):::external --> payments("payments<br/>misbehaves"):::bad
+    %% caption: Start from the service that misbehaves and end at a planned change and the owners to call.
+    accTitle: Investigate a problem
+    accDescr: An engineer or an agent starts from payments, which misbehaves. Mira says when it started. Delivery records say what changed and the graph says who depends on it and who owns them. From there you plan a change.
+    ask(["Engineer or agent"]):::actor --> payments("payments<br/>misbehaves"):::bad
+    mira("Mira: when"):::external --> payments
     payments --> records("Delivery records:<br/>what changed"):::service
     payments --> opgraph("Graph:<br/>who depends"):::core
     opgraph --> owners(["Owners to call"]):::actor
+    records --> act{{"Plan a change"}}:::gate
+    owners --> act
 ```
 
 <!-- TODO(494-rebase): add the pacto_investigate MCP prompt once 510-S10 lands. -->
 
-An engineer or an agent starts from the service. Pacto answers what changed,
-what it depends on, who depends on it and who owns them, from contracts,
-delivery records and the operational graph.
-[Mira](https://github.com/trianalab/mira), an OpenTelemetry trace store,
-answers when the problem started and which signals show it.
+<div class="pd-details" markdown>
+<section data-for="ask" data-kicker="Start" markdown>
 
 ## Set up
+
+An engineer or an agent starts from the service. Pacto answers what changed, what it depends on, who depends on it and who owns them, from contracts, delivery records and the operational graph.
 
 Run one Pacto server for fleet and delivery questions beside Mira's own, and
 give your agent both:
@@ -44,6 +48,32 @@ For the dashboard, set `PACTO_DASHBOARD_MIRA_SOURCES` (space-separated URLs) to
 add Mira's service map to the fleet, and `--mira-url` to link a service page to
 Mira.
 
+</section>
+<section data-for="mira" data-kicker="Traces" markdown>
+
+## When it started
+
+[Mira](https://github.com/trianalab/mira), an OpenTelemetry trace store, answers when the problem started and which signals show it.
+
+- A `partial` answer may be missing a change or an edge. A failed Mira read
+  marks its source unavailable, and a truncated, empty or unattributable map
+  marks it partial.
+- Mira's map is sampled, covers only instrumented services and only the last
+  15 minutes, so an edge it did not see may still exist. A declared dependency
+  that Mira or any other source saw is `matched`; one Mira did not see stays
+  `insufficient` unless a `--traces` export also observes calls.
+- A Mira node behind `mira proxy` cannot serve the map. Mira keeps traces for
+  7 days by default.
+- Mira names carry no namespace. An observed edge between two services you can
+  see counts every namespace's traffic under those service names, including
+  namespaces you may not read.
+- The dashboard shows "Open in Mira" only to viewers with nothing hidden,
+  because Mira has no authentication. In Open mode the dashboard serves the
+  whole fleet to everyone.
+
+</section>
+<section data-for="payments" data-kicker="The service" markdown>
+
 ## Questions and tools
 
 | Question | Tool | What to cite |
@@ -64,12 +94,46 @@ questions. When the changes of an incident share a correlation id,
 `pacto_delivery_history`) lists exactly those, and `--cause` finds the
 changes a verdict or reason caused.
 
+</section>
+<section data-for="records" data-kicker="What changed" markdown>
+
+## Delivery records
+
 To ask what a service looked like before, run
 `pacto delivery history --all --service <service> --at <time>` (`at` in
 `pacto_delivery_history`): it names the revision each Stage ran then, from
 signed records, and a Stage with no record before that time reads `unknown`. Each history line carries the `pacto.impact`
 verdict its record signed at the time. Rerun `pacto_impact` on the same two
 revisions to see who the change reaches against today's graph.
+
+</section>
+<section data-for="opgraph" data-kicker="Who depends" markdown>
+
+## Read the evidence
+
+Unknown is never healthy. Treat these as limits on what an answer shows:
+
+- A restricted Pacto view hides every caller that has no namespace, whichever
+  source saw it, and every caller in a namespace the viewer may not read. It
+  counts each one in `hiddenDependents`.
+
+</section>
+<section data-for="owners" data-kicker="Who to call" markdown>
+
+## Revisit and share
+
+Owner keys name the teams to call.
+
+- With `--dashboard-url`, fleet answers carry an `href` to each entity's page,
+  and `pacto_impact` consumers link to their service pages.
+- A dashboard delivery history URL keeps its window, for example
+  `#/delivery/history?service=payments&since=2026-11-05T09:00:00Z&until=2026-11-05T11:00:00Z`.
+- `pacto fleet snapshot --output-format json > snapshot.json` keeps the whole
+  graph as you saw it.
+- Mira `render_rca` writes the incident report with its citations.
+
+</section>
+<section data-for="act" data-kicker="Act" markdown>
 
 ## Act on what you found
 
@@ -103,6 +167,8 @@ asked in `on_behalf_of` and the incident in `correlation_id`. The CLI runs
 `pacto delivery plan`, then `pacto delivery propose` with the same flags and
 `--intent-digest`.
 
+### Tie a change to an incident
+
 To tie a change to an incident, write its id when you plan or propose it:
 `--correlation-id` in the CLI, `correlation_id` in
 `pacto_delivery_operation_plan` and `pacto_delivery_operation_propose`, or the
@@ -116,38 +182,8 @@ pacto delivery propose -n prod --stage payments --type rollback \
   --undoes <operation> --correlation-id CHG-2041 --reason "error rate after 2.4.1"
 ```
 
-## Read the evidence
-
-Unknown is never healthy. Treat these as limits on what an answer shows:
-
-- A `partial` answer may be missing a change or an edge. A failed Mira read
-  marks its source unavailable, and a truncated, empty or unattributable map
-  marks it partial.
-- Mira's map is sampled, covers only instrumented services and only the last
-  15 minutes, so an edge it did not see may still exist. A declared dependency
-  that Mira or any other source saw is `matched`; one Mira did not see stays
-  `insufficient` unless a `--traces` export also observes calls.
-- A Mira node behind `mira proxy` cannot serve the map. Mira keeps traces for
-  7 days by default.
-- Mira names carry no namespace. An observed edge between two services you can
-  see counts every namespace's traffic under those service names, including
-  namespaces you may not read.
-- A restricted Pacto view hides every caller that has no namespace, whichever
-  source saw it, and every caller in a namespace the viewer may not read. It
-  counts each one in `hiddenDependents`.
-- The dashboard shows "Open in Mira" only to viewers with nothing hidden,
-  because Mira has no authentication. In Open mode the dashboard serves the
-  whole fleet to everyone.
-
-## Revisit and share
-
-- With `--dashboard-url`, fleet answers carry an `href` to each entity's page,
-  and `pacto_impact` consumers link to their service pages.
-- A dashboard delivery history URL keeps its window, for example
-  `#/delivery/history?service=payments&since=2026-11-05T09:00:00Z&until=2026-11-05T11:00:00Z`.
-- `pacto fleet snapshot --output-format json > snapshot.json` keeps the whole
-  graph as you saw it.
-- Mira `render_rca` writes the incident report with its citations.
+</section>
+</div>
 
 ## Next
 
