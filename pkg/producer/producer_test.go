@@ -174,4 +174,9 @@ func TestProducerRepositoryAndWrites(t *testing.T) {
 	if len(Writes()) != 6 || MediaType != "application/vnd.pacto.producer.v1+yaml" {
 		t.Fatal(Writes())
 	}
+	for repo, want := range map[string]bool{Repository("reg.io/acme", "provider-aws"): true, "reg.io/acme/provider-aws": false, "reg.io/platform/producers/x/y": false} {
+		if IsRepository(repo) != want {
+			t.Error(repo)
+		}
+	}
 }

@@ -17,6 +17,7 @@ import (
 	"path"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 
 	mmsemver "github.com/Masterminds/semver/v3"
@@ -34,6 +35,16 @@ const File = "producer.yaml"
 
 // MaxBytes is the largest declaration Parse reads, charged before decoding.
 const MaxBytes = 256 << 10
+
+// FileMediaType is the media type of each hosted file's layer in a
+// producer artifact, beside the declaration's.
+const FileMediaType = "application/vnd.pacto.producer.file.v1"
+
+// The bounds of a hosted producer's files, charged before any is read.
+const (
+	MaxHostedFiles = 32
+	MaxHostedBytes = 1 << 20
+)
 
 // The producer types.
 const (
@@ -118,6 +129,11 @@ func Writes() []GVK {
 // Repository is where the producer name is published under registry.
 func Repository(registry, name string) string {
 	return path.Join(registry, "platform", "producers", name)
+}
+
+// IsRepository is whether repo is where Repository publishes a producer.
+func IsRepository(repo string) bool {
+	return strings.HasSuffix(path.Dir(repo), "/platform/producers")
 }
 
 var compiled = sync.OnceValue(func() *jsonschema.Schema {

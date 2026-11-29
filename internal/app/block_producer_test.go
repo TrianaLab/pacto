@@ -12,6 +12,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
 // producerReg is a registry of producer heads, blocks by digest and an
@@ -25,7 +26,9 @@ type producerReg struct {
 }
 
 func (r producerReg) Resolve(_ context.Context, ref block.Ref) (block.Block, error) {
-	return r.blocks[ref.Digest], r.resolveErr
+	b := r.blocks[ref.Digest]
+	b.Ref = ref
+	return b, r.resolveErr
 }
 
 func (r producerReg) List(context.Context, block.ListQuery) (block.ListPage, error) {
@@ -224,5 +227,72 @@ func TestProducerMembers(t *testing.T) {
 		Clusters: append(joined(), delivery.ClusterJoinState{UID: "u4", State: delivery.JoinPending})}
 	if m, read := approvedMembers(list); len(m) != 3 || !read {
 		t.Fatal(m, read)
+	}
+}
+
+const awsPackageNext = "xpkg.upbound.io/upbound/provider-aws:v1.15.0@sha256:5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b"
+
+// awsSchemas answers spec.region and spec.size for the head's package and
+// spec.size alone for the next one, every member storing what both serve.
+func awsSchemas(_ context.Context, d producer.Doc, t block.Target) (producer.Schema, error) {
+	s := producer.Schema{Version: d.Version, Served: map[string][]string{"instances.rds": {"v1beta2"}}, Fields: []producer.Field{{Path: "spec.size"}}}
+	if d.Spec.Package == awsPackage {
+		s.Fields = append(s.Fields, producer.Field{Path: "spec.region"})
+	}
+	if t.Cluster != "" {
+		s.Stored = map[string][]string{"instances.rds": {"v1beta2"}}
+	}
+	return s, nil
+}
+
+// regionOffering is the offering pg, which binds its region parameter to
+// the producer's spec.region through its producers file.
+func regionOffering() block.Block {
+	ref := awsProducerRepo + "@sha256:head"
+	return block.Block{Kind: block.KindOffering, Name: "pg", Requires: []block.Requirement{{Kind: block.RequirementProducer, Name: "p", Ref: ref}},
+		Params: schemax.Doc{"properties": map[string]any{"region": map[string]any{"type": "string"}}},
+		Files:  map[string][]byte{block.ProducersFile: []byte("producers:\n  production: " + ref + "\n")}}
+}
+
+// upgradeKernel is producerKernel reading producer schemas from awsSchemas.
+func upgradeKernel(reg producerReg) *block.Kernel {
+	pl := producerPlanner{reg: reg, members: func(context.Context) ([]delivery.ClusterJoinState, bool) { return joined(), true }}
+	return block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindProducer: pl}, Registry: reg, ProducerSchema: awsSchemas})
+}
+
+func TestProducerUpgradePlanListsRemovedFields(t *testing.T) {
+	reg := awsHead(t, "eu-dev")
+	reg.list = []block.Block{regionOffering()}
+	c := installAws(awsPackageNext, "eu-dev")
+	p, err := upgradeKernel(reg).PlanChange(t.Context(), c)
+	if r, _ := refusal.As(err); r == nil || r.Code != refusal.BlockInUse || r.Path != "spec.region" || !strings.Contains(r.Message, "pg") || len(p.Refusals) != 1 {
+		t.Fatalf("%v %+v", err, p.Refusals)
+	}
+	// Nothing binds the dropped field: the upgrade plans.
+	reg.list = nil
+	if _, err := upgradeKernel(reg).PlanChange(t.Context(), c); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestProducerPublishRechecksInUse(t *testing.T) {
+	reg := awsHead(t, "eu-dev")
+	used := reg
+	used.list = []block.Block{regionOffering()}
+	// An upgrade planned while nothing bound the field it drops.
+	p, err := upgradeKernel(reg).PlanChange(t.Context(), installAws(awsPackageNext, "eu-dev"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := upgradeKernel(used).Publish(t.Context(), p, block.Approval{}); !isCodeErr(err, refusal.BlockInUse) {
+		t.Fatal(err)
+	}
+	// A delete planned while nothing used the producer.
+	del := block.Change{Kind: block.KindProducer, Name: "provider-aws", Registry: "reg.io/acme", Action: block.ActionDelete}
+	if p, err = upgradeKernel(reg).PlanChange(t.Context(), del); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := upgradeKernel(used).Publish(t.Context(), p, block.Approval{}); !isCodeErr(err, refusal.BlockInUse) {
+		t.Fatal(err)
 	}
 }

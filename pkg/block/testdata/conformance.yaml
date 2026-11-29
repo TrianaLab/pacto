@@ -399,7 +399,7 @@ rows:
     mcp: "pending: 510-S10"
     check: n/a
     plan: ProducerNeedsPerson
-    publish: "pending: 515-S5b P4 publish"
+    publish: ProducerNeedsPerson
     admission: n/a
     after_apply: n/a
     kind: "pending: 515-S5b P11"

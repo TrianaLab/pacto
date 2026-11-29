@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -27,6 +28,8 @@ import (
 type producerPlanner struct {
 	reg     block.Resolver
 	members func(context.Context) ([]delivery.ClusterJoinState, bool)
+	// publish writes the producer's files as one signed artifact.
+	publish func(ctx context.Context, repo, version string, files map[string][]byte, a block.Approval) (block.Ref, error)
 }
 
 // Plan drafts the producer declaration c names and the codes that need a
@@ -52,7 +55,7 @@ func (pl producerPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 		p.Refusals = resolveInstall(&d, members, read)
 	}
 	p.Declarations = producerYAML(d)
-	p.IntentDigest = filesDigest(map[string][]byte{producer.File: p.Declarations})
+	p.IntentDigest = filesDigest(producerFiles(p))
 	if producerNeedsPerson(slices.Concat(head.Spec.Install, d.Spec.Install), members) {
 		p.NeedsPerson = []refusal.Code{refusal.ProducerNeedsPerson}
 	}
@@ -62,10 +65,35 @@ func (pl producerPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 	return p, nil
 }
 
-// Publish refuses: the producer artifact is not written by this build yet.
-func (pl producerPlanner) Publish(context.Context, block.Plan, block.Approval) (block.Ref, error) {
-	// ponytail: the signed producer artifact (declaration plus hosted files) lands with the rest of 515-S5b P4.
-	return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "kind", "this Pacto plans producers and does not publish them yet: keep the plan and publish it with a Pacto that does")
+// Publish writes the declaration and its hosted files as one artifact,
+// planned again from p's change, never read from p: a draft whose intent
+// is not the one p carries is PlanStale. Deleting or retiring publishes
+// nothing yet.
+// ponytail: the published delete the installer removes on (515-S5b P5) is
+// written once the installer reads one.
+func (pl producerPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if p.Change.Action == block.ActionDelete || p.Change.Action == block.ActionRetire {
+		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "action", "a producer "+string(p.Change.Action)+
+			" is planned to show what it reaches and is not published yet: remove the producer from each offering first")
+	}
+	fresh, err := pl.Plan(ctx, p.Change)
+	if err != nil {
+		return block.Ref{}, err
+	}
+	if fresh.IntentDigest != p.IntentDigest {
+		return block.Ref{}, refusal.StalePlan("plan", p.IntentDigest, fresh.IntentDigest)
+	}
+	d, _ := producer.Parse(fresh.Declarations) // the kernel checked this draft
+	return pl.publish(ctx, producer.Repository(p.Change.Registry, fresh.Name), d.Version, producerFiles(fresh), a)
+}
+
+// producerFiles are the files a producer plan publishes: its declaration
+// and the hosted files.
+func producerFiles(p block.Plan) map[string][]byte {
+	files := map[string][]byte{}
+	maps.Copy(files, p.Files)
+	files[producer.File] = p.Declarations
+	return files
 }
 
 // head is the newest declaration of c's repository, zero when it holds none.
