@@ -171,7 +171,7 @@ A provider is left out, first reason wins, when it is `observed-only`,
 `acceptance-unknown`, `schema-unreadable`, `schema-open` or
 `schema-composed` (`allOf`, or non-const `oneOf` choices).
 An invalid newest revision reads `acceptance-unknown`. Inferred and contributed offerings never appear.
-`OFFERING_NOT_CONSUMABLE` counts the known exclusions per reason.
+`OfferingNotAccepted` counts the known exclusions per reason.
 `OFFERING_ACCEPTANCE_UNKNOWN` counts the providers Pacto could not check and
 makes the answer `partial`, so a missing offering means unknown. Discovered,
 user-authored and starter offerings follow the same rule. A person
