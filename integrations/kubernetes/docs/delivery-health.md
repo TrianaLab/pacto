@@ -68,15 +68,15 @@ delivery:
       - {name: mira, type: mira, url: "https://mira.observability:4318", allowPrivate: true}
 ```
 
-The URL must be https. A verdict ends up in a signed record, so an answer
-forged on the way could get a Pass signed. Plain http works only on loopback,
+The URL must be https: a verdict lands in a signed record, so a forged
+answer could get a Pass signed. Plain http works only on loopback,
 or with `allowPlainHTTP: true` on a test cluster. The promoter never follows a
 redirect: a provider that answers one gets Unknown.
 
-A provider inside the cluster sets `allowPrivate: true`. Without it the
-promoter refuses a private or loopback address after name resolution, and the
-checks are Unknown. It also refuses a provider that `HTTPS_PROXY` would carry,
-since the proxy picks the address: list the host in `NO_PROXY`.
+A provider inside the cluster or behind `HTTPS_PROXY` sets
+`allowPrivate: true`. Without it the promoter refuses a private address after
+name resolution, and any proxy, so the checks are Unknown. `NO_PROXY` skips
+the proxy.
 
 A provider inside the cluster often has a certificate from an internal CA.
 Put that CA's PEM certificates in a ConfigMap in `delivery.namespace` and name

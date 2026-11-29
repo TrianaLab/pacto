@@ -636,14 +636,10 @@ usually enough) before you run the script.
 
 ### Gate providers at in-cluster addresses
 
-From chart 7 the promoter refuses a gate provider whose address, after name
-resolution, is loopback, private, shared (`100.64.0.0/10`) or link-local,
-including cloud metadata endpoints. It also refuses a provider that
-`HTTPS_PROXY` would carry, since the proxy picks the address. A refused
-provider's checks are Unknown, so a Stage that needs them holds.
-
-A provider inside the cluster sets `allowPrivate: true` in
-`delivery.gates.providers` before the upgrade:
+The promoter refuses a gate provider at a loopback, private, shared or
+link-local address, or behind `HTTPS_PROXY`, so its checks are Unknown and the
+Stage holds. Set `allowPrivate: true` on each provider inside the cluster
+before the upgrade, or list a proxied public provider in `NO_PROXY`:
 
 ```yaml
 delivery:
@@ -651,9 +647,6 @@ delivery:
     providers:
       - {name: mira, type: mira, url: "https://mira.observability:4318", allowPrivate: true}
 ```
-
-A public provider behind a proxy goes in `NO_PROXY`, so the promoter dials it
-directly and checks its address.
 
 ## Raising pactoVersion with pacto migrate
 
