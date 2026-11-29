@@ -244,8 +244,8 @@ Adapters are `observed`, from visible consumers' reports only.
 
 ## Offerings under a restricted view
 
-A restricted view counts the providers and consumers the viewer cannot see,
-here and in the offerings you may consume, and never names them; see
+A restricted view counts the providers and consumers the viewer cannot see
+and never names them; see
 [Under a restricted view](offering-availability.md#under-a-restricted-view).
 
 ## Environment values

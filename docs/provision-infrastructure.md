@@ -56,9 +56,8 @@ published version.
 Developers find the offering on the Offerings page or with
 `pacto fleet versions postgresql --range '^16.0.0'` and `pacto_fleet_versions`.
 Each version shows its lifecycle and whether it satisfies the range. The list
-comes from the contract revisions the fleet holds, and the registry may publish
-others. The Offerings page also gives a snippet to copy, built from its current
-version.
+comes from the fleet, and the registry may publish others. The Offerings page
+also gives a snippet to copy.
 
 A consumer uses both forms:
 
@@ -264,8 +263,8 @@ untrusted report's figures sit under `reported`, disagreeing producers under
 A resource's phase is its lifecycle, never the service's health: a Failed
 resource leaves the service's compliance unchanged. It raises an item in the
 `provisioning` attention category instead: `PROVISIONING_FAILED`,
-`PROVISIONING_STALE` (the last report about the current revision is older
-than the freshness window) or `PROVISIONING_EXPIRING` (it expires within 14
+`PROVISIONING_STALE` (the last report on the current revision is past the
+freshness window) or `PROVISIONING_EXPIRING` (it expires within 14
 days). A resource no provider reported on stays Unknown and raises nothing.
 
 A restricted viewer never sees a provider it may not read. The service's

@@ -23,4 +23,4 @@ runs:
           "https://releases.crossplane.io/stable/${CROSSPLANE_VERSION}/bin/linux_amd64/crossplane"
         echo "$CROSSPLANE_SHA256_AMD64  $bin" | sha256sum -c -
         sudo install -m 0755 "$bin" /usr/local/bin/crossplane
-        crossplane version --client
+        crossplane --version
