@@ -27,6 +27,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
@@ -247,13 +248,21 @@ func TestCatalogKeepsExistingName(t *testing.T) {
 	if r := rows(t, p).Entries[0]; r.Action != catalogKeep || !strings.Contains(r.Reason, "never overwritten") {
 		t.Fatalf("%+v", r)
 	}
+	// The golden path referencing it is skipped: pinned to your postgresql,
+	// it would name a revision your repository does not hold.
+	if r := rows(t, p).Entries[1]; r.Action != catalogSkip || !strings.Contains(r.Reason, "references postgresql, which you keep") {
+		t.Fatalf("%+v", r)
+	}
 	e.publish(t)
 	if h := e.head(t, e.registry+"/postgresql:1.0.0"); h != nil || e.head(t, e.registry+"/postgresql:0.1.0").Digest != mine {
 		t.Fatalf("%+v", h)
 	}
-	// A second publish keeps everything, so it needs no signer.
+	if tags := e.tags(t, e.registry+"/go-http"); len(tags) != 0 {
+		t.Fatal(tags)
+	}
+	// A second publish keeps or skips everything, so it needs no signer.
 	for _, r := range rows(t, e.plan(t)).Entries {
-		if r.Action != catalogKeep {
+		if r.Action != catalogKeep && r.Action != catalogSkip {
 			t.Fatalf("%+v", r)
 		}
 	}
@@ -539,7 +548,10 @@ func TestCatalogCopyErrors(t *testing.T) {
 	missing := entry
 	missing.Ref = entry.Repo() + "@sha256:" + strings.Repeat("c", 64)
 	for _, err := range []error{pl.copyEntry(t.Context(), missing, e.registry+"/x"),
-		pl.publishEntry(t.Context(), catalogDraft{registry: e.registry}, missing, catalogCopy, nil)} {
+		func() error {
+			_, err := pl.publishEntry(t.Context(), catalogDraft{registry: e.registry}, missing, catalogCopy, nil)
+			return err
+		}()} {
 		if !isRefusal(err, refusal.RegistryUnreadable) {
 			t.Fatal(err)
 		}
@@ -585,5 +597,86 @@ func TestCatalogPublishStopsAtFirstFailure(t *testing.T) {
 		if _, err := e.svc.BlockKernel().Publish(e.ctx(t), e.plan(t), block.Approval{}); !isRefusal(err, refusal.RegistryUnreadable) {
 			t.Fatal(err)
 		}
+	}
+}
+
+// TestCatalogRewritesAgainstKeptCopy: a kept repository that holds the
+// pack's own revision (an earlier seed) still has its golden path rewritten
+// to it, and the rewritten reference resolves.
+func TestCatalogRewritesAgainstKeptCopy(t *testing.T) {
+	e := newCatEnv(t, false)
+	e.pushBundle(t, e.registry+"/postgresql", "1.0.0", "pactoVersion: \"2.5\"\nservice:\n  name: postgresql\n  version: 1.0.0\n  offering: postgresql\n", nil)
+	if r := rows(t, e.plan(t)).Entries[1]; r.Action != catalogRewrite {
+		t.Fatalf("%+v", r)
+	}
+	e.publish(t)
+	ref := e.pulled(t, e.registry+"/go-http:1.0.0").Configurations[0].Ref
+	if h := e.head(t, contract.TrimOCIScheme(ref)); h == nil || h.Digest != e.pg {
+		t.Fatalf("%s: %+v", ref, h)
+	}
+}
+
+// TestCatalogPublishSaysWhatLanded: a catalog lands in many repositories,
+// so its publish names no ref and says, per entry, what it did and where.
+func TestCatalogPublishSaysWhatLanded(t *testing.T) {
+	e := newCatEnv(t, false)
+	got := &BlockSeen{}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Catalog: CatalogSource{Trust: e.trust}, Declare: DeclareRequest{Signing: declareSigning{Key: e.signKey}}, Seen: got})
+	r, err := e.svc.BlockKernel().Publish(ctx, e.plan(t), block.Approval{})
+	if err != nil || r.Repo != "" || len(got.Catalog) != 3 {
+		t.Fatalf("%+v %+v %v", r, got.Catalog, err)
+	}
+	if c := got.Catalog[0]; c.Action != catalogCopy || c.Target != e.registry+"/postgresql:1.0.0@"+e.pg || !strings.HasPrefix(c.Index, "indexed as ") {
+		t.Fatalf("%+v", c)
+	}
+	if c := got.Catalog[1]; c.Action != catalogRewrite || c.Target != e.registry+"/go-http:1.0.0@"+e.head(t, e.registry+"/go-http:1.0.0").Digest {
+		t.Fatalf("%+v", c)
+	}
+}
+
+// modeFails is a registry client that cannot tell how a repository serves
+// referrers, after the manifest is copied and before any referrer is.
+type modeFails struct{ *publish.Client }
+
+func (modeFails) Mode(context.Context, string, string) (capabilities.ReferrersMode, error) {
+	return "", errors.New("mode down")
+}
+
+// TestCatalogHalfCopyIsCopiedAgain: a copy that fails before its referrers
+// are written leaves no version tag, so the next plan copies it again
+// rather than keeping it as yours, unsigned.
+func TestCatalogHalfCopyIsCopiedAgain(t *testing.T) {
+	e := newCatEnv(t, false)
+	p := e.plan(t)
+	e.svc.sys.publishRegistry = func() publish.Registry { return modeFails{e.reg.(*publish.Client)} }
+	if _, err := e.svc.BlockKernel().Publish(e.ctx(t), p, block.Approval{}); !isRefusal(err, refusal.RegistryUnreadable) {
+		t.Fatal(err)
+	}
+	e.svc.sys.publishRegistry = func() publish.Registry { return e.reg }
+	if tags := e.tags(t, e.registry+"/postgresql"); len(tags) != 0 {
+		t.Fatal(tags)
+	}
+	if r := rows(t, e.plan(t)).Entries[0]; r.Action != catalogCopy {
+		t.Fatalf("%+v", r)
+	}
+}
+
+// TestCatalogRewriteLongestRefFirst: a golden path naming one entry both
+// by tag and by digest has each reference swapped whole.
+func TestCatalogRewriteLongestRefFirst(t *testing.T) {
+	e := newCatEnv(t, false)
+	src := e.host + "/vendor/catalog/"
+	gp := e.pushBundle(t, src+"twice", "1.0.0", "pactoVersion: \"2.5\"\nservice:\n  name: twice\n  version: 1.0.0\n  template: {}\n"+
+		"configurations:\n  - name: db\n    ref: oci://"+src+"postgresql:1.0.0\n"+
+		"dependencies:\n  - name: pg\n    ref: oci://"+src+"postgresql:1.0.0@"+e.pg+"\n    required: true\n    compatibility: ^1.0.0\n", e.vendor)
+	e.ref = e.pushPack(t, catalogpack.Pack{Name: "starter", Version: "1.3.0", Entries: []catalogpack.Entry{
+		{Name: "postgresql", Kind: catalogpack.KindOffering, Ref: src + "postgresql@" + e.pg, Version: "1.0.0"},
+		{Name: "twice", Kind: catalogpack.KindTemplate, Ref: src + "twice@" + gp, Version: "1.0.0", References: []string{"postgresql"}},
+	}}, e.vendor)
+	e.publish(t)
+	c := e.pulled(t, e.registry+"/twice:1.0.0")
+	want := "oci://" + e.registry + "/postgresql:1.0.0@" + e.pg
+	if c.Configurations[0].Ref != want || c.Dependencies[0].Ref != want {
+		t.Fatalf("%s %s", c.Configurations[0].Ref, c.Dependencies[0].Ref)
 	}
 }

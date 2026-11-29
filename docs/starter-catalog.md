@@ -78,6 +78,14 @@ lists one row per entry:
 - `rewrite`: a golden path whose references name other entries of the same
   catalog. Pacto points them at your copies, pinned by digest, and signs the
   rewritten golden path as you on publish, with your login or `--sign-key`.
+- `skip`: a golden path that references an entry you `keep`, whose repository
+  does not hold the catalog's revision of it. Pacto does not copy it: pinned
+  to your own offering, it would name a revision that is not there. Copy it
+  by hand, pinned to your own version.
+
+A copy writes its version tag last, so a publish that fails half way leaves
+the entry untagged and the next plan copies it again. The publish prints
+each entry's action, where it landed and its organization index entry.
 
 The copy writes with the credentials of the person who runs
 `pacto block publish`; Pacto records nothing as itself.

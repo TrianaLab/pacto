@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 
 	"github.com/Masterminds/semver/v3"
@@ -37,6 +38,7 @@ const (
 	catalogCopy    = "copy"
 	catalogKeep    = "keep"
 	catalogRewrite = "rewrite"
+	catalogSkip    = "skip"
 )
 
 // signCatalogCLI is the next step of a catalog publish that has no signer
@@ -127,6 +129,9 @@ func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, 
 			configs = append(configs, configurationDoc{APIVersion: "pkg.crossplane.io/v1", Kind: "Configuration", Metadata: map[string]string{"name": e.Name},
 				Spec: map[string]string{"package": targetRepo(registry, e) + "@" + e.Digest()}})
 		}
+	}
+	if err := pl.skipUnpinnable(ctx, pack, doc.Entries); err != nil {
+		return block.Plan{}, catalogDraft{}, err
 	}
 	d.rows = doc.Entries
 	var buf bytes.Buffer
@@ -242,16 +247,63 @@ func (pl catalogPlanner) planEntry(ctx context.Context, e catalogpack.Entry, reg
 	return row, nil
 }
 
+// skipUnpinnable turns into skip every golden path that would be rewritten
+// to reference an entry you keep whose repository does not hold the pack's
+// revision of it: pinned there, its reference would name a manifest the
+// publish never writes.
+func (pl catalogPlanner) skipUnpinnable(ctx context.Context, pack catalogpack.Pack, rows []catalogRow) error {
+	byName := map[string]int{}
+	for i, e := range pack.Entries {
+		byName[e.Name] = i
+	}
+	for i, e := range pack.Entries {
+		if rows[i].Action != catalogRewrite {
+			continue
+		}
+		for _, name := range e.References {
+			j := byName[name]
+			if rows[j].Action != catalogKeep {
+				continue
+			}
+			repo, _, _ := contract.SplitOCIRef(rows[j].Target)
+			at := repo + "@" + pack.Entries[j].Digest()
+			h, err := pl.s.env().publishRegistry().Head(ctx, at)
+			if err != nil {
+				return refusal.New(refusal.RegistryUnreadable, repo, "reading "+at+": "+err.Error())
+			}
+			if h == nil {
+				rows[i].Action, rows[i].Reason = catalogSkip, "not copied: it references "+name+", which you keep, and "+repo+" does not hold the catalog's revision "+
+					pack.Entries[j].Digest()+"; copy it by hand, pinned to your own "+name
+				break
+			}
+		}
+	}
+	return nil
+}
+
 // targetRepo is where e lands: <registry>/<name>, a package under
 // <registry>/crossplane/<name>.
 func targetRepo(registry string, e catalogpack.Entry) string {
 	return registry + "/" + e.Path()
 }
 
+// CatalogPublished is what a catalog publish did with one entry: its
+// action, where it landed (target:version@digest; the rewritten golden
+// path's new digest) and, for a bundle it wrote, its index note.
+type CatalogPublished struct {
+	Name   string `json:"name"`
+	Action string `json:"action"`
+	Target string `json:"target"`
+	Index  string `json:"index,omitempty"`
+}
+
 // Publish plans p's change again and, when it still has p's intent digest,
-// copies every entry it does not keep, rewrites and signs the golden paths
-// that reference other entries, and indexes every bundle it wrote. Without a
-// signer for those golden paths it refuses before anything is copied.
+// copies every entry it neither keeps nor skips, rewrites and signs the
+// golden paths that reference other entries, and indexes every bundle it
+// wrote. Without a signer for those golden paths it refuses before anything
+// is copied. A catalog lands in many repositories, so it returns no ref:
+// the caller's BlockSeen.Catalog has what happened to each entry, also the
+// entries written before a failure.
 func (pl catalogPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
 	now, d, err := pl.plan(ctx, p.Change)
 	if err != nil {
@@ -268,12 +320,15 @@ func (pl catalogPlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 			}
 		}
 	}
+	got := seen(ctx)
 	for i, e := range d.pack.Entries {
-		if err := pl.publishEntry(ctx, d, e, d.rows[i].Action, signer); err != nil {
+		done, err := pl.publishEntry(ctx, d, e, d.rows[i].Action, signer)
+		if err != nil {
 			return block.Ref{}, err
 		}
+		got.Catalog = append(got.Catalog, done)
 	}
-	return block.Ref{Repo: d.registry, Version: d.pack.Version}, nil
+	return block.Ref{}, nil
 }
 
 // signer is who signs the rewritten golden paths: the publish's signer,
@@ -290,33 +345,38 @@ func (pl catalogPlanner) signer(ctx context.Context, a block.Approval) (*signing
 	return &c.Signer, nil
 }
 
-// publishEntry carries out one row's action and indexes the bundle it wrote.
-func (pl catalogPlanner) publishEntry(ctx context.Context, d catalogDraft, e catalogpack.Entry, action string, signer *signing.Signer) error {
+// publishEntry carries out one row's action and indexes the bundle it
+// wrote; a failed index write never fails it and is said in its note.
+func (pl catalogPlanner) publishEntry(ctx context.Context, d catalogDraft, e catalogpack.Entry, action string, signer *signing.Signer) (CatalogPublished, error) {
 	target := targetRepo(d.registry, e)
+	done := CatalogPublished{Name: e.Name, Action: action, Target: target + ":" + e.Version}
 	digest := e.Digest()
 	var err error
 	switch action {
-	case catalogKeep:
-		return nil
+	case catalogKeep, catalogSkip:
+		return done, nil
 	case catalogRewrite:
 		digest, err = pl.rewriteRefs(ctx, d, e, target, *signer)
 	default:
 		err = pl.copyEntry(ctx, e, target)
 	}
+	done.Target += "@" + digest
 	if err != nil || e.Kind == catalogpack.KindPackage {
-		return err
+		return done, err
 	}
 	b, err := pl.s.env().publishRegistry().Pull(ctx, target+"@"+digest)
 	if err != nil {
-		return refusal.New(refusal.RegistryUnreadable, target, "reading "+target+"@"+digest+" back: "+err.Error())
+		return done, refusal.New(refusal.RegistryUnreadable, target, "reading "+target+"@"+digest+" back: "+err.Error())
 	}
-	_ = pl.s.keepIndexEntry(ctx, b, target+":"+e.Version, digest, orgindex.Publisher{}, "") // the index never changes the outcome
-	return nil
+	done.Index = pl.s.keepIndexEntry(ctx, b, target+":"+e.Version, digest, orgindex.Publisher{}, "")
+	return done, nil
 }
 
-// copyEntry copies e's manifest and blobs by digest to target, tags its
-// version and copies every referrer, naming each with its write-once tag
-// where target's registry serves no Referrers API.
+// copyEntry copies e's manifest and blobs by digest to target, copies every
+// referrer, naming each with its write-once tag where target's registry
+// serves no Referrers API, and only then tags its version: a copy that
+// fails half way leaves no tag, so the next plan copies it again rather
+// than keeping it as yours.
 func (pl catalogPlanner) copyEntry(ctx context.Context, e catalogpack.Entry, target string) error {
 	env := pl.s.env()
 	reg, ok := env.publishRegistry().(provenanceRegistry)
@@ -339,15 +399,15 @@ func (pl catalogPlanner) copyEntry(ctx context.Context, e catalogpack.Entry, tar
 	if err == nil {
 		err = oras.CopyGraph(ctx, src, dst, desc, oras.DefaultCopyGraphOptions)
 	}
-	if err == nil {
-		err = dst.Tag(ctx, desc, e.Version)
-	}
 	var mode capabilities.ReferrersMode
 	if err == nil {
 		mode, err = reg.Mode(ctx, target, e.Digest())
 	}
 	for i := 0; err == nil && i < len(refs); i++ {
 		err = copyReferrer(ctx, src, dst, mode, e.Digest(), refs[i])
+	}
+	if err == nil {
+		err = dst.Tag(ctx, desc, e.Version)
 	}
 	if err != nil {
 		return refusal.New(refusal.RegistryUnreadable, target, "copying "+e.Ref+" to "+target+": "+err.Error())
@@ -380,7 +440,11 @@ func (pl catalogPlanner) rewriteRefs(ctx context.Context, d catalogDraft, e cata
 		return "", refusal.New(refusal.RegistryUnreadable, e.Ref, "reading the golden path "+e.Ref+": "+err.Error())
 	}
 	raw, _ := fs.ReadFile(b.FS, DefaultContractPath) // a pulled bundle holds pacto.yaml
-	for _, old := range bundleRefs(b.Contract) {
+	// The longest reference first: a shorter one it starts with (the same
+	// ref without its digest) is never swapped inside it.
+	olds := bundleRefs(b.Contract)
+	slices.SortStableFunc(olds, func(a, b string) int { return len(b) - len(a) })
+	for _, old := range olds {
 		if to := packTarget(d, old); to != "" {
 			raw = bytes.ReplaceAll(raw, []byte(old), []byte(to))
 		}

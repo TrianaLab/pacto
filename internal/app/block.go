@@ -50,6 +50,8 @@ type BlockSeen struct {
 	Declared    *DeclareResult
 	AcceptPlan  *AcceptPlan
 	Accepted    *AcceptResult
+	// Catalog is what a catalog publish did with each entry.
+	Catalog []CatalogPublished
 }
 
 // seen is the caller's BlockSeen, a throwaway one when it set none.

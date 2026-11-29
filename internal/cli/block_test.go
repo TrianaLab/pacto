@@ -294,6 +294,15 @@ func TestBlockPublishPrintsTheEngineResult(t *testing.T) {
 	if err := printBlockPublished(cmd, viper.New(), "text", block.Ref{}, &app.BlockSeen{}, nil); err != nil || buf.String() != "published \n" {
 		t.Fatal(err, buf.String())
 	}
+	buf.Reset()
+	cat := &app.BlockSeen{Catalog: []app.CatalogPublished{{Name: "pg", Action: "copy", Target: "r/pg:1.0.0@sha256:a", Index: "not indexed in r/pacto-index: denied"}}}
+	if err := printBlockPublished(cmd, viper.New(), "text", block.Ref{}, cat, nil); err != nil || buf.String() != "copy pg: r/pg:1.0.0@sha256:a\n  not indexed in r/pacto-index: denied\n" {
+		t.Fatal(err, buf.String())
+	}
+	buf.Reset()
+	if err := printBlockPublished(cmd, viper.New(), "json", block.Ref{}, cat, nil); err != nil || strings.Contains(buf.String(), `"ref"`) || !strings.Contains(buf.String(), `"target": "r/pg:1.0.0@sha256:a"`) {
+		t.Fatal(err, buf.String())
+	}
 	want := errors.New("refused")
 	if err := printBlockPublished(cmd, viper.New(), "text", block.Ref{}, &app.BlockSeen{}, want); !errors.Is(err, want) {
 		t.Fatal(err)

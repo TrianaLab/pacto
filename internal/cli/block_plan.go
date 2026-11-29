@@ -391,14 +391,22 @@ func printBlockPublished(cmd *cobra.Command, v *viper.Viper, output string, r bl
 	res := seen.Declared
 	if blockJSON(v, output) {
 		return printJSONExit(cmd, struct {
-			Ref    string             `json:"ref,omitempty"`
-			Result *app.DeclareResult `json:"result,omitempty"`
-		}{refText(r), res}, err)
+			Ref     string                 `json:"ref,omitempty"`
+			Result  *app.DeclareResult     `json:"result,omitempty"`
+			Catalog []app.CatalogPublished `json:"catalog,omitempty"`
+		}{refText(r), res, seen.Catalog}, err)
+	}
+	for _, c := range seen.Catalog {
+		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s %s: %s\n", c.Action, c.Name, c.Target)
+		if c.Index != "" {
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "  %s\n", c.Index)
+		}
 	}
 	switch {
 	case err != nil:
 	case res != nil:
 		printDeclareResult(cmd.OutOrStdout(), res)
+	case seen.Catalog != nil:
 	default:
 		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "published %s\n", refText(r))
 	}
