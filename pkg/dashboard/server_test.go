@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -438,6 +439,9 @@ func TestExportOpenAPI(t *testing.T) {
 	s.stubProvidersForSchemaExport()
 	if _, err := s.opts.Stats(context.Background(), nil); err == nil {
 		t.Error("the schema-export Stats stub answered")
+	}
+	if _, _, err := s.opts.AuditCheck(context.Background(), auditlog.Event{}); err == nil {
+		t.Error("the schema-export AuditCheck stub answered")
 	}
 }
 
