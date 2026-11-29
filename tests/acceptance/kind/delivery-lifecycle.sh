@@ -205,7 +205,8 @@ contexts: [{name: c, context: {cluster: kind, user: alice}}]
 current-context: c
 YAML
 kubectl -n payments create rolebinding alice-edit --clusterrole=edit --user=alice --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-FREEZE=lifecycle-freeze
+# Any name but the ones the promoter raises its own under (-freeze among them).
+FREEZE=lifecycle-hold
 out="$(KUBECONFIG="$ALICE" "$PACTO" delivery propose -n payments --delivery-namespace "$DNS" --stage payments --type freeze --name "$FREEZE" --reason "the lifecycle run freezes" 2>&1)" \
   || fail "alice could not propose the freeze: $out"
 eventually 40 concluded payments "$FREEZE" || fail "payments/$FREEZE never concluded: $(field payments "$FREEZE" phase) $(field payments "$FREEZE" message)"
