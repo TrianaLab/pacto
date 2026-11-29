@@ -121,9 +121,13 @@ func (in AuditFilterParams) filter() (auditlog.Filter, error) {
 	return f, nil
 }
 
-// auditVisible says which services the caller may see events of: nil for a
-// caller who sees the whole fleet, otherwise a name the fleet does not know
-// (a block, settings) or one in their view.
+// auditVisible says which objects the caller may see events of: nil for a
+// caller who sees the whole fleet, otherwise the services in their view, and
+// the platform's own objects (a name the fleet does not know: a block,
+// settings, a catalog, a source) only when their view hides no service.
+// Everything else is counted in hidden.
+// ponytail: a view that hides nothing stands in for the right to read platform
+// settings; switch to that right's own access review once settings carry one.
 func (s *Server) auditVisible(ctx context.Context) (func(string) bool, error) {
 	if s.opts.Fleet == nil || (s.opts.View == nil && s.authSummary(ctx).Mode != "open") {
 		return nil, nil
@@ -133,7 +137,13 @@ func (s *Server) auditVisible(ctx context.Context) (func(string) bool, error) {
 		return nil, err
 	}
 	known, seen := serviceNames(full), serviceNames(view)
-	return func(o string) bool { return !known[o] || seen[o] }, nil
+	platform := len(seen) >= len(known)
+	return func(o string) bool {
+		if !known[o] {
+			return platform
+		}
+		return seen[o]
+	}, nil
 }
 
 func serviceNames(q *fleet.Query) map[string]bool {

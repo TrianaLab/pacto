@@ -114,9 +114,16 @@ func TestAuditFiltersPagesAndCounts(t *testing.T) {
 
 func TestAuditRestrictedViewerSeesNoHiddenService(t *testing.T) {
 	q := statsFleetQuery(t, false)
+	// A restricted viewer sees the services in their view; billing and the
+	// platform's own postgresql offering are counted in hidden, never named.
 	p := auditPage(t, Options{Audit: auditReader(t), Fleet: fleetOf(q), View: shopView}, "")
-	if p.Hidden != 1 || p.Total != 2 || strings.Contains(mustJSON(t, p), "billing") {
+	if p.Hidden != 2 || p.Total != 1 || strings.Contains(mustJSON(t, p), "billing") || strings.Contains(mustJSON(t, p), "postgresql") {
 		t.Fatalf("restricted page = %+v", p)
+	}
+	// A view that hides no service reads the platform's objects too.
+	whole := func(_ context.Context, q *fleet.Query) (*fleet.Query, error) { return q, nil }
+	if p := auditPage(t, Options{Audit: auditReader(t), Fleet: fleetOf(q), View: whole}, ""); p.Hidden != 0 || p.Total != 3 {
+		t.Fatalf("whole-view page = %+v", p)
 	}
 	if p := auditPage(t, Options{Audit: auditReader(t), Fleet: fleetOf(q)}, ""); p.Hidden != 0 || p.Total != 3 {
 		t.Fatalf("local page = %+v", p)
