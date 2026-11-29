@@ -171,14 +171,17 @@ const MaxRowPublishers = 3
 var signatureRank = map[string]int{SignatureVerified: 0, SignatureUnknown: 1, SignatureUnsigned: 2, SignatureUnverified: 3}
 
 // offeringPublishers are the distinct publisher labels of providers' current
-// revisions (their newest readable ones, as on the offering page), at most
-// MaxRowPublishers with how many more, and the worst signature status.
+// revisions (their newest readable ones, as on the offering page; not
+// checked for a provider with none beside read ones), at most MaxRowPublishers with how many
+// more, and the worst signature status.
 func (q *Query) offeringPublishers(providers []*ServiceRecord) ([]string, int, string) {
 	var labels []string
 	worst := ""
+	unread := false
 	for _, p := range providers {
 		r := newestReadable(q.revisionsOf(p))
 		if r == nil {
+			unread = true
 			continue
 		}
 		sig := revisionSignature(r)
@@ -187,6 +190,17 @@ func (q *Query) offeringPublishers(providers []*ServiceRecord) ([]string, int, s
 		}
 		if worst == "" || signatureRank[sig.Status] > signatureRank[worst] {
 			worst = sig.Status
+		}
+	}
+	// A provider with no readable revision beside signed ones is one whose
+	// signature was not read: the row never reads verified past it. With
+	// none read the row has no signature to speak of.
+	if unread && worst != "" {
+		if !slices.Contains(labels, publisherNotChecked) {
+			labels = append(labels, publisherNotChecked)
+		}
+		if signatureRank[worst] < signatureRank[SignatureUnknown] {
+			worst = SignatureUnknown
 		}
 	}
 	slices.Sort(labels)

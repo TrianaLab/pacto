@@ -25,7 +25,7 @@ func TestPublisherLabelEmailKeyUnsignedUnknown(t *testing.T) {
 		{BundleSignature{Status: SignatureVerified, Signer: "spiffe://acme/ci"}, "spiffe://acme/ci"},
 		{BundleSignature{Status: SignatureUnsigned}, "unsigned"},
 		{BundleSignature{Status: SignatureUnknown}, "not checked"},
-		{BundleSignature{Status: SignatureUnverified, ExpectedSigner: "x@y"}, "not checked"},
+		{BundleSignature{Status: SignatureUnverified, ExpectedSigner: "x@y"}, "signature invalid"},
 	} {
 		if got := PublisherLabel(c.sig); got != c.want {
 			t.Errorf("%+v: label = %q, want %q", c.sig, got, c.want)
@@ -92,5 +92,19 @@ func TestOfferingRowPublishersBounded(t *testing.T) {
 	revs[0].Provenance.Signature.Status = SignatureVerified
 	if r := offeringRows(t, buildDomainSnap(t, "oci", &Collection{Revisions: revs}), EntityFilter{})["postgresql"]; r.Signature != SignatureVerified || r.PublishersMore != 0 {
 		t.Errorf("row = %q +%d", r.Signature, r.PublishersMore)
+	}
+}
+
+// TestOfferingRowUnreadProviderNeverVerified: a provider whose revisions
+// cannot be read beside a verified one leaves the row not verified, with
+// a not checked publisher.
+func TestOfferingRowUnreadProviderNeverVerified(t *testing.T) {
+	pg := ociRev(acme, svc24("pg", "16.1.0", "postgresql"), nil)
+	pg.Provenance = &BundleProvenance{Source: "oci", Signature: BundleSignature{Status: SignatureVerified, Signer: "a@x"}}
+	q := buildDomainSnap(t, SourceKindKubernetes, &Collection{Revisions: []RawRevision{pg},
+		Targets: []RawTarget{{Scope: "a", Kind: "k8s", Name: "pg-ha", Service: "pg-ha", Offering: "postgresql"}}})
+	r := offeringRows(t, q, EntityFilter{})["postgresql"]
+	if r.Signature != SignatureUnknown || strings.Join(r.Publishers, ",") != "a@x,not checked" {
+		t.Errorf("row = %v / %q", r.Publishers, r.Signature)
 	}
 }

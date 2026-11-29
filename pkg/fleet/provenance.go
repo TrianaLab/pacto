@@ -229,22 +229,32 @@ func revisionSignatures(revs []*ContractRevision) RevisionSignaturesPreview {
 	return RevisionSignaturesPreview{Total: total, Count: len(items), Truncated: trunc, Items: items}
 }
 
+// PublisherSignatureInvalid is the publisher label of a signature Pacto
+// checked and could not verify, with no signer read.
+const PublisherSignatureInvalid = "signature invalid"
+
+// publisherNotChecked is the publisher label when no signer was read.
+const publisherNotChecked = "not checked"
+
 // githubSignerPrefix starts the keyless identity a GitHub Actions workflow
 // signs with: https://github.com/<owner>/<repo>/.github/workflows/...
 const githubSignerPrefix = "https://github.com/"
 
 // PublisherLabel is who signed, in one short label: the lowercased GitHub
 // owner of a workflow identity, an email or any other identity as it is,
-// key:<first 12 hex> for a public key, unsigned, or not checked when no
-// signer was read. It names the signer whatever the status: whether an
+// key:<first 12 hex> for a public key, unsigned, signature invalid for a
+// signature checked that names no signer it verifies, or not checked when
+// no signer was read. It names the signer whatever the status: whether an
 // installation accepts it is the signature's status, never the label.
 func PublisherLabel(sig BundleSignature) string {
 	s := sig.Signer
 	switch {
 	case sig.Status == SignatureUnsigned:
 		return SignatureUnsigned
+	case s == "" && sig.Status == SignatureUnverified:
+		return PublisherSignatureInvalid
 	case s == "":
-		return "not checked"
+		return publisherNotChecked
 	case strings.HasPrefix(s, githubSignerPrefix):
 		owner, _, _ := strings.Cut(strings.TrimPrefix(s, githubSignerPrefix), "/")
 		return strings.ToLower(owner)
