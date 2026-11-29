@@ -2,8 +2,7 @@
 
 The chart value `profile` selects how much the operator may do in your
 cluster. It takes `default`, `hardened` or `idp`, or a list of `hardened` and
-`idp`. No profile is required: `default` is what the chart rendered before the
-value existed.
+`idp`. `default` is what the chart rendered before the value existed.
 
 ## default
 
@@ -71,6 +70,16 @@ You choose `idp`, so you choose what it adds:
   RBAC (see [Crossplane](#crossplane)).
 - With the [namespace guard](#namespace-guard), `get` by name on its one
   ValidatingAdmissionPolicy and binding, for the `Namespace guard` row.
+- In the release namespace, the operator's `get`, `create`, `patch` and
+  `delete` on OCIRepositories and HelmReleases, which it uses only for an
+  install value of [Gateway, certificates and DNS](#gateway-certificates-and-dns).
+- With one of those install values, the ServiceAccount
+  `<fullname>-idp-installer` the HelmReleases run as, with the privilege the
+  upstream charts need: CRDs, webhook configurations, RBAC, Deployments and
+  Services cluster-wide plus Secrets in the release namespace. With
+  `idp.gateway.install`, the operator also creates and patches EnvoyProxies
+  in the release namespace and only the GatewayClasses `pacto` and
+  `pacto-internal`.
 
 ### The packaged Flux
 
@@ -252,11 +261,24 @@ installation, member clusters included, writes its own repository, so several
 installations can share one registry. The detection ConfigMap advertises that
 repository, the offerings the last complete run observed and when.
 
-For this the chart adds one read-only rule: `get`, `list` and `watch` on
+The chart adds one read-only rule: `get`, `list` and `watch` on
 `compositeresourcedefinitions` and `compositions` in
 `apiextensions.crossplane.io`. Without Crossplane the
 operator reads nothing and checks again on the next run. Turn it off with
 `crossplane.offerings.enabled=false` (`--crossplane-offerings=false`).
+
+### Gateway, certificates and DNS
+
+Each install is off by default, runs through Flux from a chart pinned by
+digest and is refused over a running install. See
+[Expose a service over HTTPS](../../expose-a-service.md).
+
+| Value | What it does |
+|---|---|
+| `idp.gateway.install` | Installs Envoy Gateway and creates the GatewayClasses `pacto` (a LoadBalancer Service) and `pacto-internal` (a ClusterIP Service). Off, Flux removes the release, keeps the CRDs and the operator keeps both classes |
+| `idp.certManager.install` | Installs cert-manager. The ClusterIssuers stay yours |
+| `idp.externalDNS.install` | Installs external-dns for the names under `idp.allowed.domains` only. Needs `idp.externalDNS.provider`; static keys are refused, so grant the zone through `idp.externalDNS.serviceAccountAnnotations` |
+| `idp.allowed.domains`, `idp.allowed.issuers`, `idp.allowed.identityProviders` | The installation's allowed lists. The operator advertises the names, the provision gate checks them and the chart renders them into the ConfigMap `<fullname>-idp-allowed` for the compositions. An empty list allows nothing |
 
 ## Combine hardened and idp
 
@@ -301,10 +323,9 @@ target snapshot it publishes names the cluster. A namespace list renders no
 ClusterRole to read it, so the chart reads the `kube-system` Namespace through
 the cluster-identity Role and nothing else.
 
-When an upgrade drops Pacto delivery, Helm keeps its namespace and the
-delivery CRDs, and the release notes print the command that deletes the
-namespace. `helm uninstall` keeps the namespace too; see
-[Uninstall](installation.md#uninstall).
+When an upgrade drops Pacto delivery, Helm keeps its namespace and CRDs, and
+the release notes print how to delete the namespace, which `helm uninstall`
+keeps too; see [Uninstall](installation.md#uninstall).
 
 ## Read the mode
 

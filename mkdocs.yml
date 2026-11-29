@@ -215,6 +215,8 @@ nav:
       - Investigate a problem with Mira: investigate-a-problem.md
       - Provision infrastructure through contracts: provision-infrastructure.md
       - Provision with the first-party adapter: first-party-adapter.md
+      - Start IDP mode with the starter catalog: starter-catalog.md
+      - Expose a service over HTTPS: expose-a-service.md
       - Create a service from a golden path: golden-paths.md
       - Export services to Backstage: backstage.md
       - Sit on top of any IDP: any-idp.md
@@ -251,6 +253,7 @@ nav:
       - External catalog reference: external-catalog-reference.md
       - Inferred contracts: inferred-contracts.md
       - Platform offerings reference: platform-offerings.md
+      - Offering parameter rules: offering-schema.md
       - Inferred offerings: inferred-offerings.md
       - Offering availability and lifecycle: offering-availability.md
       - Golden paths reference: golden-paths-reference.md

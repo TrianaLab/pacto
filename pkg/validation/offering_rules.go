@@ -1,0 +1,260 @@
+package validation
+
+import (
+	"cmp"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
+)
+
+// AllowedLists are the lists of the installation an environment targets,
+// by name: the values a field closed with x-pacto-allowed may take. An
+// empty list allows nothing; a nil *AllowedLists is a list nobody read,
+// which checks nothing and passes nothing.
+type AllowedLists struct {
+	Domains, Issuers, IdentityProviders []string
+}
+
+// Named is the list l holds under name, one of schemax.AllowedListNames;
+// nil for any other name.
+func (l *AllowedLists) Named(name string) []string {
+	switch name {
+	case schemax.AllowedDomains:
+		return l.Domains
+	case schemax.AllowedIssuers:
+		return l.Issuers
+	case schemax.AllowedIdentityProviders:
+		return l.IdentityProviders
+	}
+	return nil
+}
+
+// RuleFinding is one value an offering's keyword rules refuse, or a note
+// (family info) that a rule could not be checked: its code, its path inside
+// the values, what happened (the field left out: callers write
+// "<field>: <message>") and the next step.
+type RuleFinding struct {
+	Code    refusal.Code
+	Path    []string
+	Message string
+	Next    string
+}
+
+// note reports whether f is a note, never a refusal.
+func (f RuleFinding) note() bool {
+	e, _ := refusal.Lookup(f.Code)
+	return e.Family == refusal.FamilyInfo
+}
+
+// checkOfferingRules applies the keyword rules of the offering schema doc
+// to values: each field closed against an installation list
+// (x-pacto-allowed, see [allowedFindings]) and each field naming another
+// configuration of the same consumer (x-pacto-dependency, see
+// [dependencyFindings]), in key order. refs are the consumer's
+// configurations, resolved; lists those of the target installation.
+// x-pacto-refusal is read where violations are coded (see [refusalCode]).
+func checkOfferingRules(doc, values any, refs ConfigRefs, lists *AllowedLists) []RuleFinding {
+	var out []RuleFinding
+	eachRuleField(doc, values, nil, func(node map[string]any, at []string, v any) {
+		if list, ok := schemax.Allowed(node); ok {
+			out = append(out, allowedFindings(list, at, v, lists, writeOnlyAt(doc, at))...)
+		}
+		if slug, ok := schemax.Dependency(node); ok {
+			out = append(out, dependencyFindings(slug, at, v, refs)...)
+		}
+	})
+	return out
+}
+
+// eachRuleField calls fn with each schema node under node's properties
+// that values sets (a null removes a value and sets none), at its path,
+// with the value.
+// ponytail: properties only, no items or junctions; a rule inside an array
+// item is not read until an offering needs one.
+func eachRuleField(node any, values any, at []string, fn func(node map[string]any, at []string, v any)) {
+	props, _ := asMap(node)["properties"].(map[string]any)
+	set := asMap(values)
+	for _, k := range slices.Sorted(maps.Keys(props)) {
+		sub, v := asMap(props[k]), set[k]
+		if v == nil {
+			continue
+		}
+		p := append(slices.Clone(at), k)
+		fn(sub, p, v)
+		eachRuleField(sub, v, p, fn)
+	}
+}
+
+// asMap is v as an object, nil when it is none.
+func asMap(v any) map[string]any {
+	m, _ := v.(map[string]any)
+	return m
+}
+
+// allowedRule is how one installation list refuses: its code, its words
+// and its chart value.
+type allowedRule struct {
+	code        refusal.Code
+	label, key  string
+	allowedText string // the next step's verb phrase before the list
+}
+
+var allowedRules = map[string]allowedRule{
+	schemax.AllowedDomains:           {refusal.HostNotAllowed, "domains", "idp.allowed.domains", "use a host under "},
+	schemax.AllowedIssuers:           {refusal.IssuerNotAllowed, "issuers", "idp.allowed.issuers", "use one of "},
+	schemax.AllowedIdentityProviders: {refusal.IdentityProviderNotAllowed, "identity providers", "idp.allowed.identityProviders", "use one of "},
+}
+
+// allowedFindings judges v, the value at path at of a field closed against
+// the installation list named list: nothing when the list holds it, the
+// list's code when it does not (the value left out when secret), and a
+// note when no list was read. A value that is no string is the schema's.
+func allowedFindings(list string, at []string, v any, lists *AllowedLists, secret bool) []RuleFinding {
+	s, isString := v.(string)
+	if !isString {
+		return nil
+	}
+	rule := allowedRules[list]
+	if lists == nil {
+		return []RuleFinding{{Code: refusal.AllowedListUnchecked, Path: at,
+			Message: "checked at plan against the allowed " + rule.label + " of the installation its environment targets",
+			Next:    "plan the change against its environment: the gate reads that installation's list"}}
+	}
+	allowed := lists.Named(list)
+	ok := slices.Contains(allowed, s)
+	if list == schemax.AllowedDomains {
+		ok = hostAllowed(s, allowed)
+	}
+	if ok {
+		return nil
+	}
+	what := s
+	if secret {
+		what = "the value"
+	}
+	next, named := "ask the platform team to add it to "+rule.key, "none"
+	if len(allowed) > 0 {
+		named = strings.Join(allowed, ", ")
+		next = rule.allowedText + named + ", or " + next
+	}
+	return []RuleFinding{{Code: rule.code, Path: at, Message: what + " is outside the installation's allowed " + rule.label + " (" + named + ")", Next: next}}
+}
+
+// hostAllowed reports whether host is one of domains or under one,
+// case-insensitive and with a trailing dot removed; a wildcard is never
+// allowed.
+func hostAllowed(host string, domains []string) bool {
+	h := strings.ToLower(strings.TrimSuffix(host, "."))
+	if h == "" || strings.Contains(h, "*") {
+		return false
+	}
+	for _, d := range domains {
+		d = strings.ToLower(strings.TrimSuffix(d, "."))
+		if d != "" && (h == d || strings.HasSuffix(h, "."+d)) {
+			return true
+		}
+	}
+	return false
+}
+
+// dependencyFindings judges v, the value at path at of a field that names
+// another configuration of the consumer providing offering slug: nothing
+// when refs resolves that configuration to slug, ParameterOutOfRange with
+// the configurations that do when it names none of them, and a note when
+// the configuration it names did not resolve or no refs were read.
+func dependencyFindings(slug string, at []string, v any, refs ConfigRefs) []RuleFinding {
+	name, isString := v.(string)
+	if !isString {
+		return nil
+	}
+	r, found := refs[name]
+	switch {
+	case found && r.Err == nil && r.Offering != nil && r.Offering.Service.Offering == slug:
+		return nil
+	case refs == nil || found && r.Err != nil:
+		return []RuleFinding{{Code: refusal.DependencyOfferingUnchecked, Path: at,
+			Message: "configuration " + name + " did not resolve, so whether it provides " + slug + " is unknown",
+			Next:    "resolve the configuration's ref, then pacto validate --closure"}}
+	}
+	var candidates []string
+	for _, n := range slices.Sorted(maps.Keys(refs)) {
+		if o := refs[n].Offering; o != nil && o.Service.Offering == slug {
+			candidates = append(candidates, n)
+		}
+	}
+	next := "add a configuration whose ref is a " + slug + " offering and name it here"
+	if len(candidates) > 0 {
+		next = "name one of " + strings.Join(candidates, ", ")
+	}
+	return []RuleFinding{{Code: refusal.ParameterOutOfRange, Path: at,
+		Message: name + " is no configuration of this service providing " + slug, Next: next}}
+}
+
+// ruleKind is a violation an offering's coded rule (x-pacto-refusal)
+// answers: the kind the schema reported and the rule's next step.
+type ruleKind struct {
+	jsonschema.ErrorKind
+	next string
+}
+
+// refusalCode is the code and next step of the coded rule a violation at
+// schemaURL (its subschema's absolute location) lies under: the deepest
+// node on the way from the root of doc that names a parameters code with
+// x-pacto-refusal, its description the next step (the catalog's when it
+// has none). ok is false when no node on the way names one.
+func refusalCode(doc any, schemaURL string) (code refusal.Code, next string, ok bool) {
+	_, frag, _ := strings.Cut(schemaURL, "#")
+	segs := strings.Split(frag, "/")[1:] // "" is the root, "/allOf/0/then" a path
+	node := doc
+	for i := 0; ; i++ {
+		if c, nx, found := schemax.Refusal(asMap(node)); found {
+			e, _ := refusal.Lookup(c)
+			code, next, ok = c, cmp.Or(nx, e.Next), true
+		}
+		if i == len(segs) {
+			return code, next, ok
+		}
+		seg := strings.NewReplacer("~1", "/", "~0", "~").Replace(segs[i])
+		if list, isList := node.([]any); isList {
+			node = nil
+			if j, err := strconv.Atoi(seg); err == nil && j < len(list) {
+				node = list[j]
+			}
+		} else {
+			node = asMap(node)[seg]
+		}
+	}
+}
+
+// AllowedValue is a string value set at Path in a field closed against an
+// installation list.
+type AllowedValue struct {
+	Path  []string
+	Value string
+}
+
+// AllowedValues is every string value values sets in a field of the offering
+// schema doc closed against the installation list named list, in key order:
+// the hosts a consumer asks for when list is schemax.AllowedDomains.
+func AllowedValues(doc, values any, list string) []AllowedValue {
+	var out []AllowedValue
+	eachRuleField(doc, values, nil, func(node map[string]any, at []string, v any) {
+		s, isString := v.(string)
+		if l, ok := schemax.Allowed(node); ok && l == list && isString {
+			out = append(out, AllowedValue{Path: at, Value: s})
+		}
+	})
+	return out
+}
+
+// SameHost reports whether a and b name the same host, case-insensitive
+// and with a trailing dot removed.
+func SameHost(a, b string) bool {
+	return strings.EqualFold(strings.TrimSuffix(a, "."), strings.TrimSuffix(b, "."))
+}

@@ -192,7 +192,7 @@ func names(m map[string]bool) []string {
 func TestReleaseDAGSelection(t *testing.T) {
 	dag, publisher := loadReleaseDAG(t)
 
-	core := []string{"core", "cli", "dashboard-image", "dashboard-contract-bundle", "demo-bundles", "demo-compose", "external-catalog"}
+	core := []string{"core", "cli", "dashboard-image", "dashboard-contract-bundle", "demo-bundles", "demo-compose", "external-catalog", "starter-catalog"}
 	k8s := []string{"k8s-module", "operator-image", "operator-chart", "delivery-image", "k8s-docs"}
 	k8sPublishers := []string{"k8s-module", "operator-image", "operator-chart", "delivery-image"}
 
@@ -251,6 +251,9 @@ func TestReleaseDAGSelection(t *testing.T) {
 	t.Run("core-only runs no kubernetes publisher", func(t *testing.T) {
 		ran := simulate(dag, core)
 		requirePublished(t, "core-only", core, ran)
+		if !ran["starter-catalog"] {
+			t.Error("core-only: the starter-catalog job must run; it ships with every core release")
+		}
 		if !ran["core-tag"] {
 			t.Error("core-tag must run for a core release")
 		}

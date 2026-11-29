@@ -39,6 +39,18 @@
 # wherever it renders: get by name on its own policy and binding, so the
 # Namespace guard row reads them. With controller.watchNamespaces it is the
 # only rule beyond the dashboard's delivery half.
+# Profile idp (idp/allowed.yaml) lets Crossplane's ServiceAccount get, by name,
+# the two ConfigMaps the reference compositions read and the client Secrets
+# idp.allowed.identityProviders lists, in the release namespace only.
+# Profile idp (idp/installer.yaml) lets the operator get, create, patch and
+# delete OCIRepositories and HelmReleases in the release namespace, so turning
+# idp.gateway.install or idp.certManager.install off removes its HelmRelease.
+# With either value on, the `idp gateway and cert-manager install` render pins
+# the installer ServiceAccount those HelmReleases run as: it installs the
+# upstream charts' CRDs, webhooks, RBAC and workloads, touches Secrets only in
+# the release namespace (Helm's release storage), and the operator gets
+# EnvoyProxies there and patches only the GatewayClasses pacto and
+# pacto-internal.
 suite: rbac inventory
 templates:
   - templates/clusterrole.yaml
@@ -64,6 +76,9 @@ templates:
   # upstream Crossplane, rendered only with idp.crossplane.install
   - templates/idp/crossplane.yaml
   - templates/idp/crossplane-adapter-rbac.yaml
+  - templates/idp/allowed.yaml
+  # Envoy Gateway and cert-manager under idp.gateway.install and idp.certManager.install
+  - templates/idp/installer.yaml
 release:
   name: pacto-operator
   namespace: pacto-operator-system
@@ -8970,3 +8985,228 @@ tests:
           resources: [validatingadmissionpolicies, validatingadmissionpolicybindings]
           verbs: [get]
           resourceNames: [pacto-operator-delivery-offering-only]
+  - it: 'idp allowed: every rule, roleRef and subject of idp/allowed.yaml is pinned'
+    template: templates/idp/allowed.yaml
+    set:
+      profile: idp
+      idp.allowed.identityProviders:
+        - {name: corp, issuer: 'https://idp.acme.io', clientID: pacto, clientSecret: {name: corp-oidc, key: secret}}
+        - {name: partners, issuer: 'https://partners.acme.io', clientID: pacto, clientSecret: {name: corp-oidc, key: partners}}
+    asserts:
+    - hasDocuments: {count: 4}
+    - equal: {path: kind, value: Role}
+      documentIndex: 2
+    - equal: {path: metadata.name, value: pacto-operator-idp-allowed-read}
+      documentIndex: 2
+    - equal: {path: metadata.namespace, value: pacto-operator-system}
+      documentIndex: 2
+    - equal:
+        path: rules
+        value:
+        - apiGroups: ['']
+          resources: [configmaps]
+          resourceNames: [pacto-operator-idp-allowed, pacto-operator-idp-member]
+          verbs: [get]
+        - apiGroups: ['']
+          resources: [secrets]
+          resourceNames: [corp-oidc]
+          verbs: [get]
+      documentIndex: 2
+    - equal: {path: kind, value: RoleBinding}
+      documentIndex: 3
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-operator-idp-allowed-read}
+      documentIndex: 3
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: crossplane, namespace: crossplane-system}
+      documentIndex: 3
+  - it: 'idp allowed with crossplane install: the binding names the Crossplane this release installs, and no Secret rule without a provider'
+    template: templates/idp/allowed.yaml
+    set: {profile: idp, idp.crossplane.install: true}
+    asserts:
+    - equal:
+        path: rules
+        value:
+        - apiGroups: ['']
+          resources: [configmaps]
+          resourceNames: [pacto-operator-idp-allowed, pacto-operator-idp-member]
+          verbs: [get]
+      documentIndex: 2
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: crossplane, namespace: pacto-operator-system}
+      documentIndex: 3
+  - it: 'idp: every rule, roleRef and subject of idp/installer.yaml is pinned'
+    template: templates/idp/installer.yaml
+    set: {profile: idp}
+    asserts:
+    - hasDocuments: {count: 2}
+    - equal: {path: kind, value: Role}
+      documentIndex: 0
+    - equal: {path: metadata.name, value: pacto-operator-idp-installs}
+      documentIndex: 0
+    - equal: {path: metadata.namespace, value: pacto-operator-system}
+      documentIndex: 0
+    - equal:
+        path: rules
+        value:
+        - apiGroups: [source.toolkit.fluxcd.io]
+          resources: [ocirepositories]
+          verbs: [get, create, patch, delete]
+        - apiGroups: [helm.toolkit.fluxcd.io]
+          resources: [helmreleases]
+          verbs: [get, create, patch, delete]
+      documentIndex: 0
+    - equal: {path: kind, value: RoleBinding}
+      documentIndex: 1
+    - equal: {path: metadata.name, value: pacto-operator-idp-installs}
+      documentIndex: 1
+    - equal: {path: metadata.namespace, value: pacto-operator-system}
+      documentIndex: 1
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-operator-idp-installs}
+      documentIndex: 1
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-operator, namespace: pacto-operator-system}
+      documentIndex: 1
+  - it: 'idp gateway and cert-manager install: every rule, roleRef and subject of idp/installer.yaml is pinned'
+    template: templates/idp/installer.yaml
+    set: {profile: idp, idp.flux.install: true, idp.gateway.install: true, idp.certManager.install: true}
+    asserts:
+    - hasDocuments: {count: 9}
+    - equal: {path: kind, value: ClusterRole}
+      documentIndex: 1
+    - equal: {path: metadata.name, value: pacto-operator-idp-installer}
+      documentIndex: 1
+    - equal:
+        path: rules
+        value:
+        - apiGroups: ['']
+          resources: [namespaces, serviceaccounts, services, configmaps]
+          verbs: [get, list, watch, create, update, patch, delete]
+        - apiGroups: [apps]
+          resources: [deployments]
+          verbs: [get, list, watch, create, update, patch, delete]
+        - apiGroups: [batch]
+          resources: [jobs]
+          verbs: [get, list, watch, create, update, patch, delete]
+        - apiGroups: [apiextensions.k8s.io]
+          resources: [customresourcedefinitions]
+          verbs: [get, list, watch, create, update, patch, delete]
+        - apiGroups: [admissionregistration.k8s.io]
+          resources: [mutatingwebhookconfigurations, validatingwebhookconfigurations, validatingadmissionpolicies, validatingadmissionpolicybindings]
+          verbs: [get, list, watch, create, update, patch, delete]
+        - apiGroups: [rbac.authorization.k8s.io]
+          resources: [clusterroles, clusterrolebindings, roles, rolebindings]
+          verbs: [get, list, watch, create, update, patch, delete]
+      documentIndex: 1
+    - equal: {path: kind, value: ClusterRoleBinding}
+      documentIndex: 2
+    - equal: {path: metadata.name, value: pacto-operator-idp-installer}
+      documentIndex: 2
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pacto-operator-idp-installer}
+      documentIndex: 2
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-operator-idp-installer, namespace: pacto-operator-system}
+      documentIndex: 2
+    - equal: {path: kind, value: Role}
+      documentIndex: 3
+    - equal: {path: metadata.name, value: pacto-operator-idp-installer}
+      documentIndex: 3
+    - equal: {path: metadata.namespace, value: pacto-operator-system}
+      documentIndex: 3
+    - equal:
+        path: rules
+        value:
+        - apiGroups: ['']
+          resources: [secrets]
+          verbs: [get, list, watch, create, update, patch, delete]
+      documentIndex: 3
+    - equal: {path: kind, value: RoleBinding}
+      documentIndex: 4
+    - equal: {path: metadata.name, value: pacto-operator-idp-installer}
+      documentIndex: 4
+    - equal: {path: metadata.namespace, value: pacto-operator-system}
+      documentIndex: 4
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-operator-idp-installer}
+      documentIndex: 4
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-operator-idp-installer, namespace: pacto-operator-system}
+      documentIndex: 4
+    - equal: {path: kind, value: Role}
+      documentIndex: 5
+    - equal: {path: metadata.name, value: pacto-operator-idp-installs}
+      documentIndex: 5
+    - equal: {path: metadata.namespace, value: pacto-operator-system}
+      documentIndex: 5
+    - equal:
+        path: rules
+        value:
+        - apiGroups: [source.toolkit.fluxcd.io]
+          resources: [ocirepositories]
+          verbs: [get, create, patch, delete]
+        - apiGroups: [helm.toolkit.fluxcd.io]
+          resources: [helmreleases]
+          verbs: [get, create, patch, delete]
+        - apiGroups: [gateway.envoyproxy.io]
+          resources: [envoyproxies]
+          verbs: [get, create, patch]
+      documentIndex: 5
+    - equal: {path: kind, value: RoleBinding}
+      documentIndex: 6
+    - equal: {path: metadata.name, value: pacto-operator-idp-installs}
+      documentIndex: 6
+    - equal: {path: metadata.namespace, value: pacto-operator-system}
+      documentIndex: 6
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-operator-idp-installs}
+      documentIndex: 6
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-operator, namespace: pacto-operator-system}
+      documentIndex: 6
+    - equal: {path: kind, value: ClusterRole}
+      documentIndex: 7
+    - equal: {path: metadata.name, value: pacto-operator-idp-gatewayclasses}
+      documentIndex: 7
+    - equal:
+        path: rules
+        value:
+        - apiGroups: [gateway.networking.k8s.io]
+          resources: [gatewayclasses]
+          verbs: [create]
+        - apiGroups: [gateway.networking.k8s.io]
+          resources: [gatewayclasses]
+          resourceNames: [pacto, pacto-internal]
+          verbs: [get, patch]
+      documentIndex: 7
+    - equal: {path: kind, value: ClusterRoleBinding}
+      documentIndex: 8
+    - equal: {path: metadata.name, value: pacto-operator-idp-gatewayclasses}
+      documentIndex: 8
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pacto-operator-idp-gatewayclasses}
+      documentIndex: 8
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-operator, namespace: pacto-operator-system}
+      documentIndex: 8

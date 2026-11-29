@@ -88,8 +88,9 @@ func TestDemoBackstageEdge(t *testing.T) {
 	}
 }
 
-// demoGoldenPaths is how many golden paths the demo declares: http-service.
-const demoGoldenPaths = 1
+// demoGoldenPaths is how many golden paths the demo declares: http-service
+// and queue-worker (source_starter.go).
+const demoGoldenPaths = 2
 
 // TestDemoInferredTemplates: the catalog's springboot-service template is an
 // inferred golden path with a scaffolder link on the configured base; its

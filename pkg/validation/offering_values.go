@@ -13,6 +13,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
@@ -49,14 +50,18 @@ type OfferingValueRefusal struct {
 // required parameter the values leave out (ParameterRequired: values alone,
 // or values merged with each environment's when perEnv names any). A schema
 // that is not closed refuses every value with one OfferingSchemaOpen
-// refusal. nil means every value is inside the parameter space.
-func BlockFindings(schema, values map[string]any, perEnv map[string]map[string]any) []OfferingValueRefusal {
-	compiled, open := closedSchema(schema)
-	if open != "" {
-		return []OfferingValueRefusal{{Code: codeOfferingSchemaOpen, Field: "values",
-			Message: "the offering's configuration schema is " + open + ": its owner closes it before anyone consumes it"}}
+// refusal. The keyword rules judge each set too (see [checkOfferingRules]):
+// refs are the consumer's configurations, resolved, and lists the target
+// installation's, nil when unread; a rule that cannot be checked is a note
+// of family info, never a refusal. nil means every value is inside the
+// parameter space.
+func BlockFindings(schema, values map[string]any, perEnv map[string]map[string]any, refs ConfigRefs, lists *AllowedLists) []OfferingValueRefusal {
+	compiled, code, why := closedSchema(schema)
+	if why != "" {
+		return []OfferingValueRefusal{{Code: code, Field: "values",
+			Message: "the offering's configuration schema is " + why + ": its owner fixes it before anyone consumes it"}}
 	}
-	c := valueCheck{doc: schema, schema: compiled}
+	c := valueCheck{doc: schema, schema: compiled, refs: refs, lists: lists}
 	c.check("values", values, false)
 	for _, env := range slices.Sorted(maps.Keys(perEnv)) {
 		c.check("environments["+env+"].values", perEnv[env], true)
@@ -74,32 +79,51 @@ func BlockFindings(schema, values map[string]any, perEnv map[string]map[string]a
 // required refuses each required parameter the effective values leave out,
 // at its field under prefix.
 func (c *valueCheck) required(prefix string, effective any) {
-	eachParameter(c.schema, effective, func(*jsonschema.ValidationError) {}, func(code string, at []string, _ jsonschema.ErrorKind) {
-		if code == string(finding.CodeParameterRequired) { // a missing key holds no other refusal
+	eachParameter(c.doc, c.schema, effective, func(*jsonschema.ValidationError) {}, func(code string, at []string, k jsonschema.ErrorKind) {
+		switch rule, coded := k.(*ruleKind); {
+		case !requiredKind(k): // a missing key holds no other refusal
+		case coded:
+			c.out = append(c.out, OfferingValueRefusal{Code: finding.Code(code), Field: fieldAt(prefix, at),
+				Message: fieldAt(prefix, at) + " is required by a rule of this offering: " + rule.next})
+		default:
 			c.out = append(c.out, OfferingValueRefusal{Code: finding.CodeParameterRequired, Field: fieldAt(prefix, at),
 				Message: fieldAt(prefix, at) + " is required by this offering and has no value"})
 		}
 	})
 }
 
-// closedSchema compiles schema, or says why it is no closed parameter space:
-// open at some paths, or not a schema that compiles.
-func closedSchema(schema map[string]any) (*jsonschema.Schema, string) {
+// closedSchema compiles schema, or says why it is no parameter space to
+// judge values in, with the code: past the size bounds (SchemaTooLarge,
+// charged before it compiles), open at some paths (OfferingSchemaOpen), a
+// default outside its own node (DefaultOutOfRange) or not a schema that
+// compiles (OfferingSchemaOpen).
+// ponytail: resolving the configuration ref already compiled the schema
+// once (readConfigSchema); charge the bounds there too if that compile
+// ever costs.
+func closedSchema(schema map[string]any) (*jsonschema.Schema, finding.Code, string) {
+	if breach := schemax.CheckBounds(schema); breach != nil {
+		return nil, finding.Code(refusal.SchemaTooLarge), "too large: " + breach[0]
+	}
 	if paths := schemax.OpenPaths(schema); len(paths) > 0 {
-		return nil, "open at " + strings.Join(paths, ", ")
+		return nil, codeOfferingSchemaOpen, "open at " + strings.Join(paths, ", ")
+	}
+	if paths := schemax.DefaultsOutOfRange(schema, ValueAccepted); len(paths) > 0 {
+		return nil, finding.Code(refusal.DefaultOutOfRange), "defaulted outside its own fields at " + strings.Join(paths, ", ")
 	}
 	data, _ := json.Marshal(schema) // a decoded JSON document always marshals
 	compiled, err := compileConfigSchema(data)
 	if err != nil {
-		return nil, "unreadable (" + err.Error() + ")"
+		return nil, codeOfferingSchemaOpen, "unreadable (" + err.Error() + ")"
 	}
-	return compiled, ""
+	return compiled, "", ""
 }
 
 // valueCheck collects the refusals of one offering's values.
 type valueCheck struct {
 	doc    map[string]any
 	schema *jsonschema.Schema
+	refs   ConfigRefs
+	lists  *AllowedLists
 	out    []OfferingValueRefusal
 }
 
@@ -110,21 +134,53 @@ func (c *valueCheck) check(prefix string, set map[string]any, perEnv bool) {
 	}
 	given := EffectiveValues(set, nil) // a JSON copy, the types the validator reads
 	refused := c.sensitive(prefix, set)
-	eachParameter(c.schema, given, func(v *jsonschema.ValidationError) {
+	eachParameter(c.doc, c.schema, given, func(v *jsonschema.ValidationError) {
 		// Every keyword parameterCode leaves out (items, dependent schemas)
 		// still refuses.
 		c.refuse(prefix, refused, finding.CodeParameterOutOfRange, v.InstanceLocation, v.ErrorKind)
 	}, func(code string, at []string, k jsonschema.ErrorKind) {
 		// One set alone may leave a required value to another: required
 		// is judged on the merged values (see required).
-		if code != string(finding.CodeParameterRequired) {
+		if !requiredKind(k) {
 			c.refuse(prefix, refused, finding.Code(code), at, k)
 		}
 	})
+	for _, f := range checkOfferingRules(c.doc, given, c.refs, c.lists) {
+		r := OfferingValueRefusal{Code: finding.Code(f.Code), Field: fieldAt(prefix, f.Path), Message: fieldAt(prefix, f.Path) + ": " + f.Message}
+		if f.note() {
+			c.out = append(c.out, r) // a note refuses nothing, so the field stays open to a refusal
+			continue
+		}
+		r.Message += ". Next: " + f.Next // the rule's own step names the list, which the catalog's cannot
+		c.add(refused, f.Path, r)
+	}
 	if perEnv {
 		for _, at := range untunablePaths(c.doc, given, refused) {
 			c.add(refused, at, OfferingValueRefusal{Code: finding.CodeTierNotTunable, Field: fieldAt(prefix, at),
 				Message: fieldAt(prefix, at) + " is contract-tier in this offering, so it cannot change per environment: set it once in values, or ask the offering owner to mark it " + schemax.TierKeyword + ": " + schemax.TierTunable})
+		}
+	}
+}
+
+// hiddenKeywords are the constraints a field set from a Secret reference
+// hides: Pacto never reads the value behind it.
+var hiddenKeywords = []string{"enum", "const", "pattern", "format", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
+	"minLength", "maxLength", "multipleOf", schemax.AllowedKeyword, schemax.DependencyKeyword}
+
+// hiddenConstraint notes the field at, set from a Secret reference, when
+// its schema node constrains its value: the value behind the reference is
+// never checked, so a person decides, never a pass.
+// ponytail: the field's own keywords; a coded rule on a parent that tests
+// this field is not looked for.
+func (c *valueCheck) hiddenConstraint(prefix string, at []string, set map[string]any) {
+	node := schemaNode(c.doc, at)
+	for _, kw := range hiddenKeywords {
+		if _, ok := node[kw]; ok {
+			ref, _ := valueAt(set, at).(map[string]any)["secretKeyRef"].(map[string]any)
+			name, _ := ref["name"].(string) // a Secret reference names one (isSecretRef)
+			c.out = append(c.out, OfferingValueRefusal{Code: finding.CodeSecretValueUnchecked, Field: fieldAt(prefix, at),
+				Message: fieldAt(prefix, at) + " is set from Secret " + name + ", whose value Pacto never reads: it is not checked against the field's " + kw})
+			return
 		}
 	}
 }
@@ -135,6 +191,10 @@ func (c *valueCheck) sensitive(prefix string, set map[string]any) map[string]boo
 	refused := map[string]bool{}
 	var walk func(at []string, v any)
 	walk = func(at []string, v any) {
+		if len(at) > 0 && secretRefAt(c.doc, set, at) {
+			c.hiddenConstraint(prefix, at, set)
+			return // set the way a sensitive field is set
+		}
 		if m, isMap := v.(map[string]any); isMap {
 			for _, k := range slices.Sorted(maps.Keys(m)) {
 				walk(append(slices.Clone(at), k), m[k])
@@ -155,11 +215,14 @@ func (c *valueCheck) sensitive(prefix string, set map[string]any) map[string]boo
 // refuse adds the refusal for a parameter violation at path.
 func (c *valueCheck) refuse(prefix string, refused map[string]bool, code finding.Code, at []string, k jsonschema.ErrorKind) {
 	r := OfferingValueRefusal{Code: code, Field: fieldAt(prefix, at)}
-	switch code {
-	case finding.CodeParameterNotDeclared:
+	rule, coded := k.(*ruleKind)
+	switch {
+	case coded:
+		r.Message = r.Field + " fails a rule of this offering: " + rule.next
+	case code == finding.CodeParameterNotDeclared:
 		r.Closest = nearestName(at[len(at)-1], schemaProperties(c.doc, at[:len(at)-1]))
 		r.Message = r.Field + " is not a parameter of this offering"
-	case finding.CodeClassNotOffered:
+	case code == finding.CodeClassNotOffered:
 		r.Allowed = k.(*kind.Enum).Want
 		r.Closest = r.Allowed[0]
 		r.Message = r.Field + " names a class this offering does not offer: use one of " + joinValues(r.Allowed)

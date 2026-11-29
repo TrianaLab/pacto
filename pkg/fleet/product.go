@@ -256,6 +256,16 @@ type EntityRef struct {
 	// JoinedBy is, on an EXTERNAL list row, how its consumers join it (see
 	// [ExternalRecord.JoinedBy]).
 	JoinedBy string `json:"joinedBy,omitempty" enum:"identity,catalog-alias,host,normalized-name" doc:"On an external list row, how its consumers join it"`
+	// Publishers is, on an OFFERING list row, who signed its visible
+	// providers' current revisions (see [PublisherLabel]), distinct and sorted,
+	// at most MaxRowPublishers; PublishersMore counts the rest. Its Signature
+	// is then the worst signature status among them, so a row reads verified
+	// only when every one is.
+	Publishers     []string `json:"publishers,omitempty" doc:"On an offering list row: who signed its visible providers' current revisions, at most 3. Never says whether an offering is accepted"`
+	PublishersMore int      `json:"publishersMore,omitempty" doc:"On an offering list row: how many more publishers than Publishers lists"`
+	// NoReadiness marks a golden path row whose newest revision declares no
+	// readiness checks.
+	NoReadiness bool `json:"noReadiness,omitempty" doc:"On a golden path row: its newest revision declares no readiness checks"`
 }
 
 // SourceCounts is the fleet's source population tallied by health, over EVERY

@@ -10,9 +10,12 @@ package crossplaneadapter
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
+	"time"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
@@ -141,7 +144,7 @@ func Phase(observed *unstructured.Unstructured) evidence.ProvisionPhase {
 	ready, hasReady := conds["Ready"]
 	synced, hasSynced := conds["Synced"]
 	switch {
-	case synced.status == "False" && synced.current:
+	case synced.status == conditionFalse && synced.current:
 		return evidence.PhaseFailed
 	case ready.status == "True" && ready.current && (!hasSynced || synced.current):
 		return evidence.PhaseReady
@@ -151,11 +154,57 @@ func Phase(observed *unstructured.Unstructured) evidence.ProvisionPhase {
 	return evidence.PhaseProvisioning
 }
 
-// condition is one status condition: its status, and whether it speaks of
-// the object's current generation (it names none, or one not behind).
+// statusExpiry is observed's status.expiresAt, the generic convention a
+// composition uses to say when the resource stops being usable unless
+// renewed; nil when it is absent or not RFC 3339. A value that is set but
+// not RFC 3339 is said in unread, so a report never reads an expiry it
+// could not read as none stated.
+func statusExpiry(observed *unstructured.Unstructured) (at *time.Time, unread string) {
+	s, found, _ := unstructured.NestedString(observed.Object, "status", "expiresAt")
+	t, err := time.Parse(time.RFC3339, s)
+	switch {
+	case !found || s == "":
+		return nil, ""
+	case err != nil:
+		return nil, "status.expiresAt is not RFC 3339: " + s
+	}
+	return &t, ""
+}
+
+// reportReason is the report's reason: why observed is not Ready, then an
+// expiry it states but could not be read, made a valid report reason.
+func reportReason(observed *unstructured.Unstructured, unreadExpiry string) string {
+	return evidence.BoundProvisionReason(strings.Join(slices.DeleteFunc([]string{readyReason(observed), unreadExpiry}, func(s string) bool { return s == "" }), "; "))
+}
+
+// readyReason is why observed is not Ready, made a valid report reason:
+// when its Ready condition is False, the message of the first other False
+// condition by type (Synced aside) that has one, which is where a
+// composition says why (Crossplane's own Ready message only names the
+// unready resources), else the Ready message; empty when it is not False.
+func readyReason(observed *unstructured.Unstructured) string {
+	conds := conditions(observed)
+	ready := conds["Ready"]
+	if ready.status != conditionFalse {
+		return ""
+	}
+	for _, t := range slices.Sorted(maps.Keys(conds)) {
+		if c := conds[t]; t != "Ready" && t != "Synced" && c.status == conditionFalse && c.message != "" {
+			return evidence.BoundProvisionReason(c.message)
+		}
+	}
+	return evidence.BoundProvisionReason(ready.message)
+}
+
+// conditionFalse is the status of a condition that does not hold.
+const conditionFalse = "False"
+
+// condition is one status condition: its status and message, and whether it
+// speaks of the object's current generation (it names none, or one not
+// behind).
 type condition struct {
-	status  string
-	current bool
+	status, message string
+	current         bool
 }
 
 // conditions are observed's status conditions by type.
@@ -166,8 +215,9 @@ func conditions(observed *unstructured.Unstructured) map[string]condition {
 		m, _ := c.(map[string]any)
 		t, _ := m["type"].(string)
 		s, _ := m["status"].(string)
+		msg, _ := m["message"].(string)
 		gen, has, _ := unstructured.NestedInt64(m, "observedGeneration")
-		out[t] = condition{status: s, current: !has || gen >= observed.GetGeneration()}
+		out[t] = condition{status: s, message: msg, current: !has || gen >= observed.GetGeneration()}
 	}
 	return out
 }

@@ -147,6 +147,7 @@ var preAdoptionCodes = map[string]string{
 	"DEPENDENCY_SERVICE_SUNSET":                 "the move to a supported version is a code change, unless the step widens a range (editCodes rule)",
 	codeProvisioningFailed:                      "the provider fixes the resource",
 	codeProvisioningStale:                       "the provider reports again",
+	codeProvisioningExpiring:                    "the provider renews the resource; no contract edit answers it",
 	codeProvisioningNonconformant:               "the provider's adapter reconciles the resource to the request; no contract edit answers it",
 	string(finding.CodeWrapWouldChangeWorkload): "the wrapped offering's render is fixed until it matches what runs; no contract edit answers it",
 	codeCrossEnvironmentCall:                    "a person finds out why the workload calls across environments; no contract edit stops the call",

@@ -29,10 +29,12 @@ type ServiceCreator interface {
 
 // CreateServicePath is the declared golden path a create runs from, as the
 // viewer's restricted view resolves it, and that view: the consumable
-// offerings are read from it alone.
+// offerings are read from it alone. Installations are the installations
+// whose allowed lists the values are checked against, read through View.
 type CreateServicePath struct {
 	fleet.CreatablePath
-	View *fleet.Query
+	View          *fleet.Query
+	Installations []fleet.InstallationInput
 }
 
 // CreateServiceOffering is the values a create sets on one offering.
@@ -250,5 +252,5 @@ func (s *Server) creatablePath(ctx context.Context, key string) (CreateServicePa
 	if why != "" {
 		return CreateServicePath{}, Refuse(http.StatusNotFound, refusal.GoldenPathNotDeclared, why)
 	}
-	return CreateServicePath{CreatablePath: p, View: q}, nil
+	return CreateServicePath{CreatablePath: p, View: q, Installations: fleet.DeclaredInstallations(ctx, s.opts.InstallationConfig)}, nil
 }

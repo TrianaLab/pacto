@@ -150,6 +150,9 @@ spec:
             {{- if include "pacto-operator.crossplaneAdapter" . }}
             - --evidence-url=http://pacto-evidence.{{ .Release.Namespace }}.svc:8686
             {{- end }}
+            {{- with include "pacto-operator.allowedArgs" . | trim }}
+            {{- . | nindent 12 }}
+            {{- end }}
           env:
             - name: POD_NAMESPACE
               valueFrom:

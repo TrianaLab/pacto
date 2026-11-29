@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OIDC login",
+  "description": "The parameters of an OpenID Connect login in front of one route.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["class", "identityProvider", "route"],
+  "properties": {
+    "class": {
+      "type": "string",
+      "description": "How the login is enforced: oidc puts the gateway's OpenID Connect login in front of the route.",
+      "enum": ["oidc"],
+      "x-pacto-tier": "contract"
+    },
+    "identityProvider": {
+      "type": "string",
+      "description": "The identity provider users sign in with, one of the installation's allowed identity providers.",
+      "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+      "maxLength": 63,
+      "x-pacto-allowed": "identity-providers",
+      "x-pacto-tier": "contract"
+    },
+    "route": {
+      "type": "string",
+      "description": "The name of another configuration of this service that provisions the http-route the login is in front of.",
+      "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+      "maxLength": 63,
+      "x-pacto-dependency": "http-route",
+      "x-pacto-tier": "contract"
+    },
+    "claims": {
+      "type": "array",
+      "description": "The claims a user's ID token must carry, each with the values it may take.",
+      "maxItems": 8,
+      "x-pacto-tier": "contract",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "values"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The claim name.",
+            "pattern": "^[a-zA-Z0-9_.:/-]+$",
+            "maxLength": 64
+          },
+          "values": {
+            "type": "array",
+            "description": "The values the claim may take.",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {"type": "string", "maxLength": 128}
+          }
+        }
+      }
+    }
+  }
+}

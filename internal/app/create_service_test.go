@@ -26,6 +26,7 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 	"oras.land/oras-go/v2/registry/remote"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -35,6 +36,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/override"
 	"github.com/trianalab/pacto/v4/pkg/plugin"
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/signing"
 	"github.com/trianalab/pacto/v4/pkg/signing/testutil"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -179,6 +181,21 @@ func TestCreatePlanFromGoldenPath(t *testing.T) {
 	}
 	if err := validDeclaration(b); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCreateServiceCarriesReadiness(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	e.at()
+	golden := goldenHTTP(e.host, "2.5", "readiness:\n  minScore: 80\n  expires: \"2099-12-31\"\n  claims:\n"+
+		"    - {id: runbook, type: document, category: documentation, status: done, evidence: docs/runbook.md, weight: 100}\n")
+	e.path = "oci://" + e.host + "/acme/paths/go-http@" + e.publishBundle(t, e.host+"/acme/paths/go-http", "1.5.0", golden, nil)
+	_, d := e.plan(t, e.createReq(t))
+	r := d.bundle.Contract.Readiness
+	want := contract.ReadinessClaim{ID: "runbook", Type: "document", Category: "documentation", Status: contract.StatusNotDone,
+		Evidence: "required by golden path go-http 1.2.0; add evidence", Weight: 100}
+	if r == nil || *r.MinScore != 80 || r.Expires != "2027-02-21" || len(r.Claims) != 1 || r.Claims[0] != want {
+		t.Fatalf("readiness %+v\n%s", r, d.raw)
 	}
 }
 
@@ -1258,13 +1275,62 @@ func TestCreatePublishRefusesOtherSigner(t *testing.T) {
 	}
 }
 
+// signPath signs e's golden path with a new key and returns the trust
+// config whose template key verifies it.
+func (e *createEnv) signPath(t *testing.T) *delivery.TrustConfig {
+	t.Helper()
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	kp, _ := signing.FromPrivateKey(priv)
+	repo, digest, _ := strings.Cut(strings.TrimPrefix(e.path, "oci://"), "@")
+	if err := publish.SignDigest(t.Context(), e.reg, signing.Keyed(kp, ""), repo, digest); err != nil {
+		t.Fatal(err)
+	}
+	return &delivery.TrustConfig{Keys: []delivery.TrustedKey{templateKey(t, "platform", pub)}}
+}
+
+// heldGoldenPathPlan plans, through the kernel, invoices from e's golden
+// path with trust, and asserts the plan is held for a person: it needs
+// BlockSignatureUnverified, says who signs, has no intent digest and its
+// publish writes nothing.
+func heldGoldenPathPlan(t *testing.T, e *createEnv, trust *delivery.TrustConfig) {
+	t.Helper()
+	base := claimBase(e.declareEnv)
+	base.Create = &CreateFrom{Namespace: "team-billing", Caller: "ana@acme.com", Consumable: e.consumable(t), Trust: trust}
+	c := block.Change{Kind: block.KindGoldenPath, Name: "invoices", Registry: e.host + "/acme", Owner: "billing", Start: &block.Start{GoldenPath: ptr(block.ParseRef(e.path))}}
+	k := e.svc.BlockKernel()
+	p, err := k.PlanChange(kernelCtx(t.Context(), base), c)
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.BlockSignatureUnverified || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.BlockSignatureUnverified}) ||
+		p.IntentDigest != "" || len(p.Refusals) != 1 || !strings.HasSuffix(p.Refusals[0].Message, "; "+whoSigns) || err.Error() != p.Refusals[0].Error() {
+		t.Fatalf("%+v %v", p, err)
+	}
+	p.IntentDigest = "sha256:forged"
+	p.Refusals = nil
+	if _, err := k.Publish(kernelCtx(t.Context(), base), p, block.Approval{}); !isRefusal(err, refusal.BlockSignatureUnverified) || len(e.tags(t)) != 0 {
+		t.Fatal(err, e.tags(t))
+	}
+}
+
+// isRefusal says err is a refusal of code.
+func isRefusal(err error, code refusal.Code) bool {
+	r, ok := refusal.As(err)
+	return ok && r.Code == code
+}
+
+// TestCreateUnknownSignatureHeld: with no template key configured the
+// golden path's signature is unknown, and the block planner holds the
+// create for a person; a publish with any intent writes nothing.
+func TestCreateUnknownSignatureHeld(t *testing.T) {
+	heldGoldenPathPlan(t, newCreateEnv(t, nil), nil)
+}
+
 // TestCreateUnverifiedPathHeld: with a template key configured, a golden
 // path no key verifies is refused with BlockSignatureUnverified, a person
 // code, and nothing is written; with none, the plan says the path is held
-// for a person.
+// for a person. Through the kernel the plan is held with no intent digest.
 func TestCreateUnverifiedPathHeld(t *testing.T) {
 	e := newCreateEnv(t, nil)
 	pub, _, _ := ed25519.GenerateKey(rand.Reader)
+	heldGoldenPathPlan(t, e, &delivery.TrustConfig{Keys: []delivery.TrustedKey{templateKey(t, "platform", pub)}})
 	req := e.createReq(t)
 	req.Create.Trust = &delivery.TrustConfig{Keys: []delivery.TrustedKey{templateKey(t, "platform", pub)}}
 	p, _, err := e.svc.PlanDeclare(t.Context(), req)

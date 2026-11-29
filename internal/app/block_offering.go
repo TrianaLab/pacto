@@ -18,8 +18,9 @@ import (
 const wrapSchemaFile = "configuration/provisioning.schema.json"
 
 // offeringPlanner plans the offering kind: an inferred offering accepted
-// through the declare engine (start inferred), and a workload that already
-// runs wrapped as a draft offering (start wrap).
+// through the declare engine (start inferred), a workload that already
+// runs wrapped as a draft offering (start wrap) and a signed catalog copied
+// into the registry (start catalog).
 type offeringPlanner struct{ s *Service }
 
 // Plan plans c through the engine its start names.
@@ -29,6 +30,8 @@ func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 		return planDeclared(ctx, pl.s, offeringRequest(ctx, c))
 	case "wrap":
 		return planWrap(ctx, c)
+	case "catalog":
+		return catalogPlanner(pl).Plan(ctx, c)
 	}
 	return block.Plan{}, block.NoStart(c)
 }
@@ -36,8 +39,11 @@ func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 // Publish writes an accepted offering as the declare engine does. A wrapped
 // draft is published from its folder: nothing here writes it.
 func (pl offeringPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
-	if p.Change.Start.Name() == "inferred" {
+	switch p.Change.Start.Name() {
+	case "inferred":
 		return declareBlock(ctx, pl.s, offeringRequest(ctx, p.Change), p, a)
+	case "catalog":
+		return catalogPlanner(pl).Publish(ctx, p, a)
 	}
 	return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "start", "a wrapped draft is published from its folder: write the plan's files, review them, then run pacto publish in that folder")
 }

@@ -787,7 +787,7 @@ var fieldCoverageFiles = map[string]string{
 	"environments/broken.yaml":         "app:\n  port: high\n",
 	"environments/typo.yaml":           "apps:\n  port: 9090\n",
 	"environments/runtime.yaml":        "runtime:\n  port: 9090\n",
-	"configuration/schema.json":        `{"type":"object","properties":{"port":{"type":"integer"}}}`,
+	"configuration/schema.json":        `{"type":"object","additionalProperties":false,"properties":{"port":{"type":"integer"}}}`,
 	"policy/schema.json":               `{"type":"object","required":["service"]}`,
 	"policy-bundle/pacto.yaml":         "pactoVersion: \"2.0\"\nservice:\n  name: platform-policy\n  version: 1.0.0\n",
 	"policy-bundle/policy/schema.json": `{"type":"object","required":["service"]}`,

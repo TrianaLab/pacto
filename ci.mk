@@ -14,7 +14,7 @@ REPOWISE_VERSION ?= 0.36.0
        test-acceptance-kind-evidence test-acceptance-kind-operational-graph test-acceptance-kind-observation \
        test-acceptance-kind-gitops-flux test-acceptance-kind-gitops-argocd test-acceptance-kind-gitops-argocd-sync test-acceptance-kind-linked-workloads test-acceptance-kind-gitops-kargo test-acceptance-kind-runtime-conformance \
        test-acceptance-kind-delivery test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-lifecycle test-acceptance-kind-delivery-demo test-acceptance-kind-least-privilege test-acceptance-kind-day-one \
-       test-acceptance-kind-profiles test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning ci-oci ci-gates docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run \
+       test-acceptance-kind-profiles test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend ci-oci ci-gates docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run \
        verify-k8s-standalone ci-test ci-ui ui-build ci-ui-drift ci-fmt ci-vet ci-cyclo ci-lint ci-arch ci-docs \
        gen-openapi gen-config-schema gen-sbom gen-bundle mermaid-check gen-demo-transcripts
 
@@ -28,11 +28,13 @@ ci: ci-static ci-gates ci-engine ci-dashboard ci-integration-kubernetes ci-e2e-e
 # tests/architecture holds the structural rules about the repository itself (core
 # must stay k8s-free, collector docs exist, fleet routes stay neutral, the OTel
 # path stays offline, the U+00A7 checker really rejects the glyph); tests/release
-# holds the one-publisher, demo-ref and release-plan gates. Both live under
-# /tests/, which ci-test EXCLUDES (grep -v /tests/), so they get their own leg
-# here and an ALWAYS-run CI job — a gate that never runs is not a gate.
+# holds the one-publisher, demo-ref and release-plan gates; tests/catalog holds
+# the starter catalog's static checks (closed, tiered, pinned, no credential).
+# All live under /tests/, which ci-test EXCLUDES (grep -v /tests/), so they get
+# their own leg here and an ALWAYS-run CI job — a gate that never runs is not a
+# gate.
 ci-gates:
-	go test ./tests/architecture/... ./tests/release/...
+	go test ./tests/architecture/... ./tests/catalog/... ./tests/release/...
 
 # Static leg: engine + kubernetes integration static gates.
 ci-static: ci-static-engine
@@ -139,7 +141,8 @@ test-acceptance-kind: test-acceptance-kind-dashboard test-acceptance-kind-upgrad
 	test-acceptance-kind-gitops-flux test-acceptance-kind-gitops-argocd test-acceptance-kind-gitops-argocd-sync test-acceptance-kind-linked-workloads test-acceptance-kind-gitops-kargo test-acceptance-kind-runtime-conformance \
 	test-acceptance-kind-delivery test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-lifecycle test-acceptance-kind-least-privilege \
 	test-acceptance-kind-profiles test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review \
-	test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning
+	test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning \
+	test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend
 
 test-acceptance-kind-dashboard:
 	bash tests/acceptance/kind/dashboard-modes.sh
@@ -185,6 +188,35 @@ test-acceptance-kind-managed-resources:
 # nothing and turning the adapter off keeps every XR.
 test-acceptance-kind-crossplane-provisioning:
 	bash tests/acceptance/kind/crossplane-provisioning.sh
+
+# The starter catalog's vcluster environment composition on a real API server:
+# a VCluster XR in a consumer namespace runs vcluster through Flux with no
+# cloud account, exposes its kubeconfig Secret and token issuer, installs the
+# operator chart the host names (with Flux, Envoy Gateway and cert-manager)
+# inside it; deleting it uninstalls both releases and keeps the volume.
+test-acceptance-kind-idp-starter-vcluster:
+	bash tests/acceptance/kind/idp-starter-vcluster.sh
+
+# IDP mode with the starter catalog from an empty cluster: one helm install
+# with profile idp, Dex and the allowed lists, the catalog copied with pacto
+# block plan --start catalog: and pacto block publish, a service created from
+# a golden path gets a Ready PostgreSQL and an HTTPS route with a certificate
+# and an OIDC login in staging; an internal route stays on the internal proxy,
+# a held host and raw XRs outside the lists are refused and every refusal
+# leaves the cluster unchanged; an expiring certificate raises
+# PROVISIONING_EXPIRING.
+test-acceptance-kind-idp-starter:
+	bash tests/acceptance/kind/idp-starter.sh
+
+# Extending IDP mode with no Pacto change: with no catalog the operator runs
+# and the offering lists are empty and complete; the organization's own
+# offerings (an inferred XRD it accepts, one it pushes) are listed and
+# consumed like the copied starter ones; a starter offering is replaced and
+# another removed with registry and cluster operations, a second copy keeps
+# the replacement; NGINX Gateway Fabric replaces Envoy Gateway with the same
+# contract. The operator image and the chart keep their digests throughout.
+test-acceptance-kind-idp-starter-extend:
+	bash tests/acceptance/kind/idp-starter-extend.sh
 
 # Multi-cluster reads on two real API servers: one dashboard started with
 # --context on the runner reads two kind clusters (an alias context of the
@@ -536,7 +568,7 @@ verify-k8s-standalone:
 # it loads a program into the kernel, so it is covered by `make test-ebpf` (a
 # privileged container) and the kind e2e shards, not by unit tests.
 # COVER_PKGS is the package set behind the 100% gate; `make coverage` reuses it.
-COVER_LIST = go list ./... | grep -v /tests/ | grep -v /testutil | grep -v /cmd/gendocs | grep -v /cmd/genbundle | grep -v /cmd/genexternalcatalog | grep -v /examples/ | grep -v /internal/runtimewatch/ebpf
+COVER_LIST = go list ./... | grep -v /tests/ | grep -v /testutil | grep -v /cmd/gendocs | grep -v /cmd/genbundle | grep -v /cmd/genexternalcatalog | grep -v /cmd/gencatalogpack | grep -v /examples/ | grep -v /internal/runtimewatch/ebpf
 COVER_PKGS = $$($(COVER_LIST))
 
 # ENGINE_SHARD splits ci-engine over two CI runners (the ci-engine matrix in

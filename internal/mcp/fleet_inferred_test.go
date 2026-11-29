@@ -57,7 +57,7 @@ func TestMCPFleetSearchDeclaration(t *testing.T) {
 
 func TestMCPFleetEntitiesDeclaration(t *testing.T) {
 	var out fleet.EntityList
-	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(inferredFleet(t), false), map[string]any{"declaration": "inferred"}), &out)
+	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(inferredFleet(t), false, nil), map[string]any{"declaration": "inferred"}), &out)
 	if out.Total != 2 || out.Entities[0].Declaration != fleet.DeclarationInferred || out.Entities[0].Scope == "" {
 		t.Errorf("inferred entities = %+v", out)
 	}

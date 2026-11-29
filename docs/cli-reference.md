@@ -282,6 +282,7 @@ pacto block check [dir | oci://ref] [flags]
 ```
       --closure[=true|false]     also check every contract in the dependency closure against the policies this contract resolves. Fails when a dependency cannot be resolved and warns about deprecated interfaces of direct dependencies. Fetches each dependency once
   -h, --help[=true|false]        help for check
+      --profile string           the installation profile the contract is checked for: default, hardened or idp, several comma separated; under idp an offering reference that names no digest is an error, under the others a warning
       --readiness[=true|false]   also check the readiness gate: fail if the derived readiness score is below the declared (or default 100) minScore. Opt-in because gate evaluation is time-dependent (check expiry is compared against the run time), which would otherwise make plain validation non-deterministic
       --set stringArray          set a contract value (e.g. --set service.version=2.0.0)
   -f, --values stringArray       values file to merge into the contract (can be repeated; last wins)
@@ -292,7 +293,14 @@ pacto block check [dir | oci://ref] [flags]
 Read one published block: its kind, parameters, outputs, requirements and setup steps
 
 ```
-pacto block get <oci://repo:version@digest> [flags]
+pacto block get <oci://repo:version@digest | kind/name> [flags]
+```
+
+**Examples:**
+
+```
+  # The setup steps of the dns-record offering on AWS
+  pacto block get offering/dns-record --registry ghcr.io/acme --setup aws
 ```
 
 **Flags:**
@@ -300,6 +308,8 @@ pacto block get <oci://repo:version@digest> [flags]
 ```
   -h, --help[=true|false]   help for get
   -o, --output string       output: text or json (default "text")
+      --registry string     the registry whose organization index a kind/name is looked up in, as host/path
+      --setup string        print the block's setup steps for this provider (aws, azure, gcp, generic)
 ```
 
 ### `pacto block list`
@@ -340,7 +350,9 @@ declare does), external:&lt;identity&gt; claims an external system, inferred:&lt
 accepts an inferred offering (its contribution ref) or a golden path from a
 Backstage template (&lt;namespace&gt;/&lt;name&gt;), wrap:&lt;file&gt; drafts an offering from
 a running workload read into a file, golden-path:&lt;ref&gt; creates a service from
-a golden path. Values are typed: a file or a JSON object, never key=value.
+a golden path, catalog:&lt;ref&gt; copies a signed catalog of offerings and golden
+paths into --registry (never over a repository that holds a tag). Values are
+typed: a file or a JSON object, never key=value.
 
 ```
 pacto block plan <kind>[/<name>] [flags]
@@ -357,6 +369,9 @@ pacto block plan <kind>[/<name>] [flags]
 
   # The declarations alone
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
+
+  # Plan copying a signed catalog into your registry
+  pacto block plan offering --start catalog:oci://ghcr.io/acme/catalogs/platform:1.0.0 --registry ghcr.io/acme/pacto --trust platform.pub -o json > plan.json
 ```
 
 **Flags:**
@@ -364,17 +379,21 @@ pacto block plan <kind>[/<name>] [flags]
 ```
       --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
       --contribution-trust string        with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
-      --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref: k8s:<namespace>/<name> or a file
+      --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against: k8s:<namespace>/<name> or a file
       --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft
       --environment-values stringArray   an environment's values as <environment>=<file>; repeat it for more
       --from-draft string                accept this draft-<n> tag, signed by you
   -h, --help[=true|false]                help for plan
+      --issuer string                    with catalog:, the OIDC issuer of --signer (default: GitHub Actions)
       --namespace string                 with workload:, the namespace of the workload
       --offering string                  with external:, the platform offering the external system joins
   -o, --output string                    output: text, yaml (the declarations alone) or json (default "text")
       --owner string                     the team that owns the block; required on an offering's first acceptance and on a claim
       --registry string                  the registry the block is published to, as host/path
+      --signer string                    with catalog:, the keyless identity the catalog must be signed by (default: the Pacto release workflow)
       --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref> or import:<ref>
+      --trust string                     with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
+      --trusted-root string              with catalog:, the Sigstore trusted root JSON the catalog's keyless signature is verified with (default: public-good Sigstore)
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
       --version string                   the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
@@ -408,7 +427,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
       --contribution-trust string        with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
       --delivery-trust string            the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
-      --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref: k8s:<namespace>/<name> or a file
+      --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against: k8s:<namespace>/<name> or a file
       --device[=true|false]              log in with a device code instead of a browser
       --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft
       --draft[=true|false]               write a draft a person accepts later, without a person's login
@@ -417,6 +436,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --fulcio-url string                Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
   -h, --help[=true|false]                help for publish
       --intent string                    the intent digest of the plan you reviewed: a different plan is refused
+      --issuer string                    with catalog:, the OIDC issuer of --signer (default: GitHub Actions)
       --namespace string                 with workload:, the namespace of the workload
       --offering string                  with external:, the platform offering the external system joins
       --oidc-client-id string            OpenID Connect client of the Sigstore login (default "sigstore")
@@ -428,8 +448,10 @@ pacto block publish [<kind>[/<name>]] [flags]
       --registry string                  the registry the block is published to, as host/path
       --rekor-url string                 Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
       --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
+      --signer string                    with catalog:, the keyless identity the catalog must be signed by (default: the Pacto release workflow)
       --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref> or import:<ref>
       --timestamp-url string             timestamp authority to date the signature with
+      --trust string                     with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
@@ -1750,6 +1772,7 @@ pacto evidence provisioned [flags]
       --contract string                   consumer contract revision: oci://<repo>@sha256:<digest>
       --dependency string                 consumer dependency that asked for the resource
       --environment string                consumer environment the resource serves
+      --expires-at string                 when the resource stops being usable unless renewed, such as a certificate's end of validity (RFC3339); within 14 days it raises PROVISIONING_EXPIRING
       --external-ref string               opaque handle of the resource at the provider (at most 253 printable bytes)
   -h, --help[=true|false]                 help for provisioned
       --mismatch-path stringArray         dot path where the resource observed after apply differs from the request (repeatable, at most 20; paths only, a value with a colon, an equals sign or a space is refused)
@@ -1757,6 +1780,7 @@ pacto evidence provisioned [flags]
       --outcome string                    collection outcome: Observed, Unsupported, Failed, Stale or Insufficient; anything but Observed carries no phase (default "Observed")
       --phase string                      provisioning phase: Requested, Provisioning, Ready, Failed or Deleting
       --provider string                   provider slug (lowercase letters, digits and hyphens)
+      --reason string                     why the resource is not Ready, in the provider's words (at most 256 printable bytes, never a URL with credentials)
       --subject string                    EvidenceSet subject (defaults to <repository>/<environment or default>/<kind>/<name>)
       --usage-not-reported[=true|false]   state that this adapter reports no usage for the resource, so readers tell it apart from a gap
 ```
@@ -2173,7 +2197,7 @@ pacto fleet neighborhood <service> [flags]
 
 ### `pacto fleet offerings`
 
-Lists the declared platform offerings, with a drift line under an offering accepted from an inferred one whose source changed or that Pacto cannot check, and how many inferred offerings --inferred lists. With --inferred it lists the inferred offerings producers contributed instead: never declared, never consumable and never a gate, each with its source object, producer, classes and the pacto block plan offering/&lt;name&gt; command a person runs to accept it. With --consumable it lists the offerings you may consume: accepted, with a closed parameter schema and visible to you, each provider with its version, digest, publisher, classes, contract fields (set once, the same in every environment), tunable fields with their bounds, guarantees and a snippet (in --output-format json) to add to a contract. Acceptance covers the listed digest; run pacto lock to pin it. A partial answer leaves a missing offering unknown.
+Lists the declared platform offerings, with a drift line under an offering accepted from an inferred one whose source changed or that Pacto cannot check, and how many inferred offerings --inferred lists. With --inferred it lists the inferred offerings producers contributed instead: never declared, never consumable and never a gate, each with its source object, producer, classes and the pacto block plan offering/&lt;name&gt; command a person runs to accept it. With --consumable it lists the offerings you may consume: accepted, with a closed parameter schema and visible to you, each provider with its version, digest, publisher, classes, contract fields (set once, the same in every environment), tunable fields with their bounds, the values a field closed against an installation list may take (read from --detected), guarantees and a snippet (in --output-format json) to add to a contract. Acceptance covers the listed digest; run pacto lock to pin it. A partial answer leaves a missing offering unknown.
 
 ```
 pacto fleet offerings [flags]
@@ -3382,6 +3406,9 @@ pacto validate [dir | oci://ref] [flags]
 
   # Also check every dependency against this contract's policies
   pacto validate --closure my-service
+
+  # Check for an installation in profile idp: every offering reference must pin a digest
+  pacto validate --profile idp my-service
 ```
 
 **Flags:**
@@ -3389,6 +3416,7 @@ pacto validate [dir | oci://ref] [flags]
 ```
       --closure[=true|false]     also check every contract in the dependency closure against the policies this contract resolves. Fails when a dependency cannot be resolved and warns about deprecated interfaces of direct dependencies. Fetches each dependency once
   -h, --help[=true|false]        help for validate
+      --profile string           the installation profile the contract is checked for: default, hardened or idp, several comma separated; under idp an offering reference that names no digest is an error, under the others a warning
       --readiness[=true|false]   also check the readiness gate: fail if the derived readiness score is below the declared (or default 100) minScore. Opt-in because gate evaluation is time-dependent (check expiry is compared against the run time), which would otherwise make plain validation non-deterministic
       --set stringArray          set a contract value (e.g. --set service.version=2.0.0)
   -f, --values stringArray       values file to merge into the contract (can be repeated; last wins)

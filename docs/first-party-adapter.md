@@ -98,6 +98,12 @@ The Resources section then shows the phase it reported, signed, and the
 consumption line reads "not reported by crossplane-adapter", since the adapter
 reports no usage.
 
+A composition can say more through two status conventions the adapter reads
+into its report: `status.expiresAt` (RFC 3339) says when the resource stops
+being usable unless renewed, such as a certificate's end of validity, and the
+message of a `Ready` condition that is `False` says why. An expiry within 14
+days raises `PROVISIONING_EXPIRING`.
+
 ## Delete a resource
 
 Publishing never deletes anything. A delete is planned only when the revision

@@ -275,7 +275,7 @@ func ConfigRefStage(c *contract.Contract, refs ConfigRefs, res ValidationResult,
 		if r.Schema == nil {
 			unverified = append(unverified, cfg.Name)
 		} else if _, offering, _ := offeringDoc(r); !offering || !opts.OfferingValuesApart {
-			checkRefValues(&res, at+".values", i, cfg, r)
+			checkRefValues(&res, at+".values", i, cfg, r, refs)
 		}
 		if r.Provider != nil {
 			checkRefRange(&res, c, at+".ref", cfg, r.Provider)
@@ -297,8 +297,11 @@ func ConfigRefStage(c *contract.Contract, refs ConfigRefs, res ValidationResult,
 // parameters cover carries a parameter code, a missing required parameter
 // ParameterRequired and a literal at a writeOnly path ParameterSensitive;
 // the inline values apply in every environment, so they are never
-// tier-checked. A service's own schema keeps CONFIG_VALUES_VALIDATION_FAILED.
-func checkRefValues(res *ValidationResult, path string, i int, cfg contract.Configuration, r ResolvedConfigRef) {
+// tier-checked. The offering's keyword rules judge them against refs, the
+// consumer's configurations (see [checkOfferingRules]); a rule they cannot
+// check here is a warning. A service's own schema keeps
+// CONFIG_VALUES_VALIDATION_FAILED.
+func checkRefValues(res *ValidationResult, path string, i int, cfg contract.Configuration, r ResolvedConfigRef, refs ConfigRefs) {
 	if len(cfg.Values) == 0 {
 		return
 	}
@@ -314,12 +317,15 @@ func checkRefValues(res *ValidationResult, path string, i int, cfg contract.Conf
 		}
 		return
 	}
-	o := offeringParams{r: r, doc: doc, cfgIdx: i, subject: func(p []string) string {
+	o := offeringParams{r: r, doc: doc, cfgIdx: i, refs: refs, subject: func(p []string) string {
 		return "configuration " + cfg.Name + ": " + strings.Join(p, ".")
 	}}
 	reported := map[string]bool{}
-	for _, f := range append(o.sensitive(values), o.violations(r.Schema, values, legacy)...) {
-		if !reported[paramKey(f.path)] {
+	for _, f := range append(append(o.sensitive(values), o.violations(r.Schema, values, legacy)...), o.rules(values)...) {
+		switch {
+		case f.note:
+			res.AddWarning(path, f.code, f.msg)
+		case !reported[paramKey(f.path)]:
 			reported[paramKey(f.path)] = true
 			res.AddError(path, f.code, f.msg)
 		}
