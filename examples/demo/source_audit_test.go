@@ -5,12 +5,17 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/auditlog"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
 // TestDemoAuditCarriesEveryState: the demo's Audit log shows each state the
 // page draws: an unknown registry, a dangling referrer and each verdict.
 func TestDemoAuditCarriesEveryState(t *testing.T) {
-	rd, check := demoAudit(time.Now(), []string{"billing", "invoices", "ledger", "payments", "shipping"})
+	services := auditServices(fleet.NewQuery(demoFleet(t)))
+	if len(services) == 0 {
+		t.Fatal("the demo fleet declares no services")
+	}
+	rd, check := demoAudit(time.Now(), services)
 	p, err := rd.Read(auditlog.Filter{Limit: auditlog.MaxLimit}, nil)
 	if err != nil {
 		t.Fatal(err)
