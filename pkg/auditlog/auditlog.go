@@ -116,6 +116,9 @@ type Facets struct {
 type Bucket struct {
 	Day   time.Time `json:"day"`
 	Count int       `json:"count"`
+	// Actions split Count by action, most first (at most MaxFacetValues); ""
+	// counts the events that name none.
+	Actions []Count `json:"actions" doc:"Count split by action (io.pacto.action), most first; an empty value counts the events that name none"`
 }
 
 // RegistryState is how far one registry's part of an answer can be trusted.
@@ -180,7 +183,7 @@ func (rd Reader) Read(f Filter, visible func(object string) bool) (Page, error) 
 		return Page{}, err
 	}
 	t := &tally{f: f, sets: f.sets(), visible: visible, after: after, limit: min(cmp.Or(max(f.Limit, 0), DefaultLimit), MaxLimit),
-		days: map[int64]int{}, p: Page{Completeness: Complete}}
+		days: map[int64]map[string]int{}, p: Page{Completeness: Complete}}
 	for i := range t.counts {
 		t.counts[i] = map[string]int{}
 	}
@@ -199,7 +202,7 @@ type tally struct {
 	after   *cursor
 	limit   int
 	counts  [nFilters]map[string]int
-	days    map[int64]int
+	days    map[int64]map[string]int
 	top     []Event
 	p       Page
 }
@@ -241,7 +244,11 @@ func (t *tally) add(e *ociindex.Entry, dangling bool) {
 		t.counts[fVerdict][FilterDangling]++
 	}
 	if mask&^(1<<fTime) == 0 && !e.Time.IsZero() {
-		t.days[e.Time.Unix()/86400]++
+		d := e.Time.Unix() / 86400
+		if t.days[d] == nil {
+			t.days[d] = map[string]int{}
+		}
+		t.days[d][e.Action]++
 	}
 	if mask == 0 {
 		t.p.Total++
@@ -267,7 +274,11 @@ func (t *tally) page() Page {
 	}
 	p.Buckets = []Bucket{}
 	for _, d := range sortedKeys(t.days) {
-		p.Buckets = append(p.Buckets, Bucket{Day: time.Unix(d*86400, 0).UTC(), Count: t.days[d]})
+		n := 0
+		for _, c := range t.days[d] {
+			n += c
+		}
+		p.Buckets = append(p.Buckets, Bucket{Day: time.Unix(d*86400, 0).UTC(), Count: n, Actions: facet(t.days[d], nil)})
 	}
 	return p
 }

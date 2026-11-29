@@ -122,6 +122,16 @@ func TestReadPagesNewestFirstWithFacetsBucketsAndCompleteness(t *testing.T) {
 	if len(p.Buckets) != 4 || p.Buckets[3].Count != 3 {
 		t.Fatalf("buckets = %+v", p.Buckets)
 	}
+	// Each day splits its count by action, so the strip can stack them.
+	for _, b := range p.Buckets {
+		n := 0
+		for _, a := range b.Actions {
+			n += a.Count
+		}
+		if n != b.Count {
+			t.Fatalf("bucket %v actions %+v do not sum to %d", b.Day, b.Actions, b.Count)
+		}
+	}
 }
 
 func checkRegistries(t *testing.T, p Page) {

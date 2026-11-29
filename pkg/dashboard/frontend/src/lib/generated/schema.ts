@@ -1509,6 +1509,8 @@ export interface components {
             why?: string;
         };
         "Auditlog.Bucket": {
+            /** @description Count split by action (io.pacto.action), most first; an empty value counts the events that name none */
+            actions: components["schemas"]["Auditlog.Count"][] | null;
             /** Format: int64 */
             count: number;
             /** Format: date-time */
