@@ -147,8 +147,12 @@ pass "with Kargo's CRDs served the promoter created nothing in two resyncs and e
 
 section "SCENARIO 3 paused: the promoter scaled to 0 past its heartbeat"
 # Flux stays from scenario 2 (its objects keep helm.sh/resource-policy keep),
-# so delivery.flux turns on; the recorder stays off.
-install_pacto --set delivery.enabled=true --set delivery.uninstall.wait=20s || fail "helm install pacto with delivery did not roll out"
+# so delivery.flux turns on; the recorder stays off. kind's kubernetes-admin
+# (kubeadm:cluster-admins, not system:masters) creates the labelled pointer
+# below as the GitOps controller would, so it joins gitopsUsers.
+GITOPS_USERS='["system:serviceaccount:flux-system:kustomize-controller","kubernetes-admin"]'
+install_pacto --set delivery.enabled=true --set delivery.uninstall.wait=20s \
+  --set-json "delivery.admissionPolicies.gitopsUsers=$GITOPS_USERS" || fail "helm install pacto with delivery did not roll out"
 kubectl -n payments apply -f - >/dev/null <<YAML
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
