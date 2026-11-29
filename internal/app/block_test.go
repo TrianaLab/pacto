@@ -480,3 +480,13 @@ func TestBlockRegistryResolveExternalSetup(t *testing.T) {
 		t.Fatalf("%+v %v", doc, err)
 	}
 }
+
+// TestRequiresOfExternalWithoutReadiness: an external dependency of a
+// contract with no readiness section reads with no setup claim.
+func TestRequiresOfExternalWithoutReadiness(t *testing.T) {
+	c := &contract.Contract{Dependencies: []contract.Dependency{{Name: "stripe", External: true}}}
+	got := requiresOf(c)
+	if len(got) != 1 || got[0].Readiness != "" || got[0].Provider != block.SetupGeneric {
+		t.Fatalf("%+v", got)
+	}
+}
