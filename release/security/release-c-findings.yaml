@@ -20,6 +20,12 @@
 #       - frontend:src/x.test.ts#name                  # name in the dashboard frontend test file
 #     mutation: what was reverted and which test went red (fixed or refuted)
 #     refuter: why the path is unreachable and which test pins it (refuted only)
+#     live:                # optional: kind cases a later phase adds to check the fix on a live
+#       - kind:security-attacks#name   # cluster; each must resolve once SEC_C_FINAL=1
+#
+# Owners follow the plan's owner rule (the story that owns the behaviour):
+# 511-S9 gates and gate providers, 510-S2 operator RBAC, 515-S13 CI and the
+# GitHub Action, #600 the dashboard API surface (A8).
 
 - id: SEC-C-001
   source: threat-model:A10
@@ -50,6 +56,10 @@
     - integrations/kubernetes/internal/dashboard.TestDashboardClusterRoleWithinOperatorRole
     - chart:tests/rbac_inventory_test.yaml#the operator writes only the dashboard's own ClusterRole and binding, by name
   mutation: config/rbac/role.yaml restored to the unnamed rule; TestOperatorRBACWritesOnlyTheDashboardsOwn went red (not limited to pacto-dashboard by name).
+  # A create carries no resourceNames check in RBAC, so that the operator can
+  # still create pacto-dashboard on apply is checked live by the P10 kind case.
+  live:
+    - kind:security-attacks#operator_creates_only_its_dashboard_rbac_by_name
 - id: SEC-C-003
   source: threat-model:A3
   severity: medium
@@ -76,3 +86,40 @@
   tests:
     - internal/authn.TestOpenAPIDeclaresWhatTheGuardChecks
   mutation: the declareSecurity call removed from RegisterOperations; TestOpenAPIDeclaresWhatTheGuardChecks went red (12 state-changing routes declared no session with its CSRF token).
+- id: SEC-C-005
+  source: threat-model:A8
+  severity: medium
+  actor: A8
+  scenario: A local dashboard answered POST /api/refresh, /api/fleet/impact and every state-changing route outside /api/delivery without the launch token, the CSRF header or a loopback Host, and its API document declared an alternative that needed no credentials -> a page that rebound its name to loopback drove those routes as the kubeconfig user's dashboard.
+  owner: '#600'
+  files: [internal/authn/guard.go, pkg/dashboard/security.go]
+  status: fixed
+  fix: b908f87dc
+  tests:
+    - internal/authn.TestOpenAPIDeclaresWhatTheGuardChecks
+    - pkg/dashboard.TestOpenDashboardRefusesCrossOriginStateChanges
+  mutation: the local guard's isMutating condition removed (only delivery paths checked) and the empty security alternative restored; TestOpenAPIDeclaresWhatTheGuardChecks went red (every non-delivery route answered 418 without the launch token, CSRF header or loopback Host); the server's origin check disabled turns TestOpenDashboardRefusesCrossOriginStateChanges red.
+- id: SEC-C-006
+  source: threat-model:A10
+  severity: medium
+  actor: A10
+  scenario: netguard.InternalIP missed 0.0.0.0/8, the shared address space 100.64.0.0/10 (a cloud metadata endpoint lives there), local-use NAT64 and the NAT64 and 6to4 forms of an internal IPv4 address -> a gate provider or a config ref resolving to one was dialed.
+  owner: 511-S9
+  files: [pkg/netguard/netguard.go]
+  status: fixed
+  fix: 86af2e8df
+  tests:
+    - pkg/netguard.TestControlRefusesInternalAddresses
+  mutation: InternalIP restored to the net.IP predicates alone; TestControlRefusesInternalAddresses went red for 0.1.2.3, 100.64.0.1, 100.100.100.200, 64:ff9b::a9fe:a9fe, 64:ff9b::7f00:1, 64:ff9b:1::1, 2002:a9fe:a9fe::1 and 2002:a00:7::1.
+- id: SEC-C-007
+  source: threat-model:A10
+  severity: medium
+  actor: A10
+  scenario: With HTTPS_PROXY set, the guarded gate transport dialed the proxy as it was and the proxy reached whatever address the provider URL named -> a provider without allowPrivate got the promoter's gate input on an internal address, past the dial check.
+  owner: 511-S9
+  files: [pkg/delivery/gate.go, integrations/kubernetes/charts/pacto-operator/values.yaml, integrations/kubernetes/docs/delivery-health.md]
+  status: fixed
+  fix: ad76160b3
+  tests:
+    - pkg/delivery.TestGatesRefuseAProxiedProvider
+  mutation: providerClient's proxy wrapper removed (the base Proxy kept); TestGatesRefuseAProxiedProvider went red (the refused provider read Pass through the proxy).

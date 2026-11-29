@@ -39,6 +39,9 @@ type ledgerRow struct {
 	Tests    []string `yaml:"tests"`
 	Mutation string   `yaml:"mutation"`
 	Refuter  string   `yaml:"refuter"`
+	// Live names the kind cases a later phase adds to check the fix on a live
+	// cluster; under SEC_C_FINAL=1 each must resolve like a test.
+	Live []string `yaml:"live"`
 }
 
 // ledgerRepo is what the checker reads besides the ledger: the tree (for test
@@ -95,6 +98,11 @@ func rowProblems(r ledgerRow, repo ledgerRepo, final bool) []string {
 	for _, ref := range r.Tests {
 		if err := resolveTestRef(repo.tree, ref); err != nil {
 			p = append(p, fmt.Sprintf("%s: test %q: %v", r.ID, ref, err))
+		}
+	}
+	for _, ref := range r.Live {
+		if err := resolveTestRef(repo.tree, ref); final && err != nil {
+			p = append(p, fmt.Sprintf("%s: live check %q: %v", r.ID, ref, err))
 		}
 	}
 	return p
@@ -279,6 +287,8 @@ func TestReleaseCSecurityLedgerSelfTest(t *testing.T) {
 		{"open row allowed before final", []ledgerRow{with(func(r *ledgerRow) { r.Status = "open"; r.Tests = nil; r.Mutation = "" })}, false, ""},
 		{"open row under SEC_C_FINAL", append(allKB()[1:], with(func(r *ledgerRow) { r.ID = "S-01"; r.Status = "open" })), true, "still open"},
 		{"missing S-xx under SEC_C_FINAL", allKB()[1:], true, "S-01: kind-baseline finding missing"},
+		{"live check pending before final", []ledgerRow{with(func(r *ledgerRow) { r.Live = []string{"kind:security-attacks#later"} })}, false, ""},
+		{"live check missing under SEC_C_FINAL", append(allKB()[1:], with(func(r *ledgerRow) { r.ID = "S-01"; r.Live = []string{"kind:security-attacks#later"} })), true, `live check "kind:security-attacks#later"`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
