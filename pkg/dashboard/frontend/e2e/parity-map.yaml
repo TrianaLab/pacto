@@ -505,6 +505,9 @@ routes:
       - id: compare
         mock: h2:Compare two revisions
         aboveFold: false
+      - id: audit-log
+        mock: h2:Audit log about invoices
+        aboveFold: false
     actions:
       - 'Agent prompt: …'
       - Deprecate service
@@ -533,6 +536,9 @@ routes:
         aboveFold: false
       - id: compare
         mock: h2:Compare two revisions
+        aboveFold: false
+      - id: audit-log
+        mock: h2:Audit log about
         aboveFold: false
     actions:
       - 'Agent prompt: …'
@@ -564,6 +570,9 @@ routes:
         aboveFold: false
       - id: compare
         mock: h2:Compare two revisions
+        aboveFold: false
+      - id: audit-log
+        mock: h2:Audit log about
         aboveFold: false
     actions:
       - 'Agent prompt: …'
@@ -657,6 +666,9 @@ routes:
       - id: every-service-owns
         mock: h2:Every service it owns
         aboveFold: false
+      - id: audit-log
+        mock: h2:Audit log event about payments-edge
+        aboveFold: false
     relations:
       - team left-of relies-whom-rely
     actions:
@@ -694,6 +706,9 @@ routes:
       - id: pacto-see
         mock: h2:What does Pacto see in eu-prod?
         aboveFold: true
+      - id: audit-log
+        mock: 'h2:Audit log events about eu-prod, newest'
+        aboveFold: true
     actions:
       - '{ } Code'
   - id: domain
@@ -707,6 +722,9 @@ routes:
       - id: domains-serve-rely
         mock: h2:Which domains does shipping serve and rely on?
         aboveFold: true
+      - id: audit-log
+        mock: h2:Audit log about shipping
+        aboveFold: false
     actions:
       - See each service
       - '{ } Code'
@@ -721,6 +739,9 @@ routes:
       - id: teams-ask-platform
         mock: h2:What can teams ask the platform for, and what may they tune?
         aboveFold: true
+      - id: audit-log
+        mock: 'h2:Audit log events about the catalog, newest'
+        aboveFold: false
     actions:
       - 'Agent prompt: …'
       - + New offering
@@ -741,6 +762,9 @@ routes:
       - id: golden-paths-created
         mock: h2:Which golden paths created the services in the fleet?
         aboveFold: true
+      - id: audit-log
+        mock: 'h2:Audit log events about the catalog, newest'
+        aboveFold: false
     actions:
       - 'Agent prompt: …'
       - + New golden path
@@ -763,6 +787,9 @@ routes:
         aboveFold: false
       - id: fields-next-provider
         mock: h2:Fields the next provider version drops
+        aboveFold: false
+      - id: audit-log
+        mock: 'h2:Audit log events about postgresql, newest'
         aboveFold: false
       - id: history
         mock: h2:History and what Pacto writes offering/postgresql
@@ -788,6 +815,9 @@ routes:
       - id: uses-where-resources
         mock: h2:Who uses kafka-topic, and where do its resources run?
         aboveFold: true
+      - id: audit-log
+        mock: h2:Audit log about kafka-topic
+        aboveFold: false
       - id: history
         mock: h2:History and what Pacto writes offering/kafka-topic
         aboveFold: false
@@ -829,6 +859,9 @@ routes:
         aboveFold: true
       - id: developer-uses
         mock: h2:How a developer uses it
+        aboveFold: false
+      - id: audit-log
+        mock: 'h2:Audit log events about go-http-postgres, newest'
         aboveFold: false
       - id: history
         mock: h2:History and what Pacto writes golden-path/go-http-postgres
@@ -1206,6 +1239,9 @@ routes:
       - id: flows-into-production
         mock: h2:What flows into production, and where does it go?
         aboveFold: true
+      - id: audit-log
+        mock: h2:Audit log about invoices in production
+        aboveFold: false
     actions:
       - 'Agent prompt: …'
       - '{ } Code'
@@ -1348,6 +1384,9 @@ routes:
       - id: tell-pacto
         mock: h2:What does tell Pacto?
         aboveFold: true
+      - id: audit-log
+        mock: h2:Audit log events about
+        aboveFold: false
     actions:
       - '{ } Code'
       - Previous page
@@ -1373,7 +1412,7 @@ routes:
         mock: h2:Agents agent access, one document per set of agent identities
         aboveFold: false
       - id: audit-log
-        mock: h2:Audit log recent events about the installation settings
+        mock: 'h2:Audit log events about the installation settings, newest'
         aboveFold: false
     actions:
       - 'Agent prompt: …'
@@ -1458,7 +1497,7 @@ routes:
         mock: h2:At the gate into production no-critical-vulns, opt-in on the regulated ladder
         aboveFold: false
       - id: audit-log
-        mock: h2:Audit log recent events about
+        mock: h2:Audit log events about
         aboveFold: false
     actions:
       - 'Agent prompt: …'

@@ -17,7 +17,7 @@ import { ROUTE_REGISTRY } from './routes.ts';
 
 // sha256 of e2e/parity-map.yaml. Change the master, run parity-mock.mjs, copy the file and
 // paste the new hash here: a mirror nobody proved against the mockup fails.
-const MAP_SHA256 = '2e89c2262322e273190b969f102e1e6ea5afc4254721311040d3ad3a8c57a005';
+const MAP_SHA256 = '3fce87b2f7c8e041e743c0e1f92f1bbebc172361b1d87d922de1b1ea939de492';
 // The ratchet (#600 P37-0): the counts today. Lower them when a waiver or a waived route
 // goes (the test fails until you do); raising them is the one change review must refuse.
 const MAX_WAIVERS = 11;
