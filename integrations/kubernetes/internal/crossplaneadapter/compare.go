@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -155,14 +156,25 @@ func Phase(observed *unstructured.Unstructured) evidence.ProvisionPhase {
 
 // statusExpiry is observed's status.expiresAt, the generic convention a
 // composition uses to say when the resource stops being usable unless
-// renewed; nil when it is absent or not RFC 3339.
-func statusExpiry(observed *unstructured.Unstructured) *time.Time {
-	s, _, _ := unstructured.NestedString(observed.Object, "status", "expiresAt")
+// renewed; nil when it is absent or not RFC 3339. A value that is set but
+// not RFC 3339 is said in unread, so a report never reads an expiry it
+// could not read as none stated.
+func statusExpiry(observed *unstructured.Unstructured) (at *time.Time, unread string) {
+	s, found, _ := unstructured.NestedString(observed.Object, "status", "expiresAt")
 	t, err := time.Parse(time.RFC3339, s)
-	if err != nil {
-		return nil
+	switch {
+	case !found || s == "":
+		return nil, ""
+	case err != nil:
+		return nil, "status.expiresAt is not RFC 3339: " + s
 	}
-	return &t
+	return &t, ""
+}
+
+// reportReason is the report's reason: why observed is not Ready, then an
+// expiry it states but could not be read, made a valid report reason.
+func reportReason(observed *unstructured.Unstructured, unreadExpiry string) string {
+	return evidence.BoundProvisionReason(strings.Join(slices.DeleteFunc([]string{readyReason(observed), unreadExpiry}, func(s string) bool { return s == "" }), "; "))
 }
 
 // readyReason is why observed is not Ready, made a valid report reason:

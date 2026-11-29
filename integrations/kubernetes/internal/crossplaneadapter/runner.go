@@ -264,7 +264,8 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	if err != nil {
 		return outcome{}, err
 	}
-	o := outcome{phase: Phase(obj), ref: ref, expiresAt: statusExpiry(obj), reason: readyReason(obj)}
+	expires, unreadExpiry := statusExpiry(obj)
+	o := outcome{phase: Phase(obj), ref: ref, expiresAt: expires, reason: reportReason(obj, unreadExpiry)}
 	if o.phase == evidence.PhaseReady {
 		o.mismatches = Mismatches(c.Values, obj, sch.sensitive)
 	}
