@@ -52,7 +52,11 @@ const (
 
 // GVK names a Kubernetes object kind without importing Kubernetes: an
 // adapter converts.
-type GVK struct{ Group, Version, Kind string }
+type GVK struct {
+	Group   string `json:"group,omitempty"`
+	Version string `json:"version"`
+	Kind    string `json:"kind"`
+}
 
 // PolicyRule is one rule of the grant a kind generates, the Kubernetes
 // shape without importing Kubernetes: an adapter converts.

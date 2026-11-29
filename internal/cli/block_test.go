@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"errors"
 	"os"
 	"path/filepath"
@@ -378,6 +379,16 @@ func TestBlockListTouchedCLI(t *testing.T) {
 	out, _, err := w.run(t, "list", "--touched", "--relation", "managed", "-o", "json")
 	if err != nil || got.Relation != block.RelationManaged || !got.Touched || !strings.Contains(out, `"legacy": true`) || !strings.Contains(out, `"relation": "managed"`) {
 		t.Fatalf("%v %+v %s", err, got, out)
+	}
+	// The gvk object is camelCase like the rest, and an empty group is left out.
+	var shape struct {
+		Objects []struct {
+			GVK map[string]string `json:"gvk"`
+		} `json:"objects"`
+	}
+	if json.Unmarshal([]byte(out), &shape) != nil || len(shape.Objects) != 2 ||
+		fmt.Sprint(shape.Objects[0].GVK) != "map[group:apps kind:Deployment version:v1]" || fmt.Sprint(shape.Objects[1].GVK) != "map[kind:Service version:v1]" {
+		t.Fatalf("gvk shape: %s", out)
 	}
 	if out, _, err = w.run(t, "list", "--touched"); err != nil ||
 		out != "managed\tDeployment\tbilling/invoices\tpg\tlegacy\nobserved\tService\tbilling/invoices\t\npartial: the snapshot was read in part\nnext page: --cursor 2\n" {
