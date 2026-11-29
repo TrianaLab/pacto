@@ -1,0 +1,22 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://acme.example/vex/payments-0001",
+  "author": "payments-team@acme.example",
+  "timestamp": "2026-11-21T09:00:00Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {"name": "CVE-2026-0001", "aliases": ["DSA-0000-1"]},
+      "products": [{"@id": "pkg:oci/payments@sha256%3A1111111111111111111111111111111111111111111111111111111111111111"}],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path"
+    },
+    {
+      "vulnerability": "CVE-2026-0002",
+      "products": ["pkg:oci/payments@sha256%3A1111111111111111111111111111111111111111111111111111111111111111"],
+      "status": "under_investigation",
+      "timestamp": "2026-11-22T09:00:00Z"
+    },
+    {"vulnerability": {"name": "CVE-2026-0009"}, "products": [], "status": "something_else"}
+  ]
+}

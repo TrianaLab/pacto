@@ -73,6 +73,7 @@ var corePackages = []string{
 	"github.com/trianalab/pacto/v4/pkg/schemax/...",
 	"github.com/trianalab/pacto/v4/pkg/semver/...",
 	"github.com/trianalab/pacto/v4/pkg/validation/...",
+	"github.com/trianalab/pacto/v4/pkg/vuln/...",
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager/...",
 	"github.com/trianalab/pacto/v4/pkg/wrapgen/...",
 }
