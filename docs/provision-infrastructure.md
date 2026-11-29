@@ -57,8 +57,8 @@ Developers find the offering on the Offerings page or with
 `pacto fleet versions postgresql --range '^16.0.0'` and `pacto_fleet_versions`.
 Each version shows its lifecycle and whether it satisfies the range. The list
 comes from the contract revisions the fleet holds, and the registry may publish
-others. The Offerings page also gives a snippet to copy, built from the version
-it shows as current.
+others. The Offerings page also gives a snippet to copy, built from its current
+version.
 
 A consumer uses both forms:
 
@@ -104,13 +104,13 @@ digest in `pacto.lock`, which the fleet needs to resolve the reference.
 
 ## Request provisioning
 
-Publish the consumer contract. That published revision is the request: it
-names the provider version, the selected configuration and the values for each
-environment. An adapter reads it and provisions the resource. The core holds
-no provider code: the Crossplane mapper behind
-[inferred offerings](inferred-offerings.md) and the
-[first-party adapter](first-party-adapter.md) are optional parts of the
-operator.
+The published consumer revision is the request: it names the provider
+version, configuration and values per environment, and an adapter provisions
+the resource from it. The core holds no provider code: the Crossplane mapper
+behind [inferred offerings](inferred-offerings.md) and the
+[first-party adapter](first-party-adapter.md) are optional operator parts,
+and the [starter catalog](starter-catalog.md) is one optional source of
+offerings beside your own.
 
 The request takes three steps: edit the contract, publish it and promote it.
 `pacto_edit` with `add_configuration_refs` returns them before anything else
