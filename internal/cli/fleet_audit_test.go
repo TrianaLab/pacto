@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
@@ -17,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/auditlog"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ociindex"
+	"github.com/trianalab/pacto/v4/pkg/ociindex/registry"
 )
 
 // auditFake lists every manifest of a path by tag; a path in down fails.
@@ -212,12 +215,12 @@ func TestVerdictOfNeverPromotesUnknown(t *testing.T) {
 
 func TestDashboardAuditIndexesTheDashboardRepositories(t *testing.T) {
 	withAuditFake(t)
-	if rd, check := dashboardAudit(t.Context(), nil, "", nil); rd != nil || check != nil {
+	if rd, check := dashboardAudit(t.Context(), nil, "", nil, nil); rd != nil || check != nil {
 		t.Fatal("no repository serves no Audit log")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	rd, check := dashboardAudit(ctx, []string{"ghcr.io/acme/payments", " "}, "oci://ghcr.io/acme/stats:latest", auditVerdict())
+	rd, check := dashboardAudit(ctx, []string{"ghcr.io/acme/payments", " "}, "oci://ghcr.io/acme/stats:latest", auditVerdict(), nil)
 	if rd == nil || check == nil || strings.Join(rd.Paths, ",") != "ghcr.io/acme/payments,ghcr.io/acme/stats" {
 		t.Fatalf("paths = %v", rd.Paths)
 	}
@@ -238,5 +241,59 @@ func TestAuditRepositoriesSplitsCommasAndDropsDuplicatePaths(t *testing.T) {
 	}
 	if paths := auditPaths(append([]string{"ghcr.io/acme/catalogs:1.0.0"}, got...)); strings.Join(paths, ",") != "ghcr.io/acme/catalogs,registry.eu.acme.io/platform/offerings" {
 		t.Fatalf("paths = %v", paths)
+	}
+}
+
+// listedStore records that the index asked it for a checkpoint.
+type listedStore struct{ listed chan struct{} }
+
+func (s listedStore) Save(context.Context, []byte) error { return nil }
+func (s listedStore) List(context.Context) ([]string, error) {
+	close(s.listed)
+	return nil, nil
+}
+func (s listedStore) Load(context.Context, string) ([]byte, error) { return nil, errors.New("none") }
+
+func TestDashboardAuditStartsFromTheCheckpointStore(t *testing.T) {
+	withAuditFake(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	store := listedStore{listed: make(chan struct{})}
+	if rd, _ := dashboardAudit(ctx, []string{"ghcr.io/acme/payments"}, "", auditVerdict(), store); rd == nil {
+		t.Fatal("no Audit log")
+	}
+	select {
+	case <-store.listed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the index never read the checkpoint store")
+	}
+}
+
+func TestAuditCheckpointsNeedsTheRepositoryAndTheKey(t *testing.T) {
+	seed := filepath.Join(t.TempDir(), "key.seed")
+	if err := os.WriteFile(seed, []byte(base64.StdEncoding.EncodeToString(make([]byte, ed25519.SeedSize))), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ repo, key, wantErr string }{
+		{"", "", ""},
+		{"ghcr.io/acme/pacto-checkpoints", "", "go together"},
+		{"", seed, "go together"},
+		{"ghcr.io/acme/pacto-checkpoints", filepath.Join(t.TempDir(), "missing"), "--audit-checkpoint-key"},
+	} {
+		v := viper.New()
+		v.Set("dashboard.audit-checkpoints", tc.repo)
+		v.Set("dashboard.audit-checkpoint-key", tc.key)
+		store, err := auditCheckpoints(v)
+		if store != nil || (tc.wantErr == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tc.wantErr)) {
+			t.Fatalf("%+v: store %v, err %v", tc, store, err)
+		}
+	}
+	v := viper.New()
+	v.Set("dashboard.audit-checkpoints", "oci://ghcr.io/acme/pacto-checkpoints:latest")
+	v.Set("dashboard.audit-checkpoint-key", seed)
+	store, err := auditCheckpoints(v)
+	c, ok := store.(*registry.Checkpoints)
+	if err != nil || !ok || !strings.HasPrefix(c.Writer, "pacto-dashboard-") || len(c.Writer) != len("pacto-dashboard-")+16 {
+		t.Fatalf("store %#v, err %v", store, err)
 	}
 }

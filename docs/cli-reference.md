@@ -863,6 +863,8 @@ pacto dashboard [sources...] [flags]
 
 ```
       --allow-anonymous[=true|false]      serve beyond loopback without sign-in: everyone who reaches the address reads the whole fleet (also PACTO_DASHBOARD_ALLOW_ANONYMOUS)
+      --audit-checkpoint-key string       the key the Audit log checkpoints are signed with and the only one a checkpoint is loaded under, such as the key Secret the operator creates for the dashboard: a PEM private key or a seed that pacto evidence keygen wrote (also PACTO_DASHBOARD_AUDIT_CHECKPOINT_KEY)
+      --audit-checkpoints string          repository the Audit log index keeps its signed checkpoints in, as <registry>/<path>, so a restart reads only what changed since the newest one; needs --audit-checkpoint-key and push access; empty walks every repository again on each start (also PACTO_DASHBOARD_AUDIT_CHECKPOINTS)
       --audit-repositories stringArray    repositories the Audit log reads beside the oci:// sources and the stats repository, such as block, settings and catalog repositories, as <registry>/<path>; repeatable or comma-separated (also PACTO_DASHBOARD_AUDIT_REPOSITORIES)
       --backstage-url string              base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from PACTO_BACKSTAGE_TOKEN (also PACTO_DASHBOARD_BACKSTAGE_URL)
       --context stringArray               kubeconfig context to read live Pacto CRs from (repeatable, each cluster read once); outside a pod the named contexts replace the current one and people sign in against the first (also PACTO_DASHBOARD_CONTEXT)

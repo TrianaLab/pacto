@@ -215,7 +215,11 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 				DeliveryNamespace: deliveryNarrowing(namespaces),
 			}
 			opts.Stats, opts.StatsRegistry = dashboardStats(cmd, svc)
-			opts.Audit, opts.AuditCheck = dashboardAudit(cmd.Context(), append(slices.Clone(repos), auditRepositories(v)...), opts.StatsRegistry, provenanceVerdict(fopts.Provenance))
+			checkpoints, err := auditCheckpoints(v)
+			if err != nil {
+				return err
+			}
+			opts.Audit, opts.AuditCheck = dashboardAudit(cmd.Context(), append(slices.Clone(repos), auditRepositories(v)...), opts.StatsRegistry, provenanceVerdict(fopts.Provenance), checkpoints)
 			identity.options(&opts)
 			opts.Declare = declarer
 			opts.CreateService, opts.PortalCreateURL = newDashboardCreator(declarer), portalCreateURL(v)
@@ -252,6 +256,10 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	cmd.Flags().String("cors-origin", "", "explicit cross-origin allowed to call the API (default: same-origin only)")
 	cmd.Flags().StringArray("audit-repositories", nil, "repositories the Audit log reads beside the oci:// sources and the stats repository, such as block, settings and catalog repositories, as <registry>/<path>; "+
 		"repeatable or comma-separated (also PACTO_DASHBOARD_AUDIT_REPOSITORIES)")
+	cmd.Flags().String("audit-checkpoints", "", "repository the Audit log index keeps its signed checkpoints in, as <registry>/<path>, so a restart reads only what changed since the newest one; "+
+		"needs --audit-checkpoint-key and push access; empty walks every repository again on each start (also PACTO_DASHBOARD_AUDIT_CHECKPOINTS)")
+	cmd.Flags().String("audit-checkpoint-key", "", "the key the Audit log checkpoints are signed with and the only one a checkpoint is loaded under, such as the key Secret the operator creates for the dashboard: a PEM private key or a seed that pacto evidence keygen wrote "+
+		"(also PACTO_DASHBOARD_AUDIT_CHECKPOINT_KEY)")
 	cmd.Flags().StringArray("traces", nil, "OTLP/JSON trace file to fold observed dependencies from (repeatable; also PACTO_DASHBOARD_TRACES)")
 	cmd.Flags().StringArray("trace-source", nil, "named offline OTLP/JSON trace source as NAME=PATH, where NAME is its stable data-source identity (repeatable; also PACTO_DASHBOARD_TRACE_SOURCES)")
 	cmd.Flags().StringArray("mira-source", nil, "base URL of a Mira node whose service map supplies observed calls between services (repeatable; also PACTO_DASHBOARD_MIRA_SOURCES)")
@@ -308,6 +316,8 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	_ = v.BindPFlag("dashboard.cors-origin", cmd.Flags().Lookup("cors-origin"))
 	_ = v.BindPFlag("dashboard.traces", cmd.Flags().Lookup("traces"))
 	_ = v.BindPFlag("dashboard.audit-repositories", cmd.Flags().Lookup("audit-repositories"))
+	_ = v.BindPFlag("dashboard.audit-checkpoints", cmd.Flags().Lookup("audit-checkpoints"))
+	_ = v.BindPFlag("dashboard.audit-checkpoint-key", cmd.Flags().Lookup("audit-checkpoint-key"))
 	_ = v.BindPFlag("dashboard.trace-sources", cmd.Flags().Lookup("trace-source"))
 	_ = v.BindPFlag("dashboard.mira-sources", cmd.Flags().Lookup("mira-source"))
 	_ = v.BindPFlag("dashboard.backstage-url", cmd.Flags().Lookup("backstage-url"))

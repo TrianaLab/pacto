@@ -76,7 +76,9 @@ rules:
   {{- if .Values.registry }}
   # The installation key: the operator creates
   # {{ include "pacto-operator.fullname" . }}-installation-key once and never
-  # updates it. Kubernetes cannot scope create by name; get is the rule above.
+  # updates it, and with the dashboard on its Audit log checkpoint key,
+  # {{ include "pacto-operator.fullname" . }}-audit-index-key, the same way.
+  # Kubernetes cannot scope create by name; get is the rule above.
   - apiGroups: [""]
     resources: [secrets]
     verbs: [create]

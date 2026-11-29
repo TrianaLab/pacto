@@ -23,6 +23,9 @@ const (
 	// write-once evidence records under each subject prefix. Only the Evidence
 	// Server writes it, so it is never part of the default scope below.
 	EvidenceRepository = "pacto-evidence"
+	// AuditIndexRepository holds the signed checkpoints of the dashboard's
+	// Audit log index. Only the dashboard writes it, with a key of its own.
+	AuditIndexRepository = "pacto-audit-index"
 )
 
 // maxManifestBytes bounds how much of a manifest body the push scope reads to

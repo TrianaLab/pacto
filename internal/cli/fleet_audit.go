@@ -21,7 +21,9 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/ociindex"
 	"github.com/trianalab/pacto/v4/pkg/ociindex/registry"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
+	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
 // auditSource is the Audit log over a set of repositories: the registry
@@ -254,9 +256,11 @@ func newFleetAuditVerifyCommand(v *viper.Viper) *cobra.Command {
 
 // dashboardAudit is the dashboard's Audit log over the repositories it reads
 // (its oci:// sources, --audit-repositories and the stats repository), kept current until ctx ends;
-// nil without a repository. The index lives in memory: a restart walks the
+// nil without a repository. With a checkpoint store the index starts from
+// its newest verified checkpoint plus the delta and saves one every
+// ociindex.DefaultCheckpointEvery; without one a restart walks the
 // repositories again.
-func dashboardAudit(ctx context.Context, refs []string, statsRepo string, verdict func(ctx context.Context, path, digest string) string) (*auditlog.Reader, auditlog.Checker) {
+func dashboardAudit(ctx context.Context, refs []string, statsRepo string, verdict func(ctx context.Context, path, digest string) string, store ociindex.CheckpointStore) (*auditlog.Reader, auditlog.Checker) {
 	paths := auditPaths(refs)
 	if statsRepo != "" {
 		paths = append(paths, repoOf(statsRepo))
@@ -265,6 +269,30 @@ func dashboardAudit(ctx context.Context, refs []string, statsRepo string, verdic
 		return nil, nil
 	}
 	src := newAuditSource(paths, verdict)
-	go func() { _ = src.index.Run(ctx, ociindex.Maintenance{Paths: src.reader.Paths}) }() // Run returns only when ctx ends
+	go func() { _ = src.index.Run(ctx, ociindex.Maintenance{Paths: src.reader.Paths, Store: store}) }() // Run returns only when ctx ends
 	return src.reader, src.check
+}
+
+// auditCheckpoints is the store the dashboard's Audit log index checkpoints
+// to: the repository --audit-checkpoints names, each checkpoint signed with
+// the key --audit-checkpoint-key reads (a PEM private key or a
+// pacto evidence keygen seed) and loaded only when that key's signature
+// verifies. Nil when neither is set; one without the other is refused.
+func auditCheckpoints(v *viper.Viper) (ociindex.CheckpointStore, error) {
+	repo, keyPath := repoOf(strings.TrimSpace(v.GetString("dashboard.audit-checkpoints"))), v.GetString("dashboard.audit-checkpoint-key")
+	switch {
+	case repo == "" && keyPath == "":
+		return nil, nil
+	case repo == "" || keyPath == "":
+		return nil, errors.New("--audit-checkpoints and --audit-checkpoint-key go together: the repository checkpoints are kept in and the key that signs them")
+	}
+	kp, err := loadTargetsKey(keyPath)
+	if err != nil {
+		return nil, fmt.Errorf("--audit-checkpoint-key: %w", err)
+	}
+	reg := registry.New(ocireferrer.Options{Keychain: oci.NewKeychain(oci.EnvCredentialOptions()), Insecure: oci.EnvInsecureRegistries()})
+	store := reg.Checkpoints(repo, signing.Keyed(kp, ""), publish.PolicyVerifier(signing.Policy{Key: kp.GetPublicKey()}))
+	// Installations sharing the repository each prune only their own.
+	store.Writer = "pacto-dashboard-" + signing.Hint(kp.GetPublicKey())[:16]
+	return store, nil
 }

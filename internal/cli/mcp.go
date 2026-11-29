@@ -262,7 +262,7 @@ func buildFleetMode(cmd *cobra.Command, svc *app.Service, d deps) (*pactomcp.Fle
 	// transport says whether the caller is this process's own user.
 	transport, _ := cmd.Flags().GetString("transport")
 	// The Audit log reads the repositories --oci names, as pacto fleet audit does.
-	audit, _ := dashboardAudit(cmd.Context(), fopts.OCIRefs, "", provenanceVerdict(fopts.Provenance))
+	audit, _ := dashboardAudit(cmd.Context(), fopts.OCIRefs, "", provenanceVerdict(fopts.Provenance), nil)
 	return &pactomcp.FleetMode{Src: src, Opts: pactomcp.FleetOptions{
 		Audit: audit,
 		// Under a view the new revision is never added: the rebuild would read
