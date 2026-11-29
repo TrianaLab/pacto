@@ -89,9 +89,31 @@ func TestCatalogWording(t *testing.T) {
 	}
 }
 
+// TestConsumableNextNamesConsumableTool: a next step that lists consumable
+// offerings sends an agent to the tool that takes consumable, as the CLI
+// flag does (surface parity: fleet offerings --consumable is
+// pacto_fleet_entities.consumable).
+func TestConsumableNextNamesConsumableTool(t *testing.T) {
+	for _, e := range catalog {
+		if strings.Contains(e.Next, "--consumable") && e.MCP != "pacto_fleet_entities" {
+			t.Errorf("%s: next names --consumable but MCP is %q", e.Code, e.MCP)
+		}
+	}
+}
+
+// TestNamespaceNotOwnedClaimsOnlyTheGuard: the guard checks identity on the
+// kinds the adapter may create and refuses when the authorizer fails, so the
+// meaning names no accepted offering and says Pacto may not have told.
+func TestNamespaceNotOwnedClaimsOnlyTheGuard(t *testing.T) {
+	m := entry(t, NamespaceNotOwned).Meaning
+	if strings.Contains(m, "accepted offering") || !strings.Contains(m, "the Crossplane adapter may create") || !strings.Contains(m, "could not tell") {
+		t.Errorf("meaning = %q", m)
+	}
+}
+
 func TestCatalogHoldsAmendmentCodes(t *testing.T) {
 	for _, c := range []Code{OfferingNotAccepted, OfferingSchemaOpen, ParameterNotDeclared, ParameterOutOfRange,
-		ClassNotOffered, TierNotTunable, RawInfraInArtifact, DestructiveNeedsPerson, ProviderCannotSatisfy} {
+		ClassNotOffered, TierNotTunable, RawInfraInArtifact, DestructiveNeedsPerson, ProviderCannotSatisfy, NamespaceNotOwned} {
 		entry(t, c)
 	}
 }

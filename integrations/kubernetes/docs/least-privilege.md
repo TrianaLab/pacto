@@ -11,6 +11,15 @@ those grants a pull secret sets `ContractValid=Unknown` with reason
 `OBSERVATION_UNSUPPORTED` with the missing grant
 ([Limitations](limitations.md#secret-backed-configuration-evidence)).
 
+The delivery promoter writes one Secret, `pacto-trusted-root`, the
+[trusted root](delivery-idp.md#trusted-root-on-created-pointers) its
+pointers verify against, and only in the namespaces
+`delivery.publishers.trustedRootNamespaces` lists. Each gets a Role with `get`
+and `delete` on that name, plus `patch` by name and `create` while
+`delivery.publishers.trustedRoot` is set; `get` and `delete` stay after you
+remove the root, so the promoter can delete its copies. The `promoter-managed`
+ValidatingAdmissionPolicy holds the promoter to that name, type `Opaque` and the one key `trusted_root.json`.
+
 ## Watch a list of namespaces
 
 To watch a list of namespaces instead of the whole cluster:
@@ -53,13 +62,14 @@ with several clusters marks it `CLUSTER_UNKNOWN`.
 ## What detection reads and writes
 
 [Detection](detection.md) adds three rules to the
-operator and none to the dashboard:
+operator, a fourth with the namespace guard, and none to the dashboard:
 
 | Rule | Where | Why |
 |---|---|---|
 | `nodes` `list` | Cluster-wide ClusterRole only | Cloud from `providerID` and node kernels |
 | `configmaps` `create`, plus `get` and `patch` on `<fullname>-detected` only | Release namespace Role | The one ConfigMap detection writes |
 | `deployments` `get` on `<fullname>` only | Release namespace Role | The operator Deployment that owns that ConfigMap |
+| `validatingadmissionpolicies` and `validatingadmissionpolicybindings` `get` on `<fullname>-offering-only` only | Operator ClusterRole, only while the [namespace guard](profiles.md#namespace-guard) renders | The `Namespace guard` row reads the guard's policy and binding |
 
 Kubernetes cannot scope `create` by name, so it stays unnamed. The
 leader-election Role grants Leases only, so this is the operator's one

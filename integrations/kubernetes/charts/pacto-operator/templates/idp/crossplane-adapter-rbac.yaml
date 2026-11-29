@@ -19,8 +19,7 @@ Evidence Server runs; the chart renders what it runs as:
   <delivery fullname>-recorder-identity and the operator reads it by name.
 */}}
 {{- if include "pacto-operator.crossplaneAdapter" . }}
-{{- $fullname := include "pacto-operator.fullname" . }}
-{{- $name := printf "%s-crossplane-adapter" $fullname }}
+{{- $name := include "pacto-operator.crossplaneAdapter.serviceAccountName" . }}
 {{- $labels := include "pacto-operator.labels" . }}
 {{- $deliveryNS := include "pacto-operator.delivery.namespace" . }}
 {{- $recorderTrust := printf "%s-recorder-identity" (include "pacto-operator.delivery.fullname" .) }}

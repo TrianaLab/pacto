@@ -11,12 +11,28 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
-// The chart's delivery admission policies and the refusal messages they
-// include, generated from the catalog.
-const (
-	admissionPath       = "integrations/kubernetes/charts/pacto-operator/templates/delivery/admission.yaml"
-	refusalMessagesPath = "integrations/kubernetes/charts/pacto-operator/templates/delivery/_refusal-messages.tpl"
-)
+// The refusal messages the chart's delivery admission policies include,
+// generated from the catalog.
+const refusalMessagesPath = "integrations/kubernetes/charts/pacto-operator/templates/delivery/_refusal-messages.tpl"
+
+// admissionPaths are the chart's delivery admission policies.
+var admissionPaths = []string{
+	"integrations/kubernetes/charts/pacto-operator/templates/delivery/admission.yaml",
+	"integrations/kubernetes/charts/pacto-operator/templates/delivery/namespace-guard.yaml",
+}
+
+// readAdmission is every file of admissionPaths under root, concatenated.
+func readAdmission(root string) ([]byte, error) {
+	var all []byte
+	for _, p := range admissionPaths {
+		b, err := os.ReadFile(root + p)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, b...)
+	}
+	return all, nil
+}
 
 // celRefusal matches a refusing admission message's include.
 var celRefusal = regexp.MustCompile(`include "pacto-operator\.refusal\.([A-Za-z_]+)"`)
@@ -39,7 +55,7 @@ func writeRefusalMessages(w io.Writer, admission []byte) error {
 		code, ok := refusal.Parse(c)
 		e, _ := refusal.Lookup(code)
 		if !ok {
-			return fmt.Errorf("%s cites %s, which the catalog does not hold", admissionPath, c)
+			return fmt.Errorf("an admission policy cites %s, which the catalog does not hold", c)
 		}
 		if strings.Contains(e.Next, "{{") || strings.Contains(e.Next, `"`) {
 			return fmt.Errorf("the next step of %s does not fit a chart message: %q", c, e.Next)
@@ -50,9 +66,9 @@ func writeRefusalMessages(w io.Writer, admission []byte) error {
 	return err
 }
 
-// writeRefusalMessagesFile renders refusalMessagesPath from admissionPath.
+// writeRefusalMessagesFile renders refusalMessagesPath from admissionPaths.
 func writeRefusalMessagesFile() error {
-	admission, err := os.ReadFile(admissionPath)
+	admission, err := readAdmission("")
 	if err != nil {
 		return err
 	}

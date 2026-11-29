@@ -800,7 +800,7 @@ tests:
           path: 'spec.validations[?(@.message == "PointerGuarded: spec.url, spec.layerSelector, spec.ignore and spec.verify decide what the Pacto delivery pointer runs and whose signature it accepts: only break-glass changes them. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].expression'
           pattern: "request.operation != 'UPDATE' \\|\\| variables.breakGlass \\|\\| \\("
 
-  - it: promoter may set only trustedRootSecretRef
+  - it: the pointer lets the promoter set or remove only the fixed trusted root reference
     documentSelector:
       path: spec.validations[0].message
       value: "PointerGuarded: the delivery.pacto.trianalab.io/apply-ref label marks a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
@@ -808,9 +808,20 @@ tests:
       - equal:
           path: 'spec.variables[?(@.name == "verifyNoRoot")].expression'
           value: "variables.verify.all(k, k == 'trustedRootSecretRef' || (k in variables.oldVerify && variables.verify[k] == variables.oldVerify[k])) && variables.oldVerify.all(k, k == 'trustedRootSecretRef' || k in variables.verify)"
+      - equal:
+          path: 'spec.variables[?(@.name == "rootName")].expression'
+          value: "has(object.spec.verify) && has(object.spec.verify.trustedRootSecretRef) ? object.spec.verify.trustedRootSecretRef.name : ''"
+      - equal:
+          path: 'spec.variables[?(@.name == "oldRootName")].expression'
+          value: "has(oldObject.spec.verify) && has(oldObject.spec.verify.trustedRootSecretRef) ? oldObject.spec.verify.trustedRootSecretRef.name : ''"
+      # Only on a pointer the promoter created that keeps spec.verify, and only
+      # to the fixed Secret name or away from it.
+      - equal:
+          path: 'spec.variables[?(@.name == "promoterRoot")].expression'
+          value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && request.operation != 'CREATE' && has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in oldObject.metadata.labels && oldObject.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto' && has(oldObject.spec.verify) && has(object.spec.verify) && variables.verifyNoRoot && (variables.rootName == variables.oldRootName || variables.rootName == 'pacto-trusted-root' || (variables.rootName == '' && variables.oldRootName == 'pacto-trusted-root'))"
       - matchRegex:
           path: 'spec.validations[?(@.message == "PointerGuarded: spec.url, spec.layerSelector, spec.ignore and spec.verify decide what the Pacto delivery pointer runs and whose signature it accepts: only break-glass changes them. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].expression'
-          pattern: "\\(\\(request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && request.operation != 'CREATE' && has\\(oldObject.metadata.labels\\) && 'delivery.pacto.trianalab.io/managed-by' in oldObject.metadata.labels && oldObject.metadata.labels\\['delivery.pacto.trianalab.io/managed-by'\\] == 'pacto'\\) \\? variables.verifyNoRoot : variables.verify == variables.oldVerify\\)\\)$"
+          pattern: "\\(variables.verify == variables.oldVerify \\|\\| variables.promoterRoot\\)\\)$"
 
   - it: gitops controller cannot change spec.verify
     set:
@@ -824,10 +835,11 @@ tests:
           path: 'spec.validations[?(@.message == "PointerGuarded: spec.url, spec.layerSelector, spec.ignore and spec.verify decide what the Pacto delivery pointer runs and whose signature it accepts: only break-glass changes them. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].expression'
           pattern: "kustomize-controller"
 
-  - it: only the promoter writes pacto-trusted-root
+  # The promoter deletes the Secret once the root is unset, so the policy
+  # renders whenever it creates pointers, with a root or without one.
+  - it: the trusted root Secret policy renders with createAppliers
     set:
       profile: idp
-      delivery.publishers.trustedRoot: trusted-root-json
     documentSelector:
       path: spec.validations[0].message
       value: "PointerGuarded: pacto-trusted-root is the Sigstore root Pacto delivery pointers verify against: only the promoter or break-glass changes it. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
@@ -840,10 +852,11 @@ tests:
           value: "(request.operation == 'DELETE' ? oldObject : object).metadata.name == 'pacto-trusted-root'"
       # A namespace editor (the built-in edit role writes Secrets) is neither;
       # the namespace controller and the garbage collector may delete it, so a
-      # namespace being deleted does not hang on it.
+      # namespace being deleted does not hang on it; one of that name that is
+      # unlabelled in a namespace Pacto did not create is left alone.
       - equal:
           path: spec.validations[0].expression
-          value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' || request.userInfo.groups.exists(g, g in ['pacto:break-glass']) || (request.operation == 'DELETE' && request.userInfo.username in ['system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector'])"
+          value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' || request.userInfo.groups.exists(g, g in ['pacto:break-glass']) || (request.operation == 'DELETE' && request.userInfo.username in ['system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector']) || (!(request.operation != 'DELETE' && has(object.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in object.metadata.labels && object.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto') && !(request.operation != 'CREATE' && has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in oldObject.metadata.labels && oldObject.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto') && !(has(namespaceObject.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in namespaceObject.metadata.labels && namespaceObject.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto'))"
       - equal:
           path: spec.validations[0].message
           value: "PointerGuarded: pacto-trusted-root is the Sigstore root Pacto delivery pointers verify against: only the promoter or break-glass changes it. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
@@ -851,7 +864,6 @@ tests:
   - it: binds the trusted-root policy with Deny
     set:
       profile: idp
-      delivery.publishers.trustedRoot: trusted-root-json
     documentSelector:
       path: spec.policyName
       value: d-pacto-operator-delivery-trusted-root
@@ -860,10 +872,9 @@ tests:
           path: spec.validationActions
           value: [Deny]
 
-  - it: promoter deletes only pacto-trusted-root
+  - it: promoter-managed bounds the trusted root Secret
     set:
       profile: idp
-      delivery.publishers.trustedRoot: trusted-root-json
     documentSelector:
       path: spec.validations[0].message
       value: "ControllerOutOfBounds: the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto. Next: pacto delivery status, then read the logs of the promoter and the recorder"
@@ -872,12 +883,14 @@ tests:
           path: spec.matchConstraints.resourceRules
           content: {apiGroups: [""], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [secrets]}
       - equal:
-          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the promoter writes only the pacto-trusted-root Secret. Next: pacto delivery status, then read the logs of the promoter and the recorder")].expression'
-          value: "request.resource.resource != 'secrets' || (request.operation == 'DELETE' ? oldObject : object).metadata.name == 'pacto-trusted-root'"
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the promoter writes only the pacto-trusted-root Secret, of type Opaque with the one key trusted_root.json. Next: pacto delivery status, then read the logs of the promoter and the recorder")].expression'
+          value: "request.resource.resource != 'secrets' || (request.operation == 'DELETE' ? oldObject.metadata.name == 'pacto-trusted-root' : object.metadata.name == 'pacto-trusted-root' && (!has(object.type) || object.type == 'Opaque') && has(object.data) && object.data.size() == 1 && 'trusted_root.json' in object.data)"
 
-  - it: trusted-root policy absent without a root
+  - it: trusted-root policy absent without createAppliers
     set:
       profile: idp
+      delivery.flux.enabled: false
+      delivery.publishers.trustedRoot: trusted-root-json
     asserts:
       - notEqual:
           path: metadata.name

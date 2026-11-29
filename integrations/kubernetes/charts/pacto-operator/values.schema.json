@@ -407,6 +407,19 @@
           "properties": {
             "install": { "type": "boolean", "description": "Install upstream Flux with this release (profile idp only)." }
           }
+        },
+        "namespaceGuard": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Refuse Crossplane objects written by hand into the namespaces Pacto manages (profile idp only).",
+          "properties": {
+            "enabled": { "type": "boolean", "description": "Run the namespace guard under profile idp." },
+            "crossplaneNamespace": {
+              "type": "string",
+              "pattern": "^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)?$",
+              "description": "The namespace Crossplane runs in when this release does not install it. No default."
+            }
+          }
         }
       }
     },

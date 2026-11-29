@@ -1,6 +1,9 @@
 package detect
 
-import "github.com/trianalab/pacto/v4/pkg/fleet"
+import (
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
 
 // EvidencePiece is the profile idp Evidence Server row: state (on, off or
 // unknown) and why, the objects it read (the trust Secret goes there, never
@@ -44,4 +47,42 @@ func RecorderPiece(state string) Entry {
 func ProvisionerPiece(state, why string, details []string, completeness, reason string) Entry {
 	return Entry{Kind: fleet.ProviderProvisioner, Value: state, Evidence: why, Details: details,
 		Source: "operator provisioner gate", Completeness: completeness, Reason: reason}
+}
+
+// NamespaceGuardStates are the values of the operator's --idp-namespace-guard
+// flag: what the chart decided about the namespace guard under profile idp.
+var NamespaceGuardStates = []string{"on", "off", "adapter-disabled", "crossplane-namespace-unset", "hardened"}
+
+// namespaceGuardWhy says why the chart left the guard off in each state but on.
+var namespaceGuardWhy = map[string]string{
+	"off":                        "idp.namespaceGuard.enabled is false",
+	"adapter-disabled":           "the Crossplane adapter is off (crossplane.adapter.enabled is false or the delivery recorder is off), so nothing tells Crossplane objects apart; turn both on",
+	"crossplane-namespace-unset": "no Crossplane namespace: set idp.crossplane.install or idp.namespaceGuard.crossplaneNamespace",
+	"hardened":                   "profile hardened renders no namespace guard",
+}
+
+// NamespaceGuardPiece is the profile idp namespace guard row. State on is
+// what the operator read from the cluster (why adds to the evidence), off with
+// a why is a cluster read that found the guard does not refuse, unknown is a
+// failed read (why is the reason) and the other NamespaceGuardStates come from
+// the chart values. Any other state is unknown.
+func NamespaceGuardPiece(state, why string) Entry {
+	const kind = "namespace-guard"
+	switch {
+	case state == "on":
+		evidence := "refuses hand-written claims and namespaced XRs (kinds the Crossplane adapter may create) with " + string(refusal.NamespaceNotOwned)
+		if why != "" {
+			evidence += "; " + why
+		}
+		return Entry{Kind: kind, Value: "on", Evidence: evidence, Source: "cluster", Completeness: Complete}
+	case state == "off" && why != "":
+		return Entry{Kind: kind, Value: "off", Evidence: why, Source: "cluster", Completeness: Complete}
+	case state == "unknown":
+		return UnknownEntry(kind, why)
+	}
+	why, ok := namespaceGuardWhy[state]
+	if !ok {
+		return UnknownEntry(kind, "unknown namespace guard state "+state)
+	}
+	return Entry{Kind: kind, Value: "off", Evidence: why, Source: "chart values", Completeness: Complete}
 }

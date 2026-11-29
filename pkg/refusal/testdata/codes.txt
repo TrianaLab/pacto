@@ -76,6 +76,7 @@ ProvisionTooLarge
 ProvisionNotRunning
 EnvironmentNotDeclared
 WrapWouldChangeWorkload
+NamespaceNotOwned
 ParameterNotDeclared
 ParameterOutOfRange
 ParameterSensitive

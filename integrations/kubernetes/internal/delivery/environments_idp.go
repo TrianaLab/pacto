@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -140,9 +141,6 @@ func (r *EnvironmentReconciler) ensureAppliers(ctx context.Context, st *placemen
 			return delivery.ApplyRef{}, why
 		}
 	}
-	if why := r.syncRootRef(ctx, in); why != "" {
-		return delivery.ApplyRef{}, why
-	}
 	if in.Chart {
 		return delivery.ApplyRef{Kind: delivery.ApplierHelmRelease, Name: name}, ""
 	}
@@ -191,29 +189,93 @@ func (r *EnvironmentReconciler) ensureTrustedRoot(ctx context.Context, s *manage
 	return ""
 }
 
-// syncRootRef sets exactly spec.verify.trustedRootSecretRef on the pointer
-// of in, which createOwned just made sure Pacto created, to the Secret in
-// names, or clears it when in names none: a pointer created before a root
-// was configured, or after one was removed, follows it. A pointer with no
-// spec.verify had it removed by break-glass, the only one admission lets
-// change it: Pacto never verifies it again.
-// ponytail: one read of the pointer per pass; fold it into createOwned if
-// the apiserver load ever matters.
-func (r *EnvironmentReconciler) syncRootRef(ctx context.Context, in delivery.FluxApplierInput) string {
+// syncTrustedRoot runs on every pass, whatever applies each workload now:
+// ensureAppliers no longer visits a pointer once its Kustomization applied
+// the workload. With a root, the Secret of each namespace holding a pointer
+// Pacto created holds it and each such pointer that still verifies names it.
+// Without one, the pointers drop the fixed Secret and the Secrets Pacto
+// recorded are deleted, so removing the root removes it everywhere; a
+// namespace where a pointer could not drop it keeps its Secret, so no
+// pointer names a Secret that is gone. What fails goes to missed and is
+// retried on the next pass.
+func (r *EnvironmentReconciler) syncTrustedRoot(ctx context.Context, st *placementState) {
+	if !r.CreateAppliers {
+		return
+	}
+	byNS := map[string][]managedObject{}
+	stillNamed := map[string]bool{}
+	for _, o := range st.state.Objects {
+		if o.Kind == delivery.ApplierFlux {
+			byNS[o.Namespace] = append(byNS[o.Namespace], o)
+		}
+	}
+	for _, ns := range slices.Sorted(maps.Keys(byNS)) {
+		if len(r.TrustedRoot) > 0 {
+			if why := r.ensureTrustedRoot(ctx, &st.state, ns); why != "" {
+				st.missed = append(st.missed, why)
+				continue
+			}
+		}
+		for _, o := range byNS[ns] {
+			if why := r.syncRootRef(ctx, o); why != "" {
+				st.missed = append(st.missed, why)
+				stillNamed[ns] = true
+			}
+		}
+	}
+	if len(r.TrustedRoot) == 0 {
+		r.dropTrustedRoots(ctx, st, stillNamed)
+	}
+}
+
+// dropTrustedRoots deletes every trusted root Secret the state records, once
+// no root is configured, and forgets the ones gone. It keeps the Secret of
+// each namespace in keep, where a pointer may still name it.
+func (r *EnvironmentReconciler) dropTrustedRoots(ctx context.Context, st *placementState, keep map[string]bool) {
+	for _, o := range slices.Clone(st.state.Objects) {
+		if o.Kind != kindSecret || o.Name != delivery.TrustedRootSecretName || keep[o.Namespace] {
+			continue
+		}
+		if err := r.deleteOwned(ctx, o); err != nil {
+			st.missed = append(st.missed, "the "+kindSecret+" "+o.Name+" in "+o.Namespace+" could not be deleted: "+err.Error())
+			continue
+		}
+		st.state.drop(o)
+	}
+}
+
+// syncRootRef sets exactly spec.verify.trustedRootSecretRef on o, a pointer
+// Pacto created: to the fixed Secret when a root is configured and the
+// pointer names none, or clears it when none is and the pointer names the
+// fixed Secret. A reference break-glass set to another Secret is left as it
+// is. A pointer with no spec.verify had it removed by break-glass, the only
+// one admission lets change it: that is final, Pacto never verifies it
+// again (a patch would recreate verify with the CRD default provider).
+// ponytail: one read of each pointer per pass; fold it into the pass's
+// reads if the apiserver load ever matters.
+func (r *EnvironmentReconciler) syncRootRef(ctx context.Context, o managedObject) string {
 	u := &unstructured.Unstructured{}
 	u.SetGroupVersionKind(gvkOCIRepository)
-	name := in.Service + "-" + in.Environment
-	what := delivery.ApplierFlux + " " + name + " in " + in.Namespace
-	if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: in.Namespace, Name: name}, u); err != nil {
+	what := o.Kind + " " + o.Name + " in " + o.Namespace
+	err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: o.Namespace, Name: o.Name}, u)
+	switch {
+	case apierrors.IsNotFound(err):
+		return "" // gone: retirement forgets it
+	case err != nil:
 		return "the " + what + " could not be read: " + err.Error()
+	case u.GetUID() != o.UID:
+		return "" // not the one Pacto created: never touched
 	}
 	verify, _, _ := unstructured.NestedMap(u.Object, "spec", "verify")
-	if have, _, _ := unstructured.NestedString(verify, "trustedRootSecretRef", "name"); verify == nil || have == in.TrustedRootSecret {
-		return ""
-	}
+	have, _, _ := unstructured.NestedString(verify, "trustedRootSecretRef", "name")
 	var ref any // JSON null drops the key
-	if in.TrustedRootSecret != "" {
-		ref = map[string]any{"name": in.TrustedRootSecret}
+	switch {
+	case verify == nil:
+		return ""
+	case len(r.TrustedRoot) > 0 && have == "":
+		ref = map[string]any{"name": delivery.TrustedRootSecretName}
+	case len(r.TrustedRoot) > 0 || have != delivery.TrustedRootSecretName:
+		return ""
 	}
 	if err := mergePatch(ctx, r.Client, u, map[string]any{"spec": map[string]any{"verify": map[string]any{"trustedRootSecretRef": ref}}}); err != nil {
 		return "the " + what + " could not be updated: " + err.Error()

@@ -69,6 +69,8 @@ You choose `idp`, so you choose what it adds:
 - With `idp.flux.install=true`, upstream Flux and its privilege, below.
 - With `idp.crossplane.install=true` only, the upstream Crossplane chart's
   RBAC (see [Crossplane](#crossplane)).
+- With the [namespace guard](#namespace-guard), `get` by name on its one
+  ValidatingAdmissionPolicy and binding, for the `Namespace guard` row.
 
 ### The packaged Flux
 
@@ -102,8 +104,8 @@ cannot look, so check that no other Flux runs first.
 
 ### What idp turns on when the cluster supports it
 
-Each piece below runs only where its prerequisite holds. You set no further
-value. The `Evidence`, `Recorder`, `Crossplane` and `Provisioner` rows of
+Each piece below runs only where its prerequisite holds. The `Evidence`,
+`Recorder`, `Crossplane`, `Provisioner` and `Namespace guard` rows of
 `pacto fleet providers`, `pacto_fleet_status.providers` and Detected providers
 on Data sources say whether each piece is on and why.
 
@@ -113,6 +115,7 @@ on Data sources say whether each piece is on and why.
 | Recorder | Pacto delivery renders; a streams repository (`registry` or `delivery.recorder.streamsRepository`); exactly one complete signing method; `delivery.recorder.enabled` left unset | `delivery.recorder.enabled=false` |
 | Crossplane | Detected under every profile; idp installs it only with `idp.crossplane.install=true` | `idp.crossplane.install=false` (see [Crossplane](#crossplane)) |
 | Provider adapter | Crossplane serves `apiextensions.crossplane.io/v1`, the Evidence Server runs and the recorder has published its identity | `crossplane.adapter.enabled=false`, which removes its Deployment and keeps every XR (see [Crossplane](#crossplane)) |
+| Namespace guard | `crossplane.adapter.enabled`, the recorder on and a known Crossplane namespace: `idp.crossplane.install=true` or `idp.namespaceGuard.crossplaneNamespace` | `idp.namespaceGuard.enabled=false`, which keeps every resource (see [Namespace guard](#namespace-guard)) |
 
 The trust Secret defaults to `<fullname>-evidence-trust`, or
 `evidence.trust.existingSecret`. Pacto never creates a key. With no subjects
@@ -151,9 +154,8 @@ The install fails with `idp.crossplane.install needs profile idp` outside
 idp, with `profile hardened renders no ClusterRole: leave
 idp.crossplane.install false` under hardened, and with `Crossplane is already
 installed: leave idp.crossplane.install false` when another release or a hand
-install runs a Crossplane Deployment. The last check needs the cluster: under
-`helm template` and Argo CD the chart cannot see another Crossplane, so check
-that none runs before you set the value.
+install runs a Crossplane Deployment. Under `helm template` and Argo CD the
+chart cannot see another Crossplane, so check first.
 
 The bootstrap adds the upstream chart's privilege: the `crossplane`
 ServiceAccount writes CRDs, Secrets, ServiceAccounts, Services, Deployments and
@@ -199,6 +201,46 @@ kubectl get validatingwebhookconfigurations,mutatingwebhookconfigurations -o jso
     | "\(.kind | ascii_downcase)/\(.metadata.name)"' |
   xargs kubectl delete
 ```
+
+### Namespace guard
+
+In the namespaces Pacto manages, infrastructure comes only through offerings.
+The chart renders a ValidatingAdmissionPolicy `<fullname>-offering-only` and
+its binding:
+
+- Scope: namespaces labelled `delivery.pacto.trianalab.io/managed-by=pacto`,
+  and in them every namespaced kind the adapter's ServiceAccount may create
+  cluster-wide. Today that is the claims and namespaced XRs of installed
+  XRDs; a new XRD widens it with no Pacto change. Built-in groups (the core
+  group, `*.k8s.io`, `apps`, `batch`, `policy` and `autoscaling`) never reach
+  the check.
+- Refused: a create, and an update that changes `spec` or any `crossplane.io/`
+  annotation, such as `crossplane.io/external-name` or `crossplane.io/paused`,
+  from anyone else. The cluster answers with
+  [`NamespaceNotOwned`](../../refusal-reference.md#provision) and the next step.
+  When the cluster cannot tell whether the adapter may create a kind, it
+  refuses too.
+- Still written: the adapter `<fullname>-crossplane-adapter`, every
+  ServiceAccount in the Crossplane namespace (core, providers and functions,
+  which run under generated names) and `delivery.identities.breakGlassGroups`.
+  Other labels and annotations, finalizers, status and deletes pass, so Argo
+  CD, Flux and the garbage collector keep working.
+- Crossplane namespace: the release namespace with `idp.crossplane.install=true`,
+  else `idp.namespaceGuard.crossplaneNamespace`. It has no default, since
+  whoever could create a namespace of that name would be exempt; with neither
+  set no guard renders.
+- The label: a second policy, `<fullname>-offering-only-label`, lets only the
+  promoter or break-glass change or remove the managed label on a namespace,
+  so nobody unlabels a namespace to step around the guard.
+- Privilege: the apiserver evaluates the policy, so it adds no rule. The
+  operator reads the policy and binding by name for the `Namespace guard` row,
+  which reads `on` only while the binding denies and the policy fails closed.
+- Next step after `NamespaceNotOwned`: list the offerings you may consume with
+  `pacto fleet offerings --consumable`, add one as a dependency of the service
+  contract and run `pacto block plan service/<name>`.
+- Off: `idp.namespaceGuard.enabled=false`, profile default, profile hardened
+  and uninstalling Pacto remove the two policies and their bindings and leave
+  every resource in place.
 
 ### Inferred offerings
 

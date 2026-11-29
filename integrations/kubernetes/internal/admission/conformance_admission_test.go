@@ -39,7 +39,9 @@ var admissionCases = map[string]func(t *testing.T) error{
 // TestConformanceAdmission drives the admission column of the conformance
 // table against the rendered policies: each row the admission layer sees
 // is refused with a message that starts with the row's code and ends with
-// the catalog's next step.
+// the catalog's next step. NamespaceNotOwned rows run in the offeringonly
+// package, whose apiserver binds nothing to system:authenticated (the
+// namespace guard's authorizer check needs that).
 func TestConformanceAdmission(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "pkg", "block", "testdata", "conformance.yaml"))
 	if err != nil {
@@ -53,7 +55,7 @@ func TestConformanceAdmission(t *testing.T) {
 	}
 	ran := 0
 	for _, row := range doc.Rows {
-		if row.Admission == "n/a" {
+		if row.Admission == "n/a" || row.Admission == string(refusal.NamespaceNotOwned) {
 			continue
 		}
 		t.Run(row.Name, func(t *testing.T) {
