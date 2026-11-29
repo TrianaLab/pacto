@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -47,7 +49,7 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.req.FromDraft, "from-draft", "", "accept this draft-<n> tag, signed by you")
 	f.StringVar(&a.catalog.Signer, "signer", "", "with catalog:, the keyless identity the catalog must be signed by (default: the Pacto release workflow)")
 	f.StringVar(&a.catalog.Issuer, "issuer", "", "with catalog:, the OIDC issuer of --signer (default: GitHub Actions)")
-	f.StringVar(&a.catalog.Trust, "trust", "", "with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer")
+	f.StringVar(&a.catalog.Trust, "trust", "", "with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $"+app.TrustEnv+")")
 }
 
 // parseBlockStart reads --start: <start>[:<ref>]. A wrap start reads the
@@ -169,8 +171,10 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 		return app.BlockCaller{}, err
 	}
 	req.Dynamic = dyn
-	if c.Start.Name() == "golden-path" && req.Detected != "" {
-		req.Create = &app.CreateFrom{AllowedFor: detectedAllowed(cmd.Context(), svc.InstallationConfig(req.Detected))}
+	if c.Start.Name() == "golden-path" {
+		if req.Create, err = a.goldenPathCreate(cmd, svc); err != nil {
+			return app.BlockCaller{}, err
+		}
 	}
 	if c.Kind == block.KindGoldenPath && c.Start.Name() == "inferred" && req.Registry != "" {
 		subject := "template:" + c.Start.Inferred.Repo
@@ -181,13 +185,36 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 	return app.BlockCaller{Declare: req, Catalog: a.catalog, Seen: &app.BlockSeen{}}, nil
 }
 
+// goldenPathCreate is what a golden-path start creates with: the template
+// keys --trust (or $PACTO_DELIVERY_TRUST) names, as pacto init --from reads
+// them, and the allowed lists of the detection --detected names.
+func (a *blockArgs) goldenPathCreate(cmd *cobra.Command, svc *app.Service) (*app.CreateFrom, error) {
+	trust, err := templateTrust(a.catalog.Trust)
+	if err != nil {
+		return nil, refusal.New(refusal.ArgumentInvalid, "--trust", err.Error())
+	}
+	create := &app.CreateFrom{Trust: trust}
+	if a.req.Detected != "" {
+		create.AllowedFor = detectedAllowed(cmd.Context(), cmd.ErrOrStderr(), a.req.Detected, svc.InstallationConfig(a.req.Detected))
+	}
+	return create, nil
+}
+
 // detectedAllowed is, for every environment, the allowed lists of the one
 // installation the detection cfg reads: nil when it is not read whole or
-// advertises none, so the gate checks the values at plan.
-func detectedAllowed(ctx context.Context, cfg func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState)) func(string) *validation.AllowedLists {
+// advertises none, so the gate checks the values at plan. A detection not
+// read whole is said on w, with why: the person named it.
+func detectedAllowed(ctx context.Context, w io.Writer, ref string, cfg func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState)) func(string) *validation.AllowedLists {
 	var lists *validation.AllowedLists
-	if d, st := cfg(ctx); d != nil && st.Status == fleet.SourceAvailable {
+	d, st := cfg(ctx)
+	if d != nil && st.Status == fleet.SourceAvailable {
 		lists = d.Allowed
+	} else {
+		why := string(st.Status)
+		if st.Error != nil {
+			why += ": " + st.Error.Message
+		}
+		_, _ = fmt.Fprintf(w, "--detected %s was not read whole (%s): its allowed lists are unchecked here and checked at plan\n", ref, cmp.Or(why, "nothing read"))
 	}
 	return func(string) *validation.AllowedLists { return lists }
 }
@@ -201,6 +228,7 @@ type blockPlanView struct {
 	Declarations string            `json:"declarations,omitempty"`
 	Files        map[string]string `json:"files,omitempty"`
 	NeedsPerson  []refusal.Code    `json:"needsPerson,omitempty"`
+	Notes        []block.Note      `json:"notes,omitempty"`
 	IntentDigest string            `json:"intentDigest,omitempty"`
 	Refusals     []refusal.Refusal `json:"refusals,omitempty"`
 }
@@ -208,7 +236,7 @@ type blockPlanView struct {
 // viewOfPlan is p as pacto block plan prints it.
 func viewOfPlan(p block.Plan) blockPlanView {
 	v := blockPlanView{Kind: p.Kind, Name: p.Name, Change: p.Change, Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
-		IntentDigest: p.IntentDigest, Refusals: p.Refusals}
+		Notes: p.Notes, IntentDigest: p.IntentDigest, Refusals: p.Refusals}
 	for name, data := range p.Files {
 		if v.Files == nil {
 			v.Files = map[string]string{}
@@ -285,6 +313,9 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 	}
 	for _, code := range p.NeedsPerson {
 		_, _ = fmt.Fprintf(w, "needs a person: %s\n", code)
+	}
+	for _, n := range p.Notes {
+		_, _ = fmt.Fprintf(w, "  %s: %s\n", cmp.Or(n.Path, "(root)"), n.Message)
 	}
 	if err == nil && p.IntentDigest != "" {
 		_, _ = fmt.Fprintf(w, "intent: %s\nnothing was written: run pacto block publish with the same arguments and --intent %s\n", p.IntentDigest, p.IntentDigest)

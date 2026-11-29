@@ -130,11 +130,14 @@ type Plan struct {
 	Declarations []byte
 	// Files are the draft's other files, by path, when it writes more than
 	// its declarations (a wrapped workload's schema and composition).
-	Files        map[string][]byte
-	Diff         diff.Result
-	Impact       []Affected
-	Gates        []GateResult
-	NeedsPerson  []refusal.Code
+	Files       map[string][]byte
+	Diff        diff.Result
+	Impact      []Affected
+	Gates       []GateResult
+	NeedsPerson []refusal.Code
+	// Notes are the rules the check could not judge, by field: why each
+	// NeedsPerson code from the check is there.
+	Notes        []Note
 	IntentDigest string
 	Refusals     []refusal.Refusal
 }
@@ -235,20 +238,21 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	case c.Edit != nil && len(c.Edit.Overlay) > 0:
 		p.Refusals = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "overlay", "an overlay is not accepted yet: narrow the values instead")}
 	default:
-		var notes []Note
-		p.Refusals, notes = k.checkEdit(ctx, c)
+		p.Refusals, p.Notes = k.checkEdit(ctx, c)
 		// A rule the check could not judge is unknown, never a pass: a
 		// person decides it.
-		for _, n := range notes {
+		for _, n := range p.Notes {
 			p.NeedsPerson = append(p.NeedsPerson, n.Code)
 		}
 	}
 	if len(p.Refusals) > 0 {
+		p.NeedsPerson = uniqueCodes(p.NeedsPerson)
 		return p, &p.Refusals[0]
 	}
 	planned, err := pl.Plan(ctx, c)
 	planned.Kind, planned.Change, planned.Name = c.Kind, c, cmp.Or(planned.Name, c.Name)
-	planned.NeedsPerson = append(p.NeedsPerson, planned.NeedsPerson...)
+	planned.NeedsPerson = uniqueCodes(append(p.NeedsPerson, planned.NeedsPerson...))
+	planned.Notes = append(p.Notes, planned.Notes...)
 	return planned, err
 }
 
@@ -371,4 +375,15 @@ func NoStart(c Change) error {
 		return refusal.New(refusal.ArgumentInvalid, "start", "no "+name+" start is registered for kind "+string(c.Kind))
 	}
 	return refusal.New(refusal.ArgumentInvalid, "start", "a change of kind "+string(c.Kind)+" names where its draft starts")
+}
+
+// uniqueCodes is codes with each code once, in first-seen order.
+func uniqueCodes(codes []refusal.Code) []refusal.Code {
+	var out []refusal.Code
+	for _, c := range codes {
+		if !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	return out
 }

@@ -29,9 +29,10 @@ func Check(ctx context.Context, in Input) []refusal.Refusal {
 // (Path), what was not read and the next step. A caller that decides reads
 // a note as unknown, never as a pass or a refusal.
 type Note struct {
-	Code          refusal.Code
-	Path, Message string
-	Next          string
+	Code    refusal.Code `json:"code"`
+	Path    string       `json:"path,omitempty"`
+	Message string       `json:"message"`
+	Next    string       `json:"next,omitempty"`
 }
 
 // Checked is [Check] with its notes: each field closed against an

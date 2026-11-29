@@ -257,3 +257,15 @@ func TestKernelPlanCarriesUncheckedRules(t *testing.T) {
 		t.Fatalf("%+v %v", p, err)
 	}
 }
+
+// TestKernelPlanNamesEachUncheckedField: two fields closed against lists
+// the kernel did not read need a person once, and the plan names both.
+func TestKernelPlanNamesEachUncheckedField(t *testing.T) {
+	b := Block{Kind: KindOffering, Name: "certificate", Ref: pinned("reg.io/acme/certificate"), Params: schemax.Doc{"type": "object", "additionalProperties": false,
+		"properties": map[string]any{"host": map[string]any{"type": "string", "x-pacto-allowed": "domains"}, "issuer": map[string]any{"type": "string", "x-pacto-allowed": "issuers"}}}}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: &fakePlanner{}}, Registry: (&fakeRegistry{}).add(b)})
+	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "orders", Edit: &Edit{Block: &b.Ref, Values: map[string]any{"host": "x.example.com", "issuer": "le"}}})
+	if err != nil || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.AllowedListUnchecked}) || len(p.Notes) != 2 || p.Notes[0].Path == p.Notes[1].Path {
+		t.Fatalf("%+v %v", p, err)
+	}
+}
