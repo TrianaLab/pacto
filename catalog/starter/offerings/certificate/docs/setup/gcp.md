@@ -18,8 +18,9 @@ Identity, so no key file is stored in the cluster.
 
    ```bash
    gcloud iam service-accounts create pacto-cert-manager
+   GSA=pacto-cert-manager@<project>.iam.gserviceaccount.com
    gcloud projects add-iam-policy-binding <project> \
-     --member=serviceAccount:pacto-cert-manager@<project>.iam.gserviceaccount.com --role=roles/dns.admin
+     --member="serviceAccount:$GSA" --role=roles/dns.admin
    gcloud iam service-accounts add-iam-policy-binding pacto-cert-manager@<project>.iam.gserviceaccount.com \
      --role=roles/iam.workloadIdentityUser --member="serviceAccount:<project>.svc.id.goog[cert-manager/cert-manager]"
    kubectl annotate serviceaccount cert-manager -n cert-manager \

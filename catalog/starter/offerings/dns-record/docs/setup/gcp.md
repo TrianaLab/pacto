@@ -16,8 +16,9 @@ no key file is stored in the cluster.
 
    ```bash
    gcloud iam service-accounts create pacto-external-dns
+   GSA=pacto-external-dns@<project>.iam.gserviceaccount.com
    gcloud projects add-iam-policy-binding <project> \
-     --member=serviceAccount:pacto-external-dns@<project>.iam.gserviceaccount.com --role=roles/dns.admin
+     --member="serviceAccount:$GSA" --role=roles/dns.admin
    ```
 
 3. Let the external-dns ServiceAccount act as it (GKE with Workload
