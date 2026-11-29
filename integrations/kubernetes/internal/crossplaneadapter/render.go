@@ -21,6 +21,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"time"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -42,7 +43,14 @@ const (
 	LabelConfiguration = "pacto.trianalab.io/configuration"
 	LabelEnvironment   = "pacto.trianalab.io/environment"
 	LabelOffering      = "pacto.trianalab.io/offering"
+	// LabelExpires marks the object of a sandbox instance with when the
+	// adapter deletes it, in UTC as expiresLayout: a label value holds no
+	// colon, so RFC 3339 does not fit.
+	LabelExpires = "pacto.trianalab.io/expires"
 )
+
+// expiresLayout is the basic ISO 8601 form of LabelExpires.
+const expiresLayout = "20060102T150405Z"
 
 // The annotations of every object the adapter writes.
 const (
@@ -233,6 +241,22 @@ func labelBlock(obj *unstructured.Unstructured, change delivery.ProvisionChange,
 	if refused := block.CheckLabels([]block.Object{obj.Object}, want); len(refused) > 0 {
 		return refused[0].Error()
 	}
+	return ""
+}
+
+// labelExpires adds LabelExpires to obj when change is a sandbox instance's,
+// and answers why it could not (an expires that is no RFC 3339 time).
+func labelExpires(obj *unstructured.Unstructured, change delivery.ProvisionChange) string {
+	if change.Expires == "" {
+		return ""
+	}
+	at, err := time.Parse(time.RFC3339, change.Expires)
+	if err != nil {
+		return "the change's expires is no RFC 3339 time: " + change.Expires
+	}
+	labels := obj.GetLabels()
+	labels[LabelExpires] = at.UTC().Format(expiresLayout)
+	obj.SetLabels(labels)
 	return ""
 }
 

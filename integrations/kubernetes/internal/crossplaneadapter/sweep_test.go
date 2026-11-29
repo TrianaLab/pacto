@@ -1,0 +1,131 @@
+/*
+Copyright 2026 TrianaLab.
+
+Licensed under the MIT License.
+See LICENSE file in the project root for full license text.
+*/
+
+package crossplaneadapter
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	k8stesting "k8s.io/client-go/testing"
+
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+)
+
+var sweepNow = time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+
+// sandbox is the object the adapter wrote for a sandbox instance expiring at
+// expires (a LabelExpires value), named name.
+func sandbox(t *testing.T, name, expires string) *unstructured.Unstructured {
+	obj := own(t, 1)
+	obj.SetName(name)
+	l := obj.GetLabels()
+	l[LabelExpires] = expires
+	obj.SetLabels(l)
+	return obj
+}
+
+func (e *adapterEnv) sweepAt(now time.Time) {
+	e.t.Helper()
+	e.runner.Now = func() time.Time { return now }
+	e.tick()
+}
+
+func (e *adapterEnv) exists(name string) bool {
+	_, err := e.dyn.Resource(xrGVR).Namespace("team-billing").Get(e.t.Context(), name, metav1.GetOptions{})
+	return err == nil
+}
+
+func TestAdapterLabelsSandboxExpires(t *testing.T) {
+	e := newAdapterEnv(t)
+	p := intent(1, delivery.ProvisionCreate, values(20))
+	p.Changes[0].Expires = "2026-12-01T01:00:00+01:00"
+	p.PlanDigest = delivery.ProvisionPlanDigest([]delivery.ProvisionChange{p.Changes[0].ProvisionChange})
+	e.push(e.key, p)
+	e.sweepAt(sweepNow)
+	if got := e.object().GetLabels()[LabelExpires]; got != "20261201T000000Z" {
+		t.Fatalf("expires label = %q, want 20261201T000000Z", got)
+	}
+
+	// A change that is no sandbox carries no expires label; a malformed
+	// expires writes nothing.
+	obj := render(t, change(delivery.ProvisionCreate), "staging", 1)
+	if why := labelExpires(obj, change(delivery.ProvisionCreate)); why != "" || obj.GetLabels()[LabelExpires] != "" {
+		t.Errorf("why %q, labels %v", why, obj.GetLabels())
+	}
+	bad := change(delivery.ProvisionCreate)
+	bad.Expires = "tomorrow"
+	if why := labelExpires(obj, bad); why == "" {
+		t.Error("a malformed expires must be refused")
+	}
+}
+
+func TestAdapterDeletesExpiredSandbox(t *testing.T) {
+	e := newAdapterEnv(t, sandbox(t, "old", "20261129T115959Z"), sandbox(t, "now", "20261129T120000Z"))
+	e.sweepAt(sweepNow)
+	if e.exists("old") || e.exists("now") {
+		t.Fatal("an expired sandbox instance must be deleted")
+	}
+	if !e.logged("deleted an expired sandbox instance") {
+		t.Error("the delete is logged")
+	}
+}
+
+func TestAdapterKeepsUnexpiredSandbox(t *testing.T) {
+	foreign := sandbox(t, "foreign", "20200101T000000Z")
+	foreign.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: "kubectl"}})
+	unreadable := sandbox(t, "unreadable", "soon")
+	claimLike := sandbox(t, "no-orphan", "20200101T000000Z")
+	unstructured.RemoveNestedField(claimLike.Object, "spec", "crossplane") // a kind that cannot orphan its resources
+	plain := own(t, 1)
+	plain.SetName("plain")
+	e := newAdapterEnv(t, sandbox(t, "later", "20261129T120001Z"), foreign, unreadable, claimLike, plain)
+	e.sweepAt(sweepNow)
+	for _, name := range []string{"later", "foreign", "unreadable", "no-orphan", "plain"} {
+		if !e.exists(name) {
+			t.Errorf("%s must be kept", name)
+		}
+	}
+	if !e.logged("its expires label is unreadable") || !e.logged("expired sandbox instance not deleted") {
+		t.Errorf("logs = %v", e.logs)
+	}
+}
+
+// Every failure is logged and the tick goes on: the next one retries.
+func TestAdapterSweepFailuresAreLogged(t *testing.T) {
+	broken := xrd(t, "xrd-v2.yaml")
+	broken.SetName("broken")
+	_ = unstructured.SetNestedSlice(broken.Object, []any{}, "spec", "versions") // no referenceable version
+	e := newAdapterEnv(t, &broken, sandbox(t, "old", "20200101T000000Z"))
+	e.dyn.PrependReactor("delete", "postgresqlinstances", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("api down")
+	})
+	e.sweepAt(sweepNow)
+	if !e.exists("old") || !e.logged("api down") {
+		t.Fatalf("a failed delete is logged and retried, logs = %v", e.logs)
+	}
+
+	e.dyn.PrependReactor("list", "postgresqlinstances", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("list refused")
+	})
+	e.sweepAt(sweepNow)
+	if !e.logged("list refused") {
+		t.Error("a failed list is logged")
+	}
+
+	e.dyn.PrependReactor("list", "compositeresourcedefinitions", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("xrds refused")
+	})
+	e.sweepAt(sweepNow)
+	if !e.logged("expired sandbox instances not deleted") {
+		t.Error("a failed XRD list is logged")
+	}
+}

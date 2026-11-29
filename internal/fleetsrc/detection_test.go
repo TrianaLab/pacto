@@ -134,6 +134,15 @@ func TestDetectionK8sConfigMap(t *testing.T) {
 	}
 }
 
+// An operator of an earlier release labelled its ConfigMap pacto-operator: still trusted.
+func TestDetectionK8sConfigMapLegacyLabel(t *testing.T) {
+	cm := detectionConfigMap(detectionJSON(t, detectionNow, detect.Complete), true, detect.FieldManager)
+	cm.SetLabels(map[string]string{detect.ManagedByLabel: detect.LegacyManagedBy})
+	if col := collectDetection(t, k8sDetection(cm)); col.State.Status != fleet.SourceAvailable {
+		t.Errorf("collection = %+v", col)
+	}
+}
+
 func TestDetectionK8sForeignWriterIsUnavailable(t *testing.T) {
 	data := detectionJSON(t, detectionNow, detect.Complete)
 	assertUnavailable(t, collectDetection(t, k8sDetection(detectionConfigMap(data, false, detect.FieldManager))), "UNTRUSTED")

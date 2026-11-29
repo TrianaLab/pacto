@@ -245,7 +245,7 @@ func TestWrapObserveReadFailures(t *testing.T) {
 	e3 := wrapEnv(t, composedObject(WrapObserve, deployment(3, "web:1"), deployment(3, "web:1")))
 	n := 0
 	e3.dyn.PrependReactor("list", "compositeresourcedefinitions", func(k8stesting.Action) (bool, runtime.Object, error) {
-		if n++; n > 1 { // the intents' read passes, the wraps' fails
+		if n++; n > 2 { // the sweep's and the intents' reads pass, the wraps' fails
 			return true, nil, boom
 		}
 		return false, nil, nil

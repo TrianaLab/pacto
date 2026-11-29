@@ -255,3 +255,11 @@ func TestDecodeClearsInvalidEndpoint(t *testing.T) {
 		}
 	}
 }
+
+func TestIsManagedBy(t *testing.T) {
+	for v, want := range map[string]bool{"pacto": true, "pacto-operator": true, "helm": false, "": false} {
+		if got := IsManagedBy(v); got != want {
+			t.Errorf("IsManagedBy(%q) = %v, want %v", v, got, want)
+		}
+	}
+}
