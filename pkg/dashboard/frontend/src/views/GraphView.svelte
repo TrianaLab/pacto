@@ -28,11 +28,16 @@
   import HelpTip from '../components/HelpTip.svelte';
   import { kindLabelPlural, RANGE_NOT_DECLARED } from '../lib/entityLabels.ts';
   import LimitationsList from '../components/LimitationsList.svelte';
-  import NeighborhoodGraph from '../NeighborhoodGraph.svelte';
+  import LazyView from '../components/LazyView.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import TargetKeyChooser from '../components/TargetKeyChooser.svelte';
   import FleetMap from '../components/FleetMap.svelte';
   import { ROUTE_REGISTRY } from '../lib/routes.ts';
+
+  // The focus topology draws with cytoscape, loaded on first focus: the full-screen
+  // map never waits for it (its download made the map's first draw vary by 700 ms).
+  let neighborhoodGraph;
+  const loadNeighborhoodGraph = () => (neighborhoodGraph ??= import('../NeighborhoodGraph.svelte'));
 
   // The product Operational Graph. With no focus, or a service focus, it is the fleet
   // map full screen (FleetMap: the whole fleet from the server's aggregates, and the
@@ -575,7 +580,7 @@
             <p class="gv-status" data-testid="graph-empty">No {gs.direction === 'both' ? 'related entities' : gs.direction} known under these views.</p>
           {:else}
             <!-- Primary: the visual Cytoscape topology. -->
-            <NeighborhoodGraph neighborhood={shown} graph={grouped?.graph} focusKey={focusRef ? graphNodeId(focusRef) : ''} {queryKey} onSelectNode={selectNodeById} onSelectEdge={selectEdgeByCyId} oncontrols={onControls} />
+            <LazyView load={loadNeighborhoodGraph} neighborhood={shown} graph={grouped?.graph} focusKey={focusRef ? graphNodeId(focusRef) : ''} {queryKey} onSelectNode={selectNodeById} onSelectEdge={selectEdgeByCyId} oncontrols={onControls} />
 
             <!-- Legend, and the canvas's filter: every item is a REAL canvas distinction.
                  Node kinds are shapes/borders; edge relation and reconciliation state are

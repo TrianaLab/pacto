@@ -51,10 +51,8 @@ const NOT_HERE: Record<string, string> = {
   'route.settings': 'built by 511-S9 P15, after #600',
 };
 
-// Routes whose route change may pass the budget, each with why. Every other route fits.
-const KNOWN_SLOW: Record<string, string> = {
-  'route.changes': 'the impact projection (POST /api/fleet/impact) resolves both bundles and diffs them; it is budgeted by the pacto_impact row, not as a page read',
-};
+// Routes whose route change may pass the budget, each with why. Every route fits today.
+const KNOWN_SLOW: Record<string, string> = {};
 
 // The read the app polls with (App.svelte), after which every view may ask again.
 const POLL = 'GET /api/fleet/overview';

@@ -4898,13 +4898,15 @@ export async function toggleSidebar(page: Page): Promise<string> {
   return (await side.getAttribute('data-rail')) ?? 'none';
 }
 
-/** The route has drawn its answer: a heading, and nothing still loading. */
+/** The route has drawn its answer: a heading, and nothing still loading. It checks
+ *  every 25 ms: expect.poll's default steps (100, 250, 500, 1000 ms) rounded a
+ *  route change up to the next step, so one route timed anywhere from 90 to 850 ms. */
 export async function loaded(page: Page) {
   await expect(page.locator('h1').first()).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => page.evaluate(() =>
     !document.querySelector('[aria-busy="true"]') &&
     ![...document.querySelectorAll('main *')].some((el) => /^Loading\b/.test((el.textContent ?? '').trim()) && (el as HTMLElement).offsetParent !== null && el.children.length === 0)),
-  { timeout: 30_000 }).toBe(true);
+  { timeout: 30_000, intervals: [25] }).toBe(true);
 }
 
 /**
