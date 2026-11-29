@@ -249,6 +249,20 @@ func TestDashboardRepositoriesDeprecationNamesDiscoveryFlag(t *testing.T) {
 	}
 }
 
+// TestDashboardAuditRepositoriesFlag: the Audit log's repositories accumulate
+// across repeats and commas.
+func TestDashboardAuditRepositoriesFlag(t *testing.T) {
+	fs := flag.NewFlagSet("t", flag.ContinueOnError)
+	o := &options{}
+	bindFlags(fs, o)
+	if err := fs.Parse([]string{"--dashboard-audit-repositories=ghcr.io/acme/catalogs,ghcr.io/acme/settings", "--dashboard-audit-repositories=eu.acme.io/offerings"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(o.dashboardAuditRepos, " "); got != "ghcr.io/acme/catalogs ghcr.io/acme/settings eu.acme.io/offerings" {
+		t.Errorf("audit repositories = %q", got)
+	}
+}
+
 // TestSchemeKnowsOperation: the operator scheme knows the delivery group, so
 // the member intake creates Operations through the typed client.
 func TestSchemeKnowsOperation(t *testing.T) {

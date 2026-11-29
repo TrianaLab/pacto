@@ -36,6 +36,7 @@ Values are generated from `charts/pacto-operator/values.yaml`. Descriptions come
 | `crossplane.adapter.providerRepositories` | `[]` | Provider repositories (registry/path prefixes, no trailing slash) the adapter's key may report ResourceProvisioned about. Empty is `registry`. |
 | `crossplane.adapter.resources` | `{}` | Resource requests and limits for the adapter container. Empty uses the built-in defaults. |
 | `crossplane.offerings.enabled` | `true` | Push each Crossplane XRD as an inferred offering to `<registry>/pacto-inferred/crossplane-<clusterID>/services`. Needs registry and a cluster-wide operator. The operator only reads XRDs and Compositions. |
+| `dashboard.audit.repositories` | `[]` | Repositories (`<registry>/<path>`, no scheme or tag) the Audit log reads beside the dashboard's sources and the stats repository, such as block, settings and catalog repositories. A repository it cannot read shows as Unknown, never as empty. |
 | `dashboard.auth.allowAnonymous` | `false` | Serve the dashboard without sign-in, only with tokenSignIn.enabled=false and no issuer. Everyone who reaches it reads every service the dashboard's ServiceAccount reads. With `false` and no sign-in the dashboard refuses to start |
 | `dashboard.auth.oidc.caBundle.configMap` | `""` | A ConfigMap in the operator namespace holding the PEM certificates of the CAs that sign the issuer's certificate (corporate or self-signed), trusted on top of the image's public roots |
 | `dashboard.auth.oidc.caBundle.key` | `ca.crt` | The key of the bundle in that ConfigMap or Secret |

@@ -323,6 +323,12 @@ dashboard:
   # and offering published under it. Still read: oci:// references the
   # dashboard reads beside the contracts it discovers from Pacto resources.
   repositories: []
+  audit:
+    # -- Repositories (`<registry>/<path>`, no scheme or tag) the Audit log
+    # reads beside the dashboard's sources and the stats repository, such as
+    # block, settings and catalog repositories. A repository it cannot read
+    # shows as Unknown, never as empty.
+    repositories: []
   # -- Organization external catalog merged over Pacto's default, as
   # oci://REPOSITORY@sha256:DIGEST. The dashboard reads it with the dashboard's
   # OCI credentials. Empty uses only the default catalog.

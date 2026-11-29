@@ -215,7 +215,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 				DeliveryNamespace: deliveryNarrowing(namespaces),
 			}
 			opts.Stats, opts.StatsRegistry = dashboardStats(cmd, svc)
-			opts.Audit, opts.AuditCheck = dashboardAudit(cmd.Context(), repos, opts.StatsRegistry, provenanceVerdict(fopts.Provenance))
+			opts.Audit, opts.AuditCheck = dashboardAudit(cmd.Context(), append(slices.Clone(repos), auditRepositories(v)...), opts.StatsRegistry, provenanceVerdict(fopts.Provenance))
 			identity.options(&opts)
 			opts.Declare = declarer
 			opts.CreateService, opts.PortalCreateURL = newDashboardCreator(declarer), portalCreateURL(v)
@@ -250,6 +250,8 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	cmd.Flags().String("otlp-receiver", "", "address Collectors in the cluster export OTLP/HTTP JSON traces to, as http://HOST:PORT; Pacto maps spans to observed calls, keeps no span and serves nothing else there; empty turns it off (also PACTO_DASHBOARD_OTLP_RECEIVER)")
 	cmd.Flags().String("fingerprints", "", "a file (YAML or JSON) of the workload managers and promoters this installation runs, as the chart's fingerprints value: each promoter found reads promotion owned by <product> in the detected providers (also PACTO_DASHBOARD_FINGERPRINTS)")
 	cmd.Flags().String("cors-origin", "", "explicit cross-origin allowed to call the API (default: same-origin only)")
+	cmd.Flags().StringArray("audit-repositories", nil, "repositories the Audit log reads beside the oci:// sources and the stats repository, such as block, settings and catalog repositories, as <registry>/<path>; "+
+		"repeatable or comma-separated (also PACTO_DASHBOARD_AUDIT_REPOSITORIES)")
 	cmd.Flags().StringArray("traces", nil, "OTLP/JSON trace file to fold observed dependencies from (repeatable; also PACTO_DASHBOARD_TRACES)")
 	cmd.Flags().StringArray("trace-source", nil, "named offline OTLP/JSON trace source as NAME=PATH, where NAME is its stable data-source identity (repeatable; also PACTO_DASHBOARD_TRACE_SOURCES)")
 	cmd.Flags().StringArray("mira-source", nil, "base URL of a Mira node whose service map supplies observed calls between services (repeatable; also PACTO_DASHBOARD_MIRA_SOURCES)")
@@ -305,6 +307,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	_ = v.BindPFlag("dashboard.context", cmd.Flags().Lookup("context"))
 	_ = v.BindPFlag("dashboard.cors-origin", cmd.Flags().Lookup("cors-origin"))
 	_ = v.BindPFlag("dashboard.traces", cmd.Flags().Lookup("traces"))
+	_ = v.BindPFlag("dashboard.audit-repositories", cmd.Flags().Lookup("audit-repositories"))
 	_ = v.BindPFlag("dashboard.trace-sources", cmd.Flags().Lookup("trace-source"))
 	_ = v.BindPFlag("dashboard.mira-sources", cmd.Flags().Lookup("mira-source"))
 	_ = v.BindPFlag("dashboard.backstage-url", cmd.Flags().Lookup("backstage-url"))

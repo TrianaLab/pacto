@@ -134,6 +134,7 @@ type options struct {
 	dashboardDeliveryNS      string
 	dashboardDeliveryTrust   dashboard.KeyRef
 	dashboardRepositories    []string
+	dashboardAuditRepos      []string
 	dashboardExternalCatalog string
 	dashboardFingerprints    string
 	dashboardOwnerPolicy     string
@@ -296,6 +297,13 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 			"resources, such as golden paths, which are never deployed.",
 		func(v string) error {
 			o.dashboardRepositories = append(o.dashboardRepositories, strings.Split(v, ",")...)
+			return nil
+		})
+	fs.Func("dashboard-audit-repositories",
+		"Comma-separated repositories (<registry>/<path>) the dashboard's Audit log reads beside its sources and the stats repository, "+
+			"such as block, settings and catalog repositories.",
+		func(v string) error {
+			o.dashboardAuditRepos = append(o.dashboardAuditRepos, strings.Split(v, ",")...)
 			return nil
 		})
 	fs.StringVar(&o.dashboardExternalCatalog, "dashboard-external-catalog", "",
@@ -918,6 +926,7 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 		Index:                 dashboardIndex(o.dashboardIndex, inst),
 		DeliveryTrust:         o.dashboardDeliveryTrust,
 		Repositories:          o.dashboardRepositories,
+		AuditRepositories:     o.dashboardAuditRepos,
 		ExternalCatalog:       o.dashboardExternalCatalog,
 		FingerprintsConfigMap: o.dashboardFingerprints,
 		OwnerPolicyConfigMap:  o.dashboardOwnerPolicy,

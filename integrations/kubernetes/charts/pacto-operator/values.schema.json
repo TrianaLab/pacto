@@ -816,6 +816,21 @@
           "enum": ["auto", "none"],
           "description": "The organization index the dashboard reads: auto reads <registry>/pacto-index when registry is set, none reads none."
         },
+        "audit": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "repositories": {
+              "type": "array",
+              "description": "Repositories (<registry>/<path>, no scheme or tag) the Audit log reads beside the dashboard's sources and the stats repository.",
+              "maxItems": 256,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+$"
+              }
+            }
+          }
+        },
         "stats": {
           "type": "object",
           "additionalProperties": false,

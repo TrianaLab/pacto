@@ -92,8 +92,24 @@ func verdictOf(status string) string {
 func auditPaths(refs []string) []string {
 	var out []string
 	for _, r := range refs {
-		if r = strings.TrimSpace(r); r != "" {
+		if r = strings.TrimSpace(r); r != "" && !slices.Contains(out, repoOf(r)) {
 			out = append(out, repoOf(r))
+		}
+	}
+	return out
+}
+
+// auditRepositories are the repositories the dashboard's Audit log reads
+// beside its sources (--audit-repositories, PACTO_DASHBOARD_AUDIT_REPOSITORIES):
+// the block, settings and catalog repositories it never reads as contracts.
+// Each value may hold several, comma-separated.
+func auditRepositories(v *viper.Viper) []string {
+	var out []string
+	for _, s := range v.GetStringSlice("dashboard.audit-repositories") {
+		for _, r := range strings.Split(s, ",") {
+			if r = strings.TrimSpace(r); r != "" {
+				out = append(out, r)
+			}
 		}
 	}
 	return out
@@ -237,7 +253,7 @@ func newFleetAuditVerifyCommand(v *viper.Viper) *cobra.Command {
 }
 
 // dashboardAudit is the dashboard's Audit log over the repositories it reads
-// (its oci:// sources and the stats repository), kept current until ctx ends;
+// (its oci:// sources, --audit-repositories and the stats repository), kept current until ctx ends;
 // nil without a repository. The index lives in memory: a restart walks the
 // repositories again.
 func dashboardAudit(ctx context.Context, refs []string, statsRepo string, verdict func(ctx context.Context, path, digest string) string) (*auditlog.Reader, auditlog.Checker) {

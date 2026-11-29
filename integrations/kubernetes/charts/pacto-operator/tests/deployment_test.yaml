@@ -412,6 +412,31 @@ tests:
           path: spec.template.spec.containers[0].args[*]
           pattern: "--dashboard-repositories"
 
+  - it: should pass the Audit log repositories
+    set:
+      dashboard.enabled: true
+      dashboard.audit.repositories: [ghcr.io/acme/catalogs, registry.eu.acme.io/platform/offerings]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: "--dashboard-audit-repositories=ghcr.io/acme/catalogs,registry.eu.acme.io/platform/offerings"
+
+  - it: should pass no Audit log repositories by default
+    set:
+      dashboard.enabled: true
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].args[*]
+          pattern: "--dashboard-audit-repositories"
+
+  - it: should refuse an Audit log repository given with a scheme
+    set:
+      dashboard.enabled: true
+      dashboard.audit.repositories: [oci://ghcr.io/acme/catalogs]
+    asserts:
+      - failedTemplate:
+          errorPattern: "Does not match pattern"
+
   - it: should pass the organization external catalog
     set:
       dashboard.enabled: true

@@ -143,7 +143,7 @@
   </PageHeader>
 
   {#if !enabled}
-    <EmptyState title="This dashboard serves no Audit log" message="Start pacto dashboard with the repositories to read (oci:// sources); the Audit log indexes them. From a terminal, run pacto fleet audit --oci oci://<registry>/<repository>." />
+    <EmptyState title="This dashboard serves no Audit log" message="Start pacto dashboard with the repositories to read (oci:// sources or --audit-repositories; the chart value dashboard.audit.repositories); the Audit log indexes them. From a terminal, run pacto fleet audit --oci oci://<registry>/<repository>." />
   {:else if error}
     <p class="callout err" role="alert" data-testid="audit-error">{error} <Button size="sm" onclick={() => loader.refresh()}>Try again</Button></p>
   {:else if page}

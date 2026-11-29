@@ -34,6 +34,7 @@ Controller flags and their exact defaults are captured from the operator's real 
 | `-crossplane-adapter-records-repository` | `string` |  | chart value | The repository the delivery recorder pushes provision intents to. Required with --crossplane-adapter-auto. |
 | `-crossplane-offerings` | `bool` | `true` | chart value | Push each Crossplane XRD as an inferred offering to &lt;registry&gt;/pacto-inferred/crossplane-&lt;clusterID&gt;/services. Needs --registry and a cluster-wide operator; the operator only reads XRDs and Compositions. |
 | `-dashboard-allow-anonymous` | `bool` |  | chart value | Serve the dashboard without sign-in when neither an issuer nor token sign-in is set; everyone who reaches it reads what its ServiceAccount reads. |
+| `-dashboard-audit-repositories` | `value` |  | chart value | Comma-separated repositories (&lt;registry&gt;/&lt;path&gt;) the dashboard's Audit log reads beside its sources and the stats repository, such as block, settings and catalog repositories. |
 | `-dashboard-backstage-token-key` | `string` | `token` | chart value | Key of the reader token in that Secret. |
 | `-dashboard-backstage-token-secret` | `string` |  | chart value | Secret in the operator namespace holding the catalog reader token, which the dashboard sends only to --dashboard-backstage-url; the operator never reads it. |
 | `-dashboard-backstage-url` | `string` |  | chart value | Base URL of a Backstage catalog whose owners, systems and dependencies the dashboard shows as inferred values. |

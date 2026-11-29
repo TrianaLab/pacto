@@ -451,6 +451,9 @@ Controller arguments derived from values
 {{- with .Values.dashboard.repositories }}
 - --dashboard-repositories={{ join "," . }}
 {{- end }}
+{{- with (($.Values.dashboard.audit | default dict).repositories) }}
+- --dashboard-audit-repositories={{ join "," . }}
+{{- end }}
 {{- with .Values.dashboard.externalCatalog }}
 - --dashboard-external-catalog={{ . }}
 {{- end }}

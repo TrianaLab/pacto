@@ -225,3 +225,15 @@ func TestDashboardAuditIndexesTheDashboardRepositories(t *testing.T) {
 		t.Fatal("the default registry is the shared referrer client")
 	}
 }
+
+func TestAuditRepositoriesSplitsCommasAndDropsDuplicatePaths(t *testing.T) {
+	v := viper.New()
+	v.Set("dashboard.audit-repositories", []string{"oci://ghcr.io/acme/catalogs, registry.eu.acme.io/platform/offerings", ""})
+	got := auditRepositories(v)
+	if strings.Join(got, ",") != "oci://ghcr.io/acme/catalogs,registry.eu.acme.io/platform/offerings" {
+		t.Fatalf("repositories = %v", got)
+	}
+	if paths := auditPaths(append([]string{"ghcr.io/acme/catalogs:1.0.0"}, got...)); strings.Join(paths, ",") != "ghcr.io/acme/catalogs,registry.eu.acme.io/platform/offerings" {
+		t.Fatalf("paths = %v", paths)
+	}
+}
