@@ -9762,6 +9762,7 @@ export interface components {
         "Sbom.Package": {
             license?: string;
             name: string;
+            purl?: string;
             supplier?: string;
             version: string;
         };
