@@ -38,10 +38,7 @@ func TestGoldenPathUsageByRevision(t *testing.T) {
 		t.Fatalf("golden paths = %+v", p.GoldenPaths)
 	}
 	g := p.GoldenPaths[0]
-	if g.From != "1.9.0" || g.To != "1.10.0" || len(g.Usage) != 2 ||
-		g.Usage[0].Revision != "1.10.0" || g.Usage[0].Services != 1 ||
-		g.Usage[1].Revision != "1.9.0" || g.Usage[1].Services != 2 || g.Usage[1].Names[0] != "accounts" ||
-		len(g.NewServiceFiles) != 2 || g.NewServiceFiles[1].Path != "src/main.go" {
+	if !usageByRevisionOK(g) {
 		t.Fatalf("change = %+v", g)
 	}
 	for _, part := range []string{ci.UncheckedUpgrade, ci.UncheckedVariables, ci.UncheckedTemplateFiles} {
@@ -58,4 +55,13 @@ func TestGoldenPathUsageByRevision(t *testing.T) {
 	if newServiceFiles(nil) != nil || compareVersions("b", "a") <= 0 {
 		t.Fatal("newServiceFiles(nil) or the text fallback")
 	}
+}
+
+// usageByRevisionOK holds the fixture expectations of
+// TestGoldenPathUsageByRevision apart so the test stays under gocyclo 15.
+func usageByRevisionOK(g ci.GoldenPathChange) bool {
+	return g.From == "1.9.0" && g.To == "1.10.0" && len(g.Usage) == 2 &&
+		g.Usage[0].Revision == "1.10.0" && g.Usage[0].Services == 1 &&
+		g.Usage[1].Revision == "1.9.0" && g.Usage[1].Services == 2 && g.Usage[1].Names[0] == "accounts" &&
+		len(g.NewServiceFiles) == 2 && g.NewServiceFiles[1].Path == "src/main.go"
 }
