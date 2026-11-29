@@ -25,7 +25,7 @@ test('an unreachable registry is Unknown, never an empty list', async ({ page })
   await expect(page.getByTestId('audit-registries')).toContainText('harbor.labs.acme.io');
   await expect(page.getByTestId('audit-registries')).toContainText('Unknown: not read');
   await openAudit(page, 'registry=harbor.labs.acme.io');
-  await expect(page.getByTestId('audit-unknown')).toContainText('missing here means unknown, not none');
+  await expect(page.getByTestId('audit-unknown')).toContainText(/missing here means unknown, not none/i);
   await expect(page.getByTestId('audit-export')).toContainText('Export Unknown');
 });
 
@@ -45,7 +45,7 @@ test('Chain draws the dangling referrer and the invalid signature as breaks', as
   const chain = page.getByTestId('audit-chain');
   await expect(chain).toContainText('missing subject', { timeout: 30_000 });
   await expect(chain).toContainText('invalid: the signature does not match the content');
-  await chain.getByRole('link', { name: 'Only problems' }).click();
+  await chain.getByRole('button', { name: 'Only problems' }).click();
   await expect.poll(() => q(page).get('problems')).toBe('1');
   await chain.getByRole('button', { name: 'Next problem' }).click();
   await expect(page.locator('[data-audit-problem]:focus')).toHaveCount(1);

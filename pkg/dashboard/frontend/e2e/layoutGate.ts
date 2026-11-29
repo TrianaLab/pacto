@@ -4636,7 +4636,7 @@ export const ROUTES: Route[] = [
     open: async (page) => {
       await page.goto('/#/audit?range=all');
       await page.getByTestId('audit-event').first().getByRole('link', { name: /^Details/ }).click();
-      await expect(page.getByTestId('audit-zoom')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('audit-zoom')).toBeFocused({ timeout: 30_000 }); // the zoom has moved into view
       await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
     },
   },

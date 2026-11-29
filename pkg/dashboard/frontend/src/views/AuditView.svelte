@@ -4,7 +4,7 @@
   // Unknown, never empty), then the volume strip with its range selector, the filters
   // (all in the URL), the export of exactly those filters, and Stream or Chain. A zoom on
   // one event keeps the reader's place and offers Verify again.
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy } from 'svelte';
   import { api } from '../lib/api.ts';
   import { createProductLoader } from '../lib/productLoader.svelte.ts';
   import { auditUrl, fleetSourcesUrl } from '../lib/router.ts';
@@ -19,6 +19,7 @@
   import PageHeader from '../components/PageHeader.svelte';
   import HowToRead from '../components/HowToRead.svelte';
   import Copyable from '../components/Copyable.svelte';
+  import DigestText from '../components/DigestText.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import Listbox from '../lib/primitives/Listbox.svelte';
   import TimeRange from '../lib/primitives/TimeRange.svelte';
@@ -31,8 +32,9 @@
 
   const enabled = $derived(capabilities?.auditLog === true);
   const query = $derived(auditQuery(params));
-  const question = $derived(JSON.stringify(query));
-  const loader = createProductLoader(() => api.audit({ ...query, limit: 50 }));
+  const question = $derived(`${JSON.stringify(query)}@@${params.show === 'chain'}`);
+  // Chain draws whole histories, so it reads a longer page than Stream.
+  const loader = createProductLoader(() => api.audit({ ...query, limit: params.show === 'chain' ? 500 : 50 }));
   $effect(() => { if (enabled) loader.sync(`${question}@@${refreshTick}`, question, question); });
   onDestroy(() => loader.destroy());
   const answer = $derived(loader.answer(question, question));
@@ -88,9 +90,12 @@
     catch (err) { verified = { held: false, why: err?.message || 'The registry could not be asked.' }; }
     verifying = false;
   }
-  // The zoom opens where the reader is: the card comes into view and takes focus.
-  let card = $state();
-  $effect(() => { if (focused && card) { verified = null; void tick().then(() => { card?.scrollIntoView?.({ block: 'nearest' }); card?.focus({ preventScroll: true }); }); } });
+  // The zoom opens where the reader is: once per zoomed digest the card comes into view
+  // and takes focus, after it is laid out; a poll that redraws the page never moves it.
+  function reveal(node) {
+    verified = null;
+    requestAnimationFrame(() => { node.scrollIntoView?.({ block: 'nearest' }); node.focus({ preventScroll: true }); });
+  }
   function stepProblem(dir) {
     const all = [...document.querySelectorAll('[data-audit-problem]')];
     if (!all.length) return;
@@ -160,7 +165,8 @@
     </nav>
 
     {#if focused}
-      <section class="aud-card" bind:this={card} tabindex="-1" aria-labelledby="aud-card-h" data-testid="audit-zoom">
+      {#key focused.digest}
+      <section class="aud-card" use:reveal tabindex="-1" aria-labelledby="aud-card-h" data-testid="audit-zoom">
         <Button size="sm" href={auditUrl({ ...params, focus: '' })}>← {chainView ? 'Chain' : 'Log'}</Button>
         <h2 id="aud-card-h" class="t-subsection-title"><bdi>{focused.object || focused.repository}@{versionOf(focused)}</bdi> <span class="more">{focused.action || kindLabel(focused.kind)} · {formatDateTime(focused.time)}</span></h2>
         <p class="t-{verdictOf(focused).tone}" role="status"><span aria-hidden="true">{verdictOf(focused).glyph}</span> {verdictOf(focused).label}</p>
@@ -186,6 +192,7 @@
           <p class="t-{verified.held ? 'ok' : 'err'}" role="status" data-testid="audit-verified">{verified.held ? `Still holds: present and ${verified.verdict}, read ${formatDateTime(verified.asOf)}.` : `Does not hold: ${verified.why}`}</p>
         {/if}
       </section>
+      {/key}
     {/if}
 
     {#if onlyUnknown}
@@ -252,7 +259,7 @@
                 <span class="tag">{e.action || kindLabel(e.kind)}</span>
                 <a href={href(e)}><bdi>{e.object || e.repository}@{versionOf(e)}</bdi></a>
                 <span class="more">{kindLabel(e.kind)} · <bdi>{e.registry}</bdi></span></span>
-              <span class="mono aud-dig" title={e.digest}>{e.digest}</span>
+              <span class="aud-dig"><DigestText text={e.digest} /></span>
               <span class="t-{v.tone}"><span aria-hidden="true">{v.glyph}</span> {v.label}</span>
               <Button size="sm" href={auditUrl({ ...params, focus: e.digest })} aria-label="Details and referrers of {e.object || e.repository}@{versionOf(e)}">Details</Button>
             </li>
@@ -279,16 +286,19 @@
 
 <style>
   .aud-comp { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2, 8px) var(--sp-4, 16px); }
-  .aud-comp li { display: flex; flex-wrap: wrap; gap: 0 var(--sp-1); align-items: baseline; min-width: 0; }
+  .aud-comp li { display: flex; flex-wrap: wrap; gap: 0 var(--sp-2); align-items: baseline; min-width: 0; }
   .aud-f { display: flex; flex-wrap: wrap; gap: var(--sp-2, 8px); align-items: end; margin-block: var(--sp-3, 12px); }
   .aud-x { display: flex; flex-wrap: wrap; gap: var(--sp-2, 8px); align-items: center; margin-block: var(--sp-3, 12px); }
   .aud-list, .aud-refs, .ch-refs, .ch-dangling { list-style: none; padding: 0; }
   .aud-e { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); padding-block: var(--sp-2, 8px); border-bottom: 1px solid var(--c-border, #ddd); }
   .aud-e > :nth-child(n + 3) { grid-column: 2; }
   .aud-dig { overflow-wrap: anywhere; min-width: 0; }
+  .aud-e > *, .aud-e bdi, .aud-e b, .aud-comp li > *, .ch-refs li, .ch-dangling li, .ch-blk > * { overflow-wrap: anywhere; min-width: 0; }
   .aud-card { border: 1px solid var(--c-border, #ddd); border-radius: var(--radius, 6px); padding: var(--sp-3, 12px); margin-block: var(--sp-3, 12px); }
   .ch-row { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2, 8px); }
   .ch-b { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; max-width: 100%; }
   .ch-blk { display: flex; flex-direction: column; border: 1px solid var(--c-border, #ddd); border-radius: var(--radius, 6px); padding: var(--sp-2, 8px); min-height: 44px; }
+  .aud-v { display: flex; gap: var(--sp-3); }
+  .ch-refs a, .aud-refs a, .ch-dangling a { text-decoration: underline; }
   .aud-pages { display: flex; gap: var(--sp-2, 8px); }
 </style>
