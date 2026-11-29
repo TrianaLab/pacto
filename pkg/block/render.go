@@ -59,8 +59,8 @@ const AnnotationDeletionPolicy = "pacto.trianalab.io/deletion-policy"
 const redacted = "<redacted: secret reference>"
 
 // scrubRender is objs with every secret value replaced: a Secret's data and
-// stringData, and every field a writeOnly parameter of b sets. objs is not
-// changed.
+// stringData, and every field a writeOnly parameter of b, or one under a
+// writeOnly object, sets. objs is not changed.
 func scrubRender(b Block, objs []Object) []Object {
 	var out []Object
 	data, _ := json.Marshal(objs) // unstructured JSON; marshalling cannot fail
@@ -68,7 +68,7 @@ func scrubRender(b Block, objs []Object) []Object {
 	var secret [][]string
 	spec := specOf(b.Kind)
 	for _, p := range leafParams(b.Params) {
-		if bound, ok := bindingOf(spec, b, p.path); ok && p.node["writeOnly"] == true {
+		if bound, ok := bindingOf(spec, b, p.path); ok && p.writeOnly {
 			secret = append(secret, segments(bound))
 		}
 	}

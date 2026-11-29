@@ -83,30 +83,34 @@ func unreadableSchema(spec KindSpec, kind Kind, err error) refusal.Refusal {
 		" block: "+err.Error()+"; nothing the change sets can be judged")
 }
 
-// param is one leaf parameter: its dotted path and its schema node.
+// param is one leaf parameter: its dotted path, its schema node and
+// whether it or an object holding it is writeOnly (a secret).
 type param struct {
-	path string
-	node map[string]any
+	path      string
+	node      map[string]any
+	writeOnly bool
 }
 
 // leafParams is every parameter of params that holds a value: a node with
-// properties is an object of parameters, any other node one parameter.
+// properties is an object of parameters, any other node one parameter. A
+// writeOnly object makes every parameter under it writeOnly.
 func leafParams(params schemax.Doc) []param {
 	var out []param
-	var walk func(prefix string, node map[string]any)
-	walk = func(prefix string, node map[string]any) {
+	var walk func(prefix string, node map[string]any, writeOnly bool)
+	walk = func(prefix string, node map[string]any, writeOnly bool) {
+		writeOnly = writeOnly || node["writeOnly"] == true
 		props, _ := node["properties"].(map[string]any)
 		if len(props) == 0 && prefix != "" {
-			out = append(out, param{strings.TrimPrefix(prefix, "."), node})
+			out = append(out, param{strings.TrimPrefix(prefix, "."), node, writeOnly})
 			return
 		}
 		for _, name := range sortedKeys(props) {
 			if child, ok := props[name].(map[string]any); ok {
-				walk(prefix+"."+name, child)
+				walk(prefix+"."+name, child, writeOnly)
 			}
 		}
 	}
-	walk("", map[string]any(params))
+	walk("", map[string]any(params), false)
 	return out
 }
 

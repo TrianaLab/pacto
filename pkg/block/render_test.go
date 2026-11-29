@@ -489,3 +489,14 @@ func TestRenderCheckPrivileged(t *testing.T) {
 		t.Fatalf("no bindings: %+v", out)
 	}
 }
+
+// TestRenderScrubsUnderWriteOnlyObject: a parameter under a writeOnly
+// object is a secret too, so the field it sets is redacted.
+func TestRenderScrubsUnderWriteOnlyObject(t *testing.T) {
+	b := boundBlock(t, `{"creds":{"type":"object","writeOnly":true,"properties":{"token":{"type":"string"}}}}`,
+		"{fromFieldPath: spec.creds.token, toFieldPath: spec.forProvider.apiToken}")
+	obj := Object{"kind": "Instance", "spec": map[string]any{"forProvider": map[string]any{"apiToken": "s3cret"}}}
+	if got, _ := valueAt(scrubRender(b, []Object{obj})[0], segments("spec.forProvider.apiToken")); got != redacted {
+		t.Fatalf("apiToken: %v", got)
+	}
+}
