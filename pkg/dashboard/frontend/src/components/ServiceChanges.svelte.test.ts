@@ -89,6 +89,22 @@ describe('ServiceChanges', () => {
     await vi.waitFor(() => expect(reached(e)).toBe('prod 2026-11-10 14:02 UTC'));
   });
 
+  it('a live tick re-reads under the times on screen and rewords nothing', async () => {
+    const answer = { service: { changes: changes([ev()], { times: 'hidden' }) } };
+    detailFn.mockResolvedValue(answer);
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    const props = $state({ service: 'web', label: 'web', changes: changes([ev()]), deliveryState: 'enabled', refreshTick: 0 });
+    const c = mount(ServiceChanges, { target, props });
+    cleanup = () => { unmount(c); target.remove(); };
+    await vi.waitFor(() => expect(reached(target)).toBe('time hidden'));
+    detailFn.mockReturnValue(new Promise(() => {}));
+    props.refreshTick = 1;
+    flushSync();
+    expect(detailFn).toHaveBeenCalledTimes(2);
+    expect(reached(target)).toBe('time hidden');
+  });
+
   it('keeps the fleet answer when the reached read fails', async () => {
     detailFn.mockRejectedValue(new Error('delivery unavailable'));
     const t = render({ changes: changes([ev()]), deliveryState: 'enabled' });

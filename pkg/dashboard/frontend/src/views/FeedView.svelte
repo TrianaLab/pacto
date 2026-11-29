@@ -6,6 +6,8 @@
   // 24 hours of snapshot changes from when it started, and a delivery history it could not
   // read is a limitation: the page says so in words instead of claiming a quiet fleet.
   import { untrack } from 'svelte';
+  import { stableKeys } from '../lib/stableKeys.ts';
+  import { keepEqual } from '../lib/keepEqual.ts';
   import { api } from '../lib/api.ts';
   import { lastVisit, isNew } from '../lib/lastVisit.ts';
   import { formatCount, countOf } from '../lib/format.ts';
@@ -26,10 +28,15 @@
   const key = $derived(JSON.stringify([win, type]));
   let answer = $state.raw(null);
   let events = $state.raw([]);
+  // Keyed by what each change is: a new one in front redraws no other row.
+  const eventKey = (e) => `${e.at}|${e.type}|${e.entity.key}`;
+  const eventKeys = $derived(stableKeys(events, eventKey));
   let error = $state(null);
   let more = $state(false);
   let seq = 0;
 
+  let shownKey = $state(''); // the question the changes on screen answer
+  let older = false; // the reader loaded older changes for shownKey
   async function load(k, cursor = '') {
     const [w, t] = JSON.parse(k);
     const mine = ++seq;
@@ -37,8 +44,23 @@
     try {
       const a = await api.fleetFeed({ window: w, type: t || undefined, cursor: cursor || undefined });
       if (mine !== seq) return;
-      answer = a;
-      events = cursor ? [...events, ...(a.events ?? [])] : (a.events ?? []);
+      if (cursor) {
+        answer = a;
+        events = [...events, ...(a.events ?? [])];
+        older = true;
+      } else if (k === shownKey && older) {
+        // A live tick over older changes the reader loaded: the new ones land in front
+        // and the rest, and where "Show more" goes next, stay (#600 P36d).
+        const have = new Set(events.map(eventKey));
+        const fresh = (a.events ?? []).filter((e) => !have.has(eventKey(e)));
+        if (fresh.length) events = [...fresh, ...events];
+        answer = keepEqual(answer, { ...a, nextCursor: answer?.nextCursor });
+      } else {
+        older = false;
+        answer = keepEqual(shownKey === k ? answer : null, a);
+        events = keepEqual(shownKey === k ? events : [], a.events ?? []);
+      }
+      shownKey = k;
       error = null;
     } catch (e) {
       if (mine === seq) error = e;
@@ -73,9 +95,10 @@
 <ListPage view="fleet-feed" asOf={answer?.meta?.asOf}>
   {#snippet headline()}
     <div class="fd-head" data-testid="feed-answer">
-      {#if error}
+      {#if error && shownKey !== key}
         <p class="page-answer t-body" role="alert">The change feed could not load: {error.message || error}</p>
       {:else if answer}
+        {#if error}<p class="t-meta fd-note" role="alert">The last refresh failed, so this may be out of date.</p>{/if}
         <p class="page-answer t-body"><strong>{countOf(answer.total, 'change')}</strong> in the last {WINDOWS.find((w) => w.value === win).label}{#if lastVisit}{' '}· since your last visit at {formatDateTime(lastVisit)}: <span data-testid="feed-new">{formatCount(fresh)} new</span>{/if}</p>
         {#if memory}<p class="t-meta fd-note" data-testid="feed-memory">Pacto keeps 24 hours here; it started at {formatDateTime(answer.since)}.</p>{/if}
         {#each unread as l (l.message)}<p class="t-meta fd-note" data-testid="feed-unread">{l.message}</p>{/each}
@@ -98,10 +121,11 @@
       <p class="t-body fd-none" data-testid="feed-empty">No change {type ? `of this type ` : ''}in this window{memory ? ' since Pacto started' : ''}.</p>
     {/if}
     {#each days as d (d.day)}
+      {@const dk = stableKeys(d.items, eventKey)}
       <section class="fd-day" aria-label={d.day}>
         <h2 class="t-label fd-date">{d.day}</h2>
         <ol class="fd-list">
-          {#each d.items as e, i (`${e.at}|${e.type}|${e.entity.key}|${i}`)}
+          {#each d.items as e, i (dk[i])}
             {@const n = isNew(e.at)}
             <li class="fd-i" class:fd-new={n} data-testid="feed-event">
               <time class="fd-t" datetime={e.at} title={formatDateTime(e.at)}>{time(e.at)}</time>
@@ -127,7 +151,7 @@
             <caption class="visually-hidden">Changes, newest first</caption>
             <thead><tr><th scope="col">When</th><th scope="col">Type</th><th scope="col">Change</th><th scope="col">Entity</th><th scope="col">By</th></tr></thead>
             <tbody>
-              {#each events as e, i (`${e.at}|${e.type}|${e.entity.key}|${i}`)}
+              {#each events as e, i (eventKeys[i])}
                 <tr>
                   <td data-label="When">{formatDateTime(e.at)}</td>
                   <td data-label="Type">{TYPE_WORDS[e.type] ?? e.type}</td>

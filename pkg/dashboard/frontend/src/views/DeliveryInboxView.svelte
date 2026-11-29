@@ -1,4 +1,5 @@
 <script>
+  import { keepEqual } from '../lib/keepEqual.ts';
   import { onDestroy, tick } from 'svelte';
   import { api } from '../lib/api.ts';
   import { createProductLoader } from '../lib/productLoader.svelte.ts';
@@ -229,7 +230,7 @@
   $effect(() => {
     void refreshTick;
     api.fleetFeed({ type: 'promotion', pageSize: 3, ...showingQuery(shown) })
-      .then((r) => { recent = r.events ?? []; }).catch(() => { recent = []; });
+      .then((r) => { recent = keepEqual(recent, r.events ?? []); }).catch(() => { recent = []; });
   });
 
   // A held change whose data moves while the inbox is open (a promotion advancing, a
@@ -367,9 +368,11 @@
           {/if}
           {#if zoomLoader.loading && !zoomLoader.data}
             <EmptyState loading={true} rows={2} />
-          {:else if zoomLoader.error}
+          {:else if zoomLoader.error && !zoomLoader.data}
             <DeliveryProblem error={zoomLoader.error} onRetry={() => zoomLoader.refresh()} />
           {:else if zoomRows.length}
+            <!-- A failed refresh keeps the zoomed Stages in place and says so (#600 P36d). -->
+            {#if zoomLoader.error}<p class="t-meta" role="alert" data-testid="zoom-stale">The last refresh failed, so these Stages may be out of date.</p>{/if}
             <h3 class="t-subsection-title">Stages here <span class="t-meta">{formatCount(zoomTotal)}</span></h3>
             <ul class="pl-list dl-zrows" data-testid="zoom-stages">
               {#each zoomRows as r (`${r.namespace}/${r.stage}`)}

@@ -109,8 +109,10 @@
   {#if subtitle}<p class="page-hd-sub t-body-2" data-field={subtitleField || undefined}>{subtitle}</p>{/if}
 
   <!-- No aria-live: a poll every few seconds would announce "Checking for changes" over
-       whatever the reader was actually reading. It is a glanceable fact, not an event. -->
-  {#if paging || revalidating || age}
+       whatever the reader was actually reading. It is a glanceable fact, not an event.
+       A poll only rewords the age line it replaces: on a page with no age it shows
+       nothing, so a live tick never adds a line and moves the page (#600 P36d). -->
+  {#if paging || age || (revalidating && asOf)}
     <p class="page-hd-age t-meta" data-testid="snapshot-age">
       {paging ? 'Loading another page…' : revalidating ? 'Checking for changes…' : `Data as of ${age}`}
     </p>

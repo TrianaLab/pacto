@@ -1,4 +1,5 @@
 <script>
+  import { keepEqual } from '../../lib/keepEqual.ts';
   import { untrack } from 'svelte';
   import { api } from '../../lib/api.ts';
   import { fleetAttentionUrl, fleetEntityUrl, fleetEntityListUrl, deliveryChangeUrl, fleetServicesUrl } from '../../lib/router.ts';
@@ -51,7 +52,7 @@
     const ask = owner;
     if (!ask) return;
     untrack(() => { teamError = null; });
-    api.fleetTeam(ask).then((t) => { if (ask === owner) team = t; }, (e) => { if (ask === owner) teamError = e; });
+    api.fleetTeam(ask).then((t) => { if (ask === owner) team = keepEqual(team, t); }, (e) => { if (ask === owner) teamError = e; });
   });
 
   // Every service it owns: find, Show and Group in the URL, paged on the server.
@@ -67,7 +68,7 @@
       declaration: ts === 'inferred' ? 'inferred' : undefined, sort: tg === 'state' ? 'health' : 'name', offset: off || undefined, limit: PER };
     if (!owner) return;
     const key = (svcAsk = JSON.stringify(q));
-    api.fleetEntities(q).then((r) => { if (key === svcAsk) svcs = r; }, (e) => { if (key === svcAsk) svcs = { error: e }; });
+    api.fleetEntities(q).then((r) => { if (key === svcAsk) svcs = keepEqual(svcs, r); }, (e) => { if (key === svcAsk) svcs = { error: e }; });
   });
   const svcPage = $derived(svcs && !svcs.error ? { total: svcs.total ?? 0, offset: svcs.offset ?? off, limit: PER } : null);
   const svcGroup = $derived(tg === 'state' ? (r) => statusLabel(r.status) : (r) => r.businessDomain || 'No domain');

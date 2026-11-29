@@ -1,0 +1,1 @@
+function e(e,t){let n=new Map;return e.map(e=>{let r=t(e),i=n.get(r)??0;return n.set(r,i+1),i?`${r}#${i}`:r})}export{e as t};

@@ -519,7 +519,9 @@
         <EmptyState error title="Couldn’t load the graph" message={error instanceof Error ? error.message : String(error)} onRetry={() => loader.refresh()} />
       {/if}
     {:else if shown}
-      {#if loading}
+      <!-- Only a new question says so in a line: a live tick over the same one adds
+           nothing, so the graph never moves while it is re-read (#600 P36d). -->
+      {#if loading && carrying}
         <p class="gv-status" role="status" data-testid="graph-refreshing">Refreshing the neighborhood...</p>
       {:else if error}
         <div class="gv-error" role="alert" data-testid="graph-refresh-error">Couldn't refresh the neighborhood, so this is the last answer we got: {error instanceof Error ? error.message : String(error)}</div>

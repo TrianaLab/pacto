@@ -21,6 +21,7 @@
  * The fetcher is a closure over the caller's reactive params; it is invoked at request
  * time, so it always reads the CURRENT param values.
  */
+import { keepEqual } from './keepEqual.ts';
 import { decideViewState, snapshotKnowledge, type SnapshotKnowledge, type ViewState } from './knowledgeState.ts';
 
 export interface ProductLoader<T> {
@@ -49,7 +50,10 @@ export interface ProductLoader<T> {
 }
 
 export function createProductLoader<T>(fetcher: () => Promise<T>): ProductLoader<T> {
-  let data = $state<T | null>(null);
+  // Raw, and patched through keepEqual: a poll that brings the same answer leaves `data`
+  // the very same object, and a changed one keeps every unchanged part's identity, so a
+  // live tick never redraws what did not move (#600 P36d).
+  let data = $state.raw<T | null>(null);
   let loading = $state(true);
   let error = $state<unknown>(null);
   // Written in the SAME synchronous step as `data`, so a consumer never sees new data
@@ -68,7 +72,7 @@ export function createProductLoader<T>(fetcher: () => Promise<T>): ProductLoader
     loading = true;
     error = null;
     fetcher()
-      .then((res) => { if (gen === generation) { data = res; dataTag = tag; dataFamily = family; } })
+      .then((res) => { if (gen === generation) { data = keepEqual(data, res); dataTag = tag; dataFamily = family; } })
       .catch((e) => { if (gen === generation) error = e; })
       .finally(() => { if (gen === generation) loading = false; });
   }
@@ -131,7 +135,7 @@ export function productListState<T extends { meta?: Parameters<typeof snapshotKn
   const answer = $derived(loader.answer(q.tag, q.family));
   const knowledge = $derived(snapshotKnowledge(answer.data?.meta));
   const count = $derived((answer.data && rows(answer.data)?.length) || 0);
-  const state = $derived(decideViewState({ loading: loader.loading, error: loader.error, itemCount: count, filtered: q.filtered, knowledge }));
+  const state = $derived(decideViewState({ loading: loader.loading, error: loader.error, itemCount: count, filtered: q.filtered, knowledge, answered: answer.data != null && !answer.paging }));
   // `loader.data`, not the answer: the answer is nulled the instant the query changes,
   // which is exactly when the skeleton renders, and 0 rows is no shape at all.
   const skeletonRows = $derived((loader.data && rows(loader.data)?.length) || q.pageLimit);
@@ -141,7 +145,7 @@ export function productListState<T extends { meta?: Parameters<typeof snapshotKn
     get knowledge() { return knowledge; },
     get count() { return count; },
     get state() { return state; },
-    get refreshError() { return state.kind === 'ready' ? state.refreshError : null; },
+    get refreshError() { return 'refreshError' in state ? state.refreshError : null; },
     get revalidating() { return state.kind === 'ready' && !!state.revalidating; },
     get skeletonRows() { return skeletonRows; },
   };

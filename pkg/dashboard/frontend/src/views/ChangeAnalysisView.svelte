@@ -1,4 +1,5 @@
 <script>
+  import { keepEqual } from '../lib/keepEqual.ts';
   import { onMount, onDestroy, untrack, tick } from 'svelte';
   import { api, ApiError } from '../lib/api.ts';
   import { boundedMatches, NAME_LOOKUP_LIMIT } from '../lib/entityResolve.ts';
@@ -417,7 +418,7 @@
     void refreshTick;
     let live = true;
     api.fleetFeed({ window: '24h', type: 'publish', pageSize: 3 })
-      .then((f) => { if (live) landed = { items: landedOf(f), error: false }; }, () => { if (live) landed = { items: [], error: true }; });
+      .then((f) => { if (live) landed = keepEqual(landed, { items: landedOf(f), error: false }); }, () => { if (live) landed = { items: [], error: true }; });
     return () => { live = false; };
   });
 

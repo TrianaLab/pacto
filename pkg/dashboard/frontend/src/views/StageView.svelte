@@ -1,6 +1,8 @@
 <script>
   import { onDestroy } from 'svelte';
   import { api } from '../lib/api.ts';
+  import { keepEqual } from '../lib/keepEqual.ts';
+  import { stableKeys } from '../lib/stableKeys.ts';
   import { createProductLoader } from '../lib/productLoader.svelte.ts';
   import { deliveryEnvironmentsUrl, deliveryInboxUrl, deliveryStageUrl, fleetEntityUrl, fleetEntityListUrl, hashForHref } from '../lib/router.ts';
   import { shortDigest, shortDigests, typeLabel, versionLabel, timeLabel, decisionLabel, applierLine, serverNow } from '../lib/delivery.ts';
@@ -52,17 +54,21 @@
 
   // The service's promotion graph, its Stage row (upstream, applier, members) and the
   // targets the Stage places, read once the Stage names its service.
-  let board = $state(null);
-  let placed = $state(null);
+  // A live tick re-asks in place: only another question clears what is on screen, and
+  // an equal answer keeps the same objects (#600 P36d).
+  let board = $state.raw(null);
+  let placed = $state.raw(null);
+  let asked = '';
   $effect(() => {
     const ask = { svc, dom, env };
-    board = null; placed = null;
+    const key = `${svc}@@${dom}@@${env}`;
+    if (key !== asked) { asked = key; board = null; placed = null; }
     if (!ask.svc) return;
     void refreshTick;
     api.deliveryEnvironments({ service: ask.svc, domain: ask.dom || undefined, limit: 200 }).then(
-      (r) => { if (ask.svc === svc) board = { data: r }; }, (e) => { if (ask.svc === svc) board = { error: e }; });
+      (r) => { if (ask.svc === svc) board = keepEqual(board, { data: r }); }, (e) => { if (ask.svc === svc) board = keepEqual(board, { error: e }); });
     api.fleetEntities({ kinds: ['target'], environment: ask.env, service: serviceKeyOf(ask.dom, ask.svc), sort: 'health', limit: 50 }).then(
-      (r) => { if (ask.svc === svc) placed = { data: r }; }, (e) => { if (ask.svc === svc) placed = { error: e }; });
+      (r) => { if (ask.svc === svc) placed = keepEqual(placed, { data: r }); }, (e) => { if (ask.svc === svc) placed = keepEqual(placed, { error: e }); });
   });
   const row = $derived((board?.data?.environments ?? []).find((r) => r.namespace === namespace && r.stage === name) ?? null);
   const flow = $derived(flowOf(board?.data?.promotion?.edges, self));
@@ -70,6 +76,8 @@
   const targetsTotal = $derived(placed?.data?.total ?? targets.length);
 
   const entries = $derived(h?.entries ?? []);
+  // Keyed by what each change is: a new one in front keeps an open row open.
+  const entryKeys = $derived(stableKeys(entries, (en) => `${en.seq ?? ''}/${en.record ?? ''}/${en.operation ?? ''}`));
   const held = $derived(entries.filter((e) => e.phase === 'Held').length);
   const version = $derived(versionLabel(st?.pointer, data?.versions));
   const verdict = $derived(stageHeadline({
@@ -192,7 +200,7 @@
           <p class="t-body-2">No change on record yet.</p>
         {:else}
           <ol class="sv-list" data-testid="stage-changes" data-field="{ENTRY_FIELDS} {df(H, 'entriesPage.total', 'entriesPage.offset', 'entriesPage.limit', 'entriesPage.nextOffset')}">
-            {#each entries as en, i (`${en.seq ?? ''}/${en.record ?? ''}/${en.operation ?? ''}/${i}`)}
+            {#each entries as en, i (entryKeys[i])}
               {@const s = outcomeState(en)}
               {@const undo = en.operation ? h.undoOffers?.[en.operation] : undefined}
               <li class="sv-card" data-state={s}>

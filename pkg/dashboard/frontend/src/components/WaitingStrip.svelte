@@ -4,6 +4,7 @@
   // with who you are and never with the filter. Home showing your teams lists them in full
   // under the same title, so this strip stands in only while Home shows something else.
   // A read that fails says so: what it could not read is unknown, never "nothing waits".
+  import { keepEqual } from '../lib/keepEqual.ts';
   import { untrack } from 'svelte';
   import { api } from '../lib/api.ts';
   import { scope, myTeams, teamNames, heldFor } from '../lib/scope.svelte.ts';
@@ -23,7 +24,7 @@
       delivery ? api.deliveryInbox({ limit: 50 }) : Promise.resolve(null),
       myTeams() ? api.fleetAttention({ scope: 'teams', limit: 1 }) : Promise.resolve(null),
     ]);
-    held = h.status === 'fulfilled' ? (h.value?.held ?? []) : [];
+    held = keepEqual(held, h.status === 'fulfilled' ? (h.value?.held ?? []) : []);
     const sev = a.status === 'fulfilled' ? a.value?.severities : null;
     mine = sev ? sev.errors + sev.warnings : 0;
     unread = [h.status === 'rejected' && 'the delivery inbox', a.status === 'rejected' && 'the problems on your teams’ services'].filter(Boolean);

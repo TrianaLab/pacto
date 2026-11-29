@@ -27,7 +27,12 @@ import { LAYOUT_COHESION_PENDING } from '../src/lib/cohesionAllowlist';
 //    dialog opens on screen below the top bar and takes focus (zoom-in-viewport), keeps
 //    Tab inside and Escape closes it without losing focus to the body;
 //  - deadButtonProblems: a visible enabled button does something observable within
-//    400ms (noDeadButton).
+//    400ms (noDeadButton);
+//  - liveTickProblems: with the route's own state open (a zoom, a drill, a panel) and
+//    again inside each open state of the sweep, a live tick lands twice, once with the
+//    same answers and once with changed ones, and no open element, figure or live region
+//    is detached or re-created, loses focus or flashes, scroll stays, and with the same
+//    answers no open element's box moves (noRemountOnLiveTick, #600 P36d).
 // A leakage check (no view of one item renders tokens unique to another) needs the create
 // flow, which waits for 510-S10 (P26-P27a); P39 adds it there.
 
@@ -203,6 +208,119 @@ export async function topbarProblems(page: Page): Promise<string[]> {
   return hits.length ? [`nothingOverTopbar: scrolled, the page paints over the top bar at ${hits.join(' ')}`] : [];
 }
 
+// What the reader is looking at: open disclosures and overlays, zooms, drawers and
+// drills, the selected item, the figures and the live regions.
+const WATCHED = ':is([aria-expanded="true"], details[open], dialog[open], [role=dialog], [popover], [data-testid$="zoom"], [data-testid*="drawer"], [data-testid="drill"], main [aria-pressed="true"], main [aria-selected="true"], main [aria-current]:not([aria-current="page"]), figure[data-fig], [data-live], [data-testid="metro-map"], main canvas)';
+
+/** One live tick: the app polls as the reader's Apply asks, and the page settles. */
+async function liveTick(page: Page, change: boolean): Promise<void> {
+  await page.evaluate((chg) => {
+    type W = { __lt?: { inflight: number; seen: number; change: boolean; at: string }; fetch: typeof fetch };
+    const w = window as unknown as W;
+    if (!w.__lt) {
+      const lt = { inflight: 0, seen: 0, change: false, at: new Date().toISOString() };
+      w.__lt = lt;
+      const real = window.fetch.bind(window);
+      // Every answer counted; a changed tick moves every asOf and snapshot id, as a new
+      // fleet snapshot does, and keeps the rest of the answer as it was.
+      const bump = (o: unknown): void => {
+        if (Array.isArray(o)) { o.forEach(bump); return; }
+        if (!o || typeof o !== 'object') return;
+        const r = o as Record<string, unknown>;
+        for (const k of Object.keys(r)) {
+          if (k === 'asOf' && typeof r[k] === 'string' && r[k]) r[k] = lt.at;
+          else if (k === 'snapshotId' && typeof r[k] === 'string' && r[k]) r[k] = `${r[k]}-tick`;
+          else bump(r[k]);
+        }
+      };
+      window.fetch = async (...args: Parameters<typeof fetch>) => {
+        lt.inflight++; lt.seen++;
+        try {
+          const res = await real(...args);
+          if (!lt.change || !(res.headers.get('content-type') ?? '').includes('json')) return res;
+          const doc = await res.clone().json().catch(() => undefined);
+          if (doc === undefined) return res;
+          bump(doc);
+          return new Response(JSON.stringify(doc), { status: res.status, statusText: res.statusText, headers: res.headers });
+        } finally { lt.inflight--; }
+      };
+    }
+    w.__lt.change = w.__lt.change || chg;
+    w.__lt.seen = 0;
+    window.dispatchEvent(new CustomEvent('pacto:refresh', { detail: { apply: true } }));
+  }, change);
+  // Quiet: answers asked and none in flight for three samples in a row.
+  let quiet = 0;
+  for (let i = 0; i < 60 && quiet < 3; i++) {
+    await page.waitForTimeout(150);
+    const s = await page.evaluate(() => (window as unknown as { __lt: { inflight: number; seen: number } }).__lt);
+    quiet = s.seen > 0 && s.inflight === 0 ? quiet + 1 : 0;
+  }
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+
+/** liveTickProblems is noRemountOnLiveTick over the page as it is (`at` names the state). */
+export async function liveTickProblems(page: Page, at = ''): Promise<string[]> {
+  const out: string[] = [];
+  for (const change of [false, true]) {
+    const watched = await page.evaluate(([sel, same]) => {
+      const w = window as unknown as { __lw?: { els: Element[]; boxes: number[][]; focus: Element | null; y: number; flash: string[]; shift: string[]; raf: number } };
+      const say = (el: Element) => `<${el.tagName.toLowerCase()}${el.getAttribute('data-testid') ? ` ${el.getAttribute('data-testid')}` : ''}${el.id ? ` #${el.id}` : ''}> "${(el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 32)}"`;
+      const shown = (el: Element) => (el as HTMLElement).checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false && el.getClientRects().length > 0;
+      const els = [...document.querySelectorAll(sel)].filter((x) => shown(x) && !x.closest('[role=tooltip]')).slice(0, 80);
+      const a = document.activeElement;
+      if (a && a !== document.body && !els.includes(a)) els.push(a);
+      for (const el of els) (el as HTMLElement).dataset.lw = say(el);
+      const lw = { els, boxes: els.map((x) => { const r = x.getBoundingClientRect(); return [r.left, r.top + scrollY, r.width, r.height]; }), focus: a && a !== document.body ? a : null, y: scrollY, flash: [] as string[], shift: [] as string[], raf: 0 };
+      w.__lw = lw;
+      // Flash: a watched element that goes invisible for any frame of the tick.
+      const sample = () => {
+        for (const el of lw.els) {
+          if (!el.isConnected) continue;
+          const cs = getComputedStyle(el);
+          if ((cs.visibility === 'hidden' || Number(cs.opacity) < 0.05) && !lw.flash.includes(say(el))) lw.flash.push(say(el));
+        }
+        // With the same answers nothing may move even for a frame (a loading line that comes and goes).
+        if (same) lw.els.forEach((el, i) => {
+          if (!el.isConnected || lw.shift.includes(say(el))) return;
+          const r = el.getBoundingClientRect();
+          const [l, t, wd, h] = lw.boxes[i];
+          if (Math.abs(r.left - l) > 1 || Math.abs(r.top + scrollY - t) > 1 || Math.abs(r.width - wd) > 1 || Math.abs(r.height - h) > 1) lw.shift.push(say(el));
+        });
+        lw.raf = requestAnimationFrame(sample);
+      };
+      sample();
+      return els.length;
+    }, [WATCHED, !change] as const);
+    if (!watched) return out;
+    await liveTick(page, change);
+    const got = await page.evaluate((same) => {
+      const w = window as unknown as { __lw: { els: Element[]; boxes: number[][]; focus: Element | null; y: number; flash: string[]; shift: string[]; raf: number } };
+      const lw = w.__lw;
+      cancelAnimationFrame(lw.raf);
+      const p: string[] = [];
+      const label = (el: Element) => (el as HTMLElement).dataset.lw ?? el.tagName;
+      for (const [i, el] of lw.els.entries()) {
+        // A re-created element is a new one: the watched one is no longer in the page.
+        if (!el.isConnected) { p.push(`${label(el)} is detached or re-created`); continue; }
+        if (!same) continue;
+        const r = el.getBoundingClientRect();
+        const [l, t, wd, h] = lw.boxes[i];
+        if (Math.abs(r.left - l) > 1 || Math.abs(r.top + scrollY - t) > 1 || Math.abs(r.width - wd) > 1 || Math.abs(r.height - h) > 1)
+          p.push(`${label(el)} moves from ${Math.round(l)},${Math.round(t)} ${Math.round(wd)}x${Math.round(h)} to ${Math.round(r.left)},${Math.round(r.top + scrollY)} ${Math.round(r.width)}x${Math.round(r.height)}`);
+      }
+      for (const f of lw.flash) p.push(`${f} flashes (opacity or visibility)`);
+      for (const f of lw.shift) p.push(`${f} moves during the tick`);
+      if (lw.focus && document.activeElement !== lw.focus) p.push(`focus leaves ${label(lw.focus)}`);
+      if (Math.abs(scrollY - lw.y) > 1) p.push(`the page scrolls from ${Math.round(lw.y)} to ${Math.round(scrollY)}`);
+      for (const el of document.querySelectorAll('[data-lw]')) delete (el as HTMLElement).dataset.lw;
+      return p;
+    }, !change);
+    for (const g of got) out.push(`${at ? `${at} ` : ''}noRemountOnLiveTick (${change ? 'changed' : 'same'} answers): ${g}`);
+  }
+  return [...new Set(out)];
+}
+
 const TRIGGERS = 'main :is([aria-haspopup]:not([aria-haspopup="false"]), [aria-expanded="false"], summary):not([aria-disabled="true"]):not([disabled])';
 
 /** openStateProblems opens each popover, listbox, menu, dialog and disclosure of the
@@ -274,6 +392,8 @@ export async function openStateProblems(page: Page, reopen: () => Promise<void>,
     // target-size stays in the page's own pass: an open overlay covers the targets beneath it by design.
     const axe = await new AxeBuilder({ page }).withTags(AXE_TAGS).disableRules(['target-size']).analyze().catch(() => ({ violations: [] as { id: string; nodes: { target: unknown[] }[] }[] }));
     for (const v of axe.violations) out.push(`${at} axe ${v.id} on ${v.nodes.slice(0, 2).map((n) => n.target.join(' ')).join(', ')}`);
+    // noRemountOnLiveTick: a live tick while it is open keeps it open, in place.
+    out.push(...await liveTickProblems(page, at));
     // A modal keeps Tab inside it, and Escape closes it without losing focus to the body.
     if (dlg?.modal) {
       let left = 0;

@@ -33,6 +33,9 @@
   import HistoryFigure from '../components/figure/HistoryFigure.svelte';
   import HistoryAt from '../components/HistoryAt.svelte';
   import { clusterPrefix, clusterTitle } from '../lib/clusters.ts';
+  import { stableKeys } from '../lib/stableKeys.ts';
+  // Keyed by what each change is, never its place: a new one in front keeps an open row open.
+  const entryKey = (en) => `${en.seq ?? ''}/${en.record ?? ''}/${en.operation}`;
 
   // What happened on each Stage: from its signed records where the recorder
   // runs, otherwise from the changes still in the cluster. Every history says
@@ -429,9 +432,10 @@
             <!-- What happened most recently: a calm timeline, newest first, one day per heading. -->
             <div class="hv-days" data-testid="stage-timeline">
               {#each byDay(h.entries) as d (d.day)}
+                {@const dk = stableKeys(d.entries, entryKey)}
                 <h3 class="hv-day t-subsection-title">{#if d.day}<time datetime={d.day}>{d.label}</time>{:else}{d.label}{/if}</h3>
                 <ol class="hv-tl">
-                  {#each d.entries as en, i (`${en.seq ?? ''}/${en.record ?? ''}/${en.operation}/${i}`)}
+                  {#each d.entries as en, i (dk[i])}
                     <li class="hv-tl-i" data-testid="stage-entry">
                       <span class="hv-tl-t">{#if en.seq}<span class="hv-seq">#{en.seq}</span>{' '}{/if}{#if en.operation}<svelte:element this={h.cluster ? 'span' : 'a'} href={h.cluster ? undefined : deliveryChangeUrl(h.namespace, en.operation)} title={elsewhere(h)}>{changeLabel(en)}</svelte:element>{:else}{changeLabel(en)}{/if}{#if en.from || en.to}{' '}<span class="hv-move" title={moveTitle(en)}>{#if en.type === AUTONOMY_TYPE}{move(en)}{:else}{@render side2(en.from)} → {@render side2(en.to)}{/if}</span>{/if}</span>
                       <span class="t-meta hv-tl-s"><span class="badge status-badge {outcomeTone(en.outcome)}">{en.outcome || en.phase || 'Not known'}</span>{' '}{@render when(en)}{#if en.actor}{' · '}<Person user={en.actor} people={data.people} />{/if}</span>
@@ -449,7 +453,7 @@
                 <colgroup><col style="width: 6.5rem" /><col style="width: max(calc(9ch + 1.5rem), 9%)" /><col style="width: max(calc(10ch + 3rem), 12%)" /><col style="width: max(calc(9ch + 1.5rem), 9%)" /><col style="width: max(calc(10ch + 3rem), 12%)" /><col style="width: max(calc(9ch + 1.5rem), 9%)" /><col style="width: max(calc(9ch + 1.5rem), 9%)" /><col style="width: max(calc(8ch + 1.5rem), 10%)" /><col style="width: max(calc(8ch + 1.5rem), 10%)" /><col style="width: max(calc(8ch + 1.5rem), 10%)" /></colgroup>
                 <thead><tr><th scope="col">Change</th><th scope="col">Version</th><th scope="col">Asked by</th><th scope="col">Decided by</th><th scope="col">How it ended</th><th scope="col">When</th><th scope="col">Applied</th><th scope="col">Cause</th><th scope="col">Correlation</th><th scope="col">Record</th></tr></thead>
                 <tbody>
-                  {#each h.entries as en, i (`${en.seq ?? ''}/${en.record ?? ''}/${en.operation}/${i}`)}
+                  {#each h.entries as en, i (stableKeys(h.entries, entryKey)[i])}
                     {@const reason = reasonAfter(en.reason, en.outcome, en.phase, en.verification)}
                     {@const run = runs.len[runs.start[i]] >= RUN ? runs.len[runs.start[i]] : 0}
                     {@const runOpen = !!unfolded[runKey(h, runs.start[i])]}

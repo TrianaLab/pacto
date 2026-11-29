@@ -306,11 +306,12 @@
 
   // A host whose state changes outside the UI (the browser demo, when its
   // simulated promoter moves or the reader switches person) dispatches
-  // pacto:refresh so every view reads again now, not at the next poll.
-  function onHostRefresh() {
+  // pacto:refresh so every view reads again now, not at the next poll. A host that
+  // acts for the reader (detail.apply, as the bar's Apply does) lands it wherever they read.
+  function onHostRefresh(e) {
     loadSession();
     loadMe(true);
-    loadGlobal(true, false);
+    loadGlobal(true, e?.detail?.apply === true);
   }
 
   onMount(() => {

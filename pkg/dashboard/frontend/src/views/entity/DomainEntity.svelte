@@ -1,4 +1,5 @@
 <script>
+  import { keepEqual } from '../../lib/keepEqual.ts';
   import { fleetAttentionUrl, fleetServicesUrl, fleetEntityUrl } from '../../lib/router.ts';
   import { api } from '../../lib/api.ts';
   import { attentionCategoryLabel } from '../../lib/entityLabels.ts';
@@ -74,7 +75,7 @@
     const q = { kinds: ['service'], businessDomain: key, status: 'NonCompliant', sort: 'name', offset: off || undefined, limit: PER };
     if (!key) return;
     const k = (ask = JSON.stringify(q));
-    api.fleetEntities(q).then((r) => { if (k === ask) errs = r; }, (e) => { if (k === ask) errs = { error: e }; });
+    api.fleetEntities(q).then((r) => { if (k === ask) errs = keepEqual(errs, r); }, (e) => { if (k === ask) errs = { error: e }; });
   });
   const errPage = $derived(errs && !errs.error ? { total: errs.total ?? 0, offset: errs.offset ?? off, limit: PER } : null);
 

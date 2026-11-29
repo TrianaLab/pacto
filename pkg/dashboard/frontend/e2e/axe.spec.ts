@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { appReady, settle } from './ready';
 import AxeBuilder from '@axe-core/playwright';
-import { ROUTES, deadButtonProblems, detectorProblems, installScaleFixture, loaded, openStateProblems, topbarProblems } from './layoutGate';
+import { ROUTES, deadButtonProblems, detectorProblems, installScaleFixture, liveTickProblems, loaded, openStateProblems, topbarProblems } from './layoutGate';
 
 // Automated WCAG A/AA accessibility gate over
 // representative REAL product states of the built WASM demo, in BOTH themes. It is wired
@@ -161,7 +161,8 @@ test.describe('WCAG A/AA axe gate over product states', () => {
 // labels, metro markers on their line). In the dark theme it also runs the interactive
 // rules: nothing paints over the top bar when scrolled, each popover, listbox, menu,
 // dialog and disclosure opened in turn passes axe and the detectors and moves nothing
-// (the open-state sweep), and every button does something (noDeadButton). The routes'
+// (the open-state sweep), a live tick remounts nothing the reader has open
+// (noRemountOnLiveTick), and every button does something (noDeadButton). The routes'
 // own states are the table toggled open, a drill and a dialog. The routes on 3000 and
 // 10000 generated services run only in the full layout matrix.
 for (const r of ROUTES.filter((x) => !x.full)) {
@@ -186,6 +187,8 @@ for (const r of ROUTES.filter((x) => !x.full)) {
         problems.push(...await detectorProblems(page));
         if (theme === 'dark') {
           problems.push(...await topbarProblems(page));
+          // The route's own state (a zoom, a drill, a panel) through a live tick, then each open state.
+          problems.push(...await liveTickProblems(page));
           problems.push(...await openStateProblems(page, open));
           problems.push(...await deadButtonProblems(page, open));
         }

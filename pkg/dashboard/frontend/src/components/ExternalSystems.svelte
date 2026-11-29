@@ -7,6 +7,7 @@
   // Back returns to them. A disc opens the system's page. It reads nothing until open;
   // fold=externals (the old /fleet/externals) opens it. External systems only hidden
   // services declare are counted, never named.
+  import { keepEqual } from '../lib/keepEqual.ts';
   import { api } from '../lib/api.ts';
   import { fleetEntityUrl } from '../lib/router.ts';
   import { hashHref } from '../lib/hashQuery.svelte.ts';
@@ -33,7 +34,7 @@
     if (!isOpen) return;
     const q = { kinds: ['external'], text: xq || undefined, class: klass || undefined, outsideContract: outside || undefined, sort: order, offset: off || undefined, limit: PER };
     const key = (ask = JSON.stringify(q));
-    api.fleetEntities(q).then((r) => { if (key === ask) page = r; }, (e) => { if (key === ask) page = { error: e }; });
+    api.fleetEntities(q).then((r) => { if (key === ask) page = keepEqual(page, r); }, (e) => { if (key === ask) page = { error: e }; });
   });
   const rows = $derived(page?.entities ?? []);
   const most = $derived(Math.max(1, ...rows.map((r) => r.consumers ?? 0)));

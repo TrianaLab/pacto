@@ -16,6 +16,9 @@
    * with the count.
    */
   import { untrack } from 'svelte';
+  import { stableKeys } from '../lib/stableKeys';
+  // Keyed by what each item is, never its place, so a new one shifts no other row.
+  const railKey = (it: RailItem) => `${it.entity.kind}|${it.entity.key}|${it.code}`;
   import { api } from '../lib/api';
   import { attentionCategoryLabel, severityLabel } from '../lib/entityLabels';
   import { declareTarget } from '../lib/declare';
@@ -165,10 +168,11 @@
         {/if}
       {/if}
       {#each bySeverity as [sev, its] (sev)}
+        {@const rk = stableKeys(its, railKey)}
         <section aria-label={severityLabel(sev)}>
           <h3 class="t-label rail-sev rail-{sev}"><span aria-hidden="true">{SEVERITY_GLYPH[sev]}</span> {severityLabel(sev)}</h3>
           <ul>
-            {#each its as it, i (`${it.entity.kind}|${it.entity.key}|${it.code}|${i}`)}
+            {#each its as it, i (rk[i])}
               <li class="rrow">
                 <ProblemGlyph state={GLYPH_STATE[it.severity] ?? 'unknown'} subject={it.entity.label || it.entity.key} reason={it.reason || it.summary} href={hashHref({ drill: drillId(it), dp: null })} />
                 <button type="button" class="ritem" data-testid="fleet-map-rail-item" aria-current={same(current, it) ? 'true' : undefined} onclick={() => pick(it)}>

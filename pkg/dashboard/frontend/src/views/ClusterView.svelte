@@ -1,4 +1,5 @@
 <script>
+  import { keepEqual } from '../lib/keepEqual.ts';
   import { api } from '../lib/api.ts';
   import { fleetSourcesUrl, fleetEntityListUrl, fleetEntityUrl } from '../lib/router.ts';
   import { formatCount, plainIds } from '../lib/format.ts';
@@ -35,19 +36,21 @@
     const ask = name;
     error = null;
     // meta.clusters and meta.sources come with every product read; sources is the smallest.
-    api.fleetEntities({ kinds: ['source'], limit: 200 }).then((r) => { if (ask === name) snap = r; }, (e) => { if (ask === name) error = e; });
-    api.fleetClusters().then((j) => { if (ask === name) joins = j; }, () => { if (ask === name) joins = null; });
+    api.fleetEntities({ kinds: ['source'], limit: 200 }).then((r) => { if (ask === name) snap = keepEqual(snap, r); }, (e) => { if (ask === name) error = e; });
+    api.fleetClusters().then((j) => { if (ask === name) joins = keepEqual(joins, j); }, () => { if (ask === name) joins = null; });
   });
   const summary = $derived(findCluster(snap?.meta?.clusters, name));
   const join = $derived(findCluster(joins?.clusters, name));
   const uid = $derived(summary?.id || join?.uid || '');
   const label = $derived(summary?.name || join?.name || name);
+  // A live tick re-asks in place: only another cluster clears the targets on screen (#600 P36d).
+  let targetsOf = '';
   $effect(() => {
     const ask = uid;
-    targets = null;
+    if (ask !== targetsOf) { targetsOf = ask; targets = null; }
     if (!ask) return;
     void refreshTick;
-    api.fleetEntities({ kinds: ['target'], cluster: ask, sort: 'health', limit: 200 }).then((r) => { if (ask === uid) targets = r; }, (e) => { if (ask === uid) targets = { error: e }; });
+    api.fleetEntities({ kinds: ['target'], cluster: ask, sort: 'health', limit: 200 }).then((r) => { if (ask === uid) targets = keepEqual(targets, r); }, (e) => { if (ask === uid) targets = { error: e }; });
   });
   const isHub = $derived(!!uid && joins?.hub?.uid === uid);
   const state = $derived(summary ? clusterState(summary) : join?.state === 'pending' ? 'unknown' : 'unknown');

@@ -1,4 +1,5 @@
 <script>
+  import { keepEqual } from '../lib/keepEqual.ts';
   import { tick } from 'svelte';
   import Pager from './Pager.svelte';
   import { api } from '../lib/api.ts';
@@ -26,15 +27,17 @@
   let reachedError = $state('');
   let reading = $state(false);
   const asks = $derived(deliveryState === 'enabled' && !!service);
+  // A live tick re-asks in place: only another service clears the answer on screen (#600 P36d).
+  let reachedFor = '';
   $effect(() => {
     void refreshTick;
-    reachedAnswer = null;
+    if (service !== reachedFor) { reachedFor = service; reachedAnswer = null; }
     reachedError = '';
     if (!asks) { reading = false; return; }
     let live = true;
     reading = true;
     api.fleetEntityDetail('service', service, { reached: true }).then((d) => {
-      if (live) reachedAnswer = d.service?.changes ?? null;
+      if (live) reachedAnswer = keepEqual(reachedAnswer, d.service?.changes ?? null);
     }, (err) => {
       if (live) reachedError = err instanceof Error ? err.message : String(err);
     }).finally(() => { if (live) reading = false; });
@@ -42,6 +45,9 @@
   });
 
   const h = $derived(reachedAnswer ?? changes);
+  // Only the first read says so: a live tick re-reads under the times on screen and
+  // rewords nothing, so no line wraps and moves the page (#600 P36d).
+  const firstRead = $derived(reading && !reachedAnswer);
   const items = $derived(h?.items ?? []);
   const times = $derived(reachedAnswer?.times ?? changes?.times ?? 'not-read');
   const counts = $derived(Object.fromEntries(KINDS.map((k) => [k, items.filter((e) => e.kind === k).length])));
@@ -58,7 +64,7 @@
     return parts.join('; ');
   });
   function timesSentence() {
-    if (reading) return 'reading times from delivery records';
+    if (firstRead) return 'reading times from delivery records';
     if (times === 'read') return 'times from delivery records';
     if (times === 'partial') return h?.timesUnreadable?.length ? `times from the Stages read; not read in full: ${andList(h.timesUnreadable, 4)}` : `times from the Stages read${h?.timesReason ? `: ${h.timesReason}` : ''}`;
     if (times === 'hidden') return h?.timesReason || 'you may not read delivery records, so times are hidden';
@@ -78,7 +84,7 @@
   // A line without a time: not recorded only when the records were read; hidden
   // when the caller may not list Stages; not read otherwise (no delivery, or the
   // read failed), as the CLI says.
-  const noTime = $derived(reading ? 'reading times from delivery records' : times === 'hidden' ? 'time hidden'
+  const noTime = $derived(firstRead ? 'reading times from delivery records' : times === 'hidden' ? 'time hidden'
     : times === 'partial' ? 'time not recorded in the Stages read' : times === 'read' ? 'time not recorded' : 'time not read');
   // A capped preview's counts are of the changes shown, never the service's.
   const shown = $derived(h?.truncated ? ` in the ${formatCount(items.length)} shown` : '');

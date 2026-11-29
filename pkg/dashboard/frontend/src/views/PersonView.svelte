@@ -1,4 +1,5 @@
 <script>
+  import { keepEqual } from '../lib/keepEqual.ts';
   import { untrack } from 'svelte';
   import { api } from '../lib/api.ts';
   import { fleetTeamsUrl, fleetEntityUrl, deliveryStageUrl, hashForHref } from '../lib/router.ts';
@@ -27,7 +28,7 @@
     void refreshTick;
     const ask = `${id}@@${cursor}`;
     untrack(() => { error = null; });
-    api.fleetPerson(id, cursor).then((r) => { if (ask === `${id}@@${cursor}`) data = r; }, (e) => { if (ask === `${id}@@${cursor}`) error = e; });
+    api.fleetPerson(id, cursor).then((r) => { if (ask === `${id}@@${cursor}`) data = keepEqual(data, r); }, (e) => { if (ask === `${id}@@${cursor}`) error = e; });
   });
 
   const teams = $derived(data?.teams ?? []);

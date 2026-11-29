@@ -176,6 +176,15 @@ describe('decideViewState', () => {
     expect(decideViewState({ loading: true, itemCount: 0 })).toEqual({ kind: 'loading' });
   });
 
+  // An answer with no items is an answer: a poll over it keeps its empty state, so the
+  // page never swaps it for a skeleton and back (#600 P36d).
+  it('a poll over an empty answer keeps the empty state, and a failed one says so beside it', () => {
+    expect(decideViewState({ loading: true, itemCount: 0, filtered: true, knowledge: complete, answered: true }).kind).toBe('filtered-empty');
+    expect(decideViewState({ loading: true, itemCount: 0, knowledge: complete, answered: true }).kind).toBe('empty-fleet');
+    const err = new Error('down');
+    expect(decideViewState({ loading: false, itemCount: 0, error: err, knowledge: partial, answered: true })).toEqual({ kind: 'empty-unknown', knowledge: partial, refreshError: err });
+  });
+
   // Every product view is polled: App.loadGlobal() advances refreshTick on a timer and
   // each view re-runs its query. If an in-flight refresh outranks the data already on
   // screen, the whole page is replaced by a loading shell every few seconds -- the

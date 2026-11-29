@@ -1,4 +1,5 @@
 <script>
+  import { keepEqual } from '../lib/keepEqual.ts';
   import Listbox from '../lib/primitives/Listbox.svelte';
   import SearchField from '../lib/primitives/SearchField.svelte';
   import { onDestroy, untrack } from 'svelte';
@@ -126,7 +127,7 @@
     void refreshTick;
     let live = true;
     api.fleetClusters().then(
-      (j) => { if (live) { joins = j; joinsError = ''; } },
+      (j) => { if (live) { joins = keepEqual(joins, j); joinsError = ''; } },
       // Rows from an earlier read would pass for current, so only the error shows.
       (e) => { if (live) { joins = null; joinsError = e?.message || 'Pacto could not read the member clusters.'; } },
     );

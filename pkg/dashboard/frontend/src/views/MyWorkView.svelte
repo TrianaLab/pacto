@@ -10,6 +10,7 @@
   // lead. j and k move through the list; the map follows the focused problem. When nothing
   // needs you the map dims and "All clear" is the only text. Unknown is never all clear: a
   // partial snapshot or an item Pacto cannot judge withholds it.
+  import { keepEqual } from '../lib/keepEqual.ts';
   import { untrack } from 'svelte';
   import Button from '../lib/primitives/Button.svelte';
   import { api } from '../lib/api.ts';
@@ -49,6 +50,7 @@
   // Through a string, so who-is-looking arriving with the same filter reads nothing again.
   const sqKey = $derived(JSON.stringify(scoped));
   let attn = $state.raw(null);
+  let attnFor = ''; // the scope attn answers
   let held = $state.raw(null);
   let feed = $state.raw(null);
   let error = $state(null);
@@ -65,11 +67,15 @@
       api.fleetFeed({ window: '24h', pageSize: 200 }),
     ]);
     if (at !== seq) return;
-    attn = a.status === 'fulfilled' ? a.value : null;
+    // Equal answers keep their objects, so a live tick redraws nothing that did not move (#600 P36d).
+    // A failed refresh keeps what is on screen and says so; nothing swaps for an error.
+    // Another scope's answer never stands in for this one's.
+    attn = a.status === 'fulfilled' ? keepEqual(attnFor === key ? attn : null, a.value) : attnFor === key ? attn : null;
+    if (a.status === 'fulfilled') attnFor = key;
     error = a.status === 'rejected' ? a.reason : null;
     // A failed inbox or feed read costs only its group.
-    held = h.status === 'fulfilled' ? (h.value?.held ?? null) : null;
-    feed = f.status === 'fulfilled' ? f.value : null;
+    held = keepEqual(held, h.status === 'fulfilled' ? (h.value?.held ?? null) : null);
+    feed = keepEqual(feed, f.status === 'fulfilled' ? f.value : null);
     loaded = true;
   }
   $effect(() => { void refreshTick; const k = sqKey; untrack(() => load(k)); });
@@ -176,7 +182,7 @@
     <div class="mw-answer" data-testid="mywork-answer">
       {#if !loaded}
         <p class="page-answer t-body" role="status">Reading what needs you…</p>
-      {:else if error}
+      {:else if error && !attn}
         <p class="page-answer t-body" role="alert">What needs you could not load: {error.message || error}</p>
       {:else if allClear}
         <p class="page-answer t-body mw-clear" role="status" data-testid="mywork-all-clear"><span aria-hidden="true">✓</span> <strong>All clear</strong> <span class="t-meta">· as of {formatDateTime(asOf)}</span></p>
@@ -190,6 +196,7 @@
         <p class="page-answer t-body">Nothing found that needs you, but Pacto cannot tell for sure: {degradedSourceSummary(knowledge) || 'the snapshot is incomplete'}.
           <span class="t-meta">· as of {formatDateTime(asOf)}{#if counts?.total} · <a href={fleetSourcesUrl()}>{formatCount(counts.available ?? 0)} of {formatCount(counts.total)} sources current</a>{/if}</span></p>
       {/if}
+      {#if error && attn}<p class="t-meta" role="alert" data-testid="mywork-stale">The last refresh failed, so this may be out of date.</p>{/if}
     </div>
   {/snippet}
 

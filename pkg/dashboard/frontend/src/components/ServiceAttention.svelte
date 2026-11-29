@@ -5,7 +5,9 @@
   // finding type is one drill story), the code, the sentence, where it was seen and the
   // next action. The findings on its targets follow with their contract path. A list
   // that could not be read says so: unknown, never "nothing needs attention".
+  import { keepEqual } from '../lib/keepEqual.ts';
   import { api } from '../lib/api.ts';
+  import { stableKeys } from '../lib/stableKeys.ts';
   import { drillId } from '../lib/drill.ts';
   import { hashHref } from '../lib/hashQuery.svelte.ts';
   import { attentionCategoryLabel } from '../lib/entityLabels.ts';
@@ -32,10 +34,11 @@
     let live = true;
     // A read that throws (an older host, a stub) is a failed read, never an empty list.
     Promise.resolve().then(() => api.fleetAttention({ service: key, limit: LIMIT }))
-      .then((r) => { if (live) { answer = r; failed = false; } }, () => { if (live) failed = true; });
+      .then((r) => { if (live) { answer = keepEqual(answer, r); failed = false; } }, () => { if (live) failed = true; });
     return () => { live = false; };
   });
   const items = $derived(answer?.items ?? []);
+  const itemKeys = $derived(stableKeys(items, (it) => `${it.code}|${it.entity?.key}`));
   const total = $derived(answer?.total ?? items.length);
   const fs = $derived(findings?.items ?? []);
   const contact = $derived(ownerContact(contacts));
@@ -65,7 +68,7 @@
   {/if}
   {#if items.length}
     <ul class="sa-list">
-      {#each items as it, i (`${it.code}|${it.entity?.key}|${i}`)}
+      {#each items as it, i (itemKeys[i])}
         <li class="sa-row" data-testid="service-attention-item" data-code={it.code}>
           <ProblemGlyph state={GLYPH_STATE[it.severity] ?? 'unknown'} subject={it.entity?.label || it.entity?.key} reason={it.reason || it.summary} href={hashHref({ drill: drillId(it), dp: null })} />
           <div class="sa-body">

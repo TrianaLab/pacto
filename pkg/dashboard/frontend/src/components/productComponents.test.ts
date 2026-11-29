@@ -560,8 +560,12 @@ describe('PageHeader', () => {
     expect(age()).toBe('Loading another page…');
   });
   it('says a poll is checking when no page turn is in flight', () => {
-    comp = mount(PageHeader, { target, props: { title: 'Services', revalidating: true } });
+    comp = mount(PageHeader, { target, props: { title: 'Services', revalidating: true, asOf: '2026-11-29T10:00:00Z' } });
     expect(age()).toBe('Checking for changes…');
+  });
+  it('adds no line for a poll on a page with no age, so a live tick moves nothing', () => {
+    comp = mount(PageHeader, { target, props: { title: 'Change', revalidating: true } });
+    expect(age()).toBeUndefined();
   });
   it('marks an inferred entity name with its source beside the title', () => {
     comp = mount(PageHeader, { target, props: { ref: { kind: 'service', key: 'd/payments', label: 'payments', nameInferred: { field: 'service.name', value: 'payments', source: 'chart/Chart.yaml:2' } } } });

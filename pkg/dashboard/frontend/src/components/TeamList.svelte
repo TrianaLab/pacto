@@ -5,6 +5,7 @@
   // services against the busiest team on the page) and the reason it needs attention
   // in words, fifty to a page. Each row opens the team's owner page. The search and the
   // page live in the URL (tq, toffset), so Back returns to them.
+  import { keepEqual } from '../lib/keepEqual.ts';
   import { api } from '../lib/api.ts';
   import { fleetEntityUrl } from '../lib/router.ts';
   import { hashParam, hashHref } from '../lib/hashQuery.svelte.ts';
@@ -24,7 +25,7 @@
     void refreshTick;
     const q = { kinds: ['owner'], text: tq || undefined, sort: 'health', offset: off || undefined, limit: PER };
     const key = (ask = JSON.stringify(q));
-    api.fleetEntities(q).then((r) => { if (key === ask) page = r; }, (e) => { if (key === ask) page = { error: e }; });
+    api.fleetEntities(q).then((r) => { if (key === ask) page = keepEqual(page, r); }, (e) => { if (key === ask) page = { error: e }; });
   });
   const rows = $derived(page?.entities ?? []);
   const most = $derived(Math.max(1, ...rows.map((r) => r.services ?? 0)));
