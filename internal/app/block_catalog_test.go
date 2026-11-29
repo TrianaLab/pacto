@@ -680,3 +680,27 @@ func TestCatalogRewriteLongestRefFirst(t *testing.T) {
 		t.Fatalf("%s %s", c.Configurations[0].Ref, c.Dependencies[0].Ref)
 	}
 }
+
+// catalogHeadFails is a registry client whose Head of a reference holding at fails.
+type catalogHeadFails struct {
+	*publish.Client
+	at string
+}
+
+func (h catalogHeadFails) Head(ctx context.Context, ref string) (*publish.Remote, error) {
+	if strings.Contains(ref, h.at) {
+		return nil, errors.New("head down")
+	}
+	return h.Client.Head(ctx, ref)
+}
+
+// TestCatalogKeptRevisionUnreadableRefuses: whether a kept repository holds
+// the pack's revision is read, never assumed: an unreadable answer refuses.
+func TestCatalogKeptRevisionUnreadableRefuses(t *testing.T) {
+	e := newCatEnv(t, false)
+	e.pushBundle(t, e.registry+"/postgresql", "0.1.0", "pactoVersion: \"2.5\"\nservice:\n  name: postgresql\n  version: 0.1.0\n", nil)
+	e.svc.sys.publishRegistry = func() publish.Registry { return catalogHeadFails{e.reg.(*publish.Client), "/acme/postgresql@"} }
+	if _, err := e.svc.BlockKernel().PlanChange(e.ctx(t), e.change()); !isRefusal(err, refusal.RegistryUnreadable) {
+		t.Fatal(err)
+	}
+}

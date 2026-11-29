@@ -84,3 +84,18 @@ func (heldPlanner) Plan(context.Context, Change) (Plan, error) {
 }
 
 func (heldPlanner) Publish(context.Context, Plan, Approval) (Ref, error) { return Ref{}, nil }
+
+// TestProfileError: the chart's profiles, alone or comma separated, and
+// none read are accepted; any other name is refused with the accepted ones.
+func TestProfileError(t *testing.T) {
+	for _, ok := range []string{"", "idp", "default", "hardened,idp"} {
+		if why := ProfileError(ok); why != "" {
+			t.Errorf("%q: %s", ok, why)
+		}
+	}
+	for _, bad := range []string{"IDP", "platform", "idp,ipd", "idp,"} {
+		if why := ProfileError(bad); why == "" {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}

@@ -1054,3 +1054,9 @@ func TestConsumeSnippetOmitsDefaultHoldingWriteOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestVersionedRefWithoutVersion(t *testing.T) {
+	if got := versionedRef("oci://r/pg", ""); got != "oci://r/pg" {
+		t.Errorf("got %q", got)
+	}
+}
