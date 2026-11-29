@@ -112,3 +112,40 @@ func TestKernelRefusesDeletingAnOfferingInUse(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestBlockUsesCountsObservedCallers: a caller Pacto observed or inferred
+// (no declared dependency, so no range) uses the service for a delete and
+// for a retire of any version; one that declares a range is judged by it,
+// a hidden or self edge counts nothing here,
+// and a fleet that holds no such service is unknown.
+func TestBlockUsesCountsObservedCallers(t *testing.T) {
+	snap := usesSnapshot()
+	pay, checkout, gone := fleet.NewServiceKeyDomain("reg.io/acme", "pay"), fleet.NewServiceKey("checkout"), fleet.NewServiceKey("gone")
+	snap.Services[checkout] = &fleet.ServiceRecord{Key: checkout, Name: "checkout"}
+	call := func(from fleet.ServiceKey, prov string) fleet.Relationship {
+		return fleet.Relationship{FromService: from, ToService: pay, Type: fleet.RelationshipDependency, Provenance: prov}
+	}
+	hidden := call(checkout, fleet.ProvenanceObserved)
+	hidden.Hidden = true
+	snap.Relationships = append(snap.Relationships, call(checkout, fleet.ProvenanceObserved), call(pay, fleet.ProvenanceObserved), hidden,
+		call(fleet.NewServiceKey("orders"), fleet.ProvenanceObserved))
+	snap.InferredRelationships = []fleet.Relationship{call(gone, fleet.ProvenanceInferred)}
+	snap.UncontractedCallers = []fleet.UncontractedCaller{{Caller: "k8s:shop/web", ToService: pay}, {Caller: "k8s:x/y", ToService: checkout}}
+	s := NewService(nil, nil)
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}})
+	uses, err := s.blockUses(ctx, block.KindService, block.Ref{Repo: "reg.io/acme/pay", Version: "3.0.0"})
+	var names []string
+	for _, u := range uses {
+		names = append(names, u.Service)
+	}
+	if err != nil || !slices.Equal(names, []string{"checkout", "gone", "k8s:shop/web"}) {
+		t.Fatalf("%v %v", names, err)
+	}
+	// A caller that declares a range is judged by it, and named once.
+	if uses, err := s.blockUses(ctx, block.KindService, block.Ref{Repo: "reg.io/acme/pay"}); err != nil || len(uses) != 5 {
+		t.Fatalf("%+v %v", uses, err)
+	}
+	if _, err := s.blockUses(ctx, block.KindService, block.Ref{Repo: "reg.io/acme/nope"}); err == nil || !strings.Contains(err.Error(), "holds no service") {
+		t.Fatal(err)
+	}
+}

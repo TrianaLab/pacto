@@ -16,9 +16,11 @@ import (
 // declare request's fleet, else the fleet the block's registry publishes):
 // the consumers of an offering's providers, or of a service, keeping, when
 // r names a version to retire, those whose range accepts it and no other
-// version. A consumer the view hides is counted, never named, and so is a
-// provider of the offering it hides. A fleet read in part for any other
-// reason is an error: who uses the block is then unknown.
+// version, and every caller observed or inferred to call them, whose range
+// is unknown, so it counts for a delete and a retire. A consumer the view
+// hides is counted, never named, and so is a provider of the offering it
+// hides. A fleet read in part for any other reason, or one that holds no
+// such service, is an error: who uses the block is then unknown.
 func (s *Service) blockUses(ctx context.Context, kind block.Kind, r block.Ref) ([]block.Use, error) {
 	snap := blockCaller(ctx).Declare.Fleet
 	if snap == nil {
@@ -32,6 +34,9 @@ func (s *Service) blockUses(ctx context.Context, kind block.Kind, r block.Ref) (
 	}
 	q, name := fleet.NewQuery(snap), path.Base(r.Repo)
 	providers, hidden := []fleet.ServiceKey{fleet.NewServiceKeyDomain(contract.OCIDomain(r.Repo), name)}, 0
+	if kind == block.KindService && snap.Services[providers[0]] == nil {
+		return nil, errors.New("the fleet holds no service " + string(providers[0]))
+	}
 	if kind == block.KindOffering {
 		providers, hidden = nil, q.HiddenProviders(name)
 		for _, svc := range snap.Services {
@@ -41,8 +46,11 @@ func (s *Service) blockUses(ctx context.Context, kind block.Kind, r block.Ref) (
 		}
 	}
 	var out []block.Use
-	for _, n := range consumersOf(q, snap, providers, kind == block.KindService && r.Version != "", r.Version) {
-		out = append(out, block.Use{Service: n})
+	names := consumersOf(q, snap, providers, kind == block.KindService && r.Version != "", r.Version)
+	for _, n := range slices.Concat(names, callersOf(snap, providers)) {
+		if !slices.ContainsFunc(out, func(u block.Use) bool { return u.Service == n }) {
+			out = append(out, block.Use{Service: n})
+		}
 	}
 	for range hidden + q.HiddenDependentsOf(providers) {
 		out = append(out, block.Use{Hidden: true})
@@ -64,6 +72,39 @@ func consumersOf(q *fleet.Query, snap *fleet.FleetSnapshot, providers []fleet.Se
 	}
 	slices.Sort(names)
 	return names
+}
+
+// callersOf is who calls providers by what Pacto observed or inferred and
+// declares no dependency on them: the services at the other end of an
+// observed or inferred edge the view shows, and the callers no contract
+// describes, sorted. None declares a range, so none says it accepts another
+// version; a caller that declares one is judged by it (consumersOf).
+func callersOf(snap *fleet.FleetSnapshot, providers []fleet.ServiceKey) []string {
+	declared := map[[2]fleet.ServiceKey]bool{}
+	for _, rel := range snap.Relationships {
+		if rel.Provenance == fleet.ProvenanceDeclared {
+			declared[[2]fleet.ServiceKey{rel.FromService, rel.ToService}] = true
+		}
+	}
+	var names []string
+	for _, rel := range slices.Concat(snap.Relationships, snap.InferredRelationships) {
+		if rel.Provenance == fleet.ProvenanceDeclared || rel.Hidden || rel.FromService == rel.ToService || !slices.Contains(providers, rel.ToService) ||
+			declared[[2]fleet.ServiceKey{rel.FromService, rel.ToService}] {
+			continue
+		}
+		name := string(rel.FromService)
+		if rec := snap.Services[rel.FromService]; rec != nil {
+			name = rec.Name
+		}
+		names = append(names, name)
+	}
+	for _, c := range snap.UncontractedCallers {
+		if slices.Contains(providers, c.ToService) {
+			names = append(names, c.Caller)
+		}
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
 // readGap is why snap may miss a use, "" when it is complete or misses only
