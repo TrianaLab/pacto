@@ -179,71 +179,97 @@ func (rd Reader) Read(f Filter, visible func(object string) bool) (Page, error) 
 	if err != nil {
 		return Page{}, err
 	}
-	limit := min(cmp.Or(f.Limit, DefaultLimit), MaxLimit)
-	sets := f.sets()
-	counts := [nFilters]map[string]int{}
-	for i := range counts {
-		counts[i] = map[string]int{}
+	t := &tally{f: f, sets: f.sets(), visible: visible, after: after, limit: min(cmp.Or(max(f.Limit, 0), DefaultLimit), MaxLimit),
+		days: map[int64]int{}, p: Page{Completeness: Complete}}
+	for i := range t.counts {
+		t.counts[i] = map[string]int{}
 	}
-	days := map[int64]int{}
-	p := Page{Completeness: Complete}
-	var top []Event
 	for _, host := range rd.registries() {
-		st := RegistryState{Registry: host, State: RegistryRead}
-		cov := rd.Index.Visit(ociindex.Query{Registry: host}, func(e *ociindex.Entry, dangling bool) bool {
-			st.Events++
-			if visible != nil && e.Object != "" && !visible(e.Object) {
-				if f.fails(sets, e, dangling) == 0 {
-					p.Hidden++
-				}
-				return true
-			}
-			mask := f.fails(sets, e, dangling)
-			for i, v := range facetValues(e) {
-				if mask&^(1<<i) == 0 && v != "" {
-					counts[i][v]++
-				}
-			}
-			if dangling && mask&^(1<<fVerdict) == 0 {
-				counts[fVerdict][FilterDangling]++
-			}
-			if mask&^(1<<fTime) == 0 && !e.Time.IsZero() {
-				days[e.Time.Unix()/86400]++
-			}
-			if mask == 0 {
-				p.Total++
-				if after.admits(e) {
-					top = keep(top, e, dangling, limit+1)
-				}
-			}
-			return true
-		})
-		if !cov.Complete {
-			st.State, st.Reasons, p.Completeness = RegistryUnknown, cov.Unknown, Partial
-		}
-		st.AsOf = cov.AsOf
-		if !st.AsOf.IsZero() && (p.AsOf.IsZero() || st.AsOf.Before(p.AsOf)) {
-			p.AsOf = st.AsOf
-		}
-		p.Registries = append(p.Registries, st)
+		t.registry(rd.Index, host)
 	}
-	if len(top) > limit {
-		top = top[:limit]
-		p.Next = cursorOf(top[limit-1])
+	return t.page(), nil
+}
+
+// tally is one Read: one pass over the window counts the facets, the days
+// and the total, and keeps the page.
+type tally struct {
+	f       Filter
+	sets    [nFilters]map[string]bool
+	visible func(string) bool
+	after   *cursor
+	limit   int
+	counts  [nFilters]map[string]int
+	days    map[int64]int
+	top     []Event
+	p       Page
+}
+
+// registry reads one registry host's window and records its state.
+func (t *tally) registry(ix *ociindex.Index, host string) {
+	st := RegistryState{Registry: host, State: RegistryRead}
+	cov := ix.Visit(ociindex.Query{Registry: host}, func(e *ociindex.Entry, dangling bool) bool {
+		st.Events++
+		t.add(e, dangling)
+		return true
+	})
+	if !cov.Complete {
+		st.State, st.Reasons, t.p.Completeness = RegistryUnknown, cov.Unknown, Partial
+	}
+	st.AsOf = cov.AsOf
+	if !st.AsOf.IsZero() && (t.p.AsOf.IsZero() || st.AsOf.Before(t.p.AsOf)) {
+		t.p.AsOf = st.AsOf
+	}
+	t.p.Registries = append(t.p.Registries, st)
+}
+
+// add counts one entry: in every facet whose own filter is the only one it
+// fails, in the days when only time refuses it, and in the page when none does.
+func (t *tally) add(e *ociindex.Entry, dangling bool) {
+	mask := t.f.fails(t.sets, e, dangling)
+	if t.visible != nil && e.Object != "" && !t.visible(e.Object) {
+		if mask == 0 {
+			t.p.Hidden++
+		}
+		return
+	}
+	for i, v := range facetValues(e) {
+		if mask&^(1<<i) == 0 && v != "" {
+			t.counts[i][v]++
+		}
+	}
+	if dangling && mask&^(1<<fVerdict) == 0 {
+		t.counts[fVerdict][FilterDangling]++
+	}
+	if mask&^(1<<fTime) == 0 && !e.Time.IsZero() {
+		t.days[e.Time.Unix()/86400]++
+	}
+	if mask == 0 {
+		t.p.Total++
+		if t.after.admits(e) {
+			t.top = keep(t.top, e, dangling, t.limit+1)
+		}
+	}
+}
+
+func (t *tally) page() Page {
+	p, top, f := t.p, t.top, t.f
+	if len(top) > t.limit {
+		top = top[:t.limit]
+		p.Next = cursorOf(top[t.limit-1])
 	}
 	if p.Events = top; top == nil {
 		p.Events = []Event{}
 	}
 	p.Facets = Facets{
-		Registries: facet(counts[fRegistry], f.Registries), Kinds: facet(counts[fKind], f.Kinds),
-		Actions: facet(counts[fAction], f.Actions), Actors: facet(counts[fActor], f.Actors),
-		Objects: facet(counts[fObject], f.Objects), Verdicts: facet(counts[fVerdict], f.Verdicts),
+		Registries: facet(t.counts[fRegistry], f.Registries), Kinds: facet(t.counts[fKind], f.Kinds),
+		Actions: facet(t.counts[fAction], f.Actions), Actors: facet(t.counts[fActor], f.Actors),
+		Objects: facet(t.counts[fObject], f.Objects), Verdicts: facet(t.counts[fVerdict], f.Verdicts),
 	}
 	p.Buckets = []Bucket{}
-	for _, d := range sortedKeys(days) {
-		p.Buckets = append(p.Buckets, Bucket{Day: time.Unix(d*86400, 0).UTC(), Count: days[d]})
+	for _, d := range sortedKeys(t.days) {
+		p.Buckets = append(p.Buckets, Bucket{Day: time.Unix(d*86400, 0).UTC(), Count: t.days[d]})
 	}
-	return p, nil
+	return p
 }
 
 // registries are the registry hosts of the paths, sorted and once each.

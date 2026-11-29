@@ -9,6 +9,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
 	"github.com/trianalab/pacto/v4/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -109,6 +110,8 @@ type FleetOptions struct {
 	Reached ReachedReader
 	// Stats registers pacto_stats; nil omits it.
 	Stats StatsProvider
+	// Audit registers pacto_fleet_audit over the Audit log; nil omits it.
+	Audit *auditlog.Reader
 	// Clusters registers pacto_cluster_list and counts the pending member
 	// clusters in pacto_capabilities; nil omits both.
 	Clusters ClustersProvider
@@ -214,6 +217,9 @@ func registerFleetTools(server *mcpsdk.Server, src FleetQuerySource, opts FleetO
 	}
 	if opts.Stats != nil {
 		addTool(server, statsTool(), statsHandler(src, opts.View, opts.Stats))
+	}
+	if opts.Audit != nil {
+		addTool(server, fleetAuditTool(), fleetAuditHandler(src, opts.View, opts.Audit))
 	}
 	if opts.Clusters != nil {
 		addTool(server, clusterListTool(), clusterListHandler(opts.Clusters))

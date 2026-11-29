@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -44,7 +45,7 @@ func mountDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos [
 	if !v.GetBool("dashboard.mcp") {
 		return "", nil
 	}
-	outside, err := newDashboardMCP(v, svc, version, repos, id, src, prov, d)
+	outside, err := newDashboardMCP(v, svc, version, repos, id, src, prov, d, opts.Audit)
 	if err != nil {
 		return "", err
 	}
@@ -101,7 +102,7 @@ func dashboardMCPCreator(v *viper.Viper, svc *app.Service, fleet *pactomcp.Fleet
 // request carries a bearer the handlers verify themselves, so they mount
 // outside the session guard (dashboard.Options.Outside).
 func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []string, id *dashboardIdentity, src pactomcp.FleetQuerySource,
-	prov *app.ProvenanceChecker, d deps) (map[string]http.Handler, error) {
+	prov *app.ProvenanceChecker, d deps, audit *auditlog.Reader) (map[string]http.Handler, error) {
 	issuer, resource, exchange := v.GetString("dashboard.oidc-issuer-url"), v.GetString("dashboard.mcp-url"), v.GetString("dashboard.mcp-exchange-audience")
 	if err := checkDashboardMCP(id, issuer, resource, exchange); err != nil {
 		return nil, err
@@ -113,7 +114,7 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 	rm := remoteMCP{version: version, auth: a, cluster: id.cluster, newClient: d.dynamicFor,
 		claims: claimsFlags(func(name string) string { return v.GetString("dashboard." + name) })}
 	rm.modes = pactomcp.Modes{Transport: "http", Fleet: &pactomcp.FleetMode{Src: src, Opts: pactomcp.FleetOptions{
-		View: viewerFleetView(id.viewer), Impact: dashboardMCPImpact(svc, prov), DashboardURL: strings.TrimSuffix(resource, "/mcp")}}}
+		View: viewerFleetView(id.viewer), Impact: dashboardMCPImpact(svc, prov), DashboardURL: strings.TrimSuffix(resource, "/mcp"), Audit: audit}}}
 	rm.authoring = dashboardAuthoring(v, svc, repos, rm.modes.Fleet, id.policyNS)
 	if rm.authoring.CreateService, err = dashboardMCPCreator(v, svc, rm.modes.Fleet, id.trust); err != nil {
 		return nil, err

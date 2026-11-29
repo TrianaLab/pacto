@@ -4,6 +4,66 @@
  */
 
 export interface paths {
+    "/api/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Audit log
+         * @description Every artifact and referrer Pacto stored across the connected registries, newest first, as the registry index holds them: filtered by sets of values per field, cursor-paged, with the facets, the daily volume and each registry's completeness. An unreachable registry is unknown, never empty. Events naming a service outside the caller's view are counted in hidden and never named.
+         */
+        get: operations["get-audit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export the Audit log
+         * @description Exactly the events the filters select, every page, as NDJSON or CSV; each row carries its digest and signature verdict so pacto fleet audit verify re-checks it against the registries. More than 100000 events is refused: narrow the filters.
+         */
+        get: operations["export-audit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify an Audit log event again
+         * @description Re-reads one event from its registry: whether the manifest is still there and its signature verdict now. Reads only.
+         */
+        post: operations["verify-audit-event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/capabilities": {
         parameters: {
             query?: never;
@@ -1426,6 +1486,114 @@ export interface components {
             name: string;
             sources: components["schemas"]["ServiceSourceData"][] | null;
         };
+        AuditVerifyInputBody: {
+            digest: string;
+            registry: string;
+            repository: string;
+            /** @description The verdict the page shows, compared with the one read now */
+            verdict: string;
+        };
+        AuditVerifyOutputBody: {
+            /** @description When it was read */
+            asOf: string;
+            /** @description The event still holds: present with the same verdict */
+            held: boolean;
+            /** @description The manifest is still in its repository */
+            present: boolean;
+            /**
+             * @description The signature verdict now
+             * @enum {string}
+             */
+            verdict: "verified" | "unsigned" | "invalid" | "untrusted" | "unknown";
+            /** @description Why it does not hold, in words */
+            why?: string;
+        };
+        "Auditlog.Bucket": {
+            /** Format: int64 */
+            count: number;
+            /** Format: date-time */
+            day: string;
+        };
+        "Auditlog.Count": {
+            /** Format: int64 */
+            count: number;
+            value: string;
+        };
+        "Auditlog.Event": {
+            /** @description What happened (io.pacto.action) */
+            action?: string;
+            /** @description Who did it (io.pacto.actor), an agent on behalf of a person when so */
+            actor?: string;
+            /** @description The subject is not in its repository: deleted or never pushed */
+            dangling?: boolean;
+            /** @description The whole manifest digest */
+            digest: string;
+            /** @description Artifact type, or media type when there is none */
+            kind: string;
+            /** @description The service or block it is about (io.pacto.object) */
+            object?: string;
+            /** @description Registry host */
+            registry: string;
+            /** @description Repository inside the registry */
+            repository: string;
+            /** @description The digest this referrer refers to; empty for an artifact */
+            subject?: string;
+            /** @description Tags naming the manifest, the version among them */
+            tags?: string[] | null;
+            /**
+             * Format: date-time
+             * @description When the artifact says it was created (org.opencontainers.image.created); zero when it says nothing
+             */
+            time: string;
+            /**
+             * @description Signature verdict from the installation's trust verifier
+             * @enum {string}
+             */
+            verdict: "verified" | "unsigned" | "invalid" | "untrusted" | "unknown";
+        };
+        "Auditlog.Facets": {
+            actions: components["schemas"]["Auditlog.Count"][] | null;
+            actors: components["schemas"]["Auditlog.Count"][] | null;
+            kinds: components["schemas"]["Auditlog.Count"][] | null;
+            objects: components["schemas"]["Auditlog.Count"][] | null;
+            registries: components["schemas"]["Auditlog.Count"][] | null;
+            verdicts: components["schemas"]["Auditlog.Count"][] | null;
+        };
+        "Auditlog.Page": {
+            /** Format: date-time */
+            asOf?: string;
+            buckets: components["schemas"]["Auditlog.Bucket"][] | null;
+            /** @enum {string} */
+            completeness: "complete" | "partial";
+            events: components["schemas"]["Auditlog.Event"][] | null;
+            facets: components["schemas"]["Auditlog.Facets"];
+            /** Format: int64 */
+            hidden: number;
+            next?: string;
+            registries: components["schemas"]["Auditlog.RegistryState"][] | null;
+            /** Format: int64 */
+            total: number;
+        };
+        "Auditlog.RegistryState": {
+            /**
+             * Format: date-time
+             * @description The oldest successful read among its repositories
+             */
+            asOf?: string;
+            /**
+             * Format: int64
+             * @description Events of this registry inside the window, before any filter
+             */
+            events: number;
+            /** @description Why its part is unknown, per repository */
+            reasons?: string[] | null;
+            registry: string;
+            /**
+             * @description read: every repository was read; unknown: one was not, and its events are missing, never none
+             * @enum {string}
+             */
+            state: "read" | "unknown";
+        };
         AutonomyBlocker: {
             fix?: components["schemas"]["BlockerFix"];
             /** @description missing-contract, undeclared-range, unlabelled-apply-ref, no-observed-digest, no-record-store, needs-verified, needs-cleared-breaking, incident or partial-graph */
@@ -1547,6 +1715,8 @@ export interface components {
             cancelled: string;
         };
         CapabilitiesOutputBody: {
+            /** @description The Audit log is served, at the dashboard route #/audit */
+            auditLog: boolean;
             /** @description What this caller's Kubernetes permissions leave out of the fleet views */
             auth: components["schemas"]["CapabilityAuth"];
             /** @description This caller can plan creating a service from a golden path: the host creates and knows who the caller is */
@@ -11253,6 +11423,165 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "get-audit": {
+        parameters: {
+            query?: {
+                /** @description Registry hosts, comma-separated; empty is every registry */
+                registry?: string[] | null;
+                /** @description Repositories inside the registries, comma-separated */
+                repository?: string[] | null;
+                /** @description Artifact types, comma-separated */
+                kind?: string[] | null;
+                /** @description Actions (io.pacto.action), comma-separated */
+                action?: string[] | null;
+                /** @description Actors (io.pacto.actor), comma-separated */
+                actor?: string[] | null;
+                /** @description Services or blocks (io.pacto.object), comma-separated */
+                object?: string[] | null;
+                /** @description Signature verdicts, comma-separated: verified, unsigned, invalid, untrusted, unknown, or dangling for referrers whose subject is gone */
+                verdict?: string[] | null;
+                /** @description RFC 3339 time, inclusive */
+                since?: string;
+                /** @description RFC 3339 time, exclusive */
+                until?: string;
+                /** @description A digest, or name@version, the events contain */
+                q?: string;
+                /** @description Events per page */
+                limit?: number;
+                /** @description The next cursor of the previous page */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Auditlog.Page"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "export-audit": {
+        parameters: {
+            query?: {
+                /** @description Registry hosts, comma-separated; empty is every registry */
+                registry?: string[] | null;
+                /** @description Repositories inside the registries, comma-separated */
+                repository?: string[] | null;
+                /** @description Artifact types, comma-separated */
+                kind?: string[] | null;
+                /** @description Actions (io.pacto.action), comma-separated */
+                action?: string[] | null;
+                /** @description Actors (io.pacto.actor), comma-separated */
+                actor?: string[] | null;
+                /** @description Services or blocks (io.pacto.object), comma-separated */
+                object?: string[] | null;
+                /** @description Signature verdicts, comma-separated: verified, unsigned, invalid, untrusted, unknown, or dangling for referrers whose subject is gone */
+                verdict?: string[] | null;
+                /** @description RFC 3339 time, inclusive */
+                since?: string;
+                /** @description RFC 3339 time, exclusive */
+                until?: string;
+                /** @description A digest, or name@version, the events contain */
+                q?: string;
+                /** @description Export format */
+                format?: "ndjson" | "csv";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Content-Type"?: string;
+                    "X-Pacto-Rows"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "verify-audit-event": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuditVerifyInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditVerifyOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
     capabilities: {
         parameters: {
             query?: never;

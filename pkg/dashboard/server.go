@@ -25,6 +25,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
@@ -153,6 +154,13 @@ type Options struct {
 	Stats func(ctx context.Context, services []string) (stats.RecordSet, error)
 	// StatsRegistry is the stats repository Stats reads, shown on the page.
 	StatsRegistry string
+	// Audit reads the Audit log over the registry index the host keeps
+	// current. Nil serves no /api/audit routes and capabilities.auditLog is
+	// false.
+	Audit *auditlog.Reader
+	// AuditCheck re-reads one Audit log event from its registry for Verify
+	// again; nil serves no /api/audit/verify.
+	AuditCheck auditlog.Checker
 	// ClusterJoins lists the member clusters of this hub as the request's
 	// reader may see them; it also counts the pending ones in
 	// capabilities.installation. Nil serves no /api/fleet/clusters.
@@ -418,6 +426,7 @@ func (s *Server) RegisterOperations(api huma.API) {
 	s.registerHistoryOperations(api)
 	s.registerDeliveryOperations(api)
 	s.registerStatsOperations(api)
+	s.registerAuditOperations(api)
 	s.registerClusterOperations(api)
 	// A live host registers only the refusal components of what it serves;
 	// TestOpenAPIRefusalEnumIsCatalog holds the full export to all of them.

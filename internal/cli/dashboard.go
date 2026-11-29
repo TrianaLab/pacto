@@ -215,6 +215,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 				DeliveryNamespace: deliveryNarrowing(namespaces),
 			}
 			opts.Stats, opts.StatsRegistry = dashboardStats(cmd, svc)
+			opts.Audit, opts.AuditCheck = dashboardAudit(cmd.Context(), repos, opts.StatsRegistry, provenanceVerdict(fopts.Provenance))
 			identity.options(&opts)
 			opts.Declare = declarer
 			opts.CreateService, opts.PortalCreateURL = newDashboardCreator(declarer), portalCreateURL(v)

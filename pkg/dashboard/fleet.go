@@ -37,6 +37,7 @@ type capabilitiesOutput struct {
 		MiraURL  string         `json:"miraURL,omitempty" doc:"Mira's address, to link health-check citations and open a service in Mira"`
 		Portal   *Portal        `json:"portal,omitempty" doc:"The organization's portal each entity page links to; absent when none is configured"`
 		Stats    bool           `json:"stats" doc:"The Metrics page has a stats repository to read"`
+		AuditLog bool           `json:"auditLog" doc:"The Audit log is served, at the dashboard route #/audit"`
 		Declare  bool           `json:"declare" doc:"This caller can plan declaring an inferred service: the host declares and knows who the caller is"`
 		// DeclareTemplate is Declare for a golden path a catalog holds.
 		DeclareTemplate bool `json:"declareTemplate" doc:"This caller may accept a golden path a catalog holds: on a shared host, update pactos in the installation namespace"`
@@ -103,6 +104,7 @@ func (s *Server) capabilities(ctx context.Context, _ *struct{}) (*capabilitiesOu
 	out.Body.MiraURL = s.opts.MiraURL
 	out.Body.Portal = s.opts.Portal
 	out.Body.Stats = s.opts.Stats != nil
+	out.Body.AuditLog = s.opts.Audit != nil
 	// A sign-in link session is refused by every declare route.
 	out.Body.Declare = s.opts.Declare != nil && s.declares(ctx) && !s.authState(ctx).FleetOnly
 	out.Body.DeclareTemplate = out.Body.Declare && s.opts.Declare.MayDeclareTemplate(ctx)

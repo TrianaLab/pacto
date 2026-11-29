@@ -68,6 +68,9 @@ var httpBudgets = []httpBudget{
 	{"get-stats", 250_000, 300, 900, func(scaleKeys) string { return "/api/stats" }},
 	// The Overview's read.
 	{"get-stats", 250_000, 300, 900, func(scaleKeys) string { return "/api/stats?window=90d" }},
+	{"get-audit", 250_000, 300, 900, func(scaleKeys) string { return "/api/audit?limit=100" }},
+	{"get-audit", 250_000, 300, 900, func(k scaleKeys) string { return "/api/audit?action=approved,promoted&object=" + url.QueryEscape(k.service) }},
+	{"export-audit", 4_000_000, 1000, 3000, func(scaleKeys) string { return "/api/audit/export?action=promoted" }},
 	{"get-stats-records", 250_000, 300, 900, func(scaleKeys) string { return "/api/stats/records?metric=clear" }},
 	// Delivery reads, behind the large fake world of scale_test.go.
 	{"delivery-caller", 20_000, 50, 50, func(scaleKeys) string { return "/api/delivery/caller" }},

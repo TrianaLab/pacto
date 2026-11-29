@@ -1,0 +1,227 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/spf13/viper"
+	"oras.land/oras-go/v2/errdef"
+
+	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/ociindex"
+)
+
+// auditFake lists every manifest of a path by tag; a path in down fails.
+type auditFake struct {
+	tags map[string]map[string]ociindex.Descriptor
+	down map[string]bool
+}
+
+func (f auditFake) Tags(_ context.Context, path string, fn func([]string) error) error {
+	if f.down[path] {
+		return errors.New("unreachable")
+	}
+	var names []string
+	for t := range f.tags[path] {
+		names = append(names, t)
+	}
+	return fn(names)
+}
+
+func (f auditFake) Manifest(_ context.Context, path, ref string) (ociindex.Descriptor, error) {
+	if f.down[path] {
+		return ociindex.Descriptor{}, errors.New("unreachable")
+	}
+	for t, d := range f.tags[path] {
+		if t == ref || d.Digest == ref {
+			return d, nil
+		}
+	}
+	return ociindex.Descriptor{}, fmt.Errorf("%s: %w", ref, errdef.ErrNotFound)
+}
+
+func (auditFake) Referrers(context.Context, string, string, func([]ociindex.Descriptor) error) error {
+	return ociindex.ErrReferrersUnsupported
+}
+
+func auditDigest(c string) string { return "sha256:" + strings.Repeat(c, 64) }
+
+// withAuditFake swaps the registry and the verdict for the test.
+func withAuditFake(t *testing.T) {
+	t.Helper()
+	at := time.Now().UTC().Add(-2 * time.Hour).Format(time.RFC3339)
+	d := func(c, action, object string) ociindex.Descriptor {
+		return ociindex.Descriptor{Digest: auditDigest(c), ArtifactType: "contract",
+			Annotations: map[string]string{ociindex.AnnAction: action, ociindex.AnnActor: "ci", ociindex.AnnObject: object, ociindex.AnnCreated: at}}
+	}
+	fake := auditFake{tags: map[string]map[string]ociindex.Descriptor{
+		"ghcr.io/acme/payments": {"1.0.0": d("a", "published", "payments"), "approval": d("b", "approved", "payments")},
+	}, down: map[string]bool{"eu.acme.io/down": true}}
+	reg, verdict := auditRegistry, auditVerdict
+	auditRegistry = func() ociindex.Registry { return fake }
+	auditVerdict = func() func(context.Context, string, string) string {
+		return func(_ context.Context, _, digest string) string {
+			if digest == auditDigest("b") {
+				return auditlog.VerdictUnsigned
+			}
+			return auditlog.VerdictVerified
+		}
+	}
+	t.Cleanup(func() { auditRegistry, auditVerdict = reg, verdict })
+}
+
+func runAudit(t *testing.T, format string, args ...string) (string, error) {
+	t.Helper()
+	v := viper.New()
+	v.Set(outputFormatKey, format)
+	cmd := newFleetCommand(newTestService(t), v, defaultDeps(), &runRecorder{})
+	var out strings.Builder
+	cmd.SetOut(&out)
+	cmd.SetErr(&strings.Builder{})
+	cmd.SetArgs(append([]string{"audit"}, args...))
+	err := cmd.Execute()
+	return out.String(), err
+}
+
+func TestFleetAuditReadsAPage(t *testing.T) {
+	withAuditFake(t)
+	out, err := runAudit(t, "text", "--oci", "oci://ghcr.io/acme/payments:1.0.0", "--oci", "oci://eu.acme.io/down", "--limit", "1", "--since", "1d")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"completeness partial  2 events", "Unknown: eu.acme.io: eu.acme.io/down", "TIME", "Next page: --cursor "} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in:\n%s", want, out)
+		}
+	}
+	out, err = runAudit(t, "json", "--oci", "oci://ghcr.io/acme/payments", "--verdict", "unsigned")
+	if err != nil || !strings.Contains(out, `"total": 1`) || !strings.Contains(out, `"verdict": "unsigned"`) {
+		t.Fatalf("json = %v\n%s", err, out)
+	}
+}
+
+func TestFleetAuditTextNamesHiddenAndDangling(t *testing.T) {
+	var out strings.Builder
+	cmd := newFleetAuditCommand(viper.New())
+	cmd.SetOut(&out)
+	printAuditPage(cmd, auditlog.Page{Total: 1, Hidden: 2, Events: []auditlog.Event{{Digest: "d", Verdict: auditlog.VerdictVerified, Dangling: true}}})
+	if !strings.Contains(out.String(), "(2 hidden)") || !strings.Contains(out.String(), "verified, dangling") {
+		t.Fatalf("out:\n%s", out.String())
+	}
+}
+
+func TestFleetAuditRefusesBadInput(t *testing.T) {
+	withAuditFake(t)
+	for _, c := range []struct{ args []string }{
+		{nil},
+		{[]string{"--oci", "oci://ghcr.io/acme/payments", "--until", "never"}},
+		{[]string{"--oci", "oci://ghcr.io/acme/payments", "--cursor", "!!"}},
+		{[]string{"--oci", "oci://ghcr.io/acme/payments", "--format", "xml"}},
+	} {
+		if _, err := runAudit(t, "text", c.args...); err == nil {
+			t.Fatalf("%v: want an error", c.args)
+		}
+	}
+}
+
+func TestFleetAuditExportAndVerify(t *testing.T) {
+	withAuditFake(t)
+	if _, err := runAudit(t, "text", "--oci", "oci://ghcr.io/acme/payments", "--format", "ndjson", "--until", "0d"); err == nil {
+		t.Fatal("until 0d is refused by the window parser")
+	}
+	out, err := runAudit(t, "text", "--oci", "oci://ghcr.io/acme/payments", "--format", "ndjson")
+	if err != nil || strings.Count(out, "\n") != 2 {
+		t.Fatalf("export = %v\n%s", err, out)
+	}
+	dir := t.TempDir()
+	good := filepath.Join(dir, "audit.ndjson")
+	if err := os.WriteFile(good, []byte(out), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := runAudit(t, "text", "verify", good); err != nil || !strings.Contains(res, "2 of 2 rows hold") {
+		t.Fatalf("verify = %v\n%s", err, res)
+	}
+	bad := filepath.Join(dir, "bad.ndjson")
+	lines := strings.Replace(out, auditDigest("a"), auditDigest("f"), 1) + `{"registry":"eu.acme.io","repository":"down","digest":"` + auditDigest("c") + `","verdict":"verified"}` + "\n"
+	if err := os.WriteFile(bad, []byte(strings.Replace(lines, `"verdict":"unsigned"`, `"verdict":"verified"`, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := runAudit(t, "json", "verify", bad)
+	if err == nil || !strings.Contains(res, "no longer in ghcr.io/acme/payments") || !strings.Contains(res, "unsigned now") || !strings.Contains(res, "unknown: the registry could not answer") {
+		t.Fatalf("verify bad = %v\n%s", err, res)
+	}
+	for _, args := range [][]string{{"verify", filepath.Join(dir, "missing")}, {"verify", auditFile(t, dir, "empty", "")}} {
+		if _, err := runAudit(t, "text", args...); err == nil {
+			t.Fatalf("%v: want an error", args)
+		}
+	}
+	if _, err := runAudit(t, "badformat", "verify", good); err != nil {
+		t.Fatalf("an unknown output format prints text: %v", err)
+	}
+}
+
+func auditFile(t *testing.T, dir, name, body string) string {
+	t.Helper()
+	p := filepath.Join(dir, name)
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestFleetAuditFormatErrorAfterCollect(t *testing.T) {
+	withAuditFake(t)
+	f := auditFake{tags: map[string]map[string]ociindex.Descriptor{"r.io/x": {}}}
+	for i := range auditlog.MaxExport + 1 {
+		f.tags["r.io/x"][fmt.Sprint(i)] = ociindex.Descriptor{Digest: fmt.Sprintf("sha256:%064d", i)}
+	}
+	auditRegistry = func() ociindex.Registry { return f }
+	if _, err := runAudit(t, "text", "--oci", "oci://r.io/x", "--format", "csv"); !errors.Is(err, auditlog.ErrExportTooLarge) {
+		t.Fatalf("export past the cap = %v", err)
+	}
+}
+
+func TestVerdictOfNeverPromotesUnknown(t *testing.T) {
+	for status, want := range map[string]string{
+		fleet.SignatureVerified: auditlog.VerdictVerified, fleet.SignatureUnsigned: auditlog.VerdictUnsigned,
+		fleet.SignatureUnverified: auditlog.VerdictUntrusted, fleet.SignatureUnknown: auditlog.VerdictUnknown, "": auditlog.VerdictUnknown,
+	} {
+		if got := verdictOf(status); got != want {
+			t.Fatalf("verdictOf(%q) = %q, want %q", status, got, want)
+		}
+	}
+	// A digest the verifier cannot parse is judged without a registry call: unknown.
+	if got := provenanceVerdict(app.NewProvenanceChecker())(t.Context(), "r.io/x", "not-a-digest"); got != auditlog.VerdictUnknown {
+		t.Fatalf("verdict = %q", got)
+	}
+	if f := auditVerdict(); f == nil {
+		t.Fatal("the default verdict is the provenance checker")
+	}
+}
+
+func TestDashboardAuditIndexesTheDashboardRepositories(t *testing.T) {
+	withAuditFake(t)
+	if rd, check := dashboardAudit(t.Context(), nil, "", nil); rd != nil || check != nil {
+		t.Fatal("no repository serves no Audit log")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	rd, check := dashboardAudit(ctx, []string{"ghcr.io/acme/payments", " "}, "oci://ghcr.io/acme/stats:latest", auditVerdict())
+	if rd == nil || check == nil || strings.Join(rd.Paths, ",") != "ghcr.io/acme/payments,ghcr.io/acme/stats" {
+		t.Fatalf("paths = %v", rd.Paths)
+	}
+	if present, verdict, err := check(t.Context(), auditlog.Event{Registry: "ghcr.io", Repository: "acme/payments", Digest: auditDigest("a")}); !present || verdict != auditlog.VerdictVerified || err != nil {
+		t.Fatalf("check = %v %v %v", present, verdict, err)
+	}
+	if auditRegistry = defaultAuditRegistry; auditRegistry() == nil {
+		t.Fatal("the default registry is the shared referrer client")
+	}
+}

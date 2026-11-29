@@ -225,6 +225,9 @@ the note says where that answer lives instead.
 | Which consumers does this change affect? | `pacto impact` | `pacto_impact` | `GET /api/fleet/impact`, `POST /api/fleet/impact` | Over HTTP and on a shared dashboard, only revisions in your view |
 | What did Pacto catch and deliver? | `pacto stats` | `pacto_stats` | `GET /api/stats` | Unsigned statistics; the dashboard reads the repository `pacto dashboard --stats-registry` names |
 | Which run records are behind this number? | - | - | `GET /api/stats/records` | The Metrics page lists them; the CLI and MCP answer totals |
+| What did Pacto store in the registries, and who signed it? | `pacto fleet audit` | `pacto_fleet_audit` | `GET /api/audit` | The Audit log; an unreachable registry is unknown, never empty |
+| Which events do these filters select, as a file? | `pacto fleet audit --format` | - | `GET /api/audit/export` | NDJSON or CSV, every row with its digest and signature verdict |
+| Does this export still hold? | `pacto fleet audit verify` | - | `POST /api/audit/verify` | The dashboard verifies one event again; the CLI re-reads a whole file |
 | Which member clusters joined this hub, and which wait for approval? | `pacto cluster list` | `pacto_cluster_list` | `GET /api/fleet/clusters` | Approved members always; pending and removed rows only for people who may approve `clusterjoins` |
 | How do I install Pacto on every cluster my GitOps engine reaches? | `pacto cluster install` | - | `GET /api/fleet/clusters/install` | A person installs members; agents read candidate clusters with `pacto_cluster_list`. The dashboard download never sets `hub.url` |
 | What does this server serve? | - | `pacto_capabilities` | `GET /api/capabilities` | The CLI runs every command as the local user |

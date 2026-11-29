@@ -12,9 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/ociindex"
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 )
@@ -65,7 +67,7 @@ func TestDashboardReadsWithinBudget(t *testing.T) {
 		c.blame = &delivery.Blame{Digest: st.Pointer, Stage: delivery.StageNow{Pointer: st.Pointer},
 			Change: &delivery.HistoryEntry{From: st.Published[29], To: st.Pointer, Actor: "alice"}}
 		c.undo = &delivery.Undo{Operation: c.ops[0].Metadata.Name, Kind: "rollback"}
-		base := mapServer(t, Options{Fleet: fleetOf(q), Now: func() time.Time { return mapNow }, Stats: fixedSet(scaleRecords(q)),
+		base := mapServer(t, Options{Fleet: fleetOf(q), Now: func() time.Time { return mapNow }, Stats: fixedSet(scaleRecords(q)), Audit: scaleAudit(t, q),
 			Auth:     (&authed{state: AuthState{SignedIn: true}}).auth(false, true),
 			Delivery: func(*http.Request) (DeliveryAPI, error) { return c, nil }})
 		k := scaleKeysOf(t, q, c)
@@ -135,4 +137,33 @@ func TestImpactPostWithinBudget(t *testing.T) {
 			t.Errorf("%d services: %v, budget %v", n, took, budget)
 		}
 	}
+}
+
+// scaleAudit is an Audit log of three events per service of q (a publish, an
+// approval referring to it and a promotion), in three registries.
+func scaleAudit(t *testing.T, q *fleet.Query) *auditlog.Reader {
+	t.Helper()
+	reg := auditRegistry{}
+	paths := []string{"ghcr.io/acme/svc", "eu.acme.io/acme/svc", "harbor.acme.io/acme/svc"}
+	i := 0
+	for _, sv := range q.SnapshotForSerialization().Services {
+		path := paths[i%len(paths)]
+		if reg[path] == nil {
+			reg[path] = map[string]ociindex.Descriptor{}
+		}
+		for j, action := range []string{"published", "approved", "promoted"} {
+			d := auditDesc("a", action, sv.Name, mapNow.Add(-time.Duration(i*3+j)*time.Minute))
+			d.Digest = fmt.Sprintf("sha256:%064d", i*3+j)
+			if j > 0 {
+				d.Subject = fmt.Sprintf("sha256:%064d", i*3)
+			}
+			reg[path][fmt.Sprint(i*3+j)] = d
+		}
+		i++
+	}
+	ix := ociindex.New(reg, ociindex.Options{Now: func() time.Time { return mapNow }})
+	if err := ix.SyncAll(t.Context(), paths); err != nil {
+		t.Fatal(err)
+	}
+	return &auditlog.Reader{Index: ix, Paths: paths}
 }

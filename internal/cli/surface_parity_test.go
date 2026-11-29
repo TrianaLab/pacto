@@ -19,6 +19,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -100,7 +101,7 @@ const (
 // surfaceRows maps every CLI flag, MCP argument and dashboard parameter of
 // the fleet, delivery, impact and contract surfaces to its concept. A story
 // that adds one adds its row here in the same commit.
-var surfaceRows = slices.Concat(fleetRows(), fleetDetailRows(), impactRows(), deliveryRows(), deliveryWriteRows(), deliveryViewRows(), authoringRows(), statsRows(), publishRows(), evidenceRows(), ciRows(), declareRows(), claimRows(), offeringRows(), acceptRows(), clusterRows(), createServiceRows(), blockRows())
+var surfaceRows = slices.Concat(fleetRows(), fleetDetailRows(), impactRows(), deliveryRows(), deliveryWriteRows(), deliveryViewRows(), authoringRows(), statsRows(), auditRows(), publishRows(), evidenceRows(), ciRows(), declareRows(), claimRows(), offeringRows(), acceptRows(), clusterRows(), createServiceRows(), blockRows())
 
 func fleetRows() []surfaceRow {
 	return slices.Concat(
@@ -395,6 +396,22 @@ func statsRows() []surfaceRow {
 		alike("stats", "pacto_stats", "", whyStatsPage, "by", "service"),
 		alike("", "", "GET /api/stats", whyDashboardPage, "services-offset", "services-limit"),
 		alike("", "", "GET /api/stats/records", whyStatsRecords, "window", "metric", "environment", "offset", "limit", "since", "until"),
+	)
+}
+
+// auditRows map the Audit log: pacto fleet audit, pacto_fleet_audit and
+// #/audit read one auditlog.Reader.
+func auditRows() []surfaceRow {
+	const whyExport = "the dashboard downloads exactly the filters of the page; the CLI writes them with --format, and the MCP tool reads one cursor at a time"
+	filters := []string{"registry", "repository", "kind", "action", "actor", "object", "verdict", "since", "until", "match"}
+	return slices.Concat(
+		alike("fleet audit", "pacto_fleet_audit", "GET /api/audit", "", append(filters, "limit", "cursor")...),
+		alike("", "", "GET /api/audit/export", whyExport, filters...),
+		[]surfaceRow{
+			{"fleet audit --format", "", "GET /api/audit/export?format", whyExport},
+			{"fleet audit verify <file>", "", "", "a person re-checks an export file from a terminal; Verify again on #/audit re-reads one event (POST /api/audit/verify)"},
+		},
+		body("", "", "POST /api/audit/verify", "Verify again on #/audit re-reads one event; pacto fleet audit verify re-reads a whole export", "registry", "repository", "digest", "verdict"),
 	)
 }
 
@@ -767,6 +784,7 @@ func mcpNames(t *testing.T) map[string]bool {
 	server, err := pactomcp.New("v", mcpAuthoring(newMCPCommand(svc, "v", defaultDeps()), svc), pactomcp.Modes{
 		Fleet: &pactomcp.FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: pactomcp.FleetOptions{Impact: signedInImpact(t, defaultDeps()),
 			Stats:    mcpStatsProvider(newMCPCommand(svc, "v", defaultDeps()), svc, true, nil),
+			Audit:    &auditlog.Reader{},
 			Clusters: func(context.Context) (delivery.ClusterJoinList, error) { return delivery.ClusterJoinList{}, nil }}},
 		Delivery: &pactomcp.DeliveryMode{Writes: true, Reads: func(context.Context, string, url.Values) (json.RawMessage, error) { return nil, nil }, Refs: &app.Delivery{}},
 	})
@@ -1139,6 +1157,8 @@ func TestUsageErrorsEmitOneJSONDocument(t *testing.T) {
 // registry), which is the case under test. A mapped command without an entry
 // fails the test, so the table is deny-by-default too.
 var jsonRuns = map[string][]string{
+	"fleet audit":             {"--oci", "oci://127.0.0.1:1/acme/x"},
+	"fleet audit verify":      {"/nonexistent/audit.ndjson"},
 	"accept":                  {"--dry-run", "does-not-exist"},
 	"block check":             {"does-not-exist"},
 	"block get":               {"oci://127.0.0.1:1/acme/x:1.0.0"},

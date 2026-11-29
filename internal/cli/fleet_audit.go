@@ -1,0 +1,254 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
+	"oras.land/oras-go/v2/errdef"
+
+	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/ociindex"
+	"github.com/trianalab/pacto/v4/pkg/ociindex/registry"
+	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
+)
+
+// auditSource is the Audit log over a set of repositories: the registry
+// index (registry.Registry through the shared keychain), the reader every
+// surface answers through and the checker that re-reads one event.
+type auditSource struct {
+	index  *ociindex.Index
+	reader *auditlog.Reader
+	check  auditlog.Checker
+}
+
+// auditRegistry reaches the registries for the Audit log; tests swap it.
+var auditRegistry = defaultAuditRegistry
+
+func defaultAuditRegistry() ociindex.Registry {
+	return registry.New(ocireferrer.Options{Keychain: oci.NewKeychain(oci.EnvCredentialOptions()), Insecure: oci.EnvInsecureRegistries()})
+}
+
+// newAuditSource indexes paths ("<registry>/<repository>", deduplicated),
+// judging every signature with verdict.
+func newAuditSource(paths []string, verdict func(ctx context.Context, path, digest string) string) *auditSource {
+	slices.Sort(paths)
+	paths = slices.Compact(paths)
+	reg := auditRegistry()
+	ix := ociindex.New(reg, ociindex.Options{Verdict: func(ctx context.Context, path string, d ociindex.Descriptor) string {
+		return verdict(ctx, path, d.Digest)
+	}})
+	return &auditSource{index: ix, reader: &auditlog.Reader{Index: ix, Paths: paths}, check: func(ctx context.Context, e auditlog.Event) (bool, string, error) {
+		path := e.Registry + "/" + e.Repository
+		if _, err := reg.Manifest(ctx, path, e.Digest); errors.Is(err, errdef.ErrNotFound) {
+			return false, "", nil
+		} else if err != nil {
+			return false, "", err
+		}
+		return true, verdict(ctx, path, e.Digest), nil
+	}}
+}
+
+// auditVerdict is the verdict pacto fleet audit judges with; tests swap it.
+var auditVerdict = func() func(ctx context.Context, path, digest string) string {
+	return provenanceVerdict(app.NewProvenanceChecker())
+}
+
+// provenanceVerdict is the Audit log verdict of path@digest from the
+// installation's trust verifier, the one fleet provenance judges with.
+func provenanceVerdict(p *app.ProvenanceChecker) func(ctx context.Context, path, digest string) string {
+	return func(ctx context.Context, path, digest string) string {
+		return verdictOf(p.Check(ctx, "audit", "oci://"+path+"@"+digest, nil).Signature.Status)
+	}
+}
+
+// verdictOf maps a fleet signature status to an Audit log verdict: signed by
+// a signer the installation does not trust reads untrusted, and anything the
+// verifier could not judge reads unknown, never verified.
+func verdictOf(status string) string {
+	switch status {
+	case fleet.SignatureVerified:
+		return auditlog.VerdictVerified
+	case fleet.SignatureUnsigned:
+		return auditlog.VerdictUnsigned
+	case fleet.SignatureUnverified:
+		return auditlog.VerdictUntrusted
+	}
+	return auditlog.VerdictUnknown
+}
+
+// auditPaths are the repositories of oci:// references.
+func auditPaths(refs []string) []string {
+	var out []string
+	for _, r := range refs {
+		if r = strings.TrimSpace(r); r != "" {
+			out = append(out, repoOf(r))
+		}
+	}
+	return out
+}
+
+func newFleetAuditCommand(v *viper.Viper) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "audit",
+		Short: "Read the Audit log: every artifact and referrer Pacto stored in the registries",
+		Long: "Reads the history of everything Pacto stored in the repositories --oci names: artifacts (contracts, blocks, settings, " +
+			"producers, catalogs) and their referrers (signatures, decisions, holds, promotions, evidence), newest first, with each " +
+			"event's digest, actor and signature verdict from the installation's trust verifier. A repository that cannot be read is " +
+			"unknown, never empty. --format writes every event the filters select as NDJSON or CSV; pacto fleet audit verify re-checks such a file.",
+		Example: "  pacto fleet audit --oci oci://ghcr.io/acme/payments --action promoted --since 7d\n" +
+			"  pacto fleet audit --oci oci://ghcr.io/acme/payments --verdict invalid,dangling --format ndjson > audit.ndjson",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			refs, _ := cmd.Flags().GetStringArray("oci")
+			if len(refs) == 0 {
+				return errors.New("name the repositories to read with --oci")
+			}
+			f, err := auditFilterFlags(cmd, time.Now())
+			if err != nil {
+				return err
+			}
+			src := newAuditSource(auditPaths(refs), auditVerdict())
+			_ = src.index.SyncAll(cmd.Context(), src.reader.Paths) // a repository that fails reads as unknown in the answer
+			if format, _ := cmd.Flags().GetString("format"); format != "" {
+				events, _, err := src.reader.Collect(f, nil)
+				if err != nil {
+					return err
+				}
+				return auditlog.Write(cmd.OutOrStdout(), format, events)
+			}
+			p, err := src.reader.Read(f, nil)
+			if err != nil {
+				return err
+			}
+			return formatResult(cmd, v.GetString(outputFormatKey), p, func() error { printAuditPage(cmd, p); return nil }, nil)
+		},
+	}
+	fl := cmd.Flags()
+	for _, n := range []string{"registry", "repository", "kind", "action", "actor", "object", "verdict"} {
+		fl.StringSlice(n, nil, "keep only these "+n+" values, comma-separated or repeated")
+	}
+	fl.String("since", "", "start of the range, inclusive: days (7d), a duration (12h), a date or an RFC 3339 time; empty reads everything")
+	fl.String("until", "", "end of the range, exclusive, in the same forms; empty is now")
+	fl.String("match", "", "keep the events whose digest, or name@version, contains this")
+	fl.Int("limit", auditlog.DefaultLimit, "events per page")
+	fl.String("cursor", "", "the next cursor of the previous page")
+	fl.String("format", "", "write every event the filters select, past every page, as ndjson or csv")
+	cmd.AddCommand(newFleetAuditVerifyCommand(v))
+	return cmd
+}
+
+// auditFilterFlags reads the filter flags of pacto fleet audit.
+func auditFilterFlags(cmd *cobra.Command, now time.Time) (auditlog.Filter, error) {
+	list := func(n string) []string { l, _ := cmd.Flags().GetStringSlice(n); return l }
+	f := auditlog.Filter{Registries: list("registry"), Repositories: list("repository"), Kinds: list("kind"), Actions: list("action"),
+		Actors: list("actor"), Objects: list("object"), Verdicts: list("verdict")}
+	f.Match, _ = cmd.Flags().GetString("match")
+	f.Limit, _ = cmd.Flags().GetInt("limit")
+	f.Cursor, _ = cmd.Flags().GetString("cursor")
+	since, _ := cmd.Flags().GetString("since")
+	until, _ := cmd.Flags().GetString("until")
+	if since == "" && until == "" {
+		return f, nil
+	}
+	if since == "" {
+		since = "36500d"
+	}
+	w, err := stats.ParseWindow(since, until, now)
+	f.Since, f.Until = w.Since, w.Until
+	return f, err
+}
+
+func printAuditPage(cmd *cobra.Command, p auditlog.Page) {
+	w := cmd.OutOrStdout()
+	_, _ = fmt.Fprintf(w, "asOf %s  completeness %s  %d events", p.AsOf.Format(time.RFC3339), p.Completeness, p.Total)
+	if p.Hidden > 0 {
+		_, _ = fmt.Fprintf(w, " (%d hidden)", p.Hidden)
+	}
+	_, _ = fmt.Fprintln(w)
+	for _, r := range p.Registries {
+		if r.State == auditlog.RegistryUnknown {
+			_, _ = fmt.Fprintf(w, "Unknown: %s: %s\n", r.Registry, strings.Join(r.Reasons, "; "))
+		}
+	}
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "TIME\tACTOR\tACTION\tOBJECT\tVERDICT\tDIGEST")
+	for _, e := range p.Events {
+		verdict := e.Verdict
+		if e.Dangling {
+			verdict += ", dangling"
+		}
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s/%s@%s\n", e.Time.Format(time.RFC3339), e.Actor, e.Action, e.Object, verdict, e.Registry, e.Repository, e.Digest)
+	}
+	_ = tw.Flush()
+	if p.Next != "" {
+		_, _ = fmt.Fprintf(w, "Next page: --cursor %s\n", p.Next)
+	}
+}
+
+func newFleetAuditVerifyCommand(v *viper.Viper) *cobra.Command {
+	return &cobra.Command{
+		Use:   "verify <file>",
+		Short: "Re-check an Audit log export against the registries",
+		Long: "Reads an export pacto fleet audit --format or the dashboard wrote (NDJSON or CSV) and re-reads every row from its " +
+			"registry: the manifest must still be there with the same signature verdict. A registry that cannot answer is unknown " +
+			"and fails the check. Exits non-zero when any row no longer holds.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			fh, err := os.Open(args[0])
+			if err != nil {
+				return err
+			}
+			defer func() { _ = fh.Close() }()
+			events, err := auditlog.ReadExport(fh)
+			if err != nil {
+				return fmt.Errorf("%s: %w", args[0], err)
+			}
+			src := newAuditSource(nil, auditVerdict())
+			found := auditlog.Verify(cmd.Context(), events, src.check)
+			res := struct {
+				Rows     int                `json:"rows"`
+				Findings []auditlog.Finding `json:"findings"`
+			}{len(events), found}
+			_ = formatResult(cmd, v.GetString(outputFormatKey), res, func() error { // the findings also decide the exit status below
+				for _, f := range found {
+					_, _ = fmt.Fprintf(cmd.OutOrStdout(), "row %d %s: %s\n", f.Row, f.Digest, f.Why)
+				}
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%d of %d rows hold\n", len(events)-len(found), len(events))
+				return nil
+			}, nil)
+			if len(found) > 0 {
+				return fmt.Errorf("%d of %d rows no longer hold", len(found), len(events))
+			}
+			return nil
+		},
+	}
+}
+
+// dashboardAudit is the dashboard's Audit log over the repositories it reads
+// (its oci:// sources and the stats repository), kept current until ctx ends;
+// nil without a repository. The index lives in memory: a restart walks the
+// repositories again.
+func dashboardAudit(ctx context.Context, refs []string, statsRepo string, verdict func(ctx context.Context, path, digest string) string) (*auditlog.Reader, auditlog.Checker) {
+	paths := auditPaths(refs)
+	if statsRepo != "" {
+		paths = append(paths, repoOf(statsRepo))
+	}
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	src := newAuditSource(paths, verdict)
+	go func() { _ = src.index.Run(ctx, ociindex.Maintenance{Paths: src.reader.Paths}) }() // Run returns only when ctx ends
+	return src.reader, src.check
+}

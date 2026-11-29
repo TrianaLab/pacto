@@ -1987,6 +1987,54 @@ pacto fleet attention [flags]
       --status string             items about entities with this canonical compliance status
 ```
 
+### `pacto fleet audit`
+
+Reads the history of everything Pacto stored in the repositories --oci names: artifacts (contracts, blocks, settings, producers, catalogs) and their referrers (signatures, decisions, holds, promotions, evidence), newest first, with each event's digest, actor and signature verdict from the installation's trust verifier. A repository that cannot be read is unknown, never empty. --format writes every event the filters select as NDJSON or CSV; pacto fleet audit verify re-checks such a file.
+
+```
+pacto fleet audit [flags]
+```
+
+**Examples:**
+
+```
+  pacto fleet audit --oci oci://ghcr.io/acme/payments --action promoted --since 7d
+  pacto fleet audit --oci oci://ghcr.io/acme/payments --verdict invalid,dangling --format ndjson > audit.ndjson
+```
+
+**Flags:**
+
+```
+      --action strings       keep only these action values, comma-separated or repeated
+      --actor strings        keep only these actor values, comma-separated or repeated
+      --cursor string        the next cursor of the previous page
+      --format string        write every event the filters select, past every page, as ndjson or csv
+  -h, --help[=true|false]    help for audit
+      --kind strings         keep only these kind values, comma-separated or repeated
+      --limit int            events per page (default 50)
+      --match string         keep the events whose digest, or name@version, contains this
+      --object strings       keep only these object values, comma-separated or repeated
+      --registry strings     keep only these registry values, comma-separated or repeated
+      --repository strings   keep only these repository values, comma-separated or repeated
+      --since string         start of the range, inclusive: days (7d), a duration (12h), a date or an RFC 3339 time; empty reads everything
+      --until string         end of the range, exclusive, in the same forms; empty is now
+      --verdict strings      keep only these verdict values, comma-separated or repeated
+```
+
+#### `pacto fleet audit verify`
+
+Reads an export pacto fleet audit --format or the dashboard wrote (NDJSON or CSV) and re-reads every row from its registry: the manifest must still be there with the same signature verdict. A registry that cannot answer is unknown and fails the check. Exits non-zero when any row no longer holds.
+
+```
+pacto fleet audit verify <file> [flags]
+```
+
+**Flags:**
+
+```
+  -h, --help[=true|false]   help for verify
+```
+
 ### `pacto fleet entities`
 
 Lists services, owners, business domains and platform offerings, paged, or the one --kind you name. A filter that applies to one kind only (--readiness, --scope, --source-kind, --source-health) lists that kind when --kind is empty. Use --kind owner to learn the owner keys (team:NAME, dri:NAME) that --owner-key takes.

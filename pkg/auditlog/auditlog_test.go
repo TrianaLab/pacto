@@ -115,16 +115,26 @@ func TestReadPagesNewestFirstWithFacetsBucketsAndCompleteness(t *testing.T) {
 	if got := objects(p.Events); !slices.Equal(got, []string{"lost", "r2", "s1"}) || p.Next == "" || p.Total != 7 {
 		t.Fatalf("page = %v next %q total %d", got, p.Next, p.Total)
 	}
-	if p.Completeness != Partial || len(p.Registries) != 2 || p.Registries[0].Registry != "eu.acme.io" || p.Registries[0].State != RegistryUnknown ||
-		len(p.Registries[0].Reasons) != 1 || p.Registries[1].State != RegistryRead || p.Registries[1].Events != 6 || !p.AsOf.Equal(now) {
-		t.Fatalf("registries = %+v asOf %v", p.Registries, p.AsOf)
-	}
+	checkRegistries(t, p)
 	if !p.Events[0].Dangling || p.Events[1].Dangling {
 		t.Fatalf("dangling = %+v", p.Events[:2])
 	}
 	if len(p.Buckets) != 4 || p.Buckets[3].Count != 3 {
 		t.Fatalf("buckets = %+v", p.Buckets)
 	}
+}
+
+func checkRegistries(t *testing.T, p Page) {
+	t.Helper()
+	if p.Completeness != Partial || len(p.Registries) != 2 || p.Registries[0].Registry != "eu.acme.io" || p.Registries[0].State != RegistryUnknown ||
+		len(p.Registries[0].Reasons) != 1 || p.Registries[1].State != RegistryRead || p.Registries[1].Events != 6 || !p.AsOf.Equal(now) {
+		t.Fatalf("registries = %+v asOf %v", p.Registries, p.AsOf)
+	}
+}
+
+func TestReadPagesWithTheCursor(t *testing.T) {
+	rd := fixture(t)
+	p, _ := rd.Read(Filter{Limit: 3}, nil)
 	next, err := rd.Read(Filter{Limit: 3, Cursor: p.Next}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -150,7 +160,11 @@ func TestReadFacetsCountEveryOtherFilter(t *testing.T) {
 	if count(p.Facets.Actions, "approved") != 0 {
 		t.Fatalf("an action facet under a verdict nothing passes counts nothing: %+v", p.Facets.Actions)
 	}
-	p, _ = rd.Read(Filter{Actions: []string{"approved", "promoted"}}, nil)
+}
+
+func TestReadFilterSets(t *testing.T) {
+	rd := fixture(t)
+	p, _ := rd.Read(Filter{Actions: []string{"approved", "promoted"}}, nil)
 	if p.Total != 3 || count(p.Facets.Actions, "published") != 4 || count(p.Facets.Kinds, "decision") != 3 || count(p.Facets.Kinds, "contract") != -1 {
 		t.Fatalf("facets = %+v total %d", p.Facets, p.Total)
 	}
@@ -162,7 +176,11 @@ func TestReadFacetsCountEveryOtherFilter(t *testing.T) {
 	if got := objects(p.Events); !slices.Equal(got, []string{"r1", "a2"}) || len(p.Buckets) != 4 {
 		t.Fatalf("time = %v buckets %+v", got, p.Buckets)
 	}
-	p, _ = rd.Read(Filter{Registries: []string{"eu.acme.io"}, Objects: []string{"postgresql"}, Actors: []string{"ci"}, Repositories: []string{"platform/offerings"}}, nil)
+}
+
+func TestReadRegistryAndRepositoryFilters(t *testing.T) {
+	rd := fixture(t)
+	p, _ := rd.Read(Filter{Registries: []string{"eu.acme.io"}, Objects: []string{"postgresql"}, Actors: []string{"ci"}, Repositories: []string{"platform/offerings"}}, nil)
 	if got := objects(p.Events); !slices.Equal(got, []string{"o1"}) || p.Events[0].Verdict != VerdictUnsigned || count(p.Facets.Registries, "ghcr.io") != -1 {
 		t.Fatalf("narrow = %v facets %+v", got, p.Facets.Registries)
 	}
