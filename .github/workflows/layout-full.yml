@@ -41,7 +41,7 @@ concurrency:
 jobs:
   layout-full:
     runs-on: ubuntu-latest
-    timeout-minutes: 110
+    timeout-minutes: 115
     strategy:
       fail-fast: false
       matrix:
