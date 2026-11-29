@@ -191,7 +191,9 @@ func TestProducerSchemaFromClusterThenPackage(t *testing.T) {
 func TestProducerSchemaMemberHoldsNoneReadsPackage(t *testing.T) {
 	ref := awsPackage(t)
 	r := reader(t)
-	r.Config = func(string) (*rest.Config, error) { return crdServer(t, 200, installedCRD("x.io", "provider-aws-ffffffffffff")), nil }
+	r.Config = func(string) (*rest.Config, error) {
+		return crdServer(t, 200, installedCRD("x.io", "provider-aws-ffffffffffff")), nil
+	}
 	s, err := r.Schema(t.Context(), doc(producer.TypeProvider, ref), block.Target{Cluster: "eu-prod"})
 	if err != nil || s.Source != producer.ReadPackage || len(s.Fields) != 2 || s.Stored == nil || len(s.Stored) != 0 {
 		t.Fatalf("%+v %v", s, err)
