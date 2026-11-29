@@ -88,7 +88,7 @@ const (
 		"the remote MCP server and the dashboard read records through a Stage the caller can see"
 	whyStatsWindow  = "the Metrics page takes a closed window that ends now (GET /api/stats?window), with the same totals"
 	whyStatsPage    = "the Metrics page answers every service and environment at once and reads the stats repository pacto dashboard --stats-registry names"
-	whyStatsRecords = "covered by pacto_stats: the records behind one number of the Metrics page; pacto stats and pacto_stats answer totals"
+	whyStatsRecords = "covered by pacto_stats: metric lists the records behind one number of the Metrics page; pacto stats answers totals"
 	whyMapPage      = "covered by pacto_fleet_map: the dashboard asks a group's page on its own route; the CLI and MCP take the same --group-by with --group"
 	whyCursorPage   = "the dashboard pages by offset inside one loaded snapshot"
 	whyDetail       = "an agent's answer has a byte cap that detail full raises; the CLI prints and the dashboard reads the whole answer"
@@ -440,7 +440,13 @@ func statsRows() []surfaceRow {
 		},
 		alike("stats", "pacto_stats", "", whyStatsPage, "by", "service"),
 		alike("", "", "GET /api/stats", whyDashboardPage, "services-offset", "services-limit"),
-		alike("", "", "GET /api/stats/records", whyStatsRecords, "window", "metric", "environment", "offset", "limit"),
+		[]surfaceRow{
+			{"", "pacto_stats.metric", "GET /api/stats/records?metric", whyStatsRecords},
+			{"", "pacto_stats.environment", "GET /api/stats/records?environment", whyStatsRecords},
+			{"", "pacto_stats.cursor", "", whyStatsRecords + "; " + whyCursorPage},
+			{"", "pacto_stats.page_size", "", whyStatsRecords + "; " + whyCursorPage},
+		},
+		alike("", "", "GET /api/stats/records", whyStatsRecords+"; since sets the window, cursor and page_size page", "window", "offset", "limit"),
 	)
 }
 

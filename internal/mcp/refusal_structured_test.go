@@ -19,7 +19,6 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 )
 
 // errDown is what every backend of the failing world answers.
@@ -37,7 +36,7 @@ func failingWorld(t *testing.T) map[string]*mcpsdk.Server {
 			Bundle: &BundleMode{Bundle: shadowBundle(), Opts: CapabilityOptions{BaseURL: "http://x"}, Stderr: io.Discard}}),
 		"remote": mustNew("test", Authoring{Remote: true}, Modes{}),
 		"fleet": mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: down, Opts: FleetOptions{Impact: stubImpact(nil, errDown, nil),
-			Stats: func(context.Context, *auth.TokenInfo, *fleet.Query, *fleet.Query, StatsRequest) (*stats.Stats, error) {
+			Stats: func(context.Context, *auth.TokenInfo, *fleet.Query, *fleet.Query, StatsRequest) (*StatsAnswer, error) {
 				return nil, errDown
 			},
 			Clusters: func(context.Context) (delivery.ClusterJoinList, error) { return delivery.ClusterJoinList{}, errDown }}}}),

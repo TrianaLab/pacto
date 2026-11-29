@@ -10,10 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/runrecord"
+	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 )
 
 // TestAgentBudget: every MCP fleet read answers within its row of the
@@ -174,6 +177,50 @@ func TestAgentBudgetBlocks(t *testing.T) {
 			t.Logf("n=%d %s %v: %v, %d bytes", n, c.tool, c.args, took.Round(time.Millisecond), size)
 			if limit := row.ms(n); took > limit || size > row.Bytes {
 				t.Errorf("n=%d %s %v: %v and %d bytes, budget %v and %d", n, c.tool, c.args, took, size, limit, row.Bytes)
+			}
+		}
+	}
+}
+
+// TestAgentBudgetStatsRecords: pacto_stats with metric answers within its
+// row over one BREAKING diff record per service of a 3000-service fleet
+// (10000 with PACTO_SCALE_FULL=1), the first and a middle page: the provider
+// totals and lists them as the app does, with the registry read excluded
+// (bounded by its own read limits).
+func TestAgentBudgetStatsRecords(t *testing.T) {
+	sizes := []int{3000}
+	if os.Getenv("PACTO_SCALE_FULL") == "1" {
+		sizes = append(sizes, 10000)
+	}
+	now := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
+	for _, n := range sizes {
+		var set stats.RecordSet
+		for i := range n {
+			svc := "svc-" + strconv.Itoa(i)
+			set.Entries = append(set.Entries, stats.Entry{Record: runrecord.Record{Version: runrecord.Version,
+				ID: runrecord.ID(runrecord.KindDiff, svc, "a", "b"), Kind: runrecord.KindDiff, Service: svc, OldRevision: "a", NewRevision: "b",
+				Classification: "BREAKING", Outcome: runrecord.OutcomeFailed, PactoVersion: "dev", RecordedAt: now.Add(-time.Duration(i) * time.Minute)}})
+		}
+		q := stats.Query{Window: stats.Window{Since: now.Add(-stats.DefaultWindow), Until: now}}
+		p := func(_ context.Context, _ *auth.TokenInfo, _, _ *fleet.Query, req StatsRequest) (*StatsAnswer, error) {
+			recs, err := stats.Behind(set, q, stats.Scope{}, now, req.Metric, req.Environment)
+			return &StatsAnswer{Stats: stats.Aggregate(set, q, stats.Scope{}, now), Records: recs}, err
+		}
+		session := catalogSession(t, mustNew("test", Authoring{}, statsModes(t, p, nil)))
+		mid := fleet.EncodeCursor(liveContent, n/2, fleet.QueryDigest(statsArgs{Metric: "breaking"}))
+		for _, args := range []map[string]any{{"metric": "breaking"}, {"metric": "breaking", "cursor": mid}} {
+			row := budgetRow(t, "mcp", "pacto_stats")
+			var size int
+			took := medianOf(func() {
+				res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_stats", Arguments: args})
+				if err != nil || res.IsError {
+					t.Fatalf("pacto_stats %v: %v %s", args, err, contentText(res))
+				}
+				size = answerBytes(res)
+			})
+			t.Logf("n=%d pacto_stats %v: %v, %d bytes", n, args, took.Round(time.Millisecond), size)
+			if limit := row.ms(n); took > limit || size > row.Bytes {
+				t.Errorf("n=%d pacto_stats %v: %v and %d bytes, budget %v and %d", n, args, took, size, limit, row.Bytes)
 			}
 		}
 	}

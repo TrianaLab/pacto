@@ -398,6 +398,9 @@ repository for a window and give the same answer, from one aggregation.
 | `--by` | `by` | no groups | `service`, `owner`, `domain`, `repository` or `environment` |
 | `--service` | `service` | every service | totals one service: the contract's `service.name`, or a fleet service key (`domain/name`) when a fleet snapshot resolves it |
 | `--kind`, repeatable | `kinds`, comma-separated | every kind | totals these kinds |
+| none | `metric` | totals | lists the records behind one number, newest first, with the same envelope and no totals; `by` does not apply |
+| none | `environment` | every environment | with `metric`: only the records that count under this environment |
+| none | `cursor`, `page_size` | first page of 50 | with `metric`: page the records; the cursor reads the repository again, so it pins nothing (`pinned: false`) |
 
 ```shell
 pacto stats --registry ghcr.io/acme/pacto-stats --since 7d --by environment

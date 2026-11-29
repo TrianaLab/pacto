@@ -84,6 +84,25 @@ func TestMCPStatsStdioUsesFlagThenEnv(t *testing.T) {
 	expect(t, st.Registry == path && st.Runs == 3, "env: %+v", st)
 }
 
+// TestMCPStatsRecordsBehindAMetric: metric lists, from the same read, the
+// records behind one number, with the totals' envelope and no totals.
+func TestMCPStatsRecordsBehindAMetric(t *testing.T) {
+	path := statsRegistry(t, allFixtures...)
+	s := statsMCPSession(t, map[string]string{"stats-read-registry": path})
+	total := statsAnswer(t, s, map[string]any{})
+	text, isErr := callText(t, s, "pacto_stats", map[string]any{"metric": "breaking"})
+	expect(t, !isErr, "pacto_stats: %s", text)
+	var got struct {
+		Registry string             `json:"registry"`
+		Total    int                `json:"total"`
+		Items    []runrecord.Record `json:"items"`
+		Totals   *stats.Metrics     `json:"totals"`
+	}
+	expect(t, json.Unmarshal([]byte(text), &got) == nil, "decode: %s", text)
+	expect(t, total.Totals != nil && got.Total == total.Totals.BreakingCaught.Distinct && len(got.Items) == got.Total && got.Total > 0, "records %+v, totals %+v", got, total.Totals)
+	expect(t, got.Registry == path && got.Totals == nil, "envelope: %s", text)
+}
+
 func TestMCPStatsStdioHonoursRegistryArgument(t *testing.T) {
 	path := statsRegistry(t, allFixtures...)
 	st := statsAnswer(t, statsMCPSession(t, map[string]string{"stats-read-registry": "127.0.0.1:1/nowhere"}), map[string]any{"registry": path})

@@ -847,7 +847,7 @@ func mcpStatsProvider(cmd *cobra.Command, svc *app.Service, trusted bool, home f
 	if !trusted && flag == "" {
 		return nil
 	}
-	return func(ctx context.Context, _ *auth.TokenInfo, full, view *fleet.Query, req pactomcp.StatsRequest) (*stats.Stats, error) {
+	return func(ctx context.Context, _ *auth.TokenInfo, full, view *fleet.Query, req pactomcp.StatsRequest) (*pactomcp.StatsAnswer, error) {
 		now := statsNow()
 		if req.Registry != "" && !trusted {
 			return nil, refusal.New(refusal.ArgumentInvalid, "registry", errStatsRegistryOverHTTP.Error())
@@ -870,14 +870,31 @@ func mcpStatsProvider(cmd *cobra.Command, svc *app.Service, trusted bool, home f
 		if q.Service, err = statsService(q.Service, full); err != nil {
 			return nil, err
 		}
-		r := app.StatsRequest{Registry: repo, Query: q, Scope: scope, Now: now}
+		r := app.StatsRequest{Registry: repo, Query: q, Scope: scope, Now: now, Metric: req.Metric, Environment: req.Environment}
 		// A signed-in caller's own exchanged client reviews the operation
 		// records; without one there is no delivery, never the server's.
 		if act := reviewedFrom(ctx).own; scope.Restricted && act != nil {
 			r.Scope.NoDelivery, r.OperationAccess = "", operationAccess(act, full, home)
 		}
-		return svc.Stats(ctx, r)
+		return mcpStatsAnswer(ctx, svc, r)
 	}
+}
+
+// mcpStatsAnswer is the totals of r and, when r names a metric, the records
+// behind it, from one read.
+func mcpStatsAnswer(ctx context.Context, svc *app.Service, r app.StatsRequest) (*pactomcp.StatsAnswer, error) {
+	if r.Metric == "" {
+		st, err := svc.Stats(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		return &pactomcp.StatsAnswer{Stats: st}, nil
+	}
+	st, recs, err := svc.StatsRecords(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	return &pactomcp.StatsAnswer{Stats: st, Records: recs}, nil
 }
 
 // mcpStatsScope is what a caller sees: everything without a view; with one,

@@ -124,7 +124,7 @@ with the same handler and annotations, and its description reads
 | `pacto_publish_plan` | keep | Plans the publish. |
 | `pacto_schema` | keep | Serves the contract format. |
 | `pacto_skill` | keep | One bundle's domain skills. |
-| `pacto_stats` | keep | Totals over run records. |
+| `pacto_stats` | keep | Totals over run records; with `metric`, the records behind one number. |
 
 ## Removed in 5.0.0
 

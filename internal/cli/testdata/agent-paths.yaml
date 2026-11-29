@@ -70,7 +70,7 @@ get-service-version: {tool: pacto_fleet_revision_document}
 get-service-versions: {tool: pacto_fleet_versions}
 get-sources: {tool: pacto_fleet_status}
 get-stats: {tool: pacto_stats}
-get-stats-records: {tool: pacto_stats} # totals only: the curated twin listing the records behind a number (cursor, budget row) is pending, Amendment A11
+get-stats-records: {tool: pacto_stats} # metric and environment list the records behind one number, paged by cursor and page_size
 health: {not-a-capability: "a liveness probe"}
 list-services: {tool: pacto_fleet_search}
 metrics: {not-a-capability: "the server's Prometheus metrics"}

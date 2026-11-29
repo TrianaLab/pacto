@@ -35,8 +35,8 @@ func noClusters(context.Context) (delivery.ClusterJoinList, error) {
 }
 
 // noStats is a stats provider that answers an empty envelope.
-func noStats(context.Context, *auth.TokenInfo, *fleet.Query, *fleet.Query, StatsRequest) (*stats.Stats, error) {
-	return &stats.Stats{}, nil
+func noStats(context.Context, *auth.TokenInfo, *fleet.Query, *fleet.Query, StatsRequest) (*StatsAnswer, error) {
+	return &StatsAnswer{Stats: &stats.Stats{}}, nil
 }
 
 func TestComposedFleetDeliveryBundle(t *testing.T) {

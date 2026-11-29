@@ -115,6 +115,14 @@
       "ms10000": 100
     },
     {
+      "surface": "mcp",
+      "read": "pacto_stats",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "with metric: one page of the records behind a number; the registry read is bounded apart"
+    },
+    {
       "surface": "cli",
       "read": "fleet search",
       "bytes": 53248,
