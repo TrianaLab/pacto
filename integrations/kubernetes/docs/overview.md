@@ -60,13 +60,13 @@ a long-lived resource whose contract changes often keeps every distinct version
 it has ever seen.
 
 ```mermaid
-flowchart LR
+flowchart TB
     CR[Pacto CR] --> Loader
-    Observer -- reads --> API[(K8s API)]
+    API[(K8s API)] --> Observer
     Loader --> Validator
     Observer --> Validator
-    Validator --> Status[Status + Conditions]
-    Validator --> Metrics[Prometheus metrics]
+    Validator --> Status[CR status]
+    Validator --> Metrics[Metrics]
 ```
 
 ## What it reports

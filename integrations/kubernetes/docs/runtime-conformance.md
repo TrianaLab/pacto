@@ -134,14 +134,14 @@ An admission policy keeps each agent to the objects named after its own node
 ## How the evidence flows
 
 ```mermaid
-flowchart LR
-    K["Kernel: TCP socket events<br/>and DNS answers"] --> A["Node agent<br/>one pod per node"]
-    P["/proc baseline and resync"] --> A
-    A --> N["NodeRuntimeObservation<br/>one per node"]
-    API["Kubernetes API"] --> O["Operator observer"]
+flowchart TB
+    K["Kernel events"] --> A["Node agent"]
+    P["/proc baseline"] --> A
+    A --> N["Node observation"]
+    API["Kubernetes API"] --> O["Operator"]
     N --> O
     O --> E["EvidenceSet"]
-    E --> V["validation.Evaluate"]
+    E --> V["Evaluate"]
     V --> S["Pacto status"]
 ```
 

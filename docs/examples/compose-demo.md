@@ -11,7 +11,7 @@ command and no cluster: a call no contract declares, a declared call that never
 happens and a service that says it is up but serves nothing.
 
 ```mermaid
-flowchart LR
+flowchart TB
     orders -->|"declared and seen"| checkout
     orders -.->|"declared, never seen"| payments
     checkout ==>|"seen, never declared"| payments

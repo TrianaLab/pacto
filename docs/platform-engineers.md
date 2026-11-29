@@ -17,14 +17,9 @@ request and shows the result.
 ## Your workflow
 
 ```mermaid
-flowchart LR
-    R[OCI Registry] --> PL[pacto pull]
-    PL --> E[pacto explain]
-    PL --> DI[pacto diff]
-    PL --> G[pacto graph]
-    PL --> GEN[pacto generate]
-    GEN --> K[Files a plugin writes]
-    DI --> CI[CI Gate]
+flowchart TB
+    PL["1 pacto pull"] --> E["2 explain"] --> DI["3 diff"] --> G["4 graph"] --> GEN["5 generate"]
+    DI --> CI["CI gate"]
 ```
 
 ### 1. Pull a service contract

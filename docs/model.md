@@ -23,12 +23,12 @@ a collector, and the engine reasons over the two together.
 
 ```mermaid
 flowchart TB
-    A["Author intent<br/>pacto.yaml"] --> C["Contract"]
-    R["Running environment"] --> COL["Collector"]
+    A["pacto.yaml"] --> C["Contract"]
+    R["Environment"] --> COL["Collector"]
     COL --> E["EvidenceSet"]
     C --> EV["Evaluate"]
     E --> EV
-    EV --> OUT["Findings + Coverage"]
+    EV --> OUT["Findings"]
 ```
 
 ## The engine: `Evaluate(contract, evidence)` { #the-engine }
@@ -105,20 +105,19 @@ Every path ends in the same `Evaluate`. The "custom collector" box below is a
 design extension point.
 
 ```mermaid
-flowchart LR
-    C["Pacto contract<br/>declared intent"]
-    subgraph Collectors["Collectors: environment-specific"]
-        W["Runtime watcher: eBPF + probes<br/><i>first-party, Linux</i>"]
-        K["Kubernetes collector<br/><i>first-party, operator</i>"]
-        X["Custom collector<br/><i>external integration</i>"]
+flowchart TB
+    subgraph Collectors["Collectors"]
+        W["Runtime watcher"]
+        K["Kubernetes<br/>collector"]
+        X["Custom<br/>collector"]
     end
-    W -- "pacto run / pacto agent" --> E["EvidenceSet<br/>observed facts"]
-    W -- "node agent, merged by the operator" --> K
+    W --> E["EvidenceSet"]
+    W -.-> K
     K --> E
     X -.-> E
-    C --> V["Evaluate"]
+    C["Contract"] --> V["Evaluate"]
     E --> V
-    V --> F["Findings + Coverage"]
+    V --> F["Findings"]
 ```
 
 In-process, a custom Go collector builds an `EvidenceSet` (`pkg/evidence`) and

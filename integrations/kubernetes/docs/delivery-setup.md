@@ -172,14 +172,14 @@ repository's `spec.ref.digest`. Every change is an **Operation** whose spec
 never changes:
 
 ```mermaid
-flowchart LR
+flowchart TB
   P[Pending] -->|gates pass| L[lock]
-  P -->|a person must decide| H[Held]
+  P -->|needs a person| H[Held]
   H -->|approved| L
   L --> R[Running]
-  R -->|Flux applied it| V[Verifying]
-  V -->|Pass| S[Succeeded]
-  V -->|Fail| F[Failed, rolled back]
+  R -->|applied| V[Verifying]
+  V -->|pass| S[Succeeded]
+  V -->|fail| F["Failed,<br/>rolled back"]
   S -->|re-check fails| F
 ```
 

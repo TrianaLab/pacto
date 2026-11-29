@@ -14,8 +14,8 @@ You write a [contract](glossary.md#contract) for `orders`, give it two
 consumers, then break one of them and let Pacto name it:
 
 ```mermaid
-flowchart LR
-    checkout["checkout<br/>accepts ^1.0.0"] -->|"✕ incompatible"| orders["orders 1.0.0 → 2.0.0<br/>BREAKING"]
+flowchart TB
+    checkout["checkout<br/>accepts ^1.0.0"] -->|"✕ incompatible"| orders["orders 2.0.0<br/>BREAKING"]
     reporting["reporting<br/>accepts >=1.0.0"] -->|"✓ compatible"| orders
 ```
 

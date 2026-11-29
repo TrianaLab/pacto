@@ -5,15 +5,15 @@ OCI artifact, every decision leaves signed evidence beside it and you check
 any change without opening a pull request.
 
 ```mermaid
-flowchart LR
-  B["Bootstrap: helm install"] --> H["Hub: the Pacto operator"]
-  CI["CI: pacto publish"] -->|signed bundle| R[("OCI registry")]
-  R -->|digest and evidence| H
-  H -->|"digest on an OCIRepository or Argo CD Application"| C["Cluster: Flux or Argo CD applies it"]
-  M["Member cluster"] -->|signed snapshot| R
-  H -->|signed record| R
+flowchart TB
+  CI["CI: pacto publish"] -->|signed| R[("OCI registry")]
+  B["helm install"] --> H["Hub: operator"]
+  R -->|digest| H
+  H -->|record| R
+  M["Member cluster"] -->|snapshot| R
+  H -->|digest| C["Flux or Argo CD"]
   %% TODO(494-rebase): draw the export path once 511-S9 ships pacto export helm:
-  %% R -->|pacto export helm| X["The installation as a Helm chart in OCI"]
+  %% R -->|pacto export helm| X["Helm chart in OCI"]
 ```
 
 ## The registry is the source of truth

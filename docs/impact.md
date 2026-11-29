@@ -10,18 +10,12 @@ pacto impact ./payments-api@1.4.0 ./payments-api@2.0.0 --local ./services
 ## Diff × graph → impact
 
 ```mermaid
-flowchart LR
-    OLD["Old revision<br/>contract + files"] --> DIFF["Semantic diff"]
-    NEW["New revision<br/>contract + files"] --> DIFF
-    DIFF --> CLASS["Classification<br/>NON_BREAKING · POTENTIAL_BREAKING · BREAKING<br/>breaking and potentially-breaking, kept separate"]
-
-    SNAP["Operational graph<br/>immutable read model"] --> GRAPH["Dependents traversal<br/>direct + transitive"]
-
-    CLASS --> IMPACT["Impact result"]
-    GRAPH --> IMPACT
-    IMPACT --> CONS["Affected consumers<br/>compatibility verdict · confidence"]
-    IMPACT --> TARGETS["Active targets<br/>where the change lands"]
-    IMPACT --> OWNERS["Owners to notify"]
+flowchart TB
+    OLD["Old revision"] --> DIFF["Semantic diff"]
+    NEW["New revision"] --> DIFF
+    DIFF --> IMPACT["Impact result"]
+    SNAP["Operational graph"] --> IMPACT
+    IMPACT --> OUT["Consumers,<br/>targets, owners"]
 ```
 
 The semantic diff says *how* the contract changed

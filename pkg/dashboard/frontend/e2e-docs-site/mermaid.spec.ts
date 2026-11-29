@@ -22,13 +22,13 @@ const CORE = {
   path: '/operational-graph/',
   diagrams: [
     ['Operational Graph', 'Queries', 'Evidence Server', 'Live Kubernetes'],
-    ['EvidenceSet', 'Findings + Coverage', 'Query answers'],
+    ['EvidenceSet', 'Findings', 'Query answers'],
   ],
 };
 
 const INSTANT_TARGET = {
   path: '/impact/',
-  diagrams: [['Semantic diff', 'Operational graph', 'Impact result', 'Owners to notify']],
+  diagrams: [['Semantic diff', 'Operational graph', 'Impact result', 'Consumers']],
 };
 
 // Owned by integrations/kubernetes/docs/overview.md and assembled into the site
@@ -36,7 +36,7 @@ const INSTANT_TARGET = {
 // pages are the ones no other check looks at.
 const INTEGRATION = {
   path: '/integrations/kubernetes/overview/',
-  diagrams: [['Pacto CR', 'K8s API', 'Status + Conditions', 'Prometheus metrics']],
+  diagrams: [['Pacto CR', 'K8s API', 'CR status', 'Metrics']],
 };
 
 type Covered = typeof CORE;
@@ -222,3 +222,204 @@ test('diagrams render after instant navigation, not only after a full load', asy
   await expectEveryDiagramRendered(page, request, INSTANT_TARGET);
   expect(errors).toEqual([]);
 });
+
+// ---------------------------------------------------------------------------
+// Diagrams that fit. Rendering is not reading: a diagram can paint every label
+// and still spill them out of their boxes and over each other. Every page of the
+// built site that declares a diagram is opened at a desktop and a phone width in
+// both colour schemes, and the geometry the reader sees is measured.
+
+/** Pages of the built site that declare at least one diagram, from its own sitemap. */
+let diagramPages: Promise<string[]> | undefined;
+function pagesWithDiagrams(request: APIRequestContext) {
+  diagramPages ??= (async () => {
+    const sitemap = await (await request.get('sitemap.xml')).text();
+    const paths = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => new URL(m[1]).pathname);
+    const found: string[] = [];
+    for (const path of paths) {
+      if ((await declaredDiagrams(request, path)) > 0) found.push(path);
+    }
+    return found;
+  })();
+  return diagramPages;
+}
+
+/**
+ * Runs in the page. Returns one line per defect in every rendered diagram:
+ * a node label outside its shape, two labels overlapping, a label clipped by the
+ * diagram, text too faint against the fill behind it, a label long enough to take Mermaid's wrapping path (the path that
+ * renders differently across browsers, which is how the landing's labels spilled
+ * out of their boxes), or text scaled below a readable size.
+ */
+function diagramDefects(minFontPx: number) {
+  type Box = { left: number; top: number; right: number; bottom: number; width: number; height: number };
+  const slack = 1;
+  const defects: string[] = [];
+  const inside = (a: Box, b: Box) =>
+    a.left >= b.left - slack && a.top >= b.top - slack && a.right <= b.right + slack && a.bottom <= b.bottom + slack;
+  const overlap = (a: Box, b: Box) =>
+    Math.min(a.right, b.right) - Math.max(a.left, b.left) > slack &&
+    Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > slack;
+  // The painted text, not its wrapper: a Range covers exactly the line boxes, so
+  // text overflowing a fixed-width label box is measured where it is drawn.
+  const textBox = (label: Element): Box => {
+    if (label instanceof SVGElement) return label.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    return range.getBoundingClientRect();
+  };
+  const name = (e: Element) => (e.textContent ?? '').replace(/\s+/g, ' ').trim();
+  // Colours as the reader sees them: translucent fills composited over what is
+  // behind them, then the WCAG contrast ratio of the text against the result.
+  type RGBA = [number, number, number, number];
+  const parse = (css: string): RGBA => {
+    const n = css.match(/[\d.]+/g)?.map(Number);
+    if (!n || n.length < 3 || !css.startsWith('rgb')) return [0, 0, 0, 0];
+    return [n[0], n[1], n[2], n[3] ?? 1];
+  };
+  const over = (top: RGBA, under: RGBA): RGBA => {
+    const a = top[3] + under[3] * (1 - top[3]);
+    if (a === 0) return [0, 0, 0, 0];
+    const mix = (i: number) => (top[i] * top[3] + under[i] * under[3] * (1 - top[3])) / a;
+    return [mix(0), mix(1), mix(2), a];
+  };
+  const luminance = ([r, g, b]: RGBA) => {
+    const lin = (c: number) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  };
+  const contrast = (a: RGBA, b: RGBA) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  const fill = (e: Element) => parse(getComputedStyle(e).fill);
+  const page = parse(getComputedStyle(document.body).backgroundColor);
+  const center = (b: Box) => [(b.left + b.right) / 2, (b.top + b.bottom) / 2];
+  const within = ([x, y]: number[], b: Box) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom;
+
+  document.querySelectorAll('div.mermaid').forEach((host, index) => {
+    const svg = host.shadowRoot?.querySelector('svg');
+    if (!svg) {
+      defects.push(`diagram ${index}: not rendered`);
+      return;
+    }
+    const at = `diagram ${index}`;
+    const frame = svg.getBoundingClientRect();
+    const scale = frame.width / (svg.viewBox.baseVal?.width || frame.width);
+    const labels: { text: string; box: Box; edge: boolean }[] = [];
+    const clusters = [...svg.querySelectorAll('g.cluster')].map(cluster => {
+      const rect = cluster.querySelector('rect');
+      return rect ? { rect, box: rect.getBoundingClientRect() } : undefined;
+    }).filter(c => c !== undefined);
+    // What lies behind a point: the page, then every subgraph containing it, outermost first.
+    const backdrop = (point: number[]) =>
+      clusters
+        .filter(c => within(point, c.box))
+        .sort((a, b) => b.box.width * b.box.height - a.box.width * a.box.height)
+        .reduce((under, c) => over(fill(c.rect), under), page);
+    const readable = (label: Element, text: string, behind: RGBA) => {
+      const style = getComputedStyle(label);
+      const ink = parse(label instanceof SVGElement ? style.fill : style.color);
+      const ratio = contrast(over(ink, behind), behind);
+      if (ratio < 4.5) defects.push(`${at}: "${text}" has contrast ${ratio.toFixed(1)}:1 against its fill`);
+    };
+
+    svg.querySelectorAll('g.node').forEach(node => {
+      const label = node.querySelector('foreignObject span, foreignObject div, text');
+      const text = name(node);
+      if (!label || !text) return;
+      const box = textBox(label);
+      if (box.width === 0) return;
+      // The node's shape is its largest drawn element outside the label.
+      let shape: Box | undefined;
+      let shapeEl: Element | undefined;
+      let area = 0;
+      node.querySelectorAll('rect, polygon, path, circle, ellipse').forEach(el => {
+        if (el.closest('.label, foreignObject')) return;
+        const r = el.getBoundingClientRect();
+        if (r.width * r.height > area) {
+          area = r.width * r.height;
+          shape = r;
+          shapeEl = el;
+        }
+      });
+      const behind = backdrop(center(box));
+      readable(label, text, shapeEl ? over(fill(shapeEl), behind) : behind);
+      if (shape && !inside(box, shape)) defects.push(`${at}: "${text}" spills out of its shape`);
+      // More painted lines than the label's own line breaks means Mermaid wrapped it.
+      const style = getComputedStyle(label);
+      const lineHeight = (parseFloat(style.lineHeight) || 1.5 * parseFloat(style.fontSize)) * scale;
+      const lines = Math.round(box.height / lineHeight);
+      if (lines > label.querySelectorAll('br').length + 1) {
+        defects.push(`${at}: "${text}" wraps; keep node labels to a few words and put the detail in the prose`);
+      }
+      const size = parseFloat(style.fontSize) * scale;
+      if (size < minFontPx) defects.push(`${at}: "${text}" renders at ${size.toFixed(1)}px, below ${minFontPx}px`);
+      labels.push({ text, box, edge: false });
+    });
+
+    svg.querySelectorAll('g.cluster').forEach(cluster => {
+      const label = cluster.querySelector('.cluster-label span, .cluster-label text, foreignObject span, text');
+      const text = label ? name(label) : '';
+      if (!label || !text) return;
+      const box = textBox(label);
+      if (box.width === 0) return;
+      readable(label, text, backdrop(center(box)));
+      labels.push({ text, box, edge: false });
+    });
+
+    svg.querySelectorAll('g.edgeLabel').forEach(edge => {
+      const text = name(edge);
+      const label = edge.querySelector('foreignObject span, foreignObject div, text');
+      if (!label || !text) return;
+      const box = textBox(label);
+      if (box.width === 0) return;
+      labels.push({ text, box, edge: true });
+    });
+
+    for (const label of labels) {
+      if (!inside(label.box, frame) || !inside(label.box, host.getBoundingClientRect())) {
+        defects.push(`${at}: "${label.text}" is clipped by the diagram`);
+      }
+    }
+    for (let i = 0; i < labels.length; i++) {
+      for (let j = i + 1; j < labels.length; j++) {
+        const [a, b] = [labels[i], labels[j]];
+        if (overlap(a.box, b.box)) {
+          const kind = a.edge !== b.edge ? 'edge label covers node label' : 'labels overlap';
+          defects.push(`${at}: ${kind}: "${a.text}" and "${b.text}"`);
+        }
+      }
+    }
+  });
+  return defects;
+}
+
+// Below this a phone reader zooms to read a label; a diagram that only fits by
+// shrinking that far needs a top-to-bottom layout or shorter labels.
+const MIN_LABEL_PX = 10;
+
+for (const width of [1440, 390]) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`every diagram fits its labels at ${width}px in ${colorScheme} mode`, async ({ page, request }) => {
+      test.setTimeout(300_000);
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme });
+
+      const pages = await pagesWithDiagrams(request);
+      expect(pages, 'the landing page is among the diagram pages').toContain('/');
+
+      const defects: string[] = [];
+      for (const path of pages) {
+        await page.goto(path);
+        await expect(page.locator('body')).toHaveAttribute(
+          'data-md-color-scheme',
+          colorScheme === 'dark' ? 'slate' : 'default',
+        );
+        await expect(page.locator('div.mermaid svg')).toHaveCount(await declaredDiagrams(request, path));
+        await page.evaluate(() => document.fonts.ready);
+        for (const defect of await page.evaluate(diagramDefects, MIN_LABEL_PX)) defects.push(`${path} ${defect}`);
+      }
+      expect(defects).toEqual([]);
+    });
+  }
+}

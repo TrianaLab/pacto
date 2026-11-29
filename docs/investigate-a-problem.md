@@ -3,11 +3,11 @@
 Go from a misbehaving service to the changes made when it started, the services it affects and the teams to call, with evidence you can cite.
 
 ```mermaid
-flowchart LR
-    M["Mira traces<br/>when it started"] --> S["payments<br/>misbehaves"]
-    S --> C["Pacto delivery records<br/>what changed then"]
-    S --> D["Pacto graph<br/>who depends on it"]
-    D --> O["owners<br/>who to call"]
+flowchart TB
+    M["Mira: when"] --> S["payments<br/>misbehaves"]
+    S --> C["Delivery records:<br/>what changed"]
+    S --> D["Graph:<br/>who depends"]
+    D --> O["Owners to call"]
 ```
 
 <!-- TODO(494-rebase): add the pacto_investigate MCP prompt once 510-S10 lands. -->

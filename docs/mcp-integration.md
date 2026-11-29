@@ -6,9 +6,9 @@ the consumers a change breaks. Every tool and input is listed in the
 [MCP reference](mcp-reference.md).
 
 ```mermaid
-flowchart LR
-  A["Your agent"] -->|"stdio: pacto mcp"| L["Local Pacto: contract files in your project"]
-  A -->|"HTTP: /mcp with a token"| D["Installed Pacto: services, owners, what runs and impact"]
+flowchart TB
+  A["Your agent"] -->|"stdio"| L["Local Pacto"]
+  A -->|"HTTP + token"| D["Installed Pacto"]
 ```
 
 <!-- TODO(494-rebase): 515-S12 P6a writes the MIGRATION.md "Core 5" section; check the #core-5 anchor once it lands. -->

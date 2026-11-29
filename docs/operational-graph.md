@@ -191,30 +191,19 @@ The [tallies reference](operational-graph-tallies.md) lists every field.
 A human portal and an agent consume the *same* graph.
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Sources["Sources"]
-        OCI["Contracts in OCI<br/>published revisions"]
-        LOCAL["Local bundles<br/>revision being edited"]
-        K8S["Live Kubernetes<br/>Pacto CRs: which revision runs where"]
-        EVI["Evidence Server<br/>signed EvidenceSet reports"]
+        direction TB
+        OCI["Contracts in OCI"] ~~~ K8S["Live Kubernetes"]
+        LOCAL["Local bundles"] ~~~ EVI["Evidence Server"]
     end
-    OTEL["OTel trace file<br/>offline analysis"]
-    LIVE["Trace backends and<br/>OTLP receiver (dashboard)"]
-    OCI --> OG
-    LOCAL --> OG
-    K8S --> OG
-    EVI --> OG
-    OTEL -->|--traces| OG
-    LIVE -->|live edges| OG
-    OG["Operational Graph<br/><i>immutable read model</i>"]
-    OTEL --> RECON["reconcile · impact<br/>declared vs observed"]
-    OG --> RECON
-    OG --> Q["Queries<br/>search · get · graph · status · explain"]
-    Q --> DASH["Dashboard"]
-    Q --> CLI["CLI<br/>pacto fleet …"]
-    Q --> MCP["MCP fleet tools"]
-    Q --> PLAT["Platforms"]
-    Q --> AGENT["Agents"]
+    TRACES["Traces"]
+    Sources --> OG["Operational Graph"]
+    TRACES --> OG
+    OG --> RECON["Reconcile"]
+    TRACES --> RECON
+    OG --> Q["Queries"]
+    Q --> USERS["Dashboard, CLI<br/>and MCP"]
 ```
 
 - **Dashboard**: the visual front door. It builds one snapshot from every source
@@ -256,15 +245,13 @@ produced them.
 
 ```mermaid
 flowchart TB
-    subgraph Eval["Per-target evaluation (the engine, one at a time)"]
+    subgraph Eval["Per target"]
         C["Contract"] --> EV["Evaluate"]
         E["EvidenceSet"] --> EV
-        EV --> F["Findings + Coverage"]
+        EV --> F["Findings"]
     end
-    C -.-> OG
-    F -.-> OG
-    OG["Operational Graph<br/>composes many revisions + many targets"]
-    OG --> ANS["Query answers<br/>with asOf · completeness · limitations"]
+    F --> OG["Operational Graph"]
+    OG --> ANS["Query answers"]
 ```
 
 The graph also maintains a reverse-dependency index, which is what

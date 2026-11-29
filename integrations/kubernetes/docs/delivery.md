@@ -17,17 +17,17 @@ A change is a request such as "run payments 2.4.0 in prod". A
 person, your build pipeline or an [AI agent](#who-may-approve) can ask for one. Every change takes the same path:
 
 ```mermaid
-flowchart LR
+flowchart TB
   A[Request] --> B[Checks before]
   B -->|safe| D[Apply]
-  B -->|could break someone| C[A person decides]
+  B -->|risky| C[A person decides]
   C -->|approved| D
   D --> E[Checks after]
   E -->|pass| F[Done]
-  E -->|fail| G{Safe to roll back?}
-  F -->|a later check fails| G
+  E -->|fail| G{Roll back?}
+  F -->|later fail| G
   G -->|yes, once| R[Rolled back]
-  G -->|no| Z[Frozen until a person decides]
+  G -->|no| Z[Frozen]
 ```
 
 **Before it moves**, Pacto checks that this version was published with
