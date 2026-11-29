@@ -147,3 +147,25 @@ func TestCheckOfferingValuesAppliesRules(t *testing.T) {
 		t.Fatalf("Check returned a note: %+v", got)
 	}
 }
+
+// TestCheckTwoCodedRules: a schema carries two coded rules under an allOf
+// of if/then members; each violation gets its rule's code and an
+// environment may still set a tunable field.
+func TestCheckTwoCodedRules(t *testing.T) {
+	var doc schemax.Doc
+	if err := json.Unmarshal([]byte(`{"type":"object","additionalProperties":false,"properties":{
+"visibility":{"enum":["public","internal"]},"tls":{"type":"string"},"issuer":{"type":"string"},
+"path":{"type":"string","maxLength":64,"x-pacto-tier":"tunable"}},
+"allOf":[{"if":{"properties":{"visibility":{"const":"public"}},"required":["visibility"]},"then":{"required":["tls"],"x-pacto-refusal":"PublicRouteWithoutTLS"}},
+{"if":{"required":["tls"]},"then":{"required":["issuer"],"x-pacto-refusal":"IssuerNotAllowed"}}]}`), &doc); err != nil {
+		t.Fatal(err)
+	}
+	b := Block{Kind: KindOffering, Name: "http-route", Params: doc}
+	g := run(Input{Block: b, Values: map[string]any{"visibility": "public"}, Environments: map[string]map[string]any{"prod": {"path": "/x"}}})
+	if len(g) != 1 || g[0].code != refusal.PublicRouteWithoutTLS {
+		t.Fatalf("got %+v", g)
+	}
+	if g := run(Input{Block: b, Values: map[string]any{"visibility": "public", "tls": "cert"}}); len(g) != 1 || g[0].code != refusal.IssuerNotAllowed {
+		t.Fatalf("got %+v", g)
+	}
+}

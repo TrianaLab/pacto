@@ -131,3 +131,20 @@ func TestAllowedAndDependencyKeywords(t *testing.T) {
 		t.Error("a non-label read")
 	}
 }
+
+// TestTierAtRuleOnlyAllOfIsNoReference: an allOf holding only if/then rules
+// (how a node carries two coded rules) leaves the fields' tiers readable;
+// an allOf with any other member still reads contract and undeclared.
+func TestTierAtRuleOnlyAllOfIsNoReference(t *testing.T) {
+	doc := decode(t, `{"type":"object","properties":{"path":{"type":"string","x-pacto-tier":"tunable"}},
+"allOf":[{"if":{"required":["a"]},"then":{"required":["b"]}},{"if":{"required":["c"]},"then":{"required":["d"]},"else":{}}]}`)
+	if tier, declared := TierAt(doc, []string{"path"}); tier != TierTunable || !declared {
+		t.Fatalf("got %s %v", tier, declared)
+	}
+	for _, allOf := range []any{[]any{map[string]any{"if": true, "properties": map[string]any{}}}, []any{}, []any{"x"}} {
+		doc.(map[string]any)["allOf"] = allOf
+		if tier, declared := TierAt(doc, []string{"path"}); tier != TierContract || declared {
+			t.Fatalf("%v: got %s %v", allOf, tier, declared)
+		}
+	}
+}

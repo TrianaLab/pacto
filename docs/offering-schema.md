@@ -60,6 +60,10 @@ The `http-route` offering of the starter catalog uses all four:
 }
 ```
 
+To give a node more than one coded rule, put each `if` and `then` pair in
+its own member of an `allOf` that holds nothing else. Any other `allOf`
+makes the fields under it read `contract`.
+
 Pacto reads the lists from the installation's advertisement and the
 promoter's flags only. A composition that enforces them for resources
 created outside Pacto reads the same chart values from the ConfigMap

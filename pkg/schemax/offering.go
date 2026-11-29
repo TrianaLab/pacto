@@ -38,7 +38,9 @@ func Tier(node map[string]any) string {
 // schema does not name in properties (an array item or an
 // additionalProperties value) is part of the deepest node reached. A node
 // that uses $ref, oneOf, anyOf or allOf is TierContract and undeclared: the
-// tier sits behind a reference Pacto does not follow.
+// tier sits behind a reference Pacto does not follow. An allOf whose members
+// only hold rules (if, then, else) is no such reference: it is how a schema
+// carries more than one coded rule (RefusalKeyword) on a node.
 //
 // ponytail: no $ref resolution, so a ref'd tunable field reads contract (the
 // safe direction); follow local refs if an offering needs them.
@@ -47,7 +49,7 @@ func TierAt(doc any, path []string) (tier string, declared bool) {
 	node, _ := doc.(map[string]any)
 	for i := 0; node != nil; i++ {
 		for _, k := range []string{"$ref", "oneOf", "anyOf", "allOf"} {
-			if _, ok := node[k]; ok {
+			if v, ok := node[k]; ok && (k != "allOf" || !onlyRules(v)) {
 				return TierContract, false
 			}
 		}
@@ -61,6 +63,24 @@ func TierAt(doc any, path []string) (tier string, declared bool) {
 		node, _ = props[path[i]].(map[string]any)
 	}
 	return tier, declared
+}
+
+// onlyRules is an allOf whose members hold nothing but if, then and else
+// (and their description): conditions on values, never a field's tier.
+func onlyRules(allOf any) bool {
+	members, _ := allOf.([]any)
+	for _, m := range members {
+		node, ok := m.(map[string]any)
+		if !ok {
+			return false
+		}
+		for k := range node {
+			if !slices.Contains([]string{"if", "then", "else", "description", "$comment"}, k) {
+				return false
+			}
+		}
+	}
+	return len(members) > 0
 }
 
 // AllowedKeyword closes a string field of an offering's configuration
