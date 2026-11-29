@@ -284,8 +284,8 @@ running workload, without a repository or a build.
   [`pacto init --cluster`](bootstrap-contracts.md#draft-from-a-running-cluster)
   does, or reads `--dir`, a folder that command wrote.
 - **Plan.** `pacto block plan` with the same arguments prints the plan and
-  writes nothing; the plan ends with its intent digest, and `pacto block
-  publish --intent <digest>` refuses a run whose plan changed since you
+  writes nothing; the plan ends with its intent digest, and
+  `pacto block publish --intent <digest>` refuses a run whose plan changed since you
   reviewed it.
 - **Contract only.** The bundle holds `pacto.yaml`, the files it references
   and `pacto.inferred.yaml`. Nothing is built and no deploy tag is written:
