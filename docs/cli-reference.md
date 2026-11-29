@@ -368,7 +368,8 @@ a running workload read into a file, golden-path:&lt;ref&gt; creates a service f
 a golden path. Values are typed: a file or a JSON object, never key=value.
 
 --explain &lt;path&gt; plans nothing: it explains the field at the path of the
-block the start pins, as pacto block get --detail schema --path does.
+published block a golden-path:, catalog: or import: start pins, as pacto
+block get --detail schema --path does.
 
 ```
 pacto block plan <kind>[/<name>] [flags]

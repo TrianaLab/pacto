@@ -481,7 +481,7 @@ func TestBlockSchemaPrintsPartial(t *testing.T) {
 	cmd := &cobra.Command{}
 	var out strings.Builder
 	cmd.SetOut(&out)
-	if err := printBlockSchema(cmd, viper.New(), "text", app.BlockSchemaPage{Partial: "a ref"}); err != nil || out.String() != "partial: a ref\n" {
+	if err := printBlockSchema(cmd, viper.New(), "text", app.BlockSchemaPage{Partial: "a ref"}, "--cursor "); err != nil || out.String() != "partial: a ref\n" {
 		t.Fatalf("%v %q", err, out.String())
 	}
 }
@@ -492,15 +492,37 @@ func TestBlockSchemaPrintsPartial(t *testing.T) {
 func TestBlockPlanExplainCLI(t *testing.T) {
 	noKube(t)
 	w := &blockWorld{}
-	out, _, err := w.run(t, "plan", "golden-path/invoices", "--start", "inferred:"+fakeRef, "--explain", "tier")
+	out, _, err := w.run(t, "plan", "golden-path/invoices", "--start", "golden-path:"+fakeRef, "--explain", "tier")
 	if err != nil || out != "tier  string  enum [gold]\n  binds to: spec.tier\n  reference: none\n" || w.planned.Kind != "" {
 		t.Fatalf("%v %q %+v", err, out, w.planned)
 	}
-	if _, _, err = w.run(t, "plan", "service", "--start", "workload:billing/invoices", "--explain", "tier"); !isCode(err, refusal.ArgumentInvalid) {
+	// An inferred start names a contribution or a Backstage template, never a
+	// published block: it pins nothing to explain.
+	for _, start := range []string{"workload:billing/invoices", "inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1", "inferred:default/http"} {
+		if _, _, err = w.run(t, "plan", "service", "--start", start, "--explain", "tier"); !isCode(err, refusal.ArgumentInvalid) {
+			t.Fatalf("%s: %v", start, err)
+		}
+	}
+	if _, _, err = w.run(t, "plan", "service", "--start", "catalog:"+fakeRef, "--explain", "nope"); !isCode(err, refusal.ParameterNotDeclared) {
 		t.Fatal(err)
 	}
-	if _, _, err = w.run(t, "plan", "service", "--start", "inferred:"+fakeRef, "--explain", "nope"); !isCode(err, refusal.ParameterNotDeclared) {
-		t.Fatal(err)
+}
+
+// TestBlockPlanExplainNextPage: plan has no --cursor, so a page with more
+// fields names the pacto block get command that reads the next.
+func TestBlockPlanExplainNextPage(t *testing.T) {
+	cmd := &cobra.Command{}
+	var out strings.Builder
+	cmd.SetOut(&out)
+	w := &blockWorld{}
+	d := w.deps()
+	d.blockSchema = func(*app.Service, context.Context, string, string, string, int) (app.BlockSchemaPage, error) {
+		return app.BlockSchemaPage{Next: "50"}, nil
+	}
+	a := &blockArgs{start: "catalog:" + fakeRef}
+	c := block.Change{Start: &block.Start{Catalog: &block.Ref{}}}
+	if err := explainBlock(cmd, nil, viper.New(), d, a, c, "service"); err != nil || out.String() != "next page: pacto block get "+fakeRef+" --detail schema --path service --cursor 50\n" {
+		t.Fatalf("%v %q", err, out.String())
 	}
 }
 

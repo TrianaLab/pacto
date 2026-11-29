@@ -175,7 +175,7 @@ the fields under it.`,
 				if err != nil {
 					return err
 				}
-				return printBlockSchema(cmd, v, output, page)
+				return printBlockSchema(cmd, v, output, page, "--cursor ")
 			case detail != blockDetailBlock:
 				return refusal.New(refusal.ArgumentInvalid, "--detail", "no detail "+detail+": use "+blockDetailBlock+" or "+blockDetailSchema)
 			case field != "" || cursor != "" || limit != 0:
@@ -213,8 +213,9 @@ const (
 )
 
 // printBlockSchema prints a page of field details: as JSON, as YAML or one
-// field per paragraph.
-func printBlockSchema(cmd *cobra.Command, v *viper.Viper, output string, page app.BlockSchemaPage) error {
+// field per paragraph, ending with next, the arguments that read the next
+// page, followed by its cursor.
+func printBlockSchema(cmd *cobra.Command, v *viper.Viper, output string, page app.BlockSchemaPage, next string) error {
 	if blockJSON(v, output) {
 		return printJSON(cmd, page)
 	}
@@ -232,7 +233,7 @@ func printBlockSchema(cmd *cobra.Command, v *viper.Viper, output string, page ap
 		_, _ = fmt.Fprintf(w, "partial: %s\n", page.Partial)
 	}
 	if page.Next != "" {
-		_, _ = fmt.Fprintf(w, "next page: --cursor %s\n", page.Next)
+		_, _ = fmt.Fprintf(w, "next page: %s%s\n", next, page.Next)
 	}
 	return nil
 }

@@ -222,7 +222,8 @@ a running workload read into a file, golden-path:<ref> creates a service from
 a golden path. Values are typed: a file or a JSON object, never key=value.
 
 --explain <path> plans nothing: it explains the field at the path of the
-block the start pins, as pacto block get --detail schema --path does.`,
+published block a golden-path:, catalog: or import: start pins, as pacto
+block get --detail schema --path does.`,
 		Example: `  # Plan accepting the inferred offering postgresql
   pacto block plan offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform
 
@@ -256,21 +257,24 @@ block the start pins, as pacto block get --detail schema --path does.`,
 	return cmd
 }
 
-// explainBlock prints the detail of the field at path of the block c's
-// start pins (inferred:, golden-path:, catalog: or import:), planning
-// nothing.
+// explainBlock prints the detail of the field at path of the published
+// block c's start pins (golden-path:, catalog: or import:), planning
+// nothing. An inferred: start names a contribution or a Backstage template,
+// never a published block, so it pins nothing to explain. A page with more
+// fields names the pacto block get command that reads the next.
 func explainBlock(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d deps, a *blockArgs, c block.Change, path string) error {
 	_, ref, _ := strings.Cut(a.start, ":")
 	switch c.Start.Name() {
-	case "inferred", "golden-path", "catalog", "import":
+	case "golden-path", "catalog", "import":
 	default:
-		return refusal.New(refusal.ArgumentInvalid, "--explain", "--explain reads the block a start pins: inferred:, golden-path:, catalog: or import: <ref>")
+		return refusal.New(refusal.ArgumentInvalid, "--explain", "--explain reads the published block a start pins: golden-path:, catalog: or import: <ref>; "+
+			"an inferred: start pins none, so explain its fields after accepting it with pacto block get <ref> --detail schema")
 	}
 	page, err := d.blockSchema(svc, cmd.Context(), ref, path, "", 0)
 	if err != nil {
 		return err
 	}
-	return printBlockSchema(cmd, v, a.output, page)
+	return printBlockSchema(cmd, v, a.output, page, "pacto block get "+ref+" --detail schema --path "+path+" --cursor ")
 }
 
 // printBlockPlan prints p: its declarations alone (-o yaml), the plan as
