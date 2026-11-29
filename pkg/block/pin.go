@@ -2,6 +2,7 @@ package block
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -14,6 +15,25 @@ import (
 // ponytail: the profile is still spelled idp; the rename to platform
 // changes this one constant.
 const ProfilePlatform = "idp"
+
+// Profiles are the installation profiles the chart accepts; an
+// installation names one or more, comma separated.
+var Profiles = []string{"default", "hardened", ProfilePlatform}
+
+// ProfileError is why profile, one or more installation profiles comma
+// separated, names none of Profiles: "" when every name is one (or it is
+// empty, none read).
+func ProfileError(profile string) string {
+	if profile == "" {
+		return ""
+	}
+	for _, p := range strings.Split(profile, ",") {
+		if !slices.Contains(Profiles, p) {
+			return "no installation profile " + p + ": use " + strings.Join(Profiles, ", ") + ", or several comma separated"
+		}
+	}
+	return ""
+}
 
 // UnpinnedOfferings is OfferingRefNotPinned for each configuration of c
 // whose registry reference resolved (refs) to an offering and names no
@@ -43,7 +63,7 @@ func UnpinnedOfferings(c *contract.Contract, refs validation.ConfigRefs, f Facts
 				"dependency "+d.Name+" names offering "+slug+" by "+d.Ref+", which pins no digest"))
 		}
 	}
-	return found, f.Profile == ProfilePlatform
+	return found, slices.Contains(strings.Split(f.Profile, ","), ProfilePlatform)
 }
 
 // registryRef is ref's repository and digest when it is a registry

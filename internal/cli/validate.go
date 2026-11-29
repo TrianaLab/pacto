@@ -6,6 +6,8 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 func newValidateCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
@@ -44,6 +46,9 @@ func newValidateCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			checkReadiness, _ := cmd.Flags().GetBool("readiness")
 			closure, _ := cmd.Flags().GetBool("closure")
 			profile, _ := cmd.Flags().GetString("profile")
+			if why := block.ProfileError(profile); why != "" {
+				return refusal.New(refusal.ArgumentInvalid, "--profile", why)
+			}
 			format := v.GetString(outputFormatKey)
 
 			sp := startSpinner(cmd, format, "Validating")
@@ -73,7 +78,7 @@ func newValidateCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 
 	cmd.Flags().Bool("readiness", false, "also check the readiness gate: fail if the derived readiness score is below the declared (or default 100) minScore. Opt-in because gate evaluation is time-dependent (check expiry is compared against the run time), which would otherwise make plain validation non-deterministic")
 	cmd.Flags().Bool("closure", false, "also check every contract in the dependency closure against the policies this contract resolves. Fails when a dependency cannot be resolved and warns about deprecated interfaces of direct dependencies. Fetches each dependency once")
-	cmd.Flags().String("profile", "", "the installation profile the contract is checked for: under idp an offering reference that names no digest is an error, under any other a warning")
+	cmd.Flags().String("profile", "", "the installation profile the contract is checked for: default, hardened or idp, several comma separated; under idp an offering reference that names no digest is an error, under the others a warning")
 	addOverrideFlags(cmd)
 
 	return cmd

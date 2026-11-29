@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // TestCheckProfileRefusesUnpinnedOffering: pacto block check --profile
@@ -40,6 +41,16 @@ func TestCheckProfileRefusesUnpinnedOffering(t *testing.T) {
 	out, err := run("block", "check", "--profile", "idp")
 	if err == nil || !strings.Contains(out, "OfferingRefNotPinned") || !strings.Contains(out, "Next: pacto lock") {
 		t.Fatalf("%v\n%s", err, out)
+	}
+	// A list naming idp refuses too; a name no installation has is refused,
+	// never read as a profile that only warns.
+	if out, err := run("block", "check", "--profile", "hardened,idp"); err == nil || !strings.Contains(out, "OfferingRefNotPinned") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, bad := range []string{"IDP", "platform", "idp,ipd"} {
+		if _, err := run("validate", "--profile", bad); !isCode(err, refusal.ArgumentInvalid) {
+			t.Fatalf("%s: %v", bad, err)
+		}
 	}
 	if out, err := run("validate"); err != nil || !strings.Contains(out, "OfferingRefNotPinned") || !strings.Contains(out, "profile not read") {
 		t.Fatalf("%v\n%s", err, out)
