@@ -565,7 +565,7 @@ first_promote() {
   at_p150() { kubectl -n "$ns" get ocirepository "$st" -o json | jq -e --arg d "$P150" '.spec.suspend == false and .spec.ref.digest == $d' >/dev/null; }
   eventually 60 at_p150 || fail "the pointer of $ns/$st was not unsuspended at $P150"
   if kubectl -n "$ns" get ocirepository "$st" -o json | jq -e '.spec.verify != null' >/dev/null; then
-    kubectl -n "$ns" patch ocirepository "$st" --type=json -p '[{"op": "remove", "path": "/spec/verify"}]' >/dev/null \
+    kubectl --as=kind-break-glass --as-group=pacto:break-glass --as-group=system:masters -n "$ns" patch ocirepository "$st" --type=json -p '[{"op": "remove", "path": "/spec/verify"}]' >/dev/null \
       || fail "the run could not drop spec.verify from the pointer of $ns/$st"
   fi
   DELIVERY_CONCLUDE_WAIT=100 wait_concluded "$ns" "$op" Succeeded/Verified
