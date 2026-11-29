@@ -62,15 +62,29 @@ func blockJSON(v *viper.Viper, output string) bool {
 
 func newBlockListCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	var q block.ListQuery
-	var kind, output string
+	var kind, relation, output string
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the blocks a registry's organization index holds, one page at a time",
+		Long: `Lists the blocks a registry's organization index holds, one page at a time.
+--touched lists instead every object Pacto touches, by relation: managed
+(Pacto wrote it), adopted or wrapped (ownership moved to Pacto) and observed
+(Pacto only reads it). A managed object still labelled with the old
+managed-by value pacto-operator shows legacy until the operator relabels it.`,
 		Example: `  # The offerings ghcr.io/acme publishes
-  pacto block list --registry ghcr.io/acme --kind offering`,
+  pacto block list --registry ghcr.io/acme --kind offering
+
+  # The objects Pacto manages, before an operator upgrade relabels them
+  pacto block list --touched --relation managed -o json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			q.Kind = block.Kind(kind)
+			q.Kind, q.Relation = block.Kind(kind), block.Relation(relation)
+			if q.Touched {
+				return listTouched(cmd, v, output, d.blockKernel(svc), q)
+			}
+			if relation != "" {
+				return refusal.New(refusal.ArgumentInvalid, "--relation", "--relation filters --touched: add --touched")
+			}
 			page, err := d.blockKernel(svc).List(cmd.Context(), q)
 			if err != nil {
 				return err
@@ -104,8 +118,39 @@ func newBlockListCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 	f.StringVar(&kind, "kind", "", "list only blocks of this kind (service, offering, golden-path)")
 	f.StringVar(&q.Cursor, "cursor", "", "the cursor the previous page printed")
 	f.IntVar(&q.Limit, "limit", 0, fmt.Sprintf("the most blocks on one page (at most %d)", block.MaxListPage))
+	f.BoolVar(&q.Touched, "touched", false, "list the objects Pacto touches instead of blocks")
+	f.StringVar(&relation, "relation", "", "with --touched, list only this relation: managed, adopted, wrapped or observed")
 	f.StringVarP(&output, "output", "o", "text", "output: text or json")
 	return cmd
+}
+
+// listTouched prints one page of the objects Pacto touches.
+func listTouched(cmd *cobra.Command, v *viper.Viper, output string, k *block.Kernel, q block.ListQuery) error {
+	page, err := k.Touched(cmd.Context(), q)
+	if err != nil {
+		return err
+	}
+	if blockJSON(v, output) {
+		if page.Objects == nil {
+			page.Objects = []block.TouchedObject{}
+		}
+		return printJSON(cmd, page)
+	}
+	w := cmd.OutOrStdout()
+	for _, o := range page.Objects {
+		legacy := ""
+		if o.Legacy {
+			legacy = "\tlegacy"
+		}
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s/%s\t%s%s\n", o.Relation, o.GVK.Kind, o.Namespace, o.Name, o.Block, legacy)
+	}
+	if page.Partial != "" {
+		_, _ = fmt.Fprintf(w, "partial: %s\n", page.Partial)
+	}
+	if page.Next != "" {
+		_, _ = fmt.Fprintf(w, "next page: --cursor %s\n", page.Next)
+	}
+	return nil
 }
 
 func newBlockGetCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {

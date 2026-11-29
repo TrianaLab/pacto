@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -26,7 +27,7 @@ type blockArgs struct {
 
 // register adds the shared flags to f.
 func (a *blockArgs) register(f *pflag.FlagSet) {
-	f.StringVar(&a.start, "start", "", "where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref> or import:<ref>")
+	f.StringVar(&a.start, "start", "", "where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>")
 	f.StringVar(&a.values, "values", "", "a YAML or JSON file of the values the change sets (with golden-path: offering -> values)")
 	f.StringVar(&a.valuesJSON, "values-json", "", "the values the change sets, as one JSON object")
 	f.StringArrayVar(&a.envValues, "environment-values", nil, "an environment's values as <environment>=<file>; repeat it for more")
@@ -44,8 +45,9 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 }
 
 // parseBlockStart reads --start: <start>[:<ref>]. A wrap start reads the
-// running workload, as read, from a YAML or JSON file.
-func parseBlockStart(s, offering string) (*block.Start, error) {
+// running workload, as read, from a YAML or JSON file; a revision start
+// pins a digest of repo, the subject's repository.
+func parseBlockStart(s, offering, repo string) (*block.Start, error) {
 	name, ref, _ := strings.Cut(s, ":")
 	r := block.ParseRef(ref)
 	switch name {
@@ -61,6 +63,10 @@ func parseBlockStart(s, offering string) (*block.Start, error) {
 		return &block.Start{Catalog: &r}, nil
 	case "import":
 		return &block.Start{Import: &r}, nil
+	case "upgrade-origin":
+		return &block.Start{UpgradeOrigin: &r}, nil
+	case "revision":
+		return &block.Start{Revision: &block.Ref{Repo: repo, Digest: ref}}, nil
 	case "external":
 		return &block.Start{External: &block.ExternalRef{Identity: ref, Offering: offering}}, nil
 	case "wrap":
@@ -72,7 +78,7 @@ func parseBlockStart(s, offering string) (*block.Start, error) {
 	case "":
 		return nil, nil
 	}
-	return nil, refusal.New(refusal.ArgumentInvalid, "--start", "no start "+name+": use scratch, workload:, inferred:, wrap:, golden-path:, external:, catalog: or import:")
+	return nil, refusal.New(refusal.ArgumentInvalid, "--start", "no start "+name+": use scratch, workload:, inferred:, wrap:, golden-path:, external:, catalog:, import:, upgrade-origin: or revision:")
 }
 
 // readValues decodes a YAML or JSON file into out, through JSON so numbers
@@ -95,7 +101,7 @@ func readValues(path string, out any) error {
 func (a *blockArgs) change(subject string) (block.Change, error) {
 	kind, name, _ := strings.Cut(subject, "/")
 	c := block.Change{Kind: block.Kind(kind), Name: name, Registry: a.req.Registry, Version: a.req.Version, Owner: a.req.Owner}
-	start, err := parseBlockStart(a.start, a.req.Offering)
+	start, err := parseBlockStart(a.start, a.req.Offering, path.Join(c.Registry, name))
 	if err != nil {
 		return c, err
 	}

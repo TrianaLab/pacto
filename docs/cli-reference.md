@@ -320,7 +320,11 @@ pacto block get <oci://repo:version@digest> [flags]
 
 ### `pacto block list`
 
-List the blocks a registry's organization index holds, one page at a time
+Lists the blocks a registry's organization index holds, one page at a time.
+--touched lists instead every object Pacto touches, by relation: managed
+(Pacto wrote it), adopted or wrapped (ownership moved to Pacto) and observed
+(Pacto only reads it). A managed object still labelled with the old
+managed-by value pacto-operator shows legacy until the operator relabels it.
 
 ```
 pacto block list [flags]
@@ -331,17 +335,22 @@ pacto block list [flags]
 ```
   # The offerings ghcr.io/acme publishes
   pacto block list --registry ghcr.io/acme --kind offering
+
+  # The objects Pacto manages, before an operator upgrade relabels them
+  pacto block list --touched --relation managed -o json
 ```
 
 **Flags:**
 
 ```
-      --cursor string       the cursor the previous page printed
-  -h, --help[=true|false]   help for list
-      --kind string         list only blocks of this kind (service, offering, golden-path)
-      --limit int           the most blocks on one page (at most 50)
-  -o, --output string       output: text or json (default "text")
-      --registry string     the registry whose organization index is listed, as host/path
+      --cursor string          the cursor the previous page printed
+  -h, --help[=true|false]      help for list
+      --kind string            list only blocks of this kind (service, offering, golden-path)
+      --limit int              the most blocks on one page (at most 50)
+  -o, --output string          output: text or json (default "text")
+      --registry string        the registry whose organization index is listed, as host/path
+      --relation string        with --touched, list only this relation: managed, adopted, wrapped or observed
+      --touched[=true|false]   list the objects Pacto touches instead of blocks
 ```
 
 ### `pacto block plan`
@@ -397,7 +406,7 @@ pacto block plan <kind>[/<name>] [flags]
   -o, --output string                    output: text, yaml (the declarations alone) or json (default "text")
       --owner string                     the team that owns the block; required on an offering's first acceptance and on a claim
       --registry string                  the registry the block is published to, as host/path
-      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref> or import:<ref>
+      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
       --version string                   the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
@@ -451,7 +460,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --registry string                  the registry the block is published to, as host/path
       --rekor-url string                 Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
       --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
-      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref> or import:<ref>
+      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>
       --timestamp-url string             timestamp authority to date the signature with
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
@@ -510,7 +519,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --plan string                      the plan pacto block plan -o json printed, to test its draft
       --registry string                  the registry the block is published to, as host/path
       --sandbox[=true|false]             also start a test instance of the block that expires on its own
-      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref> or import:<ref>
+      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
       --version string                   the version a person publishes (MAJOR.MINOR.PATCH, above the newest)

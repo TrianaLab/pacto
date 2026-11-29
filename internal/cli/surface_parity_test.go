@@ -486,7 +486,7 @@ func offeringRows() []surfaceRow {
 		{"fleet offerings --limit", "", "", whyPage},
 		{"fleet offerings --offset", "", "", whyPage},
 		{"block plan --version", "pacto_declare.version", "", whyDash},
-		{"block plan --start", "pacto_declare.from", "", whyDash + "; the CLI names the contribution as --start inferred:<ref>"},
+		{"block plan --start", "pacto_declare.from", "", whyDash + "; the CLI names the contribution as --start inferred:<ref>; --start upgrade-origin:<ref> and revision:<digest> are pacto_block_plan.start.upgrade_origin {to} and start.revision {digest} (510-S10)"},
 		{"block plan --owner", "", "", "pacto_declare.owner and the declare routes' body.owner, the claim --owner row, also name an offering's owner"},
 		{"block plan --detected", "", "", "stdio pacto_declare verifies with the server's own --detected; over HTTP the server's --detected is read with the caller's own cluster credentials"},
 		{"block plan --contribution-trust", "", "", "a third-party producer's grant is a file on the person's machine; pacto_declare and the dashboard verify with their detection and name this flag in the CLI a refusal prints"},
@@ -511,6 +511,7 @@ func blockRows() []surfaceRow {
 			{"block test <oci://repo:version@digest>", "", "", why},
 		},
 		alike("block list", "", "", why, "registry", "kind", "cursor", "limit", "output"),
+		alike("block list", "", "", why+"; pacto_block_list.touched and relation list Kernel.Touched", "touched", "relation"),
 		alike("block get", "", "", why, "output"),
 		[]surfaceRow{
 			{"block get --detail", "", "", why + "; pacto_block_get.detail (schema)"},

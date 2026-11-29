@@ -196,15 +196,21 @@ type Options struct {
 	// Sandbox is filled by 515-S5b, which proposes the instance through
 	// the provisioning seam; until then no sandbox starts.
 	Sandbox Sandbox
+	// Inventory lists the objects Pacto touches; nil answers a partial
+	// empty page (unknown, never "touches nothing").
+	Inventory Inventory
 }
 
 // ListQuery asks for one page of a registry's blocks of Kind (every kind
-// when empty), from Cursor, at most Limit.
+// when empty), from Cursor, at most Limit. Touched asks instead for the
+// objects Pacto touches (Kernel.Touched), only those of Relation when set.
 type ListQuery struct {
 	Kind     Kind
 	Registry string
 	Cursor   string
 	Limit    int
+	Touched  bool
+	Relation Relation
 }
 
 // ListPage is one page of blocks, the cursor of the next ("" at the end)

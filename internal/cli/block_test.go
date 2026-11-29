@@ -73,6 +73,7 @@ type blockWorld struct {
 	approval           block.Approval
 	refuse             error
 	sandbox            block.Sandbox
+	inventory          block.Inventory
 }
 
 func (w *blockWorld) deps() deps {
@@ -80,7 +81,7 @@ func (w *blockWorld) deps() deps {
 	d.blockKernel = func(*app.Service) *block.Kernel {
 		p := fakePlanner{planned: &w.planned, published: &w.published, approval: &w.approval, refuse: w.refuse}
 		return block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: p, block.KindOffering: p, block.KindGoldenPath: p},
-			Registry: fakeRegistry{}, Sandbox: w.sandbox, Facts: func(context.Context) block.Facts {
+			Registry: fakeRegistry{}, Sandbox: w.sandbox, Inventory: w.inventory, Facts: func(context.Context) block.Facts {
 				return block.Facts{Read: true, Trust: &block.Trust{Signers: []string{"ana@acme.com"}}}
 			}})
 	}
@@ -125,24 +126,25 @@ func TestBlockCLIGrammar(t *testing.T) {
 		{"scratch:./pg", "scratch"}, {"workload:billing/invoices", "workload"}, {"inferred:r/acme/x:1@sha256:a", "inferred"},
 		{"golden-path:r/acme/paths/http:1.0.0", "golden-path"}, {"external:stripe", "external"}, {"catalog:r/c:1", "catalog"},
 		{"import:r/i:1", "import"}, {"wrap:" + wrap, "wrap"},
+		{"upgrade-origin:oci://r/x:2.0.0@sha256:o", "upgrade-origin"}, {"revision:sha256:v", "revision"},
 	} {
-		start, err := parseBlockStart(c.start, "payments")
+		start, err := parseBlockStart(c.start, "payments", "")
 		if err != nil || start.Name() != c.want {
 			t.Errorf("%s: %v %+v", c.start, err, start)
 		}
 	}
-	if s, _ := parseBlockStart("wrap:"+wrap, ""); s.Wrap.Name != "redis" || s.Wrap.Values["replicas"] != float64(2) || s.Wrap.Choices[0].Tier != "tunable" {
+	if s, _ := parseBlockStart("wrap:"+wrap, "", ""); s.Wrap.Name != "redis" || s.Wrap.Values["replicas"] != float64(2) || s.Wrap.Choices[0].Tier != "tunable" {
 		t.Fatalf("%+v", s.Wrap)
 	}
-	if s, _ := parseBlockStart("external:stripe", "payments"); s.External.Offering != "payments" {
+	if s, _ := parseBlockStart("external:stripe", "payments", ""); s.External.Offering != "payments" {
 		t.Fatalf("%+v", s.External)
 	}
-	if s, err := parseBlockStart("", ""); s != nil || err != nil {
+	if s, err := parseBlockStart("", "", ""); s != nil || err != nil {
 		t.Fatal(s, err)
 	}
 	badYAML, notWrap := writeFile(t, "bad.yaml", "a: [\n"), writeFile(t, "list.yaml", "[1]\n")
 	for _, bad := range []string{"nope:x", "wrap:" + filepath.Join(t.TempDir(), "missing.yaml"), "wrap:" + badYAML, "wrap:" + notWrap} {
-		if _, err := parseBlockStart(bad, ""); !isCode(err, refusal.ArgumentInvalid) {
+		if _, err := parseBlockStart(bad, "", ""); !isCode(err, refusal.ArgumentInvalid) {
 			t.Errorf("%s: %v", bad, err)
 		}
 	}
@@ -355,6 +357,72 @@ func TestBlockList(t *testing.T) {
 	}
 	if _, _, err = w.run(t, "list", "--registry", "r"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// touchedInventory answers one page of every relation, the managed
+// object still on the legacy managed-by value.
+type touchedInventory struct{ got *block.ListQuery }
+
+func (f touchedInventory) Touched(_ context.Context, q block.ListQuery) (block.TouchedPage, error) {
+	*f.got = q
+	return block.TouchedPage{Objects: []block.TouchedObject{
+		{GVK: block.GVK{Group: "apps", Version: "v1", Kind: "Deployment"}, Namespace: "billing", Name: "invoices", Relation: block.RelationManaged, Block: "pg", Legacy: true},
+		{GVK: block.GVK{Version: "v1", Kind: "Service"}, Namespace: "billing", Name: "invoices", Relation: block.RelationObserved},
+	}, Next: "2", Partial: "the snapshot was read in part"}, nil
+}
+
+func TestBlockListTouchedCLI(t *testing.T) {
+	var got block.ListQuery
+	w := &blockWorld{inventory: touchedInventory{&got}}
+	out, _, err := w.run(t, "list", "--touched", "--relation", "managed", "-o", "json")
+	if err != nil || got.Relation != block.RelationManaged || !got.Touched || !strings.Contains(out, `"legacy": true`) || !strings.Contains(out, `"relation": "managed"`) {
+		t.Fatalf("%v %+v %s", err, got, out)
+	}
+	if out, _, err = w.run(t, "list", "--touched"); err != nil ||
+		out != "managed\tDeployment\tbilling/invoices\tpg\tlegacy\nobserved\tService\tbilling/invoices\t\npartial: the snapshot was read in part\nnext page: --cursor 2\n" {
+		t.Fatalf("%v %q", err, out)
+	}
+	if _, _, err = w.run(t, "list", "--relation", "managed"); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+	if _, _, err = w.run(t, "list", "--touched", "--relation", "owned"); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+	// No inventory: an empty page that says it is partial, never complete.
+	if out, _, err = (&blockWorld{}).run(t, "list", "--touched", "-o", "json"); err != nil || !strings.Contains(out, `"objects": []`) || !strings.Contains(out, "no inventory source is configured") {
+		t.Fatalf("%v %s", err, out)
+	}
+}
+
+func TestParseStartUpgradeOriginAndRevision(t *testing.T) {
+	s, err := parseBlockStart("upgrade-origin:oci://r/x:2.0.0@sha256:o", "", "")
+	if err != nil || *s.UpgradeOrigin != (block.Ref{Repo: "r/x", Version: "2.0.0", Digest: "sha256:o"}) {
+		t.Fatal(err, s)
+	}
+	var a blockArgs
+	a.start, a.req.Registry = "revision:sha256:v", "r/acme"
+	c, err := a.change("golden-path/x")
+	if err != nil || *c.Start.Revision != (block.Ref{Repo: "r/acme/x", Digest: "sha256:v"}) {
+		t.Fatal(err, c.Start)
+	}
+	if _, err := parseBlockStart("nope:x", "", ""); err == nil || !strings.Contains(err.Error(), "upgrade-origin: or revision:") {
+		t.Fatal(err)
+	}
+}
+
+// TestUnregisteredStartIsNoStart: the service's own planners register no
+// upgrade-origin or revision start yet (515-S8, 511-S9), so a plan names it.
+func TestUnregisteredStartIsNoStart(t *testing.T) {
+	noKube(t)
+	for start, want := range map[string]string{
+		"upgrade-origin:oci://r/x:2.0.0@sha256:o": "no upgrade-origin start is registered for kind golden-path",
+		"revision:sha256:v":                       "no revision start is registered for kind golden-path",
+	} {
+		_, _, err := runRoot(t, defaultDeps(), nil, "block", "plan", "golden-path/x", "--start", start)
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Message != want {
+			t.Errorf("%s: %v", start, err)
+		}
 	}
 }
 
