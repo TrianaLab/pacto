@@ -181,8 +181,53 @@ func TestProducerPublishReplans(t *testing.T) {
 	if _, err := pl.Publish(t.Context(), p, block.Approval{}); !isCodeErr(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
 	}
-	p.Change.Action = block.ActionDelete
-	if _, err := pl.Publish(t.Context(), p, block.Approval{}); !isCodeErr(err, refusal.ArgumentInvalid) || !strings.Contains(err.Error(), "delete") {
+}
+
+// TestProducerPublishWritesRemoval: a delete or retire publishes the head's
+// declaration and hosted files at the next version with the removal file
+// naming it; an edit over a removed head publishes the producer again.
+func TestProducerPublishWritesRemoval(t *testing.T) {
+	t.Parallel()
+	var wrote map[string][]byte
+	reg := awsHead(t, "eu-dev")
+	reg.blocks["sha256:head"].Files["xrd.yaml"] = []byte("kind: X\n")
+	pl := producerPlanner{reg: reg, members: func(context.Context) ([]delivery.ClusterJoinState, bool) { return joined(), true },
+		publish: func(_ context.Context, repo, version string, files map[string][]byte, _ block.Approval) (block.Ref, error) {
+			wrote = files
+			return block.Ref{Repo: repo, Version: version}, nil
+		}}
+	for action, version := range map[block.Action]string{block.ActionDelete: "1.13.1", block.ActionRetire: "2.0.0"} {
+		c := block.Change{Kind: block.KindProducer, Name: "provider-aws", Registry: "reg.io/acme", Action: action}
+		if action == block.ActionRetire {
+			c.Version = "2.0.0"
+		}
+		p, err := pl.Plan(t.Context(), c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Change = c // the kernel sets it
+		ref, err := pl.Publish(t.Context(), p, block.Approval{})
+		d, _ := producer.Parse(wrote[producer.File])
+		if err != nil || ref.Version != version || d.Version != version || producer.Removal(wrote) != string(action) || wrote["xrd.yaml"] == nil {
+			t.Fatal(action, err, ref, d.Version)
+		}
+	}
+	// A removed head: removing it again is ProducerNotFound, an edit drops the removal file.
+	reg.blocks["sha256:head"].Files[producer.RemovalFile] = producer.RemovalYAML("delete")
+	del := block.Change{Kind: block.KindProducer, Name: "provider-aws", Registry: "reg.io/acme", Action: block.ActionRetire}
+	if _, err := pl.Plan(t.Context(), del); !isCodeErr(err, refusal.ProducerNotFound) {
+		t.Fatal(err)
+	}
+	if p, err := pl.Plan(t.Context(), installAws(awsPackage, "eu-dev")); err != nil || p.Files[producer.RemovalFile] != nil {
+		t.Fatal(err, p.Files)
+	}
+	// Nothing to remove, or a head with no semver to follow.
+	if _, err := (producerPlanner{reg: producerReg{}, members: pl.members}).Plan(t.Context(), del); !isCodeErr(err, refusal.ProducerNotFound) {
+		t.Fatal(err)
+	}
+	delete(reg.blocks["sha256:head"].Files, producer.RemovalFile)
+	reg.blocks["sha256:head"].Files[producer.File] = []byte(strings.Replace(string(reg.blocks["sha256:head"].Files[producer.File]), "1.13.0", "latest", 1))
+	if _, err := pl.Plan(t.Context(), del); !isCodeErr(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
 	}
 }

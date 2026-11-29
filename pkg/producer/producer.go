@@ -55,6 +55,25 @@ const (
 	TypeHosted        = "hosted"
 )
 
+// RemovalFile is the file a published delete or retire adds beside the
+// declaration it removes, signed with it: one line, "action: delete" or
+// "action: retire". An installer removes what it installed for a producer
+// only when the producer's head carries it.
+const RemovalFile = "removal.yaml"
+
+// RemovalYAML is the RemovalFile content that publishes action.
+func RemovalYAML(action string) []byte { return []byte("action: " + action + "\n") }
+
+// Removal is the action files publish ("delete" or "retire"), "" when
+// they hold no RemovalFile or one of another shape.
+func Removal(files map[string][]byte) string {
+	switch a := string(files[RemovalFile]); a {
+	case "action: delete\n", "action: retire\n":
+		return strings.TrimSuffix(strings.TrimPrefix(a, "action: "), "\n")
+	}
+	return ""
+}
+
 // SourceSecret is the identity source that reads a static credential
 // through a secrets-store reference.
 const SourceSecret = "Secret"

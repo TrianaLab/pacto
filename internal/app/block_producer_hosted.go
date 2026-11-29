@@ -49,6 +49,7 @@ func (pl producerPlanner) hosted(ctx context.Context, c block.Change, head map[s
 	}
 	files := maps.Clone(head)
 	delete(files, producer.File)
+	delete(files, producer.RemovalFile) // an edit over a removed head publishes it again
 	return c, files, nil
 }
 

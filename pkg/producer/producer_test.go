@@ -180,3 +180,16 @@ func TestProducerRepositoryAndWrites(t *testing.T) {
 		}
 	}
 }
+
+func TestRemovalRoundTrips(t *testing.T) {
+	for _, a := range []string{"delete", "retire"} {
+		if got := Removal(map[string][]byte{RemovalFile: RemovalYAML(a)}); got != a {
+			t.Error(a, got)
+		}
+	}
+	for _, files := range []map[string][]byte{nil, {RemovalFile: []byte("action: edit\n")}, {RemovalFile: []byte("action: delete")}} {
+		if got := Removal(files); got != "" {
+			t.Error(files, got)
+		}
+	}
+}

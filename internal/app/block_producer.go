@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Masterminds/semver/v3"
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -25,8 +26,9 @@ import (
 // declaration its repository holds, resolving each member it installs on
 // to the member's installation key. A hosted producer's files come from a
 // scratch folder, a starter or the head, and are checked line by line.
-// Deleting or retiring plans the newest declaration as it stands; the
-// kernel refuses it while an offering uses it.
+// Deleting or retiring plans the newest declaration as it stands, at the
+// next version, with the file that names the action; the kernel refuses it
+// while an offering uses it.
 type producerPlanner struct {
 	reg     block.Resolver
 	members func(context.Context) ([]delivery.ClusterJoinState, bool)
@@ -46,7 +48,11 @@ func (pl producerPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 	}
 	d, files := head, map[string][]byte(nil)
 	removal := c.Action == block.ActionDelete || c.Action == block.ActionRetire
-	if !removal {
+	if removal {
+		if d, files, err = producerRemoval(c, head, headFiles); err != nil {
+			return block.Plan{}, err
+		}
+	} else {
 		if c, files, err = pl.hosted(ctx, c, headFiles); err != nil {
 			return block.Plan{}, err
 		}
@@ -75,15 +81,10 @@ func (pl producerPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 
 // Publish writes the declaration and its hosted files as one artifact,
 // planned again from p's change, never read from p: a draft whose intent
-// is not the one p carries is PlanStale. Deleting or retiring publishes
-// nothing yet.
-// ponytail: the published delete the installer removes on (515-S5b P5) is
-// written once the installer reads one.
+// is not the one p carries is PlanStale. A delete or retire publishes the
+// head's declaration and files at the next version with the RemovalFile
+// that names it.
 func (pl producerPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
-	if p.Change.Action == block.ActionDelete || p.Change.Action == block.ActionRetire {
-		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "action", "a producer "+string(p.Change.Action)+
-			" is planned to show what it reaches and is not published yet: remove the producer from each offering first")
-	}
 	fresh, err := pl.Plan(ctx, p.Change)
 	if err != nil {
 		return block.Ref{}, err
@@ -93,6 +94,29 @@ func (pl producerPlanner) Publish(ctx context.Context, p block.Plan, a block.App
 	}
 	d, _ := producer.Parse(fresh.Declarations) // the kernel checked this draft
 	return pl.publish(ctx, producer.Repository(p.Change.Registry, fresh.Name), d.Version, producerFiles(fresh), a)
+}
+
+// producerRemoval is the declaration and files that publish c's delete or
+// retire of head: head's own, at c's version or the next patch, with the
+// RemovalFile naming the action. A producer the registry does not hold, or
+// whose head already publishes a delete or this action, is ProducerNotFound.
+func producerRemoval(c block.Change, head producer.Doc, headFiles map[string][]byte) (producer.Doc, map[string][]byte, error) {
+	repo := producer.Repository(c.Registry, c.Name)
+	if was := producer.Removal(headFiles); head.Name == "" || was == string(block.ActionDelete) || was == string(c.Action) {
+		return producer.Doc{}, nil, refusal.New(refusal.ProducerNotFound, "name", repo+" holds no producer to "+string(c.Action))
+	}
+	if c.Version == "" {
+		v, err := semver.StrictNewVersion(head.Version)
+		if err != nil {
+			return producer.Doc{}, nil, refusal.New(refusal.ArgumentInvalid, "version", "the head of "+repo+" is at "+head.Version+", no semver to follow: set the version")
+		}
+		c.Version = v.IncPatch().String()
+	}
+	files := maps.Clone(headFiles)
+	delete(files, producer.File)
+	files[producer.RemovalFile] = producer.RemovalYAML(string(c.Action))
+	head.Version = c.Version
+	return head, files, nil
 }
 
 // producerFiles are the files a producer plan publishes: its declaration
