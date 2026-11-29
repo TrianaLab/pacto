@@ -1,0 +1,168 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/ociindex"
+)
+
+// demoAuditRegistry is the demo's registries in memory: every manifest is
+// tagged (the tag schema), and a path in down answers nothing, as an
+// unreachable registry does.
+type demoAuditRegistry struct {
+	tags map[string]map[string]ociindex.Descriptor
+	down map[string]bool
+}
+
+var errAuditUnreachable = errors.New("dial tcp: connection refused")
+
+func (r demoAuditRegistry) Tags(_ context.Context, path string, fn func([]string) error) error {
+	if r.down[path] {
+		return errAuditUnreachable
+	}
+	names := make([]string, 0, len(r.tags[path]))
+	for t := range r.tags[path] {
+		names = append(names, t)
+	}
+	slices.Sort(names)
+	return fn(names)
+}
+
+func (r demoAuditRegistry) Manifest(_ context.Context, path, ref string) (ociindex.Descriptor, error) {
+	if r.down[path] {
+		return ociindex.Descriptor{}, errAuditUnreachable
+	}
+	if d, ok := r.tags[path][ref]; ok {
+		return d, nil
+	}
+	for _, d := range r.tags[path] {
+		if d.Digest == ref {
+			return d, nil
+		}
+	}
+	return ociindex.Descriptor{}, fmt.Errorf("%s@%s: not found", path, ref)
+}
+
+func (demoAuditRegistry) Referrers(context.Context, string, string, func([]ociindex.Descriptor) error) error {
+	return ociindex.ErrReferrersUnsupported
+}
+
+// The demo's artifact types, as Pacto writes them.
+const (
+	auditContract  = "application/vnd.pacto.bundle.v1+tar"
+	auditOffering  = "application/vnd.pacto.block.offering.v1"
+	auditSignature = "application/vnd.dev.sigstore.bundle.v0.3+json"
+	auditDecision  = "application/vnd.pacto.decision.v1+json"
+	auditEvidence  = "application/vnd.pacto.conformance.v1+json"
+)
+
+// auditDemoObject is one object of the demo history: its repository, kind
+// and how many revisions it published.
+type auditDemoObject struct {
+	path, name, kind string
+	revisions        int
+}
+
+// demoAudit is the Audit log of the browser demo: a deterministic history of
+// the services and offerings it shows over the last 30 days, in three
+// registries (one unreachable, so its part reads unknown), with exactly one
+// referrer whose subject is gone, one invalid signature, one signer the
+// installation does not trust and one unsigned revision.
+func demoAudit(now time.Time, services []string) (*auditlog.Reader, auditlog.Checker) {
+	reg := demoAuditRegistry{tags: map[string]map[string]ociindex.Descriptor{}, down: map[string]bool{"harbor.labs.acme.io/platform/catalogs": true}}
+	verdicts := map[string]string{}
+	var objects []auditDemoObject
+	for i, s := range services[:min(len(services), 12)] {
+		objects = append(objects, auditDemoObject{path: "ghcr.io/acme/" + s, name: s, kind: auditContract, revisions: 2 + i%4})
+	}
+	for _, o := range []string{"postgresql", "bucket", "queue"} {
+		objects = append(objects, auditDemoObject{path: "registry.eu.acme.io/platform/offerings", name: o, kind: auditOffering, revisions: 3})
+	}
+	actors := []string{"alice@acme.io", "ana@acme.io", "agent:claude on behalf of ana@acme.io", "bob@acme.io"}
+	ci := "repo:acme/payments:ref:refs/heads/main"
+	at := func(object, revision int, step time.Duration) time.Time {
+		return now.Add(-time.Duration(29-(object*2+revision*5)%29)*24*time.Hour + step).Truncate(time.Minute)
+	}
+	for oi, o := range objects {
+		if reg.tags[o.path] == nil {
+			reg.tags[o.path] = map[string]ociindex.Descriptor{}
+		}
+		for r := range o.revisions {
+			version := fmt.Sprintf("1.%d.0", r)
+			pub := auditDemoDesc(o.path, version, o.kind, "published", ci, o.name, "", at(oi, r, 0))
+			reg.tags[o.path][version] = pub
+			verdicts[pub.Digest] = auditlog.VerdictVerified
+			refs := []struct{ kind, action, actor string }{
+				{auditSignature, "signed", ci},
+				{auditDecision, "approved", actors[(oi+r)%len(actors)]},
+				{auditEvidence, "evidence recorded", "pacto-evidence"},
+			}
+			if r == o.revisions-1 && o.kind == auditContract {
+				refs = append(refs, struct{ kind, action, actor string }{auditDecision, "promoted", actors[(oi+r+1)%len(actors)]})
+			}
+			for k, ref := range refs {
+				d := auditDemoDesc(o.path, fmt.Sprintf("%s-%d", version, k), ref.kind, ref.action, ref.actor, o.name, pub.Digest, at(oi, r, time.Duration(k+1)*17*time.Minute))
+				reg.tags[o.path][fmt.Sprintf("ref-%s-%d", version, k)] = d
+				verdicts[d.Digest] = auditlog.VerdictVerified
+			}
+		}
+	}
+	// The deliberate breaks, each on a different object.
+	first := objects[0]
+	verdicts[reg.tags[first.path]["1.1.0"].Digest] = auditlog.VerdictInvalid
+	verdicts[reg.tags[objects[1].path]["ref-1.0.0-0"].Digest] = auditlog.VerdictUntrusted
+	verdicts[reg.tags[objects[2].path]["1.1.0"].Digest] = auditlog.VerdictUnsigned
+	lost := auditDemoDesc(objects[3].path, "lost", auditDecision, "approved", actors[3], objects[3].name, auditDemoDigest("deleted"), at(3, 0, time.Hour))
+	reg.tags[objects[3].path]["ref-lost"] = lost
+	verdicts[lost.Digest] = auditlog.VerdictVerified
+	paths := []string{"harbor.labs.acme.io/platform/catalogs"}
+	for p := range reg.tags {
+		paths = append(paths, p)
+	}
+	slices.Sort(paths)
+	verdict := func(digest string) string { return verdicts[digest] }
+	ix := ociindex.New(reg, ociindex.Options{Now: func() time.Time { return now }, Verdict: func(_ context.Context, _ string, d ociindex.Descriptor) string {
+		return verdict(d.Digest)
+	}})
+	_ = ix.SyncAll(context.Background(), paths) // the unreachable registry reads unknown
+	return &auditlog.Reader{Index: ix, Paths: paths}, func(ctx context.Context, e auditlog.Event) (bool, string, error) {
+		if _, err := reg.Manifest(ctx, e.Registry+"/"+e.Repository, e.Digest); err != nil {
+			if errors.Is(err, errAuditUnreachable) {
+				return false, "", err
+			}
+			return false, "", nil
+		}
+		return true, verdict(e.Digest), nil
+	}
+}
+
+func auditDemoDigest(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+func auditDemoDesc(path, id, kind, action, actor, object, subject string, at time.Time) ociindex.Descriptor {
+	return ociindex.Descriptor{Digest: auditDemoDigest(path + "@" + id + "#" + kind), MediaType: "application/vnd.oci.image.manifest.v1+json", ArtifactType: kind, Subject: subject,
+		Annotations: map[string]string{ociindex.AnnAction: action, ociindex.AnnActor: actor, ociindex.AnnObject: object, ociindex.AnnCreated: at.UTC().Format(time.RFC3339)}}
+}
+
+// auditServices are the declared services of q by name, sorted: the objects
+// of the demo's history.
+func auditServices(q *fleet.Query) []string {
+	var out []string
+	for _, s := range q.SnapshotForSerialization().Services {
+		if !s.Inferred() {
+			out = append(out, s.Name)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}

@@ -1,0 +1,43 @@
+package main
+
+import (
+	"testing"
+	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
+)
+
+// TestDemoAuditCarriesEveryState: the demo's Audit log shows each state the
+// page draws: an unknown registry, a dangling referrer and each verdict.
+func TestDemoAuditCarriesEveryState(t *testing.T) {
+	rd, check := demoAudit(time.Now(), []string{"billing", "invoices", "ledger", "payments", "shipping"})
+	p, err := rd.Read(auditlog.Filter{Limit: auditlog.MaxLimit}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Completeness != auditlog.Partial || p.Total < 50 {
+		t.Fatalf("completeness %s total %d", p.Completeness, p.Total)
+	}
+	seen := map[string]bool{}
+	for _, e := range p.Events {
+		seen[e.Verdict] = true
+		if e.Dangling {
+			seen["dangling"] = true
+		}
+	}
+	for _, want := range []string{auditlog.VerdictVerified, auditlog.VerdictInvalid, auditlog.VerdictUntrusted, auditlog.VerdictUnsigned, "dangling"} {
+		if !seen[want] {
+			t.Errorf("no %s event", want)
+		}
+	}
+	e := p.Events[0]
+	if present, verdict, err := check(t.Context(), e); !present || verdict != e.Verdict || err != nil {
+		t.Fatalf("check = %v %s %v", present, verdict, err)
+	}
+	if present, _, err := check(t.Context(), auditlog.Event{Registry: "ghcr.io", Repository: "acme/billing", Digest: "sha256:none"}); present || err != nil {
+		t.Fatalf("a missing manifest = %v %v", present, err)
+	}
+	if _, _, err := check(t.Context(), auditlog.Event{Registry: "harbor.labs.acme.io", Repository: "platform/catalogs", Digest: "x"}); err == nil {
+		t.Fatal("an unreachable registry is an error, never absent")
+	}
+}
