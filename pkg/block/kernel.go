@@ -318,7 +318,7 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 		return planned, err
 	}
 	if !removes(c) {
-		if c.Kind == KindOffering {
+		if draftsOffering(c) {
 			planned.Refusals = append(planned.Refusals, k.producersOf(ctx, planned)...)
 		}
 		planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, &planned)...)
@@ -356,6 +356,13 @@ func (k *Kernel) nameTaken(ctx context.Context, c Change) []refusal.Refusal {
 			" block named "+c.Name+" cannot be published there")}
 	}
 	return nil
+}
+
+// draftsOffering reports whether c drafts one offering, whose producer
+// producersOf checks: a catalog start copies signed blocks whose producers
+// were checked where they were published.
+func draftsOffering(c Change) bool {
+	return c.Kind == KindOffering && (c.Start == nil || c.Start.Catalog == nil)
 }
 
 // producersOf checks what produces the offering plan p drafts: the
@@ -454,7 +461,7 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 // carry a producers file or a render of its own; with no renderer nothing
 // is rendered.
 func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan) error {
-	if k.o.Renderer == nil && p.Kind != KindOffering || removes(p.Change) {
+	if k.o.Renderer == nil && !draftsOffering(p.Change) || removes(p.Change) {
 		return nil
 	}
 	fresh, err := pl.Plan(ctx, p.Change)
@@ -463,7 +470,7 @@ func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan)
 	}
 	fresh.Change, fresh.Name = p.Change, cmp.Or(fresh.Name, p.Name)
 	var refused []refusal.Refusal
-	if p.Kind == KindOffering {
+	if draftsOffering(p.Change) {
 		refused = k.producersOf(ctx, fresh)
 	}
 	if k.o.Renderer != nil {

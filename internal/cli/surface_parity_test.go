@@ -527,7 +527,7 @@ func blockRows() []surfaceRow {
 		alike("block test", "", "", why, "output"),
 		alike("block test", "", "", why+"; pacto_block_test.intent_digest and sandbox test a reviewed plan's draft and start a sandbox", "start", "values",
 			"values-json", "environment-values", "registry", "namespace", "dir", "version", "owner", "offering", "detected", "contribution-trust",
-			"backstage-url", "from-draft", "plan", "intent", "sandbox"),
+			"backstage-url", "from-draft", "plan", "intent", "sandbox", "signer", "issuer", "trust"),
 		alike("block check", "", "", why, "readiness", "closure", "set", "values"),
 		alike("block check", "", "", whyProfile, "profile"),
 		alike("block plan", "", "", why, "values", "values-json", "environment-values", "output", "registry", "namespace", "dir", "offering", "from-draft"),

@@ -45,6 +45,17 @@ func TestOfferingWithoutProducerAtPublish(t *testing.T) {
 	}
 }
 
+// TestCatalogStartSkipsProducers: a catalog start copies signed blocks
+// whose producers were checked where they were published, so its plan is
+// never OfferingWithoutProducer.
+func TestCatalogStartSkipsProducers(t *testing.T) {
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: &fakePlanner{}}})
+	_, err := k.PlanChange(t.Context(), Change{Kind: KindOffering, Name: "starter", Start: &Start{Catalog: &Ref{Repo: "reg.io/vendor/catalog", Digest: "sha256:a"}}})
+	if r, ok := refusal.As(err); ok && r.Code == refusal.OfferingWithoutProducer {
+		t.Fatal(err)
+	}
+}
+
 // TestHostedCompositionIsAProducer: a draft file that patches composed
 // objects from the offering's parameters hosts the producer; a file of
 // another type, or a YAML file with no patch, does not.
