@@ -38,7 +38,7 @@ func sandbox(t *testing.T, name, expires string) *unstructured.Unstructured {
 // annotation named.
 func fieldsOwning(label, annotation string) *metav1.FieldsV1 {
 	raw := `{"f:metadata":{"f:labels":{"f:` + label + `":{}},"f:annotations":{"f:` + annotation + `":{}}}}`
-	return &metav1.FieldsV1{Raw: []byte(raw)}
+	return metav1.NewFieldsV1(raw)
 }
 
 func (e *adapterEnv) sweepAt(now time.Time) {
@@ -175,7 +175,7 @@ func TestAdapterSweepKeepsWrappedWorkload(t *testing.T) {
 
 func TestOwnsFieldSkipsUnreadableFields(t *testing.T) {
 	u := &unstructured.Unstructured{Object: map[string]any{}}
-	u.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: FieldManager, FieldsV1: &metav1.FieldsV1{Raw: []byte("[]")}}})
+	u.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: FieldManager, FieldsV1: metav1.NewFieldsV1("[]")}})
 	if ownsField(u, "f:labels", "f:"+LabelExpires) {
 		t.Fatal("unreadable fieldsV1 owns nothing")
 	}

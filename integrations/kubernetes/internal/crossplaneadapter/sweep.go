@@ -92,7 +92,7 @@ func ownsField(u *unstructured.Unstructured, path ...string) bool {
 			continue
 		}
 		var node map[string]any
-		if json.Unmarshal(f.FieldsV1.Raw, &node) != nil {
+		if json.Unmarshal(f.FieldsV1.GetRawBytes(), &node) != nil {
 			continue
 		}
 		if _, ok, _ := unstructured.NestedFieldNoCopy(node, append([]string{"f:metadata"}, path...)...); ok {
