@@ -118,20 +118,46 @@ func TestOfferingSchemaRules(t *testing.T) {
 	}
 }
 
+// inferredOfferingRecord is the record of an offering Pacto inferred, as
+// the XRD mapper writes it.
+var inferredOfferingRecord = (&contract.InferredRecord{Format: contract.InferredRecordFormat,
+	Fields: []contract.Inferred{{Field: "service.offering", Value: "cache", Source: "object.yaml", Confidence: contract.ConfidenceLikely}}}).Marshal()
+
 // TestInferredOfferingSchemaWarns: an inferred offering describes what
 // runs, so its open or oversized schema is a warning naming the same code,
 // never an error; acceptance refuses it.
 func TestInferredOfferingSchemaWarns(t *testing.T) {
 	c, fsys := offeringWith(t, map[string]any{"type": "object"})
-	fsys[contract.InferredRecordFile] = &fstest.MapFile{Data: []byte("{}")}
+	fsys[contract.InferredRecordFile] = &fstest.MapFile{Data: inferredOfferingRecord}
 	if r := OfferingSchemaRules(c, fsys); len(r.Errors) != 0 || len(r.Warnings) != 1 || r.Warnings[0].Code != string(refusal.OfferingSchemaOpen) {
 		t.Fatalf("errors %+v warnings %+v", r.Errors, r.Warnings)
 	}
 	c, fsys = offeringWith(t, deepSchema(schemax.MaxDepth+1, map[string]any{"type": "string"}))
-	fsys[contract.InferredRecordFile] = &fstest.MapFile{Data: []byte("{}")}
+	fsys[contract.InferredRecordFile] = &fstest.MapFile{Data: inferredOfferingRecord}
 	var r ValidationResult
 	validateConfigSchemaContent(c, fsys, &r)
 	if len(r.Errors) != 0 || len(r.Warnings) != 1 || r.Warnings[0].Code != string(refusal.SchemaTooLarge) {
 		t.Fatalf("errors %+v warnings %+v", r.Errors, r.Warnings)
+	}
+}
+
+// TestDeclaredOfferingWithRecordRefuses: every local contract at 2.5 or
+// later carries a record of what its folder completed, so a record that
+// infers no offering, a declared one and an unreadable one leave an open
+// schema an error.
+func TestDeclaredOfferingWithRecordRefuses(t *testing.T) {
+	declared := &contract.InferredRecord{Format: contract.InferredRecordFormat,
+		Fields:      []contract.Inferred{{Field: "service.offering", Value: "cache", Source: "object.yaml", Confidence: contract.ConfidenceLikely}},
+		Declaration: &contract.InferredDeclaration{}}
+	for name, rec := range map[string][]byte{
+		"folder completion": (&contract.InferredRecord{Format: contract.InferredRecordFormat}).Marshal(),
+		"declared":          declared.Marshal(),
+		"unreadable":        []byte("{}"),
+	} {
+		c, fsys := offeringWith(t, map[string]any{"type": "object"})
+		fsys[contract.InferredRecordFile] = &fstest.MapFile{Data: rec}
+		if r := OfferingSchemaRules(c, fsys); len(r.Warnings) != 0 || strings.Join(codesOf(r), ",") != string(refusal.OfferingSchemaOpen) {
+			t.Fatalf("%s: errors %+v warnings %+v", name, r.Errors, r.Warnings)
+		}
 	}
 }

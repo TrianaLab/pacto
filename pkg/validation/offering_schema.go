@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -13,16 +14,27 @@ import (
 
 // offeringSchemaDoc is the decoded parameter schema at path of an offering
 // bundle and how to record a finding on it: an error, or a warning on an
-// inferred bundle (one with an inferred record), which describes what runs
-// and which acceptance refuses while it breaks a rule. ok is false for a
-// file that does not read or is no JSON, which the file checks report.
+// inferred offering, which describes what runs and which acceptance refuses
+// while it breaks a rule. ok is false for a file that does not read or is
+// no JSON, which the file checks report.
 func offeringSchemaDoc(fsys fs.FS, path string, result *ValidationResult) (doc any, add func(path, code, message string), ok bool) {
 	add = result.AddError
-	if _, err := fs.Stat(fsys, contract.InferredRecordFile); err == nil {
+	if inferredOffering(fsys) {
 		add = result.AddWarning
 	}
 	data, err := fs.ReadFile(fsys, path)
 	return doc, add, err == nil && json.Unmarshal(data, &doc) == nil
+}
+
+// inferredOffering reports whether the bundle in fsys is an offering Pacto
+// inferred: its inferred record infers service.offering and no person
+// declared it. Every local contract at 2.5 or later carries a record of what
+// its folder completed, so a record alone is no inferred offering, and an
+// unreadable one never makes a finding milder.
+func inferredOffering(fsys fs.FS) bool {
+	rec, err := contract.ReadInferredRecord(fsys)
+	return err == nil && rec != nil && rec.Declaration == nil &&
+		slices.ContainsFunc(rec.Fields, func(f contract.Inferred) bool { return f.Field == "service.offering" })
 }
 
 // validateOfferingBounds charges the size bounds (SchemaTooLarge) on the
