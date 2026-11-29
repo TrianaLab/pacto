@@ -165,6 +165,20 @@ func TestFleetAuditRefusesBadInput(t *testing.T) {
 	}
 }
 
+// TestFleetAuditVerifyTextNamesEachFinding: in text, verify prints one line
+// a finding before the rows that hold.
+func TestFleetAuditVerifyTextNamesEachFinding(t *testing.T) {
+	withAuditFake(t)
+	out, err := runAudit(t, "text", "--oci", "oci://ghcr.io/acme/payments", "--format", "ndjson")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := auditFile(t, t.TempDir(), "bad.ndjson", strings.Replace(out, `"verdict":"unsigned"`, `"verdict":"verified"`, 1))
+	if res, err := runAudit(t, "text", "verify", bad); err == nil || !strings.Contains(res, "unsigned now") || !strings.Contains(res, "1 of 2 rows hold") {
+		t.Fatalf("verify bad text = %v\n%s", err, res)
+	}
+}
+
 func TestFleetAuditExportAndVerify(t *testing.T) {
 	withAuditFake(t)
 	if _, err := runAudit(t, "text", "--oci", "oci://ghcr.io/acme/payments", "--format", "ndjson", "--until", "0d"); err == nil {
@@ -190,9 +204,6 @@ func TestFleetAuditExportAndVerify(t *testing.T) {
 	res, err := runAudit(t, "json", "verify", bad)
 	if err == nil || !strings.Contains(res, "no longer in ghcr.io/acme/payments") || !strings.Contains(res, "unsigned now") || !strings.Contains(res, "unknown: the registry could not answer") {
 		t.Fatalf("verify bad = %v\n%s", err, res)
-	}
-	if res, err := runAudit(t, "text", "verify", bad); err == nil || !strings.Contains(res, "unsigned now") || !strings.Contains(res, "rows hold") {
-		t.Fatalf("verify bad text = %v\n%s", err, res)
 	}
 	for _, args := range [][]string{{"verify", filepath.Join(dir, "missing")}, {"verify", auditFile(t, dir, "empty", "")}} {
 		if _, err := runAudit(t, "text", args...); err == nil {

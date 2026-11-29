@@ -162,7 +162,7 @@ func TestMemberReadsNothingElse(t *testing.T) {
 	renew, dur, herr := m.Heartbeat(ctx)
 	// A hub reviewing a member's Heartbeat still reads nothing: the member has no Lease to name.
 	_, _, rerr := (&reviewedDelivery{inner: m, cluster: fleet.Cluster{Name: "eu-prod"}}).Heartbeat(ctx)
-	got := []bool{renew == nil && dur == nil && herr != nil, rerr != nil && strings.Contains(rerr.Error(), "eu-prod"),oerr == nil && len(ops) == 0, reflect.DeepEqual(m.Describe(ctx, &delivery.StageObject{}, cliA), delivery.Revision{}),
+	got := []bool{renew == nil && dur == nil && herr != nil, rerr != nil && strings.Contains(rerr.Error(), "eu-prod"), oerr == nil && len(ops) == 0, reflect.DeepEqual(m.Describe(ctx, &delivery.StageObject{}, cliA), delivery.Revision{}),
 		m.Members(ctx, "billing", nil) == nil, ns == nil && nerr == nil, v == nil && rows == nil && !readable && eerr == nil, refusals == nil && perr == nil,
 		strings.Contains(m.WorkloadAccess(ctx, "billing", delivery.WorkloadRef{Name: "billing"}).Unverified, "eu-prod")}
 	for i, ok := range got {
