@@ -12,15 +12,18 @@ runs:
     - name: Install the crossplane CLI
       shell: bash
       env:
-        # Bump these two together; the digest is the upstream binary's own.
+        # Bump these two together. The CLI (github.com/crossplane/cli) ships
+        # from cli.crossplane.io; releases.crossplane.io serves the core binary
+        # under the same name, which has no xpkg. The digest is the binary's
+        # own sha256: the .sha256 published beside it does not match it.
         CROSSPLANE_VERSION: v2.4.1
-        CROSSPLANE_SHA256_AMD64: ac0509ada3740f713563ebcf7d4fd6dd9874eab493d9572c19ca34b23d3ac98c
+        CROSSPLANE_SHA256_AMD64: 963ae072cbf32a58c5bb4ec6d2490d2236b33ccb739da527d338a6251a75a1b6
       run: |
         set -euo pipefail
         [ "$(uname -m)" = x86_64 ] || { echo "::error::no pinned crossplane build for runner arch $(uname -m)"; exit 1; }
         bin="$RUNNER_TEMP/crossplane"
         curl -sSfL --retry 4 --retry-all-errors --connect-timeout 15 --max-time 180 -o "$bin" \
-          "https://releases.crossplane.io/stable/${CROSSPLANE_VERSION}/bin/linux_amd64/crossplane"
+          "https://cli.crossplane.io/stable/${CROSSPLANE_VERSION}/bin/linux_amd64/crossplane"
         echo "$CROSSPLANE_SHA256_AMD64  $bin" | sha256sum -c -
         sudo install -m 0755 "$bin" /usr/local/bin/crossplane
-        crossplane --version
+        crossplane version --client
