@@ -23,13 +23,15 @@ const MaxApplyRefusals = 20
 
 // PushApplyRefusal writes bundle, a signed apply refusal
 // (delivery.SignApplyRefusal), on its service's stream in repo in mode, and
-// returns where it is. The stream's anchor must exist.
+// returns where it is. The stream's anchor must exist. The record carries
+// the refusal's time as AnnAt, so ListApplyRefusals picks the newest before
+// it fetches any.
 func PushApplyRefusal(ctx context.Context, repo *remote.Repository, mode capabilities.ReferrersMode, bundle []byte) (string, error) {
 	st, _, err := delivery.OpenApplyRefusal(bundle, func([]byte) error { return nil }) // its own signer made it
 	if err != nil {
 		return "", err
 	}
-	return Push(ctx, repo, delivery.ApplyRefusalStream(st.Predicate.Service), mode, delivery.PredicateApplyRefusal, bundle, nil)
+	return Push(ctx, repo, delivery.ApplyRefusalStream(st.Predicate.Service), mode, delivery.PredicateApplyRefusal, bundle, map[string]string{AnnAt: st.Predicate.At})
 }
 
 // ApplyRefusal is one apply refusal read back and verified.
@@ -54,7 +56,8 @@ type ApplyRefusalListing struct {
 }
 
 // ListApplyRefusals reads the newest MaxApplyRefusals apply refusals of svc
-// from repo and keeps the newest per (Stage, digest). A refusal is listed
+// from repo, newest by their AnnAt (records written without one count as
+// oldest), and keeps the newest per (Stage, digest). A refusal is listed
 // only when verify accepts its signature and it names svc; any other is
 // unreadable and never takes the bound again. A listing or fetch failure is
 // an error: the registry could not be read, which is never the same as no
