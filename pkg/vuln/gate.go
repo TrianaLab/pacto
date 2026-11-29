@@ -34,15 +34,6 @@ type GateDecision struct {
 	Message string   `json:"message"`
 }
 
-// ParseSeverity reads a gate threshold: critical, high, medium or low.
-func ParseSeverity(s string) (Severity, error) {
-	switch sev := Severity(s); sev {
-	case SeverityCritical, SeverityHigh, SeverityMedium, SeverityLow:
-		return sev, nil
-	}
-	return "", fmt.Errorf("severity %q: want critical, high, medium or low", s)
-}
-
 // AtLeast reports whether s meets threshold. An unknown severity
 // meets every threshold.
 func (s Severity) AtLeast(threshold Severity) bool {

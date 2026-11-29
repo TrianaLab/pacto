@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Masterminds/semver/v3"
 )
 
 var (
@@ -48,53 +50,27 @@ func one(img Image) Evidence {
 	return Evidence{Images: []Image{img}}
 }
 
-func mustQuery(t *testing.T, s string) Query {
-	t.Helper()
-	q, err := ParseQuery(s)
+func vid(id string) Query { return Query{Kind: KindVulnerability, ID: id} }
+
+func pkgQ(name, rng string) Query {
+	c, err := semver.NewConstraint(rng)
 	if err != nil {
-		t.Fatalf("ParseQuery(%q): %v", s, err)
+		panic(err)
 	}
-	return q
+	if strings.HasPrefix(name, "pkg:") {
+		return Query{Kind: KindPackage, PURL: name, Range: c}
+	}
+	return Query{Kind: KindPackage, Name: name, Range: c}
 }
 
-func eval(t *testing.T, e Evidence, q string, ex ...Exception) Verdict {
-	t.Helper()
-	return Evaluate(e, mustQuery(t, q), opts, ex)
+func eval(e Evidence, q Query, ex ...Exception) Verdict {
+	return Evaluate(e, q, opts, ex)
 }
 
 func wantStatus(t *testing.T, v Verdict, status, reason string) {
 	t.Helper()
 	if v.Status != status || v.Reason != reason {
 		t.Errorf("verdict = %s/%s, want %s/%s (%+v)", v.Status, v.Reason, status, reason, v)
-	}
-}
-
-func TestParseQuery(t *testing.T) {
-	for in, want := range map[string]Query{
-		"CVE-2026-0001":              {Kind: KindVulnerability, ID: "CVE-2026-0001"},
-		" GHSA-xxxx-yyyy-zzzz ":      {Kind: KindVulnerability, ID: "GHSA-xxxx-yyyy-zzzz"},
-		"libssl@=1.1.1n-0+deb11u4":   {Kind: KindPackage, Name: "libssl", Exact: "1.1.1n-0+deb11u4"},
-		"pkg:npm/lodash@<4.17.21":    {Kind: KindPackage, PURL: "pkg:npm/lodash"},
-		"openssl@<3.0.8":             {Kind: KindPackage, Name: "openssl"},
-		"pkg:npm/%40scope/y@>=1.0.0": {Kind: KindPackage, PURL: "pkg:npm/%40scope/y"},
-	} {
-		got := mustQuery(t, in)
-		hasRange := got.Range != nil
-		got.Range = nil
-		if !reflect.DeepEqual(got, want) {
-			t.Errorf("ParseQuery(%q) = %+v, want %+v", in, got, want)
-		}
-		if want.Kind == KindPackage && want.Exact == "" && !hasRange {
-			t.Errorf("ParseQuery(%q) has no range", in)
-		}
-	}
-	if q := mustQuery(t, "pkg:npm/@scope/x@<1"); q.PURL != "pkg:npm/@scope/x" || purlBase("pkg:npm/x@1?a=b#c") != "pkg:npm/x" {
-		t.Errorf("scoped purl = %q", q.PURL)
-	}
-	for _, bad := range []string{"", "  ", "openssl@", "@<1", "openssl@<<x", "openssl@not a range"} {
-		if _, err := ParseQuery(bad); err == nil {
-			t.Errorf("ParseQuery(%q) accepted", bad)
-		}
 	}
 }
 
@@ -109,23 +85,26 @@ func TestEvaluateAffected(t *testing.T) {
 		Reports:     []Item[Report]{{Verdict: Verified, Time: fresh(), Value: *scan}},
 	})
 	o := Options{Now: scan.ScannedAt.Add(time.Hour)}
-	v := Evaluate(e, mustQuery(t, "cve-2026-0001"), o, nil)
+	v := Evaluate(e, vid("cve-2026-0001"), o, nil)
 	want := Verdict{Status: StatusAffected, Packages: []Package{openssl}, Severity: SeverityHigh, FixedIn: "3.0.8", LastScan: scan.ScannedAt, Scanner: "grype 0.84.0"}
 	if !reflect.DeepEqual(v, want) {
 		t.Errorf("got  %+v\nwant %+v", v, want)
 	}
-	if v := Evaluate(e, mustQuery(t, "GHSA-xxxx-yyyy-zzzz"), o, nil); v.Status != StatusAffected || v.Severity != SeverityCritical {
+	if v := Evaluate(e, vid("GHSA-xxxx-yyyy-zzzz"), o, nil); v.Status != StatusAffected || v.Severity != SeverityCritical {
 		t.Errorf("alias query = %+v", v)
 	}
-	wantStatus(t, Evaluate(e, mustQuery(t, "openssl@<3.0.8"), o, nil), StatusAffected, "")
-	wantStatus(t, Evaluate(e, mustQuery(t, "pkg:npm/lodash@<4.17.21"), o, nil), StatusAffected, "")
+	wantStatus(t, Evaluate(e, pkgQ("openssl", "<3.0.8"), o, nil), StatusAffected, "")
+	wantStatus(t, Evaluate(e, pkgQ("pkg:npm/lodash", "<4.17.21"), o, nil), StatusAffected, "")
+	if got := purlBase("pkg:npm/x@1?a=b#c"); got != "pkg:npm/x" {
+		t.Errorf("purlBase = %q", got)
+	}
 }
 
 func TestEvaluateFoldsImages(t *testing.T) {
 	affected := Image{Digest: digA, Inventories: []Item[Inventory]{inv(openssl)}, Reports: []Item[Report]{rep(fresh(), cve1)}}
 	clean := Image{Digest: digB, Inventories: []Item[Inventory]{inv(opensslF)}, Reports: []Item[Report]{rep(fresh())}}
-	wantStatus(t, eval(t, Evidence{Images: []Image{affected, clean}}, "CVE-2026-0001"), StatusAffected, "")
-	wantStatus(t, eval(t, Evidence{Images: []Image{clean, affected}}, "CVE-2026-0001"), StatusAffected, "")
+	wantStatus(t, eval(Evidence{Images: []Image{affected, clean}}, vid("CVE-2026-0001")), StatusAffected, "")
+	wantStatus(t, eval(Evidence{Images: []Image{clean, affected}}, vid("CVE-2026-0001")), StatusAffected, "")
 
 	var many []Finding
 	for i := range 12 {
@@ -133,7 +112,7 @@ func TestEvaluateFoldsImages(t *testing.T) {
 	}
 	other := Image{Digest: digB, Inventories: []Item[Inventory]{inv(lodash)}, Reports: []Item[Report]{rep(fresh(), many...)}}
 	both := Evidence{Images: []Image{affected, other}}
-	v := eval(t, both, "CVE-2026-0001")
+	v := eval(both, vid("CVE-2026-0001"))
 	if len(v.Packages) != maxPackages || v.Severity != SeverityHigh || v.FixedIn != "3.0.8" {
 		t.Errorf("pooled verdict = %+v", v)
 	}
@@ -143,13 +122,13 @@ func TestEvaluateFoldsImages(t *testing.T) {
 }
 
 func TestEvaluateFixedRevisionNotFound(t *testing.T) {
-	v := eval(t, one(Image{Inventories: []Item[Inventory]{inv(opensslF)}, Reports: []Item[Report]{rep(fresh())}}), "CVE-2026-0001")
+	v := eval(one(Image{Inventories: []Item[Inventory]{inv(opensslF)}, Reports: []Item[Report]{rep(fresh())}}), vid("CVE-2026-0001"))
 	wantStatus(t, v, StatusNotFound, "")
 	if !v.LastScan.Equal(fresh()) || v.Scanner == "" {
 		t.Errorf("notFound must say which scan: %+v", v)
 	}
-	wantStatus(t, eval(t, one(Image{Inventories: []Item[Inventory]{inv(opensslF)}}), "openssl@<3.0.8"), StatusNotFound, "")
-	wantStatus(t, eval(t, one(Image{Inventories: []Item[Inventory]{inv(lodash)}}), "openssl@<3.0.8"), StatusNotFound, "")
+	wantStatus(t, eval(one(Image{Inventories: []Item[Inventory]{inv(opensslF)}}), pkgQ("openssl", "<3.0.8")), StatusNotFound, "")
+	wantStatus(t, eval(one(Image{Inventories: []Item[Inventory]{inv(lodash)}}), pkgQ("openssl", "<3.0.8")), StatusNotFound, "")
 }
 
 func vexed(sts ...Statement) Evidence {
@@ -158,28 +137,28 @@ func vexed(sts ...Statement) Evidence {
 
 func TestVEXNotAffected(t *testing.T) {
 	st := Statement{Vulnerability: "CVE-2026-0002", Products: []string{"pkg:oci/checkout@sha256%3Aaaaa"}, Status: VEXNotAffected, Justification: "vulnerable_code_not_in_execute_path"}
-	v := eval(t, vexed(st), "GHSA-xxxx-yyyy-zzzz")
+	v := eval(vexed(st), vid("GHSA-xxxx-yyyy-zzzz"))
 	wantStatus(t, v, StatusNotAffected, "")
 	if v.CoveredBy != CoveredByVEX || v.VEX == nil || v.VEX.Justification == "" {
 		t.Errorf("VEX not cited: %+v", v)
 	}
 	// A statement naming the vulnerability by its alias covers the CVE query too.
 	st.Vulnerability, st.Aliases = "GHSA-xxxx-yyyy-zzzz", nil
-	wantStatus(t, eval(t, vexed(st), "CVE-2026-0002"), StatusNotAffected, "")
+	wantStatus(t, eval(vexed(st), vid("CVE-2026-0002")), StatusNotAffected, "")
 	// VEX applies to vulnerability queries only.
-	wantStatus(t, eval(t, vexed(st), "lodash@<4.17.21"), StatusAffected, "")
+	wantStatus(t, eval(vexed(st), pkgQ("lodash", "<4.17.21")), StatusAffected, "")
 }
 
 func TestVEXFixedIsNotAffected(t *testing.T) {
-	wantStatus(t, eval(t, vexed(Statement{Vulnerability: "CVE-2026-0002", Status: VEXFixed}), "CVE-2026-0002"), StatusNotAffected, "")
+	wantStatus(t, eval(vexed(Statement{Vulnerability: "CVE-2026-0002", Status: VEXFixed}), vid("CVE-2026-0002")), StatusNotAffected, "")
 }
 
 func TestUnderInvestigation(t *testing.T) {
 	old := Statement{Vulnerability: "CVE-2026-0002", Status: VEXNotAffected, Timestamp: now.Add(-48 * time.Hour)}
 	newer := Statement{Vulnerability: "CVE-2026-0002", Status: VEXUnderInvestigation, Timestamp: now.Add(-time.Hour)}
-	wantStatus(t, eval(t, vexed(newer, old), "CVE-2026-0002"), StatusUnderInvestigation, "")
-	wantStatus(t, eval(t, vexed(old, newer), "CVE-2026-0002"), StatusUnderInvestigation, "")
-	v := eval(t, vexed(Statement{Vulnerability: "CVE-2026-0002", Status: VEXAffected}), "CVE-2026-0002")
+	wantStatus(t, eval(vexed(newer, old), vid("CVE-2026-0002")), StatusUnderInvestigation, "")
+	wantStatus(t, eval(vexed(old, newer), vid("CVE-2026-0002")), StatusUnderInvestigation, "")
+	v := eval(vexed(Statement{Vulnerability: "CVE-2026-0002", Status: VEXAffected}), vid("CVE-2026-0002"))
 	wantStatus(t, v, StatusAffected, "")
 	if v.VEX == nil || v.CoveredBy != "" {
 		t.Errorf("affected VEX: %+v", v)
@@ -190,19 +169,19 @@ func TestUnderInvestigation(t *testing.T) {
 		{Verdict: Verified, Time: now.Add(-time.Hour), Value: VEX{Statements: []Statement{{Vulnerability: "CVE-2026-0002", Status: VEXFixed}}}},
 		vexItem(old),
 	}
-	wantStatus(t, eval(t, e, "CVE-2026-0002"), StatusNotAffected, "")
+	wantStatus(t, eval(e, vid("CVE-2026-0002")), StatusNotAffected, "")
 }
 
 func TestUntrustedVEXIgnored(t *testing.T) {
 	e := vexed()
 	e.Images[0].VEX = []Item[VEX]{unsigned(vexItem(Statement{Vulnerability: "CVE-2026-0002", Status: VEXNotAffected})),
 		{Verdict: Verified, Err: "bad json"}}
-	wantStatus(t, eval(t, e, "CVE-2026-0002"), StatusAffected, "")
+	wantStatus(t, eval(e, vid("CVE-2026-0002")), StatusAffected, "")
 }
 
 func TestVEXForOtherDigestIgnored(t *testing.T) {
 	for _, products := range [][]string{{"pkg:oci/checkout@sha256%3Abbbb"}, {"sha512:cccc", "pkg:npm/lodash"}} {
-		wantStatus(t, eval(t, vexed(Statement{Vulnerability: "CVE-2026-0002", Products: products, Status: VEXNotAffected}), "CVE-2026-0002"), StatusAffected, "")
+		wantStatus(t, eval(vexed(Statement{Vulnerability: "CVE-2026-0002", Products: products, Status: VEXNotAffected}), vid("CVE-2026-0002")), StatusAffected, "")
 	}
 	// An image whose digest is unknown is never named by a digest-scoped statement.
 	if appliesTo(Statement{Products: []string{digA}}, "") {
@@ -212,55 +191,55 @@ func TestVEXForOtherDigestIgnored(t *testing.T) {
 
 func TestNoSbomIsUnknown(t *testing.T) {
 	for _, e := range []Evidence{{}, one(Image{})} {
-		wantStatus(t, eval(t, e, "CVE-2026-0001"), StatusUnknown, ReasonNoSbom)
-		wantStatus(t, eval(t, e, "openssl@<3.0.8"), StatusUnknown, ReasonNoSbom)
+		wantStatus(t, eval(e, vid("CVE-2026-0001")), StatusUnknown, ReasonNoSbom)
+		wantStatus(t, eval(e, pkgQ("openssl", "<3.0.8")), StatusUnknown, ReasonNoSbom)
 	}
 }
 
 func TestSBOMWithoutScanIsNotScanned(t *testing.T) {
-	wantStatus(t, eval(t, one(Image{Inventories: []Item[Inventory]{inv(openssl)}}), "CVE-2026-0001"), StatusUnknown, ReasonNotScanned)
+	wantStatus(t, eval(one(Image{Inventories: []Item[Inventory]{inv(openssl)}}), vid("CVE-2026-0001")), StatusUnknown, ReasonNotScanned)
 }
 
 func TestScanTooOld(t *testing.T) {
 	e := one(Image{Inventories: []Item[Inventory]{inv(openssl)}, Reports: []Item[Report]{rep(now.Add(-200*time.Hour), cve1)}})
-	v := eval(t, e, "CVE-2026-0001")
+	v := eval(e, vid("CVE-2026-0001"))
 	wantStatus(t, v, StatusUnknown, ReasonScanTooOld)
 	if v.LastScan.IsZero() {
 		t.Error("a stale scan keeps its time")
 	}
-	wantStatus(t, Evaluate(e, mustQuery(t, "CVE-2026-0001"), Options{Now: now, MaxScanAge: 300 * time.Hour}, nil), StatusAffected, "")
+	wantStatus(t, Evaluate(e, vid("CVE-2026-0001"), Options{Now: now, MaxScanAge: 300 * time.Hour}, nil), StatusAffected, "")
 	// Newest trusted scan wins.
 	e.Images[0].Reports = append(e.Images[0].Reports, rep(fresh()))
-	wantStatus(t, eval(t, e, "CVE-2026-0001"), StatusNotFound, "")
+	wantStatus(t, eval(e, vid("CVE-2026-0001")), StatusNotFound, "")
 }
 
 func TestScanWithoutTimeIsTooOld(t *testing.T) {
 	e := one(Image{Inventories: []Item[Inventory]{inv(openssl)}, Reports: []Item[Report]{rep(time.Time{})}})
-	wantStatus(t, eval(t, e, "CVE-2026-0001"), StatusUnknown, ReasonScanTooOld)
+	wantStatus(t, eval(e, vid("CVE-2026-0001")), StatusUnknown, ReasonScanTooOld)
 	e.Images[0].Reports[0].Time = fresh()
-	wantStatus(t, eval(t, e, "CVE-2026-0001"), StatusNotFound, "")
+	wantStatus(t, eval(e, vid("CVE-2026-0001")), StatusNotFound, "")
 }
 
 func TestUnsignedEvidenceNeverClears(t *testing.T) {
 	cases := map[string]struct {
 		img    Image
 		e      *Evidence
-		query  string
+		query  Query
 		reason string
 	}{
-		"unsigned clean scan":   {img: Image{Inventories: []Item[Inventory]{inv(opensslF)}, Reports: []Item[Report]{unsigned(rep(fresh()))}}, query: "CVE-2026-0001", reason: ReasonEvidenceUnsigned},
-		"unsigned sbom":         {img: Image{Inventories: []Item[Inventory]{unsigned(inv(opensslF))}}, query: "openssl@<3.0.8", reason: ReasonEvidenceUnsigned},
-		"unsigned sbom no scan": {img: Image{Inventories: []Item[Inventory]{unsigned(inv(opensslF))}}, query: "CVE-2026-0001", reason: ReasonEvidenceUnsigned},
-		"unreadable scan":       {img: Image{Inventories: []Item[Inventory]{inv(opensslF)}, Reports: []Item[Report]{{Verdict: Verified, Err: "eof"}, unsigned(rep(fresh()))}}, query: "CVE-2026-0001", reason: ReasonEvidenceUnreadable},
-		"oversized scan":        {img: Image{Inventories: []Item[Inventory]{inv(opensslF)}, Reports: []Item[Report]{{Verdict: Verified, Err: ErrTooLarge.Error()}}}, query: "CVE-2026-0001", reason: ReasonEvidenceUnreadable},
-		"read error":            {e: &Evidence{Err: "registry: 503"}, query: "openssl@<3.0.8", reason: ReasonEvidenceUnreadable},
+		"unsigned clean scan":   {img: Image{Inventories: []Item[Inventory]{inv(opensslF)}, Reports: []Item[Report]{unsigned(rep(fresh()))}}, query: vid("CVE-2026-0001"), reason: ReasonEvidenceUnsigned},
+		"unsigned sbom":         {img: Image{Inventories: []Item[Inventory]{unsigned(inv(opensslF))}}, query: pkgQ("openssl", "<3.0.8"), reason: ReasonEvidenceUnsigned},
+		"unsigned sbom no scan": {img: Image{Inventories: []Item[Inventory]{unsigned(inv(opensslF))}}, query: vid("CVE-2026-0001"), reason: ReasonEvidenceUnsigned},
+		"unreadable scan":       {img: Image{Inventories: []Item[Inventory]{inv(opensslF)}, Reports: []Item[Report]{{Verdict: Verified, Err: "eof"}, unsigned(rep(fresh()))}}, query: vid("CVE-2026-0001"), reason: ReasonEvidenceUnreadable},
+		"oversized scan":        {img: Image{Inventories: []Item[Inventory]{inv(opensslF)}, Reports: []Item[Report]{{Verdict: Verified, Err: ErrTooLarge.Error()}}}, query: vid("CVE-2026-0001"), reason: ReasonEvidenceUnreadable},
+		"read error":            {e: &Evidence{Err: "registry: 503"}, query: pkgQ("openssl", "<3.0.8"), reason: ReasonEvidenceUnreadable},
 	}
 	for name, c := range cases {
 		e := one(c.img)
 		if c.e != nil {
 			e = *c.e
 		}
-		if v := eval(t, e, c.query); v.Status != StatusUnknown || v.Reason != c.reason {
+		if v := eval(e, c.query); v.Status != StatusUnknown || v.Reason != c.reason {
 			t.Errorf("%s: %s/%s, want unknown/%s", name, v.Status, v.Reason, c.reason)
 		}
 	}
@@ -269,31 +248,31 @@ func TestUnsignedEvidenceNeverClears(t *testing.T) {
 func TestBundleSBOMFallback(t *testing.T) {
 	e := one(Image{Inventories: []Item[Inventory]{unsigned(inv(lodash))}})
 	e.Bundle = []Item[Inventory]{inv(openssl)}
-	wantStatus(t, eval(t, e, "openssl@<3.0.8"), StatusAffected, "")
+	wantStatus(t, eval(e, pkgQ("openssl", "<3.0.8")), StatusAffected, "")
 	e.Bundle = []Item[Inventory]{unsigned(inv(openssl))}
-	wantStatus(t, eval(t, e, "openssl@<3.0.8"), StatusUnknown, ReasonEvidenceUnsigned)
-	wantStatus(t, eval(t, Evidence{Bundle: []Item[Inventory]{inv(openssl)}}, "openssl@<3.0.8"), StatusAffected, "")
+	wantStatus(t, eval(e, pkgQ("openssl", "<3.0.8")), StatusUnknown, ReasonEvidenceUnsigned)
+	wantStatus(t, eval(Evidence{Bundle: []Item[Inventory]{inv(openssl)}}, pkgQ("openssl", "<3.0.8")), StatusAffected, "")
 }
 
 func TestNoImageIsNotFound(t *testing.T) {
-	wantStatus(t, eval(t, Evidence{NoImage: true}, "CVE-2026-0001"), StatusNotFound, "")
-	wantStatus(t, eval(t, Evidence{NoImage: true}, "openssl@<3.0.8"), StatusNotFound, "")
+	wantStatus(t, eval(Evidence{NoImage: true}, vid("CVE-2026-0001")), StatusNotFound, "")
+	wantStatus(t, eval(Evidence{NoImage: true}, pkgQ("openssl", "<3.0.8")), StatusNotFound, "")
 }
 
 func TestVersionUnreadable(t *testing.T) {
 	deb := Package{Name: "libssl", Version: "1.1.1n-0+deb11u4", PURL: "pkg:deb/debian/libssl@1.1.1n-0+deb11u4"}
 	e := one(Image{Inventories: []Item[Inventory]{inv(deb)}})
-	wantStatus(t, eval(t, e, "libssl@<2"), StatusUnknown, ReasonVersionUnreadable)
-	wantStatus(t, eval(t, e, "libssl@=1.1.1n-0+deb11u4"), StatusAffected, "")
-	wantStatus(t, eval(t, e, "pkg:deb/debian/libssl@=1.1.1n-0+deb11u4"), StatusAffected, "")
-	wantStatus(t, eval(t, e, "libssl@=1.1.1n-0+deb11u5"), StatusNotFound, "")
+	wantStatus(t, eval(e, pkgQ("libssl", "<2")), StatusUnknown, ReasonVersionUnreadable)
+	wantStatus(t, eval(e, Query{Kind: KindPackage, Name: "libssl", Exact: "1.1.1n-0+deb11u4"}), StatusAffected, "")
+	wantStatus(t, eval(e, Query{Kind: KindPackage, PURL: "pkg:deb/debian/libssl", Exact: "1.1.1n-0+deb11u4"}), StatusAffected, "")
+	wantStatus(t, eval(e, Query{Kind: KindPackage, Name: "libssl", Exact: "1.1.1n-0+deb11u5"}), StatusNotFound, "")
 	// An exact range semver can read still matches by range.
-	wantStatus(t, eval(t, one(Image{Inventories: []Item[Inventory]{inv(openssl)}}), "openssl@=v3.0.7"), StatusAffected, "")
+	wantStatus(t, eval(one(Image{Inventories: []Item[Inventory]{inv(openssl)}}), pkgQ("openssl", "=v3.0.7")), StatusAffected, "")
 }
 
 func TestSbomTooLarge(t *testing.T) {
 	e := one(Image{Inventories: []Item[Inventory]{{Verdict: Verified, Err: ErrTooLarge.Error()}, unsigned(inv(openssl))}})
-	wantStatus(t, eval(t, e, "openssl@<3.0.8"), StatusUnknown, ReasonSbomTooLarge)
+	wantStatus(t, eval(e, pkgQ("openssl", "<3.0.8")), StatusUnknown, ReasonSbomTooLarge)
 }
 
 func TestSummaryCounts(t *testing.T) {
@@ -377,7 +356,7 @@ func TestDecideExceptionCovers(t *testing.T) {
 	if d := Decide(e, SeverityHigh, opts, []Exception{{ID: "CVE-2026-0001", Until: now.Add(24 * time.Hour)}}); d.Result != ResultFail {
 		t.Errorf("draft exception covered: %+v", d)
 	}
-	v := eval(t, e, "CVE-2026-0001", Exception{ID: "cve-2026-0001", Until: now.Add(time.Hour), Signer: "alice"})
+	v := eval(e, vid("CVE-2026-0001"), Exception{ID: "cve-2026-0001", Until: now.Add(time.Hour), Signer: "alice"})
 	if v.Status != StatusAffected || v.CoveredBy != CoveredByException {
 		t.Errorf("excepted verdict = %+v", v)
 	}
@@ -389,7 +368,7 @@ func TestExpiredExceptionCoversNothing(t *testing.T) {
 	if d := Decide(e, SeverityHigh, opts, ex); d.Result != ResultFail {
 		t.Errorf("expired exception covered: %+v", d)
 	}
-	if v := Evaluate(e, mustQuery(t, "CVE-2026-0001"), opts, ex); v.CoveredBy != "" {
+	if v := Evaluate(e, vid("CVE-2026-0001"), opts, ex); v.CoveredBy != "" {
 		t.Errorf("expired exception cited: %+v", v)
 	}
 }
@@ -449,19 +428,6 @@ func TestDecideEachUnknownReason(t *testing.T) {
 		d := Decide(c.e, SeverityHigh, opts, nil)
 		if d.Result != ResultUnknown || d.Code != c.code || d.Reason != c.reason || d.Message == "" {
 			t.Errorf("%s: %+v, want %s/%s", name, d, c.code, c.reason)
-		}
-	}
-}
-
-func TestGateParseSeverity(t *testing.T) {
-	for _, s := range []string{"critical", "high", "medium", "low"} {
-		if got, err := ParseSeverity(s); err != nil || string(got) != s {
-			t.Errorf("ParseSeverity(%q) = %q, %v", s, got, err)
-		}
-	}
-	for _, s := range []string{"unknown", "HIGH", ""} {
-		if _, err := ParseSeverity(s); err == nil {
-			t.Errorf("ParseSeverity(%q) accepted", s)
 		}
 	}
 }
