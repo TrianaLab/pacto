@@ -3,6 +3,7 @@ package block
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"slices"
@@ -169,7 +170,13 @@ type Planner interface {
 	Publish(ctx context.Context, p Plan, a Approval) (Ref, error)
 }
 
-// Resolver reads published blocks: one by its pinned reference, a page of
+// ErrNotFound is what a Resolver's Resolve wraps when the registry answered
+// that the reference it was asked for does not exist; any other failure is
+// a read that did not happen.
+var ErrNotFound = errors.New("the registry holds no such reference")
+
+// Resolver reads published blocks: one by its pinned reference (an error
+// wrapping ErrNotFound when the registry answers it is missing), a page of
 // those a registry lists, the digest of a repository's newest version (""
 // when the repository holds none) and the pinned reference of the newest
 // version before r's (no digest when there is none).

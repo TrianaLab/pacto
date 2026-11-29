@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/semver"
@@ -111,6 +113,9 @@ type blockRegistry struct{ s *Service }
 // Resolve reads the bundle r pins as a block.
 func (g blockRegistry) Resolve(ctx context.Context, r block.Ref) (block.Block, error) {
 	b, err := g.s.ResolveBundle(ctx, contract.OCIScheme+r.String())
+	if nf := (*oci.ArtifactNotFoundError)(nil); errors.As(err, &nf) {
+		return block.Block{}, fmt.Errorf("%w: %w", block.ErrNotFound, err)
+	}
 	if err != nil {
 		return block.Block{}, err
 	}
@@ -131,8 +136,11 @@ func (g blockRegistry) Head(ctx context.Context, repo string) (string, error) {
 		return "", nil
 	}
 	r, err := reg.Head(ctx, repo+":"+tag)
-	if err != nil || r == nil {
+	switch {
+	case err != nil:
 		return "", err
+	case r == nil:
+		return "", fmt.Errorf("%s lists tag %s, whose manifest it does not serve", repo, tag)
 	}
 	return r.Digest, nil
 }

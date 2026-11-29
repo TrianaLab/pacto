@@ -104,6 +104,20 @@ func TestProducerVersionMissing(t *testing.T) {
 	}
 }
 
+// TestProducerUnreadIsNeverMissing: a manifest read that failed (a 503, a
+// 401 or a refusal that is no not-found) is RegistryUnreadable, never a
+// version or repository the registry lacks.
+func TestProducerUnreadIsNeverMissing(t *testing.T) {
+	ref := pinned("reg.io/acme/aws").String()
+	for _, reg := range []*fakeRegistry{{err: errors.New("503 Service Unavailable")}, {err: refusal.New(refusal.ClusterUnreachable, "x", "y")}} {
+		reg.add(Block{Ref: pinned("reg.io/acme/aws")})
+		_, err := planOffering(t, reg, producers(ref))
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.RegistryUnreadable || !strings.Contains(r.Message, "producer aws") {
+			t.Fatalf("%v", err)
+		}
+	}
+}
+
 // TestPublishRechecksProducers: a producer the registry held at plan time
 // and no longer holds at publish is ProducerNotFound, and nothing is
 // written.

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -93,7 +94,10 @@ func isKind(s string) bool {
 
 // producerRule checks one producer a block names: an observed producer is
 // never resolved (Pacto never installs it); any other is pinned to a
-// digest, in a repository the registry holds, at a version it holds.
+// digest the registry holds. Only a registry that answers the digest
+// missing makes it missing: ProducerNotFound when its repository holds no
+// version, else ProducerVersionMissing. A read that failed is
+// RegistryUnreadable, never a missing producer.
 func (k *Kernel) producerRule(ctx context.Context, q Requirement) []refusal.Refusal {
 	if q.Observed != "" {
 		return nil
@@ -105,17 +109,21 @@ func (k *Kernel) producerRule(ctx context.Context, q Requirement) []refusal.Refu
 	if k.o.Registry == nil {
 		return []refusal.Refusal{*noRegistry()}
 	}
+	_, err := k.o.Registry.Resolve(ctx, r)
+	switch {
+	case err == nil:
+		return nil
+	case !errors.Is(err, ErrNotFound):
+		return []refusal.Refusal{*refusal.New(refusal.RegistryUnreadable, ProducersFile, "producer "+q.Name+": reading "+r.String()+": "+err.Error())}
+	}
 	head, err := k.o.Registry.Head(ctx, r.Repo)
 	switch {
 	case err != nil:
 		return []refusal.Refusal{*refusal.New(refusal.RegistryUnreadable, ProducersFile, "reading "+r.Repo+": "+err.Error())}
 	case head == "":
-		return []refusal.Refusal{*refusal.New(refusal.ProducerNotFound, ProducersFile, "producer "+q.Name+": the registry holds no repository "+r.Repo)}
+		return []refusal.Refusal{*refusal.New(refusal.ProducerNotFound, ProducersFile, "producer "+q.Name+": the registry holds no version in repository "+r.Repo)}
 	}
-	if _, rerr := k.resolve(ctx, r); rerr != nil {
-		return []refusal.Refusal{*refusal.New(refusal.ProducerVersionMissing, ProducersFile, "producer "+q.Name+": "+r.Repo+" holds no "+r.String()+": "+rerr.Message)}
-	}
-	return nil
+	return []refusal.Refusal{*refusal.New(refusal.ProducerVersionMissing, ProducersFile, "producer "+q.Name+": "+r.Repo+" holds no "+r.String())}
 }
 
 // ProducersFile is the bundle file that names what produces an offering.

@@ -3,6 +3,7 @@ package block
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"testing"
@@ -36,7 +37,7 @@ func (f *fakeRegistry) Resolve(_ context.Context, r Ref) (Block, error) {
 	}
 	b, ok := f.blocks[r.Repo+"@"+r.Digest]
 	if !ok {
-		return Block{}, refusal.New(refusal.NotFound, r.String(), "no such block")
+		return Block{}, fmt.Errorf("%w: %w", ErrNotFound, refusal.New(refusal.NotFound, r.String(), "no such block"))
 	}
 	return b, nil
 }

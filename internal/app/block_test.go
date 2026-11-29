@@ -347,7 +347,8 @@ func TestBlockRegistryResolveServices(t *testing.T) {
 
 // TestBlockRegistryHead: Head is the digest of a repository's newest
 // version, "" for a repository the registry does not hold or one with no
-// version tag; a listing that fails is the store's error. A published
+// version tag; a listing that fails, or a listed tag it does not serve, is
+// an error. A published
 // producers file reads as producer requirements.
 func TestBlockRegistryHead(t *testing.T) {
 	e := newCreateEnv(t, nil)
@@ -372,11 +373,18 @@ func TestBlockRegistryHead(t *testing.T) {
 	if got, err := g.Head(with(untagged{real}), e.host+"/acme/web"); err != nil || got != "" {
 		t.Fatalf("untagged: %q %v", got, err)
 	}
-	if got, err := g.Head(with(&faultyRegistry{Registry: real, vanish: "1.0.0"}), e.host+"/acme/web"); err != nil || got != "" {
-		t.Fatalf("vanished: %q %v", got, err)
+	// A tag listed whose manifest the registry does not serve is a read that
+	// failed, never a repository with no version.
+	if _, err := g.Head(with(&faultyRegistry{Registry: real, vanish: "1.0.0"}), e.host+"/acme/web"); err == nil {
+		t.Fatal("a vanished tag read as no version")
 	}
 	if _, err := g.Head(with(&faultyRegistry{Registry: real, tags: errors.New("timeout")}), e.host+"/acme/web"); err == nil {
 		t.Fatal("a failed listing read as no repository")
+	}
+	// A digest the registry answers missing wraps block.ErrNotFound, so a
+	// producer there is missing, never unreadable.
+	if _, err := g.Resolve(t.Context(), block.Ref{Repo: e.host + "/acme/web", Digest: "sha256:" + strings.Repeat("0", 64)}); !errors.Is(err, block.ErrNotFound) {
+		t.Fatalf("missing digest: %v", err)
 	}
 }
 
