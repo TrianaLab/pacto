@@ -51,12 +51,12 @@ describe('navGroups', () => {
     expect(navGroups({ fleet: true })[0].items[0]).toMatchObject({ key: 'overview', label: 'Home', href: '#/fleet' });
   });
 
-  it('adds Delivery and Settings only once the host confirms them', () => {
-    expect(keys(null)).toEqual(['overview', 'build', 'offerings', 'metrics', 'sources']);
+  // Settings always shows, as in the approved mockup (#600 P37-0); its page says what arrives.
+  it('adds Delivery only once the host confirms it and always lists Settings', () => {
+    expect(keys(null)).toEqual(['overview', 'build', 'offerings', 'metrics', 'sources', 'settings']);
     expect(keys({ fleet: true, delivery: false })).not.toContain('delivery');
     expect(keys({ fleet: true, delivery: true })).toContain('delivery');
-    expect(keys({ fleet: true })).not.toContain('settings');
-    expect(keys({ fleet: true, settings: true })).toContain('settings');
+    expect(keys({ fleet: true })).toContain('settings');
   });
 
   it('takes Metrics from one item', () => {

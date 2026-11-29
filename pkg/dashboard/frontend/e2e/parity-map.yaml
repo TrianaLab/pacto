@@ -1,0 +1,1470 @@
+# The mockup-to-dashboard parity map (#600 P37-0): one entry per route of the approved
+# mockup, naming the landmarks the dashboard must draw, in order, with what sits above
+# the fold at 1440x900, side-by-side relations and the actions a reader can take.
+#
+# The master copy lives in docs/superpowers/mockup-suite/parity-map.yaml, where
+# parity-mock.mjs proves every entry describes the approved mockup. This mirror is
+# checked byte for byte by src/lib/parity.test.ts (its sha256 is pinned there), so the
+# two never drift: change the master, run parity-mock.mjs, copy it here, update the hash.
+#
+# Keys:
+#   mockup     the approved snapshot the map describes
+#   sidebar    the sidebar links, top to bottom (checked once, on every host route)
+#   exempt     route views with no mockup route, and why
+#   routes[]   id, mock (the mockup hash), dashboard (a demo hash), view (the Route view
+#              that draws it; a view not routed yet is waived as unrouted),
+#              landmarks[] (id = the dashboard's [data-landmark], mock = h1 or h2:<heading
+#              text without numbers>, aboveFold, count when more than one), relations
+#              ("a left-of b": same row, a first), actions (accessible names of buttons;
+#              a trailing "…" matches a prefix)
+#
+# Gaps are waived per route in e2e/parity-waivers.yaml, each dated, with an owner issue.
+mockup: 452-post-C-dashboard.approved-2026-11-27.html
+viewport:
+  width: 1440
+  height: 900
+sidebar:
+  - Home
+  - Build
+  - Offerings
+  - Delivery
+  - Metrics
+  - Data sources
+  - Audit log
+  - Settings
+exempt:
+  list: 'offline pacto doc export (legacy host, out of scope of #600)'
+  detail: 'offline pacto doc export (legacy host, out of scope of #600)'
+  diff: 'offline pacto doc export (legacy host, out of scope of #600)'
+  graph: 'offline pacto doc export (legacy host, out of scope of #600)'
+  owners: 'offline pacto doc export (legacy host, out of scope of #600)'
+  owner-detail: 'offline pacto doc export (legacy host, out of scope of #600)'
+  readiness: 'offline pacto doc export (legacy host, out of scope of #600)'
+  not-found: the dashboard answer to an address it does not know; the mockup has no such route
+  fleet-entity-list: the mockup has no revision or target list; its version history lives on the contract page (P37c decides)
+routes:
+  - id: home
+    mock: '#/'
+    dashboard: '#/fleet'
+    view: fleet-overview
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: now-live
+        mock: h2:Now live
+        aboveFold: true
+      - id: pacto-did
+        mock: h2:What Pacto did for you last hours
+        aboveFold: true
+      - id: waiting
+        mock: h2:Waiting for you
+        aboveFold: true
+      - id: by-domain
+        mock: h2:Domains by attention domain
+        aboveFold: false
+      - id: repositories
+        mock: h2:Which repositories publish contracts, and is their CI connected?
+        aboveFold: false
+      - id: externals
+        mock: h2:Which outside systems do the services depend on, and who owns them?
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - Check a change
+      - Domain
+      - Team
+      - Cluster
+      - Both
+      - Expected
+      - Observed
+      - Only problems
+      - Security
+      - Prompt to fix all of these
+      - Explain cause
+  - id: home-team
+    mock: '#/?group=team'
+    dashboard: '#/fleet?groupBy=owner'
+    view: fleet-overview
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: now-live
+        mock: h2:Now live
+        aboveFold: true
+      - id: pacto-did
+        mock: h2:What Pacto did for you last hours
+        aboveFold: true
+      - id: waiting
+        mock: h2:Waiting for you
+        aboveFold: true
+      - id: by-team
+        mock: h2:Teams by attention team
+        aboveFold: false
+      - id: repositories
+        mock: h2:Which repositories publish contracts, and is their CI connected?
+        aboveFold: false
+      - id: externals
+        mock: h2:Which outside systems do the services depend on, and who owns them?
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - Check a change
+      - Domain
+      - Team
+      - Cluster
+      - Both
+      - Expected
+      - Observed
+      - Only problems
+      - Security
+      - Prompt to fix all of these
+      - Explain cause
+  - id: home-cluster
+    mock: '#/?group=cluster'
+    dashboard: '#/fleet?groupBy=cluster'
+    view: fleet-overview
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: now-live
+        mock: h2:Now live
+        aboveFold: true
+      - id: pacto-did
+        mock: h2:What Pacto did for you last hours
+        aboveFold: true
+      - id: waiting
+        mock: h2:Waiting for you
+        aboveFold: true
+      - id: by-cluster
+        mock: h2:Clusters hub, members · Add a cluster
+        aboveFold: false
+      - id: repositories
+        mock: h2:Which repositories publish contracts, and is their CI connected?
+        aboveFold: false
+      - id: externals
+        mock: h2:Which outside systems do the services depend on, and who owns them?
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - Check a change
+      - Domain
+      - Team
+      - Cluster
+      - Both
+      - Expected
+      - Observed
+      - Only problems
+      - Security
+      - Prompt to fix all of these
+      - Explain cause
+  - id: home-security
+    mock: '#/?show=all&lens=security'
+    dashboard: '#/fleet?showing=all&lens=security'
+    view: fleet-overview
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: now-live
+        mock: h2:Now live
+        aboveFold: true
+      - id: waiting
+        mock: h2:Waiting for you
+        aboveFold: true
+      - id: installations
+        mock: h2:Installations
+        aboveFold: true
+      - id: platform-blocks-built
+        mock: h2:Your platform blocks built
+        aboveFold: false
+      - id: needs-decision
+        mock: h2:Needs a decision
+        aboveFold: false
+      - id: pacto-did
+        mock: h2:What Pacto did for you last hours
+        aboveFold: false
+      - id: by-domain
+        mock: h2:Domains by attention domains
+        aboveFold: false
+      - id: repositories
+        mock: h2:Which repositories publish contracts, and is their CI connected?
+        aboveFold: false
+      - id: externals
+        mock: h2:Which outside systems do the services depend on, and who owns them?
+        aboveFold: false
+      - id: contracts-give
+        mock: h2:What the contracts give you
+        aboveFold: false
+    relations:
+      - platform-blocks-built left-of needs-decision
+      - needs-decision left-of pacto-did
+    actions:
+      - 'Agent prompt: …'
+      - Check a change
+      - Approve
+      - Confirm placement
+      - Domain
+      - Team
+      - Cluster
+      - Environment
+      - Both
+      - Expected
+      - Observed
+      - Only problems
+  - id: home-externals
+    mock: '#/?fold=externals'
+    dashboard: '#/fleet?showing=all&fold=externals'
+    view: fleet-overview
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: now-live
+        mock: h2:Now live
+        aboveFold: true
+      - id: pacto-did
+        mock: h2:What Pacto did for you last hours
+        aboveFold: true
+      - id: waiting
+        mock: h2:Waiting for you
+        aboveFold: true
+      - id: by-domain
+        mock: h2:Domains by attention domain
+        aboveFold: false
+      - id: repositories
+        mock: h2:Which repositories publish contracts, and is their CI connected?
+        aboveFold: false
+      - id: externals
+        mock: h2:Which outside systems do the services depend on, and who owns them?
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - Check a change
+      - Domain
+      - Team
+      - Cluster
+      - Both
+      - Expected
+      - Observed
+      - Only problems
+      - Security
+      - Prompt to fix all of these
+      - Explain cause
+  - id: home-drill
+    mock: '#/?drill=checks%3Apayments-reconciler-2%3Aruntime'
+    dashboard: '#/fleet?drill=NON_COMPLIANT%7Etarget%7E5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11%2Fprod%2FDeployment%2Forders-service%7Eorders-service'
+    view: fleet-overview
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: now-live
+        mock: h2:Now live
+        aboveFold: true
+      - id: pacto-did
+        mock: h2:What Pacto did for you last hours
+        aboveFold: true
+      - id: waiting
+        mock: h2:Waiting for you
+        aboveFold: true
+      - id: by-domain
+        mock: h2:Domains by attention domain
+        aboveFold: false
+      - id: repositories
+        mock: h2:Which repositories publish contracts, and is their CI connected?
+        aboveFold: false
+      - id: externals
+        mock: h2:Which outside systems do the services depend on, and who owns them?
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - Check a change
+      - Domain
+      - Team
+      - Cluster
+      - Both
+      - Expected
+      - Observed
+      - Only problems
+      - Security
+      - Prompt to fix all of these
+      - Explain cause
+  - id: me
+    mock: '#/me'
+    dashboard: '#/me'
+    view: me
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: now-live
+        mock: h2:Now live
+        aboveFold: true
+      - id: pacto-did
+        mock: h2:What Pacto did for you last hours
+        aboveFold: true
+      - id: waiting
+        mock: h2:Waiting for you
+        aboveFold: true
+      - id: by-domain
+        mock: h2:Domains by attention domain
+        aboveFold: false
+      - id: repositories
+        mock: h2:Which repositories publish contracts, and is their CI connected?
+        aboveFold: false
+      - id: externals
+        mock: h2:Which outside systems do the services depend on, and who owns them?
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - Check a change
+      - Domain
+      - Team
+      - Cluster
+      - Both
+      - Expected
+      - Observed
+      - Only problems
+      - Security
+      - Prompt to fix all of these
+      - Explain cause
+  - id: graph
+    mock: '#/graph'
+    dashboard: '#/fleet/graph'
+    view: fleet
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: installations
+        mock: h2:Installations
+        aboveFold: true
+      - id: by-domain
+        mock: h2:Domains by attention domains
+        aboveFold: false
+    actions:
+      - Domain
+      - Team
+      - Cluster
+      - Environment
+      - Both
+      - Expected
+      - Observed
+      - Only problems
+      - Security
+      - Groups
+      - Services
+      - Names
+  - id: feed
+    mock: '#/feed'
+    dashboard: '#/fleet/feed'
+    view: fleet-feed
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+    actions:
+      - Previous page
+      - Next page
+  - id: changes
+    mock: '#/changes'
+    dashboard: '#/fleet/changes'
+    view: changes
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+    actions: []
+  - id: service
+    mock: '#/services/invoices'
+    dashboard: '#/fleet/services/payments-service'
+    view: fleet-entity
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: infrastructure-claims
+        mock: h2:Infrastructure claims
+        aboveFold: true
+      - id: pacto-did
+        mock: h2:What Pacto did for you last hours
+        aboveFold: false
+      - id: needs-attention
+        mock: h2:Needs attention
+        aboveFold: false
+      - id: around-every-version
+        mock: h2:What is around invoices, and does every version fit?
+        aboveFold: false
+      - id: audit-log
+        mock: h2:Audit log about invoices
+        aboveFold: false
+      - id: cost
+        mock: h2:Cost last days · from OpenCost · as of Nov
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - Use an offering
+      - Deprecate service
+      - Delete claim postgresql
+      - Delete claim bucket
+      - '{ } Code'
+      - Prompt to fix all of these
+      - Explain cause
+      - Message owner
+      - Rescan in CI
+      - Previous page
+      - Next page
+  - id: service-inferred
+    mock: '#/services/legacy-billing'
+    dashboard: '#/fleet/services/k8s:5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11%252Fshop%252FDeployment%252Flegacy-billing'
+    view: fleet-entity
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: pacto-see-would
+        mock: h2:What did Pacto see, and what would a contract say?
+        aboveFold: true
+      - id: audit-log
+        mock: h2:Audit log about legacy-billing
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - '{ } Code'
+      - Save draft
+      - Accept
+      - Declare it
+      - Restart
+      - Scale
+      - Rotate secret
+      - Pause delivery
+      - Resume delivery
+      - Roll back
+      - Restore
+  - id: service-declare
+    mock: '#/services/legacy-billing?declare=1&drafts=1'
+    dashboard: '#/fleet/services/k8s:5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11%252Fshop%252FDeployment%252Flegacy-billing?declare=1'
+    view: fleet-entity
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: pacto-see-would
+        mock: h2:What did Pacto see, and what would a contract say?
+        aboveFold: true
+      - id: audit-log
+        mock: h2:Audit log about legacy-billing
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - Withdraw draft
+      - '{ } Code'
+      - Save draft
+      - Accept
+      - Declare it
+      - Restart
+      - Scale
+      - Rotate secret
+      - Pause delivery
+      - Resume delivery
+      - Roll back
+  - id: service-changes
+    mock: '#/services/invoices/changes'
+    dashboard: '#/fleet/services/payments-service?section=changes'
+    view: fleet-entity
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: break-every-cluster
+        mock: h2:Who does invoices break, in every cluster?
+        aboveFold: true
+    actions:
+      - '{ } Code'
+      - Contract diff
+      - Check another
+      - Previous page
+      - Next page
+  - id: contract
+    mock: '#/services/invoices/contract'
+    dashboard: '#/fleet/revisions/payments-service@sha256:acc9ec9460a6b15052380611d1d8560838731ae0db2830027a91ca74e460ee83'
+    view: fleet-entity
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: offer-need
+        mock: h2:What does invoices offer, and what does it need?
+        aboveFold: true
+      - id: version-history
+        mock: h2:How has this contract changed over time?
+        aboveFold: false
+      - id: compare
+        mock: h2:Compare two revisions
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - Deprecate service
+      - Delete claim postgresql
+      - Delete claim bucket
+      - '{ } Code'
+      - Compare
+      - ‹ keys
+      - keys ›
+      - ‹ environments
+      - environments ›
+      - Copy confidential
+  - id: revision
+    mock: '#/services/shipping-quote-3/v/4.0.0'
+    dashboard: '#/fleet/revisions/payments-service@sha256:315441dcfc0585baf52850cd3b39edaac541157c111bd568f48fd7d37f5d1ed9'
+    view: fleet-entity
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: offer-need
+        mock: h2:What does offer, and what does it need?
+        aboveFold: true
+      - id: version-history
+        mock: h2:How has this contract changed over time?
+        aboveFold: false
+      - id: compare
+        mock: h2:Compare two revisions
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - '{ } Code'
+      - Copy not published
+      - Compare
+      - ‹ keys
+      - keys ›
+      - ‹ environments
+      - environments ›
+      - Copy confidential
+  - id: compare
+    mock: '#/services/shipping-quote-3/contract?compare=3.3.16..4.0.0'
+    dashboard: >-
+      #/fleet/changes/payments-service?old=payments-service%40sha256%3A315441dcfc0585baf52850cd3b39edaac541157c111bd568f48fd7d37f5d1ed9&new=payments-service%40sha256%3Aacc9ec9460a6b15052380611d1d8560838731ae0db2830027a91ca74e460ee83
+    view: changes
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: changed-from
+        mock: h2:What changed from to
+        aboveFold: true
+      - id: offer-need
+        mock: h2:What does offer, and what does it need?
+        aboveFold: false
+      - id: version-history
+        mock: h2:How has this contract changed over time?
+        aboveFold: false
+      - id: compare
+        mock: h2:Compare two revisions
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - Deprecate service
+      - Delete claim postgresql
+      - '{ } Code'
+      - Compare
+      - ‹ keys
+      - keys ›
+      - ‹ environments
+      - environments ›
+      - Copy confidential
+  - id: target
+    mock: '#/targets/hub/team-billing/Deployment/invoices'
+    dashboard: '#/fleet/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11%2Fprod%2FDeployment%2Fpayments-service'
+    view: fleet-entity
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: runs-match-contract
+        mock: h2:Does what runs match what the contract declares?
+        aboveFold: true
+    actions:
+      - Copy billing
+  - id: external
+    mock: '#/externals/stripe'
+    dashboard: '#/fleet/externals/stripe'
+    view: fleet-entity
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: depends-pacto-see
+        mock: h2:Who depends on stripe, and how does Pacto see it?
+        aboveFold: true
+    actions:
+      - 'Agent prompt: …'
+      - '{ } Code'
+  - id: external-changes
+    mock: '#/externals/stripe/changes'
+    dashboard: '#/fleet/changes?external=stripe'
+    view: changes
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: change-reach
+        mock: h2:Who does a change to stripe reach?
+        aboveFold: true
+    actions: []
+  - id: repository
+    mock: '#/repositories/github.com/acme/analytics-batch'
+    dashboard: '#/repositories/github.com/trianalab/payments-service'
+    view: repository
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: publish-whom
+        mock: h2:What does analytics-batch publish, and for whom?
+        aboveFold: true
+    actions:
+      - 'Agent prompt: …'
+      - Previous page
+      - Next page
+      - Turn badges off
+  - id: owner
+    mock: '#/owners/payments-edge'
+    dashboard: '#/fleet/owners/team:payments-team'
+    view: fleet-entity
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: team
+        mock: h2:Team
+        aboveFold: true
+      - id: relies-whom-rely
+        mock: h2:Who relies on payments-edge, and whom does it rely on?
+        aboveFold: true
+      - id: pacto-did
+        mock: h2:What Pacto did for you last hours
+        aboveFold: false
+      - id: needs-attention
+        mock: h2:Needs attention
+        aboveFold: false
+      - id: waiting-team
+        mock: h2:Waiting on this team
+        aboveFold: false
+      - id: every-service-owns
+        mock: h2:Every service it owns
+        aboveFold: false
+    relations:
+      - team left-of relies-whom-rely
+    actions:
+      - 'Agent prompt: …'
+      - '{ } Code'
+      - Prompt to fix all of these
+      - Explain cause
+      - Message owner
+      - Approve
+      - Details
+      - Confirm placement
+      - Previous page
+      - Next page
+  - id: person
+    mock: '#/people/sven.T'
+    dashboard: '#/fleet/people/ana'
+    view: fleet-person
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: teams-belong-they
+        mock: h2:Which teams does sven.T belong to, and what did they decide lately?
+        aboveFold: true
+    actions:
+      - '{ } Code'
+  - id: cluster
+    mock: '#/clusters/eu-prod'
+    dashboard: '#/fleet/clusters/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11'
+    view: fleet-cluster
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: pacto-see
+        mock: h2:What does Pacto see in eu-prod?
+        aboveFold: true
+    actions:
+      - '{ } Code'
+  - id: domain
+    mock: '#/domains/shipping'
+    dashboard: '#/fleet/domains/payments'
+    view: fleet-entity
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: domains-serve-rely
+        mock: h2:Which domains does shipping serve and rely on?
+        aboveFold: true
+    actions:
+      - See each service
+      - '{ } Code'
+  - id: offerings
+    mock: '#/offerings'
+    dashboard: '#/fleet/offerings'
+    view: fleet-offerings
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: teams-ask-platform
+        mock: h2:What can teams ask the platform for, and what may they tune?
+        aboveFold: true
+    actions:
+      - 'Agent prompt: …'
+      - + New offering
+      - Details of postgresql
+      - Request (preview)
+      - Details of bucket
+      - Details of queue
+      - Review and accept
+      - Details of opensearch
+  - id: golden-paths
+    mock: '#/offerings?tab=golden-paths'
+    dashboard: '#/fleet/golden-paths'
+    view: fleet-golden-paths
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: golden-paths-created
+        mock: h2:Which golden paths created the services in the fleet?
+        aboveFold: true
+    actions:
+      - 'Agent prompt: …'
+      - + New golden path
+      - Create service
+      - Open in Backstage
+      - Accept as golden path
+  - id: offering
+    mock: '#/offerings/postgresql'
+    dashboard: '#/fleet/offerings/postgresql'
+    view: fleet-entity
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: uses-where-resources
+        mock: h2:Who uses postgresql, and where do its resources run?
+        aboveFold: true
+      - id: cost
+        mock: h2:Cost last days · from OpenCost · as of Nov
+        aboveFold: false
+      - id: fields-next-provider
+        mock: h2:Fields the next provider version drops
+        aboveFold: false
+      - id: history
+        mock: h2:History and what Pacto writes offering/postgresql
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - Use in a service
+      - Copy reference
+      - Retire offering
+      - Delete offering
+      - '{ } Code'
+      - Previous page
+      - Next page
+      - History
+  - id: offering-accept
+    mock: '#/offerings/kafka-topic?accept=1'
+    dashboard: '#/fleet/offerings/messaging?accept=1'
+    view: fleet-entity
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: uses-where-resources
+        mock: h2:Who uses kafka-topic, and where do its resources run?
+        aboveFold: true
+      - id: history
+        mock: h2:History and what Pacto writes offering/kafka-topic
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - Review and accept
+      - Copy reference
+      - Retire offering
+      - Delete offering
+      - '{ } Code'
+      - Accept and sign
+      - Cancel
+      - History
+  - id: offering-create
+    mock: '#/offerings/postgresql/create?step=1'
+    dashboard: '#/fleet/offerings/postgresql/create?step=1'
+    view: offering-create
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: where-request-way
+        mock: h2:Where is this request on its way to a running resource?
+        aboveFold: true
+    actions:
+      - '{ } Code'
+      - Back
+      - See the contract change
+  - id: golden-path
+    mock: '#/golden-paths/go-http-postgres'
+    dashboard: '#/fleet/services/http-service'
+    view: fleet-entity
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: start-from-create
+        mock: h2:What does go-http-postgres start from, and what did it create?
+        aboveFold: true
+      - id: developer-uses
+        mock: h2:How a developer uses it
+        aboveFold: false
+      - id: history
+        mock: h2:History and what Pacto writes golden-path/go-http-postgres
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - Use in a service
+      - Retire golden path
+      - Delete golden path
+      - '{ } Code'
+      - Copy
+      - History
+  - id: golden-path-create
+    mock: '#/golden-paths/go-http-postgres/create'
+    dashboard: '#/golden-paths/http-service/create'
+    view: golden-path-create
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: will-exist-after
+        mock: h2:What will exist after you publish?
+        aboveFold: true
+    actions:
+      - 'Agent prompt: …'
+      - Retire golden path
+      - Delete golden path
+      - '{ } Code'
+      - Download zip
+  - id: build
+    mock: '#/build'
+    dashboard: '#/build'
+    view: build
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: pacto-dashboard
+        mock: h2:Pacto dashboard
+        aboveFold: true
+      - id: blocks
+        mock: h2:Blocks
+        aboveFold: true
+      - id: platform-map
+        mock: h2:Platform map
+        aboveFold: true
+    relations:
+      - blocks left-of platform-map
+    actions:
+      - 'Agent prompt: …'
+      - Visual
+      - '{ } Code'
+      - + New gate
+      - Public web service
+      - Database for a service
+      - postgresql
+      - bucket
+      - queue
+      - certificate
+      - cache
+      - observability
+  - id: build-code
+    mock: '#/build?mode=code'
+    dashboard: '#/build?mode=code'
+    view: build
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: pacto-dashboard
+        mock: h2:Pacto dashboard
+        aboveFold: true
+      - id: blocks
+        mock: h2:Blocks
+        aboveFold: true
+      - id: draft-declarations-edit
+        mock: h2:Draft declarations edit them here; the map follows
+        aboveFold: true
+    relations:
+      - blocks left-of draft-declarations-edit
+    actions:
+      - 'Agent prompt: …'
+      - Visual
+      - '{ } Code'
+      - + New gate
+      - Public web service
+      - Database for a service
+      - postgresql
+      - bucket
+      - queue
+      - certificate
+      - cache
+      - observability
+  - id: build-new
+    mock: '#/build/new?step=1'
+    dashboard: '#/build/new?step=1'
+    view: build-new
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+    actions:
+      - '{ } Code'
+  - id: build-goal-offer
+    mock: '#/build/new?goal=offer&step=2'
+    dashboard: '#/build/new?goal=offer&step=2'
+    view: build-new
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: want-offer
+        mock: h2:What do you want to offer?
+        aboveFold: true
+      - id: teams-will-see
+        mock: h2:Teams will see
+        aboveFold: true
+      - id: one-request-creates
+        mock: h2:One request creates
+        aboveFold: true
+      - id: available
+        mock: h2:Available in
+        aboveFold: true
+      - id: checks
+        mock: h2:Checks
+        aboveFold: true
+    relations:
+      - want-offer left-of one-request-creates
+    actions:
+      - 'Agent prompt: …'
+      - '{ } Code'
+      - Your own
+      - Continue with this release
+      - Continue to choices
+  - id: build-registry
+    mock: '#/build/registry'
+    dashboard: '#/build/registry'
+    view: build-registry
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: registry-hold
+        mock: h2:What does your registry hold?
+        aboveFold: true
+      - id: contracts-ghcr-io
+        mock: h2:Contracts ghcr.io/acme/<service>
+        aboveFold: false
+      - id: from-gitops-ociops
+        mock: h2:From GitOps to OCIOps for platform engineers
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - Remove imported catalog
+  - id: build-envs
+    mock: '#/build/environments'
+    dashboard: '#/build/environments'
+    view: build-environments
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: combined-graph-ladders
+        mock: h2:Combined graph ladders · environments
+        aboveFold: true
+      - id: ladders
+        mock: h2:Ladders
+        aboveFold: false
+      - id: environments
+        mock: h2:Environments
+        aboveFold: false
+      - id: group-targets-delivery
+        mock: h2:Group targets on Delivery by
+        aboveFold: false
+      - id: history
+        mock: h2:History and what Pacto writes ladder/acme-ladder
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - '{ } Code'
+      - dev
+      - staging
+      - audit
+      - production
+      - edge
+      - Form
+      - Move dev earlier
+      - Move dev later
+      - Remove dev from web
+      - Move staging earlier
+  - id: welcome
+    mock: '#/welcome'
+    dashboard: '#/welcome'
+    view: welcome
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: build-from
+        mock: h2:What can you build from?
+        aboveFold: true
+      - id: build-first-block
+        mock: h2:Build your first block
+        aboveFold: true
+      - id: would-real-change
+        mock: h2:Who would a real change break?
+        aboveFold: true
+      - id: built-gives-teams
+        mock: h2:What you built and what it gives your teams
+        aboveFold: true
+      - id: argo-cd-applications
+        mock: h2:Your Argo CD Applications and Flux objects
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - '{ } Code'
+      - Use Production gate
+      - Use Authoring scope
+      - Copy as Markdown
+      - Where your platform lives
+  - id: delivery
+    mock: '#/delivery'
+    dashboard: '#/delivery'
+    view: delivery-inbox
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: environments-promotion-order
+        mock: h2:Environments in promotion order · ladders
+        aboveFold: true
+      - id: needs
+        mock: h2:Needs you
+        aboveFold: false
+      - id: just-now
+        mock: h2:Just now
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - '{ } Code'
+      - dev
+      - staging
+      - production
+      - audit
+      - edge
+      - Temporary
+      - Confirm placement
+      - Hold
+      - Approve
+      - Confirm perf
+  - id: delivery-stages
+    mock: '#/delivery/stages'
+    dashboard: '#/delivery/environments'
+    view: delivery-environments
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: environments-promotion-order
+        mock: h2:Environments in promotion order · ladders
+        aboveFold: true
+      - id: needs
+        mock: h2:Needs you
+        aboveFold: false
+      - id: just-now
+        mock: h2:Just now
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - '{ } Code'
+      - dev
+      - staging
+      - production
+      - audit
+      - edge
+      - Temporary
+      - Confirm placement
+      - Hold
+      - Approve
+      - Confirm perf
+  - id: delivery-autonomy
+    mock: '#/delivery/autonomy'
+    dashboard: '#/delivery/autonomy'
+    view: delivery-autonomy
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: environments-promotion-order
+        mock: h2:Environments in promotion order · ladders
+        aboveFold: true
+      - id: needs
+        mock: h2:Needs you
+        aboveFold: false
+      - id: just-now
+        mock: h2:Just now
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - '{ } Code'
+      - dev
+      - staging
+      - production
+      - audit
+      - edge
+      - Temporary
+      - Confirm placement
+      - Hold
+      - Approve
+      - Confirm perf
+  - id: delivery-history
+    mock: '#/delivery/history'
+    dashboard: '#/delivery/history'
+    view: delivery-history
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: today-nov
+        mock: h2:Today, Nov
+        aboveFold: true
+    actions:
+      - '{ } Code'
+      - Previous page
+      - Next page
+  - id: delivery-published
+    mock: '#/delivery/published'
+    dashboard: '#/delivery/publish'
+    view: delivery-publish
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: every-version-be
+        mock: h2:Can every version be traced to its build?
+        aboveFold: true
+      - id: newest-versions
+        mock: h2:Newest versions
+        aboveFold: true
+      - id: refused
+        mock: h2:Refused
+        aboveFold: false
+    actions:
+      - '{ } Code'
+      - Previous page
+      - Next page
+  - id: delivery-decision
+    mock: '#/delivery/decisions/promote-billing'
+    dashboard: '#/delivery/changes/prod/payments-promote-2'
+    view: delivery-change
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: where-now
+        mock: h2:Where is it now?
+        aboveFold: true
+      - id: happens-when-act
+        mock: h2:What happens when you act
+        aboveFold: true
+    actions:
+      - 'Agent prompt: …'
+      - Withdraw request
+      - '{ } Code'
+      - Hold
+      - Back to Delivery
+  - id: stage
+    mock: '#/stages/invoices/production'
+    dashboard: '#/delivery/stages/prod-us/checkout'
+    view: delivery-stage
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: flows-into-production
+        mock: h2:What flows into production, and where does it go?
+        aboveFold: true
+    actions:
+      - 'Agent prompt: …'
+      - '{ } Code'
+  - id: metrics
+    mock: '#/metrics'
+    dashboard: '#/metrics'
+    view: metrics
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: each-change-newest
+        mock: h2:Each change by its newest gate verdict
+        aboveFold: true
+      - id: services-had-most
+        mock: h2:Which services had the most breaking changes caught?
+        aboveFold: true
+      - id: fleet-getting-easier
+        mock: h2:Is the fleet getting easier to check?
+        aboveFold: false
+      - id: long-from-publish
+        mock: h2:How long from publish to promotion?
+        aboveFold: false
+    relations:
+      - each-change-newest left-of services-had-most
+      - fleet-getting-easier left-of long-from-publish
+    actions: []
+  - id: metrics-runs
+    mock: '#/metrics/runs?week=0&verdict=clear'
+    dashboard: '#/metrics/runs?metric=breaking'
+    view: metrics-runs
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: runs-make-up
+        mock: h2:Which runs make up this figure?
+        aboveFold: true
+    actions:
+      - Previous page
+      - Next page
+  - id: sources
+    mock: '#/sources'
+    dashboard: '#/fleet/sources'
+    view: fleet-sources
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: clusters
+        mock: h2:Clusters
+        aboveFold: true
+      - id: delivery
+        mock: h2:Delivery
+        aboveFold: true
+      - id: provisioning
+        mock: h2:Provisioning
+        aboveFold: false
+      - id: registry
+        mock: h2:Registry
+        aboveFold: true
+      - id: ci
+        mock: h2:CI
+        aboveFold: false
+      - id: portals
+        mock: h2:Portals
+        aboveFold: true
+      - id: inventory
+        mock: h2:Inventory
+        aboveFold: true
+      - id: observability
+        mock: h2:Observability
+        aboveFold: true
+      - id: pacto-installations
+        mock: h2:Pacto installations
+        aboveFold: false
+    relations:
+      - clusters left-of registry
+      - registry left-of portals
+    actions:
+      - 'Agent prompt: …'
+      - Connect a data source
+      - Add a cluster
+      - What Pacto found at install
+      - Connect it
+      - hubcontrol plane
+  - id: sources-connect
+    mock: '#/sources?connect=1'
+    dashboard: '#/fleet/sources?connect=1'
+    view: fleet-sources
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: clusters
+        mock: h2:Clusters
+        aboveFold: true
+      - id: delivery
+        mock: h2:Delivery
+        aboveFold: true
+      - id: provisioning
+        mock: h2:Provisioning
+        aboveFold: false
+      - id: registry
+        mock: h2:Registry
+        aboveFold: true
+      - id: ci
+        mock: h2:CI
+        aboveFold: false
+      - id: portals
+        mock: h2:Portals
+        aboveFold: true
+      - id: inventory
+        mock: h2:Inventory
+        aboveFold: true
+      - id: observability
+        mock: h2:Observability
+        aboveFold: true
+      - id: pacto-installations
+        mock: h2:Pacto installations
+        aboveFold: false
+    relations:
+      - clusters left-of registry
+      - registry left-of portals
+    actions:
+      - 'Agent prompt: …'
+      - Connect a data source
+      - Add a cluster
+      - What Pacto found at install
+      - Connect it
+      - hubcontrol plane
+  - id: source
+    mock: '#/sources/k8s-production'
+    dashboard: '#/fleet/sources/k8s-production'
+    view: fleet-entity
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: tell-pacto
+        mock: h2:What does tell Pacto?
+        aboveFold: true
+    actions:
+      - '{ } Code'
+      - Previous page
+      - Next page
+  - id: settings
+    mock: '#/settings'
+    dashboard: '#/settings'
+    view: settings
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: pacto-governs-itself
+        mock: h2:Pacto governs itself
+        aboveFold: true
+      - id: pacto-dashboard
+        mock: h2:Pacto dashboard
+        aboveFold: true
+      - id: installation-helm-release
+        mock: h2:Installation Helm release pacto · revision
+        aboveFold: false
+      - id: agents-agent-access
+        mock: h2:Agents agent access, one document per set of agent identities
+        aboveFold: false
+      - id: audit-log
+        mock: h2:Audit log recent events about the installation settings
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - Reset overrides to default
+      - '{ } Code'
+      - Form
+      - Adopt live
+      - Add to oidc issuers
+      - Add to default approvers
+      - Download the chart
+      - Revoke Authoring scope
+      - + New agent access
+  - id: audit
+    mock: '#/audit'
+    dashboard: '#/audit'
+    view: audit
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: when-things-happen
+        mock: h2:When did things happen, and what kind?
+        aboveFold: true
+      - id: events-newest-first
+        mock: h2:events newest first
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - Save this view
+      - '{ } Code'
+      - NDJSON
+      - CSV
+      - Previous page
+      - Next page
+  - id: audit-chain
+    mock: '#/audit?act=exported&view=chain'
+    dashboard: '#/audit?view=chain'
+    view: audit
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: when-things-happen
+        mock: h2:When did things happen, and what kind?
+        aboveFold: true
+      - id: chain
+        mock: h2:chain
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - Save this view
+      - '{ } Code'
+      - NDJSON
+      - CSV
+      - Only problems
+      - Next problem (j)
+      - Previous (k)
+  - id: glossary
+    mock: '#/glossary'
+    dashboard: '#/glossary'
+    view: glossary
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+    actions: []
+  - id: vulnerability
+    mock: '#/vulnerabilities/CVE-2026-48213'
+    dashboard: '#/vulnerabilities/CVE-2026-48213'
+    view: vulnerability
+    landmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: affect-where-run
+        mock: h2:Who does affect, where does it run, and who depends on it?
+        aboveFold: true
+      - id: what-to-do
+        mock: h2:What to do
+        aboveFold: false
+      - id: at-gate-into
+        mock: h2:At the gate into production no-critical-vulns, opt-in on the regulated ladder
+        aboveFold: false
+      - id: audit-log
+        mock: h2:Audit log recent events about
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - '{ } Code'
+      - Plan the upgrade
+      - Record a VEX statement
+      - Add an exception
+      - Previous page
+      - Next page

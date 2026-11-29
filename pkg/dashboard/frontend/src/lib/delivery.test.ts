@@ -113,7 +113,7 @@ describe('delivery routes', () => {
   it('parse and build every delivery view', () => {
     expect(parseHash('#/delivery')).toEqual({ view: 'delivery-inbox', params: {} });
     expect(parseHash(deliveryInboxUrl()).view).toBe('delivery-inbox');
-    expect(parseHash('#/delivery/nonsense').view).toBe('delivery-inbox');
+    expect(parseHash('#/delivery/nonsense').view).toBe('not-found');
     expect(parseHash(deliveryEnvironmentsUrl()).view).toBe('delivery-environments');
     expect(parseHash(deliveryPublishUrl()).view).toBe('delivery-publish');
     expect(parseHash(deliveryHistoryUrl())).toEqual({ view: 'delivery-history', params: {} });

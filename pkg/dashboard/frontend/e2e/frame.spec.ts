@@ -9,18 +9,32 @@ const T = 20_000;
 const primary = (page: Page) => page.getByRole('navigation', { name: 'Primary' }).first();
 
 test.describe('the app frame', () => {
-  test('the sidebar lists Home, Build, Offerings, Delivery and Metrics, then Data sources at the bottom', async ({ page }) => {
+  test('the sidebar lists Home, Build, Offerings, Delivery and Metrics, then Data sources, the Audit log and Settings at the bottom', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await appReady(page, '/#/fleet');
     const links = primary(page).getByRole('link');
-    const names = [/^Home( ?, .+)?$/, 'Build', 'Offerings', 'Delivery', 'Metrics', /^Data sources( ?, .+)?$/];
+    // Settings is last, as in the approved mockup (#600 P37-0).
+    const names = [/^Home( ?, .+)?$/, 'Build', 'Offerings', 'Delivery', 'Metrics', /^Data sources( ?, .+)?$/, 'Audit log', 'Settings'];
     await expect(links).toHaveCount(names.length, { timeout: T });
     for (const [i, name] of names.entries()) await expect(links.nth(i)).toHaveAccessibleName(name);
     await expect(primary(page).locator('.nav-group-h')).toHaveCount(0);
-    // Data sources sits at the foot of the column.
+    // Settings sits at the foot of the column and opens its page.
     const side = await page.getByTestId('sidebar').boundingBox();
-    const src = await primary(page).getByRole('link', { name: /^Data sources/ }).boundingBox();
-    expect(side!.y + side!.height - (src!.y + src!.height)).toBeLessThan(80);
+    const settings = await primary(page).getByRole('link', { name: 'Settings' }).boundingBox();
+    expect(side!.y + side!.height - (settings!.y + settings!.height)).toBeLessThan(80);
+    await primary(page).getByRole('link', { name: 'Settings' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible({ timeout: T });
+    await expect(primary(page).getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  // #600 P37-0: an address no page answers says so instead of showing Home in its place.
+  test('an unknown address opens the not-found page with the way Home', async ({ page }) => {
+    await appReady(page, '/#/build/registry');
+    await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible({ timeout: T });
+    await expect(page.getByTestId('not-found')).toContainText('#/build/registry');
+    await expect(page).toHaveURL(/#\/build\/registry$/);
+    await page.getByTestId('not-found').getByRole('link', { name: 'Go to Home' }).click();
+    await expect(page).toHaveURL(/#\/fleet$/, { timeout: T });
   });
 
   test('"[" collapses the sidebar and the choice survives a reload', async ({ page }) => {
@@ -118,14 +132,15 @@ test.describe('the app frame', () => {
     await expect(primary(page).getByRole('link', { name: /^Home/ })).toHaveAttribute('aria-current', 'true');
   });
 
-  test('#/me opens Home, and a page a later phase draws opens its closest page', async ({ page }) => {
+  test('#/me opens Home, and the cluster and run records pages open as their own', async ({ page }) => {
     await appReady(page, '/#/me');
     await expect(page).toHaveURL(/#\/fleet$/, { timeout: T });
     // The cluster page has its own page now (#600 P22).
     await page.goto('/#/fleet/clusters/us-west');
     await expect(page.getByTestId('page-title')).toContainText('us-west', { timeout: T });
+    // The run records have their own page too (#600 P31).
     await page.goto('/#/metrics/runs');
-    await expect(page).toHaveURL(/#\/metrics$/, { timeout: T });
+    await expect(page.getByRole('heading', { level: 1, name: 'Run records' })).toBeVisible({ timeout: T });
   });
 
   test('the glossary explains the words and the status parts', async ({ page }) => {

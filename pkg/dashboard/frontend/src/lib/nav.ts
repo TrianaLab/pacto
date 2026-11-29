@@ -56,6 +56,7 @@ const VIEWS: Record<string, string[]> = {
   metrics: ['metrics', 'metrics-runs'],
   sources: ['fleet-sources', 'fleet-cluster'],
   audit: ['audit'],
+  settings: ['settings'],
   services: ['list', 'detail'],
   compare: ['diff'],
   owners: ['owners', 'owner-detail'],
@@ -75,8 +76,9 @@ export function metricsNavItem(): NavItem {
  * yet (the common case, so it never flashes the legacy bar first): the daily pages at the
  * top and Data sources, the Audit log and Settings pinned at the bottom, with no section labels
  * (amendments 2026-11-25l and m). Home merges My work and the Overview and hosts the
- * service, owner and domain pages. Delivery and Settings show only once the host CONFIRMS
- * them, so a cluster without them never flashes a dead item.
+ * service, owner and domain pages. Delivery and the Audit log show only once the host
+ * CONFIRMS them, so a cluster without them never flashes a dead item. Settings always
+ * shows, as in the approved mockup: its page says what it holds until 511-S9 fills it.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function navGroups(capabilities: any): NavGroup[] {
@@ -99,8 +101,8 @@ export function navGroups(capabilities: any): NavGroup[] {
         item('sources', 'Data sources', fleetSourcesUrl(), 'source', ['source']),
         // Amendment 26i: pinned beside Data sources once the host serves it.
         ...(capabilities?.auditLog === true ? [item('audit', 'Audit log', '#/audit', 'audit')] : []),
-        // ponytail: 511-S9 P15 builds #/settings and sets capabilities.settings.
-        ...(capabilities?.settings === true ? [item('settings', 'Settings', '#/settings', 'settings')] : []),
+        // ponytail: an "arrives with" page until 511-S9 P15 builds #/settings.
+        item('settings', 'Settings', '#/settings', 'settings'),
       ],
     },
   ];

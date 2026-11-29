@@ -206,14 +206,14 @@ describe('Navbar — primary destinations (SPEC 20, B2)', () => {
     }));
     expect(groups).toEqual([
       { label: '', items: ['overview', 'build', 'offerings', 'metrics'] },
-      { label: '', items: ['sources'] },
+      { label: '', items: ['sources', 'settings'] },
     ]);
     unmount(component); document.body.removeChild(target);
   });
 
   it('names every destination by its label, in sidebar order', () => {
     expect(navLabels({ fleet: true, impact: true }))
-      .toEqual(['Home', 'Build', 'Offerings', 'Metrics', 'Data sources']);
+      .toEqual(['Home', 'Build', 'Offerings', 'Metrics', 'Data sources', 'Settings']);
   });
 
   it('offers the same list while capabilities are unknown, so a Fleet host never flashes the legacy bar', () => {

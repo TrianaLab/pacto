@@ -35,7 +35,7 @@ numbers:
   # What the frame holds now; P37 records the full after numbers.
   after:
     navItems: 8
-    views: 32
+    views: 34
     # The CSS budget over the built bundle (src/lib/cssBudget.test.ts, #600 P22b): unique
     # values per metric, what tokens.css defines and the values outside the tokens still
     # tolerated (CSS_BUDGET_OVER, which only shrinks). Print them with CSS_BUDGET_PRINT=1.
@@ -719,10 +719,22 @@ entries:
     question: How is this installation configured, and what would a change do?
     users: [platform-engineer]
     decision: keep
-    destination: '#/settings, chart values as guided settings; backend in 511-S9'
+    destination: '#/settings, an "arrives with" page (#600 P37-0) until 511-S9 draws chart values as guided settings'
     reason: the settings backend and its CLI and MCP reads are 511-S9's
     withPortal: keep
     mockup: '#/settings'
+  - id: route.not-found
+    kind: route
+    view: not-found
+    added: P37-0
+    page: Page not found
+    question: Why does this address open nothing?
+    users: [any]
+    decision: keep
+    destination: any address no page answers, with a link Home (it used to show Home silently)
+    reason: an answer of the dashboard's router; the CLI and MCP report an unknown command or tool themselves
+    withPortal: keep
+    mockup: '#/'
 
   # ───────────── Sidebar items: navGroups in src/lib/nav.ts ─────────────
   - id: nav.overview
@@ -912,7 +924,7 @@ entries:
     question: How is this installation configured?
     users: [platform-engineer]
     decision: keep
-    destination: sidebar, pinned at the bottom under Data sources once the host serves #/settings (capabilities.settings, 511-S9 P15)
+    destination: sidebar, pinned last at the bottom under Data sources and the Audit log, as in the approved mockup (#600 P37-0); 511-S9 P15 fills its page
     reason: the settings backend is 511-S9's
     withPortal: keep
     mockup: '#/settings'
