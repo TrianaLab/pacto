@@ -361,10 +361,15 @@ YAML
   echo "$f"
 }
 # approve OP — carol records the decision OP's plan asks for with pacto
-# delivery approve, in the cluster.
+# delivery approve, in the cluster. An operation held because the verify
+# window closed before its gates confirmed it (VerifyUnknown, a slow runner)
+# asks to accept the unknown, which its plan's floor never names.
 approve() {
+  local decision
+  decision="$(field "$APP_NS" "$1" plan.floor.decision)"
+  [ -n "$decision" ] || [ "$(field "$APP_NS" "$1" reason)" != VerifyUnknown ] || decision=accept-unknown
   reg env KUBECONFIG="$(person carol team-billing)" "$PACTO" delivery approve "$1" -n "$APP_NS" --keyless=false \
-    --decision "$(field "$APP_NS" "$1" plan.floor.decision)" --note "the kind run approves" >/dev/null \
+    --decision "$decision" --note "the kind run approves" >/dev/null \
     || fail "carol could not approve $APP_NS/$1"
 }
 # digest_of REF — the sha256:... digest of a contract or artifact reference.
@@ -395,7 +400,7 @@ settle() {
   for i in $(seq 1 80); do
     concluded "$APP_NS" "$1" && return 0
     if held "$APP_NS" "$1" && [ -z "$(kubectl -n "$APP_NS" get approvals.delivery.pacto.trianalab.io -o json | jq -r --arg o "$1" '.items[] | select(.spec.operation == $o) | .metadata.name')" ]; then
-      echo "  $1 is held ($(field "$APP_NS" "$1" plan.question)): carol approves"
+      echo "  $1 is held ($(field "$APP_NS" "$1" question)): carol approves"
       approve "$1"
     fi
     [ "$i" = 80 ] || sleep 3
@@ -478,7 +483,7 @@ kubectl -n "$APP_NS" get operation "$P2" -o json | jq -e '[.status.plan.verdicts
   || fail "$P2 is not held by pacto.destructive with DestructiveNeedsPerson: $(plan_of "$P2")"
 unchanged() { storage_is invoices-database-staging 30 && held "$APP_NS" "$P2"; }
 always 20 unchanged || fail "the XR changed or $P2 left Held: storageGi $(xr invoices-database-staging | jq -r .spec.storageGi), $(field "$APP_NS" "$P2" phase)"
-pass "$P2 is Held with DestructiveNeedsPerson ($(field "$APP_NS" "$P2" plan.question)); the XR kept 30Gi for 60s"
+pass "$P2 is Held with DestructiveNeedsPerson ($(field "$APP_NS" "$P2" question)); the XR kept 30Gi for 60s"
 
 section "STEP 3 (planned_delete): invoices 0.3.0 drops the dependency; the delete waits for a person, then orphans"
 release 0.3.0
