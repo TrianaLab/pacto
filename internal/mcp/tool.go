@@ -78,6 +78,7 @@ var writeTools = map[string]string{
 	"pacto_accept":                     `pacto_accept {"dry_run":true}`,
 	"pacto_create_service":             `pacto_create_service {"dry_run":true}`,
 	"pacto_publish":                    "pacto_publish_plan",
+	"pacto_block_publish":              "pacto_block_get",
 	"pacto_delivery_operation_propose": "pacto_delivery_get",
 	"pacto_delivery_cancel":            "pacto_delivery_get",
 	// A report changes no state to read back; pacto_stats counts the

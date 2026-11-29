@@ -25,6 +25,8 @@ type Modes struct {
 	Fleet    *FleetMode
 	Delivery *DeliveryMode
 	Bundle   *BundleMode
+	// Blocks serves the building-block tools over the kernel.
+	Blocks *BlockMode
 	// Transport is how the server answers (stdio or http), as
 	// pacto_capabilities reports it.
 	Transport string
@@ -139,6 +141,9 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 	}
 	if live {
 		topicResources(server, state.hub, src, m.Fleet.Opts.View, dw)
+	}
+	if m.Blocks != nil {
+		registerBlockTools(server, m.Blocks, state.blocks)
 	}
 	registerAgentFlows(server, src, m)
 	if m.Delivery != nil {
@@ -263,6 +268,6 @@ func servedBy(a Authoring, m Modes) func(string) bool {
 		case "pacto_impact":
 			return m.Fleet != nil && m.Fleet.Opts.Impact != nil
 		}
-		return slices.Contains(authoring, tool)
+		return slices.Contains(authoring, tool) || slices.Contains(blockToolNames(m.Blocks), tool)
 	}
 }

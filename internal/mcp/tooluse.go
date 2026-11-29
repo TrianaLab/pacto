@@ -5,7 +5,19 @@ package mcp
 // an agent reading tools/list picks between neighbouring tools without
 // calling both.
 var toolUse = map[string]string{
-	"pacto_accept":       "Use it when pacto ci proposed ranges or a provider announced a break and the newest version should accept them. Use pacto_declare instead when the workload has no contract yet.",
+	"pacto_accept": "Use it when pacto ci proposed ranges or a provider announced a break and the newest version should accept them. Use pacto_declare instead when the workload has no contract yet.",
+	"pacto_block_check": "Use it when an agent fills a block's values and must know each mistake before it plans. " +
+		"Use pacto_block_plan instead when the values check and you want the declarations they publish.",
+	"pacto_block_get": "Use it when you hold a block's pinned reference and need its parameters, input schema, setup steps or declarations. " +
+		"Use pacto_block_list instead when you need the references a registry holds.",
+	"pacto_block_list": "Use it when you look for the blocks a registry offers, one page at a time. " +
+		"Use pacto_fleet_entities instead when you need what the fleet runs.",
+	"pacto_block_plan": "Use it before any block write: it answers the declarations and the intent digest and writes nothing. " +
+		"Use pacto_block_check instead when you only need whether the values fit.",
+	"pacto_block_publish": "Use it when a person reviewed the plan pacto_block_plan answered and you write its draft. " +
+		"Use pacto_block_plan instead when you have no intent digest yet.",
+	"pacto_block_test": "Use it when a block is about to be consumed or accepted and its conformance must be judged. " +
+		"Use pacto_block_check instead when you judge one consumer's values.",
 	"pacto_capabilities": "Use it when you need the tools and modes this server serves before you plan a call. Use pacto_schema instead when you need the contract format.",
 	"pacto_catalog_revision": "Use it when you hold a revision's full identity from a catalog answer. " +
 		"Use pacto_fleet_entity instead when you know the service and want the revision the fleet runs.",

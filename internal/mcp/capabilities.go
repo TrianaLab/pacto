@@ -76,7 +76,7 @@ func registerCapabilitiesTool(server *mcpsdk.Server, a Authoring, m Modes) {
 }
 
 func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring, m Modes) (capabilitiesAnswer, error) {
-	out := capabilitiesAnswer{Modes: []string{}, Authoring: authoringNames(a), Transport: m.Transport, AsOf: time.Now().UTC()}
+	out := capabilitiesAnswer{Modes: []string{}, Authoring: append(authoringNames(a), blockToolNames(m.Blocks)...), Transport: m.Transport, AsOf: time.Now().UTC()}
 	out.Caller.User, out.Caller.CallerSource = callerOf(ctx, req)
 	out.Caller.FleetOnly, out.Caller.Hint = m.FleetOnlyHint != "", m.FleetOnlyHint
 	if out.Caller.CallerSource == "token" {
@@ -119,7 +119,7 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 		out.Writes = true // pacto_publish pushes to the registry
 	}
 	// pacto_declare and pacto_accept write drafts over stdio only.
-	out.Writes = out.Writes || out.Caller.Writes || ((a.Declare != nil || a.Accept != nil) && !a.Remote)
+	out.Writes = out.Writes || out.Caller.Writes || ((a.Declare != nil || a.Accept != nil) && !a.Remote) || (m.Blocks != nil && m.Blocks.Writes)
 	out.Installation = q.Installation(in)
 	return out, nil
 }

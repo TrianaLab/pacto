@@ -123,7 +123,7 @@ func TestToolReviewListsEveryTool(t *testing.T) {
 
 // toolNameRe is the naming pattern: an area, then an optional object and
 // verb, or a contract-file verb.
-var toolNameRe = regexp.MustCompile(`^pacto_((fleet|delivery|catalog|cluster|publish|stats|feedback)(_[a-z]+)*|edit|check|schema)$`)
+var toolNameRe = regexp.MustCompile(`^pacto_((fleet|delivery|catalog|cluster|publish|stats|feedback)(_[a-z]+)*|edit|check|schema|block_(list|get|check|plan|publish|test))$`)
 
 // TestToolNamesFollowPattern: every registered name follows the pattern or
 // is one of the review's exceptions, and every exception is registered.

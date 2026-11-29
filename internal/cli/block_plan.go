@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -144,12 +145,19 @@ func (a *blockArgs) edit() (*block.Edit, error) {
 }
 
 // caller is the BlockCaller the change runs with: the flags' declare
-// request with the cluster client and, for a template accepted as a golden
-// path, the template read from its catalog.
+// request, signing with a person's login prompted on stderr.
 func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block.Change) (app.BlockCaller, error) {
 	req := a.req
 	req.Signing.Prompt = func(s string) { _, _ = fmt.Fprintln(cmd.ErrOrStderr(), s) }
 	req.Signing.FreshLogin = d.freshLogin
+	return blockCallerFor(cmd.Context(), svc, req, c)
+}
+
+// blockCallerFor is the BlockCaller change c runs with: req with the
+// cluster client and, for a template accepted as a golden path, the
+// template read from its catalog. pacto block and pacto_block_plan share
+// it.
+func blockCallerFor(ctx context.Context, svc *app.Service, req app.DeclareRequest, c block.Change) (app.BlockCaller, error) {
 	need := ""
 	switch {
 	case c.Start.Name() == "workload" && req.Dir == "":
@@ -164,7 +172,7 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 	req.Dynamic = dyn
 	if c.Kind == block.KindGoldenPath && c.Start.Name() == "inferred" && req.Registry != "" {
 		subject := "template:" + c.Start.Inferred.Repo
-		if req.Template, err = svc.InferredTemplate(cmd.Context(), req.BackstageURL, os.Getenv(backstageTokenEnv), subject); err != nil {
+		if req.Template, err = svc.InferredTemplate(ctx, req.BackstageURL, os.Getenv(backstageTokenEnv), subject); err != nil {
 			return app.BlockCaller{}, err
 		}
 	}

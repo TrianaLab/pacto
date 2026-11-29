@@ -259,6 +259,13 @@ func (k *Kernel) checkEdit(ctx context.Context, c Change) []refusal.Refusal {
 	return Check(ctx, Input{Block: b, Values: c.Edit.Values, Environments: c.Edit.Environments, Facts: k.facts(ctx)})
 }
 
+// CheckValues is block.Check over the values given the block r pins, with
+// the kernel's installation facts: what pacto_block_check and POST
+// /api/block/check answer.
+func (k *Kernel) CheckValues(ctx context.Context, r Ref, values map[string]any, envs map[string]map[string]any) []refusal.Refusal {
+	return k.checkEdit(ctx, Change{Edit: &Edit{Block: &r, Values: values, Environments: envs}})
+}
+
 // facts are the installation facts, none when the kernel reads none.
 func (k *Kernel) facts(ctx context.Context) Facts {
 	if k.o.Facts == nil {

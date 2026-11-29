@@ -6,11 +6,13 @@ import (
 	"context"
 	"os"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
@@ -127,4 +129,52 @@ func medianOf(f func()) time.Duration {
 	}
 	slices.Sort(times)
 	return times[2]
+}
+
+// TestAgentBudgetBlocks: the block reads answer within their rows over a
+// registry index of 3000 blocks (10000 with PACTO_SCALE_FULL=1): the first
+// and the last page of pacto_block_list and pacto_block_get in every view.
+// ponytail: the blocks are copies of one offering under the generator's
+// service names; a block read costs the same whatever the fleet holds.
+func TestAgentBudgetBlocks(t *testing.T) {
+	sizes := []int{3000}
+	if os.Getenv("PACTO_SCALE_FULL") == "1" {
+		sizes = append(sizes, 10000)
+	}
+	for _, n := range sizes {
+		l, err := genQuery(t, n).Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Limit: fleet.MaxEntityLimit})
+		if err != nil {
+			t.Fatal(err)
+		}
+		reg := &fakeBlocks{}
+		reg.blocks = append(reg.blocks, pgBlock(t))
+		for i := range n - 1 {
+			b := pgBlock(t)
+			b.Name = l.Entities[i%len(l.Entities)].Key + "-" + strconv.Itoa(i)
+			b.Ref.Repo = "reg.io/acme/" + b.Name
+			reg.blocks = append(reg.blocks, b)
+		}
+		k := block.NewKernel(block.Options{Registry: reg})
+		session := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k}}))
+		last := fleet.EncodeCursor(strconv.Itoa(n-2), 0, fleet.QueryDigest(blockListArgs{}))
+		calls := []budgetCall{{"pacto_block_list", map[string]any{}}, {"pacto_block_list", map[string]any{"cursor": last}}, {"pacto_block_get", map[string]any{"ref": pgRef}}}
+		for _, d := range blockGetDetails {
+			calls = append(calls, budgetCall{"pacto_block_get", map[string]any{"ref": pgRef, "detail": d}})
+		}
+		for _, c := range calls {
+			row := budgetRow(t, "mcp", c.tool)
+			var size int
+			took := medianOf(func() {
+				res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: c.tool, Arguments: c.args})
+				if err != nil || res.IsError {
+					t.Fatalf("%s %v: %v %s", c.tool, c.args, err, contentText(res))
+				}
+				size = answerBytes(res)
+			})
+			t.Logf("n=%d %s %v: %v, %d bytes", n, c.tool, c.args, took.Round(time.Millisecond), size)
+			if limit := row.ms(n); took > limit || size > row.Bytes {
+				t.Errorf("n=%d %s %v: %v and %d bytes, budget %v and %d", n, c.tool, c.args, took, size, limit, row.Bytes)
+			}
+		}
+	}
 }

@@ -1,6 +1,10 @@
 package mcp
 
-import "time"
+import (
+	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
+)
 
 // AgentState is what every server of one process shares with the agents it
 // answers: the dashboard and pacto mcp over HTTP build a server per request
@@ -12,9 +16,11 @@ type AgentState struct {
 	hub *changeHub
 	// feedback counts each caller's pacto_feedback reports.
 	feedback *feedbackLimiter
+	// blocks are the block plans pacto_block_publish takes by intent digest.
+	blocks *blockPlans
 }
 
 // NewAgentState is a process's empty agent state.
 func NewAgentState() *AgentState {
-	return &AgentState{pinned: &pinnedQueries{}, hub: newChangeHub(), feedback: newFeedbackLimiter(time.Now)}
+	return &AgentState{pinned: &pinnedQueries{}, hub: newChangeHub(), feedback: newFeedbackLimiter(time.Now), blocks: &blockPlans{plans: map[string]block.Plan{}}}
 }

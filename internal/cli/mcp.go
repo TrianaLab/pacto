@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/capability"
 	"github.com/trianalab/pacto/v4/pkg/catalog"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -34,6 +35,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
+	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
 func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
@@ -234,7 +236,32 @@ func mcpModes(cmd *cobra.Command, svc *app.Service, version string, args []strin
 		m.Bundle, err = buildBundleMode(cmd, svc, version, args[0])
 	}
 	m.Feedback = mcpFeedbackSink(cmd, d)
+	if transport == "stdio" {
+		m.Blocks = mcpBlocks(cmd, svc, d)
+	}
 	return m, err
+}
+
+// mcpBlocks serves the block tools over the kernel on a stdio server: the
+// planners read this machine's cluster and folders, and every write is an
+// agent's draft signed only by an ambient OIDC token, as pacto block
+// publish --draft writes it. Over HTTP a caller would borrow those, so the
+// block tools stay off there.
+func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode {
+	trust, _ := cmd.Flags().GetString("delivery-trust")
+	detected, _ := cmd.Flags().GetString("detected")
+	backstageURL, _ := cmd.Flags().GetString("backstage-url")
+	base := app.DeclareRequest{DeliveryTrust: trust, Detected: detected, BackstageURL: backstageURL}
+	base.Signing.FulcioURL, base.Signing.RekorURL = signing.PublicFulcio, signing.PublicRekor
+	accept := app.AcceptOptions{Trust: publisherTrust(cmd, fleetDeps(), ""), Getenv: os.Getenv, Agent: true}
+	accept.Signing = base.Signing
+	return &pactomcp.BlockMode{Kernel: d.blockKernel(svc), Writes: true, Caller: func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
+		req := base
+		req.Registry, req.Version, req.Owner, req.Draft = c.Registry, c.Version, c.Owner, a.Agent
+		bc, err := blockCallerFor(ctx, svc, req, c)
+		bc.Accept = accept
+		return app.WithBlockCaller(ctx, bc), err
+	}}
 }
 
 // stdioReached reads delivery for reached as this process's own user, over

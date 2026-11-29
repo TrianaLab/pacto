@@ -12,6 +12,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
@@ -24,6 +25,7 @@ func composedModes(t *testing.T, writes bool) Modes {
 		Fleet:    &FleetMode{Src: staticFleet(buildFleetQuery(t)), Opts: FleetOptions{Impact: stubImpact(nil, nil, nil), Stats: noStats, Clusters: noClusters}},
 		Delivery: &DeliveryMode{API: &stubDelivery{}, Writes: writes, Reads: (&stubReads{}).reads},
 		Bundle:   &BundleMode{Bundle: shadowBundle(), Opts: CapabilityOptions{BaseURL: "http://x"}, Stderr: io.Discard},
+		Blocks:   &BlockMode{Kernel: block.NewKernel(block.Options{}), Writes: true},
 	}
 }
 
@@ -186,7 +188,8 @@ func TestCapabilitiesReportsModes(t *testing.T) {
 		}
 	}
 	authoring, _ := json.Marshal(got["authoring"])
-	if string(authoring) != `["pacto_create","pacto_edit","pacto_check","pacto_schema"]` {
+	if string(authoring) != `["pacto_create","pacto_edit","pacto_check","pacto_schema",`+
+		`"pacto_block_list","pacto_block_get","pacto_block_check","pacto_block_test","pacto_block_plan","pacto_block_publish"]` {
 		t.Errorf("stdio authoring = %s", authoring)
 	}
 	remote := capabilitiesOf(t, Authoring{Remote: true}, Modes{Transport: "http"})

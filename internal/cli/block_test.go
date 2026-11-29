@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -450,5 +451,49 @@ func TestBlockStartParity(t *testing.T) {
 	external := digest("block", "plan", "service", "--start", "external:stripe", "--owner", "team-platform", "--registry", reg, "-o", "json")
 	if claimed != external {
 		t.Fatalf("claim %s, block plan %s", claimed, external)
+	}
+}
+
+// TestMCPBlockToolsOverStdio: a stdio pacto mcp serves the block tools over
+// the kernel, plans through it with this machine's caller and publishes
+// the plan as an agent's draft for the person named; over HTTP they stay
+// off.
+func TestMCPBlockToolsOverStdio(t *testing.T) {
+	w := &blockWorld{}
+	svc := app.NewService(nil, nil)
+	cmd := newMCPCommand(svc, "v", w.deps())
+	cmd.SetContext(context.Background())
+	server, err := buildMCPServer(cmd, svc, "v", nil, w.deps())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ct, st := mcpsdk.NewInMemoryTransports()
+	if _, err := server.Connect(context.Background(), st, nil); err != nil {
+		t.Fatal(err)
+	}
+	session, err := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "c", Version: "1"}, nil).Connect(context.Background(), ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Close() }()
+	call := func(name string, args map[string]any) string {
+		res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: name, Arguments: args})
+		if err != nil || res.IsError {
+			t.Fatalf("%s: %v %+v", name, err, res)
+		}
+		return res.Content[0].(*mcpsdk.TextContent).Text
+	}
+	if out := call("pacto_block_plan", map[string]any{"kind": "service", "name": "orders", "start": map[string]any{"workload": "billing/orders"}}); !strings.Contains(out, `"intentDigest":"sha256:i"`) {
+		t.Fatal(out)
+	}
+	out := call("pacto_block_publish", map[string]any{"intent_digest": "sha256:i", "on_behalf_of": "ana"})
+	if !strings.Contains(out, `"draft":true`) || !w.approval.Agent || w.approval.OnBehalfOf != "ana" || *w.published.Start.Workload != "billing/orders" {
+		t.Fatalf("%s %+v", out, w.approval)
+	}
+	if err := cmd.Flags().Set("transport", "http"); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := mcpModes(cmd, svc, "v", nil, w.deps()); err != nil || m.Blocks != nil {
+		t.Fatalf("over HTTP: %+v %v", m.Blocks, err)
 	}
 }

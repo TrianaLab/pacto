@@ -101,6 +101,20 @@
       "note": "the generated fleet publishes no document: one document a revision lists, as published"
     },
     {
+      "surface": "mcp",
+      "read": "pacto_block_list",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_block_get",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100
+    },
+    {
       "surface": "cli",
       "read": "fleet search",
       "bytes": 53248,

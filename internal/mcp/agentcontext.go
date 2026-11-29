@@ -33,6 +33,9 @@ var toolFamilies = []toolFamily{
 		[]string{"pacto_create", "pacto_edit", "pacto_check", "pacto_schema"}},
 	{"Registry writes", "plan first, then write with the plan's intent digest; a person signs what an agent drafts",
 		[]string{"pacto_declare", "pacto_accept", "pacto_create_service", "pacto_publish_plan", "pacto_publish"}},
+	{"Building blocks", "list, read, check and test any block, then plan a change and publish its draft with the plan's intent digest; " +
+		"plan and publish run from pacto mcp --transport stdio",
+		[]string{"pacto_block_list", "pacto_block_get", "pacto_block_check", "pacto_block_plan", "pacto_block_publish", "pacto_block_test"}},
 	{"Fleet reads", "read the operational graph and change nothing",
 		[]string{"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_explain", "pacto_fleet_attention", "pacto_fleet_search", "pacto_fleet_get",
 			"pacto_fleet_status", "pacto_fleet_overview", "pacto_fleet_map", "pacto_fleet_neighborhood", "pacto_fleet_graph", "pacto_fleet_versions",
@@ -50,7 +53,8 @@ var toolFamilies = []toolFamily{
 
 // remoteOnlyAbsent are the tools a server over HTTP never registers: they
 // read and write this machine's folders or push with its credentials.
-var remoteOnlyAbsent = []string{"pacto_create", "pacto_edit", "pacto_check", "pacto_accept", "pacto_publish_plan", "pacto_publish"}
+var remoteOnlyAbsent = []string{"pacto_create", "pacto_edit", "pacto_check", "pacto_accept", "pacto_publish_plan", "pacto_publish",
+	"pacto_block_plan", "pacto_block_publish"}
 
 // ServedOver is what a server over transport (stdio or http) may serve, for
 // pacto skills: stdio is the widest server.
