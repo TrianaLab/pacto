@@ -10,12 +10,13 @@ pacto impact ./payments-api@1.4.0 ./payments-api@2.0.0 --local ./services
 ## Diff × graph → impact
 
 ```mermaid
-flowchart TB
-    OLD["Old revision"] --> DIFF["Semantic diff"]
-    NEW["New revision"] --> DIFF
-    DIFF --> IMPACT["Impact result"]
-    SNAP["Operational graph"] --> IMPACT
-    IMPACT --> OUT["Consumers,<br/>targets, owners"]
+flowchart LR
+    %% caption: The diff says how the contract changed and the graph says who that reaches.
+    oldrev("Old revision"):::service --> diff("Semantic diff"):::core
+    newrev("New revision"):::service --> diff
+    diff --> impact("Impact result"):::core
+    snapshot("Operational graph"):::core --> impact
+    impact --> consumers(["Consumers,<br/>targets, owners"]):::actor
 ```
 
 The semantic diff says *how* the contract changed

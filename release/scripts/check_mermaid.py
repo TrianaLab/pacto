@@ -2,7 +2,7 @@
 """Blocking Mermaid syntax gate for the Pacto docs (`make mermaid-check`).
 
 `mkdocs build --strict` does NOT parse Mermaid: pymdownx.superfences only wraps
-a ```mermaid fence in a <div class="mermaid"> for CLIENT-side rendering, so a
+a ```mermaid fence in a <pre class="pd-mermaid"> for CLIENT-side rendering, so a
 diagram with a syntax error ships silently and only breaks in the reader's
 browser. docs_check.py validates yaml fences but never touches mermaid.
 

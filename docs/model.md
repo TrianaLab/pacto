@@ -22,13 +22,14 @@ runtime settings belong to delivery and the integrations own them. Runtime facts
 a collector, and the engine reasons over the two together.
 
 ```mermaid
-flowchart TB
-    A["pacto.yaml"] --> C["Contract"]
-    R["Environment"] --> COL["Collector"]
-    COL --> E["EvidenceSet"]
-    C --> EV["Evaluate"]
-    E --> EV
-    EV --> OUT["Findings"]
+flowchart LR
+    %% caption: The contract and the evidence meet in one function, Evaluate, which returns findings.
+    yaml("pacto.yaml"):::service --> contract("Contract"):::service
+    environment("Environment"):::cluster --> collector("Collector"):::core
+    collector --> evidenceset("EvidenceSet"):::service
+    contract --> evaluate("Evaluate"):::core
+    evidenceset --> evaluate
+    evaluate --> findings("Findings"):::service
 ```
 
 ## The engine: `Evaluate(contract, evidence)` { #the-engine }
@@ -105,19 +106,19 @@ Every path ends in the same `Evaluate`. The "custom collector" box below is a
 design extension point.
 
 ```mermaid
-flowchart TB
-    subgraph Collectors["Collectors"]
-        W["Runtime watcher"]
-        K["Kubernetes<br/>collector"]
-        X["Custom<br/>collector"]
+flowchart LR
+    %% caption: Every collector fills the same EvidenceSet, so every path ends in the same Evaluate.
+    subgraph collectors["Collectors"]
+        watcher("Runtime watcher"):::core
+        k8s("Kubernetes<br/>collector"):::cluster
+        custom("Custom<br/>collector"):::external
     end
-    W --> E["EvidenceSet"]
-    W -.-> K
-    K --> E
-    X -.-> E
-    C["Contract"] --> V["Evaluate"]
-    E --> V
-    V --> F["Findings"]
+    watcher --> evidenceset("EvidenceSet"):::service
+    watcher -.-> k8s
+    k8s --> evidenceset
+    custom -.-> evidenceset
+    evidenceset --> evaluate("Evaluate"):::core
+    evaluate --> findings("Findings"):::service
 ```
 
 In-process, a custom Go collector builds an `EvidenceSet` (`pkg/evidence`) and

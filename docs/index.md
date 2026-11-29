@@ -16,10 +16,12 @@ Every change an agent or a person makes goes through the same three rungs.
 Start on the first and climb when you are ready.
 
 ```mermaid
-flowchart TB
-  change["A change"] --> see["See what runs"]
-  see --> gate["Gate changes"]
-  gate --> deliver["Deliver in Stages"]
+flowchart LR
+  %% caption: Start with the first step and add the next when you are ready.
+  ask(["Agent or person"]):::actor -- "asks" --> see("See what runs"):::core
+  see -- "who it affects" --> gate{{"Gate the change"}}:::gate
+  gate -- "cleared" --> deliver[["Deliver in Stages"]]:::stage
+  gate -- "breaks or unknown" --> decide(["A person decides"]):::actor
 ```
 
 - **See what runs.** Pacto reads your contracts, registries and clusters and

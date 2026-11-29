@@ -11,11 +11,12 @@ Kubernetes cluster on your machine: safe changes go out alone, a bad release
 rolls back and a breaking change asks only the teams it breaks.
 
 ```mermaid
-flowchart TB
-    A["Pactify fraud"] --> B["2.4.0 ships"]
-    B --> C["2.4.0 rolls back"]
-    C --> D["3.0.0 asks only<br/>checkout, orders"]
-    D --> E["Signed records"]
+flowchart LR
+    %% caption: The breaking 3.0.0 asks only checkout and orders, the teams it breaks.
+    pactify(["Pactify fraud"]):::actor --> ships[["2.4.0 ships"]]:::stage
+    ships --> rollback("2.4.0 rolls back"):::bad
+    rollback --> asks{{"3.0.0 asks only<br/>checkout, orders"}}:::gate
+    asks --> records[("Signed records")]:::registry
 ```
 
 The registry, Flux, [delivery](../glossary.md#delivery), the

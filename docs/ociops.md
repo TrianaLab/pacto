@@ -5,15 +5,16 @@ OCI artifact, every decision leaves signed evidence beside it and you check
 any change without opening a pull request.
 
 ```mermaid
-flowchart TB
-  CI["CI: pacto publish"] -->|signed| R[("OCI registry")]
-  B["helm install"] --> H["Hub: operator"]
-  R -->|digest| H
-  H -->|record| R
-  M["Member cluster"] -->|snapshot| R
-  H -->|digest| C["Flux or Argo CD"]
+flowchart LR
+  %% caption: Every arrow meets the registry: what runs is read from it by digest and recorded back to it.
+  ci("CI: pacto publish"):::external -->|signed| registry[("OCI registry")]:::registry
+  install(["helm install"]):::actor --> hub("Hub: operator"):::cluster
+  registry -->|digest| hub
+  hub -->|record| registry
+  member("Member cluster"):::cluster -->|snapshot| registry
+  hub -->|digest| applier("Flux or Argo CD"):::external
   %% TODO(494-rebase): draw the export path once 511-S9 ships pacto export helm:
-  %% R -->|pacto export helm| X["Helm chart in OCI"]
+  %% registry -->|pacto export helm| chart[("Helm chart in OCI")]:::registry
 ```
 
 ## The registry is the source of truth

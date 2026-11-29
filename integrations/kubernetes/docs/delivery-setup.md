@@ -172,15 +172,16 @@ repository's `spec.ref.digest`. Every change is an **Operation** whose spec
 never changes:
 
 ```mermaid
-flowchart TB
-  P[Pending] -->|gates pass| L[lock]
-  P -->|needs a person| H[Held]
-  H -->|approved| L
-  L --> R[Running]
-  R -->|applied| V[Verifying]
-  V -->|pass| S[Succeeded]
-  V -->|fail| F["Failed,<br/>rolled back"]
-  S -->|re-check fails| F
+flowchart LR
+  %% caption: An Operation moves only after its gates pass or a person approves, and a failed check rolls it back.
+  pending[["Pending"]]:::stage -->|gates pass| lock("lock"):::core
+  pending -->|needs a person| held{{"Held"}}:::gate
+  held -->|approved| lock
+  lock --> running[["Running"]]:::stage
+  running -->|applied| verifying[["Verifying"]]:::stage
+  verifying -->|pass| succeeded[["Succeeded"]]:::stage
+  verifying -->|fail| failed("Failed,<br/>rolled back"):::bad
+  succeeded -->|re-check fails| failed
 ```
 
 - Before: `pacto.published` admits only a version

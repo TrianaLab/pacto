@@ -20,10 +20,20 @@ pages.
 A missing runtime is a hard error. Falling back to the CDN would silently
 restore the dependency this exists to remove, and a silent restore is worse than
 the dependency.
+
+The hook also gives every diagram its card. A ```mermaid fence renders as
+`<pre class="pd-mermaid">` (mkdocs.yml), and on_page_content wraps it in
+`<figure class="pd-card">` with the one-line caption the fence names in a
+`%% caption: ...` comment, so the caption is in the HTML for search, print and
+readers without JavaScript. javascripts/pacto-diagram.js draws the diagram. A
+diagram with no caption fails the build: the caption is what tells the reader
+what to notice.
 """
 from __future__ import annotations
 
+import html
 import os
+import re
 
 from mkdocs.exceptions import PluginError
 from mkdocs.structure.files import File
@@ -46,3 +56,27 @@ def on_files(files, config):
         )
     files.append(File.generated(config, RUNTIME_URI, abs_src_path=src))
     return files
+
+
+FENCE = re.compile(r'<pre class="pd-mermaid"><code>(.*?)</code></pre>', re.S)
+CAPTION = re.compile(r"^\s*%%\s*caption:\s*(.+?)\s*$", re.M)
+
+
+def card(source: str, where: str) -> str:
+    """One rendered fence, as the figure the diagram component draws into."""
+    caption = CAPTION.search(html.unescape(source))
+    if not caption:
+        raise PluginError(
+            f"{where}: a mermaid diagram has no caption. Add one line after the "
+            "diagram type, for example `%% caption: Each consumer gets its own verdict.`"
+        )
+    return (
+        '<figure class="pd-card">'
+        f'<pre class="pd-mermaid"><code>{source}</code></pre>'
+        f"<figcaption>{html.escape(caption.group(1), quote=False)}</figcaption>"
+        "</figure>"
+    )
+
+
+def on_page_content(content, page, config, files):
+    return FENCE.sub(lambda m: card(m.group(1), page.file.src_uri), content)

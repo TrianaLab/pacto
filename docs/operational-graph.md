@@ -191,19 +191,20 @@ The [tallies reference](operational-graph-tallies.md) lists every field.
 A human portal and an agent consume the *same* graph.
 
 ```mermaid
-flowchart TB
-    subgraph Sources["Sources"]
+flowchart LR
+    %% caption: Every source feeds one graph, and people and agents query the same graph.
+    subgraph sources["Sources"]
         direction TB
-        OCI["Contracts in OCI"] ~~~ K8S["Live Kubernetes"]
-        LOCAL["Local bundles"] ~~~ EVI["Evidence Server"]
+        registry[("Contracts in OCI")]:::registry
+        clusters("Live Kubernetes"):::cluster
+        bundles("Local bundles"):::service
+        evidence("Evidence Server"):::service
     end
-    TRACES["Traces"]
-    Sources --> OG["Operational Graph"]
-    TRACES --> OG
-    OG --> RECON["Reconcile"]
-    TRACES --> RECON
-    OG --> Q["Queries"]
-    Q --> USERS["Dashboard, CLI<br/>and MCP"]
+    traces("Traces"):::external
+    sources --> opgraph("Operational graph"):::core
+    traces -- "reconcile" --> opgraph
+    opgraph -- "MCP" --> agents(["Agents"]):::agent
+    opgraph -- "dashboard and CLI" --> people(["People"]):::actor
 ```
 
 - **Dashboard**: the visual front door. It builds one snapshot from every source
@@ -244,14 +245,15 @@ evaluations. It references each target's findings and coverage as the engine
 produced them.
 
 ```mermaid
-flowchart TB
-    subgraph Eval["Per target"]
-        C["Contract"] --> EV["Evaluate"]
-        E["EvidenceSet"] --> EV
-        EV --> F["Findings"]
+flowchart LR
+    %% caption: The engine evaluates each target; the graph answers from those findings.
+    subgraph pertarget["Per target"]
+        contract("Contract"):::service --> evaluate("Evaluate"):::core
+        evidenceset("EvidenceSet"):::service --> evaluate
+        evaluate --> findings("Findings"):::service
     end
-    F --> OG["Operational Graph"]
-    OG --> ANS["Query answers"]
+    findings --> opgraph("Operational graph"):::core
+    opgraph --> answers("Query answers"):::service
 ```
 
 The graph also maintains a reverse-dependency index, which is what

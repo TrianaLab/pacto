@@ -17,9 +17,10 @@ request and shows the result.
 ## Your workflow
 
 ```mermaid
-flowchart TB
-    PL["1 pacto pull"] --> E["2 explain"] --> DI["3 diff"] --> G["4 graph"] --> GEN["5 generate"]
-    DI --> CI["CI gate"]
+flowchart LR
+    %% caption: Five commands from a pulled contract to generated output; the diff also gates CI.
+    pull("1 pacto pull"):::core --> explain("2 explain"):::core --> diff("3 diff"):::core --> deps("4 graph"):::core --> generate("5 generate"):::core
+    diff --> ci{{"CI gate"}}:::gate
 ```
 
 ### 1. Pull a service contract

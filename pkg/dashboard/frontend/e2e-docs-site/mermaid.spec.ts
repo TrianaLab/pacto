@@ -21,7 +21,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 const CORE = {
   path: '/operational-graph/',
   diagrams: [
-    ['Operational Graph', 'Queries', 'Evidence Server', 'Live Kubernetes'],
+    ['Operational graph', 'Evidence Server', 'Live Kubernetes', 'Agents'],
     ['EvidenceSet', 'Findings', 'Query answers'],
   ],
 };
@@ -40,19 +40,6 @@ const INTEGRATION = {
 };
 
 type Covered = typeof CORE;
-
-/**
- * Material renders each diagram into a CLOSED shadow root, which no test can
- * read. Forcing open mode flips the encapsulation flag and nothing else — same
- * Mermaid, same DOM, same pixels — and it is the only way to assert on what the
- * reader actually sees rather than on the source that preceded it.
- */
-function pierceClosedShadowRoots() {
-  const attachShadow = Element.prototype.attachShadow;
-  Element.prototype.attachShadow = function (this: Element, init: ShadowRootInit) {
-    return attachShadow.call(this, { ...init, mode: 'open' });
-  };
-}
 
 /**
  * A diagram that renders because a CDN answered is a diagram that stops
@@ -101,7 +88,7 @@ function watchForErrors(page: Page) {
 async function declaredDiagrams(request: APIRequestContext, path: string) {
   const response = await request.get(path);
   expect(response.ok(), `${path} is served`).toBe(true);
-  return (await response.text()).match(/<pre class="mermaid">/g)?.length ?? 0;
+  return (await response.text()).match(/<pre class="pd-mermaid">/g)?.length ?? 0;
 }
 
 /** The label text of a rendered diagram, with the injected stylesheet removed. */
@@ -119,16 +106,17 @@ async function expectEveryDiagramRendered(page: Page, request: APIRequestContext
     `${covered.path} declares exactly the diagrams this gate covers`,
   ).toBe(covered.diagrams.length);
 
-  // Mermaid replaces each <pre> host with a <div class="mermaid"> holding the
-  // SVG, so this count reaching the declared one is the transformation itself —
-  // and it retries, which is the readiness signal. No sleeps.
-  const svgs = page.locator('div.mermaid svg');
+  // The diagram component draws each <pre> source into a .pd-canvas beside it,
+  // so this count reaching the declared one is the transformation itself — and
+  // it retries, which is the readiness signal. No sleeps.
+  const svgs = page.locator('.pd-card .pd-canvas svg');
   await expect(svgs).toHaveCount(covered.diagrams.length);
 
-  // Nothing may be left in its pre-render form, and nothing may have rendered
-  // into Mermaid's error placeholder.
-  await expect(page.locator('pre.mermaid, code.language-mermaid')).toHaveCount(0);
-  await expect(page.locator('div.mermaid .error-icon')).toHaveCount(0);
+  // No source may still show, and nothing may have rendered into Mermaid's
+  // error placeholder.
+  for (const source of await page.locator('pre.pd-mermaid').all()) await expect(source).toBeHidden();
+  await expect(page.locator('code.language-mermaid')).toHaveCount(0);
+  await expect(page.locator('.pd-canvas .error-icon')).toHaveCount(0);
 
   for (const [index, labels] of covered.diagrams.entries()) {
     const svg = svgs.nth(index);
@@ -147,10 +135,6 @@ async function expectEveryDiagramRendered(page: Page, request: APIRequestContext
     }
   }
 }
-
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(pierceClosedShadowRoots);
-});
 
 test('a core page renders its diagrams from the site itself', async ({ page, request, baseURL }) => {
   const errors = watchForErrors(page);
@@ -249,9 +233,10 @@ function pagesWithDiagrams(request: APIRequestContext) {
  * a node label outside its shape, two labels overlapping, a label clipped by the
  * diagram, text too faint against the fill behind it, a label long enough to take Mermaid's wrapping path (the path that
  * renders differently across browsers, which is how the landing's labels spilled
- * out of their boxes), or text scaled below a readable size.
+ * out of their boxes), text scaled below a readable size, a missing caption, a
+ * node with no semantic class, or a drawing off the centre of its column.
  */
-function diagramDefects(minFontPx: number) {
+function diagramDefects([minFontPx, semanticClasses]: [number, string[]]) {
   type Box = { left: number; top: number; right: number; bottom: number; width: number; height: number };
   const slack = 1;
   const defects: string[] = [];
@@ -272,8 +257,12 @@ function diagramDefects(minFontPx: number) {
   // Colours as the reader sees them: translucent fills composited over what is
   // behind them, then the WCAG contrast ratio of the text against the result.
   type RGBA = [number, number, number, number];
+  // Chromium reports a color-mix() result as `color(srgb r g b / a)` in 0..1.
   const parse = (css: string): RGBA => {
     const n = css.match(/[\d.]+/g)?.map(Number);
+    if (css.startsWith('color(srgb') && n && n.length >= 3) {
+      return [n[0] * 255, n[1] * 255, n[2] * 255, n[3] ?? 1];
+    }
     if (!n || n.length < 3 || !css.startsWith('rgb')) return [0, 0, 0, 0];
     return [n[0], n[1], n[2], n[3] ?? 1];
   };
@@ -296,17 +285,35 @@ function diagramDefects(minFontPx: number) {
   const center = (b: Box) => [(b.left + b.right) / 2, (b.top + b.bottom) / 2];
   const within = ([x, y]: number[], b: Box) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom;
 
-  document.querySelectorAll('div.mermaid').forEach((host, index) => {
-    const svg = host.shadowRoot?.querySelector('svg');
-    if (!svg) {
-      defects.push(`diagram ${index}: not rendered`);
+  document.querySelectorAll('.pd-card').forEach((card, index) => {
+    const host = card.querySelector('.pd-canvas');
+    const svg = host?.querySelector('svg');
+    const at = `diagram ${index}`;
+    if (!host || !svg) {
+      defects.push(`${at}: not rendered`);
       return;
     }
-    const at = `diagram ${index}`;
+    // One design for every diagram: a caption that says what to notice, one
+    // semantic class on every node, and the drawing centred in the column.
+    if (!(card.querySelector('figcaption')?.textContent ?? '').trim()) defects.push(`${at}: has no caption`);
+    const column = card.closest('.md-content__inner');
+    if (column) {
+      const c = column.getBoundingClientRect();
+      const pad = getComputedStyle(column);
+      const mid = (c.left + parseFloat(pad.paddingLeft) + c.right - parseFloat(pad.paddingRight)) / 2;
+      const s = svg.getBoundingClientRect();
+      const off = (s.left + s.right) / 2 - mid;
+      if (Math.abs(off) > 4) defects.push(`${at}: is ${off.toFixed(1)}px off the centre of its column`);
+    }
+    svg.querySelectorAll('g.node').forEach(node => {
+      if (!semanticClasses.some(k => node.classList.contains(k))) {
+        defects.push(`${at}: node "${name(node)}" has none of the classes ${semanticClasses.join(', ')}`);
+      }
+    });
     const frame = svg.getBoundingClientRect();
     const scale = frame.width / (svg.viewBox.baseVal?.width || frame.width);
     const labels: { text: string; box: Box; edge: boolean }[] = [];
-    const clusters = [...svg.querySelectorAll('g.cluster')].map(cluster => {
+    const clusters = [...svg.querySelectorAll('g.cluster:not(.node)')].map(cluster => {
       const rect = cluster.querySelector('rect');
       return rect ? { rect, box: rect.getBoundingClientRect() } : undefined;
     }).filter(c => c !== undefined);
@@ -357,7 +364,7 @@ function diagramDefects(minFontPx: number) {
       labels.push({ text, box, edge: false });
     });
 
-    svg.querySelectorAll('g.cluster').forEach(cluster => {
+    svg.querySelectorAll('g.cluster:not(.node)').forEach(cluster => {
       const label = cluster.querySelector('.cluster-label span, .cluster-label text, foreignObject span, text');
       const text = label ? name(label) : '';
       if (!label || !text) return;
@@ -398,6 +405,9 @@ function diagramDefects(minFontPx: number) {
 // shrinking that far needs a top-to-bottom layout or shorter labels.
 const MIN_LABEL_PX = 10;
 
+// The diagram design system's node classes (CONTRIBUTING.md, docs/stylesheets/pacto-diagram.css).
+const SEMANTIC_CLASSES = ['actor', 'agent', 'core', 'service', 'registry', 'cluster', 'gate', 'stage', 'external', 'bad', 'unknown'];
+
 for (const width of [1440, 390]) {
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`every diagram fits its labels at ${width}px in ${colorScheme} mode`, async ({ page, request }) => {
@@ -415,9 +425,11 @@ for (const width of [1440, 390]) {
           'data-md-color-scheme',
           colorScheme === 'dark' ? 'slate' : 'default',
         );
-        await expect(page.locator('div.mermaid svg')).toHaveCount(await declaredDiagrams(request, path));
+        await expect(page.locator('.pd-card .pd-canvas svg')).toHaveCount(await declaredDiagrams(request, path));
         await page.evaluate(() => document.fonts.ready);
-        for (const defect of await page.evaluate(diagramDefects, MIN_LABEL_PX)) defects.push(`${path} ${defect}`);
+        for (const defect of await page.evaluate(diagramDefects, [MIN_LABEL_PX, SEMANTIC_CLASSES] as [number, string[]])) {
+          defects.push(`${path} ${defect}`);
+        }
       }
       expect(defects).toEqual([]);
     });

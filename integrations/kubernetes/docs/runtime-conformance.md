@@ -134,15 +134,15 @@ An admission policy keeps each agent to the objects named after its own node
 ## How the evidence flows
 
 ```mermaid
-flowchart TB
-    K["Kernel events"] --> A["Node agent"]
-    P["/proc baseline"] --> A
-    A --> N["Node observation"]
-    API["Kubernetes API"] --> O["Operator"]
-    N --> O
-    O --> E["EvidenceSet"]
-    E --> V["Evaluate"]
-    V --> S["Pacto status"]
+flowchart LR
+    %% caption: The node agent and the Kubernetes API feed one EvidenceSet, which the operator evaluates.
+    kernel("Kernel events"):::service --> agent("Node agent"):::core
+    proc("/proc baseline"):::service --> agent
+    agent -->|node observation| operator("Operator"):::core
+    api[("Kubernetes API")]:::cluster --> operator
+    operator --> evidenceset("EvidenceSet"):::service
+    evidenceset --> evaluate("Evaluate"):::core
+    evaluate --> status("Pacto status"):::service
 ```
 
 Each time the operator checks a `Pacto`, it lists the target workload's running

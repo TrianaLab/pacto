@@ -312,6 +312,23 @@ Docker-dependent legs — `ci-e2e-compose` and the `test-acceptance-kind-*` scen
 - CLI reference docs are auto-generated. Run `make gen-cli-docs` if you add or change CLI commands.
 - The README's terminal GIFs are recorded with [vhs](https://github.com/charmbracelet/vhs). If the output changes, run `vhs docs/assets/tapes/<name>.tape` from the repository root to regenerate `docs/assets/gifs/<name>.gif`.
 - A docs-only change reaches [pacto.run](https://pacto.run/latest/) on merge when `main` has no pending changesets: the `docs.yml` workflow redeploys the site over the current released version. When `main` carries pending changesets, the docs describe unreleased behavior, so add a `"@pacto/core": patch` changeset and the next release publishes the change.
+- Diagrams are ```` ```mermaid ```` fences drawn by one shared component (`docs/javascripts/pacto-diagram.js` and `docs/stylesheets/pacto-diagram.css`), never styled per page. Every diagram names a one-line caption that says what to notice (`%% caption: ...` on the line after `flowchart LR`; the build fails without it), uses node ids of letters and digits only, and gives every node one semantic class with its shape:
+
+    | Class | Shape | Use it for |
+    |---|---|---|
+    | `actor` | `(["..."])` | a person, or anyone who asks |
+    | `agent` | `(["..."])` | an AI agent |
+    | `core` | `("...")` | a part of Pacto |
+    | `service` | `("...")` | a service, a document or a result |
+    | `registry` | `[("...")]` | an OCI registry or a store of records |
+    | `cluster` | `("...")` | a cluster or the Kubernetes API |
+    | `gate` | `{{"..."}}` | a check, a decision or a hold |
+    | `stage` | `[["..."]]` | a Stage or a step of a promotion |
+    | `external` | `("...")` | a tool Pacto connects to, such as Flux |
+    | `bad` | `("...")` | something broken or failed |
+    | `unknown` | `("...")` | something Pacto cannot observe |
+
+    Write `flowchart LR` for a short flow: the component turns it top to bottom when it does not fit the column, and always on a phone. Keep labels to a few words and diagrams to about eight nodes; the detail goes in the prose. `make test-browser-docs-site` checks every diagram for fit, contrast, centering, a caption and a class on every node.
 - Run `make docs-lint` before pushing. It is the gate CI runs over Markdown syntax, prose and page structure, and it is deterministic — no model judges your writing. Rules live in `.markdownlint-cli2.jsonc`, `.vale/styles/Pacto/` and `release/scripts/docs_lint.py`.
 
 ### Operator (Kubernetes integration)

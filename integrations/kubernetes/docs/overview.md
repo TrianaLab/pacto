@@ -60,13 +60,14 @@ a long-lived resource whose contract changes often keeps every distinct version
 it has ever seen.
 
 ```mermaid
-flowchart TB
-    CR[Pacto CR] --> Loader
-    API[(K8s API)] --> Observer
-    Loader --> Validator
-    Observer --> Validator
-    Validator --> Status[CR status]
-    Validator --> Metrics[Metrics]
+flowchart LR
+    %% caption: The operator joins what the Pacto CR declares with what the API shows, then reports it.
+    cr("Pacto CR"):::service --> loader("Loader"):::core
+    api[("K8s API")]:::cluster --> observer("Observer"):::core
+    loader --> validator("Validator"):::core
+    observer --> validator
+    validator --> status("CR status"):::service
+    validator --> metrics("Metrics"):::service
 ```
 
 ## What it reports

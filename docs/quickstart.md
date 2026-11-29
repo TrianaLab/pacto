@@ -14,9 +14,10 @@ You write a [contract](glossary.md#contract) for `orders`, give it two
 consumers, then break one of them and let Pacto name it:
 
 ```mermaid
-flowchart TB
-    checkout["checkout<br/>accepts ^1.0.0"] -->|"✕ incompatible"| orders["orders 2.0.0<br/>BREAKING"]
-    reporting["reporting<br/>accepts >=1.0.0"] -->|"✓ compatible"| orders
+flowchart LR
+    %% caption: One breaking release gets two verdicts, one per consumer and the range it accepts.
+    checkout("checkout<br/>accepts ^1.0.0"):::bad -->|"✕ incompatible"| orders("orders 2.0.0<br/>BREAKING"):::core
+    reporting("reporting<br/>accepts >=1.0.0"):::service -->|"✓ compatible"| orders
 ```
 
 ## Step 1 of 5: Install Pacto

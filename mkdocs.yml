@@ -138,7 +138,9 @@ markdown_extensions:
   - pymdownx.superfences:
       custom_fences:
         - name: mermaid
-          class: mermaid
+          # Not `mermaid`: Material would render that class itself, into a closed
+          # shadow root the site's diagram component cannot style or reach.
+          class: pd-mermaid
           format: !!python/name:pymdownx.superfences.fence_code_format
   - pymdownx.tabbed:
       alternate_style: true
@@ -161,6 +163,7 @@ hooks:
 
 extra_css:
   - stylesheets/extra.css
+  - stylesheets/pacto-diagram.css
 
 extra_javascript:
   - javascripts/logo-spin.js
@@ -168,13 +171,12 @@ extra_javascript:
   - javascripts/skip-link.js
   - javascripts/aria-labels.js
   - javascripts/scrollable-focus.js
-  # Staged by release/scripts/mkdocs_mermaid_hook.py. Deferred, so it evaluates
-  # after the parser finishes but still before DOMContentLoaded -- which is when
-  # Material mounts the diagrams and looks for a `mermaid` global. Finding one, it
-  # never reaches for the unpinned unpkg fallback baked into the theme.
+  # Staged by release/scripts/mkdocs_mermaid_hook.py, then drawn by the site's own
+  # diagram component; Material's Mermaid integration never runs, so it never
+  # reaches for the unpinned unpkg fallback baked into the theme.
   - path: javascripts/mermaid.min.js
     defer: true
-  - path: javascripts/mermaid-theme.js
+  - path: javascripts/pacto-diagram.js
     defer: true
 
 # Ordered as a reader's path, not as a table of contents: see it running, install

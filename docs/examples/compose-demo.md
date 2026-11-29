@@ -11,11 +11,12 @@ command and no cluster: a call no contract declares, a declared call that never
 happens and a service that says it is up but serves nothing.
 
 ```mermaid
-flowchart TB
-    orders -->|"declared and seen"| checkout
-    orders -.->|"declared, never seen"| payments
+flowchart LR
+    %% caption: Two calls where the contracts and the traffic disagree, and one service that serves nothing.
+    orders("orders"):::service -->|"declared and seen"| checkout("checkout"):::service
+    orders -.->|"declared, never seen"| payments("payments"):::service
     checkout ==>|"seen, never declared"| payments
-    inventory["inventory<br/>up, serves nothing"]
+    inventory("inventory<br/>up, serves nothing"):::bad
 ```
 
 A registry holds the published contracts, an

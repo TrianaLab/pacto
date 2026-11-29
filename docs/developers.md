@@ -3,9 +3,10 @@
 Give each service you own a contract, and Pacto tells you before every merge which consumers your change breaks.
 
 ```mermaid
-flowchart TB
-    A["1 pacto init"] --> B["2 fill the gaps"] --> C["3 pacto validate"]
-    C --> D["4 pacto impact"] --> E["5 pacto ci"] --> F["6 Stages"]
+flowchart LR
+    %% caption: Six steps from a first contract to delivery through Stages.
+    init("1 pacto init"):::core --> gaps(["2 fill the gaps"]):::actor --> validate("3 pacto validate"):::core
+    validate --> impact("4 pacto impact"):::core --> ci{{"5 pacto ci"}}:::gate --> stages[["6 Stages"]]:::stage
 ```
 
 The [Quickstart](quickstart.md) runs steps 1 to 4 on a two-line contract first.
