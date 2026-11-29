@@ -201,6 +201,23 @@ tests:
     asserts:
       - notMatchRegexRaw: {pattern: offering catalog}
 
+  - it: refuses the idp values under profile default
+    template: templates/deployment.yaml
+    set: {idp.flux.install: true, idp.gateway.install: true, idp.certManager.install: true}
+    asserts:
+      - failedTemplate: {errorPattern: needs profile idp}
+
+  - it: renders no idp object and no catalog line under profile default
+    asserts:
+      - notMatchRegexRaw: {pattern: offering catalog}
+        template: templates/NOTES.txt
+      - hasDocuments: {count: 0}
+        template: templates/idp/installer.yaml
+      - hasDocuments: {count: 0}
+        template: templates/idp/flux.yaml
+      - notMatchRegex: {path: 'spec.template.spec.containers[0].args[*]', pattern: '^--(idp|allowed)-'}
+        template: templates/deployment.yaml
+
   - it: external-dns install is opt-in and pinned
     template: templates/deployment.yaml
     set:

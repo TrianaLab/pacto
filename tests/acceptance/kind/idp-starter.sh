@@ -48,29 +48,10 @@
 #      PROVISIONING_EXPIRING.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-idp-starter}"
-APP_NS=team-a
-OTHER_NS=team-b
-DNS=pacto-delivery
 LOCAL_REG_PORT=5631
 LOCAL_EV_PORT=5632
 LOCAL_PUBLIC_PORT=5633
 LOCAL_INTERNAL_PORT=5634
-DOMAIN=apps.e2e.test
-HOST="invoices.$DOMAIN"
-INTERNAL_HOST="invoices-int.$DOMAIN"
-DEX_ISSUER="https://pacto-dex.pacto-operator-system.svc:5554/dex"
-SOURCE=https://github.com/acme/platform
-CI_SUBJECT="$SOURCE/.github/workflows/release.yml@refs/heads/main"
-PAUSE_IMG=registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
-FLUX_LAYER_TYPE=application/vnd.cncf.flux.content.v1.tar+gzip
-CONTROLLERS=(source-controller kustomize-controller helm-controller)
-GROUP=catalog.pacto.trianalab.io
-XR_KINDS="postgresqls.$GROUP,buckets.$GROUP,routes.$GROUP,tlscertificates.$GROUP,oidcauths.$GROUP"
-ADAPTER=pacto-operator-crossplane-adapter
-PACK_VERSION=1.0.0
-METALLB_MANIFEST=https://raw.githubusercontent.com/metallb/metallb/v0.14.9/config/manifests/metallb-native.yaml
-CNPG_MANIFEST=https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/release-1.27/releases/cnpg-1.27.1.yaml
-GWNS=envoy-gateway-system
 # shellcheck source=tests/acceptance/kind/lib.sh
 source "$(dirname "$0")/lib.sh"
 # shellcheck source=tests/acceptance/kind/delivery-lib.sh
@@ -78,231 +59,17 @@ source "$(dirname "$0")/delivery-lib.sh"
 # shellcheck source=tests/acceptance/kind/idp-catalog-lib.sh
 source "$(dirname "$0")/idp-catalog-lib.sh"
 NS="$IDP_NS" # read by install_registry, wait_ready, deploy_exists, pf and dump_diag
-
-dump_starter() {
-  echo "--- XRs, Configurations and Functions ---"
-  kubectl get "$XR_KINDS" -A -o yaml || true
-  kubectl get configurations.pkg.crossplane.io,functions.pkg.crossplane.io -o wide || true
-  echo "--- stages + operations ($APP_NS) ---"
-  kubectl -n "$APP_NS" get stages,operations -o yaml || true
-  echo "--- gateways, routes, certificates, security policies ---"
-  kubectl get gateways.gateway.networking.k8s.io,httproutes.gateway.networking.k8s.io,certificates.cert-manager.io,securitypolicies.gateway.envoyproxy.io -A -o yaml || true
-  kubectl get helmreleases.helm.toolkit.fluxcd.io,gatewayclasses.gateway.networking.k8s.io -A -o wide || true
-  echo "--- logs deploy/$ADAPTER, the promoter and Crossplane ---"
-  kubectl -n "$NS" logs "deploy/$ADAPTER" --tail=300 || true
-  kubectl -n "$DNS" logs deploy/pacto-operator-delivery --tail=300 || true
-  kubectl -n "$NS" logs deploy/crossplane --tail=200 || true
-  kubectl -n "$GWNS" logs deploy/envoy-gateway --tail=200 || true
-}
+INTERNAL_HOST="invoices-int.$DOMAIN"
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
 trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_starter; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
 
-for t in oras jq helm curl openssl crossplane go docker; do command -v "$t" >/dev/null 2>&1 || fail "$t is required"; done
-
-VER="$(release_version kubernetes)"
-OP_REPO="localhost:5001/pacto-operator/pacto-controller"
-OP_IMG="${OP_REPO}:${VER}"
-DL_REPO="localhost:5001/pacto-delivery"
-DL_IMG="${DL_REPO}:${VER}"
-DASH_IMG="localhost:5001/pacto-dashboard:$(release_version core)"
-FLUX_DIR="$PACTO_CHART/files/flux"
-image_of() { awk '$1 == "image:" { print $2 }' "$FLUX_DIR/deployment-$1.yaml"; }
-WORK="$(mktemp -d)"
-KEYS="$WORK/keys"
-mkdir -p "$KEYS"
-
 section "STEP 1 (install): the cluster, its images and one helm install with profile idp"
 TIMING_PHASE=install
-cluster_start_bg
-load_built_images "$OP_IMG" "$DL_IMG" "$DASH_IMG" || build_images
-pull_pinned "$PAUSE_IMG"
-pull_pinned "$PACTO_CROSSPLANE_IMAGE"
-FLUX_IMAGES=()
-for c in "${CONTROLLERS[@]}"; do FLUX_IMAGES+=("$(image_of "$c")"); done
-for img in "${FLUX_IMAGES[@]}"; do infra "pull $img" docker pull -q "$img" >/dev/null; done
-PACTO="$(build_pacto)"
-SIGN_BIN="$WORK/keylesssign"
-(cd "$_PACTO_ROOT" && go build -o "$SIGN_BIN" ./tests/acceptance/kind/keylesssign) || fail "building keylesssign failed"
-ensure_cluster
-# Envoy Gateway, cert-manager, Dex, MetalLB, CloudNativePG, SeaweedFS and the
-# Functions are pulled in the cluster, by the upstream charts or by digest.
-infra "load the images into the cluster" load_images "$OP_IMG" "$DL_IMG" "$DASH_IMG" "${PAUSE_IMG%@*}" "${PACTO_CROSSPLANE_IMAGE%@*}" "${FLUX_IMAGES[@]}"
-for n in "$NS" "$DNS" "$APP_NS" "$OTHER_NS"; do
-  kubectl create namespace "$n" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-done
-
-# MetalLB gives the public Gateway's LoadBalancer Service an address, so the
-# Gateway reads Programmed; CloudNativePG runs the postgresql offering.
-infra "install MetalLB" kubectl apply -f "$METALLB_MANIFEST" >/dev/null
-infra "install CloudNativePG" kubectl apply --server-side -f "$CNPG_MANIFEST" >/dev/null
-infra "roll out MetalLB" kubectl -n metallb-system rollout status deploy/controller --timeout=300s
-infra "roll out CloudNativePG" kubectl -n cnpg-system rollout status deploy/cnpg-controller-manager --timeout=300s
-SUBNET="$(docker network inspect kind -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' | tr ' ' '\n' | grep -m1 -E '^[0-9]+\.')"
-POOL_PREFIX="$(cut -d. -f1-2 <<<"$SUBNET")"
-cat > "$WORK/metallb-pool.yaml" <<YAML
-apiVersion: metallb.io/v1beta1
-kind: IPAddressPool
-metadata: {name: kind, namespace: metallb-system}
-spec: {addresses: ["$POOL_PREFIX.255.200-$POOL_PREFIX.255.250"]}
----
-apiVersion: metallb.io/v1beta1
-kind: L2Advertisement
-metadata: {name: kind, namespace: metallb-system}
-YAML
-# The webhook serves a little after the controller reads Ready.
-eventually 60 kubectl apply -f "$WORK/metallb-pool.yaml" >/dev/null || fail "MetalLB never took the address pool"
-
-install_registry
-REG_HOST="$(kubectl -n "$NS" get svc pacto-registry -o jsonpath='{.spec.clusterIP}'):5000"
-REG_PF_PID="$(pf "$LOCAL_REG_PORT" svc/pacto-registry 5000)"
-LREG="127.0.0.1:${LOCAL_REG_PORT}"
-
-# The run's certificate authority: Dex serves its issuer with a certificate
-# it signed, the ClusterIssuer e2e-ca issues from it and curl trusts it.
-e2e_ca "$KEYS" e2e-ca 365
-e2e_leaf "$KEYS" e2e-ca dex "pacto-dex.$NS.svc"
-kubectl -n "$NS" create secret generic e2e-ca --from-file=ca.crt="$KEYS/e2e-ca.crt" >/dev/null
-kubectl -n "$NS" create secret tls dex-tls --cert="$KEYS/dex.crt" --key="$KEYS/dex.key" >/dev/null
-ed25519_key "$KEYS" upstream
-ed25519_key "$KEYS" org
-openssl genpkey -algorithm ed25519 -out "$KEYS/recorder.pem" 2>/dev/null || fail "openssl could not generate the recorder's key"
-kubectl -n "$DNS" create secret generic recorder-key --from-file=key.pem="$KEYS/recorder.pem" >/dev/null
-"$PACTO" evidence keygen --out "$KEYS/evidence" --key-id runtime >/dev/null
-kubectl -n "$NS" create secret generic pacto-operator-evidence-trust --from-file="$(ls "$KEYS"/evidence/*.pub)" >/dev/null
-
-cat > "$WORK/values.yaml" <<YAML
-dex:
-  enabled: true
-  fullnameOverride: pacto-dex
-  rbac: {create: false}
-  https: {enabled: true}
-  volumes: [{name: tls, secret: {secretName: dex-tls}}]
-  volumeMounts: [{name: tls, mountPath: /etc/dex/tls, readOnly: true}]
-  envVars:
-    - name: PACTO_DASHBOARD_CLIENT_SECRET
-      valueFrom: {secretKeyRef: {name: pacto-dashboard-oidc, key: client-secret}}
-    - name: PACTO_ADMIN_PASSWORD_HASH
-      valueFrom: {secretKeyRef: {name: pacto-dashboard-oidc, key: admin-password-hash}}
-  config:
-    issuer: $DEX_ISSUER
-    storage: {type: memory}
-    web: {https: 0.0.0.0:5554, tlsCert: /etc/dex/tls/tls.crt, tlsKey: /etc/dex/tls/tls.key}
-    oauth2: {skipApprovalScreen: true, responseTypes: [code]}
-    enablePasswordDB: true
-    staticPasswords:
-      - {email: admin@example.com, username: admin, userID: admin, hashFromEnv: PACTO_ADMIN_PASSWORD_HASH}
-    staticClients:
-      - {id: pacto-dashboard, name: Pacto dashboard, secretEnv: PACTO_DASHBOARD_CLIENT_SECRET, redirectURIs: [http://localhost:3000/auth/callback]}
-      - {id: invoices, name: invoices, secretEnv: PACTO_DASHBOARD_CLIENT_SECRET, redirectURIs: [https://$HOST/oauth2/callback]}
-dashboard:
-  auth:
-    oidc:
-      issuerURL: $DEX_ISSUER
-      caBundle: {secret: e2e-ca, key: ca.crt}
-      clientID: pacto-dashboard
-      clientSecretRef: {name: pacto-dashboard-oidc, key: client-secret}
-      redirectURL: http://localhost:3000/auth/callback
-idp:
-  flux: {install: true}
-  crossplane: {install: true}
-  gateway: {install: true}
-  certManager: {install: true}
-  allowed:
-    domains: [$DOMAIN]
-    issuers: [e2e-ca]
-    identityProviders:
-      - name: dex
-        issuer: $DEX_ISSUER
-        clientID: invoices
-        clientSecret: {name: pacto-dashboard-oidc, key: client-secret}
-        namespaces: [$APP_NS]
-YAML
-helm install "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --set profile=idp -f "$WORK/values.yaml" \
-  --set global.imageRegistry= --set image.repository="$OP_REPO" --set image.tag="$VER" --set image.pullPolicy=Never \
-  --set fullnameOverride=pacto-operator --set registry="$REG_HOST/acme" --set "insecureRegistries[0]=$REG_HOST" \
-  --set controller.stabilizationWindow=5s --set delivery.createNamespace=false \
-  --set delivery.image.repository="$DL_REPO" --set delivery.image.tag="$VER" --set delivery.image.pullPolicy=Never \
-  --set "delivery.insecureRegistries[0]=$REG_HOST" --set delivery.promoter.poll=2s --set delivery.promoter.resync=15s \
-  --set delivery.publishers.registry=ghcr.io/acme \
-  --set delivery.recorder.enabled=true --set delivery.recorder.streamsRepository="$REG_HOST/pacto-delivery-streams" --set delivery.recorder.poll=5s \
-  --set delivery.recorder.signing.ed25519.secretName=recorder-key --set delivery.recorder.signing.allowOperatorReadableKey=true \
-  --wait --timeout 420s >/dev/null || fail "the one helm install with profile idp did not roll out"
-pass "one helm install of $IDP_RELEASE with profile idp, Dex, the allowed lists and the registry $REG_HOST/acme rolled out"
+idp_starter_install
 
 section "STEP 2 (platform_ready): Crossplane, Flux, Envoy Gateway and cert-manager"
 TIMING_PHASE=platform_ready
-wait_ready crossplane 180s >/dev/null || fail "the Crossplane Deployment is not Ready"
-for c in "${CONTROLLERS[@]}"; do
-  kubectl -n flux-system rollout status "deploy/$c" --timeout=180s >/dev/null || fail "Flux $c is not Ready"
-done
-hr_ready() {
-  kubectl -n "$NS" get helmreleases.helm.toolkit.fluxcd.io "$1" -o json 2>/dev/null |
-    jq -e '.spec.serviceAccountName == "pacto-operator-idp-installer" and any(.status.conditions[]?; .type == "Ready" and .status == "True")' >/dev/null
-}
-for hr in pacto-operator-envoy-gateway pacto-operator-cert-manager; do
-  eventually 200 hr_ready "$hr" || fail "the HelmRelease $hr never read Ready as pacto-operator-idp-installer: $(kubectl -n "$NS" get helmreleases.helm.toolkit.fluxcd.io -o wide 2>&1)"
-done
-gc_accepted() { [ "$(kubectl get gatewayclasses.gateway.networking.k8s.io "$1" -o jsonpath='{.status.conditions[?(@.type=="Accepted")].status}' 2>/dev/null)" = True ]; }
-for gc in pacto pacto-internal; do
-  eventually 120 gc_accepted "$gc" || fail "the GatewayClass $gc never read Accepted"
-done
-pass "Crossplane and Flux run, pacto-operator-envoy-gateway and pacto-operator-cert-manager are Ready as pacto-operator-idp-installer, GatewayClasses pacto and pacto-internal are Accepted"
-# The operator decides the Evidence Server and the adapter at start and then
-# every five minutes: a restart decides now, with Crossplane served.
-kubectl -n "$NS" rollout restart deploy/pacto-operator >/dev/null
-wait_ready pacto-operator >/dev/null || fail "the restarted operator is not Ready"
-eventually 220 deploy_exists pacto-evidence || fail "the operator never ran pacto-evidence"
-wait_ready pacto-evidence 180s >/dev/null || fail "pacto-evidence is not Ready"
-eventually 220 deploy_exists "$ADAPTER" || fail "the operator never ran $ADAPTER under profile idp with Crossplane served"
-wait_ready "$ADAPTER" 180s >/dev/null || fail "$ADAPTER is not Ready"
-wait_ready pacto-dex 180s >/dev/null || fail "Dex is not Ready"
-# Envoy Gateway reads the identity provider's discovery document: it trusts
-# the run's certificate authority, as a platform team adds its own.
-kubectl -n "$GWNS" create secret generic e2e-ca --from-file=ca.crt="$KEYS/e2e-ca.crt" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-kubectl -n "$GWNS" patch deploy envoy-gateway -p '{"spec":{"template":{"spec":{"volumes":[{"name":"e2e-ca","secret":{"secretName":"e2e-ca"}}],"containers":[{"name":"envoy-gateway","env":[{"name":"SSL_CERT_FILE","value":"/etc/e2e-ca/ca.crt"}],"volumeMounts":[{"name":"e2e-ca","mountPath":"/etc/e2e-ca","readOnly":true}]}]}}}}' >/dev/null
-kubectl -n "$GWNS" rollout status deploy/envoy-gateway --timeout=180s >/dev/null || fail "Envoy Gateway did not roll out with the run's certificate authority"
-kubectl -n cert-manager create secret tls e2e-ca-issuer --cert="$KEYS/e2e-ca.crt" --key="$KEYS/e2e-ca.key" >/dev/null
-cat > "$WORK/cluster-issuer.yaml" <<'YAML'
-apiVersion: cert-manager.io/v1
-kind: ClusterIssuer
-metadata: {name: e2e-ca}
-spec: {ca: {secretName: e2e-ca-issuer}}
-YAML
-eventually 60 kubectl apply -f "$WORK/cluster-issuer.yaml" >/dev/null || fail "cert-manager never accepted the ClusterIssuer e2e-ca"
-issuer_ready() { [ "$(kubectl get clusterissuers.cert-manager.io e2e-ca -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null)" = True ]; }
-eventually 60 issuer_ready || fail "the ClusterIssuer e2e-ca never read Ready"
-# Crossplane v2 composes any Kubernetes kind once its core may manage it: the
-# platform team grants the kinds the starter Compositions compose.
-kubectl apply -f - >/dev/null <<'YAML'
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: e2e-crossplane-compose-starter
-  labels: {rbac.crossplane.io/aggregate-to-crossplane: "true"}
-rules:
-- apiGroups: [""]
-  resources: [secrets, configmaps, services, persistentvolumeclaims]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [apps]
-  resources: [deployments]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [networking.k8s.io]
-  resources: [networkpolicies]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [postgresql.cnpg.io]
-  resources: [clusters, scheduledbackups]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [gateway.networking.k8s.io]
-  resources: [gateways, httproutes]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [cert-manager.io]
-  resources: [certificates]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [gateway.envoyproxy.io]
-  resources: [securitypolicies]
-  verbs: [get, list, watch, create, update, patch, delete]
-YAML
-pass "pacto-evidence, $ADAPTER and Dex run; Envoy Gateway trusts the run's CA; the ClusterIssuer e2e-ca is Ready"
+idp_starter_platform
 
 section "STEP 3 (catalog_copy): build and push the pack upstream, plan the copy, publish it"
 TIMING_PHASE=catalog_copy
@@ -345,9 +112,6 @@ pass "the eight Configurations the plan names are Healthy and their XRDs Establi
 
 section "STEP 4 (offerings_accepted): the copied offerings, their publisher and acceptance"
 TIMING_PHASE=offerings_accepted
-# offerings [ARGS...] — pacto fleet offerings over the organization's registry
-# and this cluster's trust, as JSON.
-offerings() { reg "$PACTO" fleet offerings --discover "$REG_HOST/acme" --local "" --output-format json "$@" 2>/dev/null; }
 all_listed() {
   offerings | jq -e --argjson want "$(printf '%s\n' "${OFFERINGS[@]}" | jq -R . | jq -sc 'sort')" \
     '([.offerings[] | select(.declaration != "inferred") | .label] | sort) as $got
@@ -361,8 +125,6 @@ pass "--consumable lists none of them: $(offerings --consumable | jq -r '[.limit
 
 section "STEP 5 (create): invoices from the golden path, its versions and billing"
 TIMING_PHASE=create
-# ref NAME — the copied offering NAME, pinned by digest.
-ref() { echo "oci://$REG_HOST/acme/$1:1.0.0@$(digest_at "acme/$1" 1.0.0)"; }
 PATH_REF="$(ref go-http-postgres)"
 printf 'keys:\n  - name: acme-paths\n    role: template\n    publicKey: |\n%s\n' "$(sed 's/^/      /' "$KEYS/org.pub")" > "$WORK/paths-trust.yaml"
 cat > "$WORK/invoices-values.yaml" <<YAML
@@ -407,61 +169,6 @@ create invoices 0.5.0 "$WORK/invoices-internal-values.yaml" --set "configuration
 create invoices 0.6.0 "$WORK/invoices-internal-values.yaml" --set "configurations[0].ref=oci://$REG_HOST/acme/postgresql:1.0.0" >/dev/null
 create invoices 0.7.0 "$WORK/invoices-internal-values.yaml" >/dev/null
 create billing 0.1.0 "$WORK/billing-values.yaml" >/dev/null
-# bundle DIR REPO:TAG — pacto push DIR to $REG_HOST/acme/REPO:TAG; prints the digest.
-bundle() {
-  local out digest
-  out="$(reg "$PACTO" push "oci://$REG_HOST/acme/$2" -p "$1" 2>&1)" || true
-  digest="$(grep -oE 'sha256:[0-9a-f]{64}' <<<"$out" | head -1 || true)"
-  [ -n "$digest" ] || { echo "$out" >&2; fail "pushing $2 resolved no digest"; }
-  echo "$digest"
-}
-# manifests NAME VERSION CONTRACT_REF [EXTRA] — the Deployment of NAME and its
-# Pacto, labelled with the staging environment, plus the file EXTRA, as a
-# tarball; prints its path.
-manifests() {
-  local tree tgz
-  tree="$(mktemp -d)"; tgz="$(mktemp -t "$1.XXXXXX")"
-  cat > "$tree/deployment.yaml" <<YAML
-apiVersion: apps/v1
-kind: Deployment
-metadata: {name: $1}
-spec:
-  replicas: 1
-  selector: {matchLabels: {app: $1}}
-  template:
-    metadata: {labels: {app: $1}, annotations: {version: "$2"}}
-    spec:
-      containers: [{name: app, image: "${PAUSE_IMG%@*}"}]
-YAML
-  cat > "$tree/pacto.yaml" <<YAML
-apiVersion: pacto.trianalab.io/v1
-kind: Pacto
-metadata: {name: $1, labels: {delivery.pacto.trianalab.io/environment: staging}}
-spec:
-  checkIntervalSeconds: 30
-  contractRef: {oci: "$3"}
-  target: {workloadRef: {name: $1, kind: Deployment}}
-YAML
-  [ -z "${4:-}" ] || cp "$4" "$tree/"
-  tar -czf "$tgz" -C "$tree" .
-  echo "$tgz"
-}
-# artifact NAME VERSION CONTRACT_REF [EXTRA] — the deploy artifact of NAME
-# VERSION at acme/apps/NAME:held-VERSION (no Stage sees it until release
-# tags it); prints its digest.
-artifact() {
-  local tgz digest
-  tgz="$(manifests "$1" "$2" "$3" "${4:-}")"
-  digest="$(oras push --plain-http --disable-path-validation --format go-template='{{.digest}}' \
-    --annotation "delivery.pacto.trianalab.io/contract=$3" --annotation "org.opencontainers.image.source=$SOURCE" \
-    "$LREG/acme/apps/$1:held-$2" "$tgz:$FLUX_LAYER_TYPE")"
-  [ -n "$digest" ] || fail "pushing the deploy artifact of $1 $2 resolved no digest"
-  echo "$digest"
-}
-# C_<service>_<version> and D_<service>_<version> (dots as underscores) hold
-# each contract reference and deploy artifact digest; c and d read them.
-c() { local n="C_$1_${2//./_}"; echo "${!n}"; }
-d() { local n="D_$1_${2//./_}"; echo "${!n}"; }
 cat > "$WORK/raw-claim.yaml" <<YAML
 apiVersion: $GROUP/v1
 kind: PostgreSQL
@@ -498,97 +205,6 @@ pass "signed by $CI_SUBJECT, the publisher rule accepts them: --consumable lists
 section "STEP 6 (provisioned): invoices 0.1.0 runs in staging and its five resources are provisioned"
 TIMING_PHASE=provisioned
 approver carol
-# flux NAME — the deployer account, the OCIRepository the Stage NAME-staging
-# moves and the Kustomization that applies it, in $APP_NS, and the Stage.
-flux() {
-  kubectl apply -f - >/dev/null <<YAML
-apiVersion: v1
-kind: ServiceAccount
-metadata: {name: $1-deployer, namespace: $APP_NS}
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata: {name: $1-deployer, namespace: $APP_NS}
-rules:
-  - {apiGroups: [apps], resources: [deployments], verbs: ["*"]}
-  - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: ["*"]}
-  - {apiGroups: [apps], resources: [replicasets], verbs: [get, list, watch]}
-  - {apiGroups: [""], resources: [pods], verbs: [get, list, watch]}
-  - {apiGroups: [$GROUP], resources: [postgresqls], verbs: ["*"]}
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata: {name: $1-deployer, namespace: $APP_NS}
-roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: $1-deployer}
-subjects: [{kind: ServiceAccount, name: $1-deployer}]
----
-apiVersion: source.toolkit.fluxcd.io/v1
-kind: OCIRepository
-metadata:
-  name: $1
-  namespace: $APP_NS
-  labels: {delivery.pacto.trianalab.io/apply-ref: $1-staging}
-spec:
-  interval: 1m
-  url: oci://$REG_HOST/acme/apps/$1
-  insecure: true
-  ref: {tag: unreleased}
----
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata: {name: $1, namespace: $APP_NS}
-spec:
-  interval: 10m
-  sourceRef: {kind: OCIRepository, name: $1}
-  path: ./
-  prune: true
-  targetNamespace: $APP_NS
-  serviceAccountName: $1-deployer
-  wait: true
-  timeout: 2m
----
-apiVersion: delivery.pacto.trianalab.io/v1
-kind: Stage
-metadata: {name: $1-staging, namespace: $APP_NS}
-spec:
-  service: {name: $1}
-  environment: staging
-  applyRef: {kind: OCIRepository, name: $1}
-  workload: {kind: Deployment, name: $1}
-  candidates: {registry: {repository: "$REG_HOST/acme/apps/$1"}}
-  startLevel: auto-nonbreaking
-  gates: {impact: {declaredConsumersOnly: true}, verify: {window: 20s}}
-YAML
-}
-# release NAME VERSION — tag the deploy artifact of NAME VERSION with its version.
-release() { oras tag --plain-http "$LREG/acme/apps/$1@$(d "$1" "$2")" "$2" >/dev/null || fail "tagging $1 $2 failed"; }
-# ship NAME VERSION — release NAME VERSION; prints the promote Operation once
-# the Stage published it.
-ship() {
-  release "$1" "$2"
-  eventually 90 published_in "$APP_NS" "$1-staging" "$(d "$1" "$2")" || fail "$1 $2 never reached status.published"
-  wait_op "$APP_NS" "$1-staging" "$(d "$1" "$2")"
-}
-# deliver NAME VERSION — NAME VERSION runs in staging: the promote concludes
-# Succeeded, carol approving it when its plan asks a person.
-deliver() {
-  local op
-  op="$(ship "$1" "$2")"
-  settle "$op" || fail "the promote of $1 $2 never concluded: $(field "$APP_NS" "$op" phase) $(field "$APP_NS" "$op" reason)"
-  [[ "$(outcome "$APP_NS" "$op")" == Succeeded/* ]] || fail "the promote of $1 $2 concluded $(outcome "$APP_NS" "$op"): $(field "$APP_NS" "$op" reason)"
-  runs "$APP_NS" "$1-staging" "$(d "$1" "$2")" || fail "$1-staging points at $(pointer "$APP_NS" "$1-staging"), want $(d "$1" "$2")"
-}
-# provisioned NAME VERSION — the provision Operation of NAME VERSION
-# concludes Succeeded/Unknown (handed to the adapter); prints it.
-provisioned() {
-  local p
-  p="$(wait_prov "$1-staging" "$(c "$1" "$2")")"
-  settle "$p" >&2 || true
-  wait_concluded "$APP_NS" "$p" Succeeded/Unknown >&2
-  echo "$p"
-}
-xr() { kubectl -n "$APP_NS" get "$1.$GROUP" "$2" -o json 2>/dev/null; }
-xr_ready() { xr "$1" "$2" | jq -e 'any(.status.conditions[]?; .type == "Ready" and .status == "True")' >/dev/null 2>&1; }
 flux invoices
 deliver invoices 0.1.0
 P1="$(provisioned invoices 0.1.0)"
@@ -702,16 +318,6 @@ runs "$APP_NS" invoices-staging "$(d invoices 0.6.0)" || fail "the refused 0.7.0
 always 5 unchanged || fail "the cluster changed after RawInfraInArtifact: $(xr_state)"
 kubectl -n "$APP_NS" get "postgresqls.$GROUP" invoices-raw >/dev/null 2>&1 && fail "the PostgreSQL claim inside 0.7.0's deploy artifact was applied"
 pass "invoices 0.7.0: the promote refused RawInfraInArtifact, invoices-staging stays on 0.6.0 and the claim was never applied"
-# check_refuses DIR CODE [ARGS...] — pacto validate DIR ARGS refuses with
-# CODE and names a next step, and pacto push of the same is refused.
-check_refuses() {
-  local dir="$1" code="$2" out
-  shift 2
-  out="$(reg "$PACTO" validate --output-format json "$@" "$dir" 2>/dev/null || true)"
-  jq -e --arg c "$code" '.valid == false and any(.errors[]; .code == $c) and (.next | length > 0)' <<<"$out" >/dev/null \
-    || fail "pacto validate $* did not refuse $code with a next step: $out"
-  echo "  $code: Next: $(jq -r .next <<<"$out")"
-}
 check_refuses "$INVOICES" ClassNotOffered --set "configurations[0].values.class=huge"
 check_refuses "$INTERNAL" PublicRouteWithoutTLS --set "configurations[5].values.visibility=public"
 check_refuses "$INVOICES" OfferingRefNotPinned --profile idp --set "configurations[0].ref=oci://$REG_HOST/acme/postgresql:1.0.0"
