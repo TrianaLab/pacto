@@ -4,7 +4,7 @@
 // page's main thread that froze every animation and the loading counter until
 // it finished, so the engine runs here and boot.js talks to it by message:
 //
-//   page -> worker  { id, op: "serve" | "persona", args }
+//   page -> worker  { id, op: "serve" | "persona" | "story", args }
 //   worker -> page  { id, result } or { id, error }
 //                   { type: "size", bytes }    the download's Content-Length
 //                   { type: "ready", ... }     the values main_wasm.go publishes
@@ -15,11 +15,16 @@
 // A fleet=N in it (boot.js passes the page's ?fleet=N) is handed to the engine
 // as __pactoFleet, which then builds a generated fleet of N services, and is
 // left out of the sibling URLs so the cached engine is the same for every size.
+// A story=k (the story's boot) is handed over as __pactoStoryStart the same way:
+// the engine then runs the story's requests only up to k, and op "story" runs
+// the rest as the story reaches them (__pactoStory).
 "use strict";
 
 var query = new URLSearchParams(self.location.search);
 self.__pactoFleet = query.get("fleet") || "";
 query.delete("fleet");
+self.__pactoStoryStart = query.get("story") || "";
+query.delete("story");
 var v = query.toString() ? "?" + query.toString() : "";
 importScripts("wasm_exec.js" + v);
 
@@ -38,7 +43,7 @@ self.addEventListener("pacto:refresh", function () { postMessage({ type: "refres
 self.onmessage = function (e) {
   var m = e.data;
   try {
-    var fn = m.op === "persona" ? self.__pactoPersona : self.__pactoServe;
+    var fn = { persona: self.__pactoPersona, story: self.__pactoStory }[m.op] || self.__pactoServe;
     postMessage({ id: m.id, result: fn.apply(null, m.args) });
   } catch (err) {
     postMessage({ id: m.id, error: String(err) });

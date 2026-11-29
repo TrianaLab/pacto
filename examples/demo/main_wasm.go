@@ -5,10 +5,8 @@ package main
 import (
 	"context"
 	"embed"
-	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -20,7 +18,6 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 )
 
@@ -38,6 +35,13 @@ var embeddedBundles embed.FS
 //
 //go:embed partners
 var embeddedPartners embed.FS
+
+// embeddedStory holds the agent's bundles the story publishes or proposes
+// (source_story.go). They stay out of ./bundles, since nothing published
+// them before the story does.
+//
+//go:embed story
+var embeddedStory embed.FS
 
 // handler is the in-memory dashboard router (the same Huma operations the real
 // `pacto dashboard` server serves), driven per request from JavaScript.
@@ -77,7 +81,8 @@ func main() {
 	// fleet for a generated one of N services, to see the map at real sizes.
 	var snap *fleet.FleetSnapshot
 	var byRef map[string]*contract.Bundle
-	var cur atomic.Pointer[fleet.Query] // a claim signed in the tab refolds it
+	var cur atomic.Pointer[fleet.Query] // a claim signed in the tab, or the story's publish, refolds it
+	var audit *demoAuditStore
 	if n := demoFleetSize(js.Global().Get("__pactoFleet").String()); n > 0 {
 		snap, err = buildGeneratedFleet(n)
 	} else {
@@ -100,8 +105,10 @@ func main() {
 		if opts.Stats, err = demoStats(time.Now(), &coverage); err != nil {
 			panic(err)
 		}
-		// The Audit log: a seeded history of the services it shows.
-		opts.Audit, opts.AuditCheck = demoAudit(time.Now(), auditServices(q))
+		// The Audit log: a seeded history of the services it shows, which
+		// the story's requests append to.
+		audit = newDemoAudit(time.Now(), auditServices(q))
+		opts.Audit, opts.AuditCheck = audit.reader, audit.check
 		// The observed capability is derived from the snapshot's observed edges;
 		// the demo carries them, so no flag is needed.
 	}
@@ -129,8 +136,11 @@ func main() {
 	// A claim of an external system is signed with the simulated sign-in and
 	// refolds the narrative fleet with every claimed revision of the tab.
 	declarer := newDemoDeclarer(func(r *http.Request) string { return d.State(r).User })
-	declarer.claimed = refold(src, partners, byRef, &cur, refresh)
 	opts.Declare = declarer
+	// The story's world (source_story.go) over the narrative fleet: the
+	// agent's requests run when the story reaches them (__pactoStory(k)).
+	world := wireStory(&demoFolder{src: src, partners: partners, byRef: byRef, cur: &cur, refresh: refresh}, audit, d, declarer)
+	js.Global().Set("__pactoStory", js.FuncOf(storyFunc(world)))
 	// Create a service from the golden path's page (source_create_service.go):
 	// nobody signs, so Save draft keeps a draft-<n> in the tab.
 	opts.CreateService = newDemoCreator(func(r *http.Request) string { return d.State(r).User })
@@ -166,22 +176,45 @@ func main() {
 	select {} // keep the Go runtime alive so __pactoServe stays callable
 }
 
-// refold rebuilds the narrative fleet with the tab's claimed revisions and
-// swaps it in: every view reads it from the next request on. A generated
-// fleet (no byRef) is left as it is.
-func refold(src, partners *EmbedSource, byRef map[string]*contract.Bundle, cur *atomic.Pointer[fleet.Query], refresh func()) func([]fleet.RawRevision) error {
-	if byRef == nil {
+// wireStory is the story's world over the narrative fleet folder: a claim
+// and a story publish refold it together. A boot runs all three requests
+// unless the page starts the story earlier (engine.js hands its ?story=k
+// over as __pactoStoryStart), so every link into the dashboard shows the
+// whole world. A generated fleet (no ref index) has no story: nil.
+func wireStory(folder *demoFolder, audit *demoAuditStore, d *demoDelivery, declarer *demoDeclarer) *storyWorld {
+	if folder.byRef == nil {
 		return nil
 	}
-	return func(claims []fleet.RawRevision) error {
-		s, refs, err := buildDemoFleet(src, partners, claims...)
-		if err != nil {
-			return err
+	declarer.claimed = folder.claimed
+	storyRoot, err := fs.Sub(embeddedStory, "story")
+	if err != nil {
+		panic(err)
+	}
+	inputs, err := NewEmbedSource(storyRoot)
+	if err != nil {
+		panic(err)
+	}
+	world := newStoryWorld(time.Now(), folder.src, inputs, folder, audit, d)
+	if err := world.Run(storyStart(js.Global().Get("__pactoStoryStart").String())); err != nil {
+		panic(err)
+	}
+	return world
+}
+
+// storyFunc is __pactoStory(k): it runs the story's requests up to k and
+// answers "" or what failed.
+func storyFunc(world *storyWorld) func(js.Value, []js.Value) any {
+	return func(_ js.Value, args []js.Value) any {
+		switch {
+		case world == nil:
+			return "the story runs over the narrative fleet only"
+		case len(args) < 1:
+			return "name how far the story goes"
 		}
-		maps.Copy(byRef, refs)
-		cur.Store(fleet.NewQuery(s))
-		refresh()
-		return nil
+		if err := world.Run(args[0].Int()); err != nil {
+			return err.Error()
+		}
+		return ""
 	}
 }
 
@@ -211,27 +244,5 @@ func serve(_ js.Value, args []js.Value) any {
 		"status":      res.StatusCode,
 		"body":        string(out),
 		"contentType": res.Header.Get("Content-Type"),
-	}
-}
-
-// demoImpactProvider returns the impact provider the demo wires into the
-// dashboard. It analyzes against the snapshot the dashboard hands it, the SAME
-// published snapshot the Operational Graph serves (so snapshotIds match, section 2.2), resolving the two revisions from the
-// in-memory ref index. Observed edges are folded into that snapshot by
-// buildDemoFleet, so include-observed is a real capability driven by the SAME
-// pipeline the Operational Graph uses (surfacing a shadow consumer), not a placebo
-// and not a second, divergent source of observed data.
-func demoImpactProvider(byRef map[string]*contract.Bundle) func(context.Context, *fleet.FleetSnapshot, string, string, bool) (*impact.Result, error) {
-	return func(ctx context.Context, snap *fleet.FleetSnapshot, oldRef, newRef string, includeObserved bool) (*impact.Result, error) {
-		oldB, newB := byRef[oldRef], byRef[newRef]
-		if oldB == nil || newB == nil {
-			return nil, fmt.Errorf("unknown revision reference (old=%q new=%q)", oldRef, newRef)
-		}
-		// An inferred contract is read like the CLI reads it: by its location.
-		inferred, _ := contract.InferredRef(newRef)
-		return impact.Analyze(ctx, oldB.Contract, newB.Contract, oldB.FS, newB.FS, snap, impact.Options{
-			IncludeObserved:  includeObserved,
-			InferredProvider: inferred,
-		}), nil
 	}
 }

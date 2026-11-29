@@ -937,7 +937,9 @@ func (d *demoDelivery) propose(req delivery.Request, actor story.Persona) (*deli
 // version in its verify window, then concludes.
 func (d *demoDelivery) start(o *delivery.OperationObject) {
 	o.Status.Phase, o.Status.Times.Started = delivery.PhaseRunning, stamp(d.clock())
-	if o.Spec.Facet == delivery.FacetLevel { // a level change is the swap itself: nothing to check after it
+	// A level change is the swap itself, and a provision hands the adapter
+	// its changes and moves no pointer: nothing to check after either.
+	if o.Spec.Facet == delivery.FacetLevel || o.Spec.Facet == delivery.FacetProvision {
 		o.Status.Applied, o.Status.Times.Applied = true, o.Status.Times.Started
 		d.conclude(o, delivery.Succeeded, "")
 		return

@@ -375,5 +375,27 @@ check("the newest coverage point counts the Overview's services",
   typeof ovServices === "number" && st.coverage?.services === ovServices && st.coverageNow?.services === ovServices,
   `coverage=${st.coverage?.services} coverageNow=${st.coverageNow?.services} overview=${ovServices}`);
 
+// ── The story's world (source_story.go): a boot with no ?story=k runs all
+// three of the agent's requests, so every link into the dashboard shows them ──
+const storyEv = (json(call("GET", "/api/audit?object=payments-api,refunds-worker&limit=50")).events || []).slice().reverse();
+check("the default boot runs the story to k=3",
+  JSON.stringify(storyEv.map((e) => `${e.object} ${e.action}`)) === JSON.stringify(["payments-api proposed", "payments-api published", "payments-api signed",
+    "refunds-worker published", "refunds-worker signed", "refunds-worker requested", "refunds-worker refused"])
+    && storyEv.every((e) => e.actor === "agent:refunds-agent on behalf of alice@acme.io"), storyEv.map((e) => `${e.object} ${e.action}`).join(","));
+const proposedEv = storyEv.find((e) => e.action === "proposed") || {};
+const proposedRef = `oci://${proposedEv.registry}/${proposedEv.repository}@${proposedEv.digest}`;
+const apiRevs = json(call("GET", "/api/fleet/service?key=payments-api")).revisions || [];
+const api420 = apiRevs.find((r) => r.version === "4.2.0") || {};
+const req1 = json(call("GET", `/api/fleet/impact?old=${encodeURIComponent(api420.resolvedRef)}&new=${encodeURIComponent(proposedRef)}&includeObserved=true`));
+const req1Blocking = (req1.consumers || []).filter((c) => c.compatibilityVerdict === "incompatible").map((c) => c.service).sort();
+check("request 1: the proposed 5.0.0 is blocked by checkout-api and support-portal, ledger-sync unknown",
+  req1.gate === "blocked" && JSON.stringify(req1Blocking) === JSON.stringify(["checkout-api", "support-portal"])
+    && (req1.consumers || []).some((c) => c.service === "ledger-sync" && c.compatibilityVerdict === "unknown"), `${req1.gate} ${req1Blocking}`);
+check("request 2: payments-api 4.3.0 joined the fleet", apiRevs.some((r) => r.version === "4.3.0"), apiRevs.map((r) => r.version).join(","));
+const refusedEv = storyEv.find((e) => e.action === "refused") || {};
+check("request 3: the agent's refused approval is recorded about refunds-worker 0.2.0",
+  refusedEv.object === "refunds-worker" && refusedEv.subject === (storyEv.find((e) => e.object === "refunds-worker" && e.action === "published") || {}).digest,
+  JSON.stringify(refusedEv).slice(0, 200));
+
 console.log(failures === 0 ? "\nALL CHECKS PASSED" : `\n${failures} CHECK(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);
