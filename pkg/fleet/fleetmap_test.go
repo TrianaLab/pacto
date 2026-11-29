@@ -750,17 +750,22 @@ func TestMapSkipsWhatItCannotPlace(t *testing.T) {
 	}
 }
 
-// TestMapBuiltOncePerQuery: the whole-fleet answer of a grouping and an
-// environment order is built once; each caller gets its own deep copy, so a
-// caller's change never leaks into the next answer. An audience, another
-// order or an invalid grouping is never served from it.
+// TestMapBuiltOncePerQuery: the answer of a grouping, an environment order
+// and an audience is built once and shared, never cloned; each caller gets
+// its own top level and Meta, so a scope or limitation one caller adds never
+// leaks into the next answer. Another order, another audience or an invalid
+// grouping is never served from it.
 func TestMapBuiltOncePerQuery(t *testing.T) {
 	q := defaultMapFleet(t)
 	a := mustMap(t, q, MapQuery{})
 	want := mustJSON(t, a)
-	a.Meta.Scope, a.Groups[0].Key, a.Groups[0].Attention.Worst = &ViewScope{Scope: "me"}, "hacked", nil
-	if b := mustMap(t, q, MapQuery{GroupBy: MapGroupByDomain}); mustJSON(t, b) != want {
+	a.Meta.Scope, a.Meta.Limitations, a.Totals.Services = &ViewScope{Scope: "me"}, append(a.Meta.Limitations, Limitation{Code: "X"}), -1
+	b := mustMap(t, q, MapQuery{GroupBy: MapGroupByDomain})
+	if mustJSON(t, b) != want {
 		t.Fatal("a caller's change leaked into the next answer")
+	}
+	if len(b.Groups) == 0 || &a.Groups[0] != &b.Groups[0] {
+		t.Fatal("the kept answer is copied below its top level")
 	}
 	order := func(prod int) *FleetMap {
 		return mustMap(t, q, MapQuery{GroupBy: MapGroupByEnvironment, EnvironmentOrder: map[string]int{"staging": 1, "prod": prod}})
@@ -768,16 +773,23 @@ func TestMapBuiltOncePerQuery(t *testing.T) {
 	if x, y := groupOf(order(0), "prod"), groupOf(order(2), "prod"); *x.Depth != 0 || *y.Depth != 1 {
 		t.Errorf("another environment order reads its own answer: prod at %d and %d", *x.Depth, *y.Depth)
 	}
-	if aud := mustMap(t, q, MapQuery{Audience: &Audience{OwnerKeys: []string{"team:a"}}}); aud.Totals.Services == mustMap(t, q, MapQuery{}).Totals.Services {
+	aud := &Audience{OwnerKeys: []string{"team:a"}}
+	if x := mustMap(t, q, MapQuery{Audience: aud}); x.Totals.Services == mustMap(t, q, MapQuery{}).Totals.Services {
 		t.Error("an audience reads the whole-fleet answer")
+	}
+	if x, y := mustMap(t, q, MapQuery{Audience: aud}), mustMap(t, q, MapQuery{Audience: &Audience{OwnerKeys: []string{"team:a"}}}); len(x.Groups) > 0 && &x.Groups[0] != &y.Groups[0] {
+		t.Error("one audience is built twice")
+	}
+	if p := mustMap(t, q, MapQuery{Audience: &Audience{Person: &Person{Login: "nobody"}}}); p.Totals.Services == mustMap(t, q, MapQuery{}).Totals.Services && p.Totals.Services != 0 {
+		t.Error("a person reads the whole-fleet answer")
 	}
 	if _, err := q.Map(MapQuery{GroupBy: "cluster"}); err == nil {
 		t.Error("an invalid grouping answers")
 	}
 	n := 0
 	q.maps.Range(func(any, any) bool { n++; return true })
-	if n != 3 {
-		t.Errorf("%d kept answers, want 3", n)
+	if n != 5 {
+		t.Errorf("%d kept answers, want 5 (two orders, the fleet, a team and a person)", n)
 	}
 }
 

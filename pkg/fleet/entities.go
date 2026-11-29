@@ -502,7 +502,7 @@ func (q *Query) crossKindSets(f EntityFilter) crossKind {
 		x.ownersInDomain = map[string]bool{}
 		for k, s := range q.snap.Services {
 			if !s.Template && q.serviceInBusinessDomain(string(k), f.BusinessDomain) {
-				for _, o := range q.ownerClaimsOf(s).keys {
+				for o := range q.ownerClaimsOf(s).keys() {
 					x.ownersInDomain[o] = true
 				}
 			}
@@ -974,7 +974,7 @@ func (q *Query) ownerListRefs() []EntityRef {
 			continue // a golden path is no service of its owner's estate, nor an inferred one
 		}
 		claims := q.ownerClaimsOf(s)
-		for _, k := range claims.keys {
+		for k := range claims.keys() {
 			if r := rows[k]; r != nil {
 				r.Services++
 			}

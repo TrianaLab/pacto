@@ -238,28 +238,40 @@ type mapBuild struct {
 
 // Map returns the whole fleet as groups laid out once, by domain (the
 // default), owner team or environment. Every count reads the view: a hidden
-// service is in no group, count, ribbon or tally. The whole-fleet answer of
-// each grouping and environment order is built once per query, so the map's
-// first paint reads a precomputed answer; each caller gets its own deep copy.
+// service is in no group, count, ribbon or tally. The answer of each grouping,
+// environment order and audience is built once per query (a restricted view
+// is a query of its own), so the map's first paint reads a precomputed answer.
+// Callers share it: each gets its own top level and Meta, and must change
+// nothing below them.
+// ponytail: one kept answer per audience asked of this snapshot; bound it if
+// audiences ever outnumber the people who look.
 func (q *Query) Map(mq MapQuery) (*FleetMap, error) {
 	mq.GroupBy = cmp.Or(mq.GroupBy, MapGroupByDomain)
-	// Only the three groupings of the whole fleet are kept: groupBy comes
-	// from the request, and an audience is one person's.
-	if q.maps == nil || mq.Audience != nil || !slices.Contains([]string{MapGroupByDomain, MapGroupByTeam, MapGroupByEnvironment}, mq.GroupBy) {
+	// Only the three groupings are kept: groupBy comes from the request.
+	if q.maps == nil || !slices.Contains([]string{MapGroupByDomain, MapGroupByTeam, MapGroupByEnvironment}, mq.GroupBy) {
 		return q.buildMap(mq)
 	}
 	v, _ := q.maps.LoadOrStore(mapKey(mq), sync.OnceValue(func() *FleetMap { fm, _ := q.buildMap(mq); return fm }))
-	return jsonClone(v.(func() *FleetMap)()), nil
+	fm := *v.(func() *FleetMap)()
+	fm.Meta.Limitations = slices.Clip(fm.Meta.Limitations) // an append reallocates, never writes the shared array
+	return &fm, nil
 }
 
-// mapKey is the grouping and the environment order a whole-fleet map was
+// mapKey is the grouping, the environment order and the audience a map was
 // built with.
 func mapKey(mq MapQuery) string {
 	order := slices.Sorted(maps.Keys(mq.EnvironmentOrder))
 	for i, e := range order {
 		order[i] = e + "=" + strconv.Itoa(mq.EnvironmentOrder[e])
 	}
-	return mq.GroupBy + "|" + mq.OrderWhy + "|" + strings.Join(order, ",")
+	key := mq.GroupBy + "|" + mq.OrderWhy + "|" + strings.Join(order, ",")
+	if a := mq.Audience; a != nil {
+		key += "|owners=" + strings.Join(slices.Sorted(slices.Values(a.OwnerKeys)), ",")
+		if a.Person != nil {
+			key += "|person=" + a.Person.Login + "\x00" + a.Person.Email
+		}
+	}
+	return key
 }
 
 // buildMap builds one map answer.

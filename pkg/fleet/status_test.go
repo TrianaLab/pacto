@@ -280,7 +280,7 @@ func TestStatusGroups(t *testing.T) {
 	tmpl, _, _ := f.svc("tmpl")
 	tmpl.Template, tmpl.BusinessDomain = true, "payments"
 	q := NewQuery(f.snap)
-	owner := q.ownerClaimsOf(f.snap.Services["a"]).keys[0]
+	owner := q.ownerClaimsOf(f.snap.Services["a"]).soleKey()
 	for _, c := range []struct {
 		kind EntityKind
 		key  string

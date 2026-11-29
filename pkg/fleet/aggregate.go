@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"cmp"
+	"iter"
 	"slices"
 	"sort"
 	"time"
@@ -555,12 +556,23 @@ func typeFacet(counts map[string]int) ([]TypeCount, int) {
 // ([serviceOwnerClaims], the rule deriveOwner applies). One walk answers three
 // questions that must never disagree: how the service is partitioned, which owner
 // it ranks under, and which owners are present at all.
-func (q *Query) ownerClaimsOf(s *ServiceRecord) ownerClaimSet {
+//
+// The set is memoized and shared by every reader of the query, so it comes back
+// as ownerClaims, a read-only view: no caller can change what the next reads.
+func (q *Query) ownerClaimsOf(s *ServiceRecord) ownerClaims {
 	if q.claimsBySvc == nil { // a build-time query (linkExternalClaims) walks a snapshot still changing
-		return serviceOwnerClaims(q.snap, s)
+		return ownerClaims{serviceOwnerClaims(q.snap, s)}
 	}
-	return q.claimsBySvc()[s.Key]
+	return ownerClaims{q.claimsBySvc()[s.Key]}
 }
+
+// ownerClaims is a read-only view of one service's owner claims.
+type ownerClaims struct{ c ownerClaimSet }
+
+func (o ownerClaims) len() int               { return o.c.len() }
+func (o ownerClaims) soleKey() string        { return o.c.soleKey() }
+func (o ownerClaims) hasKey(k string) bool   { return containsStr(o.c.keys, k) }
+func (o ownerClaims) keys() iter.Seq[string] { return slices.Values(o.c.keys) }
 
 // buildOwnerClaims is every service's owner claims, read only once built:
 // a caller that needs a set of its own merges into a fresh one.
@@ -752,10 +764,10 @@ func rankOwners(m map[string]*OwnerCount) ([]OwnerCount, int) {
 
 // tallyOwner buckets one service by its owner claims: the ownership partition, the
 // owner ranking and the non-compliant services no owner row can name.
-func (agg *EntityAggregate) tallyOwner(claims ownerClaimSet, bucket string, s *ServiceRecord, nc bool, byOwner map[string]*OwnerCount, present map[string]bool) {
+func (agg *EntityAggregate) tallyOwner(claims ownerClaims, bucket string, s *ServiceRecord, nc bool, byOwner map[string]*OwnerCount, present map[string]bool) {
 	// Every canonical owner the service names is present in the population,
 	// including the two sides of a dispute — neither of which can rank.
-	for _, k := range claims.keys {
+	for k := range claims.keys() {
 		present[k] = true
 	}
 	agg.Ownership.add(bucket)

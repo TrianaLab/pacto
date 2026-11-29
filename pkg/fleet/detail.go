@@ -1706,7 +1706,7 @@ func (q *Query) ownerDetail(key string) (*EntityDetail, error) {
 		if !claimed[sk] || s.Inferred() {
 			continue
 		}
-		if claims := q.ownerClaimsOf(s); !containsStr(claims.keys, key) {
+		if !q.ownerClaimsOf(s).hasKey(key) {
 			continue
 		}
 		services = append(services, serviceEntityRef(s))
@@ -1765,7 +1765,7 @@ func (q *Query) domainDetail(key string) (*EntityDetail, error) {
 		services = append(services, serviceEntityRef(s))
 		sum.addService(q, s)
 		q.addOwnership(&ownership, s)
-		for _, k := range q.ownerClaimsOf(s).keys {
+		for k := range q.ownerClaimsOf(s).keys() {
 			owners[k] = true
 		}
 		for _, rk := range s.Revisions {

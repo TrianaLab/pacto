@@ -104,7 +104,7 @@ func (q *Query) StatusOf(kind EntityKind, key string) *EntityStatus {
 			return q.strip(q.targetScope(t))
 		}
 	case KindOwner:
-		return q.groupStrip(func(s *ServiceRecord) bool { return containsStr(q.ownerClaimsOf(s).keys, key) })
+		return q.groupStrip(func(s *ServiceRecord) bool { return q.ownerClaimsOf(s).hasKey(key) })
 	case KindDomain:
 		return q.groupStrip(func(s *ServiceRecord) bool { return key != "" && s.BusinessDomain == key })
 	case KindOffering:
