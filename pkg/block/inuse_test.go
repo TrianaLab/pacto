@@ -75,7 +75,7 @@ func TestInUseNilKeepsRefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A row with no in-use code answers ArgumentInvalid, never an empty code.
-	if _, r := k.inUse(t.Context(), KindSpec{Kind: KindSettings}, Change{}); r.Code != refusal.ArgumentInvalid {
+	if r := k.inUse(t.Context(), KindSpec{Kind: KindSettings}, Change{}); r.Code != refusal.ArgumentInvalid {
 		t.Fatal(r)
 	}
 }
@@ -111,8 +111,7 @@ func TestDeleteFreeBlockReachesPlanner(t *testing.T) {
 	pl := &fakePlanner{}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: pl}, Uses: (&usesPort{uses: []Use{}}).read})
 	p, err := k.PlanChange(t.Context(), deletePg(ActionDelete))
-	if err != nil || len(pl.changes) != 1 || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.DestructiveNeedsPerson}) || p.FactsDigest == "" ||
-		p.FactsDigest != factsDigest(deletePg(ActionDelete), nil) || p.IntentDigest == "sha256:intent" {
+	if err != nil || len(pl.changes) != 1 || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.DestructiveNeedsPerson}) || p.IntentDigest != "sha256:intent" {
 		t.Fatalf("%+v %v", p, err)
 	}
 	if _, err := k.Publish(t.Context(), p, Approval{}); err != nil || len(pl.approvals) != 1 {
@@ -127,7 +126,7 @@ func servicePlanAt(t *testing.T) (*Kernel, *fakeRegistry, *fakePlanner, Plan) {
 	pl, reg := &fakePlanner{}, (&fakeRegistry{}).add(Block{Ref: Ref{Repo: "reg.io/acme/pay", Digest: "sha256:1"}})
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: pl}, Registry: reg})
 	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "pay", Registry: "reg.io/acme"})
-	if err != nil || p.BaseDigest != "sha256:1" || p.FactsDigest != "" {
+	if err != nil || p.BaseDigest != "sha256:1" || p.IntentDigest == "sha256:intent" {
 		t.Fatalf("%+v %v", p, err)
 	}
 	return k, reg, pl, p
@@ -157,17 +156,19 @@ func TestPublishRefusesStaleBase(t *testing.T) {
 	}
 }
 
-// TestPublishRefusesStaleFacts: a plan whose facts differ from what the
-// kernel reads again is PlanStale.
+// TestPublishRefusesStaleFacts: what uses a block is read again at
+// publish, so a delete planned while nothing used it is refused with the
+// in-use code once something does, and nothing is written. A plan that got
+// past the in-use check read no uses, so no facts digest is folded in.
 func TestPublishRefusesStaleFacts(t *testing.T) {
-	pl := &fakePlanner{}
-	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: pl}, Uses: (&usesPort{}).read})
+	pl, port := &fakePlanner{}, &usesPort{}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: pl}, Uses: port.read})
 	p, err := k.PlanChange(t.Context(), deletePg(ActionDelete))
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || p.IntentDigest != "sha256:intent" {
+		t.Fatalf("%+v %v", p, err)
 	}
-	p.FactsDigest = "sha256:old"
-	if _, err := k.Publish(t.Context(), p, Approval{}); codeOf(err) != refusal.PlanStale || !strings.Contains(err.Error(), "what uses the block changed") || len(pl.approvals) != 0 {
+	port.uses = []Use{{Service: "checkout", Environment: "prod"}}
+	if _, err := k.Publish(t.Context(), p, Approval{}); codeOf(err) != refusal.OfferingInUse || len(pl.approvals) != 0 {
 		t.Fatal(err)
 	}
 }
@@ -185,16 +186,15 @@ func TestDeleteRechecksInUseAtPublish(t *testing.T) {
 	}
 }
 
-// TestIntentDigestCoversBaseAndFacts: the kernel's intent digest is the
-// planner's bound to the head and facts; the planner's alone when the plan
-// read neither, and a digest that names another plan is PlanStale.
-func TestIntentDigestCoversBaseAndFacts(t *testing.T) {
-	if folded("sha256:i", "", "") != "sha256:i" || folded("", "sha256:1", "") != "" || folded("sha256:i", "sha256:1", "") == folded("sha256:i", "sha256:2", "") ||
-		folded("sha256:i", "", "sha256:f") == folded("sha256:i", "", "sha256:g") {
-		t.Fatal("folded binds the head and the facts")
+// TestIntentDigestCoversBase: the kernel's intent digest is the planner's
+// bound to the head; the planner's alone for a new block, and a digest
+// that names another plan is PlanStale.
+func TestIntentDigestCoversBase(t *testing.T) {
+	if folded("sha256:i", "") != "sha256:i" || folded("", "sha256:1") != "" || folded("sha256:i", "sha256:1") == folded("sha256:i", "sha256:2") {
+		t.Fatal("folded binds the head")
 	}
 	k, _, pl, p := servicePlanAt(t)
-	if p.IntentDigest != folded("sha256:intent", "sha256:1", "") || p.plannerIntent != "sha256:intent" {
+	if p.IntentDigest != folded("sha256:intent", "sha256:1") || p.plannerIntent != "sha256:intent" {
 		t.Fatalf("%+v", p)
 	}
 	other := Plan{Kind: p.Kind, Change: p.Change, IntentDigest: "sha256:intent"}

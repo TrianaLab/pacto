@@ -145,9 +145,8 @@ type Plan struct {
 	NeedsPerson  []refusal.Code
 	IntentDigest string
 	// BaseDigest is the head digest of the block's repository at plan time
-	// ("" for a new block) and FactsDigest the digest of what the plan read
-	// about its uses; IntentDigest binds both, and publish compares them.
-	BaseDigest, FactsDigest string
+	// ("" for a new block); IntentDigest binds it, and publish compares it.
+	BaseDigest string
 	// Render is the objects the draft writes at its defaults, every secret
 	// value scrubbed; nil with no renderer.
 	Render   []Object
@@ -277,19 +276,17 @@ func (k *Kernel) planner(kind Kind) (Planner, KindSpec, error) {
 // Deleting or retiring is refused with the kind's in-use code while
 // anything uses the block, or while nothing can tell (in use unknown is
 // never "not in use"); an overlay is refused, since nothing reads it yet.
-// The plan binds the head of the block's repository and what it read
-// about the uses into its intent digest, which Publish compares.
+// The plan binds the head of the block's repository into its intent
+// digest, which Publish compares.
 func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	pl, spec, err := k.planner(c.Kind)
 	if err != nil {
 		return Plan{}, err
 	}
 	p := Plan{Kind: c.Kind, Name: c.Name, Change: c, NeedsPerson: spec.Person(c)}
-	var uses []Use
 	switch {
 	case removes(c):
-		var r *refusal.Refusal
-		if uses, r = k.inUse(ctx, spec, c); r != nil {
+		if r := k.inUse(ctx, spec, c); r != nil {
 			p.Refusals = []refusal.Refusal{*r}
 		}
 	case c.Edit != nil && len(c.Edit.Overlay) > 0:
@@ -320,7 +317,7 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 			return planned, &planned.Refusals[0]
 		}
 	}
-	return planned, k.seal(ctx, &planned, uses)
+	return planned, k.seal(ctx, &planned)
 }
 
 // nameTaken refuses a new block whose repository already holds a block of
@@ -409,8 +406,7 @@ func (k *Kernel) facts(ctx context.Context) Facts {
 // digest, writes nothing; an object its render writes without the block's
 // labels is ObjectNotLabeled; an offering's producers are checked again, a
 // delete or retire is checked for uses again, and a plan whose block head
-// or facts moved since it was planned is
-// PlanStale, so two plans from the same head cannot both publish.
+// moved since it was planned is PlanStale, so two plans from the same head cannot both publish.
 func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if len(p.Refusals) > 0 {
 		return Ref{}, &p.Refusals[0]
@@ -425,14 +421,12 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if err := k.recheck(ctx, pl, spec, p); err != nil {
 		return Ref{}, err
 	}
-	var uses []Use
 	if removes(p.Change) {
-		var r *refusal.Refusal
-		if uses, r = k.inUse(ctx, spec, p.Change); r != nil {
+		if r := k.inUse(ctx, spec, p.Change); r != nil {
 			return Ref{}, r
 		}
 	}
-	if p, err = k.swap(ctx, pl, p, uses); err != nil {
+	if p, err = k.swap(ctx, pl, p); err != nil {
 		return Ref{}, err
 	}
 	return pl.Publish(ctx, p, a)

@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"path"
@@ -20,23 +19,23 @@ const maxPlaces = 10
 // removes says c deletes or retires its block.
 func removes(c Change) bool { return c.Action == ActionDelete || c.Action == ActionRetire }
 
-// inUse is who uses the block c deletes or retires, refused with the
-// kind's in-use code when anything does, when the kind cannot tell yet and
+// inUse refuses deleting or retiring the block c names with the kind's
+// in-use code when anything uses it, when the kind cannot tell yet and
 // when the uses could not be read: unknown is never "not in use".
-func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) ([]Use, *refusal.Refusal) {
+func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) *refusal.Refusal {
 	r := Ref{Repo: path.Join(c.Registry, c.Name), Version: c.Version}
 	code := cmp.Or(spec.InUseCode, refusal.ArgumentInvalid)
 	if spec.InUse == nil {
-		return nil, refusal.New(code, r.String(), "Pacto cannot check what uses a "+string(spec.Kind)+" block yet, so "+r.String()+" is not deleted or retired")
+		return refusal.New(code, r.String(), "Pacto cannot check what uses a "+string(spec.Kind)+" block yet, so "+r.String()+" is not deleted or retired")
 	}
 	uses, err := spec.InUse(ctx, k, r)
 	switch {
 	case err != nil:
-		return nil, refusal.New(code, r.String(), "what uses "+r.String()+" could not be read ("+err.Error()+"), so it is not deleted or retired")
+		return refusal.New(code, r.String(), "what uses "+r.String()+" could not be read ("+err.Error()+"), so it is not deleted or retired")
 	case len(uses) > 0:
-		return uses, refusal.New(code, r.String(), r.String()+" is in use by "+places(uses)+": move or retire them first")
+		return refusal.New(code, r.String(), r.String()+" is in use by "+places(uses)+": move or retire them first")
 	}
-	return nil, nil
+	return nil
 }
 
 // places names uses: at most maxPlaces visible ones, then how many more,
@@ -97,26 +96,17 @@ func (k *Kernel) head(ctx context.Context, c Change) (string, *refusal.Refusal) 
 	return head, nil
 }
 
-// factsDigest names the facts a plan of c read: the uses a delete or
-// retire checked, "" for a change that reads none.
-func factsDigest(c Change, uses []Use) string {
-	if !removes(c) {
-		return ""
-	}
-	if len(uses) == 0 {
-		uses = nil // an empty answer reads the same however the port spelled it
-	}
-	data, _ := json.Marshal(uses) // plain data; marshalling cannot fail
-	return digestOf(data)
-}
-
 // folded is the kernel's intent digest: the planner's own, bound to the
-// head and facts the plan read; the planner's alone when it read neither.
-func folded(intent, base, facts string) string {
-	if intent == "" || base == "" && facts == "" {
+// head the plan read; the planner's alone for a new block.
+// ponytail: what uses a block is not folded in: a plan that gets past the
+// in-use check read no uses, and Publish checks them again, so a use that
+// appears since refuses with the in-use code. Fold the uses answer in when
+// it carries facts that move without refusing (asOf, completeness).
+func folded(intent, base string) string {
+	if intent == "" || base == "" {
 		return intent
 	}
-	return digestOf([]byte(intent + "\n" + base + "\n" + facts))
+	return digestOf([]byte(intent + "\n" + base + "\n"))
 }
 
 func digestOf(data []byte) string {
@@ -124,31 +114,31 @@ func digestOf(data []byte) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// seal binds p to the head and facts its change read: BaseDigest,
-// FactsDigest and the folded intent digest.
-func (k *Kernel) seal(ctx context.Context, p *Plan, uses []Use) error {
+// seal binds p to the head its change read: BaseDigest and the folded
+// intent digest.
+func (k *Kernel) seal(ctx context.Context, p *Plan) error {
 	base, r := k.head(ctx, p.Change)
 	if r != nil {
 		p.Refusals = append(p.Refusals, *r)
 		return r
 	}
-	p.BaseDigest, p.FactsDigest, p.plannerIntent = base, factsDigest(p.Change, uses), p.IntentDigest
-	p.IntentDigest = folded(p.IntentDigest, base, p.FactsDigest)
+	p.BaseDigest, p.plannerIntent = base, p.IntentDigest
+	p.IntentDigest = folded(p.IntentDigest, base)
 	return nil
 }
 
-// swap is the compare half of publishing p: the head and facts read again
-// must be the ones p was planned from, else PlanStale. It answers the
+// swap is the compare half of publishing p: the head read again must be
+// the one p was planned from, else PlanStale. It answers the
 // plan with the planner's own intent digest, which the planner checks. A
 // plan that does not carry the planner's intent (read back from its digest
 // or a file) is planned again to learn it, unless nothing was folded in.
-func (k *Kernel) swap(ctx context.Context, pl Planner, p Plan, uses []Use) (Plan, error) {
+func (k *Kernel) swap(ctx context.Context, pl Planner, p Plan) (Plan, error) {
 	base, r := k.head(ctx, p.Change)
 	if r != nil {
 		return p, r
 	}
-	facts, raw := factsDigest(p.Change, uses), p.plannerIntent
-	if raw == "" && base == "" && facts == "" {
+	raw := p.plannerIntent
+	if raw == "" && base == "" {
 		return p, nil
 	}
 	if raw == "" {
@@ -163,10 +153,8 @@ func (k *Kernel) swap(ctx context.Context, pl Planner, p Plan, uses []Use) (Plan
 	case carried && p.BaseDigest != base:
 		return p, stale(fmt.Sprintf("the head of %s moved from %s to %s since the plan", path.Join(p.Change.Registry, p.Change.Name),
 			cmp.Or(p.BaseDigest, "none"), cmp.Or(base, "none")))
-	case carried && p.FactsDigest != facts:
-		return p, stale("what uses the block changed since the plan")
-	case folded(raw, base, facts) != p.IntentDigest:
-		return p, stale("the block, its head or what uses it moved since the plan you passed")
+	case folded(raw, base) != p.IntentDigest:
+		return p, stale("the block or its head moved since the plan you passed")
 	}
 	p.IntentDigest = raw
 	return p, nil
