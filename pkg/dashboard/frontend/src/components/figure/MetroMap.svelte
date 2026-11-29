@@ -2,7 +2,7 @@
   // The one metro map (#600 amendments 26d, 26e, 26h): environments are stations that
   // appear once, each ladder is a line through them with its own colour and dash (the
   // dash is the cue that is not colour), and markers sit ON the line of their segment
-  // (gateOnLine, lib/metro.ts). The legend highlights one line and dims the rest. The
+  // (gateOnLine) and never on another marker (gateStacksDoNotOverlap, lib/metro.ts). The legend highlights one line and dims the rest. The
   // page owns the semantic zoom: a station's content is its snippet, so its name button
   // zooms. Columns follow the promotion order left to right, top to bottom when narrow.
   // ponytail: live mode only; Build's edit mode (P27a) adds its controls through the
@@ -27,7 +27,9 @@
   const cols = $derived(metroColumns(stations));
   const lineIndex = $derived(new Map(lines.map((l, i) => [l.id, i % 6])));
   const tracks = $derived(metroTracks(boxes, lines));
-  const marks = $derived(metroMarkers(tracks, markers));
+  // Each marker's drawn size, measured once it is on screen, so placement clears it whole.
+  let sizes: Record<string, { w: number; h: number }> = $state.raw({});
+  const marks = $derived(metroMarkers(tracks, markers, 24, Object.values(boxes), sizes));
   const markOf = (id: string) => markers.find((m) => m.id === id)!;
 
   function measure() {
@@ -40,7 +42,18 @@
     }
     boxes = next;
     size = { w: h.width, h: h.height };
+    measureMarks();
   }
+  function measureMarks() {
+    if (!host) return;
+    const next: Record<string, { w: number; h: number }> = {};
+    for (const el of host.querySelectorAll<HTMLElement>('[data-marker]')) next[el.dataset.marker!] = { w: el.offsetWidth, h: el.offsetHeight };
+    // Equal sizes keep the object, so a live tick that changes nothing moves nothing (#600 P36d).
+    const keys = Object.keys(next);
+    if (keys.length !== Object.keys(sizes).length || keys.some((k) => sizes[k]?.w !== next[k].w || sizes[k]?.h !== next[k].h)) sizes = next;
+  }
+  // Markers drawn after the stations were measured (a live tick adds one) are measured once painted.
+  $effect(() => { void marks; const id = requestAnimationFrame(measureMarks); return () => cancelAnimationFrame(id); });
   $effect(() => {
     void cols; void lines;
     if (!host) return;
@@ -79,7 +92,7 @@
     {#each marks as m (m.id)}
       {@const k = markOf(m.id)}
       <a class="mm-mk" class:mm-dim={only && only !== k.line} href={k.href} style:left="{m.x}px" style:top="{m.y}px"
-        aria-label={k.label} title={k.label} data-marker={m.id} data-edge="{k.from}>{k.to}">{k.text}</a>
+        aria-label={k.label} title={k.label} data-marker={m.id} data-line={k.line} data-edge="{k.from}>{k.to}">{k.text}</a>
     {/each}
   </div>
 </div>

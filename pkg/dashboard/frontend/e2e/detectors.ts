@@ -18,7 +18,10 @@ import { LAYOUT_COHESION_PENDING } from '../src/lib/cohesionAllowlist';
 //    radius, height and font size;
 //  - degenerateLabels: three or more siblings of one list, option or choice group never
 //    read the same, and no option of a choice group is one character (a digit excepted);
-//  - gateOnLine: a metro marker sits within 2px of its segment and no two overlap.
+//  - gateOnLine: a metro marker sits within 2px of its own line's segment;
+//  - gateStacksDoNotOverlap: no two metro markers (gate stacks and waiting counts) intersect,
+//    whatever their line or segment (maintainer report 2026-11-29: the stacks before
+//    production collided).
 // Interactive (one route at a time, the page as the route opened it):
 //  - nothingOverTopbar: scrolled, nothing of the page paints over the top bar;
 //  - openStateProblems: each popover, listbox, menu, dialog and disclosure opened in
@@ -158,12 +161,13 @@ export async function detectorProblems(page: Page): Promise<string[]> {
       }
     }
 
-    // gateOnLine: each metro marker on its own segment, none on another.
+    // gateOnLine: each metro marker on its own line's segment. gateStacksDoNotOverlap: no
+    // two markers intersect, on one segment or across segments and lines.
     for (const mm of root.querySelectorAll('[data-testid="metro-map"]')) {
       const tracks = [...mm.querySelectorAll('line[data-track]')].map((l) => {
         const svg = (l as SVGLineElement).ownerSVGElement!.getBoundingClientRect();
         const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map((a) => parseFloat(l.getAttribute(a) ?? '0'));
-        return { edge: (l.getAttribute('data-track') ?? '').split('|').slice(1).join('|'), a: [svg.left + x1, svg.top + y1], b: [svg.left + x2, svg.top + y2] };
+        return { track: l.getAttribute('data-track') ?? '', a: [svg.left + x1, svg.top + y1], b: [svg.left + x2, svg.top + y2] };
       });
       const dist = (p: number[], a: number[], b: number[]) => {
         const dx = b[0] - a[0], dy = b[1] - a[1]; const len = dx * dx + dy * dy;
@@ -174,11 +178,13 @@ export async function detectorProblems(page: Page): Promise<string[]> {
       const boxes = marks.map((m) => m.getBoundingClientRect());
       marks.forEach((m, i) => {
         const r = boxes[i]; const c = [r.left + r.width / 2, r.top + r.height / 2];
-        const mine = tracks.filter((t) => t.edge === m.getAttribute('data-edge'));
-        if (mine.length && Math.min(...mine.map((t) => dist(c, t.a, t.b))) > 2) out.push(`gateOnLine: the marker ${say(m)} sits off its segment ${m.getAttribute('data-edge')}`);
+        const own = `${m.getAttribute('data-line')}|${m.getAttribute('data-edge')}`;
+        const mine = tracks.find((t) => t.track === own);
+        if (!mine) out.push(`gateOnLine: the marker ${say(m)} has no track ${own}`);
+        else if (dist(c, mine.a, mine.b) > 2) out.push(`gateOnLine: the marker ${say(m)} sits off its segment ${own}`);
         for (let j = i + 1; j < marks.length; j++) {
           const o = boxes[j];
-          if (r.left < o.right && o.left < r.right && r.top < o.bottom && o.top < r.bottom) out.push(`gateOnLine: the markers ${say(m)} and ${say(marks[j])} overlap`);
+          if (r.left < o.right - 1 && o.left < r.right - 1 && r.top < o.bottom - 1 && o.top < r.bottom - 1) out.push(`gateStacksDoNotOverlap: the markers ${say(m)} (${own}) and ${say(marks[j])} (${marks[j].getAttribute('data-line')}|${marks[j].getAttribute('data-edge')}) overlap`);
         }
       });
     }

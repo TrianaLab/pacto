@@ -117,25 +117,43 @@ export function metroTracks(boxes: Record<string, Box>, lines: MetroLine[]): Tra
 export interface MarkerAsk { id: string; line: string; from: string; to: string }
 export interface MarkerPlace { id: string; x: number; y: number }
 
+/** Where along its track a marker prefers to sit, best first: just before its destination, then back towards its start. */
+const MARKER_PREF = [0.78, 0.82, 0.74, 0.86, 0.7, 0.9, ...Array.from({ length: 22 }, (_, i) => 0.67 - i * 0.03), 0.93, 0.96];
+
+interface Rect { l: number; r: number; t: number; b: number }
+const area = (a: Rect, b: Rect) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+
 /**
- * metroMarkers places each marker on its own line's track of its segment. The markers of
- * one segment, whatever their line, share its middle and slide along their tracks
- * `size + 4` apart, so none overlaps another. A marker whose track is not drawn is left out.
+ * metroMarkers places each marker on its own line's track of its segment, never on another
+ * marker (gateStacksDoNotOverlap, #600 P36e, the approved mockup's placement): the markers
+ * on the shortest tracks choose first, since a long track has room to slide; each takes
+ * the first preferred point along its track where it clears the markers already placed
+ * and the stations, or else the point that overlaps least, a marker weighing far more
+ * than a station it may graze. `sizes` are the drawn sizes by marker id (`size` square
+ * until measured). A marker whose track is not drawn is left out.
  */
-export function metroMarkers(tracks: Track[], asks: MarkerAsk[], size = 24): MarkerPlace[] {
-  const groups = new Map<string, [MarkerAsk, Track][]>();
-  for (const m of asks) {
+export function metroMarkers(tracks: Track[], asks: MarkerAsk[], size = 24, stations: Box[] = [], sizes: Record<string, { w: number; h: number }> = {}): MarkerPlace[] {
+  const pad = 3;
+  const avoid = stations.map((s): Rect => ({ l: s.x - pad, r: s.x + s.w + pad, t: s.y - pad, b: s.y + s.h + pad }));
+  const len = (t: Track) => Math.hypot(t.b[0] - t.a[0], t.b[1] - t.a[1]);
+  const mine = asks.flatMap((m) => {
     const t = tracks.find((x) => x.line === m.line && x.from === m.from && x.to === m.to);
-    const k = `${m.from}>${m.to}`;
-    if (t) (groups.get(k) ?? groups.set(k, []).get(k)!).push([m, t]);
-  }
+    return t ? [{ m, t }] : [];
+  }).sort((p, q) => len(p.t) - len(q.t));
+  const placed: Rect[] = [];
   const out: MarkerPlace[] = [];
-  for (const ms of groups.values()) {
-    ms.forEach(([m, t], i) => {
-      const len = Math.hypot(t.b[0] - t.a[0], t.b[1] - t.a[1]) || 1;
-      const d = len / 2 + (i - (ms.length - 1) / 2) * (size + 4);
-      out.push({ id: m.id, x: t.a[0] + ((t.b[0] - t.a[0]) / len) * d, y: t.a[1] + ((t.b[1] - t.a[1]) / len) * d });
-    });
+  for (const { m, t } of mine) {
+    const { w, h } = sizes[m.id] ?? { w: size, h: size };
+    let best: { cost: number; x: number; y: number; R: Rect } | null = null;
+    for (const f of MARKER_PREF) {
+      const x = t.a[0] + (t.b[0] - t.a[0]) * f, y = t.a[1] + (t.b[1] - t.a[1]) * f;
+      const R = { l: x - w / 2 - pad, r: x + w / 2 + pad, t: y - h / 2 - pad, b: y + h / 2 + pad };
+      const cost = avoid.reduce((a, s) => a + area(R, s), 0) * 40 + placed.reduce((a, s) => a + area(R, s), 0) * 1000;
+      if (!best || cost < best.cost) best = { cost, x, y, R };
+      if (cost === 0) break;
+    }
+    placed.push(best!.R);
+    out.push({ id: m.id, x: best!.x, y: best!.y });
   }
   return out;
 }
