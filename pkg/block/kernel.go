@@ -3,12 +3,17 @@ package block
 import (
 	"cmp"
 	"context"
+	"errors"
+	"fmt"
+	"path"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/diff"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
 // Scratch starts a block from nothing: Dir is the folder a person wrote.
@@ -121,7 +126,8 @@ type GateResult struct {
 
 // Plan is what a change would publish, decided without writing: the exact
 // declarations, their grading, who they reach, the gates, the codes that
-// need a person, the intent digest that names exactly this plan and the
+// need a person, the intent digest that names exactly this plan, the head
+// of the block's repository and the facts it was planned from, and the
 // refusals that stop it.
 type Plan struct {
 	Kind         Kind
@@ -129,14 +135,25 @@ type Plan struct {
 	Change       Change
 	Declarations []byte
 	// Files are the draft's other files, by path, when it writes more than
-	// its declarations (a wrapped workload's schema and composition).
+	// its declarations (a wrapped workload's schema and composition), and
+	// Params the parameter schema it drafts, nil when it drafts none.
 	Files        map[string][]byte
+	Params       schemax.Doc
 	Diff         diff.Result
 	Impact       []Affected
 	Gates        []GateResult
 	NeedsPerson  []refusal.Code
 	IntentDigest string
-	Refusals     []refusal.Refusal
+	// BaseDigest is the head digest of the block's repository at plan time
+	// ("" for a new block); IntentDigest binds it, and publish compares it.
+	BaseDigest string
+	// Render is the objects the draft writes at its defaults, every secret
+	// value scrubbed; nil with no renderer.
+	Render   []Object
+	Refusals []refusal.Refusal
+	// plannerIntent is the planner's own intent digest, before the kernel
+	// bound the head and facts to it.
+	plannerIntent string
 }
 
 // Approval is who publishes a plan: a person signs, an agent writes a
@@ -152,28 +169,57 @@ type Planner interface {
 	Publish(ctx context.Context, p Plan, a Approval) (Ref, error)
 }
 
-// Resolver reads published blocks: one by its pinned reference, and a page
-// of those a registry lists.
+// ErrNotFound is what a Resolver's Resolve wraps when the registry answered
+// that the reference it was asked for does not exist; any other failure is
+// a read that did not happen.
+var ErrNotFound = errors.New("the registry holds no such reference")
+
+// Resolver reads published blocks: one by its pinned reference (an error
+// wrapping ErrNotFound when the registry answers it is missing), a page of
+// those a registry lists, the digest of a repository's newest version (""
+// when the repository holds none) and the pinned reference of the newest
+// version before r's (no digest when there is none).
 type Resolver interface {
 	Resolve(ctx context.Context, r Ref) (Block, error)
 	List(ctx context.Context, q ListQuery) (ListPage, error)
+	Head(ctx context.Context, repo string) (digest string, err error)
+	Previous(ctx context.Context, r Ref) (Ref, error)
 }
 
-// Options are a kernel's planners, its registry and how it reads the
-// installation facts (nil reads none).
+// Options are a kernel's planners, its registry, how it reads the
+// installation facts (nil reads none), who uses a block of a kind in the
+// caller's view (nil reads none, so nothing is deleted or retired; hidden
+// uses are counted, never named), and the ports that render, dry-run and
+// start a sandbox instance of a block: a nil port leaves the checks that
+// need it not run, never passed.
 type Options struct {
 	Planners map[Kind]Planner
 	Registry Resolver
 	Facts    func(context.Context) Facts
+	Uses     func(ctx context.Context, kind Kind, r Ref) ([]Use, error)
+	Renderer Renderer
+	Applier  Applier
+	// Sandbox is filled by 515-S5b, which proposes the instance through
+	// the provisioning seam; until then no sandbox starts.
+	Sandbox Sandbox
+	// Inventory lists the objects Pacto touches; nil answers a partial
+	// empty page (unknown, never "touches nothing"). No story fills it yet:
+	// the fleet snapshot keeps no per-object labels or annotations, so the
+	// snapshot-backed inventory of 512-S7b P7 stopped at its Step 0 and its
+	// owner is assigned at the 512-S7b close (gaps file, P7).
+	Inventory Inventory
 }
 
 // ListQuery asks for one page of a registry's blocks of Kind (every kind
-// when empty), from Cursor, at most Limit.
+// when empty), from Cursor, at most Limit. Touched asks instead for the
+// objects Pacto touches (Kernel.Touched), only those of Relation when set.
 type ListQuery struct {
 	Kind     Kind
 	Registry string
 	Cursor   string
 	Limit    int
+	Touched  bool
+	Relation Relation
 }
 
 // ListPage is one page of blocks, the cursor of the next ("" at the end)
@@ -194,7 +240,12 @@ const MaxListPage = 50
 
 // Kernel is the one door every block goes through: it plans, publishes,
 // resolves, lists, reads and tests the blocks of every registered kind.
-type Kernel struct{ o Options }
+type Kernel struct {
+	o       Options
+	mu      sync.Mutex
+	schemas map[schemaKey]schemaEntry
+	order   []schemaKey
+}
 
 // NewKernel is a kernel over o.
 func NewKernel(o Options) *Kernel { return &Kernel{o: o} }
@@ -218,10 +269,15 @@ func (k *Kernel) planner(kind Kind) (Planner, KindSpec, error) {
 // PlanChange plans c: the kind's person rule names the codes that need a
 // person, the edit's values are checked against the block they fill, then
 // the kind's planner drafts the declarations and the intent. A refused
-// change returns the plan with its refusals and the first as the error.
-// Deleting or retiring is refused until the kind checks what still uses
-// the block (in use unknown is never "not in use"), and so is an overlay,
-// which nothing reads yet.
+// change returns the plan with its refusals and the first as the error. A
+// kind whose schema cannot be read refuses every edit. A name no contract
+// carries is NameInvalid and a new block whose repository holds another
+// block NameTaken; an offering names what produces it.
+// Deleting or retiring is refused with the kind's in-use code while
+// anything uses the block, or while nothing can tell (in use unknown is
+// never "not in use"); an overlay is refused, since nothing reads it yet.
+// The plan binds the head of the block's repository into its intent
+// digest, which Publish compares.
 func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	pl, spec, err := k.planner(c.Kind)
 	if err != nil {
@@ -229,13 +285,16 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	}
 	p := Plan{Kind: c.Kind, Name: c.Name, Change: c, NeedsPerson: spec.Person(c)}
 	switch {
-	case c.Action == ActionDelete || c.Action == ActionRetire:
-		p.Refusals = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "action", "a "+string(c.Kind)+" block is not deleted or retired here yet: "+
-			"nothing checks what still uses it")}
+	case removes(c):
+		if r := k.inUse(ctx, spec, c); r != nil {
+			p.Refusals = []refusal.Refusal{*r}
+		}
 	case c.Edit != nil && len(c.Edit.Overlay) > 0:
 		p.Refusals = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "overlay", "an overlay is not accepted yet: narrow the values instead")}
+	case c.Start != nil && c.Name != "" && !contract.ValidSlug(c.Name):
+		p.Refusals = []refusal.Refusal{*refusal.New(refusal.NameInvalid, "name", fmt.Sprintf("%q is no name a contract can carry: a block is named in lower-case letters, digits and dashes, at most 63 characters", c.Name))}
 	default:
-		p.Refusals = k.checkEdit(ctx, c)
+		p.Refusals = slices.Concat(k.schemaRead(ctx, spec, c), k.checkEdit(ctx, c), k.nameTaken(ctx, c))
 	}
 	if len(p.Refusals) > 0 {
 		return p, &p.Refusals[0]
@@ -243,7 +302,82 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	planned, err := pl.Plan(ctx, c)
 	planned.Kind, planned.Change, planned.Name = c.Kind, c, cmp.Or(planned.Name, c.Name)
 	planned.NeedsPerson = p.NeedsPerson
-	return planned, err
+	if err != nil {
+		return planned, err
+	}
+	if !removes(c) {
+		if c.Kind == KindOffering {
+			planned.Refusals = append(planned.Refusals, k.producersOf(ctx, planned)...)
+		}
+		planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, &planned)...)
+		var refused []refusal.Refusal
+		planned.Render, refused = k.render(ctx, draftOf(planned))
+		planned.Refusals = append(planned.Refusals, refused...)
+		if len(planned.Refusals) > 0 {
+			return planned, &planned.Refusals[0]
+		}
+	}
+	return planned, k.seal(ctx, &planned)
+}
+
+// nameTaken refuses a new block whose repository already holds a block of
+// another kind or name; a change with no start, registry or name starts no
+// new block here.
+func (k *Kernel) nameTaken(ctx context.Context, c Change) []refusal.Refusal {
+	if c.Start == nil || c.Registry == "" || c.Name == "" || k.o.Registry == nil {
+		return nil
+	}
+	repo := path.Join(c.Registry, c.Name)
+	head, err := k.o.Registry.Head(ctx, repo)
+	if err != nil {
+		return []refusal.Refusal{*refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+": "+err.Error()+"; whether the name is free is unknown")}
+	}
+	if head == "" {
+		return nil
+	}
+	b, rerr := k.resolve(ctx, Ref{Repo: repo, Digest: head})
+	if rerr != nil {
+		return []refusal.Refusal{*rerr}
+	}
+	if b.Kind != c.Kind || b.Name != c.Name {
+		return []refusal.Refusal{*refusal.New(refusal.NameTaken, "name", repo+" already holds the "+string(b.Kind)+" block "+b.Name+": a "+string(c.Kind)+
+			" block named "+c.Name+" cannot be published there")}
+	}
+	return nil
+}
+
+// producersOf checks what produces the offering plan p drafts: the
+// producers its producers file names, each pinned and held by the
+// registry, or a producer the draft hosts itself (a file of patches that
+// set the composed objects from the offering's parameters). An offering
+// with neither is OfferingWithoutProducer.
+func (k *Kernel) producersOf(ctx context.Context, p Plan) []refusal.Refusal {
+	reqs, err := ReadProducers(p.Files[ProducersFile])
+	if err != nil {
+		return []refusal.Refusal{*refusal.New(refusal.ContractInvalid, ProducersFile, err.Error())}
+	}
+	if len(reqs) == 0 && !hostsProducer(p.Files) {
+		return []refusal.Refusal{*refusal.New(refusal.OfferingWithoutProducer, ProducersFile, "the "+p.Name+" offering names no producer in "+ProducersFile+
+			" and hosts none, so nothing would make what a consumer asks for")}
+	}
+	var out []refusal.Refusal
+	for _, q := range reqs {
+		out = append(out, k.producerRule(ctx, q)...)
+	}
+	return out
+}
+
+// checkDraft holds the parameters plan p drafts to the suite's parameter
+// checks, bindings included, and adds ParameterPrivileged to the codes that
+// need a person when one exposes a field that grants access.
+func (k *Kernel) checkDraft(ctx context.Context, spec KindSpec, p *Plan) []refusal.Refusal {
+	draft := draftOf(*p)
+	if draft.Params == nil {
+		return nil
+	}
+	_, person := checkBindings(ctx, k, spec, draft)
+	p.NeedsPerson = append(p.NeedsPerson, person...)
+	return CheckParams(ctx, k, draft)
 }
 
 // checkEdit is block.Check over the values c's edit gives the block they
@@ -269,7 +403,10 @@ func (k *Kernel) facts(ctx context.Context) Facts {
 
 // Publish writes p through its kind's planner: a person's approval signs,
 // an agent's writes a draft. A plan with refusals, or with no intent
-// digest, writes nothing.
+// digest, writes nothing; an object its render writes without the block's
+// labels is ObjectNotLabeled; an offering's producers are checked again, a
+// delete or retire is checked for uses again, and a plan whose block head
+// moved since it was planned is PlanStale, so two plans from the same head cannot both publish.
 func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if len(p.Refusals) > 0 {
 		return Ref{}, &p.Refusals[0]
@@ -277,11 +414,51 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if p.IntentDigest == "" {
 		return Ref{}, refusal.New(refusal.IntentRequired, "plan", "publishing takes the plan a person reviewed, with its intent digest: plan the change first")
 	}
-	pl, _, err := k.planner(p.Kind)
+	pl, spec, err := k.planner(p.Kind)
 	if err != nil {
 		return Ref{}, err
 	}
+	if err := k.recheck(ctx, pl, spec, p); err != nil {
+		return Ref{}, err
+	}
+	if removes(p.Change) {
+		if r := k.inUse(ctx, spec, p.Change); r != nil {
+			return Ref{}, r
+		}
+	}
+	if p, err = k.swap(ctx, pl, p); err != nil {
+		return Ref{}, err
+	}
 	return pl.Publish(ctx, p, a)
+}
+
+// recheck refuses publishing p when the producers of an offering it drafts
+// no longer resolve, or when an object its draft renders lacks the block's
+// labels. The draft is planned again, never read from p, so a plan cannot
+// carry a producers file or a render of its own; with no renderer nothing
+// is rendered.
+func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan) error {
+	if k.o.Renderer == nil && p.Kind != KindOffering || removes(p.Change) {
+		return nil
+	}
+	fresh, err := pl.Plan(ctx, p.Change)
+	if err != nil {
+		return err
+	}
+	fresh.Change, fresh.Name = p.Change, cmp.Or(fresh.Name, p.Name)
+	var refused []refusal.Refusal
+	if p.Kind == KindOffering {
+		refused = k.producersOf(ctx, fresh)
+	}
+	if k.o.Renderer != nil {
+		draft := draftOf(fresh)
+		objs, r := k.render(ctx, draft)
+		refused = append(append(refused, r...), CheckLabels(written(spec, objs), blockLabels(draft))...)
+	}
+	if len(refused) > 0 {
+		return &refused[0]
+	}
+	return nil
 }
 
 // List is one page of the registry's blocks, at most MaxListPage.

@@ -79,6 +79,10 @@ type ProvisionChange struct {
 	// +optional
 	// +kubebuilder:validation:Enum=manage
 	Wrap string `json:"wrap,omitempty" enum:"manage" doc:"manage on the update that moves a wrapped workload from observe-only to managed, once the provider's newest signed report says its render matches what runs"`
+	// Expires is when a sandbox instance's resource is deleted (RFC 3339);
+	// empty for every other change, so their plan digests are unchanged.
+	// +optional
+	Expires string `json:"expires,omitempty" format:"date-time" doc:"When the adapter deletes this sandbox instance's resource (RFC 3339); empty for a resource that does not expire"`
 }
 
 // ProvisionPlan is the resource changes a consumer's running revision asks

@@ -289,22 +289,42 @@ pacto block check [dir | oci://ref] [flags]
 
 ### `pacto block get`
 
-Read one published block: its kind, parameters, outputs, requirements and setup steps
+Reads one published block. --detail schema explains its fields instead, from
+its kind's schema at the block's exact version: each field's type, enum,
+bounds, default, description, deprecation, whether it is required, the field
+a parameter binds to and the reference page its schema source declares
+(none when it declares none). --path narrows the answer to one field and
+the fields under it.
 
 ```
 pacto block get <oci://repo:version@digest> [flags]
 ```
 
+**Examples:**
+
+```
+  # Explain the storageGi parameter of an offering
+  pacto block get oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --detail schema --path storageGi -o json
+```
+
 **Flags:**
 
 ```
+      --cursor string       with --detail schema, the cursor the previous page printed
+      --detail string       what to read: block (the block) or schema (its fields, explained) (default "block")
   -h, --help[=true|false]   help for get
-  -o, --output string       output: text or json (default "text")
+      --limit int           with --detail schema, the most fields on one page (at most 50)
+  -o, --output string       output: text or json; with --detail schema also yaml (default "text")
+      --path string         with --detail schema, the field to explain and the fields under it
 ```
 
 ### `pacto block list`
 
-List the blocks a registry's organization index holds, one page at a time
+Lists the blocks a registry's organization index holds, one page at a time.
+--touched lists instead every object Pacto touches, by relation: managed
+(Pacto wrote it), adopted or wrapped (ownership moved to Pacto) and observed
+(Pacto only reads it). A managed object still labelled with the old
+managed-by value pacto-operator shows legacy until the operator relabels it.
 
 ```
 pacto block list [flags]
@@ -315,17 +335,22 @@ pacto block list [flags]
 ```
   # The offerings ghcr.io/acme publishes
   pacto block list --registry ghcr.io/acme --kind offering
+
+  # The objects Pacto manages, before an operator upgrade relabels them
+  pacto block list --touched --relation managed -o json
 ```
 
 **Flags:**
 
 ```
-      --cursor string       the cursor the previous page printed
-  -h, --help[=true|false]   help for list
-      --kind string         list only blocks of this kind (service, offering, golden-path)
-      --limit int           the most blocks on one page (at most 50)
-  -o, --output string       output: text or json (default "text")
-      --registry string     the registry whose organization index is listed, as host/path
+      --cursor string          the cursor the previous page printed
+  -h, --help[=true|false]      help for list
+      --kind string            list only blocks of this kind (service, offering, golden-path)
+      --limit int              the most blocks on one page (at most 50)
+  -o, --output string          output: text or json (default "text")
+      --registry string        the registry whose organization index is listed, as host/path
+      --relation string        with --touched, list only this relation: managed, adopted, wrapped or observed
+      --touched[=true|false]   list the objects Pacto touches instead of blocks
 ```
 
 ### `pacto block plan`
@@ -342,6 +367,10 @@ Backstage template (&lt;namespace&gt;/&lt;name&gt;), wrap:&lt;file&gt; drafts an
 a running workload read into a file, golden-path:&lt;ref&gt; creates a service from
 a golden path. Values are typed: a file or a JSON object, never key=value.
 
+--explain &lt;path&gt; plans nothing: it explains the field at the path of the
+published block a golden-path:, catalog: or import: start pins, as pacto
+block get --detail schema --path does.
+
 ```
 pacto block plan <kind>[/<name>] [flags]
 ```
@@ -357,6 +386,9 @@ pacto block plan <kind>[/<name>] [flags]
 
   # The declarations alone
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
+
+  # Explain the storageGi parameter of the offering a catalog start pins, planning nothing
+  pacto block plan offering/postgresql --start catalog:ghcr.io/acme/catalog/postgresql:1.0.0@sha256:... --explain storageGi
 ```
 
 **Flags:**
@@ -367,6 +399,7 @@ pacto block plan <kind>[/<name>] [flags]
       --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref: k8s:<namespace>/<name> or a file
       --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft
       --environment-values stringArray   an environment's values as <environment>=<file>; repeat it for more
+      --explain string                   explain the field at this path of the block the start pins, planning nothing
       --from-draft string                accept this draft-<n> tag, signed by you
   -h, --help[=true|false]                help for plan
       --namespace string                 with workload:, the namespace of the workload
@@ -374,7 +407,7 @@ pacto block plan <kind>[/<name>] [flags]
   -o, --output string                    output: text, yaml (the declarations alone) or json (default "text")
       --owner string                     the team that owns the block; required on an offering's first acceptance and on a claim
       --registry string                  the registry the block is published to, as host/path
-      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref> or import:<ref>
+      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
       --version string                   the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
@@ -428,7 +461,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --registry string                  the registry the block is published to, as host/path
       --rekor-url string                 Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
       --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
-      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref> or import:<ref>
+      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>
       --timestamp-url string             timestamp authority to date the signature with
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
@@ -441,19 +474,56 @@ pacto block publish [<kind>[/<name>]] [flags]
 Runs the conformance suite on the block the reference pins: its identity and
 signature, a closed and bounded parameter space, tiers, defaults, sensitive
 values, outputs and requirements, composition and that the files of the
-block's own checks are in the bundle (Pacto never runs them). A check that
-does not run, or cannot be judged on what was read (a signature nobody
-verified), keeps the verdict incomplete, never passed. A failed check exits 1.
+block's own checks are in the bundle (Pacto never runs them). Then it
+renders every parameter at its minimum, default and maximum, re-applies and
+rolls back the render as a dry run and checks every object carries the
+block's labels; without a renderer or an applier those checks do not run,
+and a kind no adapter applies has no re-apply or rollback (n/a).
+
+With --intent (or --plan) and the arguments of pacto block plan, it tests
+the draft that plan would publish, refused when the plan moved since you
+reviewed it. --sandbox also starts a test instance that expires on its own.
+
+A check that does not run, or cannot be judged on what was read (a signature
+nobody verified), keeps the verdict incomplete, never passed. A failed check
+exits 1.
 
 ```
-pacto block test <oci://repo:version@digest> [flags]
+pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest> [flags]
+```
+
+**Examples:**
+
+```
+  # Test a published block
+  pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:...
+
+  # Test the plan you reviewed, and start a sandbox instance of it
+  pacto block test offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --intent sha256:... --sandbox
 ```
 
 **Flags:**
 
 ```
-  -h, --help[=true|false]   help for test
-  -o, --output string       output: text or json (default "text")
+      --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
+      --contribution-trust string        with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
+      --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref: k8s:<namespace>/<name> or a file
+      --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft
+      --environment-values stringArray   an environment's values as <environment>=<file>; repeat it for more
+      --from-draft string                accept this draft-<n> tag, signed by you
+  -h, --help[=true|false]                help for test
+      --intent string                    the intent digest of the plan you reviewed, to test its draft: a plan that moved is refused
+      --namespace string                 with workload:, the namespace of the workload
+      --offering string                  with external:, the platform offering the external system joins
+  -o, --output string                    output: text or json (default "text")
+      --owner string                     the team that owns the block; required on an offering's first acceptance and on a claim
+      --plan string                      the plan pacto block plan -o json printed, to test its draft
+      --registry string                  the registry the block is published to, as host/path
+      --sandbox[=true|false]             also start a test instance of the block that expires on its own
+      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>
+      --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
+      --values-json string               the values the change sets, as one JSON object
+      --version string                   the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
 ```
 
 ---

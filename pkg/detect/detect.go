@@ -30,8 +30,15 @@ const (
 	ConfigMapKey   = "detected.json"
 	FieldManager   = "pacto-detection"
 	ManagedByLabel = "app.kubernetes.io/managed-by"
-	ManagedBy      = "pacto-operator"
+	ManagedBy      = "pacto"
+	// LegacyManagedBy is the managed-by value releases before core 5 wrote;
+	// a reader still trusts it. ponytail: drop it at core 6.
+	LegacyManagedBy = "pacto-operator"
 )
+
+// IsManagedBy reports whether v is a managed-by value the operator writes,
+// the current one or the legacy one.
+func IsManagedBy(v string) bool { return v == ManagedBy || v == LegacyManagedBy }
 
 // StaleAfter is how old a Result may be before its rows read stale: three
 // detection intervals.

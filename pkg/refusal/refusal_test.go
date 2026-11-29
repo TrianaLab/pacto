@@ -210,7 +210,7 @@ func TestInfoCodesNeverRefuse(t *testing.T) {
 // TestNoRemovedCode: the codes one code per mistake removed (they were
 // never released) appear nowhere in the tree, CHANGELOGs aside.
 func TestNoRemovedCode(t *testing.T) {
-	removed := []string{"Offering" + "NotConsumable", "OFFERING_" + "NOT_CONSUMABLE", "Offering" + "Unknown", "Environment" + "NotFound", "DNSZone" + "NotAllowed"}
+	removed := []string{"Template" + "NameInvalid", "Template" + "NameTaken", "Offering" + "NotConsumable", "OFFERING_" + "NOT_CONSUMABLE", "Offering" + "Unknown", "Environment" + "NotFound", "DNSZone" + "NotAllowed"}
 	args := []string{"-C", "../..", "grep", "-n", "-w"}
 	for _, c := range removed {
 		args = append(args, "-e", c)

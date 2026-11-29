@@ -39,8 +39,6 @@ VersionRequired
 TemplateNotFound
 TemplateCatalogUnset
 TemplateCatalogUnavailable
-TemplateNameInvalid
-TemplateNameTaken
 TemplateSourceUnverified
 ServiceExists
 GoldenPathNotDeclared
@@ -53,6 +51,15 @@ OWNER_POLICY_UNVERIFIED
 OWNER_SIGNER_UNVERIFIED
 BlockRefNotPinned
 BlockCycle
+VersionInUse
+OfferingInUse
+GoldenPathInUse
+LadderInUse
+EnvironmentInUse
+CatalogInUse
+BlockInUse
+NameInvalid
+NameTaken
 VersionBumpRequired
 PublishSectionMissing
 SigningNeedsTransparencyLog
@@ -69,6 +76,7 @@ CheckoutNotClean
 ManifestRefused
 RawInfraInArtifact
 OtherEnvironmentValues
+ObjectNotLabeled
 OfferingNotAccepted
 DestructiveNeedsPerson
 ProviderCannotSatisfy
@@ -85,6 +93,13 @@ TierNotTunable
 OfferingAcceptanceUnknown
 ParameterRequired
 BlockSignatureUnverified
+OfferingWithoutProducer
+ProducerNotFound
+ProducerVersionMissing
+SlotRequired
+SlotTypeMismatch
+DefaultOutOfRange
+ParameterPrivileged
 NoPrincipal
 SelfPrincipal
 NotAPerson

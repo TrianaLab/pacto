@@ -7,16 +7,24 @@ See LICENSE file in the project root for full license text.
 
 package component
 
-import corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
+import (
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/selection"
+	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
+)
 
 // The labels every operator-managed component puts on its resources. The node
 // agent's NodeRuntimeObservations and Leases carry the same set (the core
-// module's kubesink writes them), so the values must not change.
+// module's kubesink writes them), so a reader matches them through Selector.
 const (
 	LabelManagedBy = "app.kubernetes.io/managed-by"
 	LabelComponent = "app.kubernetes.io/component"
 	LabelName      = "app.kubernetes.io/name"
-	ManagedByValue = "pacto-operator"
+	ManagedByValue = "pacto"
+	// LegacyManagedByValue is the managed-by value releases before core 5
+	// wrote. Readers still match it and Relabel moves it to ManagedByValue.
+	// ponytail: drop it, and the read-both window, at core 6.
+	LegacyManagedByValue = "pacto-operator"
 )
 
 // Labels are the standard labels on every resource of the component (its
@@ -30,9 +38,28 @@ func SelectorLabels(component, name string) map[string]string {
 	return map[string]string{LabelComponent: component, LabelName: name}
 }
 
-// Owned is the label set Prune matches to find what the component owns.
-func Owned(component string) map[string]string {
-	return map[string]string{LabelManagedBy: ManagedByValue, LabelComponent: component}
+// Owned is the selector Prune matches to find what the component owns,
+// written under either managed-by value.
+func Owned(component string) labels.Selector {
+	return Selector(map[string]string{LabelManagedBy: ManagedByValue, LabelComponent: component})
+}
+
+// Selector matches every label of set, where a managed-by label matches
+// both ManagedByValue and LegacyManagedByValue.
+func Selector(set map[string]string) labels.Selector {
+	s := labels.NewSelector()
+	for k, v := range set {
+		values := []string{v}
+		if k == LabelManagedBy {
+			values = []string{ManagedByValue, LegacyManagedByValue}
+		}
+		r, err := labels.NewRequirement(k, selection.In, values)
+		if err != nil {
+			panic(err) // the keys and values are the package's own constants
+		}
+		s = s.Add(*r)
+	}
+	return s
 }
 
 // RestrictedContainerSecurityContext is the security context of an

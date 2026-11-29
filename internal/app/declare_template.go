@@ -35,11 +35,11 @@ func (s *Service) InferredTemplate(ctx context.Context, baseURL, token, subject 
 	ref, ok := strings.CutPrefix(subject, fleet.TemplateSubjectPrefix)
 	ns, name, slash := strings.Cut(ref, "/")
 	if !ok || !slash || ns == "" || name == "" {
-		return nil, refusal.New(refusal.TemplateNameInvalid, subject, subject+" names no golden path: a catalog template is template:<namespace>/<name>")
+		return nil, refusal.New(refusal.NameInvalid, subject, subject+" names no golden path: a catalog template is template:<namespace>/<name>")
 	}
 	if !contract.ValidSlug(name) {
 		// The fold skips such a name, so it is never found: say why.
-		return nil, refusal.New(refusal.TemplateNameInvalid, subject, fmt.Sprintf("%q is no name a contract can carry: a golden path is named in lower-case letters, digits and dashes", name))
+		return nil, refusal.New(refusal.NameInvalid, subject, fmt.Sprintf("%q is no name a contract can carry: a golden path is named in lower-case letters, digits and dashes", name))
 	}
 	if baseURL == "" {
 		return nil, refusal.New(refusal.TemplateCatalogUnset, "--backstage-url", "accepting a template reads the Backstage catalog: pass --backstage-url (the reader token comes from PACTO_BACKSTAGE_TOKEN)").WithCLI(DeclareRequest{TemplateSubject: subject, Service: name}.templateCommand(""))
@@ -78,7 +78,7 @@ func (s *Service) InferredTemplate(ctx context.Context, baseURL, token, subject 
 func (pl *declarePlanner) fromTemplate(ctx context.Context) error {
 	t := pl.req.Template
 	if !contract.ValidSlug(t.Name) {
-		return refusal.New(refusal.TemplateNameInvalid, pl.req.TemplateSubject, fmt.Sprintf("%q is no name a contract can carry: a golden path is named in lower-case letters, digits and dashes", t.Name))
+		return refusal.New(refusal.NameInvalid, pl.req.TemplateSubject, fmt.Sprintf("%q is no name a contract can carry: a golden path is named in lower-case letters, digits and dashes", t.Name))
 	}
 	pl.plan.Service = t.Name
 	tags, err := pl.reg.Tags(ctx, pl.repo())
@@ -86,7 +86,7 @@ func (pl *declarePlanner) fromTemplate(ctx context.Context) error {
 		return refusal.New(refusal.RegistryUnreadable, pl.repo(), "listing the versions in "+pl.repo()+": "+err.Error())
 	}
 	if v := semver.Filter(tags); len(v) > 0 {
-		return refusal.New(refusal.TemplateNameTaken, pl.repo(), fmt.Sprintf("%s already holds %s %s: a template is accepted only into an empty repository; publish later versions of a golden path with pacto publish, "+
+		return refusal.New(refusal.NameTaken, pl.repo(), fmt.Sprintf("%s already holds %s %s: a template is accepted only into an empty repository; publish later versions of a golden path with pacto publish, "+
 			"or accept it with another --registry", pl.repo(), t.Name, v[0])).WithCLI("pacto publish <dir>")
 	}
 	pl.dir = filepath.Join(pl.scratch, t.Name)

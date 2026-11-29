@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -26,7 +27,7 @@ type blockArgs struct {
 
 // register adds the shared flags to f.
 func (a *blockArgs) register(f *pflag.FlagSet) {
-	f.StringVar(&a.start, "start", "", "where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref> or import:<ref>")
+	f.StringVar(&a.start, "start", "", "where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>")
 	f.StringVar(&a.values, "values", "", "a YAML or JSON file of the values the change sets (with golden-path: offering -> values)")
 	f.StringVar(&a.valuesJSON, "values-json", "", "the values the change sets, as one JSON object")
 	f.StringArrayVar(&a.envValues, "environment-values", nil, "an environment's values as <environment>=<file>; repeat it for more")
@@ -44,8 +45,9 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 }
 
 // parseBlockStart reads --start: <start>[:<ref>]. A wrap start reads the
-// running workload, as read, from a YAML or JSON file.
-func parseBlockStart(s, offering string) (*block.Start, error) {
+// running workload, as read, from a YAML or JSON file; a revision start
+// pins a digest of repo, the subject's repository.
+func parseBlockStart(s, offering, repo string) (*block.Start, error) {
 	name, ref, _ := strings.Cut(s, ":")
 	r := block.ParseRef(ref)
 	switch name {
@@ -61,6 +63,10 @@ func parseBlockStart(s, offering string) (*block.Start, error) {
 		return &block.Start{Catalog: &r}, nil
 	case "import":
 		return &block.Start{Import: &r}, nil
+	case "upgrade-origin":
+		return &block.Start{UpgradeOrigin: &r}, nil
+	case "revision":
+		return &block.Start{Revision: &block.Ref{Repo: repo, Digest: ref}}, nil
 	case "external":
 		return &block.Start{External: &block.ExternalRef{Identity: ref, Offering: offering}}, nil
 	case "wrap":
@@ -72,7 +78,7 @@ func parseBlockStart(s, offering string) (*block.Start, error) {
 	case "":
 		return nil, nil
 	}
-	return nil, refusal.New(refusal.ArgumentInvalid, "--start", "no start "+name+": use scratch, workload:, inferred:, wrap:, golden-path:, external:, catalog: or import:")
+	return nil, refusal.New(refusal.ArgumentInvalid, "--start", "no start "+name+": use scratch, workload:, inferred:, wrap:, golden-path:, external:, catalog:, import:, upgrade-origin: or revision:")
 }
 
 // readValues decodes a YAML or JSON file into out, through JSON so numbers
@@ -95,7 +101,7 @@ func readValues(path string, out any) error {
 func (a *blockArgs) change(subject string) (block.Change, error) {
 	kind, name, _ := strings.Cut(subject, "/")
 	c := block.Change{Kind: block.Kind(kind), Name: name, Registry: a.req.Registry, Version: a.req.Version, Owner: a.req.Owner}
-	start, err := parseBlockStart(a.start, a.req.Offering)
+	start, err := parseBlockStart(a.start, a.req.Offering, path.Join(c.Registry, name))
 	if err != nil {
 		return c, err
 	}
@@ -199,6 +205,7 @@ func viewOfPlan(p block.Plan) blockPlanView {
 
 func newBlockPlanCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	var a blockArgs
+	var explain string
 	cmd := &cobra.Command{
 		Use:   "plan <kind>[/<name>]",
 		Short: "Plan a change to a block: the exact declarations it would publish, writing nothing",
@@ -212,7 +219,11 @@ declare does), external:<identity> claims an external system, inferred:<ref>
 accepts an inferred offering (its contribution ref) or a golden path from a
 Backstage template (<namespace>/<name>), wrap:<file> drafts an offering from
 a running workload read into a file, golden-path:<ref> creates a service from
-a golden path. Values are typed: a file or a JSON object, never key=value.`,
+a golden path. Values are typed: a file or a JSON object, never key=value.
+
+--explain <path> plans nothing: it explains the field at the path of the
+published block a golden-path:, catalog: or import: start pins, as pacto
+block get --detail schema --path does.`,
 		Example: `  # Plan accepting the inferred offering postgresql
   pacto block plan offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform
 
@@ -220,12 +231,18 @@ a golden path. Values are typed: a file or a JSON object, never key=value.`,
   pacto block plan golden-path/invoices --start golden-path:ghcr.io/acme/paths/http:1.0.0@sha256:... --registry ghcr.io/acme --values values.yaml
 
   # The declarations alone
-  pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml`,
+  pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
+
+  # Explain the storageGi parameter of the offering a catalog start pins, planning nothing
+  pacto block plan offering/postgresql --start catalog:ghcr.io/acme/catalog/postgresql:1.0.0@sha256:... --explain storageGi`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := a.change(args[0])
 			if err != nil {
 				return err
+			}
+			if explain != "" {
+				return explainBlock(cmd, svc, v, d, &a, c, explain)
 			}
 			bc, err := a.caller(cmd, svc, d, c)
 			if err != nil {
@@ -236,7 +253,28 @@ a golden path. Values are typed: a file or a JSON object, never key=value.`,
 		},
 	}
 	a.register(cmd.Flags())
+	cmd.Flags().StringVar(&explain, "explain", "", "explain the field at this path of the block the start pins, planning nothing")
 	return cmd
+}
+
+// explainBlock prints the detail of the field at path of the published
+// block c's start pins (golden-path:, catalog: or import:), planning
+// nothing. An inferred: start names a contribution or a Backstage template,
+// never a published block, so it pins nothing to explain. A page with more
+// fields names the pacto block get command that reads the next.
+func explainBlock(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d deps, a *blockArgs, c block.Change, path string) error {
+	_, ref, _ := strings.Cut(a.start, ":")
+	switch c.Start.Name() {
+	case "golden-path", "catalog", "import":
+	default:
+		return refusal.New(refusal.ArgumentInvalid, "--explain", "--explain reads the published block a start pins: golden-path:, catalog: or import: <ref>; "+
+			"an inferred: start pins none, so explain its fields after accepting it with pacto block get <ref> --detail schema")
+	}
+	page, err := d.blockSchema(svc, cmd.Context(), ref, path, "", 0)
+	if err != nil {
+		return err
+	}
+	return printBlockSchema(cmd, v, a.output, page, "pacto block get "+ref+" --detail schema --path "+path+" --cursor ")
 }
 
 // printBlockPlan prints p: its declarations alone (-o yaml), the plan as

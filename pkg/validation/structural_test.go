@@ -1303,3 +1303,9 @@ func TestSchemaPublishWordingIsProviderNeutral(t *testing.T) {
 	}
 	walk("publish", schema["properties"].(map[string]any)["publish"])
 }
+
+func TestSchemaBytesOf(t *testing.T) {
+	if string(SchemaBytesOf("2.2")) != string(schemaV22Bytes) || SchemaBytesOf("9.9") != nil {
+		t.Fatal("SchemaBytesOf answers each version's own schema and nil for one it lacks")
+	}
+}

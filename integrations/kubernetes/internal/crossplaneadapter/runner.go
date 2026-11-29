@@ -138,12 +138,14 @@ func (r *Runner) Start(ctx context.Context) error {
 	}
 }
 
-// Tick posts the reports a previous tick could not, then applies the intents
+// Tick deletes the expired sandbox instances, posts the reports a previous
+// tick could not, then applies the intents
 // above the last applied seq in seq order, recording each seq once its
 // changes ran, and compares every wrapped workload still observe-only with
 // what runs. An error leaves the seq where it was, so the intent runs
 // again; what an earlier run already wrote it recognizes by its intent-seq.
 func (r *Runner) Tick(ctx context.Context) error {
+	r.sweepExpired(ctx)
 	r.flush(ctx)
 	if err := r.applyIntents(ctx); err != nil {
 		return err
@@ -273,6 +275,9 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 	obj, err := Render(c.ProvisionChange, c.Values, sch.classes, p.Service, p.Environment, p.Seq, p.Record, xrds)
 	if err != nil {
 		return err.Error(), nil
+	}
+	if why := cmp.Or(labelBlock(obj, c.ProvisionChange, p.Service, p.Environment, sch.version), labelExpires(obj, c.ProvisionChange)); why != "" {
+		return why, nil
 	}
 	ann := obj.GetAnnotations()
 	ann[AnnotationRevision], ann[AnnotationOfferingRef] = p.Revision, c.OfferingRepository+"@"+c.OfferingDigest

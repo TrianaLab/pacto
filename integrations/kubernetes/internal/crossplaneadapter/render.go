@@ -18,8 +18,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
+	"time"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -27,6 +29,7 @@ import (
 	k8svalidation "k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/xrdoffering"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 )
 
@@ -40,7 +43,14 @@ const (
 	LabelConfiguration = "pacto.trianalab.io/configuration"
 	LabelEnvironment   = "pacto.trianalab.io/environment"
 	LabelOffering      = "pacto.trianalab.io/offering"
+	// LabelExpires marks the object of a sandbox instance with when the
+	// adapter deletes it, in UTC as expiresLayout: a label value holds no
+	// colon, so RFC 3339 does not fit.
+	LabelExpires = "pacto.trianalab.io/expires"
 )
+
+// expiresLayout is the basic ISO 8601 form of LabelExpires.
+const expiresLayout = "20060102T150405Z"
 
 // The annotations of every object the adapter writes.
 const (
@@ -210,6 +220,44 @@ func Labels(change delivery.ProvisionChange, svc delivery.ServiceRef, env string
 		LabelEnvironment:   labelValue(env),
 		LabelOffering:      labelValue(change.Offering),
 	}
+}
+
+// labelBlock adds the kernel's labelling contract to obj, the object written
+// for the offering change pins at version, serving svc in env: the
+// managed-by, block, block-version, service and environment labels and the
+// source annotation. It answers why obj could not be labelled whole (a
+// version the offering does not declare), "" when it was.
+func labelBlock(obj *unstructured.Unstructured, change delivery.ProvisionChange, svc delivery.ServiceRef, env, version string) string {
+	b := block.Block{Ref: block.Ref{Repo: change.OfferingRepository, Digest: change.OfferingDigest}, Name: change.Offering, Version: version}
+	want := block.Labels(b, svc.Name, env)
+	for k, v := range want {
+		want[k] = labelValue(v)
+	}
+	labels, ann := obj.GetLabels(), obj.GetAnnotations()
+	maps.Copy(labels, want)
+	maps.Copy(ann, block.Annotations(b))
+	obj.SetLabels(labels)
+	obj.SetAnnotations(ann)
+	if refused := block.CheckLabels([]block.Object{obj.Object}, want); len(refused) > 0 {
+		return refused[0].Error()
+	}
+	return ""
+}
+
+// labelExpires adds LabelExpires to obj when change is a sandbox instance's,
+// and answers why it could not (an expires that is no RFC 3339 time).
+func labelExpires(obj *unstructured.Unstructured, change delivery.ProvisionChange) string {
+	if change.Expires == "" {
+		return ""
+	}
+	at, err := time.Parse(time.RFC3339, change.Expires)
+	if err != nil {
+		return "the change's expires is no RFC 3339 time: " + change.Expires
+	}
+	labels := obj.GetLabels()
+	labels[LabelExpires] = at.UTC().Format(expiresLayout)
+	obj.SetLabels(labels)
+	return ""
 }
 
 // labelValue is v when it is a label value, else a 16-hex hash of it (a

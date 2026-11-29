@@ -24,6 +24,7 @@ import (
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 )
@@ -68,14 +69,14 @@ type Resource struct {
 	Key  client.ObjectKey
 }
 
-// Prune deletes the listed resources that carry every label in owned, in the
+// Prune deletes the listed resources whose labels owned matches, in the
 // order given (callers list them in reverse order of creation).
 //
 // reader must be UNCACHED: a component that was never enabled was never granted
 // list/watch on these kinds, so a cached read would start an informer that can
 // never sync and would crashloop the manager. A Forbidden result is skipped for
 // the same reason — no RBAC means nothing was ever created here to delete.
-func Prune(ctx context.Context, name string, reader client.Reader, deleter client.Writer, owned map[string]string, resources []Resource) error {
+func Prune(ctx context.Context, name string, reader client.Reader, deleter client.Writer, owned labels.Selector, resources []Resource) error {
 	log := logf.FromContext(ctx).WithName(name)
 	for _, res := range resources {
 		if err := reader.Get(ctx, res.Key, res.Obj); err != nil {
@@ -89,7 +90,7 @@ func Prune(ctx context.Context, name string, reader client.Reader, deleter clien
 			}
 			return fmt.Errorf("failed to get %s: %w", res.Kind, err)
 		}
-		if labels := res.Obj.GetLabels(); !ownedBy(labels, owned) {
+		if !owned.Matches(labels.Set(res.Obj.GetLabels())) {
 			log.V(1).Info("Skipping resource not managed by us", "kind", res.Kind, "name", res.Key.Name)
 			continue
 		}
@@ -100,13 +101,4 @@ func Prune(ctx context.Context, name string, reader client.Reader, deleter clien
 		log.Info("Deleted resource", "kind", res.Kind, "name", res.Key.Name)
 	}
 	return nil
-}
-
-func ownedBy(labels, owned map[string]string) bool {
-	for k, v := range owned {
-		if labels[k] != v {
-			return false
-		}
-	}
-	return true
 }

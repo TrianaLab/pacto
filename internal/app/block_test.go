@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +12,8 @@ import (
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -102,24 +106,36 @@ func TestBlockStartParity(t *testing.T) {
 		}
 		wantParity(t, e.svc, legacy, p)
 	})
-	t.Run("inferred offering", func(t *testing.T) {
-		w := newOfferingWorld(t)
-		w.withOwnerPolicy(t)
-		from, _ := w.xbucket(t, 2)
-		base := claimBase(w.declareEnv)
-		base.Detected = w.detected
-		c := block.Change{Kind: block.KindOffering, Name: "xbucket", Registry: w.host + "/acme/offerings", Version: "1.0.0", Owner: "team-storage", Start: &block.Start{Inferred: ptr(block.ParseRef(from))}}
-		p, err := w.svc.BlockKernel().PlanChange(kernelCtx(t.Context(), base), c)
-		if err != nil {
-			t.Fatal(err)
-		}
-		wantParity(t, w.svc, w.offerReq(from), p)
-		w.login(personToken("admin@acme.com"))
-		r, err := w.svc.BlockKernel().Publish(kernelCtx(t.Context(), base), p, block.Approval{})
-		if err != nil || r.Repo != w.host+"/acme/offerings/xbucket" || r.Version != "1.0.0" || r.Digest == "" {
-			t.Fatalf("%+v %v", r, err)
-		}
-	})
+}
+
+// TestInferredOfferingHasObservedProducer: an offering started from what
+// the cluster runs names its producer as observed, plans as the legacy
+// offer does and publishes.
+func TestInferredOfferingHasObservedProducer(t *testing.T) {
+	w := newOfferingWorld(t)
+	w.withOwnerPolicy(t)
+	from, _ := w.xbucket(t, 2)
+	base := claimBase(w.declareEnv)
+	base.Detected = w.detected
+	c := block.Change{Kind: block.KindOffering, Name: "xbucket", Registry: w.host + "/acme/offerings", Version: "1.0.0", Owner: "team-storage", Start: &block.Start{Inferred: ptr(block.ParseRef(from))}}
+	p, err := w.svc.BlockKernel().PlanChange(kernelCtx(t.Context(), base), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantParity(t, w.svc, w.offerReq(from), p)
+	if got := string(p.Files[block.ProducersFile]); !strings.Contains(got, `name: "xbucket"`) || !strings.Contains(got, "observed: ") {
+		t.Fatalf("producers: %q", got)
+	}
+	// The draft carries the files the accept publishes, so the kernel judges
+	// the parameter space its configuration schema declares, never nothing.
+	if len(p.Files[DefaultContractPath]) == 0 || len(p.Files["configuration/provisioning.schema.json"]) == 0 {
+		t.Fatalf("draft files: %v", slices.Collect(maps.Keys(p.Files)))
+	}
+	w.login(personToken("admin@acme.com"))
+	r, err := w.svc.BlockKernel().Publish(kernelCtx(t.Context(), base), p, block.Approval{})
+	if err != nil || r.Repo != w.host+"/acme/offerings/xbucket" || r.Version != "1.0.0" || r.Digest == "" {
+		t.Fatalf("%+v %v", r, err)
+	}
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -208,7 +224,11 @@ func TestKernelRefusesUnregisteredStarts(t *testing.T) {
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.NoRegistry {
 		t.Fatal(err)
 	}
-	_, err = k.Publish(t.Context(), block.Plan{Kind: block.KindOffering, IntentDigest: "sha256:a", Change: block.Change{Start: &block.Start{Wrap: &block.WrapSource{}}}}, block.Approval{})
+	wrapped, err := k.PlanChange(t.Context(), wrapChange(3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = k.Publish(t.Context(), wrapped, block.Approval{})
 	if r, ok := refusal.As(err); !ok || !strings.Contains(r.Message, "pacto publish") {
 		t.Fatal(err)
 	}
@@ -278,18 +298,31 @@ func TestBlockRegistryResolve(t *testing.T) {
 // TestBlockTestThroughTheRealRegistry: pacto block test on the real
 // kernel, which verifies no signature yet, keeps check 1 not run and the
 // report incomplete, never failed; a block pinned by digest alone is judged
-// by the version it declares; an offering whose schema is a ref leaves the
+// by the version it declares; an offering that names no producer, or only
+// an observed one, leaves what its parameters set unknown, so check 2 is not
+// run with that reason; an offering whose schema is a ref leaves the
 // parameter checks not run.
 func TestBlockTestThroughTheRealRegistry(t *testing.T) {
 	e := newCreateEnv(t, nil)
 	k := e.svc.BlockKernel()
-	rep := k.Test(t.Context(), block.Ref{Repo: e.host + "/acme/postgresql", Digest: e.pg})
-	if rep.Verdict != block.VerdictIncomplete || rep.Checks[0].Verdict != block.VerdictNotRun || rep.Checks[0].Refusals[0].Code != refusal.BlockSignatureUnverified {
+	rep := k.Test(t.Context(), block.Ref{Repo: e.host + "/acme/postgresql", Digest: e.pg}, block.TestOptions{})
+	if rep.Verdict != block.VerdictIncomplete || rep.Checks[1].Verdict != block.VerdictNotRun || rep.Checks[1].Refusals[0].Code != refusal.OfferingWithoutProducer {
+		t.Fatalf("no producer: %+v", rep)
+	}
+	pg := e.publishBundle(t, e.host+"/acme/pg-observed", "17.0.0", map[string]string{
+		"pacto.yaml": "pactoVersion: \"2.5\"\nservice:\n  name: postgresql\n  version: 17.0.0\n  offering: postgresql\n" +
+			"configurations:\n  - name: provisioning\n    schema: configuration/provisioning.schema.json\n    required: true\n",
+		"configuration/provisioning.schema.json": pgSchema,
+		block.ProducersFile:                      "producers:\n  - {name: postgresql, observed: \"k8s:db/postgresql\"}\n",
+	}, nil)
+	rep = k.Test(t.Context(), block.Ref{Repo: e.host + "/acme/pg-observed", Digest: pg}, block.TestOptions{})
+	if rep.Verdict != block.VerdictIncomplete || rep.Checks[0].Verdict != block.VerdictNotRun || rep.Checks[0].Refusals[0].Code != refusal.BlockSignatureUnverified ||
+		rep.Checks[1].Verdict != block.VerdictNotRun || rep.Checks[1].Refusals[0].Code != refusal.OfferingSchemaOpen {
 		t.Fatalf("%+v", rep)
 	}
 	d := e.publishBundle(t, e.host+"/acme/refd", "1.0.0", map[string]string{
 		"pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: refd, version: 1.0.0, offering: refd}\nconfigurations:\n  - {name: p, ref: \"oci://reg.io/acme/base:1.0.0\"}\n"}, nil)
-	rep = k.Test(t.Context(), block.Ref{Repo: e.host + "/acme/refd", Version: "1.0.0", Digest: d})
+	rep = k.Test(t.Context(), block.Ref{Repo: e.host + "/acme/refd", Version: "1.0.0", Digest: d}, block.TestOptions{})
 	for _, c := range rep.Checks[1:5] {
 		if c.Verdict != block.VerdictNotRun {
 			t.Errorf("ref schema: check %d %s", c.Check, c.Verdict)
@@ -325,6 +358,88 @@ func TestBlockRegistryResolveServices(t *testing.T) {
 		t.Fatal("a missing bundle read")
 	}
 }
+
+// TestBlockRegistryHead: Head is the digest of a repository's newest
+// version, "" for a repository the registry does not hold or one with no
+// version tag; a listing that fails, or a listed tag it does not serve, is
+// an error. A published
+// producers file reads as producer requirements.
+func TestBlockRegistryHead(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	d := e.publishBundle(t, e.host+"/acme/web", "1.0.0", map[string]string{
+		"pacto.yaml":     "pactoVersion: \"2.5\"\nservice: {name: web, version: 1.0.0, offering: web}\n",
+		"producers.yaml": "producers:\n  - {name: aws, observed: k8s:crossplane-system/aws}\n"}, nil)
+	g := blockRegistry{e.svc}
+	if got, err := g.Head(t.Context(), e.host+"/acme/web"); err != nil || got != d {
+		t.Fatalf("%q %v", got, err)
+	}
+	if got, err := g.Head(t.Context(), e.host+"/acme/none"); err != nil || got != "" {
+		t.Fatalf("%q %v", got, err)
+	}
+	b, err := g.Resolve(t.Context(), block.Ref{Repo: e.host + "/acme/web", Digest: d})
+	if err != nil || len(b.Requires) != 1 || b.Requires[0].Kind != block.RequirementProducer || b.Requires[0].Observed != "k8s:crossplane-system/aws" {
+		t.Fatalf("%+v %v", b.Requires, err)
+	}
+	with := func(reg publish.Registry) context.Context {
+		return WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Store: reg}})
+	}
+	real := e.svc.store(DeclareRequest{})
+	if got, err := g.Head(with(untagged{real}), e.host+"/acme/web"); err != nil || got != "" {
+		t.Fatalf("untagged: %q %v", got, err)
+	}
+	// A tag listed whose manifest the registry does not serve is a read that
+	// failed, never a repository with no version.
+	if _, err := g.Head(with(&faultyRegistry{Registry: real, vanish: "1.0.0"}), e.host+"/acme/web"); err == nil {
+		t.Fatal("a vanished tag read as no version")
+	}
+	if _, err := g.Head(with(&faultyRegistry{Registry: real, tags: errors.New("timeout")}), e.host+"/acme/web"); err == nil {
+		t.Fatal("a failed listing read as no repository")
+	}
+	if _, err := g.Head(with(&faultyRegistry{Registry: real, head: errors.New("timeout")}), e.host+"/acme/web"); err == nil {
+		t.Fatal("a failed head read as no version")
+	}
+	// A digest the registry answers missing wraps block.ErrNotFound, so a
+	// producer there is missing, never unreadable.
+	if _, err := g.Resolve(t.Context(), block.Ref{Repo: e.host + "/acme/web", Digest: "sha256:" + strings.Repeat("0", 64)}); !errors.Is(err, block.ErrNotFound) {
+		t.Fatalf("missing digest: %v", err)
+	}
+}
+
+// TestBlockRegistryPrevious: Previous is the newest version below the one
+// asked for, pinned by digest, none below the first; a failed listing or
+// head is the store's error.
+func TestBlockRegistryPrevious(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	files := func(v string) map[string]string {
+		return map[string]string{"pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: web, version: " + v + ", offering: web}\n"}
+	}
+	d1 := e.publishBundle(t, e.host+"/acme/web", "1.0.0", files("1.0.0"), nil)
+	e.publishBundle(t, e.host+"/acme/web", "1.1.0", files("1.1.0"), nil)
+	g, repo := blockRegistry{e.svc}, e.host+"/acme/web"
+	if got, err := g.Previous(t.Context(), block.Ref{Repo: repo, Version: "1.1.0"}); err != nil || got != (block.Ref{Repo: repo, Version: "1.0.0", Digest: d1}) {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if got, err := g.Previous(t.Context(), block.Ref{Repo: repo, Version: "1.0.0"}); err != nil || got.Digest != "" {
+		t.Fatalf("first: %+v %v", got, err)
+	}
+	with := func(reg publish.Registry) context.Context {
+		return WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Store: reg}})
+	}
+	real := e.svc.store(DeclareRequest{})
+	for _, reg := range []publish.Registry{&faultyRegistry{Registry: real, tags: errors.New("timeout")}, &faultyRegistry{Registry: real, head: errors.New("timeout")}} {
+		if _, err := g.Previous(with(reg), block.Ref{Repo: repo, Version: "1.1.0"}); err == nil {
+			t.Fatal("a failed read answered no version before")
+		}
+	}
+	if got, err := g.Previous(with(&faultyRegistry{Registry: real, vanish: "1.0.0"}), block.Ref{Repo: repo, Version: "1.1.0"}); err != nil || got.Digest != "" {
+		t.Fatalf("vanished: %+v %v", got, err)
+	}
+}
+
+// untagged is a registry whose repositories hold no version tag.
+type untagged struct{ publish.Registry }
+
+func (untagged) Tags(context.Context, string) ([]string, error) { return []string{"latest"}, nil }
 
 // TestBlockRegistryList: the organization index lists the newest version
 // of each service, paged and filtered by kind; an index that is not there,
@@ -398,6 +513,41 @@ func TestKernelDeclareEntryPoints(t *testing.T) {
 	moved := req
 	moved.IntentDigest = "sha256:00"
 	testKernelDeclareRuns(t, e, req, moved)
+}
+
+// TestDeclareDigestIsOneAcrossSurfaces: a claim naming a repository that
+// already holds a version plans one intent digest whether pacto claim
+// (KernelPlanDeclare) or pacto_declare and the dashboard (PlanDeclare)
+// planned it, and the command either hands out runs without PlanStale.
+func TestDeclareDigestIsOneAcrossSurfaces(t *testing.T) {
+	e := newDeclareEnv(t)
+	e.withOwnerPolicy(t)
+	e.claimed(t)
+	e.svc.BundleStore = oci.NewClient(anonymous, oci.WithInsecureRegistries(e.host))
+	req := e.claimReq("billing")
+	req.Name = "stripe"
+	raw, _, err := e.svc.PlanDeclare(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kp, err := e.svc.KernelPlanDeclare(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kp.IntentDigest != raw.IntentDigest || raw.IntentDigest == "" {
+		t.Fatalf("kernel %q, legacy %q: %v", kp.IntentDigest, raw.IntentDigest, err)
+	}
+	req.IntentDigest = raw.IntentDigest
+	// The engine's own failure at the write stands.
+	reg := e.svc.sys.publishRegistry
+	e.svc.sys.publishRegistry = func() publish.Registry { return writeFails{e.reg} }
+	if _, err := e.svc.KernelDeclare(t.Context(), req); err == nil {
+		t.Fatal("a refused write published")
+	}
+	e.svc.sys.publishRegistry = reg
+	if _, err := e.svc.KernelDeclare(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // testKernelDeclareRuns: a moved intent is refused, a person's login
