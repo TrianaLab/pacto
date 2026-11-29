@@ -1,0 +1,7 @@
+kind: Producer
+name: function-patch-and-transform
+version: 0.8.2
+spec:
+  type: function
+  package: xpkg.upbound.io/crossplane-contrib/function-patch-and-transform@sha256:4b2a000000000000000000000000000000000000000000000000000000000000
+  install: [{member: hub}]

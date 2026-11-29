@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -71,7 +70,7 @@ func (k *Kernel) schemaRead(ctx context.Context, spec KindSpec, c Change) []refu
 	if spec.Schema == nil {
 		return nil
 	}
-	t := Target{Ref: Ref{Repo: path.Join(c.Registry, c.Name), Version: c.Version}}
+	t := Target{Ref: Ref{Repo: repoOf(c.Kind, c.Registry, c.Name), Version: c.Version}}
 	if c.Edit != nil && c.Edit.Block != nil {
 		t.Ref = *c.Edit.Block
 	}

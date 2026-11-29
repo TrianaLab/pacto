@@ -78,6 +78,7 @@ jobs:
               - 'pkg/runtimefacts/**'
               - 'pkg/capability/**'
               - 'pkg/block/**'
+              - 'pkg/producer/**'
               - 'pkg/catalog/**'
               - 'pkg/contract/**'
               - 'pkg/delivery/**'
@@ -188,6 +189,7 @@ jobs:
               # imports and fails when a package is missing.
               - 'pkg/capability/**'
               - 'pkg/block/**'
+              - 'pkg/producer/**'
               - 'pkg/catalog/**'
               - 'pkg/contract/**'
               - 'pkg/delivery/**'

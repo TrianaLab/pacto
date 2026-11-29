@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"path"
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -23,7 +22,7 @@ func removes(c Change) bool { return c.Action == ActionDelete || c.Action == Act
 // in-use code when anything uses it, when the kind cannot tell yet and
 // when the uses could not be read: unknown is never "not in use".
 func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) *refusal.Refusal {
-	r := Ref{Repo: path.Join(c.Registry, c.Name), Version: c.Version}
+	r := Ref{Repo: repoOf(c.Kind, c.Registry, c.Name), Version: c.Version}
 	code := cmp.Or(spec.InUseCode, refusal.ArgumentInvalid)
 	if spec.InUse == nil {
 		return refusal.New(code, r.String(), "Pacto cannot check what uses a "+string(spec.Kind)+" block yet, so "+r.String()+" is not deleted or retired")
@@ -88,7 +87,7 @@ func (k *Kernel) head(ctx context.Context, c Change) (string, *refusal.Refusal) 
 	if c.Registry == "" || c.Name == "" || k.o.Registry == nil {
 		return "", nil
 	}
-	repo := path.Join(c.Registry, c.Name)
+	repo := repoOf(c.Kind, c.Registry, c.Name)
 	head, err := k.o.Registry.Head(ctx, repo)
 	if err != nil {
 		return "", refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+": "+err.Error()+"; whether the block moved since the plan is unknown")
@@ -151,7 +150,7 @@ func (k *Kernel) swap(ctx context.Context, pl Planner, p Plan) (Plan, error) {
 	carried := p.plannerIntent != ""
 	switch {
 	case carried && p.BaseDigest != base:
-		return p, stale(fmt.Sprintf("the head of %s moved from %s to %s since the plan", path.Join(p.Change.Registry, p.Change.Name),
+		return p, stale(fmt.Sprintf("the head of %s moved from %s to %s since the plan", repoOf(p.Change.Kind, p.Change.Registry, p.Change.Name),
 			cmp.Or(p.BaseDigest, "none"), cmp.Or(base, "none")))
 	case folded(raw, base) != p.IntentDigest:
 		return p, stale("the block or its head moved since the plan you passed")

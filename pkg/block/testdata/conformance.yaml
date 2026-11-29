@@ -308,12 +308,12 @@ rows:
     kind: n/a
   - name: block in use
     fixture: ""
-    input: "deleting a producer an offering names in producers.yaml"
+    input: "deleting a producer an offering names in producers.yaml (Kernel.PlanChange, and again at Kernel.Publish)"
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: 515-S5b"
-    publish: "pending: 515-S5b"
+    plan: BlockInUse
+    publish: BlockInUse
     admission: n/a
     after_apply: n/a
     kind: n/a
@@ -361,3 +361,13 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: producer package not digest pinned
+    fixture: ""
+    input: "a producer declaration whose spec.package names a tag and no sha256 digest (the producer kind's own check at Kernel.PlanChange and in pacto block test)"
+    form: "pending: #600"
+    mcp: "pending: 510-S10"
+    check: n/a
+    plan: BlockRefNotPinned
+    admission: "pending: 515-S5b P6"
+    after_apply: n/a
+    kind: "pending: 515-S5b P11"

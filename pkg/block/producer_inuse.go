@@ -1,0 +1,78 @@
+package block
+
+import (
+	"context"
+	"errors"
+	"path"
+
+	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// producerWrites is the object kinds the producer installer writes.
+func producerWrites() []GVK {
+	var out []GVK
+	for _, g := range producer.Writes() {
+		out = append(out, GVK(g))
+	}
+	return out
+}
+
+// producerDocCheck: the producer declaration parses against its closed
+// schema and passes producer.Check.
+func producerDocCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
+	d, err := producer.Parse(b.Files[producer.File])
+	if err != nil {
+		return []refusal.Refusal{*refusal.New(refusal.ContractInvalid, producer.File, err.Error())}
+	}
+	return producer.Check(d)
+}
+
+// producerInUse is every offering whose producers file names the
+// producer's repository, read from the registry listing page by page. A
+// listing that could not be read whole answers the error, never "not in
+// use".
+func producerInUse(ctx context.Context, k *Kernel, r Ref) ([]Use, error) {
+	var uses []Use
+	for cursor := ""; ; {
+		page, err := k.List(ctx, ListQuery{Kind: KindOffering, Cursor: cursor})
+		if err != nil {
+			return uses, err
+		}
+		if page.Partial != "" {
+			return uses, errors.New("the offerings were read partially: " + page.Partial)
+		}
+		for _, b := range page.Blocks {
+			if namesRepo(b, r.Repo) {
+				uses = append(uses, Use{Place: "offering " + b.Name})
+			}
+		}
+		switch page.Next {
+		case "":
+			return uses, nil
+		case cursor:
+			return uses, errors.New("the offering listing did not advance past " + cursor)
+		}
+		cursor = page.Next
+	}
+}
+
+// repoOf is the repository a block of kind named name is published at
+// under registry: a producer under platform/producers, any other kind at
+// its name.
+func repoOf(kind Kind, registry, name string) string {
+	if kind == KindProducer {
+		return producer.Repository(registry, name)
+	}
+	return path.Join(registry, name)
+}
+
+// namesRepo is whether b requires a producer published at repo.
+func namesRepo(b Block, repo string) bool {
+	for _, q := range b.Requires {
+		if q.Kind == RequirementProducer && q.Ref != "" && ParseRef(q.Ref).Repo == repo {
+			return true
+		}
+	}
+	return false
+}

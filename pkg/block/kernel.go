@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -327,7 +326,7 @@ func (k *Kernel) nameTaken(ctx context.Context, c Change) []refusal.Refusal {
 	if c.Start == nil || c.Registry == "" || c.Name == "" || k.o.Registry == nil {
 		return nil
 	}
-	repo := path.Join(c.Registry, c.Name)
+	repo := repoOf(c.Kind, c.Registry, c.Name)
 	head, err := k.o.Registry.Head(ctx, repo)
 	if err != nil {
 		return []refusal.Refusal{*refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+": "+err.Error()+"; whether the name is free is unknown")}
@@ -367,17 +366,24 @@ func (k *Kernel) producersOf(ctx context.Context, p Plan) []refusal.Refusal {
 	return out
 }
 
-// checkDraft holds the parameters plan p drafts to the suite's parameter
-// checks, bindings included, and adds ParameterPrivileged to the codes that
-// need a person when one exposes a field that grants access.
+// checkDraft holds the draft plan p would publish to its kind's own suite
+// checks that need no port, and the parameters it drafts to the suite's
+// parameter checks, bindings included; it adds ParameterPrivileged to the
+// codes that need a person when one exposes a field that grants access.
 func (k *Kernel) checkDraft(ctx context.Context, spec KindSpec, p *Plan) []refusal.Refusal {
 	draft := draftOf(*p)
+	var out []refusal.Refusal
+	for _, c := range spec.Suite {
+		if c.run != nil {
+			out = append(out, c.run(ctx, k, draft)...)
+		}
+	}
 	if draft.Params == nil {
-		return nil
+		return out
 	}
 	_, person := checkBindings(ctx, k, spec, draft)
 	p.NeedsPerson = append(p.NeedsPerson, person...)
-	return CheckParams(ctx, k, draft)
+	return append(out, CheckParams(ctx, k, draft)...)
 }
 
 // checkEdit is block.Check over the values c's edit gives the block they

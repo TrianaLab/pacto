@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -92,7 +93,11 @@ func Kinds() []KindSpec {
 		pending(KindSettings, SchemaSettings, "", "511-S9"),
 		pending(KindAdoption, SchemaContract, refusal.BlockInUse, "511-S9"),
 		pending(KindSource, SchemaConnector, refusal.BlockInUse, "515-S14"),
-		pending(KindProducer, SchemaProducerCRD, refusal.BlockInUse, "515-S5b"),
+		{Kind: KindProducer, Document: producer.SchemaBytes(), Adapter: "producer-installer", Person: destructive, SchemaSource: SchemaProducerCRD,
+			Suite: []SuiteCheck{{n: 15, name: "producer document", run: producerDocCheck}}, InUse: producerInUse, InUseCode: refusal.BlockInUse,
+			Writes: producerWrites(), AuditPredicate: predicateSigned,
+			NA: map[string]string{"Schema": "the producer schema resolver: 515-S5b P3", "Bindings": "a producer has no consumer parameters",
+				"RBAC": "the installer's ClusterRole is fixed by the chart (KB-S5-2); the generated grant is the cloud policy"}},
 		pending(KindClusterMember, SchemaChartValues, refusal.BlockInUse, "515-S14"),
 		pending(KindCatalog, SchemaConnector, refusal.CatalogInUse, "515-S14"),
 		pending(KindPlacement, SchemaSettings, refusal.EnvironmentInUse, "511-S9"),
