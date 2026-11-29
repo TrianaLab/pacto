@@ -104,6 +104,10 @@ type PlanInput struct {
 	To        Revision
 	// Snapshot is the operational graph the impact pre-gate projects onto.
 	Snapshot *fleet.FleetSnapshot
+	// StatusValues are the configuration values the listed Pactos' status
+	// records, by revision digest and configuration name (see
+	// [StatusValues]): another service's revision in Snapshot carries none.
+	StatusValues map[string]map[string]map[string]any
 	// Class is the actor class of whoever raises the operation.
 	Class ActorClass
 	// RequireOwnerTeam is the promoter's ClassPolicy.RequireOwnerTeam: the

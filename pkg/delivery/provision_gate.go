@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -304,8 +305,11 @@ func parameterNotes(r validation.ResolvedConfigRef, refs validation.ConfigRefs, 
 // closed against the installation's domains that another service already
 // holds in the Stage's environment: a verified, current report of a
 // resource of the same offering whose configuration, in the holder's
-// revision the snapshot carries, sets the same host at the same field. A
-// holder whose values cannot be read, or reports read in part, is Unknown.
+// revision, sets the same host at the same field. A holder whose values
+// cannot be read, whose report of the host is stale, or reports read in
+// part, is Unknown. The holder is named only in the Stage's own namespace:
+// elsewhere it may be a service the requester may not see, so it is
+// "another service", and the Unknowns are counted, never named.
 func heldNotes(in PlanInput, r validation.ResolvedConfigRef, values any) []note {
 	doc, why := validation.OfferingSchema(r)
 	hosts := validation.AllowedValues(doc, values, schemax.AllowedDomains)
@@ -319,24 +323,37 @@ func heldNotes(in PlanInput, r validation.ResolvedConfigRef, values any) []note 
 	}
 	repo, _, _ := contract.SplitOCIRef(r.Ref)
 	var out []note
-	for _, rep := range currentReports(in.Snapshot, "") {
+	unread := map[fleet.ServiceKey]bool{}
+	for _, rep := range observedReports(in.Snapshot, "") {
 		if rep.Environment != env || rep.Kind != "configuration" || ownReport(in, rep) || rep.Provider != path.Base(repo) && rep.Provider != r.Offering.Service.Offering {
 			continue
 		}
-		name := "another service you may not see"
-		if in.Snapshot.Services[rep.ServiceKey] != nil {
-			name = rep.Service
-		}
-		held, ok := holderValues(in.Snapshot, rep)
+		held, ok := holderValues(in, rep)
 		if !ok {
-			out = append(out, note{result: Unknown, next: "ask the team of " + name + " which host it holds",
-				msg: subject + ": Pacto cannot read which host " + name + " holds in " + env})
+			unread[rep.ServiceKey] = true
 			continue
 		}
-		for _, h := range heldOf(hosts, validation.AllowedValues(doc, held, schemax.AllowedDomains)) {
+		taken := heldOf(hosts, validation.AllowedValues(doc, held, schemax.AllowedDomains))
+		if len(taken) > 0 && in.Snapshot.ReportStale(rep.ObservedAt) {
+			unread[rep.ServiceKey] = true // it held the host when it last reported
+			continue
+		}
+		name := "another service"
+		if ns, _, _ := strings.Cut(objectOf(rep.ExternalRef), "/"); ns == in.Namespace && in.Snapshot.Services[rep.ServiceKey] != nil {
+			name = rep.Service
+		}
+		for _, h := range taken {
 			out = append(out, note{Fail, refusal.HostNotAllowed, "use another host, or ask the team of " + name + " to release it",
 				subject + ": " + strings.Join(h.Path, ".") + ": host " + h.Value + " is held by " + name + " in " + env})
 		}
+	}
+	if n := len(unread); n > 0 {
+		who := strconv.Itoa(n) + " other services hold"
+		if n == 1 {
+			who = "1 other service holds"
+		}
+		out = append(out, note{result: Unknown, next: "a person checks which hosts the other services of " + r.Offering.Service.Offering + " hold in " + env,
+			msg: subject + ": Pacto cannot read which host " + who + " in " + env + ", or its last report of it is stale"})
 	}
 	return out
 }
@@ -355,13 +372,16 @@ func heldOf(hosts, held []validation.AllowedValue) []validation.AllowedValue {
 }
 
 // holderValues is the values the revision rep names sets for rep's
-// configuration, from the snapshot: false when the snapshot does not carry
-// that revision's contract or the configuration.
+// configuration: from the snapshot when it carries that revision's bundle,
+// else as the holder's Pacto status records them; false when neither does.
 // ponytail: the configuration's own values; an environment changes only
 // tunable fields, so a contract-tier host is exact and a tunable one is
 // read from its default until the snapshot carries environment values.
-func holderValues(snap *fleet.FleetSnapshot, rep fleet.ProvisioningRecord) (map[string]any, bool) {
-	for _, rev := range snap.Revisions {
+func holderValues(in PlanInput, rep fleet.ProvisioningRecord) (map[string]any, bool) {
+	if vals, ok := in.StatusValues[rep.Digest][rep.Name]; ok {
+		return vals, true
+	}
+	for _, rev := range in.Snapshot.Revisions {
 		if rev.ServiceKey != rep.ServiceKey || rev.Digest != rep.Digest || rev.Contract == nil {
 			continue
 		}

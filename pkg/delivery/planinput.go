@@ -181,6 +181,7 @@ func assembleProvision(ctx context.Context, src PlanSources, in PlanInput, stage
 	if in.ProvisionedWhy = why; why != "" {
 		col.Limitations = []fleet.Limitation{{Code: "PROVISIONING_UNREADABLE", Source: ProvisionedSourceID, Message: "the provisioning reports were read in part: " + why}}
 	}
+	in.StatusValues = StatusValues(pactos)
 	in.Snapshot, err = Snapshot(ctx, pactos, listErr, []Revision{in.From, in.To}, now, Members{},
 		fleet.NewMemorySource(ProvisionedSourceID, fleet.SourceKindEvidenceHTTP, col))
 	return in, err

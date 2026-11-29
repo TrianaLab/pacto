@@ -1,9 +1,11 @@
 package delivery
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -121,22 +123,42 @@ func TestGateRefusesHostHeldByAnotherService(t *testing.T) {
 	if v := parametersOf(t, in); v.Result != Pass {
 		t.Fatalf("free host: %+v", v)
 	}
-	// A holder outside the caller's view is counted, never named.
-	in = exposureIn(map[string]any{"host": "invoices.apps.acme.io"}, acmeLists)
-	holder(&in, map[string]any{"host": "invoices.apps.acme.io"})
-	in.Snapshot.Services = map[fleet.ServiceKey]*fleet.ServiceRecord{}
-	if v := parametersOf(t, in); v.Result != Fail || strings.Contains(v.Message, "billing") {
-		t.Fatalf("hidden holder: %+v", v)
+	// A holder outside the caller's view, or in another namespace of a
+	// snapshot holding every Pacto, refuses without its name: neither the
+	// verdict nor the provision-refusal record names it.
+	for _, hide := range []func(*PlanInput){
+		func(in *PlanInput) { in.Snapshot.Services = map[fleet.ServiceKey]*fleet.ServiceRecord{} },
+		func(in *PlanInput) { in.Namespace = "team-orders" },
+	} {
+		in = exposureIn(map[string]any{"host": "invoices.apps.acme.io"}, acmeLists)
+		holder(&in, map[string]any{"host": "invoices.apps.acme.io"})
+		hide(&in)
+		p := planOf(in)
+		v := verdictOf(t, p, GateParameters)
+		op := OperationObject{Spec: OperationSpec{Type: TypeProvision, Stage: "invoices-staging", Params: Params{To: "oci://reg.example/pactos/invoices@" + c2}}}
+		op.Status.Outcome, op.Status.Verdicts = Rejected, p.Verdicts
+		r, _ := ProvisionRefusalOf(ServiceRef{Name: "invoices"}, op)
+		if v.Result != Fail || !strings.Contains(v.Message, "held by another service in staging") || strings.Contains(v.Message, "billing") || strings.Contains(strings.Join(r.Refused, " "), "billing") {
+			t.Fatalf("hidden holder: %+v %+v", v, r.Refused)
+		}
 	}
-	// The holder's values cannot be read: Unknown.
+	// The holder's values cannot be read: Unknown, counted, never named.
 	in = exposureIn(map[string]any{"host": "invoices.apps.acme.io"}, acmeLists)
 	holder(&in, nil)
 	for _, revs := range []map[fleet.RevisionKey]*fleet.ContractRevision{nil, {"billing@" + c1: {ServiceKey: fleet.NewServiceKey("billing"), Digest: c1,
 		Contract: &contract.Contract{Configurations: []contract.Configuration{{Name: "edge"}}}}, "orders@" + c2: {ServiceKey: fleet.NewServiceKey("orders"), Digest: c2}}} {
 		in.Snapshot.Revisions = revs
-		if v := parametersOf(t, in); v.Result != Unknown || !strings.Contains(v.Message, "cannot read which host billing holds") {
+		if v := parametersOf(t, in); v.Result != Unknown || !strings.Contains(v.Message, "cannot read which host 1 other service holds in staging") || strings.Contains(v.Message+v.Citation["next"], "billing") {
 			t.Fatalf("unreadable holder: %+v", v)
 		}
+	}
+	// A stale report of the same host: Pacto cannot tell whether it still
+	// holds it, so Unknown, never a free host.
+	in = exposureIn(map[string]any{"host": "invoices.apps.acme.io"}, acmeLists)
+	holder(&in, map[string]any{"host": "invoices.apps.acme.io"})
+	in.Snapshot.Provisioning[0].ObservedAt = now.Add(-30 * 24 * time.Hour)
+	if v := parametersOf(t, in); v.Result != Unknown || !strings.Contains(v.Message, "last report of it is stale") {
+		t.Fatalf("stale holder: %+v", v)
 	}
 	// The environment's provisioning evidence is unread: Unknown.
 	in = exposureIn(map[string]any{"host": "invoices.apps.acme.io"}, acmeLists)
@@ -166,5 +188,31 @@ func TestGateRecordCarriesRuleCode(t *testing.T) {
 	}
 	if st, _, err := OpenProvisionRefusal(b, func([]byte) error { return nil }); err != nil || st.Predicate.Codes[0] != refusal.HostNotAllowed {
 		t.Fatalf("open %+v %v", st, err)
+	}
+}
+
+// TestGateReadsHolderFromPactoStatus: the promoter's snapshot rebuilds
+// another service's revision from its Pacto status, with no
+// configurations; the host it holds is read from the values that status
+// records, so the held-host refusal fires on the production path.
+func TestGateReadsHolderFromPactoStatus(t *testing.T) {
+	var p PactoView
+	raw := `{"metadata":{"namespace":"team-billing","name":"billing"},"status":{"contract":{"serviceName":"billing","version":"1.0.0"},
+"evaluatedRevision":{"contractDigest":"` + c1 + `"},
+"configurations":[{"name":"route","valueKeys":["host"],"properties":[{"key":"host","value":"invoices.apps.acme.io","type":"string"}]},
+{"name":"nested","valueKeys":["tls"],"properties":[{"key":"tls","value":"map[host:x]","type":"object"}]},
+{"name":"schema-only","properties":[{"key":"host","type":"string"}]}]}}`
+	if err := json.Unmarshal([]byte(raw), &p); err != nil {
+		t.Fatal(err)
+	}
+	vals := StatusValues([]PactoView{p, {}})
+	if len(vals[c1]) != 1 || vals[c1]["route"]["host"] != "invoices.apps.acme.io" {
+		t.Fatalf("status values = %+v", vals)
+	}
+	in := exposureIn(map[string]any{"host": "invoices.apps.acme.io"}, acmeLists)
+	holder(&in, nil)
+	in.Snapshot.Revisions, in.StatusValues = nil, vals
+	if v := parametersOf(t, in); v.Result != Fail || !strings.Contains(v.Message, "is held by billing in staging") {
+		t.Fatalf("got %+v", v)
 	}
 }
