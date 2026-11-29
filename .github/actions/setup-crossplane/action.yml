@@ -14,16 +14,22 @@ runs:
       env:
         # Bump these two together. The CLI (github.com/crossplane/cli) ships
         # from cli.crossplane.io; releases.crossplane.io serves the core binary
-        # under the same name, which has no xpkg. The digest is the binary's
-        # own sha256: the .sha256 published beside it does not match it.
+        # under the same name, which has no xpkg. Install from the release
+        # bundle and pin its published checksum (bundle/linux_amd64/
+        # crossplane-cli.tar.gz.sha256). The bare bin/ binary's .sha256 is
+        # computed in the nix postInstall, before fixup rewrites the binary,
+        # so it never matches; the bundle checksum is taken after fixup.
         CROSSPLANE_VERSION: v2.4.1
-        CROSSPLANE_SHA256_AMD64: 963ae072cbf32a58c5bb4ec6d2490d2236b33ccb739da527d338a6251a75a1b6
+        CROSSPLANE_BUNDLE_SHA256_AMD64: d533f5475aa1ea94f147b9abc0eda0c9575b4599cdc62f7ef25e496f2629fa07
       run: |
         set -euo pipefail
         [ "$(uname -m)" = x86_64 ] || { echo "::error::no pinned crossplane build for runner arch $(uname -m)"; exit 1; }
-        bin="$RUNNER_TEMP/crossplane"
-        curl -sSfL --retry 4 --retry-all-errors --connect-timeout 15 --max-time 180 -o "$bin" \
-          "https://cli.crossplane.io/stable/${CROSSPLANE_VERSION}/bin/linux_amd64/crossplane"
-        echo "$CROSSPLANE_SHA256_AMD64  $bin" | sha256sum -c -
-        sudo install -m 0755 "$bin" /usr/local/bin/crossplane
+        dir="$RUNNER_TEMP/crossplane-cli"
+        mkdir -p "$dir"
+        tgz="$dir/crossplane-cli.tar.gz"
+        curl -sSfL --retry 4 --retry-all-errors --connect-timeout 15 --max-time 180 -o "$tgz" \
+          "https://cli.crossplane.io/stable/${CROSSPLANE_VERSION}/bundle/linux_amd64/crossplane-cli.tar.gz"
+        echo "$CROSSPLANE_BUNDLE_SHA256_AMD64  $tgz" | sha256sum -c -
+        tar -xzf "$tgz" -C "$dir" crossplane
+        sudo install -m 0755 "$dir/crossplane" /usr/local/bin/crossplane
         crossplane version --client
