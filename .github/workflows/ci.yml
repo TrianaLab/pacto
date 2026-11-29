@@ -556,7 +556,7 @@ jobs:
       fail-fast: false
       matrix:
         # delivery runs in its own sharded job below (ci-e2e-kind-delivery).
-        scenario: [delivery-environments, crossplane-provisioning, idp-starter-vcluster, idp, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join, gitops-argocd-sync, evidence]
+        scenario: [delivery-environments, crossplane-provisioning, idp-starter, idp-starter-vcluster, idp, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join, gitops-argocd-sync, evidence]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -579,8 +579,14 @@ jobs:
       # delivery-environments resolves what pacto ci --publish pushed and pushes a crafted bundle.
       # linked-workloads publishes the Argo CD source and reads the target snapshot.
       # crossplane-provisioning publishes and tags the deploy artifacts it ships.
-      - if: contains(matrix.scenario, 'evidence') || contains(matrix.scenario, 'gitops-') || contains(matrix.scenario, 'delivery-') || contains(matrix.scenario, 'linked-workloads') || contains(matrix.scenario, 'crossplane-provisioning')
+      # idp-starter tags the catalog pack and publishes the deploy artifacts it ships.
+      - if: contains(matrix.scenario, 'evidence') || contains(matrix.scenario, 'gitops-') || contains(matrix.scenario, 'delivery-') || contains(matrix.scenario, 'linked-workloads') || contains(matrix.scenario, 'crossplane-provisioning') || contains(matrix.scenario, 'idp-starter')
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
+      # The idp-starter scenarios build the starter catalog's packages with the
+      # crossplane CLI (gencatalogpack push).
+      - if: contains(matrix.scenario, 'idp-starter')
+        name: Install the crossplane CLI
+        uses: ./.github/actions/setup-crossplane
       - name: Install kind (checksum-verified via GOSUMDB)
         timeout-minutes: 5
         run: make kind-install
