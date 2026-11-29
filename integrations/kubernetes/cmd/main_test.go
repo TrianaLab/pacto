@@ -255,10 +255,12 @@ func TestDashboardAuditRepositoriesFlag(t *testing.T) {
 	fs := flag.NewFlagSet("t", flag.ContinueOnError)
 	o := &options{}
 	bindFlags(fs, o)
-	if err := fs.Parse([]string{"--dashboard-audit-repositories=ghcr.io/acme/catalogs,ghcr.io/acme/settings", "--dashboard-audit-repositories=eu.acme.io/offerings"}); err != nil {
+	if err := fs.Parse([]string{"--dashboard-audit-repositories=ghcr.io/acme/catalogs,ghcr.io/acme/settings",
+		"--dashboard-audit-repositories=eu.acme.io/offerings"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(o.dashboardAuditRepos, " "); got != "ghcr.io/acme/catalogs ghcr.io/acme/settings eu.acme.io/offerings" {
+	want := "ghcr.io/acme/catalogs ghcr.io/acme/settings eu.acme.io/offerings"
+	if got := strings.Join(o.dashboardAuditRepos, " "); got != want {
 		t.Errorf("audit repositories = %q", got)
 	}
 }

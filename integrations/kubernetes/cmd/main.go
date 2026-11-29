@@ -300,8 +300,8 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 			return nil
 		})
 	fs.Func("dashboard-audit-repositories",
-		"Comma-separated repositories (<registry>/<path>) the dashboard's Audit log reads beside its sources and the stats repository, "+
-			"such as block, settings and catalog repositories.",
+		"Comma-separated repositories (<registry>/<path>) the dashboard's Audit log reads "+
+			"beside its sources and the stats repository, such as block, settings and catalog repositories.",
 		func(v string) error {
 			o.dashboardAuditRepos = append(o.dashboardAuditRepos, strings.Split(v, ",")...)
 			return nil
