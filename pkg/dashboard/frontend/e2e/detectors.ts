@@ -263,6 +263,9 @@ async function liveTick(page: Page, change: boolean): Promise<void> {
 export async function liveTickProblems(page: Page, at = ''): Promise<string[]> {
   const out: string[] = [];
   for (const change of [false, true]) {
+    // The page at rest first: a scroll the caller just made (topbarProblems scrolls back
+    // to the top) re-fits sticky rails on the next frame, which is no live tick's doing.
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     const watched = await page.evaluate(([sel, same]) => {
       const w = window as unknown as { __lw?: { els: Element[]; boxes: number[][]; focus: Element | null; y: number; flash: string[]; shift: string[]; raf: number } };
       const say = (el: Element) => `<${el.tagName.toLowerCase()}${el.getAttribute('data-testid') ? ` ${el.getAttribute('data-testid')}` : ''}${el.id ? ` #${el.id}` : ''}> "${(el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 32)}"`;

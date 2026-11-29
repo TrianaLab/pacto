@@ -20,6 +20,15 @@ describe('LazyView', () => {
     unmount(c);
   });
 
+  it('marks the page as still loading while the view loads', async () => {
+    let done: (v: unknown) => void = () => {};
+    const c = mount(LazyView, { target, props: { load: () => new Promise((r) => { done = r; }) } });
+    await vi.waitFor(() => expect(target.querySelector('[aria-busy="true"]')).toBeTruthy());
+    done({ default: EmptyState });
+    await vi.waitFor(() => expect(target.querySelector('[aria-busy="true"]')).toBeNull());
+    unmount(c);
+  });
+
   it('says the view could not be loaded', async () => {
     const c = mount(LazyView, { target, props: { load: () => Promise.reject(new Error('chunk gone')) } });
     await vi.waitFor(() => expect(target.querySelector('[role="alert"]')?.textContent).toContain('chunk gone'));
