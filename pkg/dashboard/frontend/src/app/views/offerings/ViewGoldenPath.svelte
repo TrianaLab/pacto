@@ -10,6 +10,7 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import AudSection from './AudSection.svelte';
   import KdHist from './KdHist.svelte';
+  import BuiltBy from './BuiltBy.svelte';
   import DelActions from './DelActions.svelte';
   import { gpDel } from './del.ts';
   import { plural, withQ, detailHref, q } from '../../kit/kit.ts';
@@ -42,6 +43,8 @@
 {:else}
   <Crumb parts={[['Offerings', '#/offerings'], ['Golden paths', withQ('#/offerings', { tab: 'golden-paths' })], [name]]} />
   <div class="ph"><h1>{name}</h1><span class="asof">{ver}{owner ? ` · owner ${owner}` : ''} · {sig}</span><span class="ph-actions"><a class="btn primary" href="#/golden-paths/{encodeURIComponent(name)}/create" title="Start a service from {name}; its contract records the golden path">Use in a service</a><DelActions items={gpDel(name, kids.map((v) => v.label), nKids)} />{#if code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}</span></div>
+  <BuiltBy />
+  <p class="purpose">A golden path and what came from it.</p>
   <Fig question="What does {name} start from, and what did it create?" {answer}>
     <Focus spec={{ center: { label: name, sub: `${ver} · ${sig}`, tone: sig === 'signed' ? 'accent' : 'unknown' }, lt: 'Builds on', rt: 'Created', left, right }} />
   </Fig>

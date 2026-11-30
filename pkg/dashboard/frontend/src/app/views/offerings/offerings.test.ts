@@ -120,7 +120,8 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.off-gone')?.getAttribute('data-arrives')).toBe('510-S10');
     expect(document.querySelectorAll('.aud-mrows li').length).toBe(5);
     expect(document.querySelector('.aud-mini')?.textContent).toContain('harbor.labs.acme.io did not answer');
-    expect(document.querySelector('.off-who')?.textContent).toContain("Crossplane's provider");
+    expect(document.querySelector('.howto .off-who')?.textContent).toContain("Crossplane's provider");
+    expect(document.querySelector('.ph + .builtby + .purpose')?.textContent).toBe('What platform teams offer.');
   });
 
   it('pages the consumers table past 50 consumers (the parity map\'s Previous page and Next page)', () => {
@@ -170,6 +171,7 @@ describe('the catalog pages', () => {
     expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Use in a service', 'Retire golden path', 'Delete golden path', '{ } Code']);
     expect(document.querySelector('.gp-use pre')?.textContent).toBe('pacto init <name> --from oci://r/http-service');
     expect(document.querySelector('.fig2 .fa')?.textContent).toContain('1 service was created from it');
+    expect(document.querySelector('.ph + .builtby + .purpose')?.textContent).toBe('A golden path and what came from it.');
   });
 
   it('says the catalog\'s Audit log is unknown when Pacto could not read it', () => {

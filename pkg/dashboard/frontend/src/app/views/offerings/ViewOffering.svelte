@@ -17,6 +17,7 @@
   import Sw from './Sw.svelte';
   import AudSection from './AudSection.svelte';
   import KdHist from './KdHist.svelte';
+  import BuiltBy from './BuiltBy.svelte';
   import DelActions, { type DelItem } from './DelActions.svelte';
   import { plural, withQ, pathOf, detailHref, asOfText } from '../../kit/kit.ts';
   import { openDialog, toast, type CodeSpec } from '../../ui.svelte.ts';
@@ -108,10 +109,13 @@
 {:else}
   <Crumb parts={[['Offerings', '#/offerings'], [name]]} />
   <div class="ph"><h1 class={inferred ? 'inferred-h' : undefined}>{name}</h1><PubChip {o} /><span class="asof">{o.xrd ? `Crossplane, made by ${o.src}` : o.src}</span><span class="ph-actions">{#if !inferred}<a class="btn primary" href="#/offerings/{encodeURIComponent(name)}/create?step=1" title="A claim adds {name} to the service's contract, pinned by digest">Use in a service</a>{:else}<a class="btn primary" href={withQ(pathOf(), { accept: '1' })}>Review and accept</a>{/if}<DelActions items={del} copyRef={ref} auditHref={withQ('#/audit', { obj: name })} />{#if code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}</span></div>
-  <Fig question="Who uses {name}, and where do its resources run?" {answer}>
+  <BuiltBy />
+  <p class="purpose">What platform teams offer.</p>
+  <!-- the mockup's wrapper inserts the provisioning line after the answer's paragraph, inside the Why? disclosure -->
+  {#snippet why()}{#if engine}<p class="more off-who">Pacto creates the request; {engine.name}'s <Term k="provider" text="provider" /> creates the resource with its own cloud identity, limited to what this offering allows. <a href="#/sources?focus=src:crossplane">Producers and cloud identity</a></p>{/if}{/snippet}
+  <Fig question="Who uses {name}, and where do its resources run?" {answer} {why}>
     <Focus spec={{ center: { label: name, sub: `${o.v || 'not accepted'} · ${o.fixed.length} fixed, ${o.tune.length} tunable`, tone: inferred ? 'inferred' : 'accent', ent: 'off:' + name }, lt: 'Requested by', rt: inferred ? 'Read from' : 'Resources', left, right }} />
   </Fig>
-  {#if engine}<p class="more off-who">Pacto creates the request; {engine.name}'s <Term k="provider" text="provider" /> creates the resource with its own cloud identity, limited to what this offering allows. <a href="#/sources?focus=src:crossplane">Producers and cloud identity</a></p>{/if}
   <div class="folds"><details class="fold" open><summary><b>What a consumer may set</b><span class="more">{plural(o.tune.length, 'parameter')}; anything else is refused</span></summary><div class="fold-b"><Shape {o} big /></div></details></div>
   <Tv n="{cs.length} rows"><Table label="Consumers" page={pageN} rows={cs} cols={[{ l: 'Service', w: '50%', v: (c) => c.consumer.label }, { l: 'Accepts', w: '50%', v: (c) => c.compatibility || 'any version' }]} /></Tv>
   {#if !inferred}<section class="sec cost-sec" aria-labelledby="cost-h-{name}" data-arrives="515-S14"><h2 class="h4" id="cost-h-{name}">Cost <span class="more">last 30 days · from OpenCost{d ? ' · as of ' + asOfText(d.availability.asOf || page?.d?.meta.asOf) : ''}</span></h2><ul class="rows">{#each envs as e (e.environment)}<li><span class="t1">{e.environment} · {plural(e.targets, 'target')}</span><span class="r"><Sw status="unknown" word="Unknown" /></span><span class="s">OpenCost has no price for it</span></li>{/each}</ul><p class="more">Cost arrives with the OpenCost read (515-S14): until then every figure is Unknown, and Pacto never estimates one.</p></section>
