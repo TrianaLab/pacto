@@ -172,45 +172,57 @@ func servicesBehind(snap *fleet.FleetSnapshot, path fleet.ServiceKey, version st
 // upgradeOne merges theirs over svc: the conflicts by file, the files the
 // revision changes for it and false when a bundle cannot be read.
 func (s *Service) upgradeOne(ctx context.Context, snap *fleet.FleetSnapshot, svc *fleet.ServiceRecord, theirs fs.FS) (map[string]bool, []string, bool) {
-	own := newestRevision(snap, svc)
-	from := snap.Revisions[svc.Origin.Revision]
-	if own == nil || own.ResolvedRef == "" || from.ResolvedRef == "" || s.BundleStore == nil {
+	b, t, ours, ok := s.upgradeSides(ctx, snap, svc, theirs)
+	if !ok {
 		return nil, nil, false
+	}
+	_, notes := block.UpgradeFiles(b, t, ours)
+	conflicts := map[string]bool{}
+	for _, n := range notes {
+		conflicts[n.Path] = true
+	}
+	return conflicts, changedFiles(b, t), true
+}
+
+// upgradeSides are the three sides of svc's upgrade: the skeleton files of
+// the revision it records and of theirs, and its own published files;
+// false when a bundle cannot be read or no longer offers its skeleton.
+func (s *Service) upgradeSides(ctx context.Context, snap *fleet.FleetSnapshot, svc *fleet.ServiceRecord, theirs fs.FS) (b, t, ours map[string][]byte, ok bool) {
+	own, from := newestRevision(snap, svc), snap.Revisions[svc.Origin.Revision]
+	if own == nil || own.ResolvedRef == "" || from.ResolvedRef == "" || s.BundleStore == nil {
+		return nil, nil, nil, false
 	}
 	var skeleton string
 	if c := own.Contract; c != nil && c.Service.Origin != nil {
 		skeleton = c.Service.Origin.Skeleton
 	}
-	ours, err := s.BundleStore.Pull(ctx, contract.TrimOCIScheme(own.ResolvedRef))
+	mine, err := s.BundleStore.Pull(ctx, contract.TrimOCIScheme(own.ResolvedRef))
 	if err != nil {
-		return nil, nil, false
+		return nil, nil, nil, false
 	}
 	base, err := s.BundleStore.Pull(ctx, contract.TrimOCIScheme(from.ResolvedRef))
 	if err != nil {
-		return nil, nil, false
+		return nil, nil, nil, false
 	}
 	b, errB := skeletonFiles(base.FS, skeleton)
 	t, errT := skeletonFiles(theirs, skeleton)
-	if errB != nil || errT != nil {
-		return nil, nil, false
-	}
-	_, notes := block.UpgradeFiles(b, t, copiedFiles(ours.FS))
-	conflicts := map[string]bool{}
-	for _, n := range notes {
-		conflicts[n.Path] = true
-	}
-	var changed []string
+	return b, t, copiedFiles(mine.FS), errB == nil && errT == nil
+}
+
+// changedFiles are the files theirs adds, changes or removes against b.
+func changedFiles(b, t map[string][]byte) []string {
+	var out []string
 	for n, data := range t {
 		if old, ok := b[n]; !ok || !bytes.Equal(old, data) {
-			changed = append(changed, n)
+			out = append(out, n)
 		}
 	}
 	for n := range b {
 		if _, ok := t[n]; !ok {
-			changed = append(changed, n)
+			out = append(out, n)
 		}
 	}
-	return conflicts, changed, true
+	return out
 }
 
 // newestRevision is svc's revision with the highest version in snap, nil

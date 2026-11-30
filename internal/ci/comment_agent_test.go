@@ -21,7 +21,9 @@ func TestFixPromptOnlyWhenActionNeeded(t *testing.T) {
 		edit func(*Row)
 		want string
 	}{
-		"refusal":         {&Plan{}, func(r *Row) { r.Refusals = []refusal.Refusal{{Code: refusal.GuaranteeUnmet, Message: "m.", CLI: "pacto impact"}} }, "Fix GuaranteeUnmet: m. Next: pacto impact"},
+		"refusal": {&Plan{}, func(r *Row) {
+			r.Refusals = []refusal.Refusal{{Code: refusal.GuaranteeUnmet, Message: "m.", CLI: "pacto impact"}}
+		}, "Fix GuaranteeUnmet: m. Next: pacto impact"},
 		"readiness":       {&Plan{}, func(r *Row) { r.Readiness = &ReadinessDelta{After: new(60), Min: new(70)} }, "Raise readiness from 60 to the minimum 70."},
 		"readinessUnread": {&Plan{}, func(r *Row) { r.Readiness = &ReadinessDelta{Min: new(70)} }, "Readiness is unknown against the minimum 70."},
 		"compliance":      {&Plan{}, func(r *Row) { r.Compliance = ComplianceUnknown }, "Compliance reads unknown"},
