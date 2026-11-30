@@ -757,3 +757,17 @@ func TestBlockStartParity(t *testing.T) {
 		t.Fatalf("claim %s, block plan %s", claimed, external)
 	}
 }
+
+// TestBlockLanguageGoesWithAGoldenPathStart: --language picks the skeleton
+// a golden-path start creates the service in, and is refused with any
+// other start.
+func TestBlockLanguageGoesWithAGoldenPathStart(t *testing.T) {
+	a := blockArgs{start: "golden-path:oci://r/p:1.0.0@sha256:p", language: "python"}
+	if c, err := a.change("golden-path/x"); err != nil || c.Start.Skeleton != "python" {
+		t.Fatal(err, c.Start)
+	}
+	a.start = "revision:sha256:v"
+	if _, err := a.change("golden-path/x"); err == nil || !strings.Contains(err.Error(), "--language picks a golden path's skeleton") {
+		t.Fatal(err)
+	}
+}

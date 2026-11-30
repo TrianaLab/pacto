@@ -92,8 +92,8 @@ const (
 var fieldCoverageCases = []fcCase{
 	valid("pactoVersion/valid"),
 	invalid("pactoVersion/invalid", parseError, set("pactoVersion", "1.0"), del("service.template"), del("service.origin")),
-	valid("pactoVersion=2.5", set("pactoVersion", "2.5")),
-	valid("pactoVersion=2.4", set("pactoVersion", "2.4"), del("interfaces.0.port"), del("breaks")),
+	valid("pactoVersion=2.5", set("pactoVersion", "2.5"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton")),
+	valid("pactoVersion=2.4", set("pactoVersion", "2.4"), del("interfaces.0.port"), del("breaks"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton")),
 	valid("pactoVersion/absent-is-current", del("pactoVersion")),
 	valid("pactoVersion=2.3", set("pactoVersion", "2.3"), del("interfaces.0.port"), del("breaks"), del("environments.0.lifetime"), del("environments.0.expires"), del("environments.0.owner"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary")),
 	valid("pactoVersion=2.2", set("pactoVersion", "2.2"), del("interfaces.0.port"), del("breaks"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary"), del("environments")),
@@ -142,12 +142,27 @@ var fieldCoverageCases = []fcCase{
 	invalid("service.template.plugins[].description/invalid", schemaViolation, set("service.template.plugins.0.description", "a\nb")),
 	valid("service.template.plugins[].options/valid", set("service.template.plugins.1.options.lint", "strict")),
 	invalid("service.template.plugins[].options/invalid", parseError, set("service.template.plugins.1.options.go-version", map[string]any{"major": "1"})),
+	valid("service.template.ladder/valid", set("service.template.ladder", "data")),
+	invalid("service.template.ladder/invalid", schemaViolation, set("service.template.ladder", "Data Ladder")),
+	valid("service.template.skeletons/valid", set("service.template.skeletons", []any{map[string]any{"id": "go", "ref": "skeletons/go"}})),
+	invalid("service.template.skeletons/invalid", schemaViolation, set("service.template.skeletons", []any{})),
+	valid("service.template.skeletons[]/valid", del("service.template.skeletons.0.name")),
+	invalid("service.template.skeletons[]/invalid", parseError, set("service.template.skeletons.0", "go")),
+	valid("service.template.skeletons[].id/valid", set("service.template.skeletons.0.id", "golang")),
+	invalid("service.template.skeletons[].id/invalid", schemaViolation, set("service.template.skeletons.0.id", "Go Lang")),
+	invalid("service.template.skeletons[].id/duplicate", "DUPLICATE_TEMPLATE_SKELETON", set("service.template.skeletons.1.id", "go")),
+	valid("service.template.skeletons[].name/valid", set("service.template.skeletons.1.name", "C#")),
+	invalid("service.template.skeletons[].name/invalid", schemaViolation, set("service.template.skeletons.0.name", "a\nb")),
+	valid("service.template.skeletons[].ref/valid", set("service.template.skeletons.1.ref", "https://git.example/acme/py#"+strings.Repeat("a", 40))),
+	invalid("service.template.skeletons[].ref/invalid", schemaViolation, set("service.template.skeletons.1.ref", "oci://ghcr.io/acme/skeletons/python:1.0.0")),
 	valid("service.origin/valid", set("service.origin.ref", "oci://ghcr.io/acme/paths/http-service:1.1.0")),
 	invalid("service.origin/invalid", schemaViolation, del("service.origin.digest")),
 	invalid("service.origin/needs-2.4", needs24, set("pactoVersion", "2.3"), del("interfaces.0.port"), del("breaks"), del("environments.0.lifetime"), del("environments.0.expires"), del("environments.0.owner"), del("service.template"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary")),
 	valid("service.origin.ref/valid", set("service.origin.ref", "../paths/http-service")),
 	invalid("service.origin.ref/invalid", "INVALID_ORIGIN_REF", set("service.origin.ref", "https://x/y")),
 	invalid("service.origin.ref/invalid-empty-oci", "INVALID_ORIGIN_REF", set("service.origin.ref", "oci://")),
+	valid("service.origin.skeleton/valid", set("service.origin.skeleton", "dotnet")),
+	invalid("service.origin.skeleton/invalid", schemaViolation, set("service.origin.skeleton", ".NET")),
 	valid("service.origin.digest/valid", set("service.origin.digest", "sha256:"+strings.Repeat("b", 64))),
 	invalid("service.origin.digest/invalid", schemaViolation, set("service.origin.digest", "sha256:abc")),
 	valid("service.owner/valid", del("service.owner")),
@@ -626,9 +641,17 @@ service:
       - name: github-actions
         description: A CI workflow that validates and publishes the contract
         options: {go-version: "1.27"}
+    ladder: web
+    skeletons:
+      - id: go
+        name: Go
+        ref: skeletons/go
+      - id: python
+        ref: oci://ghcr.io/acme/skeletons/python@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   origin:
     ref: oci://ghcr.io/acme/paths/http-service:1.0.0
     digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    skeleton: go
   lifecycle:
     deprecated: "2026-01-01"
     sunset: "2027-01-01"

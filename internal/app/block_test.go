@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -620,7 +621,7 @@ func TestBlockRegistryResolveExternalSetup(t *testing.T) {
 	if err != nil || len(b.Requires) != 2 || len(idx.Providers) != 1 || idx.Providers[0] != "aws" {
 		t.Fatalf("%+v %+v %v", b.Requires, idx, err)
 	}
-	if got := b.Requires[0]; got != (block.Requirement{Kind: block.RequirementExternal, Name: "zone", Readiness: "setup-zone", Provider: "aws"}) {
+	if got := b.Requires[0]; !reflect.DeepEqual(got, block.Requirement{Kind: block.RequirementExternal, Name: "zone", Readiness: "setup-zone", Provider: "aws"}) {
 		t.Fatalf("%+v", got)
 	}
 	if got := b.Requires[1]; got.Readiness != "" || got.Provider != block.SetupGeneric {

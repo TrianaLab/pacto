@@ -14,6 +14,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -264,9 +265,10 @@ func setYAML(n *yaml.Node, segs []string, v any) error {
 // default and maximum (an enum's first and last value) and refuses one
 // whose values all render the same files: it changes nothing. A variable
 // with fewer than two values to try is not judged, and a block with no
-// variables passes.
+// variables passes. A variable that chooses a language or an offering is
+// refused too (DM-10): those are the path's skeletons and bundles.
 func variablesCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
-	var out []refusal.Refusal
+	out := relationVariables(b)
 	for _, p := range leafParams(b.Params) {
 		var seen []string
 		values := probes(p.node)
@@ -320,4 +322,45 @@ func distinct(values []any) int {
 		}
 	}
 	return len(seen)
+}
+
+// relationNames are the variable names that choose a relation a golden
+// path stores elsewhere: its skeletons and its bundled offerings.
+var relationNames = []string{"language", "languages", "skeleton", "skeletons", "offering", "offerings"}
+
+// relationVariables refuses each variable of b that chooses what a golden
+// path stores as a relation (DM-10): one named for a language, a skeleton
+// or an offering, or for a configuration the path bundles, and one whose
+// values name a skeleton or a bundled offering. The language is
+// service.template.skeletons and the offerings the configurations it
+// references, never a template variable.
+func relationVariables(b Block) []refusal.Refusal {
+	c, err := contract.Parse(bytes.NewReader(b.Files["pacto.yaml"]))
+	if err != nil {
+		return nil
+	}
+	names := slices.Clone(relationNames)
+	var values []string
+	if c.Service.Template != nil {
+		for _, s := range c.Service.Template.Skeletons {
+			values = append(values, s.ID)
+		}
+	}
+	for _, cfg := range c.Configurations {
+		if strings.HasPrefix(cfg.Ref, contract.OCIScheme) {
+			repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(cfg.Ref))
+			names, values = append(names, strings.ToLower(cfg.Name)), append(values, path.Base(repo))
+		}
+	}
+	var out []refusal.Refusal
+	for _, p := range leafParams(b.Params) {
+		key := strings.ToLower(p.path[strings.LastIndex(p.path, ".")+1:])
+		enum, _ := p.node["enum"].([]any)
+		named := slices.ContainsFunc(enum, func(v any) bool { s, ok := v.(string); return ok && slices.Contains(values, s) })
+		if slices.Contains(names, key) || named {
+			out = append(out, *refusal.New(refusal.ContractInvalid, "variables."+p.path, "variable "+p.path+" chooses a language or an offering: "+
+				"a golden path offers languages in service.template.skeletons and bundles offerings as configurations, never as a template variable"))
+		}
+	}
+	return out
 }

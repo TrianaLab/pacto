@@ -55,6 +55,9 @@ type Start struct {
 	External      *ExternalRef
 	UpgradeOrigin *Ref
 	Revision      *Ref
+	// Skeleton is the language a golden-path start creates the service
+	// in, among the path's skeletons; empty picks the only one.
+	Skeleton string
 }
 
 // Name is the start's name as the CLI types it (workload, golden-path),
@@ -200,8 +203,11 @@ type Options struct {
 	Registry Resolver
 	Facts    func(context.Context) Facts
 	Uses     func(ctx context.Context, kind Kind, r Ref) ([]Use, error)
-	Renderer Renderer
-	Applier  Applier
+	// Availability reads the platform map: the offerings each environment
+	// of each ladder offers.
+	Availability func(context.Context) (Availability, error)
+	Renderer     Renderer
+	Applier      Applier
 	// Sandbox is filled by 515-S5b, which proposes the instance through
 	// the provisioning seam; until then no sandbox starts.
 	Sandbox Sandbox
@@ -319,7 +325,7 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	}
 	if !removes(c) {
 		if draftsOffering(c) {
-			planned.Refusals = append(planned.Refusals, k.producersOf(ctx, planned)...)
+			planned.Refusals = append(planned.Refusals, k.producersOf(ctx, &planned)...)
 		}
 		planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, &planned)...)
 		var refused []refusal.Refusal
@@ -370,7 +376,7 @@ func draftsOffering(c Change) bool {
 // registry, or a producer the draft hosts itself (a file of patches that
 // set the composed objects from the offering's parameters). An offering
 // with neither is OfferingWithoutProducer.
-func (k *Kernel) producersOf(ctx context.Context, p Plan) []refusal.Refusal {
+func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
 	reqs, err := ReadProducers(p.Files[ProducersFile])
 	if err != nil {
 		return []refusal.Refusal{*refusal.New(refusal.ContractInvalid, ProducersFile, err.Error())}
@@ -383,7 +389,22 @@ func (k *Kernel) producersOf(ctx context.Context, p Plan) []refusal.Refusal {
 	for _, q := range reqs {
 		out = append(out, k.producerRule(ctx, q)...)
 	}
-	return out
+	covered, notes := ProducersCover(p.Name, reqs, func() (Availability, error) { return k.availability(ctx) })
+	// Producers keyed by environment over a map not read: unknown, so a
+	// person decides.
+	for _, n := range notes {
+		p.Notes, p.NeedsPerson = append(p.Notes, n), append(p.NeedsPerson, n.Code)
+	}
+	return append(out, covered...)
+}
+
+// availability is the platform map the kernel reads, an error when it
+// reads none: what each environment offers is then unknown.
+func (k *Kernel) availability(ctx context.Context) (Availability, error) {
+	if k.o.Availability == nil {
+		return nil, errors.New("no reader of the platform map is configured")
+	}
+	return k.o.Availability(ctx)
 }
 
 // checkDraft holds the parameters plan p drafts to the suite's parameter
@@ -471,7 +492,7 @@ func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan)
 	fresh.Change, fresh.Name = p.Change, cmp.Or(fresh.Name, p.Name)
 	var refused []refusal.Refusal
 	if draftsOffering(p.Change) {
-		refused = k.producersOf(ctx, fresh)
+		refused = k.producersOf(ctx, &fresh)
 	}
 	if k.o.Renderer != nil {
 		draft := draftOf(fresh)

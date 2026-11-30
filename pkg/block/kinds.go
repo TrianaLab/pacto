@@ -38,6 +38,9 @@ type KindSpec struct {
 	// of a used block is refused with.
 	InUse     func(ctx context.Context, k *Kernel, r Ref) ([]Use, error)
 	InUseCode refusal.Code
+	// RetireKeeps says retiring a block keeps what uses it running, so a
+	// retire is never refused in use; only a delete is.
+	RetireKeeps bool
 	// Writes is the object kinds the adapter writes, for labels and least
 	// privilege, and RBAC the grant the kind generates for a block.
 	Writes []GVK
@@ -82,10 +85,9 @@ func Kinds() []KindSpec {
 			NA: map[string]string{"Schema": "the producer schema: 515-S5b", "Suite": noOwnSuite,
 				"Writes": "the claim kind comes from the producer: 515-S5b", "RBAC": grantsNothing}},
 		{Kind: KindGoldenPath, Document: doc, Adapter: "none", Consumed: true, Person: destructive, SchemaSource: SchemaTemplateVars,
-			Schema: contractSchema, Bindings: templateBindings, InUseCode: refusal.GoldenPathInUse, AuditPredicate: predicateSigned,
-			Suite: []SuiteCheck{{n: 15, name: "variables render", run: variablesCheck}},
-			NA: map[string]string{"InUse": "pending 515-S8",
-				"Writes": "a golden path writes nothing to a cluster", "RBAC": grantsNothing}},
+			Schema: contractSchema, Bindings: templateBindings, InUse: usesOf(KindGoldenPath), InUseCode: refusal.GoldenPathInUse, RetireKeeps: true,
+			AuditPredicate: predicateSigned, Suite: []SuiteCheck{{n: 15, name: "variables render", run: variablesCheck}},
+			NA: map[string]string{"Writes": "a golden path writes nothing to a cluster", "RBAC": grantsNothing}},
 		pending(KindEnvironmentOffering, SchemaProducerCRD, refusal.BlockInUse, "515-S13"),
 		pending(KindLadder, SchemaSettings, refusal.LadderInUse, "511-S9"),
 		pending(KindPolicy, SchemaGateType, refusal.BlockInUse, "511-S9"),

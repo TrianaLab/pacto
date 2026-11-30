@@ -99,6 +99,8 @@ type FromRequest struct {
 	RunPlugins []string
 	// Variables are the values of the path's template variables.
 	Variables map[string]any
+	// Language is the skeleton id the service starts from.
+	Language string
 }
 
 // Authoring is what the authoring tools need from the command layer.

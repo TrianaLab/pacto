@@ -483,6 +483,10 @@ type TemplateDetail struct {
 	// NoReadiness says the newest revision declares no readiness checks, so
 	// a service created from it starts without any.
 	NoReadiness bool `json:"noReadiness,omitempty" doc:"The newest revision declares no readiness checks: services created from it start without any"`
+	// Ladder is the ladder the newest revision assigns its new services,
+	// and Skeletons the languages a service may start from (2.6).
+	Ladder    string                      `json:"ladder,omitempty" doc:"The ladder the services created from the golden path follow"`
+	Skeletons []contract.TemplateSkeleton `json:"skeletons,omitempty" doc:"The languages a service created from the golden path may start from: pacto init --from --language picks one"`
 }
 
 // TemplateInstantiation is how to create a service from a golden path: the

@@ -241,6 +241,8 @@ func (q *Query) templateDetail(s *ServiceRecord) *TemplateDetail {
 		SignatureNote:          checkedSignature,
 		Provenance:             ProvenanceDeclared,
 		NoReadiness:            rev.Contract.Readiness == nil,
+		Ladder:                 rev.Contract.Service.Template.Ladder,
+		Skeletons:              slices.Clone(rev.Contract.Service.Template.Skeletons),
 	}
 	for _, v := range slices.SortedFunc(maps.Keys(usage), semver.Compare) {
 		d.ByRevision = append(d.ByRevision, RevisionUsage{Version: v, Services: usage[v]})
@@ -306,11 +308,16 @@ func instantiation(rev *ContractRevision) (*TemplateInstantiation, string) {
 	default:
 		return nil, "no digest-pinned reference: publish the golden path to get a copyable command"
 	}
-	return &TemplateInstantiation{
+	in := &TemplateInstantiation{
 		Ref: ref,
 		CLI: "pacto init <name> --from " + ref + " --owner <team>",
 		MCP: "pacto_create with from: " + ref + ", name and owner",
-	}, ""
+	}
+	if len(rev.Contract.Service.Template.Skeletons) > 1 {
+		in.CLI += " --language <" + skeletonIDs(rev.Contract.Service.Template.Skeletons) + ">"
+		in.MCP += " and language"
+	}
+	return in, ""
 }
 
 // originDetail is the declared origin of s, nil when it declares none.
@@ -487,4 +494,13 @@ func provisioningStep(consumed []OfferingUse) CreationStep {
 		return CreationStep{Step: StepProvisioning, Status: StepStatusUnknown, Detail: "no provider has reported provisioning for what the service consumes"}
 	}
 	return CreationStep{Step: StepProvisioning, Status: StepStatusUnknown, Detail: strconv.Itoa(total-ready) + " of " + strconv.Itoa(total) + " provisioning statuses are not Ready"}
+}
+
+// skeletonIDs is the ids of skeletons, joined with |.
+func skeletonIDs(skeletons []contract.TemplateSkeleton) string {
+	ids := make([]string, len(skeletons))
+	for i, s := range skeletons {
+		ids[i] = s.ID
+	}
+	return strings.Join(ids, "|")
 }

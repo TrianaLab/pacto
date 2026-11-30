@@ -24,8 +24,8 @@ list.
 | `oidc-auth` | offering | An OpenID Connect login in front of a route |
 | `dns-record` | offering | A DNS record published by external-dns |
 | `vcluster` | offering | A virtual cluster environment with the Pacto member baseline |
-| `go-http-postgres` | golden path | A Go HTTP API with a database and its backups |
-| `worker-queue` | golden path | A worker that consumes a queue |
+| `http-postgres` | golden path | An HTTP API with a database and its backups, in Go, Python, Java, Node or .NET |
+| `worker-queue` | golden path | A worker that consumes a queue, in Go, Python, Java, Node or .NET |
 
 Each offering comes with a Crossplane Configuration package: an XRD and
 Compositions that compose Kubernetes objects in the consumer's namespace

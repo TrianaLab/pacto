@@ -48,6 +48,9 @@ type InitFrom struct {
 	// ConfirmSensitive asks a person to confirm the sensitive files the
 	// creation writes; nil writes none (TemplateFileSensitive).
 	ConfirmSensitive func(files []string) bool
+	// Skeleton is the skeleton id (--language) among the path's skeletons;
+	// empty picks the only one.
+	Skeleton string
 }
 
 // localOrigin is the Unknown line of a service whose origin is a local path.
@@ -82,7 +85,7 @@ func (s *Service) InitFrom(ctx context.Context, opts InitOptions, from InitFrom)
 	if err != nil {
 		return nil, err
 	}
-	t.Overrides, t.ConfirmSensitive = from.Overrides, from.ConfirmSensitive
+	t.Overrides, t.ConfirmSensitive, t.Skeleton = from.Overrides, from.ConfirmSensitive, from.Skeleton
 	t.Validate = s.templateValidator(absDir)
 	t.RunPlugins = from.RunPlugins
 	t.TrustConfigured = from.Trust != nil && from.Trust.HasTemplateKeys()

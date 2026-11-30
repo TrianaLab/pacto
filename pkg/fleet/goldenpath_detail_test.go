@@ -108,6 +108,22 @@ func TestTemplateDetail_Instantiate(t *testing.T) {
 	}
 }
 
+// TestTemplateDetailLadderAndSkeletons (DM-08): a golden path's detail
+// carries the ladder it assigns and the skeletons it offers, and its
+// command picks a language when it offers several.
+func TestTemplateDetailLadderAndSkeletons(t *testing.T) {
+	c := pluginPath()
+	c.Service.Template.Ladder = "data"
+	c.Service.Template.Skeletons = []contract.TemplateSkeleton{{ID: "go", Name: "Go", Ref: "skeletons/go"}, {ID: "python", Ref: "skeletons/python"}}
+	rev := ociRev(acme, c, pathFiles)
+	rev.ResolvedRef = "oci://ghcr.io/acme/http-service@sha256:" + strings.Repeat("a", 64)
+	d := goldenDetail(t, buildDomainSnap(t, "oci", &Collection{Revisions: []RawRevision{rev}}), "http-service").Template
+	if d.Ladder != "data" || len(d.Skeletons) != 2 || d.Skeletons[0].Name != "Go" ||
+		!strings.HasSuffix(d.Instantiate.CLI, " --language <go|python>") || !strings.HasSuffix(d.Instantiate.MCP, " and language") {
+		t.Fatalf("%+v %+v", d, d.Instantiate)
+	}
+}
+
 func TestTemplateDetailRestricted(t *testing.T) {
 	r := goldenRestrictFleet(t, templated("http-service", "1.0.0")).Restrict(anyCluster(shopOnly), anyClusterKind(nil))
 	d := goldenDetail(t, r, "http-service").Template

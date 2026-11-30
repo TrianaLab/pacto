@@ -162,7 +162,7 @@ func TestReadProducersBounds(t *testing.T) {
 		}
 	}
 	got, err := ReadProducers([]byte("producers:\n  - {name: a, observed: k8s:db/a}\n"))
-	if err != nil || !slices.Equal(got, []Requirement{{Kind: RequirementProducer, Name: "a", Observed: "k8s:db/a"}}) {
+	if err != nil || len(got) != 1 || got[0].Name != "a" || got[0].Observed != "k8s:db/a" || got[0].Kind != RequirementProducer {
 		t.Fatalf("%+v %v", got, err)
 	}
 	if got, err := ReadProducers(nil); err != nil || len(got) != 0 {

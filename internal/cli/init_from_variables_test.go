@@ -94,3 +94,12 @@ func TestConfirmSensitivePrompt(t *testing.T) {
 		t.Error("a closed file is a terminal")
 	}
 }
+
+// TestInitLanguageGoesWithFrom: --language picks a golden path's skeleton,
+// so it is refused without --from.
+func TestInitLanguageGoesWithFrom(t *testing.T) {
+	_, _, err := runRoot(t, defaultDeps(), nil, "init", filepath.Join(t.TempDir(), "x"), "--language", "go")
+	if err == nil || !strings.Contains(err.Error(), "--language") {
+		t.Fatal(err)
+	}
+}

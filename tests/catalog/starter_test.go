@@ -318,16 +318,16 @@ func TestCatalogManifestListsEveryEntry(t *testing.T) {
 	}
 	// A golden path names each offering it consumes at the digest the pack
 	// lists, and says so in its references.
-	gp := built.Bundles["go-http-postgres"]
+	gp := built.Bundles["http-postgres"]
 	for _, ref := range []string{"postgresql", "bucket"} {
 		want := "oci://" + base + "/catalog/" + ref + ":1.0.0@" + digests["offering/"+ref]
 		if !strings.Contains(string(gp.RawYAML), want) {
-			t.Errorf("go-http-postgres does not reference %s", want)
+			t.Errorf("http-postgres does not reference %s", want)
 		}
 	}
 	for _, e := range p.Entries {
-		if e.Name == "go-http-postgres" && !slices.Equal(e.References, []string{"postgresql", "bucket"}) {
-			t.Errorf("go-http-postgres references %v", e.References)
+		if e.Name == "http-postgres" && !slices.Equal(e.References, []string{"postgresql", "bucket"}) {
+			t.Errorf("http-postgres references %v", e.References)
 		}
 	}
 }

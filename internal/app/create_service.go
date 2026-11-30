@@ -46,6 +46,9 @@ import (
 // offering name, and ConsumablePartial says that read was partial.
 type CreateFrom struct {
 	Path, Owner, Namespace, Repository, Revision string
+	// Skeleton is the language the service starts from, among the golden
+	// path's skeletons; empty picks the only one.
+	Skeleton string
 	// Caller is the reviewed person or agent the create runs for: the
 	// default revision names them, and only their own drafts are listed.
 	Caller            string
@@ -188,9 +191,14 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 	// The sensitive files go to the scratch folder: the plan lists them and
 	// the block planner holds them for a person.
 	r, err := pl.s.InitFrom(ctx, InitOptions{Dir: pl.dir, Name: name, Owner: c.Owner, Registry: path.Dir(repo)},
-		InitFrom{From: c.Path, Trust: c.Trust, ConfirmSensitive: func([]string) bool { return true }})
+		InitFrom{From: c.Path, Trust: c.Trust, Skeleton: c.Skeleton, ConfirmSensitive: func([]string) bool { return true }})
 	if err != nil {
 		return err
+	}
+	av, avErr := pl.s.availability(ctx)
+	refused, ladderNotes := block.LadderBundles(r.Ladder, r.Bundles, av, avErr)
+	if len(refused) > 0 {
+		return &refused[0]
 	}
 	if sig := signatureStep(r.Steps); c.SignedOnly && sig.Status != fleet.StepStatusDone {
 		return refusal.New(refusal.BlockSignatureUnverified, c.Path, fmt.Sprintf(heldPathText, c.Path, sig.Detail))
@@ -205,6 +213,9 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 		InitCLI: pl.req.command(""), ValuesFile: valuesFile, ConsumableAsOf: c.ConsumableAsOf, ConsumableCompleteness: string(fleet.CompletenessComplete),
 		Sensitive: r.Sensitive}
 	pl.plan.Notes = append(pl.plan.Notes, fmt.Sprintf(createdNote, c.Path))
+	for _, n := range ladderNotes {
+		pl.plan.Notes = append(pl.plan.Notes, string(n.Code)+" "+n.Path+": "+n.Message+"; whether every environment of the "+r.Ladder+" ladder offers what the golden path bundles is unknown")
+	}
 	if pl.plan.Create.Signature.Status != fleet.StepStatusDone {
 		pl.plan.Notes = append(pl.plan.Notes, unverifiedPathNote)
 	}
@@ -792,9 +803,9 @@ func createIntent(c CreateFrom) string {
 		rev = ""
 	}
 	data, _ := json.Marshal(struct {
-		Path, Owner, Namespace, Repository, Revision string
-		Offerings                                    []OfferingPick
-	}{c.Path, c.Owner, c.Namespace, c.Repository, rev, picks}) // ponytail: decoded values always marshal
+		Path, Owner, Namespace, Repository, Revision, Skeleton string
+		Offerings                                              []OfferingPick
+	}{c.Path, c.Owner, c.Namespace, c.Repository, rev, c.Skeleton, picks}) // ponytail: decoded values always marshal
 	return string(data)
 }
 
@@ -811,6 +822,9 @@ func (req DeclareRequest) createInit(values bool) string {
 	repo := cmp.Or(c.Repository, strings.TrimSuffix(req.Registry, "/")+"/"+req.Service)
 	parts := []string{"pacto", "init", shellquote.Quote(req.Service), "--from", shellquote.Quote(c.Path), "--owner", shellquote.Quote(c.Owner),
 		"--registry", shellquote.Quote(path.Dir(repo))}
+	if c.Skeleton != "" {
+		parts = append(parts, "--language", shellquote.Quote(c.Skeleton))
+	}
 	if values {
 		parts = append(parts, "--values", CreateValuesFile)
 	}

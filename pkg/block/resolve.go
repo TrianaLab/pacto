@@ -134,16 +134,18 @@ const maxProducers = 32
 
 // ReadProducers reads a producers file: producers: [{name, ref}] or, for a
 // producer a detection observed, [{name, observed}], each with the cost it
-// declares (none, or unset). An unknown key, an
-// entry with no name or with neither or both of ref and observed, and more
-// than maxProducers entries are refused.
+// declares (none, or unset) and the environments it makes the offering in
+// (none for every one). An unknown key, an entry with no name or with
+// neither or both of ref and observed, an environment two producers name,
+// and more than maxProducers entries are refused.
 func ReadProducers(data []byte) ([]Requirement, error) {
 	var doc struct {
 		Producers []struct {
-			Name     string `yaml:"name"`
-			Ref      string `yaml:"ref"`
-			Observed string `yaml:"observed"`
-			Cost     string `yaml:"cost"`
+			Name     string   `yaml:"name"`
+			Ref      string   `yaml:"ref"`
+			Observed string   `yaml:"observed"`
+			Cost     string   `yaml:"cost"`
+			Envs     []string `yaml:"environments"`
 		} `yaml:"producers"`
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
@@ -155,11 +157,18 @@ func ReadProducers(data []byte) ([]Requirement, error) {
 		return nil, fmt.Errorf("%s names %d producers, at most %d", ProducersFile, len(doc.Producers), maxProducers)
 	}
 	out := make([]Requirement, 0, len(doc.Producers))
+	by := map[string]string{}
 	for i, p := range doc.Producers {
 		if p.Name == "" || (p.Ref == "") == (p.Observed == "") {
 			return nil, fmt.Errorf("%s: producers[%d] names a producer and exactly one of ref and observed", ProducersFile, i)
 		}
-		out = append(out, Requirement{Kind: RequirementProducer, Name: p.Name, Ref: p.Ref, Observed: p.Observed, Cost: p.Cost})
+		for _, e := range p.Envs {
+			if prev, ok := by[e]; ok {
+				return nil, fmt.Errorf("%s: producers[%d] names environment %s, which producer %s already makes", ProducersFile, i, e, prev)
+			}
+			by[e] = p.Name
+		}
+		out = append(out, Requirement{Kind: RequirementProducer, Name: p.Name, Ref: p.Ref, Observed: p.Observed, Cost: p.Cost, Environments: p.Envs})
 	}
 	return out, nil
 }

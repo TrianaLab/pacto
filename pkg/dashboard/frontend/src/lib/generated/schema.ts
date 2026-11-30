@@ -1676,6 +1676,7 @@ export interface components {
         "Contract.Origin": {
             digest: string;
             ref: string;
+            skeleton?: string;
         };
         "Contract.Owner": {
             contacts?: components["schemas"]["Contract.OwnerContact"][] | null;
@@ -1786,7 +1787,9 @@ export interface components {
             value: string;
         };
         "Contract.Template": {
+            ladder?: string;
             plugins?: components["schemas"]["Contract.TemplatePlugin"][] | null;
+            skeletons?: components["schemas"]["Contract.TemplateSkeleton"][] | null;
         };
         "Contract.TemplatePlugin": {
             description?: string;
@@ -1794,6 +1797,11 @@ export interface components {
             options?: {
                 [key: string]: string;
             };
+        };
+        "Contract.TemplateSkeleton": {
+            id: string;
+            name?: string;
+            ref: string;
         };
         ContractShare: {
             /**
@@ -9276,6 +9284,8 @@ export interface components {
             hiddenRequirements?: number;
             instantiate?: components["schemas"]["Fleet.TemplateInstantiation"];
             instantiateReason?: string;
+            /** @description The ladder the services created from the golden path follow */
+            ladder?: string;
             /** @description The newest revision declares no readiness checks: services created from it start without any */
             noReadiness?: boolean;
             plugins: components["schemas"]["Contract.TemplatePlugin"][] | null;
@@ -9284,6 +9294,8 @@ export interface components {
             requirements: components["schemas"]["ProductOfferingUsesPreview"];
             signature?: components["schemas"]["Fleet.BundleSignature"];
             signatureNote: string;
+            /** @description The languages a service created from the golden path may start from: pacto init --from --language picks one */
+            skeletons?: components["schemas"]["Contract.TemplateSkeleton"][] | null;
             unresolvedRequirements: components["schemas"]["ProductUnresolvedDependenciesPreview"];
         };
         ProductUnresolvedDependenciesPreview: {

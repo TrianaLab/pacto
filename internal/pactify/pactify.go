@@ -126,6 +126,9 @@ type Template struct {
 	// before they are written. Nil, or false, writes nothing:
 	// TemplateFileSensitive, a code only a person clears.
 	ConfirmSensitive func(files []string) bool
+	// Skeleton is the skeleton id (--language) the caller picked among the
+	// path's skeletons, set to the one picked.
+	Skeleton string
 }
 
 // Inferred is a service this one was seen calling at runtime.
@@ -204,6 +207,10 @@ type Result struct {
 	// Sensitive are the files a golden path or a plugin writes that only a
 	// person approves (block.SensitiveTemplateFile), listed apart.
 	Sensitive []string `json:"sensitive,omitempty"`
+	// Ladder is the ladder the golden path assigns, and Bundles the
+	// offerings it bundles, by name.
+	Ladder  string   `json:"ladder,omitempty"`
+	Bundles []string `json:"bundles,omitempty"`
 	// Inferred is what the folder shows beyond pacto.yaml: in complete mode
 	// beyond the one it holds, for a new contract beyond the one init plans
 	// to write. pacto pack and pacto publish put it in the bundle as

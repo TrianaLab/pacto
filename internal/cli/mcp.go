@@ -541,7 +541,8 @@ func mcpInit(svc *app.Service, trustPath string) pactomcp.Initializer {
 			return nil, err
 		}
 		// An agent never confirms a sensitive file: a person does (TemplateFileSensitive).
-		from := app.InitFrom{From: req.Ref, Trust: trust, RunPlugins: req.RunPlugins, Variables: req.Variables, Overrides: override.Overrides{SetValues: req.Set}}
+		from := app.InitFrom{From: req.Ref, Trust: trust, RunPlugins: req.RunPlugins, Variables: req.Variables, Skeleton: req.Language,
+			Overrides: override.Overrides{SetValues: req.Set}}
 		if req.Values != nil {
 			from.Overrides.Values = []map[string]any{req.Values}
 		}

@@ -127,6 +127,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `DUPLICATE_POLICY_NAME` | `DuplicateName` |
 | `DUPLICATE_READINESS_ID` | `DuplicateName` |
 | `DUPLICATE_TEMPLATE_PLUGIN` | `DuplicateName` |
+| `DUPLICATE_TEMPLATE_SKELETON` | `DuplicateName` |
 | `EMPTY_COMPATIBILITY` | `InvalidDependency` |
 | `EMPTY_READINESS_DESCRIPTION` | `MissingEvidence` |
 | `EMPTY_READINESS_EVIDENCE` | `MissingEvidence` |

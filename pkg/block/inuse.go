@@ -23,6 +23,9 @@ func removes(c Change) bool { return c.Action == ActionDelete || c.Action == Act
 // in-use code when anything uses it, when the kind cannot tell yet and
 // when the uses could not be read: unknown is never "not in use".
 func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) *refusal.Refusal {
+	if c.Action == ActionRetire && spec.RetireKeeps {
+		return nil
+	}
 	r := Ref{Repo: path.Join(c.Registry, c.Name), Version: c.Version}
 	code := cmp.Or(spec.InUseCode, refusal.ArgumentInvalid)
 	if spec.InUse == nil {

@@ -2,6 +2,7 @@ package block
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -163,6 +164,39 @@ func TestVariablesCheck(t *testing.T) {
 	if len(got) != 2 || got[0].Path != "variables.flat" || !strings.Contains(got[0].Message, "changes nothing") ||
 		got[1].Path != "variables.wrong" || !strings.Contains(got[1].Message, "variable wrong renders into nope.yaml") {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// TestVariablesNeverChooseALanguageOrOffering (DM-10): a golden path's
+// variable named for a language, a skeleton, an offering or a bundled
+// configuration, or whose values name a skeleton or a bundled offering, is
+// ContractInvalid; the language is a skeleton and the offering a bundle.
+func TestVariablesNeverChooseALanguageOrOffering(t *testing.T) {
+	files := map[string][]byte{"pacto.yaml": []byte("pactoVersion: \"2.6\"\nservice:\n  name: p\n  version: 1.0.0\n  owner: {team: t}\n" +
+		"  template:\n    skeletons: [{id: go, ref: skeletons/go}]\nconfigurations:\n  - name: database\n    ref: oci://reg.io/catalog/postgresql:1.0.0\n    required: true\n"),
+		"values.yaml": []byte("a: 1\nb: 1\nc: 1\nd: 1\ne: 1\n")}
+	leaf := func(f string, enum ...any) map[string]any {
+		return map[string]any{"type": "string", "enum": enum, RendersKeyword: []any{"values.yaml#/" + f}}
+	}
+	b := Block{Kind: KindGoldenPath, Files: files, Params: schemax.Doc{"type": "object", "properties": map[string]any{
+		"language": leaf("a", "x", "y"), "Database": leaf("b", "x", "y"), "runtime": leaf("c", "go", "rust"), "store": leaf("d", "postgresql", "mysql"), "tier": leaf("e", "x", "y"),
+	}}}
+	var paths []string
+	for _, r := range relationVariables(b) {
+		if r.Code != refusal.ContractInvalid {
+			t.Fatal(r)
+		}
+		paths = append(paths, r.Path)
+	}
+	if !slices.Equal(paths, []string{"variables.Database", "variables.language", "variables.runtime", "variables.store"}) {
+		t.Fatal(paths)
+	}
+	if got := variablesCheck(t.Context(), nil, b); len(got) != 4 {
+		t.Fatal(got)
+	}
+	b.Files = map[string][]byte{"pacto.yaml": []byte("not: [a contract")}
+	if got := relationVariables(b); got != nil {
+		t.Fatal(got)
 	}
 }
 

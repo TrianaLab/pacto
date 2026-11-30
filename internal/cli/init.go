@@ -36,7 +36,7 @@ func newInitCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	var opts app.InitOptions
 	var cluster pactify.ClusterOptions
 	var fromCluster bool
-	var from, trust, variables string
+	var from, trust, variables, language string
 	var runPlugins []string
 	var confirm bool
 	cmd := &cobra.Command{
@@ -121,7 +121,10 @@ to; only the ones you name with --run-plugins run, never with --plan, and
 the files they return are added like the path's own. --variables sets the
 path's template variables, checked against its template/variables.schema.json
 (a value outside a variable is ParameterOutOfRange) and rendered into the
-files each one names. A file that changes CI, code owners, a Dockerfile or a
+files each one names. --language picks the skeleton the service starts from
+among the ids the path's service.template.skeletons lists (go, python, java,
+node or dotnet in the starter catalog): its files are copied into the service
+and service.origin.skeleton records it. A file that changes CI, code owners, a Dockerfile or a
 secret reference is listed under Sensitive and written only once you confirm
 it at the prompt or pass --confirm-sensitive (TemplateFileSensitive). --delivery plans the
 Pacto resource from the created contract when the path publishes manifests
@@ -139,7 +142,8 @@ changes nothing.`,
   pacto init --delivery --registry-secret registry-creds
   pacto init services/checkout services/payments --plan
   pacto init --cluster --namespace shop --out drafts
-  pacto init gift-cards --from oci://ghcr.io/acme/paths/http-service:1.0.0 --owner checkout --domain commerce`,
+  pacto init gift-cards --from oci://ghcr.io/acme/paths/http-service:1.0.0 --owner checkout --domain commerce
+  pacto init orders --from oci://ghcr.io/acme/paths/http-postgres:1.0.0 --language python --owner checkout`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := app.CheckExternalCatalogRef(svc.ExternalCatalogRef); err != nil {
 				return err
@@ -149,8 +153,8 @@ changes nothing.`,
 			if err := fromChecks(from, trust, runPlugins, fromCluster, len(args), overrides); err != nil {
 				return err
 			}
-			if from == "" && (variables != "" || confirm) {
-				return errors.New("--variables and --confirm-sensitive go with --from")
+			if from == "" && (variables != "" || confirm || language != "") {
+				return errors.New("--variables, --language and --confirm-sensitive go with --from")
 			}
 			if err := clusterChecks(fromCluster, len(args), cluster); err != nil {
 				return err
@@ -174,7 +178,7 @@ changes nothing.`,
 			if len(args) == 1 {
 				opts.Dir = args[0]
 			}
-			in := app.InitFrom{From: from, Overrides: overrides, RunPlugins: runPlugins, ConfirmSensitive: confirmSensitive(cmd, confirm)}
+			in := app.InitFrom{From: from, Overrides: overrides, RunPlugins: runPlugins, ConfirmSensitive: confirmSensitive(cmd, confirm), Skeleton: language}
 			if variables != "" {
 				if err := readValues(variables, &in.Variables); err != nil {
 					return refusal.New(refusal.ArgumentInvalid, "--variables", "reading "+variables+": "+err.Error())
@@ -210,6 +214,7 @@ changes nothing.`,
 	f.StringVar(&from, "from", "", "a golden path to create the service from: an oci:// reference or a directory")
 	f.StringVar(&trust, "trust", "", "the trust config the golden path's signature is verified with: a PEM public key or a trust config file (default $PACTO_DELIVERY_TRUST)")
 	f.StringVar(&variables, "variables", "", "with --from: a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json")
+	f.StringVar(&language, "language", "", "with --from: the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists (default: its only one)")
 	f.BoolVar(&confirm, "confirm-sensitive", false, "with --from: write the sensitive files the golden path gives (CI, code owners, a Dockerfile or a secret reference) without asking")
 	f.StringSliceVar(&runPlugins, "run-plugins", nil, "run these plugins the golden path names, by name (see the plan's plugin steps); each step prints the binary it runs")
 	f.String("external-catalog", "", "organization external catalog to merge over the default, as oci://REPOSITORY@sha256:DIGEST; a tag is refused (also PACTO_EXTERNAL_CATALOG)")

@@ -427,6 +427,7 @@ pacto block plan <kind>[/<name>] [flags]
       --from-draft string                accept this draft-<n> tag, signed by you
   -h, --help[=true|false]                help for plan
       --issuer string                    with catalog:, the OIDC issuer of --signer (default: GitHub Actions)
+      --language string                  with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
       --namespace string                 with workload:, the namespace of the workload
       --offering string                  with external:, the platform offering the external system joins
   -o, --output string                    output: text, yaml (the declarations alone) or json (default "text")
@@ -480,6 +481,7 @@ pacto block publish [<kind>[/<name>]] [flags]
   -h, --help[=true|false]                help for publish
       --intent string                    the intent digest of the plan you reviewed: a different plan is refused
       --issuer string                    with catalog:, the OIDC issuer of --signer (default: GitHub Actions)
+      --language string                  with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
       --namespace string                 with workload:, the namespace of the workload
       --offering string                  with external:, the platform offering the external system joins
       --oidc-client-id string            OpenID Connect client of the Sigstore login (default "sigstore")
@@ -547,6 +549,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
   -h, --help[=true|false]                help for test
       --intent string                    the intent digest of the plan you reviewed, to test its draft: a plan that moved is refused
       --issuer string                    with catalog:, the OIDC issuer of --signer (default: GitHub Actions)
+      --language string                  with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
       --namespace string                 with workload:, the namespace of the workload
       --offering string                  with external:, the platform offering the external system joins
   -o, --output string                    output: text or json (default "text")
@@ -2670,7 +2673,10 @@ to; only the ones you name with --run-plugins run, never with --plan, and
 the files they return are added like the path's own. --variables sets the
 path's template variables, checked against its template/variables.schema.json
 (a value outside a variable is ParameterOutOfRange) and rendered into the
-files each one names. A file that changes CI, code owners, a Dockerfile or a
+files each one names. --language picks the skeleton the service starts from
+among the ids the path's service.template.skeletons lists (go, python, java,
+node or dotnet in the starter catalog): its files are copied into the service
+and service.origin.skeleton records it. A file that changes CI, code owners, a Dockerfile or a
 secret reference is listed under Sensitive and written only once you confirm
 it at the prompt or pass --confirm-sensitive (TemplateFileSensitive). --delivery plans the
 Pacto resource from the created contract when the path publishes manifests
@@ -2697,6 +2703,7 @@ pacto init [dir...] [flags]
   pacto init services/checkout services/payments --plan
   pacto init --cluster --namespace shop --out drafts
   pacto init gift-cards --from oci://ghcr.io/acme/paths/http-service:1.0.0 --owner checkout --domain commerce
+  pacto init orders --from oci://ghcr.io/acme/paths/http-postgres:1.0.0 --language python --owner checkout
 ```
 
 **Flags:**
@@ -2714,6 +2721,7 @@ pacto init [dir...] [flags]
       --from string                        a golden path to create the service from: an oci:// reference or a directory
   -h, --help[=true|false]                  help for init
       --insecure-registry[=true|false]     with --delivery: the registry speaks plain HTTP, so the next steps say how the Pacto resource reads its contract over plain HTTP (a local registry only)
+      --language string                    with --from: the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists (default: its only one)
       --max-items int                      with --cluster: the most items read per kind of object; a kind cut short reads as partial (default 10000)
       --name string                        service name (default: the workload's name, then the folder's)
       --namespace strings                  with --cluster: a namespace to read; repeat it for more (default: every namespace)

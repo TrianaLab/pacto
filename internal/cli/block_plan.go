@@ -28,6 +28,7 @@ import (
 // the change (start, values) and the caller (registry, cluster, signer).
 type blockArgs struct {
 	start, values, valuesJSON, output string
+	language                          string
 	envValues                         []string
 	upgrade                           bool
 	req                               app.DeclareRequest
@@ -44,6 +45,7 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.req.Registry, "registry", "", "the registry the block is published to, as host/path")
 	f.StringVar(&a.req.Namespace, "namespace", "", "with workload:, the namespace of the workload")
 	f.StringVar(&a.req.Dir, "dir", "", "with workload: or inferred: on an offering, a folder to declare instead of a new draft; with upgrade-origin:, the service's working tree (default: the current folder)")
+	f.StringVar(&a.language, "language", "", "with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists")
 	f.BoolVar(&a.upgrade, "upgrade-origin", false, "move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref")
 	f.StringVar(&a.req.Version, "version", "", "the version a person publishes (MAJOR.MINOR.PATCH, above the newest)")
 	f.StringVar(&a.req.Owner, "owner", "", "the team that owns the block; required on an offering's first acceptance and on a claim")
@@ -125,6 +127,12 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 		return c, err
 	}
 	c.Start = start
+	if a.language != "" {
+		if start.Name() != "golden-path" {
+			return c, refusal.New(refusal.ArgumentInvalid, "--language", "--language picks a golden path's skeleton: it goes with --start golden-path:<ref>")
+		}
+		start.Skeleton = a.language
+	}
 	edit, err := a.edit()
 	if edit != nil && start.Name() != "golden-path" {
 		return c, refusal.New(refusal.ArgumentInvalid, "--values", "only a golden-path start sets values here: the other starts read theirs from the cluster or the ref")

@@ -90,10 +90,17 @@ func (s *Service) planUpgradeOrigin(ctx context.Context, dir, name string, to bl
 		return nil, refusal.New(refusal.BlockSignatureUnverified, to.String(), fmt.Sprintf(heldPathText, to.String(), theirs.Signature.Detail)+"; "+whoSigns)
 	}
 	u := &originUpgrade{dir: abs, service: c.Service.Name, to: theirs.Ref}
-	baseFiles, theirFiles := copiedFiles(base.FS), copiedFiles(theirs.FS)
+	baseFiles, err := skeletonFiles(base.FS, o.Skeleton)
+	if err != nil {
+		return nil, err
+	}
+	theirFiles, err := skeletonFiles(theirs.FS, o.Skeleton)
+	if err != nil {
+		return nil, err
+	}
 	u.files, u.notes = block.UpgradeFiles(baseFiles, theirFiles, ourFiles(abs, baseFiles, theirFiles))
 	var notes []block.Note
-	u.contract, notes, err = upgradeContract(raw, base.FS, theirs.FS, contract.Origin{Ref: theirs.Ref, Digest: theirs.Digest})
+	u.contract, notes, err = upgradeContract(raw, base.FS, theirs.FS, contract.Origin{Ref: theirs.Ref, Digest: theirs.Digest, Skeleton: o.Skeleton})
 	u.notes = append(u.notes, notes...)
 	return u, err
 }
@@ -131,6 +138,34 @@ func copiedFiles(fsys fs.FS) map[string][]byte {
 		return nil
 	})
 	return out
+}
+
+// skeletonFiles is the files of the golden path revision fsys a created
+// service gets with the skeleton id it started from: that skeleton's files
+// at the root and no skeleton folder. A revision that no longer offers the
+// skeleton is OriginUpgradeConflict: nothing of it is merged.
+func skeletonFiles(fsys fs.FS, id string) (map[string][]byte, error) {
+	files := copiedFiles(fsys)
+	var offered []contract.TemplateSkeleton
+	if c, err := contract.Parse(strings.NewReader(string(readFile(fsys)))); err == nil && c.Service.Template != nil {
+		offered = c.Service.Template.Skeletons
+	}
+	if len(offered) == 0 && id == "" {
+		return files, nil
+	}
+	var s *contract.TemplateSkeleton
+	if id != "" {
+		i := slices.IndexFunc(offered, func(s contract.TemplateSkeleton) bool { return s.ID == id })
+		if i < 0 {
+			return nil, refusal.New(refusal.OriginUpgradeConflict, "service.origin.skeleton", "the golden path revision offers no skeleton "+id+", the one the service started from: nothing is merged")
+		}
+		s = &offered[i]
+	}
+	out, err := block.ApplySkeleton(files, s)
+	if err != nil {
+		return nil, refusal.New(refusal.OriginUpgradeConflict, "service.origin.skeleton", err.Error())
+	}
+	return out, nil
 }
 
 // ourFiles is the service's own file at every path either revision holds;
@@ -172,6 +207,9 @@ func upgradeContract(raw []byte, base, theirs fs.FS, origin contract.Origin) ([]
 	}
 	merged, notes := block.MergeContract(b, o, t)
 	originValue := map[string]any{"ref": origin.Ref, "digest": origin.Digest}
+	if origin.Skeleton != "" {
+		originValue["skeleton"] = origin.Skeleton
+	}
 	if reflect.DeepEqual(merged, o) {
 		files := map[string][]byte{DefaultContractPath: raw}
 		err := block.SetField(files, DefaultContractPath+"#/service/origin", originValue)

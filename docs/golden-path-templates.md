@@ -28,6 +28,54 @@ variable at its minimum, default and maximum and fails one that changes no
 file. Between two revisions of a path, a variable removed or narrowed, or a
 new required one with no default, grades as breaking.
 
+A variable never chooses a language or an offering: one named `language`,
+`skeleton`, `offering` or after a configuration the path bundles, or whose
+values name a skeleton or a bundled offering, fails `pacto block test` with
+`ContractInvalid`. The language is a skeleton and the offering a bundle.
+
+## Languages
+
+A golden path offers the languages a service may start from in
+`service.template.skeletons` (pactoVersion `"2.6"`). Each skeleton has an
+`id`, a `name` and a `ref`: a folder of the bundle (`skeletons/<id>`), an
+`oci://` reference pinned by digest or an `https://` git repository pinned by
+a full commit. A tag or a branch is refused.
+
+```yaml
+service:
+  template:
+    ladder: data
+    skeletons:
+      - {id: go, name: Go, ref: skeletons/go}
+      - {id: python, name: Python, ref: skeletons/python}
+```
+
+`pacto init --from <ref> --language <id>`, `pacto block plan golden-path
+--start golden-path:<ref> --language <id>` and `pacto_create` with `language`
+copy that skeleton's files to the service root and leave the other skeletons
+out. A path with one skeleton needs no `--language`; a path with several
+refuses a create without one and lists the ids. `service.origin.skeleton`
+records the pick, and an upgrade merges the same skeleton of the new
+revision. This release copies only a skeleton the bundle ships; a skeleton
+from another reference is refused with `ArgumentInvalid`.
+
+## The ladder its services follow
+
+`service.template.ladder` names the ladder the services created from the
+path follow. The platform map stores the assignment as an origin rule, so a
+created service's contract never names its ladder. Every environment of the
+ladder must offer each offering the path bundles: a create from the path is
+refused with `OfferingNotAccepted` at `environments.<env>` for an environment
+that does not. While no platform map is read, the plan notes
+`AVAILABILITY_UNCHECKED`, which is unknown, never a pass.
+
+## Retire and delete
+
+Retiring a golden path is always allowed: the services created from it keep
+running. Deleting one is refused with `GoldenPathInUse` while any service's
+`service.origin` names a revision of it, and when what uses it could not be
+read.
+
 ## Sensitive files
 
 A file that changes CI (`.github/workflows/`, `.gitlab-ci.yml` and other CI

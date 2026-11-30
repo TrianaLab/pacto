@@ -52,7 +52,7 @@ func TestVerifyPublicSelectsEveryGHCRRepository(t *testing.T) {
 		"starter-catalog trianalab/pacto/catalog/oidc-auth",
 		"starter-catalog trianalab/pacto/catalog/dns-record",
 		"starter-catalog trianalab/pacto/catalog/vcluster",
-		"starter-catalog trianalab/pacto/catalog/go-http-postgres",
+		"starter-catalog trianalab/pacto/catalog/http-postgres",
 		"starter-catalog trianalab/pacto/catalog/worker-queue",
 		"starter-catalog trianalab/pacto/catalog/crossplane/postgresql",
 		"starter-catalog trianalab/pacto/catalog/crossplane/bucket",

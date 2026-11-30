@@ -95,6 +95,7 @@ func createTool() *mcpsdk.Tool {
 			"values":                       {Type: "string", Description: "With from: JSON object merged over the golden path's contract, such as {\"service\": {\"summary\": \"Gift card balances\"}}; a null removes a field"},
 			"set":                          {Type: "string", Description: "With from: JSON array of key=value strings applied after values, such as [\"service.summary=Gift card balances\"]"},
 			"run_plugins":                  {Type: "string", Description: "With from: JSON array of the plugins the golden path names to run, by name. Plan with dry_run first: its plugin steps list each plugin and the binary it runs. Nothing runs that is not named here"},
+			"language":                     {Type: "string", Description: "With from: the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists (go, python, java, node or dotnet in the starter catalog); default its only one"},
 			"variables":                    {Type: "string", Description: "With from: JSON object of the golden path's template variables, checked against its template/variables.schema.json (a value outside one is ParameterOutOfRange). A golden path that writes CI, code owners, a Dockerfile or a secret reference lists them under sensitive with dry_run and refuses the write (TemplateFileSensitive): a person runs pacto init --from --confirm-sensitive"},
 		}, []string{"name"}),
 	}
@@ -139,6 +140,7 @@ type createArgs struct {
 	Set                       string `json:"set"`
 	RunPlugins                string `json:"run_plugins"`
 	Variables                 string `json:"variables"`
+	Language                  string `json:"language"`
 }
 
 func createHandler(a Authoring, served func(string) bool, version string) mcpsdk.ToolHandlerFor[createArgs, any] {
@@ -147,8 +149,8 @@ func createHandler(a Authoring, served func(string) bool, version string) mcpsdk
 		if args.From != "" {
 			return createFromPath(ctx, args, a.Init)
 		}
-		if args.Values != "" || args.Set != "" || args.RunPlugins != "" || args.Variables != "" {
-			return nil, nil, refusal.New(refusal.ArgumentInvalid, "from", "values, set, run_plugins and variables go with from")
+		if args.Values != "" || args.Set != "" || args.RunPlugins != "" || args.Variables != "" || args.Language != "" {
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, "from", "values, set, run_plugins, variables and language go with from")
 		}
 		if args.Pactify {
 			return pactifyFolder(ctx, args, base)
@@ -294,7 +296,7 @@ func createFromPath(ctx context.Context, args createArgs, init Initializer) (*mc
 	opts := pactify.Options{Dir: args.Path, Name: args.Name, Owner: args.Owner, Domain: args.Domain, Registry: args.Registry,
 		DescribeOnly: args.DescribeOnly, Plan: args.DryRun != nil && *args.DryRun, NoTransparencyLog: args.NoTransparencyLog,
 		Delivery: args.Delivery, InsecureRegistry: args.InsecureRegistry, RegistrySecret: args.RegistrySecret}
-	req := FromRequest{Ref: args.From}
+	req := FromRequest{Ref: args.From, Language: args.Language}
 	if err := unmarshalFields([]jsonField{
 		{"values", args.Values, &req.Values},
 		{"set", args.Set, &req.Set},

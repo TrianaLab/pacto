@@ -327,7 +327,7 @@ rows:
     kind: n/a
   - name: bundled offering unavailable in a ladder environment
     fixture: ""
-    input: "a golden path bundling an offering one environment of its ladder does not offer (DM-09; the other layers land with 515-S8)"
+    input: "a golden path bundling postgresql while data-staging, an environment of its data ladder, does not offer it (DM-09, at environments.data-staging; the create from the path refuses it too)"
     form: n/a
     mcp: n/a
     check: n/a
@@ -359,12 +359,12 @@ rows:
     kind: n/a
   - name: golden path in use
     fixture: ""
-    input: "deleting a golden path a service was created from"
+    input: "deleting a golden path while orders' service.origin names a revision of it (Kernel.PlanChange, and again at Kernel.Publish); retiring it is always allowed"
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: 515-S8"
-    publish: "pending: 515-S8"
+    plan: GoldenPathInUse
+    publish: GoldenPathInUse
     admission: n/a
     after_apply: n/a
     kind: n/a
