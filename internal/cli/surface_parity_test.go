@@ -515,6 +515,7 @@ func blockRows() []surfaceRow {
 			{"block test <oci://repo:version@digest>", "", "", why},
 		},
 		alike("block list", "", "", why, "registry", "kind", "cursor", "limit", "output"),
+		alike("block list", "", "", why+"; pacto_block_list.state, source and consumable filter Kernel.List", "state", "source", "consumable"),
 		alike("block list", "", "", why+"; pacto_block_list.touched and relation list Kernel.Touched", "touched", "relation"),
 		alike("block get", "", "", why, "output", "setup", "registry"),
 		[]surfaceRow{

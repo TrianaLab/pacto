@@ -64,7 +64,7 @@ func blockJSON(v *viper.Viper, output string) bool {
 
 func newBlockListCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	var q block.ListQuery
-	var kind, relation, output string
+	var kind, relation, state, source, output string
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the blocks a registry's organization index holds, one page at a time",
@@ -76,11 +76,14 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 		Example: `  # The offerings ghcr.io/acme publishes
   pacto block list --registry ghcr.io/acme --kind offering
 
+  # The offerings you may consume
+  pacto block list --kind offering --consumable
+
   # The objects Pacto manages, before an operator upgrade relabels them
   pacto block list --touched --relation managed -o json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			q.Kind, q.Relation = block.Kind(kind), block.Relation(relation)
+			q.Kind, q.Relation, q.State, q.Source = block.Kind(kind), block.Relation(relation), block.State(state), block.Source(source)
 			if q.Touched {
 				return listTouched(cmd, v, output, d.blockKernel(svc), q)
 			}
@@ -118,6 +121,9 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 	f := cmd.Flags()
 	f.StringVar(&q.Registry, "registry", "", "the registry whose organization index is listed, as host/path")
 	f.StringVar(&kind, "kind", "", "list only blocks of this kind (service, offering, golden-path)")
+	f.StringVar(&state, "state", "", "list only blocks in this state: built, draft or inferred")
+	f.StringVar(&source, "source", "", "list only blocks from this source: installation or catalogs")
+	f.BoolVar(&q.Consumable, "consumable", false, "list only the offerings you may consume (implies --kind offering)")
 	f.StringVar(&q.Cursor, "cursor", "", "the cursor the previous page printed")
 	f.IntVar(&q.Limit, "limit", 0, fmt.Sprintf("the most blocks on one page (at most %d)", block.MaxListPage))
 	f.BoolVar(&q.Touched, "touched", false, "list the objects Pacto touches instead of blocks")

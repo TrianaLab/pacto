@@ -375,6 +375,12 @@ func TestBlockList(t *testing.T) {
 	if _, _, err = w.run(t, "list", "--registry", "r"); err != nil {
 		t.Fatal(err)
 	}
+	if out, _, err = w.run(t, "list", "--source", "catalogs", "--state", "built", "--consumable"); err != nil || !strings.Contains(out, "partial: no catalog source is configured") {
+		t.Fatalf("%v %q", err, out)
+	}
+	if _, _, err = w.run(t, "list", "--state", "half"); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
 }
 
 // touchedInventory answers one page of every relation, the managed

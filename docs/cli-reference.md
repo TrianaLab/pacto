@@ -342,6 +342,9 @@ pacto block list [flags]
   # The offerings ghcr.io/acme publishes
   pacto block list --registry ghcr.io/acme --kind offering
 
+  # The offerings you may consume
+  pacto block list --kind offering --consumable
+
   # The objects Pacto manages, before an operator upgrade relabels them
   pacto block list --touched --relation managed -o json
 ```
@@ -349,14 +352,17 @@ pacto block list [flags]
 **Flags:**
 
 ```
-      --cursor string          the cursor the previous page printed
-  -h, --help[=true|false]      help for list
-      --kind string            list only blocks of this kind (service, offering, golden-path)
-      --limit int              the most blocks on one page (at most 50)
-  -o, --output string          output: text or json (default "text")
-      --registry string        the registry whose organization index is listed, as host/path
-      --relation string        with --touched, list only this relation: managed, adopted, wrapped or observed
-      --touched[=true|false]   list the objects Pacto touches instead of blocks
+      --consumable[=true|false]   list only the offerings you may consume (implies --kind offering)
+      --cursor string             the cursor the previous page printed
+  -h, --help[=true|false]         help for list
+      --kind string               list only blocks of this kind (service, offering, golden-path)
+      --limit int                 the most blocks on one page (at most 50)
+  -o, --output string             output: text or json (default "text")
+      --registry string           the registry whose organization index is listed, as host/path
+      --relation string           with --touched, list only this relation: managed, adopted, wrapped or observed
+      --source string             list only blocks from this source: installation or catalogs
+      --state string              list only blocks in this state: built, draft or inferred
+      --touched[=true|false]      list the objects Pacto touches instead of blocks
 ```
 
 ### `pacto block plan`

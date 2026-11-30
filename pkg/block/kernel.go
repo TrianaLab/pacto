@@ -219,16 +219,47 @@ type Options struct {
 }
 
 // ListQuery asks for one page of a registry's blocks of Kind (every kind
-// when empty), from Cursor, at most Limit. Touched asks instead for the
-// objects Pacto touches (Kernel.Touched), only those of Relation when set.
+// when empty), in State and from Source (any when empty), only the
+// offerings the caller may consume when Consumable, from Cursor, at most
+// Limit. Touched asks instead for the objects Pacto touches
+// (Kernel.Touched), only those of Relation when set.
 type ListQuery struct {
-	Kind     Kind
-	Registry string
-	Cursor   string
-	Limit    int
-	Touched  bool
-	Relation Relation
+	Kind       Kind
+	Registry   string
+	State      State
+	Source     Source
+	Consumable bool
+	Cursor     string
+	Limit      int
+	Touched    bool
+	Relation   Relation
 }
+
+// State is how far a listed block got: built (a published version), draft
+// (written for a person to accept) or inferred (read from what runs).
+type State string
+
+const (
+	StateBuilt    State = "built"
+	StateDraft    State = "draft"
+	StateInferred State = "inferred"
+)
+
+// States are the states in the order surfaces list them.
+var States = []State{StateBuilt, StateDraft, StateInferred}
+
+// Source is where a listed block comes from: this installation's registry
+// or the catalogs it imports from.
+type Source string
+
+const (
+	SourceInstallation Source = "installation"
+	SourceCatalogs     Source = "catalogs"
+)
+
+// noCatalogs is why listing the catalogs' blocks lists nothing: no catalog
+// source is configured, which is unknown, never an empty catalog.
+const noCatalogs = "no catalog source is configured, so the catalogs' blocks were not read"
 
 // ListPage is one page of blocks, the cursor of the next ("" at the end)
 // and why the page may miss blocks ("" when the listing was read whole).
@@ -489,10 +520,24 @@ func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan)
 	return nil
 }
 
-// List is one page of the registry's blocks, at most MaxListPage.
+// List is one page of the registry's blocks, at most MaxListPage. A
+// consumable listing lists offerings only; the catalogs' blocks are not
+// read yet, which answers a partial empty page.
 func (k *Kernel) List(ctx context.Context, q ListQuery) (ListPage, error) {
-	if k.o.Registry == nil {
+	switch {
+	case q.State != "" && !slices.Contains(States, q.State):
+		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "state", "no state "+string(q.State)+": use built, draft or inferred")
+	case q.Source != "" && q.Source != SourceInstallation && q.Source != SourceCatalogs:
+		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "source", "no source "+string(q.Source)+": use installation or catalogs")
+	case q.Consumable && q.Kind != "" && q.Kind != KindOffering:
+		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "consumable", "only offerings are consumed: list --kind offering --consumable")
+	case q.Source == SourceCatalogs:
+		return ListPage{Partial: noCatalogs}, nil
+	case k.o.Registry == nil:
 		return ListPage{}, noRegistry()
+	}
+	if q.Consumable {
+		q.Kind = KindOffering
 	}
 	if q.Limit <= 0 || q.Limit > MaxListPage {
 		q.Limit = MaxListPage

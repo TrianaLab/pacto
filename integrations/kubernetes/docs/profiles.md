@@ -243,7 +243,7 @@ enforced by a ValidatingAdmissionPolicy `<fullname>-offering-only`:
   operator reads the policy and binding by name for the `Namespace guard` row,
   which reads `on` only while the binding denies and the policy fails closed.
 - Next step after `NamespaceNotOwned`: list the offerings you may consume with
-  `pacto fleet offerings --consumable`, add one as a dependency of the service
+  `pacto block list --kind offering --consumable`, add one as a dependency of the service
   contract and run `pacto block plan service/<name>`.
 - Off: `idp.namespaceGuard.enabled=false`, profile default, profile hardened
   and uninstalling Pacto remove the two policies and their bindings and leave

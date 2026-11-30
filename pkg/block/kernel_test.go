@@ -250,6 +250,37 @@ func TestKernelListAndGet(t *testing.T) {
 	}
 }
 
+// listQueries records the queries a registry was asked.
+type listQueries struct {
+	fakeRegistry
+	got []ListQuery
+}
+
+func (l *listQueries) List(ctx context.Context, q ListQuery) (ListPage, error) {
+	l.got = append(l.got, q)
+	return l.fakeRegistry.List(ctx, q)
+}
+
+// TestKernelListFilters: state, source and consumable are checked before
+// the registry is read; a consumable listing lists offerings and the
+// catalogs answer a partial empty page until a catalog source is set.
+func TestKernelListFilters(t *testing.T) {
+	reg := &listQueries{}
+	k := NewKernel(Options{Registry: reg})
+	for _, q := range []ListQuery{{State: "gone"}, {Source: "elsewhere"}, {Kind: KindService, Consumable: true}} {
+		if _, err := k.List(t.Context(), q); codeOf(err) != refusal.ArgumentInvalid {
+			t.Fatalf("%+v: %v", q, err)
+		}
+	}
+	if page, err := k.List(t.Context(), ListQuery{Source: SourceCatalogs}); err != nil || page.Partial != noCatalogs || len(reg.got) != 0 {
+		t.Fatalf("%+v %v", page, err)
+	}
+	if _, err := k.List(t.Context(), ListQuery{Consumable: true, State: StateBuilt, Source: SourceInstallation}); err != nil || len(reg.got) != 1 ||
+		reg.got[0].Kind != KindOffering || !reg.got[0].Consumable || reg.got[0].Limit != MaxListPage {
+		t.Fatalf("%+v %v", reg.got, err)
+	}
+}
+
 func TestStartNameAndRefs(t *testing.T) {
 	var none *Start
 	r := &Ref{}
