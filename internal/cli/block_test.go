@@ -82,10 +82,15 @@ type blockWorld struct {
 	refuse             error
 	sandbox            block.Sandbox
 	inventory          block.Inventory
+	// dyn, when set, is the cluster the delivery client reaches.
+	dyn dynamic.Interface
 }
 
 func (w *blockWorld) deps() deps {
 	d := defaultDeps()
+	if w.dyn != nil {
+		d.newDynamic = func() (dynamic.Interface, error) { return w.dyn, nil }
+	}
 	d.blockKernel = func(*app.Service) *block.Kernel {
 		p := fakePlanner{planned: &w.planned, published: &w.published, approval: &w.approval, refuse: w.refuse}
 		return block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: p, block.KindOffering: p, block.KindGoldenPath: p},
@@ -375,6 +380,12 @@ func TestBlockList(t *testing.T) {
 	if _, _, err = w.run(t, "list", "--registry", "r"); err != nil {
 		t.Fatal(err)
 	}
+	if out, _, err = w.run(t, "list", "--source", "catalogs", "--state", "built", "--consumable"); err != nil || !strings.Contains(out, "partial: no catalog source is configured") {
+		t.Fatalf("%v %q", err, out)
+	}
+	if _, _, err = w.run(t, "list", "--state", "half"); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
 }
 
 // touchedInventory answers one page of every relation, the managed
@@ -630,8 +641,7 @@ func (f fakeSandbox) Start(context.Context, block.Block, map[string]any, time.Ti
 }
 
 // TestBlockTestSandboxCLI: --sandbox starts a test instance that expires,
-// says why none started, and exits 1 when it was refused; with --intent the
-// draft of the reviewed plan is tested, and a plan that moved is refused.
+// says why none started, and exits 1 when it was refused.
 func TestBlockTestSandboxCLI(t *testing.T) {
 	noKube(t)
 	w := &blockWorld{}
@@ -647,10 +657,32 @@ func TestBlockTestSandboxCLI(t *testing.T) {
 	if out, _, err = w.run(t, "test", fakeRef, "--sandbox"); !isCode(err, refusal.ProvisionTooLarge) || !strings.Contains(out, "sandbox: ProvisionTooLarge: too big") {
 		t.Fatalf("%v %q", err, out)
 	}
-	if out, _, err = w.run(t, "test", "offering/pg", "--start", "inferred:r/x:1", "--registry", "r/acme", "--version", "1.1.0", "--intent", "sha256:i"); err != nil || !strings.HasPrefix(out, "r/acme/pg:1.1.0: incomplete\n") || w.planned.Name != "pg" {
+}
+
+// TestBlockTestSandboxStageCLI: --stage names the Stage the sandbox is
+// proposed on, as namespace/name, and only with --sandbox.
+func TestBlockTestSandboxStageCLI(t *testing.T) {
+	noKube(t)
+	w := &blockWorld{sandbox: fakeSandbox{}, dyn: dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())}
+	if out, _, err := w.run(t, "test", fakeRef, "--sandbox", "--stage", "team-a/pg-dev"); err != nil || !strings.Contains(out, "sandbox: sandbox-1, expires 20") {
+		t.Fatalf("--stage: %v %q", err, out)
+	}
+	for _, args := range [][]string{{"--sandbox", "--stage", "pg-dev"}, {"--sandbox", "--stage", "team-a/"}, {"--stage", "team-a/pg-dev"}} {
+		if _, _, err := w.run(t, append([]string{"test", fakeRef}, args...)...); !isCode(err, refusal.ArgumentInvalid) {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+}
+
+// TestBlockTestIntentCLI: with --intent the draft of the reviewed plan is
+// tested, and a plan that moved is refused.
+func TestBlockTestIntentCLI(t *testing.T) {
+	noKube(t)
+	w := &blockWorld{}
+	if out, _, err := w.run(t, "test", "offering/pg", "--start", "inferred:r/x:1", "--registry", "r/acme", "--version", "1.1.0", "--intent", "sha256:i"); err != nil || !strings.HasPrefix(out, "r/acme/pg:1.1.0: incomplete\n") || w.planned.Name != "pg" {
 		t.Fatalf("%v %q", err, out)
 	}
-	if out, _, err = w.run(t, "test", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:old"); !isCode(err, refusal.PlanStale) {
+	if out, _, err := w.run(t, "test", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:old"); !isCode(err, refusal.PlanStale) {
 		t.Fatalf("%v %q", err, out)
 	}
 	for _, args := range [][]string{{"test"}, {"test", "--intent", "sha256:i"}, {"test", "service", "--start", "workload:billing/invoices", "--registry", "r/acme", "--intent", "sha256:i"}} {

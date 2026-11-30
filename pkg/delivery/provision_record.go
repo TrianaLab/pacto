@@ -92,7 +92,9 @@ const NoIntentAnnotation = "delivery.pacto.trianalab.io/no-intent"
 // hash to Params.PlanDigest, each with the values to, the revision it
 // renders, asks for. A change to renders otherwise (another offering digest
 // or class) is an error: no intent carries values its approval did not
-// cover. Seq and Record are left to the caller.
+// cover. A sandbox's to is its SandboxRevision, so its values are the ones
+// Params.Sandbox carries, and its Revision is the offering. Seq and Record
+// are left to the caller.
 func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Revision) (ProvisionIntent, error) {
 	if op.Status.Plan == nil || op.Status.Plan.Provision == nil {
 		return ProvisionIntent{}, errors.New(op.Metadata.Name + " holds no provision plan")
@@ -103,13 +105,13 @@ func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Re
 	}
 	reqs, unknown := provisionRequests(to, plan.Environment)
 	p := ProvisionIntent{Cluster: cluster, Stage: op.Spec.Stage, Namespace: op.Metadata.Namespace, Environment: plan.Environment,
-		Service: svc, Revision: op.Spec.Params.To, PlanDigest: op.Spec.Params.PlanDigest, Operation: op.Metadata.Name, At: op.Status.Times.Finished}
+		Service: svc, Revision: cmp.Or(op.Spec.Params.To, to.ContractRef), PlanDigest: op.Spec.Params.PlanDigest, Operation: op.Metadata.Name, At: op.Status.Times.Finished}
 	for _, c := range plan.Changes {
 		ic := ProvisionIntentChange{ProvisionChange: c}
 		if c.Action != ProvisionDelete {
 			r := reqs[c.Configuration]
 			if r == nil || r.digest != c.OfferingDigest || r.class != c.Class {
-				return ProvisionIntent{}, fmt.Errorf("%s no longer renders configuration %s as planned: %s", short(op.Spec.Params.To), c.Configuration, strings.Join(unknown, "; "))
+				return ProvisionIntent{}, fmt.Errorf("%s no longer renders configuration %s as planned: %s", short(p.Revision), c.Configuration, strings.Join(unknown, "; "))
 			}
 			ic.Values = r.values
 		}
@@ -245,9 +247,10 @@ func ProvisionRefusalStream(s ServiceRef) string {
 
 // ProvisionRefusalOf is the provision refusal op owes, and false when it owes
 // none: only a provision that concluded Rejected with a failed gate citing a
-// code. A person's reject cites none. Record is left to the caller.
+// code. A person's reject cites none, and a sandbox's refusal is its
+// tester's, never the consumer's. Record is left to the caller.
 func ProvisionRefusalOf(svc ServiceRef, op OperationObject) (ProvisionRefusal, bool) {
-	if op.Spec.Type != TypeProvision || op.Status.Outcome != Rejected {
+	if op.Spec.Type != TypeProvision || op.Status.Outcome != Rejected || op.Spec.Params.Sandbox != nil {
 		return ProvisionRefusal{}, false
 	}
 	r := ProvisionRefusal{Service: svc, Stage: op.Spec.Stage, Namespace: op.Metadata.Namespace, Revision: op.Spec.Params.To,

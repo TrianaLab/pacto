@@ -22,10 +22,13 @@ import (
 )
 
 // BlockKernel is the kernel every block goes through, with this service's
-// planners (service, offering, golden path), its registry and who uses a
-// block in the caller's fleet view.
+// planners (service, offering, golden path), its registry, who uses a
+// block in the caller's fleet view, the render of an offering that hosts
+// its producer, the objects Pacto wrote and the sandbox instances a test
+// starts.
 func (s *Service) BlockKernel() *block.Kernel {
-	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses})
+	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses,
+		Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}})
 }
 
 // blockPlanners are the planners of the kinds this service plans, each a
@@ -46,6 +49,8 @@ type BlockCaller struct {
 	// Seen, when set, receives the engine's own plan and result, for a
 	// surface that prints them whole.
 	Seen *BlockSeen
+	// Sandbox is where a test's sandbox instance lands.
+	Sandbox BlockSandbox
 }
 
 // BlockSeen is what the engines behind a kernel call planned and did, as
@@ -178,9 +183,22 @@ func (g blockRegistry) Previous(ctx context.Context, r block.Ref) (block.Ref, er
 // so a kind filter answers a short page with Next rather than pulling the
 // whole index. An index read in part, or a listed bundle that cannot be
 // read, makes the page partial.
+// The index lists published versions only, so a draft or inferred listing
+// answers a partial empty page, and a consumable one keeps the offerings
+// the caller may consume in the fleet the registry publishes.
 func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
-	rd := g.s.IndexEntries(ctx, indexCandidates("", q.Registry))
+	if q.State == block.StateDraft || q.State == block.StateInferred {
+		return block.ListPage{Partial: "the organization index lists published blocks only, so no " + string(q.State) + " block was read"}, nil
+	}
 	var page block.ListPage
+	var consumable map[string]bool
+	if q.Consumable {
+		var err error
+		if consumable, page.Partial, err = g.consumable(ctx, q.Registry); err != nil {
+			return block.ListPage{}, err
+		}
+	}
+	rd := g.s.IndexEntries(ctx, indexCandidates("", q.Registry))
 	if rd.status != impact.IndexRead {
 		page.Partial = cmp.Or(rd.note, "the organization index was "+rd.status)
 	}
@@ -201,11 +219,44 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 			page.Partial = "reading " + r.String() + ": " + err.Error()
 			continue
 		}
-		if q.Kind == "" || b.Kind == q.Kind {
+		if listed(q, consumable, b) {
 			page.Blocks = append(page.Blocks, b)
 		}
 	}
 	return page, nil
+}
+
+// listed is whether b is of q's kind and, for a consumable listing, among
+// the offerings consumable names.
+func listed(q block.ListQuery, consumable map[string]bool, b block.Block) bool {
+	return (q.Kind == "" || b.Kind == q.Kind) && (!q.Consumable || consumable[b.Name])
+}
+
+// consumable is the offerings, by name, the caller may consume in its
+// fleet (the declare request's, else the fleet registry publishes), and
+// why the read may miss some ("" when read whole).
+func (g blockRegistry) consumable(ctx context.Context, registry string) (map[string]bool, string, error) {
+	snap := blockCaller(ctx).Declare.Fleet
+	if snap == nil {
+		var opts FleetOptions
+		if registry != "" {
+			opts.Discover = []string{registry}
+		}
+		var err error
+		if snap, err = g.s.Fleet(ctx, opts); err != nil {
+			return nil, "", err
+		}
+	}
+	list, _ := fleet.NewQuery(snap).Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}, Consumable: true, Limit: fleet.MaxEntityLimit,
+		Installations: fleet.DeclaredInstallations(ctx, g.s.InstallationConfig(""))}) // ponytail: a fixed valid filter
+	names := map[string]bool{}
+	for _, e := range list.Entities {
+		names[e.Key] = true
+	}
+	if list.Meta.Completeness != fleet.CompletenessComplete || list.Truncated {
+		return names, "the offerings you may consume were read in part, so one missing here may be consumable", nil
+	}
+	return names, "", nil
 }
 
 // blockOf is the bundle b as the kernel reads it (block.FromBundle), with

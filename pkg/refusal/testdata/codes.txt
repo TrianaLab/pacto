@@ -85,6 +85,7 @@ ProvisionNotRunning
 EnvironmentNotDeclared
 WrapWouldChangeWorkload
 NamespaceNotOwned
+SandboxInProduction
 ParameterNotDeclared
 ParameterOutOfRange
 ParameterSensitive

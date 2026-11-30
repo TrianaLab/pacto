@@ -341,7 +341,7 @@ func (r *OperationReconciler) expire(ctx context.Context, op *dv1.Operation) (re
 // or a gate's refusal stands (raisedBefore) only while that operation is
 // there to say so.
 func (r *OperationReconciler) lastProvision(ctx context.Context, op *dv1.Operation) (bool, error) {
-	if op.Spec.Type != delivery.TypeProvision || op.Status.Outcome == delivery.Superseded {
+	if !consumerProvision(*op) || op.Status.Outcome == delivery.Superseded {
 		return false, nil
 	}
 	ops, err := stageOps(ctx, r.Client, op.Namespace, op.Spec.Stage)
@@ -352,7 +352,7 @@ func (r *OperationReconciler) lastProvision(ctx context.Context, op *dv1.Operati
 		return true, nil
 	}
 	return !slices.ContainsFunc(ops, func(o dv1.Operation) bool {
-		return o.Spec.Type == delivery.TypeProvision && o.Status.Phase == delivery.PhaseConcluded &&
+		return consumerProvision(o) && o.Status.Phase == delivery.PhaseConcluded &&
 			o.Status.Outcome != delivery.Superseded && o.Status.Seq > op.Status.Seq
 	}), nil
 }

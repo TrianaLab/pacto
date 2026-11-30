@@ -12,6 +12,8 @@ import (
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -136,6 +138,12 @@ func TestInferredOfferingHasObservedProducer(t *testing.T) {
 	r, err := w.svc.BlockKernel().Publish(kernelCtx(t.Context(), base), p, block.Approval{})
 	if err != nil || r.Repo != w.host+"/acme/offerings/xbucket" || r.Version != "1.0.0" || r.Digest == "" {
 		t.Fatalf("%+v %v", r, err)
+	}
+	// One audit record per publish, of the offering kind's predicate.
+	refs, err := w.reg.Referrers(t.Context(), r.Repo, r.Digest, delivery.BundleMediaType)
+	i := slices.IndexFunc(block.Kinds(), func(s block.KindSpec) bool { return s.Kind == block.KindOffering })
+	if err != nil || len(refs) != 1 || block.Kinds()[i].AuditPredicate != publish.SignPredicate || len(w.signers(t, r.Repo+"@"+r.Digest)) != 1 {
+		t.Fatalf("audit records: %v %v", refs, err)
 	}
 }
 
@@ -470,6 +478,49 @@ func TestBlockRegistryList(t *testing.T) {
 		t.Fatalf("bounded: %+v", page)
 	}
 	testBlockRegistryListFailures(t, e, k)
+}
+
+// TestBlockRegistryListFilters: a consumable listing keeps the offerings
+// the caller may consume in its fleet, partial when that fleet was read in
+// part; the index holds no draft or inferred block, so those listings are
+// partial and empty, never whole.
+func TestBlockRegistryListFilters(t *testing.T) {
+	e := newIdxEnv(t)
+	e.push(t, "billing", "1.0.0", interfaceYAML, "")
+	k, repo := e.svc.BlockKernel(), e.ir.host+"/acme/x"
+	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{}, fleet.NewMemorySource("oci", "oci", &fleet.Collection{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}})
+	if page, err := k.List(ctx, block.ListQuery{Registry: repo, Consumable: true}); err != nil || len(page.Blocks) != 0 {
+		t.Fatalf("%+v %v", page, err)
+	}
+	b, digest := consumablePG()
+	rev := fleet.RawRevision{Bundle: b, Domain: "ghcr.io/acme", RequestedRef: "oci://ghcr.io/acme/postgresql:16.1.0", Digest: digest,
+		Provenance: &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "https://github.com/acme/pg/.github/workflows/publish.yml@refs/heads/main"}}}
+	if snap, err = fleet.Build(t.Context(), fleet.BuildOptions{}, fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{rev}})); err != nil {
+		t.Fatal(err)
+	}
+	names, partial, err := blockRegistry{e.svc}.consumable(WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}}), "")
+	if err != nil || !names["postgresql"] || partial != "" {
+		t.Fatalf("%v %q %v", names, partial, err)
+	}
+	snap.Completeness = fleet.CompletenessPartial
+	if _, partial, _ := (blockRegistry{e.svc}).consumable(WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}}), ""); !strings.Contains(partial, "read in part") {
+		t.Fatal(partial)
+	}
+	for _, s := range []block.State{block.StateDraft, block.StateInferred} {
+		if page, err := k.List(t.Context(), block.ListQuery{Registry: repo, State: s}); err != nil || !strings.Contains(page.Partial, "published blocks only") {
+			t.Fatalf("%s: %+v %v", s, page, err)
+		}
+	}
+	if _, err := k.List(t.Context(), block.ListQuery{Registry: "reg.io/a@b", Consumable: true}); err == nil {
+		t.Fatal("an unreadable fleet listed consumable offerings")
+	}
+	if _, _, err := (blockRegistry{e.svc}).consumable(t.Context(), ""); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // testBlockRegistryListFailures: a bad cursor is refused, an unreadable

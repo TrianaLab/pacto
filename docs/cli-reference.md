@@ -342,6 +342,9 @@ pacto block list [flags]
   # The offerings ghcr.io/acme publishes
   pacto block list --registry ghcr.io/acme --kind offering
 
+  # The offerings you may consume
+  pacto block list --kind offering --consumable
+
   # The objects Pacto manages, before an operator upgrade relabels them
   pacto block list --touched --relation managed -o json
 ```
@@ -349,14 +352,17 @@ pacto block list [flags]
 **Flags:**
 
 ```
-      --cursor string          the cursor the previous page printed
-  -h, --help[=true|false]      help for list
-      --kind string            list only blocks of this kind (service, offering, golden-path)
-      --limit int              the most blocks on one page (at most 50)
-  -o, --output string          output: text or json (default "text")
-      --registry string        the registry whose organization index is listed, as host/path
-      --relation string        with --touched, list only this relation: managed, adopted, wrapped or observed
-      --touched[=true|false]   list the objects Pacto touches instead of blocks
+      --consumable[=true|false]   list only the offerings you may consume (implies --kind offering)
+      --cursor string             the cursor the previous page printed
+  -h, --help[=true|false]         help for list
+      --kind string               list only blocks of this kind (service, offering, golden-path)
+      --limit int                 the most blocks on one page (at most 50)
+  -o, --output string             output: text or json (default "text")
+      --registry string           the registry whose organization index is listed, as host/path
+      --relation string           with --touched, list only this relation: managed, adopted, wrapped or observed
+      --source string             list only blocks from this source: installation or catalogs
+      --state string              list only blocks in this state: built, draft or inferred
+      --touched[=true|false]      list the objects Pacto touches instead of blocks
 ```
 
 ### `pacto block plan`
@@ -500,7 +506,10 @@ and a kind no adapter applies has no re-apply or rollback (n/a).
 
 With --intent (or --plan) and the arguments of pacto block plan, it tests
 the draft that plan would publish, refused when the plan moved since you
-reviewed it. --sandbox also starts a test instance that expires on its own.
+reviewed it. --sandbox --stage &lt;namespace&gt;/&lt;name&gt; also starts a test instance
+of a published offering on that Stage, never in production: a provision
+operation, proposed with your identity, that the adapter deletes once it
+expires.
 
 A check that does not run, or cannot be judged on what was read (a signature
 nobody verified), keeps the verdict incomplete, never passed. A failed check
@@ -516,14 +525,18 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
   # Test a published block
   pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:...
 
-  # Test the plan you reviewed, and start a sandbox instance of it
-  pacto block test offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --intent sha256:... --sandbox
+  # Test a published offering and start a sandbox instance of it on a Stage
+  pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --sandbox --stage team-a/payments-dev --class small
+
+  # Test the plan you reviewed
+  pacto block test offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --intent sha256:...
 ```
 
 **Flags:**
 
 ```
       --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
+      --class string                     with --sandbox, the class the test instance asks for; needed when the offering declares no default class
       --contribution-trust string        with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
       --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against: k8s:<namespace>/<name> or a file
       --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft
@@ -538,8 +551,9 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --owner string                     the team that owns the block; required on an offering's first acceptance and on a claim
       --plan string                      the plan pacto block plan -o json printed, to test its draft
       --registry string                  the registry the block is published to, as host/path
-      --sandbox[=true|false]             also start a test instance of the block that expires on its own
+      --sandbox[=true|false]             also start a test instance of the offering that expires on its own, on the Stage --stage names
       --signer string                    with catalog:, the keyless identity the catalog must be signed by (default: the Pacto release workflow)
+      --stage string                     with --sandbox, the Stage <namespace>/<name> the test instance runs on; never a production one
       --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>
       --trust string                     with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)

@@ -45,7 +45,10 @@
 #   7. refusals: each code with its next step on the CLI's JSON, the cluster
 #      unchanged after each;
 #   8. expiry: a certificate expiring in three days raises
-#      PROVISIONING_EXPIRING.
+#      PROVISIONING_EXPIRING;
+#   9. sandbox: pacto block test --sandbox proposes a postgresql sandbox on
+#      the staging Stage, the adapter creates it labelled with its expiry and
+#      deletes it once that has passed.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-idp-starter}"
 LOCAL_REG_PORT=5631
@@ -360,6 +363,37 @@ expiring() {
 }
 eventually 120 expiring || fail "no PROVISIONING_EXPIRING attention item names invoices' certificate: $(fleet attention --service invoices)"
 pass "PROVISIONING_EXPIRING: $(fleet attention --service invoices --output-format json | jq -r '[.. | objects | select(.code? == "PROVISIONING_EXPIRING") | .summary][0]')"
+
+section "STEP 9 (sandbox): pacto block test --sandbox starts a postgresql that expires, and the adapter deletes it once it has"
+TIMING_PHASE=sandbox
+# dave proposes, so carol (settle) is not approving her own change.
+approver dave
+sandbox_out="$(reg env KUBECONFIG="$(person dave "$APP_NS")" "$PACTO" block test "$(ref postgresql)" \
+  --sandbox --stage "$APP_NS/invoices-staging" --class small -o json 2>/dev/null || true)"
+SB_OP="$(jq -r '.Sandbox.Operation // empty' <<<"$sandbox_out" 2>/dev/null || true)"
+SB_EXPIRES="$(jq -r '.Sandbox.Expires // empty' <<<"$sandbox_out" 2>/dev/null || true)"
+[ -n "$SB_OP" ] && [ -n "$SB_EXPIRES" ] || fail "pacto block test --sandbox started no sandbox: $(jq -c '.Sandbox // .' <<<"$sandbox_out" 2>/dev/null || echo "$sandbox_out")"
+settle "$SB_OP" || fail "the sandbox $SB_OP never concluded: $(field "$APP_NS" "$SB_OP" phase) $(field "$APP_NS" "$SB_OP" reason)"
+wait_concluded "$APP_NS" "$SB_OP" Succeeded/Unknown
+SB_XR="$(kubectl -n "$APP_NS" get operation "$SB_OP" -o json | jq -r '.status.plan.provision.changes[0].name')"
+sb_labelled() { xr postgresqls "$SB_XR" | jq -e '.metadata.labels["pacto.trianalab.io/expires"] // empty' >/dev/null 2>&1; }
+eventually 200 sb_labelled || fail "the sandbox XR $SB_XR was not created with pacto.trianalab.io/expires: $(xr postgresqls "$SB_XR" | jq -c .metadata)"
+pass "$SB_OP created $SB_XR (postgresql small) labelled pacto.trianalab.io/expires=$(xr postgresqls "$SB_XR" | jq -r '.metadata.labels["pacto.trianalab.io/expires"]'), the test said it expires $SB_EXPIRES"
+# A short TTL without waiting two hours: the expiry moves into the past
+# under the adapter's own field manager, as only the adapter's label counts.
+SB_POLICY="$(xr postgresqls "$SB_XR" | jq -r '.metadata.annotations["pacto.trianalab.io/deletion-policy"]')"
+kubectl apply --server-side --force-conflicts --field-manager=pacto-crossplane-adapter -f - >/dev/null <<YAML || fail "moving the expiry of $SB_XR into the past failed"
+apiVersion: $GROUP/v1
+kind: PostgreSQL
+metadata:
+  name: $SB_XR
+  namespace: $APP_NS
+  labels: {pacto.trianalab.io/expires: "20000101T000000Z"}
+  annotations: {pacto.trianalab.io/deletion-policy: "$SB_POLICY"}
+YAML
+sb_gone() { [ -z "$(xr postgresqls "$SB_XR")" ]; }
+eventually 120 sb_gone || fail "the adapter did not delete the expired sandbox $SB_XR: $(xr postgresqls "$SB_XR" | jq -c '{labels: .metadata.labels, deletion: .metadata.deletionTimestamp}')"
+pass "the adapter deleted the expired sandbox $SB_XR (deletion policy $SB_POLICY)"
 
 kill "$REG_PF_PID" "$EV_PF_PID" "$PUB_PF_PID" "$INT_PF_PID" 2>/dev/null || true
 echo

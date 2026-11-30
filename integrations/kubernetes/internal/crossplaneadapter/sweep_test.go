@@ -8,6 +8,7 @@ See LICENSE file in the project root for full license text.
 package crossplaneadapter
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -178,5 +179,22 @@ func TestOwnsFieldSkipsUnreadableFields(t *testing.T) {
 	u.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: FieldManager, FieldsV1: metav1.NewFieldsV1("[]")}})
 	if ownsField(u, "f:labels", "f:"+LabelExpires) {
 		t.Fatal("unreadable fieldsV1 owns nothing")
+	}
+}
+
+// TestExpiredSandboxDeletedOnStart: the adapter deletes an expired sandbox
+// instance on its first tick, before any interval passes, so a sandbox that
+// expired while the adapter was down is gone as soon as it starts.
+func TestExpiredSandboxDeletedOnStart(t *testing.T) {
+	e := newAdapterEnv(t, sandbox(t, "old", "20261129T115959Z"), sandbox(t, "later", "20261129T120001Z"))
+	e.runner.Now = func() time.Time { return sweepNow }
+	e.runner.Interval = time.Hour
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel() // Start ticks once, then returns
+	if err := e.runner.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if e.exists("old") || !e.exists("later") {
+		t.Fatalf("on start: old exists %v, later exists %v; want only later", e.exists("old"), e.exists("later"))
 	}
 }
