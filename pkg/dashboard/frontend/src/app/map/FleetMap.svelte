@@ -10,6 +10,7 @@
   import type { Lens } from '../../lib/fleetMap/lens';
   import { scopeQuery } from '../data/api/home.ts';
   import RenderRail from './RenderRail.svelte';
+  import { areaHooks } from '../hooks.ts';
   import { svcLink } from '../kit/selection.ts';
   import { fmt } from '../kit/kit.ts';
   import type { ProductAttentionList } from '../../lib/api.ts';
@@ -149,14 +150,32 @@
   $effect(() => { void fs; requestAnimationFrame(() => { resize(); fit(); }); });
 
   let ro: ResizeObserver | undefined;
+  // the mockup's bench: frames zooming from the fitted fleet into the largest group and back, timed per level
+  function bench(frames = 240) {
+    const a = store.answer;
+    if (!a?.bounds || !a.groups?.length) return null;
+    const g = a.groups.slice().sort((x, y) => y.services - x.services)[0];
+    const k0 = fitk, k1 = kForGap(L2 * 1.5), b = a.bounds;
+    const times: number[] = [], byLevel: number[][] = [[], [], [], []];
+    for (let i = 0; i < frames; i++) {
+      const t = i < frames / 2 ? i / (frames / 2) : 2 - i / (frames / 2);
+      const k = Math.exp(Math.log(k0) + (Math.log(k1) - Math.log(k0)) * t);
+      cam.set(viewFor(vp, ((b.minX + b.maxX) / 2) * (1 - t) + g.x * t, ((b.minY + b.maxY) / 2) * (1 - t) + g.y * t, k));
+      const t0 = performance.now(); draw(); cv.getContext('2d')?.getImageData(0, 0, 1, 1); const dt = performance.now() - t0;
+      times.push(dt); byLevel[level(gapOf(cam.view.k))].push(dt);
+    }
+    const st = (x: number[]) => { if (!x.length) return null; const s2 = x.slice().sort((p, q) => p - q); return { n: s2.length, p50: +s2[Math.floor(s2.length / 2)].toFixed(2), p95: +s2[Math.floor(s2.length * 0.95)].toFixed(2), max: +s2[s2.length - 1].toFixed(2) }; };
+    return { all: st(times), byLevel: byLevel.map(st) };
+  }
   onMount(() => {
+    areaHooks.bench = bench;
     store.onChange = request;
     ro = new ResizeObserver(() => { resize(); request(); });
     ro.observe(wrap);
   });
   // f toggles full screen, as the button's aria-keyshortcuts says, unless the reader is typing
   const fKey = (e: KeyboardEvent) => { const el = e.target as HTMLElement; if (e.key !== 'f' || e.metaKey || e.ctrlKey || e.altKey || el.closest?.('input, textarea, select, [contenteditable]') || document.querySelector('.drill, [role=dialog][aria-modal=true]')) return; e.preventDefault(); location.hash = fs ? '#/' : '#/graph'; };
-  onDestroy(() => { ro?.disconnect(); cancelAnimationFrame(raf); store.onChange = () => {}; });
+  onDestroy(() => { if (areaHooks.bench === bench) delete areaHooks.bench; ro?.disconnect(); cancelAnimationFrame(raf); store.onChange = () => {}; });
 </script>
 
 <svelte:window onkeydown={fKey} />
