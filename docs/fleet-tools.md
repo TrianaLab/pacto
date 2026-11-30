@@ -167,7 +167,10 @@ first risks (undeclared calls, dependencies outside their range and services
 with no owner, each a count with up to three items or `unknown` with the
 reason), target compliance with its stale Compliant subset, operational
 health, knowledge gaps, ownership, evaluation coverage, the business domains
-and where to look next. The MCP tool `pacto_fleet_overview` returns the same answer. Run on the
+and where to look next. The MCP tool `pacto_fleet_overview` returns the same answer. With
+no contract written the workloads are the fleet: an inferred service whose
+workload carries no `team` label and that no catalog names an owner for counts
+as a service with no owner, listed after the declared ones. Run on the
 demo fixture, abridged:
 
 ```console

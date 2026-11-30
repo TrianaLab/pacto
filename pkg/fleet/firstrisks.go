@@ -33,7 +33,7 @@ type RiskLine struct {
 type FirstRisks struct {
 	UndeclaredCalls RiskLine `json:"undeclaredCalls" doc:"Runtime calls no contract declares, and callers no contract describes"`
 	OutOfRange      RiskLine `json:"outOfRange" doc:"Declared dependencies whose running provider version is outside the accepted range"`
-	Unowned         RiskLine `json:"unowned" doc:"Declared services no source knows an owner for"`
+	Unowned         RiskLine `json:"unowned" doc:"Services no source knows an owner for; inferred ones (a workload with no team label and no catalog owner) sort after declared ones"`
 }
 
 // firstRisks reads the three lines from the overview's attention items, so
@@ -52,6 +52,13 @@ func (q *Query) firstRisks(items []AttentionItem) FirstRisks {
 			outOfRange = append(outOfRange, it.Entity)
 		case it.Code == "UNOWNED_SERVICE":
 			unowned = append(unowned, it.Entity)
+		}
+	}
+	// An inferred service is no attention item, but with no contract written
+	// the workloads are the fleet: one no source names an owner for is a risk.
+	for _, s := range q.snap.Services {
+		if s.Inferred() && s.OwnerProvenance != OwnerProvenanceInferred {
+			unowned = append(unowned, serviceEntityRef(s))
 		}
 	}
 	fr := FirstRisks{UndeclaredCalls: riskLine(undeclared), OutOfRange: riskLine(outOfRange), Unowned: riskLine(unowned)}

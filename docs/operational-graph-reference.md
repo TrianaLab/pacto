@@ -445,7 +445,7 @@ dashboard labels it Owner unknown and never No declared owner.
 | Field or code | Meaning |
 |---|---|
 | `ownerProvenance` | `declared` (a revision's `pacto.yaml`), `attested`, `declared-via-target` (the running contract the operator read) or `inferred`, in that precedence |
-| `inferredOwner`, `inferredBusinessDomain` | An owner or business domain a source outside every contract reports, such as a [Backstage catalog](backstage-catalog.md), as `value`, `source`, `where` and `asOf`. `ownerProvenance` is `inferred` only when no other owner exists; `owner` stays empty and the value never becomes an owner claim |
+| `inferredOwner`, `inferredBusinessDomain` | An owner or business domain a source outside every contract reports, such as a [Backstage catalog](backstage-catalog.md) or, for an inferred service, its workload's `team` label (`team:<value>`, where `metadata.labels.team`; a catalog's owner wins), as `value`, `source`, `where` and `asOf`. `ownerProvenance` is `inferred` only when no other owner exists; `owner` stays empty and the value never becomes an owner claim |
 | `SERVICE_FACT_AMBIGUOUS` | A name a source reports matches more than one service, or two of its records give one service different values, so those values are left out |
 | `ownerSource` | For `attested` only: the file and line, the commit and the CI identity that signed it, such as `CODEOWNERS:7 at a1b2c3, signed by github.com/acme/invoices/.github/workflows/ci.yml` |
 | `provenance.signature.signerRepository`, `signerCommit` | On a revision, the repository and commit an accepted CI signer's certificate names |

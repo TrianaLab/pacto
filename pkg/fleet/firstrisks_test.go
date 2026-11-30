@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 )
@@ -102,5 +103,47 @@ func TestFirstRisksInferredSortAfterDeclared(t *testing.T) {
 	}
 	if l.Items[0].Declaration != DeclarationDeclared || l.Items[0].Label != "orders" || l.Items[1].Declaration != DeclarationInferred {
 		t.Errorf("items %+v, want orders (declared) before cart (inferred)", l.Items)
+	}
+}
+
+func TestFirstRisksUnownedNamesInferredServicesWithNoOwner(t *testing.T) {
+	// With no contract written, the workloads are the fleet: one labelled
+	// team: payments has an inferred owner, the two others name no owner.
+	now := time.Now()
+	wl := NewMemorySource("k8s-workloads", SourceKindKubernetesWorkloads, &Collection{InferredServices: []RawInferredService{
+		{Namespace: "shop", Kind: "Deployment", Name: "cart", ObservedAt: &now, Team: "payments"},
+		{Namespace: "shop", Kind: "Deployment", Name: "web", ObservedAt: &now},
+		{Namespace: "ops", Kind: "Deployment", Name: "batch", ObservedAt: &now},
+	}})
+	q := NewQuery(buildClusterSnap(t, wl))
+	l := q.Overview().FirstRisks.Unowned
+	if l.Count != 2 || l.Unknown != "" || !slices.Equal(riskKeys(l), []string{"k8s:ops/Deployment/batch", "k8s:shop/Deployment/web"}) {
+		t.Fatalf("unowned %+v, want the two workloads with no team label", l)
+	}
+	for _, r := range l.Items {
+		if r.Declaration != DeclarationInferred {
+			t.Errorf("item %+v is not marked inferred", r)
+		}
+	}
+	cart := q.snap.Services[NewServiceKey("k8s:shop/Deployment/cart")]
+	if cart == nil || cart.OwnerProvenance != OwnerProvenanceInferred || cart.InferredOwner == nil || cart.InferredOwner.Value != "team:payments" ||
+		cart.InferredOwner.Where != "Deployment shop/cart metadata.labels.team" {
+		t.Errorf("cart %+v, want the inferred owner team:payments read from its team label", cart)
+	}
+	// A declared unowned service sorts before the inferred ones.
+	q = riskFleet(t, []RawRevision{riskRev("a", "1.0.0", "")}, wl)
+	if l := q.Overview().FirstRisks.Unowned; l.Count != 3 || l.Items[0].Label != "a" || l.Items[0].Declaration != DeclarationDeclared {
+		t.Errorf("unowned %+v, want a (declared) first", l)
+	}
+}
+
+func TestInferredOwnerTeamLabelIgnoresAnInvalidValue(t *testing.T) {
+	now := time.Now()
+	wl := NewMemorySource("k8s-workloads", SourceKindKubernetesWorkloads, &Collection{InferredServices: []RawInferredService{
+		{Namespace: "shop", Kind: "Deployment", Name: "cart", ObservedAt: &now, Team: "bad\x00team"},
+	}})
+	q := NewQuery(buildClusterSnap(t, wl))
+	if s := q.snap.Services[NewServiceKey("k8s:shop/Deployment/cart")]; s == nil || s.InferredOwner != nil {
+		t.Errorf("cart %+v, want no inferred owner from a label holding a control character", s)
 	}
 }

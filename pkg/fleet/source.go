@@ -315,6 +315,9 @@ type RawInferredService struct {
 	// to a viewer allowed to list every one of them, and an empty namespace to
 	// none. Empty when the reason names no object.
 	RepositoryUnknownFrom []WorkloadScope `json:"-"`
+	// Team is the workload's metadata.labels.team, the owner a person
+	// labelled it with: an inferred owner, never an owner claim.
+	Team string `json:"-"`
 }
 
 // WorkloadRef names the workload a Kubernetes target runs as.
