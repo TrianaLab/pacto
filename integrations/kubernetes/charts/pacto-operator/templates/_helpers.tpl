@@ -1059,7 +1059,9 @@ The operator applies the same sign-in rule.
 The installation profile as a sorted YAML list of distinct names. profile may
 be nil (a --reuse-values upgrade from a release without the key), "", a name, a
 comma string or a list; empty means [default]. profileChecks refuses an
-unknown name and default beside another name.
+unknown name, default beside another name and observe beside idp. observe is
+read-only: it reads the cluster and writes nothing outside the release
+namespace.
 */}}
 {{- define "pacto-operator.profiles" -}}
 {{- $raw := .Values.profile }}
@@ -1082,6 +1084,15 @@ Whether the profile holds hardened, or idp. hardened wins where they disagree.
 {{- end }}
 {{- define "pacto-operator.idp" -}}
 {{- if has "idp" (include "pacto-operator.profiles" . | fromYamlArray) }}true{{ end }}
+{{- end }}
+
+{{/*
+Whether the profile holds observe: read-only, so every rule that writes
+outside the release namespace is left out. Named profileObserve because
+$observe in clusterrole.yaml is the namespace auto-observe feature.
+*/}}
+{{- define "pacto-operator.profileObserve" -}}
+{{- if has "observe" (include "pacto-operator.profiles" . | fromYamlArray) }}true{{ end }}
 {{- end }}
 
 {{/*
@@ -1256,11 +1267,11 @@ delivery.recorder.enabled is unset (null), not set to true by a person.
 {{- end }}
 
 {{/*
-Pacto delivery: delivery.enabled or profile idp, off under hardened. Every
-template reads it here.
+Pacto delivery: delivery.enabled or profile idp, off under hardened and
+observe. Every template reads it here.
 */}}
 {{- define "pacto-operator.deliveryEnabled" -}}
-{{- if and (or .Values.delivery.enabled (include "pacto-operator.idp" .)) (not (include "pacto-operator.hardened" .)) }}true{{ end }}
+{{- if and (or .Values.delivery.enabled (include "pacto-operator.idp" .)) (not (include "pacto-operator.hardened" .)) (not (include "pacto-operator.profileObserve" .)) }}true{{ end }}
 {{- end }}
 
 {{/*
@@ -1274,9 +1285,21 @@ The schema refuses an unknown name first: that fail backs up
 {{- define "pacto-operator.profileChecks" -}}
 {{- $profiles := include "pacto-operator.profiles" . | fromYamlArray }}
 {{- range $profiles }}
-{{- if not (has . (list "default" "hardened" "idp")) }}{{ fail (printf "profile takes default, hardened or idp: got %s" .) }}{{ end }}
+{{- if not (has . (list "default" "hardened" "idp" "observe")) }}{{ fail (printf "profile takes default, hardened, idp or observe: got %s" .) }}{{ end }}
 {{- end }}
 {{- if and (has "default" $profiles) (gt (len $profiles) 1) }}{{ fail "profile default stands alone" }}{{ end }}
+{{- if include "pacto-operator.profileObserve" . }}
+{{- if include "pacto-operator.idp" . }}{{ fail "profile observe is read-only and idp turns delivery on: choose one" }}{{ end }}
+{{- $dex := .Values.dex | default dict }}
+{{- $dexRBAC := $dex.rbac | default dict }}
+{{- $why := "profile observe writes nothing outside its namespace: set %s=false" }}
+{{- if (.Values.delivery | default dict).enabled }}{{ fail (printf $why "delivery.enabled") }}{{ end }}
+{{- if .Values.nodeAgent.enabled }}{{ fail (printf $why "nodeAgent.enabled") }}{{ end }}
+{{- if dig "environments" "createNamespaces" false (.Values.delivery | default dict) }}{{ fail (printf $why "delivery.environments.createNamespaces") }}{{ end }}
+{{- if dig "flux" "install" false (.Values.idp | default dict) }}{{ fail (printf $why "idp.flux.install") }}{{ end }}
+{{- if dig "crossplane" "install" false (.Values.idp | default dict) }}{{ fail (printf $why "idp.crossplane.install") }}{{ end }}
+{{- if and $dex.enabled (ne (toString $dexRBAC.create) "false") (ne (toString $dexRBAC.createClusterScoped) "false") }}{{ fail (printf $why "dex.rbac.createClusterScoped") }}{{ end }}
+{{- end }}
 {{- if include "pacto-operator.hardened" . }}
 {{- $dex := .Values.dex | default dict }}
 {{- $dexRBAC := $dex.rbac | default dict }}

@@ -17,6 +17,9 @@ templates:
   - templates/delivery/rbac.yaml
   - templates/delivery/recorder.yaml
   - templates/delivery/deployment.yaml
+  - templates/delivery/admission.yaml
+  - templates/nodeagent-admission.yaml
+  - templates/dashboard-observe-rbac.yaml
   - templates/crds.yaml
 release:
   name: pacto-operator
@@ -443,3 +446,157 @@ tests:
             resources: [servicemonitors, podmonitors]
             verbs: [get, list, watch]
         documentSelector: {path: kind, value: ClusterRole}
+
+  # Profile observe (511-S9): reads the cluster and writes nothing outside
+  # the release namespace. Every verb outside it is get, list or watch,
+  # except create on the review resources, which persist nothing.
+  - it: observe renders no write verb in any ClusterRole or Role outside the release namespace
+    set: &observe {profile: observe, controller.watchNamespaces: [], dashboard.auth.tokenSignIn.enabled: true}
+    asserts:
+      - notExists:
+          path: 'rules[?((@.verbs[0] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[1] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[2] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[3] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[4] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[5] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[6] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/) && @.resources[0] != "subjectaccessreviews" && @.resources[0] != "localsubjectaccessreviews" && @.resources[0] != "selfsubjectaccessreviews" && @.resources[0] != "selfsubjectreviews" && @.resources[0] != "tokenreviews")]'
+        template: templates/clusterrole.yaml
+      - notExists:
+          path: 'rules[?((@.resources[0] == "subjectaccessreviews" || @.resources[0] == "localsubjectaccessreviews" || @.resources[0] == "selfsubjectaccessreviews" || @.resources[0] == "selfsubjectreviews" || @.resources[0] == "tokenreviews") && (@.verbs[0] != "create" || @.verbs[1] =~ /./ || @.resources[1] =~ /./))]'
+        template: templates/clusterrole.yaml
+      - notExists:
+          path: 'rules[?((@.verbs[0] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[1] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[2] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[3] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[4] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[5] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[6] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/) && @.resources[0] != "subjectaccessreviews" && @.resources[0] != "localsubjectaccessreviews" && @.resources[0] != "selfsubjectaccessreviews" && @.resources[0] != "selfsubjectreviews" && @.resources[0] != "tokenreviews")]'
+        template: templates/dashboard-observe-rbac.yaml
+      - notExists:
+          path: 'rules[?((@.resources[0] == "subjectaccessreviews" || @.resources[0] == "localsubjectaccessreviews" || @.resources[0] == "selfsubjectaccessreviews" || @.resources[0] == "selfsubjectreviews" || @.resources[0] == "tokenreviews") && (@.verbs[0] != "create" || @.verbs[1] =~ /./ || @.resources[1] =~ /./))]'
+        template: templates/dashboard-observe-rbac.yaml
+      - notExists:
+          path: 'rules[?((@.verbs[0] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[1] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[2] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[3] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[4] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[5] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[6] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/) && @.resources[0] != "subjectaccessreviews" && @.resources[0] != "localsubjectaccessreviews" && @.resources[0] != "selfsubjectaccessreviews" && @.resources[0] != "selfsubjectreviews" && @.resources[0] != "tokenreviews")]'
+        template: templates/dashboard-signin.yaml
+      - notExists:
+          path: 'rules[?((@.verbs[0] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[1] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[2] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[3] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[4] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[5] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[6] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/) && @.resources[0] != "subjectaccessreviews" && @.resources[0] != "localsubjectaccessreviews" && @.resources[0] != "selfsubjectaccessreviews" && @.resources[0] != "selfsubjectreviews" && @.resources[0] != "tokenreviews")]'
+        template: templates/cluster-identity-role.yaml
+  - it: observe with watched namespaces renders no write verb in their Roles
+    set: {profile: observe, controller.watchNamespaces: [payments, ledger]}
+    asserts:
+      - hasDocuments: {count: 8}
+        template: templates/watch-namespaces.yaml
+      - notExists:
+          path: 'rules[?((@.verbs[0] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[1] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[2] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[3] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[4] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[5] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[6] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/) && @.resources[0] != "subjectaccessreviews" && @.resources[0] != "localsubjectaccessreviews" && @.resources[0] != "selfsubjectaccessreviews" && @.resources[0] != "selfsubjectreviews" && @.resources[0] != "tokenreviews")]'
+        template: templates/watch-namespaces.yaml
+      - notExists:
+          path: 'rules[?((@.resources[0] == "subjectaccessreviews" || @.resources[0] == "localsubjectaccessreviews" || @.resources[0] == "selfsubjectaccessreviews" || @.resources[0] == "selfsubjectreviews" || @.resources[0] == "tokenreviews") && (@.verbs[0] != "create" || @.verbs[1] =~ /./ || @.resources[1] =~ /./))]'
+        template: templates/watch-namespaces.yaml
+      - notExists:
+          path: 'rules[?((@.verbs[0] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[1] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[2] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[3] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[4] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[5] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[6] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/) && @.resources[0] != "subjectaccessreviews" && @.resources[0] != "localsubjectaccessreviews" && @.resources[0] != "selfsubjectaccessreviews" && @.resources[0] != "selfsubjectreviews" && @.resources[0] != "tokenreviews")]'
+        template: templates/clusterrole.yaml
+  - it: the write-verb check sees the default profile's writes
+    set: {profile: default}
+    asserts:
+      - exists:
+          path: 'rules[?((@.verbs[0] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[1] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[2] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[3] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[4] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[5] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[6] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/) && @.resources[0] != "subjectaccessreviews" && @.resources[0] != "localsubjectaccessreviews" && @.resources[0] != "selfsubjectaccessreviews" && @.resources[0] != "selfsubjectreviews" && @.resources[0] != "tokenreviews")]'
+        template: templates/clusterrole.yaml
+  - it: observe renders no admission policy, no node agent, no Namespace, no delivery templates
+    set: *observe
+    asserts:
+      - hasDocuments: {count: 0}
+        template: templates/delivery/namespace.yaml
+      - hasDocuments: {count: 0}
+        template: templates/delivery/rbac.yaml
+      - hasDocuments: {count: 0}
+        template: templates/delivery/recorder.yaml
+      - hasDocuments: {count: 0}
+        template: templates/delivery/deployment.yaml
+      - hasDocuments: {count: 0}
+        template: templates/delivery/admission.yaml
+      - hasDocuments: {count: 0}
+        template: templates/nodeagent-namespace.yaml
+      - hasDocuments: {count: 0}
+        template: templates/nodeagent-admission.yaml
+  - it: observe renders the dashboard ClusterRole statically
+    set: *observe
+    template: templates/dashboard-observe-rbac.yaml
+    asserts:
+      - hasDocuments: {count: 2}
+      - equal: {path: kind, value: ClusterRole}
+        documentIndex: 0
+      - equal: {path: metadata.name, value: pacto-dashboard}
+        documentIndex: 0
+      - equal: {path: kind, value: ClusterRoleBinding}
+        documentIndex: 1
+      - equal:
+          path: subjects
+          value: [{kind: ServiceAccount, name: pacto-dashboard, namespace: pacto-operator-system}]
+        documentIndex: 1
+  - it: observe drops the operator's rule that applies the dashboard ClusterRole at run time
+    set: *observe
+    template: templates/clusterrole.yaml
+    asserts:
+      - notExists:
+          path: 'rules[?(@.resources[0] == "clusterroles")]'
+  - it: the other profiles render no static dashboard ClusterRole
+    set: {profile: default}
+    template: templates/dashboard-observe-rbac.yaml
+    asserts: [{hasDocuments: {count: 0}}]
+  - it: observe refuses idp
+    template: templates/deployment.yaml
+    set: {profile: [observe, idp]}
+    asserts:
+      - failedTemplate:
+          errorMessage: "profile observe is read-only and idp turns delivery on: choose one"
+  - it: observe refuses delivery.enabled
+    template: templates/deployment.yaml
+    set: {profile: observe, delivery.enabled: true}
+    asserts:
+      - failedTemplate:
+          errorMessage: "profile observe writes nothing outside its namespace: set delivery.enabled=false"
+  - it: observe refuses nodeAgent.enabled
+    template: templates/deployment.yaml
+    set: {profile: observe, nodeAgent.enabled: true}
+    asserts:
+      - failedTemplate:
+          errorMessage: "profile observe writes nothing outside its namespace: set nodeAgent.enabled=false"
+  - it: observe refuses delivery.environments.createNamespaces
+    template: templates/deployment.yaml
+    set: {profile: observe, delivery.environments.createNamespaces: true}
+    asserts:
+      - failedTemplate:
+          errorMessage: "profile observe writes nothing outside its namespace: set delivery.environments.createNamespaces=false"
+  - it: observe refuses idp.flux.install
+    template: templates/deployment.yaml
+    set: {profile: observe, idp.flux.install: true}
+    asserts:
+      - failedTemplate:
+          errorMessage: "profile observe writes nothing outside its namespace: set idp.flux.install=false"
+  - it: observe refuses idp.crossplane.install
+    template: templates/deployment.yaml
+    set: {profile: observe, idp.crossplane.install: true}
+    asserts:
+      - failedTemplate:
+          errorMessage: "profile observe writes nothing outside its namespace: set idp.crossplane.install=false"
+  - it: observe refuses dex.rbac.createClusterScoped
+    template: templates/deployment.yaml
+    set: {profile: observe, dex.enabled: true, dashboard.auth.oidc.clientSecretRef.name: dex-client}
+    asserts:
+      - failedTemplate:
+          errorMessage: "profile observe writes nothing outside its namespace: set dex.rbac.createClusterScoped=false"
+  - it: observe accepts dex without cluster RBAC
+    template: templates/deployment.yaml
+    set: {profile: observe, dex.enabled: true, dex.rbac.createClusterScoped: false, dashboard.auth.oidc.clientSecretRef.name: dex-client}
+    asserts: [{hasDocuments: {count: 1}}]
+  - it: observe with hardened renders no ClusterRole
+    set: {profile: [observe, hardened], controller.watchNamespaces: [payments]}
+    asserts:
+      - hasDocuments: {count: 0}
+        template: templates/clusterrole.yaml
+      - hasDocuments: {count: 0}
+        template: templates/clusterrolebinding.yaml
+      - hasDocuments: {count: 0}
+        template: templates/dashboard-observe-rbac.yaml
+      - hasDocuments: {count: 0}
+        template: templates/dashboard-signin.yaml
+  - it: default stands alone still holds beside observe
+    template: templates/deployment.yaml
+    set: {profile: "default,observe"}
+    asserts:
+      - failedTemplate:
+          errorMessage: profile default stands alone
+  - it: profile accepts observe
+    template: templates/deployment.yaml
+    set: {profile: observe}
+    asserts: [{hasDocuments: {count: 1}}]

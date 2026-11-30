@@ -581,3 +581,24 @@ tests:
     asserts:
       - notMatchRegexRaw:
           pattern: "storage migration"
+
+  - it: observe says Pacto writes nothing outside its namespace and where to look
+    set: {profile: observe}
+    asserts:
+      - matchRegexRaw:
+          pattern: "Profile observe: Pacto reads the cluster and writes nothing outside pacto-operator-system\\."
+      - matchRegexRaw:
+          pattern: "See the first risks on My work: kubectl -n pacto-operator-system port-forward svc/pacto-dashboard 3000:3000, then open http://127.0.0.1:3000/"
+      - matchRegexRaw:
+          pattern: "Ask from the CLI or an agent: pacto fleet overview, or the MCP tool pacto_fleet_attention\\."
+  - it: observe without the dashboard names only the CLI and MCP
+    set: {profile: observe, dashboard.enabled: false}
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "See the first risks on My work"
+      - matchRegexRaw:
+          pattern: "pacto fleet overview"
+  - it: the other profiles print no observe lines
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "Profile observe"

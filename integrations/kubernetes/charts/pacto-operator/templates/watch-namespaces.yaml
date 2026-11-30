@@ -3,6 +3,8 @@
 {{- $labels := include "pacto-operator.labels" . }}
 {{- $sa := include "pacto-operator.serviceAccountName" . }}
 {{- $observe := include "pacto-operator.observeRBAC" . | fromYaml }}
+{{- /* Profile observe keeps every read and drops every write. */}}
+{{- $readOnly := include "pacto-operator.profileObserve" . }}
 {{- range $ns := $namespaces }}
 # The operator's reads in a watched namespace (controller.watchNamespaces): the
 # namespaced rules the cluster-wide install holds in its ClusterRole. Secrets
@@ -15,9 +17,11 @@ metadata:
   labels:
     {{- $labels | nindent 4 }}
 rules:
+  {{- if not $readOnly }}
   - apiGroups: [""]
     resources: [events]
     verbs: [create, patch]
+  {{- end }}
   - apiGroups: [""]
     resources: [configmaps, pods, services]
     verbs: [get, list, watch]
@@ -55,6 +59,11 @@ rules:
   - apiGroups: [batch]
     resources: [cronjobs, jobs]
     verbs: [get, list, watch]
+  {{- if $readOnly }}
+  - apiGroups: [pacto.trianalab.io]
+    resources: [pactos, pactorevisions]
+    verbs: [get, list, watch]
+  {{- else }}
   - apiGroups: [pacto.trianalab.io]
     resources: [pactos]
     verbs: [create, delete, get, list, patch, update, watch]
@@ -70,6 +79,7 @@ rules:
   - apiGroups: [pacto.trianalab.io]
     resources: [pactorevisions/status]
     verbs: [get, patch, update]
+  {{- end }}
   {{- if $observe.metricsMonitors }}
   - apiGroups: [monitoring.coreos.com]
     resources: [servicemonitors, podmonitors]
@@ -147,7 +157,7 @@ metadata:
 rules:
   - apiGroups: [pacto.trianalab.io]
     resources: [noderuntimeobservations]
-    verbs: [delete, get, list, watch]
+    verbs: [{{ if not $readOnly }}delete, {{ end }}get, list, watch]
   - apiGroups: [coordination.k8s.io]
     resources: [leases]
     verbs: [get, list, watch]

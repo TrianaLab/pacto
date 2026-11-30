@@ -41,11 +41,13 @@ global:
 # until delivery.enabled=true.
 registry: ""
 
-# -- Installation profile: default, hardened or idp, or a list such as
+# -- Installation profile: default, hardened, idp or observe, or a list such as
 # `{hardened,idp}` (hardened wins where they disagree). hardened needs
 # controller.watchNamespaces and renders no ClusterRole, no managed dashboard,
 # no node agent, no Pacto delivery and no namespace; idp turns probing, metrics
-# observation and Pacto delivery on. See
+# observation and Pacto delivery on; observe is read-only: it writes nothing
+# outside the release namespace, refuses idp beside it and every value that
+# would write. See
 # https://pacto.run/latest/integrations/kubernetes/profiles/
 profile: default
 

@@ -1,6 +1,8 @@
 {{- if include "pacto-operator.clusterScoped" . }}
 {{- $scoped := not (empty (include "pacto-operator.watchNamespaces" . | fromYamlArray)) }}
 {{- $dashboard := and (include "pacto-operator.dashboardEnabled" .) (or (not $scoped) (include "pacto-operator.dashboardDeliveryNamespace" .)) }}
+{{- /* Profile observe keeps every read and drops every write outside the release namespace. */}}
+{{- $readOnly := include "pacto-operator.profileObserve" . }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -15,9 +17,11 @@ rules:
   # Core controller permissions. No Secret is read cluster-wide: pull secrets
   # and Secret-backed configurations are read where role.yaml,
   # watch-namespaces.yaml and secret-grants.yaml grant them.
+  {{- if not $readOnly }}
   - apiGroups: [""]
     resources: [events]
     verbs: [create, patch]
+  {{- end }}
   - apiGroups: [""]
     resources: [services]
     verbs: [get, list, watch]
@@ -37,12 +41,14 @@ rules:
   # operator's own CRD and carries no secrets.
   - apiGroups: [pacto.trianalab.io]
     resources: [noderuntimeobservations]
-    verbs: [delete, get, list, watch]
+    verbs: [{{ if not $readOnly }}delete, {{ end }}get, list, watch]
+  {{- if not $readOnly }}
   # The storage migration rewrites each observation stored as v1alpha1 as v1
   # through the status subresource, with its content unchanged.
   - apiGroups: [pacto.trianalab.io]
     resources: [noderuntimeobservations/status]
     verbs: [patch]
+  {{- end }}
   # Interface exposure: an Ingress or Gateway API HTTPRoute that routes to the port.
   - apiGroups: [networking.k8s.io]
     resources: [ingresses]
@@ -92,6 +98,13 @@ rules:
     resources: [gitrepositories]
     verbs: [list]
   # Pacto CRDs
+  {{- if $readOnly }}
+  # Profile observe reads Pactos and PactoRevisions and writes none, their
+  # status included.
+  - apiGroups: [pacto.trianalab.io]
+    resources: [pactos, pactorevisions]
+    verbs: [get, list, watch]
+  {{- else }}
   - apiGroups: [pacto.trianalab.io]
     resources: [pactos]
     verbs: [create, delete, get, list, patch, update, watch]
@@ -107,6 +120,7 @@ rules:
   - apiGroups: [pacto.trianalab.io]
     resources: [pactorevisions/status]
     verbs: [get, patch, update]
+  {{- end }}
   # Storage migration: at start the operator reads its own CRDs by name and,
   # once every object is rewritten as v1, drops v1alpha1 from their
   # status.storedVersions. No list and no write to a CRD spec.
@@ -114,10 +128,12 @@ rules:
     resources: [customresourcedefinitions]
     verbs: [get]
     resourceNames: [pactos.pacto.trianalab.io, pactorevisions.pacto.trianalab.io, noderuntimeobservations.pacto.trianalab.io]
+  {{- if not $readOnly }}
   - apiGroups: [apiextensions.k8s.io]
     resources: [customresourcedefinitions/status]
     verbs: [patch]
     resourceNames: [pactos.pacto.trianalab.io, pactorevisions.pacto.trianalab.io, noderuntimeobservations.pacto.trianalab.io]
+  {{- /* Not under profile observe, where the chart owns the dashboard ClusterRole. */}}
   # Dashboard teardown, cluster-scoped half: ALWAYS granted, so an operator
   # upgraded from enabled -> disabled can still remove the ClusterRole and
   # binding it created. get + delete by name only, read through the uncached API
@@ -129,6 +145,7 @@ rules:
     resources: [clusterroles, clusterrolebindings]
     verbs: [get, delete]
     resourceNames: [pacto-dashboard]
+  {{- end }}
   {{- end }}
   {{- if or (not $scoped) $dashboard }}
   # The operator reads the cluster id, the kube-system namespace UID, at start:
@@ -178,11 +195,14 @@ rules:
   {{- end }}
   {{- end }}
   {{- if $dashboard }}
+  {{- if not $readOnly }}
   # Dashboard lifecycle management, cluster-scoped half: the ClusterRole and
   # binding that let the dashboard read Pactos across namespaces.
+  {{- /* Under profile observe the chart renders them: dashboard-observe-rbac.yaml. */}}
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [clusterroles, clusterrolebindings]
     verbs: [create, delete, get, list, patch, update, watch]
+  {{- end }}
   # The dashboard asks the apiserver which namespaces a signed-in person may
   # read (SubjectAccessReview), and Kubernetes lets the operator grant that
   # right in the dashboard's ClusterRole only if it holds it too. It reveals

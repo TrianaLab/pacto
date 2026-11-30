@@ -366,11 +366,11 @@
       }
     },
     "profile": {
-      "description": "Installation profile: default, hardened or idp, or a list of them (hardened wins where they disagree).",
+      "description": "Installation profile: default, hardened, idp or observe, or a list of them (hardened wins where they disagree; observe is read-only and refuses idp).",
       "oneOf": [
         {
           "type": "string",
-          "pattern": "^$|^(default|hardened|idp)(,(default|hardened|idp))*$"
+          "pattern": "^$|^(default|hardened|idp|observe)(,(default|hardened|idp|observe))*$"
         },
         {
           "type": "array",
@@ -380,7 +380,8 @@
             "enum": [
               "default",
               "hardened",
-              "idp"
+              "idp",
+              "observe"
             ]
           }
         }
