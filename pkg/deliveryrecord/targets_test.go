@@ -223,6 +223,12 @@ func TestPushTargetAdoptionsOwnTag(t *testing.T) {
 	if tags, _, _ := ListTargetSnapshotTags(ctx, repo); len(tags) != 0 {
 		t.Fatalf("a cluster listing returned %v", tags)
 	}
+	if b, _, err := FetchTargetAdoptions(ctx, repo, "adoptions-c-6f1e"); err != nil || string(b) != "{}" {
+		t.Fatalf("fetched %q, %v", b, err)
+	}
+	if _, _, err := FetchTargetSnapshot(ctx, repo, "adoptions-c-6f1e"); err == nil || !strings.Contains(err.Error(), "artifact type") {
+		t.Fatalf("an adoptions statement fetched as a snapshot: %v", err)
+	}
 	if _, err := PushTargetAdoptions(ctx, repo, "a/b", []byte("{}")); err == nil {
 		t.Fatal("a cluster that cannot sit in a tag was pushed")
 	}

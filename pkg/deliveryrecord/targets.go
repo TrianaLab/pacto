@@ -118,6 +118,18 @@ func ListClusterTags(ctx context.Context, repo *remote.Repository) (tags []strin
 // delivery.MaxTargetSnapshotBytes; a bound it breaks wraps
 // ErrTargetSnapshotBound. The bundle is unverified: the caller opens it.
 func FetchTargetSnapshot(ctx context.Context, repo *remote.Repository, reference string) ([]byte, ocispec.Descriptor, error) {
+	return fetchTargets(ctx, repo, reference, delivery.TargetSnapshotArtifactType)
+}
+
+// FetchTargetAdoptions is FetchTargetSnapshot for the adoptions statement at
+// reference (an adoptions-<uid> tag or a digest), under the same bounds.
+func FetchTargetAdoptions(ctx context.Context, repo *remote.Repository, reference string) ([]byte, ocispec.Descriptor, error) {
+	return fetchTargets(ctx, repo, reference, delivery.TargetAdoptionsArtifactType)
+}
+
+// fetchTargets reads the one bundle layer of the artifactType manifest at
+// reference.
+func fetchTargets(ctx context.Context, repo *remote.Repository, reference, artifactType string) ([]byte, ocispec.Descriptor, error) {
 	desc, err := repo.Resolve(ctx, reference)
 	if err != nil {
 		return nil, ocispec.Descriptor{}, err
@@ -134,8 +146,8 @@ func FetchTargetSnapshot(ctx context.Context, repo *remote.Repository, reference
 		return nil, desc, fmt.Errorf("manifest: %w", err)
 	}
 	switch {
-	case m.ArtifactType != delivery.TargetSnapshotArtifactType:
-		return nil, desc, fmt.Errorf("artifact type %q, want %s", m.ArtifactType, delivery.TargetSnapshotArtifactType)
+	case m.ArtifactType != artifactType:
+		return nil, desc, fmt.Errorf("artifact type %q, want %s", m.ArtifactType, artifactType)
 	case len(m.Layers) != 1 || m.Layers[0].MediaType != delivery.BundleMediaType:
 		return nil, desc, errors.New("not one bundle layer")
 	case m.Layers[0].Size > delivery.MaxTargetSnapshotBytes:

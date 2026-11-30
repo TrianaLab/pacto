@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/ci"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
@@ -142,6 +143,9 @@ func newImpactCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder
 			if err != nil {
 				return err
 			}
+			if skipped, err := gateOfSkipped(cmd, svc); skipped || err != nil {
+				return err
+			}
 			policy, err := parsePolicy(cmd)
 			if err != nil {
 				return err
@@ -207,6 +211,9 @@ func newImpactCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder
 	}
 	cmd.Flags().Bool("running", false, "judge <new> against the revisions of its service that run on known targets instead of an <old> revision; "+
 		"a running revision with the new digest is not a baseline; with no running revision only consumers' ranges are checked")
+	cmd.Flags().String("gate-of", "", "with --running and pinned --target-snapshot tags, the <Kind>/<namespace>/<name> of the object the render "+
+		"belongs to: exit 0 without judging only when every pinned cluster's signed adoptions statement is verified by a key scoped to "+
+		"its cluster, complete, fresh and declares no step for the object; anything else judges")
 	cmd.Flags().Bool("include-observed", false, "let observed (runtime) relationships raise consumer confidence")
 	// Declared before the shared set so this narrowing wins: impact takes ONE
 	// trace document and reads it itself (see divergentFleetFlagTypes).
@@ -233,6 +240,9 @@ var impactEventFlagHelp = map[string]string{
 func impactArgs(cmd *cobra.Command, args []string) error {
 	if running, _ := cmd.Flags().GetBool("running"); running {
 		return runningArgs(cmd, args)
+	}
+	if cmd.Flags().Changed("gate-of") {
+		return errors.New("--gate-of applies to --running, which judges the render of one object")
 	}
 	var set []string
 	for _, f := range impactEventFlags {
@@ -264,7 +274,49 @@ func runningArgs(cmd *cobra.Command, args []string) error {
 	if len(args) != 1 {
 		return fmt.Errorf("--running takes one argument, <new>, received %d arguments", len(args))
 	}
-	return nil
+	if !cmd.Flags().Changed("gate-of") {
+		return nil
+	}
+	if values, _ := cmd.Flags().GetStringArray("target-snapshot"); len(targetSnapshotRefs(values)) == 0 {
+		return errors.New("--gate-of needs at least one --target-snapshot oci://<registry>/pacto-targets:cluster-<uid>")
+	}
+	_, err := gateOfObject(cmd)
+	return err
+}
+
+// gateOfObject parses --gate-of <Kind>/<namespace>/<name>, of a kind that
+// carries a declaration.
+func gateOfObject(cmd *cobra.Command) (delivery.DeclaredObject, error) {
+	v, _ := cmd.Flags().GetString("gate-of")
+	parts := strings.Split(v, "/")
+	if len(parts) != 3 || slices.Contains(parts, "") ||
+		!slices.Contains([]string{delivery.KindApplication, delivery.KindKustomization, delivery.KindHelmRelease}, parts[0]) {
+		return delivery.DeclaredObject{}, fmt.Errorf("--gate-of %q: want <Kind>/<namespace>/<name> of an %s, %s or %s",
+			v, delivery.KindApplication, delivery.KindKustomization, delivery.KindHelmRelease)
+	}
+	return delivery.DeclaredObject{Kind: parts[0], Namespace: parts[1], Name: parts[2]}, nil
+}
+
+// gateOfSkipped answers --gate-of: true, after printing why, when the object
+// declares no step on any pinned cluster and the render needs no judging.
+// Without --gate-of, or when anything is unknown, it is false and the render
+// is judged as before.
+func gateOfSkipped(cmd *cobra.Command, svc *app.Service) (bool, error) {
+	if !cmd.Flags().Changed("gate-of") {
+		return false, nil
+	}
+	obj, _ := gateOfObject(cmd) // runningArgs parsed it
+	values, _ := cmd.Flags().GetStringArray("target-snapshot")
+	now := time.Now
+	if fleetNow != nil {
+		now = fleetNow
+	}
+	g, err := svc.GateOf(cmd.Context(), targetSnapshotRefs(values), trustPath(cmd), obj, now())
+	if err != nil || !g.Skip {
+		return false, err
+	}
+	_, err = fmt.Fprintf(cmd.OutOrStdout(), "not declared: gate skipped (asOf %s)\n", g.AsOf)
+	return true, err
 }
 
 // impactSnapshotAuto reads --target-snapshot for pacto impact: none or auto

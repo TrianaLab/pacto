@@ -270,6 +270,22 @@ func SignTargetAdoptions(ctx context.Context, s Signer, st TargetAdoptionsStatem
 	return bundle, err
 }
 
+// OpenTargetAdoptions decodes an adoptions statement bundle strictly, checks
+// it and verifies it as OpenTargetSnapshot does a snapshot: with the record
+// keys of trust that cover its cluster's snapshot stream, scoped keys first.
+// A nil trust verifies nothing and is no error.
+func OpenTargetAdoptions(bundle []byte, trust *TrustConfig, open func(TrustedKey) (func([]byte) error, error)) (TargetAdoptionsStatement, TargetSnapshotVerdict, error) {
+	var st TargetAdoptionsStatement
+	if _, err := openStatement(bundle, TargetAdoptionsPredicate, &st); err != nil {
+		return TargetAdoptionsStatement{}, TargetSnapshotVerdict{}, err
+	}
+	if err := st.Predicate.Check(); err != nil {
+		return TargetAdoptionsStatement{}, TargetSnapshotVerdict{}, err
+	}
+	v, err := verifyClusterStatement(bundle, "the adoptions statement", st.Predicate.Cluster, trust, open)
+	return st, v, err
+}
+
 // verifyClusterStatement verifies bundle (what, a statement of cluster) with the
 // record keys of trust that cover the cluster's snapshot stream: the keys
 // scoped to the cluster first, then the others. A nil trust verifies nothing

@@ -87,16 +87,16 @@ func TestTargetAdoptionsRoundTrip(t *testing.T) {
 	}
 	pub, _ := delivery.PublicKeyPEM(kp.GetPublicKey())
 	trust := &delivery.TrustConfig{Keys: []delivery.TrustedKey{{Name: "op", PublicKey: pub, Streams: []string{snapCluster + "/*/*"}}}}
-	st, v, err := delivery.OpenAdoptionsForTest(b, trust, signing.OpenKey)
+	st, v, err := delivery.OpenTargetAdoptions(b, trust, signing.OpenKey)
 	if err != nil || !v.Verified || !v.Scoped || !reflect.DeepEqual(st.Predicate, in) {
 		t.Fatalf("verdict %+v, %v\n%+v", v, err, st.Predicate)
 	}
-	if _, v, err := delivery.OpenAdoptionsForTest(b, nil, signing.OpenKey); err != nil || v.Verified {
+	if _, v, err := delivery.OpenTargetAdoptions(b, nil, signing.OpenKey); err != nil || v.Verified {
 		t.Fatalf("no trust: %+v %v", v, err)
 	}
 	// A target snapshot bundle is not an adoptions statement, nor the reverse.
 	snap, _ := signedSnapshot(t)
-	if _, _, err := delivery.OpenAdoptionsForTest(snap, nil, signing.OpenKey); err == nil {
+	if _, _, err := delivery.OpenTargetAdoptions(snap, nil, signing.OpenKey); err == nil {
 		t.Fatal("a target snapshot opened as adoptions")
 	}
 	if _, _, err := delivery.OpenTargetSnapshot(b, nil, signing.OpenKey); err == nil {
@@ -105,14 +105,14 @@ func TestTargetAdoptionsRoundTrip(t *testing.T) {
 	bad := in
 	bad.Cluster = "a b"
 	if bb, _ := delivery.SignTargetAdoptions(t.Context(), signing.Keyed(kp, ""), delivery.NewTargetAdoptionsStatement(bad)); bb != nil {
-		if _, _, err := delivery.OpenAdoptionsForTest(bb, nil, signing.OpenKey); err == nil {
+		if _, _, err := delivery.OpenTargetAdoptions(bb, nil, signing.OpenKey); err == nil {
 			t.Fatal("a statement Check refuses opened")
 		}
 	}
 	_, other, _ := ed25519.GenerateKey(rand.Reader)
 	okp, _ := signing.FromPrivateKey(other)
 	opub, _ := delivery.PublicKeyPEM(okp.GetPublicKey())
-	if _, _, err := delivery.OpenAdoptionsForTest(b, &delivery.TrustConfig{Keys: []delivery.TrustedKey{{Name: "x", PublicKey: opub, Streams: []string{"*/*/*"}}}}, signing.OpenKey); err == nil {
+	if _, _, err := delivery.OpenTargetAdoptions(b, &delivery.TrustConfig{Keys: []delivery.TrustedKey{{Name: "x", PublicKey: opub, Streams: []string{"*/*/*"}}}}, signing.OpenKey); err == nil {
 		t.Fatal("another key verified")
 	}
 }

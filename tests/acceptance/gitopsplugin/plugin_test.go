@@ -531,3 +531,64 @@ func TestArgoPluginPassesEverySnapshot(t *testing.T) {
 		t.Fatalf("pacto args %v, want impact --running with --local \"\"", args)
 	}
 }
+
+// gateOf is the --gate-of value the plugin passed pacto, "" for none.
+func gateOf(r pluginRun) string {
+	args := r.args("pacto")
+	if i := slices.Index(args, "--gate-of"); i >= 0 && i+1 < len(args) {
+		return args[i+1]
+	}
+	return ""
+}
+
+// TestArgoPluginGateScopeDeclaredNamesTheApplication: declared passes the
+// Application the render belongs to, from ARGOCD_APP_NAME's two forms.
+func TestArgoPluginGateScopeDeclaredNamesTheApplication(t *testing.T) {
+	for _, c := range []struct{ app, ns, want string }{
+		{"payments", "", "Application/argocd/payments"},
+		{"payments", "ops", "Application/ops/payments"},
+		{"apps_payments", "ops", "Application/apps/payments"},
+	} {
+		r := runPlugin(t, pluginCase{env: map[string]string{"PACTO_GATE_SCOPE": "declared", "ARGOCD_APP_NAME": c.app, "PACTO_ARGOCD_NAMESPACE": c.ns}})
+		wantRendered(t, r)
+		if got := gateOf(r); got != c.want {
+			t.Errorf("app %q ns %q: --gate-of %q, want %q (args %v)", c.app, c.ns, got, c.want, r.args("pacto"))
+		}
+	}
+}
+
+// TestArgoPluginGateScopeDeclaredUndeclaredRenders: pacto skipped the gate of
+// an undeclared Application; the plugin prints the manifests only.
+func TestArgoPluginGateScopeDeclaredUndeclaredRenders(t *testing.T) {
+	r := runPlugin(t, pluginCase{env: map[string]string{"PACTO_GATE_SCOPE": "declared"}, rc: "0",
+		out: "not declared: gate skipped (asOf 2026-11-30T10:00:00Z)\n"})
+	wantRendered(t, r)
+}
+
+// TestArgoPluginGateScopeDeclaredJudgesWhatPactoJudges: a declared
+// Application, or an undeclared one whose adoptions statement Pacto could not
+// read, is judged, and the plugin refuses it as before.
+func TestArgoPluginGateScopeDeclaredJudgesWhatPactoJudges(t *testing.T) {
+	env := map[string]string{"PACTO_GATE_SCOPE": "declared"}
+	wantExit(t, runPlugin(t, pluginCase{env: env, rc: "1", out: impactOut}), 1, "BLOCKED")
+	wantExit(t, runPlugin(t, pluginCase{env: env, rc: "2", out: impactOut}), 2, "UNVERIFIED")
+}
+
+// TestArgoPluginGateScopeAllKeepsTheCall: unset or all keeps the 4.6 call,
+// with no --gate-of; any other value refuses the render before pacto runs.
+func TestArgoPluginGateScopeAllKeepsTheCall(t *testing.T) {
+	for _, scope := range []string{"", "all"} {
+		r := runPlugin(t, pluginCase{env: map[string]string{"PACTO_GATE_SCOPE": scope}})
+		wantRendered(t, r)
+		if slices.Contains(r.args("pacto"), "--gate-of") {
+			t.Fatalf("scope %q passed --gate-of: %v", scope, r.args("pacto"))
+		}
+	}
+	for _, env := range []map[string]string{{"PACTO_GATE_SCOPE": "some"}, {"PACTO_GATE_SCOPE": "declared", "ARGOCD_APP_NAME": ""}} {
+		r := runPlugin(t, pluginCase{env: env})
+		wantExit(t, r, 1, "PACTO_GATE_SCOPE")
+		if r.called("pacto") {
+			t.Fatalf("%v: pacto ran", env)
+		}
+	}
+}
