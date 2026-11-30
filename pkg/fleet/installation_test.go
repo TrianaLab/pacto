@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -517,5 +518,17 @@ func TestInstallationEngineStaleReportsAreUnknown(t *testing.T) {
 	q = idpQuery(t, ordersFleet(), &Collection{Provisioning: []RawProvisioning{report()}}, installRow("uid-1", "staging"))
 	if p := engineOf(q, "uid-1"); p.Engine != InstallationEngineAdapter || p.AsOf == nil || !p.AsOf.Equal(fixedNow().Add(-time.Hour)) {
 		t.Errorf("provisioning = %+v", p)
+	}
+}
+
+func TestDeclaredInstallations(t *testing.T) {
+	if got := DeclaredInstallations(context.Background(), nil); got != nil {
+		t.Fatalf("nil cfg = %+v, want nil", got)
+	}
+	d := &InstallationDeclared{Registry: "ghcr.io/acme", ClusterID: "uid-2"}
+	st := SourceState{ID: "installation", Status: SourceAvailable}
+	got := DeclaredInstallations(context.Background(), func(context.Context) (*InstallationDeclared, SourceState) { return d, st })
+	if len(got) != 1 || got[0].Declared != d || got[0].DeclaredState == nil || got[0].DeclaredState.ID != st.ID {
+		t.Fatalf("got %+v, want one input carrying the declared block and its state", got)
 	}
 }

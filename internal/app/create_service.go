@@ -64,6 +64,14 @@ type CreateFrom struct {
 	// at (<dashboard URL>#/fleet/services/<golden path key>), set by a host
 	// that serves one; a written draft's AcceptURL adds its name and tag.
 	ReviewURL string
+	// AllowedFor is the allowed lists of the installation an environment
+	// targets, nil when they are not read (then the gate checks them at
+	// plan); a nil AllowedFor reads none.
+	AllowedFor func(env string) *validation.AllowedLists
+	// SignedOnly holds a golden path whose signature no template key
+	// verified (unknown or unverified) with BlockSignatureUnverified, for
+	// a person: the block planner never creates from one.
+	SignedOnly bool
 }
 
 // OfferingPick is the values a create sets on one offering: once for every
@@ -145,6 +153,8 @@ const (
 	serviceExistsText  = "%s is already taken in this registry: pick another name, or adopt your own service with pacto declare"
 	noWorkloadYet      = "a created service has no workload yet"
 	unverifiedPathNote = "the golden path's signature is not verified (" + string(refusal.BlockSignatureUnverified) + "): it is held for a person, who reviews and signs what it creates; an agent's create stays a draft"
+	heldPathText       = "the golden path %s has no verified signature (%s)"
+	whoSigns           = "it is held for a person: one who holds a template key the trust config names signs it, or passes --trust with the key that signed it"
 	envValuesNote      = "pacto init sets no per-environment value: the environment files this plan publishes hold them, and the published files (the zip or pacto pull) carry them"
 )
 
@@ -175,6 +185,9 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 	r, err := pl.s.InitFrom(ctx, InitOptions{Dir: pl.dir, Name: name, Owner: c.Owner, Registry: path.Dir(repo)}, InitFrom{From: c.Path, Trust: c.Trust})
 	if err != nil {
 		return err
+	}
+	if sig := signatureStep(r.Steps); c.SignedOnly && sig.Status != fleet.StepStatusDone {
+		return refusal.New(refusal.BlockSignatureUnverified, c.Path, fmt.Sprintf(heldPathText, c.Path, sig.Detail))
 	}
 	valuesFile, err := pl.applyOfferings(ctx)
 	if err != nil {
@@ -301,6 +314,9 @@ type createDoc struct {
 	doc      map[string]any
 	envFiles map[string]map[string]any // environment -> configuration -> values
 	refusals []CreateRefusal
+	// notes are the rules block.Checked could not judge, for the plan's
+	// notes: unknown, never a pass.
+	notes []string
 	// pathConfigs is how many configurations the golden path itself
 	// declares; a pick appends after them.
 	pathConfigs int
@@ -336,6 +352,7 @@ func (pl *declarePlanner) applyOfferings(ctx context.Context) (string, error) {
 	if len(d.refusals) > 0 {
 		return "", refusedCreate(d.refusals)
 	}
+	pl.plan.Notes = append(pl.plan.Notes, d.notes...)
 	// The record a declaration carries needs 2.5, which keeps every older
 	// field.
 	if v, _ := d.doc["pactoVersion"].(string); validation.InferredRecordNeedsRaise(v) {
@@ -563,7 +580,7 @@ func (d *createDoc) check(refs validation.ConfigRefs, initCLI string) {
 		case accepted && err != nil:
 			refuse(*refusal.New(refusal.OfferingAcceptanceUnknown, "configurations["+cfgName+"]", "Pacto could not read the schema configuration "+cfgName+" selects in offering "+name+", so its values are not checked: try again"))
 		default:
-			d.checkConfiguration(i, cfgName, name, schema, cfg, initCLI, refuse)
+			d.checkConfiguration(i, cfgName, name, schema, cfg, refs, initCLI, refuse)
 		}
 	}
 }
@@ -580,12 +597,13 @@ func refSchema(r validation.ResolvedConfigRef) (map[string]any, error) {
 }
 
 // checkConfiguration checks configuration i (named cfgName, of offering
-// name) with block.Check, the offerings the caller may consume as its
-// facts: an acceptance refusal goes to refuse as it is, and each value
-// refusal is rewritten into its stable form. Only a configuration the
-// golden path itself declares gets a pacto init fix: an appended one is not
-// in the folder pacto init writes.
-func (d *createDoc) checkConfiguration(i int, cfgName, name string, schema, cfg map[string]any, initCLI string, refuse func(CreateRefusal)) {
+// name) with block.Checked, the offerings the caller may consume as its
+// facts and refs, the document's configurations, for its dependency rules:
+// an acceptance refusal goes to refuse as it is, each value refusal is
+// rewritten into its stable form and each rule it could not judge is a
+// note. Only a configuration the golden path itself declares gets a pacto
+// init fix: an appended one is not in the folder pacto init writes.
+func (d *createDoc) checkConfiguration(i int, cfgName, name string, schema, cfg map[string]any, refs validation.ConfigRefs, initCLI string, refuse func(CreateRefusal)) {
 	values, _ := cfg["values"].(map[string]any)
 	perEnv := map[string]map[string]any{}
 	for env, file := range d.envFiles {
@@ -597,14 +615,59 @@ func (d *createDoc) checkConfiguration(i int, cfgName, name string, schema, cfg 
 		initCLI = ""
 	}
 	in := block.Input{Block: block.Block{Kind: block.KindOffering, Name: name, Params: schema}, Values: values, Environments: perEnv,
-		Facts: block.Facts{Consumable: slices.AppendSeq([]string{}, maps.Keys(d.c.Consumable)), Read: !d.c.ConsumablePartial}}
-	for _, r := range block.Check(context.Background(), in) {
+		Facts: block.Facts{Consumable: slices.AppendSeq([]string{}, maps.Keys(d.c.Consumable)), Read: !d.c.ConsumablePartial}, Refs: refs}
+	refused, notes := block.Checked(context.Background(), in)
+	for _, r := range refused {
 		if r.Path == "offerings["+name+"]" {
 			refuse(r)
 			continue
 		}
 		d.refusals = append(d.refusals, createRefusal(r, i, cfgName, name, initCLI))
 	}
+	allRead := d.checkAllowed(in, func(r refusal.Refusal) { refuse(createRefusal(r, i, cfgName, name, initCLI)) })
+	for _, n := range notes {
+		if n.Code == refusal.AllowedListUnchecked && allRead {
+			continue // every environment's list judged it above
+		}
+		d.notes = append(d.notes, fmt.Sprintf("configurations[%s].%s: %s (%s): %s", cfgName, n.Path, n.Message, n.Code, n.Next))
+	}
+}
+
+// allowedCodes are the refusals of a value outside an installation list.
+var allowedCodes = []refusal.Code{refusal.HostNotAllowed, refusal.IssuerNotAllowed, refusal.IdentityProviderNotAllowed}
+
+// checkAllowed checks in's values, once and for each environment the
+// document declares, against the allowed lists of the installation that
+// environment targets, never an intersection: a value set once is refused
+// for each environment whose list does not hold it, named in the message.
+// An environment whose lists are not read checks nothing here; allRead is
+// false then, or when the document declares no environment.
+func (d *createDoc) checkAllowed(in block.Input, refuse func(refusal.Refusal)) (allRead bool) {
+	envs := d.environments()
+	if d.c.AllowedFor == nil || len(envs) == 0 {
+		return false
+	}
+	allRead = true
+	for _, e := range envs {
+		env, _ := e["name"].(string)
+		lists := d.c.AllowedFor(env)
+		if lists == nil {
+			allRead = false
+			continue
+		}
+		one := in
+		one.Environments, one.Facts.Allowed = map[string]map[string]any{}, lists
+		if v, ok := in.Environments[env]; ok {
+			one.Environments[env] = v
+		}
+		for _, r := range block.Check(context.Background(), one) {
+			if slices.Contains(allowedCodes, r.Code) {
+				r.Message += " (environment " + env + ")"
+				refuse(r)
+			}
+		}
+	}
+	return allRead
 }
 
 // createRefusal is block.Check's refusal r of configuration i (named

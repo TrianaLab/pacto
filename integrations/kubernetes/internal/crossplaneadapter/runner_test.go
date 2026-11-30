@@ -74,7 +74,7 @@ const offeringSchemaJSON = `{"type":"object","properties":{
 
 func offeringBundle(schemaJSON string) *contract.Bundle {
 	return &contract.Bundle{
-		Contract: &contract.Contract{Configurations: []contract.Configuration{{Name: "values"}, {Name: "provisioning", Schema: "configuration/schema.json"}}},
+		Contract: &contract.Contract{Service: contract.Service{Name: "postgresqlinstance", Version: "1.0.0"}, Configurations: []contract.Configuration{{Name: "values"}, {Name: "provisioning", Schema: "configuration/schema.json"}}},
 		FS:       fstest.MapFS{"configuration/schema.json": {Data: []byte(schemaJSON)}},
 	}
 }
@@ -615,6 +615,13 @@ func TestRunnerChangesItCannotApply(t *testing.T) {
 			e.runner.Pull = func(context.Context, string) (*contract.Bundle, error) { return offeringBundle("{"), nil }
 		},
 		"does not exist": func(_ *adapterEnv, p *delivery.ProvisionIntent) { p.Changes[0].Action = delivery.ProvisionUpdate },
+		"lacks the label pacto.trianalab.io/block-version": func(e *adapterEnv, _ *delivery.ProvisionIntent) {
+			e.runner.Pull = func(context.Context, string) (*contract.Bundle, error) {
+				b := offeringBundle(offeringSchemaJSON)
+				b.Contract.Service.Version = ""
+				return b, nil
+			}
+		},
 	}
 	for want, edit := range cases {
 		e := newAdapterEnv(t)
@@ -881,5 +888,95 @@ func TestLoadVerifier(t *testing.T) {
 	must(t, os.Mkdir(filepath.Join(dir, SignerFile), 0o700)) // unreadable as a file
 	if _, err := LoadVerifier(dir, cid); err == nil {
 		t.Fatal("an unreadable trust file was no error")
+	}
+}
+
+// statusOnGet makes every read of the XR carry set's status edits.
+func (e *adapterEnv) statusOnGet(set func(*unstructured.Unstructured)) {
+	e.dyn.PrependReactor("get", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		u, err := e.dyn.Tracker().Get(xrGVR, "team-billing", a.(k8stesting.GetAction).GetName())
+		if err != nil {
+			return true, nil, err
+		}
+		o := u.(*unstructured.Unstructured).DeepCopy()
+		set(o)
+		return true, o, nil
+	})
+}
+
+func TestReportCarriesXRExpiry(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.statusOnGet(func(o *unstructured.Unstructured) {
+		_ = unstructured.SetNestedField(o.Object, "2026-12-01T10:00:00Z", "status", "expiresAt")
+	})
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	p := provisioned(t, e.reports()[0])
+	if p.Phase != evidence.PhaseReady || p.ExpiresAt == nil || !p.ExpiresAt.Equal(time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)) || p.Reason != "" {
+		t.Fatalf("report %+v", p)
+	}
+}
+
+// TestReportSaysUnreadExpiry: a Ready resource whose stated expiry is not
+// RFC 3339 reports no expiry and says why, never "none stated".
+func TestReportSaysUnreadExpiry(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.statusOnGet(func(o *unstructured.Unstructured) {
+		_ = unstructured.SetNestedField(o.Object, "2026-12-01", "status", "expiresAt")
+	})
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	p := provisioned(t, e.reports()[0])
+	if p.Phase != evidence.PhaseReady || p.ExpiresAt != nil || p.Reason != "status.expiresAt is not RFC 3339: 2026-12-01" {
+		t.Fatalf("report %+v", p)
+	}
+}
+
+func TestReportCarriesReadyReason(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.statusOnGet(func(o *unstructured.Unstructured) {
+		_ = unstructured.SetNestedSlice(o.Object, []any{
+			map[string]any{"type": "Synced", "status": "False"},
+			map[string]any{"type": "Ready", "status": "False", "message": "host invoices.example.com\nis outside the allowed domains"},
+		}, "status", "conditions")
+		_ = unstructured.SetNestedField(o.Object, "soon", "status", "expiresAt") // not RFC 3339: said, never read as none
+	})
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	p := provisioned(t, e.reports()[0])
+	if p.Phase != evidence.PhaseFailed || p.Reason != "host invoices.example.com is outside the allowed domains; status.expiresAt is not RFC 3339: soon" || p.ExpiresAt != nil {
+		t.Fatalf("report %+v", p)
+	}
+}
+
+// TestReportCarriesCompositionReason: Crossplane's Ready message only names
+// the unready resources; the composition says why in a condition of its
+// own, and that is the reason reported.
+func TestReportCarriesCompositionReason(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.statusOnGet(func(o *unstructured.Unstructured) {
+		_ = unstructured.SetNestedSlice(o.Object, []any{
+			map[string]any{"type": "Synced", "status": "False", "message": "unsynced"},
+			map[string]any{"type": "Composed", "status": "True", "reason": "Composed"},
+			map[string]any{"type": "Empty", "status": "False"},
+			map[string]any{"type": "Issued", "status": "False", "message": "ACME order failed: rate limited"},
+			map[string]any{"type": "Ready", "status": "False", "message": "Unready resources: certificate"},
+		}, "status", "conditions")
+	})
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	if p := provisioned(t, e.reports()[0]); p.Reason != "ACME order failed: rate limited" {
+		t.Fatalf("report %+v", p)
+	}
+}
+
+// TestOfferingReadsAnOCISchemeRepository pulls the bare reference when the plan
+// names the offering repository oci://host/path, as the delivery planner does.
+func TestOfferingReadsAnOCISchemeRepository(t *testing.T) {
+	e := newAdapterEnv(t)
+	c := intent(1, delivery.ProvisionCreate, nil).Changes[0]
+	c.OfferingRepository = "oci://" + offeringRepo
+	if _, why, err := e.newRunner().offering(context.Background(), c); err != nil || why != "" {
+		t.Fatalf("offering(%s) = why %q, err %v", c.OfferingRepository, why, err)
 	}
 }

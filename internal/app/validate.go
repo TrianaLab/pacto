@@ -42,6 +42,10 @@ type ValidateOptions struct {
 	// against the policies the ROOT resolves. Off by default: it fetches every
 	// dependency, and a dependency's own policies stay its owner's business.
 	Closure bool
+	// Profile is the installation profile the contract is checked for
+	// (pacto block check --profile): under block.ProfilePlatform an offering
+	// reference that names no digest is an error, elsewhere a warning.
+	Profile string
 }
 
 // ValidateResult holds the result of the validate command. Stages lists every
@@ -108,7 +112,8 @@ func (s *Service) Validate(ctx context.Context, opts ValidateOptions) (*Validate
 		resolver = s.PolicyResolver(ref)
 	}
 	layers, refs := validation.ValidateStagesOfferingValuesApartAt(ctx, bundle.Contract, rawYAML, bundle.FS, resolver, s.env().now())
-	stages = append(stages, withBlockChecks(ctx, layers, bundle.Contract, bundle.FS, refs)...)
+	stages = append(stages, withOfferingSchemaRules(withBlockChecks(ctx, layers, bundle.Contract, bundle.FS, refs), bundle.Contract, bundle.FS)...)
+	withUnpinnedOfferings(stages, bundle.Contract, refs, opts.Profile)
 	stages = withExpiredEnvironments(stages, bundle.Contract, s.env().now())
 	stages = append(stages, s.guaranteeStage(ctx, ref, bundle.Contract))
 
@@ -161,15 +166,82 @@ func withBlockChecks(ctx context.Context, stages []validation.Stage, c *contract
 		if !ok {
 			continue
 		}
-		for _, r := range block.Check(ctx, in) {
+		in.Refs = refs
+		out, notes := block.Checked(ctx, in)
+		for _, r := range out {
 			if e, inEnv := blockError(r, cfg.Name, refs[cfg.Name].Offering.Service, files, fsys); inEnv {
 				addError(perEnv, e)
 			} else {
 				addError(inline, e)
 			}
 		}
+		for _, n := range notes {
+			addNote(inline, perEnv, n, cfg.Name)
+		}
 	}
 	return stages
+}
+
+// withOfferingSchemaRules adds to the cross-field stage, when it ran, what
+// validation.OfferingSchemaRules finds in the parameter schemas of c, an
+// offering: pacto check refuses an open or badly defaulted one with the
+// codes acceptance and the plan give.
+func withOfferingSchemaRules(stages []validation.Stage, c *contract.Contract, fsys fs.FS) []validation.Stage {
+	i := slices.IndexFunc(stages, func(s validation.Stage) bool { return s.Name == "cross-field" })
+	if i < 0 || stages[i].Status == validation.StageSkip {
+		return stages
+	}
+	r := validation.OfferingSchemaRules(c, fsys)
+	for _, e := range r.Errors {
+		addError(&stages[i], e)
+	}
+	stages[i].Warnings = append(stages[i].Warnings, r.Warnings...)
+	return stages
+}
+
+// unreadProfile ends an unpinned offering warning when no profile was
+// given: the same reference is an error under the platform profile.
+const unreadProfile = "; profile not read: under profile " + block.ProfilePlatform + " this is an error (pacto block check --profile " + block.ProfilePlatform + ")"
+
+// withUnpinnedOfferings adds to the configuration-refs stage
+// OfferingRefNotPinned for each offering reference of c that names no
+// digest (block.UnpinnedOfferings): an error under profile, the platform
+// profile, a warning otherwise, saying so when no profile was given. nil
+// refs (an earlier stage failed) add nothing.
+func withUnpinnedOfferings(stages []validation.Stage, c *contract.Contract, refs validation.ConfigRefs, profile string) {
+	if refs == nil {
+		return
+	}
+	st := &stages[slices.IndexFunc(stages, func(s validation.Stage) bool { return s.Name == "configuration-refs" })]
+	found, refused := block.UnpinnedOfferings(c, refs, block.Facts{Profile: profile})
+	for _, r := range found {
+		msg := r.Message + ". Next: " + r.CLI
+		switch {
+		case refused:
+			addError(st, contract.ValidationError{Path: r.Path, Code: string(r.Code), Message: msg})
+		case profile == "":
+			st.Warnings = append(st.Warnings, contract.ValidationWarning{Path: r.Path, Code: string(r.Code), Message: r.Message + unreadProfile + ". Next: " + r.CLI})
+		default:
+			st.Warnings = append(st.Warnings, contract.ValidationWarning{Path: r.Path, Code: string(r.Code), Message: msg})
+		}
+	}
+}
+
+// addNote records block.Check's note n on configuration cfgName as a
+// warning, never a failure: on the environments stage for an environment's
+// value, on the inline stage otherwise.
+func addNote(inline, perEnv *validation.Stage, n block.Note, cfgName string) {
+	env, key, inEnv := envField(n.Path)
+	if !inEnv {
+		key = strings.TrimPrefix(n.Path, "values.")
+	}
+	msg := "configuration " + cfgName + ": " + key + strings.TrimPrefix(n.Message, n.Path) + ". Next: " + n.Next
+	if inEnv {
+		perEnv.Warnings = append(perEnv.Warnings, contract.ValidationWarning{Path: "environments[" + env + "]." + cfgName + "." + key, Code: string(n.Code),
+			Message: "environment " + env + ": " + msg})
+		return
+	}
+	inline.Warnings = append(inline.Warnings, contract.ValidationWarning{Path: "configurations[" + cfgName + "]." + n.Path, Code: string(n.Code), Message: msg})
 }
 
 // blockInput is the block.Check input for cfg, an offering's configuration
@@ -483,6 +555,9 @@ func rerunCommand(ref string, opts ValidateOptions) string {
 	}
 	if opts.Closure {
 		args = append(args, "--closure")
+	}
+	if opts.Profile != "" {
+		args = append(args, "--profile", opts.Profile)
 	}
 	for _, f := range opts.Overrides.ValueFiles {
 		args = append(args, "-f", f)

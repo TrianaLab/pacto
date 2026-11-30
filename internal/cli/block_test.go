@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -29,7 +31,11 @@ type fakePlanner struct {
 
 func (f fakePlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
 	*f.planned = c
-	return block.Plan{Name: c.Name, Declarations: []byte("service:\n  name: " + c.Name + "\n"), IntentDigest: "sha256:i"}, f.refuse
+	var files map[string][]byte
+	if c.Kind == block.KindOffering { // an inferred offering names the producer its detection observed
+		files = map[string][]byte{block.ProducersFile: []byte("producers:\n  - {name: " + c.Name + ", observed: k8s:db/" + c.Name + "}\n")}
+	}
+	return block.Plan{Name: c.Name, Declarations: []byte("service:\n  name: " + c.Name + "\n"), Files: files, IntentDigest: "sha256:i"}, f.refuse
 }
 
 func (f fakePlanner) Publish(_ context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
@@ -41,10 +47,13 @@ func (f fakePlanner) Publish(_ context.Context, p block.Plan, a block.Approval) 
 type fakeRegistry struct{}
 
 var fakeOffering = block.Block{Ref: block.Ref{Repo: "r/acme/offerings/pg", Version: "1.0.0", Digest: "sha256:pg"}, Kind: block.KindOffering, Name: "pg", Version: "1.0.0",
-	Params:   map[string]any{"type": "object", "additionalProperties": false},
-	Produces: []block.Output{{Kind: "interface", Name: "sql"}}, Requires: []block.Requirement{{Kind: "external", Name: "dns", Readiness: "dns-ready"}},
+	Params: map[string]any{"type": "object", "additionalProperties": false, "required": []any{"storageGi"}, "properties": map[string]any{
+		"storageGi": map[string]any{"type": "integer", "minimum": 10.0, "maximum": 100.0, "default": 20.0, "deprecated": true, "description": "Disk in GiB."},
+		"tier":      map[string]any{"type": "string", "enum": []any{"gold"}}}},
+	Produces: []block.Output{{Kind: "interface", Name: "sql"}}, Requires: []block.Requirement{{Kind: "external", Name: "dns", Readiness: "dns-ready", Provider: "aws"}},
 	Provenance: block.Provenance{Signer: "ana@acme.com"},
-	Files:      map[string][]byte{"docs/setup/aws.md": nil}}
+	Files: map[string][]byte{"docs/setup/aws.md": []byte("# Set up DNS on AWS\n"), "docs/setup/agent-prompt.md": []byte("Set up DNS.\n"),
+		block.ProducersFile: []byte("producers:\n  - {name: pg, ref: \"reg.io/producers/pg:1.0.0@sha256:a\"}\n")}}
 
 func (fakeRegistry) Resolve(_ context.Context, r block.Ref) (block.Block, error) {
 	if r.Repo != fakeOffering.Ref.Repo {
@@ -54,14 +63,25 @@ func (fakeRegistry) Resolve(_ context.Context, r block.Ref) (block.Block, error)
 }
 
 func (fakeRegistry) List(_ context.Context, q block.ListQuery) (block.ListPage, error) {
+	if q.Cursor != "" && q.Registry == "" {
+		return block.ListPage{}, nil
+	}
+	if q.Cursor != "" { // the last page, read in part
+		return block.ListPage{Partial: "the index was partial"}, nil
+	}
 	return block.ListPage{Blocks: []block.Block{fakeOffering}, Next: "1", Partial: "the index was partial: " + q.Registry}, nil
 }
+
+func (fakeRegistry) Head(context.Context, string) (string, error)           { return "", nil }
+func (fakeRegistry) Previous(context.Context, block.Ref) (block.Ref, error) { return block.Ref{}, nil }
 
 // blockWorld is a pacto block run against a fake kernel.
 type blockWorld struct {
 	planned, published block.Change
 	approval           block.Approval
 	refuse             error
+	sandbox            block.Sandbox
+	inventory          block.Inventory
 }
 
 func (w *blockWorld) deps() deps {
@@ -69,9 +89,13 @@ func (w *blockWorld) deps() deps {
 	d.blockKernel = func(*app.Service) *block.Kernel {
 		p := fakePlanner{planned: &w.planned, published: &w.published, approval: &w.approval, refuse: w.refuse}
 		return block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: p, block.KindOffering: p, block.KindGoldenPath: p},
-			Registry: fakeRegistry{}, Facts: func(context.Context) block.Facts {
+			Registry: fakeRegistry{}, Sandbox: w.sandbox, Inventory: w.inventory, Facts: func(context.Context) block.Facts {
 				return block.Facts{Read: true, Trust: &block.Trust{Signers: []string{"ana@acme.com"}}}
 			}})
+	}
+	d.blockSchema = func(svc *app.Service, ctx context.Context, ref, path, cursor string, limit int) (app.BlockSchemaPage, error) {
+		page, err := d.blockKernel(svc).Schema(ctx, block.ParseRef(ref), path, block.Page{Cursor: cursor, Limit: limit})
+		return app.BlockSchemaPage{Fields: page.Fields, Next: page.Next, AsOf: "2026-11-28T00:00:00Z", Completeness: "complete", Partial: page.Partial}, err
 	}
 	return d
 }
@@ -110,24 +134,25 @@ func TestBlockCLIGrammar(t *testing.T) {
 		{"scratch:./pg", "scratch"}, {"workload:billing/invoices", "workload"}, {"inferred:r/acme/x:1@sha256:a", "inferred"},
 		{"golden-path:r/acme/paths/http:1.0.0", "golden-path"}, {"external:stripe", "external"}, {"catalog:r/c:1", "catalog"},
 		{"import:r/i:1", "import"}, {"wrap:" + wrap, "wrap"},
+		{"upgrade-origin:oci://r/x:2.0.0@sha256:o", "upgrade-origin"}, {"revision:sha256:v", "revision"},
 	} {
-		start, err := parseBlockStart(c.start, "payments")
+		start, err := parseBlockStart(c.start, "payments", "")
 		if err != nil || start.Name() != c.want {
 			t.Errorf("%s: %v %+v", c.start, err, start)
 		}
 	}
-	if s, _ := parseBlockStart("wrap:"+wrap, ""); s.Wrap.Name != "redis" || s.Wrap.Values["replicas"] != float64(2) || s.Wrap.Choices[0].Tier != "tunable" {
+	if s, _ := parseBlockStart("wrap:"+wrap, "", ""); s.Wrap.Name != "redis" || s.Wrap.Values["replicas"] != float64(2) || s.Wrap.Choices[0].Tier != "tunable" {
 		t.Fatalf("%+v", s.Wrap)
 	}
-	if s, _ := parseBlockStart("external:stripe", "payments"); s.External.Offering != "payments" {
+	if s, _ := parseBlockStart("external:stripe", "payments", ""); s.External.Offering != "payments" {
 		t.Fatalf("%+v", s.External)
 	}
-	if s, err := parseBlockStart("", ""); s != nil || err != nil {
+	if s, err := parseBlockStart("", "", ""); s != nil || err != nil {
 		t.Fatal(s, err)
 	}
 	badYAML, notWrap := writeFile(t, "bad.yaml", "a: [\n"), writeFile(t, "list.yaml", "[1]\n")
 	for _, bad := range []string{"nope:x", "wrap:" + filepath.Join(t.TempDir(), "missing.yaml"), "wrap:" + badYAML, "wrap:" + notWrap} {
-		if _, err := parseBlockStart(bad, ""); !isCode(err, refusal.ArgumentInvalid) {
+		if _, err := parseBlockStart(bad, "", ""); !isCode(err, refusal.ArgumentInvalid) {
 			t.Errorf("%s: %v", bad, err)
 		}
 	}
@@ -220,11 +245,11 @@ func TestBlockPlanPrintsWrapFilesAndPerson(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.SetOut(&buf)
 	p := block.Plan{Kind: block.KindOffering, Name: "redis", Declarations: []byte("x\n"), Files: map[string][]byte{"a.json": []byte("{}")},
-		NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson}}
-	if err := printBlockPlan(cmd, viper.New(), "text", p, nil); err != nil || !strings.Contains(buf.String(), "needs a person: DestructiveNeedsPerson\n") {
+		NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson}, Notes: []block.Note{{Code: refusal.AllowedListUnchecked, Path: "host", Message: "allowed list not read"}}}
+	if err := printBlockPlan(cmd, viper.New(), "text", p, nil); err != nil || !strings.Contains(buf.String(), "needs a person: DestructiveNeedsPerson\n  host: allowed list not read\n") {
 		t.Fatal(err, buf.String())
 	}
-	if v := viewOfPlan(p); v.Files["a.json"] != "{}" {
+	if v := viewOfPlan(p); v.Files["a.json"] != "{}" || len(v.Notes) != 1 {
 		t.Fatal(v)
 	}
 	buf.Reset()
@@ -288,6 +313,15 @@ func TestBlockPublishPrintsTheEngineResult(t *testing.T) {
 	if err := printBlockPublished(cmd, viper.New(), "text", block.Ref{}, &app.BlockSeen{}, nil); err != nil || buf.String() != "published \n" {
 		t.Fatal(err, buf.String())
 	}
+	buf.Reset()
+	cat := &app.BlockSeen{Catalog: []app.CatalogPublished{{Name: "pg", Action: "copy", Target: "r/pg:1.0.0@sha256:a", Index: "not indexed in r/pacto-index: denied"}}}
+	if err := printBlockPublished(cmd, viper.New(), "text", block.Ref{}, cat, nil); err != nil || buf.String() != "copy pg: r/pg:1.0.0@sha256:a\n  not indexed in r/pacto-index: denied\n" {
+		t.Fatal(err, buf.String())
+	}
+	buf.Reset()
+	if err := printBlockPublished(cmd, viper.New(), "json", block.Ref{}, cat, nil); err != nil || strings.Contains(buf.String(), `"ref"`) || !strings.Contains(buf.String(), `"target": "r/pg:1.0.0@sha256:a"`) {
+		t.Fatal(err, buf.String())
+	}
 	want := errors.New("refused")
 	if err := printBlockPublished(cmd, viper.New(), "text", block.Ref{}, &app.BlockSeen{}, want); !errors.Is(err, want) {
 		t.Fatal(err)
@@ -343,6 +377,88 @@ func TestBlockList(t *testing.T) {
 	}
 }
 
+// touchedInventory answers one page of every relation, the managed
+// object still on the legacy managed-by value.
+type touchedInventory struct{ got *block.ListQuery }
+
+func (f touchedInventory) Touched(_ context.Context, q block.ListQuery) (block.TouchedPage, error) {
+	*f.got = q
+	return block.TouchedPage{Objects: []block.TouchedObject{
+		{GVK: block.GVK{Group: "apps", Version: "v1", Kind: "Deployment"}, Namespace: "billing", Name: "invoices", Relation: block.RelationManaged, Block: "pg", Legacy: true},
+		{GVK: block.GVK{Version: "v1", Kind: "Service"}, Namespace: "billing", Name: "invoices", Relation: block.RelationObserved},
+	}, Next: "2", Partial: "the snapshot was read in part"}, nil
+}
+
+func TestBlockListTouchedCLI(t *testing.T) {
+	var got block.ListQuery
+	w := &blockWorld{inventory: touchedInventory{&got}}
+	out, _, err := w.run(t, "list", "--touched", "--relation", "managed", "-o", "json")
+	if err != nil || got.Relation != block.RelationManaged || !got.Touched || !strings.Contains(out, `"legacy": true`) || !strings.Contains(out, `"relation": "managed"`) {
+		t.Fatalf("%v %+v %s", err, got, out)
+	}
+	wantGVKShape(t, out)
+	if out, _, err = w.run(t, "list", "--touched"); err != nil ||
+		out != "managed\tDeployment\tbilling/invoices\tpg\tlegacy\nobserved\tService\tbilling/invoices\t\npartial: the snapshot was read in part\nnext page: --cursor 2\n" {
+		t.Fatalf("%v %q", err, out)
+	}
+	if _, _, err = w.run(t, "list", "--relation", "managed"); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+	if _, _, err = w.run(t, "list", "--touched", "--relation", "owned"); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+	// No inventory: an empty page that says it is partial, never complete.
+	if out, _, err = (&blockWorld{}).run(t, "list", "--touched", "-o", "json"); err != nil || !strings.Contains(out, `"objects": []`) || !strings.Contains(out, "no inventory source is configured") {
+		t.Fatalf("%v %s", err, out)
+	}
+}
+
+// wantGVKShape: a touched page's gvk objects are camelCase like the rest,
+// and an empty group is left out.
+func wantGVKShape(t *testing.T, out string) {
+	t.Helper()
+	var shape struct {
+		Objects []struct {
+			GVK map[string]string `json:"gvk"`
+		} `json:"objects"`
+	}
+	if json.Unmarshal([]byte(out), &shape) != nil || len(shape.Objects) != 2 ||
+		fmt.Sprint(shape.Objects[0].GVK) != "map[group:apps kind:Deployment version:v1]" || fmt.Sprint(shape.Objects[1].GVK) != "map[kind:Service version:v1]" {
+		t.Fatalf("gvk shape: %s", out)
+	}
+}
+
+func TestParseStartUpgradeOriginAndRevision(t *testing.T) {
+	s, err := parseBlockStart("upgrade-origin:oci://r/x:2.0.0@sha256:o", "", "")
+	if err != nil || *s.UpgradeOrigin != (block.Ref{Repo: "r/x", Version: "2.0.0", Digest: "sha256:o"}) {
+		t.Fatal(err, s)
+	}
+	var a blockArgs
+	a.start, a.req.Registry = "revision:sha256:v", "r/acme"
+	c, err := a.change("golden-path/x")
+	if err != nil || *c.Start.Revision != (block.Ref{Repo: "r/acme/x", Digest: "sha256:v"}) {
+		t.Fatal(err, c.Start)
+	}
+	if _, err := parseBlockStart("nope:x", "", ""); err == nil || !strings.Contains(err.Error(), "upgrade-origin: or revision:") {
+		t.Fatal(err)
+	}
+}
+
+// TestUnregisteredStartIsNoStart: the service's own planners register no
+// upgrade-origin or revision start yet (515-S8, 511-S9), so a plan names it.
+func TestUnregisteredStartIsNoStart(t *testing.T) {
+	noKube(t)
+	for start, want := range map[string]string{
+		"upgrade-origin:oci://r/x:2.0.0@sha256:o": "no upgrade-origin start is registered for kind golden-path",
+		"revision:sha256:v":                       "no revision start is registered for kind golden-path",
+	} {
+		_, _, err := runRoot(t, defaultDeps(), nil, "block", "plan", "golden-path/x", "--start", start)
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Message != want {
+			t.Errorf("%s: %v", start, err)
+		}
+	}
+}
+
 const fakeRef = "oci://r/acme/offerings/pg:1.0.0@sha256:pg"
 
 func TestBlockGet(t *testing.T) {
@@ -360,6 +476,136 @@ func TestBlockGet(t *testing.T) {
 	}
 }
 
+// TestBlockGetDetailSchemaCLI: --detail schema explains a block's fields,
+// as text, JSON or YAML, one page at a time; --path narrows it to a field,
+// and TestBlockGetDetailSchemaRefusedCLI covers the refusals.
+func TestBlockGetDetailSchemaCLI(t *testing.T) {
+	w := &blockWorld{}
+	out, _, err := w.run(t, "get", fakeRef, "--detail", "schema", "--path", "storageGi", "-o", "json")
+	if err != nil || !strings.Contains(out, `"path": "storageGi"`) || !strings.Contains(out, `"binding": "spec.storageGi"`) || !strings.Contains(out, `"reference": "none"`) || !strings.Contains(out, `"completeness": "complete"`) {
+		t.Fatalf("%v %s", err, out)
+	}
+	if out, _, err = w.run(t, "get", fakeRef, "--detail", "schema", "-o", "yaml"); err != nil || !strings.Contains(out, "path: tier") || !strings.Contains(out, "asOf:") {
+		t.Fatalf("%v %s", err, out)
+	}
+	want := "storageGi  integer  required  deprecated  minimum 10  maximum 100  default 20\n  Disk in GiB.\n  binds to: spec.storageGi\n  reference: none\nnext page: --cursor 1\n"
+	if out, _, err = w.run(t, "get", fakeRef, "--detail", "schema", "--limit", "1"); err != nil || out != want {
+		t.Fatalf("%v %q", err, out)
+	}
+	if out, _, err = w.run(t, "get", fakeRef, "--detail", "schema", "--cursor", "1"); err != nil || out != "tier  string  enum [gold]\n  binds to: spec.tier\n  reference: none\n" {
+		t.Fatalf("%v %q", err, out)
+	}
+}
+
+// TestBlockGetDetailSchemaRefusedCLI: a detail no one knows, a --path
+// without --detail schema, or a path naming no field is refused.
+func TestBlockGetDetailSchemaRefusedCLI(t *testing.T) {
+	w := &blockWorld{}
+	for _, args := range [][]string{{"--detail", "live"}, {"--path", "storageGi"}, {"--detail", "schema", "--path", "storage"}} {
+		if _, _, err := w.run(t, append([]string{"get", fakeRef}, args...)...); !isCode(err, refusal.ArgumentInvalid) && !isCode(err, refusal.ParameterNotDeclared) {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+}
+
+// TestBlockSchemaPrintsPartial: a page whose parameters were not read
+// whole says so after its fields.
+func TestBlockSchemaPrintsPartial(t *testing.T) {
+	cmd := &cobra.Command{}
+	var out strings.Builder
+	cmd.SetOut(&out)
+	if err := printBlockSchema(cmd, viper.New(), "text", app.BlockSchemaPage{Partial: "a ref"}, "--cursor "); err != nil || out.String() != "partial: a ref\n" {
+		t.Fatalf("%v %q", err, out.String())
+	}
+}
+
+// TestBlockPlanExplainCLI: --explain prints the detail of a field of the
+// block the start pins and plans nothing; a start that pins no block is
+// ArgumentInvalid.
+func TestBlockPlanExplainCLI(t *testing.T) {
+	noKube(t)
+	w := &blockWorld{}
+	out, _, err := w.run(t, "plan", "golden-path/invoices", "--start", "golden-path:"+fakeRef, "--explain", "tier")
+	if err != nil || out != "tier  string  enum [gold]\n  binds to: spec.tier\n  reference: none\n" || w.planned.Kind != "" {
+		t.Fatalf("%v %q %+v", err, out, w.planned)
+	}
+	// An inferred start names a contribution or a Backstage template, never a
+	// published block: it pins nothing to explain.
+	for _, start := range []string{"workload:billing/invoices", "inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1", "inferred:default/http"} {
+		if _, _, err = w.run(t, "plan", "service", "--start", start, "--explain", "tier"); !isCode(err, refusal.ArgumentInvalid) {
+			t.Fatalf("%s: %v", start, err)
+		}
+	}
+	if _, _, err = w.run(t, "plan", "service", "--start", "catalog:"+fakeRef, "--explain", "nope"); !isCode(err, refusal.ParameterNotDeclared) {
+		t.Fatal(err)
+	}
+}
+
+// TestSetupSameTextEverySurface: pacto block get --setup prints the text
+// the kernel's one loader reads from the bundle, by reference or by
+// kind/name, as text and as JSON.
+func TestSetupSameTextEverySurface(t *testing.T) {
+	w := &blockWorld{}
+	want, err := block.Setup(fakeOffering, "aws")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, arg := range []string{fakeRef, "offering/pg"} {
+		out, _, err := w.run(t, "get", arg, "--registry", "r/acme", "--setup", "aws")
+		if err != nil || out != want.Steps+"\nAgent prompt:\n"+want.AgentPrompt+"\nPost-setup check: readiness dns-ready\n" {
+			t.Fatalf("%s: %v %q", arg, err, out)
+		}
+	}
+	out, _, err := w.run(t, "get", fakeRef, "--setup", "aws", "-o", "json")
+	var got block.SetupDoc
+	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.Steps != want.Steps || got.AgentPrompt != want.AgentPrompt || got.Provider != "aws" {
+		t.Fatalf("%v %s", err, out)
+	}
+	if _, _, err := w.run(t, "get", fakeRef, "--setup", "gcp"); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+}
+
+// TestBlockPlanExplainNextPage: plan has no --cursor, so a page with more
+// fields names the pacto block get command that reads the next.
+func TestBlockPlanExplainNextPage(t *testing.T) {
+	cmd := &cobra.Command{}
+	var out strings.Builder
+	cmd.SetOut(&out)
+	w := &blockWorld{}
+	d := w.deps()
+	d.blockSchema = func(*app.Service, context.Context, string, string, string, int) (app.BlockSchemaPage, error) {
+		return app.BlockSchemaPage{Next: "50"}, nil
+	}
+	a := &blockArgs{start: "catalog:" + fakeRef}
+	c := block.Change{Start: &block.Start{Catalog: &block.Ref{}}}
+	if err := explainBlock(cmd, nil, viper.New(), d, a, c, "service"); err != nil || out.String() != "next page: pacto block get "+fakeRef+" --detail schema --path service --cursor 50\n" {
+		t.Fatalf("%v %q", err, out.String())
+	}
+}
+
+// TestBlockGetByName: kind/name is looked up in the organization index;
+// a name it does not list is NotFound, saying the index was read in part.
+func TestBlockGetByName(t *testing.T) {
+	w := &blockWorld{}
+	if out, _, err := w.run(t, "get", "offering/pg", "--registry", "r/acme"); err != nil || !strings.HasPrefix(out, "offering pg\n") {
+		t.Fatalf("%v %q", err, out)
+	}
+	_, _, err := w.run(t, "get", "offering/nope", "--registry", "r/acme")
+	if !isCode(err, refusal.NotFound) || !strings.Contains(err.Error(), "read in part") {
+		t.Fatal(err)
+	}
+	_, _, err = w.run(t, "get", "offering/nope")
+	if !isCode(err, refusal.NotFound) || strings.Contains(err.Error(), "read in part") || !strings.Contains(err.Error(), "the configured registry") {
+		t.Fatal(err)
+	}
+	d := defaultDeps()
+	d.blockKernel = func(*app.Service) *block.Kernel { return block.NewKernel(block.Options{}) }
+	if _, _, err := runRoot(t, d, nil, "block", "get", "offering/pg"); !isCode(err, refusal.RegistryUnreadable) {
+		t.Fatal(err)
+	}
+}
+
 func TestBlockTest(t *testing.T) {
 	w := &blockWorld{}
 	ref := fakeRef
@@ -373,6 +619,44 @@ func TestBlockTest(t *testing.T) {
 	}
 	if out, _, err = w.run(t, "test", ref, "-o", "json"); err != nil || !strings.Contains(out, `"Verdict": "incomplete"`) {
 		t.Fatalf("%v %s", err, out)
+	}
+}
+
+// fakeSandbox starts sandbox-1, or answers err.
+type fakeSandbox struct{ err error }
+
+func (f fakeSandbox) Start(context.Context, block.Block, map[string]any, time.Time) (string, error) {
+	return "sandbox-1", f.err
+}
+
+// TestBlockTestSandboxCLI: --sandbox starts a test instance that expires,
+// says why none started, and exits 1 when it was refused; with --intent the
+// draft of the reviewed plan is tested, and a plan that moved is refused.
+func TestBlockTestSandboxCLI(t *testing.T) {
+	noKube(t)
+	w := &blockWorld{}
+	out, _, err := w.run(t, "test", fakeRef, "--sandbox")
+	if err != nil || !strings.Contains(out, "sandbox: not started: no sandbox is configured") || !strings.Contains(out, "  11 parameters render not run\n     no renderer") {
+		t.Fatalf("%v %q", err, out)
+	}
+	w.sandbox = fakeSandbox{}
+	if out, _, err = w.run(t, "test", fakeRef, "--sandbox"); err != nil || !strings.Contains(out, "sandbox: sandbox-1, expires 20") {
+		t.Fatalf("%v %q", err, out)
+	}
+	w.sandbox = fakeSandbox{err: refusal.New(refusal.ProvisionTooLarge, "sandbox", "too big")}
+	if out, _, err = w.run(t, "test", fakeRef, "--sandbox"); !isCode(err, refusal.ProvisionTooLarge) || !strings.Contains(out, "sandbox: ProvisionTooLarge: too big") {
+		t.Fatalf("%v %q", err, out)
+	}
+	if out, _, err = w.run(t, "test", "offering/pg", "--start", "inferred:r/x:1", "--registry", "r/acme", "--version", "1.1.0", "--intent", "sha256:i"); err != nil || !strings.HasPrefix(out, "r/acme/pg:1.1.0: incomplete\n") || w.planned.Name != "pg" {
+		t.Fatalf("%v %q", err, out)
+	}
+	if out, _, err = w.run(t, "test", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:old"); !isCode(err, refusal.PlanStale) {
+		t.Fatalf("%v %q", err, out)
+	}
+	for _, args := range [][]string{{"test"}, {"test", "--intent", "sha256:i"}, {"test", "service", "--start", "workload:billing/invoices", "--registry", "r/acme", "--intent", "sha256:i"}} {
+		if _, _, err := w.run(t, args...); err == nil {
+			t.Errorf("%v: no error", args)
+		}
 	}
 }
 

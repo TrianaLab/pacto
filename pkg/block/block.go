@@ -9,6 +9,7 @@ package block
 import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // Kind names what a block is. Kinds are data: each is a row of Kinds().
@@ -24,7 +25,64 @@ const (
 	KindPolicy              Kind = "policy"
 	KindAgentAccess         Kind = "agent-access"
 	KindAdoption            Kind = "adoption"
+	KindLadder              Kind = "ladder"
+	KindSource              Kind = "source"
+	KindProducer            Kind = "producer"
+	KindClusterMember       Kind = "cluster-member"
+	KindCatalog             Kind = "catalog"
+	KindPlacement           Kind = "placement"
 )
+
+// SchemaSource is where a kind's schema of truth lives, read at the exact
+// version in use.
+type SchemaSource string
+
+// The schema sources (KB-S7-1).
+const (
+	SchemaContract       SchemaSource = "contract"
+	SchemaProducerCRD    SchemaSource = "producer-crd"
+	SchemaChartValues    SchemaSource = "chart-values"
+	SchemaClusterOpenAPI SchemaSource = "cluster-openapi"
+	SchemaGateType       SchemaSource = "gate-type"
+	SchemaTemplateVars   SchemaSource = "template-vars"
+	SchemaToolList       SchemaSource = "tool-list"
+	SchemaSettings       SchemaSource = "settings"
+	SchemaConnector      SchemaSource = "connector"
+)
+
+// GVK names a Kubernetes object kind without importing Kubernetes: an
+// adapter converts.
+type GVK struct {
+	Group   string `json:"group,omitempty"`
+	Version string `json:"version"`
+	Kind    string `json:"kind"`
+}
+
+// PolicyRule is one rule of the grant a kind generates, the Kubernetes
+// shape without importing Kubernetes: an adapter converts.
+type PolicyRule struct{ APIGroups, Resources, Verbs, ResourceNames []string }
+
+// Target is where a kind's schema is read: the block at its exact version
+// and, for a schema the cluster serves, the cluster and namespace. Contract
+// is the pactoVersion the block declares, which a contract-sourced schema
+// is read at; empty for a block not written yet, read at the newest.
+type Target struct {
+	Ref                Ref
+	Cluster, Namespace string
+	Contract           string
+}
+
+// Use is one place that uses a block: a service in an environment, or a
+// place named otherwise (a ladder, a cluster). A Hidden use is one the
+// caller may not see: it is counted, never named.
+type Use struct {
+	Service, Environment, Place string
+	Hidden                      bool
+}
+
+// Object is one Kubernetes object as unstructured JSON, without importing
+// Kubernetes.
+type Object = map[string]any
 
 // Origin says where a block's draft came from.
 type Origin string
@@ -51,6 +109,9 @@ type Block struct {
 	// Version is the version the bundle declares (service.version), which
 	// the reference's tag need not spell.
 	Version string
+	// Contract is the pactoVersion the bundle declares, the version its
+	// kind's contract schema is read at.
+	Contract string
 	// Params is the block's closed parameter schema, tiers included.
 	Params schemax.Doc
 	// ParamsUnread, when set, is why the parameter space was not read in
@@ -70,13 +131,27 @@ type Block struct {
 type Output struct{ Kind, Name string }
 
 // Requirement is one thing a block needs from elsewhere: a dependency, an
-// external system or a provider configuration. Ref is the OCI reference of
-// a required block; Readiness is the claim that checks an external
-// requirement once it is set up.
-type Requirement struct{ Kind, Name, Ref, Readiness string }
+// external system, a provider configuration, a producer or a slot. Ref is
+// the OCI reference of a required block; Readiness is the claim that checks
+// an external requirement once it is set up, and Provider the
+// SetupProviders entry its setup steps are for (generic when empty). A
+// requirement whose Kind names a block kind is a slot, filled by Ref and
+// required unless Optional. Observed is the detection that observed a
+// producer Pacto never installs.
+type Requirement struct {
+	Kind, Name, Ref, Readiness, Provider string
+	Optional                             bool
+	Observed                             string
+	// Cost is what a producer says its instances cost: CostNone, or "" when
+	// it says nothing, which is a cost.
+	Cost string
+}
 
-// RequirementExternal is the kind of a requirement on an external system.
-const RequirementExternal = "external"
+// The requirement kinds the kernel reads beyond slots.
+const (
+	RequirementExternal = "external"
+	RequirementProducer = "producer"
+)
 
 // Trust is whose signatures the installation accepts on a block.
 type Trust struct{ Signers []string }
@@ -101,13 +176,19 @@ type Facts struct {
 	// Trust is whose signatures are accepted; nil when no trust policy was
 	// read, which leaves every signature unknown.
 	Trust *Trust
+	// Allowed are the lists of the installation the values target; nil when
+	// none was read, which leaves every field closed against one unchecked.
+	Allowed *validation.AllowedLists
 }
 
 // Input is everything one check needs: the block, the values a consumer
-// sets once and per environment, and the facts.
+// sets once and per environment, the facts and the consumer's other
+// configurations, resolved, which a field naming one of them is judged
+// against (nil when not read).
 type Input struct {
 	Block        Block
 	Values       map[string]any
 	Environments map[string]map[string]any
 	Facts        Facts
+	Refs         validation.ConfigRefs
 }

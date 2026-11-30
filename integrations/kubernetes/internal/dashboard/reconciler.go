@@ -91,6 +91,7 @@ func (r *Reconciler) Sync(ctx context.Context) error {
 	}
 
 	log.Info("Reconciling dashboard resources", "image", r.Config.Image, "namespace", r.Config.Namespace)
+	component.Relabel(ctx, "dashboard", r.APIReader, r.Client, r.Recorder, ComponentValue, r.workload())
 
 	if err := r.reconcileServiceAccount(ctx); err != nil {
 		return fmt.Errorf("service account: %w", err)
@@ -229,18 +230,22 @@ func (r *Reconciler) reconcileService(ctx context.Context) error {
 	return r.Apply(ctx, serviceAC(r.Config), client.FieldOwner(FieldManager), client.ForceOwnership)
 }
 
+// workload is the dashboard's namespaced resources, in reverse order of
+// creation.
+func (r *Reconciler) workload() []component.Resource {
+	ns := r.Config.Namespace
+	return []component.Resource{
+		{Kind: "Service", Obj: &corev1.Service{}, Key: client.ObjectKey{Namespace: ns, Name: Name}},
+		{Kind: "Deployment", Obj: &appsv1.Deployment{}, Key: client.ObjectKey{Namespace: ns, Name: Name}},
+		{Kind: "Secret", Obj: &corev1.Secret{}, Key: client.ObjectKey{Namespace: ns, Name: ManagedSecretName}},
+		{Kind: "ServiceAccount", Obj: &corev1.ServiceAccount{}, Key: client.ObjectKey{Namespace: ns, Name: Name}},
+	}
+}
+
 // cleanup deletes all dashboard resources owned by the operator, in reverse
 // order of creation.
 func (r *Reconciler) cleanup(ctx context.Context) error {
-	ns := r.Config.Namespace
-	if err := component.Prune(ctx, "dashboard", r.APIReader, r.Client,
-		component.Owned(ComponentValue),
-		[]component.Resource{
-			{Kind: "Service", Obj: &corev1.Service{}, Key: client.ObjectKey{Namespace: ns, Name: Name}},
-			{Kind: "Deployment", Obj: &appsv1.Deployment{}, Key: client.ObjectKey{Namespace: ns, Name: Name}},
-			{Kind: "Secret", Obj: &corev1.Secret{}, Key: client.ObjectKey{Namespace: ns, Name: ManagedSecretName}},
-			{Kind: "ServiceAccount", Obj: &corev1.ServiceAccount{}, Key: client.ObjectKey{Namespace: ns, Name: Name}},
-		}); err != nil {
+	if err := component.Prune(ctx, "dashboard", r.APIReader, r.Client, component.Owned(ComponentValue), r.workload()); err != nil {
 		return err
 	}
 	// A scoped operator (hardened) may not remove what a cluster-wide one left:

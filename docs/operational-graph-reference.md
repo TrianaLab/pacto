@@ -268,6 +268,8 @@ provisioning:
     outcome: Observed              # the default; any other outcome carries no phase
     producer: platform-adapter
     observedAt: 2026-11-06T09:00:00Z
+    expiresAt: 2026-12-06T09:00:00Z # optional: when it stops being usable unless renewed
+    reason: renewal pending        # optional: why it is not Ready, in the provider's words
 ```
 
 The file is unsigned, so every surface shows its reports as unverified. See

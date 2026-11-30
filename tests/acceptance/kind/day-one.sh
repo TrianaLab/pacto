@@ -518,10 +518,11 @@ section "STEP 10: delivery on with the opt-in: profile idp and its Flux"
 # signing method, the recorder stays off (values.yaml), and the publisher rule
 # derived from delivery.publishers.registry needs none. The rest are harness
 # keys (budgetcheck harnessKeys): the images, the plain-HTTP registry, the
-# private Sigstore root and time.
+# private Sigstore root, the namespaces it is copied to and time.
 DNS=pacto-delivery
 helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set profile=idp --set idp.flux.install=true \
   --set delivery.publishers.registry=ghcr.io/acme --set-file delivery.publishers.trustedRoot="$KEYDIR/trusted_root.json" \
+  --set "delivery.publishers.trustedRootNamespaces={staging,production}" \
   --set delivery.image.repository="$DL_REPO" --set delivery.image.tag="$VER" --set delivery.image.pullPolicy=Never \
   --set "delivery.insecureRegistries[0]=$REG_HOST" --set delivery.promoter.poll=2s --set delivery.promoter.resync=15s \
   --wait --timeout 300s >/dev/null || fail "helm upgrade pacto with profile idp and its Flux did not roll out"

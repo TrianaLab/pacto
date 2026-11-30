@@ -163,7 +163,7 @@ func TestMCPDeclareTemplateCatalogUnavailable(t *testing.T) {
 // TestTemplateNameTakenHiddenRefusal: a golden path's taken repository is a
 // baseline refusal, so a caller who may not see the holder gets no tag.
 func TestTemplateNameTakenHiddenRefusal(t *testing.T) {
-	err := hiddenRefusal("springboot-service", &app.DeclareError{Code: refusal.TemplateNameTaken, Message: "r already holds springboot-service 1.0.0"})
+	err := hiddenRefusal("springboot-service", &app.DeclareError{Code: refusal.NameTaken, Message: "r already holds springboot-service 1.0.0"})
 	var de *app.DeclareError
-	expect(t, errors.As(err, &de) && de.Code == refusal.TemplateNameTaken && !strings.Contains(de.Message, "1.0.0"), "%v", err)
+	expect(t, errors.As(err, &de) && de.Code == refusal.NameTaken && !strings.Contains(de.Message, "1.0.0"), "%v", err)
 }

@@ -49,8 +49,6 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `TemplateNotFound` | Pacto checked the template catalog for the template named and found none | `pacto fleet search <template>` | `pacto_fleet_search` |
 | `TemplateCatalogUnset` | Pacto checked for a template catalog to read and none is configured | configure the installation's template catalog | `pacto_fleet_search` |
 | `TemplateCatalogUnavailable` | Pacto checked the template catalog and could not read it | retry once the template catalog is reachable | `pacto_fleet_search` |
-| `TemplateNameInvalid` | Pacto checked the template name and no contract carries it | pick a lower-case name of at most 63 characters | `pacto_declare {"dry_run":true}` |
-| `TemplateNameTaken` | Pacto checked the template name and a service already holds it | pick another name | `pacto_declare {"dry_run":true}` |
 | `TemplateSourceUnverified` | Pacto checked where the golden path comes from and it is outside the catalog the installation configured | accept the golden path from the configured catalog | `pacto_declare {"dry_run":true}` |
 | `ServiceExists` | Pacto checked the registry for the service name and a service already holds it | pick another service name | `pacto_create_service {"dry_run":true}` |
 | `GoldenPathNotDeclared` | Pacto checked the golden paths your view declares and the one named is not among them | `pacto fleet search --template` | `pacto_fleet_search` |
@@ -63,6 +61,15 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `OWNER_SIGNER_UNVERIFIED` | Pacto checked the signer of the bundle or of the owner before it and could not verify it | `pacto declare <service> --registry <registry> --verbose` | `pacto_declare {"dry_run":true}` |
 | `BlockRefNotPinned` | Pacto checked that every block a block requires is pinned to a digest and one names only a tag or a range | pin the reference to its digest with pacto lock | `pacto_block_get` |
 | `BlockCycle` | Pacto checked what the blocks require of each other and a block requires itself through the others | remove one requirement of the cycle the path names | `pacto_block_get` |
+| `VersionInUse` | Pacto checked what uses the service version and something still does | `pacto block get <ref>, then move or retire what uses it` | `pacto_block_get` |
+| `OfferingInUse` | Pacto checked what uses the offering and something still does | `pacto block get <ref>, then move or retire what uses it` | `pacto_block_get` |
+| `GoldenPathInUse` | Pacto checked what uses the golden path and something still does | `pacto block get <ref>, then move or retire what uses it` | `pacto_block_get` |
+| `LadderInUse` | Pacto checked what uses the ladder and something still does | `pacto block get <ref>, then move or retire what uses it` | `pacto_block_get` |
+| `EnvironmentInUse` | Pacto checked what uses the environment and something still does | `pacto block get <ref>, then move or retire what uses it` | `pacto_block_get` |
+| `CatalogInUse` | Pacto checked what uses the shared catalog and something still does | `pacto block get <ref>, then move or retire what uses it` | `pacto_block_get` |
+| `BlockInUse` | Pacto checked what uses the block and something still does | `pacto block get <ref>, then move or retire what uses it` | `pacto_block_get` |
+| `NameInvalid` | Pacto checked the name of the block, service or golden path and no contract can carry it | pick a lower-case name of letters, digits and dashes, at most 63 characters | `pacto_declare {"dry_run":true}` |
+| `NameTaken` | Pacto checked the repository the name points at and it already holds a block of another kind or name, or a service already holds the name | pick another name or plan a new version of the block that holds it: pacto block plan &lt;kind&gt;/&lt;name&gt; | `pacto_declare {"dry_run":true}` |
 
 ## Publish
 
@@ -89,6 +96,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `ManifestRefused` | Pacto checked the manifests of the version and the applier refused them | `pacto delivery explain <operation>` | `pacto_delivery_explain` |
 | `RawInfraInArtifact` | Pacto checked the artifact for raw infrastructure objects and found some | move the infrastructure into an offering and consume it from the contract | `pacto_delivery_explain` |
 | `OtherEnvironmentValues` | Pacto checked the values the applier renders and they belong to another environment | publish the version with values for this environment | `pacto_delivery_explain` |
+| `ObjectNotLabeled` | Pacto checked the labels of an object it writes and one of the labels that tie it to its block, service and environment is missing | add to the render the labels pacto.trianalab.io/block, block-version, service, environment and app.kubernetes.io/managed-by set to pacto | `pacto_delivery_explain` |
 
 ## Provision
 
@@ -115,6 +123,19 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `OfferingAcceptanceUnknown` | Pacto checked the offerings you may consume and the list it read was partial: the offering may exist | `pacto fleet offerings` | `pacto_fleet_search` |
 | `ParameterRequired` | Pacto checked the values against the offering's parameter schema and a required parameter is missing | set the parameter the path names | `pacto_check` |
 | `BlockSignatureUnverified` | Pacto checked the block's signature and could not verify it, so a person decides whether to use it | add a template key that signs the block to the trust config (pacto init --from &lt;ref&gt; --trust &lt;file&gt;) | `pacto_block_get` |
+| `OfferingWithoutProducer` | Pacto checked what produces the offering and its bundle neither names a producer in producers.yaml nor hosts one | name the producer in producers.yaml as {name, ref} pinned to a digest, then plan again | `pacto_block_get` |
+| `ProducerNotFound` | Pacto checked the registry for the producer the block names and it holds no such repository | point the producer ref at a published producer, pinned to its digest | `pacto_block_get` |
+| `ProducerVersionMissing` | Pacto checked the producer the block names and its repository holds no such version | pin the producer ref to a version its repository holds | `pacto_block_get` |
+| `SlotRequired` | Pacto checked the slots the block declares and a required one is empty | fill the slot with a block of the kind it names, pinned to its digest | `pacto_block_get` |
+| `SlotTypeMismatch` | Pacto checked the block that fills a slot and it is of another kind than the slot names | fill the slot with a block of the kind it names | `pacto_block_get` |
+| `DefaultOutOfRange` | Pacto checked each default of the block's parameters against its own node and one is outside it | set the default inside the bounds, enum, type or pattern of its node | `pacto_block_get` |
+| `ParameterPrivileged` | Pacto checked the offering's parameters and one exposes a field that grants access, so a person approves its values | a person publishes: pacto block publish &lt;kind&gt;/&lt;name&gt; | `pacto_block_get` |
+| `HostNotAllowed` | Pacto checked the host against the installation's allowed domains, or the hosts other services hold, and it is outside them or held | use a host under the installation's allowed domains, or ask the platform team to add the domain to idp.allowed.domains | `pacto_check` |
+| `IssuerNotAllowed` | Pacto checked the certificate issuer against the installation's allowed issuers and it is not among them | use one of the installation's allowed issuers, or ask the platform team to add it to idp.allowed.issuers | `pacto_check` |
+| `IdentityProviderNotAllowed` | Pacto checked the identity provider against the installation's allowed identity providers and it is not among them | use one of the installation's allowed identity providers, or ask the platform team to add it to idp.allowed.identityProviders | `pacto_check` |
+| `PublicRouteWithoutTLS` | Pacto checked the route against the offering's rule for public routes and it is public without TLS | name a certificate configuration in tls.certificate, or make the route internal | `pacto_check` |
+| `SchemaTooLarge` | Pacto checked the size of the offering's parameter schema before compiling it and it nests deeper than 32 schemas or declares more than 256 properties | split the offering, or flatten its parameter schema within the bounds | `pacto_check` |
+| `OfferingRefNotPinned` | Pacto checked the reference to the offering and it names no digest, so what it resolves to may change: an error under the platform profile, a warning elsewhere | `pacto lock` | `pacto_check` |
 
 ## Delivery
 
@@ -231,3 +252,11 @@ These codes say Pacto could not finish a call; a call that fails may or may not 
 | `ArgumentInvalid` | An argument of the call is missing or not valid | fix the argument the path names and call again | the same tool with a valid argument |
 | `InterfaceUnavailable` | The interface the tool calls is not available from this server | `pacto fleet get <service>` | `pacto_fleet_get` |
 | `CallFailed` | Pacto could not finish the call; whether it wrote anything is unknown | read back before you retry: pacto declare &lt;service&gt; --registry &lt;registry&gt; or pacto delivery get &lt;operation&gt; | `pacto_delivery_get, pacto_fleet_get or pacto_declare {"dry_run":true}` |
+
+## Notes Pacto reports
+
+| Code | What Pacto checked | Next | MCP |
+|---|---|---|---|
+| `ALLOWED_LIST_UNCHECKED` | Pacto checked for the installation list a field names and read none: the plan checks the value against the list of the installation its environment targets | plan the change against its environment: the gate reads that installation's list | `pacto_check` |
+| `DEPENDENCY_OFFERING_UNCHECKED` | Pacto checked the configuration a field names and could not resolve it, so whether it provides the offering the field asks for is unknown | resolve the configuration's ref, then pacto validate --closure | `pacto_check` |
+| `SECRET_VALUE_UNCHECKED` | Pacto checked a field set from a Secret reference: it never reads the value behind it, so the field's constraints were not checked against that value | a person checks the Secret's value against the field's constraints | `pacto_check` |

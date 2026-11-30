@@ -7,6 +7,14 @@
     "storageGi": {"type": "integer", "minimum": 10, "maximum": 500, "x-pacto-tier": "tunable"},
     "engine": {"type": "string", "enum": ["postgres"]},
     "region": {"type": "string", "x-pacto-tier": "tunable"},
-    "password": {"type": "string", "writeOnly": true}
-  }
+    "password": {"type": "string", "writeOnly": true},
+    "host": {"type": "string", "maxLength": 253, "x-pacto-allowed": "domains"},
+    "name": {"type": "string", "maxLength": 253, "x-pacto-allowed": "domains"},
+    "issuer": {"type": "string", "maxLength": 63, "x-pacto-allowed": "issuers"},
+    "identityProvider": {"type": "string", "maxLength": 63, "x-pacto-allowed": "identity-providers"},
+    "visibility": {"type": "string", "enum": ["public", "internal"]},
+    "tls": {"type": "object", "additionalProperties": false, "properties": {"certificate": {"type": "string", "maxLength": 63}}}
+  },
+  "if": {"properties": {"visibility": {"const": "public"}}, "required": ["visibility"]},
+  "then": {"required": ["tls"], "x-pacto-refusal": "PublicRouteWithoutTLS", "description": "name a certificate configuration in tls.certificate, or make the route internal"}
 }

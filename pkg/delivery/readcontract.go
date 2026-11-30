@@ -119,6 +119,64 @@ type PactoStatusView struct {
 	// ObservedEgressCoverage says whether ObservedEgress is complete; nil
 	// when runtime observation is not configured for this Pacto.
 	ObservedEgressCoverage *EgressCoverageView `json:"observedEgressCoverage"`
+	// Configurations are status.configurations: each configuration's
+	// literal top-level values, flattened, when it sets any (ValueKeys).
+	Configurations []ConfigurationView `json:"configurations"`
+}
+
+// ConfigurationView is one Pacto.status.configurations entry.
+type ConfigurationView struct {
+	Name       string                   `json:"name"`
+	ValueKeys  []string                 `json:"valueKeys"`
+	Properties []ConfigurationValueView `json:"properties"`
+}
+
+// ConfigurationValueView is one flattened key of a configuration: from its
+// literal values when the configuration sets any, else its schema's.
+type ConfigurationValueView struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+	Type  string `json:"type"`
+}
+
+// StatusValues is, by the revision digest each Pacto's status names, the
+// literal values of each configuration that sets any, as the operator
+// recorded them: top-level scalars as text. A configuration holding an
+// object value is left out (its nested values are not recorded), so a
+// reader never takes a missing nested value for an absent one.
+func StatusValues(pactos []PactoView) map[string]map[string]map[string]any {
+	out := map[string]map[string]map[string]any{}
+	for _, p := range pactos {
+		if p.Status.Contract == nil {
+			continue
+		}
+		_, digest := revisionFromStatus(p)
+		for _, c := range p.Status.Configurations {
+			if vals, ok := statusConfigValues(c); ok {
+				if out[digest] == nil {
+					out[digest] = map[string]map[string]any{}
+				}
+				out[digest][c.Name] = vals
+			}
+		}
+	}
+	return out
+}
+
+// statusConfigValues is c's literal values, false when it sets none or one
+// is an object.
+func statusConfigValues(c ConfigurationView) (map[string]any, bool) {
+	if len(c.ValueKeys) == 0 {
+		return nil, false
+	}
+	vals := map[string]any{}
+	for _, p := range c.Properties {
+		if p.Type == "object" {
+			return nil, false
+		}
+		vals[p.Key] = p.Value
+	}
+	return vals, true
 }
 
 // EgressView is one Pacto.status.observedEgress entry: an external system

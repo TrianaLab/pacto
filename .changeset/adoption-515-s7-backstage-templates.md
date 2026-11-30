@@ -21,7 +21,7 @@ button plan a contract-only golden path at `<registry>/<name>` that declares
 only into a repository with no version yet, and on a shared dashboard only by
 a person who may `update pactos` in the installation namespace. New refusal
 codes: `TemplateNotFound`, `TemplateCatalogUnset`,
-`TemplateCatalogUnavailable`, `TemplateNameInvalid`, `TemplateNameTaken` and
+`TemplateCatalogUnavailable`, `NameInvalid`, `NameTaken` and
 `TemplateSourceUnverified`.
 
 Detection now reports the Backstage row as `not detected`, partial, when no

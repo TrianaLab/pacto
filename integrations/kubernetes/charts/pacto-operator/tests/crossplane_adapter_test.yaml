@@ -30,7 +30,7 @@ tests:
           count: 2
       - contains:
           path: aggregationRule.clusterRoleSelectors[0].matchExpressions
-          content: {key: rbac.crossplane.io/xrd, operator: Exists}
+          content: {key: rbac.crossplane.io/aggregate-to-ns-edit, operator: In, values: ["true"]}
 
   - it: the adapter ServiceAccount may never create a Secret or a ConfigMap
     template: templates/idp/crossplane-adapter-rbac.yaml

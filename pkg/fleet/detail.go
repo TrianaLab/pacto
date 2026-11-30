@@ -477,6 +477,9 @@ type TemplateDetail struct {
 	Instantiate       *TemplateInstantiation `json:"instantiate,omitempty"`
 	InstantiateReason string                 `json:"instantiateReason,omitempty"`
 	Provenance        string                 `json:"provenance" enum:"declared"`
+	// NoReadiness says the newest revision declares no readiness checks, so
+	// a service created from it starts without any.
+	NoReadiness bool `json:"noReadiness,omitempty" doc:"The newest revision declares no readiness checks: services created from it start without any"`
 }
 
 // TemplateInstantiation is how to create a service from a golden path: the
@@ -1214,6 +1217,10 @@ type OfferingProvider struct {
 	LatestSupported *EntityRef `json:"latestSupported,omitempty"`
 	// Drift is the provider's [ServiceRecord.OfferingDrift].
 	Drift *OfferingDrift `json:"drift,omitempty" doc:"When the provider was accepted from an inferred offering: whether its source changed since"`
+	// Signature and Publisher are CurrentRevision's signature check and who
+	// signed it (see [PublisherLabel]); nil and empty without a current revision.
+	Signature *BundleSignature `json:"signature,omitempty" doc:"The signature check of the provider's current revision: who signed it, whether an installation rule, pin or policy accepted it"`
+	Publisher string           `json:"publisher,omitempty" doc:"Who signed the provider's current revision: a GitHub owner, an email, key:<fingerprint>, unsigned or not checked. Never says whether it is accepted"`
 }
 
 // OfferingProvidersPreview is a bounded preview of offering providers.
@@ -1817,6 +1824,10 @@ func (q *Query) offeringProvider(s *ServiceRecord, x *availIndex) OfferingProvid
 		Interfaces:     interfacesPreview(nil, nil, nil, q.snap.GeneratedAt),
 		Configurations: cfgs, Policies: pols, Consume: consumeSnippet(q.snap, s, newest),
 		Availability: x.providerAvailability(s), Drift: s.OfferingDrift,
+	}
+	if newest != nil {
+		sig := revisionSignature(newest)
+		p.Signature, p.Publisher = &sig, PublisherLabel(sig)
 	}
 	if current != nil {
 		if rec := q.snap.Revisions[RevisionKey(current.Key)]; rec.Contract != nil {

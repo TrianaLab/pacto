@@ -133,6 +133,7 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 	}
 	col.Revisions = revisions(src, demoRegistry)
 	withProvenance(col.Revisions, "local")
+	withKeyProvenance(col.Revisions, "local")
 	// newsletter-service stands in for a CI publish, so its owner reads attested.
 	attestDemoRevision(col)
 	// invoices is a person's declaration of a running workload: it replaces
@@ -145,6 +146,10 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 	objectstore, objectstoreBundle := demoDeclaredObjectstore()
 	col.Revisions = append(col.Revisions, objectstore)
 	byRef[objectstore.ResolvedRef] = objectstoreBundle
+	// queue-worker, a second golden path, starts its services with readiness checks.
+	workerPath := demoWorkerPath()
+	col.Revisions = append(col.Revisions, workerPath)
+	byRef[workerPath.ResolvedRef] = workerPath.Bundle
 	for _, c := range claims {
 		col.Revisions = append(col.Revisions, c)
 		byRef[c.ResolvedRef] = c.Bundle
@@ -208,7 +213,7 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 		Cluster:      prodCluster,
 		Providers:    []fleet.Provider{crdRow, demoKernelEgressRow()},
 		Targets:      targets,
-		Provisioning: append(demoProvisioning(src), demoManagedProvisioning(src), demoAdapterProvisioning(src)),
+		Provisioning: append(demoProvisioning(src), demoManagedProvisioning(src), withExpiry(demoAdapterProvisioning(src))),
 		Extensions:   demoExtensionRecords(src),
 		Usage:        demoUsage(src),
 		ExternalUses: demoExternalUses(demoNow()),

@@ -1,0 +1,5 @@
+database:
+  storageGi: 50
+  backupRetentionDays: 30
+backups:
+  quotaGi: 200

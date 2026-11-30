@@ -1,0 +1,21 @@
+# The Configuration package behind the http-route offering: the XRD and its
+# Composition, which exposes a service through a Gateway API Gateway and
+# HTTPRoute of class pacto (public) or pacto-internal (internal). Any
+# conformant Gateway API implementation that serves both classes works. No
+# Crossplane provider and no cloud credential is needed. Functions are
+# pinned by digest; the comment names the release the digest was read from.
+apiVersion: meta.pkg.crossplane.io/v1
+kind: Configuration
+metadata:
+  name: http-route
+  annotations:
+    meta.crossplane.io/maintainer: Pacto
+    meta.crossplane.io/source: github.com/trianalab/pacto
+    meta.crossplane.io/description: HTTP and HTTPS routes to a service through the Gateway API
+spec:
+  crossplane:
+    version: ">=v2.0.0"
+  dependsOn:
+    # v0.13.3
+    - function: xpkg.crossplane.io/crossplane-contrib/function-go-templating
+      version: sha256:583ec9f23a14bc4834e4dd4db9ea97fbe92b44828c30f7c79ed6443bca06008b

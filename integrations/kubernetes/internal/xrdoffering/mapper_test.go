@@ -102,6 +102,68 @@ func TestMapperSlugV2Kind(t *testing.T) {
 	}
 }
 
+func TestSlugAnnotationWins(t *testing.T) {
+	x := object(t, "xrd-v2.yaml")
+	_ = unstructured.SetNestedField(x.Object, "Route", "spec", "names", "kind")
+	x.SetAnnotations(map[string]string{SlugAnnotation: "http-route"})
+	o, err := Map(x, compositions(t), "6.5.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Slug != "http-route" {
+		t.Fatalf("slug %q", o.Slug)
+	}
+	b := bundle(t, o)
+	if b.Contract.Service.Name != "http-route" || b.Contract.Service.Offering != "http-route" {
+		t.Fatalf("service %s offering %s", b.Contract.Service.Name, b.Contract.Service.Offering)
+	}
+	if !bytes.Contains(o.Files[ObjectFile], []byte(SlugAnnotation+": http-route")) {
+		t.Errorf("the source object omits the slug annotation:\n%s", o.Files[ObjectFile])
+	}
+}
+
+func TestSlugAnnotationInvalidFallsBack(t *testing.T) {
+	// An empty annotation is no DNS label either: it falls back the same way.
+	for _, annotation := range []string{"Http_Route", ""} {
+		x := object(t, "xrd-v2.yaml")
+		x.SetAnnotations(map[string]string{SlugAnnotation: annotation})
+		o, err := Map(x, compositions(t), "6.5.0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if o.Slug != "xqueue" {
+			t.Fatalf("annotation %q: slug %q", annotation, o.Slug)
+		}
+		rec, err := contract.ParseInferredRecord(o.Files[contract.InferredRecordFile])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(rec.Findings, func(f contract.InferredFinding) bool { return f.Code == CodeSlugAnnotationInvalid }) {
+			t.Fatalf("annotation %q: findings = %+v", annotation, rec.Findings)
+		}
+	}
+}
+
+func TestSlugWithoutAnnotationUnchanged(t *testing.T) {
+	for _, name := range []string{"xrd-v1.yaml", "xrd-v2.yaml"} {
+		plain := mapped(t, name)
+		x := object(t, name)
+		x.SetAnnotations(map[string]string{"other.example/key": "v"})
+		o, err := Map(x, compositions(t), "6.5.0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if o.Slug != plain.Slug {
+			t.Errorf("%s: slug %q, want %q", name, o.Slug, plain.Slug)
+		}
+		for f, data := range plain.Files {
+			if !bytes.Equal(o.Files[f], data) {
+				t.Errorf("%s: %s changed", name, f)
+			}
+		}
+	}
+}
+
 func TestMapperPicksReferenceableVersion(t *testing.T) {
 	p := params(t, mapped(t, "xrd-v1.yaml"))
 	if _, old := p["properties"].(map[string]any)["old"]; old {
@@ -182,13 +244,18 @@ func TestMapperUntieredIsContract(t *testing.T) {
 	}
 }
 
-func TestMapperPreserveUnknownStaysOpen(t *testing.T) {
-	e := prop(params(t, mapped(t, "xrd-v1.yaml")), "extra")
-	if _, typed := e["type"]; typed {
-		t.Errorf("extra keeps a type: %v", e)
+// TestMapperKeepsObjectType: a node that preserves unknown fields keeps
+// type: object (an untyped one takes it) and is closed, so the mapped
+// offering takes no value Pacto cannot name and acceptance finds nothing
+// open there.
+func TestMapperKeepsObjectType(t *testing.T) {
+	p := params(t, mapped(t, "xrd-v1.yaml"))
+	if e := prop(p, "extra"); e["type"] != "object" || e["additionalProperties"] != false || e["x-kubernetes-preserve-unknown-fields"] != nil {
+		t.Errorf("extra = %v", e)
 	}
-	if _, closed := e["additionalProperties"]; closed {
-		t.Errorf("extra was closed: %v", e)
+	untyped := mapSchema(map[string]any{"type": "object", "properties": map[string]any{"free": map[string]any{"x-kubernetes-preserve-unknown-fields": true}}})
+	if f := prop(untyped, "free"); f["type"] != "object" || f["additionalProperties"] != false || len(schemax.OpenPaths(untyped)) != 0 {
+		t.Errorf("free = %v, open at %v", f, schemax.OpenPaths(untyped))
 	}
 }
 

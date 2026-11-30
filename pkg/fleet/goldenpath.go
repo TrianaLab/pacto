@@ -234,6 +234,7 @@ func (q *Query) templateDetail(s *ServiceRecord) *TemplateDetail {
 		HiddenRequirements:     len(hidden),
 		SignatureNote:          checkedSignature,
 		Provenance:             ProvenanceDeclared,
+		NoReadiness:            rev.Contract.Readiness == nil,
 	}
 	if rev.Provenance != nil {
 		sig := rev.Provenance.Signature
