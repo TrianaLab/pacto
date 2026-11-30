@@ -80,7 +80,9 @@ export function toProblem(it: AttentionItem, team?: string): Problem {
 }
 export async function problemsOf(q: { service?: string; ownerKey?: string; businessDomain?: string }, team?: string): Promise<{ list: Problem[]; total: number }> {
   const ans = await cached(`att:${JSON.stringify(q)}`, () => api.fleetAttention({ ...q, limit: 50 }));
-  return { list: (ans.items ?? []).filter((i) => i.severity !== 'info').map((i) => toProblem(i, team)), total: ans.total ?? 0 };
+  const list = (ans.items ?? []).filter((i) => i.severity !== 'info').map((i) => toProblem(i, team));
+  // the count is the rows shown; past one page it is the server's total, which may include notes
+  return { list, total: ans.truncated ? (ans.total ?? list.length) : list.length };
 }
 
 // ── the Code view: the server's own pacto.yaml ───────────────────────────────
