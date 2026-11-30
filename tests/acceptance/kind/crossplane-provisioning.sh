@@ -577,8 +577,11 @@ echo "  the per-XRD aggregate-to-edit ClusterRoles Crossplane wrote:"
 kubectl get clusterrole -l rbac.crossplane.io/aggregate-to-edit=true --show-labels | sed 's/^/    /'
 for denied in "create secrets -n $APP_NS" "get secrets -n kube-system" "create providers.pkg.crossplane.io" \
   "update compositions.apiextensions.crossplane.io" "create configmaps -n $APP_NS"; do
-  # shellcheck disable=SC2086  # verb, resource and namespace flags
-  [ "$(can_i $denied "$SA")" = no ] || fail "the adapter may $denied"
+  # can_i takes VERB RESOURCE AS, then the namespace flags.
+  read -r verb res flags <<<"$denied"
+  # shellcheck disable=SC2086  # the namespace flags, when there are any
+  answer="$(can_i "$verb" "$res" "$SA" $flags)"
+  [ "$answer" = no ] || fail "the adapter may $denied: kubectl auth can-i answered '${answer}'"
 done
 may_create_xr() { [ "$(can_i create "$XR" "$SA" -n "$APP_NS")" = yes ]; }
 eventually 20 may_create_xr || fail "the adapter may not create $XR in $APP_NS: the per-XRD aggregate-to-edit role was not aggregated"
