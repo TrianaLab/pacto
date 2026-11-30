@@ -19,6 +19,8 @@
   import OvChip from './OvChip.svelte';
   import RenderDrill from './RenderDrill.svelte';
   import RenderBelow from './RenderBelow.svelte';
+  import { focus, focusService, exitFocus } from '../../map/focus.svelte.ts';
+  import { svcLink } from '../../kit/selection.ts';
   import { SCOPE } from '../../kit/scope.ts';
   import { problemsOf, type HomeExtra } from '../../data/api/home.ts';
   import { isSpecial } from '../../../lib/fleetMap/lens';
@@ -67,6 +69,8 @@
   const sc = $derived((void hash, SCOPE.get()));
   const fleet = $derived(sc === 'fleet');
   const probs = $derived(problemsOf(items));
+  const Fo = $derived(focus.L);
+  const fi = $derived(focus.item);
 </script>
 
 <div class="page">
@@ -124,7 +128,10 @@
   </div>
 
   <OvChip {hash} />
-  <div class="modebar" id="modebar" hidden={!sec} role="status">{#if sec}Pacto reads no vulnerability source yet, so every service's security is unknown. Vulnerabilities arrive with the vulnerability index (515-S15).{/if}</div>
+  <div class="modebar" id="modebar" hidden={!sec && !Fo} role="status">{#if Fo}{@const c1 = Fo.columns.find((c) => c.hop === -2)?.total ?? 0}{@const c2 = Fo.columns.find((c) => c.hop === 2)?.total ?? 0}{@const hid = Fo.columns.reduce((a, c) => a + c.total - c.n, 0)}<b>Focus: <bdi>{Fo.focus.name}</bdi></b>{#if fi} · <span style="--fg:var(--c-{fi.severity === 'error' ? 'err' : fi.severity === 'warning' ? 'warn' : 'info'})">{fi.severity === 'error' ? '✕' : fi.severity === 'warning' ? '▲' : 'i'} {attentionCategoryLabel(fi.category)}</span>{/if} · {fmt(Fo.callers)} call it · it calls {fmt(Fo.callees)}{#if Fo.hops > 1} · one more hop: {fmt(c1)} and {fmt(c2)}{/if}{#if hid} · {fmt(hid)} not shown{/if}
+      <button type="button" class="btn" data-hops aria-pressed={Fo.hops > 1} onclick={() => focusService(Fo.focus.key, { item: fi, hops: Fo.hops > 1 ? 1 : 2 })}>{Fo.hops > 1 ? 'Direct neighbours only' : 'Show one more hop'}</button>
+      <button type="button" class="btn" data-open onclick={() => (location.hash = svcLink({ name: Fo.focus.name, external: Fo.focus.external }))}>Open service</button>
+      <button type="button" class="chip" data-back aria-pressed="true" onclick={() => exitFocus()}>← Back to whole fleet</button> <span class="more">Esc</span>{:else if sec}Pacto reads no vulnerability source yet, so every service's security is unknown. Vulnerabilities arrive with the vulnerability index (515-S15).{/if}</div>
 
   <p class="summary" id="summary"><b>{fmt(T?.services ?? 0)}</b> services · <b>{fmt(T?.externals ?? 0)}</b> external · <b>{groups}</b> {({ domain: 'domains', team: 'teams', cluster: 'clusters', env: 'environments' } as Record<string, string>)[group]}<span class="visually-hidden">, {({ both: 'expected and observed', expected: 'expected (declared in contracts)', observed: 'observed and inferred' })[lens]}</span></p>
 
@@ -150,8 +157,8 @@
     <span><span class="ln solid" style="--bd:var(--c-accent)"></span>depends on</span>
     <span><span class="ln solid" style="--bd:var(--c-warn)"></span>depended on by</span>
   </div>
-  <MapList {map} {group} clusters={extra.clusters} />
-  <OvFolds {items} externals={extra.externals} {group} {hash} />
+  <MapList {map} {group} clusters={extra.clusters} {hash} />
+  <OvFolds {items} externals={extra.externals} {group} {hash} {map} truncated={attention.truncated} clusters={extra.clusters} />
   {#if fleet && !fs}<RenderBelow {map} {attention} {extra} />{/if}
 </div>
 <RenderDrill {items} />

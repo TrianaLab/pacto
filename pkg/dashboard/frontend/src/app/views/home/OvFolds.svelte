@@ -1,16 +1,22 @@
 <script lang="ts">
   // The mockup's ovFolds(): everything the list pages showed, one click away and closed by default: who needs someone
   // in this view, the repositories (the repository kind arrives with 508-S9) and the outside systems and who owns them.
-  // ?fold=externals|repos|needs opens its fold, as the old list addresses land here.
+  // ?fold=externals|repos|needs|list opens its fold, as the old list addresses land here. The List fold is the fine
+  // search: the services page by page from fleet-entities, then the teams, clusters or links of the grouping.
   import ProbRows from '../../kit/ProbRows.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Cli from '../../kit/Cli.svelte';
-  import { fmt, plural, withQ, pathOf } from '../../kit/kit.ts';
+  import Table, { type Col } from '../../kit/Table.svelte';
+  import St from '../../kit/St.svelte';
+  import Pv from '../../kit/Pv.svelte';
+  import { attentionCategoryLabel } from '../../../lib/entityLabels';
+  import { fmt, plural, withQ, pathOf, detailHref } from '../../kit/kit.ts';
   import { SCOPE, scopeLabel } from '../../kit/scope.ts';
-  import { problemsOf, type HomeExtra } from '../../data/api/home.ts';
-  import type { ProductAttentionList } from '../../../lib/api.ts';
+  import { problemsOf, teamRows, listPage, type HomeExtra, type ListPage, type ListRow, type TeamRow } from '../../data/api/home.ts';
+  import type { FleetMapAnswer, ProductAttentionList } from '../../../lib/api.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
-  let { items, externals, group, hash }: { items: Item[]; externals: HomeExtra['externals']; group: string; hash: string } = $props();
+  type Props = { items: Item[]; externals: HomeExtra['externals']; group: string; hash: string; map: FleetMapAnswer; truncated?: boolean; clusters?: HomeExtra['clusters'] };
+  let { items, externals, group, hash, map, truncated = false, clusters = null }: Props = $props();
   const p = $derived((void hash, new URLSearchParams(location.hash.split('?')[1] || '')));
   const fo = $derived(p.get('fold'));
   const probs = $derived(problemsOf(items));
@@ -18,11 +24,75 @@
   const ext = $derived(externals?.rows ?? []);
   const unclaimed = $derived(ext.filter((e) => e.unclaimed).length);
   const maxC = $derived(Math.max(1, ...ext.map((e) => e.consumers)));
+
+  // the List fold reads its page only while open; a toggle by hand wins over the address until the page changes
+  let toggled = $state<boolean | null>(null);
+  const listOpen = $derived(toggled ?? (fo === 'list' || !!p.get('table') || !!p.get('q')));
+  const qt = $derived(p.get('q') ?? '');
+  const go = (o: Record<string, string>) => (location.hash = withQ(pathOf(), o));
+  let list = $state<ListPage | null>(null);
+  let listErr = $state(false);
+  $effect(() => {
+    if (!listOpen) return;
+    const t = qt, pg = +(p.get('page') ?? '') || 1;
+    let gone = false;
+    listPage(t, pg).then((r) => { if (!gone) { list = r; listErr = false; } }, () => { if (!gone) listErr = true; });
+    return () => { gone = true; };
+  });
+  // attention per service from the attention list; with the list cut short a service it does not name is unknown
+  const attOf = (name: string) => { const n = items.filter((it) => (it.service || it.entity?.label) === name).length; return n || !truncated ? fmt(n) : 'unknown'; };
+  const svcCols: Col<ListRow>[] = [
+    { l: 'Service', w: '30%', cell: svcCell, t: (v) => v.name },
+    { l: 'Status', w: '10rem', cell: stCell },
+    { l: 'Team', w: '20%', cell: teamCell, t: (v) => v.team },
+    { l: 'Domain', w: '14%', cell: domCell, t: (v) => v.domain },
+    { l: 'Attention', w: '7rem', num: true, v: (v) => attOf(v.name) },
+  ];
+  const lq = $derived(qt.toLowerCase());
+  const teams = $derived(group === 'team' ? teamRows(map, attentionCategoryLabel).filter((r) => !lq || r.k.toLowerCase().includes(lq)) : []);
+  const un = (n: number | null) => (n == null ? 'unknown' : fmt(n));
+  const teamCols: Col<TeamRow>[] = [
+    { l: 'Team', w: '30%', cell: tCell, t: (r) => r.k },
+    { l: 'Services', w: '7rem', num: true, v: (r) => fmt(r.n) },
+    { l: 'Errors', w: '7rem', num: true, v: (r) => un(r.err) },
+    { l: 'Warnings', w: '7rem', num: true, v: (r) => un(r.warn) },
+    { l: 'Domains', w: '30%', v: (r) => r.dom },
+  ];
+  type Cl = { _muted?: boolean; k: string; role: string; n: number; err: number };
+  const cls = $derived(group === 'cluster' ? (map.groups ?? []).filter((g) => g.kind === 'cluster').map((g) => ({ k: g.label || g.key, role: clusters?.hub === (g.label || g.key) ? 'hub' : clusters ? 'member' : 'cluster', n: g.services, err: g.attention.errors })) : []);
+  const clCols: Col<Cl>[] = [
+    { l: 'Cluster', w: '30%', cell: clCell, t: (r) => r.k },
+    { l: 'Role', w: '20%', v: (r) => r.role },
+    { l: 'Services', w: '8rem', num: true, v: (r) => fmt(r.n) },
+    { l: 'Errors', w: '7rem', num: true, v: (r) => fmt(r.err) },
+  ];
+  type Lk = { _muted?: boolean; a: string; b: string; n: number; bad: number };
+  const all = $derived(map.groups ?? []);
+  const nm = (g: (typeof all)[number]) => g.label || g.key;
+  const links = $derived((map.ribbons ?? []).filter((x) => all[x.from] && all[x.to]).map((x) => ({ a: nm(all[x.from]), b: nm(all[x.to]), n: x.total, bad: x.problems ?? 0 })).filter((x) => !lq || x.a.toLowerCase().includes(lq) || x.b.toLowerCase().includes(lq)));
+  const lkCols: Col<Lk>[] = [
+    { l: 'From', w: '30%', cell: fromCell, t: (r) => r.a },
+    { l: 'To', w: '30%', v: (r) => r.b },
+    { l: 'Dependencies', w: '9rem', num: true, v: (r) => fmt(r.n) },
+    { l: 'With problems', w: '9rem', num: true, v: (r) => fmt(r.bad) },
+  ];
+  const tpage = $derived(+(p.get('tpage') ?? '') || 1);
 </script>
 
+{#snippet svcCell(v: ListRow)}<a href={v.href || detailHref('svc', v.name)}><bdi>{v.name}</bdi></a>{#if v.inferred}<Pv kind="inferred" tip="Inferred: no contract declares it" />{/if}{/snippet}
+{#snippet stCell(v: ListRow)}{#if v.inferred}<span class="st unk"><i></i>Not judged</span>{:else}<St s={v.status} />{/if}{/snippet}
+{#snippet teamCell(v: ListRow)}{#if v.team}<a href={detailHref('team', v.team)}>{v.team}</a>{:else}<span class="more">No owner declared</span>{/if}{/snippet}
+{#snippet domCell(v: ListRow)}{#if v.domain}<a href={detailHref('dom', v.domain)}>{v.domain}</a>{:else}<span class="more">unknown</span>{/if}{/snippet}
+{#snippet tCell(r: TeamRow)}<a href={detailHref('team', r.k)}>{r.k}</a>{/snippet}
+{#snippet clCell(r: Cl)}<a href={detailHref('cl', r.k)}>{r.k}</a>{/snippet}
+{#snippet fromCell(r: Lk)}<a href={detailHref('dom', r.a)}>{r.a}</a>{/snippet}
 <div id="ov-folds"><p class="more ov-scope">{(void hash, scopeLabel())}{#if (void hash, SCOPE.get()) !== 'fleet'} · <a href={withQ(pathOf(), { show: 'all' })} data-scopeto="fleet">show the whole fleet</a>{/if}</p>
   <details class="fold" id="ov-needs" open={fo === 'needs' || p.get('lens') === 'problems'}><summary><b>Needs someone</b><span class="more">{fmt(probs.length)} services in this view</span></summary><div class="fold-b"><ProbRows list={probs} opts={{ max: 7, label: 'Services that need someone', moreHref: withQ(pathOf(), { lens: 'problems', table: '1' }), empty: 'Nothing in this view needs someone.' }} /><p class="more">Lenses: {#each Object.entries(LENS_L) as [k, l], i (k)}{i ? ' · ' : ''}<a href={withQ(pathOf(), { lens: p.get('lens') === k ? '' : k })} aria-current={p.get('lens') === k ? 'true' : undefined}>{l}</a>{/each}</p></div></details>
   <details class="fold" id="ov-repos" open={fo === 'repos' || !!p.get('rf')}><summary><b>Repositories</b><span class="more">arrive with 508-S9</span></summary><div class="fold-b"><Fig question="Which repositories publish contracts, and is their CI connected?" answer="Repositories arrive with the repository kind (508-S9)." key={false}><p class="empty">Pacto does not read repositories as their own kind yet, so which repositories publish contracts and run Pacto in CI is unknown.</p></Fig></div></details>
   <details class="fold" id="ov-ext" open={fo === 'externals' || !!p.get('owner')}><summary><b>External systems</b><span class="more">{#if externals}{plural(externals.total, 'outside system')} and who owns them{:else}unknown{/if}</span></summary><div class="fold-b"><Fig question="Which outside systems do the services depend on, and who owns them?" answer={externals ? `${fmt(externals.total)} external systems; disc size is the number of consumers. ${fmt(unclaimed)} of these have no owner.` : 'Pacto could not read the external systems, so they are unknown.'} long>{#if ext.length}<div class="constel"><section class="cgrp"><div class="cdots">{#each ext as e (e.key)}<a class="cdot{e.unclaimed ? ' unc' : ''}" data-ent="ext:{e.label}" href={e.href} style="--s:{Math.round(56 + (e.consumers / maxC) * 48)}px" title="{e.label}: {plural(e.consumers, 'consumer')}, {e.unclaimed ? 'unclaimed' : `owned by ${e.owner}`}"><span class="disc"><span>{fmt(e.consumers)}</span></span><span class="cn"><bdi>{e.label}</bdi></span>{#if e.unclaimed}<span class="cu">Unclaimed</span>{/if}</a>{/each}</div></section></div>{#if externals && externals.total > ext.length}<p class="more">{fmt(externals.total - ext.length)} more, with fewer consumers.</p>{/if}{:else if externals}<p class="calm">No service depends on an outside system Pacto knows.</p>{/if}</Fig><Cli s="pacto fleet search --kind external" mcp="pacto_fleet_search" /></div></details>
-  <Cli s="pacto fleet search --group-by {group === 'env' ? 'environment' : group}" mcp="pacto_fleet_search" />
+  <details class="fold" id="ov-list" open={listOpen} ontoggle={(e) => { if (e.currentTarget.open !== listOpen) toggled = e.currentTarget.open; }}><summary><span class="tv-ic" aria-hidden="true">⌕</span><b>List</b><span class="more">fine search over {plural(map.totals?.services ?? 0, 'service')}</span></summary><div class="fold-b">
+    <div class="filters"><label class="grow">Search services, teams and domains<input type="search" data-f="q" value={qt} placeholder="Service, team or domain" onchange={(e) => go({ q: e.currentTarget.value, page: '' })} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); go({ q: e.currentTarget.value, page: '' }); } }}></label></div>
+    {#if listErr}<p class="empty">Pacto could not read the services, so the list is unknown.</p>{:else if list}<Table cols={svcCols} rows={list.rows} total={list.total} page={+(p.get('page') ?? '') || 1} label="Services" />{/if}
+    <h3 class="h4">{group === 'team' ? 'Teams' : group === 'cluster' ? 'Clusters' : 'Links between domains'}</h3>{#if group === 'team'}<Table cols={teamCols} rows={teams} page={tpage} label="Teams" pageKey="tpage" />{:else if group === 'cluster'}<Table cols={clCols} rows={cls} label="Clusters" />{:else}<Table cols={lkCols} rows={links} page={tpage} label="Domain links" pageKey="tpage" />{/if}</div></details>
+  <Cli s="pacto fleet search --group-by {group === 'env' ? 'environment' : group}{qt ? ' ' + qt : ''}" mcp="pacto_fleet_search" />
 </div>

@@ -104,6 +104,34 @@ export async function homeExtra(asOf: string): Promise<HomeExtra> {
   };
 }
 
+// ── The teams list and the List fold (the mockup's groupRows('team') and ovList, on the map's tallies and fleet-entities) ──
+type MapAns = Awaited<ReturnType<typeof api.fleetMap>>;
+type MapGrp = NonNullable<MapAns['groups']>[number];
+const SPECIAL_KINDS = new Set(['external', 'unowned', 'none', 'unknown', 'other']);
+// a team row; errors and warnings are null (unknown) when the map nests teams in their domain and tallies only the domain
+export type TeamRow = { _muted?: boolean; k: string; n: number; err: number | null; warn: number | null; dom: string; worst: string };
+export const worstOf = (g: MapGrp, label: (c: string) => string) => (g.attention?.worst?.[0] ? `${label(g.attention.worst[0].category)} ${fmt(g.attention.worst[0].count)}` : '');
+export function teamRows(map: MapAns, label: (c: string) => string): TeamRow[] {
+  const gs = (map.groups ?? []).filter((g) => !SPECIAL_KINDS.has(g.kind));
+  const rows = map.nested
+    ? gs.flatMap((g) => (g.subs ?? []).map((sb) => ({ k: sb.label || sb.key, n: sb.services, err: null, warn: null, dom: g.label || g.key, worst: '' })))
+    : gs.map((g) => ({ k: g.label || g.key, n: g.services, err: g.attention.errors, warn: g.attention.warnings, dom: '', worst: worstOf(g, label) }));
+  return rows.sort((a, b) => (b.err ?? -1) - (a.err ?? -1) || (b.warn ?? -1) - (a.warn ?? -1) || b.n - a.n);
+}
+export const unownedOf = (map: MapAns) => (map.groups ?? []).find((g) => g.kind === 'unowned')?.services ?? 0;
+export type ListRow = { _muted?: boolean; name: string; href: string; status: string; inferred: boolean; team: string; domain: string };
+export type ListPage = { rows: ListRow[]; total: number };
+const ST_OF: Record<string, string> = { Compliant: 'ok', Warning: 'warn', NonCompliant: 'err', Invalid: 'err', Unknown: 'unknown', Reference: 'reference' };
+// listPage reads one page of 50 services for the List fold's fine search, in the address's scope
+export async function listPage(text: string, page: number): Promise<ListPage> {
+  const sq = scopeQuery();
+  const r = await cached(`home:list:${sq.scope ?? ''}:${sq.teams ?? ''}:${text}:${page}`, () => api.fleetEntities({ kinds: ['service'], text: text || undefined, sort: 'health', offset: (page - 1) * 50, limit: 50, ...sq }));
+  return {
+    total: r.total,
+    rows: (r.entities ?? []).map((e) => ({ name: e.label, href: hrefOf(e.href), status: ST_OF[e.status ?? ''] ?? 'unknown', inferred: e.declaration === 'inferred', team: e.owner ?? '', domain: e.domain ?? '' })),
+  };
+}
+
 // ── Problems and the drill (the mockup's problemOfSvc and drillModel over fleet-attention and fleet-neighborhood) ──
 type AttItem = NonNullable<ProductAttentionList['items']>[number];
 // the dimension of a finding, as the mockup's drill keys name it (checks:<service>:<dimension>)

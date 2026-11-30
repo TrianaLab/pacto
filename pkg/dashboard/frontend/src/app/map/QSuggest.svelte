@@ -5,6 +5,7 @@
   import { api } from '../../lib/api.ts';
   import { fmt, withQ, pathOf } from '../kit/kit.ts';
   import { svcLink } from '../kit/selection.ts';
+  import { focusService } from './focus.svelte.ts';
   type Hit = { kind: string; name: string; sub: string; inferred?: boolean };
   let text = $state('');
   let hits = $state<Hit[]>([]);
@@ -29,7 +30,8 @@
   function pick(h: Hit) {
     text = h.name; open = false;
     if (h.kind === 'domain' || h.kind === 'owner') { const g = h.kind === 'domain' ? 'domain' : 'team'; location.hash = withQ('#' + (pathOf() === '/graph' ? '/graph' : '/'), { group: g, [g]: h.name }); return; }
-    location.hash = svcLink({ name: h.name, external: h.kind === 'external' });
+    // a service focuses the map on it (the mockup's qPick); without a map or an answer it opens
+    void focusService(h.name).then((ok) => { if (ok) document.getElementById('cv')?.focus({ preventScroll: true }); else location.hash = svcLink({ name: h.name, external: h.kind === 'external' }); });
   }
   function keydown(e: KeyboardEvent) {
     if (e.key === 'ArrowDown') { if (!open) suggest(); else if (hits.length) act = (act + 1) % hits.length; e.preventDefault(); }

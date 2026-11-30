@@ -3,13 +3,17 @@
   // character apart from Svelte syntax. The canvas draws the server's layout (bounds and group positions from fleet-map,
   // node pages from fleet-map-nodes through the map adapter) with the renderer lib/fleetMap already ports from the map
   // mockup: render, the minimap and the view math. Zoom, pan, the level ladder and fit are the mockup's handlers.
-  import { onMount, onDestroy, type Snippet } from 'svelte';
+  import { onMount, onDestroy, untrack, type Snippet } from 'svelte';
   import { FleetMapStore, type GroupBy } from '../data/api/map.ts';
   import { render, readPalette, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform } from '../../lib/fleetMap/render';
   import { Camera, L1, L2, L3, LEVEL_NAMES, clampK, fitK, fitView, gapOf, kForGap, level, toWorld, viewFor, zoomAt, type Viewport } from '../../lib/fleetMap/view';
   import type { Lens } from '../../lib/fleetMap/lens';
   import { scopeQuery } from '../data/api/home.ts';
   import RenderRail from './RenderRail.svelte';
+  import { focus, focusService, exitFocus } from './focus.svelte.ts';
+  import { focusView, renderFocus, hitFocus, edgeTip, type FocusFrame } from '../../lib/fleetMap/focus';
+  import { prefersReducedMotion } from '../../lib/motion';
+  import { attentionCategoryLabel } from '../../lib/entityLabels';
   import { areaHooks } from '../hooks.ts';
   import { svcLink } from '../kit/selection.ts';
   import { fmt } from '../kit/kit.ts';
@@ -41,14 +45,47 @@
   const statusText = (n: PlacedNode['node']) => (n.external ? 'External' : n.inferred ? 'Inferred' : STATUS[n.status ?? ''] ?? 'Unknown');
   const nameOf = (n: PlacedNode['node']) => n.name || n.label || n.key;
   const neighbours = (p: PlacedNode) => ({ out: pedges.filter((e) => e.a === p).map((e) => e.b), inc: pedges.filter((e) => e.b === p).map((e) => e.a) });
-  const openSvc = (p: PlacedNode) => (location.hash = svcLink({ name: nameOf(p.node), external: p.node.external }));
+  const openNode = (n: PlacedNode['node']) => (location.hash = svcLink({ name: nameOf(n), external: n.external }));
+  const openSvc = (p: PlacedNode) => openNode(p.node);
   const hitAt = (sx: number, sy: number) => { const [wx, wy] = toWorld(cam.view, sx, sy); return placed.find((p) => p.vis && (p.x - wx) ** 2 + (p.y - wy) ** 2 < (8 / cam.view.k) ** 2) ?? null; };
+
+  // focus mode (the mockup's focusService/exitFocus): the diagram has its own space, so entering saves the map's view
+  // and leaving puts it back; the cards fade in from the centre over 240 ms
+  let ffr: FocusFrame | null = null;
+  let ft0 = 0;
+  let restoreView: typeof cam.view | null = null;
+  let railWasOpen = false;
+  let hoverEdge = $state<string | null>(null);
+  let hoverNode: string | null = null;
+  let etip = $state<{ l: number; t: number; e: ReturnType<typeof edgeTip> } | null>(null);
+  let focusLive = $state('');
+  const FL = $derived(focus.L);
+  const fT = (now = performance.now()) => (prefersReducedMotion() ? 1 : Math.min(1, (now - ft0) / 240));
+  $effect(() => {
+    const L = focus.L;
+    untrack(() => {
+      sel = null; tip = null; etip = null; hoverEdge = null; hoverNode = null;
+      if (L) {
+        if (!restoreView) restoreView = { ...cam.view };
+        if (L.hops > 1 && railOpen) { railWasOpen = true; railOpen = false; }
+        ft0 = performance.now();
+        requestAnimationFrame(() => { resize(); cam.set(focusView(L, vp)); request(); });
+        focusLive = `Focus on ${nameOf(L.focus)}: ${L.callers} services call it, it calls ${L.callees}. Escape returns to the whole fleet.`;
+      } else if (restoreView) {
+        if (railWasOpen) { railWasOpen = false; railOpen = true; }
+        if (focus.restore) cam.set(restoreView);
+        restoreView = null; ffr = null; focusLive = '';
+        request();
+      }
+    });
+  });
 
   const request = () => { if (!raf) raf = requestAnimationFrame(frame); };
   function frame(now: number) {
     raf = 0;
     if (cam.step(now)) request();
     draw();
+    if (focus.L && fT(now) < 1) request();
   }
 
   function groupsInView() {
@@ -64,6 +101,7 @@
     if (!a || !ctx) return;
     const dpr = devicePixelRatio || 1;
     const P = readPalette();
+    if (focus.L) { ffr = renderFocus(ctx, focus.L, { view: cam.view, w: vp.w, h: vp.h, dpr, palette: P, t: fT(), hoverEdge, hoverNode }); return; }
     const inView = groupsInView();
     lv = level(gapOf(cam.view.k));
     store.request(lv, inView.map((g) => g.key));
@@ -93,8 +131,8 @@
     cv.height = Math.round(vp.h * dpr);
     if (store.answer?.bounds) fitk = fitK(store.answer.bounds, vp);
   }
-  function fit() { if (store.answer?.bounds) cam.go(fitView(store.answer.bounds, vp)); request(); }
-  function zoomBy(f: number, sx = vp.w / 2, sy = vp.h / 2) { cam.go(zoomAt(cam.view, sx, sy, f, fitk)); request(); }
+  function fit() { if (focus.L) cam.go(focusView(focus.L, vp)); else if (store.answer?.bounds) cam.go(fitView(store.answer.bounds, vp)); request(); }
+  function zoomBy(f: number, sx = vp.w / 2, sy = vp.h / 2) { cam.go(zoomAt(cam.view, sx, sy, f, focus.L ? 0.4 : fitk)); request(); }
   function ladder(l: number) {
     const target = [L1 * 0.6, L1 * 1.4, L2 * 1.4, L3 * 1.2][l];
     const [cx, cy] = toWorld(cam.view, vp.w / 2, vp.h / 2);
@@ -106,6 +144,14 @@
   let drag: { x: number; y: number; tx: number; ty: number; moved: boolean } | null = null;
   function down(e: PointerEvent) { drag = { x: e.clientX, y: e.clientY, tx: cam.view.tx, ty: cam.view.ty, moved: false }; cv.setPointerCapture?.(e.pointerId); }
   function move(e: PointerEvent) {
+    if (!drag && focus.L && ffr) {
+      const r = cv.getBoundingClientRect(); const x = e.clientX - r.left, y = e.clientY - r.top; const h = hitFocus(focus.L, ffr, x, y);
+      const ne = h.edge?.id ?? null, nn = h.node?.key ?? null;
+      if (ne !== hoverEdge || nn !== hoverNode) { hoverEdge = ne; hoverNode = nn; request(); }
+      cv.style.cursor = ne || nn ? 'pointer' : '';
+      etip = h.edge ? { l: Math.max(8, Math.min(x + 14, vp.w - 300)), t: Math.max(8, Math.min(y + 14, vp.h - 150)), e: edgeTip(h.edge, focus.L.asOf) } : null;
+      return;
+    }
     if (!drag) { const r = cv.getBoundingClientRect(); const x = e.clientX - r.left, y = e.clientY - r.top; const n = hitAt(x, y); tip = n ? { l: Math.max(8, Math.min(x + 14, vp.w - 260)), t: Math.max(8, Math.min(y + 14, vp.h - 120)), n } : null; cv.style.cursor = n ? 'pointer' : ''; return; }
     tip = null;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
@@ -118,9 +164,14 @@
     drag = null;
     if (!d || d.moved) return;
     const r = cv.getBoundingClientRect();
-    sel = hitAt(e.clientX - r.left, e.clientY - r.top);
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    // in focus a click opens the card, Shift moves the focus to it; on the map Shift focuses, a click selects
+    if (focus.L) { const n = ffr && hitFocus(focus.L, ffr, x, y).node; if (n) { if (e.shiftKey && n.key !== focus.L.focus.key) void focusService(n.key, { hops: focus.L.hops }); else openNode(n); } return; }
+    const n = hitAt(x, y);
+    if (n && e.shiftKey) { void focusService(n.node.key); return; }
+    sel = n;
   }
-  function dbl(e: MouseEvent) { const r = cv.getBoundingClientRect(); const n = hitAt(e.clientX - r.left, e.clientY - r.top); if (n) openSvc(n); }
+  function dbl(e: MouseEvent) { const r = cv.getBoundingClientRect(); const x = e.clientX - r.left, y = e.clientY - r.top; if (focus.L) { const n = ffr && hitFocus(focus.L, ffr, x, y).node; if (n) openNode(n); return; } const n = hitAt(x, y); if (n) openSvc(n); }
   function wheel(e: WheelEvent) { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomBy(Math.exp(-e.deltaY * 0.002), e.clientX - r.left, e.clientY - r.top); }
   function key(e: KeyboardEvent) {
     const P = 60;
@@ -168,14 +219,16 @@
     return { all: st(times), byLevel: byLevel.map(st) };
   }
   onMount(() => {
+    focus.store = store;
     areaHooks.bench = bench;
     store.onChange = request;
     ro = new ResizeObserver(() => { resize(); request(); });
     ro.observe(wrap);
   });
   // f toggles full screen, as the button's aria-keyshortcuts says, unless the reader is typing
-  const fKey = (e: KeyboardEvent) => { const el = e.target as HTMLElement; if (e.key !== 'f' || e.metaKey || e.ctrlKey || e.altKey || el.closest?.('input, textarea, select, [contenteditable]') || document.querySelector('.drill, [role=dialog][aria-modal=true]')) return; e.preventDefault(); location.hash = fs ? '#/' : '#/graph'; };
-  onDestroy(() => { if (areaHooks.bench === bench) delete areaHooks.bench; ro?.disconnect(); cancelAnimationFrame(raf); store.onChange = () => {}; });
+  function leaveFocus() { const it = focus.item; exitFocus(); if (it) queueMicrotask(() => (document.querySelector(`.ritem[data-item="${CSS.escape(it.entity?.key ?? '')}"]`) as HTMLElement | null)?.focus()); }
+  const fKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && focus.L && !document.querySelector('.drill, [role=dialog][aria-modal=true]')) { e.preventDefault(); leaveFocus(); return; } const el = e.target as HTMLElement; if (e.key !== 'f' || e.metaKey || e.ctrlKey || e.altKey || el.closest?.('input, textarea, select, [contenteditable]') || document.querySelector('.drill, [role=dialog][aria-modal=true]')) return; e.preventDefault(); location.hash = fs ? '#/' : '#/graph'; };
+  onDestroy(() => { exitFocus(false); if (focus.store === store) focus.store = null; if (areaHooks.bench === bench) delete areaHooks.bench; ro?.disconnect(); cancelAnimationFrame(raf); store.onChange = () => {}; });
 </script>
 
 <svelte:window onkeydown={fKey} />
@@ -183,15 +236,15 @@
   {@render queue?.()}
   <div class="graph">
     <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
-    <canvas id="cv" tabindex="0" role="img" aria-roledescription="dependency map" aria-label="Fleet map. Plus and minus zoom, arrow keys pan, 0 fits the fleet, slash focuses Find, Enter opens the selected service, Escape returns." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={up} onpointerleave={() => (tip = null)} ondblclick={dbl} onwheel={wheel} onkeydown={key}></canvas>
+    <canvas id="cv" tabindex="0" role="img" aria-roledescription="dependency map" aria-label="Fleet map. Plus and minus zoom, arrow keys pan, 0 fits the fleet, slash focuses Find, Enter opens the selected service, Escape returns." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={up} onpointerleave={() => { tip = null; etip = null; }} ondblclick={dbl} onwheel={wheel} onkeydown={key}></canvas>
     <div class="hud">
-      <nav class="crumbs" id="crumbs" aria-label="Where you are">{#if crumbs.length}<button type="button" onclick={fit}>{groupBy === 'team' ? 'All teams' : groupBy === 'cluster' ? 'All clusters' : groupBy === 'environment' ? 'All environments' : 'All domains'}</button>{#each crumbs as c (c)}<span class="sep" aria-hidden="true">›</span><span aria-current="location">{c}</span>{/each}{/if}</nav>
-      <div class="ladder" role="group" aria-label="Level of detail" id="ladder">
+      <nav class="crumbs" id="crumbs" aria-label="Where you are">{#if FL}<button type="button" onclick={() => exitFocus()}>Whole fleet</button><span class="sep" aria-hidden="true">›</span><button type="button" onclick={() => exitFocus()}>{FL.group}</button><span class="sep" aria-hidden="true">›</span><bdi>{focus.item ? `${attentionCategoryLabel(focus.item.category)}: ${nameOf(FL.focus)}` : nameOf(FL.focus)}</bdi>{:else if crumbs.length}<button type="button" onclick={fit}>{groupBy === 'team' ? 'All teams' : groupBy === 'cluster' ? 'All clusters' : groupBy === 'environment' ? 'All environments' : 'All domains'}</button>{#each crumbs as c (c)}<span class="sep" aria-hidden="true">›</span><span aria-current="location">{c}</span>{/each}{/if}</nav>
+      <div class="ladder" role="group" aria-label="Level of detail" id="ladder" hidden={!!FL}>
         {#each LEVEL_NAMES as n, i (n)}<button type="button" data-l={i} aria-current={lv === i ? 'step' : undefined} onclick={() => ladder(i)}>{n}</button>{/each}
       </div>
     </div>
     <button type="button" class="rail-toggle" id="rail-open" aria-controls="rail" aria-expanded={railOpen} hidden={railOpen} onclick={() => { railOpen = true; queueMicrotask(() => document.getElementById('rail-body')?.focus()); }}>Needs attention <span class="sev err"><span class="g">✕</span>{fmt(by.error.length)}</span><span class="sev warn"><span class="g">▲</span>{fmt(by.warning.length)}</span></button>
-    <canvas id="mini" width="168" height="120" hidden={lv === 0} aria-hidden="true" bind:this={mini} onpointerdown={miniDown}></canvas>
+    <canvas id="mini" width="168" height="120" hidden={lv === 0 || !!FL} aria-hidden="true" bind:this={mini} onpointerdown={miniDown}></canvas>
     <button type="button" class="btn sm map-fs" id="map-fs" aria-keyshortcuts="f" onclick={() => (location.hash = fs ? '#/' : '#/graph')}>{fs ? '← Exit full screen' : 'Full screen'}</button>
     <div class="zoom">
       <button type="button" id="zin" aria-label="Zoom in" onclick={() => zoomBy(1.5)}>+</button>
@@ -212,8 +265,8 @@
       <dt>Depended on by</dt><dd>{v.in ?? nb.inc.length}{#if nb.inc.length}<ul>{#each nb.inc.slice(0, 5) as x (x.node.key)}<li><button type="button" onclick={() => (sel = x)}>{nameOf(x.node)}</button></li>{/each}</ul>{#if nb.inc.length > 5}<span class="more">and {nb.inc.length - 5} more</span>{/if}{:else}<span class="more">none in view</span>{/if}</dd>
     </dl>
     <button type="button" class="btn primary open" onclick={() => sel && openSvc(sel)}>Open {v.external ? 'external system' : 'service'}</button>{/if}</aside>
-    <div id="tip" hidden={!tip} style={tip ? `left:${tip.l}px;top:${tip.t}px` : undefined}>{#if tip}{@const v = tip.n.node}<b>{nameOf(v)}</b>{v.external ? 'External system, no Pacto contract' : v.inferred ? 'Inferred: no contract declares it.' : `${statusText(v)}${v.version ? ` · v${v.version}` : ''} · ${v.owner || 'no owner'}`}<br>depends on {v.out ?? 0} · depended on by {v.in ?? 0}{#if v.worst}<br><span class={v.severity === 'error' ? 'e' : 'w'}>{v.severity === 'error' ? '✕' : '▲'} {v.worst}</span>{/if}{/if}</div>
-    <div class="visually-hidden" aria-live="polite" id="live">{LEVEL_NAMES[lv]} level</div>
+    <div id="tip" hidden={!tip && !etip} style={etip ? `left:${etip.l}px;top:${etip.t}px` : tip ? `left:${tip.l}px;top:${tip.t}px` : undefined}>{#if etip}{@const t = etip.e}<b>{t.title}</b>{#if t.problem}<span class={t.problem.sev === 2 ? 'e' : 'w'}>! {t.problem.text}</span><br>{/if}{#each t.lines as ln, i (i)}{#if i}<br>{/if}{ln}{/each}{:else if tip}{@const v = tip.n.node}<b>{nameOf(v)}</b>{v.external ? 'External system, no Pacto contract' : v.inferred ? 'Inferred: no contract declares it.' : `${statusText(v)}${v.version ? ` · v${v.version}` : ''} · ${v.owner || 'no owner'}`}<br>depends on {v.out ?? 0} · depended on by {v.in ?? 0}{#if v.worst}<br><span class={v.severity === 'error' ? 'e' : 'w'}>{v.severity === 'error' ? '✕' : '▲'} {v.worst}</span>{/if}{/if}</div>
+    <div class="visually-hidden" aria-live="polite" id="live">{focusLive || `${LEVEL_NAMES[lv]} level`}</div>
   </div>
   <RenderRail {items} {by} bind:open={railOpen} />
 </div>

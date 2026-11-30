@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { api, type FeedAnswer } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
-import { feedPage, hrefOf, scopeQuery, homeExtra, winsOf, problemsOf, drillItems, installPalette, acceptPlan, acceptConfirm } from './home.ts';
+import { feedPage, hrefOf, scopeQuery, homeExtra, winsOf, problemsOf, drillItems, installPalette, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage } from './home.ts';
 import { palette } from '../../ui.svelte.ts';
 import { scope } from '../../kit/scope.ts';
 
@@ -101,5 +101,28 @@ describe('home data: Accept range', () => {
     vi.spyOn(api, 'fleetAccept').mockResolvedValue({ refusal: { code: 'AcceptNothingProposed', message: 'Nothing to accept', cli: 'pacto accept orders', command: 'pacto accept orders', mcp: 'pacto_accept' } } as never);
     expect((await acceptPlan('accept:range:orders'))?.plan[0]).toBe('Nothing to accept (AcceptNothingProposed). Run pacto accept orders or pacto_accept.');
     expect(await acceptPlan('approve:x')).toBeNull();
+  });
+});
+
+describe('home data: the teams list and the List fold', () => {
+  beforeEach(() => { resetCore(); scope.teams = []; location.hash = '#/?group=team'; vi.restoreAllMocks(); });
+  const g = (key: string, kind: string, services: number, errors = 0, warnings = 0, subs?: { key: string; services: number }[]) => ({ key, kind, services, attention: { errors, warnings, worst: [] }, subs }) as never;
+
+  it('ranks teams by errors from the map tallies and counts the unowned services', () => {
+    const map = { groups: [g('a', 'team', 3, 0, 1), g('b', 'team', 5, 2), g('(unowned)', 'unowned', 4)] } as never;
+    expect(teamRows(map, (c) => c).map((r) => [r.k, r.err])).toEqual([['b', 2], ['a', 0]]);
+    expect(unownedOf(map)).toBe(4);
+  });
+
+  it('says unknown, never zero, for teams nested in a domain the map tallies only as a whole', () => {
+    const map = { nested: true, groups: [g('pay', 'domain', 9, 3, 0, [{ key: 'checkout', services: 9 }])] } as never;
+    expect(teamRows(map, (c) => c)).toEqual([{ k: 'checkout', n: 9, err: null, warn: null, dom: 'pay', worst: '' }]);
+  });
+
+  it('reads one page of services for the fine search with the text and the offset', async () => {
+    const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ total: 120, entities: [{ key: 'service:pay', kind: 'service', label: 'pay', href: '/fleet/services/pay', status: 'NonCompliant', owner: 'payments' }] } as never);
+    const r = await listPage('pa', 2);
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['service'], text: 'pa', offset: 50, limit: 50 }));
+    expect(r).toEqual({ total: 120, rows: [{ name: 'pay', href: '#/services/pay', status: 'err', inferred: false, team: 'payments', domain: '' }] });
   });
 });

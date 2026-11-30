@@ -1033,25 +1033,27 @@
   "name": "buildFocus",
   "line": 3300,
   "section": "Focus mode: one service and its neighbourhood, laid out in the freed space",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/focus.ts layoutFocus over fleet-map-focus (the server picks the neighbours)"
  },
  {
   "name": "focusBounds",
   "line": 3334,
   "section": "Focus mode: one service and its neighbourhood, laid out in the freed space",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/focus.ts focusBounds"
  },
  {
   "name": "focusView",
@@ -1060,10 +1062,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": "src/app/map/FleetMap.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "focusService",
@@ -1072,22 +1074,23 @@
   "kind": "logic",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": "src/app/map/focus.svelte.ts",
   "seed": false,
   "uses": 8,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "stepFocus",
   "line": 3359,
   "section": "Focus mode: one service and its neighbourhood, laid out in the freed space",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "replaced",
+  "by": "the fade step in FleetMap.svelte (fT)"
  },
  {
   "name": "exitFocus",
@@ -1096,82 +1099,88 @@
   "kind": "logic",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": "src/app/map/focus.svelte.ts",
   "seed": false,
   "uses": 10,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "focusHeaders",
   "line": 3367,
   "section": "Focus mode: one service and its neighbourhood, laid out in the freed space",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "replaced",
+  "by": "nothing: an empty function in the mockup"
  },
  {
   "name": "focusRects",
   "line": 3370,
   "section": "Focus mode: one service and its neighbourhood, laid out in the freed space",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/focus.ts screenRects"
  },
  {
   "name": "focusPorts",
   "line": 3377,
   "section": "Focus mode: one service and its neighbourhood, laid out in the freed space",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/focus.ts edgeGeometry"
  },
  {
   "name": "edgeGeo",
   "line": 3384,
   "section": "Focus mode: one service and its neighbourhood, laid out in the freed space",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/focus.ts edgeGeometry"
  },
  {
   "name": "bez",
   "line": 3393,
   "section": "Focus mode: one service and its neighbourhood, laid out in the freed space",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/focus.ts bez"
  },
  {
   "name": "edgeIface",
   "line": 3394,
   "section": "Focus mode: one service and its neighbourhood, laid out in the freed space",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "replaced",
+  "by": "the interface each fleet-map-focus edge names"
  },
  {
   "name": "edgeRange",
@@ -1201,13 +1210,14 @@
   "name": "edgeStyle",
   "line": 3406,
   "section": "Focus mode: one service and its neighbourhood, laid out in the freed space",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/focus.ts edgeDash"
  },
  {
   "name": "renderFocus",
@@ -1216,34 +1226,36 @@
   "kind": "logic",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": "src/app/map/FleetMap.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "focusCard",
   "line": 3472,
   "section": "Focus mode: one service and its neighbourhood, laid out in the freed space",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/focus.ts drawCard"
  },
  {
   "name": "focusHit",
   "line": 3492,
   "section": "Focus mode: one service and its neighbourhood, laid out in the freed space",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/focus.ts hitFocus"
  },
  {
   "name": "edgeTip",
@@ -1252,10 +1264,10 @@
   "kind": "builder",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/EdgeTip.svelte",
+  "target": "src/app/map/FleetMap.svelte",
   "seed": true,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "showPanel",
