@@ -1,0 +1,56 @@
+<script lang="ts">
+  // The mockup's viewOwner: the team itself beside who relies on it, what needs attention, then every service it owns as
+  // cards, grouped and searchable, with the folds and the table view.
+  import Crumb from '../../kit/Crumb.svelte';
+  import Fig from '../../kit/Fig.svelte';
+  import Focus from '../../kit/Focus.svelte';
+  import ProbRows from '../../kit/ProbRows.svelte';
+  import ApAll from '../../kit/ApAll.svelte';
+  import Tv from '../../kit/Tv.svelte';
+  import Table from '../../kit/Table.svelte';
+  import TeamCard from './TeamCard.svelte';
+  import SvcCard from './SvcCard.svelte';
+  import Fold from './Fold.svelte';
+  import CodeBtn from './CodeBtn.svelte';
+  import AsOf from './AsOf.svelte';
+  import { plural, detailHref, q, withQ, pathOf, STL, ORDER } from '../../kit/kit.ts';
+  import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
+  import type { OwnerModel } from '../../data/api/entity.ts';
+  let { m }: { m: OwnerModel } = $props();
+  const p = $derived(q());
+  const sq = $derived((p.get('tq') || '').toLowerCase()), sf = $derived(p.get('ts') || ''), grp = $derived(p.get('tg') || 'domain');
+  const list = $derived(m.services.filter((v) => (!sq || v.name.includes(sq)) && (!sf || (sf === 'problems' ? v.state === 'err' || v.state === 'warn' : v.state === sf))));
+  const per = 24;
+  const page = $derived(+(p.get('wpage') || 1)), pages = $derived(Math.max(1, Math.ceil(list.length / per)));
+  const groups = $derived.by(() => {
+    const s = list.slice().sort((a, b) => (grp === 'state' ? ORDER.indexOf(a.state as never) - ORDER.indexOf(b.state as never) : a.domain.localeCompare(b.domain)));
+    const g = new Map<string, typeof list>(); for (const v of s.slice((page - 1) * per, page * per)) { const k = grp === 'state' ? STL[v.state] ?? 'Unknown' : v.domain || 'No domain declared'; (g.get(k) || g.set(k, []).get(k)!).push(v); } return [...g];
+  });
+  const rel = $derived(m.team?.relations);
+  const tn = (l: { owner?: string; label?: string; dependencies?: number }) => {
+    const ext = l.owner?.startsWith('team:external/');
+    const name = l.label || l.owner || '';
+    return ext ? { label: name.replace(/^external\//, ''), sub: 'external system', tone: 'reference', href: detailHref('ext', name.replace(/^external\//, '')), edge: { label: `${l.dependencies ?? 0} calls` } }
+      : { label: name, sub: l.owner ? 'team' : 'owner unknown', tone: l.owner ? 'none' : 'unknown', ent: l.owner ? 'team:' + name : undefined, href: l.owner ? detailHref('team', name) : undefined, edge: { label: `${l.dependencies ?? 0} calls` } };
+  };
+  const spec = $derived({ center: { label: m.name, sub: `${m.servicesTotal} services · ✕ ${m.err} ▲ ${m.warn}`, tone: m.err ? 'err' : 'accent', ent: 'team:' + m.name }, lt: 'Teams that call it', rt: 'It depends on', left: (rel?.callers ?? []).slice(0, 6).map(tn), right: (rel?.callees ?? []).slice(0, 6).map(tn) });
+  const pending = $derived(m.team?.pending ?? []);
+</script>
+
+<Crumb parts={[[m.name]]} />
+<div class="ph"><h1>{m.name}</h1><span class="asof">{plural(m.servicesTotal, 'service')} · ✕ {m.err} ▲ {m.warn}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}<AsOf asOf={m.meta.asOf} /></span><span class="ph-actions"><CodeBtn code={m.code} /></span></div>
+<div class="ownergrid"><TeamCard team={m.name} ans={m.team} />
+  <Fig question="Who relies on {m.name}, and whom does it rely on?" answer="Arrows carry the number of dependencies between teams. Select a team to open it."><Focus {spec} /></Fig></div>
+<section class="sec needs" aria-labelledby="o-needs"><h2 id="o-needs">Needs attention <span class="more">{m.problems.length}</span></h2>{#if m.problems.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('owner ' + m.name, m.problems))} /></div>{/if}<ProbRows list={m.problems} opts={{ label: 'Problems of ' + m.name, max: 7, empty: 'Nothing this team owns is broken.' }} /></section>
+<section class="sec" aria-labelledby="o-wait"><h2 id="o-wait">Waiting on this team</h2><div class="cards">{#each pending as x, i (i)}<a class="dcard" href="#/delivery"><h3>{x.name}</h3><p>{x.decision} · Stage {x.stage}</p></a>{:else}<p class="calm">Nothing waits on this team.</p>{/each}</div></section>
+<section class="sec"><h2>Every service it owns</h2>
+  <div class="bar"><input class="tsearch" type="search" placeholder="Find among {m.servicesTotal} services" value={p.get('tq') || ''} data-f="tq" aria-label="Find a service of {m.name}" onchange={(e) => (location.hash = withQ(pathOf(), { tq: e.currentTarget.value, wpage: '' }))}>
+    <span class="seg" role="group" aria-label="Show">{#each [['', 'All'], ['problems', 'Needs someone'], ['inferred', 'Inferred']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { ts: v2, wpage: '' })} aria-current={sf === v2 ? 'true' : undefined}>{l}</a>{/each}</span>
+    <span class="seg" role="group" aria-label="Group by">{#each [['domain', 'By domain'], ['state', 'By state']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { tg: v2, wpage: '' })} aria-current={grp === v2 ? 'true' : undefined}>{l}</a>{/each}</span></div>
+  {#each groups as [k, a] (k)}<div class="sgroup"><h3>{k} <span class="more">{a.length}{pages > 1 ? ' on this page' : ''}</span></h3><div class="scards">{#each a as v (v.name)}<SvcCard {v} />{/each}</div></div>{:else}<div class="empty"><b>No service matches</b>Clear the search or the filter.</div>{/each}
+  {#if pages > 1}<div class="pager" data-key="wpage"><span>{(page - 1) * per + 1}–{Math.min(list.length, page * per)} of {list.length}</span><span class="sp"><button type="button" data-page={page - 1} disabled={page === 1} aria-label="Previous page" onclick={() => (location.hash = withQ(pathOf(), { wpage: page - 1 }))}>‹</button><span>{page} of {pages}</span><button type="button" data-page={page + 1} disabled={page === pages} aria-label="Next page" onclick={() => (location.hash = withQ(pathOf(), { wpage: page + 1 }))}>›</button></span></div>{/if}
+  {#if m.servicesTotal > m.services.length}<p class="more">{m.servicesTotal - m.services.length} more services are not on this page of the answer.</p>{/if}</section>
+<div class="folds">
+  <Fold title="Offerings it uses" summary={(rel?.offerings ?? []).map((o) => `${o.offering} ${o.services}`).join(' · ') || 'none'}><div class="chips">{#each rel?.offerings ?? [] as o (o.offering)}<a class="chipl" href={detailHref('off', o.offering ?? '')} data-ent="off:{o.offering}">{o.offering} · {o.services} services</a>{/each}</div></Fold>
+</div>
+<Tv n="{m.services.length} rows"><Table cols={[{ l: 'Service', w: '40%', v: (v) => v.name }, { l: 'State', w: '30%', v: (v) => STL[v.state] ?? 'Unknown' }, { l: 'Domain', w: '30%', v: (v) => v.domain }]} rows={m.services} label="Services of {m.name}" page={+(p.get('page') || 1)} /></Tv>

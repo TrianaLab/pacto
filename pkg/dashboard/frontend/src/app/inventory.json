@@ -2046,7 +2046,7 @@
   "target": "src/app/views/entity/Ring.svelte",
   "seed": false,
   "uses": 5,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "stageFlow",
@@ -2121,7 +2121,7 @@
   "target": "src/app/views/entity/Drawer.svelte",
   "seed": false,
   "uses": 19,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "findSvc",
@@ -2965,7 +2965,7 @@
   "target": "src/app/views/entity/Fold.svelte",
   "seed": false,
   "uses": 44,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "lead",
@@ -3026,7 +3026,7 @@
   "target": "src/app/views/entity/ViewInferred.svelte",
   "seed": false,
   "uses": 7,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "teamLinks",
@@ -3063,7 +3063,7 @@
   "target": "src/app/views/entity/ViewDomain.svelte",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewOffering",
@@ -3099,7 +3099,7 @@
   "target": "src/app/views/entity/ViewExternal.svelte",
   "seed": true,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewStage",
@@ -3124,7 +3124,7 @@
   "target": "src/app/views/entity/ViewCluster.svelte",
   "seed": true,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewSource",
@@ -3246,7 +3246,7 @@
   "target": "src/app/views/entity/Avatar.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "teamCard",
@@ -3258,7 +3258,7 @@
   "target": "src/app/views/entity/TeamCard.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "svcCard",
@@ -3270,7 +3270,7 @@
   "target": "src/app/views/entity/SvcCard.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewOwner",
@@ -3282,7 +3282,7 @@
   "target": "src/app/views/entity/ViewOwner.svelte",
   "seed": false,
   "uses": 5,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewPerson",
@@ -3294,7 +3294,7 @@
   "target": "src/app/views/entity/ViewPerson.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "bigService",
@@ -3426,7 +3426,7 @@
   "target": "src/app/views/entity/Copyable.svelte",
   "seed": false,
   "uses": 53,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "pmk",
@@ -3438,7 +3438,7 @@
   "target": "src/app/views/entity/Pmk.svelte",
   "seed": false,
   "uses": 10,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "pagedList",
@@ -3450,7 +3450,7 @@
   "target": "src/app/views/entity/PagedList.svelte",
   "seed": false,
   "uses": 25,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "sw",
@@ -3462,7 +3462,7 @@
   "target": "src/app/views/entity/Sw.svelte",
   "seed": false,
   "uses": 120,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "anyQ",
@@ -3486,7 +3486,7 @@
   "target": "src/app/views/entity/Sec.svelte",
   "seed": false,
   "uses": 63,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "filt",
@@ -3498,7 +3498,7 @@
   "target": "src/app/views/entity/Filt.svelte",
   "seed": false,
   "uses": 5,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "fsegs",
@@ -3510,7 +3510,7 @@
   "target": "src/app/views/entity/Fsegs.svelte",
   "seed": false,
   "uses": 10,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewContract",
@@ -3522,7 +3522,7 @@
   "target": "src/app/views/entity/ViewContract.svelte",
   "seed": false,
   "uses": 5,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "diffFor",
@@ -3594,7 +3594,7 @@
   "target": "src/app/views/entity/ViewTarget.svelte",
   "seed": true,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewService",
@@ -3606,7 +3606,7 @@
   "target": "src/app/views/entity/ViewService.svelte",
   "seed": false,
   "uses": 13,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "runsOf",
@@ -8836,7 +8836,7 @@
   "target": "src/app/views/entity/entity.ts",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "pageHeader",

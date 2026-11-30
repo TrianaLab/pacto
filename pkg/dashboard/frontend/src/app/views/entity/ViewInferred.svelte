@@ -1,0 +1,58 @@
+<script lang="ts">
+  // The mockup's viewInferred: a service nobody declared. What Pacto saw on the left, what a contract would say on the
+  // right, then Declare this service (the server's plan: sign as yourself, or save a draft for its owner) and its drafts.
+  // Nothing is accepted until a person signs; a range nobody proposes stays unknown.
+  import Crumb from '../../kit/Crumb.svelte';
+  import Fig from '../../kit/Fig.svelte';
+  import Focus from '../../kit/Focus.svelte';
+  import Cli from '../../kit/Cli.svelte';
+  import Fold from './Fold.svelte';
+  import CodeBtn from './CodeBtn.svelte';
+  import AsOf from './AsOf.svelte';
+  import { detailHref, q } from '../../kit/kit.ts';
+  import { toast } from '../../ui.svelte.ts';
+  import { api, ApiError } from '../../../lib/api.ts';
+  import { forget } from '../../data/core.ts';
+  import type { InferredModel } from '../../data/api/entity.ts';
+  let { m }: { m: InferredModel } = $props();
+
+  const plan = $derived(m.declare?.plan);
+  const version = $derived(plan?.version || '0.1.0');
+  let accept = $state<Record<string, boolean>>({});
+  const on = (f: InferredModel['fields'][number]) => accept[f.path] ?? f.accepted;
+  const spec = $derived({
+    center: { label: m.name, sub: `${version} proposed`, tone: 'inferred', ent: 'svc:' + m.name },
+    lt: 'What Pacto saw', rt: 'What the contract would say',
+    left: m.sources.map((s) => ({ label: s.key, sub: s.status, tone: s.status === 'available' ? 'ok' : 'inferred', ent: 'src:' + s.key, href: detailHref('src', s.key), edge: { label: 'observed', style: 'solid' as const } })),
+    right: m.fields.map((f) => ({ label: `${f.path}: ${f.value}`, sub: `${f.accepted ? 'proposed' : 'kept unknown'} · ${f.source}`, tone: f.accepted ? 'ok' : 'unknown', edge: { label: f.accepted ? 'proposes' : 'unknown', style: (f.accepted ? 'solid' : 'dash') as 'solid' | 'dash' } })),
+  });
+  const n = $derived(m.sources.length);
+  // Declare signs as the person (their fresh login) or saves a draft; the server refuses what it cannot do and says why.
+  async function declare(mode: 'sign' | 'draft', fromDraft?: { tag: string; digest: string }) {
+    if (!plan) return;
+    try {
+      const r = await api.fleetDeclareAccept({ serviceKey: m.key, intentDigest: plan.intentDigest, mode, accept: m.fields.filter(on).map((f) => f.path.replace(/^dependencies\./, '')), ...(fromDraft ? { fromDraft } : {}) });
+      if (r.refusal) return toast(r.refusal.message || 'Pacto refused the declaration');
+      forget();
+      toast(r.draft ? `Saved ${r.tag || 'a draft'}. The owner sees it under Drafts.` : `Declared ${m.name} ${version}${r.published ? ': ' + r.published : ''}`);
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'Pacto did not answer');
+    }
+  }
+</script>
+
+<Crumb parts={[[m.name]]} />
+<div class="ph"><h1 class="inferred-h"><bdi>{m.name}</bdi></h1><span class="st unk"><i></i>Inferred</span><span class="asof">no contract describes it<AsOf asOf={m.meta.asOf} /></span><span class="ph-actions"><CodeBtn code={m.code} /></span></div>
+<Fig question="What did Pacto see, and what would a contract say?" answer="{n === 1 ? 'One source points' : `${n} sources point`} at a service nobody declared. Nothing is accepted until a person signs."><Focus {spec} /></Fig>
+<Fold title="Declare this service" summary="publish a contract as yourself, or save a draft for its owner" open={q().get('declare') === '1'}>
+  {#if plan}<div class="cards">{#each m.fields as f (f.path)}<label class="dcard {on(f) ? '' : 'muted'}"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked={on(f)} aria-label="Accept {f.path}" onchange={(e) => (accept[f.path] = e.currentTarget.checked)}><b class="mono">{f.path}</b></span><p>{f.value}</p><p class="more">{on(f) ? 'from' : 'keep unknown:'} {f.source}</p></label>{/each}</div>
+    <div class="actions"><button class="btn primary big" type="button" disabled={m.declare?.signing.mode !== 'fresh-login'} title={m.declare?.signing.reason} onclick={() => declare('sign')}>Declare {m.name} {version}</button><button class="btn" type="button" disabled={!m.declare?.write.available} title={m.declare?.write.reason} onclick={() => declare('draft')}>Save draft</button></div>
+    {#if m.declare?.signing.mode !== 'fresh-login' && m.declare?.signing.reason}<p class="more">You cannot sign here: {m.declare.signing.reason}. Save a draft for its owner, or run the command.</p>{/if}
+    {#if m.declare?.prCli}<p class="more" style="margin:0">Open a pull request with your own Git token from your machine: <span class="mono">{m.declare.prCli}</span></p>{/if}
+  {:else}<div class="empty"><b>Pacto has no declaration plan for {m.name}</b>The plan reads the running workload; try again when its source answers.</div>{/if}
+</Fold>
+<Fold title="Drafts" summary="{m.declare?.draftsTotal ?? 0} waiting" open={!!q().get('drafts')}>
+  {#if m.declare?.drafts?.length}<div class="cards">{#each m.declare.drafts as d (d.tag)}<div class="dcard {d.signed ? '' : 'muted'}"><h3>{d.tag}</h3><p>{d.asker.subject || 'unsigned'}{d.onBehalfOf ? ` · on behalf of ${d.onBehalfOf}` : ''}{d.signed ? '' : ' · asserted by the proposer, unsigned'}{d.requested?.length ? ` · ${d.requested.join(', ')}` : ''}</p><div class="actions"><button class="btn" type="button" onclick={() => declare('sign', { tag: d.tag, digest: d.digest ?? '' })} disabled={!d.digest}>Accept</button></div></div>{/each}</div>
+  {:else}<p class="calm">{m.declare?.noDraft || 'No draft waits for this service.'}</p>{/if}
+</Fold>
+<Cli s={m.declare?.command || `pacto declare ${m.name}`} mcp="pacto_fleet_explain" />

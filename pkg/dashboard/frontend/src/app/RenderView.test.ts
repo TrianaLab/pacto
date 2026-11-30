@@ -18,8 +18,8 @@ describe('RenderView', () => {
   });
 
   it('shows the not-yet state, linking to the same place on the current dashboard', () => {
-    app = mount(RenderView, { target: document.body, props: { res: route('#/services/payments-service') } });
-    expect(document.body.innerHTML).toContain('<div class="empty" data-port="pending"><b>This page is not on the new dashboard yet</b><a href="./#/fleet/services/payments-service">Open it on the current dashboard</a></div>');
+    app = mount(RenderView, { target: document.body, props: { res: route('#/feed') } });
+    expect(document.body.innerHTML).toContain('<div class="empty" data-port="pending"><b>This page is not on the new dashboard yet</b><a href="./#/fleet/feed">Open it on the current dashboard</a></div>');
   });
 
   it('renders a ported page with what its load read, and re-reads in place on a live tick', async () => {

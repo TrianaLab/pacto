@@ -1,0 +1,76 @@
+<script lang="ts">
+  // The mockup's viewService: summary, origin and offering, the status strip and what needs attention, the neighbourhood
+  // with every dependency's range, then where it runs, completeness, evidence and limits, folded. One truth: the strip,
+  // the figure's answer and the problem rows read the same statusOf answer. Sections the API does not answer yet
+  // (environments, recent runs, security, cost, the Audit log) arrive with their areas.
+  import Crumb from '../../kit/Crumb.svelte';
+  import Strip4 from '../../kit/Strip4.svelte';
+  import ProbRows from '../../kit/ProbRows.svelte';
+  import ApAll from '../../kit/ApAll.svelte';
+  import Fig from '../../kit/Fig.svelte';
+  import Focus, { type FocusNode } from '../../kit/Focus.svelte';
+  import Tv from '../../kit/Tv.svelte';
+  import Table from '../../kit/Table.svelte';
+  import Cli from '../../kit/Cli.svelte';
+  import Sec from './Sec.svelte';
+  import Sw from './Sw.svelte';
+  import Fsegs from './Fsegs.svelte';
+  import PagedList from './PagedList.svelte';
+  import Ring from './Ring.svelte';
+  import Copyable from './Copyable.svelte';
+  import CodeBtn from './CodeBtn.svelte';
+  import AsOf from './AsOf.svelte';
+  import { G, STL, plural, detailHref, q } from '../../kit/kit.ts';
+  import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
+  import { STATE_WORD, type ServiceModel } from '../../data/api/entity.ts';
+  let { m }: { m: ServiceModel } = $props();
+
+  const p = $derived(q());
+  const tf = $derived(p.get('tgf') || ''), tc = $derived(p.get('tgc') || '');
+  const ORDER: Record<string, number> = { NonCompliant: 0, Invalid: 0, Warning: 1, Unknown: 2, Compliant: 3 };
+  const Ts = $derived(m.targets.filter((t) => (!tf || t.comp === tf) && (!tc || t.cluster === tc)).sort((a, b) => (ORDER[a.comp] ?? 2) - (ORDER[b.comp] ?? 2)));
+  const clusters = $derived([...new Set(m.targets.map((t) => t.cluster))]);
+  const byStage = $derived.by(() => { const g = new Map<string, { n: number; c: Record<string, number> }>(); for (const t of m.targets) { const k = `${t.ns} · ${t.cluster}`; const x = g.get(k) || { n: 0, c: {} }; x.n++; x.c[t.comp] = (x.c[t.comp] || 0) + 1; g.set(k, x); } return [...g]; });
+  const TT = (c: string) => (c === 'Compliant' ? 'ok' : c === 'NonCompliant' || c === 'Invalid' ? 'err' : c === 'Warning' ? 'warn' : 'unknown');
+  const nComp = (c: string) => m.targets.filter((t) => t.comp === c).length;
+  const declared = $derived(m.completeness.filter(([, s]) => s === 'declared').length);
+  const depNode = (d: ServiceModel['deps'][number]): FocusNode => d.unresolved
+    ? { label: d.name, sub: 'unresolved', tone: 'err', edge: { label: 'unresolved', style: 'dash', tone: 'err' } }
+    : d.ext ? { label: d.name, sub: 'external system', tone: 'reference', ent: 'ext:' + d.name, href: detailHref('ext', d.name), edge: { label: d.required ? 'calls out' : 'optional', style: d.required ? 'solid' : 'dash' } }
+    : { label: d.name, sub: STL[d.status ? TT(d.status) : 'unknown'] ?? 'Unknown', tone: d.status ? TT(d.status) : 'unknown', ent: 'svc:' + d.name, href: detailHref('svc', d.name), edge: { label: `${d.required ? '' : 'optional · '}${d.compatibility ? 'accepts ' + d.compatibility : 'declared'}`, style: d.required ? (d.recon === 'declared' ? 'dash' : d.recon === 'observed' ? 'dot' : 'solid') : 'dash', tone: d.rangeStatus === 'out-of-range' || d.recon === 'observed' ? 'warn' : 'none', pk: d.rangeStatus === 'out-of-range' ? `range:${m.name}:${d.name}` : d.recon === 'observed' ? `undecl:${m.name}:${d.name}` : undefined } };
+  const spec = $derived({
+    center: { label: m.name, sub: `contract v${m.version || '?'} · ${STL[m.state] ?? 'Unknown'}`, tone: m.state, ent: 'svc:' + m.name },
+    lt: `Calls ${m.name}`, rt: `${m.name} calls`,
+    left: m.consumers.map((c): FocusNode => ({ label: c.name, sub: STL[c.state] ?? 'Unknown', tone: c.state, ent: 'svc:' + c.name, href: detailHref('svc', c.name), edge: { label: 'calls' } })),
+    right: m.deps.map(depNode),
+  });
+  const answer = $derived(`${plural(m.consumers.length, 'caller')}${m.hiddenConsumers ? ` (${m.hiddenConsumers} more hidden by your permissions)` : ''}, ${plural(m.deps.length, 'dependency', 'dependencies')}. ${m.status?.wd ? `${m.status.headline}. Select ✕ or ▲ for the cause.` : 'Every dimension checks out.'}`);
+</script>
+
+<Crumb parts={[[m.name]]} />
+<div class="ph"><h1><bdi>{m.name}</bdi></h1><span class="asof">owner {#if m.team}<a href={detailHref('team', m.team)} data-ent="team:{m.team}">{m.team}</a>{:else}none{/if} · domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}<AsOf asOf={m.meta.asOf} /></span>
+  <span class="ph-actions">{#if m.version}<a class="btn primary" href="#/services/{encodeURIComponent(m.name)}/contract">Open contract v{m.version}</a>{/if}<a class="btn" href="#/services/{encodeURIComponent(m.name)}/changes">Check impact of the next version</a><CodeBtn code={m.code} /></span></div>
+<Strip4 name={m.name} status={m.status} />
+{#if m.summary}<p class="lede">{m.summary}</p>{/if}
+<section class="sec needs" aria-labelledby="s-needs"><h2 id="s-needs">Needs attention <span class="more">{m.problemsTotal}</span></h2>{#if m.problems.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('service ' + m.name, m.problems))} /></div>{/if}<ProbRows list={m.problems} opts={{ link: false, label: 'Problems of ' + m.name, empty: 'Nothing needs attention: every dimension checks out.' }} /></section>
+<div class="hchips">{#if m.origin}<a class="chipl" href="#/golden-paths/{encodeURIComponent(m.origin.path)}">created from {m.origin.path} {m.origin.revision}</a>{#if m.origin.digest}<Copyable full={m.origin.digest} shown={m.origin.digest.slice(0, 15) + '…'} />{/if}{/if}{#if m.offering}<a class="chipl" href={detailHref('off', m.offering)}>provides offering {m.offering}</a>{/if}</div>
+<Fig question="What is around {m.name}, and does every version fit?" {answer}><Focus {spec} /></Fig>
+<div class="folds">
+  <Sec id="s-where" title="Where it runs" summary="{plural(m.targets.length, 'target')} · {nComp('NonCompliant')} not compliant · {nComp('Unknown')} unknown" open>
+    <p class="rowlab">By namespace and cluster</p><div class="agg">{#each byStage.slice(0, 12) as [k, g] (k)}<span class="aggb">Namespace {k.split(' · ')[0]} on cluster {k.split(' · ')[1]} <b>{g.n}</b> {#each ['NonCompliant', 'Warning', 'Unknown'].filter((c) => g.c[c]) as c (c)}<span class="g g-{TT(c)}">{G[TT(c)]}</span>{g.c[c]} {/each}</span>{/each}</div>
+    <p class="rowlab">By state</p><Fsegs key="tgf" opts={[['NonCompliant', '✕ not compliant', nComp('NonCompliant')], ['Warning', '▲ warnings', nComp('Warning')], ['Unknown', '? unknown', nComp('Unknown')]]} />
+    <p class="rowlab">By cluster</p><Fsegs key="tgc" opts={clusters.map((c): [string, string, number] => [c, c, m.targets.filter((t) => t.cluster === c).length])} />
+    <PagedList items={Ts} key="tgp" per={12} label="targets">{#snippet row(t)}<li><span class="k"><a href="#/targets/{t.key.split('/').map(encodeURIComponent).join('/')}" title={t.key}>{t.name}</a></span><span>{t.ns} on {t.cluster}</span><span><Sw status={TT(t.comp)} word={STATE_WORD[t.comp] ?? 'unknown'} /></span><span></span><span class="sub"></span></li>{/snippet}</PagedList>
+  </Sec>
+  <Sec id="s-comp" title="Contract completeness" summary="{declared} of {m.completeness.length} sections declared">
+    <p><a href="#/services/{encodeURIComponent(m.name)}/contract">Open the contract</a></p><div class="ringwrap"><Ring parts={m.completeness} /><ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{s === 'missing' ? 'warn' : s === 'declared' ? 'ok' : 'unknown'}" data-drill={s !== 'declared' ? `gap:${m.name}` : undefined}>{s === 'missing' ? '▲' : s === 'declared' ? '✓' : '?'}</span>{k} <span class="more">{s}</span></li>{/each}</ul></div>
+  </Sec>
+  <Sec id="s-ev" title="Evidence" summary="{m.sources.length} sources · {m.capabilities.length} capabilities">
+    <h3 class="h4">Sources <span class="more">{m.sources.length}</span></h3><div class="chips">{#each m.sources as s (s.key)}<a class="chipl" href={detailHref('src', s.key)} data-ent="src:{s.key}"><span class="g g-{s.status === 'available' ? 'ok' : s.status === 'partial' ? 'warn' : 'unknown'}">{s.status === 'available' ? '✓' : s.status === 'partial' ? '▲' : '?'}</span>{s.key}</a>{/each}</div><h3 class="h4">Capabilities <span class="more">{m.capabilities.length}</span></h3><div class="chips">{#each m.capabilities as c (c)}<span class="chipl">{c}</span>{/each}</div>
+  </Sec>
+  <Sec id="s-lim" title="What Pacto cannot see" summary="{m.limitations.length} limitations">
+    <ul class="rows">{#each m.limitations as l, i (i)}<li><span class="t1 mono">{l.code}</span><span class="more">{l.source}</span><span class="s">{l.message}</span></li>{/each}</ul>
+  </Sec>
+</div>
+<Tv n="{m.targets.length + m.consumers.length} rows"><Table cols={[{ l: 'Target', w: '40%', v: (t) => t.name }, { l: 'Cluster', w: '20%', v: (t) => t.cluster }, { l: 'Namespace', w: '20%', v: (t) => t.ns }, { l: 'Compliance', w: '20%', v: (t) => t.comp }]} rows={m.targets} label="Targets" page={+(p.get('page') || 1)} /><Table cols={[{ l: 'Consumer', w: '50%', v: (c) => c.name }, { l: 'State', w: '50%', v: (c) => STL[c.state] ?? 'Unknown' }]} rows={m.consumers} label="Consumers" pageKey="cpage" page={+(p.get('cpage') || 1)} /></Tv>
+<Cli s="pacto fleet get service:{m.name}" mcp="pacto_fleet_get" />
