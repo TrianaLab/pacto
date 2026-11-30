@@ -83,9 +83,12 @@ func demoAudit(now time.Time, services []string) (*auditlog.Reader, auditlog.Che
 	for i, s := range services[:min(len(services), 12)] {
 		objects = append(objects, auditDemoObject{path: "ghcr.io/acme/" + s, name: s, kind: auditContract, revisions: 2 + i%4})
 	}
+	// one repository per offering (oci://<registry>/platform/offerings/<name>), so each keeps its own versions
 	for _, o := range []string{"postgresql", "bucket", "queue"} {
-		objects = append(objects, auditDemoObject{path: "registry.eu.acme.io/platform/offerings", name: o, kind: auditOffering, revisions: 3})
+		objects = append(objects, auditDemoObject{path: "registry.eu.acme.io/platform/offerings/" + o, name: o, kind: auditOffering, revisions: 3})
 	}
+	// the golden path the catalog offers: its template contract
+	objects = append(objects, auditDemoObject{path: "ghcr.io/acme/golden-paths/http-service", name: "http-service", kind: auditContract, revisions: 2})
 	actors := []string{"alice@acme.io", "ana@acme.io", "agent:claude on behalf of ana@acme.io", "bob@acme.io"}
 	ci := "repo:acme/payments:ref:refs/heads/main"
 	at := func(object, revision int, step time.Duration) time.Time {
