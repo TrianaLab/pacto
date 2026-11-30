@@ -74,6 +74,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/lib.sh"
 # shellcheck source=tests/acceptance/kind/delivery-lib.sh
 source "$HERE/delivery-lib.sh"
+# shellcheck source=tests/acceptance/kind/agent-lib.sh
+source "$(dirname "$0")/agent-lib.sh"
 
 dump_environments() {
   echo "--- environments + placements ---"
@@ -233,18 +235,13 @@ declaration:
   asker: {subject: alice@acme.test, issuer: https://idp.acme.test, class: human}
   inferredFrom: k8s:orders-staging/Deployment/orders
 YAML
-tar -czf "$FD/layer.tgz" -C "$FD" pacto.yaml pacto.inferred.yaml
-jq -nc --arg d "sha256:$(gzip -dc "$FD/layer.tgz" | openssl dgst -sha256 | awk '{print $NF}')" '{architecture: "", os: "",
-  rootfs: {type: "layers", diff_ids: [$d]}, config: {Labels: {"io.pacto.name": "fraud", "io.pacto.pactoVersion": "2.6", "io.pacto.version": "1.0.1"}}}' > "$FD/config.json"
-FRAUD="$(cd "$FD" && oras push --plain-http --format go-template='{{.digest}}' --config "config.json:application/vnd.docker.container.image.v1+json" \
-  "127.0.0.1:${LOCAL_REG_PORT}/acme/fraud:1.0.1" "layer.tgz:application/vnd.pacto.bundle.layer.v1.tar+gzip")"
+FRAUD="$(push_crafted_bundle "$FD" acme/fraud 1.0.1)"
 [ -n "$FRAUD" ] || fail "pushing the crafted fraud 1.0.1 resolved no digest"
 refs=("acme/fraud@$FRAUD")
 for s in payments ledger checkout; do b="BUNDLE_$s" d="DEPLOY_$s"; refs+=("acme/$s@${!b}" "acme/apps/$s@${!d}"); done
 KEYDIR="$WORK/keys"
 mkdir -p "$KEYDIR"
-"$SIGN_BIN" -root "$KEYDIR/trusted_root.json" -registry "127.0.0.1:${LOCAL_REG_PORT}" -subject "$CI_SUBJECT" -repository "$SOURCE" "${refs[@]}" \
-  || fail "signing the run's versions failed"
+sign_as_ci "${refs[@]}"
 pass "pacto ci --publish published and indexed payments 1.5.0, ledger, fraud and checkout (pr-412 expires $EXPIRES); they and a crafted fraud 1.0.1 are signed by $CI_SUBJECT"
 # orders is a workload of team-orders that Pacto does not deliver.
 od="$WORK/orders"

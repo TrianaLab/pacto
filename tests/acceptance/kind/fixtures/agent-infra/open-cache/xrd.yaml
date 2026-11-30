@@ -1,0 +1,25 @@
+# An open user-authored offering: its spec keeps unknown fields, so no closed
+# parameter space bounds what a consumer may set. The operator infers the
+# offering open-cache from it; agent-infra.sh asserts an agent's plan to
+# accept it is refused with OfferingSchemaOpen and that it is never listed as
+# consumable.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: opencaches.cache.acme.io
+  annotations: {pacto.trianalab.io/offering: open-cache}
+spec:
+  group: cache.acme.io
+  names: {kind: OpenCache, plural: opencaches}
+  scope: Namespaced
+  versions:
+  - name: v1
+    served: true
+    referenceable: true
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true

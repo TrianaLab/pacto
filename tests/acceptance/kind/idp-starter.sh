@@ -58,6 +58,8 @@ source "$(dirname "$0")/lib.sh"
 source "$(dirname "$0")/delivery-lib.sh"
 # shellcheck source=tests/acceptance/kind/idp-catalog-lib.sh
 source "$(dirname "$0")/idp-catalog-lib.sh"
+# shellcheck source=tests/acceptance/kind/agent-lib.sh
+source "$(dirname "$0")/agent-lib.sh"
 NS="$IDP_NS" # read by install_registry, wait_ready, deploy_exists, pf and dump_diag
 INTERNAL_HOST="invoices-int.$DOMAIN"
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
@@ -191,11 +193,7 @@ for sv in invoices:0.1.0 invoices:0.2.0 invoices:0.3.0 invoices:0.4.0 invoices:0
 done
 # One private Sigstore signs everything: its trusted root verifies every
 # signature it made, and the installation is told to trust it.
-"$SIGN_BIN" -root "$KEYS/trusted_root.json" -registry "$LREG" -subject "$CI_SUBJECT" -repository "$SOURCE" "${SIGNED[@]}" \
-  || fail "signing the copied offerings and the deploy artifacts as $CI_SUBJECT failed"
-helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set-file delivery.publishers.trustedRoot="$KEYS/trusted_root.json" \
-  --wait --timeout 300s >/dev/null || fail "helm upgrade with the organization's trusted root did not roll out"
-kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
+idp_trust_ci "${SIGNED[@]}"
 consumable_now() {
   offerings --consumable | jq -e '[.offerings[].label] as $l | all("postgresql", "bucket", "http-route", "certificate", "oidc-auth"; . as $o | $l | index($o))' >/dev/null
 }

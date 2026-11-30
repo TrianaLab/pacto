@@ -60,6 +60,8 @@ source "$(dirname "$0")/lib.sh"
 source "$(dirname "$0")/delivery-lib.sh"
 # shellcheck source=tests/acceptance/kind/idp-catalog-lib.sh
 source "$(dirname "$0")/idp-catalog-lib.sh"
+# shellcheck source=tests/acceptance/kind/agent-lib.sh
+source "$(dirname "$0")/agent-lib.sh"
 NS="$IDP_NS" # read by install_registry, wait_ready, deploy_exists, pf and dump_diag
 FIX="$(cd "$(dirname "$0")" && pwd)/fixtures"
 
@@ -216,10 +218,8 @@ fi
 [ "$(repo_tags acme/offerings/redis-cache)" = '[]' ] || fail "planning the acceptance wrote acme/offerings/redis-cache"
 out="$(reg "$PACTO" block publish "${DECL[@]:2}" --intent "$INTENT" --sign-key "$KEYS/org.key" --rekor-url= -o json 2>&1)" \
   || fail "pacto block publish offering/redis-cache --intent $INTENT failed: $out"
-DRAFT="$(repo_tags acme/offerings/redis-cache | jq -r '[.[] | select(startswith("draft-"))] | last // empty')"
-[ -n "$DRAFT" ] || fail "the publish signed with a key wrote no draft: $(repo_tags acme/offerings/redis-cache)"
-oras tag --plain-http "$LREG/acme/offerings/redis-cache:$DRAFT" 1.0.0 >/dev/null || fail "tagging the reviewed draft $DRAFT 1.0.0 failed"
-pass "redis-cache: planned with intent $INTENT, published as $DRAFT signed with the organization's key, tagged 1.0.0 by its CI"
+person_accept_draft acme/offerings/redis-cache 1.0.0 >/dev/null
+pass "redis-cache: planned with intent $INTENT, published as a draft signed with the organization's key, tagged 1.0.0 by its CI"
 # ref NAME — the copied offering NAME, pinned by digest (idp-catalog-lib.sh);
 # own REPO VERSION — an offering under acme/offerings, pinned by digest.
 own() { echo "oci://$REG_HOST/acme/offerings/$1:$2@$(digest_at "acme/offerings/$1" "$2")"; }
@@ -231,12 +231,7 @@ for svc in orders invoices; do
   printf -v "C_${svc}_0_1_0" '%s' "oci://$REG_HOST/acme/$svc@$(bundle "$WORK/$svc-0.1.0/$svc" "$svc:0.1.0")"
   printf -v "D_${svc}_0_1_0" '%s' "$(artifact "$svc" 0.1.0 "$(c "$svc" 0.1.0)")"
 done
-"$SIGN_BIN" -root "$KEYS/trusted_root.json" -registry "$LREG" -subject "$CI_SUBJECT" -repository "$SOURCE" \
-  "acme/offerings/redis-cache@$(digest_at acme/offerings/redis-cache 1.0.0)" "acme/apps/orders@$(d orders 0.1.0)" "acme/apps/invoices@$(d invoices 0.1.0)" \
-  || fail "signing redis-cache and the deploy artifacts as $CI_SUBJECT failed"
-helm upgrade "$IDP_RELEASE" "$IDP_CHART" -n "$NS" --reuse-values --set-file delivery.publishers.trustedRoot="$KEYS/trusted_root.json" \
-  --wait --timeout 300s >/dev/null || fail "helm upgrade with the organization's trusted root did not roll out"
-kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
+idp_trust_ci "acme/offerings/redis-cache@$(digest_at acme/offerings/redis-cache 1.0.0)" "acme/apps/orders@$(d orders 0.1.0)" "acme/apps/invoices@$(d invoices 0.1.0)"
 both_listed() {
   [[ ",$(declared_label redis-cache)," == *",acme,"* ]] && [ -n "$(declared_label ledger-db)" ] \
     && [ "$(declared_label ledger-db)" != "$UPSTREAM_LABEL" ] && declared_has postgresql

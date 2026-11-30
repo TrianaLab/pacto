@@ -1,0 +1,35 @@
+# Class open-small of OpenCache: one ConfigMap <name>-endpoint, so the
+# fixture composes no workload.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: open-small
+spec:
+  compositeTypeRef: {apiVersion: cache.acme.io/v1, kind: OpenCache}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            ---
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: {{ $xr.metadata.name }}-endpoint
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: endpoint
+                gotemplating.fn.crossplane.io/ready: "True"
+            data:
+              host: {{ $xr.metadata.name }}.{{ $xr.metadata.namespace }}.svc
+            ---
+            apiVersion: cache.acme.io/v1
+            kind: OpenCache
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: "True"

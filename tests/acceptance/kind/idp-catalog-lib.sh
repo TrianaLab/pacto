@@ -90,6 +90,16 @@ idp_catalog_up() {
     || fail "pacto block publish --plan of the catalog $1 failed: $out"
 }
 
+# idp_trust_ci REF... — the organization's CI signs every REF once
+# (sign_as_ci, agent-lib.sh) and the installation is upgraded to trust that
+# private Sigstore's root as its publishers' trusted root.
+idp_trust_ci() {
+  KEYDIR="$KEYS" sign_as_ci "$@"
+  helm upgrade "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --reuse-values --set-file delivery.publishers.trustedRoot="$KEYS/trusted_root.json" \
+    --wait --timeout 300s >/dev/null || fail "helm upgrade with the organization's trusted root did not roll out"
+  kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
+}
+
 # idp_configurations PLAN — the Crossplane Configurations a catalog plan names
 # for the packages it copies: every document after its first, the rows.
 idp_configurations() { jq -r .declarations "$1" | awk 'seen; /^---$/ { seen = 1 }'; }
@@ -154,12 +164,13 @@ YAML
   eventually 60 may_approve "$1" || fail "edit does not let $1 create an Approval: the chart's -edit role was not aggregated"
 }
 
-# approve OP — carol records the decision OP's plan asks for with pacto
-# delivery approve, in the cluster.
+# approve OP [USER] — USER (default carol) records the decision OP's plan
+# asks for with pacto delivery approve, in the cluster.
 approve() {
-  reg env KUBECONFIG="$(person carol "$APP_NS")" "$PACTO" delivery approve "$1" -n "$APP_NS" --keyless=false \
+  local who="${2:-carol}"
+  reg env KUBECONFIG="$(person "$who" "$APP_NS")" "$PACTO" delivery approve "$1" -n "$APP_NS" --keyless=false \
     --decision "$(field "$APP_NS" "$1" plan.floor.decision)" --note "the kind run approves" >/dev/null \
-    || fail "carol could not approve $APP_NS/$1"
+    || fail "$who could not approve $APP_NS/$1"
 }
 
 # settle OP — wait for OP to conclude, carol approving it once when it is
