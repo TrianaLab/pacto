@@ -363,12 +363,12 @@ rows:
     kind: n/a
   - name: producer package not digest pinned
     fixture: ""
-    input: "a producer declaration whose spec.package names a tag and no sha256 digest (the producer kind's own check at Kernel.PlanChange and in pacto block test)"
+    input: "a producer declaration whose spec.package names a tag and no sha256 digest (the producer kind's own check at Kernel.PlanChange and in pacto block test; at admission the installer's write of a tag-only package is refused because the accepted list holds only digests of verified producers)"
     form: "pending: #600"
     mcp: "pending: 510-S10"
     check: n/a
     plan: BlockRefNotPinned
-    admission: "pending: 515-S5b P6"
+    admission: BlockSignatureUnverified
     after_apply: n/a
     kind: "pending: 515-S5b P11"
   - name: producer resource not allowed
@@ -379,7 +379,7 @@ rows:
     check: n/a
     plan: ProducerResourceNotAllowed
     publish: ProducerResourceNotAllowed
-    admission: "pending: 515-S5b P6"
+    admission: ProducerResourceNotAllowed
     after_apply: "pending: 515-S5b P9"
     kind: "pending: 515-S5b P11"
   - name: offering without producer for an environment

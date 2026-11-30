@@ -58,7 +58,8 @@ func writeRefusalMessages(w io.Writer, admission []byte) error {
 		if !ok {
 			return fmt.Errorf("an admission policy cites %s, which the catalog does not hold", c)
 		}
-		if strings.Contains(e.Next, "{{") || strings.Contains(e.Next, `"`) {
+		// The message lands inside a CEL single-quoted string.
+		if strings.ContainsAny(e.Next, `"'`) || strings.Contains(e.Next, "{{") {
 			return fmt.Errorf("the next step of %s does not fit a chart message: %q", c, e.Next)
 		}
 		fmt.Fprintf(&b, "{{- define \"pacto-operator.refusal.%s\" -}}\n%s: {{ . }}. Next: %s\n{{- end }}\n", c, c, e.Next)

@@ -37,7 +37,7 @@ OperationInvalid: {{ . }}. Next: pacto delivery propose --stage <stage> --type <
 PointerGuarded: {{ . }}. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass
 {{- end }}
 {{- define "pacto-operator.refusal.ProducerResourceNotAllowed" -}}
-ProducerResourceNotAllowed: {{ . }}. Next: add the kind to the offering's creates list, or remove it from the producer
+ProducerResourceNotAllowed: {{ . }}. Next: add the kind to the creates list of the offering, or remove it from the producer
 {{- end }}
 {{- define "pacto-operator.refusal.TooLate" -}}
 TooLate: {{ . }}. Next: pacto delivery get <operation>

@@ -34,6 +34,20 @@ var admissionCases = map[string]func(t *testing.T) error{
 		u.Object["spec"].(map[string]any)["url"] = "oci://elsewhere.example/apps/payments"
 		return as("alice").Update(context.Background(), u)
 	},
+	// A tag is never in the accepted list, which holds only the digests of
+	// verified producers naming this cluster.
+	"producer package not digest pinned": func(t *testing.T) error {
+		u := obj("pkg.crossplane.io/v1", "Provider", uniq("provider-aws"), map[string]string{"pacto.trianalab.io/block": "provider-aws"},
+			map[string]any{"package": "xpkg.example/provider-aws:v1.14.0", "skipDependencyResolution": true})
+		u.SetNamespace("")
+		return as(producerInstaller).Create(context.Background(), u)
+	},
+	"producer resource not allowed": func(t *testing.T) error {
+		u := obj("rbac.authorization.k8s.io/v1", "ClusterRole", uniq("composed"), map[string]string{"crossplane.io/composite": "db-x1"}, nil)
+		delete(u.Object, "spec")
+		u.SetNamespace("")
+		return as("alice").Create(context.Background(), u)
+	},
 }
 
 // TestConformanceAdmission drives the admission column of the conformance

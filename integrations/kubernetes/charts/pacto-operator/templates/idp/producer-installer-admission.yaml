@@ -44,16 +44,16 @@ spec:
     - name: installer
       expression: "request.userInfo.username == 'system:serviceaccount:{{ .Release.Namespace }}:{{ $name }}'"
   variables:
-    - name: package
+    - name: isPackage
       expression: "request.resource.resource in ['providers', 'functions', 'configurations']"
   validations:
     - expression: "has(object.metadata.labels) && 'pacto.trianalab.io/block' in object.metadata.labels"
       reason: Forbidden
       messageExpression: {{ include "pacto-operator.refusal.ObjectNotLabeled" "the producer installer writes only objects labelled pacto.trianalab.io/block" | printf "'%s'" | quote }}
-    - expression: "!variables.package || (has(object.spec.skipDependencyResolution) && object.spec.skipDependencyResolution == true)"
+    - expression: "!variables.isPackage || (has(object.spec.skipDependencyResolution) && object.spec.skipDependencyResolution == true)"
       reason: Forbidden
       messageExpression: {{ include "pacto-operator.refusal.BlockRefNotPinned" "' + request.kind.kind + ' resolves its dependencies; every dependency is pinned and installed by Pacto" | printf "'%s'" | quote }}
-    - expression: "!variables.package || (has(params.data) && 'packages' in params.data && object.spec.package in params.data.packages.split('\\n'))"
+    - expression: "!variables.isPackage || (has(params.data) && 'packages' in params.data && object.spec.package in params.data.packages.split('\\n'))"
       reason: Forbidden
       messageExpression: {{ include "pacto-operator.refusal.BlockSignatureUnverified" "' + object.spec.package + ' is no package of a verified producer naming this cluster" | printf "'%s'" | quote }}
 ---
