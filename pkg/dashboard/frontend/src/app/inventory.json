@@ -4136,7 +4136,7 @@
   "target": "src/app/views/home/FeedList.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewFeed",
@@ -4148,7 +4148,7 @@
   "target": "src/app/views/home/ViewFeed.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewMe",

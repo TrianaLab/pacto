@@ -10,13 +10,16 @@ export type Route = { path: string; seg: string[]; query: URLSearchParams };
 export type Area = { default: Component<any>; load?: (r: Route) => Promise<Record<string, unknown>> };
 
 // The area chunks by top-level segment ('' is Home). The only place a view is imported, and only through import().
-export const AREAS: Record<string, () => Promise<Area>> = {};
+export const AREAS: Record<string, () => Promise<Area>> = {
+  feed: () => import('./views/home/feed.ts'),
+};
 
 // The mockup's REDIRECTS: old routes and the superseded #/fleet scheme land on the mockup's addresses.
 export const REDIRECTS: [RegExp, string][] = [
   [/^\/vulnerabilities\/?$/, '/?show=all&lens=security'], [/^\/fleet\/?$/, '/'], [/^\/fleet\/graph/, '/graph'], [/^\/fleet\/attention/, '/'],
   [/^\/fleet\/golden-paths/, '/offerings?tab=golden-paths'], [/^\/fleet\/externals/, '/services?tab=externals'],
   [/^\/fleet\/(services|owners|domains|offerings|sources|changes)(.*)/, '/$1$2'],
+  [/^\/me\/?$/, '/'], [/^\/(services|domains)\/?$/, '/?group=domain'], [/^\/owners\/?$/, '/?group=team'],
 ];
 
 export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?')[0] || '/';
