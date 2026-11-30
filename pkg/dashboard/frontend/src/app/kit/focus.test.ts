@@ -1,0 +1,33 @@
+// The focus diagram draws what the mockup's drawFocus draws for the same spec and width (focus.fixtures.json, recorded
+// in the mockup page by scripts/mockup-fixtures.mjs). Both sides measure text with the same stand-in, a width
+// proportional to the font size, so the label fitting and wrapping compare exactly; ids are numbered per page and
+// compared as one placeholder.
+import { describe, it, expect, afterEach, beforeAll } from 'vitest';
+import { mount, unmount, flushSync } from 'svelte';
+import fixtures from './focus.fixtures.json';
+import Focus, { type FocusSpec } from './Focus.svelte';
+import { measure } from './focus.ts';
+import { canonAll } from './canon.ts';
+
+const fx = fixtures as Record<string, { hash: string; width: number; spec: FocusSpec; html: string }>;
+const ids = (s: string) => s.replace(/\bf\d+\b/g, 'fX');
+const parse = (html: string) => { const t = document.createElement('template'); t.innerHTML = html; return t.content; };
+
+describe('Focus renders the mockup focus diagram', () => {
+  beforeAll(() => { measure.width = (t: string, font: string) => t.length * parseFloat(/(\d+(?:\.\d+)?)px/.exec(font)![1]) * 0.6; });
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+
+  for (const [id, c] of Object.entries(fx)) {
+    it(id, () => {
+      history.replaceState(null, '', c.hash);
+      const host = document.createElement('div');
+      document.body.append(host);
+      app = mount(Focus, { target: host, props: { spec: c.spec, width: c.width } });
+      flushSync();
+      const got = ids(canonAll(host)), want = ids(canonAll(parse(c.html)));
+      let i = 0; while (i < want.length && got[i] === want[i]) i++;
+      expect(got.slice(Math.max(0, i - 80), i + 160)).toBe(want.slice(Math.max(0, i - 80), i + 160));
+    });
+  }
+});

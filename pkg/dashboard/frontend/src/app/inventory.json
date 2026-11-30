@@ -2663,7 +2663,7 @@
   "target": "src/app/kit/Focus.svelte",
   "seed": false,
   "uses": 150,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "fitTxt",
@@ -2672,10 +2672,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/focus.ts",
   "seed": false,
   "uses": 8,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "fitW",
@@ -2684,10 +2684,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/focus.ts",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "wrap2",
@@ -2696,10 +2696,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/focus.ts",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "wrapAt",
@@ -2708,10 +2708,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/focus.ts",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "tsp",
@@ -2720,10 +2720,10 @@
   "kind": "builder",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/Tsp.svelte",
+  "target": "src/app/kit/Focus.svelte",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "drawFocus",
@@ -2732,22 +2732,23 @@
   "kind": "builder",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/DrawFocus.svelte",
+  "target": "src/app/kit/Focus.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "renderFoci",
   "line": 4464,
   "section": "Focus diagram: one renderer for every detail page and every drill level",
-  "kind": "logic",
-  "phase": "M2",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": null,
   "seed": false,
   "uses": 10,
-  "status": "pending"
+  "by": "each Focus draws itself when mounted and when its width changes",
+  "status": "replaced"
  },
  {
   "name": "titleTruncated",
@@ -3820,7 +3821,7 @@
   "target": "src/app/kit/Strip4.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "probRows",

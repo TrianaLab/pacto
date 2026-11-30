@@ -73,6 +73,8 @@ const M1 = { ap: 'AgentPrompt.svelte', apPreview: 'PromptDialog.svelte', openAge
 // Helpers the port folds into one component (the mockup's DOM handlers for that component).
 for (const n of ['lbxSum', 'lbxBox', 'lbxPlace', 'lbxVis', 'lbxOpen', 'lbxFilter', 'lbxActive', 'lbxPicked', 'lbxApply', 'lbxToggle', 'lbxRefocus']) M1[n] = 'kit/Lbx.svelte';
 M1.rselMount = 'kit/Rsel.svelte';
+for (const n of ['fitTxt', 'fitW', 'wrap2', 'wrapAt']) M1[n] = 'kit/focus.ts';
+M1.drawFocus = 'kit/Focus.svelte'; M1.tsp = 'kit/Focus.svelte';
 // What Svelte itself replaces: the port has no hand-written escaper, query helper, attribute-string builder or morph.
 const REPLACED = {
   $: 'Svelte binds elements (bind:this)', esc2: "Svelte's templating escapes every value", ent: 'a data-ent attribute written in the markup',
@@ -80,6 +82,7 @@ const REPLACED = {
   focusKey2: 'Svelte keeps a mounted page across a query change', findByKey: 'Svelte keeps a mounted page across a query change',
   snapState: 'Svelte keeps a mounted page across a query change', restoreState: 'Svelte keeps a mounted page across a query change',
   anchorTake: 'native CSS scroll anchoring', anchorKeep: 'native CSS scroll anchoring',
+  renderFoci: 'each Focus draws itself when mounted and when its width changes',
   mKey: 'keyed {#each} blocks', mSame: 'keyed {#each} blocks', mAttrs: 'keyed {#each} blocks', mKids: 'keyed {#each} blocks', morph: 'keyed {#each} blocks: a live update patches in place',
 };
 // The Code view's declarations come from the server (fleet-revision-document, 510-S10 block get), never built in the client.

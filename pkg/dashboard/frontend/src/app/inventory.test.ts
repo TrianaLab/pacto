@@ -43,8 +43,8 @@ describe('mockup inventory', () => {
     expect(kit.filter((f) => !targets.has(f) && !f.endsWith('/GlossTip.svelte'))).toEqual([]);
   });
 
-  it('ports every M2 builder of the figure kit, the listbox and the range selector', () => {
-    const want = ['st', 'pv', 'crumb', 'tabs', 'cli', 'table', 'tv', 'fig', 'pills', 'strip', 'keyRow', 'treemap', 'waffle', 'bus', 'station', 'stamp', 'treemapN', 'term', 'lbx', 'lbxSum', 'lbxChips', 'rselMount'];
+  it('ports every M2 builder of the figure kit, the focus diagram, the status strip, the listbox and the range selector', () => {
+    const want = ['st', 'pv', 'crumb', 'tabs', 'cli', 'table', 'tv', 'fig', 'pills', 'strip', 'keyRow', 'treemap', 'waffle', 'bus', 'station', 'stamp', 'treemapN', 'term', 'lbx', 'lbxSum', 'lbxChips', 'rselMount', 'focus', 'drawFocus', 'strip4'];
     expect(rows.filter((r) => want.includes(r.name) && r.status !== 'ported').map((r) => r.name)).toEqual([]);
   });
 });
