@@ -48,6 +48,11 @@
     void K; void f;
     requestAnimationFrame(lines);
     if (f) requestAnimationFrame(() => document.querySelector<HTMLElement>('#app #mtc-h')?.focus({ preventScroll: true }));
+    // the mockup's Z_RO: the card and the nodes settle after fonts and data, so what the card covers is measured again
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => lines());
+    requestAnimationFrame(() => document.querySelectorAll('#app .src-zoom .mt-card, #app .srcmap .src-c, #app .srcmap .src-n, #app .srcmap .sm-core').forEach((x) => ro.observe(x)));
+    return () => ro.disconnect();
   });
 </script>
 
