@@ -198,7 +198,10 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 			return block.ListPage{}, err
 		}
 	}
-	rd := g.s.IndexEntries(ctx, indexCandidates("", q.Registry))
+	// q.Registry is a prefix (host/path) the blocks are pushed under, and a
+	// push of host/path/<name> keeps its entry in the index of a repository
+	// under it: read the candidates such a push writes to.
+	rd := g.s.IndexEntries(ctx, indexCandidates("", strings.TrimSuffix(q.Registry, "/")+"/_"))
 	if rd.status != impact.IndexRead {
 		page.Partial = cmp.Or(rd.note, "the organization index was "+rd.status)
 	}
