@@ -149,6 +149,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 				fingerprints:    v.GetString("dashboard.fingerprints"),
 				index:           v.GetString("dashboard.index"),
 				registry:        registry,
+				trustedRoot:     v.GetString("dashboard.trusted-root"),
 			}
 
 			fopts := dashboardFleetOptions(dir, repos, namespaces, observation, det)
@@ -464,6 +465,11 @@ type dashboardSources struct {
 	// detected is what the operator detected (--detected,
 	// PACTO_DASHBOARD_DETECTED): a k8s: ConfigMap ref or a file.
 	detected string
+	// trustedRoot is the Sigstore trusted_root.json the registry revisions'
+	// signatures are verified with (--trusted-root,
+	// PACTO_DASHBOARD_TRUSTED_ROOT, the installation's root the operator
+	// mounts), as pacto fleet --trusted-root does; empty is public-good.
+	trustedRoot string
 	// fingerprints is the installation's workload manager and promoter
 	// fingerprints file (--fingerprints, PACTO_DASHBOARD_FINGERPRINTS).
 	fingerprints string
@@ -927,6 +933,7 @@ func dashboardFleetOptions(dir string, repos []string, namespaces []string, obse
 	fopts.ExternalCatalogRef = det.externalCatalog
 	fopts.Detected = det.detected
 	fopts.Fingerprints = det.fingerprints
+	fopts.Provenance.TrustedRoot = det.trustedRoot
 	fopts.ReadIndex = readIndex(det.index)
 	if det.registry != "" {
 		fopts.Discover = []string{det.registry}
