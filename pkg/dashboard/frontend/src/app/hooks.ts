@@ -6,6 +6,9 @@ import { agtFor, pageSpec, promptOf } from './kit/prompts.ts';
 import { toastAct } from './kit/acting.ts';
 import { forceTick } from './data/live.svelte.ts';
 
+// What an area registers for the suite (the fleet map's bench); __mock reads it, so window stays written only here.
+export const areaHooks: { bench?: (frames?: number) => unknown } = {};
+
 // the mockup's openers draw at once: the suite queries the opened panel on the next line, so each hook flushes Svelte
 const now = <A extends unknown[]>(f: (...a: A) => unknown) => (...a: A) => flushSync(() => void f(...a));
 
@@ -20,5 +23,7 @@ export function installHooks() {
     toastAct: now((msg: string, id: string) => toastAct(msg, id)),
     // __liveTick(true) lands a changed snapshot, __liveTick(false) re-applies the same answer
     __liveTick: (changed: boolean) => forceTick(!!changed),
+    // the mockup's __mock.bench(frames): draw times of the fleet map zooming from the fleet into its largest group
+    __mock: { bench: (frames?: number) => areaHooks.bench?.(frames) ?? null },
   });
 }
