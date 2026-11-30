@@ -2,13 +2,15 @@
 // answer), no cluster uid or other key shown as a label, and the answer's asOf on the page.
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
-import { statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, contributedModel, domainModel, toProblem, stateOf, arrivesCode } from './entity.ts';
+import { statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, contributedModel, domainModel, ownersModel, domainsModel, toProblem, stateOf, arrivesCode } from './entity.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
 import ViewContributed from '../../views/entity/ViewContributed.svelte';
 import ViewExternal from '../../views/entity/ViewExternal.svelte';
 import ViewPerson from '../../views/entity/ViewPerson.svelte';
 import ViewDomain from '../../views/entity/ViewDomain.svelte';
 import ViewCluster from '../../views/entity/ViewCluster.svelte';
+import ViewOwners from '../../views/entity/ViewOwners.svelte';
+import ViewDomains from '../../views/entity/ViewDomains.svelte';
 import { ui } from '../../ui.svelte.ts';
 import ViewService from '../../views/entity/ViewService.svelte';
 import ViewTarget from '../../views/entity/ViewTarget.svelte';
@@ -216,5 +218,39 @@ describe('the entity pages', () => {
     expect(document.body.textContent).not.toContain(UID);
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });
-});
 
+  const att = (errors: number, warnings: number) => ({ errors, warnings, info: 0, worst: [] });
+  const match = (percent?: number) => ({ completeness: 'complete', percent, services: {}, dependencies: {} });
+  const grp = (key: string, kind: string, services: number, a = att(0, 0), subs?: unknown[]) => ({ key, label: key, kind, services, inferred: 0, r: 1, x: 0, y: 0, attention: a, match: match(kind === 'domain' ? 50 : undefined), subs });
+
+  it('owners: teams with their findings, the unowned tile hatched and never a team', () => {
+    const m = ownersModel({ meta, groupBy: 'team', groups: [grp('payments-team', 'team', 3, att(2, 1)), grp('(unowned)', 'unowned', 4), grp('(unknown)', 'unknown', 1), grp('external', 'external', 2)], ribbons: [] } as never);
+    expect(m.unowned).toBe(4);
+    app = mount(ViewOwners, { target: document.body, props: { m } });
+    flushSync();
+    expect(text('.ph .n')).toBe('1 owner');
+    expect(document.querySelector('.tmt.unowned')?.textContent).toContain('No owner declared');
+    expect(document.querySelectorAll('.tmt.unowned').length).toBe(1);
+    expect(text('.ofoot .chipl')).toBe('✕2 · payments-team');
+    expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+  });
+
+  it('owners nested: a team across domains sums its services, its findings read unknown', () => {
+    const sub = (key: string, services: number) => ({ key, services, r: 1, x: 0, y: 0 });
+    const m = ownersModel({ meta, groupBy: 'team', nested: true, groups: [grp('payments', 'domain', 3, att(1, 0), [sub('a-team', 2), sub('(unowned)', 1)]), grp('orders', 'domain', 1, att(0, 0), [sub('a-team', 1)])], ribbons: [] } as never);
+    expect(m.rows.find((r) => r.key === 'a-team')).toMatchObject({ n: 3, doms: ['payments', 'orders'] });
+    expect(m.rows.find((r) => r.key === 'a-team')?.err).toBeUndefined();
+    expect(m.unowned).toBe(1);
+  });
+
+  it('domains: links between domains only, problems counted, the ring only where Pacto observes', () => {
+    const m = domainsModel({ meta, groupBy: 'domain', groups: [grp('payments', 'domain', 3), grp('orders', 'domain', 1), grp('ext', 'external', 2)], ribbons: [{ from: 1, to: 0, total: 4, problems: 2 }, { from: 0, to: 2, total: 1 }, { from: 0, to: 0, total: 9 }] } as never);
+    expect(m.links).toEqual([{ a: 'orders', b: 'payments', n: 4, bad: 2, aDomain: true }]);
+    app = mount(ViewDomains, { target: document.body, props: { m } });
+    flushSync();
+    expect(text('.ph .n')).toBe('2 domains');
+    expect(document.querySelectorAll('svg.domap > a').length).toBe(2);
+    expect(document.querySelector('svg.domap path')?.getAttribute('stroke')).toBe('var(--c-err)');
+    expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+  });
+});

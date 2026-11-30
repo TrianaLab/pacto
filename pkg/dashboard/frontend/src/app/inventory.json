@@ -2157,7 +2157,7 @@
   "target": "src/app/views/entity/ViewOwners.svelte",
   "seed": true,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewOwner",
@@ -2194,7 +2194,7 @@
   "target": "src/app/views/entity/ViewDomains.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewDomain",
