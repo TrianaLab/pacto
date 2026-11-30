@@ -113,6 +113,10 @@ type Cluster struct {
 	// sent, and why they are read in part. Nil reads none: with no report
 	// source pacto.impact cannot tell who else uses a resource.
 	Provisioned func(ctx context.Context) ([]fleet.RawProvisioning, string)
+	// Place is where this cluster's Stages render: its uid, the hub's (its
+	// own on a hub) and the producers each cluster reports installed. Nil
+	// tells none, so every producer check reads Unknown.
+	Place func(ctx context.Context) delivery.RenderPlace
 }
 
 // GateOnlyUnknown is the product GateOnly names when discovery could not

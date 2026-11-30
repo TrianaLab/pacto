@@ -50,6 +50,10 @@ type PlanSources interface {
 	// the hub's own Pactos, known the environments the hub's Stages declare
 	// (KnownEnvironments); Members{} with none.
 	Members(ctx context.Context, environment string, known map[string]bool) Members
+	// Place is where the claims of a Stage of this cluster render and the
+	// producers each cluster reports installed; a zero RenderPlace when
+	// none of it can be told.
+	Place(ctx context.Context) RenderPlace
 }
 
 // AssemblePlanInput gathers everything PlanFor reads for spec on stage, raised
@@ -94,6 +98,7 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 	in.From, in.To = src.Revisions(ctx, stage, spec.Params.From, spec.Params.To)
 	if spec.Type == TypePromote {
 		in.ProvisionBase, in.ProvisionBaseWhy = provisionBase(ctx, src, stage, in.From)
+		in.Place = src.Place(ctx)
 	}
 	pactos, listErr := src.Pactos(ctx)
 	in.Stages, in.StagesErr = src.Stages(ctx)
@@ -198,6 +203,7 @@ func assembleProvision(ctx context.Context, src PlanSources, in PlanInput, stage
 	}
 	in.Stages, in.StagesErr = src.Stages(ctx)
 	in.Offerings = src.Offerings(ctx, stage, offeringRefs(in.From, in.To))
+	in.Place = src.Place(ctx)
 	raws, why := src.Provisioned(ctx)
 	col := &fleet.Collection{Provisioning: raws}
 	if in.ProvisionedWhy = why; why != "" {

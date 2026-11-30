@@ -86,7 +86,7 @@ func appendNew(list []string, s string) []string {
 // five gates, the floor and the question.
 func planProvisionOp(in PlanInput, p *Plan) {
 	plan := PlanProvision(ProvisionInput{Environment: in.Stage.Environment, Namespace: in.Namespace, Service: in.Stage.Service,
-		From: in.From, To: in.To, Snapshot: in.Snapshot})
+		From: in.From, To: in.To, Snapshot: in.Snapshot, Place: in.Place})
 	p.Provision = &plan
 	p.Verdicts = append(p.Verdicts, provisionTargetGate(in, plan), offeringGate(in, plan), parametersGate(in, plan),
 		provisionImpactGate(in, plan), destructiveGate(plan))
@@ -149,11 +149,18 @@ func planned(in PlanInput, plan ProvisionPlan) []validation.ResolvedConfigRef {
 // offeringGate admits each offering a change renders only when the
 // reference pins a digest, the offering is declared rather than inferred,
 // the installation accepts it, its version is inside the dependency's range
-// and it meets what the dependency requires.
+// and it meets what the dependency requires; and, for an offering that names
+// its producers, only once the cluster it renders on holds the producer for
+// the Stage's environment (producerNotes).
 func offeringGate(in PlanInput, plan ProvisionPlan) Verdict {
 	var notes []note
 	for _, r := range planned(in, plan) {
 		notes = append(notes, offeringNotes(in, r)...)
+	}
+	for _, c := range plan.Changes {
+		if c.Action != ProvisionDelete && c.RendersOn != "" {
+			notes = append(notes, producerNotes(in, c, in.To.ConfigRefs[c.Configuration].OfferingFS)...)
+		}
 	}
 	return gateVerdict(GateOffering, "every offering is pinned, accepted and in range", notes)
 }

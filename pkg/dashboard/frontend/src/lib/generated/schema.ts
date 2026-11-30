@@ -2900,6 +2900,8 @@ export interface components {
             action: "create" | "update" | "replace" | "delete";
             /** @description The class the consumer requests */
             class?: string;
+            /** @description The uid of the cluster the change renders on; empty when the offering ships no producers file or Pacto cannot tell the hub */
+            cluster?: string;
             /** @description The consumer configuration that names the offering */
             configuration: string;
             /**
@@ -2928,6 +2930,11 @@ export interface components {
             offeringDigest?: string;
             /** @description The repository of the offering contract */
             offeringRepository?: string;
+            /**
+             * @description Where the offering's claims render, from its producers file: workload (the cluster of the consumer's Stage) or control-plane (the hub); empty for an offering that ships no producers file
+             * @enum {string}
+             */
+            rendersOn?: "workload" | "control-plane";
             /** @description True when the offering declares stateful state */
             stateful?: boolean;
             /**

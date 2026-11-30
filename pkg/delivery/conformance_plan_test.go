@@ -49,6 +49,7 @@ var planElsewhere = map[string]string{
 	"offering without producer for an environment": "pkg/block TestOfferingProducersFallbackWithoutAvailability",
 	"producer change on a production member":       "internal/app TestProducerPlanProductionNeedsPerson",
 	"producer publisher not trusted":               "internal/app TestProducerUntrustedPublisherHeld",
+	"producer not installed on a member":           "TestProvisionProducerNotInstalledFails",
 }
 
 // conformancePlanner is a planner that plans nothing: the rows are judged

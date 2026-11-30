@@ -570,6 +570,11 @@ spec:
                               type: string
                             class:
                               type: string
+                            cluster:
+                              description: |-
+                                Cluster is the uid of the cluster the change renders on; empty when
+                                the offering ships no producers file or Pacto cannot tell the hub.
+                              type: string
                             configuration:
                               type: string
                             deletionPolicy:
@@ -602,6 +607,16 @@ spec:
                             offeringDigest:
                               type: string
                             offeringRepository:
+                              type: string
+                            rendersOn:
+                              description: |-
+                                RendersOn is where the offering's claims render, from its producers
+                                file: workload (the cluster of the consumer's Stage) or control-plane
+                                (the hub). Empty for an offering that ships no producers file, so the
+                                plan digests of those are unchanged.
+                              enum:
+                              - workload
+                              - control-plane
                               type: string
                             stateful:
                               type: boolean
@@ -1656,6 +1671,11 @@ spec:
                               type: string
                             class:
                               type: string
+                            cluster:
+                              description: |-
+                                Cluster is the uid of the cluster the change renders on; empty when
+                                the offering ships no producers file or Pacto cannot tell the hub.
+                              type: string
                             configuration:
                               type: string
                             deletionPolicy:
@@ -1688,6 +1708,16 @@ spec:
                             offeringDigest:
                               type: string
                             offeringRepository:
+                              type: string
+                            rendersOn:
+                              description: |-
+                                RendersOn is where the offering's claims render, from its producers
+                                file: workload (the cluster of the consumer's Stage) or control-plane
+                                (the hub). Empty for an offering that ships no producers file, so the
+                                plan digests of those are unchanged.
+                              enum:
+                              - workload
+                              - control-plane
                               type: string
                             stateful:
                               type: boolean

@@ -956,3 +956,16 @@ func TestDeliveryApplyRepoFollowsTheApplier(t *testing.T) {
 		wantErrContaining(t, err, want)
 	}
 }
+
+// TestDeliveryPlanPlaceIsTheClusterRead: a client plans where claims render
+// on the cluster it reads, by its kube-system uid; it tells no hub and no
+// producer inventory, and with no cluster client it tells nothing.
+func TestDeliveryPlanPlaceIsTheClusterRead(t *testing.T) {
+	d, _, _ := deliveryFixture(t, "alice", nil, nil, obj("v1", "Namespace", "", "kube-system", nil))
+	if got := (planSources{d}).Place(t.Context()); got.Cluster != "uid-kube-system" || got.Hub != "" || got.Producers != nil {
+		t.Fatalf("got %+v", got)
+	}
+	if got := (planSources{&Delivery{}}).Place(t.Context()); got.Cluster != "" {
+		t.Fatalf("no cluster client: got %+v", got)
+	}
+}

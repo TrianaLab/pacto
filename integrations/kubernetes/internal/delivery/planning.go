@@ -195,6 +195,27 @@ func (p planSources) Members(ctx context.Context, environment string, known map[
 	return p.c.Members(ctx, environment, known)
 }
 
+// Place is where this cluster's Stages render (Cluster.Place); with none
+// configured nothing can be told, so every producer check reads Unknown.
+func (p planSources) Place(ctx context.Context) delivery.RenderPlace {
+	if p.c.Place == nil {
+		return delivery.RenderPlace{}
+	}
+	return p.c.Place(ctx)
+}
+
+// OwnPlace is Cluster.Place for the cluster clusterID: its Stages render
+// on it, and it is its own hub unless it is a member, whose hub's uid it
+// does not know. No producer inventory is read yet, so every producer's
+// presence reads Unknown.
+func OwnPlace(clusterID string, member bool) func(context.Context) delivery.RenderPlace {
+	p := delivery.RenderPlace{Cluster: clusterID, Hub: clusterID}
+	if member {
+		p.Hub = ""
+	}
+	return func(context.Context) delivery.RenderPlace { return p }
+}
+
 func (p planSources) Describe(ctx context.Context, stage delivery.StageObject, digest string) delivery.Revision {
 	return p.c.describe(ctx, stage, digest)
 }

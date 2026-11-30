@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -14,9 +15,11 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -83,6 +86,17 @@ type ProvisionChange struct {
 	// empty for every other change, so their plan digests are unchanged.
 	// +optional
 	Expires string `json:"expires,omitempty" format:"date-time" doc:"When the adapter deletes this sandbox instance's resource (RFC 3339); empty for a resource that does not expire"`
+	// RendersOn is where the offering's claims render, from its producers
+	// file: workload (the cluster of the consumer's Stage) or control-plane
+	// (the hub). Empty for an offering that ships no producers file, so the
+	// plan digests of those are unchanged.
+	// +optional
+	// +kubebuilder:validation:Enum=workload;control-plane
+	RendersOn string `json:"rendersOn,omitempty" enum:"workload,control-plane" doc:"Where the offering's claims render, from its producers file: workload (the cluster of the consumer's Stage) or control-plane (the hub); empty for an offering that ships no producers file"`
+	// Cluster is the uid of the cluster the change renders on; empty when
+	// the offering ships no producers file or Pacto cannot tell the hub.
+	// +optional
+	Cluster string `json:"cluster,omitempty" doc:"The uid of the cluster the change renders on; empty when the offering ships no producers file or Pacto cannot tell the hub"`
 }
 
 // ProvisionPlan is the resource changes a consumer's running revision asks
@@ -109,6 +123,27 @@ type ProvisionInput struct {
 	Service                ServiceRef
 	From, To               Revision
 	Snapshot               *fleet.FleetSnapshot
+	// Place is where the Stage's claims can render.
+	Place RenderPlace
+}
+
+// RenderPlace is where a provision's claims render: the uid of the cluster
+// of the Stage (Cluster) and of the hub it joined (Hub, the same uid on a
+// hub; "" when Pacto cannot tell), and the producer packages each cluster
+// reports installed, by cluster uid (nil when the inventory was not read,
+// which leaves every producer's presence unknown, never installed).
+type RenderPlace struct {
+	Cluster, Hub string
+	Producers    map[string][]block.InstalledProducer
+}
+
+// renderCluster is the uid of the cluster an offering whose claims render
+// on rendersOn renders on, "" when Pacto cannot tell.
+func (p RenderPlace) renderCluster(rendersOn string) string {
+	if rendersOn == producer.RendersOnControlPlane {
+		return p.Hub
+	}
+	return p.Cluster
 }
 
 // dnsInvalid is every run of characters a DNS-1123 label does not allow.
@@ -196,6 +231,7 @@ type request struct {
 	values                     map[string]any
 	doc                        any // the offering's configuration schema, nil when unreadable
 	stateful                   bool
+	binding                    *producer.Binding // the offering's producers file, nil when it ships none
 }
 
 // PlanProvision lists the resource changes the running revision To asks for
@@ -224,7 +260,11 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 		if !changed {
 			continue
 		}
-		c.Kind = changeKind(in.Snapshot, cmp.Or(to[name], from[name]).provider)
+		side := cmp.Or(to[name], from[name])
+		c.Kind = changeKind(in.Snapshot, side.provider)
+		if b := side.binding; b != nil {
+			c.RendersOn, c.Cluster = b.RendersOn, in.Place.renderCluster(b.RendersOn)
+		}
 		p.Changes = append(p.Changes, c)
 	}
 	if n := len(p.Changes); n > MaxProvisionChanges {
@@ -304,6 +344,10 @@ func renderRequest(claim contract.Claim, r validation.ResolvedConfigRef, env str
 	req := &request{config: claim.Configuration, offering: r.Offering.Service.Offering, provider: r.Offering.Service.Name,
 		repo: repo, digest: digest, values: values, stateful: r.Offering.State != nil && r.Offering.State.Type == contract.StateStateful}
 	req.class, _ = values[schemax.ClassProperty].(string)
+	var why string
+	if req.binding, why = offeringBinding(r.OfferingFS); why != "" {
+		return req, "offering " + req.provider + ": " + why
+	}
 	data, err := fs.ReadFile(r.ProviderFS, r.SchemaPath)
 	if err == nil {
 		err = json.Unmarshal(data, &req.doc)
@@ -314,6 +358,26 @@ func renderRequest(claim contract.Claim, r validation.ResolvedConfigRef, env str
 		return req, fmt.Sprintf("cannot read the schema %s of offering %s: %v", r.SchemaPath, req.provider, err)
 	}
 	return req, ""
+}
+
+// offeringBinding is the producers file an offering bundle ships, nil when
+// it ships none, and why when it cannot be read.
+func offeringBinding(fsys fs.FS) (*producer.Binding, string) {
+	if fsys == nil {
+		return nil, ""
+	}
+	data, err := fs.ReadFile(fsys, producer.OfferingFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, ""
+	}
+	if err != nil {
+		return nil, "cannot read " + producer.OfferingFile + ": " + err.Error()
+	}
+	b, err := producer.ParseBinding(data)
+	if err != nil {
+		return nil, err.Error()
+	}
+	return &b, ""
 }
 
 // classifyChange is the change from what one configuration asked for before

@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 	"github.com/trianalab/pacto/v4/pkg/logging"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -636,6 +637,17 @@ func (d *Delivery) applierObject(ctx context.Context, ns string, ref delivery.Ap
 		gvr = gvrHelmRelease
 	}
 	return d.Dynamic.Resource(gvr).Namespace(ns).Get(ctx, ref.Name, metav1.GetOptions{})
+}
+
+// Place is the cluster the client reads, by uid: a client cannot tell the
+// hub it joined nor read the producer inventory, so a control-plane change
+// and every producer's presence read unknown.
+func (p planSources) Place(ctx context.Context) delivery.RenderPlace {
+	if p.d.Dynamic == nil {
+		return delivery.RenderPlace{}
+	}
+	id, _ := kubecluster.ID(ctx, p.d.Dynamic) // unreadable reads no cluster, which plans Unknown
+	return delivery.RenderPlace{Cluster: id}
 }
 
 func (p planSources) Members(ctx context.Context, environment string, known map[string]bool) delivery.Members {

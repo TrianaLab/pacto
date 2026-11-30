@@ -277,3 +277,22 @@ func TestProvisionIntentCarriesExpires(t *testing.T) {
 		t.Fatalf("intent %+v %v", p, err)
 	}
 }
+
+// TestProvisionIntentCarriesWhereItRenders: the intent carries where each
+// change renders, and a change that renders on another cluster (the hub of
+// a control-plane offering) is never handed to this cluster's adapter.
+func TestProvisionIntentCarriesWhereItRenders(t *testing.T) {
+	to := invoicesRevision()
+	op := provisioned(t, to, Succeeded)
+	op.Status.Plan.Provision.Changes[0].RendersOn, op.Status.Plan.Provision.Changes[0].Cluster = "workload", "cid"
+	op.Spec.Params.PlanDigest = ProvisionPlanDigest(op.Status.Plan.Provision.Changes)
+	p, err := ProvisionIntentOf("cid", ServiceRef{Name: "invoices"}, op, to)
+	if err != nil || p.Changes[0].RendersOn != "workload" || p.Changes[0].Cluster != "cid" {
+		t.Fatalf("intent %+v %v", p, err)
+	}
+	op.Status.Plan.Provision.Changes[0].RendersOn, op.Status.Plan.Provision.Changes[0].Cluster = "control-plane", "hub"
+	op.Spec.Params.PlanDigest = ProvisionPlanDigest(op.Status.Plan.Provision.Changes)
+	if _, err := ProvisionIntentOf("cid", ServiceRef{Name: "invoices"}, op, to); err == nil || !strings.Contains(err.Error(), `renders on cluster "hub"`) {
+		t.Fatalf("got %v", err)
+	}
+}

@@ -232,6 +232,7 @@ func runPromoter(args []string) error {
 	if cluster.Infra, cluster.Discovery, err = infra(mgr); err != nil {
 		return err
 	}
+	cluster.Place = delivery.OwnPlace(clusterID, *member)
 	cluster.Members = delivery.PeerMembers(peerOptions(*targetsRepo, clusterID, *member, policy, mgr.GetClient(),
 		keychain, insecure))
 	peers, err := followUpstream(&cluster, mgr, *targetsRepo, *upstreamTrust, clusterID, policy, keychain, insecure)

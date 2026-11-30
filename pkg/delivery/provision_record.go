@@ -92,7 +92,8 @@ const NoIntentAnnotation = "delivery.pacto.trianalab.io/no-intent"
 // hash to Params.PlanDigest, each with the values to, the revision it
 // renders, asks for. A change to renders otherwise (another offering digest
 // or class) is an error: no intent carries values its approval did not
-// cover. Seq and Record are left to the caller.
+// cover; so is a change that renders on another cluster, whose adapter
+// reads no intent of this one. Seq and Record are left to the caller.
 func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Revision) (ProvisionIntent, error) {
 	if op.Status.Plan == nil || op.Status.Plan.Provision == nil {
 		return ProvisionIntent{}, errors.New(op.Metadata.Name + " holds no provision plan")
@@ -106,6 +107,13 @@ func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Re
 		Service: svc, Revision: op.Spec.Params.To, PlanDigest: op.Spec.Params.PlanDigest, Operation: op.Metadata.Name, At: op.Status.Times.Finished}
 	for _, c := range plan.Changes {
 		ic := ProvisionIntentChange{ProvisionChange: c}
+		if c.RendersOn != "" && c.Cluster != cluster {
+			// ponytail: an intent goes only to this cluster's own stream; handing
+			// a control-plane change to the hub's adapter needs one writer per
+			// stream seq, which a member and the hub sharing provisions/<hub uid>
+			// do not have yet.
+			return ProvisionIntent{}, fmt.Errorf("configuration %s renders on cluster %q, and this cluster's recorder hands intents only to its own adapter", c.Configuration, c.Cluster)
+		}
 		if c.Action != ProvisionDelete {
 			r := reqs[c.Configuration]
 			if r == nil || r.digest != c.OfferingDigest || r.class != c.Class {

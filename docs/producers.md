@@ -78,6 +78,12 @@ privileged: a parameter that exposes it waits for a person
 A claim names an offering in `configurations[]` and sets its values in the
 file each environment names, the same shape on every path that reads one.
 
+A provision records where each change renders, the Stage's cluster or the
+hub for `control-plane`, and waits for that cluster to hold the
+environment's producer: `ProducerNotInstalled` when its inventory lacks it,
+Unknown while unread. A control-plane offering names `outputs.secretStore`
+or an `identity` output, since its keys never cross the member link.
+
 ## Plan and publish a producer
 
 ```bash
