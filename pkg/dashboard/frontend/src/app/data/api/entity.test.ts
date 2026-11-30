@@ -2,7 +2,14 @@
 // answer), no cluster uid or other key shown as a label, and the answer's asOf on the page.
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
-import { statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, toProblem, stateOf, arrivesCode } from './entity.ts';
+import { statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, contributedModel, domainModel, toProblem, stateOf, arrivesCode } from './entity.ts';
+import ViewInferred from '../../views/entity/ViewInferred.svelte';
+import ViewContributed from '../../views/entity/ViewContributed.svelte';
+import ViewExternal from '../../views/entity/ViewExternal.svelte';
+import ViewPerson from '../../views/entity/ViewPerson.svelte';
+import ViewDomain from '../../views/entity/ViewDomain.svelte';
+import ViewCluster from '../../views/entity/ViewCluster.svelte';
+import { ui } from '../../ui.svelte.ts';
 import ViewService from '../../views/entity/ViewService.svelte';
 import ViewTarget from '../../views/entity/ViewTarget.svelte';
 import ViewOwner from '../../views/entity/ViewOwner.svelte';
@@ -110,4 +117,102 @@ describe('the entity pages', () => {
     expect(m.code.files[0].text).toBe(yaml); // the Code view shows the server's document byte for byte
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });
+
+  it('contract: the values matrix shows which file sets a key, never a secret\'s value; the Source fold is the server\'s document', () => {
+    const rev = { version: '2.1.0', current: true, valid: true, identity: { digest: 'sha256:acc9' }, interfaces: { items: [] }, dependencies: { items: [] },
+      configurations: { items: [{ name: 'app', required: true, values: { items: [{ key: 'LOG_LEVEL', value: 'info' }, { key: 'STRIPE_SECRET_KEY', value: '${STRIPE_SECRET_KEY}' }] } }] },
+      environments: { total: 1, items: [{ name: 'staging', file: 'values-staging.yaml', lifetime: 'persistent', status: 'pass', findings: { total: 0 }, sets: [{ configuration: 'app', path: 'LOG_LEVEL' }] }] },
+      provenance: { source: 'local' } };
+    const yaml = 'service:\n  name: payments-service\n';
+    const m = contractModel({ meta, entityStatus: es, entity: { kind: 'revision', key: 'k', label: 'payments-service 2.1.0' }, revision: rev } as never, 'payments-service', null, { ...code, files: [{ name: 'pacto.yaml', kind: 'contract', text: yaml }] });
+    app = mount(ViewContract, { target: document.body, props: { m } });
+    flushSync();
+    const cells = [...document.querySelectorAll('.mtx tbody tr')].map((r) => r.textContent);
+    expect(cells).toEqual(['LOG_LEVELF set', 'STRIPE_SECRET_KEY🔒 ref']);
+    expect(document.querySelector('.mtx')!.textContent).not.toContain('${STRIPE_SECRET_KEY}');
+    for (const b of ['‹ keys', 'keys ›', '‹ environments', 'environments ›']) expect([...document.querySelectorAll('#c-envs a.btn')].map((a) => a.textContent)).toContain(b);
+    expect([...document.querySelectorAll('#c-src .srcv .ln')].map((l) => l.textContent)).toEqual(['1', '2']);
+    // a revision read without its bundle: the signature and the referrers are unknown, never fine
+    expect(text('#c-prov summary .more')).toBe('unknown · referrers unavailable · no software inventory');
+    expect(text('#c-fields summary .more')).toBe('unknown for this revision');
+  });
+
+  it('service: Operations never pretend to run; an operation without a write path says when it arrives', () => {
+    const m = serviceModel(svcDetail as never, undefined, { list: [], total: 0 }, code);
+    app = mount(ViewService, { target: document.body, props: { m } });
+    flushSync();
+    expect([...document.querySelectorAll('.ops [data-op]')].map((b) => b.textContent)).toEqual(['Restart', 'Scale', 'Rotate secret', 'Pause delivery', 'Resume delivery', 'Roll back', 'Restore', 'Break-glass']);
+    (document.querySelector('[data-op^="restart|"]') as HTMLButtonElement).click();
+    flushSync();
+    expect(ui.dialog?.kind).toBe('custom');
+    // the cost reads Unknown until the OpenCost read arrives
+    expect(text('.cost-sec .r')).toBe('?Unknown');
+    // no revision read: the Environments fold stays out rather than claiming none
+    expect(document.querySelector('#s-envs')).toBeNull();
+    ui.dialog = null;
+  });
+
+  it('inferred: what a contract would say, the ranges nobody proposed kept unknown', () => {
+    const d = { meta, entity: { kind: 'service', key: `k8s:${UID}%2Fshop%2FDeployment%2Flegacy-billing`, label: 'k8s:5b0c6c3e/shop/Deployment/legacy-billing', declaration: 'inferred' }, service: { sources: { items: [{ key: 'cluster-detection', status: 'available' }] } } };
+    const declare = { plan: { version: '0.1.0', ranges: [{ dependency: 'payments-service', compatibility: '', proposed: '^2.0.0', observed: '2.1.0' }, { dependency: 'ledger', compatibility: '', proposed: '' }], contract: { text: 'service: {}' } }, signing: { mode: 'none', reason: 'no login' }, write: { available: false }, drafts: [], draftsTotal: 0 };
+    const m = inferredModel(d as never, 'legacy-billing', undefined, declare as never, code);
+    expect(m.fields.map((f) => [f.path, f.accepted])).toEqual([['dependencies.payments-service', true], ['dependencies.ledger', false]]);
+    app = mount(ViewInferred, { target: document.body, props: { m } });
+    flushSync();
+    expect(text('h1')).toBe('legacy-billing');
+    expect(document.body.textContent).not.toContain(UID);
+    expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+    expect(document.querySelectorAll('.ops [data-op]')).toHaveLength(8);
+  });
+
+  it('contributed: who told Pacto, from the signed record, and nothing more', () => {
+    const d = { meta, entity: { kind: 'service', key: 'registry.example%2Fstory%2Fpacto-inferred%2Facme-idp/ledger-sync', label: 'ledger-sync', declaration: 'inferred' }, service: { contribution: { producer: 'acme-idp', ref: 'registry.example/story/pacto-inferred/acme-idp/ledger-sync', repository: 'registry.example/story/pacto-inferred/acme-idp', keyId: 'acme-idp-2026' }, calls: { items: [{ kind: 'service', key: 'payments', label: 'payments' }] } } };
+    app = mount(ViewContributed, { target: document.body, props: { m: contributedModel(d as never, 'ledger-sync', code) } });
+    flushSync();
+    expect(text('h1')).toBe('ledger-sync');
+    expect(text('.ph .asof')).toContain('contributed by acme-idp');
+    expect(text('figure h2.fq')).toBe('Who told Pacto about this service?');
+    expect(text('.flow')).toContain('calls payments');
+    expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+  });
+
+  it('external: consumers as the server sees them, unclaimed when nobody owns it', () => {
+    const m = { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [{ name: 'payments-service', prov: 'declared', state: 'ok' }], owner: '', sources: [], change: null, code };
+    app = mount(ViewExternal, { target: document.body, props: { m: m as never } });
+    flushSync();
+    expect(text('h1')).toBe('Stripe');
+    expect(text('.ph .tag.dash')).toBe('Unclaimed');
+    expect(text('figure .fa, figure details p.fa')).toContain('1 service call it. Nobody has claimed it');
+    expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+  });
+
+  it('person: teams and decisions only from the answer', () => {
+    const ans = { meta, identity: 'james.wilson@example.com', teams: [{ owner: { kind: 'owner', key: 'team:payments-team', label: 'payments-team' }, role: 'dri' }], decisions: [] };
+    app = mount(ViewPerson, { target: document.body, props: { m: { kind: 'person', id: 'james.wilson', ans, code } as never } });
+    flushSync();
+    expect(text('h1')).toBe('james.wilson');
+    expect(text('figure .fa, figure details p.fa')).toContain('1 team');
+    expect(document.querySelector('.cards')).toBeNull();
+    expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+  });
+
+  it('domain: the header error count is the chips the body draws', () => {
+    const d = { meta, entityStatus: es, entity: { kind: 'domain', key: 'domain:payments', label: 'payments' }, domain: { services: { total: 2, items: [{ kind: 'service', key: 'orders-service', label: 'orders-service', status: 'NonCompliant' }, { kind: 'service', key: 'payments-service', label: 'payments-service', status: 'Compliant' }] }, owners: { items: [] } } };
+    app = mount(ViewDomain, { target: document.body, props: { m: domainModel(d as never) } });
+    flushSync();
+    expect(text('.ph .asof')).toContain('2 services · ✕ 1');
+    expect([...document.querySelectorAll('.folds .chipl')].map((a) => a.textContent)).toEqual(['✕orders-service']);
+    expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+  });
+
+  it('cluster: by its name, never its uid, and an unreachable member reads so', () => {
+    const m = { kind: 'cluster', name: 'eu-prod', role: 'member', state: 'approved', status: 'unavailable', asOf: AS_OF, environments: ['production'], services: [{ name: 'payments-service', state: 'ok' }], servicesTotal: 1, meta: {}, code };
+    app = mount(ViewCluster, { target: document.body, props: { m: m as never } });
+    flushSync();
+    expect(text('h1')).toBe('eu-prod');
+    expect(text('.ph .st')).toContain('Unreachable');
+    expect(document.body.textContent).not.toContain(UID);
+    expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+  });
 });
+
