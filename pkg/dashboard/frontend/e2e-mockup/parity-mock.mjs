@@ -19,10 +19,11 @@ const out = []; const ok = (c, m) => out.push((c ? 'ok   ' : 'FAIL ') + m);
 // REAL=1 opens each route's `dashboard:` hash (the mockup scheme with demo names) instead of its `mock:` hash.
 // This file is the master now; e2e/parity-map.yaml is the retiring Svelte-side copy and is no longer compared.
 const HASH = ENV.REAL ? 'dashboard' : 'mock';
-// a landmark names the mockup's entities in its heading (h2:Who does invoices break, ...): with REAL=1 each word that is a
-// mockup name reads as its demo name (names.mjs), so the heading is compared with the page that draws the demo's data
+// a landmark names the mockup's entities in its heading (h2:Who does invoices break, ...) and an action in its name (Details
+// of bucket): with REAL=1 each word or path segment that is a mockup name reads as its demo name (names.mjs), so both are
+// compared with the page that draws the demo's data
 const { N } = await import('./names.mjs');
-const mark = (m) => (ENV.REAL && m ? m.split(' ').map((t) => t.replace(/^([\w.@/-]+?)([,?:;!]*)$/, (_, w, p) => (N[w] ?? w) + p)).join(' ') : m);
+const mark = (m) => (ENV.REAL && m ? m.split(' ').map((t) => t.replace(/^([\w.@/-]+?)([,?:;!]*)$/, (_, w, p) => w.split('/').map((x) => N[x] ?? x).join('/') + p)).join(' ') : m);
 const ids = map.routes.map((r) => r.id);
 ok(new Set(ids).size === ids.length, 'route ids are unique');
 
@@ -62,8 +63,8 @@ for (const r of map.routes) {
     const [a, , z] = rel.split(' '); const A = at(a), Z = at(z);
     ok(!!A && !!Z && Math.abs(A.top - Z.top) < 30 && Z.left - A.left > 150, `${r.id}: ${rel}`);
   }
-  for (const a of r.actions ?? []) {
-    const hit = a.endsWith('…') ? s.btn.some((t) => t.startsWith(a.slice(0, -1))) : s.btn.includes(a);
+  for (const a0 of r.actions ?? []) {
+    const a = mark(a0); const hit = a.endsWith('…') ? s.btn.some((t) => t.startsWith(a.slice(0, -1))) : s.btn.includes(a);
     ok(hit, `${r.id}: action "${a}"`);
   }
   ok(!errs.length, `${r.id}: no page errors ${errs.slice(0, 1).join('')}`);
