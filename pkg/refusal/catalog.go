@@ -202,6 +202,9 @@ const (
 	WrittenByPacto        Code = "WrittenByPacto"
 	PointerGuarded        Code = "PointerGuarded"
 	ControllerOutOfBounds Code = "ControllerOutOfBounds"
+	// Adoption: what the operator reports about a declared application.
+	AdoptionDeclarationInvalid Code = "AdoptionDeclarationInvalid"
+	GateNotReachable           Code = "GateNotReachable"
 
 	// Member family: what a member cluster refuses at intake and what the
 	// hub refuses a member plan or request with.
@@ -456,6 +459,8 @@ var catalog = []Entry{
 	{Code: WrittenByPacto, Family: FamilyDelivery, Meaning: "Pacto checked an operation type, a name, a field or a status that only the Pacto delivery promoter or recorder writes, and the request writes it", Next: "leave it to Pacto and read it with pacto delivery get <operation>", MCP: readOnly},
 	{Code: PointerGuarded, Family: FamilyDelivery, Meaning: "Pacto checked who changes a delivery pointer, what applies it or the trusted root it verifies against, and only break-glass, the GitOps controller or the promoter changes them", Next: "pacto delivery propose --stage <stage> --to <digest>, or use break-glass", MCP: opPlan},
 	{Code: ControllerOutOfBounds, Family: FamilyDelivery, Meaning: "Pacto checked what its own controllers write and the promoter or the recorder reached outside the objects and fields it may change", Next: "pacto delivery status, then read the logs of the promoter and the recorder", MCP: status},
+	{Code: AdoptionDeclarationInvalid, Family: FamilyDelivery, Meaning: "Pacto checked the adoption annotations of an Argo CD Application, a Flux Kustomization or a Flux HelmRelease and one holds a value Pacto does not accept; Pacto gates the object and switches nothing", Next: "set pacto.trianalab.io/gate: impact or pacto.trianalab.io/delivery: oci in Git, or remove the annotation", MCP: "pacto_block_plan"},
+	{Code: GateNotReachable, Family: FamilyDelivery, Meaning: "Pacto checked how Argo CD renders a declared Application and it renders without the Pacto plugin, so the impact gate cannot run in the render", Next: "render the Application with the Pacto plugin, or add the PreSync impact Job from the GitOps guide", MCP: "pacto_impact"},
 
 	// member
 	{Code: NotForThisCluster, Family: FamilyMember, Meaning: "Pacto checked the member the request names and it is another cluster", Next: nextPlan, MCP: status},

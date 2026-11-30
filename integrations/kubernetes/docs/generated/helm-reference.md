@@ -14,6 +14,8 @@ Values are generated from `charts/pacto-operator/values.yaml`. Descriptions come
 
 | Key | Default | Description |
 | --- | --- | --- |
+| `adoption.gate.namespaceSelector` | `""` | Namespace label selector: every Application, Kustomization and HelmRelease in a matching namespace declares the impact gate whatever its annotations say, so an editor of the object cannot remove it. Setting it grants the operator `list` on namespaces |
+| `adoption.gate.selector` | `""` | Label selector, for example `pacto.trianalab.io/gated=true`: every Application, Kustomization and HelmRelease it matches declares the impact gate. Whoever edits the object can remove its labels |
 | `affinity` | `{}` | Affinity rules for the controller pod |
 | `clusterInventory.enabled` | `false` | List the candidate clusters Argo CD, Flux, Cluster API, OCM and Rancher know on this hub: Data sources and `pacto cluster list` show them with their labels and source. Adds `list` on each inventory API the cluster serves (metadata only); nothing joins on its own. |
 | `clusterInventory.secretNamespaces` | `[]` | Namespaces where the operator may list Secrets (metadata only), for Argo CD cluster Secrets and Flux kubeconfig Secrets. This grants the operator's ServiceAccount Secret list there; no Secret is read cluster-wide. |

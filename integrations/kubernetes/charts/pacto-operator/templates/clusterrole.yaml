@@ -223,6 +223,13 @@ rules:
     resources: [namespaces]
     verbs: [list]
   {{- end }}
+  {{- if and (dig "gate" "namespaceSelector" "" (.Values.adoption | default dict)) (not $dashboard) }}
+  # adoption.gate.namespaceSelector: the target snapshot publisher lists the
+  # namespaces to learn which ones the selector matches, names and labels only.
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [list]
+  {{- end }}
   {{- if and (include "pacto-operator.member" .) (not $dashboard) }}
   # A member answers the hub's per-person reviews with this cluster's
   # SubjectAccessReview. It reveals nothing but yes or no about the

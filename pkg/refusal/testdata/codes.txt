@@ -177,6 +177,8 @@ OperationInvalid
 WrittenByPacto
 PointerGuarded
 ControllerOutOfBounds
+AdoptionDeclarationInvalid
+GateNotReachable
 NotForThisCluster
 RequestExpired
 AmbiguousStage

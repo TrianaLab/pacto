@@ -18,6 +18,8 @@ Controller flags and their exact defaults are captured from the operator's real 
 
 | Flag | Type | Default | Via chart | Description |
 | --- | --- | --- | --- | --- |
+| `-adoption-gate-namespace-selector` | `string` |  | chart value | Namespace label selector: every Application, Kustomization and HelmRelease in a matching namespace declares the impact gate, whatever its annotations say. Empty declares none. |
+| `-adoption-gate-selector` | `string` |  | chart value | Label selector: every Argo CD Application, Flux Kustomization and Flux HelmRelease it matches declares the impact gate. Published in the adoptions statement beside the target snapshot; empty declares none. |
 | `-allowed-domains` | `value` |  | chart value | Comma-separated installation list of DNS names a host must equal or sit under (idp.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving all three out checks nothing. |
 | `-allowed-identity-providers` | `value` |  | chart value | Comma-separated installation list of identity provider names (idp.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving all three out checks nothing. |
 | `-allowed-issuers` | `value` |  | chart value | Comma-separated installation list of certificate issuer names (idp.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving all three out checks nothing. |

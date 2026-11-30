@@ -1207,6 +1207,22 @@ declare:
     # -- Timestamp authority the dashboard's signatures use (empty: public-good Sigstore)
     timestampURL: ""
 
+# Declarative adoption. A person commits `pacto.trianalab.io/gate: impact` or
+# `pacto.trianalab.io/delivery: oci` on an Argo CD Application, a Flux
+# Kustomization or a Flux HelmRelease; with `registry` set the operator
+# publishes every declared object and its gate verdict in a signed adoptions
+# statement beside the target snapshot. These selectors declare the gate
+# without an annotation.
+adoption:
+  gate:
+    # -- Label selector, for example `pacto.trianalab.io/gated=true`: every Application, Kustomization and
+    # HelmRelease it matches declares the impact gate. Whoever edits the object can remove its labels
+    selector: ""
+    # -- Namespace label selector: every Application, Kustomization and HelmRelease in a matching namespace
+    # declares the impact gate whatever its annotations say, so an editor of the object cannot remove it.
+    # Setting it grants the operator `list` on namespaces
+    namespaceSelector: ""
+
 # Optional bundled dependencies, all off by default. values-quickstart.yaml
 # turns zot and dex on for an evaluation install and wires them. Every other
 # key under `zot` and `dex` passes through to the upstream chart.

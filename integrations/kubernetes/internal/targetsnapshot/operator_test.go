@@ -93,6 +93,22 @@ func TestForOperatorBadSettingsAreErrors(t *testing.T) {
 		!strings.Contains(err.Error(), "installation key") {
 		t.Fatalf("no key: %v", err)
 	}
+	for _, cfg := range []Config{{GateSelector: "a in (b"}, {GateNamespaceSelector: "!!"}} {
+		cfg.Registry, cfg.ClusterID, cfg.Key = "ghcr.io/acme", snapCluster, key
+		if _, err := ForOperator(cfg); err == nil || !strings.Contains(err.Error(), "--adoption-gate") {
+			t.Fatalf("bad selector: %v", err)
+		}
+	}
+}
+
+func TestForOperatorParsesGateSelectors(t *testing.T) {
+	reg := newTestRegistry(t)
+	cfg := operatorConfig(t, reg, fakeReader())
+	cfg.GateSelector, cfg.GateNamespaceSelector = "team=web", "pacto.trianalab.io/gated"
+	p := forOperator(t, cfg)
+	if p.GateSelector.String() != "team=web" || p.GateNamespaceSelector.String() != "pacto.trianalab.io/gated" {
+		t.Fatalf("%v %v", p.GateSelector, p.GateNamespaceSelector)
+	}
 }
 
 // The publisher writes cluster-<uid> under <registry>/pacto-targets, signed

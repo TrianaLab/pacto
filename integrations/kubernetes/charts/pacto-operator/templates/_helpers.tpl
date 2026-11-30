@@ -181,6 +181,12 @@ Controller arguments derived from values
 {{- with .Values.registry }}
 - --registry={{ . }}
 {{- end }}
+{{- with dig "gate" "selector" "" (.Values.adoption | default dict) }}
+- {{ printf "--adoption-gate-selector=%s" . | quote }}
+{{- end }}
+{{- with dig "gate" "namespaceSelector" "" (.Values.adoption | default dict) }}
+- {{ printf "--adoption-gate-namespace-selector=%s" . | quote }}
+{{- end }}
 {{- with .Values.registryPullSecret }}
 {{- if not $.Values.registry }}
 {{- fail "registryPullSecret needs registry: the Secret is used only under the registry's push prefixes" }}
@@ -1508,10 +1514,11 @@ renders none).
 
 {{/*
 Whether a cluster-scoped need remains, so the ClusterRole renders: no
-namespace list, the node agent, the dashboard with delivery on, or a member.
+namespace list, the node agent, the dashboard with delivery on, a member or
+the adoption namespace selector.
 */}}
 {{- define "pacto-operator.clusterScoped" -}}
-{{- if or (not (include "pacto-operator.watchNamespaces" . | fromYamlArray)) .Values.nodeAgent.enabled (and (include "pacto-operator.dashboardEnabled" .) (include "pacto-operator.dashboardDeliveryNamespace" .)) (include "pacto-operator.member" .) (include "pacto-operator.namespaceGuard" .) }}true{{ end }}
+{{- if or (not (include "pacto-operator.watchNamespaces" . | fromYamlArray)) .Values.nodeAgent.enabled (and (include "pacto-operator.dashboardEnabled" .) (include "pacto-operator.dashboardDeliveryNamespace" .)) (include "pacto-operator.member" .) (include "pacto-operator.namespaceGuard" .) (dig "gate" "namespaceSelector" "" (.Values.adoption | default dict)) }}true{{ end }}
 {{- end }}
 
 {{/*

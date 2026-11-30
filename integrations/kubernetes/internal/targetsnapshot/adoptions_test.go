@@ -1,0 +1,373 @@
+/*
+Copyright 2026 TrianaLab.
+
+Licensed under the MIT License.
+See LICENSE file in the project root for full license text.
+*/
+
+package targetsnapshot
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime"
+	"oras.land/oras-go/v2/content"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+
+	core "github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v4/pkg/strictjson"
+)
+
+var payApp = core.DeclaredObject{Kind: core.KindApplication, Namespace: "payments", Name: "payments"}
+
+// adoptionScheme also serves the three kinds that carry a declaration.
+func adoptionScheme() *runtime.Scheme {
+	s := newScheme()
+	for _, k := range adoptionKinds {
+		s.AddKnownTypeWithName(k.list.GroupVersion().WithKind(k.kind), &unstructured.Unstructured{})
+		s.AddKnownTypeWithName(k.list, &unstructured.UnstructuredList{})
+	}
+	return s
+}
+
+func adoptionReader(objs ...client.Object) client.WithWatch {
+	return fake.NewClientBuilder().WithScheme(adoptionScheme()).WithObjects(objs...).Build()
+}
+
+// declared is an object of kind in ns with annotations and labels.
+func declared(kind, ns, name string, anns, lbls map[string]string) *unstructured.Unstructured {
+	u := &unstructured.Unstructured{Object: map[string]any{}}
+	for _, k := range adoptionKinds {
+		if k.kind == kind {
+			u.SetGroupVersionKind(k.list.GroupVersion().WithKind(kind))
+		}
+	}
+	u.SetNamespace(ns)
+	u.SetName(name)
+	u.SetAnnotations(anns)
+	u.SetLabels(lbls)
+	return u
+}
+
+// at is a time on the publisher's test day.
+func at(hhmm string) time.Time {
+	t, _ := time.Parse(time.RFC3339, "2026-11-17T"+hhmm+":00Z")
+	return t
+}
+
+// gatedApp is the payments Application declaring the gate by annotation at
+// 09:00, rendered by plugin at reconciledAt with conds.
+func gatedApp(plugin, reconciledAt string, conds ...map[string]any) unstructured.Unstructured {
+	u := declared(core.KindApplication, "payments", "payments", map[string]string{core.AnnotationGate: "impact"}, nil)
+	u.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: "kubectl", Operation: metav1.ManagedFieldsOperationUpdate, APIVersion: "argoproj.io/v1alpha1", FieldsType: "FieldsV1", Time: &metav1.Time{Time: at("09:00")},
+		FieldsV1: metav1.NewFieldsV1(`{"f:metadata":{"f:annotations":{"f:pacto.trianalab.io/gate":{}}}}`)}})
+	if plugin != "" {
+		_ = unstructured.SetNestedField(u.Object, plugin, "spec", "source", "plugin", "name")
+	}
+	_ = unstructured.SetNestedField(u.Object, reconciledAt, "status", "reconciledAt")
+	cs := make([]any, 0, len(conds))
+	for _, c := range conds {
+		cs = append(cs, c)
+	}
+	_ = unstructured.SetNestedSlice(u.Object, cs, "status", "conditions")
+	return *u
+}
+
+func comparisonError(msg string) map[string]any {
+	return map[string]any{"type": "ComparisonError", "message": msg}
+}
+
+// verdictEnv is a publisher whose last statement listed payApp at 09:30 and
+// whose impact read answers v.
+func verdictEnv(t *testing.T, v core.GateVerdict) *targetsEnv {
+	e := newTargetsEnv(t, adoptionReader())
+	e.p.listed = map[core.DeclaredObject]time.Time{payApp: at("09:30")}
+	e.p.Verdict = func(context.Context, core.DeclaredObject) core.GateVerdict { return v }
+	return e
+}
+
+func TestAdoptionsReadArgoVerdicts(t *testing.T) {
+	helm := gatedApp("", "2026-11-17T09:45:00Z")
+	_ = unstructured.SetNestedMap(helm.Object, map[string]any{"valueFiles": []any{"v.yaml"}}, "spec", "source", "helm")
+	detected := gatedApp("", "2026-11-17T09:45:00Z")
+	_ = unstructured.SetNestedField(detected.Object, "Directory", "status", "sourceType")
+	cases := map[string]struct {
+		app    unstructured.Unstructured
+		gate   core.GateVerdict
+		reason string
+		code   refusal.Code
+	}{
+		"blocked":           {gatedApp(pactoPlugin, "2026-11-17T09:45:00Z", comparisonError("rpc error: pacto impact: BLOCKED (reason), exit 1")), core.GateVerdictBlocked, "blocked: GateFailed", ""},
+		"unverified render": {gatedApp(pactoPlugin, "2026-11-17T09:45:00Z", comparisonError("pacto impact: UNVERIFIED (reason), exit 2")), core.GateVerdictUnverified, "unverified", ""},
+		"error render":      {gatedApp(pactoPlugin, "2026-11-17T09:45:00Z", comparisonError("pacto impact: ERROR (reason), exit 1")), core.GateVerdictUnverified, "unverified", ""},
+		"explicit helm":     {helm, core.GateVerdictUnverified, "unverified: GateNotReachable", refusal.GateNotReachable},
+		"detected source":   {detected, core.GateVerdictUnverified, "unverified: GateNotReachable", refusal.GateNotReachable},
+		"plugin and clear":  {gatedApp(pactoPlugin, "2026-11-17T09:45:00Z", map[string]any{"type": "OrphanedResourceWarning", "message": "x"}), core.GateVerdictClear, "clear", ""},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := verdictEnv(t, core.GateVerdictClear)
+			a, ok := e.p.adoption(context.Background(), core.KindApplication, c.app, nil, "2026-11-17T10:00:00Z")
+			if !ok || a.Gate != c.gate || a.GateReason != c.reason || a.ReconciledAt != "2026-11-17T09:45:00Z" {
+				t.Fatalf("%+v", a)
+			}
+			if (a.Refusal == nil) != (c.code == "") || (a.Refusal != nil && a.Refusal.Code != c.code) {
+				t.Fatalf("refusal %+v", a.Refusal)
+			}
+		})
+	}
+}
+
+// TestAdoptionsArgoRenderBeforeDeclarationIsUnverified: a render before the
+// annotation, before the first statement that listed the object, or with no
+// managedFields time is never clear.
+func TestAdoptionsArgoRenderBeforeDeclarationIsUnverified(t *testing.T) {
+	noTime := gatedApp(pactoPlugin, "2026-11-17T09:45:00Z")
+	noTime.SetManagedFields(nil)
+	for name, app := range map[string]unstructured.Unstructured{
+		"before the annotation": gatedApp(pactoPlugin, "2026-11-17T08:59:00Z"),
+		"before the statement":  gatedApp(pactoPlugin, "2026-11-17T09:15:00Z"),
+		"no managedFields":      noTime,
+		"no reconcile":          gatedApp(pactoPlugin, ""),
+	} {
+		e := verdictEnv(t, core.GateVerdictClear)
+		if a, _ := e.p.adoption(context.Background(), core.KindApplication, app, nil, "x"); a.Gate != core.GateVerdictUnverified {
+			t.Errorf("%s: %+v", name, a)
+		}
+	}
+	e := verdictEnv(t, core.GateVerdictClear)
+	e.p.listed = nil
+	if a, _ := e.p.adoption(context.Background(), core.KindApplication, gatedApp(pactoPlugin, "2026-11-17T09:45:00Z"), nil, "x"); a.Gate != core.GateVerdictUnverified {
+		t.Errorf("never listed: %+v", a)
+	}
+}
+
+func TestAdoptionsOtherPluginIsUnverified(t *testing.T) {
+	e := verdictEnv(t, core.GateVerdictClear)
+	for _, plugin := range []string{"", "argocd-vault-plugin"} {
+		if a, _ := e.p.adoption(context.Background(), core.KindApplication, gatedApp(plugin, "2026-11-17T09:45:00Z"), nil, "x"); a.Gate != core.GateVerdictUnverified {
+			t.Errorf("plugin %q: %+v", plugin, a)
+		}
+	}
+}
+
+// TestAdoptionsAllowUnverifiedNeverClear: PACTO_ALLOW_UNVERIFIED turns an
+// unverified render into a success Argo CD shows with no error, so only the
+// operator's own read makes clear; a nil read never does.
+func TestAdoptionsAllowUnverifiedNeverClear(t *testing.T) {
+	for _, v := range []core.GateVerdict{core.GateVerdictUnverified, core.GateVerdictBlocked} {
+		e := verdictEnv(t, v)
+		if a, _ := e.p.adoption(context.Background(), core.KindApplication, gatedApp(pactoPlugin, "2026-11-17T09:45:00Z"), nil, "x"); a.Gate != core.GateVerdictUnverified {
+			t.Errorf("operator read %s: %+v", v, a)
+		}
+	}
+	e := verdictEnv(t, core.GateVerdictClear)
+	e.p.Verdict = nil
+	if a, _ := e.p.adoption(context.Background(), core.KindApplication, gatedApp(pactoPlugin, "2026-11-17T09:45:00Z"), nil, "x"); a.Gate != core.GateVerdictUnverified {
+		t.Errorf("no operator read: %+v", a)
+	}
+}
+
+// pushedAdoptions reads the published adoptions statement back, strictly,
+// and returns it with its JSON payload.
+func (e *targetsEnv) pushedAdoptions(t *testing.T) (core.TargetAdoptions, string) {
+	t.Helper()
+	ctx := context.Background()
+	desc, err := e.p.Repo.Resolve(ctx, core.TargetAdoptionsTagPrefix+snapCluster)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := content.FetchAll(ctx, e.p.Repo, desc)
+	var m ocispec.Manifest
+	_ = json.Unmarshal(raw, &m)
+	if m.ArtifactType != core.TargetAdoptionsArtifactType || len(m.Layers) != 1 {
+		t.Fatalf("manifest %s", raw)
+	}
+	bundle, _ := content.FetchAll(ctx, e.p.Repo, m.Layers[0])
+	if _, err := (signing.Policy{Key: e.key.Public()}).Verify(bundle, nil); err != nil {
+		t.Fatalf("signature: %v", err)
+	}
+	var env struct {
+		DSSEEnvelope struct {
+			Payload []byte `json:"payload"`
+		} `json:"dsseEnvelope"`
+	}
+	_ = json.Unmarshal(bundle, &env)
+	var st core.TargetAdoptionsStatement
+	if err := strictjson.Unmarshal(env.DSSEEnvelope.Payload, &st); err != nil {
+		t.Fatal(err)
+	}
+	if st.PredicateType != core.TargetAdoptionsPredicate || st.Predicate.Check() != nil {
+		t.Fatalf("statement %+v", st)
+	}
+	return st.Predicate, string(env.DSSEEnvelope.Payload)
+}
+
+func TestSnapshotAdoptionsCarryNoConditionText(t *testing.T) {
+	app := gatedApp(pactoPlugin, "2026-11-17T09:45:00Z", comparisonError("pacto impact: BLOCKED consumer orders on cluster eu-prod breaks at oci://reg/orders:2, exit 1"))
+	e := newTargetsEnv(t, adoptionReader(&app))
+	if err := e.p.publishAdoptions(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	a, raw := e.pushedAdoptions(t)
+	if len(a.Adoptions) != 1 || a.Adoptions[0].Gate != core.GateVerdictBlocked {
+		t.Fatalf("%+v", a)
+	}
+	for _, leak := range []string{"orders", "eu-prod", "oci://reg"} {
+		if strings.Contains(raw, leak) {
+			t.Errorf("statement carries %q", leak)
+		}
+	}
+}
+
+func TestAdoptionsSelectorDeclaresGate(t *testing.T) {
+	ns := &unstructured.Unstructured{}
+	ns.SetGroupVersionKind(gvkNamespaceList.GroupVersion().WithKind("Namespace"))
+	ns.SetName("platform")
+	ns.SetLabels(map[string]string{"pacto.trianalab.io/gated": "true"})
+	objs := []client.Object{ns,
+		declared(core.KindApplication, "web", "web", nil, map[string]string{"team": "web"}),
+		declared(core.KindKustomization, "platform", "infra", nil, nil),
+		declared(core.KindHelmRelease, "web", "undeclared", nil, nil),
+		declared(core.KindApplication, "web", "bad", map[string]string{core.AnnotationGate: "yes"}, nil),
+	}
+	e := newTargetsEnv(t, adoptionReader(objs...))
+	e.p.GateSelector, _ = labels.Parse("team=web")
+	e.p.GateNamespaceSelector, _ = labels.Parse("pacto.trianalab.io/gated=true")
+	a := e.p.adoptions(context.Background(), at("10:00"))
+	got := map[string]core.DeclaredBy{}
+	for _, ad := range a.Adoptions {
+		got[ad.Object.Kind+"/"+ad.Object.Name] = ad.DeclaredBy
+		if ad.Step != core.AdoptionGate || ad.Gate != core.GateVerdictUnverified {
+			t.Errorf("%+v", ad)
+		}
+	}
+	want := map[string]core.DeclaredBy{"Application/web": core.DeclaredBySelector, "Kustomization/infra": core.DeclaredByNamespace,
+		"Application/bad": core.DeclaredByAnnotation}
+	if len(got) != len(want) || a.Sources[0].Completeness != fleet.CompletenessComplete {
+		t.Fatalf("got %v, section %+v", got, a.Sources[0])
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s declared by %q, want %q", k, got[k], v)
+		}
+	}
+	if a.Adoptions[0].Object.Name != "bad" || a.Adoptions[0].Refusal == nil || a.Adoptions[0].Refusal.Code != refusal.AdoptionDeclarationInvalid {
+		t.Errorf("first (sorted) entry %+v", a.Adoptions[0])
+	}
+}
+
+func TestAdoptionsSkipsUnservedKinds(t *testing.T) {
+	c := interceptor.NewClient(fakeReader(), interceptor.Funcs{
+		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			gvk := list.GetObjectKind().GroupVersionKind()
+			return &meta.NoKindMatchError{GroupKind: gvk.GroupKind(), SearchedVersions: []string{gvk.Version}}
+		}})
+	e := newTargetsEnv(t, c)
+	a := e.p.adoptions(context.Background(), at("10:00"))
+	sec := a.Sources[0]
+	if len(a.Adoptions) != 0 || sec.Completeness != fleet.CompletenessComplete || len(sec.Limitations) != 3 {
+		t.Fatalf("%+v", a)
+	}
+	for _, l := range sec.Limitations {
+		if l.Code != core.LimitationAdoptionKindNotServed {
+			t.Errorf("%+v", l)
+		}
+	}
+}
+
+// TestAdoptionsReadFailuresArePartial: a list that fails, a namespace list
+// the selector needs and a scoped operator each leave the section partial.
+func TestAdoptionsReadFailuresArePartial(t *testing.T) {
+	c := interceptor.NewClient(adoptionReader(), interceptor.Funcs{
+		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			if k := kindOf(list); k == "Application" || k == "Namespace" {
+				return errors.New("forbidden: secret detail")
+			}
+			return c.List(ctx, list, opts...)
+		}})
+	e := newTargetsEnv(t, c)
+	e.p.GateNamespaceSelector, _ = labels.Parse("gated=true")
+	a := e.p.adoptions(context.Background(), at("10:00"))
+	if sec := a.Sources[0]; sec.Completeness != fleet.CompletenessPartial || len(sec.Limitations) != 2 {
+		t.Fatalf("%+v", sec)
+	}
+	e = newTargetsEnv(t, adoptionReader())
+	e.p.Namespaces = []string{"web"}
+	a = e.p.adoptions(context.Background(), at("10:00"))
+	if sec := a.Sources[0]; sec.Completeness != fleet.CompletenessPartial || sec.Limitations[0].Code != fleet.LimitationTargetSnapshotScoped {
+		t.Fatalf("%+v", sec)
+	}
+}
+
+func TestPublisherPushesAdoptionsOnTheirOwnTag(t *testing.T) {
+	app := gatedApp(pactoPlugin, "2026-11-17T09:45:00Z")
+	e := newTargetsEnv(t, adoptionReader(&app))
+	e.p.attempt(context.Background())
+	snap, _ := e.pushed(t)
+	if snap.Cluster != snapCluster {
+		t.Fatalf("%+v", snap)
+	}
+	a, _ := e.pushedAdoptions(t)
+	if len(a.Adoptions) != 1 || a.Adoptions[0].Object != payApp || a.Adoptions[0].Step != core.AdoptionGate || a.Cluster != snapCluster {
+		t.Fatalf("%+v", a)
+	}
+	if e.p.listed[payApp] != at("10:00") {
+		t.Fatalf("listed %v", e.p.listed)
+	}
+	// A later push keeps the first listing time; a gone object is forgotten.
+	e.p.Now = func() time.Time { return at("10:05") }
+	if err := e.p.publishAdoptions(context.Background()); err != nil || e.p.listed[payApp] != at("10:00") {
+		t.Fatalf("%v %v", err, e.p.listed)
+	}
+	tags, _, _ := deliveryrecord.ListTargetSnapshotTags(context.Background(), e.p.Repo)
+	if len(tags) != 1 || tags[0] != "cluster-"+snapCluster {
+		t.Fatalf("cluster tags %v", tags)
+	}
+}
+
+func TestPublisherAdoptionsFailuresAreLogged(t *testing.T) {
+	e := newTargetsEnv(t, adoptionReader())
+	e.p.Signer = failingSigner{}
+	if err := e.p.publishAdoptions(context.Background()); err == nil {
+		t.Fatal("published with a failing signer")
+	}
+	e.p.Signer = edSigner(e.key)
+	e.p.ClusterID = "not a tag"
+	e.p.attempt(context.Background())
+	if !strings.Contains(e.logged(), "adoptions statement not published") {
+		t.Fatalf("logs: %s", e.logged())
+	}
+}
+
+func TestFieldTimeReadsOnlyTheNamedKeys(t *testing.T) {
+	entries := []metav1.ManagedFieldsEntry{
+		{Time: &metav1.Time{Time: at("08:00")}, FieldsV1: metav1.NewFieldsV1(`{"f:metadata":{"f:labels":{"f:team":{}}}}`)},
+		{Time: &metav1.Time{Time: at("09:00")}, FieldsV1: metav1.NewFieldsV1(`{"f:metadata":{"f:labels":{"f:other":{}}}}`)},
+		{Time: &metav1.Time{Time: at("11:00")}, FieldsV1: metav1.NewFieldsV1(`not json`)},
+		{FieldsV1: metav1.NewFieldsV1(`{"f:metadata":{"f:labels":{"f:team":{}}}}`)},
+		{Time: &metav1.Time{Time: at("12:00")}},
+	}
+	if got := fieldTime(entries, "labels", []string{"team"}); !got.Equal(at("08:00")) {
+		t.Fatal(got)
+	}
+	if got := fieldTime(entries, "annotations", []string{"team"}); !got.IsZero() {
+		t.Fatal(got)
+	}
+}

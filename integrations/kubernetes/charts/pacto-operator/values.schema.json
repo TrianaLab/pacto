@@ -1962,6 +1962,29 @@
         }
       }
     },
+    "adoption": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "description": "Declarative adoption: which Argo CD Applications and Flux objects declare the impact gate without an annotation.",
+      "properties": {
+        "gate": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "selector": {
+              "type": ["string", "null"],
+              "maxLength": 1024,
+              "description": "Label selector: every Application, Kustomization and HelmRelease it matches declares the impact gate."
+            },
+            "namespaceSelector": {
+              "type": ["string", "null"],
+              "maxLength": 1024,
+              "description": "Namespace label selector: every Application, Kustomization and HelmRelease in a matching namespace declares the impact gate, whatever its annotations say."
+            }
+          }
+        }
+      }
+    },
     "zot": {
       "description": "The bundled zot registry. Every key besides enabled passes through to the upstream chart.",
       "type": "object",

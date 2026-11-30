@@ -200,12 +200,15 @@ type options struct {
 	recorderTrustFile       string
 	memberStreamsRepository string
 
-	ownerPolicy        string
-	trustedRoot        string
-	publishersRegistry string
-	publishersBranch   string
-	publishersPolicy   string
-	policySigners      string
+	ownerPolicy string
+	// adoptionGateSelector and adoptionGateNamespaceSelector declare the
+	// impact gate by object label or namespace label (chart adoption.gate).
+	adoptionGateSelector, adoptionGateNamespaceSelector string
+	trustedRoot                                         string
+	publishersRegistry                                  string
+	publishersBranch                                    string
+	publishersPolicy                                    string
+	policySigners                                       string
 
 	zap zap.Options
 }
@@ -582,6 +585,13 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 	fs.StringVar(&o.ownerPolicy, "owner-policy", "",
 		"File holding the owner policy (policy.json from the chart's declare block): who may set a service owner. "+
 			"Published in the target snapshot; empty publishes none.")
+	fs.StringVar(&o.adoptionGateSelector, "adoption-gate-selector", "",
+		"Label selector: every Argo CD Application, Flux Kustomization and Flux HelmRelease it matches "+
+			"declares the impact gate. Published in the adoptions statement beside the target snapshot; "+
+			"empty declares none.")
+	fs.StringVar(&o.adoptionGateNamespaceSelector, "adoption-gate-namespace-selector", "",
+		"Namespace label selector: every Application, Kustomization and HelmRelease in a matching "+
+			"namespace declares the impact gate, whatever its annotations say. Empty declares none.")
 	fs.StringVar(&o.dashboardOwnerPolicy, "dashboard-owner-policy-configmap", "",
 		"Immutable ConfigMap in the operator namespace holding the owner policy (policy.json) the dashboard mounts.")
 	fs.StringVar(&o.trustedRoot, "trusted-root", "",
@@ -1452,7 +1462,8 @@ func addTargetSnapshot(mgr ctrl.Manager, o *options, namespace string, ident kub
 		Watched: o.namespaces, Key: key, Keychain: kc, Insecure: oci.EnvInsecureRegistries(), Reader: mgr.GetAPIReader(),
 		OnPush:      func(r detect.PushResult) { recordPush(r); closeFirstPush() },
 		OwnerPolicy: readOwnerPolicy(o.ownerPolicy),
-		Linked:      linked, Requests: requests, RecorderKey: recorderKey, StreamsRepository: o.memberStreamsRepository})
+		Linked:      linked, Requests: requests, RecorderKey: recorderKey, StreamsRepository: o.memberStreamsRepository,
+		GateSelector: o.adoptionGateSelector, GateNamespaceSelector: o.adoptionGateNamespaceSelector})
 	if err != nil {
 		return nil, nil, err
 	}
