@@ -65,6 +65,8 @@ describe('the entity data', () => {
   it('turns an attention item into a problem row that keeps its source', () => {
     const p = toProblem({ service: 'orders-service', severity: 'error', category: 'non-compliant', reason: 'the target has confirmed compliance drift against its contract', source: 'k8s-production' } as never, 'commerce-team');
     expect(p).toMatchObject({ sev: 'err', dim: 'runtime', src: 'k8s-production', text: 'orders-service the target has confirmed compliance drift against its contract' });
+    // two targets reporting the same reason read apart
+    expect(toProblem({ service: 'orders-service', severity: 'error', category: 'non-compliant', reason: 'drifted', entity: { kind: 'target', key: 'k', label: 'production / prod / orders-service' } } as never).text).toBe('orders-service drifted (production / prod / orders-service)');
   });
 });
 

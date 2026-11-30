@@ -76,7 +76,9 @@ export function toProblem(it: AttentionItem, team?: string): Problem {
   const svc = it.service || it.entity?.parentService || it.entity?.label || '';
   const reason = it.reason || it.summary || it.label || '';
   const dim = DIM[it.category ?? ''] ?? 'contract';
-  return { v: { name: svc, team }, pk: `checks:${svc}:${dim}`, text: reason.startsWith(svc) ? reason : `${svc} ${reason}`, sev: SEV[it.severity ?? ''] ?? 'unknown', dim, src: it.source };
+  // two targets of one service can report the same reason: the row names its target so the two read apart
+  const where = it.entity?.kind === 'target' ? ` (${it.entity.label})` : '';
+  return { v: { name: svc, team }, pk: `checks:${svc}:${dim}`, text: (reason.startsWith(svc) ? reason : `${svc} ${reason}`) + where, sev: SEV[it.severity ?? ''] ?? 'unknown', dim, src: it.source };
 }
 export async function problemsOf(q: { service?: string; ownerKey?: string; businessDomain?: string }, team?: string): Promise<{ list: Problem[]; total: number }> {
   const ans = await cached(`att:${JSON.stringify(q)}`, () => api.fleetAttention({ ...q, limit: 50 }));
