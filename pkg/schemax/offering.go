@@ -90,16 +90,18 @@ func onlyRules(allOf any) bool {
 const AllowedKeyword = "x-pacto-allowed"
 
 // The installation lists AllowedKeyword names. A host is allowed when it is
-// an allowed domain or under one; issuers and identity providers match
-// exactly.
+// an allowed domain or under one; issuers, identity providers and models
+// match exactly. Models is the model classes an environment's installation
+// allows, so a model can be allowed in some environments only.
 const (
 	AllowedDomains           = "domains"
 	AllowedIssuers           = "issuers"
 	AllowedIdentityProviders = "identity-providers"
+	AllowedModels            = "models"
 )
 
 // AllowedListNames are the installation lists, append-only.
-var AllowedListNames = []string{AllowedDomains, AllowedIssuers, AllowedIdentityProviders}
+var AllowedListNames = []string{AllowedDomains, AllowedIssuers, AllowedIdentityProviders, AllowedModels}
 
 // DependencyKeyword names the offering (a slug) another configuration of
 // the same consumer must provide: the field's value is that

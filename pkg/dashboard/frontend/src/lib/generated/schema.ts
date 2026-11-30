@@ -5837,7 +5837,7 @@ export interface components {
              * @description The installation list the field's value must be in
              * @enum {string}
              */
-            allowedList?: "domains" | "issuers" | "identity-providers";
+            allowedList?: "domains" | "issuers" | "identity-providers" | "models";
             /** @description Some installation's list is not read here: its row is missing or hidden from you, or it advertises none. A value outside allowed may still be refused there */
             allowedUnknown?: boolean;
             /** @description The provider's configuration the field belongs to */

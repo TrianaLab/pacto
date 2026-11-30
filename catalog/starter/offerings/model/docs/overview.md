@@ -24,6 +24,15 @@ applies the `model` Configuration package of this catalog.
 A model outside the allowlist is refused with `ClassNotOffered`; a quota
 above 600 is refused with `ParameterOutOfRange`.
 
+## Where each model is allowed
+
+Each environment allows only the models its installation lists in
+`idp.allowed.models`, so a provider model can stay out of production while
+development uses it. The provision gate refuses a model the target
+installation does not list with `ClassNotOffered`, and the Composition
+checks the same list again, so a raw resource composes nothing. An empty
+list allows no model.
+
 ## What the service reads
 
 The resource status names `endpoint`, `model` and `audience`. A workload

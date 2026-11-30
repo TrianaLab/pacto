@@ -1,12 +1,14 @@
 # cache
 
 A [Valkey](https://valkey.io) cache for one service, served from its
-namespace. Valkey is a Linux Foundation project.
+namespace. Valkey is a Linux Foundation project. The cache runs from the
+official Valkey Helm chart (`valkey-io/valkey-helm`), pinned by digest.
 
 ## Before you use it
 
-The platform team applies the `cache` Configuration package of this
-catalog. No operator and no cloud account is needed.
+The platform team runs Flux once per installation (the steps:
+`pacto block get offering/cache --setup generic`) and applies the `cache`
+Configuration package of this catalog. No cloud account is needed.
 
 ## Parameters
 

@@ -40,7 +40,7 @@ open.
 | Keyword | Value | Meaning |
 |---|---|---|
 | `x-pacto-tier` | `contract` or `tunable` | `contract` is set once for every environment and `tunable` may change per environment, within its bounds. A field with none reads `contract`. See [Offering parameters](contract-reference/environments.md#offering-parameters) |
-| `x-pacto-allowed` | `domains`, `issuers` or `identity-providers` | The value must be in that list of the installation its environment targets. See [The allowed lists](expose-a-service.md#the-allowed-lists) |
+| `x-pacto-allowed` | `domains`, `issuers`, `identity-providers` or `models` | The value must be in that list of the installation its environment targets. See [The allowed lists](expose-a-service.md#the-allowed-lists) |
 | `x-pacto-dependency` | An offering name | The value names another configuration of the same consumer whose provider declares that offering; any other name is `ParameterOutOfRange`, and an unresolved one the note `DEPENDENCY_OFFERING_UNCHECKED` |
 | `x-pacto-refusal` | A code of the `parameters` family | On a `then` subschema: a value that fails it is refused with that code, and the subschema's `description` is the next step |
 

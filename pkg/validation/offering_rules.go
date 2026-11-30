@@ -18,7 +18,7 @@ import (
 // empty list allows nothing; a nil *AllowedLists is a list nobody read,
 // which checks nothing and passes nothing.
 type AllowedLists struct {
-	Domains, Issuers, IdentityProviders []string
+	Domains, Issuers, IdentityProviders, Models []string
 }
 
 // Named is the list l holds under name, one of schemax.AllowedListNames;
@@ -31,6 +31,8 @@ func (l *AllowedLists) Named(name string) []string {
 		return l.Issuers
 	case schemax.AllowedIdentityProviders:
 		return l.IdentityProviders
+	case schemax.AllowedModels:
+		return l.Models
 	}
 	return nil
 }
@@ -109,6 +111,9 @@ var allowedRules = map[string]allowedRule{
 	schemax.AllowedDomains:           {refusal.HostNotAllowed, "domains", "idp.allowed.domains", "use a host under "},
 	schemax.AllowedIssuers:           {refusal.IssuerNotAllowed, "issuers", "idp.allowed.issuers", "use one of "},
 	schemax.AllowedIdentityProviders: {refusal.IdentityProviderNotAllowed, "identity providers", "idp.allowed.identityProviders", "use one of "},
+	// A model the environment's installation does not allow is a class not
+	// offered there: the code table already holds it.
+	schemax.AllowedModels: {refusal.ClassNotOffered, "models", "idp.allowed.models", "use one of "},
 }
 
 // allowedFindings judges v, the value at path at of a field closed against

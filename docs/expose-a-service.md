@@ -82,6 +82,7 @@ across installations.
 | `x-pacto-allowed: domains` | The host equals an allowed domain or ends with `.` and one, ignoring case and a trailing dot; a host with `*` is refused | `HostNotAllowed` |
 | `x-pacto-allowed: issuers` | The issuer is in the list | `IssuerNotAllowed` |
 | `x-pacto-allowed: identity-providers` | The identity provider is in the list | `IdentityProviderNotAllowed` |
+| `x-pacto-allowed: models` | The model class is in the list (`idp.allowed.models`); the `model` starter closes its `class` with it | `ClassNotOffered` |
 
 An empty list allows nothing. Where no list was read, such as
 `pacto validate` offline or `pacto_check`, the field gets the note

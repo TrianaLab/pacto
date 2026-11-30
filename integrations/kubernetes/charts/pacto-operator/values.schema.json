@@ -485,6 +485,11 @@
               "maxItems": 50,
               "items": { "type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" }
             },
+            "models": {
+              "type": "array",
+              "maxItems": 50,
+              "items": { "type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" }
+            },
             "identityProviders": {
               "type": "array",
               "maxItems": 50,

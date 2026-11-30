@@ -1,7 +1,7 @@
 # The Configuration package behind the cache offering: the XRD and its
-# Composition, which runs Valkey from its image, so no operator and no
-# cloud account is needed. Functions are pinned by digest; the comment
-# names the release the digest was read from.
+# Composition, which installs the official Valkey Helm chart through Flux,
+# so no cloud account is needed. Functions are pinned by digest; the
+# comment names the release the digest was read from.
 apiVersion: meta.pkg.crossplane.io/v1
 kind: Configuration
 metadata:

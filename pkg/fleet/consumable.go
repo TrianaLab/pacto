@@ -63,7 +63,7 @@ type OfferingParameter struct {
 	Sensitive        bool     `json:"sensitive" doc:"The field is writeOnly, holds a writeOnly field or sits under a writeOnly object"`
 	// AllowedList, Allowed and AllowedUnknown are set only on a field closed
 	// against an installation list (x-pacto-allowed).
-	AllowedList    string                   `json:"allowedList,omitempty" enum:"domains,issuers,identity-providers" doc:"The installation list the field's value must be in"`
+	AllowedList    string                   `json:"allowedList,omitempty" enum:"domains,issuers,identity-providers,models" doc:"The installation list the field's value must be in"`
 	Allowed        []AllowedPerInstallation `json:"allowed,omitempty" doc:"The values each installation in your view allows, one entry per installation and never an intersection, at most 8"`
 	AllowedUnknown bool                     `json:"allowedUnknown,omitempty" doc:"Some installation's list is not read here: its row is missing or hidden from you, or it advertises none. A value outside allowed may still be refused there"`
 }

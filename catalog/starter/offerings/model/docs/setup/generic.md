@@ -19,6 +19,11 @@
 3. For self-hosted models, install KServe and give the cluster GPU nodes
    with the NVIDIA device plugin.
 
+4. List the models this installation's environments may claim in the
+   Pacto operator chart, for example
+   `--set 'idp.allowed.models={granite-3-1-8b,gpt-oss-20b}'`. A model left
+   out is refused there.
+
 ## Check the setup
 
 ```bash

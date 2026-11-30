@@ -40,7 +40,7 @@ through provider-agnostic Crossplane functions, with no Crossplane provider
 and no credential. Some compose another project's objects, so that project
 must run: CloudNativePG for `postgresql`, the Gateway API and Envoy Gateway
 for `http-route` and `oidc-auth`, cert-manager for `certificate`,
-external-dns for `dns-record`, Flux for `vcluster`, External Secrets
+external-dns for `dns-record`, Flux for `vcluster` and `cache`, External Secrets
 Operator for `secrets-store`, agent-sandbox for `agent-sandbox`, the
 OpenTelemetry Operator for `observability`, Velero for `backup` and Envoy
 AI Gateway (plus KServe for self-hosted models) for `model`. Each of these

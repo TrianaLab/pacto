@@ -39,6 +39,8 @@ data:
     {{- $a.issuers | default list | toYaml | nindent 4 }}
   identityProviders: |
     {{- $providers | toYaml | nindent 4 }}
+  models: |
+    {{- $a.models | default list | toYaml | nindent 4 }}
 ---
 apiVersion: v1
 kind: ConfigMap

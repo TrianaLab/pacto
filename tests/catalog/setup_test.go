@@ -23,7 +23,7 @@ func TestStarterSetupDocsPresent(t *testing.T) {
 	// The starters whose producer the platform team installs: the external
 	// requirement each declares, set up through its generic steps.
 	producers := map[string]string{"secrets-store": "external-secrets", "agent-sandbox": "agent-sandbox-controller",
-		"observability": "opentelemetry-operator", "backup": "velero", "model": "ai-gateway"}
+		"cache": "flux", "observability": "opentelemetry-operator", "backup": "velero", "model": "ai-gateway"}
 	seen := map[string]bool{}
 	for _, e := range s.Bundles() {
 		b, err := s.Bundle(t.Context(), e)

@@ -34,6 +34,40 @@ spec:
             {{- end }}
             {{- $model := "granite-3.1-8b-instruct" }}
             ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              allowed: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-allowed, namespace: pacto-operator-system}
+            {{- /* The models the installation of this environment allows (idp.allowed.models): a raw XR for any other composes nothing. */}}
+            {{- $class := "granite-3-1-8b" }}
+            {{- $reason := "" }}
+            {{- $message := "" }}
+            {{- $lists := getExtraResources . "allowed" }}
+            {{- if not $lists }}
+            {{- $reason = "AllowedListsUnread" }}
+            {{- $message = "the installation's allowed lists (ConfigMap pacto-operator-system/pacto-operator-idp-allowed) cannot be read" }}
+            {{- else if not (has $class (default (list) (fromYaml (dig "resource" "data" "models" "[]" (index $lists 0))))) }}
+            {{- $reason = "ClassNotOffered" }}
+            {{- $message = printf "model %s is not in this installation's idp.allowed.models" $class }}
+            {{- end }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ClaimConditions
+            conditions:
+              {{- if $reason }}
+              - {type: Composed, status: "False", reason: {{ $reason }}, message: {{ $message | quote }}}
+              {{- else }}
+              - {type: Composed, status: "True", reason: Composed}
+              {{- end }}
+            {{- if $reason }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: Model
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: "False"
+            {{- else }}
+            ---
             apiVersion: serving.kserve.io/v1beta1
             kind: InferenceService
             metadata:
@@ -118,3 +152,4 @@ spec:
               endpoint: {{ printf "http://envoy-ai-gateway.%s.svc/v1" $ns }}
               model: {{ $model }}
               audience: {{ $name }}
+            {{- end }}
