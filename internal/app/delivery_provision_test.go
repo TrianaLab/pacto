@@ -3,10 +3,13 @@ package app
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/sigstore/sigstore-go/pkg/root"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -15,6 +18,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	sigtest "github.com/trianalab/pacto/v4/pkg/signing/testutil"
 )
 
 // TestClientPlanSourcesProvision: the client reads a provision's consumer
@@ -156,6 +160,29 @@ func TestDeliveryPlanProvisionReadsTheLadder(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestCheckOfferingsTrustedRoot: a provision plan verifies an offering
+// signed through a private Sigstore with the installation's root, as the
+// promoter does, never with public-good's.
+func TestCheckOfferingsTrustedRoot(t *testing.T) {
+	ss, s := ciSigstore(t)
+	reg := provenanceTestRegistry(t)
+	ref := pushSigned(t, reg, s)
+	other := sigtest.New(t)
+	publicGoodRoot = func(string) (root.TrustedMaterial, error) { return other.Root, nil }
+	file := filepath.Join(t.TempDir(), "trusted_root.json")
+	if err := os.WriteFile(file, ss.RootJSON, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := checkerFor(reg)
+	d := (&Delivery{TrustedRoot: file}).checkOfferings(p)
+	p.Trust = nil // no cluster here: judged against the rule inferred from the registry
+	got := d.Offerings(t.Context(), []string{ref})
+	if len(got) != 1 {
+		t.Fatalf("offerings: %+v", got)
+	}
+	wantStatus(t, got[0].Signature, fleet.SignatureUnverified, "a person confirms it")
 }
 
 // TestCheckOfferings: a client's provision plans check each pinned

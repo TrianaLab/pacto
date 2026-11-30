@@ -53,6 +53,7 @@ func newDeliveryCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command
 			"There is no approve tool for agents. `approve` is for people.",
 	}
 	cmd.PersistentFlags().StringP("namespace", "n", "default", "namespace of the Stage and its Operations")
+	cmd.PersistentFlags().String("trusted-root", "", "Sigstore trusted root JSON offering signatures are verified with, the installation's delivery.publishers.trustedRoot (default: public-good Sigstore)")
 	cmd.PersistentFlags().String("delivery-namespace", delivery.PolicyNamespace, "namespace Pacto delivery runs in, whose published identity policy (agent, break-glass and human groups, team prefix) says who is an agent and who may answer")
 	cmd.PersistentFlags().String("trust", "", "the trust config delivery records are verified with: the recorder's PEM public key, "+
 		"or a YAML file of keys and the streams each may sign (default $"+app.TrustEnv+")")
@@ -115,7 +116,7 @@ func deliveryClientFor(cmd *cobra.Command, d deps, dyn dynamic.Interface) (*app.
 	}
 	return (&app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: policyNS, Now: time.Now, ServedVersions: servedVersions(d),
-		Members: promoteMembers(cmd, dyn, policyNS)}).CheckOfferings(), ns, nil
+		Members: promoteMembers(cmd, dyn, policyNS), TrustedRoot: flagString(cmd)("trusted-root")}).CheckOfferings(), ns, nil
 }
 
 // promoteMembers reads, for each promote, the approved members of the hub dyn

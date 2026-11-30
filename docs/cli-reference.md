@@ -997,6 +997,7 @@ pacto delivery [flags]
   -h, --help[=true|false]           help for delivery
   -n, --namespace string            namespace of the Stage and its Operations (default "default")
       --trust string                the trust config delivery records are verified with: the recorder's PEM public key, or a YAML file of keys and the streams each may sign (default $PACTO_DELIVERY_TRUST)
+      --trusted-root string         Sigstore trusted root JSON offering signatures are verified with, the installation's delivery.publishers.trustedRoot (default: public-good Sigstore)
 ```
 
 ### `pacto delivery approve`

@@ -106,6 +106,11 @@ type Delivery struct {
 	// names, as the promoter does; nil checks none, so every offering's
 	// acceptance is unknown and the plan asks a person.
 	Offerings func(ctx context.Context, refs []string) []delivery.OfferingRevision
+	// TrustedRoot is the Sigstore trusted_root.json file CheckOfferings
+	// verifies offering signatures with, the installation's
+	// delivery.publishers.trustedRoot the promoter verifies with; empty is
+	// public-good Sigstore.
+	TrustedRoot string
 	// Provisioned reads the provisioning reports and why they are read in
 	// part; nil reads none, so the plan cannot tell who else uses a
 	// resource.
@@ -579,9 +584,12 @@ func (p planSources) Provisioned(ctx context.Context) ([]fleet.RawProvisioning, 
 // as the fleet checks a bundle's, judged under what the installation trusts
 // (InstallationTrust), so a client plan reads the acceptance the promoter
 // will. It returns d.
-func (d *Delivery) CheckOfferings() *Delivery {
-	p := NewProvenanceChecker()
-	p.Trust = d.InstallationTrust
+// Signatures are verified with TrustedRoot, so on a private Sigstore the
+// plan agrees with the promoter.
+func (d *Delivery) CheckOfferings() *Delivery { return d.checkOfferings(NewProvenanceChecker()) }
+
+func (d *Delivery) checkOfferings(p *ProvenanceChecker) *Delivery {
+	p.Trust, p.TrustedRoot = d.InstallationTrust, d.TrustedRoot
 	d.Offerings = offeringSignatures(p)
 	return d
 }
