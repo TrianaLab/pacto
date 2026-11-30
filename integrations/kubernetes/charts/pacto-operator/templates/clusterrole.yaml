@@ -39,9 +39,15 @@ rules:
   # named after nodes, so they cannot be scoped by resourceNames: the prunes
   # find them by label (list) and remove them (delete). The resource is the
   # operator's own CRD and carries no secrets.
+  {{- if $readOnly }}
   - apiGroups: [pacto.trianalab.io]
     resources: [noderuntimeobservations]
-    verbs: [{{ if not $readOnly }}delete, {{ end }}get, list, watch]
+    verbs: [get, list, watch]
+  {{- else }}
+  - apiGroups: [pacto.trianalab.io]
+    resources: [noderuntimeobservations]
+    verbs: [delete, get, list, watch]
+  {{- end }}
   {{- if not $readOnly }}
   # The storage migration rewrites each observation stored as v1alpha1 as v1
   # through the status subresource, with its content unchanged.
