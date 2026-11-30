@@ -25,7 +25,7 @@ test.describe('WASM demo — external systems', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
   test('the Overview splits the services line and links the external systems', async ({ page }) => {
-    await page.goto('/#/fleet');
+    await page.goto('/#/fleet?showing=all');
     await page.addStyleTag({ content: WIDE_FONT });
     await openMoreDetails(page);
     const line = page.getByTestId('overview-services-line');

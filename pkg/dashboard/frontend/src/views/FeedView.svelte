@@ -16,6 +16,7 @@
   import ListPage from '../components/ListPage.svelte';
   import SegFilter from '../components/SegFilter.svelte';
   import TableToggle from '../components/TableToggle.svelte';
+  import Button from '../lib/primitives/Button.svelte';
 
   let { params = {}, refreshTick = 0 } = $props();
 
@@ -36,31 +37,22 @@
   let seq = 0;
 
   let shownKey = $state(''); // the question the changes on screen answer
-  let older = false; // the reader loaded older changes for shownKey
+  // The cursors of the pages before the one shown, and the one shown ('' is the first).
+  let before = $state.raw([]);
+  let at = '';
   async function load(k, cursor = '') {
     const [w, t] = JSON.parse(k);
     const mine = ++seq;
-    more = !!cursor;
+    more = true;
     try {
       const a = await api.fleetFeed({ window: w, type: t || undefined, cursor: cursor || undefined });
       if (mine !== seq) return;
-      if (cursor) {
-        answer = a;
-        events = [...events, ...(a.events ?? [])];
-        older = true;
-      } else if (k === shownKey && older) {
-        // A live tick over older changes the reader loaded: the new ones land in front
-        // and the rest, and where "Show more" goes next, stay (#600 P36d).
-        const have = new Set(events.map(eventKey));
-        const fresh = (a.events ?? []).filter((e) => !have.has(eventKey(e)));
-        if (fresh.length) events = [...fresh, ...events];
-        answer = keepEqual(answer, { ...a, nextCursor: answer?.nextCursor });
-      } else {
-        older = false;
-        answer = keepEqual(shownKey === k ? answer : null, a);
-        events = keepEqual(shownKey === k ? events : [], a.events ?? []);
-      }
+      // A live tick re-reads the page shown: equal answers keep their objects (#600 P36d).
+      const same = k === shownKey && cursor === at;
+      answer = keepEqual(same ? answer : null, a);
+      events = keepEqual(same ? events : [], a.events ?? []);
       shownKey = k;
+      at = cursor;
       error = null;
     } catch (e) {
       if (mine === seq) error = e;
@@ -68,7 +60,16 @@
       if (mine === seq) more = false;
     }
   }
-  $effect(() => { void refreshTick; const k = key; untrack(() => load(k)); });
+  $effect(() => {
+    void refreshTick;
+    const k = key;
+    untrack(() => {
+      if (k !== shownKey) { before = []; at = ''; }
+      load(k, at);
+    });
+  });
+  function next() { before = [...before, at]; load(key, answer.nextCursor); }
+  function previous() { const c = before.at(-1) ?? ''; before = before.slice(0, -1); load(key, c); }
 
   const counts = $derived(answer?.counts ?? {});
   const allCount = $derived(Object.values(counts).reduce((n, c) => n + c, 0));
@@ -138,8 +139,12 @@
         </ol>
       </section>
     {/each}
-    {#if answer?.nextCursor}
-      <button type="button" class="btn btn-sm fd-more" disabled={more} onclick={() => load(key, answer.nextCursor)}>Show more</button>
+    {#if answer}
+      <nav class="fd-pager" aria-label="Pages of changes">
+        <Button size="sm" disabled={more || !before.length} onclick={previous}>Previous page</Button>
+        <span class="t-meta">Page {formatCount(before.length + 1)}</span>
+        <Button size="sm" disabled={more || !answer.nextCursor} onclick={next}>Next page</Button>
+      </nav>
     {/if}
   {/snippet}
 
@@ -181,6 +186,6 @@
   .fd-tag { padding: 0 var(--sp-1); border: 1px solid var(--c-accent); border-radius: var(--radius-xs); color: var(--c-accent); }
   .fd-ty { min-inline-size: 7rem; }
   .fd-x { flex: 1 1 16rem; min-inline-size: 0; overflow-wrap: anywhere; }
-  .fd-more { align-self: flex-start; }
+  .fd-pager { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
   @media (pointer: coarse) { .fd-x { min-block-size: 44px; display: inline-flex; align-items: center; } }
 </style>

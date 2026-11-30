@@ -15,11 +15,16 @@
 
 waivers:
   - id: home-anatomy
-    gap: Home and the pages under it keep the pre-#600 anatomy (KPI tiles first, no Now live, no What Pacto did for you, no Waiting-for-you queue beside the map)
+    gap: >-
+      P37b drew Home to the mockup; two map entries disagree with the demo. home-externals maps the mockup's
+      team-scoped #/?fold=externals to #/fleet?showing=all&fold=externals, which is Home showing everything
+      (the platform lead), so the map entry wants #/fleet?fold=externals. home-security's platform row sits at
+      763px because this spec dismisses the Start here strip the mockup was measured with (about 140px) and the
+      demo routes nothing to its reader, so its Waiting for you is one line
     owner: '#600'
     phase: P37b
     expires: '2026-12-15'
-    routes: [home, home-team, home-cluster, home-security, home-externals, home-drill, me, graph, feed]
+    routes: [home-security, home-externals]
   - id: entity-anatomy
     gap: Entity pages keep the v2 anatomy (TOC rail, Identifier fold, isometric revision figure, long finding cards) instead of one header action row and folds
     owner: '#600'

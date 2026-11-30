@@ -40,7 +40,7 @@ test.describe('WCAG A/AA axe gate over product states', () => {
 
   test('Services list', async ({ page }, ti) => {
     await page.goto('/#/fleet/services');
-    await expect(page.getByRole('heading', { name: 'Every service' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: 20_000 });
     await audit(page, ti);
   });
 
@@ -131,7 +131,7 @@ test.describe('WCAG A/AA axe gate over product states', () => {
   test('LIGHT: Services list (status badges + links)', async ({ page }, ti) => {
     await lightTheme(page);
     await page.goto('/#/fleet/services');
-    await expect(page.getByRole('heading', { name: 'Every service' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: 20_000 });
     await audit(page, ti);
   });
 

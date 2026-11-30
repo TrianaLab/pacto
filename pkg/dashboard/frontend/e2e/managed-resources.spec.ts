@@ -74,7 +74,8 @@ test.describe('WASM demo — managed resources', () => {
   });
 
   test('the Overview reports the share through offerings and the map counts orders-db outside the contract', async ({ page }) => {
-    await page.goto('/#/fleet');
+    await page.goto('/#/fleet?showing=all');
+    await openCoverage(page);
     await expect(page.getByTestId('figure-match-resources')).toHaveText('Resources through offerings: 1 of 3', { timeout: T });
     await page.goto('/#/fleet/graph');
     await expect(page.getByTestId('fleet-map-summary')).toBeVisible({ timeout: T });

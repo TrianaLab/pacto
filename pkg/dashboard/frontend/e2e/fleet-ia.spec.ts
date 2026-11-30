@@ -30,7 +30,7 @@ async function entityHeading(page: Page): Promise<string> {
 test.describe('WASM demo — fleet product IA', () => {
   test('scenario 1: /fleet loads the operational overview from the product endpoint', async ({ page }) => {
     await appReady(page);
-    await page.goto('/#/fleet');
+    await page.goto('/#/fleet?showing=all');
     await expect(page.getByRole('heading', { level: 1, name: 'Home', exact: true })).toBeVisible({ timeout: 20_000 });
     // The fleet-posture distributions prove it consumed the product overview, not a
     // graph: revision-match certainty is a whole-population aggregate that only the
@@ -41,7 +41,7 @@ test.describe('WASM demo — fleet product IA', () => {
   });
 
   test('scenario 4: an overview summary tile navigates to its exact filtered view', async ({ page }) => {
-    await page.goto('/#/fleet');
+    await page.goto('/#/fleet?showing=all');
     await expect(page.getByRole('heading', { level: 1, name: 'Home', exact: true })).toBeVisible({ timeout: 20_000 });
     // The lead attention tile is always present and links to the attention list.
     await openMoreDetails(page);
@@ -51,7 +51,7 @@ test.describe('WASM demo — fleet product IA', () => {
   });
 
   test('scenario 5: a degraded source on the overview is visible and navigable', async ({ page }) => {
-    await page.goto('/#/fleet');
+    await page.goto('/#/fleet?showing=all');
     await expect(page.getByRole('heading', { level: 1, name: 'Home', exact: true })).toBeVisible({ timeout: 20_000 });
     // The demo's snapshot is partial (a source is unavailable); its chip links to the
     // source detail.

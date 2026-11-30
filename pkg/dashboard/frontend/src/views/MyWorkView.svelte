@@ -10,6 +10,10 @@
   // lead. j and k move through the list; the map follows the focused problem. When nothing
   // needs you the map dims and "All clear" is the only text. Unknown is never all clear: a
   // partial snapshot or an item Pacto cannot judge withholds it.
+  // The page follows the approved mockup (#600 P37b): Now live and What Pacto did for you
+  // on top, the queue left of the map, then the groups by attention and the folds. With
+  // nobody named (no team), it shows what needs attention across the fleet under the
+  // Waiting for you strip, which says why nothing is routed to you.
   import AgentPrompt from '../components/AgentPrompt.svelte';
   import { keepEqual } from '../lib/keepEqual.ts';
   import { untrack } from 'svelte';
@@ -23,7 +27,9 @@
   import { attentionCategoryLabel } from '../lib/entityLabels.ts';
   import { drillId } from '../lib/drill.ts';
   import { hashHref, replaceHashParams } from '../lib/hashQuery.svelte.ts';
-  import { deliveryChangeUrl, deliveryInboxUrl, fleetAttentionUrl, fleetFeedUrl, fleetSourcesUrl, hashForHref } from '../lib/router.ts';
+  import { deliveryChangeUrl, deliveryInboxUrl, fleetAttentionUrl, fleetChangesUrl, fleetFeedUrl, fleetGraphDiscoveryUrl, fleetSourcesUrl, hashForHref } from '../lib/router.ts';
+  import { hashWith } from '../lib/paging.ts';
+  import { ROUTE_REGISTRY } from '../lib/routes.ts';
   import { loadFleetMap } from '../lib/lazyFigures.ts';
   import ListPage from '../components/ListPage.svelte';
   import LazyView from '../components/LazyView.svelte';
@@ -33,8 +39,11 @@
   import WaitingStrip from '../components/WaitingStrip.svelte';
   import ProvenanceMark from '../components/ProvenanceMark.svelte';
   import { df } from '../lib/serviceCore.ts';
+  import NowLive from '../components/NowLive.svelte';
+  import PactoDid from '../components/PactoDid.svelte';
+  import HomeFolds from '../components/HomeFolds.svelte';
 
-  let { params = {}, refreshTick = 0, delivery = false } = $props();
+  let { params = {}, refreshTick = 0, delivery = false, stats = false } = $props();
 
   // Miller: three rows a group; the rest sit behind "n more", which opens them all.
   const SHOWN = 3;
@@ -176,9 +185,11 @@
 
 <svelte:window onkeydown={onKey} />
 
-<ListPage view="me" {asOf} backdrop={loaded}>
+<ListPage view="me" {asOf} backdrop={loaded} actions={[{ href: fleetChangesUrl(), label: 'Check a change', button: true }, { href: hashWith(fleetGraphDiscoveryUrl(), params), label: `${ROUTE_REGISTRY.fleet.title}, full screen` }]}>
   {#snippet chips()}<ShowingChip showing={params.showing} />{/snippet}
   {#snippet headline()}
+    <NowLive {delivery} {refreshTick} />
+    <PactoDid {stats} {refreshTick} />
     {#if !mine}<WaitingStrip {delivery} {refreshTick} />{/if}
     <div class="mw-answer" data-testid="mywork-answer">
       {#if !loaded}
@@ -203,14 +214,19 @@
 
   {#snippet figure()}
     <div class="mw" class:mw-calm={allClear}>
-      {#if loaded && flat.length && !allClear}
+      {#if loaded}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions (focusin only follows the focused row on the map) -->
         <section class="mq" aria-labelledby="mq-h" data-testid="mywork-queue" bind:this={listEl} onfocusin={onFocusIn}>
           <div class="mq-head">
-            <h2 id="mq-h" class="t-subsection-title">{mine ? 'Waiting for you' : names.size > 1 ? 'What needs these teams' : 'What needs this team'} <span class="t-meta" data-nofilter>{formatCount(pending)}</span></h2>
-            <AgentPrompt all goal={`Fix what is waiting for ${mine ? 'you' : 'these teams'}, most impactful first, and stop where a person must approve`} />
-            <p class="t-meta mq-pos" data-testid="mywork-pos">{formatCount(Math.min(cur, flat.length - 1) + 1)} of {formatCount(flat.length)} · j and k also move</p>
+            <!-- Waiting for you is the queue when Home shows your teams, else the strip above. -->
+            {#if mine}<h2 id="mq-h" class="t-subsection-title" data-landmark="waiting">Waiting for you <span class="t-meta" data-nofilter>{formatCount(pending)}</span></h2>
+            {:else}<h2 id="mq-h" class="t-subsection-title">{showing === 'all' ? 'What needs attention' : names.size > 1 ? 'What needs these teams' : 'What needs this team'} <span class="t-meta" data-nofilter>{formatCount(pending)}</span></h2>{/if}
+            {#if flat.length}
+              <AgentPrompt all goal={`Fix what is waiting for ${mine ? 'you' : showing === 'all' ? 'attention' : 'these teams'}, most impactful first, and stop where a person must approve`} />
+              <p class="t-meta mq-pos" data-testid="mywork-pos">{formatCount(Math.min(cur, flat.length - 1) + 1)} of {formatCount(flat.length)} · j and k also move</p>
+            {/if}
           </div>
+          {#if !flat.length}<p class="t-meta" data-testid="mywork-queue-clear">{allClear ? '✓ All clear: nothing waits.' : 'Nothing found that waits, but Pacto cannot tell for sure.'}</p>{/if}
           {#each groups as [k, label, rows, total, more] (k)}
             {@const base = groups.slice(0, groups.findIndex((g) => g[0] === k)).reduce((n, g) => n + Math.min(SHOWN, g[2].length), 0)}
             <section class="mq-g" aria-labelledby="mq-{k}" data-testid="mywork-{k}">
@@ -231,7 +247,7 @@
                         {#if r.cmd}<code class="mq-cmd" title="Next command: {r.cmd}{r.tool ? `; agents: ${r.tool}` : ''}">{r.cmd}</code><AgentPrompt goal={r.held ? `Prepare the decision on ${r.subject}: ${r.title}` : `Fix ${r.subject}: ${r.title}`} cli={r.cmd} tool={r.item?.nextAction?.tool ?? ''} codes={r.item?.code ? [r.item.code] : []} person={!!r.held} />{/if}
                         {#if r.item}<span class="mq-from"><ProvenanceMark label="Where {r.subject} needs attention comes from" text={whereFrom(r.item)} /></span>{/if}
                         {#if r.item?.caller}<span class="t-meta" data-field-ref="{AI}:caller">called by <a href={hashForHref(r.item.caller.href)}><bdi>{r.item.caller.label || r.item.caller.key}</bdi></a></span>{/if}
-                        {#if r.drill}<Button size="sm" href={r.drill}>Explain cause</Button>{/if}
+                        {#if r.drill}<Button size="sm" onclick={() => { location.hash = r.drill; }}>Explain cause</Button>{/if}
                         {#if r.held}<button type="button" class="btn btn-sm btn-primary" data-testid="mywork-approve" onclick={() => { deciding = r; }}>Approve</button><a class="btn btn-sm" href={r.href}>Decline or review</a>{/if}
                       </div>
                     {/if}
@@ -255,10 +271,14 @@
         why={(deciding.held.owners ?? []).length ? `The teams that may answer: ${deciding.held.owners.join(', ')}.` : ''} />
     {/if}
   {/snippet}
+
+  {#snippet folds()}
+    <HomeFolds {params} {scoped} {refreshTick} />
+  {/snippet}
 </ListPage>
 
 <style>
-  .mw-answer .page-answer { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-1); overflow-wrap: anywhere; }
+  .mw-answer .page-answer { margin: 0; overflow-wrap: anywhere; }
   .mw-clear > span[aria-hidden] { color: var(--c-ok); }
   /* The list beside the map where both fit, above it where they do not. */
   .mw { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-3); min-inline-size: 0; }

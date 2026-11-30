@@ -298,8 +298,8 @@
   function removeChip(key) { apply({ [key]: '' }); }
 </script>
 
-<Fold title="Every service" id="services" testid="service-list-fold" open={isOpen} ontoggle={(e) => { opened = e.currentTarget.open; }}
-  meta={list ? `${formatCount(total)} service${total === 1 ? '' : 's'}` : ''}>
+<Fold title="List" id="services" testid="service-list-fold" open={isOpen} ontoggle={(e) => { opened = e.currentTarget.open; }}
+  meta={list ? `fine search over ${formatCount(total)} service${total === 1 ? '' : 's'}` : 'fine search over every service'}>
   <!-- Nothing renders, and so nothing reads or waits, until the fold is open. -->
   {#if isOpen}
   <SegFilter key="services" page="soffset" label="Show" testid="services-show" options={[{ value: '', label: 'Every service' }, { value: 'problems', label: 'Needs someone' }, { value: 'inferred', label: 'Inferred' }, { value: 'linked', label: 'Linked with no Pacto' }]} />

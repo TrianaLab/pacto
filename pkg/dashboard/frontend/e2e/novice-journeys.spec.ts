@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { pickByLabelStart } from './listbox';
+import { openCoverage } from './home';
 
 // The first-time-user acceptance suite for the product-coherence migration, run in a
 // real browser against the built WASM demo (real Svelte bundle + the real dashboard API
@@ -32,7 +33,7 @@ async function boot(page: Page) {
 async function openPaymentsService(page: Page) {
   // Narrowed by name: the story's services push it off the list's first page.
   await page.goto('/#/fleet/services?text=payments-service');
-  await expect(page.getByRole('heading', { name: 'Every service' })).toBeVisible({ timeout: T });
+  await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: T });
   // By canonical key, not by label: the demo publishes same-named services in two
   // domains, so a visible name is not an identity.
   await page.locator('.sv-item a.entity-link[href$="/fleet/services/payments-service"]').first().click();
@@ -47,8 +48,8 @@ test.describe('novice journey — a first-time user reads ONE product', () => {
     await page.goto('/');
     await expect(page).toHaveURL(/#\/fleet$/, { timeout: T });
     await expect(page.getByRole('heading', { level: 1, name: 'Home', exact: true })).toBeVisible({ timeout: T });
-    // The question in the title is answered in one line straight under it.
-    await expect(page.getByTestId('overview-answer')).toBeVisible({ timeout: T });
+    // What needs attention is answered in one line under Now live and What Pacto did for you.
+    await expect(page.getByTestId('mywork-answer')).toBeVisible({ timeout: T });
     const nav = page.getByRole('navigation', { name: 'Primary' }).first();
     // The sidebar (amendments 2026-11-25l and m): Home (Needs attention is the list beside its map),
     // Build, Offerings, Delivery and Metrics, then Data sources at the bottom.
@@ -229,8 +230,9 @@ test.describe('novice journey — a first-time user reads ONE product', () => {
   // than as a healthy zero.
   test('J11: data sources are named as such and explain that degraded is not zero', async ({ page }) => {
     await boot(page);
-    await page.goto('/#/fleet');
+    await page.goto('/#/fleet?showing=all');
     // Home's sources tile names them and opens the inventory.
+    await openCoverage(page);
     await page.getByTestId('figure-sources').getByRole('link', { name: 'Data sources', exact: true }).click();
     await expect(page).toHaveURL(/#\/fleet\/sources$/, { timeout: T });
     await expect(page.getByRole('heading', { level: 1, name: 'Data sources' })).toBeVisible({ timeout: T });

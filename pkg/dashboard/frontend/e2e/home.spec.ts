@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { appReady } from './ready';
-import { openMoreDetails } from './home';
+import { openCoverage, openMoreDetails } from './home';
 
 // Home over the fleet (#600 P14): the one map, its full screen, the pillars and the
 // folded details. Every primary action and card on the page changes the route on click.
@@ -8,7 +8,7 @@ import { openMoreDetails } from './home';
 const T = 30_000;
 const home = (page: Page) => page.getByRole('heading', { level: 1, name: 'Home', exact: true });
 
-async function openHome(page: Page, hash = '#/fleet') {
+async function openHome(page: Page, hash = '#/fleet?showing=all') {
   await appReady(page, `/${hash}`);
   await expect(home(page)).toBeVisible({ timeout: T });
   await expect(page.getByTestId('fleet-map-summary')).toBeVisible({ timeout: T });
@@ -17,6 +17,7 @@ async function openHome(page: Page, hash = '#/fleet') {
 test.describe('Home over the fleet', () => {
   test('asks the question in its answer, shows no table and says the map in words', async ({ page }) => {
     await openHome(page);
+    await openCoverage(page);
     await expect(page.getByTestId('overview-answer')).toContainText(/^Is anything wrong\? /);
     await expect(page.locator('main table:visible')).toHaveCount(0);
     await expect(page.getByTestId('fleet-map-level')).toHaveText(/^Level \d, [A-Z][a-z]+: \d+ (domain|domains); /);
@@ -53,6 +54,7 @@ test.describe('Home over the fleet', () => {
     await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&showing=all&fold=services&declaration=declared$/);
 
     await openHome(page);
+    await openCoverage(page);
     await page.getByTestId('figure-sources').getByRole('link', { name: 'Data sources' }).click();
     await expect(page).toHaveURL(/#\/fleet\/sources$/);
 

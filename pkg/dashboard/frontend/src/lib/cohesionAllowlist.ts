@@ -39,7 +39,6 @@ export const COHESION_ALLOWLIST: Record<string, Record<string, number>> = {
     'components/history/JumpTo.svelte': 1,
     'sections/ConfigSection.svelte': 1,
     'views/DiffView.svelte': 1,
-    'views/FeedView.svelte': 1,
     'views/FleetEntityListView.svelte': 1,
     'views/FleetGoldenPathsView.svelte': 6,
     'views/FleetOfferingsView.svelte': 1,

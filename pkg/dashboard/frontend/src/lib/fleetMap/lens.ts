@@ -82,7 +82,7 @@ export function summary(a: FleetMapAnswer, lens: Lens): string {
     const previews = real.filter((g) => g.kind === 'previews').reduce((s, g) => s + (g.subs?.length ?? 0), 0);
     where = countOf(real.filter((g) => g.kind !== 'previews').length, 'environment') + (previews ? ` and ${countOf(previews, 'preview')}` : '');
   } else {
-    where = a.groupBy === 'team' ? countOf(real.length, 'team') : countOf(real.length, 'domain');
+    where = countOf(real.length, GROUP_NOUN[a.groupBy] ?? 'domain');
   }
   return `Showing ${countOf(n, 'service')} and ${countOf(dependencyCount(a, lens), 'dependency', 'dependencies')}, ${LENS_WORDS[lens]}, in ${where}.`;
 }
@@ -107,7 +107,7 @@ export function mapNote(a: FleetMapAnswer, asOf: (iso: string) => string): strin
   return parts.length ? `${parts.join('; ')}.` : '';
 }
 
-const GROUP_NOUN: Record<string, string> = { domain: 'domain', team: 'team', environment: 'environment' };
+const GROUP_NOUN: Record<string, string> = { domain: 'domain', team: 'team', cluster: 'cluster', environment: 'environment' };
 
 /** rankGroups is the map's groups worst first: errors, then warnings, then size. */
 export function rankGroups(a: FleetMapAnswer): MapGroup[] {

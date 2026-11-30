@@ -18,7 +18,7 @@
     view: Route['view'];
     title?: string;
     /** The header's snapshot age, poll state, landing backdrop and links (PageHeader). */
-    asOf?: string; revalidating?: boolean; backdrop?: boolean; actions?: { href: string; label: string }[];
+    asOf?: string; revalidating?: boolean; backdrop?: boolean; actions?: { href: string; label: string; button?: boolean }[];
     /** The breadcrumb above the title, the header's state (an entity's worst status part) and its eyebrow. */
     trail?: { label: string; href?: string }[]; state?: string; eyebrow?: string;
     chips?: Snippet; headline?: Snippet; context?: Snippet; figure?: Snippet;

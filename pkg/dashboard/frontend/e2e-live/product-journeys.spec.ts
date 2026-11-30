@@ -147,7 +147,7 @@ test('A: the overview reports every live data source and its health', async ({ p
 // B — inventory to a service, and the service states its reconciled dependency.
 test('B: services search reaches orders, which reconciles its checkout dependency', async ({ page }) => {
   await page.goto('/#/fleet/services');
-  await expect(page.getByRole('heading', { name: 'Every service' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible();
 
   await page.getByTestId('svc-search').fill(fixture.ordersName);
   await page.getByTestId('svc-search').press('Enter');

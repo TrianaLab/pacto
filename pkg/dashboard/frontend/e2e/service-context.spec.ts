@@ -13,7 +13,7 @@ const WIDE_FONT = '*{font-family: Verdana, "DejaVu Sans", sans-serif !important}
 async function openPaymentsService(page: Page) {
   // Narrowed by name: the story's services push it off the list's first page.
   await page.goto('/#/fleet/services?text=payments-service');
-  await expect(page.getByRole('heading', { name: 'Every service' })).toBeVisible({ timeout: T });
+  await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: T });
   const row = page.locator('.sv-item a.entity-link[href$="/fleet/services/payments-service"]').first();
   await expect(row).toBeVisible({ timeout: T });
   await row.click();

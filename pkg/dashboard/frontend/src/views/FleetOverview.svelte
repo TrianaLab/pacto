@@ -4,7 +4,7 @@
   import { formatCount } from '../lib/format.ts';
   import { snapshotKnowledge, decideViewState, allClearAllowed } from '../lib/knowledgeState.ts';
   import { splitEntryPoints, businessDomainLabel, UNKNOWN_DOMAIN, NO_DOMAIN, GAP_WORDS } from '../lib/entityLabels.ts';
-  import { fleetAttentionUrl, fleetOverviewUrl, fleetSourcesUrl, fleetServicesUrl, fleetTeamsUrl, fleetEntityListUrl, fleetDomainsUrl, fleetEntityUrl, fleetGoldenPathsUrl, fleetExternalsUrl, fleetChangesUrl, fleetGraphDiscoveryUrl, deliveryInboxUrl, hashForHref, SERVICE_FILTERS } from '../lib/router.ts';
+  import { fleetAttentionUrl, fleetOverviewUrl, fleetSourcesUrl, fleetServicesUrl, fleetTeamsUrl, fleetEntityListUrl, fleetDomainsUrl, fleetEntityUrl, fleetGoldenPathsUrl, fleetExternalsUrl, fleetChangesUrl, fleetGraphDiscoveryUrl, deliveryInboxUrl, hashForHref } from '../lib/router.ts';
   import { ownershipSegments, ownershipHrefs, readinessSegments, complianceSegments, statusHrefs, healthSegments, knowledgeSegments, KNOWLEDGE_GAPS } from '../lib/distributions.ts';
   import { createProductLoader } from '../lib/productLoader.svelte.ts';
   import { formatDateTime, formatDate } from '../lib/dateFormat.ts';
@@ -24,8 +24,6 @@
   import ShowingChip from '../components/ShowingChip.svelte';
   import WaitingStrip from '../components/WaitingStrip.svelte';
   import TeamList from '../components/TeamList.svelte';
-  import ServiceList from '../components/ServiceList.svelte';
-  import ExternalSystems from '../components/ExternalSystems.svelte';
   import HelpTip from '../components/HelpTip.svelte';
   import PostureBars from '../components/viz/PostureBars.svelte';
   import DistributionBar from '../components/viz/DistributionBar.svelte';
@@ -34,6 +32,10 @@
   import { MISSING_SECTIONS } from '../lib/fleetMap/modes.ts';
   import { replaceHashParams } from '../lib/hashQuery.svelte.ts';
   import { hashWith } from '../lib/paging.ts';
+  import NowLive from '../components/NowLive.svelte';
+  import Installations from '../components/Installations.svelte';
+  import PlatformLead from '../components/PlatformLead.svelte';
+  import HomeFolds from '../components/HomeFolds.svelte';
 
   // The operational landing page. It consumes /api/fleet/overview
   // as the single contract -- it never reconstructs the summary from the raw
@@ -50,7 +52,7 @@
   // Under the answer, the fleet's two figures and the whole fleet on one map, with what
   // needs attention listed beside it (509-S12): a #/fleet/attention link opens this page
   // with that list open and filtered. `params` is the map's state from the hash query.
-  let { refreshTick = 0, params = {}, delivery = false, portal = null } = $props();
+  let { refreshTick = 0, params = {}, delivery = false, portal = null, stats: statsOn = false, installation = null } = $props();
 
   let overview = $state(null);
   // The "How does Pacto know?" explainer opens on request: it explains, it reports nothing.
@@ -101,9 +103,6 @@
   const toggleGaps = () => replaceHashParams({ gaps: gapsShown ? null : 'all', only: null, missing: null });
   // More details keeps its open state in the URL, so a reload or Back finds it as left.
   let moreOpen = $derived(params.more === '1');
-  // The Every service fold's filters, page and Show filter, as the URL carries them.
-  const serviceParams = $derived({ ...Object.fromEntries([...SERVICE_FILTERS, 'services'].map((k) => [k, params[k] || ''])),
-    offset: params.soffset || '', limit: params.slimit || '', sort: params.ssort || '', fold: params.fold || '' });
   const setMore = (open) => { moreOpen = open; replaceHashParams({ more: open ? '1' : null }); };
   const openChecklist = () => { setMore(true); tick().then(() => document.getElementById('sec-knowledge')?.scrollIntoView({ block: 'start' })); };
   // Full screen opens the same map with the same state.
@@ -262,7 +261,7 @@
 </script>
 
 <ListPage view="fleet-overview" asOf={overview?.meta?.asOf} {revalidating} backdrop={pageState.kind === 'ready'}
-  actions={[{ href: fleetChangesUrl(), label: 'Check a change' }, { href: fullScreenHref, label: `${ROUTE_REGISTRY.fleet.title}, full screen` }]}>
+  actions={[{ href: fleetChangesUrl(), label: 'Check a change', button: true }, { href: fullScreenHref, label: `${ROUTE_REGISTRY.fleet.title}, full screen` }]}>
   <!-- A count that opens the list it counts, when there is anything in it. -->
   {#snippet cnt(v, href)}
     {#if v > 0}<a href={href}>{formatCount(v)}</a>{:else}{formatCount(v || 0)}{/if}
@@ -271,13 +270,19 @@
   <!-- Home showing everything (amendment 26g): the filter, and what waits for you on top. -->
   {#snippet chips()}<ShowingChip showing={params.showing} />{/snippet}
   {#snippet headline()}
+  <!-- Showing everything (#600 P37b): Now live, Waiting for you, the installation, then the
+       platform, what needs a decision and what Pacto did in one row; coverage folds away. -->
+  <NowLive {delivery} {refreshTick} />
   <WaitingStrip {delivery} {refreshTick} />
+  <Installations {installation} domains={overview?.summary?.byDomain ?? []} />
+  <PlatformLead {delivery} stats={statsOn} {refreshTick} {goldenPaths} sources={sourcesTotal} />
   {#if pageState.kind !== 'ready'}
     <ProductEmptyState state={pageState} noun="operational data" onRetry={load} />
   {:else}
   <!-- The answer, before anything else. The chain is an if/else on purpose: with the
        snapshot short of data we can neither call the fleet healthy NOR call it
        confirmed-empty, so the caveat replaces both claims rather than sitting above one. -->
+  <Fold title="Coverage and match" meta="what runs against its contract" open={params.fold === 'coverage'} testid="overview-coverage">
   <div class="ov-answer-block" id="ov-answer">
     {#if errorPoints.length}
       <p class="page-answer t-body" data-testid="overview-answer">{@render ask()}<strong>Yes.</strong> {errorText}.{#if whereText}{' '}{whereText}{/if}</p>
@@ -308,14 +313,12 @@
     <KnowledgeBanner {knowledge} noun="overview" sources={overview.meta?.sources || []} tone={knowledge.level === 'unavailable' ? 'warn' : ''} />
     {#if refreshError}<StaleRefreshNotice noun="overview" onRetry={load} />{/if}
   </div>
+  {@render kpis()}
+  </Fold>
   {/if}
   {/snippet}
 
-  {#snippet figure()}
-  {#if pageState.kind === 'ready'}
-  <!-- The fleet's figures, then the whole fleet on one map with what needs attention and
-       the decisions beside it. -->
-  <section class="ov-map" id="sec-map" aria-label="Every service on one map" data-testid="overview-map">
+  {#snippet kpis()}
     <div class="ov-kpis">
       <LazyView load={loadFleetFigures} match={s.match ?? null} contracts={completeness} {stats}
         {gapsShown} onmatch={toggleGaps} oncompleteness={openChecklist} />
@@ -331,15 +334,17 @@
         {/if}
       </div>
     </div>
+  {/snippet}
+
+  {#snippet figure()}
+  {#if pageState.kind === 'ready'}
+  <!-- The fleet's figures, then the whole fleet on one map with what needs attention and
+       the decisions beside it. -->
+  <section class="ov-map" id="sec-map" aria-label="Every service on one map" data-testid="overview-map">
     <!-- The canvas's own block size (FleetMap .fm), held while the map loads. -->
     <LazyView load={loadFleetMap} reserve="min(clamp(420px, calc(100dvh - 300px), 1100px), calc(100dvh - 4rem))" variant="embedded" {params} {delivery} />
     <!-- Grouped by team, every team is one search away (the Owners list, folded in, P23). -->
     {#if params.groupBy === 'team'}<TeamList {refreshTick} />{/if}
-    <!-- Every service and every external system, collapsed for fine search (the Services
-         and external lists, folded in, P24); a list filter in the URL opens its fold. -->
-    <ServiceList {...serviceParams} {refreshTick} />
-    <ExternalSystems xq={params.xq || ''} klass={params.class || ''} outsideContract={params.outsideContract || ''}
-      xoffset={params.xoffset || ''} xsort={params.xsort || ''} fold={params.fold || ''} {refreshTick} />
   </section>
   {/if}
   {/snippet}
@@ -382,8 +387,10 @@
       </ul>
     </article>
   {/snippet}
+  {#snippet folds()}
+  <HomeFolds {params} {refreshTick} />
   {#if pageState.kind === 'ready'}
-  <section class="ov-pillars" aria-labelledby="ov-pillars-h">
+  <section class="ov-pillars" aria-labelledby="ov-pillars-h" data-landmark="contracts-give">
     <h2 id="ov-pillars-h" class="visually-hidden">What the contracts give you</h2>
     {#if portal}
       <!-- With the organization's portal configured, the Overview leads with what a
@@ -404,7 +411,6 @@
   </section>
   {/if}
 
-  {#snippet folds()}
   {#if pageState.kind === 'ready'}
   <Fold title="More details" meta="where, posture, health, ownership, completeness, sources and evidence" open={moreOpen} testid="overview-more"
     ontoggle={(e) => { if (e.currentTarget.open !== moreOpen) setMore(e.currentTarget.open); }}>

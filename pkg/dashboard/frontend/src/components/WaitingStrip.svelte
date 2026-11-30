@@ -38,7 +38,7 @@
   const anyone = $derived(names.size > 0);
 </script>
 
-<section class="wfy" aria-labelledby="wfy-h" data-testid="waiting-for-you">
+<section class="wfy" aria-labelledby="wfy-h" data-landmark="waiting" data-testid="waiting-for-you">
   <h2 id="wfy-h" class="t-label">Waiting for you {#if loaded && anyone}<span class="t-meta" data-nofilter>{total}</span>{/if}</h2>
   {#if !loaded}
     <p class="t-meta" role="status">Reading what waits for you…</p>

@@ -15,7 +15,7 @@ const WIDTHS = [320, 375, 1280];
 // service detail (the same component), so service detail exercises the entity-page layout.
 const ROUTES: Array<{ hash: string; ready: (p: Page) => Promise<unknown> }> = [
   { hash: '#/fleet', ready: (p) => expect(p.getByTestId('fleet-map-summary')).toBeVisible({ timeout: 20_000 }) },
-  { hash: '#/fleet/services', ready: (p) => expect(p.getByRole('heading', { name: 'Every service' })).toBeVisible({ timeout: 20_000 }) },
+  { hash: '#/fleet/services', ready: (p) => expect(p.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: 20_000 }) },
   { hash: '#/fleet/attention', ready: (p) => expect(p.getByTestId('fleet-map-rail')).toBeVisible({ timeout: 20_000 }) },
   { hash: '#/fleet/owners/team%3Acatalog-team', ready: (p) => expect(p.getByTestId('team-card')).toBeVisible({ timeout: 20_000 }) },
   { hash: '#/fleet/sources', ready: (p) => expect(p.getByRole('heading', { level: 1, name: 'Data sources' })).toBeVisible({ timeout: 20_000 }) },
@@ -143,7 +143,7 @@ test('copy and chip-remove buttons stay within the window @390px', async ({ page
   await page.setViewportSize({ width: 390, height: 844 });
   const long = 'a-very-long-filter-value-that-keeps-going-well-past-the-edge-of-a-phone';
   await page.goto(`/#/fleet/services?text=${long}&domain=${long}`);
-  await expect(page.getByRole('heading', { name: 'Every service' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: 20_000 });
   await page.goto('/#/fleet/services/payments-service');
   await expect(page.locator('.ev-body')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('entity-identifier').locator('summary').click();

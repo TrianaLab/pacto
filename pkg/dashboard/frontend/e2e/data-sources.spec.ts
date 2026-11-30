@@ -67,7 +67,7 @@ async function openList(page: Page) {
 
 test.describe('the overview leads to the data sources', () => {
   test('data sources are a section of Home, with one way in', async ({ page }) => {
-    await boot(page, '#/fleet');
+    await boot(page, '#/fleet?showing=all');
     const band = await overviewSources(page);
 
     // A section, not a caption: its own heading, and the section is labelled by it.
@@ -85,7 +85,7 @@ test.describe('the overview leads to the data sources', () => {
   });
 
   test('the overview counts the whole source population once, and names the sources', async ({ page }) => {
-    await boot(page, '#/fleet');
+    await boot(page, '#/fleet?showing=all');
     const band = await overviewSources(page);
     // The trust figure counts the sources by state (one carrier per fact, L3), so the
     // section states no second tally; its chips name the sources and agree with the
@@ -106,7 +106,7 @@ test.describe('the overview leads to the data sources', () => {
   });
 
   test('a source chip lands on that exact source, not on a filtered list of it', async ({ page }) => {
-    await boot(page, '#/fleet');
+    await boot(page, '#/fleet?showing=all');
     const band = await overviewSources(page);
     const chip = band.locator('a.sh-chip', { hasText: 'edge-cluster' });
     await expect(chip).toHaveAttribute('href', '#/fleet/sources/edge-cluster');
@@ -118,7 +118,7 @@ test.describe('the overview leads to the data sources', () => {
 
 test.describe('overview to inventory to source and back', () => {
   test('the whole path walks, and every step knows where it is', async ({ page }) => {
-    await boot(page, '#/fleet');
+    await boot(page, '#/fleet?showing=all');
 
     // 1. Overview -> inventory.
     await (await overviewSources(page)).getByRole('link', { name: 'View all data sources' }).click();

@@ -3670,16 +3670,22 @@ function deliveryClustersRoute(hash: string, ready: string): (page: Page) => Pro
 export const ROUTES: Route[] = [
   { name: 'overview', hash: '#/fleet' },
   // Home over the fleet (#600 P14): its folded details and its table view opened.
-  { name: 'overview more details', hash: '#/fleet?more=1' },
+  { name: 'overview more details', hash: '#/fleet?showing=all&more=1' },
+  // Home to the approved mockup (#600 P37b): showing everything (the platform lead and the
+  // coverage fold), grouped by cluster, the Security lens and the coverage fold open.
+  { name: 'home showing everything', hash: '#/fleet?showing=all' },
+  { name: 'home by cluster', hash: '#/fleet?groupBy=cluster' },
+  { name: 'home security lens', hash: '#/fleet?showing=all&lens=security' },
+  { name: 'home coverage open', hash: '#/fleet?showing=all&fold=coverage' },
   {
     name: 'overview table view', open: async (page) => {
-      await page.goto('/#/fleet');
+      await page.goto('/#/fleet?showing=all');
       await page.getByTestId('overview-table').getByRole('button').click();
       await expect(page.getByTestId('overview-by-domain')).toBeVisible({ timeout: 30_000 });
       await page.evaluate(() => window.scrollTo(0, 0)); // the click scrolled the table into view; the gate reads from the top
     },
   },
-  { name: 'overview watched namespaces', open: async (page) => { await page.addInitScript(() => { (window as unknown as { __scoped?: boolean }).__scoped = true; }); await page.goto('/#/fleet'); await page.reload(); } }, // reload: the init script only runs on a new document
+  { name: 'overview watched namespaces', open: async (page) => { await page.addInitScript(() => { (window as unknown as { __scoped?: boolean }).__scoped = true; }); await page.goto('/#/fleet?showing=all'); await page.reload(); } }, // reload: the init script only runs on a new document
   // The Services list folded into Home grouped by domain (#600 P24): its old URL opens
   // Home with Every service open, and its Show filter at Needs someone.
   { name: 'services, now Home by domain', hash: '#/fleet/services' },

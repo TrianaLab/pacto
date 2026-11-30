@@ -120,7 +120,8 @@
 
   {#if actions.length}
     <div class="page-hd-actions">
-      {#each actions as act}<a class="page-hd-action" href={act.href} target={act.external ? '_blank' : undefined} rel={act.external ? 'noopener noreferrer' : undefined} data-testid={act.external ? 'portal-link' : undefined}>{act.label}</a>{/each}
+      <!-- A page action is a link; one marked button opens its page from a button, as the mockup draws it. -->
+      {#each actions as act}{#if act.button}<button type="button" class="page-hd-action" onclick={() => { location.hash = act.href; }}>{act.label}</button>{:else}<a class="page-hd-action" href={act.href} target={act.external ? '_blank' : undefined} rel={act.external ? 'noopener noreferrer' : undefined} data-testid={act.external ? 'portal-link' : undefined}>{act.label}</a>{/if}{/each}
     </div>
   {/if}
 
@@ -154,5 +155,6 @@
     padding: 4px 12px; border-radius: var(--radius-sm);
     min-height: var(--touch-min); display: inline-flex; align-items: center;
   }
+  button.page-hd-action { font: inherit; font-size: var(--text-sm); cursor: pointer; }
   .page-hd-action:hover { border-color: var(--c-accent); }
 </style>

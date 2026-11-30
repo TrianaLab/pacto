@@ -24,7 +24,7 @@ const listTotal = (page: Page) => page.evaluate(() => {
 });
 
 async function overview(page: Page) {
-  await appReady(page, '/#/fleet');
+  await appReady(page, '/#/fleet?showing=all');
   await page.addStyleTag({ content: WIDE_FONT });
   await openMoreDetails(page);
   await expect(page.locator('#sec-health')).toBeVisible({ timeout: T });

@@ -51,7 +51,7 @@ export async function settle(page: Page): Promise<void> {
 export async function openMermaidDoc(page: Page) {
   // Narrowed by name: the story's services push it off the list's first page.
   await page.goto('/#/fleet/services?text=payments-service');
-  await expect(page.getByRole('heading', { name: 'Every service' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: 20_000 });
   await page.locator('.sv-item a.entity-link[href$="/fleet/services/payments-service"]').first().click();
   await expect(page).toHaveURL(/#\/fleet\/services\/payments-service$/);
   // 2.1.1 is published but not deployed, so it is not in the in-use list the page

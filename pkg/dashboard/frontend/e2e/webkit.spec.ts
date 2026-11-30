@@ -51,7 +51,7 @@ async function walk(page: Page, info: TestInfo) {
 
   await test.step('the engine boots and the Overview renders', async () => {
     await page.goto('/');
-    await expect(page.getByTestId('overview-answer')).toBeVisible({ timeout: T });
+    await expect(page.getByTestId('mywork-answer')).toBeVisible({ timeout: T });
     await fits(page, at('Overview'));
   });
 
@@ -132,7 +132,7 @@ test('the demo engine boots at a desktop viewport in WebKit', async ({ browser }
   const page = await ctx.newPage();
   const errors = await watch(page);
   await page.goto('/');
-  await expect(page.getByTestId('overview-answer')).toBeVisible({ timeout: T });
+  await expect(page.getByTestId('mywork-answer')).toBeVisible({ timeout: T });
   expect(engineFailures(errors)).toEqual([]);
   await ctx.close();
 });

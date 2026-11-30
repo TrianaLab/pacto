@@ -70,13 +70,21 @@ describe('FeedView', () => {
     expect(target.querySelector('[data-testid="feed-unread"]')?.textContent).toBe('Delivery history could not be read: forbidden');
   });
 
-  it('Show more reads the next page and keeps the first', async () => {
-    feedFn.mockResolvedValueOnce(answer({ nextCursor: 'c2' })).mockResolvedValueOnce(answer({ events: [ev('2026-11-24T10:00:00Z', 'status', 'billing turned unknown')] }));
+  it('pages through the changes with Previous page and Next page', async () => {
+    feedFn.mockResolvedValueOnce(answer({ nextCursor: 'c2' })).mockResolvedValueOnce(answer({ events: [ev('2026-11-24T10:00:00Z', 'status', 'billing turned unknown')] }))
+      .mockResolvedValueOnce(answer({ nextCursor: 'c2' }));
     await view();
-    (target.querySelector('.fd-more') as HTMLButtonElement).click();
-    for (let i = 0; i < 5; i++) await Promise.resolve();
-    flushSync();
+    const btn = (name: string) => [...target.querySelectorAll('button')].find((b) => b.textContent === name) as HTMLButtonElement;
+    const settle = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); flushSync(); };
+    expect(btn('Previous page').disabled).toBe(true);
+    btn('Next page').click();
+    await settle();
     expect(feedFn.mock.calls[1][0]).toMatchObject({ cursor: 'c2' });
-    expect(target.querySelectorAll('[data-testid="feed-event"]')).toHaveLength(4);
+    expect(target.querySelectorAll('[data-testid="feed-event"]')).toHaveLength(1);
+    expect(btn('Next page').disabled).toBe(true);
+    btn('Previous page').click();
+    await settle();
+    expect(feedFn.mock.calls[2][0].cursor).toBeUndefined();
+    expect(btn('Previous page').disabled).toBe(true);
   });
 });

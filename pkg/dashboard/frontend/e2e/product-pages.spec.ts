@@ -23,7 +23,7 @@ async function boot(page: Page) {
 async function openPaymentsService(page: Page) {
   // Narrowed by name: the story's services push it off the list's first page.
   await page.goto('/#/fleet/services?text=payments-service');
-  await expect(page.getByRole('heading', { name: 'Every service' })).toBeVisible({ timeout: T });
+  await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: T });
   // By canonical key, not by label: the demo publishes same-named services in two
   // domains, so a visible name is not an identity.
   const row = page.locator('.sv-item a.entity-link[href$="/fleet/services/payments-service"]').first();
@@ -46,17 +46,17 @@ test.describe('WASM demo — product pages', () => {
     await expect(page.locator('.cp-panel [role="option"]').filter({ hasText: / service$/ }).first()).toBeVisible({ timeout: T });
     await page.getByRole('option', { name: /^Services/ }).click();
     await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&showing=all&fold=services/);
-    await expect(page.getByRole('heading', { name: 'Every service' })).toBeVisible({ timeout: T });
+    await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: T });
     // The backend emits /fleet/services for EntryPointServices; the router resolves it.
     await page.goto('/#/fleet/services');
-    await expect(page.getByRole('heading', { name: 'Every service' })).toBeVisible({ timeout: T });
+    await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: T });
     await expect(page.locator('.sv-item').first()).toBeVisible({ timeout: T });
   });
 
   test('L3/L20: a service filter survives reload and browser back restores it', async ({ page }) => {
     await boot(page);
     await page.goto('/#/fleet/services');
-    await expect(page.getByRole('heading', { name: 'Every service' })).toBeVisible({ timeout: T });
+    await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: T });
     // Apply a compliance-status filter; it lives in the URL.
     await pickOption(page.getByLabel('Filter by compliance status'), 'Compliant');
     await expect(page).toHaveURL(/status=Compliant/, { timeout: T });

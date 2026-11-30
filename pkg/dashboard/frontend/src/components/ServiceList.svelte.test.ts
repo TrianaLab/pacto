@@ -679,7 +679,7 @@ describe('ServiceList — Show filter and the fold on Home (#600 P24)', () => {
     const opened = mountView({ services: 'problems' });
     await vi.waitFor(() => expect(rows(opened.target).length).toBe(1));
     expect(entitiesFn).toHaveBeenLastCalledWith(expect.objectContaining({ kinds: ['service'], needsSomeone: true }));
-    expect(opened.target.querySelector('[data-testid="service-list-fold"] .fold-meta')?.textContent).toBe('7 services');
+    expect(opened.target.querySelector('[data-testid="service-list-fold"] .fold-meta')?.textContent).toBe('fine search over 7 services');
     unmount(opened.component); document.body.removeChild(opened.target);
   });
 

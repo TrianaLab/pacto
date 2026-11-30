@@ -246,11 +246,11 @@ describe('FleetMap', () => {
     expect(pressed(target, 'Group by')).toEqual(['Domain']);
     expect(pressed(target, 'Show')).toEqual(['Both']);
     expect(target.querySelector('[data-testid="fleet-map-summary"]')?.textContent).toMatch(/^Showing 8 services and 3 dependencies, expected and observed, in 2 domains\. Level 2, Names: 2 domains; worst: Payments ✕2 ▲3\. As of .+\.$/);
-    button(target, 'Owner team').click();
+    button(target, 'Team').click();
     flushSync();
     expect(onparams).toHaveBeenLastCalledWith({ groupBy: 'team' });
     await vi.waitFor(() => expect(map).toHaveBeenLastCalledWith({ groupBy: 'team', environment: undefined }));
-    expect(pressed(target, 'Group by')).toEqual(['Owner team']);
+    expect(pressed(target, 'Group by')).toEqual(['Team']);
     button(target, 'Expected').click();
     flushSync();
     expect(onparams).toHaveBeenLastCalledWith({ lens: 'expected' });

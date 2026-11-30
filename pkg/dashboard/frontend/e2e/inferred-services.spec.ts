@@ -17,7 +17,7 @@ const INFERRED = 7;
 test.describe('WASM demo: inferred services', () => {
   test('the Overview segment counts them and lands on the Services list filtered to them', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await appReady(page, '/#/fleet');
+    await appReady(page, '/#/fleet?showing=all');
     await openMoreDetails(page);
 
     const line = page.getByTestId('overview-services-line');

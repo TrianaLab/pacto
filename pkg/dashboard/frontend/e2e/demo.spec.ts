@@ -157,7 +157,7 @@ test.describe('WASM dashboard demo — workflows', () => {
     await page.goto('/#/services');
     await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&showing=all&fold=services$/, { timeout: 20_000 });
     // The product Services page renders (its h1), never the legacy ServiceListView.
-    await expect(page.getByRole('heading', { name: 'Every service' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: 20_000 });
   });
 
   test('M3: the legacy standalone Graph canonicalizes to the Operational Graph', async ({ page }) => {
@@ -208,7 +208,7 @@ test.describe('WASM dashboard demo — workflows', () => {
     await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&showing=all&fold=services$/, { timeout: 20_000 });
     await page.reload();
     await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&showing=all&fold=services$/, { timeout: 20_000 });
-    await expect(page.getByRole('heading', { name: 'Every service' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: 20_000 });
   });
 
   test('M7: Back does not bounce between a legacy URL and its product canonical', async ({ page }) => {
@@ -356,7 +356,7 @@ test.describe('WASM dashboard demo — workflows', () => {
     // the brand has adopted the canonical fleet home rather than the transient legacy
     // fallback the documented capability policy uses while capabilities are unresolved.
     // Home holds the services list now (#600 P24): its fold drawn is the fleet signal.
-    await expect(page.getByRole('heading', { name: 'Every service' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: 20_000 });
     await page.locator('.navbar-brand').first().click();
     await expect(page).toHaveURL(/#\/fleet$/); // the canonical fleet home, not the legacy #/
     await expect(page.getByRole('heading', { name: 'Needs attention' })).toBeVisible({ timeout: 20_000 });

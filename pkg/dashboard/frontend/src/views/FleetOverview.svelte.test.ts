@@ -837,7 +837,8 @@ describe('FleetOverview — Home over the fleet (#600 P14)', () => {
     expect(target.querySelector('[data-testid="overview-answer"] .ov-q')?.textContent).toBe('Is anything wrong?');
     const actions = [...target.querySelectorAll('.page-hd-action')].map((a) => [a.textContent, a.getAttribute('href')]);
     // Full screen keeps the map's state and leaves the page's own fold out.
-    expect(actions).toEqual([['Check a change', '#/fleet/changes'], ['Fleet map, full screen', '#/fleet/graph?groupBy=team']]);
+    // Check a change is a button, as the mockup draws it, that opens Change analysis.
+    expect(actions).toEqual([['Check a change', null], ['Fleet map, full screen', '#/fleet/graph?groupBy=team']]);
     unmount(component); document.body.removeChild(target);
   });
 

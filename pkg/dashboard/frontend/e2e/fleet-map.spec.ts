@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { listboxOptions, pickOption } from './listbox';
 import AxeBuilder from '@axe-core/playwright';
 import { gateMode, toggleSidebar } from './layoutGate';
-import { openMoreDetails } from './home';
+import { openCoverage, openMoreDetails } from './home';
 
 // The fleet map on the narrative demo (509-S12): the Overview leads with it, the
 // Operational graph is the same map full screen, and a service focus is its left-to-right
@@ -25,7 +25,7 @@ async function idle(page: Page) {
 const view = (page: Page) => page.evaluate(() => (window as unknown as { __fleetMap: Hooks }).__fleetMap.view());
 
 /** openMap opens a hash and waits for the engine, the map's answer and the end of motion. */
-async function openMap(page: Page, hash = '#/fleet') {
+async function openMap(page: Page, hash = '#/fleet?showing=all') {
   await page.goto(`/${hash}`);
   await page.evaluate(() => (window as unknown as { __pactoReady?: Promise<void> }).__pactoReady);
   await expect(page.getByTestId('fleet-map-summary')).toBeVisible({ timeout: T });
@@ -39,6 +39,7 @@ test.describe('fleet map', () => {
   test('the Overview leads with the map, its two figures and the attention rail', async ({ page }) => {
     await openMap(page);
     await expect(page.getByRole('heading', { level: 1 }).filter({ hasText: /^Home$/ })).toBeVisible();
+    await openCoverage(page);
     await expect(page.getByTestId('figure-match')).toBeVisible();
     await expect(page.getByTestId('figure-completeness')).toBeVisible();
     await expect(canvas(page)).toBeVisible();
@@ -62,7 +63,7 @@ test.describe('fleet map', () => {
     expect(await view(page), 'the Observed lens keeps the camera').toEqual(before);
 
     const group = page.getByRole('group', { name: 'Group by' });
-    await group.getByRole('button', { name: 'Owner team' }).click();
+    await group.getByRole('button', { name: 'Team', exact: true }).click();
     await expect(page).toHaveURL(/groupBy=team/);
     await expect(page.getByTestId('fleet-map-summary')).toContainText('team');
     await group.getByRole('button', { name: 'Environment' }).click();
@@ -71,7 +72,7 @@ test.describe('fleet map', () => {
     // Back restores the previous view's state from the hash.
     await page.goBack();
     await expect(page).toHaveURL(/groupBy=team/);
-    await expect(group.getByRole('button', { name: 'Owner team' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(group.getByRole('button', { name: 'Team', exact: true })).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('Find focuses a service and Escape returns to the whole fleet', async ({ page }) => {
@@ -188,6 +189,7 @@ test.describe('fleet map', () => {
         for (const v of r.violations) problems.push(`${at}: axe ${v.id} on ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`);
       };
       await openMap(page);
+      await openCoverage(page);
       // The match tile shows the gaps on the map, with a chip per kind of gap.
       await page.getByTestId('figure-match').getByRole('button').first().click();
       await expect(page).toHaveURL(/gaps=all/);

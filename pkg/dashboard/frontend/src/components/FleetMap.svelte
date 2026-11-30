@@ -28,7 +28,7 @@
   import DomainLinks from './DomainLinks.svelte';
   import Listbox from '../lib/primitives/Listbox.svelte';
   import { edgeTip, focusView, hitFocus, layoutFocus, renderFocus, type EdgeTip, type FocusAnswer, type FocusFrame, type FocusLayout } from '../lib/fleetMap/focus';
-  import { fleetEntityUrl } from '../lib/router';
+  import { fleetClusterUrl, fleetEntityUrl } from '../lib/router';
   import { MOTION, prefersReducedMotion } from '../lib/motion';
   import { FleetMapStore, type GroupBy, type MapScope } from '../lib/fleetMap/store.svelte';
   import { LENSES, attentionWords, groupCount, levelSummary, mapNote, rankGroups, summary, type Lens } from '../lib/fleetMap/lens';
@@ -59,8 +59,8 @@
     scoped = {},
   }: { variant?: 'embedded' | 'full'; params?: Record<string, string>; store?: FleetMapStore; onparams?: (patch: Patch) => void; delivery?: boolean; scoped?: MapScope } = $props();
 
-  const GROUPINGS: readonly GroupBy[] = ['domain', 'team', 'environment'];
-  const GROUP_WORDS: Record<GroupBy, string> = { domain: 'Domain', team: 'Owner team', environment: 'Environment' };
+  const GROUPINGS: readonly GroupBy[] = ['domain', 'team', 'cluster', 'environment'];
+  const GROUP_WORDS: Record<GroupBy, string> = { domain: 'Domain', team: 'Team', cluster: 'Cluster', environment: 'Environment' };
   const LENS_WORDS: Record<Lens, string> = { both: 'Both', expected: 'Expected', observed: 'Observed' };
   const GAP_WORDS: Record<GapKind, [string, readonly number[], string]> = {
     'expected-only': ['Expected, not observed', EDGE_DASH.expectedOnly, '--c-info'],
@@ -69,7 +69,11 @@
   };
   // The view's state: the hash query, overridden by the toolbar until the page passes new params.
   let q = $derived<Record<string, string>>({ ...params });
-  const groupBy = $derived<GroupBy>((GROUPINGS as readonly string[]).includes(q.groupBy) ? (q.groupBy as GroupBy) : 'domain');
+  // owner is the older name of the team grouping, kept so its links still open it.
+  const groupBy = $derived<GroupBy>(q.groupBy === 'owner' ? 'team' : (GROUPINGS as readonly string[]).includes(q.groupBy) ? (q.groupBy as GroupBy) : 'domain');
+  // The Security lens (lens=security): Pacto reads no vulnerability source yet, so it says
+  // every service's security is unknown, never fine.
+  const security = $derived(q.lens === 'security');
   // A host that does not pass the lens leaves it to the page store, so the map and
   // every other figure on the page read one lens.
   const lens = $derived<Lens>((LENSES as readonly string[]).includes(q.lens) ? (q.lens as Lens) : pageFilters.lens);
@@ -574,9 +578,10 @@
   const levelText = $derived(answer ? levelSummary(answer, lvl, LEVEL_NAMES[lvl]) : '');
   const ranked = $derived(answer ? rankGroups(answer) : []);
   const LIST_SHOWN = 7;
-  const LIST_TITLE: Record<GroupBy, string> = { domain: 'Domains', team: 'Teams', environment: 'Environments' };
+  const LIST_TITLE: Record<GroupBy, string> = { domain: 'Domains', team: 'Teams', cluster: 'Clusters', environment: 'Environments' };
   const groupHref = (g: (typeof groups)[number]) =>
-    g.kind === 'domain' ? fleetEntityUrl('domain', g.key) : g.kind === 'team' ? fleetEntityUrl('owner', g.key) : '';
+    g.kind === 'domain' ? fleetEntityUrl('domain', g.key) : g.kind === 'team' ? fleetEntityUrl('owner', g.key)
+      : g.kind === 'cluster' && g.label !== 'Unnamed cluster' ? fleetClusterUrl(g.label) : '';
   const live = $derived(
     layout ? `Focus on ${layout.focus.name}: ${callWords(layout.callers, layout.callees)}. Escape returns to the whole fleet.`
       : selected ? `Selected ${selected.node.label || selected.node.name}${selected.node.outsideContract ? `, ${outsideWords(selected.node.outsideContract)}` : ''}. Enter opens it, Escape clears the selection.`
@@ -675,6 +680,7 @@
     {/each}
   </div>
   <button type="button" class="fm-toggle" aria-pressed={mode?.kind === 'problems'} onclick={() => setMode(mode?.kind === 'problems' ? null : { kind: 'problems' })}>Only problems</button>
+  <button type="button" class="fm-toggle" aria-pressed={security} onclick={() => set({ lens: security ? null : 'security' })}>Security</button>
   {#if groupBy !== 'environment'}
     <span class="fm-env" role="presentation" onfocusin={() => store.loadEnvironments()} onpointerenter={() => store.loadEnvironments()}>
       <span aria-hidden="true">Environment</span>
@@ -687,6 +693,12 @@
     </span>
   {/if}
 </div>
+{#if security}
+  <div class="fm-modebar" data-testid="fleet-map-security">
+    <p><b>Security.</b> No source reports vulnerabilities to Pacto here, so the security of every service is unknown.</p>
+    <button type="button" class="fm-clear" onclick={() => set({ lens: null })}>Show everything</button>
+  </div>
+{/if}
 {#if answer}<p class="fm-summary" data-testid="fleet-map-summary">{summary(answer, shown)}{#if levelText && !layout}{' '}<span data-testid="fleet-map-level">{levelText}</span>{/if}{#if note}{' '}<span class="fm-note" data-testid="fleet-map-note">{note}</span>{/if}</p>{/if}
 {#if layout}
   <div class="fm-modebar" data-testid="fleet-map-focus">
@@ -838,9 +850,14 @@
     </li>
   {/each}
 {/snippet}
-{#if ranked.length && !layout}
+<!-- The groups by attention stay under a focused map too, as the mockup draws them. -->
+{#if ranked.length}
   <section class="fm-list" aria-labelledby="fm-list-h" data-testid="fleet-map-list">
-    <h2 id="fm-list-h" class="t-subsection-title">{LIST_TITLE[answer?.groupBy as GroupBy] ?? 'Groups'} by attention</h2>
+    <!-- The parity map names the list by its grouping (data-landmark is a literal). -->
+    {#if answer?.groupBy === 'domain'}<h2 id="fm-list-h" class="t-subsection-title" data-landmark="by-domain">Domains by attention</h2>
+    {:else if answer?.groupBy === 'team'}<h2 id="fm-list-h" class="t-subsection-title" data-landmark="by-team">Teams by attention</h2>
+    {:else if answer?.groupBy === 'cluster'}<h2 id="fm-list-h" class="t-subsection-title" data-landmark="by-cluster">Clusters by attention</h2>
+    {:else}<h2 id="fm-list-h" class="t-subsection-title">{LIST_TITLE[answer?.groupBy as GroupBy] ?? 'Groups'} by attention</h2>{/if}
     <ol>{@render rows(ranked.slice(0, LIST_SHOWN))}</ol>
     {#if ranked.length > LIST_SHOWN && answer?.groupBy === 'domain'}
       <!-- Every domain is one click away: the Domains list folded in here (P25). -->

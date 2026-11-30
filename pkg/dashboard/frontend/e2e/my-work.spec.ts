@@ -56,9 +56,10 @@ test.describe('Home showing a team', () => {
     // Emptying the filter goes back to the role default: everything for a reader with no team.
     await pickOption(page.getByTestId('showing-chip').getByRole('combobox', { name: 'Showing:', exact: true }), '');
     await expect(page).toHaveURL(/#\/fleet$/, { timeout: T });
-    await expect(page.getByTestId('overview-answer')).toBeVisible({ timeout: T });
+    // The role default for a reader with no team is what needs attention across the
+    // fleet under Waiting for you (#600 P37b); Showing: Everything leads with the platform.
+    await expect(page.getByTestId('mywork-answer')).toBeVisible({ timeout: T });
     await expect(page.getByTestId('waiting-for-you')).toBeVisible();
-    await expect(page.getByTestId('mywork-answer')).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => (window as unknown as { __maps: string[] }).__maps.some((p) => !p.includes('scope='))), { timeout: T }).toBe(true);
   });
 
@@ -78,11 +79,12 @@ test.describe('Home showing a team', () => {
     await expect(decide).toHaveCount(0, { timeout: T });
   });
 
-  test('with every source current, a team that owns nothing broken sees the dimmed map and All clear, nothing else', async ({ page }) => {
+  test('with every source current, a team that owns nothing broken sees the dimmed map and All clear', async ({ page }) => {
     await asTeam(page, 'team:team/payments', false, true);
     await expect(page.getByTestId('mywork-all-clear')).toBeVisible({ timeout: T });
     await expect(page.getByTestId('mywork-all-clear')).toContainText(/All clear\s*· as of/);
-    await expect(page.getByTestId('mywork-queue')).toHaveCount(0);
+    // Waiting for you stays on Home and says so (#600 P37b).
+    await expect(page.getByTestId('mywork-queue-clear')).toContainText('All clear');
     await expect(page.locator('.mw.mw-calm')).toHaveCount(1);
   });
 });

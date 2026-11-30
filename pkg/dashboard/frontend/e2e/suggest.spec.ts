@@ -44,7 +44,7 @@ function installFetchGate(): void {
 
 async function openServices(page: Page) {
   await page.goto('/#/fleet/services');
-  await expect(page.getByRole('heading', { name: 'Every service' })).toBeVisible({ timeout: T });
+  await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: T });
 }
 
 const searchBox = (page: Page) => page.getByTestId('svc-search');

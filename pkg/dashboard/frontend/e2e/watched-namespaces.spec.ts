@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { appReady } from './ready';
-import { openMoreDetails } from './home';
+import { openCoverage, openMoreDetails } from './home';
 
 /**
  * A fleet read from a namespace list (controller.watchNamespaces, `pacto dashboard
@@ -41,7 +41,8 @@ function installScope(scope: { namespaces: string[]; unreadable: string[]; total
 
 async function openOverview(page: Page, namespaces: string[], unreadable: string[] = [], total?: number) {
   await page.addInitScript(installScope, { namespaces, unreadable, total });
-  await appReady(page, '/#/fleet');
+  await appReady(page, '/#/fleet?showing=all');
+  await openCoverage(page);
   await expect(page.getByTestId('overview-answer')).toBeVisible({ timeout: T });
   await openMoreDetails(page);
 }

@@ -131,6 +131,7 @@ export type MeAnswer = GetResponse<'/api/me'>;
 /** Who delivery classifies the caller as, with the published team rule. */
 export type DeliveryCaller = GetResponse<'/api/delivery/caller'>;
 export type DeliveryInbox = GetResponse<'/api/delivery/inbox'>;
+export type DeliveryInflight = GetResponse<'/api/delivery/inflight'>;
 export type DeliveryEnvironments = GetResponse<'/api/delivery/environments'>;
 export type DeliveryAutonomy = GetResponse<'/api/delivery/autonomy'>;
 export type DeliveryPublished = GetResponse<'/api/delivery/published'>;
@@ -675,6 +676,8 @@ export const api = {
   // kubeconfig user of a local dashboard. The apiserver decides. ──
   /** Who delivery classifies the caller as, and the published team rule. */
   deliveryCaller: (): Promise<DeliveryCaller> => unwrap(client.GET('/api/delivery/caller')),
+  // Home's Now strip: what moves through delivery now (#600 P37b).
+  deliveryInflight: (): Promise<DeliveryInflight> => unwrap(client.GET('/api/delivery/inflight')),
   deliveryInbox: (query: DeliveryQuery<'/api/delivery/inbox'> = {}): Promise<DeliveryInbox> =>
     unwrap(client.GET('/api/delivery/inbox', { params: { query } })),
   deliveryEnvironments: (query: DeliveryQuery<'/api/delivery/environments'> = {}): Promise<DeliveryEnvironments> =>

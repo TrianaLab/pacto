@@ -19,7 +19,7 @@ export const LRU_SIZE = 64;
 /** Nodes asked for a request (the server's default page). */
 export const PAGE_LIMIT = 1000;
 
-export type GroupBy = 'domain' | 'team' | 'environment';
+export type GroupBy = 'domain' | 'team' | 'cluster' | 'environment';
 
 /** The team a map is read for: the page's Showing filter (scope.svelte.ts showingQuery). */
 export interface MapScope { scope?: 'me' | 'teams' | 'fleet'; teams?: string }

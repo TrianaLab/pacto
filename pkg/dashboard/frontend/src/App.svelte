@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { finishNarrations } from './lib/narrate.ts';
   import { parseHash, legacyRedirectTarget, replaceHash, fleetOverviewUrl, interimTarget } from './lib/router.ts';
-  import { loadMe, scope, showingOf } from './lib/scope.svelte.ts';
+  import { loadMe, scope } from './lib/scope.svelte.ts';
   import { syncFromHash } from './lib/filters.svelte.ts';
   import { toggleTheme } from './lib/theme.svelte.ts';
   import { initTooltipPlacement } from './lib/tooltips.ts';
@@ -525,10 +525,13 @@
     <!-- Home: the Showing filter decides between what needs a team and the whole fleet (amendment 26g). -->
     {#if !route.params.showing && !scope.loaded}
       {@render migrating()}
-    {:else if showingOf(route.params.showing) !== 'all'}
-      <LazyView load={loadMyWorkView} params={route.params} {refreshTick} delivery={capabilities?.delivery === true} />
+    {:else if route.params.showing !== 'all'}
+      <!-- Showing your teams, other teams or (with no team named) the role default: what needs
+           you beside the map. Showing: Everything, chosen, leads with the platform (#600 P37b). -->
+      <LazyView load={loadMyWorkView} params={route.params} {refreshTick} delivery={capabilities?.delivery === true} stats={capabilities?.stats === true} />
     {:else}
-      <LazyView load={loadFleetOverview} params={route.params} {refreshTick} delivery={capabilities?.delivery === true} portal={capabilities?.portal ?? null} />
+      <LazyView load={loadFleetOverview} params={route.params} {refreshTick} delivery={capabilities?.delivery === true} portal={capabilities?.portal ?? null}
+        stats={capabilities?.stats === true} installation={capabilities?.installation ?? null} />
     {/if}
   {:else if route.view === 'fleet-feed'}
     <LazyView load={loadFeedView} params={route.params} {refreshTick} />
@@ -595,7 +598,7 @@
       <LazyView load={loadClusterView} name={route.params.name} {refreshTick} />
     {/key}
   {:else if route.view === 'fleet'}
-    <LazyView load={loadGraphView} params={route.params} {refreshTick} delivery={capabilities?.delivery === true} />
+    <LazyView load={loadGraphView} params={route.params} {refreshTick} delivery={capabilities?.delivery === true} installation={capabilities?.installation ?? null} />
   {:else if route.view === 'changes'}
     {#key JSON.stringify(route.params)}
       <LazyView load={loadChangeAnalysisView} params={route.params} {deliveryState} {refreshTick} />

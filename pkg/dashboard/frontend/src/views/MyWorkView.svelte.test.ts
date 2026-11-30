@@ -52,7 +52,8 @@ describe('MyWorkView', () => {
     attentionFn.mockResolvedValue(attention([], 0));
     await view();
     expect(target.querySelector('[data-testid="mywork-all-clear"]')?.textContent).toMatch(/All clear\s*· as of/);
-    expect(target.querySelector('[data-testid="mywork-queue"]')).toBeNull();
+    // The queue stays, saying so (#600 P37b): Waiting for you is always on Home.
+    expect(target.querySelector('[data-testid="mywork-queue-clear"]')?.textContent).toMatch(/All clear/);
     expect(target.querySelector('.mw.mw-calm')).not.toBeNull();
     // The read narrows to the reader's teams on the server; the queue is what waits for you, so no strip.
     expect(attentionFn.mock.calls[0][0]).toEqual({ scope: 'teams', limit: 50 });

@@ -79,7 +79,7 @@ test.describe('the app frame', () => {
     await expect(page.getByTestId('waiting-for-you')).toBeVisible();
     await page.getByTestId('showing-clear').click();
     await expect(page).toHaveURL(/#\/fleet$/, { timeout: T });
-    await expect(page.getByTestId('overview-answer')).toBeVisible({ timeout: T });
+    await expect(page.getByTestId('mywork-answer')).toBeVisible({ timeout: T });
   });
 
   test('"?" opens the shortcuts, keeps focus inside and gives it back', async ({ page }) => {

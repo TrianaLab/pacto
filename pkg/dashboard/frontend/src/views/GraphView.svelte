@@ -32,6 +32,7 @@
   import EmptyState from '../components/EmptyState.svelte';
   import TargetKeyChooser from '../components/TargetKeyChooser.svelte';
   import FleetMap from '../components/FleetMap.svelte';
+  import Installations from '../components/Installations.svelte';
   import { ROUTE_REGISTRY } from '../lib/routes.ts';
 
   // The focus topology draws with cytoscape, loaded on first focus: the full-screen
@@ -48,7 +49,7 @@
   // service-scoped corroboration (never re-inferred, never color alone). An accessible
   // text list of the same relationships accompanies the canvas; selecting a node or
   // edge opens a bounded quick-inspection drawer without navigating away.
-  let { params = {}, refreshTick = 0, delivery = false } = $props();
+  let { params = {}, refreshTick = 0, delivery = false, installation = null } = $props();
 
   const gs = $derived(graphStateFromParams(params));
   // The map hosts the whole fleet and the service focus; every other kind keeps the
@@ -433,7 +434,8 @@
   </PageHeader>
 
   {#if onMap}
-    <!-- The whole fleet, full screen; the attention rail stays folded until asked for. -->
+    <!-- The installation, then the whole fleet, full screen; the attention rail stays folded until asked for. -->
+    <Installations {installation} />
     <FleetMap variant="full" params={mapParams} onparams={setMapParams} {delivery} />
   {:else}
     <!-- Focused neighborhood: an actual visual topology. -->
