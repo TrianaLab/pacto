@@ -340,7 +340,8 @@ func TestCatalogPublishRefusesMovedPlan(t *testing.T) {
 	ctx := WithBlockCaller(t.Context(), BlockCaller{Catalog: CatalogSource{Trust: writeOtherKey(t)}})
 	if _, err := e.svc.BlockKernel().Publish(ctx, p, block.Approval{}); !isRefusal(err, refusal.BlockSignatureUnverified) {
 		t.Fatal(err)
-	}	// The planner holds the same line when called past the kernel's recheck.
+	}
+	// The planner holds the same line when called past the kernel's recheck.
 	if _, err := (catalogPlanner{e.svc}).Publish(ctx, p, block.Approval{}); !isRefusal(err, refusal.BlockSignatureUnverified) {
 		t.Fatal(err)
 	}
