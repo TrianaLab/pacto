@@ -207,14 +207,12 @@ type Options struct {
 	Uses     func(ctx context.Context, kind Kind, r Ref) ([]Use, error)
 	Renderer Renderer
 	Applier  Applier
-	// Sandbox is filled by 515-S5b, which proposes the instance through
-	// the provisioning seam; until then no sandbox starts.
+	// Sandbox is 512-S7c's to fill, once a provision operation can carry a
+	// sandbox instance with no consumer revision behind it; until then no
+	// sandbox starts and the test says so.
 	Sandbox Sandbox
 	// Inventory lists the objects Pacto touches; nil answers a partial
-	// empty page (unknown, never "touches nothing"). No story fills it yet:
-	// the fleet snapshot keeps no per-object labels or annotations, so the
-	// snapshot-backed inventory of 512-S7b P7 stopped at its Step 0 and its
-	// owner is assigned at the 512-S7b close (gaps file, P7).
+	// empty page (unknown, never "touches nothing").
 	Inventory Inventory
 }
 
