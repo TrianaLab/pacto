@@ -65,6 +65,7 @@ J+=("cohesion|t cohesion python3 cohesion-test.py")
 J+=("ovm|echo '== ovm'; node ovm-test.mjs")
 J+=("taint|t taint node taint.mjs") # API strings never become markup (real build only: the approved HTML reads no API)
 J+=("csp-next|t csp-next node csp-next.mjs") # no Content-Security-Policy violation on any route
+J+=("bench|t bench node bench.mjs") # the fleet map draws within the approved mockup's p95 (window.__mock.bench)
 i=0; for j in "${J[@]}"; do n=${j%%|*}; cmd=${j#*|}
   if [ -n "$ONLY" ]; then hit=; for w in $ONLY; do case "$n" in "$w"|"$w"-*|"$w"[a-z]*) hit=1;; esac; done; [ -z "$hit" ] && continue; fi
   printf -v k '%03d' $i

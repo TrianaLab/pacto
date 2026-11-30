@@ -1,5 +1,5 @@
-# The mockup suite's jobs, one row per job run.sh runs (83): the code-btn precheck, the 80 jobs of its list and the two
-# real-build jobs of the data layer (taint, csp-next).
+# The mockup suite's jobs, one row per job run.sh runs (84): the code-btn precheck, the 80 jobs of its list, the two
+# real-build jobs of the data layer (taint, csp-next) and the fleet map bench (M4).
 # runall-par.sh had 81 list entries; linkcheck is dropped (see run.sh), code-btn ran before the list and is a row here.
 #   class      generic     page-agnostic detectors over the route list; pass on any build that draws the mockup's DOM
 #              data-bound  assert on named entities or figures; on the real build they open demo names (names.mjs)
@@ -495,3 +495,10 @@ jobs:
     class: generic
     checks: 'the page served with the dashboard Content-Security-Policy header: no violation on any route; an inline script is refused'
     routes: 'ROUTES (REAL_ROUTES when REAL=1)'
+  # Added with Home and the fleet map (#600, M4).
+  - job: bench
+    file: bench.mjs
+    class: generic
+    checks: 'window.__mock.bench(240) on #/graph: the p95 draw time stays within BUDGET ms (the approved mockup p95)'
+    routes: [graph]
+    globals: [__mock]
