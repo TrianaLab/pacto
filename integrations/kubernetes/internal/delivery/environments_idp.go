@@ -25,6 +25,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
@@ -306,12 +307,36 @@ func (r *EnvironmentReconciler) createOwned(ctx context.Context, s *managedState
 	case len(s.Objects) >= maxManagedObjects:
 		return fmt.Sprintf("Pacto keeps at most %d objects it created; it creates no more", maxManagedObjects)
 	}
+	labels := o.GetLabels()
+	if labels == nil {
+		labels = map[string]string{}
+	}
+	maps.Copy(labels, pactoLabels(svc, environment))
+	o.SetLabels(labels)
 	if err := r.Client.Create(ctx, o); err != nil {
 		return "the " + what + " could not be created: " + err.Error()
 	}
 	s.Objects = append(s.Objects, managedObject{Kind: kind, Namespace: o.GetNamespace(), Name: o.GetName(), UID: o.GetUID(),
 		Service: svc.Name, Domain: svc.Domain, Environment: environment})
 	return ""
+}
+
+// pactoLabels are the labels of the labelling contract on an object the
+// promoter creates for svc in environment: managed by Pacto, of the service
+// block, its service and its environment. An object every service shares
+// (a trusted root) names no service, and one every environment shares no
+// environment.
+// ponytail: no block-version label: a pointer moves from version to version
+// with each promote, so the version is the digest the Stage shows.
+func pactoLabels(svc delivery.ServiceRef, environment string) map[string]string {
+	out := map[string]string{block.LabelManagedBy: block.ManagedBy}
+	if svc.Name != "" {
+		out[block.LabelBlock], out[block.LabelService] = svc.Name, svc.Name
+	}
+	if environment != "" {
+		out[block.LabelEnvironment] = environment
+	}
+	return out
 }
 
 // confirmPlacement runs on every reconcile of a running operation of a

@@ -23,6 +23,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
@@ -144,6 +145,31 @@ func TestPointerNeverAppliesBeforeFirstPromote(t *testing.T) {
 				t.Fatal("still suspended")
 			}
 		})
+	}
+}
+
+// TestPromoterObjectsCarryTheLabellingContract: every object the promoter
+// creates carries the labelling contract (managed by Pacto, the service
+// block, its service and environment) beside its delivery labels, and an
+// object every service shares names no service.
+func TestPromoterObjectsCarryTheLabellingContract(t *testing.T) {
+	pe := idpEnv(t, contract.ArtifactManifests, interceptor.Funcs{}, namespace("staging"), namespace("production"))
+	pe.r.Placement = func(context.Context) (*delivery.PlacementPolicy, string) {
+		return &delivery.PlacementPolicy{Rules: []delivery.PlacementRule{{Name: "all", Environments: []string{"*"}, Namespace: "{environment}"}}}, ""
+	}
+	pe.pass(t)
+	want := map[string]string{block.LabelManagedBy: block.ManagedBy, block.LabelBlock: "payments", block.LabelService: "payments", block.LabelEnvironment: "staging",
+		delivery.ManagedLabel: delivery.ManagedBy}
+	for _, kind := range []string{"OCIRepository", "Kustomization"} {
+		got := pe.flux(t, kind, "staging", "payments-staging").GetLabels()
+		for k, v := range want {
+			if got[k] != v {
+				t.Errorf("%s: %s=%q, want %q (%v)", kind, k, got[k], v, got)
+			}
+		}
+	}
+	if got := pactoLabels(delivery.ServiceRef{}, ""); len(got) != 1 || got[block.LabelManagedBy] != block.ManagedBy {
+		t.Fatalf("shared: %v", got)
 	}
 }
 
