@@ -26,12 +26,17 @@ units_dir="${1:?usage: verify-public.sh <units-dir>}"
 # packages under <coordinate's parent>/catalog/ (a package under
 # catalog/crossplane/), each created private like any other: list them from the
 # pack's source, catalog/starter/catalog.yaml, the file the pack is built from.
+# The upstream charts it mirrors (release/mirror/<chart>) live under
+# <coordinate's parent>/mirror/ and are pulled anonymously by Flux too.
 entry_repos() {
   local base="${1%/*}/catalog"
   yq -r '.entries[] | [.kind, .name] | @tsv' "$(dirname "$0")/../../catalog/starter/catalog.yaml" |
     while IFS=$'\t' read -r kind name; do
       if [ "$kind" = package ]; then echo "$base/crossplane/$name"; else echo "$base/$name"; fi
     done
+  for dir in "$(dirname "$0")"/../mirror/*/; do
+    echo "${1%/*}/mirror/$(basename "$dir")"
+  done
 }
 
 # check <unit> <coordinate>: is the repository anonymously readable?

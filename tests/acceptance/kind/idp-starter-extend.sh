@@ -188,7 +188,7 @@ TIMING_PHASE=extend
 PACK="$(idp_catalog_push "$REG_HOST/upstream" "$PACK_VERSION" "$KEYS/upstream.key")"
 idp_catalog_up "$PACK" "$REG_HOST/acme" "$KEYS/upstream.pub" "$KEYS/org.key"
 idp_configurations "$WORK/catalog-plan.json" | kubectl apply -f - >/dev/null || fail "applying the plan's Configurations failed"
-cfg_healthy() { kubectl get configurations.pkg.crossplane.io -o json | jq -e '(.items | length) == 8 and all(.items[]; any(.status.conditions[]?; .type == "Healthy" and .status == "True"))' >/dev/null; }
+cfg_healthy() { kubectl get configurations.pkg.crossplane.io -o json | jq -e '(.items | length) == 14 and all(.items[]; any(.status.conditions[]?; .type == "Healthy" and .status == "True"))' >/dev/null; }
 eventually 200 cfg_healthy || fail "the Configurations never all read Healthy: $(kubectl get configurations.pkg.crossplane.io -o wide 2>&1)"
 eventually 60 declared_has postgresql || fail "the copied postgresql is not listed: $(offerings | jq -c '[.offerings[] | {label, declaration}]')"
 UPSTREAM_LABEL="$(declared_label postgresql)"
