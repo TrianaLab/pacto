@@ -919,7 +919,7 @@ func fleetNeighborhoodHandler(q *fleet.Query, link bool) mcpsdk.ToolHandlerFor[f
 func fleetMapTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name: "pacto_fleet_map",
-		Description: "Show the whole fleet as groups by business domain, owner team or environment: each group's services, " +
+		Description: "Show the whole fleet as groups by business domain, owner team, environment or cluster: each group's services, " +
 			"its declared and observed match (match.percent over what Pacto can observe, match.coverage apart; absent when " +
 			"Pacto observes nothing, never 100), its mean contract completeness and its attention, plus the fleet's match and " +
 			"knowledge.contractCompleteness. With group, one page of that group's services; with focus, one service's callers " +
@@ -927,7 +927,7 @@ func fleetMapTool() *mcpsdk.Tool {
 			"provenance and problem. Environments read by name here (limitation ENVIRONMENT_ORDER_UNKNOWN); the dashboard " +
 			"orders them by Stages. Read-only.",
 		InputSchema: inputSchema(map[string]property{
-			"group_by":    {Type: "string", Description: "Grouping (default domain)", Enum: []string{fleet.MapGroupByDomain, fleet.MapGroupByTeam, fleet.MapGroupByEnvironment}},
+			"group_by":    {Type: "string", Description: "Grouping (default domain)", Enum: []string{fleet.MapGroupByDomain, fleet.MapGroupByTeam, fleet.MapGroupByEnvironment, fleet.MapGroupByCluster}},
 			"environment": {Type: "string", Description: "Environment the services are read in: with group, each says whether it runs there and its version"},
 			"group":       {Type: "string", Description: "List this group's services, by the key the map names"},
 			"offset":      {Type: "integer", Description: "With group, the first service of the page"},

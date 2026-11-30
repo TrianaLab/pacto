@@ -204,6 +204,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/delivery/inflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What moves now
+         * @description Across every Stage the caller can read: how many changes are moving, held at a gate for a person and waiting on the caller, how many Stages stopped promoting, and a few of the newest moves and held changes, each held one saying whether the caller's decision would count. A change on a Stage the caller cannot read is counted, never named.
+         */
+        get: operations["delivery-inflight"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/delivery/lifecycle": {
         parameters: {
             query?: never;
@@ -721,7 +741,7 @@ export interface paths {
         };
         /**
          * Fleet map
-         * @description The whole fleet as groups laid out once, by business domain, owner team or environment, with the ribbons between groups, each group's declared and observed match, contract completeness and attention, and the fleet's match and completeness. Environments follow the Stages the caller may read, else their names, and the answer says so.
+         * @description The whole fleet as groups laid out once, by business domain, owner team, environment or cluster, with the ribbons between groups, each group's declared and observed match, contract completeness and attention, and the fleet's match and completeness. Environments follow the Stages the caller may read, else their names, and the answer says so.
          */
         get: operations["fleet-map"];
         put?: never;
@@ -5138,7 +5158,7 @@ export interface components {
              */
             environmentOrder?: "stages" | "name";
             /** @enum {string} */
-            groupBy: "domain" | "team" | "environment";
+            groupBy: "domain" | "team" | "environment" | "cluster";
             groups: components["schemas"]["Fleet.MapGroup"][] | null;
             knowledge: components["schemas"]["Fleet.KnowledgeTally"];
             limitations: components["schemas"]["Fleet.LimitationsPreview"];
@@ -5980,7 +6000,7 @@ export interface components {
             inferred: number;
             key: string;
             /** @enum {string} */
-            kind: "domain" | "team" | "environment" | "previews" | "external" | "unowned" | "none" | "unknown" | "other";
+            kind: "domain" | "team" | "environment" | "cluster" | "previews" | "external" | "unowned" | "none" | "unknown" | "other";
             label: string;
             match: components["schemas"]["Fleet.MatchTally"];
             /** @description How many of the group's judged services miss each section, in the checklist's order; a section none misses is left out */
@@ -8342,6 +8362,103 @@ export interface components {
             hiddenClusters?: number;
             /** @description The installation ladder proposal waiting for a person to confirm it; absent when there is none. No query narrows it */
             ladder?: components["schemas"]["InboxLadder"];
+            /** @description What could not be listed, each naming its namespace and why, or * when the namespaces could not be known */
+            unreadable?: string[] | null;
+        };
+        InflightDecision: {
+            /** @description The cluster the operation was read from, when the answer reads several; empty for the dashboard's own cluster */
+            cluster?: string;
+            /** @description The services that made a person necessary */
+            consumers?: string[] | null;
+            /** @description The decision asked for: approve, or accept-unknown */
+            decision?: string;
+            from?: string;
+            fromVersion?: string;
+            /**
+             * Format: int64
+             * @description For a service-wide autonomy raise: how many Stages it lifts that the caller cannot read
+             */
+            hiddenStages?: number;
+            /** @description The promoter would count the caller's decision on it (the inbox lists it) */
+            mayDecide: boolean;
+            name: string;
+            namespace: string;
+            /** @description With readOnly: the command that acts on the operation in its own cluster */
+            next?: string;
+            /** @description What must move first: the consumers whose declared range does not accept the new version, their Stages and any verified version upstream that can go first */
+            order?: components["schemas"]["Delivery.Order"];
+            outcome?: string;
+            /** @description The teams that may answer; empty means no team is declared: nobody may answer when identities.requireOwnerTeam is true (the default), else any person */
+            owners?: string[] | null;
+            phase: string;
+            /** @description For a trust operation: the CI signer a person is asked to confirm */
+            publisher?: components["schemas"]["Delivery.PublisherIdentity"];
+            question?: string;
+            /** @description The operation is in another cluster: this dashboard only reads it */
+            readOnly?: boolean;
+            reason?: string;
+            /** @description The service the Stage delivers, when the caller can read the Stage */
+            service?: string;
+            stage: string;
+            /** @description For a service-wide autonomy raise: the namespace/name of each Stage it lifts that the caller can read */
+            stages?: string[] | null;
+            to?: string;
+            toVersion?: string;
+            type: string;
+        };
+        InflightMove: {
+            /** @description When the change last moved: finished, applied, started or admitted, the newest it has */
+            at?: string;
+            /** @description The cluster the operation was read from, when the answer reads several */
+            cluster?: string;
+            /** @description The environment the Stage delivers to */
+            environment: string;
+            name: string;
+            namespace: string;
+            outcome?: string;
+            phase: string;
+            /** @description The service the Stage delivers */
+            service: string;
+            stage: string;
+            /** @description The version the change moves to, when its artifact could be read */
+            toVersion?: string;
+            type: string;
+        };
+        InflightOutputBody: {
+            asOf: string;
+            /**
+             * Format: int64
+             * @description Changes held at a gate for a person
+             */
+            atGate: number;
+            /** @description How completely each cluster was read, when the answer reads more than one; absent for one cluster */
+            clusters?: components["schemas"]["Delivery.ClusterListing"][] | null;
+            /** @enum {string} */
+            completeness: "complete" | "partial";
+            /** @description At most 3 changes at a gate on Stages the caller can read, newest held first */
+            decisions: components["schemas"]["InflightDecision"][] | null;
+            /**
+             * Format: int64
+             * @description Stages that stopped promoting: frozen or on auto-hold
+             */
+            held: number;
+            /**
+             * Format: int64
+             * @description How many clusters the reader may not see, or that have no live channel: counted, never named
+             */
+            hiddenClusters?: number;
+            /** @description At most 3 changes on Stages the caller can read, moving now or concluded in the last 24 hours, newest first */
+            moves: components["schemas"]["InflightMove"][] | null;
+            /**
+             * Format: int64
+             * @description Changes the promoter is carrying out now: pending, running or verifying
+             */
+            moving: number;
+            /**
+             * Format: int64
+             * @description Of the changes at a gate, those whose decision by the caller the promoter would count; a change whose update rights could not be checked is left out and marks the answer partial
+             */
+            needYou: number;
             /** @description What could not be listed, each naming its namespace and why, or * when the namespaces could not be known */
             unreadable?: string[] | null;
         };
@@ -12139,6 +12256,71 @@ export interface operations {
             };
         };
     };
+    "delivery-inflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InflightOutputBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
     "delivery-lifecycle": {
         parameters: {
             query: {
@@ -13775,7 +13957,7 @@ export interface operations {
     "fleet-map": {
         parameters: {
             query?: {
-                /** @description Grouping: domain (default), team or environment */
+                /** @description Grouping: domain (default), team, environment or cluster */
                 groupBy?: string;
                 /** @description Narrows the answer on the server to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation; meta.scope says what the answer covers */
                 scope?: "me" | "teams" | "fleet";
@@ -13845,7 +14027,7 @@ export interface operations {
     "fleet-map-nodes": {
         parameters: {
             query: {
-                /** @description Grouping the group belongs to: domain (default), team or environment */
+                /** @description Grouping the group belongs to: domain (default), team, environment or cluster */
                 groupBy?: string;
                 /** @description Group key, as the map answer names it */
                 group: string;

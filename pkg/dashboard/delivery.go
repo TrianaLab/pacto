@@ -203,6 +203,11 @@ func (s *Server) registerDeliveryOperations(api huma.API) {
 			"is in a team the question names (break-glass also gets those that name no team), with the decision asked and the affected services; " +
 			"a change whose update rights could not be checked marks the answer partial. Also the frozen Stages of the caller's services " +
 			"(every frozen Stage they can read when owner teams do not narrow) and the Errored operations on them."}), s.deliveryInbox)
+	huma.Register(api, reg(huma.Operation{OperationID: "delivery-inflight", Method: http.MethodGet, Path: "/api/delivery/inflight",
+		Summary: "What moves now",
+		Description: "Across every Stage the caller can read: how many changes are moving, held at a gate for a person and waiting on the caller, " +
+			"how many Stages stopped promoting, and a few of the newest moves and held changes, each held one saying whether the caller's decision would count. " +
+			"A change on a Stage the caller cannot read is counted, never named."}), s.deliveryInflight)
 	huma.Register(api, reg(huma.Operation{OperationID: "delivery-environments", Method: http.MethodGet, Path: "/api/delivery/environments",
 		Summary: "Every Stage",
 		Description: "Service by environment: the digest and version each Stage runs and whether it is verified, failed, frozen, held or on auto-hold. " +

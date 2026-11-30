@@ -2152,7 +2152,7 @@ pacto fleet graph <service> [flags]
 
 ### `pacto fleet map`
 
-Shows the whole fleet as groups by business domain, owner team or environment, each with how many services it holds, how much of what Pacto can observe matches what the contracts declare, how complete its contracts are and what needs attention, above the fleet's declared and observed match and contract completeness. With --group it lists one group's services page by page; with --focus it lists one service's callers and callees, one or two hops out, nine at most a column, worst first, and the calls between them. Environments read by name, and the answer says so: the dashboard orders them by the Stages the signed-in person may read.
+Shows the whole fleet as groups by business domain, owner team, environment or cluster, each with how many services it holds, how much of what Pacto can observe matches what the contracts declare, how complete its contracts are and what needs attention, above the fleet's declared and observed match and contract completeness. With --group it lists one group's services page by page; with --focus it lists one service's callers and callees, one or two hops out, nine at most a column, worst first, and the calls between them. Environments read by name, and the answer says so: the dashboard orders them by the Stages the signed-in person may read.
 
 ```
 pacto fleet map [flags]
@@ -2164,7 +2164,7 @@ pacto fleet map [flags]
       --environment string   environment the services are read in: with --group, each says whether it runs there and its version
       --focus string         list this service's callers and callees: a name, or its key when the name is used in more than one domain
       --group string         list this group's services, by the key the map names
-      --group-by string      grouping: domain (default), team or environment
+      --group-by string      grouping: domain (default), team, environment or cluster
   -h, --help[=true|false]    help for map
       --hops int             with --focus, hops out on each side (0 = 1, at most 2)
       --limit int            with --group, services a page (0 = 1000, at most 5000)

@@ -46,13 +46,18 @@ const (
 	MapGroupByDomain      = "domain"
 	MapGroupByTeam        = "team"
 	MapGroupByEnvironment = "environment"
+	MapGroupByCluster     = "cluster"
 )
+
+// mapGroupings are the groupings a map is built and kept for.
+var mapGroupings = []string{MapGroupByDomain, MapGroupByTeam, MapGroupByEnvironment, MapGroupByCluster}
 
 // The kinds of a map group.
 const (
 	MapKindDomain      = "domain"
 	MapKindTeam        = "team"
 	MapKindEnvironment = "environment"
+	MapKindCluster     = "cluster"
 	MapKindPreviews    = "previews"
 	MapKindExternal    = "external"
 	MapKindUnowned     = "unowned"
@@ -68,6 +73,7 @@ const (
 	mapKeyUnowned  = "(unowned)"
 	mapKeyPreviews = "(previews)"
 	mapKeyOther    = "(other)"
+	mapKeySeveral  = "(several)"
 )
 
 // MapQuery asks for the whole fleet as groups. EnvironmentOrder ranks the
@@ -87,7 +93,7 @@ type MapQuery struct {
 // depends only on the visible services and the grouping.
 type FleetMap struct {
 	Meta             ProductMeta        `json:"meta"`
-	GroupBy          string             `json:"groupBy" enum:"domain,team,environment"`
+	GroupBy          string             `json:"groupBy" enum:"domain,team,environment,cluster"`
 	Nested           bool               `json:"nested,omitempty" doc:"Teams are sub-clusters of their domain: there are more than 40"`
 	Groups           []MapGroup         `json:"groups"`
 	Ribbons          []MapRibbon        `json:"ribbons"`
@@ -106,7 +112,7 @@ type FleetMap struct {
 type MapGroup struct {
 	Key             string         `json:"key"`
 	Label           string         `json:"label"`
-	Kind            string         `json:"kind" enum:"domain,team,environment,previews,external,unowned,none,unknown,other"`
+	Kind            string         `json:"kind" enum:"domain,team,environment,cluster,previews,external,unowned,none,unknown,other"`
 	Services        int            `json:"services" doc:"Nodes in the group: services, or targets in the environment grouping, inferred ones included"`
 	Inferred        int            `json:"inferred" doc:"Of those, the inferred ones"`
 	Externals       int            `json:"externals,omitempty" doc:"External systems, in the external group"`
@@ -237,7 +243,7 @@ type mapBuild struct {
 }
 
 // Map returns the whole fleet as groups laid out once, by domain (the
-// default), owner team or environment. Every count reads the view: a hidden
+// default), owner team, environment or cluster. Every count reads the view: a hidden
 // service is in no group, count, ribbon or tally. The answer of each grouping,
 // environment order and audience is built once per query (a restricted view
 // is a query of its own), so the map's first paint reads a precomputed answer.
@@ -247,8 +253,8 @@ type mapBuild struct {
 // audiences ever outnumber the people who look.
 func (q *Query) Map(mq MapQuery) (*FleetMap, error) {
 	mq.GroupBy = cmp.Or(mq.GroupBy, MapGroupByDomain)
-	// Only the three groupings are kept: groupBy comes from the request.
-	if q.maps == nil || !slices.Contains([]string{MapGroupByDomain, MapGroupByTeam, MapGroupByEnvironment}, mq.GroupBy) {
+	// Only the known groupings are kept: groupBy comes from the request.
+	if q.maps == nil || !slices.Contains(mapGroupings, mq.GroupBy) {
 		return q.buildMap(mq)
 	}
 	v, _ := q.maps.LoadOrStore(mapKey(mq), sync.OnceValue(func() *FleetMap { fm, _ := q.buildMap(mq); return fm }))
@@ -304,8 +310,8 @@ func (q *Query) buildMap(mq MapQuery) (*FleetMap, error) {
 // O(fleet). Map itself tallies into its build, so it never shares one.
 func (q *Query) pageMembers(groupBy string) (*mapBuild, error) {
 	mq := MapQuery{GroupBy: cmp.Or(groupBy, MapGroupByDomain)}
-	// Only the three groupings are kept: groupBy comes from the request.
-	if q.members == nil || mq.GroupBy != MapGroupByDomain && mq.GroupBy != MapGroupByTeam && mq.GroupBy != MapGroupByEnvironment {
+	// Only the known groupings are kept: groupBy comes from the request.
+	if q.members == nil || !slices.Contains(mapGroupings, mq.GroupBy) {
 		return q.mapMembers(mq)
 	}
 	v, _ := q.members.LoadOrStore(mq.GroupBy, sync.OnceValues(func() (*mapBuild, error) { return q.mapMembers(mq) }))
@@ -317,8 +323,8 @@ func (q *Query) pageMembers(groupBy string) (*mapBuild, error) {
 // read. It packs no group.
 func (q *Query) mapMembers(mq MapQuery) (*mapBuild, error) {
 	mq.GroupBy = cmp.Or(mq.GroupBy, MapGroupByDomain)
-	if mq.GroupBy != MapGroupByDomain && mq.GroupBy != MapGroupByTeam && mq.GroupBy != MapGroupByEnvironment {
-		return nil, &InvalidQueryError{Field: "groupBy", Value: mq.GroupBy, Reason: "must be domain, team or environment"}
+	if !slices.Contains(mapGroupings, mq.GroupBy) {
+		return nil, &InvalidQueryError{Field: "groupBy", Value: mq.GroupBy, Reason: "must be domain, team, environment or cluster"}
 	}
 	b := q.newMapBuild(mq)
 	switch mq.GroupBy {
@@ -326,6 +332,8 @@ func (q *Query) mapMembers(mq MapQuery) (*mapBuild, error) {
 		b.envOrder = b.environmentGroups()
 	case MapGroupByTeam:
 		b.nested = b.teamGroups()
+	case MapGroupByCluster:
+		b.clusterGroups()
 	default:
 		b.domainGroups()
 	}
@@ -365,7 +373,7 @@ func (b *mapBuild) group(key, label, kind string) *mapGroupAcc {
 	if g == nil {
 		g = &mapGroupAcc{g: MapGroup{Key: key, Label: label, Kind: kind}, services: map[ServiceKey]bool{}, subLabel: map[string]string{},
 			sev: map[string]string{}, cats: map[string]int{}}
-		g.special = kind != MapKindDomain && kind != MapKindTeam && kind != MapKindEnvironment
+		g.special = kind != MapKindDomain && kind != MapKindTeam && kind != MapKindEnvironment && kind != MapKindCluster
 		b.groups[key] = g
 		b.order = append(b.order, key)
 	}
@@ -437,6 +445,41 @@ func (b *mapBuild) teamGroups() bool {
 		b.addService(g, s, string(s.Key), sub)
 	}
 	return nested
+}
+
+// clusterGroup is the group of s by the clusters its visible targets run in:
+// one cluster, several, none, or a cluster no source named. An inferred
+// service is read from a workload, so where it runs is unknown, never none.
+func (b *mapBuild) clusterGroup(s *ServiceRecord) *mapGroupAcc {
+	var key, label string
+	several, unnamed := false, s.Inferred()
+	for _, tk := range s.Targets {
+		t := b.q.snap.Targets[tk]
+		if t.Cluster == "" {
+			unnamed = true
+			continue
+		}
+		several = several || key != "" && key != t.Cluster
+		key, label = t.Cluster, cmp.Or(t.ClusterName, "Unnamed cluster")
+	}
+	switch {
+	case several:
+		return b.group(mapKeySeveral, "Several clusters", MapKindOther)
+	case key != "":
+		return b.group(key, label, MapKindCluster)
+	case unnamed:
+		return b.group(UnknownBusinessDomain, "Cluster unknown", MapKindUnknown)
+	}
+	return b.group(NoBusinessDomain, "No visible target", MapKindNone)
+}
+
+// clusterGroups groups the services by the cluster they run in.
+func (b *mapBuild) clusterGroups() {
+	for _, s := range b.services {
+		g := b.clusterGroup(s)
+		b.svcGroup[s.Key] = g.g.Key
+		b.addService(g, s, string(s.Key), "")
+	}
 }
 
 // externalGroup adds the external systems as one group at the rim.

@@ -156,7 +156,7 @@ func TestMapByDomainDefault(t *testing.T) {
 
 func TestMapInvalidGroupBy(t *testing.T) {
 	var iq *InvalidQueryError
-	if _, err := defaultMapFleet(t).Map(MapQuery{GroupBy: "cluster"}); !errors.As(err, &iq) || iq.Field != "groupBy" {
+	if _, err := defaultMapFleet(t).Map(MapQuery{GroupBy: "planet"}); !errors.As(err, &iq) || iq.Field != "groupBy" {
 		t.Errorf("err %v", err)
 	}
 }
@@ -195,6 +195,37 @@ func TestMapByTeamFlatUnder40(t *testing.T) {
 	// A new query over the changed snapshot: the first one kept its answer.
 	m = mustMap(t, NewQuery(q.base), MapQuery{GroupBy: MapGroupByTeam})
 	checkView(t, m, UnknownBusinessDomain, groupView{MapKindUnknown, "Owner unknown", 2, 1, 0, counts(1, 0, 1, 0)})
+}
+
+func TestMapByCluster(t *testing.T) {
+	q := defaultMapFleet(t)
+	set := func(service string, cluster, name func(env string) string) {
+		for _, tk := range q.snap.Services[NewServiceKey(service)].Targets {
+			tg := q.snap.Targets[tk]
+			tg.Cluster, tg.ClusterName = cluster(tg.Environment), name(tg.Environment)
+		}
+	}
+	is := func(v string) func(string) string { return func(string) string { return v } }
+	set("orders", is("uid-a"), is("eu-prod"))
+	set("payments", func(env string) string { return map[string]string{"prod": "uid-a", "staging": "uid-b"}[env] }, is(""))
+	set("ledger", is("uid-b"), is(""))
+	set("nodom", is(""), is(""))
+	m := mustMap(t, NewQuery(q.base), MapQuery{GroupBy: MapGroupByCluster})
+	if m.GroupBy != MapGroupByCluster {
+		t.Fatalf("groupBy %s", m.GroupBy)
+	}
+	for key, want := range map[string]MapGroup{
+		"uid-a":               {Kind: MapKindCluster, Label: "eu-prod", Services: 1},
+		"uid-b":               {Kind: MapKindCluster, Label: "Unnamed cluster", Services: 1},
+		mapKeySeveral:         {Kind: MapKindOther, Label: "Several clusters", Services: 1},
+		UnknownBusinessDomain: {Kind: MapKindUnknown, Label: "Cluster unknown", Services: 2}, // nodom and the inferred cart
+		NoBusinessDomain:      {Kind: MapKindNone, Label: "No visible target", Services: 1},
+	} {
+		g := groupOf(m, key)
+		if g == nil || g.Kind != want.Kind || g.Label != want.Label || want.Services > 0 && g.Services != want.Services {
+			t.Errorf("group %s = %+v, want %+v", key, g, want)
+		}
+	}
 }
 
 func TestMapByTeamNestsPast40(t *testing.T) {
@@ -783,7 +814,7 @@ func TestMapBuiltOncePerQuery(t *testing.T) {
 	if p := mustMap(t, q, MapQuery{Audience: &Audience{Person: &Person{Login: "nobody"}}}); p.Totals.Services == mustMap(t, q, MapQuery{}).Totals.Services && p.Totals.Services != 0 {
 		t.Error("a person reads the whole-fleet answer")
 	}
-	if _, err := q.Map(MapQuery{GroupBy: "cluster"}); err == nil {
+	if _, err := q.Map(MapQuery{GroupBy: "planet"}); err == nil {
 		t.Error("an invalid grouping answers")
 	}
 	n := 0

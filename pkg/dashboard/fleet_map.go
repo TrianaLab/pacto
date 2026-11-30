@@ -16,7 +16,7 @@ func (s *Server) registerMapOperations(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "fleet-map", Method: http.MethodGet, Path: "/api/fleet/map",
 		Summary: "Fleet map", Tags: []string{"Fleet"},
-		Description: "The whole fleet as groups laid out once, by business domain, owner team or environment, with the ribbons between groups, each group's declared and observed match, contract completeness and attention, and the fleet's match and completeness. Environments follow the Stages the caller may read, else their names, and the answer says so.",
+		Description: "The whole fleet as groups laid out once, by business domain, owner team, environment or cluster, with the ribbons between groups, each group's declared and observed match, contract completeness and attention, and the fleet's match and completeness. Environments follow the Stages the caller may read, else their names, and the answer says so.",
 	}, s.fleetMap)
 	huma.Register(api, huma.Operation{
 		OperationID: "fleet-map-nodes", Method: http.MethodGet, Path: "/api/fleet/map/nodes",
@@ -31,7 +31,7 @@ func (s *Server) registerMapOperations(api huma.API) {
 }
 
 type fleetMapInput struct {
-	GroupBy string `query:"groupBy" doc:"Grouping: domain (default), team or environment"`
+	GroupBy string `query:"groupBy" doc:"Grouping: domain (default), team, environment or cluster"`
 	Scope   string `query:"scope" enum:"me,teams,fleet" doc:"Narrows the answer on the server to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation; meta.scope says what the answer covers"`
 	Teams   string `query:"teams" doc:"With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership"`
 }
@@ -71,7 +71,7 @@ func (s *Server) environmentRank(ctx context.Context) (map[string]int, string) {
 }
 
 type fleetMapNodesInput struct {
-	GroupBy     string `query:"groupBy" doc:"Grouping the group belongs to: domain (default), team or environment"`
+	GroupBy     string `query:"groupBy" doc:"Grouping the group belongs to: domain (default), team, environment or cluster"`
 	Group       string `query:"group" required:"true" doc:"Group key, as the map answer names it"`
 	Environment string `query:"environment" doc:"Outside the environment grouping, marks the nodes that run in this environment and the version they run"`
 	Offset      int    `query:"offset" minimum:"0"`
