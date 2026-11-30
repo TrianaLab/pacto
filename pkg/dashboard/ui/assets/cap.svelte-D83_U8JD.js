@@ -1,0 +1,1 @@
+import{it as e,xt as t,yt as n}from"./preload-helper-Dyo75wKo.js";function r(r=25){let i=t(!1);return{get all(){return e(i)},max:r,toggle(){n(i,!e(i))},slice(t){let n=t??[];return e(i)?n:n.slice(0,r)}}}export{r as t};
