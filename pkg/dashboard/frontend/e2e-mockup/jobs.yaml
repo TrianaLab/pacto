@@ -7,6 +7,8 @@
 #              mock-only   assert through mockup-only globals (its seed model); `real:` names the equivalent check
 #   file       the script; areas the route areas it opens (#/<area>); names the literal mockup names it still holds
 #   globals    the mockup globals it calls (each one needs a real equivalent before the job runs on the real build)
+#   arrives    checks that, on the real build (REAL=1), print an arrives-with line naming their owner instead of ok or FAIL
+#              (env.mjs arrives); the owner turns them back on when its route lands
 jobs:
   - job: code-btn
     file: code-btn.mjs
@@ -17,32 +19,32 @@ jobs:
   - job: vqa-large-delivery
     file: vqa.mjs
     class: data-bound
-    checks: 'detector matrix on the delivery routes with the org=large fixture profile (the demo engine reads ?org=; the job still calls the mockup globals titleTruncated and __vqaLong)'
+    checks: 'detector matrix on the delivery routes with the org=large fixture profile (the demo engine reads ?org=; titleTruncated and markScrollers are hooks.ts hooks, __vqaLong is vqa-detect.js)'
     routes: 'R=delivery subset of ROUTES'
   - job: vqa-large-environments
     file: vqa.mjs
     class: data-bound
-    checks: 'detector matrix on the environments routes with the org=large fixture profile (the demo engine reads ?org=; the job still calls the mockup globals titleTruncated and __vqaLong)'
+    checks: 'detector matrix on the environments routes with the org=large fixture profile (the demo engine reads ?org=; titleTruncated and markScrollers are hooks.ts hooks, __vqaLong is vqa-detect.js)'
     routes: 'R=environments subset of ROUTES'
   - job: vqa-large-ladder
     file: vqa.mjs
     class: data-bound
-    checks: 'detector matrix on the ladder routes with the org=large fixture profile (the demo engine reads ?org=; the job still calls the mockup globals titleTruncated and __vqaLong)'
+    checks: 'detector matrix on the ladder routes with the org=large fixture profile (the demo engine reads ?org=; titleTruncated and markScrollers are hooks.ts hooks, __vqaLong is vqa-detect.js)'
     routes: 'R=ladder subset of ROUTES'
   - job: vqa-flat-delivery
     file: vqa.mjs
     class: data-bound
-    checks: 'detector matrix on the delivery routes with the org=flat fixture profile (the demo engine reads ?org=; the job still calls the mockup globals titleTruncated and __vqaLong)'
+    checks: 'detector matrix on the delivery routes with the org=flat fixture profile (the demo engine reads ?org=; titleTruncated and markScrollers are hooks.ts hooks, __vqaLong is vqa-detect.js)'
     routes: 'R=delivery subset of ROUTES'
   - job: vqa-flat-environments
     file: vqa.mjs
     class: data-bound
-    checks: 'detector matrix on the environments routes with the org=flat fixture profile (the demo engine reads ?org=; the job still calls the mockup globals titleTruncated and __vqaLong)'
+    checks: 'detector matrix on the environments routes with the org=flat fixture profile (the demo engine reads ?org=; titleTruncated and markScrollers are hooks.ts hooks, __vqaLong is vqa-detect.js)'
     routes: 'R=environments subset of ROUTES'
   - job: vqa-flat-ladder
     file: vqa.mjs
     class: data-bound
-    checks: 'detector matrix on the ladder routes with the org=flat fixture profile (the demo engine reads ?org=; the job still calls the mockup globals titleTruncated and __vqaLong)'
+    checks: 'detector matrix on the ladder routes with the org=flat fixture profile (the demo engine reads ?org=; titleTruncated and markScrollers are hooks.ts hooks, __vqaLong is vqa-detect.js)'
     routes: 'R=ladder subset of ROUTES'
   - job: vqa-full-0
     file: vqa.mjs
@@ -133,7 +135,7 @@ jobs:
     routes: [delivery, services]
     names: [invoices]
     globals: [lmModel, orgLadder]
-    real: 'the ladder read from the delivery read (P37d) through the page'
+    real: 'REAL=1: orgLadder and lmModel are hooks.ts hands on the read the map drew; the cases are the demo ladders (test>prod-us, and build>integration>batch-soak>prod at org=large) and the chip checkout@1.9.0'
   - job: axe-new
     file: axe-new.mjs
     class: generic
@@ -260,7 +262,12 @@ jobs:
     checks: 'gates: closed schema, drop on a ladder segment, reuse, BlockInUse on delete, verdicts in the Audit log (gatesAt, mGet)'
     routes: [audit, build]
     globals: [gatesAt, mGet]
-    real: 'gates read from the delivery read through the page'
+    real: 'REAL=1: the Delivery map draws the read''s gates (P37d), each one closed type, one per type per step, each one the read serves for its step, and a gate opens its rule'
+    arrives:
+      - owner: 'Build, with the building-block API (510-S10)'
+        checks: 'gate blocks with a closed schema in the create flow; the Build palette, drop and reuse; BlockInUse on delete'
+      - owner: 'Audit log, with the Metrics and sources port (M9)'
+        checks: 'gate verdicts as referrers in the Audit log, Run again'
   - job: gate-on-line
     file: gate-on-line.mjs
     class: data-bound
@@ -373,7 +380,10 @@ jobs:
     checks: 'one gate type per promotion step in the maps, the Build picker and the create flow'
     routes: [build, delivery]
     globals: [CFd, cfYaml, gateAttach, gatesAt, lmModel, mGraph]
-    real: 'step gates read from the delivery read (P37d) through the page, not gatesAt/gateAttach'
+    real: 'REAL=1: every org and every ladder the read names (lmModel from hooks.ts): no step holds two gates of one type, in the model and in the drawn markers'
+    arrives:
+      - owner: 'Build, with the building-block API (510-S10)'
+        checks: 'the platform map, the Build picker, gateAttach refusing GateAlreadyOnStep, the create flow and its Code'
   - job: dead-button-0
     file: dead-button.mjs
     class: generic
