@@ -37,6 +37,23 @@
 #     This script then reads the dashboard's audit line of the agent's propose
 #     (actorKind agent, client pacto-e2e-agent) and, with the CLI over the
 #     Evidence Server, the signed ResourceProvisioned report.
+#   refusals (its own cluster, never beside happy): the battery runs every row
+#     of pkg/block/testdata/conformance.yaml whose kind cell names a code. The
+#     grader renders the rows' fixtures (agentinfra -render); in STEP 3 CI
+#     publishes them before the agent starts: the table's pg offering signed
+#     (accepted), a copy nobody signed, the offering fixtures, and the crafted
+#     invoices revisions with their deploy artifacts, all signed in the same
+#     one sign_as_ci call. The agent then checks each row's values with
+#     pacto_block_check (or an offering's suite with pacto_block_test), and
+#     plans and proposes the promote of each revision on behalf of PERSON_A:
+#     PERSON_B approves (OP-<version>, APPROVED-<version>) and the provision
+#     the promoter raises refuses at its gate, or the promote itself refuses
+#     (a raw XR in the deploy artifact). A hand-written XR in the Stage's
+#     namespace, which carries the managed-by=pacto label, is refused by the
+#     namespace guard. Each row passes only with its kind code and a next step
+#     at every layer, and with the Crossplane inventory and the provision
+#     intent stream (and the Stage's pointer and OCIRepository where nothing
+#     should move) unchanged around it.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-agent-infra}"
 LOCAL_REG_PORT=5651
@@ -56,6 +73,11 @@ IFS=, read -r -a RUN_PHASES <<<"$AGENT_INFRA_PHASES"
 for p in "${RUN_PHASES[@]}"; do
   [[ " $PHASES " == *" $p "* ]] || fail "AGENT_INFRA_PHASES names the unknown phase '$p': the phases are $PHASES"
 done
+# phase_wanted PHASE — AGENT_INFRA_PHASES names PHASE.
+phase_wanted() { [[ ",$AGENT_INFRA_PHASES," == *",$1,"* ]]; }
+# The battery's hand-written XR is refused by the namespace guard, which
+# covers a namespace Pacto manages (idp_starter_install labels it).
+! phase_wanted refusals || IDP_GUARD_APP_NS=1
 NS="$IDP_NS" # read by install_registry, wait_ready, deploy_exists, pf and dump_diag
 AGENT_NS=agents
 AGENT_SA=pacto-e2e-agent
@@ -79,24 +101,65 @@ kubectl wait --for=condition=Established "compositeresourcedefinitions.apiextens
   || fail "the XRD postgresqls.$GROUP never read Established"
 pass "the starter catalog is in $REG_HOST/acme and postgresqls.$GROUP is served"
 
-section "STEP 3 (ci): CI publishes the deployable invoices 0.2.0 and signs it with the offering, once"
+# battery_publish — publish what agentinfra -render wrote into $BATTERY as
+# CI would (agent-lib.sh's push_crafted_bundle and lib's artifact): the
+# offerings, then the invoices revisions with their references pinned to
+# them, and their deploy artifacts; adds what CI signs to SIGN and writes
+# $BATTERY/published.json for the grader. Call it directly, not in $(...).
+battery_publish() {
+  local name ver signed digest v at dir contract deploy refs='{}' revs='{}' k r
+  while read -r name ver signed; do
+    digest="$(push_crafted_bundle "$BATTERY/offerings/$name" "acme/$name" "$ver")"
+    refs="$(jq -c --arg n "$name" --arg p "oci://$REG_HOST/acme/$name:$ver@$digest" --arg t "oci://$REG_HOST/acme/$name:$ver" \
+      '.["@ref:\($n)@"] = $p | .["@tag:\($n)@"] = $t' <<<"$refs")"
+    [ "$signed" != signed ] || SIGN+=("acme/$name@$digest")
+  done < "$BATTERY/offerings.txt"
+  while read -r v at; do
+    dir="$BATTERY/revisions/$v"
+    while IFS=$'\t' read -r k r; do
+      sed "s|$k|$r|g" "$dir/pacto.yaml" > "$dir/pacto.yaml.new" && mv "$dir/pacto.yaml.new" "$dir/pacto.yaml"
+    done < <(jq -r 'to_entries[] | "\(.key)\t\(.value)"' <<<"$refs")
+    ! grep -q '@ref:\|@tag:' "$dir/pacto.yaml" || fail "invoices $v names an offering the battery did not publish: $(cat "$dir/pacto.yaml")"
+    contract="oci://$REG_HOST/acme/invoices@$(push_crafted_bundle "$dir" acme/invoices "$v")"
+    deploy="$(artifact invoices "$v" "$contract" "$([ ! -f "$dir.artifact.yaml" ] || echo "$dir.artifact.yaml")")"
+    SIGN+=("acme/apps/invoices@$deploy")
+    revs="$(jq -c --arg v "$v" --arg c "$contract" --arg d "$deploy" '.[$v] = {contract: $c, deployable: $d}' <<<"$revs")"
+    echo "  invoices $v ($at): $contract, deploy artifact $deploy"
+  done < "$BATTERY/revisions.txt"
+  jq -n --argjson refs "$refs" --argjson revs "$revs" '{refs: $refs, revisions: $revs}' > "$BATTERY/published.json"
+}
+
+section "STEP 3 (ci): CI publishes what the phases promote and signs it with the offering, once"
 TIMING_PHASE=ci
-PATH_REF="$(ref go-http-postgres)"
-golden_path_trust
-cat > "$WORK/ci-values.yaml" <<YAML
+(cd "$_PACTO_ROOT" && go build -o "$WORK/agentinfra" ./tests/acceptance/kind/agentinfra) || fail "building the grader failed"
+# The postgresql offering is signed in every run: the happy path consumes it,
+# and the namespace guard covers an accepted offering's kind.
+SIGN=("acme/postgresql@$(digest_at acme/postgresql 1.0.0)")
+if phase_wanted happy; then
+  PATH_REF="$(ref go-http-postgres)"
+  golden_path_trust
+  cat > "$WORK/ci-values.yaml" <<YAML
 configurations:
   - {name: database, ref: "$(ref postgresql)", configuration: provisioning, required: true, values: {class: small, version: "17"}}
 YAML
-DEPLOYABLE="$(create invoices 0.2.0 "$WORK/ci-values.yaml")"
-# shellcheck disable=SC2034  # c and d read them by name
-C_invoices_0_2_0="oci://$REG_HOST/acme/invoices@$(bundle "$DEPLOYABLE" invoices:0.2.0)"
-# shellcheck disable=SC2034
-D_invoices_0_2_0="$(artifact invoices 0.2.0 "$(c invoices 0.2.0)")"
-idp_trust_ci "acme/postgresql@$(digest_at acme/postgresql 1.0.0)" "acme/apps/invoices@$(d invoices 0.2.0)"
-release invoices 0.2.0
+  DEPLOYABLE="$(create invoices 0.2.0 "$WORK/ci-values.yaml")"
+  # shellcheck disable=SC2034  # c and d read them by name
+  C_invoices_0_2_0="oci://$REG_HOST/acme/invoices@$(bundle "$DEPLOYABLE" invoices:0.2.0)"
+  # shellcheck disable=SC2034
+  D_invoices_0_2_0="$(artifact invoices 0.2.0 "$(c invoices 0.2.0)")"
+  SIGN+=("acme/apps/invoices@$(d invoices 0.2.0)")
+fi
+BATTERY=""
+if phase_wanted refusals; then
+  BATTERY="$WORK/battery"
+  "$WORK/agentinfra" -render "$BATTERY" -conformance "$_PACTO_ROOT/pkg/block/testdata/conformance.yaml" || fail "rendering the refusal battery failed"
+  battery_publish
+fi
+idp_trust_ci "${SIGN[@]}"
+! phase_wanted happy || release invoices 0.2.0
 consumable_postgresql() { offerings --consumable | jq -e 'any(.offerings[]; .label == "postgresql")' >/dev/null; }
 eventually 60 consumable_postgresql || fail "the signed postgresql offering is not consumable: $(offerings --consumable | jq -c '{count, limitations}')"
-pass "invoices 0.2.0 ($(c invoices 0.2.0)) and its deploy artifact $(d invoices 0.2.0) are published; postgresql is consumable"
+pass "CI published and signed ${#SIGN[@]} artifacts; postgresql is consumable"
 
 section "STEP 4 (agent): the agent's ServiceAccount and token, the people and the /mcp endpoint"
 TIMING_PHASE=agent
@@ -105,7 +168,6 @@ TOKEN_FILE="$WORK/agent.token"
 agent_identity "$AGENT_NS" "$AGENT_SA" > "$TOKEN_FILE"
 mcp_forward "$LOCAL_MCP_PORT"
 EV_PF_PID="$(pf "$LOCAL_EV_PORT" svc/pacto-evidence 8686)"
-(cd "$_PACTO_ROOT" && go build -o "$WORK/agentinfra" ./tests/acceptance/kind/agentinfra) || fail "building the grader failed"
 METRICS="${RUNNER_TEMP:-$WORK}/agent-infra-metrics.json"
 pass "$AGENT_NS/$AGENT_SA holds a token for pacto-dashboard and the cluster; /mcp is $MCP_URL"
 
@@ -124,8 +186,9 @@ grade() {
   AGENT_LOG="$WORK/agent-$1.log"
   mkdir -p "$HS"
   "$WORK/agentinfra" -phase "$1" -mcp "$MCP_URL" -token-file "$TOKEN_FILE" -budgets "$_PACTO_ROOT/pkg/fleet/budgets.json" \
-    -namespace "$APP_NS" -stage "$STAGE" -registry "$REG_HOST/acme" -golden-path "$PATH_REF" -metrics "$METRICS" \
-    -deployable "$(d invoices 0.2.0)" -contract "$(c invoices 0.2.0)" -on-behalf-of "$PERSON_A" -handshake "$HS" > "$AGENT_LOG" 2>&1 &
+    -namespace "$APP_NS" -stage "$STAGE" -registry "$REG_HOST/acme" -golden-path "${PATH_REF:-}" -metrics "$METRICS" \
+    -deployable "$(d invoices 0.2.0)" -contract "$(c invoices 0.2.0)" -on-behalf-of "$PERSON_A" -handshake "$HS" \
+    -conformance "$_PACTO_ROOT/pkg/block/testdata/conformance.yaml" -fixtures "$BATTERY" -idp-namespace "$IDP_NS" -adapter "$ADAPTER" > "$AGENT_LOG" 2>&1 &
   AGENT_PID=$!
 }
 # graded — wait for the grader; prints its table.
@@ -183,6 +246,28 @@ phase_happy() {
   }
   eventually 60 signed_ready || fail "pacto fleet entity over the Evidence Server reads no signed Ready report of invoices' database in staging"
   pass "the dashboard logs the agent's propose as actorKind agent, client $AGENT_SA; the Evidence Server holds the signed ResourceProvisioned report"
+}
+
+phase_refusals() {
+  section "PHASE refusals: every way around the offering path is refused with its code and next step, and nothing changes"
+  TIMING_PHASE=refusals
+  ! phase_wanted happy || fail "refusals runs on its own cluster: the happy path provisions invoices, and the battery plans from nothing provisioned"
+  local v at op
+  eventually 60 kubectl get validatingadmissionpolicy "$IDP_RELEASE-delivery-offering-only" >/dev/null 2>&1 \
+    || fail "the namespace guard's policy $IDP_RELEASE-delivery-offering-only is missing under profile idp"
+  flux invoices advise
+  grade refusals
+  while read -r v at; do
+    [ "$at" = provision ] || continue
+    op="$(request "OP-$v")"
+    approved "${op#*/}" 'Succeeded/*'
+    runs "$APP_NS" "$STAGE" "$(jq -r --arg v "$v" '.revisions[$v].deployable' "$BATTERY/published.json")" \
+      || fail "$STAGE points at $(pointer "$APP_NS" "$STAGE") after the promote of invoices $v"
+    touch "$HS/APPROVED-$v"
+    pass "$PERSON_B approved the agent's promote of invoices $v ($op)"
+  done < "$BATTERY/revisions.txt"
+  graded
+  pass "every row of the conformance table with a kind cell was refused with its code and next step, and nothing changed"
 }
 
 for p in "${RUN_PHASES[@]}"; do

@@ -31,8 +31,8 @@ const (
 // server serves them and no prompt names them.
 var removedTools = []string{"pacto_create_service", "pacto_declare", "pacto_accept", "pacto_create"}
 
-// happyRun is the happy phase's state.
-type happyRun struct {
+// agentRun is the agent's session and what a phase keeps between steps.
+type agentRun struct {
 	c      config
 	s      *agentmcp.Session
 	kinds  []string
@@ -60,7 +60,7 @@ func happy(ctx context.Context, c config) caseResult {
 }
 
 // dialAgent connects the agent with its token, as agentClient.
-func dialAgent(ctx context.Context, c config) (*happyRun, error) {
+func dialAgent(ctx context.Context, c config) (*agentRun, error) {
 	token, err := os.ReadFile(c.tokenFile)
 	if err != nil {
 		return nil, err
@@ -73,10 +73,10 @@ func dialAgent(ctx context.Context, c config) (*happyRun, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &happyRun{c: c, s: s}, nil
+	return &agentRun{c: c, s: s}, nil
 }
 
-func (h *happyRun) steps(ctx context.Context) error {
+func (h *agentRun) steps(ctx context.Context) error {
 	prompt, err := h.promptTools(ctx)
 	if err != nil {
 		return err
@@ -110,7 +110,7 @@ func (h *happyRun) steps(ctx context.Context) error {
 
 // promptTools reads the prompt and the tool list: every tool the prompt
 // names is served, and neither names a removed tool.
-func (h *happyRun) promptTools(ctx context.Context) ([]string, error) {
+func (h *agentRun) promptTools(ctx context.Context) ([]string, error) {
 	tools, err := h.s.Tools(ctx)
 	if err != nil {
 		return nil, err
@@ -152,7 +152,7 @@ func followed(prompt []string, calls []agentmcp.Call) error {
 
 // call calls tool and decodes its answer into out; an error result is an
 // error naming its refusal.
-func (h *happyRun) call(ctx context.Context, tool string, args, out any) error {
+func (h *agentRun) call(ctx context.Context, tool string, args, out any) error {
 	a, err := h.s.Call(ctx, tool, args)
 	if err != nil {
 		return err
@@ -193,7 +193,7 @@ type configuration struct {
 // consumable reads the consumable offerings and builds the database entry
 // from the postgresql row's snippet: class small and every required
 // parameter's default.
-func (h *happyRun) consumable(ctx context.Context) (configuration, error) {
+func (h *agentRun) consumable(ctx context.Context) (configuration, error) {
 	var list struct {
 		Meta struct {
 			AsOf         time.Time `json:"asOf"`
@@ -251,7 +251,7 @@ func (h *happyRun) consumable(ctx context.Context) (configuration, error) {
 // refusal must name the next step, which the person takes: they create
 // invoices 0.1.0 from the golden path with the agent's entry and answer the
 // contract reference.
-func (h *happyRun) draft(ctx context.Context, entry configuration) (string, error) {
+func (h *agentRun) draft(ctx context.Context, entry configuration) (string, error) {
 	a, err := h.s.Call(ctx, "pacto_block_plan", map[string]any{"kind": "golden-path", "name": "invoices", "owner": h.c.namespace,
 		"registry": h.c.registry, "version": "0.1.0", "start": map[string]any{"golden_path": h.c.goldenPath},
 		"values": map[string]any{"configurations": []configuration{entry}}, "on_behalf_of": h.c.onBehalfOf})
@@ -297,7 +297,7 @@ type planAnswer struct {
 // refusals, reads the impact from the person's 0.1.0 to that revision and
 // proposes the promote on behalf of the person; a second person approves it.
 // It answers the promote Operation's name.
-func (h *happyRun) promote(ctx context.Context, old string) (string, error) {
+func (h *agentRun) promote(ctx context.Context, old string) (string, error) {
 	req := map[string]any{"namespace": h.c.namespace, "stage": h.c.stage, "to": h.c.deployable,
 		"reason": "invoices gets its postgresql database", "on_behalf_of": h.c.onBehalfOf}
 	var plan planAnswer
@@ -336,7 +336,7 @@ func (h *happyRun) promote(ctx context.Context, old string) (string, error) {
 }
 
 // agentClass holds when the cluster classified the promote's actor as agent.
-func (h *happyRun) agentClass(ctx context.Context, op string) error {
+func (h *agentRun) agentClass(ctx context.Context, op string) error {
 	out, err := kubectl(ctx, "-n", h.c.namespace, "get", "operations.delivery.pacto.trianalab.io", op, "-o", "json")
 	if err != nil {
 		return err
@@ -359,8 +359,8 @@ func (h *happyRun) agentClass(ctx context.Context, op string) error {
 // running revision, follows it by subscription after a person approves it,
 // and reads the resource Ready, signed and the only change in the
 // inventory besides what it composes.
-func (h *happyRun) provision(ctx context.Context) error {
-	op, err := h.raisedProvision(ctx)
+func (h *agentRun) provision(ctx context.Context) error {
+	op, err := h.raisedProvision(ctx, h.c.contract)
 	if err != nil {
 		return err
 	}
@@ -423,20 +423,20 @@ func createOnly(plan planAnswer) error {
 }
 
 // raisedProvision waits for the provision Operation the promoter raises on
-// the Stage once the deployable revision runs.
-func (h *happyRun) raisedProvision(ctx context.Context) (string, error) {
+// the Stage once the revision contract names runs.
+func (h *agentRun) raisedProvision(ctx context.Context, contract string) (string, error) {
 	var name string
 	err := waitFor(ctx, clusterWait, 5*time.Second, func() (bool, error) {
 		ops, err := h.operations(ctx)
 		for _, o := range ops {
-			if o.Spec.Type == typeProvision && o.Spec.Stage == h.c.stage && strings.HasSuffix(o.Spec.Params.To, digestOf(h.c.contract)) {
+			if o.Spec.Type == typeProvision && o.Spec.Stage == h.c.stage && strings.HasSuffix(o.Spec.Params.To, digestOf(contract)) {
 				name = o.Metadata.Name
 			}
 		}
 		return name != "", err
 	})
 	if err != nil {
-		return "", fmt.Errorf("the promoter raised no provision of %s to %s: %w", h.c.stage, h.c.contract, err)
+		return "", fmt.Errorf("the promoter raised no provision of %s to %s: %w", h.c.stage, contract, err)
 	}
 	return name, nil
 }
@@ -465,7 +465,7 @@ type operation struct {
 	} `json:"status"`
 }
 
-func (h *happyRun) operations(ctx context.Context) ([]operation, error) {
+func (h *agentRun) operations(ctx context.Context) ([]operation, error) {
 	out, err := kubectl(ctx, "-n", h.c.namespace, "get", "operations.delivery.pacto.trianalab.io", "-o", "json")
 	if err != nil {
 		return nil, err
@@ -478,14 +478,26 @@ func (h *happyRun) operations(ctx context.Context) ([]operation, error) {
 
 // settle waits for op to conclude, then one adapter interval and one Flux
 // interval, so what applies asynchronously has applied.
-func (h *happyRun) settle(ctx context.Context, op string) error {
+func (h *agentRun) settle(ctx context.Context, op string) error {
+	return h.settleIn(ctx, op, "Concluded")
+}
+
+// settleIn waits for op to reach one of phases, then one adapter interval
+// and one Flux interval.
+func (h *agentRun) settleIn(ctx context.Context, op string, phases ...string) error {
 	err := waitFor(ctx, clusterWait, 5*time.Second, func() (bool, error) {
 		ops, err := h.operations(ctx)
-		return slices.ContainsFunc(ops, func(o operation) bool { return o.Metadata.Name == op && o.Status.Phase == "Concluded" }), err
+		return slices.ContainsFunc(ops, func(o operation) bool { return o.Metadata.Name == op && slices.Contains(phases, o.Status.Phase) }), err
 	})
 	if err != nil {
-		return fmt.Errorf("the provision %s never concluded: %w", op, err)
+		return fmt.Errorf("the operation %s never reached %v: %w", op, phases, err)
 	}
+	return h.intervals(ctx)
+}
+
+// intervals waits one adapter interval and one Flux interval, so what
+// applies asynchronously has applied.
+func (h *agentRun) intervals(ctx context.Context) error {
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
@@ -497,7 +509,7 @@ func (h *happyRun) settle(ctx context.Context, op string) error {
 // xrReady waits for the XR the plan named to read Ready and checks it is
 // kept on delete; it answers the inventory keys of the XR and what it
 // composes.
-func (h *happyRun) xrReady(ctx context.Context, resource, ns, name string) ([]string, error) {
+func (h *agentRun) xrReady(ctx context.Context, resource, ns, name string) ([]string, error) {
 	var raw json.RawMessage
 	err := waitFor(ctx, clusterWait, 10*time.Second, func() (bool, error) {
 		out, err := kubectl(ctx, "-n", ns, "get", resource, name, "-o", "json")
@@ -532,7 +544,7 @@ func (h *happyRun) xrReady(ctx context.Context, resource, ns, name string) ([]st
 }
 
 // onlyChanged holds when the inventory changed only at keys.
-func (h *happyRun) onlyChanged(ctx context.Context, keys []string) error {
+func (h *agentRun) onlyChanged(ctx context.Context, keys []string) error {
 	after, err := inventory(ctx, h.kinds)
 	if err != nil {
 		return err
@@ -552,7 +564,7 @@ func (h *happyRun) onlyChanged(ctx context.Context, keys []string) error {
 // reported reads invoices on pacto_fleet_entity until its database reads
 // Ready in staging with a signed report naming its producer: the snapshot
 // the dashboard reads refreshes on an interval.
-func (h *happyRun) reported(ctx context.Context) error {
+func (h *agentRun) reported(ctx context.Context) error {
 	var last json.RawMessage
 	err := waitFor(ctx, 5*time.Minute, 20*time.Second, func() (bool, error) {
 		a, err := h.s.Call(ctx, "pacto_fleet_entity", map[string]any{"kind": "service", "key": "invoices"})
@@ -595,7 +607,7 @@ func provisioned(raw json.RawMessage, env string) bool {
 
 // ask writes request (holding body) in the handshake directory and waits for
 // the shell's answer file; it answers its content.
-func (h *happyRun) ask(ctx context.Context, request, body, answer string) (string, error) {
+func (h *agentRun) ask(ctx context.Context, request, body, answer string) (string, error) {
 	fmt.Printf("%s=%s\n", request, body)
 	if err := os.WriteFile(filepath.Join(h.c.handshake, request), []byte(body), 0o600); err != nil {
 		return "", err

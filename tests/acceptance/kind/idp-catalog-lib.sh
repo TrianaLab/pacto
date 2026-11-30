@@ -256,6 +256,10 @@ idp_starter_install() {
   for n in "$NS" "$DNS" "$APP_NS" "$OTHER_NS"; do
     kubectl create namespace "$n" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   done
+  # IDP_GUARD_APP_NS set: $APP_NS carries the label Pacto puts on the
+  # namespaces it manages, so the namespace guard covers it. Only at creation,
+  # before Pacto runs: the guard refuses a later change of the label.
+  [ -z "${IDP_GUARD_APP_NS:-}" ] || kubectl label namespace "$APP_NS" delivery.pacto.trianalab.io/managed-by=pacto --overwrite >/dev/null
 
   # MetalLB gives the public Gateway's LoadBalancer Service an address, so the
   # Gateway reads Programmed; CloudNativePG runs the postgresql offering.
@@ -515,9 +519,10 @@ create() {
   echo "$dir/$name"
 }
 # C_<service>_<version> and D_<service>_<version> (dots as underscores) hold
-# each contract reference and deploy artifact digest; c and d read them.
-c() { local n="C_$1_${2//./_}"; echo "${!n}"; }
-d() { local n="D_$1_${2//./_}"; echo "${!n}"; }
+# each contract reference and deploy artifact digest; c and d read them
+# (empty for one never published).
+c() { local n="C_$1_${2//./_}"; echo "${!n:-}"; }
+d() { local n="D_$1_${2//./_}"; echo "${!n:-}"; }
 # flux NAME [LEVEL] — the deployer account, the OCIRepository the Stage NAME-staging
 # moves and the Kustomization that applies it, in $APP_NS, and the Stage
 # (stage_create, agent-lib.sh), starting at LEVEL (default auto-nonbreaking).

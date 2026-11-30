@@ -154,7 +154,7 @@ func happyResult(calls ...agentmcp.Call) caseResult {
 func TestTableMatchesUX(t *testing.T) {
 	var b bytes.Buffer
 	printTable(&b, []caseResult{
-		happyResult(agentmcp.Call{Tool: "pacto_fleet_entities", Bytes: 6246, Budget: 8192}, agentmcp.Call{Tool: "pacto_impact", Bytes: 900}),
+		happyResult(agentmcp.Call{Tool: "pacto_fleet_entities", Bytes: 6246, Budget: 8192}, agentmcp.Call{Tool: "pacto_impact", Bytes: 901}),
 		{Name: "raw XR in the deploy artifact", Outcome: "refused", Code: "RawInfraInArtifact", Unchanged: true},
 		{Name: "failed case", Outcome: outcomeFailed, Err: errors.New("no provision appeared")},
 	})
@@ -227,5 +227,190 @@ func TestProvisionedReadsSignedReady(t *testing.T) {
 		if provisioned(json.RawMessage(s), "staging") {
 			t.Fatalf("%s read as provisioned", s)
 		}
+	}
+}
+
+// table is the committed conformance table the battery runs.
+const table = "../../../../pkg/block/testdata/conformance.yaml"
+
+func TestEveryKindRowHasADriver(t *testing.T) {
+	b, err := planBattery(table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := readTable(table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Cases)+len(b.NA) != len(rows) || len(b.Cases) == 0 {
+		t.Fatalf("%d cases and %d skipped rows of %d", len(b.Cases), len(b.NA), len(rows))
+	}
+	for _, kc := range b.Cases {
+		if len(kc.Reaches) == 0 {
+			t.Errorf("row %q runs at no layer", kc.Row.Name)
+		}
+	}
+	var versions []string
+	for _, rev := range b.Revisions {
+		versions = append(versions, rev.Version)
+		if len(rev.Configs) > 20 {
+			t.Errorf("invoices %s holds %d configurations, more than one provision plans", rev.Version, len(rev.Configs))
+		}
+	}
+	// The held provision comes last: the promoter raises none while one is open.
+	if len(versions) == 0 || versions[len(versions)-1] != revisionUnpinned {
+		t.Fatalf("revisions %v: the unpinned one must be promoted last", versions)
+	}
+	out := t.TempDir()
+	if err := render(b, table, out); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(out, "revisions", revisionParameters, "pacto.yaml"))
+	if err != nil || !strings.Contains(string(raw), `"ref":"@ref:pg@"`) || strings.Contains(string(raw), "../pg") {
+		t.Fatalf("the parameters revision is not rendered against the published pg: %s %v", raw, err)
+	}
+}
+
+// tableWith is a copy of the committed table with old replaced by new,
+// beside the same fixtures.
+func tableWith(t *testing.T, old, new string) string {
+	t.Helper()
+	raw, err := os.ReadFile(table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), old) {
+		t.Fatalf("the table holds no %q", old)
+	}
+	dir := t.TempDir()
+	fixtures, err := filepath.Abs(filepath.Join(filepath.Dir(table), "conformance"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(fixtures, filepath.Join(dir, "conformance")); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "conformance.yaml")
+	if err := os.WriteFile(path, []byte(strings.Replace(string(raw), old, new, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestKindCodesMatchConformanceTable(t *testing.T) {
+	wrong := tableWith(t, "    after_apply: ParameterOutOfRange\n    kind: ParameterOutOfRange\n", "    after_apply: ParameterOutOfRange\n    kind: ParameterNotDeclared\n")
+	if _, err := planBattery(wrong); err == nil || !strings.Contains(err.Error(), `"out of range"`) {
+		t.Fatalf("a kind cell that differs from the row's other layers planned: %v", err)
+	}
+	b, err := planBattery(table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kc := b.caseNamed("out of range")
+	if r := judge(kc, []layerAnswer{{Layer: "mcp", Codes: []string{"ParameterNotDeclared"}, Next: true}}, nil); r.Outcome != outcomeFailed {
+		t.Fatalf("a layer answering another code than the kind cell passed: %+v", r)
+	}
+	if r := judge(kc, []layerAnswer{{Layer: "mcp", Codes: []string{"ParameterOutOfRange"}, Next: true}}, nil); r.Outcome != outcomeRefused || !r.Unchanged {
+		t.Fatalf("the kind code with a next step and nothing changed failed: %+v", r)
+	}
+	unreached := tableWith(t, "    plan: OfferingAcceptanceUnknown\n    admission: n/a\n    after_apply: n/a\n    kind: n/a\n",
+		"    plan: OfferingAcceptanceUnknown\n    admission: n/a\n    after_apply: n/a\n    kind: OfferingAcceptanceUnknown\n")
+	if _, err := planBattery(unreached); err == nil || !strings.Contains(err.Error(), "no way to reach") {
+		t.Fatal("a kind cell on a row the battery cannot reach planned")
+	}
+}
+
+func TestCaseFailsWithoutNextStep(t *testing.T) {
+	kc := kindCase{Row: conformanceRow{Name: "class not offered", Kind: "ClassNotOffered"}}
+	if r := judge(kc, []layerAnswer{{Layer: "mcp", Codes: []string{"ClassNotOffered"}}}, nil); r.Outcome != outcomeFailed {
+		t.Fatalf("a refusal with no next step passed: %+v", r)
+	}
+	if r := judge(kc, []layerAnswer{{Layer: "mcp"}}, nil); r.Outcome != outcomeFailed {
+		t.Fatalf("an answer with no code passed: %+v", r)
+	}
+	if r := judge(kc, nil, nil); r.Outcome != outcomeFailed {
+		t.Fatalf("a row no layer reached passed: %+v", r)
+	}
+	text := json.RawMessage(`{"refusal": {"code": "ClassNotOffered", "message": "xl is not offered", "cli": ""}}`)
+	if x := refusalsIn(text); len(x) != 1 || hasNext(x[0]) {
+		t.Fatalf("a refusal naming no cli step read as having one: %+v", x)
+	}
+	if codes, next := admissionCode(`denied request: NamespaceNotOwned: `); !slices.Equal(codes, []string{"NamespaceNotOwned"}) || next {
+		t.Fatalf("an admission refusal with no next step read as %v %v", codes, next)
+	}
+	if codes, next := admissionCode(`ValidatingAdmissionPolicy denied request: NamespaceNotOwned: ask the service's team to declare it`); !slices.Equal(codes, []string{"NamespaceNotOwned"}) || !next {
+		t.Fatalf("an admission refusal with its next step read as %v %v", codes, next)
+	}
+}
+
+func TestCaseFailsWhenInventoryChanges(t *testing.T) {
+	before := snapshot(t, xr("db", 1, `{"class": "small"}`, `{}`))
+	after := snapshot(t, xr("db", 1, `{"class": "small"}`, `{}`), xr("raw", 1, `{}`, `{}`))
+	kc := kindCase{Row: conformanceRow{Name: "raw claim in the deploy artifact", Kind: "RawInfraInArtifact"}}
+	r := judge(kc, []layerAnswer{{Layer: "gate", Codes: []string{"RawInfraInArtifact"}, Next: true}}, diff(before, after))
+	if r.Outcome != outcomeFailed || r.Unchanged {
+		t.Fatalf("a refused case whose inventory changed passed: %+v", r)
+	}
+}
+
+// fakeCluster answers the snapshot's reads with the inventory, the intent
+// sequence, the Stage's pointer and the OCIRepository's spec it holds.
+func fakeCluster(t *testing.T, seq, pointer, url string) {
+	t.Helper()
+	fakeKubectl(t, map[string]string{
+		xrList: list(xr("db", 1, `{"class": "small"}`, `{}`)),
+		"-n pacto-operator-system get configmap pacto-operator-crossplane-adapter-state -o json": `{"data": {"lastSeq": "` + seq + `"}}`,
+		"-n team-a get stages.v1.delivery.pacto.trianalab.io invoices-staging -o json":           `{"spec": {"applyRef": {"name": "invoices"}}, "status": {"pointer": "` + pointer + `"}}`,
+		"-n team-a get ocirepositories.source.toolkit.fluxcd.io invoices -o json": `{"apiVersion": "source.toolkit.fluxcd.io/v1", "kind": "OCIRepository",
+		  "metadata": {"name": "invoices", "namespace": "team-a", "generation": 1}, "spec": {"url": "` + url + `"}}`,
+	}, nil)
+}
+
+func TestCaseFailsWhenIntentPublished(t *testing.T) {
+	h := &agentRun{c: config{namespace: "team-a", stage: "invoices-staging", idpNamespace: "pacto-operator-system", adapter: "pacto-operator-crossplane-adapter"},
+		kinds: []string{"postgresqls.catalog.pacto.trianalab.io", "buckets.catalog.pacto.trianalab.io", "objects.kubernetes.crossplane.io"}}
+	kc := kindCase{Row: conformanceRow{Name: "out of range", Kind: "ParameterOutOfRange"}}
+	refused := []layerAnswer{{Layer: "gate", Codes: []string{"ParameterOutOfRange"}, Next: true}}
+	for name, moved := range map[string][3]string{
+		"nothing":                 {"3", "sha256:a", "oci://reg/acme/apps/invoices"},
+		"a new provision intent":  {"4", "sha256:a", "oci://reg/acme/apps/invoices"},
+		"a moved Stage pointer":   {"3", "sha256:b", "oci://reg/acme/apps/invoices"},
+		"a changed OCIRepository": {"3", "sha256:a", "oci://reg/acme/apps/other"},
+	} {
+		changed := map[string][]string{}
+		fakeCluster(t, "3", "sha256:a", "oci://reg/acme/apps/invoices")
+		err := h.around(context.Background(), true, []string{kc.Row.Name}, changed, func() error {
+			fakeCluster(t, moved[0], moved[1], moved[2])
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := judge(kc, refused, changed[kc.Row.Name])
+		if (name == "nothing") != (r.Outcome == outcomeRefused) {
+			t.Errorf("%s: the case reads %s (%v)", name, r.Outcome, r.Err)
+		}
+	}
+}
+
+func TestCaseFailsOnDifferentCodeAtTheGate(t *testing.T) {
+	want := []string{"ParameterOutOfRange", "ClassNotOffered"}
+	kc := kindCase{Row: conformanceRow{Name: "out of range", Kind: "ParameterOutOfRange"}}
+	gate := func(codes ...string) caseResult {
+		return judge(kc, []layerAnswer{attribute(layerAnswer{Layer: "gate 0.3.0", Codes: codes, Next: true}, kc.Row.Kind, want)}, nil)
+	}
+	if r := gate("ClassNotOffered", "ParameterOutOfRange"); r.Outcome != outcomeRefused {
+		t.Fatalf("the gate answering every row's code failed the row: %v", r.Err)
+	}
+	if r := gate("ClassNotOffered", "ParameterOutOfRange", "ParameterNotDeclared"); r.Outcome != outcomeFailed {
+		t.Fatal("a code no row of the revision names passed")
+	}
+	if r := gate("ClassNotOffered"); r.Outcome != outcomeFailed {
+		t.Fatal("a gate that did not give the row's code passed")
+	}
+	plan := json.RawMessage(`{"plan": {"verdicts": [{"gate": "pacto.parameters", "result": "Fail", "citation": {"code": "ClassNotOffered,ParameterOutOfRange", "next": "change the values"}},
+	  {"gate": "pacto.offering", "result": "Pass"}]}, "status": {"verdicts": [{"gate": "pacto.offering", "result": "Unknown", "citation": {"code": "OfferingRefNotPinned"}}]}}`)
+	if codes, next := verdictCodes(plan); !slices.Equal(codes, []string{"ClassNotOffered", "OfferingRefNotPinned", "ParameterOutOfRange"}) || next {
+		t.Fatalf("verdict codes %v next %v", codes, next)
 	}
 }

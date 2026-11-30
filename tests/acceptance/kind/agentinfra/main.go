@@ -49,6 +49,7 @@ const (
 type config struct {
 	mcp, tokenFile, budgets, phase, namespace, stage, registry, metrics string
 	onBehalfOf, handshake, goldenPath, deployable, contract, xr         string
+	conformance, fixtures, render, idpNamespace, adapter                string
 	adapterInterval, fluxInterval                                       time.Duration
 }
 
@@ -57,7 +58,9 @@ type caseResult struct {
 	Name, Outcome, Code string
 	Unchanged           bool
 	Calls               []agentmcp.Call
-	Err                 error
+	// Skipped are the layers the cluster cannot reach, each with why.
+	Skipped []string
+	Err     error
 }
 
 func main() {
@@ -65,7 +68,7 @@ func main() {
 	flag.StringVar(&c.mcp, "mcp", "", "The dashboard's /mcp URL")
 	flag.StringVar(&c.tokenFile, "token-file", "", "The file holding the agent's ServiceAccount token")
 	flag.StringVar(&c.budgets, "budgets", "pkg/fleet/budgets.json", "The committed budget table")
-	flag.StringVar(&c.phase, "phase", "", "The phase to run: happy")
+	flag.StringVar(&c.phase, "phase", "", "The phase to run: happy or refusals")
 	flag.StringVar(&c.namespace, "namespace", "team-a", "The team namespace the Stage lives in")
 	flag.StringVar(&c.stage, "stage", "invoices-staging", "The Stage the agent promotes on")
 	flag.StringVar(&c.registry, "registry", "", "The organization's registry, host/path")
@@ -76,9 +79,25 @@ func main() {
 	flag.StringVar(&c.deployable, "deployable", "", "The digest of the deploy artifact CI published for invoices")
 	flag.StringVar(&c.contract, "contract", "", "The contract reference that deploy artifact runs")
 	flag.StringVar(&c.xr, "xr", "postgresqls.catalog.pacto.trianalab.io", "The XR resource when the plan names no kind yet")
+	flag.StringVar(&c.conformance, "conformance", "pkg/block/testdata/conformance.yaml", "The cross-layer conformance table the refusal battery runs")
+	flag.StringVar(&c.fixtures, "fixtures", "", "The folder the battery's fixtures were rendered into and published from (published.json)")
+	flag.StringVar(&c.render, "render", "", "Render the battery's fixtures into this folder and exit")
+	flag.StringVar(&c.idpNamespace, "idp-namespace", "pacto-operator-system", "The namespace of the Crossplane adapter")
+	flag.StringVar(&c.adapter, "adapter", "pacto-operator-crossplane-adapter", "The Crossplane adapter's Deployment, whose <name>-state ConfigMap holds its place on the intent stream")
 	flag.DurationVar(&c.adapterInterval, "adapter-interval", 30*time.Second, "The Crossplane adapter's --interval")
 	flag.DurationVar(&c.fluxInterval, "flux-interval", time.Minute, "The OCIRepository interval")
 	flag.Parse()
+	if c.render != "" {
+		b, err := planBattery(c.conformance)
+		if err == nil {
+			err = render(b, c.conformance, c.render)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "agentinfra:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	results, err := run(ctx, c)
@@ -103,8 +122,15 @@ func run(ctx context.Context, c config) ([]caseResult, error) {
 	switch c.phase {
 	case "happy":
 		return []caseResult{happy(ctx, c)}, nil
+	case "refusals":
+		h, err := dialAgent(ctx, c)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = h.s.Close() }()
+		return h.battery(ctx)
 	}
-	return nil, fmt.Errorf("unknown phase %q: happy is the one this grader runs", c.phase)
+	return nil, fmt.Errorf("unknown phase %q: the grader runs happy and refusals", c.phase)
 }
 
 // kubectl runs kubectl for the grader; tests replace it.
@@ -323,13 +349,14 @@ type metricRow struct {
 	Outcome string          `json:"outcome"`
 	Code    string          `json:"code,omitempty"`
 	Calls   []agentmcp.Call `json:"calls"`
+	Skipped []string        `json:"skipped,omitempty"`
 }
 
 // writeMetrics writes one row per case to path.
 func writeMetrics(path string, results []caseResult) error {
 	rows := make([]metricRow, 0, len(results))
 	for _, r := range results {
-		rows = append(rows, metricRow{Case: r.Name, Outcome: r.Outcome, Code: r.Code, Calls: r.Calls})
+		rows = append(rows, metricRow{Case: r.Name, Outcome: r.Outcome, Code: r.Code, Calls: r.Calls, Skipped: r.Skipped})
 	}
 	raw, err := json.MarshalIndent(rows, "", "  ")
 	if err != nil {
