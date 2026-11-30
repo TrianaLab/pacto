@@ -894,6 +894,8 @@ type ProductRepositoryDetail struct {
 	Publishes []ProductRepositoryPublish `json:"publishes"`
 	Owners    []ProductRef               `json:"owners"`
 	Services  []ProductRef               `json:"services"`
+	// Badges is set by the dashboard: the services it serves badges of.
+	Badges []string `json:"badges,omitempty" doc:"The services of this repository whose badges the dashboard serves at /badge/<service>/<metric>.svg, by the name the badge URL takes"`
 }
 
 // ProductRepositoryPublish is one revision of a repository's publish

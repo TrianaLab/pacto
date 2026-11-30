@@ -136,24 +136,36 @@ type fleetEntitiesInput struct {
 
 type fleetEntitiesOutput struct{ Body *ProductEntityList }
 
+// listKinds is the kinds in asks for, or, with none, the one kind its
+// filters apply to.
+func listKinds(in *fleetEntitiesInput) []string {
+	switch {
+	case len(in.Kinds) > 0:
+		return in.Kinds
+	case in.Consumable:
+		return []string{string(fleet.KindOffering)}
+	case in.Template == fleet.TemplateOnly || in.Declaration == fleet.DeclarationInferred || in.Group != "":
+		return []string{string(fleet.KindService)}
+	case in.Class != "" || in.OutsideContract:
+		// class and outsideContract apply only to external systems, as on the CLI and MCP.
+		return []string{string(fleet.KindExternal)}
+	case in.Caller != "" || in.Plan != "" || in.NoCI:
+		// caller, plan and noCI apply only to repositories, as on the CLI and MCP.
+		return []string{string(fleet.KindRepository)}
+	}
+	return nil
+}
+
 func (s *Server) fleetEntities(ctx context.Context, in *fleetEntitiesInput) (*fleetEntitiesOutput, error) {
 	q, err := s.fleetQuery(ctx)
 	if err != nil {
 		return nil, err
 	}
-	kinds := in.Kinds
-	switch {
-	case len(kinds) > 0:
-	case in.Consumable:
-		kinds = []string{string(fleet.KindOffering)}
-	case in.Template == fleet.TemplateOnly || in.Declaration == fleet.DeclarationInferred || in.Group != "":
-		kinds = []string{string(fleet.KindService)}
-	case in.Class != "" || in.OutsideContract:
-		// class and outsideContract apply only to external systems, as on the CLI and MCP.
-		kinds = []string{string(fleet.KindExternal)}
-	case in.Caller != "" || in.Plan != "" || in.NoCI:
-		// caller, plan and noCI apply only to repositories, as on the CLI and MCP.
-		kinds = []string{string(fleet.KindRepository)}
+	kinds := listKinds(in)
+	if slices.Contains(kinds, string(fleet.KindRepository)) || in.Repository != "" {
+		if q, err = s.withRuns(ctx, q); err != nil {
+			return nil, err
+		}
 	}
 	var installations []fleet.InstallationInput
 	if in.Consumable {
@@ -211,6 +223,11 @@ func (s *Server) fleetEntityDetail(ctx context.Context, in *fleetEntityDetailInp
 	if err != nil {
 		return nil, err
 	}
+	if fleet.EntityKind(in.Kind) == fleet.KindRepository {
+		if q, err = s.withRuns(ctx, q); err != nil {
+			return nil, err
+		}
+	}
 	res, err := q.EntityDetail(fleet.EntityKind(in.Kind), in.Key)
 	if err != nil {
 		return nil, productQueryError(err)
@@ -223,7 +240,11 @@ func (s *Server) fleetEntityDetail(ctx context.Context, in *fleetEntityDetailInp
 		// Only a host that writes accepts an inferred offering.
 		res.Actions = slices.DeleteFunc(res.Actions, func(a string) bool { return a == fleet.ActionAcceptOffering })
 	}
-	return &fleetEntityDetailOutput{Body: productview.ToEntityDetail(res)}, nil
+	out := productview.ToEntityDetail(res)
+	if out.Repository != nil {
+		out.Repository.Badges = s.badgeServices(q, res.Repository.Services)
+	}
+	return &fleetEntityDetailOutput{Body: out}, nil
 }
 
 type fleetRevisionDocumentInput struct {

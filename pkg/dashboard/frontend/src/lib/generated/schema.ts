@@ -9657,6 +9657,8 @@ export interface components {
             truncated: boolean;
         };
         ProductRepositoryDetail: {
+            /** @description The services of this repository whose badges the dashboard serves at /badge/<service>/<metric>.svg, by the name the badge URL takes */
+            badges?: string[] | null;
             facts: components["schemas"]["Fleet.RepositoryFacts"];
             owners: components["schemas"]["ProductRef"][] | null;
             publishes: components["schemas"]["ProductRepositoryPublish"][] | null;
