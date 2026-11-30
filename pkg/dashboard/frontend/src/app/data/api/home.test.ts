@@ -38,6 +38,9 @@ describe('home data: the change feed', () => {
     expect(scopeQuery()).toEqual({ scope: 'teams', teams: 'payments' });
     location.hash = '#/';
     expect(scopeQuery()).toEqual({ scope: 'me' });
+    // the map lens shares ?show=; expected is no team
+    location.hash = '#/?show=expected';
+    expect(scopeQuery()).toEqual({ scope: 'me' });
   });
 
   it('maps the API hrefs onto the mockup scheme and leaves an entity with no page without a link', () => {

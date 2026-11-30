@@ -5,7 +5,7 @@ import { actions } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
 import { palette, type PaletteItem } from '../../ui.svelte.ts';
 import { cached } from '../core.ts';
-import { SCOPE, scope } from '../../kit/scope.ts';
+import { SCOPE, scope, showParam } from '../../kit/scope.ts';
 import { fmt, plural, withQ } from '../../kit/kit.ts';
 
 // The entity pages of the mockup scheme: the API's /fleet/<kind>/<key> hrefs land on #/<kind>/<key>, as REDIRECTS would.
@@ -16,7 +16,7 @@ export function scopeQuery(): { scope?: 'me' | 'teams' | 'fleet'; teams?: string
   const s = SCOPE.get();
   if (s === 'fleet') return {};
   if (s === 'me') return { scope: 'me' };
-  const sh = new URLSearchParams(location.hash.split('?')[1] || '').get('show') || '';
+  const sh = showParam();
   const teams = sh.split(',').filter((t) => t && !t.startsWith('inst:'));
   return teams.length ? { scope: 'teams', teams: teams.join(',') } : scope.teams.length ? { scope: 'me' } : {};
 }
