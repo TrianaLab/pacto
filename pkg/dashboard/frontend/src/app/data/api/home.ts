@@ -5,20 +5,20 @@ import { actions } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
 import { palette, type PaletteItem } from '../../ui.svelte.ts';
 import { cached } from '../core.ts';
-import { SCOPE, scope, showParam } from '../../kit/scope.ts';
+import { SCOPE, scope, showParam, ownerKey } from '../../kit/scope.ts';
 import { fmt, plural, withQ } from '../../kit/kit.ts';
 
 // The entity pages of the mockup scheme: the API's /fleet/<kind>/<key> hrefs land on #/<kind>/<key>, as REDIRECTS would.
 export const hrefOf = (h?: string) => (!h ? '' : '#' + h.replace(/^#/, '').replace(/^\/fleet\/(services|externals|owners|domains|offerings|sources|changes)\//, '/$1/'));
 
-// The scope a read asks for: the reader's team (me), the teams they chose (teams) or everything (fleet).
+// The scope a read asks for, always as owner keys: the reader's team (the mockup's "me" is the first of their teams, not
+// the API's me, which keeps only the services naming the person), the teams they chose, or everything (fleet).
 export function scopeQuery(): { scope?: 'me' | 'teams' | 'fleet'; teams?: string } {
   const s = SCOPE.get();
   if (s === 'fleet') return {};
-  if (s === 'me') return { scope: 'me' };
-  const sh = showParam();
-  const teams = sh.split(',').filter((t) => t && !t.startsWith('inst:'));
-  return teams.length ? { scope: 'teams', teams: teams.join(',') } : scope.teams.length ? { scope: 'me' } : {};
+  if (s === 'me') return { scope: 'teams', teams: ownerKey(scope.teams[0]) };
+  const teams = showParam().split(',').filter((t) => t && !t.startsWith('inst:'));
+  return teams.length ? { scope: 'teams', teams: teams.map(ownerKey).join(',') } : scope.teams.length ? { scope: 'teams' } : {};
 }
 
 export const FEED_TYPES = ['publish', 'promotion', 'approval', 'ownership', 'status'] as const;

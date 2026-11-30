@@ -9,7 +9,7 @@ const ev = (i: number): NonNullable<FeedAnswer['events']>[number] => ({ at: `202
 const page = (from: number, n: number, next?: string): FeedAnswer => ({ meta: { asOf: '2026-11-22T09:40:00Z', completeness: 'partial' } as never, window: '24h', since: '2026-11-21T09:40:00Z', complete: false, counts: { publish: 250 }, events: Array.from({ length: n }, (_, i) => ev(from + i)), total: 250, hidden: 2, nextCursor: next });
 
 describe('home data: the change feed', () => {
-  beforeEach(() => { resetCore(); scope.teams = []; location.hash = '#/feed'; vi.restoreAllMocks(); });
+  beforeEach(() => { resetCore(); scope.teams = []; scope.keys = []; location.hash = '#/feed'; vi.restoreAllMocks(); });
 
   it('fills the rows, counts, hidden count, asOf and completeness the feed builder reads', async () => {
     vi.spyOn(api, 'fleetFeed').mockResolvedValue(page(0, 30));
@@ -31,16 +31,19 @@ describe('home data: the change feed', () => {
 
   it('asks the server for the scope of the address', () => {
     expect(scopeQuery()).toEqual({});
-    scope.teams = ['payments'];
+    scope.teams = ['payments', 'ana'];
+    scope.keys = ['team:payments', 'dri:ana'];
     location.hash = '#/feed';
     expect(scopeQuery()).toEqual({});
-    location.hash = '#/?show=payments,inst:eu';
-    expect(scopeQuery()).toEqual({ scope: 'teams', teams: 'payments' });
+    // chosen teams go out as owner keys, a key of the reader's own kept as it is
+    location.hash = '#/?show=ana,orders,inst:eu';
+    expect(scopeQuery()).toEqual({ scope: 'teams', teams: 'dri:ana,team:orders' });
+    // the mockup's "me" is the reader's first team, never the API's me (only what names the person)
     location.hash = '#/';
-    expect(scopeQuery()).toEqual({ scope: 'me' });
+    expect(scopeQuery()).toEqual({ scope: 'teams', teams: 'team:payments' });
     // the map lens shares ?show=; expected is no team
     location.hash = '#/?show=expected';
-    expect(scopeQuery()).toEqual({ scope: 'me' });
+    expect(scopeQuery()).toEqual({ scope: 'teams', teams: 'team:payments' });
   });
 
   it('maps the API hrefs onto the mockup scheme and leaves an entity with no page without a link', () => {
@@ -51,7 +54,7 @@ describe('home data: the change feed', () => {
 });
 
 describe('home data: sections', () => {
-  beforeEach(() => { resetCore(); scope.teams = []; location.hash = '#/'; vi.restoreAllMocks(); });
+  beforeEach(() => { resetCore(); scope.teams = []; scope.keys = []; location.hash = '#/'; vi.restoreAllMocks(); });
 
   it('answers null for every section a host does not serve, never zero', async () => {
     for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetEntities', 'fleetClusters'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
@@ -108,7 +111,7 @@ describe('home data: Accept range', () => {
 });
 
 describe('home data: the teams list and the List fold', () => {
-  beforeEach(() => { resetCore(); scope.teams = []; location.hash = '#/?group=team'; vi.restoreAllMocks(); });
+  beforeEach(() => { resetCore(); scope.teams = []; scope.keys = []; location.hash = '#/?group=team'; vi.restoreAllMocks(); });
   const g = (key: string, kind: string, services: number, errors = 0, warnings = 0, subs?: { key: string; services: number }[]) => ({ key, kind, services, attention: { errors, warnings, worst: [] }, subs }) as never;
 
   it('ranks teams by errors from the map tallies and counts the unowned services', () => {
