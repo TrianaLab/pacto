@@ -66,9 +66,10 @@ var (
 	// A Claim of a legacy (v1) XRD that names claimNames.
 	claimCompositionRef = []string{"spec", "compositionRef", "name"}
 	claimSecretRef      = []string{"spec", "writeConnectionSecretToRef", "name"}
-	// A namespaced XR of a v2 XRD.
+	// A namespaced XR of a v2 XRD. Crossplane v2 dropped XR connection
+	// Secrets (its Composition composes one) and its CRD prunes
+	// spec.crossplane.writeConnectionSecretToRef, so the XR names none.
 	xrCompositionRef = []string{"spec", "crossplane", "compositionRef", "name"}
-	xrSecretRef      = []string{"spec", "crossplane", "writeConnectionSecretToRef", "name"}
 )
 
 // classKey is the configuration value that selects the Composition.
@@ -89,7 +90,7 @@ var (
 // class selects the Composition only when it is listed there. values is the
 // rendered request; every value but the class goes under spec. The object
 // carries the labels of this use, its deletion policy and the intent seq and
-// record that wrote it, and names its connection Secret like the resource.
+// record that wrote it, and, for a Claim, names its connection Secret like the resource.
 func Render(change delivery.ProvisionChange, values map[string]any, classes []string, svc delivery.ServiceRef,
 	env string, seq int64, record string, xrds []unstructured.Unstructured) (*unstructured.Unstructured, error) {
 	f, err := formOf(change.Offering, xrds)
@@ -115,8 +116,10 @@ func Render(change delivery.ProvisionChange, values map[string]any, classes []st
 		AnnotationIntentSeq: strconv.FormatInt(seq, 10), AnnotationIntentRecord: record})
 	// The paths are fixed and spec is a map, so setting a string never fails.
 	_ = unstructured.SetNestedField(obj.Object, change.Class, f.compositionRef...)
-	_ = unstructured.SetNestedField(obj.Object,
-		delivery.ResourceName(svc.Domain, svc.Name, change.Configuration, env), f.secretRef...)
+	if f.secretRef != nil {
+		_ = unstructured.SetNestedField(obj.Object,
+			delivery.ResourceName(svc.Domain, svc.Name, change.Configuration, env), f.secretRef...)
+	}
 	return obj, nil
 }
 
@@ -128,7 +131,7 @@ func Resource(offering string, xrds []unstructured.Unstructured) (schema.GroupVe
 }
 
 // form is what the XRD of an offering makes Render write: the resource and
-// kind, and the Composition and connection Secret paths.
+// kind, and the Composition and connection Secret path (a Claim only).
 type form struct {
 	gvr                       schema.GroupVersionResource
 	kind                      string
@@ -191,7 +194,7 @@ func shape(xrd *unstructured.Unstructured) (form, error) {
 	kind, _, _ := unstructured.NestedString(xrd.Object, "spec", "names", "kind")
 	plural, _, _ := unstructured.NestedString(xrd.Object, "spec", "names", "plural")
 	return form{gvr: schema.GroupVersionResource{Resource: plural}, kind: kind,
-		compositionRef: xrCompositionRef, secretRef: xrSecretRef}, nil
+		compositionRef: xrCompositionRef}, nil
 }
 
 // referenceableVersion is the name of the XRD version that is served and

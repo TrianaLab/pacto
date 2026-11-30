@@ -464,11 +464,10 @@ kubectl -n "$APP_NS" get operation "$P1" -o json | jq -e '.status.plan.provision
 pass "$P1 planned create invoices-database-staging (small) and concluded $(outcome "$APP_NS" "$P1") with no person"
 eventually 120 xr_ready invoices-database-staging || fail "the XR $APP_NS/invoices-database-staging never read Ready: $(xr invoices-database-staging | jq -c .status)"
 xr invoices-database-staging | jq -e '.spec.crossplane.compositionRef.name == "small" and .spec.storageGi == 30
-  and .spec.crossplane.writeConnectionSecretToRef.name == "invoices-database-staging"
   and .metadata.labels["pacto.trianalab.io/service"] == "invoices" and .metadata.labels["pacto.trianalab.io/environment"] == "staging"
   and .metadata.annotations["pacto.trianalab.io/deletion-policy"] == "Orphan"
   and any(.metadata.managedFields[]; .manager == "pacto-crossplane-adapter")' >/dev/null \
-  || fail "the XR does not carry class small, 30Gi, its connection Secret, the use labels, Orphan and the adapter's field manager: $(xr invoices-database-staging | jq -c '{metadata: {labels: .metadata.labels, annotations: .metadata.annotations}, spec}')"
+  || fail "the XR does not carry class small, 30Gi, the use labels, Orphan and the adapter's field manager: $(xr invoices-database-staging | jq -c '{metadata: {labels: .metadata.labels, annotations: .metadata.annotations}, spec}')"
 eventually 60 reported_ready invoices "$(c invoices 0.1.0)" "$OFFERING_REF" || fail "pacto fleet entity does not read invoices' database Ready, signed: $(entity invoices "$(c invoices 0.1.0)" "$OFFERING_REF")"
 OUT="$(entity invoices "$(c invoices 0.1.0)" "$OFFERING_REF")"
 grep -qF 'not reported by crossplane-adapter' <<<"$OUT" || fail "the consumption line does not say not reported by crossplane-adapter: $OUT"

@@ -126,14 +126,13 @@ func TestRenderLegacyClaim(t *testing.T) {
 	}
 }
 
-func TestRenderConnectionSecretName(t *testing.T) {
-	staging := render(t, change(delivery.ProvisionCreate), "staging", 1)
-	dev := render(t, change(delivery.ProvisionCreate), "dev", 1)
-	if got := str(t, staging, xrSecretRef...); got != delivery.ResourceName("billing", "invoices", "database", "staging") {
-		t.Errorf("secret = %q", got)
-	}
-	if str(t, staging, xrSecretRef...) == str(t, dev, xrSecretRef...) {
-		t.Error("two environments share one connection Secret")
+// TestRenderXRNamesNoConnectionSecret: Crossplane v2's XR CRD has no
+// spec.crossplane.writeConnectionSecretToRef (its Composition composes the
+// Secret), so the apiserver would prune it; a Claim still names one.
+func TestRenderXRNamesNoConnectionSecret(t *testing.T) {
+	obj := render(t, change(delivery.ProvisionCreate), "staging", 1)
+	if _, found, _ := unstructured.NestedFieldNoCopy(obj.Object, "spec", "crossplane", "writeConnectionSecretToRef"); found {
+		t.Errorf("the v2 XR names a connection Secret: %v", obj.Object["spec"])
 	}
 }
 
