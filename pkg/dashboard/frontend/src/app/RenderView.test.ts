@@ -1,0 +1,44 @@
+import { describe, it, expect, afterEach } from 'vitest';
+import { mount, unmount, flushSync, tick } from 'svelte';
+import RenderView from './RenderView.svelte';
+import Probe from './testdata/Probe.svelte';
+import { route, AREAS } from './router.ts';
+import { live, resetLive } from '../lib/live.svelte.ts';
+
+const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+
+describe('RenderView', () => {
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => {
+    if (app) unmount(app);
+    app = undefined;
+    for (const k of Object.keys(AREAS)) delete AREAS[k];
+    resetLive();
+    document.body.innerHTML = '';
+  });
+
+  it('shows the not-yet state, linking to the same place on the current dashboard', () => {
+    app = mount(RenderView, { target: document.body, props: { res: route('#/services/payments-service') } });
+    expect(document.body.innerHTML).toContain('<div class="empty" data-port="pending"><b>This page is not on the new dashboard yet</b><a href="./#/fleet/services/payments-service">Open it on the current dashboard</a></div>');
+  });
+
+  it('renders a ported page with what its load read, and re-reads in place on a live tick', async () => {
+    let n = 0;
+    AREAS.metrics = async () => ({ default: Probe, load: async () => ({ n: ++n }) });
+    app = mount(RenderView, { target: document.body, props: { res: route('#/metrics') } });
+    await settle();
+    const h = document.querySelector('h1.probe')!;
+    expect(h.textContent).toBe('1');
+    live.tick++;
+    await settle();
+    expect(document.querySelector('h1.probe')).toBe(h); // the same node: patched, never remounted
+    expect(h.textContent).toBe('2');
+  });
+
+  it('says so when a page cannot load', async () => {
+    AREAS.audit = async () => ({ default: Probe, load: async () => { throw new Error('forbidden'); } });
+    app = mount(RenderView, { target: document.body, props: { res: route('#/audit') } });
+    await settle();
+    expect(document.querySelector('.empty[role=alert] b')?.textContent).toBe('This page could not load: forbidden');
+  });
+});

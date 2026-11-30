@@ -97,9 +97,14 @@ const REPLACED = {
 // The Code view's declarations come from the server (fleet-revision-document, 510-S10 block get), never built in the client.
 M1.codeDownload = 'CodeDialog.svelte'; M1.codeButton = 'PageHeader.svelte';
 for (const n of ['codeFor', 'breakText', 'problemsOf', 'myTeams', 'meTeams', 'pctoCR', 'stageCR', 'ownerPolicy', 'offeringDecl', 'claimDecl', 'ladderDecl', 'adoptDecl', 'chartValues', 'stateOf']) M1[n] = null;
+// The data layer and router (M3): the poll's liveTick, the update bar, the page for the address. The live regions re-read
+// through the page's own load and Svelte patches them in place; the Code of a route comes with the Code view (M5).
+const M3 = { liveTick: 'data/live.svelte.ts', touching: 'data/live.svelte.ts', updBar: 'UpdBar.svelte', renderView: 'RenderView.svelte',
+  route: 'router.ts', viewKey: 'router.ts', pageKey: 'router.ts' };
+REPLACED.applyRegion = 'the page re-reads through its area load on a live tick and Svelte patches it in place (RenderView.svelte)';
 const OVERRIDE = {
   liveTick: { phase: 'M3', area: 'live' }, viewGlossary: { phase: 'M10', area: 'arrives' },
-  viewKey: { phase: 'M3', area: 'router' }, pageKey: { phase: 'M3', area: 'router' }, routeCode: { phase: 'M3', area: 'router' }, route: { phase: 'M3', area: 'router' }, renderView: { phase: 'M3', area: 'router' },
+  viewKey: { phase: 'M3', area: 'router' }, pageKey: { phase: 'M3', area: 'router' }, routeCode: { phase: 'M5', area: 'entity' }, route: { phase: 'M3', area: 'router' }, renderView: { phase: 'M3', area: 'router' },
   stagesOf: { kind: 'data' }, breakingOf: { kind: 'data' },
 };
 
@@ -142,7 +147,7 @@ for (const [s, e] of scripts) {
     if (REPLACED[name]) { kind = 'replaced'; phase = 'retired'; }
     if (RETIRED.has(name) || phase0 === 'retired') { kind = 'retired'; phase = 'retired'; }
     if (kind === 'data') phase = 'M3';
-    const target = kind === 'replaced' ? null : M1[name] ? `src/app/${M1[name]}` : kind === 'builder' ? `src/app/${dirOf(area)}/${pascal(name)}.svelte`
+    const target = kind === 'replaced' ? null : M3[name] ? `src/app/${M3[name]}` : M1[name] ? `src/app/${M1[name]}` : kind === 'builder' ? `src/app/${dirOf(area)}/${pascal(name)}.svelte`
       : kind === 'logic' ? `src/app/${dirOf(area)}/${area === 'kit' ? 'kit' : area}.ts`
       : kind === 'data' ? 'src/app/data (store fed by the SDK)' : null;
     if (M1[name]) phase = M1[name].startsWith('kit/') ? 'M2' : 'M1';

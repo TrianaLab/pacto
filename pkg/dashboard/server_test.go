@@ -371,15 +371,21 @@ func TestEmbeddedUI(t *testing.T) {
 const firstLoadBudget = 350_000
 
 // TestFirstLoadBudget keeps cytoscape, d3 and mermaid out of the first download.
-func TestFirstLoadBudget(t *testing.T) {
+func TestFirstLoadBudget(t *testing.T) { firstLoadWithin(t, "index.html") }
+
+// TestFirstLoadBudgetNext holds the ported dashboard (#600) to the same first-load budget: its areas load lazily.
+func TestFirstLoadBudgetNext(t *testing.T) { firstLoadWithin(t, "next.html") }
+
+func firstLoadWithin(t *testing.T, page string) {
+	t.Helper()
 	fsys := EmbeddedUI()
-	index, err := fs.ReadFile(fsys, "index.html")
+	index, err := fs.ReadFile(fsys, page)
 	if err != nil {
 		t.Fatal(err)
 	}
 	refs := regexp.MustCompile(`(?:src|href)="/(assets/[^"]+\.js)"`).FindAllStringSubmatch(string(index), -1)
 	if len(refs) == 0 {
-		t.Fatal("index.html loads no script chunk")
+		t.Fatalf("%s loads no script chunk", page)
 	}
 	total := 0
 	for _, ref := range refs {
@@ -390,7 +396,7 @@ func TestFirstLoadBudget(t *testing.T) {
 		total += len(b)
 	}
 	if total > firstLoadBudget {
-		t.Fatalf("the first load is %d bytes of script, over the %d budget: load the heavy view lazily", total, firstLoadBudget)
+		t.Fatalf("the first load of %s is %d bytes of script, over the %d budget: load the heavy view lazily", page, total, firstLoadBudget)
 	}
 }
 

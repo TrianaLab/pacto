@@ -1,0 +1,52 @@
+// The port's router (#600, phase M3): the mockup's hash scheme is canonical (#/services/<name>, #/delivery/decisions/<id>,
+// …). route() resolves an address to a redirect, a page of a ported area or the not-yet state. Each area is its own
+// chunk: phases M4-M10 add one line each to AREAS, and the page's data loads before it renders (load), so a page never
+// draws half its answer. Until every area is ported (M12) an unported address links to the same place on the current
+// dashboard (index.html).
+import type { Component } from 'svelte';
+
+export type Route = { path: string; seg: string[]; query: URLSearchParams };
+// An area module: its page, and the read that fills its props before the page renders (absent: the page reads nothing).
+export type Area = { default: Component<any>; load?: (r: Route) => Promise<Record<string, unknown>> };
+
+// The area chunks by top-level segment ('' is Home). The only place a view is imported, and only through import().
+export const AREAS: Record<string, () => Promise<Area>> = {};
+
+// The mockup's REDIRECTS: old routes and the superseded #/fleet scheme land on the mockup's addresses.
+export const REDIRECTS: [RegExp, string][] = [
+  [/^\/vulnerabilities\/?$/, '/?show=all&lens=security'], [/^\/fleet\/?$/, '/'], [/^\/fleet\/graph/, '/graph'], [/^\/fleet\/attention/, '/'],
+  [/^\/fleet\/golden-paths/, '/offerings?tab=golden-paths'], [/^\/fleet\/externals/, '/services?tab=externals'],
+  [/^\/fleet\/(services|owners|domains|offerings|sources|changes)(.*)/, '/$1$2'],
+];
+
+export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?')[0] || '/';
+const queryOf = (hash = location.hash) => new URLSearchParams(hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : '');
+// The page an address shows: tabs of one page are one page, so changing tab keeps the page mounted.
+export const pageKey = (path: string) => path.replace(/^\/delivery\/(history|published|stages|autonomy)\/?$/, '/delivery').replace(/\/$/, '');
+// The address without what never changes the page's data (pins, an open drill): the same key reads the same data.
+export const viewKey = (hash = location.hash) => {
+  const p = queryOf(hash);
+  for (const k of ['pin', 'drill', 'dp']) p.delete(k);
+  return pathOf(hash) + '?' + p.toString();
+};
+
+// The same place on the current dashboard: its entity pages live under #/fleet, its other pages at the same address.
+const LEGACY_SAME = new Set(['build', 'delivery', 'audit', 'settings', 'glossary', 'me']);
+export function legacyHref(path: string): string {
+  const seg = path.split('/').filter(Boolean)[0] ?? '';
+  return './#' + (LEGACY_SAME.has(seg) ? path : '/fleet' + (path === '/' ? '' : path));
+}
+
+export type Resolved =
+  | { kind: 'redirect'; to: string }
+  | { kind: 'area'; key: string; route: Route; load: () => Promise<Area> }
+  | { kind: 'notyet'; route: Route; legacy: string };
+
+export function route(hash = location.hash): Resolved {
+  if (!hash || hash === '#' || /^#\/?(undefined|null)$/.test(hash)) return { kind: 'redirect', to: '#/' };
+  const path = pathOf(hash);
+  for (const [re, to] of REDIRECTS) if (re.test(path)) return { kind: 'redirect', to: '#' + path.replace(re, to) };
+  const r: Route = { path, seg: path.split('/').filter(Boolean).map(decodeURIComponent), query: queryOf(hash) };
+  const load = AREAS[r.seg[0] ?? ''] as (() => Promise<Area>) | undefined;
+  return load ? { kind: 'area', key: pageKey(path), route: r, load } : { kind: 'notyet', route: r, legacy: legacyHref(path) };
+}

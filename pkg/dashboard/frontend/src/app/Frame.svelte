@@ -14,6 +14,8 @@
   import CodeDialog from './CodeDialog.svelte';
   import ActionConfirm from './kit/ActionConfirm.svelte';
   import ToastAct from './kit/ToastAct.svelte';
+  import UpdBar from './UpdBar.svelte';
+  import { live } from '../lib/live.svelte.ts';
   import { agtFor, pageSpec, promptOf } from './kit/prompts.ts';
 
   type Props = {
@@ -171,7 +173,7 @@
   <div class="scrim" id="scrim" hidden={!navOpen} onclick={() => (navOpen = false)}></div>
   <main id="main" tabindex="-1">
   <nav id="hint" class="hint" aria-label="Start here" hidden={!hint}><b>Start here</b><ol><li><a href="#/">Home</a> lists what needs you and groups the fleet by domain, team or cluster</li><li><a href="#/build">Build</a> is where you create offerings, golden paths, environments and gates; teams request from Offerings</li><li><b>Showing</b> on Home, Delivery and Metrics filters by team; <b>Waiting for you</b> stays on top of Home</li></ol><button type="button" class="btn sm" id="hint-x" onclick={() => { localStorage.setItem('pacto-hint-scope', '1'); hint = false; }}>Got it</button></nav>
-  <div id="upd-bar" class="upd-bar" hidden role="status"></div>
+  <UpdBar />
     <section class="view" class:on={overview} id="v-overview" data-view="overview">{@render home?.()}</section>
     <section class="view" class:on={!overview} id="v-app" data-view="app"><div class="page" id="app">{@render children?.()}</div></section>
 
@@ -188,4 +190,4 @@
   {:else}<Dialog label={d.label} slide={d.slide}>{@render d.body()}</Dialog>{/if}
 {/if}</div><div id="search">{#if ui.palette}<Palette />{/if}</div>
 <div role="region" aria-label="Notifications"><div id="toast" hidden={!ui.toast && !ui.act} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else}{ui.toast}{/if}</div></div>
-<div id="live-sum" class="visually-hidden" aria-live="polite" role="status"></div>
+<div id="live-sum" class="visually-hidden" aria-live="polite" role="status">{live.announced}</div>

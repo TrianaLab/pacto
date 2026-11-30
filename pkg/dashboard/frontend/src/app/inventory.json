@@ -1690,10 +1690,10 @@
   "kind": "builder",
   "phase": "M3",
   "area": "live",
-  "target": "src/app/views/live/LiveTick.svelte",
+  "target": "src/app/data/live.svelte.ts",
   "seed": true,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "mKey",
@@ -3927,22 +3927,23 @@
   "kind": "logic",
   "phase": "M3",
   "area": "live",
-  "target": "src/app/views/live/live.ts",
+  "target": "src/app/data/live.svelte.ts",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "applyRegion",
   "line": 5582,
   "section": "Calm live updates: regions the reader is touching queue; one polite summary at most every 30 s",
-  "kind": "builder",
-  "phase": "M3",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "live",
-  "target": "src/app/views/live/ApplyRegion.svelte",
+  "target": null,
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "by": "the page re-reads through its area load on a live tick and Svelte patches it in place (RenderView.svelte)",
+  "status": "replaced"
  },
  {
   "name": "updBar",
@@ -3951,10 +3952,10 @@
   "kind": "builder",
   "phase": "M3",
   "area": "live",
-  "target": "src/app/views/live/UpdBar.svelte",
+  "target": "src/app/UpdBar.svelte",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "saveDone",
@@ -8820,19 +8821,19 @@
   "kind": "logic",
   "phase": "M3",
   "area": "router",
-  "target": "src/app/views/router/router.ts",
+  "target": "src/app/router.ts",
   "seed": false,
   "uses": 18,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "routeCode",
   "line": 8567,
   "section": "One page header for every route: a registry says which routes carry Code",
   "kind": "logic",
-  "phase": "M3",
-  "area": "router",
-  "target": "src/app/views/router/router.ts",
+  "phase": "M5",
+  "area": "entity",
+  "target": "src/app/views/entity/entity.ts",
   "seed": false,
   "uses": 1,
   "status": "pending"
@@ -12492,10 +12493,10 @@
   "kind": "logic",
   "phase": "M3",
   "area": "router",
-  "target": "src/app/views/router/router.ts",
+  "target": "src/app/router.ts",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "route",
@@ -12504,10 +12505,10 @@
   "kind": "logic",
   "phase": "M3",
   "area": "router",
-  "target": "src/app/views/router/router.ts",
+  "target": "src/app/router.ts",
   "seed": false,
   "uses": 30,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "syncMap",
@@ -12528,10 +12529,10 @@
   "kind": "builder",
   "phase": "M3",
   "area": "router",
-  "target": "src/app/views/router/RenderView.svelte",
+  "target": "src/app/RenderView.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "setNavC",

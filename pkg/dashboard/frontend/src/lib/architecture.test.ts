@@ -1219,3 +1219,25 @@ describe('the ported dashboard (#600)', () => {
   // Svelte's templating escapes every API string; a raw-HTML block would let one through, so the port has none.
   it('renders no raw HTML', () => expect(port.filter((f) => /\{@html\b/.test(f.body)).map((f) => f.rel)).toEqual([]));
 });
+
+describe('the ported dashboard data layer (#600, M3)', () => {
+  const port = files.filter((f) => PORT.test(f.rel));
+  // the raw network and backend path rules of the first describe scan every file under src/, the port's data layer included
+  it('is under the backend-access rules', () => expect(port.some((f) => f.rel === 'app/data/live.svelte.ts')).toBe(true));
+  // the suite's globals are written in one place, so a page never grows a hidden window API
+  it('writes window globals only in hooks.ts', () => {
+    const W = /\b(?:window|globalThis|self)\s*\.\s*[\w$]+\s*=(?!=)|Object\.assign\(\s*(?:window|globalThis)\b/;
+    expect(port.filter((f) => f.rel !== 'app/hooks.ts' && W.test(f.body)).map((f) => f.rel)).toEqual([]);
+  });
+  // each area is its own chunk, loaded by the router before its page renders
+  it('imports area views only through import() in router.ts', () => {
+    const stat = /\bimport\s[^;(]*?from\s+['"][^'"]*\/views\//;
+    const dyn = /\bimport\(\s*['"][^'"]*\/views\//;
+    expect(port.filter((f) => stat.test(f.body) || (f.rel !== 'app/router.ts' && dyn.test(f.body))).map((f) => f.rel)).toEqual([]);
+  });
+  // no seed in production: the mockup's generators, random source, id arithmetic and its invented names stay out of the port
+  it('holds no seed data', () => {
+    const SEED = /\brng\(|Math\.random|\.id %|\bgenerate\(|acme\.io|alice@|\b(?:invoices|payments-reconciler-2|shipping-quote-3|github-2|payments-edge|sven\.T|us-west|team-billing|kafka-topic|go-http-postgres|promote-billing)\b/;
+    expect(port.filter((f) => SEED.test(f.body)).map((f) => f.rel)).toEqual([]);
+  });
+});

@@ -8,6 +8,8 @@ export type Counts = Partial<Record<State, number>>;
 
 export const fmt = (x: number) => x.toLocaleString('en-US');
 export const plural = (n: number, one: string, many?: string) => `${fmt(n)} ${n === 1 ? one : many || one + 's'}`;
+// The mockup's asOfText for a server asOf: "Nov 22, 2026, 09:40"; no asOf, no text.
+export const asOfText = (iso?: string) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
 export const compact = (n: number) => (n > 999 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K' : String(n));
 export const short = (s: string, n = 12) => (s.length > n + 7 ? s.slice(0, 7 + n) + '…' : s);
 

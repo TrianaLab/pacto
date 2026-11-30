@@ -3,11 +3,11 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 export default defineConfig(({ mode }) => ({
   plugins: [svelte()],
-  // `--mode next` builds the ported dashboard (next.html, the approved mockup's frame) into .next/ for the e2e-mockup
-  // suite; it joins the embedded bundle (../ui) once the port has a data layer.
+  // The embedded bundle (../ui) serves two pages until the port replaces the Svelte views (#600, M12): index.html and the
+  // ported dashboard, next.html. `--mode next` builds the port alone into .next/ for the e2e-mockup suite.
   build: mode === 'next'
     ? { outDir: '.next', emptyOutDir: true, rollupOptions: { input: { next: 'next.html' } } }
-    : { outDir: '../ui', emptyOutDir: true },
+    : { outDir: '../ui', emptyOutDir: true, rollupOptions: { input: { index: 'index.html', next: 'next.html' } } },
   server: {
     proxy: {
       '/api': 'http://localhost:8080',

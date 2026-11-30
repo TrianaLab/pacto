@@ -1,4 +1,5 @@
-# The mockup suite's jobs, one row per job run.sh runs (81): the code-btn precheck and the 80 jobs of its list.
+# The mockup suite's jobs, one row per job run.sh runs (83): the code-btn precheck, the 80 jobs of its list and the two
+# real-build jobs of the data layer (taint, csp-next).
 # runall-par.sh had 81 list entries; linkcheck is dropped (see run.sh), code-btn ran before the list and is a row here.
 #   class      generic     page-agnostic detectors over the route list; pass on any build that draws the mockup's DOM
 #              data-bound  assert on named entities or figures; on the real build they open demo names (names.mjs)
@@ -482,3 +483,15 @@ jobs:
     class: generic
     checks: 'overflow menus open, close on an outside click and Escape, and one closes when another opens'
     routes: [build]
+  # Added with the data layer (#600, M3): they only mean something against the real build, so the approved HTML has no
+  # equivalent run.
+  - job: taint
+    file: taint.mjs
+    class: generic
+    checks: 'every string of every API answer rewritten to markup: no [data-taint] element or img[src=x] on any route or frame overlay'
+    routes: 'ROUTES (REAL_ROUTES when REAL=1), the frame OVERLAYS'
+  - job: csp-next
+    file: csp-next.mjs
+    class: generic
+    checks: 'the page served with the dashboard Content-Security-Policy header: no violation on any route; an inline script is refused'
+    routes: 'ROUTES (REAL_ROUTES when REAL=1)'

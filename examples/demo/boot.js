@@ -16,6 +16,10 @@
   // "#/fleet/graph", "#/fleet/services/<key>", "#/readiness") is preserved untouched.
   // This lives in the DEMO bootstrap ONLY (boot.js ships solely with the demo), so a
   // generic non-Fleet dashboard is never forced to assume Fleet exists.
+  // The ported dashboard (next.html, #600) until it replaces index.html: the engine and its fetch shim only; the status
+  // strip and the tours drive the current dashboard's markup.
+  var PORT = /\/next(\.html)?$/.test(window.location.pathname);
+
   (function canonicalizeDemoEntry() {
     var h = window.location.hash;
     // Canonicalize with history.replaceState (not a hash assignment): a REPLACE leaves no
@@ -23,6 +27,12 @@
     // re-canonicalizes, and it does not reload the document. The app's ES module runs
     // AFTER this and reads the already-canonical location.hash.
     function canon(hash) { window.history.replaceState(null, "", hash); }
+    // The ported dashboard (next.html, #600) keeps the approved mockup's addresses: Home is #/, and its own router lands
+    // the old #/fleet addresses on the new ones.
+    if (PORT) {
+      if (h === "" || h === "#") { canon("#/"); }
+      return;
+    }
     if (h === "" || h === "#" || h === "#/") {
       canon("#/fleet");
       return;
@@ -60,7 +70,7 @@
   // offered a way back to the documentation this demo is linked from. One strip
   // answers all three, and it lives HERE rather than in the dashboard app because
   // none of it is true of a real deployment.
-  (function demoStatusStrip() {
+  if (!PORT) (function demoStatusStrip() {
     var T = window.__pactoTour;
     var tours = window.__pactoTours;
 
