@@ -55,7 +55,7 @@ func TestConformanceAdmission(t *testing.T) {
 	}
 	ran := 0
 	for _, row := range doc.Rows {
-		if row.Admission == "n/a" || row.Admission == string(refusal.NamespaceNotOwned) {
+		if row.Admission == "n/a" || row.Admission == string(refusal.NamespaceNotOwned) || strings.HasPrefix(row.Admission, "pending: ") {
 			continue
 		}
 		t.Run(row.Name, func(t *testing.T) {

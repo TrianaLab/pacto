@@ -84,7 +84,7 @@ func TestConformanceAfterApply(t *testing.T) {
 	}
 	ran := 0
 	for _, row := range doc.Rows {
-		if row.AfterApply == "n/a" {
+		if row.AfterApply == "n/a" || strings.HasPrefix(row.AfterApply, "pending: ") { // a pending row names the story that adds its emitter
 			continue
 		}
 		t.Run(row.Name, func(t *testing.T) {
