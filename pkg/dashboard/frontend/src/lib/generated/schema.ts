@@ -8228,7 +8228,9 @@ export interface components {
             serviceKey?: string;
             /** @description The snapshot the client analyzed; a mismatch with the published snapshot is rejected */
             snapshotId?: string;
-            /** @description Canonical revision key of the new revision. Required unless event is set */
+            /** @description Instead of toRevisionKey: the digest-pinned OCI reference (oci://registry/repo@sha256:...) of a proposed revision no fleet source names yet, read as a revision of fromRevisionKey's service */
+            toRef?: string;
+            /** @description Canonical revision key of the new revision. Required unless event or toRef is set */
             toRevisionKey?: string;
         };
         InboxEnvironment: {

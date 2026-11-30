@@ -30,7 +30,7 @@ describe('ProposalLine', () => {
     const line = v.target.querySelector('[data-testid="proposal-line"]')!;
     expect(line.textContent!.replace(/\s+/g, ' ')).toMatch(/^1 proposed change: 5\.0\.0\. Proposed by an agent for alice@acme\.io at \d{2}:\d{2}\. Open the proposal$/);
     expect(line.querySelector('a')!.getAttribute('href')).toBe('#/fleet/revisions/payments-api%40sha256%3A42?section=interfaces&against=oci%3A%2F%2Fdemo.pacto.local%2Fpayments-api%40sha256%3A5');
-    expect(v.target.querySelector('[data-testid="proposal-open"]')!.getAttribute('href')).toBe('#/fleet/changes/payments-api?old=payments-api%40sha256%3A42&new=payments-api%40sha256%3A5');
+    expect(v.target.querySelector('[data-testid="proposal-open"]')!.getAttribute('href')).toBe('#/fleet/changes/payments-api?old=payments-api%40sha256%3A42&proposal=oci%3A%2F%2Fdemo.pacto.local%2Fpayments-api%40sha256%3A5');
     v.destroy();
   });
 

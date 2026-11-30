@@ -250,7 +250,7 @@ function parseFleet(path: string, query: string): Route {
   if (rest === 'changes' || rest.startsWith('changes/') || rest.startsWith('impact/')) {
     const params: Record<string, string> = {};
     const qs = new URLSearchParams(query);
-    for (const k of ['name', 'old', 'new', 'observed', 'outcome', 'mode', 'event', 'rev', 'offering', 'external', 'correlationID']) {
+    for (const k of ['name', 'old', 'new', 'proposal', 'observed', 'outcome', 'mode', 'event', 'rev', 'offering', 'external', 'correlationID']) {
       const v = qs.get(k);
       if (v) params[k] = v;
     }
@@ -837,7 +837,7 @@ export function fleetAttentionUrl(opts: {
 // `external` asks it about an external system by its identity (no service key either).
 export function fleetChangesUrl(
   serviceKey = '',
-  opts: { name?: string; old?: string; new?: string; observed?: boolean; outcome?: string; mode?: string; event?: string; rev?: string; offering?: string; external?: string; correlationID?: string } = {},
+  opts: { name?: string; old?: string; new?: string; proposal?: string; observed?: boolean; outcome?: string; mode?: string; event?: string; rev?: string; offering?: string; external?: string; correlationID?: string } = {},
 ): string {
   const base = serviceKey ? `#/fleet/changes/${encodeURIComponent(serviceKey)}` : '#/fleet/changes';
   const qs = new URLSearchParams();
@@ -846,6 +846,7 @@ export function fleetChangesUrl(
   if (!serviceKey && opts.external) qs.set('external', opts.external);
   if (opts.old) qs.set('old', opts.old);
   if (opts.new) qs.set('new', opts.new);
+  if (opts.proposal) qs.set('proposal', opts.proposal);
   if (opts.mode && !opts.event) qs.set('mode', opts.mode);
   if (opts.event) qs.set('event', opts.event);
   if (opts.rev) qs.set('rev', opts.rev);

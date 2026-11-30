@@ -26,7 +26,7 @@
     <strong>{countOf(pending.length, 'proposed change')}{pending.length > 1 ? ', the newest' : ''}:</strong>
     {#if currentKey}<a href={contractUrl(currentKey, { against: refOf(p), section: 'interfaces' })}>{versionOf(p)}</a>{:else}{versionOf(p)}{/if}.
     <ActorLine event={p} />
-    <a href={fleetChangesUrl(serviceKey, { old: currentKey, new: `${serviceKey}@${p.digest}` })} data-testid="proposal-open">Open the proposal</a>
+    <a href={fleetChangesUrl(serviceKey, { old: currentKey, proposal: refOf(p) })} data-testid="proposal-open">Open the proposal</a>
   </p>
 {/if}
 

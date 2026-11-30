@@ -645,6 +645,23 @@ describe('ChangeAnalysisView — one workspace for what changed and what it affe
     unmount(component); document.body.removeChild(target);
   });
 
+  // A proposal (#640) no fleet source names yet takes the To side by its reference.
+  it('compares a proposal by its reference, and a published revision replaces it', async () => {
+    const proposal = 'oci://r/payments@sha256:9';
+    impactFn.mockResolvedValue({ ...impactResult(), newRevision: { ...rev2, version: '3.0.0' } });
+    const { target, component } = mountView({ svc: 'domain-a/payments', old: 'domain-a/payments@sha256:1', proposal });
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="changes-what-changed"]')).toBeTruthy());
+    expect(impactFn).toHaveBeenCalledWith(expect.objectContaining({ fromRevisionKey: 'domain-a/payments@sha256:1', toRef: proposal }));
+    const line = target.querySelector('[data-testid="changes-proposal"]')!;
+    expect(line.textContent).toContain('The proposal 3.0.0, not published');
+    expect(target.querySelector('#impact-new-rev')).toBeNull();
+    (Array.from(line.querySelectorAll('button')).find((b) => /published revision/.test(b.textContent ?? '')) as HTMLButtonElement).click();
+    flushSync();
+    expect(target.querySelector('[data-testid="changes-proposal"]')).toBeNull();
+    expect(target.querySelector('#impact-new-rev')).toBeTruthy();
+    unmount(component); document.body.removeChild(target);
+  });
+
   // Half a link is not an answer: it must not silently analyze a pair the sender never
   // chose, so it degrades to the selectors.
   it('does not auto-run when the shared link names only one side', async () => {

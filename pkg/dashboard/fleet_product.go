@@ -3,6 +3,7 @@ package dashboard
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -392,7 +393,8 @@ type impactRequest struct {
 	OfferingKey     string `json:"offeringKey,omitempty" doc:"With event unavailable or removed: a platform offering instead of serviceKey"`
 	ExternalKey     string `json:"externalKey,omitempty" doc:"With event changed or unavailable: an external system's identity instead of serviceKey"`
 	FromRevisionKey string `json:"fromRevisionKey,omitempty" doc:"Canonical revision key of the old revision. Required unless event is set"`
-	ToRevisionKey   string `json:"toRevisionKey,omitempty" doc:"Canonical revision key of the new revision. Required unless event is set"`
+	ToRevisionKey   string `json:"toRevisionKey,omitempty" doc:"Canonical revision key of the new revision. Required unless event or toRef is set"`
+	ToRef           string `json:"toRef,omitempty" doc:"Instead of toRevisionKey: the digest-pinned OCI reference (oci://registry/repo@sha256:...) of a proposed revision no fleet source names yet, read as a revision of fromRevisionKey's service"`
 	Event           string `json:"event,omitempty" enum:"unavailable,removed,regressed,changed" doc:"Ask what happens if serviceKey becomes unavailable, is removed or regressed, or externalKey changes or becomes unavailable, instead of comparing two revisions"`
 	Revision        string `json:"revision,omitempty" doc:"With event regressed: the artifact digest (sha256:...) or version that regressed; a digest lets the answer cite delivery's recorded failures"`
 	IncludeObserved bool   `json:"includeObserved,omitempty"`
@@ -409,8 +411,8 @@ func changeRequestErr(b impactRequest) error {
 		return huma.Error422UnprocessableEntity("offeringKey", errors.New("offeringKey is read only with event unavailable or removed"))
 	case b.ExternalKey != "":
 		return huma.Error422UnprocessableEntity("externalKey", errors.New("externalKey is read only with event changed or unavailable"))
-	case b.FromRevisionKey == "" || b.ToRevisionKey == "":
-		return huma.Error422UnprocessableEntity("revisionKey", errors.New("a contract change needs fromRevisionKey and toRevisionKey; an event needs event and serviceKey"))
+	case b.FromRevisionKey == "" || (b.ToRevisionKey == "") == (b.ToRef == ""):
+		return huma.Error422UnprocessableEntity("revisionKey", errors.New("a contract change needs fromRevisionKey and one of toRevisionKey or toRef; an event needs event and serviceKey"))
 	}
 	return nil
 }
@@ -444,7 +446,7 @@ func (s *Server) fleetImpactPost(ctx context.Context, in *fleetImpactPostInput) 
 	}
 	// Both keys must exist, belong to the SAME logical service, and (if given) match
 	// the requested ServiceKey - before any content is fetched.
-	svcKey, fromRev, toRev, err := impact.ProductRevisions(snap, b.ServiceKey, b.FromRevisionKey, b.ToRevisionKey)
+	svcKey, fromRev, toRev, err := productPair(snap, b)
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity("revisionKey", err)
 	}
@@ -470,7 +472,30 @@ func (s *Server) fleetImpactPost(ctx context.Context, in *fleetImpactPostInput) 
 	if res.SnapshotID != snap.SnapshotID {
 		return nil, huma.Error409Conflict("snapshot changed during analysis; refetch and retry")
 	}
+	if b.ToRef != "" {
+		toRev.Version = res.NewVersion // a proposal's version is the one its contract declares
+	}
 	return &fleetImpactPostOutput{Body: toProductImpact(impact.BuildProductOutcome(q.ProductMeta(), snap, svcKey, fromRev, toRev, res, b.Limit, b.Offset, b.Outcome))}, nil
+}
+
+// productPair resolves the two revisions a change request compares. A
+// proposal (toRef) is content no fleet source names yet: its digest-pinned
+// reference reads as a revision of the old revision's service, so the answer
+// projects it on the fleet like any published one.
+func productPair(snap *fleet.FleetSnapshot, b impactRequest) (fleet.ServiceKey, *fleet.ContractRevision, *fleet.ContractRevision, error) {
+	if b.ToRef == "" {
+		return impact.ProductRevisions(snap, b.ServiceKey, b.FromRevisionKey, b.ToRevisionKey)
+	}
+	svc, from, _, err := impact.ProductRevisions(snap, b.ServiceKey, b.FromRevisionKey, b.FromRevisionKey)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	_, dgst, err := fleet.ParseCanonicalOCIRef(b.ToRef)
+	if err != nil {
+		return "", nil, nil, fmt.Errorf("toRef: %w", err)
+	}
+	return svc, from, &fleet.ContractRevision{Key: fleet.RevisionKey(string(svc) + "@" + dgst.String()), Service: from.Service, Domain: from.Domain,
+		ServiceKey: svc, ResolvedRef: b.ToRef, Digest: dgst.String()}, nil
 }
 
 // productQueryError maps a product-query error to HTTP: absent → 404, a document
