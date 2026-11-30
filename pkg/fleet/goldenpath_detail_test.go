@@ -84,10 +84,10 @@ func checkRequirements(t *testing.T, d *TemplateDetail) {
 func TestTemplateDetail_Instantiate(t *testing.T) {
 	pinned := "oci://ghcr.io/acme/http-service@sha256:" + strings.Repeat("a", 64)
 	tests := []struct {
-		name, requested, resolved, ref string
+		name, requested, resolved, ref, mcp string
 	}{
-		{"digest-pinned", "oci://ghcr.io/acme/http-service:1.0.0", pinned, pinned},
-		{"local directory", "file:///srv/paths/http-service", "", "/srv/paths/http-service"},
+		{"digest-pinned", "oci://ghcr.io/acme/http-service:1.0.0", pinned, pinned, "pacto_block_plan with kind golden-path, start golden_path: " + pinned + ", name and owner"},
+		{"local directory", "file:///srv/paths/http-service", "", "/srv/paths/http-service", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -96,7 +96,7 @@ func TestTemplateDetail_Instantiate(t *testing.T) {
 			rev.Provenance = &BundleProvenance{Signature: BundleSignature{Status: SignatureVerified, Signer: "platform@acme.dev", Issuer: "https://accounts.acme.dev"}}
 			d := goldenDetail(t, buildDomainSnap(t, "oci", &Collection{Revisions: []RawRevision{rev}}), "http-service").Template
 			want := "pacto init <name> --from " + tt.ref + " --owner <team>"
-			if d.Instantiate == nil || d.Instantiate.Ref != tt.ref || d.Instantiate.CLI != want || !strings.Contains(d.Instantiate.MCP, "from: "+tt.ref) || d.InstantiateReason != "" {
+			if d.Instantiate == nil || d.Instantiate.Ref != tt.ref || d.Instantiate.CLI != want || d.Instantiate.MCP != tt.mcp || d.InstantiateReason != "" {
 				t.Errorf("instantiate = %+v, reason %q", d.Instantiate, d.InstantiateReason)
 			}
 			if d.Signature == nil || d.Signature.Status != SignatureVerified || d.Signature.Signer != "platform@acme.dev" {

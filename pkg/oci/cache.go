@@ -57,7 +57,7 @@ type CachedStore struct {
 
 	// skipDiskReads disables loading from disk cache (cold-start mode).
 	// Disk writes remain enabled so same-session pulls are persisted. Atomic
-	// because the dashboard and the TUI flip it from one goroutine while pulls
+	// because the dashboard flips it from one goroutine while pulls
 	// read it from others.
 	skipDiskReads atomic.Bool
 

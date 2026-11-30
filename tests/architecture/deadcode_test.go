@@ -44,13 +44,6 @@ const sigstoreKeypair = "a sign.Keypair method sigstore-go calls through that in
 var deadCodeAllowlist = map[string]string{
 	// Every entry is "<pkg>.<Symbol>": reason.
 
-	"internal/tui.VerbCommands": "the TUI's verb-to-command table, read by " +
-		"internal/cli/tui_coverage_test.go to prove that every registered CLI command is " +
-		"either reachable from the TUI or deliberately classified as excluded. That is an " +
-		"assertion about two packages, so it cannot be written inside either one's production " +
-		"code, and deleting the table to satisfy this gate would delete the coverage proof " +
-		"with it",
-
 	"pkg/signing.GetHashAlgorithm":    sigstoreKeypair,
 	"pkg/signing.GetKeyAlgorithm":     sigstoreKeypair,
 	"pkg/signing.GetPublicKeyPem":     sigstoreKeypair,

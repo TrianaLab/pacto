@@ -16,7 +16,7 @@ pacto fleet status --context eu-prod --context us-prod
 pacto mcp --fleet --context eu-prod --context us-prod
 ```
 
-`pacto fleet`, `pacto tui`, `pacto impact`, `pacto stats` and `pacto mcp`
+`pacto fleet`, `pacto impact`, `pacto stats` and `pacto mcp`
 take `--context` beside `--k8s`. `--k8s` keeps reading the current context,
 and `--k8s --context us-prod` reads both. On `pacto dashboard`, outside a pod,
 the named contexts replace the current context: the dashboard neither reads

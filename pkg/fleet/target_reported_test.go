@@ -21,13 +21,6 @@ func TestTargetReportedLine(t *testing.T) {
 	if got := (&TargetRecord{Scope: "acme-idp", Kind: "external", EvidenceAt: &at}).ReportedLine(now); got != "" {
 		t.Errorf("a target no Evidence Server delivered reads %q", got)
 	}
-	detail := &TargetDetailData{Scope: "my-idp", ReportedBy: "my-idp", EvidenceAt: &at}
-	if got := detail.ReportedPhrase(now); got != "my-idp (evidence 3m ago)" {
-		t.Errorf("phrase = %q", got)
-	}
-	if got := (&TargetDetailData{Scope: "acme-idp"}).ReportedPhrase(now); got != "" {
-		t.Errorf("unreported phrase = %q", got)
-	}
 }
 
 func TestServiceContributionLine(t *testing.T) {

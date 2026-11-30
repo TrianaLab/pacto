@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Acceptance for `pacto declare --pr` against a real Git host.
+# Acceptance for `pacto block publish --pr` (workload start) against a real Git host.
 #
 # A throwaway Gitea and a throwaway registry run on ephemeral loopback ports.
 # The CLI built from this checkout declares a fixture folder into the registry
@@ -86,17 +86,17 @@ curl -fsS -H "Authorization: token $TOKEN" -H 'Content-Type: application/json' \
 	fail "could not create ana/invoices"
 pass "ana/invoices exists with a main branch"
 
-echo "== pacto declare --pr =="
+echo "== pacto block publish --pr =="
 openssl ecparam -name prime256v1 -genkey -noout -out "$WORK/declare.key" 2>/dev/null || fail "openssl could not make the signing key"
 cp -R "$ROOT/tests/acceptance/local/declare-fixture" "$WORK/invoices"
 out="$(PACTO_INSECURE_REGISTRIES="$REG" GITEA_HOST="$GITEA" GITEA_TOKEN="$TOKEN" KUBECONFIG="$WORK/no-kubeconfig" \
-	"$WORK/pacto" declare invoices --dir "$WORK/invoices" --registry "$REG/acme" --sign-key "$WORK/declare.key" \
-	--repository "http://$GITEA/ana/invoices" --folder deploy --git-host gitea --pr --yes 2>&1)" ||
-	fail "pacto declare --pr failed: $out"
+	"$WORK/pacto" block publish service --start workload:invoices --dir "$WORK/invoices" --registry "$REG/acme" --sign-key "$WORK/declare.key" \
+	--repository "http://$GITEA/ana/invoices" --folder deploy --git-host gitea --pr 2>&1)" ||
+	fail "pacto block publish --pr failed: $out"
 echo "$out"
-case "$out" in *"$TOKEN"*) fail "pacto declare printed the token" ;; esac
-case "$out" in *"opened http://"*) ;; *) fail "pacto declare did not say it opened a pull request" ;; esac
-pass "pacto declare wrote the draft and opened a pull request"
+case "$out" in *"$TOKEN"*) fail "pacto block publish printed the token" ;; esac
+case "$out" in *"opened http://"*) ;; *) fail "pacto block publish did not say it opened a pull request" ;; esac
+pass "pacto block publish wrote the draft and opened a pull request"
 
 echo "== the pull request on Gitea =="
 api() { curl -fsS -H "Authorization: token $TOKEN" "http://$GITEA/api/v1/repos/ana/invoices$1"; }

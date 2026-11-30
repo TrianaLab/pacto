@@ -34,8 +34,8 @@ func TestNewPanicsOnUnknownCode(t *testing.T) {
 }
 
 func TestWithCLIReplacesNext(t *testing.T) {
-	r := New(NoRegistry, "--registry", "m").WithCLI("pacto declare x --registry ghcr.io/o").WithMCP(`pacto_declare {"dry_run":true}`).WithSubject("x")
-	if r.CLI != "pacto declare x --registry ghcr.io/o" || r.MCP != `pacto_declare {"dry_run":true}` || r.Subject != "x" {
+	r := New(NoRegistry, "--registry", "m").WithCLI("pacto block plan service --start workload:x --registry ghcr.io/o").WithMCP(`pacto_block_plan {"kind":"service"}`).WithSubject("x")
+	if r.CLI != "pacto block plan service --start workload:x --registry ghcr.io/o" || r.MCP != `pacto_block_plan {"kind":"service"}` || r.Subject != "x" {
 		t.Fatalf("got %+v", r)
 	}
 	// An empty value keeps what the catalog gave.

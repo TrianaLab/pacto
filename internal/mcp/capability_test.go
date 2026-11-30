@@ -225,7 +225,7 @@ func TestBundleMode_InstructionsReachClient(t *testing.T) {
 	defer func() { _ = session.Close() }()
 
 	instr := session.InitializeResult().Instructions
-	for _, want := range []string{"pacto_create", "demo-svc", "executable tools", "read-only", "pacto_skill"} {
+	for _, want := range []string{"pacto_edit", "demo-svc", "executable tools", "read-only", "pacto_skill"} {
 		if !strings.Contains(instr, want) {
 			t.Errorf("instructions missing %q; got: %s", want, instr)
 		}

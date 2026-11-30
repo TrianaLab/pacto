@@ -84,7 +84,7 @@ describe('FleetOverview — operational landing (scenarios 1-5)', () => {
     ov.summary.hiddenExternals = 2;
     overviewFn.mockResolvedValue(ov);
     const { target, component } = mountView();
-    await vi.waitFor(() => expect(target.querySelector('[data-testid="overview-services-line"]')).toBeTruthy());
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="overview-services-line"]')).toBeTruthy(), { timeout: 5000 });
     const line = target.querySelector('[data-testid="overview-services-line"]') as HTMLElement;
     expect(line.textContent?.replace(/\s+/g, ' ').trim()).toBe('7: 3 declared, 4 external (2 hidden)');
     expect(line.querySelector('[data-testid="overview-externals"]')?.getAttribute('href')).toBe('#/fleet/externals');

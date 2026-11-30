@@ -48,7 +48,7 @@ function detail(key: string, label: string, service: Record<string, any> = {}, e
 }
 
 const CLI = `pacto init <folder> --from oci://${PATH}@sha256:${'a'.repeat(64)} --owner <team>`;
-const MCP = `pacto_create from="oci://${PATH}@sha256:${'a'.repeat(64)}"`;
+const MCP = `pacto_block_plan with kind golden-path, start golden_path: oci://${PATH}@sha256:${'a'.repeat(64)}, name and owner`;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test fixture builder
 const template = (extra: Record<string, any> = {}) => ({
   provenance: 'declared',
@@ -80,6 +80,15 @@ async function render(d: unknown, props: Record<string, unknown> = {}) {
 beforeEach(() => { detailFn.mockReset(); entitiesFn.mockReset(); });
 
 describe('ServiceEntity: a golden path', () => {
+  it('shows no MCP call for a golden path in a local directory', async () => {
+    const local = template({ instantiate: { ref: '/srv/paths/http-service', cli: 'pacto init <name> --from /srv/paths/http-service --owner <team>', mcp: '' } });
+    const { target, done } = await render(detail(PATH, 'http-service', { template: local }, { template: true }));
+    const create = target.querySelector('[data-testid="golden-path-create"]')!;
+    expect(create.textContent).toContain('pacto init <name> --from /srv/paths/http-service');
+    expect(create.textContent).not.toContain('MCP');
+    expect(create.querySelectorAll('button.copyable-btn').length).toBe(1);
+    done();
+  });
   it('shows the badge, the plugins, the pinned command, the signature, the requirements and the created services', async () => {
     const { target, done } = await render(detail(PATH, 'http-service', { template: template() }, { template: true, summary: 'An HTTP API on the platform runtime' }));
     const gp = target.querySelector('[data-testid="golden-path"]')!;

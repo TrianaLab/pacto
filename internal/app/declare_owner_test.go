@@ -70,7 +70,7 @@ func TestDeclareRefusesBeforePush(t *testing.T) {
 	e.withOwnerPolicy(t)
 	e.login(personToken("eve@acme.com"))
 	_, err := e.svc.Declare(t.Context(), e.dirReq(e.ownedDir(t, "billing")))
-	if de := refusalOf(t, err); de.Code != delivery.OwnerSignerNotAllowed || !strings.Contains(de.CLI, "pacto declare invoices") {
+	if de := refusalOf(t, err); de.Code != delivery.OwnerSignerNotAllowed || !strings.Contains(de.CLI, "service --start workload:invoices") {
 		t.Fatalf("%+v", de)
 	}
 	if tags := e.tags(t); len(tags) != 0 {

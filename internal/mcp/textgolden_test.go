@@ -17,6 +17,8 @@ var updateGoldens = flag.Bool("update", false, "rewrite the tool text goldens")
 // TestToolTextContentUnchanged: the text content of five representative
 // tools' success answers stays byte for byte what it was before structured
 // refusals, so no released client sees a change in what it already reads.
+// Answers are compact JSON since the budget table (whitespace only:
+// TestCompactJSONSameValue).
 func TestToolTextContentUnchanged(t *testing.T) {
 	dir := testutil.WriteTestBundle(t)
 	fleetServer := mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(buildFleetQuery(t)), Opts: FleetOptions{}}})
@@ -29,8 +31,6 @@ func TestToolTextContentUnchanged(t *testing.T) {
 		{"check", mustNew("test", Authoring{}, Modes{}), "pacto_check", map[string]any{"path": dir}},
 		{"schema", mustNew("test", Authoring{}, Modes{}), "pacto_schema", map[string]any{}},
 		{"fleet_search", fleetServer, "pacto_fleet_search", map[string]any{}},
-		{"declare_dry_run", mustNew("test", Authoring{Declare: stubDeclarer{}}, Modes{}), "pacto_declare",
-			map[string]any{"service": "invoices", "registry": "ghcr.io/acme"}},
 		{"delivery_get", mustNew("test", Authoring{}, Modes{Delivery: &DeliveryMode{API: &stubDelivery{}}}), "pacto_delivery_get",
 			map[string]any{"namespace": "prod", "name": "op-1"}},
 	}

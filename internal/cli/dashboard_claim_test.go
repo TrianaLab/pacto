@@ -82,13 +82,13 @@ func TestDashboardClaimCommandIsClaim(t *testing.T) {
 	h := newDeclareHost(t, true, true)
 	reg := h.w.host + "/acme"
 	ans := h.claimPlan(t, stripeWL(t, nil, nil), dashboard.DeclareInput{ClaimInput: dashboard.ClaimInput{Owner: "team-platform", Name: "payments-stripe"}})
-	expect(t, ans.Refusal == nil && ans.NoDraft == "" && ans.Command == "pacto claim stripe --owner team-platform --name payments-stripe --registry "+reg+" --intent "+ans.Plan.IntentDigest,
+	expect(t, ans.Refusal == nil && ans.NoDraft == "" && ans.Command == "pacto block publish service/payments-stripe --start external:stripe --owner team-platform --registry "+reg+" --intent "+ans.Plan.IntentDigest,
 		"%+v %q", ans.Refusal, ans.Command)
 	refusal := h.claimPlan(t, stripeWL(t, nil, nil), dashboard.DeclareInput{})
-	expect(t, refusal.Refusal != nil && refusal.Refusal.Code == "OwnerRequired" && refusal.Command == "pacto claim stripe --owner <team> --registry "+reg,
+	expect(t, refusal.Refusal != nil && refusal.Refusal.Code == "OwnerRequired" && refusal.Command == "pacto block plan service --start external:stripe --owner <team> --registry "+reg,
 		"%+v %q", refusal.Refusal, refusal.Command)
 	draft := app.DeclareRequest{Service: "external:stripe", Registry: reg, FromDraft: "draft-1"}
-	expect(t, declareCommand(draft, "x") == "pacto claim stripe --registry "+reg+" --from-draft draft-1", "%q", declareCommand(draft, "x"))
+	expect(t, declareCommand(draft, "x") == "pacto block plan service --start external:stripe --registry "+reg+" --from-draft draft-1", "%q", declareCommand(draft, "x"))
 }
 
 // TestDashboardClaimSkipsWorkloadReview: signing a claim reviews no workload
@@ -113,7 +113,7 @@ func TestDashboardClaimAuditNamesPerson(t *testing.T) {
 	w := stripeWL(t, nil, nil)
 	p := h.claimPlan(t, w, dashboard.DeclareInput{ClaimInput: platform})
 	out := h.accept(t, w, dashboard.DeclareAcceptInput{IntentDigest: p.Plan.IntentDigest, Mode: "draft", ClaimInput: platform})
-	expect(t, out.Refusal == nil && out.Tag == "draft-1" && out.Command == "pacto claim stripe --registry "+h.w.host+"/acme --from-draft draft-1", "%+v", out)
+	expect(t, out.Refusal == nil && out.Tag == "draft-1" && out.Command == "pacto block plan service --start external:stripe --registry "+h.w.host+"/acme --from-draft draft-1", "%+v", out)
 	line := h.log.String()
 	for _, want := range []string{"declaration written", "verb=claim", "actor=ana@acme.com", "service=stripe", "tag=draft-1"} {
 		expect(t, strings.Contains(line, want), "audit line %q lacks %q", line, want)
@@ -141,10 +141,10 @@ func TestDashboardClaimSharedOffersSignOnly(t *testing.T) {
 	h := newDeclareHost(t, false, true)
 	w := stripeWL(t, nil, nil)
 	out := h.accept(t, w, dashboard.DeclareAcceptInput{IntentDigest: "x", Mode: "draft", ClaimInput: platform})
-	expect(t, out.Refusal != nil && out.Refusal.Code == "DraftNotOffered" && out.Refusal.Command == "pacto claim stripe --owner team-platform --draft", "%+v", out.Refusal)
+	expect(t, out.Refusal != nil && out.Refusal.Code == "DraftNotOffered" && out.Refusal.Command == "pacto block publish service --start external:stripe --owner team-platform --draft", "%+v", out.Refusal)
 	expect(t, len(h.repoTags(t, "stripe")) == 0, "pushed %v", h.repoTags(t, "stripe"))
 	none := h.accept(t, w, dashboard.DeclareAcceptInput{IntentDigest: "x", Mode: "draft"})
-	expect(t, none.Refusal.Command == "pacto claim stripe --owner <team> --draft", "%+v", none.Refusal)
+	expect(t, none.Refusal.Command == "pacto block publish service --start external:stripe --owner <team> --draft", "%+v", none.Refusal)
 }
 
 // TestDashboardClaimReclaimWithBaseline: the External's own baseline and
@@ -163,7 +163,7 @@ func TestDashboardClaimReclaimWithBaseline(t *testing.T) {
 	expect(t, listed.Refusal == nil && len(listed.Drafts) == 1, "%+v %+v", listed.Refusal, listed.Drafts)
 	ref := &dashboard.DraftRef{Tag: "draft-1", Digest: listed.Drafts[0].Digest}
 	fd := h.claimPlan(t, w, dashboard.DeclareInput{FromDraft: ref})
-	expect(t, fd.Refusal == nil && fd.Plan != nil && fd.Command == "pacto claim stripe --registry "+h.w.host+"/acme --from-draft draft-1", "%+v %q", fd.Refusal, fd.Command)
+	expect(t, fd.Refusal == nil && fd.Plan != nil && fd.Command == "pacto block plan service --start external:stripe --registry "+h.w.host+"/acme --from-draft draft-1", "%+v %q", fd.Refusal, fd.Command)
 	signed := h.accept(t, w, dashboard.DeclareAcceptInput{IntentDigest: fd.Plan.IntentDigest, Mode: "sign", FromDraft: ref})
 	expect(t, signed.Refusal == nil && signed.Tag == "0.1.0", "%+v %+v", signed, signed.Refusal)
 	// The published version is the claim's own baseline: a claim again is
@@ -207,7 +207,7 @@ func TestDashboardReclaimUsesClaimedName(t *testing.T) {
 	h := newDeclareHost(t, true, true)
 	w := stripeWL(t, []string{"payments-stripe"}, &fleet.ExternalClaim{Service: "payments-stripe"})
 	ans := h.claimPlan(t, w, dashboard.DeclareInput{ClaimInput: platform})
-	expect(t, ans.Refusal == nil && ans.Plan.BundleRepo == h.w.host+"/acme/payments-stripe" && strings.Contains(ans.Command, "--name payments-stripe"), "%+v %q", ans.Refusal, ans.Command)
+	expect(t, ans.Refusal == nil && ans.Plan.BundleRepo == h.w.host+"/acme/payments-stripe" && strings.Contains(ans.Command, "service/payments-stripe"), "%+v %q", ans.Refusal, ans.Command)
 	hid := h.claimPlan(t, stripeWL(t, nil, &fleet.ExternalClaim{Hidden: true}), dashboard.DeclareInput{ClaimInput: platform})
 	expect(t, hid.Refusal == nil && hid.Plan.BundleRepo == h.w.host+"/acme/stripe", "%+v", hid.Refusal)
 	expect(t, claimerName(nil, "stripe") == "" && claimerName(w.View, "twilio") == "", "a view that lists no claim names no claimer")
