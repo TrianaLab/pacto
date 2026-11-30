@@ -2,7 +2,7 @@
 // address's page shows before it renders; OpsPage picks the page.
 import OpsPage from './OpsPage.svelte';
 import type { Route } from '../../router.ts';
-import { readStats, readRuns, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, type Metric } from '../../data/api/ops.ts';
+import { readStats, readRuns, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, readSources, type Metric } from '../../data/api/ops.ts';
 import { frame } from '../../data/frame.svelte.ts';
 import { bucketLabels } from './ops.ts';
 
@@ -37,5 +37,6 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
     const ev = focus ? (wide?.events?.find((e) => e.digest === focus) ?? (await readAudit({ match: focus })).events?.find((e) => e.digest === focus) ?? null) : null;
     return { page, wide, ev };
   }
+  if (seg0 === 'sources' && !seg1) return { src: await readSources() };
   return {};
 }

@@ -79,3 +79,16 @@ export const AUD_WIDE = 1000;
 export const readAuditWide = (query: AuditQuery) => readAudit(query, undefined, AUD_WIDE);
 export const verifyAudit = (e: AuditEvent) => api.auditVerify({ registry: e.registry, repository: e.repository, digest: e.digest, verdict: e.verdict });
 export const exportAudit = (query: AuditQuery, format: 'ndjson' | 'csv') => api.auditExport(query, format);
+
+// Data sources: the snapshot's sources and detected providers (fleet-providers, whose meta lists every source with its
+// status, as fleet-status does), the host's source switches (get-sources) and the member clusters (get-fleet-clusters;
+// null when this host reads no joins).
+export type Providers = S['Fleet.ProvidersResult'];
+export type SourceState = S['Fleet.SourceState'];
+export type ClusterList = S['Delivery.ClusterJoinList'];
+export const readSources = () =>
+  cached('sources', async () => {
+    const [providers, sources, clusters, caps] = await Promise.all([api.fleetProviders(), api.sources(), api.fleetClusters(), api.capabilities()]);
+    return { providers, sources: sources.sources ?? [], clusters, caps };
+  });
+export const readClusterInstall = (from: 'argocd' | 'flux') => cached(`cluster-install:${from}`, () => api.fleetClusterInstall(from));

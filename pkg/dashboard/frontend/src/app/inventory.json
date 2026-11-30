@@ -8661,7 +8661,7 @@
   "target": "src/app/views/ops/ops.ts",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "srcVals",
@@ -9809,7 +9809,7 @@
   "target": "src/app/views/ops/ops.ts",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "srcTitle",
@@ -9821,7 +9821,7 @@
   "target": "src/app/views/ops/ops.ts",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "srcRefusal",
@@ -9881,7 +9881,7 @@
   "target": "src/app/views/ops/SrcHub.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "srcName",

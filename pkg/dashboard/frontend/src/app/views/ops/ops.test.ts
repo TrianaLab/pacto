@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import ViewMetrics from './ViewMetrics.svelte';
-import { bucketLabels, ago } from './ops.ts';
+import { bucketLabels, ago, srcModel, srcAgg, srcConnected } from './ops.ts';
 import { auditQuery, windowOf } from '../../data/api/ops.ts';
 import { route } from '../../router.ts';
 import type { Route } from '../../router.ts';
@@ -76,5 +76,22 @@ describe('Audit log', async () => {
     flushSync();
     expect(document.querySelector('#ch-h')?.textContent).toBe('1 chain');
     expect(document.querySelector('.ch-dangling .ch-br')?.textContent).toContain('the subject is not in its repository');
+  });
+});
+
+describe('Data sources model', () => {
+  const src = (sources: unknown[], extra: Record<string, unknown> = {}) => ({ providers: { meta: { sources } }, sources: [], clusters: null, caps: null, ...extra }) as never;
+  it('groups snapshot sources by kind, an unreachable one Unknown, never connected', () => {
+    const K = srcModel(src([{ id: 'k8s-a', kind: 'kubernetes', status: 'available', lastSuccessfulSync: '2026-11-30T10:00:00Z' }, { id: 'edge', kind: 'observation', status: 'unavailable', error: { message: 'edge cluster unreachable' } }]));
+    const k8s = K.find((k) => k.id === 'k8s')!;
+    expect(srcAgg(k8s).text).toBe('1 connected · 1 Unknown');
+    expect(k8s.I[1].miss).toBe('edge cluster unreachable');
+    expect(srcConnected(K)).toBe(1);
+  });
+  it('leaves a kind no read answers empty and OpenCost arriving with 515-S14', () => {
+    const K = srcModel(src([]));
+    expect(K.find((k) => k.id === 'ci')!.I).toEqual([]);
+    expect(K.find((k) => k.id === 'opencost')!.arrives).toBe('515-S14');
+    expect(srcConnected(K)).toBe(0);
   });
 });
