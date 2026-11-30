@@ -149,6 +149,7 @@ func TestBlockCLIFlags(t *testing.T) {
 		{"--start", "golden-path:r/p:1@sha256:p", "--environment-values", "prod=" + filepath.Join(t.TempDir(), "missing.yaml")},
 		{"--start", "inferred:r/x:1", "--values-json", `{"a":1}`},
 		{"--start", "nope:x"},
+		{"--action", "rename"},
 	} {
 		if _, _, err := w.run(t, append([]string{"plan", "golden-path/invoices"}, args...)...); !isCode(err, refusal.ArgumentInvalid) {
 			t.Errorf("%v: %v", args, err)

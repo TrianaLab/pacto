@@ -53,7 +53,9 @@ func TestFleetFlagNamesMatchDeclaredFlags(t *testing.T) {
 func TestFleetOptionsCarriesTheCatalogRoots(t *testing.T) {
 	cmd := &cobra.Command{Use: "x"}
 	addFleetSourceFlags(cmd.Flags())
-	if err := cmd.Flags().Parse([]string{"--root=./svc", "--root=oci://ghcr.io/acme/platform:1.4.0"}); err != nil {
+	// A flag that is no source flag stays off the printed next step.
+	cmd.Flags().Bool("read-only", false, "")
+	if err := cmd.Flags().Parse([]string{"--read-only", "--root=./svc", "--root=oci://ghcr.io/acme/platform:1.4.0"}); err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
 	want := []string{"./svc", "oci://ghcr.io/acme/platform:1.4.0"}

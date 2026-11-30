@@ -84,6 +84,11 @@ func TestFleetMapTextNothingObserved(t *testing.T) {
 	if !strings.Contains(b.String(), "Grouped by team, each team inside its domain: 0 groups") || !strings.Contains(b.String(), "truncated: the 2 largest of 5 links between groups are kept\n") {
 		t.Errorf("nested team text:\n%s", b.String())
 	}
+	b.Reset()
+	printMapNodes(cmd, &fleet.MapNodes{Group: "g", Nodes: []fleet.MapNode{{Name: "ledger", InEnvironment: new(false)}}})
+	if !strings.Contains(b.String(), "ledger (not here)") {
+		t.Errorf("a service outside the environment:\n%s", b.String())
+	}
 }
 
 const groupText = `Group platform (domain): 2 services from offset 1 of 36

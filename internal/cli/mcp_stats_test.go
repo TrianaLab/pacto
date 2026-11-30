@@ -368,3 +368,13 @@ func TestStatsFleetOnlyCallerHidesOperations(t *testing.T) {
 	expect(t, strings.Contains(text, stats.LimitationDeliveryUnavailable) && strings.Contains(text, mcpNoDelivery), "no delivery limitation: %s", text)
 	expect(t, len(reviews) == 0, "operation records were reviewed: %v", reviews)
 }
+
+// TestMCPStatsAnswerReadFails: a registry that cannot be read is the tool's
+// error, for the totals and for the records behind a metric.
+func TestMCPStatsAnswerReadFails(t *testing.T) {
+	svc := newTestService(t)
+	for _, metric := range []string{"", "breaking"} {
+		st, err := mcpStatsAnswer(t.Context(), svc, app.StatsRequest{Registry: "127.0.0.1:1/nowhere", Metric: metric})
+		expect(t, st == nil && err != nil, "metric %q: %+v, %v", metric, st, err)
+	}
+}
