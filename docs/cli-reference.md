@@ -399,7 +399,7 @@ pacto block plan <kind>[/<name>] [flags]
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
 
   # Plan installing provider-aws on the member eu-prod
-  pacto block plan producer/provider-aws --registry ghcr.io/acme --values-json '{"package":"xpkg.upbound.io/upbound/provider-aws:v1.14.0@sha256:...","install":[{"member":"eu-prod"}]}'
+  pacto block plan producer/provider-aws --registry ghcr.io/acme --values-json '{"package":"ghcr.io/acme/packages/provider-aws:v1.14.0@sha256:...","install":[{"member":"eu-prod"}]}'
 
   # Explain the storageGi parameter of the offering a catalog start pins, planning nothing
   pacto block plan offering/postgresql --start catalog:ghcr.io/acme/catalog/postgresql:1.0.0@sha256:... --explain storageGi

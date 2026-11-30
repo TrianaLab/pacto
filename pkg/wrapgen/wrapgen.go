@@ -701,21 +701,22 @@ func (w *wrap) files() map[string][]byte {
 			Message: "this value has no single type, so its parameter space cannot be closed"})
 	}
 	schemaJSON, _ := json.MarshalIndent(schema, "", "  ") // JSON values always marshal
-	return map[string][]byte{
+	files := map[string][]byte{
 		pactoFile:       marshal(w.pacto()),
 		schemaFile:      append(schemaJSON, '\n'),
 		xrdFile:         marshal(w.xrd(schema)),
 		compositionFile: marshal(w.composition()),
 		docsFile:        w.docs(),
-		producersFile:   w.producers(),
 	}
+	files[producersFile] = w.producers(files)
+	return files
 }
 
-// producers is the draft's producers file: the kinds its render
-// creates, read the way the kernel inventories it, as its creates list.
+// producers is the draft's producers file: the kinds the draft's other
+// files render, read the way the kernel inventories them, as its creates list.
 // A kind no offering may create is left out, so the kernel refuses it once.
-func (w *wrap) producers() []byte {
-	found, _ := producer.Inventory(map[string][]byte{compositionFile: marshal(w.composition())}, nil) // a wrap's Release names no chart URL, so none is read
+func (w *wrap) producers(files map[string][]byte) []byte {
+	found, _ := producer.Inventory(files, nil) // a wrap's Release names no chart URL, so none is read
 	var b producer.Binding
 	for _, f := range found {
 		g := producer.GVK{Group: f.Group, Kind: f.Kind}
