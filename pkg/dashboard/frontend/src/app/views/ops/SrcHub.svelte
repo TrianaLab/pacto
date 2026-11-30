@@ -10,7 +10,7 @@
   import Copyable from './Copyable.svelte';
   import { withQ, detailHref, plural } from '../../kit/kit.ts';
   import { approveCommand } from '../../../lib/clusters.ts';
-  import { SRC_GROUPS, srcModel, srcAgg, srcConnected, srcTitle, srcSt, ago, type SrcKind } from './ops.ts';
+  import { zoomUnder, zoomOutKey, SRC_GROUPS, srcModel, srcAgg, srcConnected, srcTitle, srcSt, ago, type SrcKind } from './ops.ts';
   import type { readSources } from '../../data/api/ops.ts';
   import type { Route } from '../../router.ts';
 
@@ -34,6 +34,7 @@
   const zoomed = $derived(!!f);
   // the mockup's srcLines(): a line from Pacto to each group, drawn after layout and again when the page resizes
   function lines() {
+    zoomUnder();
     for (const m of document.querySelectorAll<HTMLElement>('#app .srcmap')) {
       const svg = m.querySelector('.sm-lines'), core = m.querySelector('.sm-core');
       if (!svg || !core) continue;
@@ -52,7 +53,7 @@
 
 {#snippet actions()}<a class="btn primary" href="#/sources/connect?step=1">Connect a data source</a><a class="btn" href="#/sources/add-cluster">Add a cluster</a><a class="btn" href="#/welcome">What Pacto found at install</a>{/snippet}
 {#snippet node(k: SrcKind)}{@const A = srcAgg(k)}{@const st = k.arrives ? ['unknown', 'arrives with OpenCost'] : A.n ? [A.worst, A.text] : srcSt('none')}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-c src-{A.n ? (A.worst === 'warn' ? 'partial' : A.worst) : 'none'}{f === k.id ? ' on' : ''}" data-srcz={k.id} onclick={() => !zoomed && go(k.id)}><b>{srcTitle(k)}</b><span class="src-st"><Sw status={st[0]} word={st[1]} /></span><span class="more">{A.read ? `last read ${ago(A.read)}` : k.g}</span></button>{/snippet}
-{#snippet grp(gid: string)}{@const G = SRC_GROUPS.find((x) => x[0] === gid)!}<section class="sg sg-{gid}" aria-labelledby="sg-{gid}"><h2 class="h4" id="sg-{gid}">{G[1]}</h2><div class="sg-n">{#each G[2] as id (id)}{#if byId[id]}{@render node(byId[id])}{/if}{/each}{#if gid === 'clu'}{#if CL}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-n src-cl{f === 'cl:' + CL.hub.name ? ' on' : ''}" data-srcz="cl:{CL.hub.name}" onclick={() => !zoomed && go('cl:' + CL.hub.name)}><b>{CL.hub.name || 'hub'}</b><span class="more">control plane</span></button>{#each members as c (c.uid)}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-n src-cl{f === 'cl:' + clName(c) ? ' on' : ''}" data-srcz="cl:{clName(c)}" onclick={() => !zoomed && go('cl:' + clName(c))}><b>{clName(c)}</b><span class="more">{clSub(c)}</span></button>{/each}{/if}{/if}</div></section>{/snippet}
+{#snippet grp(gid: string)}{@const G = SRC_GROUPS.find((x) => x[0] === gid)!}<section class="sg sg-{gid}" aria-labelledby="sg-{gid}"><h2 class="h4" id="sg-{gid}">{G[1]}</h2><div class="sg-n">{#each G[2] as id (id)}{#if byId[id]}{@render node(byId[id])}{/if}{/each}{#if gid === 'clu'}{#if CL}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-n src-cl{f === 'cl:' + CL.hub.name ? ' on' : ''}" data-srcz="cl:{CL.hub.name}" onclick={() => !zoomed && go('cl:' + CL.hub.name)}><b>hub</b><span class="more">control plane</span></button>{#each members as c (c.uid)}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-n src-cl{f === 'cl:' + clName(c) ? ' on' : ''}" data-srcz="cl:{clName(c)}" onclick={() => !zoomed && go('cl:' + clName(c))}><b>{clName(c)}</b><span class="more">{clSub(c)}</span></button>{/each}{/if}{/if}</div></section>{/snippet}
 {#snippet map(under: boolean)}<div class="srcmap" id={under ? undefined : 'src-cards'} role="group" aria-label="What Pacto reads and applies, by role" aria-hidden={under ? 'true' : undefined} data-vqa-overlay={under ? '1' : undefined}><div class="sm-col">{#each ['clu', 'dlv', 'prv'] as g (g)}{@render grp(g)}{/each}</div><div class="sm-col sm-mid">{@render grp('reg')}<button type="button" tabindex={zoomed ? -1 : undefined} class="sm-core{f === 'core' ? ' on' : ''}" data-srcz="core" onclick={() => !zoomed && go('core')}><b>Pacto</b><span class="more">hub {CL?.hub.name || ''} · reads {conn} of {K.length} kinds</span></button>{@render grp('ci')}</div><div class="sm-col">{#each ['por', 'inv', 'obs', 'ins'] as g (g)}{@render grp(g)}{/each}</div><svg class="sm-lines" aria-hidden="true"></svg></div>{/snippet}
 {#snippet card()}
   <section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={wq('#/sources', { focus: '' })} data-mup="1" aria-label="Back to Pacto">← Pacto</a>
@@ -75,10 +76,10 @@
   </section>
 {/snippet}
 
-<svelte:window onresize={lines} />
+<svelte:window onresize={lines} onkeydown={(e) => zoomOutKey(e, zoomed)} />
 <PageHeader title="Data sources" n="{conn} of {K.length} kinds connected" asOf={src.providers.meta.asOf} {actions} />
 <Tabs items={[['Sources', wq('#/sources', { lens: '', focus: '' }), conn, 'sources'], ['Touched by Pacto', wq('#/sources', { lens: 'touched', focus: '' }), null, 'touched']]} cur={lens} />
-{#if lens === 'sources'}{#each cands as c (c.source + c.name)}<p class="callout info src-sug"><span>Pacto found cluster {c.displayName || c.name} in {c.source}{c.reason ? `: ${c.reason}` : ''}.</span> <a class="btn sm" href="#/sources/add-cluster">Connect it</a></p>{/each}{/if}
+{#if lens === 'sources'}{#each cands as c (c.source + c.name)}<p class="callout info src-sug"><span>Pacto found cluster {c.displayName || c.name} in {c.source}{c.reason ? `: ${c.reason}` : ''}.</span> <a class="btn sm" href={wq('#/sources/add-cluster', { cl: c.displayName || c.name, from: c.source === 'flux' ? 'flux' : '' })}>Connect it</a></p>{/each}{/if}
 {#if f}<nav class="mt-crumb src-crumb" aria-label="Map focus"><a href={wq('#/sources', { focus: '' })}>Pacto</a> <span aria-hidden="true">›</span> <span aria-current="page">{name(f)}</span></nav><div class="mt-wrap zoomed src-zoom"><div class="mt-zoomc">{@render map(true)}{@render card()}</div></div>{:else}{@render map(false)}{/if}
 {#if lens === 'touched'}<div class="empty" role="status" data-arrives="511-S9"><b>Touched by Pacto arrives with blocks</b>When Pacto manages, adopts or wraps objects through blocks, this lens lists each object and how Pacto relates to it.</div>{/if}
 <Cli s="pacto fleet status" mcp="pacto_fleet_status" />

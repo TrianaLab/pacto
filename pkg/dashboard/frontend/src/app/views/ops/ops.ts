@@ -148,3 +148,21 @@ export function srcFound(d: SrcData): { id: string; t: string; where: string }[]
   }
   return [...out.values()];
 }
+
+// ── Zoom ──
+// The mockup's srcUnder(): what the zoom card covers in the map or log under it is hidden (.under), the rest stays as
+// context. Run after layout and on resize.
+export function zoomUnder() {
+  for (const [card, sel] of [['.src-zoom .mt-card', '.src-zoom .srcmap .sg > .h4, .src-zoom .srcmap .src-c, .src-zoom .srcmap .src-n, .src-zoom .srcmap .sm-core'], ['.aud-zoom .mt-card', '.aud-zoom .aud-under .aud-e, .aud-zoom .aud-under h2, .aud-zoom .aud-under h3, .aud-zoom .aud-under .ch-b, .aud-zoom .aud-under .ch-br, .aud-zoom .aud-under .pager, .aud-zoom .aud-under .ch-keys > *']]) {
+    const c = document.querySelector(card); if (!c) continue; const R = c.getBoundingClientRect();
+    for (const el of document.querySelectorAll(sel)) { const r = el.getBoundingClientRect(); el.classList.toggle('under', r.right > R.left - 8 && r.left < R.right + 8 && r.bottom > R.top - 8 && r.top < R.bottom + 8); }
+  }
+}
+// The mockup's Escape on a zoomed page: back to the whole map or log, unless a dialog, a menu or a typed field has it.
+export function zoomOutKey(e: KeyboardEvent, focused: boolean) {
+  const t = e.target as HTMLElement;
+  if (e.key !== 'Escape' || !focused || document.querySelector('#dlg-root .dlg, dialog[open]') || t.closest?.('textarea, details.ovm[open], [aria-expanded="true"]') || (t.matches?.('input:not([type=checkbox]):not([type=radio])') && (t as HTMLInputElement).value)) return;
+  e.preventDefault();
+  const h = location.hash; const i = h.indexOf('?'); const q = new URLSearchParams(i < 0 ? '' : h.slice(i + 1)); q.delete('focus');
+  location.replace((i < 0 ? h : h.slice(0, i)) + (q.toString() ? '?' + q : ''));
+}

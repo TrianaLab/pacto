@@ -19,7 +19,7 @@
   import { toast } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { AUD_PER, AUD_RANGES, exportAudit, auditQuery } from '../../data/api/ops.ts';
-  import { AUD_SIGS, audFile, audIso, kindWord, type AuditPage, type AuditEvent } from './ops.ts';
+  import { zoomUnder, zoomOutKey, AUD_SIGS, audFile, audIso, kindWord, type AuditPage, type AuditEvent } from './ops.ts';
   import type { Route } from '../../router.ts';
 
   let { page, wide, ev, route }: { page: AuditPage; wide: AuditPage | null; ev: AuditEvent | null; route: Route } = $props();
@@ -82,11 +82,13 @@
   // the Code view: the referrers query the log is, for the zoomed event or the newest one (the mockup's codeFor)
   const code = $derived.by(() => {
     const e = ev ?? page.events?.[0];
-    if (!e) return null;
+    // no event in this view: the query is the same, over the first registry Pacto reads
+    if (!e) { const r = regs.find((x) => x.state === 'read'); return r ? { title: 'audit referrers query', ref: r.registry, cmd: 'pacto fleet audit --format ndjson', mcp: 'pacto_fleet_audit', files: [{ name: 'referrers-query.http', kind: 'query', text: `# The audit log is a referrers query over every connected registry (OCI 1.1 referrers API)\n# 1. list the repositories Pacto writes\nGET https://${r.registry}/v2/_catalog\n# 2. for each artifact, list what refers to it\nGET https://${r.registry}/v2/<repository>/referrers/<digest>\n\n# the same with Pacto (all registries, filters as on the page)\n${cmd}` }] } : null; }
     const ref = `${e.registry}/${e.repository}@${e.digest}`;
     const text = `# The audit log is a referrers query over every connected registry (OCI 1.1 referrers API)\n# 1. list the repositories Pacto writes\nGET https://${e.registry}/v2/_catalog\n# 2. for each artifact, list what refers to it\nGET https://${e.registry}/v2/${e.repository}/referrers/${e.digest}\n\n# the same with oras\noras discover --format json ${ref}\n\n# the same with Pacto (all registries, filters as on the page)\n${cmd}`;
     return { title: 'audit referrers query', ref, digest: e.digest, cmd: 'pacto fleet audit --format ndjson', mcp: 'pacto_fleet_audit', files: [{ name: 'referrers-query.http', kind: 'query', text }] };
   });
+  $effect(() => { void ev; if (ev) requestAnimationFrame(zoomUnder); });
   const setF = (k: string, v: string) => (location.hash = withQ('#/audit', { [k]: v, ap: '', focus: '' }));
 </script>
 
@@ -101,6 +103,7 @@
 {/snippet}
 {#snippet shown()}{#if chainV && !unk}<AudChain events={wide?.events ?? []} more={!!wide?.next} {route} />{:else}{@render stream()}{/if}{/snippet}
 
+<svelte:window onresize={zoomUnder} onkeydown={(e) => zoomOutKey(e, !!ev)} />
 <PageHeader title="Audit log" n="every artifact and referrer Pacto stored" asOf={page.asOf} {code} purpose="History of contracts, blocks, settings, producers and catalogs in OCI, with their signatures, decisions, holds, promotions and evidence." {actions} /><AudSaved views={saved} />
 <ul class="aud-comp" aria-label="Completeness by registry">{#each regs as r (r.registry)}<li>{#if r.state === 'read'}<Sw status="ok" word="{r.registry}{r.asOf ? ' · as of ' + r.asOf.slice(11, 16) : ''}" />{:else}<Sw status="unknown" word="{r.registry} · Unknown{r.asOf ? ': unreachable since ' + r.asOf.slice(11, 16) : ''}" />{/if}<span class="more">{r.state === 'read' ? `${fmt(r.events)} events` : 'its events are not counted; missing means unknown'}</span></li>{/each}</ul>
 <AudStrip {page} {lo} {hi} {rangeTxt} />
