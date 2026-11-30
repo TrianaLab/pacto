@@ -138,6 +138,16 @@ func TestConsumableUnverifiedSignatureNotAccepted(t *testing.T) {
 	wantExcluded(t, l, LimitationOfferingNotAccepted, "postgresql", "covers its signer", CompletenessComplete)
 }
 
+// TestConsumableUntrustedKeyNotAccepted: a copy signed with a publisher's
+// key the installation does not hold names the key yet is known not
+// accepted, never unknown: no acceptance source covers a key.
+func TestConsumableUntrustedKeyNotAccepted(t *testing.T) {
+	prov := csmProv(SignatureUnknown, "none")
+	prov.Signature.Signer, prov.Signature.Issuer = strings.Repeat("ab", 32), ""
+	l := consumableList(t, csmFleet(t, nil, csmRev("pg", "17.0.0", "postgresql", prov)))
+	wantExcluded(t, l, LimitationOfferingNotAccepted, "postgresql", "public key key:abababababab", CompletenessComplete)
+}
+
 func TestConsumableUnsignedNotAccepted(t *testing.T) {
 	l := consumableList(t, csmFleet(t, nil, csmRev("pg", "17.0.0", "postgresql", csmProv(SignatureUnsigned, "none"))))
 	wantExcluded(t, l, LimitationOfferingNotAccepted, "postgresql", "not accepted: 1 provider of an offering you may see (postgresql: its signature is unsigned)", CompletenessComplete)

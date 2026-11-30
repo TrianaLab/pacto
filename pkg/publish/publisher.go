@@ -104,22 +104,33 @@ func readSigners(ctx context.Context, reg Registry, root root.TrustedMaterial, t
 	return signers, commits, err
 }
 
-// KeyHint is the public-key hint (signing.Hint) the first key signature of
-// repo@digest names, or "" when none names one. It is unverified: a key
+// KeyHint is the public-key hint (signing.Hint) the key signatures of
+// repo@digest name, or "" unless every signature was read and every one
+// names a key: a keyless or unreadable signature may still verify, so the
+// artifact is then not one only a key signed. It is unverified: a key
 // signature verifies only with its key, so the hint says who claims to have
 // signed, never who did. Only the 64 hex digits of a hint are returned, so
 // no other text a bundle carries reaches a label.
 func KeyHint(ctx context.Context, reg Registry, repo, digest string) string {
-	hint := ""
-	_ = verifyReferrers(ctx, reg, func(b, _ []byte) (string, error) {
+	hint, allKeys := "", true
+	err := verifyReferrers(ctx, reg, func(b, _ []byte) (string, error) {
 		var bb bundle.Bundle
-		if hint == "" && bb.UnmarshalJSON(b) == nil {
-			if h := string(bb.GetVerificationMaterial().GetPublicKey().GetHint()); len(h) == 64 && strings.Trim(h, "0123456789abcdef") == "" {
-				hint = h
-			}
+		h := ""
+		if bb.UnmarshalJSON(b) == nil {
+			h = string(bb.GetVerificationMaterial().GetPublicKey().GetHint())
+		}
+		if len(h) != 64 || strings.Trim(h, "0123456789abcdef") != "" {
+			allKeys = false
+		} else if hint == "" {
+			hint = h
 		}
 		return "", errSignerRead
 	}, repo, digest, isSignPredicate)
+	// Every signature reached the callback only when the read ends invalid:
+	// an unreadable referrer or a cut read ends in another error.
+	if !allKeys || !errors.Is(err, ErrSignatureInvalid) {
+		return ""
+	}
 	return hint
 }
 

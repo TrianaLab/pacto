@@ -137,6 +137,12 @@ func acceptance(rev *ContractRevision) (how, publisher string, ex exclusion) {
 		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, noSignatureCheck, fixSignatureSource}
 	case p.Signature.Status == SignatureUnknown && p.Signature.Source == "inferred":
 		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, "no installation publisher rule was read", fixPublisherRule}
+	case p.Signature.Status == SignatureUnknown && isKeyHint(p.Signature.Signer):
+		// A key signature no keyless signer verified: publisher rules, pins,
+		// policies and the release signer name keyless identities only, so
+		// nothing this installation trusts can ever cover the key. Known, not
+		// accepted, until the organization re-signs in its own CI.
+		return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: "it is signed with the public key " + PublisherLabel(p.Signature) + ", and only a keyless signer a publisher rule, pin, policy or release signer covers is accepted"}
 	case p.Signature.Status == SignatureUnknown:
 		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, "its signature could not be checked", fixSignatureAgain}
 	case p.Signature.Status == SignatureVerified && slices.Contains(publisherSources, p.Signature.Source):
