@@ -2969,13 +2969,14 @@
   "name": "snippet",
   "line": 4596,
   "section": "Drill: one zoomable canvas per problem, IN to its origin and OUT to what it affects",
-  "kind": "builder",
+  "kind": "replaced",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/Snippet.svelte",
+  "target": null,
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "replaced",
+  "by": "the drill's Explain cause level (RenderDrill.svelte): each finding's reason, check and next step from fleet-attention; the contract's own lines are the Code view's (M5)"
  },
  {
   "name": "drillModel",
@@ -4140,25 +4141,27 @@
   "name": "decisionCard",
   "line": 5664,
   "section": "My work: what is broken that I own, what waits for me, what changed, my repositories without CI",
-  "kind": "builder",
+  "kind": "replaced",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/DecisionCard.svelte",
+  "target": null,
   "seed": false,
   "uses": 5,
-  "status": "pending"
+  "status": "replaced",
+  "by": "the pages that list decisions draw the .dcard inline: the owner page (M5) and the Delivery inbox (M8); Home lists them in the Waiting for you queue (MeQueueHTML.svelte)"
  },
  {
   "name": "decisionInner",
   "line": 5665,
   "section": "My work: what is broken that I own, what waits for me, what changed, my repositories without CI",
-  "kind": "builder",
+  "kind": "replaced",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/DecisionInner.svelte",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "replaced",
+  "by": "the pages that list decisions draw the .dcard inline: the owner page (M5) and the Delivery inbox (M8)"
  },
  {
   "name": "feedEvents",
@@ -4213,9 +4216,9 @@
   "line": 5706,
   "section": "My work: what is broken that I own, what waits for me, what changed, my repositories without CI",
   "kind": "builder",
-  "phase": "M4",
-  "area": "home",
-  "target": "src/app/views/home/LadderFig.svelte",
+  "phase": "M8",
+  "area": "delivery",
+  "target": "src/app/views/delivery/LadderFig.svelte",
   "seed": false,
   "uses": 1,
   "status": "pending"
@@ -4428,13 +4431,14 @@
   "name": "meDecisions",
   "line": 5888,
   "section": "My work, variant d (default): the fleet map itself, scoped to me, calm by default",
-  "kind": "builder",
-  "phase": "M4",
+  "kind": "dead",
+  "phase": "retired",
   "area": "home",
-  "target": "src/app/views/home/MeDecisions.svelte",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "dead",
+  "dead": "unreachable: the final meLine (line 6135) draws no #me-dec button"
  },
  {
   "name": "apComp",
@@ -4981,13 +4985,14 @@
   "name": "postRender",
   "line": 6298,
   "section": "Overview leads with the platform and what needs a decision; health and coverage fold away",
-  "kind": "builder",
+  "kind": "replaced",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/PostRender.svelte",
+  "target": null,
   "seed": false,
   "uses": 31,
-  "status": "pending"
+  "status": "replaced",
+  "by": "each page draws its own header extras: the Code button (PageHeader.svelte), Built from (offerings, M7), What Pacto found at install and the metrics reframe (M9)"
  },
  {
   "name": "dg",
