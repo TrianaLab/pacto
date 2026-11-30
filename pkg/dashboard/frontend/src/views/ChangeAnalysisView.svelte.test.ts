@@ -991,13 +991,23 @@ describe('ChangeAnalysisView — migrating a legacy compare bookmark by NAME', (
     unmount(component); document.body.removeChild(target);
   });
 
+  it('answers an external system on arrival with what if it changes', async () => {
+    impactFn.mockResolvedValue(externalResult());
+    const { target, component } = mountView({ external: 'stripe' });
+    await vi.waitFor(() => expect(impactFn).toHaveBeenCalled());
+    expect(impactFn.mock.calls.at(-1)![0]).toMatchObject({ externalKey: 'stripe', event: 'changed' });
+    unmount(component); document.body.removeChild(target);
+  });
+
   it('offers changed and unavailable for an external, never removed or regressed', async () => {
+    impactFn.mockResolvedValue(externalResult());
     const idle = mountView({ external: 'stripe' });
     await vi.waitFor(() => expect(idle.target.querySelector('#impact-event')).toBeTruthy());
     const ev = lbOf(idle.target, '#impact-event');
     expect([...ev.options].map((o) => o.textContent)).toEqual(['changes', 'becomes unavailable']);
     expect(ev.value).toBe('changed');
     unmount(idle.component); document.body.removeChild(idle.target);
+    impactFn.mockClear();
 
     for (const kind of ['removed', 'regressed']) {
       const { target, component } = mountView({ external: 'stripe', event: kind });

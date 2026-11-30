@@ -38,12 +38,11 @@ waivers:
       page's key and environment pagers and Copy confidential or Copy not published are not drawn; the demo's
       payments-team has nothing waiting (Approve, Details) and no placement to confirm; the target sits in
       namespace prod, not billing; person ana is unknown to the demo; service changes answers what changed,
-      not who it breaks in every cluster; Change analysis waits for Ask on an external system; compare maps to
-      Change analysis, which draws no contract landmarks
+      not who it breaks in every cluster; compare maps to Change analysis, which draws no contract landmarks
     owner: '#600'
     phase: P37c
     expires: '2026-12-15'
-    routes: [service, service-inferred, service-declare, service-changes, contract, revision, compare, target, external-changes, owner, person, source]
+    routes: [service, service-inferred, service-declare, service-changes, contract, revision, compare, target, owner, person, source]
   - id: delivery-metro-map
     gap: Delivery is a card grid instead of the live metro map (no ladders, per-segment gates, moving changes or multi-ladder read)
     owner: '#600'

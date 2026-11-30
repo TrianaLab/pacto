@@ -294,8 +294,10 @@
     else if (legacyName) resolveLegacyName(legacyName);
   });
   onDestroy(() => { serviceSearchSeq++; });
-  // An offering event link is the whole question, so it answers on load like a service one.
-  onMount(() => { if (noRevisions && params.event && !unknownEvent) analyze(0); });
+  // An offering event link is the whole question, so it answers on load like a service one;
+  // an external system has one natural question (what if it changes?), so it answers on
+  // arrival too, as the mockup does.
+  onMount(() => { if (noRevisions && (params.event || externalKey) && !unknownEvent) analyze(0); });
 
   onMount(async () => {
     // The include-observed control is a placebo unless an observation source exists;

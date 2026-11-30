@@ -21,7 +21,7 @@ const MAP_SHA256 = '3fce87b2f7c8e041e743c0e1f92f1bbebc172361b1d87d922de1b1ea939d
 // The ratchet (#600 P37-0): the counts today. Lower them when a waiver or a waived route
 // goes (the test fails until you do); raising them is the one change review must refuse.
 const MAX_WAIVERS = 10;
-const MAX_WAIVED_ROUTES = 44;
+const MAX_WAIVED_ROUTES = 43;
 
 interface MapRoute { id: string; view: string; landmarks: { id: string; mock: string; aboveFold: boolean; count?: number }[]; relations?: string[]; actions?: string[] }
 interface Waiver { id: string; gap: string; owner: string; phase: string; expires: string; routes: string[] }
