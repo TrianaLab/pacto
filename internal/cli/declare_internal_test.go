@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -16,9 +15,7 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 
 	"github.com/trianalab/pacto/v4/internal/app"
-	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
@@ -40,25 +37,6 @@ func declarePlanFixture() *app.DeclarePlan {
 		Coverage:     []contract.InferredCoverage{{Source: "pods", State: contract.CoverageComplete}, {Source: "nodes", State: contract.CoveragePartial}},
 		Notes:        []string{"your email is recorded in the public Rekor transparency log"},
 		IntentDigest: declareIntent}
-}
-
-// declareDeps answers plans with plan (or err), and runs with run.
-func declareDeps(t *testing.T, got *app.DeclareRequest, plan *app.DeclarePlan, err error,
-	run func(app.DeclareRequest) (*app.DeclareResult, error)) deps {
-	t.Helper()
-	d := defaultDeps()
-	d.planDeclare = func(_ *app.Service, _ context.Context, req app.DeclareRequest) (*app.DeclarePlan, error) {
-		*got = req
-		return plan, err
-	}
-	d.declare = func(_ *app.Service, _ context.Context, req app.DeclareRequest) (*app.DeclareResult, error) {
-		*got = req
-		if run == nil {
-			t.Fatal("a plan ran the declaration")
-		}
-		return run(req)
-	}
-	return d
 }
 
 // noKube makes the declaration's kubeconfig client fail, and counts the
@@ -86,9 +64,9 @@ intent: ` + declareIntent + "\n"
 func TestDeclareCommandPlansWithoutYes(t *testing.T) {
 	noKube(t)
 	var got app.DeclareRequest
-	out, _, err := runRoot(t, declareDeps(t, &got, declarePlanFixture(), nil, nil), nil, "declare", "billing/invoices", "--dir", "drafts/invoices",
+	out, _, err := runRoot(t, declareDeps(t, &got, declarePlanFixture(), nil, nil), nil, "block", "plan", "service", "--start", "workload:billing/invoices", "--dir", "drafts/invoices",
 		"--accept", "ledger", "--accept", "audit", "--namespace", "billing", "--max-items", "50", "--call-window", "2h")
-	want := planText + "nothing was written: run again with --yes --intent " + declareIntent + " to carry out this plan\n"
+	want := planText + "nothing was written: run pacto block publish with the same arguments and --intent " + declareIntent + "\n"
 	if err != nil || out != want {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -104,14 +82,13 @@ func TestDeclareCommandYesPublishes(t *testing.T) {
 	var got app.DeclareRequest
 	run := func(req app.DeclareRequest) (*app.DeclareResult, error) {
 		p := *declarePlanFixture()
-		_ = req.OnPlan(&p)
 		p.Signer.Subject, p.Signer.Issuer = "ana@acme.com", "https://accounts.google.com"
 		return &app.DeclareResult{Plan: p, Executed: true, Signed: true, Tag: "0.1.0", Published: "ghcr.io/acme/invoices@sha256:7c1d"}, nil
 	}
-	out, _, err := runRoot(t, declareDeps(t, &got, nil, nil, run), nil, "declare", "invoices", "--yes", "--intent", declareIntent,
+	out, _, err := runRoot(t, declareDeps(t, &got, nil, nil, run), nil, "block", "publish", "service", "--start", "workload:invoices", "--intent", declareIntent,
 		"--sign-key", "cosign.key", "--device", "--oidc-issuer-url", "https://id.acme.com", "--oidc-client-id", "pacto",
 		"--fulcio-url", "https://fulcio.acme.com", "--timestamp-url", "https://tsa.acme.com", "--rekor-url", "", "--trusted-root", "root.json")
-	want := planText + "signed as ana@acme.com via https://accounts.google.com\npublished ghcr.io/acme/invoices@sha256:7c1d (inferredFrom k8s:billing/Deployment/invoices)\n"
+	want := "signed as ana@acme.com via https://accounts.google.com\npublished ghcr.io/acme/invoices@sha256:7c1d (inferredFrom k8s:billing/Deployment/invoices)\n"
 	if err != nil || out != want {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -125,24 +102,24 @@ func TestDeclareCommandYesPublishes(t *testing.T) {
 func TestDeclareCommandPrintsUX(t *testing.T) {
 	noKube(t)
 	var got app.DeclareRequest
+	p := *declarePlanFixture()
+	p.Baseline = &app.DeclareBaseline{InferredBaseline: contract.InferredBaseline{Version: "1.4.0"}}
+	p.Deploy, p.Version, p.Cluster, p.Coverage, p.PolicyNote, p.Notes = "ghcr.io/acme/invoices-deploy@sha256:aa", "1.5.0", "", nil, "", nil
+	p.Ranges = nil
+	p.State, p.Signer = contract.DeclarationDraft, app.SignerView{Subject: "ci", Issuer: "https://token.actions.githubusercontent.com", Class: "ci", Source: "ambient", Why: "an ambient token writes a draft"}
+	p.Skipped = []app.SkippedTag{{Tag: "2.0.0", Signer: "eve@evil.com", Why: "no publisher rule covers it"}}
 	draft := func(req app.DeclareRequest) (*app.DeclareResult, error) {
-		p := *declarePlanFixture()
-		p.Baseline = &app.DeclareBaseline{InferredBaseline: contract.InferredBaseline{Version: "1.4.0"}}
-		p.Deploy, p.Version, p.Cluster, p.Coverage, p.PolicyNote, p.Notes = "ghcr.io/acme/invoices-deploy@sha256:aa", "1.5.0", "", nil, "", nil
-		p.Ranges = nil
-		p.State, p.Signer = contract.DeclarationDraft, app.SignerView{Subject: "ci", Issuer: "https://token.actions.githubusercontent.com", Class: "ci", Source: "ambient", Why: "an ambient token writes a draft"}
-		p.Skipped = []app.SkippedTag{{Tag: "2.0.0", Signer: "eve@evil.com", Why: "no publisher rule covers it"}}
-		_ = req.OnPlan(&p)
-		p.AcceptCLI = "pacto declare invoices --from-draft draft-3"
+		p := p
+		p.AcceptCLI = "pacto block plan service --start workload:invoices --from-draft draft-3"
 		return &app.DeclareResult{Plan: p, Executed: true, Draft: true, Tag: "draft-3", Published: "ghcr.io/acme/invoices@sha256:dd"}, nil
 	}
-	out, _, err := runRoot(t, declareDeps(t, &got, nil, nil, draft), nil, "declare", "invoices", "--yes")
+	out, _, err := runRoot(t, declareDeps(t, &got, &p, nil, draft), nil, "block", "publish", "service", "--start", "workload:invoices")
 	want := `plan: oci://ghcr.io/acme/invoices:1.5.0 (from 1.4.0, contract only, deploy: ghcr.io/acme/invoices-deploy@sha256:aa)
 state: draft, signed by ci via https://token.actions.githubusercontent.com (an ambient token writes a draft)
 inferredFrom k8s:billing/Deployment/invoices
 skipped 2.0.0, signed by eve@evil.com: no publisher rule covers it
 intent: ` + declareIntent + `
-wrote draft-3 (ghcr.io/acme/invoices@sha256:dd): a person accepts it with pacto declare invoices --from-draft draft-3
+wrote draft-3 (ghcr.io/acme/invoices@sha256:dd): a person accepts it with pacto block plan service --start workload:invoices --from-draft draft-3
 `
 	if err != nil || out != want {
 		t.Fatalf("%v\n%s", err, out)
@@ -158,14 +135,13 @@ wrote draft-3 (ghcr.io/acme/invoices@sha256:dd): a person accepts it with pacto 
 			t.Errorf("%q, want %q", s, c.want)
 		}
 	}
-	unchanged := func(app.DeclareRequest) (*app.DeclareResult, error) {
-		return &app.DeclareResult{Plan: app.DeclarePlan{Service: "invoices", Unchanged: "1.4.0"}}, nil
-	}
-	if out, _, err := runRoot(t, declareDeps(t, &got, nil, nil, unchanged), nil, "declare", "invoices", "--yes"); err != nil ||
+	same := &app.DeclarePlan{Service: "invoices", Unchanged: "1.4.0"}
+	unchanged := func(app.DeclareRequest) (*app.DeclareResult, error) { return &app.DeclareResult{Plan: *same}, nil }
+	if out, _, err := runRoot(t, declareDeps(t, &got, same, nil, unchanged), nil, "block", "publish", "service", "--start", "workload:invoices"); err != nil ||
 		out != "plan: invoices unchanged since 1.4.0: nothing to publish\n" {
 		t.Fatalf("%v %q", err, out)
 	}
-	if out, _, err := runRoot(t, declareDeps(t, &got, &app.DeclarePlan{Service: "invoices", Unchanged: "1.4.0"}, nil, nil), nil, "declare", "invoices"); err != nil ||
+	if out, _, err := runRoot(t, declareDeps(t, &got, &app.DeclarePlan{Service: "invoices", Unchanged: "1.4.0"}, nil, nil), nil, "block", "plan", "service", "--start", "workload:invoices"); err != nil ||
 		out != "plan: invoices unchanged since 1.4.0: nothing to publish\n" {
 		t.Fatalf("%v %q", err, out)
 	}
@@ -173,7 +149,7 @@ wrote draft-3 (ghcr.io/acme/invoices@sha256:dd): a person accepts it with pacto 
 	stopped := func(app.DeclareRequest) (*app.DeclareResult, error) {
 		return &app.DeclareResult{Plan: *declarePlanFixture()}, nil
 	}
-	if out, _, err := runRoot(t, declareDeps(t, &got, nil, nil, stopped), nil, "declare", "invoices", "--yes"); err != nil || out != "" {
+	if out, _, err := runRoot(t, declareDeps(t, &got, declarePlanFixture(), nil, stopped), nil, "block", "publish", "service", "--start", "workload:invoices"); err != nil || out != planText {
 		t.Fatalf("%v %q", err, out)
 	}
 }
@@ -181,9 +157,9 @@ wrote draft-3 (ghcr.io/acme/invoices@sha256:dd): a person accepts it with pacto 
 func TestDeclareCommandJSON(t *testing.T) {
 	noKube(t)
 	var got app.DeclareRequest
-	out, _, err := runRoot(t, declareDeps(t, &got, declarePlanFixture(), nil, nil), nil, "declare", "invoices", "--output-format", "json")
-	var plan app.DeclarePlan
-	if err != nil || json.Unmarshal([]byte(out), &plan) != nil || plan.IntentDigest != declareIntent || len(plan.Ranges) != 3 {
+	out, _, err := runRoot(t, declareDeps(t, &got, declarePlanFixture(), nil, nil), nil, "block", "plan", "service", "--start", "workload:invoices", "--output-format", "json")
+	var view struct{ Declare app.DeclarePlan }
+	if err != nil || json.Unmarshal([]byte(out), &view) != nil || view.Declare.IntentDigest != declareIntent || len(view.Declare.Ranges) != 3 {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	run := func(req app.DeclareRequest) (*app.DeclareResult, error) {
@@ -192,13 +168,13 @@ func TestDeclareCommandJSON(t *testing.T) {
 		}
 		return &app.DeclareResult{Plan: *declarePlanFixture(), Executed: true, Draft: true, Tag: "draft-1"}, nil
 	}
-	out, _, err = runRoot(t, declareDeps(t, &got, nil, nil, run), nil, "declare", "invoices", "--yes", "--output-format", "json")
-	var res app.DeclareResult
-	if err != nil || json.Unmarshal([]byte(out), &res) != nil || res.Tag != "draft-1" || res.Plan.Service != "invoices" {
+	out, _, err = runRoot(t, declareDeps(t, &got, declarePlanFixture(), nil, run), nil, "block", "publish", "service", "--start", "workload:invoices", "--output-format", "json")
+	var res struct{ Result app.DeclareResult }
+	if err != nil || json.Unmarshal([]byte(out), &res) != nil || res.Result.Tag != "draft-1" || res.Result.Plan.Service != "invoices" {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	refused := &app.DeclareError{Code: "RangeNotProposed", Message: "no range was proposed for mail", CLI: "pacto declare invoices"}
-	for _, args := range [][]string{{"declare", "invoices"}, {"declare", "invoices", "--yes"}} {
+	refused := &app.DeclareError{Code: "RangeNotProposed", Message: "no range was proposed for mail", CLI: "pacto block plan service --start workload:invoices"}
+	for _, args := range [][]string{{"block", "publish", "service", "--start", "workload:invoices"}, {"block", "plan", "service", "--start", "workload:invoices"}} {
 		fail := func(app.DeclareRequest) (*app.DeclareResult, error) { return &app.DeclareResult{}, refused }
 		out, _, err = runRoot(t, declareDeps(t, &got, declarePlanFixture(), refused, fail), nil, append(args, "--output-format", "json")...)
 		var doc struct {
@@ -217,20 +193,20 @@ func TestDeclareCommandRefusalExitCodes(t *testing.T) {
 	for _, code := range []refusal.Code{"PlanStale", "IntentRequired", "WorkloadNotFound", "WorkloadAmbiguous", "AlreadyDeclared",
 		"RangeNotProposed", "NoRegistry", "RegistryUnreadable", "VersionConflict", "SignerNotAllowed", "SignerUnverified", "DraftNotFound",
 		"ExecuteNeedsStdio", "BaselineNeedsMigration", "BundleRepoMismatch"} {
-		refused := &app.DeclareError{Code: code, Message: string(code) + " happened", CLI: "pacto declare invoices --intent x"}
+		refused := &app.DeclareError{Code: code, Message: string(code) + " happened", CLI: "pacto block publish service --start workload:invoices --intent x"}
 		fail := func(app.DeclareRequest) (*app.DeclareResult, error) { return &app.DeclareResult{}, refused }
-		for _, args := range [][]string{{"declare", "invoices"}, {"declare", "invoices", "--yes"}} {
+		for _, args := range [][]string{{"block", "publish", "service", "--start", "workload:invoices"}, {"block", "plan", "service", "--start", "workload:invoices"}} {
 			_, _, err := runRoot(t, declareDeps(t, &got, nil, refused, fail), nil, args...)
 			var exit *ExitError
 			if err == nil || errors.As(err, &exit) || jsonExitOf(err).Code != 1 || err.Error() != string(code)+" happened" ||
-				!strings.HasSuffix(refused.Text(), "\n  Next: pacto declare invoices --intent x") {
+				!strings.HasSuffix(refused.Text(), "\n  Next: pacto block publish service --start workload:invoices --intent x") {
 				t.Fatalf("%s %v: %v", code, args, err)
 			}
 		}
 	}
 	// A refusal with no path reads as its message alone.
 	bare := &app.DeclareError{Code: "VersionConflict", Message: "taken"}
-	if _, _, err := runRoot(t, declareDeps(t, &got, nil, bare, nil), nil, "declare", "invoices"); err == nil || err.Error() != "taken" {
+	if _, _, err := runRoot(t, declareDeps(t, &got, nil, bare, nil), nil, "block", "plan", "service", "--start", "workload:invoices"); err == nil || err.Error() != "taken" {
 		t.Fatal(err)
 	}
 }
@@ -245,12 +221,11 @@ func TestDeclareCommandPrintsPlanBeforeLogin(t *testing.T) {
 	out := &sharedOut{}
 	var atLogin string
 	run := func(req app.DeclareRequest) (*app.DeclareResult, error) {
-		_ = req.OnPlan(declarePlanFixture())
 		atLogin = out.String()
 		req.Signing.Prompt("Opening https://oauth2.sigstore.dev/auth")
 		return &app.DeclareResult{Plan: *declarePlanFixture()}, nil
 	}
-	_, stderr, err := runRoot(t, declareDeps(t, &got, nil, nil, run), out, "declare", "invoices", "--yes")
+	_, stderr, err := runRoot(t, declareDeps(t, &got, declarePlanFixture(), nil, run), out, "block", "publish", "service", "--start", "workload:invoices")
 	if err != nil || atLogin != planText || stderr != "Opening https://oauth2.sigstore.dev/auth\n" {
 		t.Fatalf("%v %q %q", err, atLogin, stderr)
 	}
@@ -268,54 +243,34 @@ func templateCatalog(t *testing.T) string {
 	return srv.URL
 }
 
-// TestDeclareTemplateSubjectSameOnEverySurface: pacto_declare.service and
-// the dashboard's body.serviceKey reach
-// DeclareRequest.TemplateSubject as typed, with the template's name as
-// Service.
-func TestDeclareTemplateSubjectSameOnEverySurface(t *testing.T) {
-	const subject = "template:default/springboot-service"
-	mcp, mcpErr := mcpDeclarer{}.request(pactomcp.DeclareArgs{Service: subject})
-	h := newDeclareHost(t, true, false)
-	dash, dashErr := h.d.request(h.req(), springTemplate(true), nil, nil, dashboard.ClaimInput{}, nil)
-	for name, req := range map[string]app.DeclareRequest{"mcp": mcp, "dashboard": dash} {
-		if req.TemplateSubject != subject || req.Service != "springboot-service" {
-			t.Errorf("%s: %+v", name, req)
-		}
-	}
-	if mcpErr != nil || dashErr != nil || dash.Template == nil {
-		t.Fatalf("%v %v", mcpErr, dashErr)
-	}
-}
-
 func TestDeclareCommandFromDraft(t *testing.T) {
 	noKube(t)
 	var got app.DeclareRequest
 	run := func(req app.DeclareRequest) (*app.DeclareResult, error) {
-		p := *declarePlanFixture()
-		p.Unbacked = []string{"service.owner"}
-		_ = req.OnPlan(&p)
-		return &app.DeclareResult{Plan: p}, nil
+		return &app.DeclareResult{Plan: *declarePlanFixture()}, nil
 	}
-	out, _, err := runRoot(t, declareDeps(t, &got, nil, nil, run), nil, "declare", "invoices", "--from-draft", "draft-3", "--accept", "audit", "--yes")
+	unbacked := declarePlanFixture()
+	unbacked.Unbacked = []string{"service.owner"}
+	out, _, err := runRoot(t, declareDeps(t, &got, unbacked, nil, run), nil, "block", "publish", "service", "--start", "workload:invoices", "--from-draft", "draft-3", "--accept", "audit")
 	if err != nil || got.FromDraft != "draft-3" || !strings.Contains(out, "not backed by the cluster read or the baseline: service.owner\n") {
 		t.Fatalf("%v %+v\n%s", err, got, out)
 	}
 }
 
 // A plan-only --from-draft run plans the draft: its unbacked changes, or why
-// they were not checked, and the digest a later --yes --intent run takes.
+// they were not checked, and the digest a later pacto block publish takes.
 func TestDeclareCommandFromDraftPlanOnly(t *testing.T) {
 	noKube(t)
 	var got app.DeclareRequest
 	p := declarePlanFixture()
 	p.Unbacked, p.UnbackedUnchecked = []string{"service.owner team"}, ""
-	out, _, err := runRoot(t, declareDeps(t, &got, p, nil, nil), nil, "declare", "invoices", "--from-draft", "draft-3")
+	out, _, err := runRoot(t, declareDeps(t, &got, p, nil, nil), nil, "block", "plan", "service", "--start", "workload:invoices", "--from-draft", "draft-3")
 	if err != nil || got.FromDraft != "draft-3" || !strings.Contains(out, "\nnot backed by the cluster read or the baseline: service.owner team\n") ||
-		strings.Count(out, "not backed") != 1 || !strings.Contains(out, "--yes --intent "+declareIntent) {
+		strings.Count(out, "not backed") != 1 || !strings.Contains(out, "--intent "+declareIntent) {
 		t.Fatalf("%v %+v\n%s", err, got, out)
 	}
 	p.Unbacked, p.UnbackedUnchecked = nil, "disk full"
-	out, _, _ = runRoot(t, declareDeps(t, &got, p, nil, nil), nil, "declare", "invoices", "--from-draft", "draft-3")
+	out, _, _ = runRoot(t, declareDeps(t, &got, p, nil, nil), nil, "block", "plan", "service", "--start", "workload:invoices", "--from-draft", "draft-3")
 	if !strings.Contains(out, "unbacked changes unknown: nothing was checked against the cluster and the baseline (disk full)\n") {
 		t.Fatalf("%s", out)
 	}
@@ -328,26 +283,16 @@ func TestDeclareCommandKubeClient(t *testing.T) {
 	calls := noKube(t)
 	var got app.DeclareRequest
 	d := declareDeps(t, &got, declarePlanFixture(), nil, nil)
-	if _, _, err := runRoot(t, d, nil, "declare", "invoices", "--registry", "ghcr.io/acme"); err == nil || !strings.Contains(err.Error(), "no kubeconfig") || *calls != 1 {
+	if _, _, err := runRoot(t, d, nil, "block", "plan", "service", "--start", "workload:invoices", "--registry", "ghcr.io/acme"); err == nil || !strings.Contains(err.Error(), "no kubeconfig") || *calls != 1 {
 		t.Fatalf("%v %d", err, *calls)
 	}
-	if _, _, err := runRoot(t, d, nil, "declare", "invoices", "--registry", "ghcr.io/acme", "--dir", "x"); err != nil || got.Dynamic != nil {
+	if _, _, err := runRoot(t, d, nil, "block", "plan", "service", "--start", "workload:invoices", "--registry", "ghcr.io/acme", "--dir", "x"); err != nil || got.Dynamic != nil {
 		t.Fatalf("%v %+v", err, got)
 	}
 	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
 	initDynamic = func() (dynamic.Interface, error) { return dyn, nil }
-	if _, _, err := runRoot(t, d, nil, "declare", "invoices", "--registry", "ghcr.io/acme"); err != nil || got.Dynamic != dyn || got.Registry != "ghcr.io/acme" {
+	if _, _, err := runRoot(t, d, nil, "block", "plan", "service", "--start", "workload:invoices", "--registry", "ghcr.io/acme"); err != nil || got.Dynamic != dyn || got.Registry != "ghcr.io/acme" {
 		t.Fatalf("%v %+v", err, got)
-	}
-}
-
-// TestPlanDeclareDeps: the production plan function refuses a run without a
-// registry before it reads anything.
-func TestPlanDeclareDeps(t *testing.T) {
-	_, err := app.NewService(nil, nil).KernelPlanDeclare(t.Context(), app.DeclareRequest{Service: "invoices"})
-	var de *app.DeclareError
-	if !errors.As(err, &de) || de.Code != "NoRegistry" {
-		t.Fatal(err)
 	}
 }
 
@@ -383,11 +328,11 @@ func TestDeclareDraftFlag(t *testing.T) {
 	var got app.DeclareRequest
 	run := func(req app.DeclareRequest) (*app.DeclareResult, error) {
 		p := *declarePlanFixture()
-		p.State, p.AcceptCLI = contract.DeclarationDraft, "pacto declare invoices --registry ghcr.io/acme --from-draft draft-1"
+		p.State, p.AcceptCLI = contract.DeclarationDraft, "pacto block plan service --start workload:invoices --registry ghcr.io/acme --from-draft draft-1"
 		return &app.DeclareResult{Plan: p, Executed: true, Draft: true, Tag: "draft-1", Published: "ghcr.io/acme/invoices@sha256:7c1d"}, nil
 	}
-	out, _, err := runRoot(t, declareDeps(t, &got, nil, nil, run), nil, "declare", "invoices", "--draft", "--yes")
-	if err != nil || !got.Draft || !strings.Contains(out, "wrote draft-1 (ghcr.io/acme/invoices@sha256:7c1d): a person accepts it with pacto declare invoices") {
+	out, _, err := runRoot(t, declareDeps(t, &got, declarePlanFixture(), nil, run), nil, "block", "publish", "service", "--start", "workload:invoices", "--draft")
+	if err != nil || !got.Draft || !got.Agent || !strings.Contains(out, "wrote draft-1 (ghcr.io/acme/invoices@sha256:7c1d): a person accepts it with pacto block plan service --start workload:invoices") {
 		t.Fatalf("%v %+v\n%s", err, got, out)
 	}
 }
@@ -395,7 +340,7 @@ func TestDeclareDraftFlag(t *testing.T) {
 func TestDeclareDraftAndFromDraftRefused(t *testing.T) {
 	noKube(t)
 	var got app.DeclareRequest
-	_, _, err := runRoot(t, declareDeps(t, &got, declarePlanFixture(), nil, nil), nil, "declare", "invoices", "--draft", "--from-draft", "draft-3")
+	_, _, err := runRoot(t, declareDeps(t, &got, declarePlanFixture(), nil, nil), nil, "block", "publish", "service", "--start", "workload:invoices", "--draft", "--from-draft", "draft-3")
 	if err == nil || !strings.Contains(err.Error(), "pass only one of them") || got.Service != "" {
 		t.Fatalf("%v %+v", err, got)
 	}
@@ -413,7 +358,7 @@ func TestDeclarePlanPrintsDrafts(t *testing.T) {
 		{Tag: "draft-0", State: "unreadable", Reason: "it holds no readable declaration"},
 	}
 	p.DraftsTotal = 25
-	out, _, err := runRoot(t, declareDeps(t, &got, p, nil, nil), nil, "declare", "invoices")
+	out, _, err := runRoot(t, declareDeps(t, &got, p, nil, nil), nil, "block", "plan", "service", "--start", "workload:invoices")
 	want := "Drafts (newest 4 of 25):\n" +
 		"  draft-3 by an agent for ana, requests audit ^1.4.0 (unsigned)\n" +
 		"  draft-2 by ci@acme.com\n" +
@@ -424,7 +369,7 @@ func TestDeclarePlanPrintsDrafts(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	p.Drafts, p.DraftsTotal = p.Drafts[:1], 1
-	out, _, _ = runRoot(t, declareDeps(t, &got, p, nil, nil), nil, "declare", "invoices")
+	out, _, _ = runRoot(t, declareDeps(t, &got, p, nil, nil), nil, "block", "plan", "service", "--start", "workload:invoices")
 	if !strings.Contains(out, "Drafts:\n  draft-3 by an agent") {
 		t.Fatalf("%s", out)
 	}

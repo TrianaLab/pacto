@@ -104,11 +104,12 @@ func (e *declareE2E) run(t *testing.T, args ...string) (string, error) {
 	return out.String(), err
 }
 
-// declare runs pacto declare invoices with the private Sigstore's flags.
+// declare publishes the workload invoices with the private Sigstore's
+// flags.
 func (e *declareE2E) declare(t *testing.T, args ...string) string {
 	t.Helper()
-	base := []string{"declare", "invoices", "--registry", e.host + "/acme", "--fulcio-url", e.ss.Fulcio,
-		"--timestamp-url", e.ss.TSA, "--rekor-url", "", "--trusted-root", e.root, "--yes"}
+	base := []string{"block", "publish", "service", "--start", "workload:invoices", "--registry", e.host + "/acme", "--fulcio-url", e.ss.Fulcio,
+		"--timestamp-url", e.ss.TSA, "--rekor-url", "", "--trusted-root", e.root}
 	out, err := e.run(t, append(base, args...)...)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)

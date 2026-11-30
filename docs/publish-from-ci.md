@@ -224,5 +224,5 @@ A breaking change needs a new major version (`1.4.2` becomes `2.0.0`):
 remove fields to get past the check. Raising `pactoVersion` never hides a
 breaking change: `pacto ci` publishes an older contract as the current version
 only when that keeps its meaning. Announce the break in `breaks` and each
-consumer owner accepts it with `pacto accept`; the gate clears once every
+consumer owner accepts it with `pacto block publish service/<ref>`; the gate clears once every
 consumer accepted. See [Ship a breaking change](ci.md#ship-a-breaking-change).

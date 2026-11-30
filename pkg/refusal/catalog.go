@@ -233,6 +233,10 @@ const (
 	InterfaceUnavailable Code = "InterfaceUnavailable"
 	CallFailed           Code = "CallFailed"
 
+	CursorExpired       Code = "CursorExpired"
+	CursorInvalid       Code = "CursorInvalid"
+	FeedbackRateLimited Code = "FeedbackRateLimited"
+
 	// Info family: notes a value check reports beside its refusals.
 	AllowedListUnchecked        Code = "ALLOWED_LIST_UNCHECKED"
 	DependencyOfferingUnchecked Code = "DEPENDENCY_OFFERING_UNCHECKED"
@@ -241,14 +245,14 @@ const (
 
 // Shared next steps and MCP tools.
 const (
-	declareDryRun = `pacto_declare {"dry_run":true}`
-	acceptDryRun  = `pacto_accept {"dry_run":true}`
-	createDryRun  = `pacto_create_service {"dry_run":true}`
+	declareDryRun = `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}`
+	acceptDryRun  = `pacto_block_plan {"kind":"service","name":"<service>","accept":[]}`
+	createDryRun  = `pacto_block_plan {"kind":"golden-path","name":"<service>","start":{"golden_path":"<ref>"}}`
 	opPlan        = "pacto_delivery_operation_plan"
 	readOnly      = "pacto_delivery_get"
 	explain       = "pacto_delivery_explain"
 	status        = "pacto_delivery_status"
-	nextDeclare   = "pacto declare <service> --registry <registry>"
+	nextDeclare   = "pacto block plan service --start workload:<service> --registry <registry>"
 	nextPlan      = "pacto delivery plan --service <service> --environment <environment> --to <digest>"
 	nextExplain   = "pacto delivery explain <operation>"
 	nextLogin     = "pacto login"
@@ -263,17 +267,17 @@ const (
 var catalog = []Entry{
 	// write
 	{Code: PlanStale, Family: FamilyWrite, Meaning: "Pacto checked that the intent digest passed is the one of the plan as it stands now, and the plan had changed", Next: "plan again, review the fresh plan and pass its intent digest", MCP: declareDryRun + " or " + opPlan},
-	{Code: IntentRequired, Family: FamilyWrite, Meaning: "Pacto checked that a write carries the intent digest of a reviewed plan, and none was passed", Next: "plan with --dry-run, review the plan, then write with its intent digest", MCP: declareDryRun},
+	{Code: IntentRequired, Family: FamilyWrite, Meaning: "Pacto checked that a write carries the intent digest of a reviewed plan, and none was passed", Next: "plan with pacto block plan, review the plan, then publish with its intent digest", MCP: declareDryRun},
 	{Code: WorkloadNotFound, Family: FamilyWrite, Meaning: "Pacto checked the clusters it reads for the workload the declaration names and found none", Next: "pacto fleet search <service>", MCP: "pacto_fleet_search"},
-	{Code: WorkloadAmbiguous, Family: FamilyWrite, Meaning: "Pacto checked the clusters it reads for the workload the declaration names and found more than one", Next: "pacto declare <service> --namespace <namespace>", MCP: "pacto_fleet_search"},
-	{Code: AlreadyDeclared, Family: FamilyWrite, Meaning: "Pacto checked the registry for a declared version of the service and found one", Next: "pacto accept <service>", MCP: acceptDryRun},
+	{Code: WorkloadAmbiguous, Family: FamilyWrite, Meaning: "Pacto checked the clusters it reads for the workload the declaration names and found more than one", Next: "pacto block plan service --start workload:<service> --namespace <namespace>", MCP: "pacto_fleet_search"},
+	{Code: AlreadyDeclared, Family: FamilyWrite, Meaning: "Pacto checked the registry for a declared version of the service and found one", Next: "pacto block plan service/<service> --proposed", MCP: acceptDryRun},
 	{Code: RangeNotProposed, Family: FamilyWrite, Meaning: "Pacto checked what the clusters it reads propose for the accepted range and found no proposal", Next: nextDeclare, MCP: declareDryRun},
 	{Code: NoRegistry, Family: FamilyWrite, Meaning: "Pacto checked for a registry to write to and none was given or configured", Next: "pass --registry <oci repository>", MCP: declareDryRun},
 	{Code: RegistryUnreadable, Family: FamilyWrite, Meaning: "Pacto checked the registry before writing and could not read it", Next: "check the registry address and your credentials, then plan again", MCP: declareDryRun},
 	{Code: VersionConflict, Family: FamilyWrite, Meaning: "Pacto checked that the version it writes is still free and another write took it first", Next: "plan again on the version the registry now holds", MCP: declareDryRun},
 	{Code: SignerNotAllowed, Family: FamilyWrite, Meaning: "Pacto checked that the signer may write this version and it may not", Next: "sign as a publisher the installation allows, or ask its owner to allow the signer", MCP: declareDryRun},
 	{Code: SignerUnverified, Family: FamilyWrite, Meaning: "Pacto checked the signature of the version it starts from and could not verify it", Next: nextDeclare + " --verbose", MCP: declareDryRun},
-	{Code: DraftNotFound, Family: FamilyWrite, Meaning: "Pacto checked the registry for the draft named and found none", Next: "pacto accept <service> --dry-run", MCP: acceptDryRun},
+	{Code: DraftNotFound, Family: FamilyWrite, Meaning: "Pacto checked the registry for the draft named and found none", Next: "pacto block plan service/<service> --proposed", MCP: acceptDryRun},
 	{Code: ExecuteNeedsStdio, Family: FamilyWrite, Meaning: "Pacto checked where the write runs: writing with this key runs only over stdio on your machine", Next: "run the write from the CLI or a stdio MCP server", MCP: declareDryRun},
 	{Code: BaselineNeedsMigration, Family: FamilyWrite, Meaning: "Pacto checked the version a declaration starts from and it needs a migration first", Next: "pacto migrate", MCP: declareDryRun},
 	{Code: BundleRepoMismatch, Family: FamilyWrite, Meaning: "Pacto checked that the bundle belongs to the repository it writes to and it does not", Next: "pass the --registry the service publishes to", MCP: declareDryRun},
@@ -282,16 +286,16 @@ var catalog = []Entry{
 	{Code: GitHostUnknown, Family: FamilyWrite, Meaning: "Pacto checked the Git host of the repository and it knows no pull request API for it", Next: "open the pull request by hand from the written draft", MCP: declareDryRun},
 	{Code: GitTokenMissing, Family: FamilyWrite, Meaning: "Pacto checked for a Git token to open the pull request with and found none", Next: "set GITHUB_TOKEN or GITLAB_TOKEN and run the declaration again", MCP: declareDryRun},
 	{Code: PullRequestFailed, Family: FamilyWrite, Meaning: "Pacto checked the pull request it opened and the Git host refused it", Next: "open the pull request by hand from the written draft", MCP: declareDryRun},
-	{Code: PullRequestNeedsLocalToken, Family: FamilyWrite, Meaning: "Pacto checked where the pull request runs: it runs only where your Git token is", Next: "pacto declare <service> --pr", MCP: declareDryRun},
+	{Code: PullRequestNeedsLocalToken, Family: FamilyWrite, Meaning: "Pacto checked where the pull request runs: it runs only where your Git token is", Next: "pacto block publish service --start workload:<service> --pr", MCP: declareDryRun},
 	{Code: NotAllowed, Family: FamilyWrite, Meaning: "Pacto checked that the caller may make this change and the cluster says they may not", Next: "ask a person who may update the workload to run the command", MCP: declareDryRun},
 	{Code: ReviewFailed, Family: FamilyWrite, Meaning: "Pacto checked who the caller is with the cluster and the review failed", Next: "sign in again, then retry", MCP: declareDryRun},
 	{Code: AcceptNothingProposed, Family: FamilyWrite, Meaning: "Pacto checked the draft for proposed changes and found none to accept", Next: nextDeclare, MCP: declareDryRun},
 	{Code: FieldNotAcceptable, Family: FamilyWrite, Meaning: "Pacto checked the fields of the request and one is not accepted for this subject", Next: "drop the field and plan again", MCP: declareDryRun},
-	{Code: BreakNotAnnounced, Family: FamilyWrite, Meaning: "Pacto checked whether the accepted change breaks consumers and the break is not announced", Next: "pacto accept <service> --break <provider>@<version> --from <provider checkout>", MCP: acceptDryRun},
+	{Code: BreakNotAnnounced, Family: FamilyWrite, Meaning: "Pacto checked whether the accepted change breaks consumers and the break is not announced", Next: "pacto block plan service/<service> --break <provider>@<version> --from <provider checkout>", MCP: acceptDryRun},
 	{Code: NotPublished, Family: FamilyWrite, Meaning: "Pacto checked the registry for the published version and found none", Next: "pacto publish", MCP: "pacto_publish_plan"},
-	{Code: PersonSigningUnavailable, Family: FamilyWrite, Meaning: "Pacto checked for a person's signing login and this host offers none", Next: "run pacto accept <service> on your own machine", MCP: acceptDryRun},
-	{Code: OwnerRequired, Family: FamilyWrite, Meaning: "Pacto checked that the claim names its owning team and it names none", Next: "pacto claim <identity> --owner <team>", MCP: declareDryRun},
-	{Code: ExternalMismatch, Family: FamilyWrite, Meaning: "Pacto checked the repository of the claim and it holds another external system", Next: "pacto claim <identity> --name <another service>", MCP: declareDryRun},
+	{Code: PersonSigningUnavailable, Family: FamilyWrite, Meaning: "Pacto checked for a person's signing login and this host offers none", Next: "run pacto block publish service/<service> on your own machine", MCP: acceptDryRun},
+	{Code: OwnerRequired, Family: FamilyWrite, Meaning: "Pacto checked that the claim names its owning team and it names none", Next: "pacto block plan service --start external:<identity> --owner <team>", MCP: declareDryRun},
+	{Code: ExternalMismatch, Family: FamilyWrite, Meaning: "Pacto checked the repository of the claim and it holds another external system", Next: "pacto block plan service/<another service> --start external:<identity>", MCP: declareDryRun},
 	{Code: ExternalUnknown, Family: FamilyWrite, Meaning: "Pacto checked the external identity the claim names and found none", Next: "pacto fleet search <identity>", MCP: "pacto_fleet_search"},
 	{Code: ClaimRepositoryInferred, Family: FamilyWrite, Meaning: "Pacto checked where the claim publishes and it would publish under the inferred namespace", Next: "pass --registry <oci repository> outside pacto-inferred", MCP: declareDryRun},
 	{Code: OfferingInvalid, Family: FamilyWrite, Meaning: "Pacto checked the offering contract and it does not validate", Next: "pacto validate <offering>", MCP: "pacto_check"},
@@ -308,9 +312,9 @@ var catalog = []Entry{
 	{Code: GoldenPathNotDeclared, Family: FamilyWrite, Meaning: "Pacto checked the golden paths your view declares and the one named is not among them", Next: "pacto fleet search --template", MCP: "pacto_fleet_search"},
 	{Code: GoldenPathUnknown, Family: FamilyWrite, Meaning: "Pacto checked the golden path named and could not resolve it", Next: "pacto fleet search --template", MCP: "pacto_fleet_search"},
 	{Code: RepositoryOutsideRegistry, Family: FamilyWrite, Meaning: "Pacto checked the repository of the created service and it is outside the installation registry", Next: nextCreate, MCP: createDryRun},
-	{Code: DraftNotOffered, Family: FamilyWrite, Meaning: "Pacto checked how a shared dashboard claims: it claims only with the person's own signature, so it offers no draft", Next: "pacto claim <identity> --owner <team> --draft", MCP: declareDryRun},
-	{Code: OwnerSignerNotPerson, Family: FamilyWrite, Meaning: "Pacto checked who sets the owner: an agent, CI or workload identity never sets one, whoever it acts for", Next: "a person of the owning team runs pacto accept <service>", MCP: readOnly, Person: true},
-	{Code: OwnerSignerNotAllowed, Family: FamilyWrite, Meaning: "Pacto checked the owner policy and the signer is no member of the current owner and no default approver", Next: "a member of the current owning team runs pacto accept <service>", MCP: declareDryRun},
+	{Code: DraftNotOffered, Family: FamilyWrite, Meaning: "Pacto checked how a shared dashboard claims: it claims only with the person's own signature, so it offers no draft", Next: "pacto block publish service --start external:<identity> --owner <team> --draft", MCP: declareDryRun},
+	{Code: OwnerSignerNotPerson, Family: FamilyWrite, Meaning: "Pacto checked who sets the owner: an agent, CI or workload identity never sets one, whoever it acts for", Next: "a person of the owning team runs pacto block publish service/<service>", MCP: readOnly, Person: true},
+	{Code: OwnerSignerNotAllowed, Family: FamilyWrite, Meaning: "Pacto checked the owner policy and the signer is no member of the current owner and no default approver", Next: "a member of the current owning team runs pacto block publish service/<service>", MCP: declareDryRun},
 	{Code: OwnerPolicyUnverified, Family: FamilyWrite, Meaning: "Pacto checked for a verified owner policy and read none, so who may set the owner is unknown", Next: "publish a signed owner policy, then plan again", MCP: declareDryRun},
 	{Code: OwnerSignerUnverified, Family: FamilyWrite, Meaning: "Pacto checked the signer of the bundle or of the owner before it and could not verify it", Next: nextDeclare + " --verbose", MCP: declareDryRun},
 	{Code: BlockRefNotPinned, Family: FamilyWrite, Meaning: "Pacto checked that every block a block requires is pinned to a digest and one names only a tag or a range", Next: "pin the reference to its digest with pacto lock", MCP: "pacto_block_get"},
@@ -434,11 +438,11 @@ var catalog = []Entry{
 	{Code: LifecycleUnresolved, Family: FamilyDelivery, Meaning: "Pacto checked the lifecycle and could not resolve it", Next: "pacto delivery lifecycle <service>", MCP: "pacto_delivery_lifecycle"},
 	{Code: DeliveryNotInstalled, Family: FamilyDelivery, Meaning: "Pacto checked the cluster for delivery and it is not installed", Next: "install delivery on the cluster", MCP: status},
 	{Code: ClusterUnreachable, Family: FamilyDelivery, Meaning: "Pacto checked the cluster and could not reach it", Next: "retry once the cluster answers", MCP: status},
-	{Code: ClusterUnknown, Family: FamilyDelivery, Meaning: "Pacto checked the clusters this dashboard reads and the one named is not among them", Next: "pacto cluster list", MCP: "pacto_cluster_list"},
+	{Code: ClusterUnknown, Family: FamilyDelivery, Meaning: "Pacto checked the clusters this dashboard reads and the one named is not among them", Next: "pacto cluster list", MCP: "pacto_fleet_clusters"},
 	{Code: ClusterNeedsStage, Family: FamilyDelivery, Meaning: "Pacto checked the read and a cluster read names one Stage", Next: "pass the namespace and the Stage with the cluster", MCP: status},
-	{Code: ClusterNotReviewable, Family: FamilyDelivery, Meaning: "Pacto checked that it may review the caller on the cluster and it may not", Next: "pacto cluster list", MCP: "pacto_cluster_list", NoClosest: true},
-	{Code: ClusterReviewFailed, Family: FamilyDelivery, Meaning: "Pacto checked the caller's access on the cluster and the review failed", Next: "retry once the cluster answers access reviews", MCP: "pacto_cluster_list"},
-	{Code: ClusterKeyMismatch, Family: FamilyDelivery, Meaning: "Pacto checked the cluster's snapshot key against the key you checked and they differ", Next: "pacto cluster list", MCP: "pacto_cluster_list"},
+	{Code: ClusterNotReviewable, Family: FamilyDelivery, Meaning: "Pacto checked that it may review the caller on the cluster and it may not", Next: "pacto cluster list", MCP: "pacto_fleet_clusters", NoClosest: true},
+	{Code: ClusterReviewFailed, Family: FamilyDelivery, Meaning: "Pacto checked the caller's access on the cluster and the review failed", Next: "retry once the cluster answers access reviews", MCP: "pacto_fleet_clusters"},
+	{Code: ClusterKeyMismatch, Family: FamilyDelivery, Meaning: "Pacto checked the cluster's snapshot key against the key you checked and they differ", Next: "pacto cluster list", MCP: "pacto_fleet_clusters"},
 	{Code: RemoteClusterReadOnly, Family: FamilyDelivery, Meaning: "Pacto checked the cluster and this dashboard only reads it", Next: "run the command against that cluster with pacto delivery", MCP: readOnly, NoClosest: true},
 	{Code: RecordsUnreadable, Family: FamilyDelivery, Meaning: "Pacto checked the records of the Stage and could not read them", Next: "pacto delivery record <stage>", MCP: "pacto_delivery_record_get"},
 	{Code: PermissionCheckFailed, Family: FamilyDelivery, Meaning: "Pacto checked your Kubernetes permissions and the check failed", Next: "retry once the cluster answers access reviews", MCP: status},
@@ -480,6 +484,9 @@ var catalog = []Entry{
 	{Code: ArgumentInvalid, Family: FamilyCall, Meaning: "An argument of the call is missing or not valid", Next: "fix the argument the path names and call again", MCP: "the same tool with a valid argument"},
 	{Code: InterfaceUnavailable, Family: FamilyCall, Meaning: "The interface the tool calls is not available from this server", Next: "pacto fleet get <service>", MCP: "pacto_fleet_get"},
 	{Code: CallFailed, Family: FamilyCall, Meaning: "Pacto could not finish the call; whether it wrote anything is unknown", Next: "read back before you retry: " + nextDeclare + " or pacto delivery get <operation>", MCP: "pacto_delivery_get, pacto_fleet_get or " + declareDryRun},
+	{Code: CursorExpired, Family: FamilyCall, Meaning: "The snapshot the cursor was issued against is gone, so its next page cannot be read", Next: "run the command again without --cursor", MCP: "the same tool without cursor"},
+	{Code: CursorInvalid, Family: FamilyCall, Meaning: "The cursor does not decode or was issued for other arguments", Next: "pass the nextCursor value unchanged with the same filters", MCP: "the same tool with the nextCursor value and the same arguments"},
+	{Code: FeedbackRateLimited, Family: FamilyCall, Meaning: "Pacto counted this caller's feedback reports in the last hour and the limit is reached", Next: "report again after the time the message names", MCP: "pacto_feedback after the time the message names"},
 	// info
 	{Code: AllowedListUnchecked, Family: FamilyInfo, Meaning: "Pacto checked for the installation list a field names and read none: the plan checks the value against the list of the installation its environment targets", Next: "plan the change against its environment: the gate reads that installation's list", MCP: "pacto_check"},
 	{Code: DependencyOfferingUnchecked, Family: FamilyInfo, Meaning: "Pacto checked the configuration a field names and could not resolve it, so whether it provides the offering the field asks for is unknown", Next: "resolve the configuration's ref, then pacto validate --closure", MCP: "pacto_check"},

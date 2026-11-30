@@ -314,7 +314,7 @@
   }, {
     // The panel asks for the plan only once it opens, read as the person signed in.
     title: "What would declaring it publish?",
-    text: "Open Declare this service to read the pacto.yaml that pacto declare would publish, with the payments-service range the cluster read proposes.",
+    text: "Open Declare this service to read the pacto.yaml that pacto block publish would publish, with the payments-service range the cluster read proposes.",
     hash: BILLING,
     target: ['[data-testid="declare-panel"] > summary', '[data-testid="declare-ranges"]'],
     wait: "Waiting for the declaration plan to load.",

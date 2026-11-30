@@ -1,0 +1,17 @@
+# SCENARIO 1e: a service new to the fleet. Its contract is inline, so the
+# operator needs no registry and the dashboard reads a new revision of
+# modes-ledger on its next refresh.
+apiVersion: pacto.trianalab.io/v1
+kind: Pacto
+metadata:
+  name: modes-ledger
+  namespace: __NS__
+spec:
+  checkIntervalSeconds: 30
+  contractRef:
+    inline: |
+      pactoVersion: '2.0'
+      service: {name: modes-ledger, version: 1.0.0, owner: {team: payments, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}}
+      workload: service
+      state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+  target: {workloadRef: {name: modes-ledger, kind: Deployment}}

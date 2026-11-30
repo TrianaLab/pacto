@@ -18,7 +18,7 @@ import (
 func acceptPlanOf(drafts *[]string) func(context.Context, fleet.ServiceKey, *fleet.ContractRevision, string) (AcceptPlanAnswer, error) {
 	return func(_ context.Context, k fleet.ServiceKey, _ *fleet.ContractRevision, fromDraft string) (AcceptPlanAnswer, error) {
 		*drafts = append(*drafts, fromDraft)
-		return AcceptPlanAnswer{Plan: &AcceptPlanView{Service: string(k), IntentDigest: "sha256:i", Draft: fromDraft}, Command: "pacto accept x"}, nil
+		return AcceptPlanAnswer{Plan: &AcceptPlanView{Service: string(k), IntentDigest: "sha256:i", Draft: fromDraft}, Command: "pacto block plan service/x"}, nil
 	}
 }
 
@@ -38,7 +38,7 @@ func TestFleetAcceptPlanUnchanged(t *testing.T) {
 	base := serveOptions(t, Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }, Auth: viewerAuth(true, AuthState{}), AcceptPlan: acceptPlanOf(&drafts)})
 	code, out := call(t, http.MethodPost, base+"/api/fleet/accept", map[string]string{"serviceKey": libKey(t, base)})
 	raw, _ := json.Marshal(out)
-	if code != http.StatusOK || out["execute"] != nil || string(raw) != `{"command":"pacto accept x","plan":{"intentDigest":"sha256:i","ranges":null,"service":"`+libKey(t, base)+`","subject":"","version":"","whoMayAccept":""}}` {
+	if code != http.StatusOK || out["execute"] != nil || string(raw) != `{"command":"pacto block plan service/x","plan":{"intentDigest":"sha256:i","ranges":null,"service":"`+libKey(t, base)+`","subject":"","version":"","whoMayAccept":""}}` {
 		t.Errorf("%d %s", code, raw)
 	}
 	if code, _ := call(t, http.MethodPost, base+"/api/fleet/accept/execute", map[string]string{"serviceKey": libKey(t, base), "intentDigest": "sha256:i", "mode": "draft"}); code != http.StatusNotFound && code != http.StatusMethodNotAllowed {

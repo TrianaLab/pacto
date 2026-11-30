@@ -185,7 +185,7 @@ func TestPrintExplainDraftAndFieldlessDeclaration(t *testing.T) {
 	}
 	out := buf.String()
 	for _, want := range []string{
-		"\nDraft by nobody (unsigned) for ana (asserted) from k8s:billing/Deployment/invoices, awaiting a person: accept it with pacto declare invoices --from-draft <tag>; signer not checked",
+		"\nDraft by nobody (unsigned) for ana (asserted) from k8s:billing/Deployment/invoices, awaiting a person: accept it with pacto block plan service --start workload:invoices --from-draft <tag>; signer not checked",
 		"  requests dependencies[ledger].compatibility ^2.3.0\n",
 	} {
 		if !strings.Contains(out, want) {

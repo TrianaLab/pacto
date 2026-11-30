@@ -187,7 +187,7 @@ func (e *declareE2E) signedRunningImage(t *testing.T, repo string) string {
 
 // TestDeclarePRAllHostsEndToEnd: for each Git host, the running image is
 // signed by the service's CI and an Argo CD Application in argocd deploys
-// it from deploy/. `pacto declare invoices --pr --yes` publishes ana's
+// it from deploy/. `pacto block publish service --start workload:invoices --pr` publishes ana's
 // declaration, then commits the bundle's two files into deploy/ in one
 // commit and opens a pull request that names the signed-provenance rung.
 func TestDeclarePRAllHostsEndToEnd(t *testing.T) {

@@ -279,7 +279,7 @@ func TestImpactReadsCitedAcceptances(t *testing.T) {
 }
 
 // TestCarryPinsOverDeclaredUnknown: compatibility: unknown, as pactify and
-// pacto_create write it, declares no range, so the accepted one replaces it.
+// pacto_block_plan write it, declares no range, so the accepted one replaces it.
 func TestCarryPinsOverDeclaredUnknown(t *testing.T) {
 	t.Parallel()
 	e := newAcceptEnv(t, false)

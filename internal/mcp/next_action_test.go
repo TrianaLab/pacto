@@ -11,6 +11,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/internal/testutil"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
@@ -77,8 +78,12 @@ func TestNextActionToolRegisteredOnServer(t *testing.T) {
 		for _, it := range l.Items {
 			codes[it.Code] = codes[it.Code] || it.NextAction != nil
 		}
-		for name, a := range map[string]Authoring{"stdio": {Declare: stubDeclarer{}}, "http": {Remote: true, Declare: stubDeclarer{}}} {
-			checkActionTools(t, name, mustNew("test", a, Modes{Fleet: &FleetMode{Src: staticFleet(q)}}), tools[name])
+		k := block.NewKernel(block.Options{})
+		for name, s := range map[string]*mcpsdk.Server{
+			"stdio": mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(q)}, Blocks: &BlockMode{Kernel: k, Writes: true}}),
+			"http":  mustNew("test", Authoring{Remote: true}, Modes{Fleet: &FleetMode{Src: staticFleet(q)}, Blocks: &BlockMode{Kernel: k, Plans: true}}),
+		} {
+			checkActionTools(t, name, s, tools[name])
 		}
 	}
 	for _, code := range []string{"UNCONTRACTED_CALLER", "INFERRED_REPLACED", "INFERRED_PROVIDER"} {
@@ -86,10 +91,10 @@ func TestNextActionToolRegisteredOnServer(t *testing.T) {
 			t.Errorf("the fixtures hold no %s with a nextAction", code)
 		}
 	}
-	if tools["http"]["pacto_edit"] || !tools["http"]["pacto_declare"] || !tools["http"][""] {
+	if tools["http"]["pacto_edit"] || tools["http"]["pacto_block_plan"] || !tools["http"][""] {
 		t.Errorf("http tools %v", tools["http"])
 	}
-	if !tools["stdio"]["pacto_edit"] || !tools["stdio"]["pacto_declare"] {
+	if !tools["stdio"]["pacto_edit"] || !tools["stdio"]["pacto_block_plan"] {
 		t.Errorf("stdio tools %v", tools["stdio"])
 	}
 }

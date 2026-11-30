@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -166,6 +167,9 @@ func Records(now time.Time, services []StatsService, events []StatsEvent) ([]run
 }
 
 func record(now time.Time, services []StatsService, ev StatsEvent) (runrecord.Record, error) {
+	if ev.Kind == runrecord.KindFeedback { // names a tool, never a service of the topology
+		return feedbackRecord(now, ev), nil
+	}
 	i := slices.IndexFunc(services, func(s StatsService) bool { return s.Name == ev.Service })
 	if i < 0 {
 		return runrecord.Record{}, fmt.Errorf("service %s is not in the topology", ev.Service)
@@ -217,6 +221,9 @@ func ciRecord(now time.Time, s StatsService, ev StatsEvent, from, to StatsRevisi
 		} else {
 			r.Outcome, r.BundleDigest, r.DeployDigest = runrecord.OutcomePublished, to.Digest, to.Artifact
 		}
+	}
+	if ev.Actor.User != "" { // a run the event names a persona for, such as pay-agent's PACTO_AGENT diff
+		r.ActorClass = string(ev.Actor.Class())
 	}
 	r.ID = runrecord.ID(r.Kind, r.Service, r.OldRevision, r.NewRevision)
 	return r
@@ -329,6 +336,22 @@ func ago(days, hours int) time.Duration {
 	return time.Duration(days)*day + time.Duration(hours)*time.Hour
 }
 
+// feedbackRecord is a pacto_feedback report as pacto mcp --feedback-registry
+// publishes it: the message as its length and digest only.
+func feedbackRecord(now time.Time, ev StatsEvent) runrecord.Record {
+	r := runrecord.Record{Version: runrecord.Version, Kind: runrecord.KindFeedback, Service: ev.Service, Outcome: ev.Outcome, Reason: ev.Reason,
+		ActorClass: string(PayAgent.Class()), MessageBytes: 41, MessageDigest: "hmac-sha256:" + strings.Repeat("5e", 32),
+		PactoVersion: "dev", RecordedAt: now.Add(-ev.At).UTC().Truncate(time.Second)}
+	r.ID = runrecord.ExpectedID(r)
+	return r
+}
+
+// byAgent is ev run by pay-agent, an agent.
+func byAgent(ev StatsEvent) StatsEvent {
+	ev.Actor = PayAgent
+	return ev
+}
+
 func diffRun(at time.Duration, service string, from, to int, classification string) StatsEvent {
 	return StatsEvent{At: at, Kind: runrecord.KindDiff, Service: service, From: from, To: to, Classification: classification}
 }
@@ -420,7 +443,10 @@ func storyEvents() []StatsEvent {
 		// payments 2.4.3 is refused: it is not the version its change needs.
 		refused,
 		// payments 3.0.0 is BREAKING: checkout 1.8, still in prod, and orders block it, run after run.
-		diffRun(ago(12, 9), "payments", 3, 5, "BREAKING"),
+		// pay-agent runs the first diff with PACTO_AGENT set, so its record says an agent ran it.
+		byAgent(diffRun(ago(12, 9), "payments", 3, 5, "BREAKING")),
+		// pay-agent reports the cursor refusal that confused it with pacto_feedback.
+		{At: ago(12, 6), Kind: runrecord.KindFeedback, Service: "pacto_fleet_entities", Outcome: "confusing", Reason: "CursorExpired"},
 		diffRun(ago(12, 7), "payments", 3, 5, "BREAKING"),
 		diffRun(ago(11, 10), "payments", 3, 5, "BREAKING"),
 		blockedImpact(ago(12, 8), "payments", 3, 5, 2, 0),

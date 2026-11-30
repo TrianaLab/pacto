@@ -7,8 +7,8 @@ import (
 
 // Line says who contributed the service, from where and how old the record
 // is, as of asOf: "Contributed by my-idp from <repository>@sha256:ab12…,
-// recorded 3h ago, read 2m ago; inferred, never clears a gate". The CLI and
-// the TUI share it.
+// recorded 3h ago, read 2m ago; inferred, never clears a gate". The CLI
+// prints it.
 func (c *ServiceContribution) Line(asOf time.Time) string {
 	from := c.Ref
 	if repo, digest, ok := strings.Cut(c.Ref, "@"); ok {
@@ -40,16 +40,6 @@ func (t *TargetRecord) ReportedLine(now time.Time) string {
 		return ""
 	}
 	return "Reported by: " + reportedPhrase(t.ReportedBy, t.EvidenceAt, now)
-}
-
-// ReportedPhrase is [TargetRecord.ReportedLine] without its label, for a
-// detail page that labels it itself; empty for a target any other source
-// read.
-func (t *TargetDetailData) ReportedPhrase(now time.Time) string {
-	if t.ReportedBy == "" {
-		return ""
-	}
-	return reportedPhrase(t.ReportedBy, t.EvidenceAt, now)
 }
 
 // reportedPhrase is "<producer> (evidence <age> ago)", or "(evidence age

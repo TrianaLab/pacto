@@ -116,8 +116,8 @@ func refusalAliases(files []refusalFile) map[string]bool {
 func TestRefusalLiteralsUseTheConstructor(t *testing.T) {
 	fset, files := refusalFiles(t)
 	aliases := refusalAliases(files)
-	if !aliases["DeclareError"] || !aliases["Refused"] {
-		t.Fatalf("the alias scan found %v: it must find app.DeclareError and mcp.Refused", aliases)
+	if !aliases["DeclareError"] || !aliases["CreateRefusal"] {
+		t.Fatalf("the alias scan found %v: it must find app.DeclareError and app.CreateRefusal", aliases)
 	}
 	for _, f := range files {
 		ast.Inspect(f.file, func(n ast.Node) bool {

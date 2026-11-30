@@ -84,7 +84,7 @@ func (id *dashboardIdentity) clusterJoins(list func(context.Context) delivery.Cl
 	}
 }
 
-// mcpClusters serves pacto_cluster_list over joins: to a server whose
+// mcpClusters serves pacto_fleet_clusters over joins: to a server whose
 // callers sign in (restricted), each caller's list as the hub's
 // SubjectAccessReview lets them approve clusterjoins; to any other, the
 // whole list. nil without joins.

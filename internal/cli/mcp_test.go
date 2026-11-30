@@ -476,7 +476,7 @@ func TestMCPImpactHTTPNoAuthRefusesTraces(t *testing.T) {
 func TestMCPImpactStdioReadsTraces(t *testing.T) {
 	s := mcpImpactSession(t, map[string]string{})
 	text, failed := callImpact(t, s, map[string]any{"event": "unavailable", "service": "orders", "traces": writeTraces(t)})
-	if failed || !strings.Contains(text, `"gate": "clear"`) {
+	if failed || !strings.Contains(text, `"gate":"clear"`) {
 		t.Fatalf("stdio event with traces:\n%s", text)
 	}
 	// The file is read: a document that is not OTLP/JSON fails the call.
@@ -703,7 +703,7 @@ func TestMCPImpactStdioReadsDelivery(t *testing.T) {
 	}
 }
 
-var fileTools = []string{"pacto_create", "pacto_edit", "pacto_check"}
+var fileTools = []string{"pacto_edit", "pacto_check"}
 
 // builtTools builds the server the flags select and lists its tool names.
 func builtTools(t *testing.T, args []string, flags map[string]string) map[string]bool {

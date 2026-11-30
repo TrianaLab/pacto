@@ -95,7 +95,7 @@
   const whyNoAccept = (t) => !t.acceptable ? 'Set dashboard.backstage.url to accept templates from this catalog'
     : t.nameTaken ? 'The name is held by a service that is no golden path'
       : canAccept || declares === null ? ''
-        : !declares ? `Accept it from a terminal: pacto declare ${t.entity}`
+        : !declares ? `Accept it from a terminal: pacto block plan golden-path/<name> --start inferred:${t.entity.replace(/^template:/, '')}`
           : 'Accepting needs update pactos in the installation namespace';
 
   // The Declare panel of the inferred golden path being accepted: opened by Accept, or

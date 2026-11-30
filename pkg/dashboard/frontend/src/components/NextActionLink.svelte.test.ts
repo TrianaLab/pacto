@@ -13,7 +13,7 @@ function render(props: Record<string, unknown>) {
   cleanup = () => { unmount(c); target.remove(); };
   return target;
 }
-const DECLARE = { verb: 'declare', cli: 'pacto declare legacy-billing --namespace shop' };
+const DECLARE = { verb: 'declare', cli: 'pacto block plan service --start workload:legacy-billing --namespace shop' };
 const INFERRED = { kind: 'service', key: 'default/k8s:shop/Deployment/legacy-billing', label: 'legacy-billing', declaration: 'inferred' };
 
 describe('NextActionLink', () => {

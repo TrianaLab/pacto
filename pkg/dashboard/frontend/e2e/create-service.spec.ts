@@ -103,7 +103,7 @@ test.describe('create a service from a golden path', () => {
       await createServiceRoute('refused', 'invoices', 'team-billing')(page);
       const panel = page.getByTestId('create-service');
       await expect(panel.getByTestId('refusal')).toHaveAttribute('data-code', 'ServiceExists');
-      await expect(panel.getByTestId('refusal')).toContainText('invoices is already taken in this registry: pick another name, or adopt your own service with pacto declare');
+      await expect(panel.getByTestId('refusal')).toContainText('invoices is already taken in this registry: pick another name, or adopt your own service with pacto block plan service --start workload:<name>');
       await expect(panel.getByTestId('refusal-next')).toContainText('pacto init invoices --from oci://');
       await expect(panel.getByTestId('create-sign')).toHaveCount(0);
       expect(errors).toEqual([]);
@@ -120,7 +120,7 @@ test.describe('create a service from a golden path', () => {
       await expect(at).toHaveAttribute('data-code', 'ParameterOutOfRange', { timeout: T });
       await expect(at.getByTestId('create-closest')).toContainText('closest 500');
       await expect(at).toContainText(/CLI.*pacto init invoices --from oci:\/\/\S+@sha256:[0-9a-f]{64} .*--set 'configurations\[0\]\.values\.storageGi=500'/s);
-      await expect(at).toContainText('pacto_create_service {"offerings":[{"offering":"postgresql","values":{"storageGi":500}}]}');
+      await expect(at).toContainText('pacto_block_plan {"values":{"postgresql":{"storageGi":500}}}');
       await expect(panel.getByTestId('create-sign')).toHaveCount(0);
       await expect(panel.getByTestId('create-save-draft')).toHaveCount(0);
       expect(errors).toEqual([]);

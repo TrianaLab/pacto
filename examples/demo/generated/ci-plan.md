@@ -33,8 +33,8 @@
 
 - `skipped: services/legacy (from .pactoignore:1)`
 - `invoices: baseline unverified in plan mode`
-- `invoices: owner: billing, declared in registry (rev sha256:4ad3c93201c8)`
-- `invoices: dependencies.ledger: >=2.4.0, accepted in registry (rev sha256:4ad3c93201c8)`
-- `invoices: service.version: 0.2.0, derived from 0.1.0 (rev sha256:4ad3c93201c8)`
-- `ledger: break accepted for reports (ana@acme.com, ghcr.io/acme/reports@<digest>); expires 2026-12-14 (commit 9d8c7bdc8316 + 30d, inferred)`
+- `invoices: owner: billing, declared in registry (rev sha256:559949589359)`
+- `invoices: dependencies.ledger: >=2.4.0, accepted in registry (rev sha256:559949589359)`
+- `invoices: service.version: 0.2.0, derived from 0.1.0 (rev sha256:559949589359)`
+- `ledger: break accepted for reports (ana@acme.com, ghcr.io/acme/reports@<digest>); expires 2026-12-14 (commit de0d229b168a + 30d, inferred)`
 - `payments: baseline unverified in plan mode`
