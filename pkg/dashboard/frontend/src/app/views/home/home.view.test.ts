@@ -7,6 +7,16 @@ import { FleetMapStore } from '../../data/api/map.ts';
 import { mapAnswer } from '../../../lib/fleetMap/testkit.ts';
 import type { FleetMapAnswer, ProductAttentionList } from '../../../lib/api.ts';
 import { route } from '../../router.ts';
+import type { HomeExtra } from '../../data/api/home.ts';
+
+const none: HomeExtra = { inflight: null, now: null, wins: null, externals: null, teams: [], clusters: null };
+const full: HomeExtra = {
+  inflight: { moving: 3, atGate: 2, held: 1, needYou: 1, complete: true, decisions: [{ name: 'payments-promote-2', title: 'Promote payments 2.0.0 to production', why: 'staging verified', outcome: 'Approve', service: 'payments', mayDecide: true }] },
+  now: [{ text: 'orders 1.2.0 published', href: '#/services/orders', at: '2026-11-22T09:31:00Z' }],
+  wins: [{ t: '2 breaking changes stopped at the gate before production', s: 'Caught in 3 runs', h: '#/metrics' }],
+  externals: { total: 1, rows: [{ key: 'external:stripe', label: 'stripe', href: '#/externals/stripe', consumers: 4, owner: '', unclaimed: true }] },
+  teams: ['payments'], clusters: null,
+};
 
 const meta = (completeness: string) => ({ schemaVersion: 'v1', snapshotId: 's1', asOf: '2026-11-22T09:40:00Z', completeness }) as never;
 const attention = (over: Partial<ProductAttentionList> = {}): ProductAttentionList => ({ meta: meta('complete'), items: [], count: 0, total: 0, limit: 500, offset: 0, truncated: false, categories: [], severities: { errors: 0, warnings: 0, infos: 0, unknown: 0 }, ...over }) as ProductAttentionList;
@@ -15,9 +25,10 @@ const store = () => new FleetMapStore({ map: async () => mapAnswer(), nodes: asy
 describe('Home', () => {
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
-  const show = (map: FleetMapAnswer, att: ProductAttentionList, hash = '#/') => {
+  const show = (map: FleetMapAnswer, att: ProductAttentionList, hash = '#/', extra = none) => {
+    location.hash = hash;
     const r = route(hash);
-    app = mount(ViewHome, { target: document.body, props: { store: store(), map, attention: att, route: (r as Extract<typeof r, { kind: 'area' }>).route } });
+    app = mount(ViewHome, { target: document.body, props: { store: store(), map, attention: att, extra, route: (r as Extract<typeof r, { kind: 'area' }>).route } });
     flushSync();
   };
 
@@ -44,5 +55,41 @@ describe('Home', () => {
     expect(document.querySelector('#title')?.textContent).toBe('Fleet map');
     expect(document.querySelector('#map-fs')?.textContent).toBe('← Exit full screen');
     expect(document.body.classList.contains('fs')).toBe(true);
+  });
+
+  it('leads with Now, Waiting for you, the decisions and the wins when it shows the whole fleet', () => {
+    show(mapAnswer(), attention(), '#/', full);
+    const h2 = [...document.querySelectorAll('main h2, h2')].map((h) => h.textContent);
+    expect(h2.slice(0, 6)).toEqual(['Now live', 'Waiting for you 1', 'Installations', 'Your platform blocks built', 'Needs a decision 1', 'What Pacto did for you last 24 hours']);
+    expect(document.querySelector('#home-now .lm-sum')?.textContent).toMatch(/3 moving.*2 at a gate.*1 held.*1 need you/);
+    expect(document.querySelector('#wfy a')?.getAttribute('href')).toBe('#/delivery/decisions/payments-promote-2');
+    expect(document.querySelector('.ovd-i [data-act]')?.getAttribute('data-act')).toBe('approve:payments-promote-2');
+    expect(document.querySelector('#ov-cov #tiles')).not.toBeNull();
+    expect(document.querySelector('#ov-ext .cdot.unc bdi')?.textContent).toBe('stripe');
+  });
+
+  it('says unknown when delivery, the feed and the run records do not answer', () => {
+    show(mapAnswer(), attention(), '#/', none);
+    expect(document.querySelector('#home-now')?.textContent).toMatch(/what is moving is unknown/);
+    expect(document.querySelector('#wfy')?.textContent).toMatch(/what waits for you is unknown/);
+    expect(document.querySelector('.wins')?.textContent).toMatch(/what it did is unknown/);
+    expect(document.querySelector('#ov-repos')?.textContent).toMatch(/508-S9/);
+  });
+
+  it('ranks the groups under the map by attention', () => {
+    show(mapAnswer(), attention(), '#/', full);
+    expect(document.querySelector('#ml-h')?.textContent).toMatch(/^Domains by attention/);
+  });
+
+  it('opens the drill on ?drill= with the finding as its cause', () => {
+    const items = [{ severity: 'error', category: 'non-compliant', code: 'PORT_NOT_DECLARED', summary: 'runtime check fails', reason: 'port 8080 is not declared', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
+    show(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Aruntime&dp=fleet%2Csvc%2Cfinding', full);
+    expect(document.querySelector('.drill .dq')?.textContent).toBe('Why does orders show ✕ on Runtime conforms?');
+    expect(document.querySelector('.drill .trace')?.textContent).toMatch(/PORT_NOT_DECLARED: port 8080 is not declared/);
+  });
+
+  it('says it cannot read a drill key it does not know', () => {
+    show(mapAnswer(), attention(), '#/?drill=nonsense', full);
+    expect(document.querySelector('.drill .dq')?.textContent).toBe('Pacto cannot read this drill');
   });
 });

@@ -100,133 +100,144 @@
   "name": "groupKeyOf",
   "line": 2232,
   "section": "Layout: O(n), precomputed",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "replaced",
+  "by": "the server map layout (fleet-map groups)"
  },
  {
   "name": "groupLabel",
   "line": 2233,
   "section": "Layout: O(n), precomputed",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "replaced",
+  "by": "the server map layout (fleet-map groups)"
  },
  {
   "name": "packCircles",
   "line": 2236,
   "section": "Layout: O(n), precomputed",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "replaced",
+  "by": "the server map layout (fleet-map bounds and group positions)"
  },
  {
   "name": "layout",
   "line": 2249,
   "section": "Layout: O(n), precomputed",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "replaced",
+  "by": "the server map layout (fleet-map bounds and group positions)"
  },
  {
   "name": "readPalette",
   "line": 2335,
   "section": "State",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/render readPalette"
  },
  {
   "name": "statusColor",
   "line": 2341,
   "section": "State",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 5,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/render"
  },
  {
   "name": "sevColor",
   "line": 2342,
   "section": "State",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 7,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/render"
  },
  {
   "name": "computeVisibility",
   "line": 2345,
   "section": "State",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "replaced",
+  "by": "the server map answer (fleet-map-nodes per level)"
  },
  {
   "name": "computeEmphasis",
   "line": 2364,
   "section": "State",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/render modes"
  },
  {
   "name": "groupStats",
   "line": 2387,
   "section": "State",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "replaced",
+  "by": "the server map answer (group attention and match tallies)"
  },
  {
   "name": "aggregates",
   "line": 2399,
   "section": "State",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "replaced",
+  "by": "the server map answer (totals and match)"
  },
  {
   "name": "useData",
@@ -246,11 +257,11 @@
   "section": "State",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/views/home/ViewHome.svelte",
   "seed": false,
   "uses": 10,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "load",
@@ -270,11 +281,11 @@
   "section": "Headline: the Overview answer and tiles",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/views/home/ViewHome.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "headline",
@@ -282,11 +293,11 @@
   "section": "Headline: the Overview answer and tiles",
   "kind": "builder",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/Headline.svelte",
+  "area": "home",
+  "target": "src/app/views/home/ViewHome.svelte",
   "seed": true,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "summary",
@@ -294,107 +305,115 @@
   "section": "Headline: the Overview answer and tiles",
   "kind": "builder",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/Summary.svelte",
+  "area": "home",
+  "target": "src/app/views/home/ViewHome.svelte",
   "seed": false,
   "uses": 14,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "gap",
   "line": 2479,
   "section": "View math",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 8,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/view gapOf"
  },
  {
   "name": "level",
   "line": 2480,
   "section": "View math",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 10,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/view level"
  },
  {
   "name": "kForGap",
   "line": 2481,
   "section": "View math",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 11,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/view kForGap"
  },
  {
   "name": "smooth",
   "line": 2482,
   "section": "View math",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/view Camera"
  },
  {
   "name": "toScreen",
   "line": 2483,
   "section": "View math",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 26,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/view"
  },
  {
   "name": "toWorld",
   "line": 2484,
   "section": "View math",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 12,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/view toWorld"
  },
  {
   "name": "kMin",
   "line": 2485,
   "section": "View math",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/view clampK"
  },
  {
   "name": "kMax",
   "line": 2485,
   "section": "View math",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/view clampK"
  },
  {
   "name": "resize",
@@ -402,35 +421,37 @@
   "section": "View math",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/map/FleetMap.svelte",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "computeFitK",
   "line": 2497,
   "section": "View math",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/view fitK"
  },
  {
   "name": "viewFor",
   "line": 2498,
   "section": "View math",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 11,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/view viewFor"
  },
  {
   "name": "fit",
@@ -438,11 +459,11 @@
   "section": "View math",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/map/FleetMap.svelte",
   "seed": false,
   "uses": 9,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "fitBox",
@@ -460,25 +481,27 @@
   "name": "go",
   "line": 2515,
   "section": "View math",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 12,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/view Camera.go"
  },
  {
   "name": "step",
   "line": 2524,
   "section": "View math",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/view Camera.step"
  },
  {
   "name": "zoomAt",
@@ -486,11 +509,11 @@
   "section": "View math",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/map/FleetMap.svelte",
   "seed": false,
   "uses": 6,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "request",
@@ -498,11 +521,11 @@
   "section": "Rendering",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/map/FleetMap.svelte",
   "seed": false,
   "uses": 17,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "frame",
@@ -510,83 +533,89 @@
   "section": "Rendering",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/map/FleetMap.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "textW",
   "line": 2552,
   "section": "Rendering",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 21,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/render"
  },
  {
   "name": "render",
   "line": 2556,
   "section": "Rendering",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 5,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/render render"
  },
  {
   "name": "prio",
   "line": 2922,
   "section": "Rendering",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/render"
  },
  {
   "name": "pill",
   "line": 2926,
   "section": "Rendering",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/render"
  },
  {
   "name": "coversOther",
   "line": 2936,
   "section": "Rendering",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/render"
  },
  {
   "name": "drawCard",
   "line": 2944,
   "section": "Rendering",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/render"
  },
  {
   "name": "centreGroup",
@@ -594,11 +623,11 @@
   "section": "HUD: breadcrumb, ladder, minimap",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/map/FleetMap.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "hud",
@@ -606,11 +635,11 @@
   "section": "HUD: breadcrumb, ladder, minimap",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/map/FleetMap.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "drawMini",
@@ -618,11 +647,11 @@
   "section": "HUD: breadcrumb, ladder, minimap",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/map/FleetMap.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "railItems",
@@ -630,11 +659,11 @@
   "section": "Attention rail",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/map/RenderRail.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "renderRail",
@@ -654,11 +683,11 @@
   "section": "Attention rail",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/map/RenderRail.svelte",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "setRail",
@@ -666,11 +695,11 @@
   "section": "Attention rail",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/map/FleetMap.svelte",
   "seed": false,
   "uses": 7,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "modebar",
@@ -678,11 +707,11 @@
   "section": "Modes: only problems, gaps only, blast radius",
   "kind": "builder",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/Modebar.svelte",
+  "area": "home",
+  "target": "src/app/views/home/ViewHome.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "setMode",
@@ -690,11 +719,11 @@
   "section": "Modes: only problems, gaps only, blast radius",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/views/home/ViewHome.svelte",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "clearMode",
@@ -702,11 +731,11 @@
   "section": "Modes: only problems, gaps only, blast radius",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/views/home/ViewHome.svelte",
   "seed": false,
   "uses": 6,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "nodeAt",
@@ -714,11 +743,11 @@
   "section": "Hit testing",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/map/FleetMap.svelte",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "groupAt",
@@ -726,47 +755,50 @@
   "section": "Hit testing",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/map/FleetMap.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "flyToGroup",
   "line": 3128,
   "section": "Interaction",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/view viewFor through the map ladder"
  },
  {
   "name": "flyToNode",
   "line": 3129,
   "section": "Interaction",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "replaced",
+  "by": "lib/fleetMap/view viewFor through the map ladder"
  },
  {
   "name": "select",
   "line": 3130,
   "section": "Interaction",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 7,
-  "status": "pending"
+  "status": "replaced",
+  "by": "the address (?ctx=) and the linked selection"
  },
  {
   "name": "open",
@@ -774,11 +806,11 @@
   "section": "Interaction",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/map/FleetMap.svelte",
   "seed": false,
   "uses": 17,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "toast",
@@ -798,11 +830,11 @@
   "section": "Interaction",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/map/FleetMap.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "clickAt",
@@ -810,11 +842,11 @@
   "section": "Interaction",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/map/FleetMap.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "hoverAt",
@@ -832,13 +864,14 @@
   "name": "esc",
   "line": 3187,
   "section": "Interaction",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": null,
   "seed": false,
   "uses": 28,
-  "status": "pending"
+  "status": "replaced",
+  "by": "Svelte escapes every interpolation"
  },
  {
   "name": "statusText",
@@ -942,11 +975,11 @@
   "section": "Interaction",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/map/FleetMap.svelte",
   "seed": false,
   "uses": 6,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "segSet",
@@ -954,11 +987,11 @@
   "section": "Interaction",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/views/home/ViewHome.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "setLens",
@@ -966,11 +999,11 @@
   "section": "Interaction",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/views/home/ViewHome.svelte",
   "seed": false,
   "uses": 5,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "setTheme",
@@ -990,11 +1023,11 @@
   "section": "Interaction",
   "kind": "logic",
   "phase": "M4",
-  "area": "map",
-  "target": "src/app/map/map.ts",
+  "area": "home",
+  "target": "src/app/views/home/ViewHome.svelte",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "buildFocus",
@@ -1974,7 +2007,8 @@
   "target": "src/app/views/home/Spark.svelte",
   "seed": true,
   "uses": 1,
-  "status": "pending"
+  "status": "arrives",
+  "by": "no weekly history source: the kpi spark stays empty until one exists"
  },
  {
   "name": "renderBelow",
@@ -1986,7 +2020,7 @@
   "target": "src/app/views/home/RenderBelow.svelte",
   "seed": true,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "externalRows",
@@ -2007,10 +2041,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/home.ts",
+  "target": "src/app/views/home/ViewHome.svelte",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewServices",
@@ -2019,10 +2053,10 @@
   "kind": "builder",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/ViewServices.svelte",
+  "target": "src/app/views/home/ViewHome.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewExternals",
@@ -2031,10 +2065,10 @@
   "kind": "builder",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/ViewExternals.svelte",
+  "target": "src/app/views/home/OvFolds.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "ring",
@@ -2854,10 +2888,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/home.ts",
+  "target": "src/app/views/home/RenderDrill.svelte",
   "seed": false,
   "uses": 35,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "consumersOf",
@@ -2890,10 +2924,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/home.ts",
+  "target": "src/app/views/home/RenderDrill.svelte",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "domLevel",
@@ -2914,10 +2948,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/home.ts",
+  "target": "src/app/views/home/RenderDrill.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "snippet",
@@ -2938,10 +2972,10 @@
   "kind": "builder",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/DrillModel.svelte",
+  "target": "src/app/views/home/RenderDrill.svelte",
   "seed": true,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "renderDrill",
@@ -2953,7 +2987,7 @@
   "target": "src/app/views/home/RenderDrill.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "fold",
@@ -4073,10 +4107,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/home.ts",
+  "target": "src/app/views/home/ShowChip.svelte",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "inboxItems",
@@ -4157,10 +4191,10 @@
   "kind": "builder",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/ViewMe.svelte",
+  "target": "src/app/views/home/ViewHome.svelte",
   "seed": true,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "ladderFig",
@@ -4220,7 +4254,7 @@
   "target": "src/app/views/home/MapList.svelte",
   "seed": true,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "meData",
@@ -4337,10 +4371,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/home.ts",
+  "target": "src/app/views/home/ViewHome.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "exitMe",
@@ -4349,10 +4383,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/home.ts",
+  "target": "src/app/views/home/ViewHome.svelte",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "meFocus",
@@ -4361,10 +4395,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/home.ts",
+  "target": "src/app/views/home/MeQueueHTML.svelte",
   "seed": false,
   "uses": 5,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "meLine",
@@ -4376,7 +4410,7 @@
   "target": "src/app/views/home/MeLine.svelte",
   "seed": false,
   "uses": 8,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "meDecisions",
@@ -4682,13 +4716,14 @@
   "name": "ME_DONE_BASE",
   "line": 6095,
   "section": "My work, variant d (default): the fleet map scoped to me, plus a visible work queue beside it",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/home.ts",
+  "target": null,
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "replaced",
+  "by": "the server answers what is done (delivery history)"
  },
  {
   "name": "meItems",
@@ -4697,10 +4732,10 @@
   "kind": "builder",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/MeItems.svelte",
+  "target": "src/app/views/home/MeQueueHTML.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "meQueueHTML",
@@ -4712,7 +4747,7 @@
   "target": "src/app/views/home/MeQueueHTML.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "meHi",
@@ -4721,10 +4756,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/home.ts",
+  "target": "src/app/views/home/MeQueueHTML.svelte",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "conNames",
@@ -4733,10 +4768,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/home.ts",
+  "target": "src/app/views/home/MeQueueHTML.svelte",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "payoffOf",
@@ -4745,10 +4780,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/home.ts",
+  "target": "src/app/data/api/home.ts",
   "seed": false,
   "uses": 8,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "byPayoff",
@@ -4757,10 +4792,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/home.ts",
+  "target": "src/app/kit/prompts.ts",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "payLine",
@@ -4769,10 +4804,10 @@
   "kind": "builder",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/PayLine.svelte",
+  "target": "src/app/kit/ProbRows.svelte",
   "seed": false,
   "uses": 5,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "winsOf",
@@ -4781,10 +4816,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/home.ts",
+  "target": "src/app/data/api/home.ts",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "winsCard",
@@ -4796,7 +4831,7 @@
   "target": "src/app/views/home/WinsCard.svelte",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "goldenKids",
@@ -4928,7 +4963,7 @@
   "target": "src/app/views/home/RenderOvLead.svelte",
   "seed": true,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "postRender",
@@ -7757,10 +7792,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/home.ts",
+  "target": "src/app/router.ts",
   "seed": false,
   "uses": 19,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "listRedirect",
@@ -7769,10 +7804,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/home.ts",
+  "target": "src/app/router.ts",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "ovFilters",
@@ -7781,10 +7816,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/home.ts",
+  "target": "src/app/views/home/OvChip.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "ovList",
@@ -7793,10 +7828,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/home.ts",
+  "target": "src/app/views/home/OvFolds.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "ovGo",
@@ -7805,10 +7840,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/home.ts",
+  "target": "src/app/views/home/ViewHome.svelte",
   "seed": false,
   "uses": 7,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "ovChip",
@@ -7820,7 +7855,7 @@
   "target": "src/app/views/home/OvChip.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "applyOvParams",
@@ -7829,10 +7864,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/home.ts",
+  "target": "src/app/views/home/ViewHome.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "clusterRows",
@@ -7841,10 +7876,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/home.ts",
+  "target": "src/app/views/home/MapList.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "sevCell",
@@ -7853,10 +7888,10 @@
   "kind": "builder",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/SevCell.svelte",
+  "target": "src/app/views/home/MapList.svelte",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "ovGroupSection",
@@ -7865,10 +7900,10 @@
   "kind": "builder",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/OvGroupSection.svelte",
+  "target": "src/app/views/home/MapList.svelte",
   "seed": true,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "ovFolds",
@@ -7880,7 +7915,7 @@
   "target": "src/app/views/home/OvFolds.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "ovSections",
@@ -7889,10 +7924,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/views/home/home.ts",
+  "target": "src/app/views/home/ViewHome.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "cvPalette",
@@ -9611,12 +9646,12 @@
   "line": 8882,
   "section": "Federation: a child Pacto installation, read-only, as a starter offering and as a data source",
   "kind": "builder",
-  "phase": "M10",
-  "area": "arrives",
-  "target": "src/app/views/arrives/FedSection.svelte",
+  "phase": "M4",
+  "area": "home",
+  "target": "src/app/views/home/FedSection.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "showOpts",
@@ -9647,12 +9682,12 @@
   "line": 8888,
   "section": "Federation: a child Pacto installation, read-only, as a starter offering and as a data source",
   "kind": "builder",
-  "phase": "M10",
-  "area": "arrives",
-  "target": "src/app/views/arrives/ShowChip.svelte",
+  "phase": "M4",
+  "area": "home",
+  "target": "src/app/views/home/ShowChip.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "showMount",
@@ -9683,24 +9718,24 @@
   "line": 8895,
   "section": "Federation: a child Pacto installation, read-only, as a starter offering and as a data source",
   "kind": "builder",
-  "phase": "M10",
-  "area": "arrives",
-  "target": "src/app/views/arrives/WfyMount.svelte",
+  "phase": "M4",
+  "area": "home",
+  "target": "src/app/views/home/WfyMount.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "homeNow",
   "line": 8897,
   "section": "Federation: a child Pacto installation, read-only, as a starter offering and as a data source",
   "kind": "builder",
-  "phase": "M10",
-  "area": "arrives",
-  "target": "src/app/views/arrives/HomeNow.svelte",
+  "phase": "M4",
+  "area": "home",
+  "target": "src/app/views/home/HomeNow.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "showOnly",
@@ -9719,12 +9754,12 @@
   "line": 8900,
   "section": "Federation: a child Pacto installation, read-only, as a starter offering and as a data source",
   "kind": "builder",
-  "phase": "M10",
-  "area": "arrives",
-  "target": "src/app/views/arrives/HomeMount.svelte",
+  "phase": "M4",
+  "area": "home",
+  "target": "src/app/views/home/ViewHome.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "srcRow",

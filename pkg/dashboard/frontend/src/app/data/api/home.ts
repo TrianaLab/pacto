@@ -1,8 +1,12 @@
 // Home's data (#600, phase M4): the getters the mockup's Home, feed and drill builders read, filled from the generated SDK
 // and cached per fleet snapshot. A figure the host does not answer stays unknown; nothing is seeded.
-import { api, type FeedAnswer, type FeedEvent } from '../../../lib/api.ts';
+import { api, type ApiError, type FeedAnswer, type FeedEvent, type ProductAttentionList } from '../../../lib/api.ts';
+import { actions } from '../../kit/acting.ts';
+import type { Problem, ActionPlan } from '../../kit/prompts.ts';
+import { palette, type PaletteItem } from '../../ui.svelte.ts';
 import { cached } from '../core.ts';
 import { SCOPE, scope } from '../../kit/scope.ts';
+import { fmt, plural, withQ } from '../../kit/kit.ts';
 
 // The entity pages of the mockup scheme: the API's /fleet/<kind>/<key> hrefs land on #/<kind>/<key>, as REDIRECTS would.
 export const hrefOf = (h?: string) => (!h ? '' : '#' + h.replace(/^#/, '').replace(/^\/fleet\/(services|externals|owners|domains|offerings|sources|changes)\//, '/$1/'));
@@ -43,4 +47,156 @@ export async function feedPage(window: FeedWindow, type: string, p: number, per:
     rows: evs.map((e, i) => row(e, i)), total: first.total, counts: first.counts ?? {}, hidden: first.hidden ?? 0, complete: first.complete, since: first.since,
     asOf: first.meta?.asOf ?? '', completeness: first.meta?.completeness ?? '', limitations: (first.meta?.limitations ?? []).map((l) => l.message ?? l.code ?? '').filter(Boolean),
   };
+}
+
+// ── Home's sections (the mockup's homeNow, wfyMount, renderOvLead, winsOf, ovFolds and showOpts) ──
+// Each read is optional: a host without delivery, run records or a feed answers null, and the section says it does not
+// know instead of drawing nothing or zero.
+export type Decision = { name: string; title: string; why: string; outcome: string; service: string; mayDecide: boolean };
+export type Move = { text: string; href: string; at: string };
+export type Win = { t: string; s: string; h: string };
+export type HomeExtra = {
+  inflight: { moving: number; atGate: number; held: number; needYou: number; decisions: Decision[]; complete: boolean } | null;
+  now: Move[] | null;
+  wins: Win[] | null;
+  externals: { rows: { key: string; label: string; href: string; consumers: number; owner: string; unclaimed: boolean }[]; total: number } | null;
+  teams: string[];
+  clusters: { hub: string; members: number } | null;
+};
+
+const soft = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
+const DECISION_TITLE: Record<string, (d: { service?: string; toVersion?: string; to?: string; stage: string }) => string> = {
+  promotion: (d) => `Promote ${d.service ?? ''} ${d.toVersion ?? ''} to ${d.to || d.stage}`.replace(/\s+/g, ' '),
+};
+// winsOf on the server's run-record totals: what Pacto stopped, cleared and protected in the window, each one a real
+// count that opens its own list; a total the host does not answer is left out, never shown as zero.
+export function winsOf(t: NonNullable<Awaited<ReturnType<typeof api.stats>>['totals']> | undefined): Win[] {
+  if (!t) return [];
+  const W: Win[] = [];
+  if (t.breakingCaught?.distinct) W.push({ t: `${plural(t.breakingCaught.distinct, 'breaking change')} stopped at the gate before production`, s: `Caught in ${plural(t.breakingCaught.runs, 'run')}`, h: '#/metrics' });
+  if (t.gates?.clear) W.push({ t: `${plural(t.gates.clear, 'change')} went through the gate`, s: `${fmt(t.gates.blocked)} blocked, ${fmt(t.gates.unverified)} unverified`, h: withQ('#/feed', { ty: 'promotion' }) });
+  if (t.consumersProtected?.count) W.push({ t: `${plural(t.consumersProtected.count, 'consumer')} checked on every change`, s: t.consumersProtected.unknown ? `${fmt(t.consumersProtected.unknown)} more could not be checked` : 'Each one was checked before the change shipped', h: '#/metrics' });
+  return W;
+}
+
+export async function homeExtra(asOf: string): Promise<HomeExtra> {
+  const sq = scopeQuery();
+  const k = `${sq.scope ?? ''}:${sq.teams ?? ''}`;
+  const since = new Date(new Date(asOf || Date.now()).getTime() - 864e5).toISOString();
+  const [inf, stats, feed, ext, owners, cl] = await Promise.all([
+    soft(cached('home:inflight', () => api.deliveryInflight())),
+    soft(cached(`home:stats:${k}`, () => api.stats({ ...sq, since, until: asOf || undefined }))),
+    soft(cached(`home:now:${k}`, () => api.fleetFeed({ window: '24h', pageSize: 3, ...sq }))),
+    soft(cached('home:externals', () => api.fleetEntities({ kinds: ['external'], sort: 'consumers', limit: 60 }))),
+    soft(cached('home:owners', () => api.fleetEntities({ kinds: ['owner'], sort: 'name', limit: 500 }))),
+    soft(cached('home:clusters', () => api.fleetClusters())),
+  ]);
+  return {
+    inflight: inf && {
+      moving: inf.moving, atGate: inf.atGate, held: inf.held, needYou: inf.needYou, complete: inf.completeness === 'complete',
+      decisions: (inf.decisions ?? []).map((d) => ({ name: d.name, title: d.question || (DECISION_TITLE[d.type] ?? DECISION_TITLE.promotion)(d), why: d.reason ?? '', outcome: d.outcome || 'Approve', service: d.service ?? '', mayDecide: d.mayDecide })),
+    },
+    now: feed && (feed.events ?? []).slice(0, 3).map((e) => ({ text: e.text, href: hrefOf(e.entity?.href) || '#/feed', at: e.at })),
+    wins: stats && winsOf(stats.totals),
+    externals: ext && { total: ext.total, rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: hrefOf(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed || !e.owner })) },
+    teams: (owners?.entities ?? []).map((o) => o.label).filter(Boolean),
+    clusters: cl ? { hub: cl.hub?.name ?? '', members: (cl.clusters ?? []).length } : null,
+  };
+}
+
+// ── Problems and the drill (the mockup's problemOfSvc and drillModel over fleet-attention and fleet-neighborhood) ──
+type AttItem = NonNullable<ProductAttentionList['items']>[number];
+// the dimension of a finding, as the mockup's drill keys name it (checks:<service>:<dimension>)
+export const DIM: Record<string, [dim: string, label: string]> = {
+  'non-compliant': ['runtime', 'Runtime conforms'], invalid: ['contract', 'Contract valid'], health: ['health', 'Health'], 'out-of-range': ['deps', 'Dependencies in range'],
+  undeclared: ['deps', 'Dependencies in range'], unresolved: ['deps', 'Dependencies in range'], readiness: ['readiness', 'Readiness'], knowledge: ['knowledge', 'Contract complete'],
+  stale: ['evidence', 'Evidence current'], unknown: ['evidence', 'Evidence current'], unowned: ['owner', 'Owned'], cluster: ['cluster', 'Cluster reachable'],
+  lifecycle: ['lifecycle', 'Lifecycle'], 'golden-path': ['template', 'Golden path current'], provisioning: ['provisioning', 'Provisioned'], 'cross-environment': ['environments', 'Environments agree'],
+};
+const svcOf = (it: AttItem) => it.service || it.entity?.label || it.label;
+export const itemPk = (it: AttItem) => (it.category === 'out-of-range' ? `range:${svcOf(it)}` : `checks:${svcOf(it)}:${(DIM[it.category] ?? [it.category])[0]}`);
+const SEV: Record<string, string> = { error: 'err', warning: 'warn', info: 'unknown' };
+// problemsOf: one row per service and dimension, worst first, as the mockup's probRows reads them; the payoff (the
+// mockup's payoffOf) is the server's next step and the source that found it
+export function problemsOf(items: AttItem[]): Problem[] {
+  const seen = new Map<string, Problem>();
+  for (const it of items) {
+    if (it.severity === 'info') continue;
+    const pk = itemPk(it);
+    if (seen.has(pk)) continue;
+    const name = svcOf(it);
+    seen.set(pk, { v: { name, team: it.entity?.owner }, pk, text: `${name} ${it.summary}`, sev: SEV[it.severity], dim: (DIM[it.category] ?? [it.category])[0], payoff: { text: it.nextStep ?? '', origin: it.source ?? '', score: it.severity === 'error' ? 2 : 1 } });
+  }
+  return [...seen.values()];
+}
+// drillItems: the findings a drill key names, out of the attention list
+export function drillItems(key: string, items: AttItem[]): { svc: string; dim: string; label: string; items: AttItem[] } | null {
+  const [type, svc, d0] = key.split(':');
+  if (!['checks', 'range'].includes(type) || !svc) return null;
+  const dim = type === 'range' ? 'deps' : d0;
+  const hit = items.filter((it) => svcOf(it) === svc && (!dim || (DIM[it.category] ?? [it.category])[0] === dim) && (type !== 'range' || it.category === 'out-of-range'));
+  const lbl = Object.values(DIM).find(([d]) => d === dim)?.[1] ?? dim ?? 'its checks';
+  return { svc, dim: dim ?? '', label: lbl, items: hit };
+}
+export const drillNeighborhood = (svc: string) => cached(`drill:nb:${svc}`, () => api.fleetNeighborhood({ kind: 'service', key: `service:${svc}`, direction: 'both', depth: 1, maxNodes: 40 }));
+
+// ── The palette's index (the mockup's paletteIndex over the server's entity search) ──
+// Each keystroke waits 200 ms, then asks fleet-entities for the text; the hits join the palette's items under the
+// mockup's groups (PAL_G) and replace the previous search's hits. Actions and recent items stay as they are.
+const PAL_K: Record<string, string> = { service: 'Service', external: 'External system', owner: 'Owner', domain: 'Domain', offering: 'Offering' };
+type Ref = NonNullable<Awaited<ReturnType<typeof api.fleetEntities>>['entities']>[number];
+export const paletteItem = (e: Ref): PaletteItem => ({
+  k: e.kind === 'service' && e.declaration === 'inferred' ? 'Inferred service' : PAL_K[e.kind] ?? 'Service',
+  t: e.label, s: [e.owner, e.domain].filter(Boolean).join(' · '), h: hrefOf(e.href), mine: !!e.owner && scope.teams.includes(e.owner),
+});
+let palT: ReturnType<typeof setTimeout> | undefined;
+let palSeq = 0;
+export function installPalette(wait = 200) {
+  palette.query = (text: string) => {
+    clearTimeout(palT);
+    const s = text.trim().replace(/@.*$/, '');
+    const seq = ++palSeq;
+    palT = setTimeout(async () => {
+      const hits = s.length < 2 ? [] : await api.fleetEntities({ text: s, kinds: ['service', 'external', 'owner', 'domain', 'offering'], limit: 40 }).then((r) => (r.entities ?? []).map(paletteItem)).catch(() => []);
+      if (seq !== palSeq) return;
+      palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(hits.map((h) => ({ ...h, kw: 'search:' + s })));
+    }, wait);
+  };
+}
+
+// ── Accept range (the mockup's actionSpec/openDialog over fleet-accept, then fleet-accept-execute) ──
+// accept:range:<service> plans "accept the proposed ranges" for that service; confirming signs the reviewed plan by its
+// intent digest, with the signed-in person's identity. A refusal (from the answer or an ApiError) names its code and the
+// command and MCP tool that do it instead; nothing is accepted client-side.
+const refusalText = (r: { message?: string; code?: string; cli?: string; command?: string; mcp?: string }) =>
+  `${r.message || 'Pacto refused'}${r.code ? ` (${r.code})` : ''}.${r.cli || r.command ? ` Run ${r.cli || r.command}` : ''}${r.mcp ? ` or ${r.mcp}` : ''}${r.cli || r.command ? '.' : ''}`;
+const digests = new Map<string, string>();
+export async function acceptPlan(id: string): Promise<ActionPlan | null> {
+  const svc = id.replace(/^accept:range:/, '');
+  if (svc === id) return null;
+  let a: Awaited<ReturnType<typeof api.fleetAccept>>;
+  try { a = await api.fleetAccept(`service:${svc}`); } catch (e) { const r = e as ApiError; return { title: `Accept range on ${svc}`, plan: [refusalText(r)], impact: '', why: '', signed: false, done: 'Not accepted' }; }
+  if (a.refusal || !a.plan) return { title: `Accept range on ${svc}`, plan: [a.refusal ? refusalText(a.refusal) : 'Pacto proposes no range to accept.'], impact: '', why: '', signed: false, done: 'Not accepted' };
+  digests.set(svc, a.plan.intentDigest);
+  return {
+    title: `Accept the proposed ranges on ${a.plan.service} ${a.plan.version}`, signed: true, done: 'Range accepted',
+    plan: (a.plan.ranges ?? []).map((r) => `${r.field}: ${r.value}${r.proposed ? ` → ${r.proposed}` : ''}`).concat(a.plan.notes ?? []),
+    impact: a.command ? `The same with the CLI: ${a.command}` : '', why: a.plan.whoMayAccept,
+  };
+}
+export async function acceptConfirm(id: string): Promise<{ receipt?: string } | null> {
+  const svc = id.replace(/^accept:range:/, '');
+  if (svc === id) return null;
+  const intentDigest = digests.get(svc);
+  if (!intentDigest) throw new Error('plan the acceptance first');
+  let a: Awaited<ReturnType<typeof api.fleetAcceptExecute>>;
+  try { a = await api.fleetAcceptExecute({ serviceKey: `service:${svc}`, intentDigest, mode: 'sign' }); } catch (e) { throw new Error(refusalText(e as ApiError)); }
+  if (a.refusal) throw new Error(refusalText(a.refusal as never));
+  return { receipt: a.record ? `Signed record ${a.record}` : a.state };
+}
+// installAccept chains Accept range in front of whatever plans the other actions (delivery decisions and so on)
+export function installAccept() {
+  const plan = actions.plan, confirm = actions.confirm;
+  actions.plan = async (id) => (id.startsWith('accept:range:') ? acceptPlan(id) : plan(id));
+  actions.confirm = async (id) => (id.startsWith('accept:range:') ? (await acceptConfirm(id))! : confirm(id));
 }

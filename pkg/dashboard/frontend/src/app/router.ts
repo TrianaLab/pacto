@@ -16,7 +16,8 @@ export const AREAS: Record<string, () => Promise<Area>> = {
   feed: () => import('./views/home/feed.ts'),
 };
 
-// The mockup's REDIRECTS: old routes and the superseded #/fleet scheme land on the mockup's addresses.
+// The mockup's REDIRECTS: old routes and the superseded #/fleet scheme land on the mockup's addresses (its ovHref and
+// listRedirect: the old list pages land on Home with their grouping).
 export const REDIRECTS: [RegExp, string][] = [
   [/^\/vulnerabilities\/?$/, '/?show=all&lens=security'], [/^\/fleet\/?$/, '/'], [/^\/fleet\/graph/, '/graph'], [/^\/fleet\/attention/, '/'],
   [/^\/fleet\/golden-paths/, '/offerings?tab=golden-paths'], [/^\/fleet\/externals/, '/services?tab=externals'],

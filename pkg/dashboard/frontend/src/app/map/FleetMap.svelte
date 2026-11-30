@@ -3,7 +3,7 @@
   // character apart from Svelte syntax. The canvas draws the server's layout (bounds and group positions from fleet-map,
   // node pages from fleet-map-nodes through the map adapter) with the renderer lib/fleetMap already ports from the map
   // mockup: render, the minimap and the view math. Zoom, pan, the level ladder and fit are the mockup's handlers.
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, type Snippet } from 'svelte';
   import { FleetMapStore, type GroupBy } from '../data/api/map.ts';
   import { render, readPalette, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform } from '../../lib/fleetMap/render';
   import { Camera, L1, L2, L3, LEVEL_NAMES, clampK, fitK, fitView, gapOf, kForGap, level, toWorld, viewFor, zoomAt, type Viewport } from '../../lib/fleetMap/view';
@@ -15,9 +15,9 @@
   import type { ProductAttentionList } from '../../lib/api.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
 
-  type Props = { store: FleetMapStore; groupBy: GroupBy; lens: Lens; problems: boolean; fs: boolean; items: Item[] };
-  let { store, groupBy, lens, problems, fs, items }: Props = $props();
-  let railOpen = $state(true);
+  type Props = { store: FleetMapStore; groupBy: GroupBy; lens: Lens; problems: boolean; fs: boolean; items: Item[]; queue?: Snippet };
+  let { store, groupBy, lens, problems, fs, items, queue }: Props = $props();
+  let railOpen = $state(false);
   const by = $derived(Object.fromEntries(['error', 'warning', 'info'].map((s) => [s, items.filter((it) => it.severity === s)])) as Record<string, Item[]>);
 
   let cv: HTMLCanvasElement;
@@ -143,7 +143,8 @@
   onDestroy(() => { ro?.disconnect(); cancelAnimationFrame(raf); store.onChange = () => {}; });
 </script>
 
-<div class="mapwrap" class:rail-open={railOpen} id="mapwrap" bind:this={wrap}>
+<div class="mapwrap" class:rail-open={railOpen} class:has-q={!!queue} id="mapwrap" bind:this={wrap}>
+  {@render queue?.()}
   <div class="graph">
     <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
     <canvas id="cv" tabindex="0" role="img" aria-roledescription="dependency map" aria-label="Fleet map. Plus and minus zoom, arrow keys pan, 0 fits the fleet, slash focuses Find, Enter opens the selected service, Escape returns." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={up} onwheel={wheel} onkeydown={key}></canvas>

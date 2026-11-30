@@ -1,0 +1,22 @@
+<script lang="ts">
+  // The mockup's meQueueHTML(): beside the map when Home shows your team, every item waiting for you in one list: what
+  // to fix (fleet-attention, the biggest payoff first) and what to decide (delivery decisions you may take), with one
+  // prompt for all of them.
+  import AgentPrompt from '../../AgentPrompt.svelte';
+  import ApAll from '../../kit/ApAll.svelte';
+  import { G, withQ, pathOf, detailHref, plural } from '../../kit/kit.ts';
+  import { probSpec, decSpec, fixAllSpec, promptOf, byPayoff, type Decision as KitDecision } from '../../kit/prompts.ts';
+  import { scopeLabel } from '../../kit/scope.ts';
+  import type { Problem } from '../../kit/prompts.ts';
+  import type { Decision } from '../../data/api/home.ts';
+  let { probs, decisions }: { probs: Problem[]; decisions: Decision[] | null } = $props();
+  const fix = $derived(probs.slice().sort(byPayoff));
+  const dec = $derived((decisions ?? []).filter((d) => d.mayDecide));
+  const kd = (d: Decision): KitDecision => ({ title: d.title, ev: d.why, why: d.why, act: `approve:${d.name}`, outcome: d.outcome });
+</script>
+
+<aside id="me-queue" class="mq" aria-labelledby="mq-h"><div class="mq-head"><h2 id="mq-h">Waiting for you <span class="more">{fix.length + dec.length}</span></h2>
+    <ApAll spec={promptOf(fixAllSpec(scopeLabel(), fix, dec.map(kd)))} /></div>
+   <section class="mq-g" aria-labelledby="mq-fix"><h3 id="mq-fix">Fix <span class="more">{fix.length}</span></h3>{#if fix.length}<ol class="mq-l">{#each fix.slice(0, 3) as p, i (p.pk)}<li class="mq-i mq-{p.sev}{i ? '' : ' mq-top'}" data-mq={i}>{#if !i}<span class="mq-flag">Most important</span>{/if}<a class="mq-main" href={detailHref('svc', p.v.name)} title={p.payoff?.text}><span class="g g-{p.sev} pmark-in" aria-hidden="true">{G[p.sev]}</span><span class="mq-t" title={p.text}><b><bdi>{p.v.name}</bdi></b> {p.text.slice(p.v.name.length + 1)}</span>{#if p.v.team}<span class="mq-why">owned by {p.v.team}</span>{/if}</a><code class="mq-cmd" title="Next command: {probSpec(p).cmd}">{probSpec(p).cmd}</code><div class="mq-acts"><a class="btn sm" href={withQ(pathOf(), { drill: p.pk, dp: '' })}>Explain cause</a><AgentPrompt spec={promptOf(probSpec(p))} /></div></li>{/each}</ol>{#if fix.length > 3}<p class="more mq-more"><a href={withQ(pathOf(), { lens: 'problems' })}>{plural(fix.length - 3, 'more to fix', 'more to fix')}</a></p>{/if}{:else}<p class="calm"><span class="g g-ok" aria-hidden="true">✓</span> Nothing to fix.</p>{/if}</section>
+   <section class="mq-g" aria-labelledby="mq-decide"><h3 id="mq-decide">Decide <span class="more">{dec.length}</span></h3>{#if dec.length}<ol class="mq-l">{#each dec as d, i (d.name)}<li class="mq-i mq-accent" data-mq={fix.length + i}><a class="mq-main" href="#/delivery/decisions/{encodeURIComponent(d.name)}" title={d.why}><span class="g g-ok" aria-hidden="true">◆</span><span class="mq-t" title={d.title}><b><bdi>{d.service || d.name}</bdi></b> {d.title}</span>{#if d.why}<span class="mq-why">{d.why}</span>{/if}</a><code class="mq-cmd" title="Next command: pacto delivery status">pacto delivery status</code><div class="mq-acts"><button type="button" class="btn sm primary" data-act="approve:{d.name}">{d.outcome.split(':')[0]}</button><AgentPrompt spec={promptOf(decSpec(kd(d)))} /></div></li>{/each}</ol>{:else if decisions}<p class="calm"><span class="g g-ok" aria-hidden="true">✓</span> Nothing to decide.</p>{:else}<p class="more">Pacto reads no delivery engine here, so the decisions are unknown.</p>{/if}</section>
+   <p class="visually-hidden mq-keys">j and k move through the list; a copies the agent prompt of the focused item</p></aside>

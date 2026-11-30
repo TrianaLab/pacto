@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { api, type FeedAnswer } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
-import { feedPage, hrefOf, scopeQuery } from './home.ts';
+import { feedPage, hrefOf, scopeQuery, homeExtra, winsOf, problemsOf, drillItems, installPalette, acceptPlan, acceptConfirm } from './home.ts';
+import { palette } from '../../ui.svelte.ts';
 import { scope } from '../../kit/scope.ts';
 
 const ev = (i: number): NonNullable<FeedAnswer['events']>[number] => ({ at: `2026-11-22T09:${String(59 - (i % 60)).padStart(2, '0')}:00Z`, type: 'publish', text: `svc-${i} 1.0.${i} published`, entity: { key: `service:svc-${i}`, kind: 'service', href: `/fleet/services/svc-${i}` } as never, source: 'snapshot' });
@@ -43,5 +44,62 @@ describe('home data: the change feed', () => {
     expect(hrefOf('/fleet/owners/team-a')).toBe('#/owners/team-a');
     expect(hrefOf('/fleet/revisions/x')).toBe('#/fleet/revisions/x');
     expect(hrefOf(undefined)).toBe('');
+  });
+});
+
+describe('home data: sections', () => {
+  beforeEach(() => { resetCore(); scope.teams = []; location.hash = '#/'; vi.restoreAllMocks(); });
+
+  it('answers null for every section a host does not serve, never zero', async () => {
+    for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetEntities', 'fleetClusters'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
+    expect(await homeExtra('2026-11-22T09:40:00Z')).toEqual({ inflight: null, now: null, wins: null, externals: null, teams: [], clusters: null });
+  });
+
+  it('counts only what the run records answer as wins', () => {
+    expect(winsOf(undefined)).toEqual([]);
+    const w = winsOf({ changes: 9, breakingCaught: { distinct: 2, runs: 3 }, gates: { clear: 0, blocked: 1, unverified: 0 }, consumersProtected: { count: 0, unknown: 4 } });
+    expect(w.map((x) => x.t)).toEqual(['2 breaking changes stopped at the gate before production']);
+  });
+
+  it('keys one problem per service and dimension, worst first in the drill', () => {
+    const it = (category: string, severity: string, code: string) => ({ category, severity, code, summary: code, label: 'orders', reason: '', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '' } }) as never;
+    const items = [it('non-compliant', 'error', 'A'), it('non-compliant', 'warning', 'B'), it('health', 'info', 'C')];
+    expect(problemsOf(items).map((p) => [p.pk, p.sev])).toEqual([['checks:orders:runtime', 'err']]);
+    expect(drillItems('checks:orders:runtime', items)?.items).toHaveLength(2);
+    expect(drillItems('held:orders', items)).toBeNull();
+  });
+});
+
+describe('home data: the palette index', () => {
+  beforeEach(() => { vi.restoreAllMocks(); vi.useFakeTimers(); palette.items = [{ k: 'Action', t: 'Approve', h: 'approve' }]; });
+
+  it('searches the server once the typing pauses and groups the hits by kind, keeping the actions', async () => {
+    const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders', owner: 'shop' }, { key: 'owner:shop', kind: 'owner', label: 'shop', href: '/fleet/owners/shop' }] } as never);
+    installPalette(200);
+    palette.query('o'); palette.query('or'); palette.query('ord');
+    await vi.advanceTimersByTimeAsync(250);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][0]).toMatchObject({ text: 'ord' });
+    expect(palette.items.map((x) => [x.k, x.t, x.h])).toEqual([['Action', 'Approve', 'approve'], ['Service', 'orders', '#/services/orders'], ['Owner', 'shop', '#/owners/shop']]);
+    vi.useRealTimers();
+  });
+});
+
+describe('home data: Accept range', () => {
+  beforeEach(() => vi.restoreAllMocks());
+
+  it('plans with the server, then signs the reviewed plan by its intent digest', async () => {
+    vi.spyOn(api, 'fleetAccept').mockResolvedValue({ command: 'pacto accept orders', plan: { intentDigest: 'sha256:abc', service: 'orders', version: '1.2.0', subject: 's', whoMayAccept: 'the owner', ranges: [{ field: 'dependencies[0].compatibility', value: '^1.0', proposed: '^2.0' }] } } as never);
+    const ex = vi.spyOn(api, 'fleetAcceptExecute').mockResolvedValue({ record: 'rec-1', state: 'signed' } as never);
+    const p = await acceptPlan('accept:range:orders');
+    expect(p).toMatchObject({ signed: true, plan: ['dependencies[0].compatibility: ^1.0 → ^2.0'] });
+    expect(await acceptConfirm('accept:range:orders')).toEqual({ receipt: 'Signed record rec-1' });
+    expect(ex.mock.calls[0][0]).toEqual({ serviceKey: 'service:orders', intentDigest: 'sha256:abc', mode: 'sign' });
+  });
+
+  it('shows a refusal with its code and the command that does it instead', async () => {
+    vi.spyOn(api, 'fleetAccept').mockResolvedValue({ refusal: { code: 'AcceptNothingProposed', message: 'Nothing to accept', cli: 'pacto accept orders', command: 'pacto accept orders', mcp: 'pacto_accept' } } as never);
+    expect((await acceptPlan('accept:range:orders'))?.plan[0]).toBe('Nothing to accept (AcceptNothingProposed). Run pacto accept orders or pacto_accept.');
+    expect(await acceptPlan('approve:x')).toBeNull();
   });
 });

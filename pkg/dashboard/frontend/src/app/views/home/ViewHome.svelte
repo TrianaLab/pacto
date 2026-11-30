@@ -5,6 +5,21 @@
   // figure the server cannot answer says unknown, never zero. Controls write the address (the mockup's ovGo), so reload,
   // back and share keep the view.
   import FleetMap from '../../map/FleetMap.svelte';
+  import ShowChip from './ShowChip.svelte';
+  import HomeNow from './HomeNow.svelte';
+  import WfyMount from './WfyMount.svelte';
+  import FedSection from './FedSection.svelte';
+  import RenderOvLead from './RenderOvLead.svelte';
+  import WinsCard from './WinsCard.svelte';
+  import MeLine from './MeLine.svelte';
+  import MeQueueHTML from './MeQueueHTML.svelte';
+  import MapList from './MapList.svelte';
+  import OvFolds from './OvFolds.svelte';
+  import OvChip from './OvChip.svelte';
+  import RenderDrill from './RenderDrill.svelte';
+  import RenderBelow from './RenderBelow.svelte';
+  import { SCOPE } from '../../kit/scope.ts';
+  import { problemsOf, type HomeExtra } from '../../data/api/home.ts';
   import { isSpecial } from '../../../lib/fleetMap/lens';
   import { fmt, plural, withQ, asOfText } from '../../kit/kit.ts';
   import { attentionCategoryLabel } from '../../../lib/entityLabels';
@@ -13,8 +28,8 @@
   import type { FleetMapStore, GroupBy } from '../../data/api/map.ts';
   import type { FleetMapAnswer, ProductAttentionList } from '../../../lib/api.ts';
   import type { Route } from '../../router.ts';
-  type Props = { store: FleetMapStore; map: FleetMapAnswer; attention: ProductAttentionList; route: Route };
-  let { store, map, attention, route }: Props = $props();
+  type Props = { store: FleetMapStore; map: FleetMapAnswer; attention: ProductAttentionList; extra: HomeExtra; route: Route };
+  let { store, map, attention, extra, route }: Props = $props();
 
   const fs = $derived(route.seg[0] === 'graph');
   const p = $derived(route.query);
@@ -45,6 +60,12 @@
   const top = $derived([...(map.groups ?? [])].filter((g) => g.attention?.errors).sort((a, b) => b.attention.errors - a.attention.errors).slice(0, 2).map((g) => g.label || g.key));
   const sources = $derived(frame.sources);
   const groups = $derived((map.groups ?? []).filter((g) => !isSpecial(g)).length);
+  // the scope decides between what needs you (your team: the queue beside the map) and the whole fleet (installations,
+  // the platform and its decisions first, coverage folded), as the mockup's renderView does
+  const hash = $derived('#' + route.path + '?' + route.query.toString());
+  const sc = $derived((void hash, SCOPE.get()));
+  const fleet = $derived(sc === 'fleet');
+  const probs = $derived(problemsOf(items));
 </script>
 
 <div class="page">
@@ -53,9 +74,16 @@
     <span class="asof">{#if live.asOf || map.meta?.asOf}as of <span class="asof-t">{asOfText(map.meta?.asOf || live.asOf)}</span>{/if}{#if sources} · {sources.current} of {sources.total} sources{/if}</span>
     <span class="ph-actions"><a class="btn" href="#/changes">Check a change</a></span>
   </div>
-  <p class="purpose">The whole fleet: what is wrong and where.</p>
+  {#if !fs}<ShowChip teams={extra.teams} />
+  <HomeNow inflight={extra.inflight} now={extra.now} />
+  {#if sc !== 'me'}<WfyMount decisions={extra.inflight?.decisions ?? null} />{/if}{/if}
+  <p class="purpose" hidden={fleet}>The whole fleet: what is wrong and where.</p>
+  {#if fleet}<FedSection {map} {group} name={frame.portal?.name || 'this installation'} />
+  <RenderOvLead {extra} />{/if}
+  {#snippet answerTiles()}
   <p class="answer" id="answer">{#if nErr}<strong>Yes.</strong> {plural(nErr, 'error')} and {plural(sev?.warnings ?? 0, 'warning')} need someone{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>No. All clear.</strong>{:else}<strong>No error is known.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>
-  <div id="me-bar" class="mebar" aria-label="What needs you" role="region"></div>
+  {/snippet}
+  {#snippet tilesBlock()}
   <section class="tiles" id="tiles" aria-label="Headline figures">
     <button type="button" class="tile" id="kpi" aria-pressed="false" aria-describedby="kpi-sub">
       <span class="tile-label">Declared ↔ observed match</span>
@@ -76,6 +104,9 @@
       <span class="tile-sub" id="att-cats" style="--fg:var(--c-text-2)">{cats}</span>
     </div>
   </section>
+  {/snippet}
+  {#if fleet}<div id="me-bar" class="mebar" aria-label="What needs you" role="region"></div><details class="fold" id="ov-cov"><summary><b>Coverage and match</b><span class="more">what runs vs its contract</span></summary><div class="fold-b">{@render answerTiles()}{@render tilesBlock()}</div></details>
+  {:else}{@render answerTiles()}<div id="me-bar" class="mebar" aria-label="What needs you" role="region">{#if !fleet && !fs}<WinsCard wins={extra.wins} id="me" compact /><MeLine n={probs.length + (extra.inflight?.decisions ?? []).filter((d) => d.mayDecide).length} services={T?.services ?? 0} asOf={map.meta?.asOf || live.asOf} />{/if}</div>{@render tilesBlock()}{/if}
 
   <div class="bar" role="toolbar" aria-label="Map controls">
     <form class="find" id="find" role="search" onsubmit={(e) => { e.preventDefault(); const v = (e.currentTarget.querySelector('#q') as HTMLInputElement).value.trim(); if (v) location.hash = '#/services/' + encodeURIComponent(v); }}>
@@ -98,12 +129,12 @@
     <label class="chk"><input type="checkbox" id="show-inf" checked={inf} onchange={(e) => ovGo({ inf: e.currentTarget.checked ? '' : '0' })}> <span id="inf-label">Show inferred ({fmt(T?.inferred ?? 0)})</span></label>
   </div>
 
-  <p class="ovchip" id="ov-chip" hidden></p>
+  <OvChip {hash} />
   <div class="modebar" id="modebar" hidden={!sec} role="status">{#if sec}Pacto reads no vulnerability source yet, so every service's security is unknown. Vulnerabilities arrive with the vulnerability index (515-S15).{/if}</div>
 
   <p class="summary" id="summary"><b>{fmt(T?.services ?? 0)}</b> services · <b>{fmt(T?.externals ?? 0)}</b> external · <b>{groups}</b> {({ domain: 'domains', team: 'teams', cluster: 'clusters', env: 'environments' } as Record<string, string>)[group]}<span class="visually-hidden">, {({ both: 'expected and observed', expected: 'expected (declared in contracts)', observed: 'observed and inferred' })[lens]}</span></p>
 
-  <FleetMap {store} {groupBy} {lens} problems={only} {fs} {items} />
+  <FleetMap {store} {groupBy} {lens} problems={only} {fs} {items}>{#snippet queue()}{#if !fleet && !fs}<MeQueueHTML {probs} decisions={extra.inflight?.decisions ?? null} />{/if}{/snippet}</FleetMap>
 
   <div class="legend" id="legend">
     <span><i style="--bg:var(--c-ok)"></i>Compliant</span>
@@ -125,4 +156,8 @@
     <span><span class="ln solid" style="--bd:var(--c-accent)"></span>depends on</span>
     <span><span class="ln solid" style="--bd:var(--c-warn)"></span>depended on by</span>
   </div>
+  <MapList {map} {group} clusters={extra.clusters} />
+  <OvFolds {items} externals={extra.externals} {group} {hash} />
+  {#if fleet && !fs}<RenderBelow {map} {attention} {extra} />{/if}
 </div>
+<RenderDrill {items} />
