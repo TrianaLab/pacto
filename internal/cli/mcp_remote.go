@@ -2,12 +2,14 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
@@ -22,6 +24,7 @@ import (
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // mcpAuth is the remote MCP server's identity layer: *authn.MCP.
@@ -232,9 +235,20 @@ func (rc remoteCaller) review(ctx context.Context, dyn dynamic.Interface) (revie
 
 func (rc remoteCaller) middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		readOnly, bad := scopeOf(r)
+		if bad != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(bad)
+			return
+		}
 		who, attrs, ok := rc.caller(w, r)
 		if !ok {
 			return
+		}
+		if readOnly {
+			who.writes = false
+			attrs = append(attrs, "scope", "read-only")
 		}
 		logging.LoggerFromContext(r.Context()).Info("remote MCP request", attrs...)
 		// The audit line names the reviewed user, the name admission records.
@@ -242,6 +256,21 @@ func (rc remoteCaller) middleware(next http.Handler) http.Handler {
 		ctx = context.WithValue(ctx, mcpServerKey{}, rc.build(ctx))
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// scopeOf reads the URL's optional scope: read-only drops the write tools
+// the caller's grant allows for this request, authoring (or none) keeps the
+// grant as it is. It only narrows: no value widens what the apiserver
+// review decided.
+func scopeOf(r *http.Request) (readOnly bool, bad *refusal.Refusal) {
+	switch s := r.URL.Query().Get("scope"); s {
+	case "", "authoring":
+		return false, nil
+	case "read-only":
+		return true, nil
+	default:
+		return false, refusal.New(refusal.ArgumentInvalid, "scope", "scope takes read-only or authoring, not "+strconv.Quote(s))
+	}
 }
 
 // caller names the request's caller, or refuses the request and reports

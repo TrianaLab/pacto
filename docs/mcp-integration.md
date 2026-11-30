@@ -220,6 +220,11 @@ your credentials is you to the cluster. Have the agent fill `on_behalf_of` on
 person cannot also approve the change, which keeps two people on every
 change.
 
+Over HTTP, add `?scope=read-only` to the `/mcp` URL to drop the tools that ask
+for or cancel a change, even when the cluster counts the caller as an agent.
+`?scope=authoring` keeps what the cluster allows. Neither adds a tool the
+cluster does not allow.
+
 ## What keeps it safe
 
 - **An agent never approves.** In delivery mode it can ask for a change, and
