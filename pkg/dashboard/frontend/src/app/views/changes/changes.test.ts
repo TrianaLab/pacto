@@ -84,6 +84,16 @@ describe('a service\'s Changes', () => {
     expect(body.querySelector('.gate b')!.textContent).toContain('1 on a cluster Pacto cannot see right now count as unknown');
   });
 
+  it('pages the consumers table past 50 matching consumers (the parity map\'s Previous page and Next page)', () => {
+    const base = impact();
+    const body = draw(ViewChanges, { ...props, page: 2, imp: { ...base, consumers: { ...base.consumers, matching: 120, total: 120 } } });
+    const pager = body.querySelector('.pager [role=navigation]')!;
+    expect(pager.querySelector('[aria-label="Previous page"]')).not.toBeNull();
+    expect(pager.querySelector('[aria-label="Next page"]')).not.toBeNull();
+    expect(pager.querySelector('[aria-current=page]')!.textContent).toBe('2');
+    expect(body.querySelector('.pager span')!.textContent).toBe('51–100 of 120');
+  });
+
   it('shows the answer\'s asOf and says a partial answer is partial', () => {
     const body = draw(ViewChanges, { ...props, imp: impact({ meta: { ...meta, completeness: 'partial' } }) });
     expect(body.querySelector('.asof-t')!.textContent).toMatch(/Nov 30, 2026/);

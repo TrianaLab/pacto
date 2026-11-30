@@ -1,0 +1,27 @@
+# Parity waivers for the real build (#600). parity-mock.mjs reads them only with REAL=1. A waived landmark or action is a
+# part of the approved mockup the real build cannot draw yet: the phase or story that owns it brings the content and
+# deletes the row. A landmark with `real:` is drawn under that heading on the real build (the same place, honest words);
+# one without is not drawn. A row past its expiry fails the gate, so a waiver never outlives its plan.
+#   route     the parity-map.yaml route id
+#   owner     the owning story: its plan id, then the capability in product words
+#   added     when the row was written; expires: when it fails
+#   landmarks landmark ids of that route, or {id, real, anyFold}: real is the heading the real build draws there, anyFold
+#             skips the fold check where the block above it is shorter than the mockup's content
+#   relations and actions as written in the map
+waivers:
+  # Cross-phase: the compare is the contract page (phase M5, ViewContract) with the changes area's AggDiff (What changed
+  # from a to b) at its top and HistorySection (the history strip and Compare two revisions) in place of its short
+  # history figure. Each phase's branch holds one half; the M11 merge mounts both and deletes this row.
+  - route: compare
+    owner: 600-M5 the contract page mounts the compare and the version history
+    added: 2026-11-30
+    expires: 2026-12-15
+    landmarks: [title, changed-from, offer-need, version-history, compare, audit-log]
+    actions: ['Agent prompt: …', Deprecate service, Delete claim postgresql, '{ } Code', Compare, ‹ keys, keys ›, ‹ environments, environments ›, Copy confidential]
+  # The consumers table pages at 50 rows (the kit Table, verbatim): the mockup's invoices has more consumers, the demo's
+  # payments-service fewer, so the demo draws one page and no pager. The pager itself is covered by the kit's vitest.
+  - route: service-changes
+    owner: 600-M11 the demo profile at scale gives a service more than 50 consumers
+    added: 2026-11-30
+    expires: 2026-12-31
+    actions: [Previous page, Next page]
