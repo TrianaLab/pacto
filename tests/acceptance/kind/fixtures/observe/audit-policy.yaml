@@ -1,0 +1,11 @@
+# The API server audit policy of the observe scenarios (observe.sh and the
+# observe,hardened leg of profiles.sh): every write request at Metadata, so
+# the log names who wrote what where, and nothing else. A read is never a
+# write, so reads are not logged at all.
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: [RequestReceived]
+rules:
+  - level: Metadata
+    verbs: [create, update, patch, delete, deletecollection]
+  - level: None

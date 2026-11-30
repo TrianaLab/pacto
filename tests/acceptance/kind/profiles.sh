@@ -34,6 +34,11 @@
 #      survive and NOTES say so.
 #   6. hardened_gone: uninstalling pacto-hd takes the kube-system Role with it
 #      and leaves nothing of the release.
+#   6b. observe_hardened: release pacto-ob on profile {observe,hardened}
+#      watching hd-a reconciles nothing, advertises both profiles, and the
+#      API server's audit log holds no write by a ServiceAccount of pacto-ob
+#      outside pacto-ob (the cluster is created from audit_kind_config, as
+#      observe.sh's is; observe.sh covers observe alone).
 #   7. idp: release pacto-idp cluster-wide: the promoter and the managed
 #      dashboard run, and a pacto-viewer signed in reads installation profile
 #      [idp], delivery on and the MCP endpoint served from GET /api/capabilities.
@@ -49,6 +54,7 @@ CLUSTER="${KIND_CLUSTER:-pacto-mono}"
 HD=pacto-hd   # hardened release and its namespace (also the registry's)
 KD=pacto-kd   # idp, then hardened with idp: the kept delivery namespace
 IDP=pacto-idp # idp, cluster-wide
+OB=pacto-ob   # observe with hardened
 NS="$HD"      # read by install_registry, dump_diag, wait_managed_ready and pf
 DNS=pacto-delivery
 CHART="$PACTO_CHART"
@@ -73,20 +79,21 @@ for t in jq helm; do command -v "$t" >/dev/null 2>&1 || fail "$t is required"; d
 
 teardown() {
   local r
-  for r in "$IDP" "$KD" "$HD"; do helm uninstall "$r" -n "$r" --wait >/dev/null 2>&1 || true; done
+  for r in "$IDP" "$OB" "$KD" "$HD"; do helm uninstall "$r" -n "$r" --wait >/dev/null 2>&1 || true; done
   kubectl delete clusterrole,clusterrolebinding pacto-dashboard --ignore-not-found >/dev/null 2>&1 || true
-  kubectl delete ns "$HD" "$KD" "$IDP" "$DNS" hd-a kd-a --ignore-not-found --wait=false >/dev/null 2>&1 || true
+  kubectl delete ns "$HD" "$KD" "$IDP" "$OB" "$DNS" hd-a kd-a --ignore-not-found --wait=false >/dev/null 2>&1 || true
 }
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
 trap 'rc=$?; [ $rc -ne 0 ] && dump_diag "$NS"; keep_or_teardown "$NS" "$CLUSTER" teardown; exit $rc' EXIT
 
 section "create the cluster and load the images"
-cluster_start_bg
+KIND_CFG="$(audit_kind_config)"
+cluster_start_bg "$KIND_CFG"
 load_built_images "$OP_IMG" "$DL_IMG" "$DASH_IMG" || build_images
-ensure_cluster
+ensure_cluster "$KIND_CFG"
 infra "load the images into the cluster" load_images "$OP_IMG" "$DL_IMG" "$DASH_IMG"
 teardown
-for ns in "$HD" "$KD" "$IDP" "$DNS" hd-a kd-a; do
+for ns in "$HD" "$KD" "$IDP" "$OB" "$DNS" hd-a kd-a; do
   eventually 40 sh -c "! kubectl get ns $ns >/dev/null 2>&1" || fail "namespace $ns from an earlier run never went away"
 done
 kubectl create ns "$HD" >/dev/null
@@ -240,6 +247,26 @@ eventually 20 gone -n kube-system rolebinding "$CI_ROLE" || fail "rolebinding/$C
 assert_release_gone "$HD"
 eventually 20 gone -n "$HD" configmap "$DETECTED" || fail "configmap/$DETECTED outlived $HD by 60s"
 pass "the kube-system Role and binding and the detected ConfigMap went with $HD"
+
+section "SCENARIO 6b (observe_hardened): observe with hardened writes nothing outside its namespace"
+NS="$OB"
+adopt_crds "$OB"
+helm install "$OB" "$CHART" -n "$OB" --create-namespace "${SETS[@]}" --set 'profile={observe,hardened}' \
+  --set 'controller.watchNamespaces={hd-a}' --wait --timeout 180s >/dev/null
+no_cluster_rbac "$OB"
+apply_pacto hd-a ob-watched
+ob_profile() { detected_json | jq -e '.installation.profile | sort == ["hardened", "observe"]' >/dev/null 2>&1; }
+eventually 30 ob_profile || fail "the detected profile never read [hardened, observe]: $(detected_json | jq -c .installation.profile)"
+# A minute of reconciling (twenty rounds 3s apart): the Pacto in the watched
+# namespace, detection and the linker all had their turn to write.
+no_status() { [ -z "$(pacto_status hd-a ob-watched)" ]; }
+always 20 no_status || fail "the observe operator wrote the status of hd-a/ob-watched: $(pacto_status hd-a ob-watched)"
+assert_no_foreign_writes "$OB"
+pass "observe with hardened advertises both profiles, leaves hd-a/ob-watched without a status and writes nothing outside $OB"
+kubectl -n hd-a delete pacto ob-watched --wait >/dev/null
+helm uninstall "$OB" -n "$OB" --wait >/dev/null
+assert_release_gone "$OB"
+kubectl delete ns "$OB" --wait=false >/dev/null 2>&1 || true
 
 section "SCENARIO 7 (idp): idp runs delivery and the dashboard says so"
 NS="$IDP"

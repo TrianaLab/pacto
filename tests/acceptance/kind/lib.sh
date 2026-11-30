@@ -51,6 +51,8 @@
 #   pacto_clusterroles / count_pacto_clusterroles  ClusterRoles and bindings named pacto*
 #   assert_release_gone RELEASE    the release left no Role, binding or pacto* ClusterRole
 #   keep_or_teardown NS CLUSTER FN tear down unless KEEP_E2E_CLUSTER is set
+#   audit_kind_config              a kind config whose API server logs every write
+#   assert_no_foreign_writes NS    no ServiceAccount of NS wrote outside NS
 #   helm_teardown NS               uninstall the release, drop the namespace
 
 _PACTO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -816,4 +818,48 @@ kind: ClusterRole
 metadata: {name: pacto-cluster-approver}
 rules: [{apiGroups: [pacto.trianalab.io], resources: [clusterjoins], verbs: [approve]}]
 YAML
+}
+
+# --- audit -------------------------------------------------------------------
+
+# audit_kind_config — prints the path of a kind config whose API server logs
+# every write request at Metadata (fixtures/observe), with the policy's
+# absolute path filled in.
+audit_kind_config() {
+  local dir="$_PACTO_ROOT/tests/acceptance/kind/fixtures/observe" out
+  out="$(mktemp)"
+  sed "s#AUDIT_POLICY_PATH#$dir/audit-policy.yaml#" "$dir/kind-audit.yaml" > "$out"
+  echo "$out"
+}
+
+# The requests that write nothing: a review is a create the API server
+# answers and stores nowhere. The dashboard asks SubjectAccessReviews (or
+# LocalSubjectAccessReviews namespace by namespace), the member reviewer a
+# SelfSubjectReview and token sign-in a TokenReview. Each is named, so a new
+# kind of write is a violation until someone names it here on purpose.
+AUDIT_REVIEW_RESOURCES=(selfsubjectaccessreviews subjectaccessreviews localsubjectaccessreviews selfsubjectreviews tokenreviews)
+
+# assert_no_foreign_writes NS — reads the control plane's audit log and fails
+# on any write request by a ServiceAccount of NS whose object is in another
+# namespace or cluster-scoped, reviews aside. Helm's install of the release's
+# CRDs and RBAC is made by the person's credentials, so it is excluded by
+# user, never by a list of objects. Prints how many writes it examined; zero
+# examined fails too, since then the log proves nothing.
+assert_no_foreign_writes() {
+  local ns="$1" log examined violations
+  log="$(mktemp)"
+  docker exec "${CLUSTER}-control-plane" cat /var/log/kubernetes/kube-apiserver-audit.log > "$log" 2>/dev/null \
+    || fail "the control plane of $CLUSTER holds no audit log: create the cluster from audit_kind_config (delete an older $CLUSTER first)"
+  # shellcheck disable=SC2016  # $ns and $v are jq variables
+  local filter='select(.user.username | startswith("system:serviceaccount:" + $ns + ":"))
+    | select(.verb as $v | ["create", "update", "patch", "delete", "deletecollection"] | index($v))'
+  examined="$(jq -c --arg ns "$ns" "$filter" "$log" | grep -c . || true)"
+  violations="$(jq -c --arg ns "$ns" --args "$filter"'
+    | select(.objectRef.resource as $r | $ARGS.positional | index($r) | not)
+    | select((.objectRef.namespace // "") != $ns)
+    | {user: .user.username, verb, resource: .objectRef.resource, namespace: .objectRef.namespace, name: .objectRef.name}' \
+    "${AUDIT_REVIEW_RESOURCES[@]}" < "$log")"
+  [ "$examined" -gt 0 ] || fail "the audit log holds no write by a ServiceAccount of $ns: the policy or the log path is wrong"
+  [ -z "$violations" ] || { echo "$violations" >&2; fail "ServiceAccounts of $ns wrote outside $ns ($(grep -c . <<<"$violations") requests, listed above)"; }
+  pass "audit log: $examined writes by ServiceAccounts of $ns examined, 0 outside $ns (reviews excluded: ${AUDIT_REVIEW_RESOURCES[*]})"
 }
