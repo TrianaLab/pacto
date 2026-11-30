@@ -1,8 +1,10 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { route, pageKey, viewKey, legacyHref, AREAS, type Area } from './router.ts';
 
+const PORTED = { ...AREAS };
+
 describe('the port router', () => {
-  afterEach(() => { for (const k of Object.keys(AREAS)) delete AREAS[k]; });
+  afterEach(() => { for (const k of Object.keys(AREAS)) delete AREAS[k]; Object.assign(AREAS, PORTED); });
 
   it('canonicalises an empty or broken address to Home', () => {
     for (const h of ['', '#', '#/undefined', '#null']) expect(route(h)).toEqual({ kind: 'redirect', to: '#/' });
@@ -32,6 +34,13 @@ describe('the port router', () => {
     AREAS.delivery = load;
     const r = route('#/delivery/history?q=a');
     expect(r).toMatchObject({ kind: 'area', key: '/delivery', load });
+  });
+
+  it('routes the catalog to its area and lands a golden paths list on the Offerings tab', () => {
+    expect(route('#/offerings?tab=golden-paths')).toMatchObject({ kind: 'area', key: '/offerings' });
+    expect(route('#/golden-paths/http-service/create')).toMatchObject({ kind: 'area', key: '/golden-paths/http-service/create' });
+    expect(route('#/golden-paths')).toEqual({ kind: 'redirect', to: '#/offerings?tab=golden-paths' });
+    expect(route('#/fleet/golden-paths')).toEqual({ kind: 'redirect', to: '#/offerings?tab=golden-paths' });
   });
 
   it('keys a page without its pins and drill', () => {

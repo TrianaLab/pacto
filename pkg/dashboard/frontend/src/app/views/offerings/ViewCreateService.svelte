@@ -1,0 +1,133 @@
+<script lang="ts">
+  // The mockup's viewCreateService(): the first contract of a new service from a declared golden path, under your
+  // identity. Publish asks the server for the plan (fleet-create-service), then publishes it signed by a fresh login or,
+  // where the host has no signing login, saves it as a draft a person signs later (fleet-create-service-accept). Every
+  // refusal shows with its code. The commands and the Code view are the server's.
+  import { untrack } from 'svelte';
+  import Fig from '../../kit/Fig.svelte';
+  import Crumb from '../../kit/Crumb.svelte';
+  import Cli from '../../kit/Cli.svelte';
+  import Station from '../../kit/Station.svelte';
+  import PageHeader from '../../PageHeader.svelte';
+  import BuiltBy from './BuiltBy.svelte';
+  import AgentPrompt from '../../AgentPrompt.svelte';
+  import { promptOf } from '../../kit/prompts.ts';
+  import { withQ } from '../../kit/kit.ts';
+  import { toast, type CodeSpec } from '../../ui.svelte.ts';
+  import { scope } from '../../kit/scope.ts';
+  import { api, type CreateServiceAnswer, type CreateServiceAcceptAnswer } from '../../../lib/api.ts';
+  import { createFieldError } from '../../../lib/createService.ts';
+  import { hostSignsIn, signIn } from '../../../lib/session.svelte.ts';
+  import { zip } from '../../../lib/zip.ts';
+  import { sigOf, type GoldenPath } from '../../data/api/offerings.ts';
+  import type { Route } from '../../router.ts';
+
+  let { gp, name, route }: { gp: GoldenPath | null; name: string; route: Route } = $props();
+  const t = $derived(gp?.d.service.template);
+  const ver = $derived(gp?.d.service.currentRevision?.version ?? '');
+  const sig = $derived(sigOf(t?.signature?.status));
+  const crumbs: [string, string?][] = [['Offerings', '#/offerings'], ['Golden paths', withQ('#/offerings', { tab: 'golden-paths' })], ['Create service']];
+
+  let svc = $state('');
+  let owner = $state(untrack(() => scope.teams[0] ?? ''));
+  let namespace = $state('');
+  let repository = $state('');
+  let busy = $state(false);
+  let error = $state('');
+  let plan = $state<CreateServiceAnswer | null>(null);
+  let done = $state<CreateServiceAcceptAnswer | null>(null);
+  const field = $derived(createFieldError(svc.trim(), owner.trim(), namespace.trim()));
+  const refusals = $derived([...(plan?.refusal ? [plan.refusal] : []), ...(plan?.refusals ?? [])]);
+  const code = $derived<CodeSpec | null>(!gp ? null : plan?.plan?.contract.text
+    ? { title: plan.plan.service, ref: plan.plan.bundleRepo, cmd: plan.plan.initCli, mcp: 'pacto_create_service', files: [{ name: 'pacto.yaml', kind: 'contract of the new service', text: plan.plan.contract.text }] }
+    : gp.contract && t?.instantiate ? { title: gp.d.entity.label, ref: t.instantiate.ref, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, files: [{ name: 'pacto.yaml', kind: 'golden path contract', text: gp.contract }] } : null);
+
+  const ap = $derived(t?.instantiate ? promptOf({ kind: 'new service', name: svc.trim() || 'my-service', goal: `Create a new service from the golden path ${gp!.d.entity.label} ${ver}`, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, ev: [`golden path ${gp!.d.entity.label} ${ver}, ${sig}`, ...(t.requirements.items ?? []).map((r) => `requests ${r.offering}`)], steps: ['Ask for the service name and the owning team.', 'Run the command with the golden path reference.', 'A person publishes the first contract; CI publishes every change after it.'] }) : null);
+  const inputs = () => ({ path: gp!.d.entity.key, name: svc.trim(), owner: owner.trim() || undefined, namespace: namespace.trim(), repository: repository.trim() || undefined });
+  const keep = (intent: string) => `pacto-create:${intent}`;
+
+  async function ask(intentDigest?: string) {
+    plan = await api.fleetCreateService({ ...inputs(), intentDigest });
+    return plan;
+  }
+  async function write(mode: 'sign' | 'draft', p: CreateServiceAnswer) {
+    const out = await api.fleetCreateServiceAccept({ ...inputs(), revision: p.plan?.revision, intentDigest: p.plan?.intentDigest, mode });
+    if (out.refusal?.code === 'PlanStale' && out.plan) { plan = out.plan; error = 'The plan changed since you read it. Read it and publish again'; return; }
+    if (out.refusal || out.refusals?.length) { plan = { ...p, refusal: out.refusal, refusals: out.refusals }; return; }
+    done = out;
+  }
+  async function run(f: () => Promise<void>) {
+    if (busy) return;
+    busy = true;
+    error = '';
+    try { await f(); } catch (e) { error = (e as Error).message || 'Pacto did not answer'; } finally { busy = false; }
+  }
+
+  // Publish: the plan, then the write it allows. A fresh signing login leaves the page and comes back with ?signed.
+  const publish = () => run(async () => {
+    if (field.field) { error = field.message; return; }
+    done = null;
+    const p = await ask();
+    if (!p.plan?.intentDigest || p.refusal || p.refusals?.length) return;
+    if (!p.write.available) { error = p.write.reason || 'This dashboard cannot write the service; run the command below instead'; return; }
+    if (p.signing.mode !== 'fresh-login') return write('draft', p);
+    const back = `#/golden-paths/${encodeURIComponent(name)}/create?signed=${encodeURIComponent(p.plan.intentDigest)}`;
+    try { sessionStorage.setItem(keep(p.plan.intentDigest), JSON.stringify({ svc, owner, namespace, repository })); } catch { /* the person fills the form again */ }
+    if (hostSignsIn()) signIn(back, true);
+    else if (p.signTicket) location.assign(`/auth/sign?ticket=${encodeURIComponent(p.signTicket)}&return=${encodeURIComponent(location.pathname + back)}`);
+    else error = p.signing.reason || 'Signing needs a sign-in with the identity provider';
+  });
+
+  // Back from the signing login: the inputs kept for that intent, planned again and signed when the plan still matches.
+  $effect(() => {
+    const signed = route.query.get('signed');
+    if (!signed || !gp) return;
+    untrack(() => run(async () => {
+      let kept: { svc: string; owner: string; namespace: string; repository: string } | null = null;
+      try { kept = JSON.parse(sessionStorage.getItem(keep(signed)) || 'null'); } catch { kept = null; }
+      if (!kept) return;
+      ({ svc, owner, namespace, repository } = kept);
+      const p = await ask(signed);
+      if (!p.signedIn) { error = 'Your signing login expired or was used: publish and sign again'; return; }
+      if (p.plan?.intentDigest !== signed) { error = 'The plan changed while you signed in, so publish and sign again'; return; }
+      await write('sign', p);
+      try { sessionStorage.removeItem(keep(signed)); } catch { /* nothing kept */ }
+    }));
+  });
+
+  // Download zip: the files the plan generates, without publishing anything.
+  const download = () => run(async () => {
+    if (field.field) { error = field.message; return; }
+    const files = done?.files?.length ? done.files : (await ask()).plan?.files ?? [];
+    if (!files.length) { toast('Pacto returned no files for this plan'); return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([zip(files) as BlobPart], { type: 'application/zip' }));
+    a.download = `${svc.trim()}.zip`;
+    a.click();
+    toast('Downloaded the generated repository as a zip');
+  });
+</script>
+
+{#if !gp || !t}
+  <Crumb parts={crumbs} />
+  <div class="empty"><b>No golden path named {name}</b><span>It is not declared, or you cannot see it. Inferred golden paths are never offered by Create service.</span><a class="btn" href={withQ('#/offerings', { tab: 'golden-paths' })}>Back to golden paths</a></div>
+{:else if done}
+  <Crumb parts={crumbs} />
+  <PageHeader title="Create a service" {code} />
+  <BuiltBy />
+  <section class="peak"><h2><span class="g g-ok" aria-hidden="true">✓</span> {plan?.plan?.service ?? svc} 0.1.0 {done.draft ? 'is saved as a draft' : 'is declared'}</h2><p>Created from {gp.d.entity.label} {ver}; {#if done.published}its contract is in <span class="mono">{done.published}</span>{done.signed ? ', signed by you' : ''}{:else if done.draft}a person signs the draft before it publishes{/if}. Nothing is delivered yet.{#if done.appearsWithin}{' '}The fleet shows it within {done.appearsWithin}.{/if}</p><div class="actions">{#if done.acceptUrl}<a class="btn primary" href={done.acceptUrl}>Review the draft</a>{:else}<a class="btn primary" href="#/services/{encodeURIComponent(plan?.plan?.service ?? svc)}">Open {plan?.plan?.service ?? svc}</a>{/if}{#if done.files?.length}<button type="button" class="btn" onclick={download}>Download zip</button>{/if}<a class="btn" href="#/golden-paths/{encodeURIComponent(name)}">Back to {gp.d.entity.label}</a></div></section>
+  <Cli s={done.initCli || plan?.plan?.initCli || t.instantiate?.cli || ''} mcp="pacto_create_service" />
+{:else}
+  <Crumb parts={crumbs} />
+  <PageHeader title="Create a service" {code} />
+  <BuiltBy />
+  <Fig question="What will exist after you publish?" answer="The first contract of a new service, under your identity: declared at 0.1.0 with nothing delivered.">
+    <div class="flow"><Station name="{gp.d.entity.label} {ver}" sub="golden path · {sig}" state={sig === 'signed' ? 'ok' : 'unknown'} /><span class="arrow"></span><Station name="{svc.trim() || 'your service'} 0.1.0" sub="contract in {plan?.plan?.bundleRepo || repository.trim() || 'the registry'}" state="inferred" /><span class="arrow dash"></span><Station name="Stages" sub="nothing delivered yet" state="unknown" /></div>
+  </Fig>
+  <div class="card"><div class="form"><label class="fld"><span>Golden path</span><select><option>{gp.d.entity.label} {ver} ({sig})</option></select></label><label class="fld"><span>Name</span><input bind:value={svc} autocomplete="off" spellcheck="false" placeholder="my-service"></label><label class="fld"><span>Owner</span><input bind:value={owner} autocomplete="off" spellcheck="false" placeholder="your team"><small>You must belong to it</small></label><label class="fld"><span>Namespace</span><input bind:value={namespace} autocomplete="off" spellcheck="false" placeholder="where you are reviewed"><small>Pacto reviews your right to create services there</small></label><label class="fld"><span>Repository</span><input bind:value={repository} autocomplete="off" spellcheck="false" placeholder="the registry and the service name"></label></div><dl class="kv gp-where"><dt>Generates</dt><dd>{(t.plugins ?? []).map((p) => p.name).join(', ') || 'the contract only'}</dd><dt>Requests</dt><dd>{(t.requirements.items ?? []).map((r) => r.offering).join(', ') || 'no offering'}</dd></dl>
+    {#if error}<p class="callout warn" role="alert">{error}</p>{/if}
+    {#if refusals.length}<ul class="callout warn" role="alert">{#each refusals as r, i (i)}<li><b class="mono">{r.code}</b> {r.message}{#if r.closest}{' '}(closest: {r.closest}){/if}</li>{/each}</ul>{/if}
+    <div class="actions" style="margin-top:var(--sp-3)"><button class="btn primary" type="button" data-gpub="1" disabled={busy} onclick={publish}>Publish 0.1.0</button><button class="btn" type="button" disabled={busy} onclick={download}>Download zip</button>{#if ap}<AgentPrompt spec={ap} />{/if}</div></div>
+  <details class="md"><summary>Start from your terminal instead</summary><pre class="code">{t.instantiate?.cli ?? ''}</pre></details>
+  <Cli s={t.instantiate?.cli ?? ''} mcp={t.instantiate?.mcp} />
+{/if}

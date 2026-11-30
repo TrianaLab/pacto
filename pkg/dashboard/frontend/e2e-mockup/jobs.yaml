@@ -158,7 +158,7 @@ jobs:
     routes: [build, offerings, services]
     names: [invoices, kafka-topic, us-west]
     globals: [F, mGet]
-    real: 'offerings and golden paths read from /api/fleet answers through the page'
+    real: 'offerings and golden paths read from /api/fleet answers through the page (M7: the Offerings cards, the Use an offering picker and its search); a drafted or published block joining the catalog, and the starter offerings a demo cannot have (http-route, certificate, dns-record, oidc-auth, vcluster, bucket, queue), are arrives-with expectations until 510-S10 /api/block/*'
   - job: cv-test
     file: cv-test.mjs
     class: mock-only
@@ -187,7 +187,7 @@ jobs:
     routes: [golden-paths, metrics, offerings, services]
     names: [go-http-postgres, invoices]
     globals: [ladderOf, mGet, orgLadder]
-    real: 'claims read from the fleet entity answers'
+    real: 'claims read from the fleet entity answers; the request steps after Choices (contract change, impact, publish, applied, evidence) are arrives-with expectations until 510-S10 /api/block/plan, and ladderOf/orgLadder figures until 515-S13 environments'
   - job: src-test
     file: src-test.mjs
     class: data-bound
