@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -349,5 +350,21 @@ func TestPublisherReadsEvidenceURLPerPublish(t *testing.T) {
 	p.attempt(context.Background())
 	if s := fetch(t, cfg); len(s.Sources) != 3 || s.Evidence == nil {
 		t.Fatalf("on: snapshot %+v", s)
+	}
+}
+
+// TestForOperatorLeavesVerdictUnset: the operator has no impact read of its
+// own yet, so the production publisher sets no Verdict and a declared
+// Application the Pacto plugin rendered cleanly reads unverified, never clear.
+// The change that wires the operator's impact read replaces this test.
+func TestForOperatorLeavesVerdictUnset(t *testing.T) {
+	p := forOperator(t, operatorConfig(t, newTestRegistry(t), adoptionReader()))
+	if p.Verdict != nil {
+		t.Fatal("the production publisher sets a Verdict: replace this test with one that pins it")
+	}
+	p.listed = map[core.DeclaredObject]time.Time{payApp: at("09:30")}
+	a, ok := p.adoption(context.Background(), core.KindApplication, gatedApp(pactoPlugin, "2026-11-17T09:45:00Z"), nil, "x")
+	if !ok || a.Gate != core.GateVerdictUnverified {
+		t.Fatalf("%+v", a)
 	}
 }

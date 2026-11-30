@@ -118,6 +118,8 @@ func ForOperator(cfg Config) (manager.Runnable, error) {
 		Namespaces: cfg.Watched, OnPush: cfg.OnPush, Mode: targetsMode(referrersProbe(repo, cfg.ClusterID)),
 		EvidenceURL: cfg.EvidenceURL, OwnerPolicy: cfg.OwnerPolicy, Linked: cfg.Linked, Requests: cfg.Requests,
 		RecorderKey: cfg.RecorderKey, StreamsRepository: cfg.StreamsRepository, HTTP: &http.Client{Timeout: 10 * time.Second},
+		// Verdict stays nil until the operator has its own impact read (see
+		// TargetPublisher.Verdict): no declared Application reads clear.
 		GateSelector: gate, GateNamespaceSelector: nsGate,
 		Now: time.Now, Interval: core.TargetSnapshotInterval, Log: log}, nil
 }
