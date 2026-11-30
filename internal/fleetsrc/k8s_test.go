@@ -794,3 +794,31 @@ func TestK8sCRDRowNamespaceList(t *testing.T) {
 		t.Errorf("row repeats the scope limitation its source states: %+v", row.Limitations)
 	}
 }
+
+// Under profile observe the operator reconciles no Pacto, so a status an
+// earlier profile left reads unknown, with the limitation that says why.
+func TestObserveProfileLeavesPactoVerdictUnknown(t *testing.T) {
+	list := `{"items":[{"metadata":{"name":"payments","namespace":"prod"},"status":{
+	  "contractStatus":"Compliant","readiness":{"score":90,"minScore":80,"passing":true},
+	  "contract":{"serviceName":"payments","resolvedRef":"ghcr.io/acme/payments:1.0.0"}}}]}`
+	for _, observe := range []bool{false, true} {
+		s := NewK8sSource("prod-cluster", nil, &fakeK8sClient{
+			disc: &k8sclient.CRDDiscovery{Found: true, ResourceName: "pactos"}, listData: []byte(list),
+		}, nil).WithObserveProfile(observe)
+		col, err := s.Collect(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		tg := col.Targets[0]
+		marked := slices.ContainsFunc(tg.Limitations, func(l fleet.Limitation) bool {
+			return l.Code == fleet.LimitationObserveProfile && l.Source == "prod-cluster" &&
+				l.Message == "profile observe evaluates no contract: use profile default"
+		})
+		switch {
+		case observe && (tg.Compliance != "" || tg.Readiness != nil || !marked):
+			t.Errorf("observe: compliance %q readiness %v limitations %+v", tg.Compliance, tg.Readiness, tg.Limitations)
+		case !observe && (tg.Compliance != "Compliant" || tg.Readiness == nil || marked):
+			t.Errorf("default: compliance %q readiness %v limitations %+v", tg.Compliance, tg.Readiness, tg.Limitations)
+		}
+	}
+}

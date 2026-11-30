@@ -31,6 +31,7 @@ type K8sSource struct {
 	cluster    *fleet.Cluster // nil when the cluster identity could not be read
 	client     k8sclient.K8sClient
 	namespaces []string // sorted, deduplicated; empty means all namespaces
+	observe    bool     // the cluster's operator runs under profile observe
 }
 
 // NewK8sSource returns a live cluster source reading Pacto CRs in namespaces
@@ -39,6 +40,15 @@ type K8sSource struct {
 // unknown.
 func NewK8sSource(id string, cluster *fleet.Cluster, client k8sclient.K8sClient, namespaces []string) *K8sSource {
 	return &K8sSource{id: cmp.Or(id, "k8s"), cluster: cluster, client: client, namespaces: normalizeNamespaces(namespaces)}
+}
+
+// WithObserveProfile says the cluster's operator runs under profile observe: it
+// reconciles no Pacto, so every Pacto reads unknown with
+// [fleet.LimitationObserveProfile], whatever an earlier profile left in its
+// status.
+func (s *K8sSource) WithObserveProfile(observe bool) *K8sSource {
+	s.observe = observe
+	return s
 }
 
 // ContractRefs returns the contract references the Pacto CRs in namespaces
@@ -225,6 +235,11 @@ func (s *K8sSource) collectList(data []byte, resource string, col *fleet.Collect
 			t.Limitations = s.runtimeLimitations(v, t.ReconciledAt)
 		} else if c := item.Status.Contract; c != nil && c.ServiceName != "" {
 			t.Limitations = unreadableLimitations(s.id, c.ServiceName)
+		}
+		if s.observe {
+			t.Compliance, t.Readiness = "", nil
+			t.Limitations = append(t.Limitations, fleet.Limitation{Code: fleet.LimitationObserveProfile, Source: s.id,
+				Message: "profile observe evaluates no contract: use profile default"})
 		}
 		col.Targets = append(col.Targets, t)
 	}

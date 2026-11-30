@@ -496,6 +496,9 @@ const (
 	// Kubernetes source reads no declared target there; its workloads show as
 	// inferred services.
 	LimitationPactoCRDNotInstalled = "PACTO_CRD_NOT_INSTALLED"
+	// LimitationObserveProfile: the operator runs under profile observe and
+	// evaluates no contract, so a Pacto's verdict is unknown.
+	LimitationObserveProfile = "OBSERVE_PROFILE"
 	// LimitationInferredServicesCapped: a source reported more than
 	// MaxInferredServices workloads; the rest were not read.
 	LimitationInferredServicesCapped = "INFERRED_SERVICES_CAPPED"

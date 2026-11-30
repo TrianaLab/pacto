@@ -37,6 +37,11 @@ type Config struct {
 	// Empty means cluster-wide (all namespaces). Inherited from the controller's --watch-namespaces flag.
 	WatchNamespaces []string
 
+	// ChartOwnsClusterRole says Helm rendered the pacto-dashboard ClusterRole and
+	// binding (profile observe): the reconciler then applies, prunes and deletes
+	// no cluster-scoped object.
+	ChartOwnsClusterRole bool
+
 	// OCISecrets is an optional list of Secret names (in the operator namespace) containing
 	// OCI registry credentials. Supports Opaque and kubernetes.io/dockerconfigjson secrets.
 	// When set, the operator reads all referenced secrets, merges credentials, and creates

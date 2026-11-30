@@ -42,6 +42,7 @@ import (
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	corev1client "k8s.io/client-go/kubernetes/typed/core/v1"
 	"k8s.io/client-go/rest"
+	"k8s.io/client-go/tools/record"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
@@ -174,8 +175,10 @@ type options struct {
 	nodeAgentPublishInterval time.Duration
 	nodeAgentResources       component.Resources
 
-	registry     string
-	profile      string
+	registry string
+	profile  string
+	// profiles is --profile parsed once in main.
+	profiles     []string
 	hubURL       string
 	hubCAFile    string
 	inventory    detection.InventoryConfig
@@ -507,9 +510,10 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 		"How often each node agent publishes its node's NodeRuntimeObservation.")
 	bindResourceFlags(fs, &o.nodeAgentResources, "node-agent", "node agent")
 	fs.StringVar(&o.profile, "profile", "default",
-		"Installation profile the chart rendered (default, hardened, idp or hardened,idp); "+
-			"advertised in the detected ConfigMap; under idp it also runs the Envoy Gateway, cert-manager and "+
-			"external-dns installer.")
+		"Installation profile the chart rendered (default, hardened, idp, observe, hardened,idp or "+
+			"hardened,observe); advertised in the detected ConfigMap; under idp it also runs the Envoy Gateway, "+
+			"cert-manager and external-dns installer, and under observe the operator writes nothing outside its "+
+			"namespace.")
 	fs.StringVar(&o.registry, "registry", "",
 		"The installation registry (host/path): Pacto publishes the target snapshot and inferred contracts under it "+
 			"and pushes nowhere else; empty turns those features off.")
@@ -656,6 +660,7 @@ func main() {
 
 	// The dashboard and the Evidence Server are always deployed to the operator's own namespace; the node
 	// agent to its own (--node-agent-namespace).
+	var err error
 	operatorNamespace := os.Getenv("POD_NAMESPACE")
 	if operatorNamespace == "" {
 		setupLog.Error(nil, "POD_NAMESPACE environment variable must be set (use the downward API)")
@@ -663,6 +668,10 @@ func main() {
 	}
 	// The kernel evidence namespace defaults to the managed node agent's.
 	o.kernelEvidenceNamespace = cmp.Or(o.kernelEvidenceNamespace, o.nodeAgentNamespace)
+	if o.profiles, err = detection.ParseProfile(o.profile); err != nil {
+		setupLog.Error(err, "Invalid --profile")
+		os.Exit(1)
+	}
 
 	mgr, err := newManager(&o)
 	if err != nil {
@@ -693,10 +702,9 @@ func main() {
 	}
 
 	pactoReconciler := &controller.PactoReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
-		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder()
-		Recorder:                          mgr.GetEventRecorderFor("pacto-controller"),
+		Client:                            mgr.GetClient(),
+		Scheme:                            mgr.GetScheme(),
+		Recorder:                          eventRecorder(mgr, &o, "pacto-controller"),
 		Loader:                            contractLoader,
 		StabilizationWindow:               o.stabilizationWindow,
 		MetricsObservation:                o.metricsObservation,
@@ -712,24 +720,8 @@ func main() {
 		GatewayLogs:                       gatewayLogs(o.egressGatewayLogs, mgr.GetConfig()),
 		Owners:                            owners,
 	}
-	if err := pactoReconciler.SetupWithManager(mgr); err != nil {
-		setupLog.Error(err, "Failed to create controller", "controller", "Pacto")
-		os.Exit(1)
-	}
-
-	// Tag mirroring runs on its own ticker rather than inside Reconcile: it costs a
-	// registry ListTags plus a Load per tag, and Reconcile fires on every write to
-	// every watched workload.
-	if err := mgr.Add(&controller.RevisionMirror{Reconciler: pactoReconciler}); err != nil {
-		setupLog.Error(err, "Failed to add revision mirror")
-		os.Exit(1)
-	}
-	addStorageMigration(mgr, o.namespaces)
-	addIdpInstalls(mgr, &o, operatorNamespace)
-	// +kubebuilder:scaffold:builder
-
-	if err := addComponents(mgr, &o, operatorNamespace, publishKeychain, keychain, pactoReconciler); err != nil {
-		setupLog.Error(err, "Failed to set up the managed components")
+	if err := registerControllers(mgr, &o, operatorNamespace, publishKeychain, keychain, pactoReconciler); err != nil {
+		setupLog.Error(err, "Failed to set up the controllers")
 		os.Exit(1)
 	}
 
@@ -747,6 +739,44 @@ func main() {
 		setupLog.Error(err, "Failed to run manager")
 		os.Exit(1)
 	}
+}
+
+// readOnly reports whether the profile holds observe: the operator then registers no controller, recorder
+// or reconciler that writes outside its own namespace. Every skip reads this one answer.
+func (o *options) readOnly() bool { return slices.Contains(o.profiles, "observe") }
+
+// eventRecorder is the manager's recorder for name, and under profile observe one that records nothing: an
+// Event is a write, and the observe ClusterRole grants none.
+func eventRecorder(mgr ctrl.Manager, o *options, name string) record.EventRecorder {
+	if o.readOnly() {
+		return &record.FakeRecorder{} // nil Events: every event is dropped
+	}
+	//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder()
+	return mgr.GetEventRecorderFor(name)
+}
+
+// registerControllers registers the Pacto controller, its revision mirror, the storage migration, the idp
+// installs and the managed components. rec is built either way: the linker judges linked workloads through it.
+// kc is the target snapshot publisher's keychain, loaderKC the contract loader's.
+func registerControllers(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC authn.Keychain,
+	rec *controller.PactoReconciler) error {
+	// Profile observe: reconciling a Pacto writes its status, its PactoRevisions and Events in the Pacto's
+	// namespace, and the storage migration rewrites stored objects and CRD status.
+	if !o.readOnly() {
+		if err := rec.SetupWithManager(mgr); err != nil {
+			return fmt.Errorf("failed to create the Pacto controller: %w", err)
+		}
+		// Tag mirroring runs on its own ticker rather than inside Reconcile: it costs a
+		// registry ListTags plus a Load per tag, and Reconcile fires on every write to
+		// every watched workload.
+		if err := mgr.Add(&controller.RevisionMirror{Reconciler: rec}); err != nil {
+			return fmt.Errorf("failed to add the revision mirror: %w", err)
+		}
+		addStorageMigration(mgr, o.namespaces)
+	}
+	addIdpInstalls(mgr, o, namespace)
+	// +kubebuilder:scaffold:builder
+	return addComponents(mgr, o, namespace, kc, loaderKC, rec)
 }
 
 // newManager builds the controller manager: metrics server, leader election, health probes and the cache.
@@ -937,6 +967,8 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 		TrustedRootConfigMap:  o.dashboardDeclare.TrustedRootConfigMap,
 		Registry:              o.dashboardDeclare.Registry,
 		DeclareRegistrySecret: o.dashboardDeclare.DeclareRegistrySecret,
+		// Profile observe: Helm rendered the dashboard's ClusterRole, so the reconciler applies and prunes none.
+		ChartOwnsClusterRole: o.readOnly(),
 	}
 	if d != nil {
 		d.Installation = inst
@@ -965,8 +997,7 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 		APIReader: mgr.GetAPIReader(),
 		Scheme:    mgr.GetScheme(),
 		Config:    dashCfg,
-		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder()
-		Recorder: mgr.GetEventRecorderFor("pacto-dashboard"),
+		Recorder:  eventRecorder(mgr, o, "pacto-dashboard"),
 	}); err != nil {
 		return fmt.Errorf("failed to add dashboard reconciler: %w", err)
 	}
@@ -996,12 +1027,15 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 		Config:    evidenceCfg,
 		Gate:      gate,
 		Adapter:   adapter,
-		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder()
-		Recorder: mgr.GetEventRecorderFor("pacto-evidence"),
+		Recorder:  eventRecorder(mgr, o, "pacto-evidence"),
 	}); err != nil {
 		return fmt.Errorf("failed to add evidence reconciler: %w", err)
 	}
 
+	if o.readOnly() {
+		// Profile observe: even off, the node agent reconciler deletes what it left in its own namespace.
+		return nil
+	}
 	return addNodeAgent(mgr, o, namespace)
 }
 
@@ -1080,9 +1114,8 @@ func bindIdpInstallFlags(fs *flag.FlagSet, i *idpinstalls.Installer) {
 // hardened), so a value turned off still removes its HelmRelease. It needs the operator's fullname, which names
 // its objects.
 func addIdpInstalls(mgr ctrl.Manager, o *options, namespace string) {
-	profiles, _ := detection.ParseProfile(o.profile)
 	fullname := os.Getenv("OPERATOR_DEPLOYMENT_NAME")
-	if !slices.Contains(profiles, "idp") || slices.Contains(profiles, "hardened") || fullname == "" {
+	if !slices.Contains(o.profiles, "idp") || slices.Contains(o.profiles, "hardened") || fullname == "" {
 		return
 	}
 	i := &o.idpInstalls
@@ -1217,8 +1250,7 @@ func addNodeAgent(mgr ctrl.Manager, o *options, namespace string) error {
 		APIReader: mgr.GetAPIReader(),
 		Scheme:    mgr.GetScheme(),
 		Config:    nodeAgentCfg,
-		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder()
-		Recorder: mgr.GetEventRecorderFor("pacto-node-agent"),
+		Recorder:  eventRecorder(mgr, o, "pacto-node-agent"),
 	}); err != nil {
 		return fmt.Errorf("failed to add node agent reconciler: %w", err)
 	}
@@ -1252,11 +1284,8 @@ func addPublishers(mgr ctrl.Manager, o *options, namespace string, ident kubeclu
 	if err != nil {
 		return nil, nil, err
 	}
-	profiles, err := detection.ParseProfile(o.profile)
-	if err != nil {
-		return nil, nil, err
-	}
-	inst := &detect.Installation{Profile: profiles, ChartVersion: o.chartVersion, Member: o.hubURL != "",
+	inst := &detect.Installation{Profile: o.profiles, Namespace: namespace, ChartVersion: o.chartVersion,
+		Member:  o.hubURL != "",
 		Allowed: allowedAd(o.allowed)}
 	// The publisher starts after setup, so it reads intake as addIntake left it: nil while requests are off.
 	var intake *member.Intake
@@ -1284,7 +1313,8 @@ func allowedAd(l *pvalidation.AllowedLists) *detect.AllowedAd {
 // intake, nil while requests are off.
 func addIntake(mgr ctrl.Manager, o *options, ident kubecluster.Identity, key ed25519.PrivateKey,
 	kc authn.Keychain) (*member.Intake, error) {
-	if !o.memberRequests {
+	if !o.memberRequests || o.readOnly() {
+		// Profile observe: the intake writes Operations in the namespaces it serves.
 		return nil, nil
 	}
 	if key == nil {

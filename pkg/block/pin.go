@@ -18,7 +18,7 @@ const ProfilePlatform = "idp"
 
 // Profiles are the installation profiles the chart accepts; an
 // installation names one or more, comma separated.
-var Profiles = []string{"default", "hardened", ProfilePlatform}
+var Profiles = []string{"default", "hardened", ProfilePlatform, "observe"}
 
 // ProfileError is why profile, one or more installation profiles comma
 // separated, names none of Profiles: "" when every name is one (or it is

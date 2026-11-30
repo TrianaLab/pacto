@@ -103,9 +103,10 @@ func TestInstallationRoundTripsAndIsBounded(t *testing.T) {
 func TestInstallationIsCleaned(t *testing.T) {
 	long, dirty := strings.Repeat("é", MaxRunes+10), "a\u202eb"
 	big := installation(&PushResult{Ref: long, Error: dirty})
-	big.Registry, big.SnapshotKeyID = long, dirty
+	big.Registry, big.SnapshotKeyID, big.Namespace = long, dirty, dirty
 	res, err := Decode(mustJSON(t, Result{SchemaVersion: SchemaVersion, Installation: big}))
 	if err != nil || len([]rune(res.Installation.Registry)) != MaxRunes || res.Installation.SnapshotKeyID != "ab" ||
+		res.Installation.Namespace != "ab" ||
 		len([]rune(res.Installation.LastPush.Ref)) != MaxRunes || res.Installation.LastPush.Error != "ab" {
 		t.Errorf("installation not cleaned: %+v, %v", res.Installation, err)
 	}
@@ -188,6 +189,20 @@ func TestInstallationRowWithoutRegistryIsComplete(t *testing.T) {
 	if r.Evidence != "profile default; no registry value: the operator pushes nothing" || r.Status != fleet.SourceAvailable ||
 		r.Details != nil || r.Limitations != nil || r.Provenance != fleet.ProvenanceDeclared || r.ClusterID != "uid" || r.UsedFor[0] != profileUsedFor {
 		t.Errorf("installation row = %+v", r)
+	}
+}
+
+// Under profile observe the row says the operator reads only, and names its
+// namespace when the operator advertises it.
+func TestInstallationRowNamesObserve(t *testing.T) {
+	for ns, want := range map[string]string{
+		"pacto": "profile hardened, observe: read-only, writes nothing outside pacto; no registry value: the operator pushes nothing",
+		"":      "profile hardened, observe: read-only, writes nothing outside its namespace; no registry value: the operator pushes nothing",
+	} {
+		inst := &Installation{Profile: []string{"hardened", "observe"}, Namespace: ns}
+		if r := row(t, ProviderRows(Result{AsOf: asOf, Installation: inst}, "detection", asOf), "installation"); r.Evidence != want {
+			t.Errorf("evidence = %q, want %q", r.Evidence, want)
+		}
 	}
 }
 

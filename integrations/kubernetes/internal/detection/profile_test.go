@@ -24,7 +24,11 @@ func TestParseProfile(t *testing.T) {
 		{in: "idp,hardened", want: []string{"hardened", "idp"}},
 		{in: "idp,idp", want: []string{"idp"}},
 		{in: " hardened , ", want: []string{"hardened"}},
-		{in: "secure", err: "profile takes default, hardened or idp: got secure"},
+		{in: "observe", want: []string{"observe"}},
+		{in: "observe,hardened", want: []string{"hardened", "observe"}},
+		{in: "secure", err: "profile takes default, hardened, idp or observe: got secure"},
+		{in: "observe,idp", err: "profile observe is read-only and idp turns delivery on: choose one"},
+		{in: "default,observe", err: "profile default stands alone"},
 		{in: "default,idp", err: "profile default stands alone"},
 	} {
 		got, err := ParseProfile(tc.in)

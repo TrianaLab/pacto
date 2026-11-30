@@ -116,13 +116,6 @@ func TestHubURLNeedsRegistry(t *testing.T) {
 	}
 }
 
-func TestAddInstallationRefusesBadProfile(t *testing.T) {
-	o, rec := &options{profile: "nope"}, &controller.PactoReconciler{}
-	if _, _, err := addPublishers(newFakeManager(), o, "pacto", testIdent, nil, nil, nil, rec); err == nil {
-		t.Fatal("an unknown profile stops the operator")
-	}
-}
-
 // Detection writes the evidence and recorder rows only under profile idp.
 func TestIDPPiecesOnlyUnderIDP(t *testing.T) {
 	if idpPieces(&detect.Installation{Profile: []string{"default"}}, nil, false, "", nil, namespaceGuard{}) != nil {
