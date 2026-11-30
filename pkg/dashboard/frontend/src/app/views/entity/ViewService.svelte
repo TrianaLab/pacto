@@ -34,6 +34,8 @@
   const TT = (c: string) => (c === 'Compliant' ? 'ok' : c === 'NonCompliant' || c === 'Invalid' ? 'err' : c === 'Warning' ? 'warn' : 'unknown');
   const nComp = (c: string) => m.targets.filter((t) => t.comp === c).length;
   const declared = $derived(m.completeness.filter(([, s]) => s === 'declared').length);
+  // one drill per cause: every gap opens the same story, so only the first gap's glyph carries it (two 24 px marks in a row overlap)
+  const firstGap = $derived(m.completeness.find(([, s]) => s !== 'declared')?.[0]);
   const depNode = (d: ServiceModel['deps'][number]): FocusNode => d.unresolved
     ? { label: d.name, sub: 'unresolved', tone: 'err', edge: { label: 'unresolved', style: 'dash', tone: 'err' } }
     : d.ext ? { label: d.name, sub: 'external system', tone: 'reference', ent: 'ext:' + d.name, href: detailHref('ext', d.name), edge: { label: d.required ? 'calls out' : 'optional', style: d.required ? 'solid' : 'dash' } }
@@ -63,7 +65,7 @@
     <PagedList items={Ts} key="tgp" per={12} label="targets">{#snippet row(t)}<li><span class="k"><a href="#/targets/{t.key.split('/').map(encodeURIComponent).join('/')}" title={t.key}>{t.name}</a></span><span>{t.ns} on {t.cluster}</span><span><Sw status={TT(t.comp)} word={STATE_WORD[t.comp] ?? 'unknown'} /></span><span></span><span class="sub"></span></li>{/snippet}</PagedList>
   </Sec>
   <Sec id="s-comp" title="Contract completeness" summary="{declared} of {m.completeness.length} sections declared">
-    <p><a href="#/services/{encodeURIComponent(m.name)}/contract">Open the contract</a></p><div class="ringwrap"><Ring parts={m.completeness} /><ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{s === 'missing' ? 'warn' : s === 'declared' ? 'ok' : 'unknown'}" data-drill={s !== 'declared' ? `gap:${m.name}` : undefined}>{s === 'missing' ? '▲' : s === 'declared' ? '✓' : '?'}</span>{k} <span class="more">{s}</span></li>{/each}</ul></div>
+    <p><a href="#/services/{encodeURIComponent(m.name)}/contract">Open the contract</a></p><div class="ringwrap"><Ring parts={m.completeness} /><ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{s === 'missing' ? 'warn' : s === 'declared' ? 'ok' : 'unknown'}" data-drill={k === firstGap ? `gap:${m.name}` : undefined}>{s === 'missing' ? '▲' : s === 'declared' ? '✓' : '?'}</span>{k} <span class="more">{s}</span></li>{/each}</ul></div>
   </Sec>
   <Sec id="s-ev" title="Evidence" summary="{m.sources.length} sources · {m.capabilities.length} capabilities">
     <h3 class="h4">Sources <span class="more">{m.sources.length}</span></h3><div class="chips">{#each m.sources as s (s.key)}<a class="chipl" href={detailHref('src', s.key)} data-ent="src:{s.key}"><span class="g g-{s.status === 'available' ? 'ok' : s.status === 'partial' ? 'warn' : 'unknown'}">{s.status === 'available' ? '✓' : s.status === 'partial' ? '▲' : '?'}</span>{s.key}</a>{/each}</div><h3 class="h4">Capabilities <span class="more">{m.capabilities.length}</span></h3><div class="chips">{#each m.capabilities as c (c)}<span class="chipl">{c}</span>{/each}</div>

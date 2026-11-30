@@ -29,6 +29,8 @@
   const p = $derived(q());
   const anyQ = (...ks: string[]) => ks.some((k) => p.get(k));
   const declared = $derived(m.completeness.filter(([, s]) => s === 'declared').length);
+  // one drill per cause: every gap opens the same story, so only the first gap's glyph carries it (two 24 px marks in a row overlap)
+  const firstGap = $derived(m.completeness.find(([, s]) => s === 'missing')?.[0]);
   const nOps = $derived(m.ifaces.reduce((a, i) => a + (i.ops ?? 0), 0));
   const capped = (arr: FocusNode[], more: string): FocusNode[] => (arr.length > 7 ? arr.slice(0, 6).concat([{ label: `${arr.length - 6} more`, sub: more, tone: 'none', more: true, href: withQ(pathOf(), { table: '1' }) }]) : arr);
   const spec = $derived({
@@ -54,7 +56,7 @@
 {#if !m.valid && errs.length}<div class="banner err"><Sw status="err" word="invalid" /> {plural(errs.length, 'error')}. <a href="{withQ(pathOf(), { vfp: '' })}#c-validation">First finding: {errs[0].message}</a></div>{/if}
 <Fig question="What does {m.name} {m.version} offer, and what does it need?" {answer}>
   <Focus {spec} />
-  {#snippet aside()}<div class="ringwrap"><Ring parts={m.completeness} /></div><ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{s === 'missing' ? 'warn' : s === 'declared' ? 'ok' : 'unknown'}" data-drill={s === 'missing' ? `gap:${m.name}` : undefined}>{s === 'missing' ? '▲' : s === 'declared' ? '✓' : '?'}</span><a href="#{SEC[k] ?? 'c-meta'}">{k}</a> <Pmk prov={s === 'declared' ? 'declared' : 'inferred'} worded={false} /><span class="more">{s}</span></li>{/each}</ul><p class="more">{declared} of {m.completeness.length} sections declared. Completeness counts what the contract declares; whether readiness passes is part of Contract valid above.</p>{/snippet}
+  {#snippet aside()}<div class="ringwrap"><Ring parts={m.completeness} /></div><ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{s === 'missing' ? 'warn' : s === 'declared' ? 'ok' : 'unknown'}" data-drill={s === 'missing' && k === firstGap ? `gap:${m.name}` : undefined}>{s === 'missing' ? '▲' : s === 'declared' ? '✓' : '?'}</span><a href="#{SEC[k] ?? 'c-meta'}">{k}</a> <Pmk prov={s === 'declared' ? 'declared' : 'inferred'} worded={false} /><span class="more">{s}</span></li>{/each}</ul><p class="more">{declared} of {m.completeness.length} sections declared. Completeness counts what the contract declares; whether readiness passes is part of Contract valid above.</p>{/snippet}
 </Fig>
 {#if m.history}<Fig question="How has this contract changed over time?" answer="{plural(m.history.revisions, 'revision')}; {steps.filter((s) => s.class === 'breaking').length} breaking (✕) among the ones read.{m.history.completeness === 'partial' ? ' Partial: a missing revision is unknown.' : ''}" key={false}>
   <div class="vrow" role="list">{#each steps as h (h.key)}{@const t = TONE[h.class] ?? 'ok'}<span class="vlink vl2-{t}" role="listitem"><span class="g g-{t}" title="{h.class}{h.reason ? ': ' + h.reason : ''}">{G[t]}</span></span><span class="vs2 {h.version === m.version ? 'on' : ''}"><a class="vstep2" data-ver={h.version} href="#/services/{encodeURIComponent(m.name)}/v/{h.version}" title="{h.version}{h.digest ? ' · ' + h.digest : ''}"><b>{h.version}</b>{#if h.digest}<span class="more mono">{h.digest.slice(0, 15)}</span>{/if}</a></span>{/each}</div>
