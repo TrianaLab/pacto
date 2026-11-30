@@ -394,15 +394,18 @@ conclude_auto() {
   [ "$(field "$APP_NS" "$1" plan.floor.human)" != true ] || fail "$1 asked a person: $(plan_of "$1")"
   [ "$(outcome "$APP_NS" "$1")" = Succeeded/Unverified ] || fail "$1 concluded $(outcome "$APP_NS" "$1"), want Succeeded/Unverified: $(field "$APP_NS" "$1" reason)"
 }
-# settle OP — wait for OP to conclude, carol approving it once when it is
-# held: the step it belongs to proves something else.
+# settle OP — wait for OP to conclude, carol approving each hold once: the
+# step it belongs to proves something else. An operation can be held twice,
+# before it applies (a pre gate Unknown) and after (VerifyUnknown), and each
+# hold asks its own question.
 settle() {
-  local i
+  local i question approved=""
   for i in $(seq 1 80); do
     concluded "$APP_NS" "$1" && return 0
-    if held "$APP_NS" "$1" && [ -z "$(kubectl -n "$APP_NS" get approvals.delivery.pacto.trianalab.io -o json | jq -r --arg o "$1" '.items[] | select(.spec.operation == $o) | .metadata.name')" ]; then
-      echo "  $1 is held ($(field "$APP_NS" "$1" question)): carol approves"
+    if held "$APP_NS" "$1" && question="$(field "$APP_NS" "$1" question)" && [ "$question" != "$approved" ]; then
+      echo "  $1 is held ($question): carol approves"
       approve "$1"
+      approved="$question"
     fi
     [ "$i" = 80 ] || sleep 3
   done
