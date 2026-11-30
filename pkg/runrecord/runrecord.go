@@ -147,6 +147,8 @@ type Record struct {
 	RecordedAt time.Time `json:"recordedAt"`
 	// Repository is the CI repository, only when asked for.
 	Repository string `json:"repository,omitempty"`
+	// Ref is the CI ref the run checked, only when asked for.
+	Ref string `json:"ref,omitempty"`
 	// CIRunURL is the CI run's URL, only when asked for.
 	CIRunURL string `json:"ciRunUrl,omitempty"`
 	// Environment is the CI environment name, only when asked for, or the

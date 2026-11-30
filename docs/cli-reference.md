@@ -649,7 +649,7 @@ pacto ci [root] [flags]
       --registry string                    registry the services publish to, for example ghcr.io/acme; default from the installation advertisement or the CI platform
       --root stringArray                   contract root whose whole dependency closure joins the snapshot: a local bundle path or an oci:// reference (repeatable)
       --sign-key string                    with --publish: sign the services whose contract declares no publish section with this cosign key file instead of keyless
-      --stats-context string               comma-separated context to include in the run record: repository, run-url, environment=<name>; nothing is included unless named
+      --stats-context string               comma-separated context to include in the run record: repository, run-url, ref, environment=<name>; nothing is included unless named
       --stats-file string                  write the run record to this file for pacto stats publish, replacing the record it holds, so give each command its own file; default $PACTO_STATS_FILE
       --stats-registry string              publish an unsigned run record (statistics, never evidence) to this repository, for example ghcr.io/acme/pacto-stats; default $PACTO_STATS_REGISTRY
       --target-snapshot stringArray        signed target snapshot(s) to read targets from: an oci:// pacto-targets repository, or :cluster-<uid> tags or digests to pin the clusters CI expects (repeatable); pacto impact, pacto ci and pacto_impact on a stdio pacto mcp also take auto (the default: derived from the provider ref) and off
@@ -1555,7 +1555,7 @@ pacto diff <old> <new> [flags]
       --new-values stringArray   values file to merge into the new contract (can be repeated)
       --old-set stringArray      set a value on the old contract (e.g. --old-set service.version=1.0.0)
       --old-values stringArray   values file to merge into the old contract (can be repeated)
-      --stats-context string     comma-separated context to include in the run record: repository, run-url, environment=<name>; nothing is included unless named
+      --stats-context string     comma-separated context to include in the run record: repository, run-url, ref, environment=<name>; nothing is included unless named
       --stats-file string        write the run record to this file for pacto stats publish, replacing the record it holds, so give each command its own file; default $PACTO_STATS_FILE
       --stats-registry string    publish an unsigned run record (statistics, never evidence) to this repository, for example ghcr.io/acme/pacto-stats; default $PACTO_STATS_REGISTRY
 ```
@@ -2455,7 +2455,7 @@ pacto impact <old> <new> | --running <new> | --unavailable <service> | --removed
       --removed string                  what happens if this service (a fleet service key, or a name only one domain holds) is removed; offering:<name> asks it of every provider of an offering
       --root stringArray                contract root whose whole dependency closure joins the snapshot: a local bundle path or an oci:// reference (repeatable)
       --running[=true|false]            judge <new> against the revisions of its service that run on known targets instead of an <old> revision; a running revision with the new digest is not a baseline; with no running revision only consumers' ranges are checked
-      --stats-context string            comma-separated context to include in the run record: repository, run-url, environment=<name>; nothing is included unless named
+      --stats-context string            comma-separated context to include in the run record: repository, run-url, ref, environment=<name>; nothing is included unless named
       --stats-file string               write the run record to this file for pacto stats publish, replacing the record it holds, so give each command its own file; default $PACTO_STATS_FILE
       --stats-registry string           publish an unsigned run record (statistics, never evidence) to this repository, for example ghcr.io/acme/pacto-stats; default $PACTO_STATS_REGISTRY
       --target-snapshot stringArray     signed target snapshot(s) to read targets from: an oci:// pacto-targets repository, or :cluster-<uid> tags or digests to pin the clusters CI expects (repeatable); pacto impact, pacto ci and pacto_impact on a stdio pacto mcp also take auto (the default: derived from the provider ref) and off
@@ -3011,7 +3011,7 @@ pacto publish [dir] [flags]
       --revision string                    source revision stamped on every artifact (default: the git commit of the contract directory, which must have no uncommitted changes)
       --set stringArray                    set a contract value (e.g. --set service.version=2.0.0)
       --sign-key string                    with no publish section: sign with this cosign key file instead of keyless
-      --stats-context string               comma-separated context to include in the run record: repository, run-url, environment=<name>; nothing is included unless named
+      --stats-context string               comma-separated context to include in the run record: repository, run-url, ref, environment=<name>; nothing is included unless named
       --stats-file string                  write the run record to this file for pacto stats publish, replacing the record it holds, so give each command its own file; default $PACTO_STATS_FILE
       --stats-registry string              publish an unsigned run record (statistics, never evidence) to this repository, for example ghcr.io/acme/pacto-stats; default $PACTO_STATS_REGISTRY
       --values stringArray                 values file to merge into the contract (can be repeated; last wins)

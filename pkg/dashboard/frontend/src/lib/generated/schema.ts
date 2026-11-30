@@ -4045,6 +4045,8 @@ export interface components {
             signer?: string;
             /** @description The commit an accepted, verified CI signer's certificate was issued for */
             signerCommit?: string;
+            /** @description The ref an accepted, verified CI signer's certificate attests */
+            signerRef?: string;
             /** @description The source repository an accepted, verified CI signer's certificate attests */
             signerRepository?: string;
             /** @enum {string} */
@@ -10313,6 +10315,7 @@ export interface components {
             reason?: string;
             /** Format: date-time */
             recordedAt: string;
+            ref?: string;
             repository?: string;
             service: string;
             serviceDomain?: string;
