@@ -19,6 +19,11 @@ const out = []; const ok = (c, m) => out.push((c ? 'ok   ' : 'FAIL ') + m);
 // REAL=1 opens each route's `dashboard:` hash (the mockup scheme with demo names) instead of its `mock:` hash.
 // This file is the master now; e2e/parity-map.yaml is the retiring Svelte-side copy and is no longer compared.
 const HASH = ENV.REAL ? 'dashboard' : 'mock';
+// a landmark names the mockup's entities in its heading (h2:Who does invoices break, ...) and an action in its name (Details
+// of bucket): with REAL=1 each word or path segment that is a mockup name reads as its demo name (names.mjs), so both are
+// compared with the page that draws the demo's data
+const { N } = await import('./names.mjs');
+const mark = (m) => (ENV.REAL && m ? m.split(' ').map((t) => t.replace(/^([\w.@/-]+?)([,?:;!]*)$/, (_, w, p) => w.split('/').map((x) => N[x] ?? x).join('/') + p)).join(' ') : m);
 const ids = map.routes.map((r) => r.id);
 ok(new Set(ids).size === ids.length, 'route ids are unique');
 
@@ -35,21 +40,21 @@ const probe = (W) => {
 
 const b = await chromium.launch();
 const ctx = async () => { const c = await b.newContext({ viewport: map.viewport }); await memServe(c); return c; };
-{ const c = await ctx(); const p = await c.newPage(); await p.goto(BASE + '#/'); await p.waitForTimeout(1000);
+{ const c = await ctx(); const p = await c.newPage(); await p.goto(BASE + '#/'); await ENV.booted(p); await p.waitForTimeout(1000);
   const side = await p.$$eval('.side a[data-route]', (a) => a.map((x) => (x.querySelector('.nl')?.textContent || '').trim()));
   ok(side.join('|') === map.sidebar.join('|'), `sidebar ${side.join(', ')}`); await c.close(); }
 
 for (const r of map.routes) {
   if (only && !only.includes(r.id)) continue;
   const c = await ctx(); const p = await c.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  await p.goto(BASE + r[HASH]); await p.waitForTimeout(1000);
+  await p.goto(BASE + r[HASH]); await ENV.booted(p); await p.waitForTimeout(1000);
   const s = await p.evaluate(probe, map.viewport.width);
   const keys = [...new Set(s.hs.map((h) => h.key))];
-  const want = r.landmarks.map((l) => l.mock);
+  const want = r.landmarks.map((l) => mark(l.mock));
   ok(keys.join('|') === want.join('|'), `${r.id}: headings in order are exactly the landmarks${keys.join('|') === want.join('|') ? '' : ` (mockup: ${keys.join(' | ')})`}`);
-  const at = (id) => s.hs.find((h) => h.key === r.landmarks.find((l) => l.id === id)?.mock);
+  const at = (id) => s.hs.find((h) => h.key === mark(r.landmarks.find((l) => l.id === id)?.mock));
   for (const l of r.landmarks) {
-    const hits = s.hs.filter((h) => h.key === l.mock);
+    const hits = s.hs.filter((h) => h.key === mark(l.mock));
     ok(hits.length === (l.count ?? 1), `${r.id} ${l.id}: count ${hits.length}`);
     if (hits.length) ok((hits[0].top < s.H) === l.aboveFold, `${r.id} ${l.id}: aboveFold ${l.aboveFold} (top ${Math.round(hits[0].top)})`);
   }
@@ -57,8 +62,8 @@ for (const r of map.routes) {
     const [a, , z] = rel.split(' '); const A = at(a), Z = at(z);
     ok(!!A && !!Z && Math.abs(A.top - Z.top) < 30 && Z.left - A.left > 150, `${r.id}: ${rel}`);
   }
-  for (const a of r.actions ?? []) {
-    const hit = a.endsWith('…') ? s.btn.some((t) => t.startsWith(a.slice(0, -1))) : s.btn.includes(a);
+  for (const a0 of r.actions ?? []) {
+    const a = mark(a0); const hit = a.endsWith('…') ? s.btn.some((t) => t.startsWith(a.slice(0, -1))) : s.btn.includes(a);
     ok(hit, `${r.id}: action "${a}"`);
   }
   ok(!errs.length, `${r.id}: no page errors ${errs.slice(0, 1).join('')}`);

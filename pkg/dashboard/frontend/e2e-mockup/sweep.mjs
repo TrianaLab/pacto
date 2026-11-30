@@ -17,7 +17,7 @@ const mk = async () => { const c = await b.newContext({ viewport: { width: 1440,
   const p = await c.newPage(); p.on('pageerror', (e) => errs.push(e.message)); p.on('popup', (pp) => pp.close());
   const g0 = p.goto.bind(p); p.goto = async (u, o) => { for (let i = 0; ; i++) { try { return await g0(u, { timeout: 20000, ...o }); } catch (e) { if (i === 3 || !isReset(e)) throw e; await new Promise((r) => setTimeout(r, 400)); } } }; // retry a connection reset only
   return p; };
-const bad = []; let clicks = 0;
+const bad = []; const skipped = []; let clicks = 0;
 const bogus = (h) => h === '#' || /^#\/?(undefined|null)(\?|$)/.test(h);
 async function check(p, where, what, before) {
   const h = await p.evaluate(() => location.hash); const nf = await p.evaluate(() => /Nothing at this address/.test(document.querySelector('#app')?.textContent || '') && document.querySelector('#v-app').classList.contains('on'));
@@ -27,7 +27,7 @@ async function check(p, where, what, before) {
 }
 const work = pages.map((pg, i) => [pg, pg ? null : pages[i - 1]]); let wi = 0;
 await Promise.all(Array.from({ length: +process.env.P || 8 }, async () => { const p = await mk(); while (wi < work.length) { let [pg, src0] = work[wi++];
-  if (!pg) { const src = src0; await p.goto(BASE + src); await p.waitForTimeout(700); pg = await p.$eval(`.view.on a[href^="${src.includes('repos') ? '#/repositories/' : '#/owners/'}"]`, (a) => a.getAttribute('href')); }
+  if (!pg) { const src = src0; await p.goto(BASE + src); await ENV.booted(p); await p.waitForTimeout(700); pg = await p.$eval(`.view.on a[href^="${src.includes('repos') ? '#/repositories/' : '#/owners/'}"]`, (a) => a.getAttribute('href')).catch(() => null); if (!pg) { skipped.push(src); continue; } } /* a list that arrives with another story (repositories: 508-S9) has no row to open */
   const url = BASE + pg; await p.goto(url); await p.evaluate(() => window.__settle(150, 2500));
   await p.evaluate(() => { window.__badHash = ''; addEventListener('hashchange', () => { if (location.hash === '' && location.href.endsWith('#') || /^#\/?(undefined|null)(\?|$)/.test(location.hash)) window.__badHash = location.href.split('#')[1] ?? '#'; }); });
   const n = await p.$$eval(SEL, (els) => els.filter((e) => e.closest('.view.on, #me-queue, #me-bar, .topbar, .side, #ctx') && e.getClientRects().length && !/^(https?:|mailto:|slack:)/.test(e.getAttribute('href') || '')).length);
@@ -50,5 +50,5 @@ await Promise.all(Array.from({ length: +process.env.P || 8 }, async () => { cons
   if (await p.isVisible('#cv')) for (let k = 0; k < 16; k++) { const box = await p.locator('#cv').boundingBox(); const before = await p.evaluate(() => location.hash); await p.mouse.click(box.x + box.width * (0.15 + 0.7 * ((k % 4) / 3)), box.y + box.height * (0.15 + 0.7 * (Math.floor(k / 4) / 3))); clicks++; await p.waitForTimeout(250); if (await check(p, pg, `map click ${k}`, before)) { await p.goto(url); await p.waitForTimeout(900); } }
   console.log(pg, 'clicked', done, 'of', n);
 } }));
-console.log(`\nclicks: ${clicks}\nBAD (${bad.length}):\n${[...new Set(bad)].join('\n') || 'none'}\npage errors: ${[...new Set(errs)].slice(0, 8).join(' | ') || 'none'}`);
+console.log(`\nclicks: ${clicks}\nBAD (${bad.length}):\n${[...new Set(bad)].join('\n') || 'none'}\npage errors: ${[...new Set(errs)].slice(0, 8).join(' | ') || 'none'}${skipped.length ? `\nno row to open on: ${skipped.join(' ')}` : ''}`);
 await b.close(); process.exit(bad.length || errs.length ? 1 : 0); /* a page error is a defect too */
