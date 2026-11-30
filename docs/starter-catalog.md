@@ -16,7 +16,7 @@ list.
 
 | Entry | Kind | What a consumer gets |
 |---|---|---|
-| `postgresql` | offering | A PostgreSQL database run by CloudNativePG, with point-in-time recovery into a bucket |
+| `postgresql` | offering | A PostgreSQL database run by CloudNativePG or Amazon RDS, picked per environment, with point-in-time recovery |
 | `bucket` | offering | An S3-compatible bucket |
 | `queue` | offering | A NATS JetStream queue |
 | `http-route` | offering | An HTTP or HTTPS route through the Gateway API; see [Expose a service over HTTPS](expose-a-service.md) |
@@ -37,9 +37,11 @@ list.
 Each offering comes with a Crossplane Configuration package: an XRD and
 Compositions that compose Kubernetes objects in the consumer's namespace
 through provider-agnostic Crossplane functions, with no Crossplane provider
-and no credential. Some compose another project's objects, so that project
-must run: CloudNativePG for `postgresql`, the Gateway API and Envoy Gateway
-for `http-route` and `oidc-auth`, cert-manager for `certificate`,
+and no stored credential. The one exception is the `rds` producer of
+`postgresql`, which an environment picks and which needs the Crossplane AWS
+RDS provider signed in by workload identity. Some compose another project's
+objects, so that project must run: CloudNativePG for `postgresql`, the
+Gateway API and Envoy Gateway for `http-route` and `oidc-auth`, cert-manager for `certificate`,
 external-dns for `dns-record`, Flux for `vcluster` and `cache`, External Secrets
 Operator for `secrets-store`, agent-sandbox for `agent-sandbox`, the
 OpenTelemetry Operator for `observability`, Velero for `backup` and Envoy
