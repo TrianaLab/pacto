@@ -563,6 +563,51 @@
         }
       }
     },
+    "blocks": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The publishers and catalogs this installation trusts for building blocks, rendered into the ConfigMap <fullname>-blocks.",
+      "properties": {
+        "publishers": {
+          "type": "array",
+          "maxItems": 32,
+          "description": "Publishers whose blocks are accepted on import: {identity, issuer} keyless or {key} a PEM public key. Empty trusts no publisher.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "identity": { "type": "string", "minLength": 1, "maxLength": 512, "pattern": "^[^\\x00-\\x1f\\x7f]+$" },
+              "issuer": { "type": "string", "minLength": 1, "maxLength": 512, "pattern": "^[^\\x00-\\x1f\\x7f]+$" },
+              "key": { "type": "string", "maxLength": 8192, "pattern": "^-----BEGIN PUBLIC KEY-----" }
+            },
+            "oneOf": [
+              { "required": ["identity", "issuer"], "not": { "required": ["key"] } },
+              { "required": ["key"], "not": { "anyOf": [{ "required": ["identity"] }, { "required": ["issuer"] }] } }
+            ]
+          }
+        },
+        "catalogs": {
+          "type": "array",
+          "maxItems": 16,
+          "description": "Catalogs blocks are listed from: {name, ref, identity, issuer}; each entry is still judged by publishers.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "ref", "identity", "issuer"],
+            "properties": {
+              "name": { "type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$" },
+              "ref": {
+                "type": "string",
+                "maxLength": 512,
+                "pattern": "^(oci://)?[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?(@sha256:[a-f0-9]{64})?$"
+              },
+              "identity": { "type": "string", "minLength": 1, "maxLength": 512, "pattern": "^[^\\x00-\\x1f\\x7f]+$" },
+              "issuer": { "type": "string", "minLength": 1, "maxLength": 512, "pattern": "^[^\\x00-\\x1f\\x7f]+$" }
+            }
+          }
+        }
+      }
+    },
     "registryPullSecret": {
       "type": "string",
       "description": "namespace/name of an existing Secret that authenticates to registry; the chart grants get on that Secret only.",

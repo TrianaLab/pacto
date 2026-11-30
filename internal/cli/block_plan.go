@@ -27,6 +27,8 @@ import (
 // the change (start, values) and the caller (registry, cluster, signer).
 type blockArgs struct {
 	start, values, valuesJSON, output string
+	// trustFile is the trust list --trust-file names.
+	trustFile string
 	// block is the reference of the block an edit's values fill, action
 	// what the change does to the block.
 	block, action string
@@ -71,6 +73,7 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.req.RepoMap, "repo-map", "", "with --pr, a YAML file mapping service names to {repository, folder}")
 	f.StringVar(&a.req.GitHost, "git-host", "", "with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)")
 	signerFlags(f, &a.req)
+	trustFileFlag(f, &a.trustFile)
 	f.StringVar(&a.catalog.Signer, "signer", "", "with catalog:, the keyless identity the catalog must be signed by (default: the Pacto release workflow)")
 	f.StringVar(&a.catalog.Issuer, "issuer", "", "with catalog:, the OIDC issuer of --signer (default: GitHub Actions)")
 	f.StringVar(&a.catalog.Trust, "trust", "", "with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $"+app.TrustEnv+")")
@@ -225,6 +228,9 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 		return bc, err
 	}
 	bc.Catalog = a.catalog
+	if bc.Facts, err = a.facts(cmd.Context(), svc); err != nil {
+		return app.BlockCaller{}, err
+	}
 	if c.Start.Name() == "golden-path" {
 		if bc.Declare.Create, err = a.goldenPathCreate(cmd, svc); err != nil {
 			return app.BlockCaller{}, err
@@ -241,6 +247,38 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 	}
 	bc.Accept = acc
 	return bc, nil
+}
+
+// trustFileFlag registers --trust-file on f, into *path.
+func trustFileFlag(f *pflag.FlagSet, path *string) {
+	f.StringVar(path, "trust-file", "", "a YAML file of the publishers and catalogs this installation trusts, in the shape of the chart's blocks values ({publishers, catalogs}), for use without a cluster")
+}
+
+// trustFacts are the facts --trust-file gives: the list, read whole, or
+// none when no file is named.
+func trustFacts(path string) (block.Facts, error) {
+	if path == "" {
+		return block.Facts{}, nil
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return block.Facts{}, refusal.New(refusal.ArgumentInvalid, "--trust-file", err.Error())
+	}
+	t, err := block.ParseTrust(raw)
+	if err != nil {
+		return block.Facts{}, refusal.New(refusal.ArgumentInvalid, "--trust-file", err.Error())
+	}
+	return block.Facts{Read: true, Trust: &t}, nil
+}
+
+// facts are the installation facts the change is judged with: the trust
+// list --trust-file names, else the advertisement of the installation
+// --detected names (unread when it is not read whole), else none.
+func (a *blockArgs) facts(ctx context.Context, svc *app.Service) (block.Facts, error) {
+	if a.trustFile != "" || a.req.Detected == "" {
+		return trustFacts(a.trustFile)
+	}
+	return app.InstallationFacts(svc.InstallationConfig(a.req.Detected)(ctx)), nil
 }
 
 // blockCallerFor is the BlockCaller change c runs with: req with the

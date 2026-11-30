@@ -64,7 +64,7 @@ func blockJSON(v *viper.Viper, output string) bool {
 
 func newBlockListCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	var q block.ListQuery
-	var kind, relation, output string
+	var kind, relation, output, trustFile string
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the blocks a registry's organization index holds, one page at a time",
@@ -81,6 +81,11 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			q.Kind, q.Relation = block.Kind(kind), block.Relation(relation)
+			facts, err := trustFacts(trustFile)
+			if err != nil {
+				return err
+			}
+			cmd.SetContext(app.WithBlockCaller(cmd.Context(), app.BlockCaller{Facts: facts}))
 			if q.Touched {
 				return listTouched(cmd, v, output, d.blockKernel(svc), q)
 			}
@@ -123,6 +128,7 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 	f.BoolVar(&q.Touched, "touched", false, "list the objects Pacto touches instead of blocks")
 	f.StringVar(&relation, "relation", "", "with --touched, list only this relation: managed, adopted, wrapped or observed")
 	f.StringVarP(&output, "output", "o", "text", "output: text or json")
+	trustFileFlag(f, &trustFile)
 	return cmd
 }
 
@@ -402,7 +408,11 @@ exits 1.`,
 				if len(args) == 0 {
 					return refusal.New(refusal.ArgumentInvalid, "<ref>", "name the block to test by its pinned reference, or a plan with --intent or --plan")
 				}
-				rep = d.blockKernel(svc).Test(cmd.Context(), block.ParseRef(args[0]), opts)
+				facts, err := a.facts(cmd.Context(), svc)
+				if err != nil {
+					return err
+				}
+				rep = d.blockKernel(svc).Test(app.WithBlockCaller(cmd.Context(), app.BlockCaller{Facts: facts}), block.ParseRef(args[0]), opts)
 			} else {
 				p, err := a.publishPlan(planFile, args)
 				if err != nil {

@@ -70,6 +70,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/scope"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/storagemigrate"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/targetsnapshot"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/detect"
@@ -181,7 +182,10 @@ type options struct {
 	inventory    detection.InventoryConfig
 	chartVersion string
 	// allowed are the installation's lists (--allowed-*), nil when none was given.
-	allowed              *pvalidation.AllowedLists
+	allowed *pvalidation.AllowedLists
+	// blocks is the trust list --blocks-file names (blocks.publishers and
+	// blocks.catalogs): empty, and still read, when none is given.
+	blocks               block.Trust
 	crossplaneOfferings  bool
 	adapter              adapterOptions
 	idpInstalls          idpinstalls.Installer
@@ -536,6 +540,16 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 		"The chart version this operator was installed with, advertised in the detected ConfigMap so a generated "+
 			"member install pins the same chart.")
 	delivery.BindAllowed(fs, &o.allowed)
+	fs.Func("blocks-file", "The trust list (blocks.yaml of the ConfigMap <fullname>-blocks): the publishers and catalogs "+
+		"this installation trusts, advertised in the detected ConfigMap. Without it no publisher is trusted.",
+		func(path string) error {
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			o.blocks, err = block.ParseTrust(raw)
+			return err
+		})
 	fs.BoolVar(&o.crossplaneOfferings, "crossplane-offerings", true,
 		"Push each Crossplane XRD as an inferred offering to <registry>/pacto-inferred/crossplane-<clusterID>/services. "+
 			"Needs --registry and a cluster-wide operator; the operator only reads XRDs and Compositions.")
@@ -1257,7 +1271,7 @@ func addPublishers(mgr ctrl.Manager, o *options, namespace string, ident kubeclu
 		return nil, nil, err
 	}
 	inst := &detect.Installation{Profile: profiles, ChartVersion: o.chartVersion, Member: o.hubURL != "",
-		Allowed: allowedAd(o.allowed)}
+		Allowed: allowedAd(o.allowed), Blocks: &o.blocks}
 	// The publisher starts after setup, so it reads intake as addIntake left it: nil while requests are off.
 	var intake *member.Intake
 	key, offerings, err := addTargetSnapshot(mgr, o, namespace, ident, evidenceURL, kc, inst, linked,

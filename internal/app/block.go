@@ -12,6 +12,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -23,7 +24,20 @@ import (
 // planners (service, offering, golden path), its registry and who uses a
 // block in the caller's fleet view.
 func (s *Service) BlockKernel() *block.Kernel {
-	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses})
+	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses,
+		Facts: func(ctx context.Context) block.Facts { return BlockCallerOf(ctx).Facts }})
+}
+
+// InstallationFacts are the block facts an installation's advertisement
+// gives: its trust list, read whole only from a detection read whole that
+// advertises one. A missing list (blocks.publishers and blocks.catalogs
+// empty) is an empty one, read; an unread detection or an operator that
+// advertises none leaves Read false, so an import waits for a person.
+func InstallationFacts(d *fleet.InstallationDeclared, st fleet.SourceState) block.Facts {
+	if d == nil || d.Trust == nil || st.Status != fleet.SourceAvailable {
+		return block.Facts{}
+	}
+	return block.Facts{Read: true, Trust: d.Trust}
 }
 
 // blockPlanners are the planners of the kinds this service plans, each a
@@ -41,6 +55,10 @@ type BlockCaller struct {
 	Accept  AcceptOptions
 	// Catalog is whose signature a catalog start's pack must carry.
 	Catalog CatalogSource
+	// Facts are the installation facts the kernel judges with (a trust
+	// file, or the advertisement of the installation --detected names):
+	// none when the surface read none.
+	Facts block.Facts
 	// Seen, when set, receives the engine's own plan and result, for a
 	// surface that prints them whole.
 	Seen *BlockSeen

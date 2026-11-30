@@ -157,8 +157,15 @@ const (
 	RequirementProducer = "producer"
 )
 
-// Trust is whose signatures the installation accepts on a block.
-type Trust struct{ Signers []string }
+// Trust is whose signatures the installation accepts on a block: Signers
+// for check 1, and the publishers and catalogs its settings list
+// (blocks.publishers, blocks.catalogs), read by [ParseTrust]. Empty
+// Publishers trusts no publisher: every import waits for a person.
+type Trust struct {
+	Signers    []string    `json:"-" yaml:"-"`
+	Publishers []Publisher `json:"publishers,omitempty" yaml:"publishers,omitempty"`
+	Catalogs   []Catalog   `json:"catalogs,omitempty" yaml:"catalogs,omitempty"`
+}
 
 // Provenance is who published a block and where it came from. Signer is
 // set only when the block's signature verified.

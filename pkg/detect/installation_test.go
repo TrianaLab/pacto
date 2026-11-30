@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
@@ -418,4 +419,35 @@ func mustEncode(t *testing.T, r Result) []byte {
 		t.Fatal(err)
 	}
 	return data
+}
+
+// TestInstallationBlocksRoundTrip: an advertised trust list survives Encode
+// and Decode and reaches the declared block as a copy; an empty list stays
+// an empty, read list; one that does not validate decodes as unread.
+func TestInstallationBlocksRoundTrip(t *testing.T) {
+	in := &block.Trust{Publishers: []block.Publisher{{Identity: "ana@acme.com", Issuer: "https://accounts.google.com"}},
+		Catalogs: []block.Catalog{{Name: "platform", Ref: "ghcr.io/acme/catalogs/platform:1.0.0", Identity: "ana@acme.com", Issuer: "https://accounts.google.com"}}}
+	res, err := Decode(mustEncode(t, Result{AsOf: asOf, Installation: &Installation{Blocks: in}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := res.Declared("x")
+	if d.Trust == nil || len(d.Trust.Publishers) != 1 || d.Trust.Catalogs[0].Name != "platform" {
+		t.Fatalf("trust = %+v", d.Trust)
+	}
+	d.Trust.Publishers[0].Identity = "changed"
+	if res.Installation.Blocks.Publishers[0].Identity != "ana@acme.com" {
+		t.Error("the declared block shares the advertisement's publishers")
+	}
+	if res, _ := Decode(mustEncode(t, Result{AsOf: asOf, Installation: &Installation{Blocks: &block.Trust{}}})); res.Installation.Blocks == nil {
+		t.Error("an empty advertised list decoded as unread")
+	}
+	bad := &block.Trust{Publishers: []block.Publisher{{Issuer: "https://accounts.google.com"}}}
+	inst := &Installation{Blocks: bad}
+	if res, _ := Decode(mustEncode(t, Result{AsOf: asOf, Installation: inst})); res.Installation.Blocks != nil || res.Declared("x").Trust != nil {
+		t.Errorf("an invalid list decoded as %+v", res.Installation.Blocks)
+	}
+	if inst.Blocks != bad {
+		t.Error("Encode changed the caller's installation")
+	}
 }

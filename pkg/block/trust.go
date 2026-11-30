@@ -1,0 +1,143 @@
+package block
+
+import (
+	"bytes"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"regexp"
+	"strings"
+	"unicode"
+
+	"gopkg.in/yaml.v3"
+)
+
+// The bounds of a trust list, charged before anything reads it.
+const (
+	MaxPublishers = 32
+	MaxCatalogs   = 16
+	// maxTrustField caps an identity, issuer, name or ref; maxTrustKey a
+	// PEM public key.
+	maxTrustField = 512
+	maxTrustKey   = 8 << 10
+)
+
+// Publisher is one publisher an installation trusts: a keyless identity
+// with its OIDC issuer, or a PEM public key.
+type Publisher struct {
+	Identity string `json:"identity,omitempty" yaml:"identity,omitempty"`
+	Issuer   string `json:"issuer,omitempty" yaml:"issuer,omitempty"`
+	Key      string `json:"key,omitempty" yaml:"key,omitempty"`
+}
+
+// Catalog is one catalog an installation reads: its name, its OCI
+// reference and the keyless identity and issuer its signature must carry.
+// A catalog is a list, never an authority: each entry is still judged by
+// the publishers.
+type Catalog struct {
+	Name     string `json:"name" yaml:"name"`
+	Ref      string `json:"ref" yaml:"ref"`
+	Identity string `json:"identity" yaml:"identity"`
+	Issuer   string `json:"issuer" yaml:"issuer"`
+}
+
+var (
+	dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+	// ociRef is host[:port]/path[:tag][@digest], with no scheme.
+	ociRef = regexp.MustCompile(`^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?(@sha256:[a-f0-9]{64})?$`)
+)
+
+// ParseTrust reads a trust list (the chart's blocks values, the operator's
+// blocks.yaml, --trust-file): strict, so an unknown key is refused, and
+// bounded. An empty document is an empty list, which trusts nobody.
+func ParseTrust(raw []byte) (Trust, error) {
+	var t Trust
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true)
+	if err := dec.Decode(&t); err != nil && !errors.Is(err, io.EOF) {
+		return Trust{}, fmt.Errorf("trust list: %w", err)
+	}
+	if err := t.Validate(); err != nil {
+		return Trust{}, err
+	}
+	return t, nil
+}
+
+// Validate refuses a trust list past its bounds or with an entry nobody
+// could judge by: a publisher with neither a keyless identity and issuer
+// nor a PEM public key (or with both), a catalog without a DNS-label name,
+// an OCI reference, an identity and an issuer, or a name twice.
+func (t Trust) Validate() error {
+	if len(t.Publishers) > MaxPublishers {
+		return fmt.Errorf("trust list: %d publishers, more than %d", len(t.Publishers), MaxPublishers)
+	}
+	if len(t.Catalogs) > MaxCatalogs {
+		return fmt.Errorf("trust list: %d catalogs, more than %d", len(t.Catalogs), MaxCatalogs)
+	}
+	for i, p := range t.Publishers {
+		if err := p.validate(); err != nil {
+			return fmt.Errorf("trust list: publishers[%d]: %w", i, err)
+		}
+	}
+	seen := map[string]bool{}
+	for i, c := range t.Catalogs {
+		if err := c.validate(); err != nil {
+			return fmt.Errorf("trust list: catalogs[%d]: %w", i, err)
+		}
+		if seen[c.Name] {
+			return fmt.Errorf("trust list: catalogs[%d]: name %q is listed twice", i, c.Name)
+		}
+		seen[c.Name] = true
+	}
+	return nil
+}
+
+func (p Publisher) validate() error {
+	keyless := p.Identity != "" || p.Issuer != ""
+	switch {
+	case keyless && p.Key != "":
+		return errors.New("names both a keyless identity and a key: give one")
+	case p.Key != "":
+		if len(p.Key) > maxTrustKey {
+			return fmt.Errorf("key is longer than %d bytes", maxTrustKey)
+		}
+		if b, _ := pem.Decode([]byte(p.Key)); b == nil || b.Type != "PUBLIC KEY" {
+			return errors.New("key is not a PEM public key")
+		}
+		return nil
+	case p.Identity == "" || p.Issuer == "":
+		return errors.New("needs an identity and its issuer, or a key")
+	}
+	return fields(map[string]string{"identity": p.Identity, "issuer": p.Issuer})
+}
+
+func (c Catalog) validate() error {
+	if err := fields(map[string]string{"name": c.Name, "ref": c.Ref, "identity": c.Identity, "issuer": c.Issuer}); err != nil {
+		return err
+	}
+	if !dnsLabel.MatchString(c.Name) {
+		return fmt.Errorf("name %q is not a DNS label", c.Name)
+	}
+	if !ociRef.MatchString(strings.TrimPrefix(c.Ref, "oci://")) {
+		return fmt.Errorf("ref %q is not an OCI reference", c.Ref)
+	}
+	return nil
+}
+
+// fields refuses an empty, overlong or control-character value.
+func fields(m map[string]string) error {
+	for _, k := range []string{"name", "ref", "identity", "issuer"} {
+		v, ok := m[k]
+		switch {
+		case !ok:
+		case v == "":
+			return fmt.Errorf("%s is empty", k)
+		case len(v) > maxTrustField:
+			return fmt.Errorf("%s is longer than %d bytes", k, maxTrustField)
+		case strings.ContainsFunc(v, unicode.IsControl):
+			return fmt.Errorf("%s holds a control character", k)
+		}
+	}
+	return nil
+}

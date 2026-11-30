@@ -615,8 +615,16 @@ func blockRows() []surfaceRow {
 		alike("block check", "", "", whyProfile, "profile"),
 		alike("block test", "", "", whyTestPlan, "accept", "action", "backstage-url", "block", "break", "call-window", "contribution-trust", "delivery-trust", "detected", "device", "dir", "environment-values", "folder", "from", "from-draft", "fulcio-url", "git-host", "intent", "issuer", "max-items", "namespace", "offering", "oidc-client-id", "oidc-issuer-url", "owner", "plan", "pr", "proposed", "registry", "rekor-url", "repo-map", "repository", "sandbox", "sign-key", "signer", "start", "timestamp-url", "trust", "trusted-root", "values", "values-json", "version"),
 		alike("block publish", "", "", why, "signer", "issuer", "trust"),
+		alike("block list", "", "", whyTrustFile, "trust-file"),
+		alike("block plan", "", "", whyTrustFile, "trust-file"),
+		alike("block publish", "", "", whyTrustFile, "trust-file"),
+		alike("block test", "", "", whyTrustFile, "trust-file"),
 	)
 }
+
+// whyTrustFile: a trust list read from the person's machine is a CLI-only,
+// offline input; MCP and the dashboard judge with the installation's own.
+const whyTrustFile = "a trust list on the person's machine, for use without a cluster: MCP and the dashboard judge with the list their installation advertises, and an agent never names whom to trust"
 
 // acceptRows map the dashboard accept routes and the accept edit of pacto
 // block plan and publish (no start): pacto_block_plan.accept, an empty
