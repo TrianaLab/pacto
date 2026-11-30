@@ -22,10 +22,12 @@ import (
 )
 
 // BlockKernel is the kernel every block goes through, with this service's
-// planners (service, offering, golden path), its registry and who uses a
-// block in the caller's fleet view.
+// planners (service, offering, golden path), its registry, who uses a
+// block in the caller's fleet view and the render of an offering that
+// hosts its producer.
 func (s *Service) BlockKernel() *block.Kernel {
-	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses})
+	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses,
+		Renderer: blockRenderer{}, Applier: blockApplier{}})
 }
 
 // blockPlanners are the planners of the kinds this service plans, each a
