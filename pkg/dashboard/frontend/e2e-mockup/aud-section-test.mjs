@@ -1,4 +1,5 @@
 import * as ENV from './env.mjs';
+import { realGate } from './real.mjs'; await realGate('aud-section-test'); // on the real build: the same behaviours read from the real page (M9)
 // aud-section: every entity view carries a compact Audit log section (Amendment 2026-11-29 of 600) and it never shows an event
 // about another object or outside the viewer's view. For each entity route: exactly one section; every row and Chain block is about
 // the object or its children (the expectation is derived from the route and the fleet data, never from the section itself);

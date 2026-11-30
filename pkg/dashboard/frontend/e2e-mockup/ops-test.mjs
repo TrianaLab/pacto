@@ -1,4 +1,5 @@
 import * as ENV from './env.mjs';
+import { arrivesGate } from './arrives.mjs'; await arrivesGate('ops-test'); // on the real build: the arrives-with expectations of jobs.yaml
 // Governed day-2 operations, break-glass, levels (observe / govern / platform + scope), the model starter and agent-service.
 const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
 const NM = ENV.NM;
