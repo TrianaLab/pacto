@@ -540,8 +540,8 @@ func claimRows() []surfaceRow {
 
 // offeringRows map pacto fleet offerings and the acceptance of an inferred
 // offering: pacto block plan offering/<name> --start inferred:<ref> is
-// pacto_block_plan with service offering:<name> (pacto_block_plan, the
-// declare <service> row).
+// pacto_block_plan with kind offering and start inferred (the
+// block plan <kind>[/<name>] row).
 func offeringRows() []surfaceRow {
 	const why = "pacto_fleet_entities and GET /api/fleet/entities list the inferred offerings with kind offering and declaration inferred (the fleet entities --declaration row)"
 	const whyPage = "pacto_fleet_entities and GET /api/fleet/entities page the same list (the fleet entities --limit and --offset rows)"
@@ -552,11 +552,11 @@ func offeringRows() []surfaceRow {
 		{"fleet offerings --offset", "", "", whyPage},
 		{"block plan --version", "", "", whyDash},
 		{"block plan --start", "", "", whyDash + "; the CLI names the contribution as --start inferred:<ref>"},
-		{"block plan --owner", "", "", "pacto_block_plan and the declare routes' body.owner, the claim --owner row, also name an offering's owner"},
+		{"block plan --owner", "", "", "pacto_block_plan and the declare routes' body.owner also name an offering's owner"},
 		{"block plan --detected", "", "", "stdio pacto_block_plan verifies with the server's own --detected; over HTTP the server's --detected is read with the caller's own cluster credentials"},
 		{"block plan --contribution-trust", "", "", "a third-party producer's grant is a file on the person's machine; pacto_block_plan and the dashboard verify with their detection and name this flag in the CLI a refusal prints"},
 		{"block plan --backstage-url", "", "", "the dashboard and HTTP MCP read the catalog the installation configured; stdio pacto_block_plan reads the server's own --backstage-url"},
-		{"", "", "POST /api/fleet/declare body.offeringAcceptance", "covered by pacto_block_plan: the dashboard's offering input holds the version, owner and registry declare --version, --owner and --registry name; the server takes --from from the viewer's fleet and --detected from its own"},
+		{"", "", "POST /api/fleet/declare body.offeringAcceptance", "covered by pacto_block_plan: the dashboard's offering input holds the version, owner and registry block plan --version, --owner and --registry name; the server takes --from from the viewer's fleet and --detected from its own"},
 		{"", "", "POST /api/fleet/declare/accept body.offeringAcceptance", "covered by pacto_block_plan: the accept route carries out the plan with the offering input it named"},
 	}
 }
@@ -1258,9 +1258,9 @@ func TestUsageErrorsEmitOneJSONDocument(t *testing.T) {
 // jsonRuns are the arguments TestEverySurfaceCommandEmitsOneJSONDocument runs
 // each mapped command with, offline: most of them fail (no cluster, no
 // registry), which is the case under test. A mapped command without an entry
-// fails the test, so the table is deny-by-default too.
+// fails the test, so the table is deny-by-default too, and an entry naming no
+// command fails it as well.
 var jsonRuns = map[string][]string{
-	"accept":                  {"--dry-run", "does-not-exist"},
 	"block check":             {"does-not-exist"},
 	"block get":               {"oci://127.0.0.1:1/acme/x:1.0.0"},
 	"block list":              {},
@@ -1270,8 +1270,6 @@ var jsonRuns = map[string][]string{
 	"ci":                      {"."},
 	"cluster list":            {"--registry", "127.0.0.1:1/acme/pacto-targets"},
 	"cluster install":         {"--from", "argocd", "--registry", "127.0.0.1:1/acme/pacto-targets"},
-	"claim":                   {"stripe", "--owner", "team-platform"},
-	"declare":                 {"invoices", "--dir", "/nonexistent"},
 	"delivery approve":        {"-n", "prod", "held"},
 	"delivery autonomy":       {},
 	"delivery blame":          {"--stage", "prod"},
@@ -1339,7 +1337,13 @@ func TestEverySurfaceCommandEmitsOneJSONDocument(t *testing.T) {
 		}
 	})
 	root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"}, defaultDeps())
-	for path, cmd := range commandTree(root) {
+	tree := commandTree(root)
+	for path := range jsonRuns {
+		if _, ok := tree[path]; !ok {
+			t.Errorf("jsonRuns names pacto %s, which is no command", path)
+		}
+	}
+	for path, cmd := range tree {
 		if _, excluded := excludedFromSurfaces[path]; excluded || !cmd.Runnable() {
 			continue
 		}

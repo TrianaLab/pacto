@@ -249,7 +249,7 @@ func printDeclareResult(w io.Writer, res *app.DeclareResult) {
 	}
 }
 
-// exportPR opens the pull request of a declare --pr run with the person's
+// exportPR opens the pull request of a block publish --pr run with the person's
 // own Git token: the host kind and the token are resolved before anything
 // is written, and the files committed are the exact ones written.
 type exportPR struct {
