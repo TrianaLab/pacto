@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -11,6 +12,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -40,7 +42,7 @@ func (r sandboxRegistry) Pull(ctx context.Context, ref string) (*contract.Bundle
 // sandboxFixture is the delivery fixture with a staging Stage of payments
 // beside its production one, the offering in the registry, and generated
 // Operation names.
-func sandboxFixture(t *testing.T) (*Delivery, func() []unstructured.Unstructured) {
+func sandboxFixture(t *testing.T) (*Delivery, func() []unstructured.Unstructured, *dynamicfake.FakeDynamicClient) {
 	t.Helper()
 	staging := obj(DeliveryGroup+"/v1", "Stage", "prod", "payments-staging", map[string]any{
 		"spec":   map[string]any{"service": map[string]any{"name": "payments"}, "environment": "staging", "applyRef": map[string]any{"name": "payments"}},
@@ -63,7 +65,7 @@ func sandboxFixture(t *testing.T) (*Delivery, func() []unstructured.Unstructured
 			t.Fatal(err)
 		}
 		return list.Items
-	}
+	}, c
 }
 
 func sandboxBlock() block.Block {
@@ -75,7 +77,7 @@ func sandboxBlock() block.Block {
 // the offering, the values and the expiry; in production it is refused
 // and nothing is proposed.
 func TestBlockSandboxProposesOperation(t *testing.T) {
-	d, ops := sandboxFixture(t)
+	d, ops, _ := sandboxFixture(t)
 	expires := d.Now().Add(block.SandboxTTL)
 	ctx := WithBlockCaller(context.Background(), BlockCaller{Sandbox: BlockSandbox{Delivery: d, Namespace: "prod", Stage: "payments-staging"}})
 	name, err := blockSandbox{}.Start(ctx, sandboxBlock(), map[string]any{"class": "small"}, expires)
@@ -107,7 +109,7 @@ func TestBlockSandboxProposesOperation(t *testing.T) {
 // TestBlockSandboxNeedsOfferingAndStage: only a published offering has a
 // sandbox, and it lands only on a Stage the caller names.
 func TestBlockSandboxNeedsOfferingAndStage(t *testing.T) {
-	d, _ := sandboxFixture(t)
+	d, _, c := sandboxFixture(t)
 	ctx := WithBlockCaller(context.Background(), BlockCaller{Sandbox: BlockSandbox{Delivery: d, Namespace: "prod", Stage: "payments-staging"}})
 	svc := sandboxBlock()
 	svc.Kind = block.KindService
@@ -121,6 +123,31 @@ func TestBlockSandboxNeedsOfferingAndStage(t *testing.T) {
 	}
 	if _, err := (blockSandbox{}).Start(context.Background(), sandboxBlock(), nil, d.Now()); err == nil || !strings.Contains(err.Error(), "--stage") {
 		t.Errorf("no Stage: %v", err)
+	}
+	// An offering with classes and no default, a Stage that is not there and
+	// a create the apiserver refuses each stop the start.
+	classes := sandboxBlock()
+	classes.Params = map[string]any{"properties": map[string]any{"class": map[string]any{"enum": []any{"small"}}}}
+	if _, err := (blockSandbox{}).Start(ctx, classes, nil, d.Now()); !strings.Contains(fmt.Sprint(err), "--class") {
+		t.Errorf("no class: %v", err)
+	}
+	missing := WithBlockCaller(context.Background(), BlockCaller{Sandbox: BlockSandbox{Delivery: d, Namespace: "prod", Stage: "nope"}})
+	if _, err := (blockSandbox{}).Start(missing, sandboxBlock(), nil, d.Now().Add(block.SandboxTTL)); err == nil {
+		t.Error("a missing Stage started a sandbox")
+	}
+	c.PrependReactor("create", "operations", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("apiserver down")
+	})
+	if _, err := (blockSandbox{}).Start(ctx, sandboxBlock(), nil, d.Now().Add(block.SandboxTTL)); err == nil || !strings.Contains(err.Error(), "apiserver down") {
+		t.Errorf("refused create: %v", err)
+	}
+}
+
+// TestBlockSandboxRejectedWithoutGate: a plan refused before any gate ran
+// is Refused with its conflicts.
+func TestBlockSandboxRejectedWithoutGate(t *testing.T) {
+	if r := rejected(delivery.Plan{Conflicts: []string{"a", "b"}}); r.Code != refusal.Refused || r.Message != "a; b" {
+		t.Fatalf("%+v", r)
 	}
 }
 
@@ -137,6 +164,9 @@ func TestBlockSandboxClass(t *testing.T) {
 	got, err := sandboxClass(b, given, "small")
 	if err != nil || got["class"] != "small" || got["version"] != "17" || given["class"] != nil {
 		t.Fatalf("%v %v %v", got, given, err)
+	}
+	if got, err := sandboxClass(b, nil, "small"); err != nil || got["class"] != "small" {
+		t.Fatalf("no values: %v %v", got, err)
 	}
 	if got, err := sandboxClass(b, map[string]any{"class": "large"}, ""); err != nil || got["class"] != "large" {
 		t.Fatalf("a default class: %v %v", got, err)
