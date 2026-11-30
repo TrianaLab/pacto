@@ -1,0 +1,114 @@
+// The kit is the approved mockup's builders as components: mounted with a case's inputs, each serialises to the markup
+// the mockup's own builder returned for them (kit.fixtures.json, recorded by scripts/mockup-fixtures.mjs). Markup a
+// builder took as an HTML string arrives here as a snippet; <x-raw> wraps it and the comparison unwraps it.
+import { describe, it, expect, afterEach } from 'vitest';
+import { mount, unmount, flushSync, createRawSnippet, type Component } from 'svelte';
+import fixtures from './kit.fixtures.json';
+import St from './St.svelte';
+import Pv from './Pv.svelte';
+import Crumb from './Crumb.svelte';
+import Tabs from './Tabs.svelte';
+import Cli from './Cli.svelte';
+import Stamp from './Stamp.svelte';
+import Pills from './Pills.svelte';
+import Strip from './Strip.svelte';
+import KeyRow from './KeyRow.svelte';
+import Station from './Station.svelte';
+import Bus from './Bus.svelte';
+import Term from './Term.svelte';
+import Tv from './Tv.svelte';
+import Fig from './Fig.svelte';
+import Table from './Table.svelte';
+import Treemap from './Treemap.svelte';
+import TreemapN from './TreemapN.svelte';
+import Waffle from './Waffle.svelte';
+import Lbx from './Lbx.svelte';
+import LbxChips from './LbxChips.svelte';
+import Rsel from './Rsel.svelte';
+import GlossTip from './GlossTip.svelte';
+import { canon, canonAll } from './canon.ts';
+
+const raw = (html: string) => createRawSnippet(() => ({ render: () => `<x-raw>${html}</x-raw>` }));
+const rawCell = <T,>(f: (r: T) => string) => createRawSnippet((r: () => T) => ({ render: () => `<x-raw>${f(r())}</x-raw>` }));
+const tiles = Array.from({ length: 14 }, (_, i) => ({ name: 'team-' + i, v: 40 - i * 2, href: '#/owners/team-' + i, tip: 'tip ' + i, sub: i + ' services', c: i % 3 ? { ok: 3, err: i % 2 } : undefined, err: i % 4, warn: i % 5 ? 1200 : 0, cls: i === 1 ? 'hot' : '', ent: i % 2 ? 'team:team-' + i : undefined }));
+const rselProps = { id: 'r1', n: 10, lo: 2, hi: 5, x0: (i: number) => i / 10, x1: (i: number) => (i + 1) / 10, at: (f: number) => Math.floor(f * 10), text: (i: number) => 'd' + i, big: 3, commit() {}, reset() {} };
+
+type Case = [Component<any>, Record<string, unknown>]; // eslint-disable-line @typescript-eslint/no-explicit-any
+const CASES: Record<string, Case> = {
+  'st-ok': [St, { s: 'ok' }],
+  'st-label': [St, { s: 'unknown', label: 'Not seen <yet>' }],
+  'st-other': [St, { s: 'weird' }],
+  'pv-declared': [Pv, { kind: 'declared', tip: 'from the contract <v1> & "more"' }],
+  'pv-inferred': [Pv, { kind: 'inferred', tip: 'Inferred from the workload' }],
+  crumb: [Crumb, { parts: [['Services', '#/services'], ['a&b <c>']] }],
+  tabs: [Tabs, { items: [['Overview', '#/a', null, 'o'], ['Changes', '#/b', 3, 'c'], ['Code', '#/c', 0, 'k']], cur: 'c' }],
+  cli: [Cli, { s: 'pacto fleet get x' }],
+  'cli-mcp': [Cli, { s: 'pacto fleet get x', mcp: 'pacto_fleet_get' }],
+  stamp: [Stamp, { txt: 'Clear <now>', tone: 'ok' }],
+  pills: [Pills, { err: 3, warn: 1200 }],
+  'pills-warn': [Pills, { err: 0, warn: 2 }],
+  strip: [Strip, { c: { err: 2, ok: 5, inferred: 1 } }],
+  keyrow: [KeyRow, { c: { err: 2, ok: 1500, unknown: 0 } }],
+  station: [Station, { name: 'staging', sub: raw('<b>v2</b> waiting'), state: 'warn', extra: raw('<i class="x">x</i>') }],
+  'station-plain': [Station, { name: 'prod <eu>', sub: 'plain', state: 'weird' }],
+  bus: [Bus, { items: [{ node: raw('<a href="#/a">a</a>') }, { cls: 'muted', wire: 'dash', node: raw('b') }], side: 'l', title: 'Calls' }],
+  term: [Term, { k: 'stage' }],
+  'term-text': [Term, { k: 'offering', text: 'offerings' }],
+  tv: [Tv, { n: 4, children: raw('<p>x</p>') }],
+  'tv-open': [Tv, { n: '12 rows', children: raw('<p>x</p>') }],
+  fig: [Fig, { question: 'Who breaks?', answer: '3 consumers', children: raw('<p>body</p>') }],
+  'fig-long': [Fig, { question: 'Q', answer: 'one two three four five six seven eight nine ten eleven twelve thirteen', children: raw('<p>b</p>'), aside: raw('<p>a</p>'), foot: 'f', cls: 'wide', key: false }],
+  'fig-nokey': [Fig, { question: 'Q', answer: 'short', children: raw('<p>b</p>'), key: false }],
+  'fig-noanswer': [Fig, { question: 'Q', answer: '', children: raw('<p>b</p>') }],
+  table: [Table, {
+    cols: [{ l: 'Name', v: (r: { n: string }) => r.n }, { l: 'Count', num: true, w: '6rem', v: (r: { c: number }) => r.c.toLocaleString('en-US') }, { l: 'Link', hideS: true, cell: rawCell((r: { n: string }) => `<a href="#/x">${r.n}</a>`), t: (r: { n: string }) => 'go ' + r.n }],
+    rows: [{ n: 'ab', c: 1200 }, { n: 'b', c: 2, _muted: true }], label: 'Things',
+  }],
+  'table-paged': [Table, { cols: [{ l: 'N', v: (r: { n: string }) => r.n }], rows: Array.from({ length: 330 }, (_, i) => ({ n: 's' + i })), page: 4, label: 'Services', base: '#/services' }],
+  'table-total': [Table, { cols: [{ l: 'N', v: (r: { n: string }) => r.n }], rows: Array.from({ length: 50 }, (_, i) => ({ n: 't' + i })), page: 3, total: 500, pageKey: 'p2' }],
+  treemap: [Treemap, { items: tiles, label: 'Teams' }],
+  'treemap-h': [Treemap, { items: [{ name: 'a', v: 3, href: '#/a' }, { name: 'b', v: 1, href: '#/b' }], label: 'Small', H: 300 }],
+  treemapn: [TreemapN, {
+    groups: [
+      { name: 'payments', sub: '12 teams', href: '#/domains/payments', ent: 'dom:payments', items: Array.from({ length: 9 }, (_, i) => ({ name: 'p' + i, v: 20 - i * 2, href: '#/owners/p' + i, tip: 't', sub: 's', c: { ok: 2, warn: 1 }, err: 1, warn: 0, ent: 'team:p' + i })) },
+      { name: 'tiny', href: '#/domains/tiny', items: [{ name: 'x', v: 1, href: '#/owners/x' }, { name: 'y', v: 1, href: '#/owners/y', c: { err: 1 } }] },
+    ],
+    label: 'Domains',
+  }],
+  waffle: [Waffle, { list: [{ name: 'a', state: 'ok', items: 0 }, { name: 'b<c', state: 'err', items: 2 }, { name: 'c', state: 'err', items: 1 }, { name: 'd', state: 'inferred', items: 0 }, { name: 'e', state: 'unknown', items: 0 }] }],
+  'waffle-paged': [Waffle, { list: Array.from({ length: 8 }, (_, i) => ({ name: 's' + i, state: ['ok', 'warn'][i % 2], items: i })), page: 2, per: 3 }],
+  lbx: [Lbx, { id: 'f1', key: 'env', label: 'Environment', groups: [['', [['prod', 'Production', 3], ['stg', 'Staging']]]] }],
+  'lbx-multi': [Lbx, { id: 'f2', key: 'team', label: 'Team', multi: true, sel: ['a', 'b', 'c'], all: 'All teams', groups: [['Mine', [['a', 'A', 1], ['b', 'B']]], ['Others', [['c', 'C'], ['d', 'D', 0]]], ['Empty', []]], cls: 'show-f', btnCls: 'sm', popCls: 'wide', qCls: 'q', ph: 'Find a team' }],
+  'lbx-allv': [Lbx, { id: 'f3', key: 'k', label: 'Scope', allV: 'all', sel: ['all'], groups: [['', [['x', 'X'], ['inst:eu', 'EU']]]] }],
+  'lbx-names': [Lbx, { id: 'f4', key: 'k', label: 'Scope', sel: ['x', 'inst:eu'], groups: [['', [['x', 'X']]]] }],
+  lbxchips: [LbxChips, { items: [['team', 'Team', (v: string) => v.toUpperCase()], ['env', 'Environment'], ['none', 'None']] }],
+  rsel: [Rsel, rselProps],
+  glosstip: [GlossTip, {}],
+};
+
+const fx = fixtures as Record<string, { hash?: string; call: string; html: string }>;
+const parse = (html: string) => { const t = document.createElement('template'); t.innerHTML = html; return t.content; };
+
+describe('the kit renders the mockup builders, character for character', () => {
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+
+  it('has a case for every recorded fixture', () => expect(Object.keys(CASES).sort()).toEqual(Object.keys(fx).sort()));
+
+  for (const [id, [C, props]] of Object.entries(CASES)) {
+    it(id, () => {
+      history.replaceState(null, '', fx[id].hash ?? '#/');
+      const host = document.createElement('div');
+      document.body.append(host);
+      app = mount(C, { target: host, props });
+      flushSync();
+      // rselMount draws into a host the page gave it and marks it, so its case compares the host itself
+      const got = id === 'rsel' ? canon(host) : canonAll(host);
+      const want = canonAll(parse(fx[id].html));
+      // on a difference, show where: the first differing character with some context
+      let i = 0; while (i < want.length && got[i] === want[i]) i++;
+      expect(got.slice(Math.max(0, i - 60), i + 140)).toBe(want.slice(Math.max(0, i - 60), i + 140));
+      expect(got).toBe(want);
+    });
+  }
+});

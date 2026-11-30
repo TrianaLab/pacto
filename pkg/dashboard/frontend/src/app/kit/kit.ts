@@ -1,0 +1,99 @@
+// The approved mockup's kit logic (#600, phase M2): the vocabulary, number formats, hash links and layout math its
+// builders share. Same names and bodies as the mockup, typed; markup lives in the kit's components.
+import { pathOf } from '../ui.svelte.ts';
+
+export { pathOf };
+export type State = 'err' | 'warn' | 'unknown' | 'ok' | 'reference' | 'inferred' | 'external';
+export type Counts = Partial<Record<State, number>>;
+
+export const fmt = (x: number) => x.toLocaleString('en-US');
+export const plural = (n: number, one: string, many?: string) => `${fmt(n)} ${n === 1 ? one : many || one + 's'}`;
+export const compact = (n: number) => (n > 999 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K' : String(n));
+export const short = (s: string, n = 12) => (s.length > n + 7 ? s.slice(0, 7 + n) + '…' : s);
+
+export const G: Record<string, string> = { ok: '✓', warn: '▲', err: '✕', unknown: '?', reference: 'i', inferred: '◌', external: '○' };
+// The mockup sets reference to "Not judged" once statusOf lands; the list state of a service reads that way everywhere.
+export const STL: Record<string, string> = { err: 'Not compliant', warn: 'Warning', unknown: 'Unknown', ok: 'Compliant', reference: 'Not judged', inferred: 'Inferred' };
+export const ORDER = ['err', 'warn', 'unknown', 'ok', 'reference', 'inferred'] as const;
+export const ST: Record<string, [string, string]> = { ok: ['ok', 'Compliant'], warn: ['warn', 'Warning'], err: ['err', 'Not compliant'], unknown: ['unk', 'Unknown'], reference: ['info', 'Reference'], external: ['info', 'External'] };
+export const PV: Record<string, [string, string]> = { declared: ['decl', 'D'], observed: ['obs', 'O'], inferred: ['', 'I'], external: ['ext', 'E'], contributed: ['', 'C'], linked: ['obs', 'L'] };
+
+// The hash query of the current route.
+export const q = () => { const i = location.hash.indexOf('?'); return new URLSearchParams(i < 0 ? '' : location.hash.slice(i + 1)); };
+// Links carry the current query only within the same view; a link to another view starts clean. Every href starts with '#'.
+export const withQ = (base: string, params: Record<string, string | number | null | undefined>) => {
+  const b = base.startsWith('#') ? base.slice(1) : base; const i = b.indexOf('?'); const bp = i < 0 ? b : b.slice(0, i);
+  const p = bp === pathOf() ? q() : new URLSearchParams(i < 0 ? '' : b.slice(i + 1));
+  if (bp === pathOf() && i >= 0) for (const [k, v] of new URLSearchParams(b.slice(i + 1))) p.set(k, v);
+  for (const [k, v] of Object.entries(params)) { if (v === '' || v == null) p.delete(k); else p.set(k, String(v)); }
+  const s = p.toString(); return '#' + bp + (s ? '?' + s : '');
+};
+export const navTo = (h: unknown) => { const s = h == null ? '' : String(h); if (!s || s === '#' || /^#?\/?(undefined|null)$/.test(s)) return false; location.hash = s; return true; };
+
+// The detail page of an entity, by its selection kind (svc, team, dom, off, ext, cl, src, stage).
+export const detailHref = (k: string, n: string) => (k === 'team' && (!n || n === '(no owner)') ? '#/?group=team&lens=unowned' : null) || ({
+  svc: `#/services/${encodeURIComponent(n)}`, team: `#/owners/${encodeURIComponent(n)}`, dom: `#/domains/${encodeURIComponent(n)}`,
+  off: `#/offerings/${encodeURIComponent(n)}`, ext: `#/externals/${encodeURIComponent(n)}`, cl: `#/clusters/${encodeURIComponent(n)}`,
+  src: `#/sources/${encodeURIComponent(n)}`, stage: `#/stages/${String(n).split('/').map((x) => encodeURIComponent(x.replace(/^production \((.*)\)$/, 'production'))).join('/')}`,
+} as Record<string, string>)[k] || '#/';
+
+// Copy budget: a figure's answer of at most twelve words shows under its question; a longer one moves behind "Why?".
+export const figShort = (a: string) => (a || '').split(/\s+/).filter(Boolean).length <= 12;
+
+export const countStates = <T>(list: T[], stateOf: (v: T) => string) => { const c: Record<string, number> = {}; for (const v of list) { const s = stateOf(v); c[s] = (c[s] || 0) + 1; } return c; };
+
+// Squarified treemap in a 1000 x 560 box; positions become percentages so the drawing is fluid.
+export type Box = { x: number; y: number; w: number; h: number };
+export function squarify<T extends { v: number }>(items: T[], X = 0, Y = 0, W = 1000, H = 560): (T & Box)[] {
+  const out: (T & Box)[] = []; const rest = items.filter((i) => i.v > 0).sort((a, b) => b.v - a.v); const total = rest.reduce((a, b) => a + b.v, 0); if (!total) return out;
+  const scale = (W * H) / total; let row: T[] = []; let x = X, y = Y, w = W, h = H;
+  const worst = (r: T[], len: number) => { const s = r.reduce((a, b) => a + b.v * scale, 0); const mx = Math.max(...r.map((i) => i.v * scale)), mn = Math.min(...r.map((i) => i.v * scale)); return Math.max((len * len * mx) / (s * s), (s * s) / (len * len * mn)); };
+  const lay = () => { if (!row.length) return; const s = row.reduce((a, b) => a + b.v * scale, 0);
+    if (w >= h) { const cw = s / h; let cy = y; for (const r of row) { const rh = (r.v * scale) / cw; out.push(Object.assign({}, r, { x, y: cy, w: cw, h: rh })); cy += rh; } x += cw; w -= cw; }
+    else { const rh = s / w; let cx = x; for (const r of row) { const rw = (r.v * scale) / rh; out.push(Object.assign({}, r, { x: cx, y, w: rw, h: rh })); cx += rw; } y += rh; h -= rh; }
+    row = []; };
+  while (rest.length) { const len = Math.min(w, h); const c = rest[0]; if (!row.length || worst(row.concat(c), len) <= worst(row, len)) { row.push(c); rest.shift(); } else lay(); }
+  lay(); return out;
+}
+// A treemap tile's size class.
+export const tileSize = (t: Box) => (t.w > 150 && t.h > 90 ? 'big' : t.w > 84 && t.h > 52 ? 'mid' : 'tiny');
+
+// One listbox for every filter: its selected values live in the URL as one comma-separated parameter.
+export const lbxSel = (key: string) => (new URLSearchParams(location.hash.split('?')[1] || '').get(key) || '').split(',').filter(Boolean);
+export const lbxSummary = (names: string[], all = 'Everything') => (!names.length ? all : names.length <= 2 ? names.join(', ') : `${names.length} selected`);
+export function lbxGo(key: string, vals: string[]) { location.hash = withQ(pathOf(), { [key]: vals.join(','), page: '', ap: '', focus: '' }); }
+
+// The glossary: one sentence per term, in context (Term) and on its own page.
+export const GLOSS: Record<string, [string, string]> = {
+  stage: ['Stage', 'An environment a service promotes through, such as staging or production, with its own gate.'],
+  offering: ['Offering', 'Something a platform team publishes for other teams to request, such as a database, with closed parameters.'],
+  inferred: ['Inferred', 'Read from a running workload or a catalog instead of a contract. Shown muted, it never clears a gate.'],
+  attested: ['Attested', 'Reported in a signed record by the tool that checked it, such as a backup producer.'],
+  completeness: ['Completeness', 'How many of the eight contract sections a service declares.'],
+  match: ['Declared ↔ observed match', 'The share of dependencies that are both declared in contracts and seen running. Unknown never counts as matched.'],
+  filter: ['Filter', 'Narrows what the figure and lists show without changing the data. It used to be called a lens.'],
+  explain: ['Explain cause / Show impact', 'Opens the story behind a problem: where it comes from, or what it reaches.'],
+  placement: ['Placement', 'Which clusters a Stage applies a version to.'],
+  step: ['Step', 'A step on the path to autonomy, from manual promotion to fully automatic.'],
+  reference: ['Not judged', 'A service listed for reference: Pacto shows it but does not check it.'],
+  target: ['Target', 'A running workload in a cluster, such as a Deployment, checked against its contract.'],
+  unknown: ['Unknown', 'Pacto cannot see enough to judge. It is never counted as fine.'],
+  ociops: ['OCIOps', 'Running the platform from an OCI registry: changes are signed publishes through the gate, history is the signed artifact history and rollback promotes a previous digest. Pacto never needs Git write.'],
+  oci: ['OCI artifact', 'A versioned, content-addressed package in a container registry. Pacto stores contracts, blocks, records and evidence this way.'],
+  referrer: ['Referrer', 'An artifact attached to another one in the registry, such as a signature, an approval or a promotion record.'],
+  digest: ['Digest', 'The sha256 content address of an artifact. The same digest means the same bytes; promoting a digest is how you roll back.'],
+  wrap: ['Wrap as an offering', 'Turn a Helm release or a group of Kubernetes objects that already runs into an offering teams request as a claim. Pacto proposes an XRD and a Composition with provider-helm or provider-kubernetes, adopts in Observe only and manages once there is no diff.'],
+  home: ['Home', 'The start page. With the scope Me or My teams it lists what needs you (decide, fix, review) beside the map of your services; with Fleet it shows the whole fleet, your platform and what Pacto did for you.'],
+  group: ['Group by', 'The Home map groups the fleet by domain, team, cluster or environment. Search finds a service, team or domain; the List fold is a paged table for fine search. Open any group for its own page.'],
+  canvas: ['Canvas', 'The drafting surface in Build: drag or add blocks, connect them, switch to Code to edit the same draft as YAML. Nothing applies until you preview the impact and publish.'],
+  code: ['Code view', 'The exact declarations Pacto generates or reconciles, one click away on every page that has them: copy, download, diff against what runs, and the OCI reference they were published as.'],
+  block: ['Block', 'The internal name for anything you define in Pacto; the CLI and agent tools use it (pacto block …, pacto_block_*). An offering is one kind of block; so are golden paths, environments, ladders, gates, agent access, data sources and settings. People see the concrete kind: Create ▾ in Build lists them, or with Ctrl K: start from what Pacto found, from the starter catalog or from scratch. Every block is published to OCI and shown as code.'],
+  builder: ['Platform builder', 'Build in the navigation: where the platform team composes blocks (environments, offerings, golden paths, gates, agent access and integrations) that teams and agents consume. The same builder runs in this dashboard and over MCP (pacto_block_list, pacto_block_plan, pacto_block_publish); publishing needs the authoring scope and records who published.'],
+  prompt: ['Agent prompt', 'Connect your agent to Pacto once (Agents in the top bar: the MCP configuration, signed in as the agent itself, no token). Then any Agent prompt gives a task to paste into it: the goal, the evidence, the next command and what it must not do. A person still takes approvals.'],
+  exact: ['Exact match', 'The running image digest is the one the revision published.'],
+  claim: ['Claim', 'A request a team made for an offering, such as a database. The platform provisions it from the offering and the service uses it.'],
+  schema: ['Schema', 'The shape a contract follows: its fields, their types and which ones are required.'],
+  provider: ['Provider', 'A Crossplane package that creates resources in one cloud or system, such as provider-aws. It runs on a cluster with its own cloud identity.'],
+  render: ['Render', 'Turn a request into the resources that run: a claim for postgresql becomes a database instance, with only what the offering allows.'],
+  xrd: ['XRD', 'Composite resource definition: the Crossplane type an offering is published as.'],
+};

@@ -83,6 +83,9 @@ export async function copyText(text: string, msg = 'Prompt copied') {
 }
 
 export const pathOf = () => location.hash.replace(/^#/, '').split('?')[0] || '/';
+// The address as state: a component that reads the hash query (a listbox's selection, a chip) follows it.
+export const nav = $state({ hash: location.hash });
+addEventListener('hashchange', () => (nav.hash = location.hash));
 
 // Which sidebar entry a route belongs to (the mockup's renderView navKey table).
 const NAV: Record<string, string> = {

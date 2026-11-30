@@ -146,7 +146,7 @@ describe('frontend backend-access architecture', () => {
  */
 describe('product visual coherence', () => {
   const PRODUCT_DISCLOSURE = files.filter(
-    (f) => /\.svelte$/.test(f.rel) && !f.rel.startsWith('sections/') && f.body.includes('<details'),
+    (f) => /\.svelte$/.test(f.rel) && !f.rel.startsWith('sections/') && !PORT.test(f.rel) && f.body.includes('<details'),
   );
 
   it('scans the product disclosures', () => {
@@ -316,7 +316,7 @@ describe('product design system', () => {
   // themselves (a token family that references a token from another family is the same
   // bug one level up).
   const STYLED = [
-    ...files.filter((f) => f.rel.endsWith('.svelte')),
+    ...files.filter((f) => f.rel.endsWith('.svelte') && !PORT.test(f.rel)),
     ...readdirSync(STYLES).filter((f) => f.endsWith('.css'))
       .map((f) => ({ rel: `styles/${f}`, body: readFileSync(join(STYLES, f), 'utf8') })),
   ];
