@@ -157,10 +157,13 @@ type Gate struct {
 	Met    *bool  `json:"met,omitempty"`
 }
 
-// The gate names of a Promotion.
+// The gate names of a Promotion. Approvals and the change window are the
+// segment's rules, unread (Met nil) until the plan can read them.
 const (
-	GateImpact    = "impact gate"
-	GateReadiness = "readiness"
+	GateImpact       = "impact gate"
+	GateReadiness    = "readiness"
+	GateApprovals    = "approvals"
+	GateChangeWindow = "change window"
 )
 
 // Behind says a service came from an older version of its golden path:
@@ -200,10 +203,8 @@ type GoldenPathChange struct {
 
 // The parts of a golden-path change a plan may leave unchecked.
 const (
-	UncheckedUsage         = "usage"
-	UncheckedUpgrade       = "upgrade"
-	UncheckedVariables     = "variables"
-	UncheckedTemplateFiles = "templateFiles"
+	UncheckedUsage   = "usage"
+	UncheckedUpgrade = "upgrade"
 )
 
 // unchecked reports whether the plan left part of g unchecked.

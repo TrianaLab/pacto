@@ -96,7 +96,10 @@ func ladderOrder(rungs []delivery.LadderRung) []delivery.LadderRung {
 // rowPromotions are the environments merging promotes r into: the ladder's
 // rungs, narrowed to the contract's declared environments when it declares
 // any (an environment outside the ladder last, a retiring one left out),
-// each with its gates.
+// each with its gates. The segment's approval and change window rules are
+// not read here, so each reads unknown, never met.
+// ponytail: fill them from the delivery read model's segment rules once a
+// plan can read it.
 func rowPromotions(r ci.Row, rungs []delivery.LadderRung, envs []contract.Environment, production []string, now time.Time) []ci.Promotion {
 	desired := delivery.DesiredEnvironments(rungs, envs, now)
 	rank := func(name string) int {
@@ -116,6 +119,7 @@ func rowPromotions(r ci.Row, rungs []delivery.LadderRung, envs []contract.Enviro
 		if prod {
 			gates = append(gates, readinessGate(r.Readiness))
 		}
+		gates = append(gates, ci.Gate{Name: ci.GateApprovals}, ci.Gate{Name: ci.GateChangeWindow})
 		out = append(out, ci.Promotion{Environment: d.Name, Production: prod, Gates: gates})
 	}
 	return out

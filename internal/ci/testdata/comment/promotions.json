@@ -74,6 +74,12 @@
             {
               "name": "impact gate",
               "met": true
+            },
+            {
+              "name": "approvals"
+            },
+            {
+              "name": "change window"
             }
           ]
         },
@@ -83,6 +89,12 @@
             {
               "name": "impact gate",
               "met": true
+            },
+            {
+              "name": "approvals"
+            },
+            {
+              "name": "change window"
             }
           ]
         },
@@ -98,6 +110,12 @@
               "name": "readiness",
               "detail": "86 ≥ 70",
               "met": true
+            },
+            {
+              "name": "approvals"
+            },
+            {
+              "name": "change window"
             }
           ]
         }

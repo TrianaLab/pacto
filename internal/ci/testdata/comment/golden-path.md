@@ -61,7 +61,7 @@ README.md
 <summary><b>Plan the upgrade for one service</b></summary>
 
 ```text
-pacto block plan --upgrade-origin --service invoices --to 1.3.0
+pacto block plan golden-path/invoices --upgrade-origin --dir <checkout of invoices>
 ```
 
 Agent prompt:

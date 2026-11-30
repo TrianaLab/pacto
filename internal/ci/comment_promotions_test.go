@@ -9,8 +9,10 @@ import (
 // production last with its readiness against the minimum.
 func TestCommentGoldenPromotions(t *testing.T) {
 	body := checkGolden(t, "promotions")
-	if !strings.Contains(body, "### What merging triggers\n\n`dev` ✓ impact gate → `staging` ✓ impact gate → `production` ✓ impact gate · ✓ readiness `86 ≥ 70`\n") ||
-		!strings.Contains(body, "production-gates%20pass-"+colourGreen) {
+	rules := " · ? approvals · ? change window"
+	if !strings.Contains(body, "### What merging triggers\n\n`dev` ✓ impact gate"+rules+" → `staging` ✓ impact gate"+rules+
+		" → `production` ⏸ **needs approval** ✓ impact gate · ✓ readiness `86 ≥ 70`"+rules+"\n") ||
+		!strings.Contains(body, "production-needs%20approval-"+colourApproval) {
 		t.Fatalf("promotions:\n%s", body)
 	}
 }
@@ -98,7 +100,7 @@ func TestCommentGoldenGoldenPath(t *testing.T) {
 	for _, h := range []string{"## ⚠ Golden path `go-http-postgres` 1.2.0 → 1.3.0 · 15 services created from it", "### Services created from this path",
 		"### What the upgrade would do for them", "### Template variables", "### Template file safety",
 		"<summary><b>Files a new service gets</b> · 5 files</summary>", "<summary><b>Plan the upgrade for one service</b></summary>",
-		"--service invoices --to 1.3.0", "variables-1%20breaking-" + colourRed, "upgrade-11%20clean%20%C2%B7%204%20conflicts-" + colourAmber,
+		"pacto block plan golden-path/invoices --upgrade-origin --dir <checkout of invoices>", "variables-1%20breaking-" + colourRed, "upgrade-11%20clean%20%C2%B7%204%20conflicts-" + colourAmber,
 		"template%20files-1%20sensitive-" + colourApproval} {
 		if !strings.Contains(body, h) {
 			t.Errorf("missing %q", h)
@@ -123,7 +125,7 @@ func TestGoldenPathEdges(t *testing.T) {
 	body := RenderComment(p, CommentOptions{Mode: CommentAlways}).Body
 	for _, want := range []string{"## ⚠ Golden path `a` new → 2.0.0 · 5 services created from it", "5 · `s1`, `s2`, `s3` and 2 more", ", removes `queue`.",
 		"over 2 of 5 services.", "upgrade-2%20clean%20%C2%B7%200%20conflicts-" + colourGreen, "- ✓ No sensitive template file changes.",
-		"variables-1%20unknown-", "variables-1%20compatible-", "variables-unchanged-", "upgrade-not%20sampled-", "--service <service> --to 1.1.0",
+		"variables-1%20unknown-", "variables-1%20compatible-", "variables-unchanged-", "upgrade-no%20service%20behind-", "golden-path/<service> --upgrade-origin",
 		"\n## ⚠ Golden path `b`", "  B[\"3 services · conflict\"]:::warn"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q in:\n%s", want, body)
@@ -134,19 +136,22 @@ func TestGoldenPathEdges(t *testing.T) {
 	}
 }
 
-// TestGoldenPathUncheckedIsUnknown: a part the plan could not check reads
-// unknown, never clean, and no upgrade command is offered without a planner.
+// TestGoldenPathUncheckedIsUnknown: usage and an upgrade the plan could
+// not read are unknown, never zero or clean; a path no service is behind
+// says so.
 func TestGoldenPathUncheckedIsUnknown(t *testing.T) {
-	p := &Plan{GoldenPaths: []GoldenPathChange{{Name: "go-http", From: "1.0.0", To: "1.1.0",
-		Unchecked: []string{UncheckedUsage, UncheckedUpgrade, UncheckedVariables, UncheckedTemplateFiles}}}}
+	p := &Plan{GoldenPaths: []GoldenPathChange{{Name: "go-http", From: "1.0.0", To: "1.1.0", Unchecked: []string{UncheckedUsage, UncheckedUpgrade}}}}
 	body := RenderComment(p, commentOpts).Body
-	for _, want := range []string{"services created from it unknown", "variables-unknown-" + colourGrey,
-		"template%20files-unknown-" + colourGrey, "- ? Sensitive template files were not checked"} {
+	for _, want := range []string{"services created from it unknown", "upgrade-unknown-" + colourGrey} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q", want)
 		}
 	}
-	if strings.Contains(body, "✓") || strings.Contains(body, "--upgrade-origin") || strings.Contains(body, "0 services") {
+	if strings.Contains(body, "0 services") || strings.Contains(body, "merge cleanly") {
 		t.Errorf("unknown read as clean:\n%s", body)
+	}
+	p.GoldenPaths[0].Unchecked = nil
+	if body := RenderComment(p, commentOpts).Body; !strings.Contains(body, "upgrade-no%20service%20behind-"+colourGrey) {
+		t.Errorf("none behind:\n%s", body)
 	}
 }

@@ -50,7 +50,7 @@ func TestPromotionsInLadderOrder(t *testing.T) {
 	if got := envNames(p.Rows[0].Promotions); !reflect.DeepEqual(got, []string{"dev", "qa", "staging", "production"}) || p.Rows[1].Promotions != nil {
 		t.Fatalf("order %v, unchanged %v", got, p.Rows[1].Promotions)
 	}
-	if prod := p.Rows[0].Promotions[3]; !prod.Production || len(prod.Gates) != 2 || p.Rows[0].Promotions[0].Production {
+	if prod := p.Rows[0].Promotions[3]; !prod.Production || len(prod.Gates) != 4 || prod.Gates[2] != (ci.Gate{Name: ci.GateApprovals}) || prod.Gates[3] != (ci.Gate{Name: ci.GateChangeWindow}) || p.Rows[0].Promotions[0].Production {
 		t.Fatalf("production %+v", p.Rows[0].Promotions)
 	}
 	now := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
@@ -71,7 +71,7 @@ func TestPromotionsInLadderOrder(t *testing.T) {
 // TestPromotionGateMetOnlyWhenJudged: the impact gate follows the row's
 // gate (unverified stays unjudged); production's readiness is met at or
 // above the minimum, failed below it and unjudged when either side is not
-// declared.
+// declared; the approval and change window rules are never judged.
 func TestPromotionGateMetOnlyWhenJudged(t *testing.T) {
 	yes, no := true, false
 	for _, c := range []struct {
@@ -88,7 +88,7 @@ func TestPromotionGateMetOnlyWhenJudged(t *testing.T) {
 		p := promotionsPlan(c.gate, c.readiness)
 		ciPromotions(t.Context(), p, []*contract.Contract{nil, nil}, ladderOf(delivery.EnvironmentsView{Declared: []delivery.LadderRung{{Name: "production"}}}, nil), time.Now())
 		got := p.Rows[0].Promotions[0].Gates
-		want := []ci.Gate{{Name: ci.GateImpact, Met: c.impactMet}, c.ready}
+		want := []ci.Gate{{Name: ci.GateImpact, Met: c.impactMet}, c.ready, {Name: ci.GateApprovals}, {Name: ci.GateChangeWindow}}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s %+v: %+v", c.gate, c.readiness, got)
 		}

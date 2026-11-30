@@ -1,7 +1,7 @@
 <!-- pacto-ci -->
 ## ✓ Safe to merge · `payments` 3.4.1 → 3.5.0
 
-![impact](https://img.shields.io/badge/impact-safe-2e7d32) ![compliance](https://img.shields.io/badge/compliance-compliant-2e7d32) ![readiness](https://img.shields.io/badge/readiness-86-2e7d32) ![production](https://img.shields.io/badge/production-gates%20pass-2e7d32)
+![impact](https://img.shields.io/badge/impact-safe-2e7d32) ![compliance](https://img.shields.io/badge/compliance-compliant-2e7d32) ![readiness](https://img.shields.io/badge/readiness-86-2e7d32) ![production](https://img.shields.io/badge/production-needs%20approval-6a5acd)
 
 2 services checked. Every consumer Pacto found stays compatible.
 
@@ -28,7 +28,7 @@ flowchart LR
 
 ### What merging triggers
 
-`dev` ✓ impact gate → `staging` ✓ impact gate → `production` ✓ impact gate · ✓ readiness `86 ≥ 70`
+`dev` ✓ impact gate · ? approvals · ? change window → `staging` ✓ impact gate · ? approvals · ? change window → `production` ⏸ **needs approval** ✓ impact gate · ✓ readiness `86 ≥ 70` · ? approvals · ? change window
 
 **Readiness and compliance** · readiness 84 → 86 (minimum 70) · compliance compliant
 

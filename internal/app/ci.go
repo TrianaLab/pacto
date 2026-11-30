@@ -132,7 +132,7 @@ func (s *Service) CIPlan(ctx context.Context, opts CIOptions) (*ci.Plan, map[str
 		contracts = append(contracts, folderContract(f))
 	}
 	ciPromotions(ctx, p, contracts, opts.Ladder, s.env().now())
-	ciGoldenPaths(p, folders, snap)
+	s.ciGoldenPaths(ctx, p, folders, snap)
 	p.Ranges = ciRanges(folders, opts.Root)
 	p.Settle(opts.Root)
 	return p, results, nil

@@ -653,7 +653,7 @@ func gateMarkOf(met *bool) string {
 // gateName is a gate name as plain text when it is one Pacto writes,
 // else a code span.
 func gateName(name string) string {
-	if name == GateImpact || name == GateReadiness {
+	if slices.Contains([]string{GateImpact, GateReadiness, GateApprovals, GateChangeWindow}, name) {
 		return name
 	}
 	return mdCode(name)

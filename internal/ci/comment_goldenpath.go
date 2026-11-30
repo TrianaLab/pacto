@@ -61,10 +61,10 @@ func goldenBadges(g GoldenPathChange) string {
 			vars = badge("variables", strconv.Itoa(total(c.CompatibleTotal, c.Compatible))+" compatible", colourGreen)
 		}
 	}
-	if g.unchecked(UncheckedVariables) {
-		vars = badge("variables", "unknown", colourGrey)
+	upgrade := badge("upgrade", "no service behind", colourGrey)
+	if g.unchecked(UncheckedUpgrade) {
+		upgrade = badge("upgrade", "unknown", colourGrey)
 	}
-	upgrade := badge("upgrade", "not sampled", colourGrey)
 	if g.Sampled > 0 {
 		colour := colourGreen
 		if g.Conflicted > 0 {
@@ -73,11 +73,8 @@ func goldenBadges(g GoldenPathChange) string {
 		upgrade = badge("upgrade", strconv.Itoa(g.Sampled-g.Conflicted)+" clean · "+count(g.Conflicted, "conflict"), colour)
 	}
 	files := badge("template files", "none sensitive", colourGreen)
-	switch {
-	case len(g.Sensitive) > 0:
+	if len(g.Sensitive) > 0 {
 		files = badge("template files", strconv.Itoa(len(g.Sensitive))+" sensitive", colourApproval)
-	case g.unchecked(UncheckedTemplateFiles):
-		files = badge("template files", "unknown", colourGrey)
 	}
 	return vars + " " + upgrade + " " + files
 }
@@ -122,9 +119,6 @@ func goldenBlocks(o CommentOptions, g GoldenPathChange) []block {
 	bs = append(bs, block{text: safetySection(g), drop: dropRefusals})
 	if len(g.NewServiceFiles) > 0 {
 		bs = append(bs, block{text: newFilesDetails(g), drop: dropReadiness})
-	}
-	if g.unchecked(UncheckedUpgrade) {
-		return bs // no upgrade planner: no command to plan one with
 	}
 	return append(bs, block{text: upgradeDetails(o, g), drop: dropAgent})
 }
@@ -198,11 +192,7 @@ func upgradeSection(g GoldenPathChange) string {
 func safetySection(g GoldenPathChange) string {
 	var b strings.Builder
 	b.WriteString("\n### Template file safety\n\n")
-	switch {
-	case len(g.Sensitive) > 0:
-	case g.unchecked(UncheckedTemplateFiles):
-		b.WriteString("- ? Sensitive template files were not checked: review `.github/workflows/`, CI config, `CODEOWNERS` and `Dockerfile` changes by hand.\n")
-	default:
+	if len(g.Sensitive) == 0 {
 		b.WriteString("- ✓ No sensitive template file changes.\n")
 	}
 	for _, f := range g.Sensitive {
@@ -246,7 +236,7 @@ func upgradeDetails(o CommentOptions, g GoldenPathChange) string {
 			break
 		}
 	}
-	cmdText := "pacto block plan --upgrade-origin --service " + service + " --to " + g.To + "\n"
+	cmdText := "pacto block plan golden-path/" + service + " --upgrade-origin --dir <checkout of " + service + ">\n"
 	f := fence(cmdText)
 	s := "\n<details>\n<summary><b>Plan the upgrade for one service</b></summary>\n\n" + f + "text\n" + cmdText + f + "\n"
 	if d := linkURL(o.DashboardURL); d != "" {
