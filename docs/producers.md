@@ -141,3 +141,46 @@ pacto block test producer/provider-aws --registry ghcr.io/acme \
 
 Any action beyond the generated policy fails the check; a missing one is a
 warning.
+
+## Install a producer
+
+Under profile `idp`, with `registry` set, the chart runs the producer
+installer: a Deployment of its own under the ServiceAccount
+`<release>-producer-installer`. Publishing a producer is what installs it.
+On each cluster the installer reads the newest version of every producer,
+keeps the ones signed by a publisher in `producers.installer.publishers`
+whose `install` list names that cluster's installation identity, and applies
+the package and each dependency pinned by digest, with dependency resolution
+off. Each provider runs under a `DeploymentRuntimeConfig` named
+`pacto-<provider>`. A published delete removes only what the installer
+wrote. Turning the installer off removes its Deployment and keeps every
+package.
+
+```yaml
+producers:
+  installer:
+    enabled: true
+    publishers:
+      - {name: platform, issuer: https://accounts.google.com, subject: '^ana@acme\.io$'}
+```
+
+The installer's ClusterRole holds six resources: the Crossplane providers,
+functions, configurations, runtime configs, XRDs and Compositions. No other
+Pacto identity writes them. Two admission policies bound it: the installer
+writes only labelled objects and only the packages the operator saw
+verified for that cluster, and no object Crossplane composes, or that a
+provider Pacto installed writes, may be an RBAC, admission, CRD, Namespace
+or ServiceAccount object.
+
+Read what installing a producer takes on each member, without a cluster
+credential:
+
+```bash
+pacto block get oci://ghcr.io/acme/platform/producers/provider-aws:1.14.0@sha256:... \
+  --detail install --cluster eu-prod -o yaml
+```
+
+The answer lists, per member, whether it holds the producer
+(`ProducerNotInstalled` when its inventory lists no package of that digest,
+`unread` when the inventory was not read), the manifests to apply, the cloud
+identity and a prompt an agent follows. It never holds a credential.
