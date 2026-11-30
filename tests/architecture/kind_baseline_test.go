@@ -62,14 +62,20 @@ func kindBaselines(t *testing.T) map[string]kindBaseline {
 func conformanceTable(t *testing.T) map[string]map[string]string {
 	t.Helper()
 	var doc struct {
-		Rows []map[string]string `yaml:"rows"`
+		Rows []map[string]any `yaml:"rows"`
 	}
 	if err := yaml.Unmarshal([]byte(readRepoFile(t, "pkg", "block", "testdata", "conformance.yaml")), &doc); err != nil {
 		t.Fatal(err)
 	}
 	out := map[string]map[string]string{}
 	for _, r := range doc.Rows {
-		out[r["name"]] = r
+		cols := map[string]string{}
+		for k, v := range r {
+			if str, ok := v.(string); ok { // kinds is a list, never a layer column
+				cols[k] = str
+			}
+		}
+		out[cols["name"]] = cols
 	}
 	return out
 }
